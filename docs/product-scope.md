@@ -325,8 +325,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
   store fee are checked the same way.
   The warranty counts from pickup (owner decision) and is
   printed per type on the handover slip.
-- **Warranty claims:** a claim opens a new servisan linked to the old one, at Rp 0.
-  Charging for a claim, or a claim after the warranty ended, needs an owner. The
+- **Warranty claims:** a claim opens a new servisan linked to the old one, at Rp 0,
+  with no DP while it is free. Charging for a claim, or a claim after the warranty ended, needs an owner. The
   counter starts it from the servisan that went home ("Klaim garansi"), with the same
   customer and phone. A claim always names the first servisan, never another claim,
   and has no repair types of its own, so its warranty is that servisan's and a claim
@@ -456,7 +456,8 @@ book for repairs and starts the store's money ledger.
 - **Paid in full at pickup:** the phone goes back once what is left (Sisa) is
   paid. Only an owner can let it go unpaid ("Bayar nanti", with a reason), or the
   counter within a konter's bon limit ("Servisan for konter", 2026-12-24). It
-  then stays as a debt on the owners' unpaid list until the customer pays.
+  then stays as a debt on the owners' unpaid list until the customer pays, in Kas or
+  from the servisan itself, which says "Belum lunas".
 - **Free repairs are owners'** (2026-10-28): a repaired servisan that totals
   Rp 0 and is not a warranty claim goes home only with an owner (the
   warranty-exception permission). A Rp 0 intake ("cek dulu") stays open to the

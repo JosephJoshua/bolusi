@@ -17,6 +17,8 @@ export interface PaymentMethodFieldProps {
   readonly account: string;
   readonly reference: string;
   readonly onChange: (method: { readonly account: string; readonly reference: string }) => void;
+  /** Said under the methods, such as none being picked yet. */
+  readonly error?: string | undefined;
   readonly referenceError?: string | undefined;
   readonly testId: string;
   /** `end` lines it up under a right-aligned amount, as on the intake page. */
@@ -29,6 +31,7 @@ export function PaymentMethodField({
   account,
   reference,
   onChange,
+  error,
   referenceError,
   testId,
   align = 'start',
@@ -53,6 +56,15 @@ export function PaymentMethodField({
         onChange={(next) => onChange({ account: next, reference: '' })}
         testId={`${testId}.methods`}
       />
+      {error === undefined ? null : (
+        <p
+          role="alert"
+          className="self-start text-small text-danger"
+          data-testid={`${testId}.error`}
+        >
+          {error}
+        </p>
+      )}
       {kind === 'cash' || kind === 'deposit' ? null : (
         <TextField
           className={align === 'end' ? 'w-60' : undefined}

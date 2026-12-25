@@ -470,6 +470,9 @@ test('a split payment needs every part, and an EDC payment its approval code', a
   await payCash(page);
   await fill(page, 'repair.handover.pay.line0.amount', '5000');
   await expect(page.getByTestId('repair.handover.pay.remaining')).toHaveText('Kurang Rp 10.000');
+  // What was handed over beyond the amount goes to the rest first, so no change shows beside it.
+  await fill(page, 'repair.handover.pay.line0.tendered', '20000');
+  await expect(page.getByTestId('repair.handover.pay.line0.change')).toHaveCount(0);
   await tap(page, 'repair.handover.pay.add');
   // The new line asks for its method first, once, in the bottom bar: no amount or other method yet.
   await expect(page.getByTestId('repair.handover.pay.line1.amount')).toHaveCount(0);
@@ -552,6 +555,28 @@ test('the counter hands a phone over on bon within the customer’s limit, and a
   await shoot(page, 'handover-bon-ready');
   await tap(page, 'repair.handover.primary');
   await expect(page.getByTestId('repair.handover.primary')).toHaveCount(0);
+  await skipSlip(page);
+
+  // Gone home on bon: the servisan says what is owed and by when, and takes the payment itself.
+  await expect(page.getByTestId('repair.ticket.unpaid')).toContainText('Belum lunas');
+  await shoot(page, 'bon-owed-top');
+  await expect(page.getByTestId('repair.ticket.balance')).toHaveText('Rp 15.000');
+  await expect(page.getByTestId('repair.ticket.debt')).toContainText('Jatuh tempo');
+  await page.getByTestId('repair.ticket.debt').scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-owed');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await tap(page, 'repair.board.views.returned');
+  await expect(page.getByTestId('repair.board.row.t-4.owed')).toContainText('Rp 15.000');
+  await shoot(page, 'bon-owed-board');
+  await tap(page, 'repair.board.row.t-4');
+  await tap(page, 'repair.ticket.receive');
+  await expect(page.getByTestId('repair.ticket.receive.owed')).toContainText('15.000');
+  await shoot(page, 'bon-receive');
+  await tap(page, 'repair.ticket.receive.pay.line0.method.cash');
+  await tap(page, 'repair.ticket.receive.primary');
+  await expect(page.getByTestId('repair.ticket.unpaid')).toHaveCount(0);
+  await page.getByTestId('repair.ticket.total').scrollIntoViewIfNeeded();
+  await shoot(page, 'bon-paid');
 });
 
 test('a cancelled servisan gives back the DP less its fee, with nothing to pay', async ({
@@ -1007,6 +1032,9 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await expect(page.getByTestId('repair.intake.price.description.0.field')).toHaveValue(
     'Klaim garansi',
   );
+  // Free, so there is nothing to pay ahead for.
+  await expect(page.getByTestId('repair.intake.price.downPaymentInput')).toHaveCount(0);
+  await shoot(page, 'claim-price');
   await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.intake.review.total')).toHaveText('Rp 0');
   await expect(page.getByTestId('repair.intake.claim')).toBeVisible();
@@ -1183,6 +1211,17 @@ test('a down payment at intake shows what is left to pay, and opens with the tic
   await tap(page, 'repair.intake.primary');
   for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
+  await fill(page, 'repair.intake.price.description.0', 'Cek dulu');
+  // No price yet: the DP is held, with nothing due or going back.
+  await fill(page, 'repair.intake.price.downPaymentInput', '500000');
+  await expect(page.getByTestId('repair.intake.price.balance')).toHaveCount(0);
+  await page.getByTestId('repair.intake.price.downPaymentInput.field').blur();
+  await shoot(page, 'dp-intake-no-price');
+  // Lanjut without its method brings the missing answer into sight.
+  await page.getByTestId('repair.intake.content').evaluate((node) => node.scrollTo(0, 0));
+  await tap(page, 'repair.intake.primary');
+  await expect(page.getByTestId('repair.intake.price.downPaymentMethod.error')).toBeInViewport();
+  await shoot(page, 'dp-intake-method-missing');
   await fill(page, 'repair.intake.price.description.0', 'LCD A57');
   await fill(page, 'repair.intake.price.amount.0', '650000');
   // More than the price is refused where it is typed.
@@ -1593,6 +1632,12 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await expect(page.getByTestId('repair.ticket.parts.cost')).toHaveCount(0);
   await page.getByTestId('repair.ticket.parts').scrollIntoViewIfNeeded();
   await shoot(page, 'parts-with-cost');
+  // Cancelling then names the part to put back, as Tidak dapat diperbaiki does.
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.cancel');
+  await expect(page.getByTestId('repair.cancel.partsOut')).toContainText('Speaker buzzer');
+  await shoot(page, 'cancel-parts-out');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
   // The part's name opens its page in Barang.
   await page.locator('[data-testid^="repair.ticket.parts.open."]').first().click();
   await expect(page.getByTestId('inventory.part')).toContainText('Speaker buzzer');
@@ -1749,6 +1794,13 @@ test('HP hilang on a servisan holding a DP says the DP goes back through Kas', a
     /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat\sKas\./,
   );
   await shoot(page, 'lost-step-dp');
+  await fill(page, 'repair.lost.reason', 'Dicuri');
+  await page.getByText('Tandai hilang', { exact: true }).last().click();
+  // Nothing is charged: only the DP to give back, never a "Sisa bayar" beside it.
+  await expect(page.getByTestId('repair.ticket.balance')).toHaveText('Rp 50.000');
+  await expect(page.getByText('Sisa bayar', { exact: true })).toHaveCount(0);
+  await page.getByTestId('repair.ticket.balance').scrollIntoViewIfNeeded();
+  await shoot(page, 'lost-dp');
 });
 
 test('the counter is not offered HP hilang', async ({ page }) => {

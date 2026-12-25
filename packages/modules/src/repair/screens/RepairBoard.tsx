@@ -58,6 +58,7 @@ import {
   BOARD_EMPTY_KEY,
   boardFilter,
   amountOwed,
+  rowBalance,
   assignsInBulk,
   boardSort,
   boardViewLabel,
@@ -863,6 +864,13 @@ const TicketRow = memo(function TicketRow({
   const syncKind = resolveSyncChip(syncStatuses);
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
+  const rest = rowBalance(row);
+  const restText =
+    rest === null
+      ? null
+      : tn(rest.kind === 'owed' ? 'repair.board.owed' : 'repair.board.collect', {
+          amount: formatMoney(rest.amount),
+        });
   const bookedFor = bookedHour(row);
   const booked =
     bookedFor === null ? null : tn('repair.booking.queue', { time: formatTime(bookedFor) });
@@ -877,6 +885,7 @@ const TicketRow = memo(function TicketRow({
     statusLabel(ticketStatus(row)),
     row.customerName,
     formatMoney(amount),
+    restText ?? '',
     details,
     reason ?? '',
     feeChanged ? tn('repair.board.feeChanged') : '',
@@ -1004,6 +1013,14 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.waiting`}
             />
           ) : null}
+          {rest === null || restText === null ? null : (
+            <Chip
+              label={restText}
+              icon="money"
+              tone={rest.kind === 'owed' ? 'warning' : 'neutral'}
+              testID={`${testID}.${rest.kind}`}
+            />
+          )}
           {booked === null ? null : (
             <Chip label={booked} icon="calendar" testID={`${testID}.booked`} />
           )}

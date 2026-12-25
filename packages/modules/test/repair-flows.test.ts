@@ -30,7 +30,11 @@ import {
   boardSort,
   boardViews,
   emptyIntakeDraft,
+  intakeBalance,
   intakeDirty,
+  intakeDownPayment,
+  rowBalance,
+  ticketBalance,
   intakeTotal,
   nextMissingPhoto,
   keptIntakeDraft,
@@ -815,6 +819,33 @@ describe('down payment and slips', () => {
     ]);
     expect(balanceAfterDownPayment(50_000, 100_000)).toEqual({ kind: 'refund', amount: 50_000 });
     expect(balanceAfterDownPayment(50_000, 50_000)).toEqual({ kind: 'due', amount: 0 });
+  });
+
+  test('a DP waits for a price: nothing is due or goes back until there is one', () => {
+    const ticket = {
+      outcome: 'in_repair' as const,
+      location: 'in_store' as const,
+      cancelFee: null,
+      quoteTotal: 0,
+      reduced: 0,
+      downPayment: 500_000,
+    };
+    expect(ticketBalance(ticket)).toBeNull();
+    expect(ticketBalance({ ...ticket, quoteTotal: 700_000 })).toEqual({
+      kind: 'due',
+      amount: 200_000,
+    });
+    expect(ticketBalance({ ...ticket, outcome: 'cancelled', cancelFee: 0 })).toEqual({
+      kind: 'refund',
+      amount: 500_000,
+    });
+    // A finished phone's row says what is left to collect; one not paid ahead says it by its total.
+    const ready = { ...ticket, outcome: 'repaired' as const, quoteTotal: 700_000 };
+    expect(rowBalance(ready)).toEqual({ kind: 'collect', amount: 200_000 });
+    expect(rowBalance({ ...ready, downPayment: null })).toBeNull();
+    const draft = { ...emptyIntakeDraft(), downPayment: '500.000' };
+    expect(intakeBalance(draft)).toBeNull();
+    expect(intakeDownPayment(draft)).toBe(500_000);
   });
 
   test('money to give back on a phone that went home reads as still owed', () => {

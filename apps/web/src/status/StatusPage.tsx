@@ -473,12 +473,14 @@ function Found({
         {view.money === null ? null : (
           <Block title={tn('repair.customerPage.money.title')} testId="money">
             <Rows rows={view.money.rows} />
-            <div className="flex items-start justify-between gap-4 border-t border-border pt-3">
-              <span className="text-body font-semibold text-text">{view.money.due.label}</span>
-              <span className="whitespace-nowrap text-heading font-semibold tabular-nums text-text">
-                {view.money.due.amount}
-              </span>
-            </div>
+            {view.money.due === null ? null : (
+              <div className="flex items-start justify-between gap-4 border-t border-border pt-3">
+                <span className="text-body font-semibold text-text">{view.money.due.label}</span>
+                <span className="whitespace-nowrap text-heading font-semibold tabular-nums text-text">
+                  {view.money.due.amount}
+                </span>
+              </div>
+            )}
           </Block>
         )}
 

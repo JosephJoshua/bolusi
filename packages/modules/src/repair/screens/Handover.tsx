@@ -38,6 +38,7 @@ import { tn } from '../i18n.js';
 import {
   capturedThumbnailRef,
   amountOwed,
+  ticketBalance,
   repairAbilities,
   staleStep,
   ticketStatus,
@@ -287,6 +288,7 @@ export function Handover({
                     ) : null}
                     <DownPaymentRows
                       total={amountOwed(shown)}
+                      balance={ticketBalance(shown)}
                       reduced={shown.reduced}
                       refunds={shown.refunds}
                       downPayment={shown.downPayment}

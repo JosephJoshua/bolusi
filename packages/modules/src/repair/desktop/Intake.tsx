@@ -9,7 +9,7 @@ import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
 import { useIntakeLastPaid, type LastPaidFact } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
-import { formatMoney, formatPhone, holdLastWord, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, holdLastWord, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Button,
   Banner,
@@ -59,8 +59,11 @@ import {
   claimWarrantyEnded,
   gradeQuestions,
   acceptsRupiahText,
-  balanceAfterDownPayment,
+  asksDownPayment,
+  intakeBalance,
   intakeDownPayment,
+  lockFilledFrom,
+  withLock,
   parseRupiah,
   type IntakeDraft,
   INTAKE_PROBLEM_KEY,
@@ -487,6 +490,7 @@ export function IntakePage({
                   downPaymentError={intakeDownPaymentError(problems, deposit)}
                   deposit={deposit}
                   accounts={accounts}
+                  methodError={problemText('downPaymentMethod')}
                   referenceError={problemText('downPaymentReference')}
                 />
               </IntakeSection>
@@ -926,7 +930,8 @@ export function DeviceFields({
           <ScreenLockFields
             kind={device.lockKind}
             value={device.passcode}
-            onChange={(lockKind, passcode) => set({ lockKind, passcode })}
+            filledFrom={lockFilledFrom(draft)}
+            onChange={(lockKind, passcode) => update(withLock(draft, lockKind, passcode))}
             error={lockError}
           />
         </>
@@ -1066,11 +1071,14 @@ function ModelField({
 function ScreenLockFields({
   kind,
   value,
+  filledFrom,
   onChange,
   error,
 }: {
   readonly kind: IntakeDraft['device']['lockKind'];
   readonly value: string;
+  /** The servisan it was filled in from, to be asked about again; null once answered here. */
+  readonly filledFrom: string | null;
   readonly onChange: (kind: IntakeDraft['device']['lockKind'], value: string) => void;
   /** Set when a lock kind is chosen but nothing was entered for it. */
   readonly error: string | undefined;
@@ -1080,7 +1088,7 @@ function ScreenLockFields({
     showLabel: tn('repair.passcode.show'),
     hideLabel: tn('repair.passcode.hide'),
     error,
-    autoFocus: true,
+    autoFocus: filledFrom === null,
     autoComplete: 'off',
     className: 'max-w-80',
   };
@@ -1101,6 +1109,14 @@ function ScreenLockFields({
           }}
           testId="repair.desk.intake.lock.kind"
         />
+        {filledFrom === null ? null : (
+          <p
+            className="mt-2 text-small font-semibold text-warning"
+            data-testid="repair.desk.intake.lock.filledFrom"
+          >
+            {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
+          </p>
+        )}
       </div>
       {kind === 'pin' ? (
         <SecretField
@@ -1489,6 +1505,7 @@ function PriceFields({
   downPaymentError,
   deposit,
   accounts,
+  methodError,
   referenceError,
   listed,
   lastPaid,
@@ -1510,6 +1527,8 @@ function PriceFields({
   /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
   readonly deposit: PaymentDeposit | null;
   readonly accounts: readonly PaymentAccountRow[];
+  /** Said beside the methods when none is picked. */
+  readonly methodError: string | undefined;
   readonly referenceError: string | undefined;
 }): React.JSX.Element {
   const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
@@ -1661,15 +1680,17 @@ function PriceFields({
             {tn('repair.aiIntake.toldPrice', { amount: formatMoney(toldPrice) })}
           </p>
         )}
-        <div className="mt-4 mr-12 ml-auto w-60">
-          <MoneyField
-            label={tn('repair.price.downPaymentInput')}
-            value={draft.downPayment === '' ? null : intakeDownPayment(draft)}
-            onChange={(amount) => update({ downPayment: amount === null ? '' : String(amount) })}
-            error={downPaymentError}
-            data-testid="repair.desk.intake.downPayment"
-          />
-        </div>
+        {!asksDownPayment(draft) ? null : (
+          <div className="mt-4 mr-12 ml-auto w-60">
+            <MoneyField
+              label={tn('repair.price.downPaymentInput')}
+              value={draft.downPayment === '' ? null : intakeDownPayment(draft)}
+              onChange={(amount) => update({ downPayment: amount === null ? '' : String(amount) })}
+              error={downPaymentError}
+              data-testid="repair.desk.intake.downPayment"
+            />
+          </div>
+        )}
         {intakeDownPayment(draft) > 0 ? (
           <div className="mt-3">
             <PaymentMethodField
@@ -1680,6 +1701,7 @@ function PriceFields({
               onChange={({ account, reference }) =>
                 update({ downPaymentAccount: account, downPaymentReference: reference })
               }
+              error={methodError}
               referenceError={referenceError}
               align="end"
               testId="repair.desk.intake.downPaymentMethod"
@@ -1796,7 +1818,7 @@ function Summary({
       type="button"
       onClick={() => onJump(problemsBy[section][0]!)}
       data-testid={`repair.desk.intake.jump.${section}`}
-      className="cursor-pointer text-left text-body font-semibold text-danger underline-offset-2 hover:underline"
+      className="min-h-6 cursor-pointer text-left text-body font-semibold text-danger underline-offset-2 hover:underline"
     >
       {label}
     </button>
@@ -1804,7 +1826,7 @@ function Summary({
   const flagged = (section: Section): boolean => showProblems && problemsBy[section].length > 0;
   const total = intakeTotal(draft.lines);
   const downPayment = intakeDownPayment(draft);
-  const balance = balanceAfterDownPayment(total, downPayment);
+  const balance = intakeBalance(draft);
   return (
     <aside
       className="@container sticky top-2 flex flex-col gap-4 self-start"
@@ -1843,8 +1865,7 @@ function Summary({
         <div className="mt-4 border-t border-border pt-4">
           <p className="text-small text-text-muted">{tn('repair.price.total')}</p>
           <p className="tabular text-display font-bold text-text">{formatMoney(total)}</p>
-          {/* An up-front payment above the total is refused beside the field, so nothing is owed back here. */}
-          {downPayment > 0 && balance.kind === 'due' ? (
+          {downPayment > 0 ? (
             <dl
               className="mt-1 flex flex-col gap-1 text-small"
               data-testid="repair.desk.intake.balance"
@@ -1853,10 +1874,12 @@ function Summary({
                 <dt>{tn('repair.price.downPayment')}</dt>
                 <dd className="tabular">{formatMoney(-downPayment)}</dd>
               </div>
-              <div className="flex justify-between gap-3 font-semibold text-text">
-                <dt>{tn('repair.price.balance')}</dt>
-                <dd className="tabular">{formatMoney(balance.amount)}</dd>
-              </div>
+              {balance === null ? null : (
+                <div className="flex justify-between gap-3 font-semibold text-text">
+                  <dt>{tn('repair.price.balance')}</dt>
+                  <dd className="tabular">{formatMoney(balance.amount)}</dd>
+                </div>
+              )}
             </dl>
           ) : null}
           <p className="text-small text-text-muted">

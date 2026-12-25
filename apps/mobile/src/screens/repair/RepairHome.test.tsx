@@ -310,6 +310,34 @@ test('a warranty claim shows the phone of its servisan instead of asking for ano
   expect(screen.query('repair.intake.device.imei.field')).toBeNull();
 });
 
+test('a claim shows the lock its servisan had and asks about it, until it is answered', async () => {
+  h = await openRepairScreenHarness(5106);
+  const base = emptyIntakeDraft();
+  const draft: IntakeDraft = {
+    ...base,
+    step: 1,
+    customer: { kind: 'existing', customerId: 'c-1', name: 'Ester', phone: '' },
+    device: {
+      ...base.device,
+      brand: 'Samsung',
+      model: 'Galaxy A54',
+      lockKind: 'pin',
+      passcode: '1234',
+    },
+    claimOf: {
+      ticketId: 't-1',
+      ticketNumber: 'ZQ1-0001',
+      warrantyUntil: null,
+      imei: '',
+      lockAsked: false,
+    },
+  };
+  const screen = await mount(h, h.cashierId, { restoredDraft: draft });
+  expect(text(screen, 'repair.intake.device.lock.filledFrom')).toContain('ZQ1');
+  await press(screen, 'repair.intake.device.lock.kind.none');
+  expect(screen.query('repair.intake.device.lock.filledFrom')).toBeNull();
+});
+
 describe('an intake restored after the app died mid-submit', () => {
   const restored = (ticketId: string): IntakeDraft => {
     const base = emptyIntakeDraft();
@@ -885,6 +913,17 @@ describe('Bayar nanti (owners; the counter asks)', () => {
     await settle();
     await press(back, 'repair.handover.primary');
     expect((await ticketRow(h, ticketId)).location).toBe('returned');
+    back.unmount();
+
+    // Gone home unpaid: the list and the servisan say so, and the counter takes the money there.
+    const list = await mount(h, h.cashierId);
+    await findOnBoard(list, h, ticketId);
+    expect(list.query(`repair.board.row.${ticketId}.owed`)).not.toBeNull();
+    await press(list, `repair.board.row.${ticketId}`);
+    expect(list.query('repair.ticket.unpaid')).not.toBeNull();
+    expect(text(list, 'repair.ticket.downPaymentRows')).toMatch(/Sisa bayar.*750\.000/s);
+    await press(list, 'repair.ticket.receive');
+    expect(list.query('repair.ticket.receive.pay')).not.toBeNull();
   });
 });
 

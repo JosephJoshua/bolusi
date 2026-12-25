@@ -110,7 +110,7 @@ export interface HandoverCustomer {
 }
 
 /** The customer's bon terms beside this servisan; null without a bon limit or a number. */
-function useHandoverBon(
+export function useHandoverBon(
   ticketId: string,
   customer: HandoverCustomer | null,
 ): CustomerTermsRow | null {

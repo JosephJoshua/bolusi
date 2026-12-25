@@ -2283,6 +2283,8 @@ function CounterPages({
             setSelectedTicketId(ticketId);
             setJustOpenedTicketId(ticketId);
             setOpenedTicketId(ticketId);
+            // Out of a search or a filter it does not match, so the list shows it.
+            setFilters(onQueue(filters, filters.view));
             setPage({ kind: 'board' });
           }}
           onCancel={() => setPage(page.returns === true ? home : { kind: 'board' })}

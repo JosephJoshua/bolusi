@@ -559,6 +559,11 @@ export function CancelStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {cancel.partsOut === null ? null : (
+        <View style={styles.partsOut}>
+          <Banner variant="warning" message={cancel.partsOut} testID={`${testID}.partsOut`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.consequence`}>
         {cancel.consequence}
       </Text>
@@ -1983,6 +1988,7 @@ const styles = StyleSheet.create({
   },
   proposalLabel: { ...type.caption, color: color.textMuted, marginTop: space.md },
   proposalReason: { ...type.bodySm, color: color.text },
+  partsOut: { marginBottom: space.md },
   consequence: { marginBottom: space.md },
   refund: { marginTop: space.sm },
   // The caption and its link share one centre line; the link's text lines up with the box's right

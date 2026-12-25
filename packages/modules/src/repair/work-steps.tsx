@@ -104,6 +104,27 @@ export function useWorkPhotos(
   };
 }
 
+/**
+ * What a step that ends the servisan unrepaired says of the parts taken for it and not put back;
+ * null when there are none, or for someone who may not read Barang.
+ */
+export function usePartsOut(ticketId: string): string | null {
+  const parts = useRepairQuery(async ({ inventory }) => {
+    if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return [];
+    const used = await inventory.query('partsForUse', {
+      useKind: REPAIR_TICKET_ENTITY,
+      useId: ticketId,
+    });
+    return (used.rows[0]?.parts ?? []).filter((part) => part.out > 0);
+  }, `partsOut:${ticketId}`);
+  const out = parts.status === 'ready' ? parts.data : [];
+  return out.length === 0
+    ? null
+    : tn('repair.unrepairable.partsOut', {
+        parts: out.map((part) => `${part.name}\u00a0×${String(part.out)}`).join(', '),
+      });
+}
+
 /** What the step reads of the servisan it ends. */
 type UnrepairableTicket = Pick<TicketDetailRow, 'id' | 'claimOfTicketId' | 'quoteTotal'>;
 
@@ -118,15 +139,7 @@ export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => vo
   const [photos, setPhotos] = useState<readonly MediaRef[]>([]);
   const [note, setNote] = useState('');
   const fees = useCancelFees(0);
-  const parts = useRepairQuery(async ({ inventory }) => {
-    if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return [];
-    const used = await inventory.query('partsForUse', {
-      useKind: REPAIR_TICKET_ENTITY,
-      useId: ticket.id,
-    });
-    return (used.rows[0]?.parts ?? []).filter((part) => part.out > 0);
-  }, `unrepairableParts:${ticket.id}`);
-  const out = parts.status === 'ready' ? parts.data : [];
+  const partsOut = usePartsOut(ticket.id);
   const noteNeeded = reason === 'other';
   const missing =
     reason === null
@@ -169,12 +182,7 @@ export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => vo
         : fee === 0
           ? tn('repair.cancel.consequenceFree')
           : tn('repair.unrepairable.charges', { amount: formatMoney(fee) }),
-    partsOut:
-      out.length === 0
-        ? null
-        : tn('repair.unrepairable.partsOut', {
-            parts: out.map((part) => `${part.name}\u00a0×${String(part.out)}`).join(', '),
-          }),
+    partsOut,
     missing,
     dirty: reason !== null || photos.length > 0 || note.trim() !== '',
     submit,
