@@ -328,7 +328,7 @@
     "stockLoss": "Stock loss",
     "stockLossHint": "Per stock count: value of missing items, at cost",
     "advance": "Kasbon",
-    "advanceHint": "Per kasbon given to one employee",
+    "advanceHint": "Per employee: all kasbon still owed, the new one included",
     "checkAmount": "That is a lot for one repair. Check the amount.",
     "save": "Save",
     "saved": "{role} limits saved.",

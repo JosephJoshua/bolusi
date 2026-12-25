@@ -53,29 +53,37 @@ async function check(name: string): Promise<void> {
 /** The 20th of February, noon at the store: Idul Fitri 2027 is on 10 March. */
 const FEBRUARY = Date.parse('2027-02-20T03:00:00Z');
 
+/** The app at `time` in the store's demo, with the owner on. */
+async function launchAt(time: number, width: number, height: number): Promise<void> {
+  const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+  const args = ['--no-sandbox'];
+  app = await electron.launch(
+    INSTALLED === undefined
+      ? { args: [...args, `${import.meta.dirname}/..`], env }
+      : { executablePath: INSTALLED, args, env },
+  );
+  page = await app.firstWindow();
+  page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+  await page.setViewportSize({ width, height });
+  await toBoard(page);
+  await page.evaluate(() => window.localStorage.clear());
+  await page.clock.install({ time });
+  await page.reload();
+  await toBoard(page);
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await expect(page.getByTestId('desktop.person')).toContainText('Andi');
+}
+
+/** The 29th of December, noon at the store. */
+const YEAR_END = Date.parse('2026-12-29T03:00:00Z');
+
 for (const [width, height] of [
   [1024, 520],
   [1366, 768],
 ] as const) {
   test(`THR and bonus at ${String(width)}×${String(height)}`, async () => {
-    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
-    const args = ['--no-sandbox'];
-    app = await electron.launch(
-      INSTALLED === undefined
-        ? { args: [...args, `${import.meta.dirname}/..`], env }
-        : { executablePath: INSTALLED, args, env },
-    );
-    page = await app.firstWindow();
-    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
-    await page.setViewportSize({ width, height });
-    await toBoard(page);
-    await page.evaluate(() => window.localStorage.clear());
-    await page.clock.install({ time: FEBRUARY });
-    await page.reload();
-    await toBoard(page);
-    await page.getByTestId('desktop.person').click();
-    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-    await expect(page.getByTestId('desktop.person')).toContainText('Andi');
+    await launchAt(FEBRUARY, width, height);
     const size = `${String(width)}x${String(height)}`;
     const id = 'pay.desk.person';
     const extras = page.getByTestId(`${id}.extras`);
@@ -136,5 +144,78 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.payout.submit').click();
     await expect(page.getByTestId(`${id}.paidOn`)).toBeVisible();
     await check(`${size}-paid`);
+  });
+
+  test(`Gaji says what a step leaves at ${String(width)}×${String(height)}`, async () => {
+    await launchAt(YEAR_END, width, height);
+    const size = `${String(width)}x${String(height)}-year-end`;
+    const id = 'pay.desk.person';
+    const table = page.getByTestId('pay.desk.table');
+    const toast = page.getByTestId('toast').last();
+    await openPlace(page, 'Tim');
+    await navButton(page, 'Gaji').first().click();
+
+    // A comma is refused, never dropped.
+    await page.getByTestId('pay.desk.setCommission').click();
+    await page.getByTestId('pay.desk.storeCommission.percent').fill('7,5');
+    await expect(page.getByTestId('pay.desk.storeCommission.percent')).toHaveValue('7,5');
+    await expect(page.getByText('Tulis persen tanpa koma, misalnya 7 atau 8.')).toBeVisible();
+    await check(`${size}-percent-comma`);
+    await page.getByTestId('pay.desk.storeCommission.percent').fill('7');
+    await page.getByTestId('pay.desk.storeCommission.submit').click();
+
+    // F2 with a person open is for that person, and counts what they owe already.
+    await table.getByText('Siti Rahayu').first().click();
+    await expect(page.getByTestId(id)).toBeVisible();
+    for (const reason of ['Bensin', 'Sekolah anak']) {
+      await page.keyboard.press('F2');
+      await expect(page.getByTestId('pay.desk.kasbon')).toContainText('Kasbon Siti Rahayu');
+      await page.getByTestId('pay.desk.kasbon.amount').fill('200000');
+      await page.getByTestId('pay.desk.kasbon.installment').fill('100000');
+      await page.getByTestId('pay.desk.kasbon.reason').fill(reason);
+      await expect(page.getByTestId('pay.desk.kasbon.plan')).toContainText('Total kasbon');
+      if (reason === 'Bensin') await check(`${size}-kasbon`);
+      await page.getByTestId('pay.desk.kasbon.submit').click();
+      await expect(page.getByTestId('pay.desk.kasbon')).toHaveCount(0);
+    }
+    await page.getByTestId(`${id}.more`).click();
+    await expect(page.getByRole('menuitem', { name: /Sekolah anak/ })).toBeVisible();
+    await check(`${size}-two-kasbon`);
+    await page.getByRole('menuitem', { name: /Batalkan kasbon.*Bensin/ }).click();
+    await expect(page.getByTestId('pay.desk.undo.person')).toContainText('Siti');
+    await expect(page.getByTestId('pay.desk.undo.note')).toContainText('Bensin');
+    await check(`${size}-cancel-kasbon`);
+    await page.keyboard.press('Escape');
+
+    // Commission by hand is asked about with the figure it leaves.
+    await page.getByTestId(`${id}.more`).click();
+    await page.getByRole('menuitem', { name: 'Koreksi komisi' }).click();
+    await page.getByTestId('pay.desk.adjust.amount').fill('10000');
+    await page.getByTestId('pay.desk.adjust.reason').fill('Garansi dikerjakan ulang');
+    await page.getByTestId('pay.desk.adjust.submit').click();
+    await expect(page.getByTestId('pay.desk.adjust.confirm')).toContainText('Kurangi komisi');
+    await check(`${size}-adjust-confirm`);
+    await page.getByTestId('pay.desk.adjust.confirm.confirm').click();
+    await expect(toast).toContainText('Komisi diubah');
+
+    // Once December is paid with PPh 21 on, money given now is left out of the year's tax.
+    await page.getByTestId('pay.desk.setBpjs').click();
+    await page.getByTestId('pay.desk.bpjs.taxOn').click();
+    await page.getByTestId('pay.desk.bpjs.submit').click();
+    await page.getByTestId(`${id}.pay`).click();
+    await page.getByTestId('pay.desk.payout').getByText('Uang pribadi pemilik').click();
+    await page.getByTestId('pay.desk.payout.submit').click();
+    await expect(page.getByTestId(`${id}.paidOn`)).toBeVisible();
+    await expect(page.getByTestId(`${id}.taxYear`)).toContainText('yang tercatat di Bolusi');
+    await page.getByTestId(`${id}.taxYear`).scrollIntoViewIfNeeded();
+    await check(`${size}-tax-year`);
+    await page.getByTestId(`${id}.extras.giveBonus`).click();
+    await page.getByTestId('pay.desk.bonus.amount').fill('250000');
+    await page.getByTestId('pay.desk.bonus.reason').fill('Akhir tahun');
+    await expect(page.getByTestId('pay.desk.bonus.yearSettled')).toBeVisible();
+    await check(`${size}-bonus-year-settled`);
+    await page.getByTestId('pay.desk.bonus.when').getByText('Bersama gaji').click();
+    await page.getByTestId('pay.desk.bonus.submit').click();
+    await expect(toast).toContainText(/Januari\s2027/);
   });
 }

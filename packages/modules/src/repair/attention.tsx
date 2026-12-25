@@ -28,10 +28,13 @@ import {
   describeRepairApproval,
   type CashOutPlaces,
 } from './approval-copy.js';
-import { isClockApproval } from '../pay/approval-copy.js';
+import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
+import { kasbonWith } from '../pay/forms.js';
+import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
 import {
+  accountLabel,
   dayStart as storeDayStart,
   differenceToSettle,
   drawerSourceLine,
@@ -61,7 +64,7 @@ import {
   type StandingPay,
 } from '../pay/stands-flags.js';
 import { readOverpaidKasbon, type OverpaidKasbon } from '../pay/kasbon-flags.js';
-import { PAY_PERMISSION } from '../pay/constants.js';
+import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '../pay/constants.js';
 import type { ThrToPayRow } from '../pay/queries.js';
 import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
@@ -174,6 +177,8 @@ export interface AttentionRequest {
   readonly ticket: TicketSummaryRow | null;
   /** A cash-out's drawer and bank account by name; null for every other kind. */
   readonly places: CashOutPlaces | null;
+  /** What a kasbon adds to and where its money comes from; absent for every other kind. */
+  readonly kasbon?: KasbonAsked | undefined;
 }
 
 /**
@@ -184,7 +189,10 @@ export function describeAttentionRequest(
   item: AttentionRequest,
   options: { readonly namesTicket?: boolean } = {},
 ): ApprovalDescription {
-  const described = describeRepairApproval(item.request, item.places);
+  const described =
+    item.kasbon === undefined
+      ? describeRepairApproval(item.request, item.places)
+      : describePayApproval(item.request, item.kasbon);
   if (options.namesTicket !== true || item.ticket === null) return described;
   return { ...described, notes: [ticketLine(item.ticket), ...described.notes] };
 }
@@ -241,6 +249,38 @@ async function cashOutPlaces(
           : null,
     };
   };
+}
+
+/** Each kasbon asked, with its source named and the monthly cut it would come to. */
+async function kasbonsAsked(
+  rt: RepairRuntime,
+  requests: readonly ApprovalRow[],
+): Promise<ReadonlyMap<string, KasbonAsked>> {
+  const asked = requests.filter((row) => row.kind === PAY_APPROVAL_KIND.advance);
+  const { pay } = rt;
+  if (asked.length === 0 || pay === undefined) return new Map();
+  const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
+    ? (await rt.money.query('drawers', { includeInactive: true })).rows
+    : [];
+  const accounts = (await rt.money.query('paymentAccounts', { includeInactive: true })).rows;
+  const several = drawers.filter((row) => row.active).length > 1;
+  const out = new Map<string, KasbonAsked>();
+  for (const request of asked) {
+    const account = String(request.input['account'] ?? CASH_ACCOUNT);
+    const drawer = drawers.find((row) => row.ref === account) ?? null;
+    const before = (await pay.query('kasbon', { userId: request.targetId })).rows[0] ?? null;
+    out.set(request.id, {
+      from:
+        account === CASH_ACCOUNT || drawer !== null
+          ? drawerSourceLine(drawer, several)
+          : tpay('pay.approval.from', { place: accountLabel(account, accounts, []) }),
+      cut: kasbonWith(before, {
+        amount: request.amount,
+        installment: Number(request.input['installment'] ?? 0),
+      }).installment,
+    });
+  }
+  return out;
 }
 
 /** A servisan holding parts in another Kualitas than its customer agreed to. */
@@ -1822,6 +1862,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
   }
   const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
   const placesOf = await cashOutPlaces(rt, waiting);
+  const kasbonOf = await kasbonsAsked(rt, waiting);
   // Oldest first: whoever asked first has waited longest.
   const requests = [...waiting]
     .sort((a, b) => a.requestedAt - b.requestedAt)
@@ -1829,6 +1870,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       request,
       ticket: byId.get(request.targetId) ?? null,
       places: placesOf(request),
+      kasbon: kasbonOf.get(request.id),
     }));
 
   const can = repairAbilities(rt.hasPermission);

@@ -714,6 +714,7 @@ describe('PPh 21', () => {
     expect(
       taxYear('K/0', { months: 12, gross: 120_000_000, pension: 3_600_000, withheld: 0 }),
     ).toEqual({
+      months: 12,
       gross: 120_000_000,
       jabatan: 6_000_000,
       pension: 3_600_000,
@@ -1559,6 +1560,10 @@ describe('in Kas', () => {
 
   test('a kasbon and a repayment are recorded only after their money, and cancelled the same way', async () => {
     const h = await harness(9404);
+    const directory = {
+      holdsPermission: async (userId: string, permission: string) =>
+        h.hasPermission(userId, permission),
+    };
     await kasbon(h, 300_000);
     const grant = await lastOp(h, 'pay.advance_granted');
     const grantMoney = await lastOp(h, 'money.kasbon_granted');
@@ -1571,7 +1576,7 @@ describe('in Kas', () => {
       `0191e000-0000-7000-8000-0000000c0d${n.toString(16).padStart(2, '0')}`;
     // Pushed alone, as a modified app could, a kasbon with no money behind it is refused.
     await expectRefused(
-      h.checkRule({ ...grant, entityId: fresh(1) }),
+      h.checkRule({ ...grant, entityId: fresh(1) }, undefined, directory),
       'VALIDATION_FAILED',
       'pay.refusal.moneyNotRecorded',
     );

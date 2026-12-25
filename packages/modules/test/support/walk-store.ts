@@ -59,7 +59,9 @@ export async function walkStore(
       if (pushed.has(op.id)) continue;
       pushed.add(op.id);
       try {
-        await server.checkRule(op);
+        await server.checkRule(op, undefined, {
+          holdsPermission: async (userId, permission) => server.hasPermission(userId, permission),
+        });
       } catch (error) {
         const why = `${op.type}: ${refusalKeyOf(error) ?? String(error)}`;
         refusedAll.push(why);

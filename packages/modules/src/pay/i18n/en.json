@@ -75,7 +75,8 @@
     "thrChangedNote": "Write a reason when the THR amount is changed.",
     "startDayAhead": "The first day of work cannot be after today.",
     "extraNotFound": "This THR or bonus is not at this store.",
-    "extraSettled": "This is already counted in a salary payment. Cancel that salary first."
+    "extraSettled": "This is already counted in a salary payment. Cancel that salary first.",
+    "owners": "Owners do not take a kasbon in Gaji. For money an owner takes, use the cash handed to the owner in Kas."
   },
   "place": {
     "title": "Pay"
@@ -126,7 +127,8 @@
     "bonus": "Bonus {amount}",
     "thrDue": "THR {amount}, due by {date}",
     "thrLate": "THR {amount} is late, it was due {date}",
-    "thrUnset": "THR not set for {count} employees"
+    "thrUnset": "THR not set for {count} employees",
+    "refusedChip": "Kasbon rejected"
   },
   "person": {
     "salary": "Monthly salary",
@@ -181,7 +183,8 @@
     "pph21Refund": "PPh 21 paid back",
     "bonus": "Bonus",
     "cancelThr": "Cancel THR {amount} ({date})",
-    "cancelBonus": "Cancel bonus {amount} ({date})"
+    "cancelBonus": "Cancel bonus {amount} ({date})",
+    "refused": "Kasbon {amount} was not approved."
   },
   "kasbon": {
     "title": "Give kasbon",
@@ -211,7 +214,9 @@
     "askedFor": "Advance request sent to the owner.",
     "installmentHintEmpty": "Taken from pay every month until paid off.",
     "current": "Kasbon left now: {amount}.",
-    "currentOver": "Kasbon overpaid: {amount}."
+    "currentOver": "Kasbon overpaid: {amount}.",
+    "planAll": "Kasbon in total {owed}, {cut} taken from the next salary. Paid off in {months} months.",
+    "planCovered": "Nothing is taken from pay: what was overpaid covers it."
   },
   "repay": {
     "title": "Take a kasbon installment",
@@ -265,7 +270,7 @@
     "percent": "Percent of profit",
     "save": "Save",
     "missingSalary": "Enter the monthly salary.",
-    "missingPercent": "Enter a percent from 0 to 100.",
+    "missingPercent": "Enter a percent from 1 to 100.",
     "done": "{name}’s salary saved.",
     "ownHint": "Applies to servisan finished after saving.",
     "bpjs": "BPJS programmes",
@@ -273,7 +278,9 @@
     "bpjsWageHint": "Leave empty when it is the salary.",
     "ptkp": "PTKP status",
     "ptkpHint": "TK = single, K = married, number = dependants (at most 3).",
-    "ptkpUnset": "Not set: counted as TK/0."
+    "ptkpUnset": "Not set: counted as TK/0.",
+    "percentWhole": "Write the percent without a comma, for example 7 or 8.",
+    "ownOff": "Technician commission is off at this store, so this own rate does not count yet. Turn it on in Store commission."
   },
   "storeCommission": {
     "title": "Store commission",
@@ -294,7 +301,11 @@
     "save": "Save",
     "missingAmount": "Enter the amount.",
     "missingReason": "Write the reason.",
-    "done": "Commission changed."
+    "done": "Commission changed.",
+    "confirmAdd": "Add {amount} to {name}’s commission?",
+    "confirmDeduct": "Take {amount} off {name}’s commission?",
+    "confirmResult": "Commission not paid yet goes from {owed} to {result}.",
+    "confirmBelow": "Commission not paid yet is {owed}. The other {short} comes off the salary."
   },
   "undo": {
     "advanceTitle": "Cancel kasbon of {amount}?",
@@ -307,7 +318,7 @@
     "payoutMessage": "That month’s salary, commission and kasbon installment count as unpaid again.",
     "payoutConfirm": "Cancel pay",
     "writeOffTitle": "Write off {amount} of kasbon?",
-    "writeOffMessage": "This kasbon is no longer owed.",
+    "writeOffMessage": "This kasbon is no longer owed. A write-off cannot be cancelled.",
     "writeOffConfirm": "Write off",
     "reason": "Reason",
     "missingReason": "Write the reason.",
@@ -318,7 +329,9 @@
     "thrConfirm": "Cancel THR",
     "bonusTitle": "Cancel bonus {amount}?",
     "bonusMessage": "This bonus counts as never given.",
-    "bonusConfirm": "Cancel bonus"
+    "bonusConfirm": "Cancel bonus",
+    "at": "Recorded",
+    "note": "Note"
   },
   "discard": {
     "title": "Discard this?",
@@ -330,7 +343,9 @@
     "title": "Kasbon for {name}",
     "balanceAfter": "Total kasbon if approved: {amount}",
     "installment": "{amount} a month",
-    "reason": "For: {reason}"
+    "reason": "For: {reason}",
+    "cutAll": "Taken from the next salary if approved: {amount}",
+    "from": "Paid from: {place}"
   },
   "own": {
     "title": "My pay",
@@ -405,7 +420,8 @@
     "final": "Final for the A1 slip.",
     "short": "Held back too little",
     "over": "Held back too much",
-    "even": "Difference"
+    "even": "Difference",
+    "partial": "Counts only the {months} months recorded in Bolusi. For the A1 slip, add this year’s other months."
   },
   "clock": {
     "title": "Attendance",
@@ -654,7 +670,8 @@
     "missingStart": "Choose the first day of work.",
     "done": "THR details for {name} saved.",
     "byRule": "THR by the rule",
-    "setShort": "Set up"
+    "setShort": "Set up",
+    "yearSettled": "December’s pay is already paid, so this year’s PPh 21 leaves this THR out. Cancel December’s pay first, record this THR, then pay December again."
   },
   "bonus": {
     "give": "Give a bonus",
@@ -669,9 +686,10 @@
     "missingAmount": "Enter the bonus amount.",
     "missingReason": "Write the reason.",
     "doneNow": "Bonus for {name} is paid.",
-    "doneLater": "Bonus for {name} goes with the salary.",
+    "doneLater": "Bonus for {name} is added to the {month} salary.",
     "given": "Bonus: {reason}",
     "waiting": "Not paid yet, goes with the salary",
-    "paidWith": "With the {month} salary"
+    "paidWith": "With the {month} salary",
+    "yearSettled": "December’s pay is already paid, so this year’s PPh 21 leaves this bonus out. Cancel December’s pay first, record this bonus, then pay December again."
   }
 }

@@ -83,6 +83,7 @@ export const PAY_REFUSALS = defineRefusals(
   'pay',
   [
     'notStaff',
+    'owners',
     'self',
     'alreadyRecorded',
     'accountNotUsable',
@@ -155,6 +156,15 @@ async function requireStaff(ctx: Parameters<Rule>[1], userId: string): Promise<v
   throw refuse('notStaff', {
     code: 'VALIDATION_FAILED',
     details: { field: 'userId', issue: 'does not work at this store' },
+  });
+}
+
+/** Owners are not paid through Gaji, so no payout would ever take a kasbon of theirs back. */
+async function requireNotOwner(ctx: Parameters<Rule>[1], userId: string): Promise<void> {
+  if (!(await ctx.holdsPermission(userId, PAY_PERMISSION.manage, { uses: false }))) return;
+  throw refuse('owners', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'userId', issue: 'an owner is not paid through Gaji' },
   });
 }
 
@@ -404,6 +414,7 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
   await requireNew(ctx.db, 'payAdvances', op);
   requireOther(op, payload.userId);
   await requireStaff(ctx, payload.userId);
+  await requireNotOwner(ctx, payload.userId);
   await requirePayAccount(ctx, op, payload.account, 'out');
   // What someone owed from before Bolusi is entered once per person: a sheet imported on two devices
   // before either sent it would otherwise have them owe it twice.

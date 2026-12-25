@@ -31,6 +31,7 @@ import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
@@ -752,6 +753,8 @@ export function moneyRuntimeOf(
         ...(await depositCustomers(repair.sales, documents)),
       ]),
     kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
+    takesKasbon: (userId) =>
+      repair.pay?.colleagueHasPermission(userId, PAY_PERMISSION.manage) !== true,
   };
 }
 

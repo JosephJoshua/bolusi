@@ -668,7 +668,8 @@ export function AttentionPage({
               request={deciding.request}
               description={describeAttentionRequest(deciding, { namesTicket: visiting })}
               askedAt={attentionTime(deciding.request.requestedAt, readAt)}
-              onDone={() => {
+              onDone={(notice) => {
+                done.say(notice);
                 setDeciding(null);
                 reload();
               }}

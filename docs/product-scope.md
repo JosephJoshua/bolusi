@@ -986,7 +986,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   it; marking Selesai on someone else's servisan takes it over, 2026-12-01;
   reopening a finished one and finishing it again leaves it with whoever first
   finished it, 2026-12-09), and is earned once the phone has gone home fully paid; with "Bayar nanti",
-  once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
+  once the debt is paid. The rate is the one of the day it was last paid off: a later
+  refund or price cut lowers the amount, never the rate. Cancel fees and warranty claims earn nothing. A refund,
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
   or deduct by hand with a reason (work that came back under warranty).
@@ -995,7 +996,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   one balance per person. The person may repay into Kas any time; only an
   owner records a repayment into a bank account or cancels a repayment. A
   Manajer's kasbon limit (2026-12-08) is on what the person would owe with the
-  new kasbon, not the kasbon alone; above it an owner approves.
+  new kasbon, not the kasbon alone; above it an owner approves. Owners are not paid
+  through Gaji, so they are given no kasbon there.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.
