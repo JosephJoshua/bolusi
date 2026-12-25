@@ -109,6 +109,7 @@
     "arrivalBeforeSent": "Perkiraan tiba tidak boleh sebelum tanggal kirim.",
     "requestNotFound": "Permintaan barang ini tidak ditemukan.",
     "requestClosed": "Permintaan ini sudah dijawab atau dibatalkan.",
+    "requestClosedSent": "Permintaan ini sudah dijawab atau dibatalkan, tetapi barangnya tetap tercatat dikirim. Batalkan kiriman itu jika barang belum berangkat.",
     "requestMismatch": "Kiriman ini tidak sesuai dengan permintaannya.",
     "barcodeNotShops": "Kode ini bukan barcode toko untuk barang ini.",
     "hasBarcode": "Barang ini sudah memiliki barcode.",
@@ -504,6 +505,8 @@
       "extra": "Lebih {count}",
       "notSent": "Tidak terkirim",
       "overHint": "Tercatat sampai lebih banyak dari yang dikirim.",
+      "overCancelled": "Kiriman ini dibatalkan, tetapi barangnya sampai di toko tujuan.",
+      "overClosed": "Barang yang dicatat hilang atau kembali ternyata sampai.",
       "history": "Riwayat",
       "arrival": "Diterima",
       "line": "{name} × {qty}",
@@ -546,7 +549,8 @@
       "note": "Catatan (opsional)",
       "send": "Kirim",
       "pickFirst": "Pilih toko tujuan dan barang terlebih dahulu.",
-      "stockLeaves": "Stok toko ini langsung berkurang."
+      "stockLeaves": "Stok toko ini langsung berkurang.",
+      "goesTo": "Dikirim ke {store}. Stok toko ini langsung berkurang."
     },
     "receive": {
       "title": "Terima kiriman",
@@ -555,7 +559,9 @@
       "nothing": "Isi jumlah yang sampai terlebih dahulu.",
       "note": "Catatan (opsional)",
       "sent": "Dikirim {count}",
-      "waiting": "Masih ditunggu {count}"
+      "waiting": "Masih ditunggu {count}",
+      "lost": "{count} dicatat hilang",
+      "back": "{count} diambil kembali pengirim"
     },
     "settle": {
       "title": "Selesaikan kiriman",
@@ -569,7 +575,9 @@
       "nothing": "Isi jumlah terlebih dahulu.",
       "tooMany": "Melebihi yang belum sampai.",
       "needReason": "Tulis alasan terlebih dahulu.",
-      "overCaption": "Dikurangi dari stok toko ini"
+      "overCaption": "Dikurangi dari stok toko ini",
+      "overLost": "Sudah dicatat hilang, jadi stok toko ini tidak berubah",
+      "overPart": "{count} dikurangi dari stok toko ini, sisanya sudah dicatat hilang"
     },
     "done": {
       "sent": "Barang dikirim.",
@@ -1063,6 +1071,7 @@
     "save": "Simpan",
     "useMarkup": "Gunakan harga markup ({price})",
     "empty": "Isi harga terlebih dahulu.",
+    "free": "Rp 0 berarti toko tujuan tidak membayar barang ini. Tekan Simpan lagi jika benar.",
     "saved": "Harga kirim disimpan.",
     "arrived": "Sudah diterima",
     "hintArrived": "Sudah diterima tanpa harga. Harga ini tidak dapat diubah setelah disimpan.",
@@ -1071,10 +1080,10 @@
   },
   "markup": {
     "title": "Markup harga kirim",
-    "hint": "Harga kirim dihitung dari modal rata-rata Gudang ditambah markup kategori. Berlaku untuk Kiriman yang belum diterima.",
+    "hint": "Harga kirim dihitung dari modal rata-rata Gudang ditambah markup kategori. Berlaku untuk Kiriman berikutnya.",
     "suffix": "%",
     "placeholder": "0",
-    "bad": "Isi 0 sampai {max}.",
+    "bad": "Isi angka bulat 0 sampai {max}.",
     "save": "Simpan",
     "saved": "Markup disimpan.",
     "empty": "Belum ada kategori."

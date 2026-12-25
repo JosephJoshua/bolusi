@@ -1,11 +1,12 @@
 /**
- * ReceiveTransferStep — what arrived from another store: each part opens at what is still to come,
+ * ReceiveTransferStep — what arrived from another store: each part opens at what is still awaited,
  * and the person sets what actually came. Saving adds it to this store's stock in one go; what did
  * not come stays "Belum sampai" on the transfer.
  */
 import { QuantityStepper, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
 import { useReceiveTransfer } from '../../transfers/actions.js';
@@ -63,6 +64,7 @@ export function ReceiveTransferStep({
                 max={toCome}
                 decreaseLabel={ti('inventory.stepper.decrease')}
                 increaseLabel={ti('inventory.stepper.increase')}
+                limitLabel={limitText}
                 caption={receiveCaption(line, count)}
                 testID={`${testID}.line.${line.itemId}.qty`}
               />

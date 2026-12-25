@@ -722,7 +722,8 @@ describe('cancelling', () => {
     expect(await onHand(a, battery)).toBe(2);
     for (const phone of [a, b]) {
       const row = await transfer(phone, transferId);
-      expect(row.stage).toBe('cancelled');
+      // The goods are at B, so it is not read as cancelled.
+      expect(row.stage).toBe('done');
       expect(row.missingQty).toBe(0);
     }
   });

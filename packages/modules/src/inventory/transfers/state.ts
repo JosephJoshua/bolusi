@@ -54,8 +54,10 @@ export function transferStage(
 ): TransferStage {
   if (lines.some((line) => line.missing < 0)) return 'over';
   // An arrival settled on a cancelled transfer and then voided leaves its parts to place again.
-  if (cancelled && lines.every((line) => line.missing === 0)) return 'cancelled';
-  if (lines.every((line) => line.missing === 0)) return 'done';
+  if (lines.every((line) => line.missing === 0)) {
+    // A cancel that crossed an arrival, settled as arrived: the goods are at the other store.
+    return cancelled && lines.every((line) => line.arrived === 0) ? 'cancelled' : 'done';
+  }
   return lines.some((line) => line.arrived > 0) ? 'partial' : 'sent';
 }
 
@@ -82,9 +84,20 @@ export function transferActions(state: Pick<TransferState, 'stage' | 'lines' | '
   };
 }
 
-/** Whether nothing of it is at the other store or may still get there: all of it came back. */
+/** Of a part, how many stay written off: less those the receiver counted in after all. */
+export const stillLost = (line: Pick<TransferLineState, 'lost' | 'found'>): number =>
+  line.lost - line.found;
+
+/** Of a part, how many stay back on the sender's shelf: less those that had arrived after all. */
+export const stillBack = (line: Pick<TransferLineState, 'back' | 'arrivedLate'>): number =>
+  line.back - line.arrivedLate;
+
+/**
+ * Whether nothing of it is at the other store or still awaited there: all of it came back or was
+ * written off.
+ */
 export const transferUndone = (lines: readonly TransferLineState[]): boolean =>
-  lines.every((line) => line.arrived === 0 && line.back - line.arrivedLate >= line.sent);
+  lines.every((line) => line.arrived === 0 && stillBack(line) + stillLost(line) >= line.sent);
 
 /** One part's state from what was sent and what its arrivals and settlements add up to. */
 export function lineState(
@@ -246,8 +259,8 @@ export function settlementFits(
   if (closing > 0) return closing <= Math.max(0, current.missing);
   return (
     opening <= Math.max(0, -current.missing) &&
-    found <= current.lost - current.found &&
-    arrived <= current.back - current.arrivedLate
+    found <= stillLost(current) &&
+    arrived <= stillBack(current)
   );
 }
 
@@ -259,7 +272,7 @@ export function excessLines(
   current: TransferLineState,
   qty: number,
 ): { readonly outcome: 'found' | 'arrived'; readonly qty: number }[] {
-  const found = Math.min(qty, Math.max(0, current.lost - current.found));
+  const found = Math.min(qty, Math.max(0, stillLost(current)));
   const lines: { outcome: 'found' | 'arrived'; qty: number }[] = [];
   if (found > 0) lines.push({ outcome: 'found', qty: found });
   if (qty - found > 0) lines.push({ outcome: 'arrived', qty: qty - found });
