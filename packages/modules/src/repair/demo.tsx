@@ -2253,7 +2253,7 @@ export function demoRepairRuntime(
         tickets
           .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
           .flatMap((t) =>
-            t.outsideJobs.map(({ id, technician, backAt, price }) => {
+            t.outsideJobs.map(({ id, technician, backAt, price, theirBill }) => {
               const money = { price, paid: ledger.paidOnOutsideJob(id) };
               return {
                 id,
@@ -2265,6 +2265,7 @@ export function demoRepairRuntime(
                 deviceBrand: t.deviceBrand,
                 deviceModel: t.deviceModel,
                 stage: outsideJobStage(money),
+                theirBill,
               };
             }),
           )
@@ -4100,7 +4101,8 @@ export function demoRepairRuntime(
       sales: () => salesDemo!,
       kasbon: (userId) => pay!.owed(userId),
       // The requests the store starts with are asked before its pay is made: none is added yet.
-      clocksAdded: (userId, kind, at) => pay?.clocksAdded(userId, kind, at) ?? 0,
+      clocksAdded: (userId, kind) => pay?.clocksAdded(userId, kind) ?? [],
+      clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,
@@ -4166,17 +4168,27 @@ export function demoRepairRuntime(
     },
     notify,
   });
-  // What a bill came to and when it was paid, as commission reads it.
+  // What a bill came to and when it was paid off, as commission reads it.
   const settlementOf = (documentId: string): DocumentSettlement | undefined => {
     const recorded = ledger.documentMoney(documentId);
     if (recorded === null) return undefined;
-    const paid = recorded.entries.filter(
-      (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
-    );
+    let owed = 0;
+    let settledAt: number | null = null;
+    // The entries that stand, in the order made: the last one that brought the debt to nothing.
+    for (const entry of recorded.entries
+      .filter((one) => one.voidedAt === null)
+      .sort((a, b) => a.createdAt - b.createdAt)) {
+      const before = owed;
+      owed +=
+        entry.kind === 'charge_recorded' || entry.kind === 'refund_paid'
+          ? entry.amount
+          : -entry.amount;
+      if (before > 0 && owed <= 0) settledAt = entry.createdAt;
+    }
     return {
       balance: recorded.balance,
       revenue: recorded.charged - recorded.reduced,
-      lastPaidAt: paid.length === 0 ? null : Math.max(...paid.map((entry) => entry.createdAt)),
+      settledAt,
     };
   };
   /** What a repair cost: its parts and its outside technicians; null while one of them is unknown. */

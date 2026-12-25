@@ -43,7 +43,7 @@ export interface OutsideJob {
 }
 
 /** One outside repair with what was paid on it. */
-export interface OutsideJobMoney extends Omit<OutsideJob, 'theirBill'> {
+export interface OutsideJobMoney extends OutsideJob {
   readonly ticketId: string;
   readonly ticketNumber: string;
   readonly deviceBrand: string;
@@ -146,6 +146,7 @@ export async function outsideJobsMoney(
       'j.technician',
       'j.backAt',
       'j.price',
+      'j.storeJobId',
       't.ticketNumber',
       't.deviceBrand',
       't.deviceModel',
@@ -181,6 +182,7 @@ export async function outsideJobsMoney(
       backAt: Number(row.backAt),
       ...money,
       stage: outsideJobStage(money),
+      theirBill: row.storeJobId !== null,
     };
   });
 }

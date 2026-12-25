@@ -28,10 +28,13 @@ import {
   describeRepairApproval,
   type CashOutPlaces,
 } from './approval-copy.js';
-import { isClockApproval } from '../pay/approval-copy.js';
+import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
+import { kasbonWith } from '../pay/forms.js';
+import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
 import {
+  accountLabel,
   dayStart as storeDayStart,
   differenceToSettle,
   drawerSourceLine,
@@ -61,7 +64,7 @@ import {
   type StandingPay,
 } from '../pay/stands-flags.js';
 import { readOverpaidKasbon, type OverpaidKasbon } from '../pay/kasbon-flags.js';
-import { PAY_PERMISSION } from '../pay/constants.js';
+import { PAY_APPROVAL_KIND, PAY_PERMISSION } from '../pay/constants.js';
 import type { ThrToPayRow } from '../pay/queries.js';
 import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
@@ -179,6 +182,8 @@ export interface AttentionRequest {
   readonly ticket: TicketSummaryRow | null;
   /** A cash-out's drawer and bank account by name; null for every other kind. */
   readonly places: CashOutPlaces | null;
+  /** What a kasbon adds to and where its money comes from; absent for every other kind. */
+  readonly kasbon?: KasbonAsked | undefined;
 }
 
 /**
@@ -189,7 +194,10 @@ export function describeAttentionRequest(
   item: AttentionRequest,
   options: { readonly namesTicket?: boolean } = {},
 ): ApprovalDescription {
-  const described = describeRepairApproval(item.request, item.places);
+  const described =
+    item.kasbon === undefined
+      ? describeRepairApproval(item.request, item.places)
+      : describePayApproval(item.request, item.kasbon);
   if (options.namesTicket !== true || item.ticket === null) return described;
   return { ...described, notes: [ticketLine(item.ticket), ...described.notes] };
 }
@@ -246,6 +254,41 @@ async function cashOutPlaces(
           : null,
     };
   };
+}
+
+/** Each kasbon asked, with its source named and the monthly cut it would come to. */
+async function kasbonsAsked(
+  rt: RepairRuntime,
+  requests: readonly ApprovalRow[],
+): Promise<ReadonlyMap<string, KasbonAsked>> {
+  const asked = requests.filter((row) => row.kind === PAY_APPROVAL_KIND.advance);
+  const { pay } = rt;
+  if (asked.length === 0 || pay === undefined) return new Map();
+  const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
+    ? (await rt.money.query('drawers', { includeInactive: true })).rows
+    : [];
+  // As cashOutPlaces: who gives kasbon may not take payments, and still decides the request.
+  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+    ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
+    : [];
+  const several = drawers.filter((row) => row.active).length > 1;
+  const out = new Map<string, KasbonAsked>();
+  for (const request of asked) {
+    const account = String(request.input['account'] ?? CASH_ACCOUNT);
+    const drawer = drawers.find((row) => row.ref === account) ?? null;
+    const before = (await pay.query('kasbon', { userId: request.targetId })).rows[0] ?? null;
+    out.set(request.id, {
+      from:
+        account === CASH_ACCOUNT || drawer !== null
+          ? drawerSourceLine(drawer, several)
+          : tpay('pay.approval.from', { place: accountLabel(account, accounts, []) }),
+      cut: kasbonWith(before, {
+        amount: request.amount,
+        installment: Number(request.input['installment'] ?? 0),
+      }).installment,
+    });
+  }
+  return out;
 }
 
 /** A servisan holding parts in another Kualitas than its customer agreed to. */
@@ -418,6 +461,8 @@ export interface ReportSpot {
 
 export interface FlaggedRow {
   readonly conflictId: string;
+  /** The record's other flags, checked off with it (a clock both far and late to arrive). */
+  readonly otherConflictIds?: readonly string[] | undefined;
   /** The record's own id, which names its row. */
   readonly entityId: string;
   /** Its name in a bulk result ("Biaya toko", a part). */
@@ -1285,13 +1330,15 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
 function clockRow(
-  { conflictId, clock, why, detectedAt, syncedAt }: FarClock,
+  { conflictIds, clock, why, detectedAt, syncedAt }: FarClock,
   readAt: number,
 ): FlaggedRow {
+  const [conflictId = '', ...otherConflictIds] = conflictIds;
   const copy = clockFarCopy(clock);
   const off = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
   return {
     conflictId,
+    otherConflictIds,
     entityId: clock.id,
     label: copy.name,
     photo: clock.photo,
@@ -1876,6 +1923,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
   }
   const byId = new Map(tickets.map((ticket) => [ticket.id, ticket]));
   const placesOf = await cashOutPlaces(rt, waiting);
+  const kasbonOf = await kasbonsAsked(rt, waiting);
   // Oldest first: whoever asked first has waited longest.
   const requests = [...waiting]
     .sort((a, b) => a.requestedAt - b.requestedAt)
@@ -1883,6 +1931,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       request,
       ticket: byId.get(request.targetId) ?? null,
       places: placesOf(request),
+      kasbon: kasbonOf.get(request.id),
     }));
 
   const can = readerAbilities(rt);
@@ -2320,6 +2369,16 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
   );
 }
 
+/** Marks every flag of a record checked: a second one left standing would bring it back. */
+async function acknowledgeFlags(
+  conflicts: NonNullable<ReturnType<typeof useRepairRuntime>['conflicts']>,
+  row: Pick<FlaggedRow, 'conflictId' | 'otherConflictIds'>,
+): Promise<void> {
+  for (const conflictId of [row.conflictId, ...(row.otherConflictIds ?? [])]) {
+    await conflicts.run('acknowledgeConflict', { conflictId, note: null });
+  }
+}
+
 /**
  * Marking a flagged record checked, for Perlu dicek on the phone and the PC: one at a time,
  * refused where the server would refuse it, and `onDone` once it is recorded so the list reads again.
@@ -2334,9 +2393,10 @@ export function useMarkCountChecked(onDone: () => void): {
   const mark = async (row: FlaggedRow): Promise<void> => {
     const conflicts = runtime.conflicts;
     if (conflicts === undefined) return;
-    const done = await runner.run(() =>
-      conflicts.run('acknowledgeConflict', { conflictId: row.conflictId, note: null }),
-    );
+    const done = await runner.run(async () => {
+      await acknowledgeFlags(conflicts, row);
+      return true;
+    });
     if (done === undefined) return;
     say(tn('repair.attention.countChanges.checked'));
     onDone();
@@ -2406,7 +2466,10 @@ export function useMarkAllCountsChecked(onDone: () => void): {
     void bulk
       .run(
         rows.map((row) => ({ id: row.conflictId, name: row.label })),
-        (conflictId) => conflicts.run('acknowledgeConflict', { conflictId, note: null }),
+        async (conflictId) => {
+          const row = rows.find((one) => one.conflictId === conflictId);
+          if (row !== undefined) await acknowledgeFlags(conflicts, row);
+        },
       )
       .then((outcome) => {
         if (outcome === null) return;

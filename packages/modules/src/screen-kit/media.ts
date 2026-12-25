@@ -16,9 +16,12 @@ export interface CaptureRequest {
   readonly title: string;
   /**
    * Which camera opens: the back one (the default, for a phone or a nota) or the one facing the
-   * person holding the device (a photo of themselves at "Absen"). A PC has one camera.
+   * person holding the device (a photo of themselves at "Absen"). A PC has one camera, and takes
+   * no saved picture for a photo of the person themselves.
    */
   readonly facing?: 'back' | 'front' | undefined;
+  /** Already-localized: what to do instead on a PC with no camera to take it with. */
+  readonly otherwise?: string | undefined;
   /** Picks a logo: small, and a see-through one stays so. Any other picture is kept legible. */
   readonly logo?: true | undefined;
 }

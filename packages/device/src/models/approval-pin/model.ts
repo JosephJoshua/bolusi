@@ -107,6 +107,8 @@ export type SetupPhase =
   | {
       readonly kind: 'proof';
       readonly proofKind: ProofKind;
+      /** The owner whose PIN was refused: their pad shows again, with why; null at first. */
+      readonly ownerId: string | null;
       readonly failure: SetupFailure | null;
       readonly tries: number;
     }
@@ -133,7 +135,9 @@ export type SetupPhase =
 
 export function setupStart(kinds: readonly ProofKind[]): SetupPhase {
   if (kinds.length === 0) return { kind: 'new', proof: null, entry: NEW_PIN_START, tries: 0 };
-  if (kinds.length === 1) return { kind: 'proof', proofKind: kinds[0]!, failure: null, tries: 0 };
+  if (kinds.length === 1) {
+    return { kind: 'proof', proofKind: kinds[0]!, ownerId: null, failure: null, tries: 0 };
+  }
   return { kind: 'chooseProof', kinds };
 }
 
@@ -148,7 +152,7 @@ export function setupReducer(phase: SetupPhase, event: SetupEvent): SetupPhase {
   switch (phase.kind) {
     case 'chooseProof':
       return event.kind === 'choseProof' && phase.kinds.includes(event.proofKind)
-        ? { kind: 'proof', proofKind: event.proofKind, failure: null, tries: 0 }
+        ? { kind: 'proof', proofKind: event.proofKind, ownerId: null, failure: null, tries: 0 }
         : phase;
     case 'proof':
       return event.kind === 'proved' && event.proof.kind === phase.proofKind
@@ -187,7 +191,8 @@ function afterRefusal(
     const entry: NewPinEntry = { kind: 'first', problem: null, refusals: tries };
     return { kind: 'new', proof: null, entry, tries, failure };
   }
-  return { kind: 'proof', proofKind: phase.proof.kind, failure, tries };
+  const ownerId = phase.proof.kind === 'owner' ? phase.proof.userId : null;
+  return { kind: 'proof', proofKind: phase.proof.kind, ownerId, failure, tries };
 }
 
 /** Why the proof step is shown again, as the line under it. */

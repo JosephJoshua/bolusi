@@ -4,11 +4,19 @@
  * stores, by the same people: they refuse for the same reason, or both let it through, and what was
  * asked, who may answer it, and what it did end the same.
  */
+import { initI18n } from '@bolusi/i18n';
 import { expect, test } from 'vitest';
 
 import { approvalKinds } from '../src/index.js';
+import enPayCatalog from '../src/pay/i18n/en.json' with { type: 'json' };
+import idPayCatalog from '../src/pay/i18n/id.json' with { type: 'json' };
+import { registerPayCatalog } from '../src/pay/i18n.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import { ending, madeUpStore, NOBODY, realStore, type TwinStore } from './support/twin-stores.js';
+
+// A forgotten clock's request says the day's other clocks in words.
+initI18n({ locale: 'id' });
+registerPayCatalog({ id: idPayCatalog, en: enPayCatalog });
 
 type Fields = Readonly<Record<string, unknown>>;
 type Step = (w: World) => Promise<unknown>;

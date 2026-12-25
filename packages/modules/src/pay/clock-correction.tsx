@@ -1,6 +1,7 @@
 // A forgotten clock in or out, the same on the phone and the PC (owner decision 2026-12-24): whoever
 // forgot it asks from Absen, with the day, the time and why, and whoever keeps Absensi approves.
-// They may also add one for a colleague themselves, from that person's day. Each app only draws it.
+// They may also add one for a colleague themselves, from that person's day or from Absensi for
+// anyone. Each app only draws it.
 import { formatTime } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
@@ -16,7 +17,8 @@ import type { ClockRow } from './attendance-queries.js';
 import { MAX_PAY_NOTE, PAY_APPROVAL_KIND } from './constants.js';
 import { setsAttendance } from './access.js';
 import { tpay } from './i18n.js';
-import { usePayQuery, usePayRuntime } from './runtime.js';
+import { usePayQuery, usePayRuntime, type PayPerson } from './runtime.js';
+import { clockMoment, clockProblem, closesShift, shiftRunning } from './shifts.js';
 
 export { MAX_PAY_NOTE as MAX_CORRECTION_NOTE };
 
@@ -28,14 +30,21 @@ export const CORRECTION_DAYS: readonly CorrectionDay[] = ['today', 'yesterday', 
 
 /** What the form opens with: whose clock, and the day and clock where they are known. */
 export interface CorrectionStart {
-  readonly userId: string;
+  /** Null: picked on the form, for someone without a row that day. */
+  readonly userId: string | null;
   readonly name: string;
   readonly kind: AttendanceKind;
   /** A store day (`2026-12-23`); null: today, theirs to change. */
   readonly day: string | null;
-  /** When they came in on that day, which going home comes after; null when not known. */
-  readonly inAt: number | null;
 }
+
+/** The form opened for anyone, their name still to be picked. */
+export const CORRECTION_FOR_ANYONE: CorrectionStart = {
+  userId: null,
+  name: '',
+  kind: 'in',
+  day: null,
+};
 
 function dayAt(day: string): number {
   return Date.parse(`${day}T12:00:00Z`) - STORE_UTC_OFFSET_MS;
@@ -46,10 +55,18 @@ export function useCorrectionForm(
   start: CorrectionStart,
   now: () => number,
   onDone: (notice: string) => void,
+  /** Whom a form opened for anyone may pick. */
+  people: readonly PayPerson[] = [],
 ) {
   const runtime = usePayRuntime();
   const runner = useActionRunner();
-  const own = start.userId === runtime.userId;
+  const [userId, setUserId] = useState<string | null>(start.userId);
+  const own = userId === runtime.userId;
+  const picked =
+    userId === null || start.userId !== null
+      ? null
+      : (people.find((person) => person.id === userId)?.name ?? runtime.nameOf(userId));
+  const name = start.userId !== null ? start.name : (picked ?? '');
   const today = storeDayOf(now());
   const initialDay: CorrectionDay =
     start.day === null || start.day === today
@@ -72,32 +89,46 @@ export function useCorrectionForm(
         : other === null
           ? null
           : storeDayOf(other);
+  // Their clocks of that day, which the added one has to fit; the op's rule holds it to them too.
+  const clocksRead = usePayQuery(
+    async (rt) =>
+      day === null || userId === null
+        ? []
+        : ((await rt.query('attendanceToday', { at: dayAt(day) })).rows[0]?.clocks ?? []).filter(
+            (clock) => clock.userId === userId,
+          ),
+    `pay.correctionDay.${String(userId)}.${String(day)}`,
+  );
+  const dayClocks = clocksRead.status === 'ready' ? clocksRead.data : [];
   const minutes = parseStartTime(time);
   const at =
     day === null || minutes === null
       ? null
-      : Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS + minutes * 60_000;
+      : clockMoment(Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS, minutes, kind, dayClocks);
+  const misfit = at === null ? null : clockProblem(dayClocks, { kind, at });
+  const firstIn = dayClocks.find((clock) => clock.kind === 'in');
   const problem =
-    day === null
-      ? tpay('pay.correction.badDate')
-      : minutes === null || at === null
-        ? tpay(time.trim() === '' ? 'pay.correction.missingTime' : 'pay.correction.badTime')
-        : at > now()
-          ? tpay('pay.correction.ahead')
-          : !correctableAt(at, now())
-            ? tpay('pay.correction.tooOld')
-            : kind === 'out' &&
-                start.inAt !== null &&
-                storeDayOf(start.inAt) === day &&
-                at <= start.inAt
-              ? tpay('pay.correction.beforeIn', { time: formatTime(start.inAt) })
-              : note.trim() === ''
-                ? tpay('pay.correction.missingNote')
-                : null;
+    userId === null
+      ? tpay('pay.leave.missingPerson')
+      : day === null
+        ? tpay('pay.correction.badDate')
+        : minutes === null || at === null
+          ? tpay(time.trim() === '' ? 'pay.correction.missingTime' : 'pay.correction.badTime')
+          : at > now()
+            ? tpay('pay.correction.ahead')
+            : !correctableAt(at, now())
+              ? tpay('pay.correction.tooOld')
+              : misfit === 'clockBeforeIn' && firstIn !== undefined
+                ? tpay('pay.correction.beforeIn', { time: formatTime(firstIn.at) })
+                : misfit === 'clockAlready'
+                  ? tpay('pay.refusal.clockAlready')
+                  : note.trim() === ''
+                    ? tpay('pay.correction.missingNote')
+                    : null;
   const submit = (): void => {
-    if (problem !== null || at === null) return;
+    if (problem !== null || at === null || userId === null) return;
     const reason = note.trim();
-    const input = { userId: start.userId, kind, at, note: reason };
+    const input = { userId, kind, at, note: reason };
     void runner
       .run(async () => {
         if (own) {
@@ -109,7 +140,7 @@ export function useCorrectionForm(
           return tpay('pay.correction.asked');
         }
         await runtime.run('correctClock', input);
-        return tpay('pay.correction.done', { name: start.name });
+        return tpay('pay.correction.done', { name });
       })
       .then((notice) => {
         if (notice !== undefined) onDone(notice);
@@ -121,7 +152,14 @@ export function useCorrectionForm(
     own,
     title: own
       ? tpay('pay.correction.title')
-      : tpay('pay.correction.titleFor', { name: start.name }),
+      : start.userId === null
+        ? tpay('pay.correction.add')
+        : tpay('pay.correction.titleFor', { name }),
+    /** The people to pick from, for a form opened for anyone; null when whose clock is known. */
+    people: start.userId === null ? people : null,
+    userId,
+    setUserId,
+    pickedName: picked,
     submitLabel: tpay(own ? 'pay.correction.ask' : 'pay.correction.save'),
     kind,
     setKind,
@@ -137,7 +175,12 @@ export function useCorrectionForm(
     note,
     setNote,
     problem,
-    dirty: kind !== start.kind || on !== initialDay || time.trim() !== '' || note.trim() !== '',
+    dirty:
+      userId !== start.userId ||
+      kind !== start.kind ||
+      on !== initialDay ||
+      time.trim() !== '' ||
+      note.trim() !== '',
     submit,
   };
 }
@@ -156,8 +199,8 @@ export interface OwnCorrection {
 const SHOWN_MS = 7 * DAY_MS;
 
 /**
- * What Absen knows of the reader's forgotten clocks: a last day left open, which it asks about until
- * they answered it, and their asks of the last week. Nothing for whoever sets the attendance rules:
+ * What Absen knows of the reader's forgotten clocks: the days of the last week left open, asked about
+ * oldest first until they are closed or an ask for it waits, and their asks of the last week. Nothing for whoever sets the attendance rules:
  * they run payroll, not a shift.
  */
 export function useOwnCorrections(now: () => number) {
@@ -166,13 +209,13 @@ export function useOwnCorrections(now: () => number) {
   const offered = !setsAttendance(runtime);
   const read = usePayQuery(
     async (rt) => {
-      if (!offered) return { unclosed: null, asks: [] };
+      if (!offered) return { unclosed: [], asks: [] };
       const [unclosed, mine] = await Promise.all([
         rt.query('unclosedDay', { at }),
         rt.approvals.query('approvalRequests', { mine: true, now: at }),
       ]);
       return {
-        unclosed: unclosed.rows[0] ?? null,
+        unclosed: unclosed.rows,
         asks: mine.rows.filter(
           (row) =>
             row.kind === PAY_APPROVAL_KIND.clockCorrection &&
@@ -185,17 +228,19 @@ export function useOwnCorrections(now: () => number) {
   );
   const withdraw = useWithdrawRequest(runtime.approvals, PAY_APPROVAL_KIND.clockCorrection);
   const asks = read.status === 'ready' ? read.data.asks : [];
-  const unclosed = read.status === 'ready' ? read.data.unclosed : null;
-  const answered = asks.some(
-    (row) =>
-      row.input['kind'] === 'out' &&
-      unclosed !== null &&
-      storeDayOf(Number(row.input['at'])) === storeDayOf(unclosed.inAt),
-  );
+  const unclosed = read.status === 'ready' ? read.data.unclosed : [];
+  // A refused ask leaves the day open, so it is asked about again.
+  const asked = (inAt: number): boolean =>
+    asks.some(
+      (row) =>
+        row.status === 'waiting' &&
+        row.input['kind'] === 'out' &&
+        closesShift(inAt, Number(row.input['at'])),
+    );
   return {
     offered,
-    /** When they came in on the day they never clocked out of; null once asked about. */
-    unclosed: unclosed === null || answered ? null : unclosed,
+    /** When they came in on the oldest day they never clocked out of; null once all are asked for. */
+    unclosed: unclosed.find(({ inAt }) => !asked(inAt)) ?? null,
     asks: asks.filter((row) => row.requestedAt > at - SHOWN_MS).map(ownCorrection),
     withdraw,
     startWith: (from: { readonly inAt: number } | null): CorrectionStart => ({
@@ -203,8 +248,39 @@ export function useOwnCorrections(now: () => number) {
       name: runtime.nameOf(runtime.userId) ?? '',
       kind: from === null ? 'in' : 'out',
       day: from === null ? null : storeDayOf(from.inAt),
-      inAt: from?.inAt ?? null,
     }),
+  };
+}
+
+/**
+ * When the reader says they came in on the shift running at `at`, while that ask waits: the next
+ * clock is going home, and nobody is late by a clock made after it. Null without such an ask.
+ */
+export function useAskedIn(at: number): {
+  readonly inAt: number | null;
+  readonly loading: boolean;
+} {
+  const offered = !setsAttendance(usePayRuntime());
+  const read = usePayQuery(
+    async (rt) =>
+      offered ? (await rt.approvals.query('approvalRequests', { mine: true })).rows : [],
+    'pay.askedIn',
+  );
+  const times =
+    read.status === 'ready'
+      ? read.data
+          .filter(
+            (row) =>
+              row.kind === PAY_APPROVAL_KIND.clockCorrection &&
+              row.status === 'waiting' &&
+              row.input['kind'] === 'in',
+          )
+          .map((row) => Number(row.input['at']))
+          .filter((inAt) => shiftRunning({ kind: 'in', at: inAt }, at))
+      : [];
+  return {
+    inAt: times.length === 0 ? null : Math.min(...times),
+    loading: read.status === 'loading',
   };
 }
 

@@ -13,9 +13,11 @@ import {
   type CASH_OUT_REQUEST_KINDS,
 } from '../money/constants.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
+import { clocksBeside } from '../pay/approval-copy.js';
 import { clockBlocked, clockCorrectionBasis } from '../pay/approval-kinds.js';
 import type { AttendanceKind } from '../pay/attendance.js';
 import { PAY_APPROVAL_KIND } from '../pay/constants.js';
+import type { ShiftClock } from '../pay/shifts.js';
 import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { replacedPayment } from './commands.js';
 import { ticketBlocked } from './approval-kinds.js';
@@ -61,8 +63,10 @@ export interface DemoApprovalFacts {
   };
   /** What an employee owes on kasbon. */
   readonly kasbon: (userId: string) => number;
-  /** Clocks added for someone on the store day of `at`, coming in or going home. */
-  readonly clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
+  /** When each clock was added for someone, coming in or going home. */
+  readonly clocksAdded: (userId: string, kind: AttendanceKind) => readonly number[];
+  /** Every clock someone made or had added. */
+  readonly clocksOf: (userId: string) => readonly ShiftClock[];
   /** The modules' own commands, which an approval runs. */
   readonly run: {
     readonly repair: Run;
@@ -353,9 +357,20 @@ export function demoApprovalKinds(
       amount: () => 0,
       basis: (input) => {
         const clock = clockOf(input);
-        return clockCorrectionBasis(clock, facts.clocksAdded(clock.userId, clock.kind, clock.at));
+        return clockCorrectionBasis(
+          clock,
+          facts.clocksOf(clock.userId),
+          facts.clocksAdded(clock.userId, clock.kind),
+        );
       },
-      blocked: (input) => clockBlocked(clockOf(input).at, facts.now()),
+      subject: (input) => {
+        const clock = clockOf(input);
+        return { label: clocksBeside(facts.clocksOf(clock.userId), clock), lines: [] };
+      },
+      blocked: (input) => {
+        const clock = clockOf(input);
+        return clockBlocked(clock, facts.clocksOf(clock.userId), facts.now());
+      },
       apply: (input) => run.pay('correctClock', input),
     },
   };

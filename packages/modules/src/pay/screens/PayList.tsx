@@ -238,8 +238,12 @@ export function PayList({
                   {tpay('pay.board.heading', { month: monthText(ready.month) })}
                 </Text>
                 <ListDownloadButton
-                  download={listDownload(paySheet(ready.month, can), () =>
-                    Promise.resolve(ready.rows),
+                  download={listDownload(
+                    paySheet(ready.month, can, {
+                      bpjsOn: ready.bpjs?.on === true,
+                      taxOn: ready.taxOn,
+                    }),
+                    () => Promise.resolve(ready.rows),
                   )}
                   narrowed={false}
                   testID={testID}
@@ -318,6 +322,7 @@ const PayListRow = memo(function PayListRow({
       ? null
       : (kasbonBoardLine(row.kasbon.balance) ?? (can.view ? null : tpay('pay.board.noKasbon')));
   const asked = row.asked > 0 ? tpay('pay.board.asked', { amount: formatMoney(row.asked) }) : null;
+  const refused = row.asked === 0 && row.refused ? tpay('pay.board.refusedChip') : null;
   const thr = can.view ? thrLine(row.thrDue) : null;
   const amount = can.view ? takeHome(row) : null;
   const paid = can.view && row.paidThisMonth ? tpay('pay.board.paid') : null;
@@ -337,6 +342,7 @@ const PayListRow = memo(function PayListRow({
         kasbon,
         thr,
         asked,
+        refused,
       ]
         .filter((part) => part !== null)
         .join(', ')}
@@ -381,6 +387,11 @@ const PayListRow = memo(function PayListRow({
         <View style={styles.askedRow} testID={`${testID}.asked`}>
           <Icon name="clock" size={size.iconChip} color={color.warning} />
           <Text style={styles.asked}>{asked}</Text>
+        </View>
+      )}
+      {refused === null ? null : (
+        <View style={styles.chipRow}>
+          <Chip label={refused} icon="rejected" tone="danger" testID={`${testID}.refused`} />
         </View>
       )}
     </CoachedPressable>

@@ -115,9 +115,21 @@ describe('placeMap', () => {
       });
       return map.find((place) => place.key === 'start')?.sections;
     };
-    expect(jobs('repair.intake', 'repair.work')).toEqual(['work', 'receive']);
-    expect(jobs('repair.intake')).toBeUndefined();
-    expect(jobs('repair.view')).toBeUndefined();
+    expect(jobs('repair.read', 'repair.intake', 'repair.work')).toEqual(['work', 'receive']);
+    expect(jobs('repair.read', 'repair.intake')).toBeUndefined();
+    expect(jobs('repair.read')).toBeUndefined();
+  });
+
+  test('Servisan is not a place for someone who may not read it', () => {
+    const port = { hasPermission: (id: string) => id === 'notes.read' };
+    const map = placeMap({
+      runtime: { ...port, money: port, inventory: port, sales: port },
+      storeKind: 'store',
+      visiting: false,
+      overview: false,
+      chat: true,
+    });
+    expect(map.map((place) => place.key)).toEqual(['chat']);
   });
 
   test('a Manajer decides and reads Beranda besides the counter work', () => {
