@@ -86,3 +86,4 @@ export {
 export { OpeningKitScreen, type OpeningKitScreenProps } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
 export { RepairPricesCard } from './PricesDraftCard.js';
+export { useDiscardConfirm } from '../../screen-kit/screens/discard.js';

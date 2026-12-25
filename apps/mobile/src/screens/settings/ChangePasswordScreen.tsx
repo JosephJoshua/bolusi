@@ -12,6 +12,7 @@ import {
   type PasswordDraft,
 } from '@bolusi/device/models/settings/password';
 import { t } from '@bolusi/i18n';
+import { useDiscardConfirm } from '@bolusi/modules/repair/screens';
 import {
   AppShell,
   Banner,
@@ -47,6 +48,17 @@ export function ChangePasswordScreen({
   const [failure, setFailure] = useState<PasswordChangeFailure | null>(null);
   const problems = passwordProblems(draft);
 
+  const { requestLeave, overlay } = useDiscardConfirm({
+    dirty: !done && FIELDS.some(({ field }) => draft[field] !== ''),
+    copy: {
+      title: t('auth.staff.discardTitle'),
+      message: t('auth.staff.discardMessage'),
+      confirm: t('auth.staff.discard'),
+      keep: t('auth.staff.keepEditing'),
+    },
+    testID: 'change-password',
+  });
+
   const save = (): void => {
     setAttempted(true);
     if (Object.keys(problems).length > 0 || busy) return;
@@ -71,7 +83,7 @@ export function ChangePasswordScreen({
       scrollable
       title={t('auth.password.title')}
       titleVariant="detail"
-      onBack={() => (busy ? undefined : onClose())}
+      onBack={() => (busy ? undefined : requestLeave(onClose))}
       backLabel={t('core.action.back')}
       syncChip={null}
       avatar={<View testID="change-password-no-avatar" />}
@@ -100,6 +112,7 @@ export function ChangePasswordScreen({
           />
         )
       }
+      overlay={overlay}
       testID="change-password-screen"
     >
       {done ? (

@@ -621,6 +621,13 @@ export default function App(props: AppProps): React.JSX.Element {
   const [accountMenu, setAccountMenu] = useState(false);
   // The search over every place shown here, opened from the header over the place in front.
   const [searching, setSearching] = useState(false);
+  // What was searched, kept when a result opens so the next search starts on it. Back drops it, and
+  // it is only ever given to the person who typed it.
+  const searched = useRef({ userId: '', text: '' });
+  const closeSearch = useCallback((): void => {
+    searched.current = { userId: '', text: '' };
+    setSearching(false);
+  }, []);
   // The home tab (Servisan or Kas) is the person's own: whoever signs in next starts on Servisan.
   const [homeTab, setHomeTab] = useState<{
     readonly userId: string;
@@ -1093,7 +1100,7 @@ export default function App(props: AppProps): React.JSX.Element {
       return true;
     }
     if (searching && zone.kind === 'shell' && zone.route === 'home') {
-      setSearching(false);
+      closeSearch();
       return true;
     }
     // A module surface owns an internal stack the pure zone gate cannot see (NotesHome:
@@ -1161,6 +1168,7 @@ export default function App(props: AppProps): React.JSX.Element {
     return false; // Let Android exit.
   }, [
     searching,
+    closeSearch,
     zone,
     enrollment,
     captureSurface,
@@ -3924,7 +3932,15 @@ export default function App(props: AppProps): React.JSX.Element {
                                   chrome={{ syncChip: homeSyncChip, avatar: homeAvatar }}
                                   sources={searchSources}
                                   onOpen={openHit}
-                                  onBack={() => setSearching(false)}
+                                  onBack={closeSearch}
+                                  initialText={
+                                    searched.current.userId === currentUser?.id
+                                      ? searched.current.text
+                                      : ''
+                                  }
+                                  onText={(text) => {
+                                    searched.current = { userId: currentUser?.id ?? '', text };
+                                  }}
                                 />
                               </View>
                             ) : null}
