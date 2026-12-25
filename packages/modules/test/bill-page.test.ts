@@ -23,6 +23,7 @@ const payment: PaymentRow = {
   id: 'pay-1',
   supplierId: 's-1',
   billId: 'b-1',
+  consignment: false,
   amount: 200_000,
   source: 'cash',
   sourceKind: 'cash',

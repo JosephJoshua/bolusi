@@ -451,10 +451,16 @@
     "void": "Cancel",
     "voidLabel": "Cancel payment of {amount}, {date}",
     "voidTitle": "Cancel this payment?",
-    "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
-    "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
     "voidConfirm": "Cancel payment",
-    "balanceHint": "Left on the bill: {amount}"
+    "balanceHint": "Left on the bill: {amount}",
+    "voidOwed": "The bill is owed this amount again.",
+    "voidConsignment": "This amount is owed for consignment again.",
+    "voidCredit": "The supplier credit goes down by this amount.",
+    "voidBack": "The money goes back to {source}.",
+    "voidBackOwner": "The money goes back to the owner.",
+    "aboveTitle": "Pay more than is owed?",
+    "aboveMessage": "{owed} is owed. The extra {more} is kept for the next payment.",
+    "aboveKeep": "Change the amount"
   },
   "refund": {
     "title": "Receive money from supplier",
@@ -465,7 +471,8 @@
     "save": "Receive {amount}",
     "amountFirst": "Enter the amount received first.",
     "aboveCredit": "At most {amount}, this supplier’s credit.",
-    "hint": "The supplier’s credit goes down by this amount."
+    "hint": "The supplier’s credit goes down by this amount.",
+    "received": "Money received from the supplier"
   },
   "view": {
     "orders": "Orders",
@@ -823,13 +830,16 @@
       "period": "Sold in total: {amount}",
       "before": "Left from before: {amount}",
       "ahead": "Paid ahead: {amount}",
-      "settled": "Paid in full."
+      "settled": "Paid in full.",
+      "returned": "Returned by customers: {amount}",
+      "cameBack": "Returned by customers {qty} = {amount}"
     },
     "itemCount": "{count} items",
     "ahead": "Paid ahead",
     "settled": "Paid in full",
     "neverPaid": "Never paid yet.",
-    "dateField": "From"
+    "dateField": "From",
+    "cameBack": "Returned by customers {count}"
   },
   "aiDraft": {
     "title": "Supplier order · not placed yet",

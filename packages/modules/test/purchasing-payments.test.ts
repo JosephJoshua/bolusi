@@ -964,6 +964,24 @@ describe('money a supplier gives back ("Terima uang dari supplier")', () => {
     await expectBalancedBooks(h);
   });
 
+  test('the supplier’s page lists it, latest first, for whoever reads bills', async () => {
+    const h = await harness(7455);
+    const { supplierId } = await credited(h);
+    const back = async (amount: number, reference: string | null) =>
+      h.purchasing(
+        'receiveSupplierRefund',
+        { supplierId, amount, account: 'cash', reference, note: null },
+        h.ownerId,
+      );
+    await back(50_000, null);
+    await back(70_000, 'Nota 12');
+    const { rows } = await h.purchasingQuery('supplierRefunds', { supplierId }, h.ownerId);
+    expect(rows).toMatchObject([
+      { amount: 70_000, sourceKind: 'cash', reference: 'Nota 12' },
+      { amount: 50_000, sourceKind: 'cash', reference: null },
+    ]);
+  });
+
   test('into a bank account goes only in the owners’ book, never Kas or a store device', async () => {
     const h = await harness(7454);
     const { supplierId, credit } = await credited(h);

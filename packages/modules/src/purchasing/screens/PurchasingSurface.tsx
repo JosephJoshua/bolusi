@@ -884,6 +884,7 @@ export function PurchasingSurface({
         return (
           <VoidPaymentStep
             chrome={chrome}
+            payee={view.bill.supplierName}
             bill={view.bill}
             payment={view.payment}
             onDone={() => openBill(view.bill.id, 'purchasing.done.paymentVoided')}
@@ -1094,6 +1095,16 @@ export function PurchasingSurface({
         };
         return task.kind === 'report' ? (
           <ConsignmentReportStep chrome={chrome} supplier={supplier} onCancel={back} />
+        ) : task.kind === 'voidPayment' ? (
+          <VoidPaymentStep
+            chrome={chrome}
+            payee={supplier.name}
+            bill={null}
+            payment={task.payment}
+            onDone={done('purchasing.done.paymentVoided')}
+            onCancel={back}
+            onRegisterDiscardGuard={registerGuard}
+          />
         ) : task.kind === 'pay' ? (
           <ConsignmentPayStep
             chrome={chrome}

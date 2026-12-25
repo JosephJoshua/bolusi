@@ -1031,6 +1031,7 @@ describe('who reads what', () => {
       {
         itemId,
         name: 'Kabel data Type-C',
+        theirs: true,
         onHand: 6,
         rusak: 0,
         received: 10,
@@ -1139,6 +1140,67 @@ describe('who reads what', () => {
   });
 });
 
+describe('what a supplier’s page claims', () => {
+  test('stock the store owns of a former Titip jual item is not the supplier’s', async () => {
+    const h = await harness(56);
+    const { supplierId, itemId } = await shop(h, 2);
+    await sell(h, itemId, 2);
+    await consign(h, itemId, null);
+    await h.runInventory('countStock', { counts: [{ itemId, counted: 4 }] }, h.storeOwnerId);
+    const [past] = (await statement(h, supplierId)).items;
+    expect(past).toMatchObject({ theirs: false, onHand: 0, rusak: 0, gone: 2, amount: 30_000 });
+    // Nothing of it left in the statement: off their page.
+    await h.purchasing(
+      'paySupplier',
+      { supplierId, billId: null, amount: 30_000, source: 'owner', consignment: true },
+      h.ownerId,
+    );
+    expect((await statement(h, supplierId)).items).toEqual([]);
+  });
+
+  test('a piece a customer brings back after the store paid leaves the store ahead', async () => {
+    const h = await harness(57);
+    const { supplierId, itemId } = await shop(h, 10);
+    const { saleId } = await sell(h, itemId, 2);
+    await h.purchasing(
+      'paySupplier',
+      { supplierId, billId: null, amount: 30_000, source: 'owner', consignment: true },
+      h.ownerId,
+    );
+    await h.sales(
+      'returnSale',
+      { saleId, reason: 'Tidak jadi', lines: [{ itemId, qty: 1, damaged: false }] },
+      h.ownerId,
+    );
+    const page = await statement(h, supplierId);
+    expect(page.items[0]).toMatchObject({ gone: -1, amount: -15_000, onHand: 9 });
+    expect(page.money).toMatchObject({ period: -15_000, carried: 0, owed: 0, ahead: 15_000 });
+  });
+
+  test('its payments are listed for whoever reads the money, and one paid wrong is cancelled', async () => {
+    const h = await harness(58);
+    const { supplierId, itemId } = await shop(h, 10);
+    await sell(h, itemId, 2);
+    const pays = (amount: number, consignment: boolean) =>
+      h.purchasing(
+        'paySupplier',
+        { supplierId, billId: null, amount, source: 'owner', consignment },
+        h.ownerId,
+      ) as Promise<{ paymentId: string }>;
+    const { paymentId } = await pays(300_000, true);
+    // Money that pays bills is not Titip jual's.
+    await pays(50_000, false);
+    expect((await statement(h, supplierId)).payments).toMatchObject([
+      { id: paymentId, amount: 300_000, consignment: true, voidedAt: null, drawerSettled: false },
+    ]);
+    expect((await statement(h, supplierId, h.cashierId)).payments).toEqual([]);
+    await h.purchasing('voidSupplierPayment', { paymentId, reason: 'Salah ketik' }, h.ownerId);
+    const after = await statement(h, supplierId);
+    expect(after.payments).toMatchObject([{ id: paymentId, voidReason: 'Salah ketik' }]);
+    expect(after.money).toMatchObject({ owed: 30_000, ahead: 0 });
+  });
+});
+
 describe('offline orderings', () => {
   test('two phones: one makes the item the store’s own again, the other counts pieces in; the server keeps the first', async () => {
     const { first, second, server, push, pull, refused } = await judgedStore(61, open);
@@ -1208,6 +1270,7 @@ describe('Kirim laporan', () => {
       {
         itemId: 'a',
         name: 'Kabel data Type-C',
+        theirs: true,
         onHand: 14,
         rusak: 0,
         received: 20,
@@ -1219,6 +1282,7 @@ describe('Kirim laporan', () => {
       {
         itemId: 'b',
         name: 'Earphone Robot RE10',
+        theirs: true,
         onHand: 5,
         rusak: 1,
         received: 0,
@@ -1231,6 +1295,7 @@ describe('Kirim laporan', () => {
       {
         itemId: 'c',
         name: 'Holder HP motor',
+        theirs: true,
         onHand: 6,
         rusak: 0,
         received: 6,
@@ -1241,6 +1306,7 @@ describe('Kirim laporan', () => {
       },
     ],
     visits: [],
+    payments: [],
     since: Date.UTC(2026, 11, 1, 3),
     lastPaidAt: Date.UTC(2026, 11, 1, 3),
     money: {
@@ -1333,6 +1399,39 @@ describe('Kirim laporan', () => {
         null,
       ).slice(-2),
     ).toEqual(['Sudah dibayar: Rp 152.000', 'Lunas.']);
+  });
+
+  test('a customer return in the period, and money paid beyond it, still add up', () => {
+    // Paid 90.000 in full; then one piece came back: the store is 15.000 ahead.
+    const cameBack = statementMessage({
+      ...input,
+      statement: {
+        ...statement,
+        items: [{ ...statement.items[0]!, gone: -1, amount: -15_000 }],
+        money: { total: 75_000, paid: 90_000, owed: 0, ahead: 15_000, period: -15_000, carried: 0 },
+      },
+    }).replace(/\u00A0/g, ' ');
+    expect(cameBack).toContain('Dikembalikan pelanggan 1 = Rp 15.000');
+    expect(cameBack).not.toContain('Terjual -1');
+    expect(cameBack.split('\n').slice(-4, -2)).toEqual([
+      'Dikembalikan pelanggan: Rp 15.000',
+      'Lebih bayar: Rp 15.000',
+    ]);
+    expect(
+      moneyLines(
+        { total: 60_000, paid: 100_000, owed: 0, ahead: 40_000, period: 60_000, carried: -100_000 },
+        null,
+      ),
+    ).toEqual(['Total terjual: Rp 60.000', 'Sudah dibayar: Rp 100.000', 'Lebih bayar: Rp 40.000']);
+  });
+
+  test('says nothing of the shelf for an item that is no longer their Titip jual', () => {
+    const text = statementMessage({
+      ...input,
+      statement: { ...statement, items: [{ ...statement.items[0]!, theirs: false, onHand: 0 }] },
+    });
+    expect(text).toContain('Terjual');
+    expect(text).not.toContain('Sisa di toko');
   });
 
   test('opens WhatsApp on the supplier’s number, or nothing without one', () => {

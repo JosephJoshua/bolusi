@@ -349,6 +349,12 @@ const source = {
         nextYear: 'Tahun berikutnya',
         pickEnd: 'Pilih tanggal akhir',
       },
+      discard: {
+        title: 'Buang data ini?',
+        message: 'Data yang belum disimpan akan hilang.',
+        confirm: 'Buang',
+        keep: 'Lanjutkan mengisi',
+      },
     },
     auth: {
       switcher: {
@@ -3316,6 +3322,12 @@ export const resources = {
           previousYear: 'Previous year',
           nextYear: 'Next year',
           pickEnd: 'Pick the end date',
+        },
+        discard: {
+          title: 'Discard this?',
+          message: 'Anything not saved will be lost.',
+          confirm: 'Discard',
+          keep: 'Keep editing',
         },
       },
       auth: {

@@ -233,6 +233,7 @@ export function BillPane({
         />
       ) : task.kind === 'voidPayment' ? (
         <VoidPaymentDialog
+          payee={bill.supplierName}
           bill={bill}
           payment={task.payment}
           onClose={() => setTask({ kind: 'none' })}

@@ -17,6 +17,7 @@ import type { InventoryDatabase } from '../../inventory/schema.js';
 import { userNames } from '../../shared/user-names.js';
 import { PURCHASING_PERMISSION } from '../constants.js';
 import { consignmentBalances } from '../payments/balances.js';
+import { paymentRows, type PaymentRow } from '../payments/queries.js';
 import type { PurchasingDatabase } from '../schema.js';
 import type { ConsignmentDirection } from './operations.js';
 
@@ -25,10 +26,15 @@ type Qctx = QueryContext<PurchasingDatabase>;
 /** How many of the latest visits the page lists. */
 export const CONSIGNMENT_VISITS_SHOWN = 10;
 
+/** How many of the latest payments the page lists. */
+export const CONSIGNMENT_PAYMENTS_SHOWN = 20;
+
 export interface ConsignmentItemRow {
   readonly itemId: string;
   readonly name: string;
-  /** On this store's shelf, and set aside damaged. */
+  /** Still this supplier's Titip jual; false once it became the store's own or another's. */
+  readonly theirs: boolean;
+  /** Theirs on this store's shelf, and set aside damaged: none of an item no longer theirs. */
   readonly onHand: number;
   readonly rusak: number;
   /** Pieces the supplier left and took back since the statement's start. */
@@ -56,6 +62,11 @@ export interface SupplierConsignmentRow {
   /** The supplier's Titip jual items, by name. Empty when they have none. */
   readonly items: readonly ConsignmentItemRow[];
   readonly visits: readonly ConsignmentVisitRow[];
+  /**
+   * The latest payments for Titip jual, cancelled ones included, for whoever reads the money: no
+   * bill shows them, so a mistyped one is cancelled from here. Empty otherwise.
+   */
+  readonly payments: readonly PaymentRow[];
   /**
    * Where the statement starts: the day asked for, or the last payment for Titip jual; null for
    * the whole history (asked for, or never paid).
@@ -161,7 +172,10 @@ export async function supplierConsignmentHandler(
     for (const row of past) names.set(row.id, row.name);
   }
   const itemIds = [...names.keys()];
-  const held = await heldHere(qctx, itemIds);
+  const theirs = new Set(current.map((row) => row.id));
+  // An item changes hands only while no store holds a piece, so whatever is here of one that is no
+  // longer theirs belongs to its owner now.
+  const held = await heldHere(qctx, [...theirs]);
   const terms = readsMoney
     ? await consignmentTermsOf(
         qctx.db as unknown as ReadonlyProjectionDb<InventoryDatabase>,
@@ -196,6 +210,7 @@ export async function supplierConsignmentHandler(
       return {
         itemId,
         name: names.get(itemId) ?? '',
+        theirs: theirs.has(itemId),
         onHand: held.get(itemId)?.onHand ?? 0,
         rusak: held.get(itemId)?.rusak ?? 0,
         received: received.get(itemId) ?? 0,
@@ -205,15 +220,10 @@ export async function supplierConsignmentHandler(
         payout: readsMoney && now?.supplierId === supplierId ? now.payout : null,
       };
     })
-    // A past item shows only while something of it is still here or in the statement.
+    // A past item shows only while something of it is in the statement.
     .filter(
       (item) =>
-        current.some((row) => row.id === item.itemId) ||
-        item.onHand !== 0 ||
-        item.rusak !== 0 ||
-        (item.gone ?? 0) !== 0 ||
-        item.received !== 0 ||
-        item.takenBack !== 0,
+        item.theirs || (item.gone ?? 0) !== 0 || item.received !== 0 || item.takenBack !== 0,
     )
     .sort((a, b) => a.name.localeCompare(b.name) || (a.itemId < b.itemId ? -1 : 1));
 
@@ -246,7 +256,15 @@ export async function supplierConsignmentHandler(
     const period = recent.reduce((all, entry) => all + entry.amount, 0);
     money = { ...balance, period, carried: balance.total - balance.paid - period };
   }
-  return { rows: [{ items, visits, since, lastPaidAt: lastPaid, money }], nextCursor: null };
+  const payments = readsMoney
+    ? (await paymentRows(qctx, { consignmentOf: supplierId }))
+        .reverse()
+        .slice(0, CONSIGNMENT_PAYMENTS_SHOWN)
+    : [];
+  return {
+    rows: [{ items, visits, payments, since, lastPaidAt: lastPaid, money }],
+    nextCursor: null,
+  };
 }
 
 /**
