@@ -628,9 +628,13 @@ function isTokenRejected(error: unknown): boolean {
   );
 }
 
-/** Did the request end without any answer from the server (offline, a dead line, a timeout)? */
+/**
+ * Did the request end without any answer from the server? `fetch` rejects a dead line with a
+ * `TypeError`; past its deadline a request fails with neither status nor code.
+ */
 function isUnreached(error: unknown): boolean {
-  return error instanceof SyncTransportError && error.status === null && error.code === null;
+  if (error instanceof SyncTransportError) return error.status === null && error.code === null;
+  return error instanceof TypeError;
 }
 
 /** The label-catalog code for `lastSyncError` (01 §5.2: "last failure, label-catalog code"). */

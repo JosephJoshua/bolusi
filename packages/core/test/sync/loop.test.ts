@@ -123,6 +123,10 @@ async function syncStateRow(): Promise<{
 const netFail = () => {
   throw new SyncTransportError('network down');
 };
+/** What `fetch` itself rejects with, as the device's transport passes it on. */
+const fetchFail = () => {
+  throw new TypeError('fetch failed');
+};
 const serverFail = () => {
   throw new SyncTransportError('bad gateway', { status: 502 });
 };
@@ -548,7 +552,8 @@ describe('backoff (api/01 §6: 5 s → 15 s → 60 s → 5 min cap, reset on suc
     // A server that answers with a failure is spared more and more.
     ['a failing server', serverFail, [5_000, 15_000, 60_000, 300_000, 300_000]],
     // A dead line has no server to spare, and nothing tells the app when the internet is back.
-    ['a dead line', netFail, [5_000, 15_000, 60_000, 60_000, 60_000]],
+    ['a dead line', fetchFail, [5_000, 15_000, 60_000, 60_000, 60_000]],
+    ['no answer in time', netFail, [5_000, 15_000, 60_000, 60_000, 60_000]],
   ])('escalates and CAPS under FakeClock: %s', async (_name, fail, delays) => {
     const loop = await harness.makeLoop({ deviceId: device.id });
     // Every pull fails, forever.
