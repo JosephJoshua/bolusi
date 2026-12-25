@@ -16,6 +16,8 @@ export function opnameSheetDocument(
   lines: readonly OpnameSheetLine[],
   categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
   printed: { readonly at: number; readonly by: string },
+  /** Each part's row number (`sheetNumbers`): the same one the screen shows it by. */
+  numbers: ReadonlyMap<string, number>,
 ): PrintDocument {
   // A code column only where some part has a code.
   const codes = lines.some((line) => line.code !== null);
@@ -26,17 +28,19 @@ export function opnameSheetDocument(
     { label: ti('inventory.opname.paper.col.count'), size: 'write' },
     { label: ti('inventory.opname.paper.col.rusak'), size: 'write' },
   ];
-  let n = 0;
   const table: PrintBlock = {
     kind: 'table',
     columns,
     writeRoom: true,
     sections: sheetGroups(lines, categories).map((group) => ({
       title: group.title,
-      rows: group.lines.map((line) => {
-        n += 1;
-        return [String(n), ...(codes ? [line.code ?? ''] : []), line.name, '', ''];
-      }),
+      rows: group.lines.map((line) => [
+        String(numbers.get(line.itemId) ?? ''),
+        ...(codes ? [line.code ?? ''] : []),
+        line.name,
+        '',
+        '',
+      ]),
     })),
   };
   return {

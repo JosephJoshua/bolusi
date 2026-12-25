@@ -403,36 +403,6 @@ export const getBillQuery = {
   handler: getBillHandler,
 } as const;
 
-// ── billsWithRef ───────────────────────────────────────────────────────────────────────────────
-
-export const billsWithRefInput = z
-  .object({ supplierId: z.string().min(1), supplierRef: z.string().trim().min(1) })
-  .strict();
-
-/** This store's standing bills with a supplier's nota number, whatever its case: a nota twice. */
-export async function billsWithRefHandler(
-  input: z.output<typeof billsWithRefInput>,
-  qctx: Qctx,
-): Promise<QueryPage<{ readonly id: string; readonly billNumber: string }>> {
-  const rows = await qctx.db
-    .selectFrom('purchasingBills')
-    .select(['id', 'billNumber'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId)
-    .where('supplierId', '=', input.supplierId)
-    .where('status', '=', 'open')
-    .where(sql<string>`lower(supplier_ref)`, '=', input.supplierRef.toLowerCase())
-    .execute();
-  return { rows, nextCursor: null };
-}
-
-export const billsWithRefQuery = {
-  name: 'billsWithRef',
-  permission: PURCHASING_PERMISSION.bills,
-  input: billsWithRefInput,
-  handler: billsWithRefHandler,
-} as const;
-
 // ── nextBillNumber ─────────────────────────────────────────────────────────────────────────────
 
 export const nextBillNumberInput = z.object({ deviceId: z.string().min(1) }).strict();

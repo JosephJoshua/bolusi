@@ -47,6 +47,7 @@ export function CardSettlementStep({
       <FlowScreen
         chrome={chrome}
         title={tm('money.card.title')}
+        dirty={false}
         onBack={form.finish}
         question={tm('money.card.checkSlip')}
         secondary={{
@@ -126,6 +127,7 @@ export function CardSettlementStep({
       <FlowScreen
         chrome={chrome}
         title={tm('money.card.title')}
+        dirty="asks"
         onBack={leave.onBack}
         busy={runner.busy}
         errorCode={runner.errorCode}
@@ -153,6 +155,7 @@ export function CardSettlementStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.card.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tm('money.card.save')}

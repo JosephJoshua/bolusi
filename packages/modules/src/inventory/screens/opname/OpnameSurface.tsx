@@ -49,6 +49,8 @@ type View =
       /** The parts as the list showed them, so "next" follows the list. */
       readonly lines: readonly OpnameSheetLine[];
       readonly scanned: boolean;
+      /** Each part's row number on the paper sheet being typed in; null while counting directly. */
+      readonly numbers: ReadonlyMap<string, number> | null;
     }
   | { readonly kind: 'paper'; readonly opname: OpnameRow }
   | { readonly kind: 'scan'; readonly opname: OpnameRow; readonly typing: OpnameSheetPrintRow }
@@ -213,6 +215,12 @@ export function OpnameSurface({
         canPrint={printer !== null}
         onBack={() => setView({ kind: 'list' })}
         onCount={countingFrom}
+        onRecounts={(opname) => {
+          setTyping(null);
+          setText('');
+          setFilter('recount');
+          setView({ kind: 'count', opname });
+        }}
         onPrint={(opname, lines) => setView({ kind: 'print', opname, lines })}
         onTypePaper={(opname) => setView({ kind: 'paper', opname })}
         onReview={(opname) => setView({ kind: 'review', opname })}
@@ -261,8 +269,8 @@ export function OpnameSurface({
             text={text}
             onText={setText}
             onBack={() => openOpname(view.opname.id)}
-            onCount={(line, lines, scanned) =>
-              setView({ kind: 'part', opname: view.opname, line, lines, scanned })
+            onCount={(line, lines, scanned, numbers) =>
+              setView({ kind: 'part', opname: view.opname, line, lines, scanned, numbers })
             }
             onLive={() => setTyping(null)}
             onScan={
@@ -297,6 +305,7 @@ export function OpnameSurface({
             line={view.line}
             lines={view.lines}
             sheetId={typing?.opnameId === view.opname.id ? typing.sheetId : null}
+            number={view.numbers?.get(view.line.itemId) ?? null}
             scanned={view.scanned}
             goOn={goOn}
             onGoOn={setGoOn}
@@ -310,8 +319,9 @@ export function OpnameSurface({
             chrome={chrome}
             opname={view.opname}
             typing={typing?.opnameId === view.opname.id ? typing : null}
-            onPick={(sheet) => {
+            onPick={(sheet, opensOn) => {
               setTyping(sheet);
+              setFilter(opensOn);
               setView({ kind: 'count', opname: view.opname });
             }}
             onCancel={() => openOpname(view.opname.id)}
@@ -342,6 +352,7 @@ export function OpnameSurface({
           <RecountStep
             chrome={chrome}
             opnameId={view.opname.id}
+            ended={view.opname.stage === 'submitted'}
             itemIds={view.itemIds}
             onDone={() => openOpname(view.opname.id, 'inventory.opname.done.recount')}
             onCancel={() => setView({ kind: 'review', opname: view.opname })}
@@ -353,7 +364,14 @@ export function OpnameSurface({
           <ApproveStep
             chrome={chrome}
             opname={view.opname}
-            onDone={() => openOpname(view.opname.id, 'inventory.opname.done.approved')}
+            onDone={(checked) =>
+              openOpname(
+                view.opname.id,
+                checked
+                  ? 'inventory.opname.done.approved'
+                  : 'inventory.opname.done.approvedUnchecked',
+              )
+            }
             onCancel={() => openOpname(view.opname.id)}
             onRegisterDiscardGuard={registerGuard}
           />

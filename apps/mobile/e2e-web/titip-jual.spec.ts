@@ -217,6 +217,42 @@ test('the supplier’s page: receive, take back, the statement and paying', asyn
   await shoot(page, '18b-statement-paid');
 });
 
+test('paying more than is owed asks first; the payment is listed and cancelled', async ({
+  page,
+}) => {
+  await openSupplier(page);
+  await tap(page, 'purchasing.supplierPage.consignment.pay');
+  await page.getByTestId('purchasing.consignmentPay.amount.field').first().fill('1560000');
+  await page
+    .getByTestId('purchasing.consignmentPay.source')
+    .getByText('Uang pribadi pemilik')
+    .click();
+  await tap(page, 'purchasing.consignmentPay.primary');
+  const ask = page.getByTestId('purchasing.consignmentPay.askAbove').first();
+  await expect(ask).toContainText(/Rp\s?156\.000.*Rp\s?1\.404\.000/);
+  await shoot(page, '20-pay-above-asks');
+  await ask.getByText('Ubah jumlah').click();
+  await expect(page.getByTestId('purchasing.consignmentPay.amount.field').first()).toHaveValue(
+    /1\.560\.000/,
+  );
+  await tap(page, 'purchasing.consignmentPay.primary');
+  await ask.getByText(/Bayar Rp\s?1\.560\.000/).click();
+  const payments = page.getByTestId('purchasing.supplierPage.consignment.payments').first();
+  await payments.scrollIntoViewIfNeeded();
+  await shoot(page, '21-payments');
+  await payments.getByText('Batalkan', { exact: true }).click();
+  await expect(page.getByText(/Titip jual kembali belum dibayar/).first()).toBeVisible();
+  await page.getByTestId('purchasing.voidPayment.reason.field').first().fill('Salah ketik');
+  await shoot(page, '22-void-payment');
+  await tap(page, 'purchasing.voidPayment.primary');
+  await expect(payments).toContainText('Dibatalkan: Salah ketik');
+  await expect(page.getByTestId('purchasing.supplierPage.consignment.owed').first()).toContainText(
+    /Rp\s?156\.000/,
+  );
+  await payments.scrollIntoViewIfNeeded();
+  await shoot(page, '23-payment-voided');
+});
+
 test('a Kasir sees the mark at the counter, and pieces but no amounts on the supplier’s page', async ({
   page,
 }) => {

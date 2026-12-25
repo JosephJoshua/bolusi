@@ -393,7 +393,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
   unpack: [
     press('nav.parts', 'repair.lesson.arrive.tab'),
     press('nav.transfers', 'repair.lesson.send.transfers'),
-    press('inventory.desk.transfers.table.row.tr-101', 'repair.lesson.unpack.pick'),
+    press('inventory.desk.transfers.table.row.tr-incoming', 'repair.lesson.unpack.pick'),
     press('inventory.desk.transfer.receive', 'repair.lesson.arrive.open'),
     {
       on: UNPACK,

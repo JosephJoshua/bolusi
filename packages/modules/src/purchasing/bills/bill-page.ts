@@ -19,6 +19,18 @@ export type BillMove =
   | { readonly kind: 'pay' | 'edit' | 'void' }
   | { readonly kind: 'voidPayment'; readonly payment: PaymentRow };
 
+/** What cancelling a bill does, and where the money already paid for it goes, a line each. */
+export function voidBillLines(bill: Pick<BillDetailRow, 'payments'>): readonly string[] {
+  const paid = bill.payments.reduce(
+    (sum, payment) => (payment.voidedAt === null ? sum + payment.amount : sum),
+    0,
+  );
+  return [
+    tp('purchasing.bill.voidHint'),
+    ...(paid === 0 ? [] : [tp('purchasing.bill.voidHintPaid', { amount: formatMoney(paid) })]),
+  ];
+}
+
 /** `pays`: whether this person pays suppliers. `today`: the start of the store's day. */
 export function billPage(
   bill: BillDetailRow,
@@ -56,7 +68,7 @@ export function billPage(
     secondary: owing && editable ? edit(tp('purchasing.action.edit')) : null,
     send: null,
     more: null,
-    blocks: [partsBlock(bill), ...paymentBlocks(bill, pays && open)],
+    blocks: [partsBlock(bill), ...paymentBlocks(bill, pays)],
     recorded:
       bill.createdByName === null
         ? tp('purchasing.bill.recordedAt', { date: formatDayInText(bill.createdAt) })

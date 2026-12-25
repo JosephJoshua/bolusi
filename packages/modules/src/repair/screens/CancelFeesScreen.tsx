@@ -91,6 +91,7 @@ function FeesForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.fees.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={tn('repair.fees.save')}
       onPrimary={() => form.save(onClose)}
@@ -128,7 +129,7 @@ function FeesForm({
             value={moneyText(fees[key])}
             onChangeText={(next) => {
               if (!acceptsRupiahText(next)) return;
-              form.setFee(key, parseRupiah(next.replace(/\D/g, '')));
+              form.setFee(key, parseRupiah(next));
             }}
             keyboardType="number-pad"
             selectTextOnFocus

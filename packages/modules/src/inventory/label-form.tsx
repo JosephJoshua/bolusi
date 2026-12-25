@@ -8,6 +8,7 @@ import { formatMoney } from '@bolusi/i18n';
 import { useEffect, useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
 import type { CategoryPrice } from '../sales/queries.js';
 import { useSalesQuery } from '../sales/runtime.js';
 import {
@@ -69,11 +70,13 @@ export function labelBlocker(form: {
   readonly fitting: readonly LabelLine[];
   readonly withPrice: boolean;
   readonly installed: boolean;
+  /** Whether this person sets sell prices, or has to ask the owner. */
+  readonly setsPrices: boolean;
 }): string | null {
   if (form.lines.length === 0) return ti('inventory.label.pickParts');
   if (form.fitting.length === 0) return ti('inventory.label.noneFit');
   if (form.withPrice && form.fitting.some((line) => line.price === null)) {
-    return ti('inventory.label.priceFirst');
+    return ti(form.setsPrices ? 'inventory.label.priceFirst' : 'inventory.label.askPrice');
   }
   return form.installed ? null : ti('inventory.label.pickPrinter');
 }
@@ -139,7 +142,9 @@ export function useLabelForm(
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const atGudang = useAtGudang();
-  const [withPrice, setWithPrice] = useState(!atGudang);
+  // Until chosen, the price prints at a store and not at a Gudang, whose parts go to stores.
+  const [priceChosen, setWithPrice] = useState<boolean | null>(null);
+  const withPrice = priceChosen ?? !atGudang;
   const [typed, setLines] = useState<readonly LabelLine[]>(() =>
     start
       .slice(0, MAX_LABEL_PARTS)
@@ -233,7 +238,8 @@ export function useLabelForm(
     fitting.find((line) => line.itemId === touched) ?? fitting[fitting.length - 1] ?? null;
   const total = fitting.reduce((sum, line) => sum + line.copies, 0);
   const installed = onSheets || (chosen !== null && printers.some((p) => p.name === chosen));
-  const blocker = labelBlocker({ lines, fitting, withPrice, installed });
+  const setsPrices = runtime.hasPermission(SALES_PERMISSION.setPrices);
+  const blocker = labelBlocker({ lines, fitting, withPrice, installed, setsPrices });
 
   return {
     runner,

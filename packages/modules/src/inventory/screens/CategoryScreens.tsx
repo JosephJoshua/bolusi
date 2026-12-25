@@ -94,6 +94,7 @@ export function CategoryList({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.category.listTitle')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={ti('inventory.category.add')}
       onPrimary={onAdd}
@@ -239,6 +240,7 @@ export function CategoryForm({
       title={ti(
         category === undefined ? 'inventory.category.addTitle' : 'inventory.category.editTitle',
       )}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.action.save')}
       onPrimary={save}

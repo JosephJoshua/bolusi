@@ -37,3 +37,26 @@ export async function addDrawer(page: Page, name: string): Promise<void> {
   }
   await kasTab.click();
 }
+
+/**
+ * Hands the test the app's own hardware-back handler: the browser has no such button, and
+ * react-native-web never calls the listener. Call before the first `goto`.
+ */
+export async function withHardwareBack(page: Page): Promise<void> {
+  await page.route('**/*.js', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /([\w$.]+)\.addEventListener\((['"])hardwareBackPress\2,([\w$]+)\)/g,
+      (listen, _on, _quote, handler) => `(globalThis.hardwareBack=${handler},${listen})`,
+    );
+    await route.fulfill({ response, body });
+  });
+}
+
+/** Presses the phone's back. Fails where the app would have closed. */
+export async function pressHardwareBack(page: Page): Promise<void> {
+  const consumed = await page.evaluate(() =>
+    (globalThis as unknown as { hardwareBack: () => boolean }).hardwareBack(),
+  );
+  expect(consumed, 'the app would have closed').toBe(true);
+}

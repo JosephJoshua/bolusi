@@ -40,6 +40,7 @@ export function MarkupsStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.markup.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.markup.save')}
       onPrimary={form.save}

@@ -20,6 +20,7 @@ import {
   consignmentOwedFact,
   consignmentSoldLine,
   consignmentVisitLine,
+  hasConsignment,
   statementStartShown,
   statementStarts,
   useConsignmentVisit,
@@ -31,8 +32,10 @@ import {
 import { MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
 import type { SupplierRow } from '../queries.js';
+import type { PaymentRow } from '../payments/queries.js';
 import { useOrderStoreName } from '../runtime.js';
-import { discardCopy } from './dialogs.js';
+import { PaymentLines } from './PaymentLines.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 
 /** What the block asks the supplier's page to open. */
 export type ConsignmentTask =
@@ -42,9 +45,10 @@ export type ConsignmentTask =
       readonly items: readonly ConsignmentItemRow[];
     }
   | { readonly kind: 'report' }
-  | { readonly kind: 'pay'; readonly owed: number };
+  | { readonly kind: 'pay'; readonly owed: number }
+  | { readonly kind: 'voidPayment'; readonly payment: PaymentRow };
 
-/** The supplier page's Titip jual block; nothing for a supplier with no Titip jual items. */
+/** The supplier page's Titip jual block; nothing for a supplier who never had any. */
 export function ConsignmentBlock({
   consignment,
   canMove,
@@ -58,8 +62,8 @@ export function ConsignmentBlock({
   readonly onTask: (task: ConsignmentTask) => void;
   readonly testId: string;
 }): React.JSX.Element | null {
-  if (consignment === null || consignment.items.length === 0) return null;
-  const { items, money, visits } = consignment;
+  if (!hasConsignment(consignment)) return null;
+  const { items, money, visits, payments } = consignment;
   const held = items.some((item) => item.onHand > 0 || item.rusak > 0);
   const owed = money === null ? null : consignmentOwedFact(money);
   return (
@@ -150,6 +154,16 @@ export function ConsignmentBlock({
           );
         })}
       </ul>
+      {payments.length === 0 ? null : (
+        <div className="mt-3" data-testid={`${testId}.payments`}>
+          <p className="text-small text-text-muted">{tp('purchasing.pay.payments')}</p>
+          <PaymentLines
+            rows={payments}
+            onVoid={canPay ? (payment) => onTask({ kind: 'voidPayment', payment }) : null}
+            testId={`${testId}.payment`}
+          />
+        </div>
+      )}
       {visits.length === 0 ? null : (
         <div className="mt-3" data-testid={`${testId}.visits`}>
           <p className="text-small text-text-muted">{tp('purchasing.consignment.history')}</p>
@@ -196,7 +210,7 @@ export function ConsignmentVisitDialog({
       description={supplier.name}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={form.primaryLabel}
       onSubmit={form.save}

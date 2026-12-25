@@ -718,6 +718,7 @@ function CustomerPage({
       chrome={chrome}
       account
       title={title}
+      dirty={false}
       onBack={onBack}
       overlay={
         parting !== null ? (
@@ -1233,6 +1234,7 @@ function JoinStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.join.action')}
+      dirty={false}
       onBack={onDone}
       busy={joining.runner.busy}
       errorCode={joining.runner.errorCode}
@@ -1332,6 +1334,7 @@ function EditStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.customerList.editTitle')}
+      dirty={form.changed}
       onBack={onDone}
       primaryLabel={tsales('sales.customerList.save')}
       primaryDisabled={!form.ready}
@@ -1406,6 +1409,7 @@ function TermsStep({
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customerList.chooseCategory')}
+        dirty={false}
         onBack={onDone}
         busy={form.runner.busy}
         errorCode={form.runner.errorCode}
@@ -1441,6 +1445,7 @@ function TermsStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.customerList.bonTitle')}
+      dirty={form.bonDirty}
       onBack={onDone}
       primaryLabel={tsales('sales.customerList.save')}
       onPrimary={() => form.saveBon(done(tsales('sales.customerList.bonSaved')))}

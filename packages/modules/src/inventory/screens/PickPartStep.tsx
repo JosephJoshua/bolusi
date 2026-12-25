@@ -95,6 +95,7 @@ export function PickPartStep({
     <FlowScreen
       chrome={chrome}
       title={title}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}

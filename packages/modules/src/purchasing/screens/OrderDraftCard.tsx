@@ -2,6 +2,7 @@
 import { color, QuantityStepper, Rows, space, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../screen-kit/index.js';
 import { DraftCard } from '../../screen-kit/screens/draft-card.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { MAX_LINE_QTY } from '../constants.js';
@@ -181,6 +182,7 @@ function OpenOrder({
                     max={MAX_LINE_QTY}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
+                    limitLabel={limitText}
                     testID={`${TEST_ID}.line.${line.itemId}.qty`}
                   />
                   <TextButton

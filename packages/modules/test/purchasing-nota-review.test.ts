@@ -32,6 +32,7 @@ const part = (itemId: string, name: string, received = 0) => ({
   name,
   qty: 2,
   received,
+  returned: 0,
   unitCost: null,
   inPack: null,
   itemPack: null,

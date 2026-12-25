@@ -44,6 +44,18 @@ export function useActionRunner(): ActionRunner {
 }
 
 /**
+ * A refusal about one field, said under that field instead of in the step's banner: `shown` when the
+ * runner's failure is `refusal`, and the runner as the step then shows it.
+ */
+export function refusedAtField(
+  runner: ActionRunner,
+  refusal: string,
+): { readonly runner: ActionRunner; readonly shown: boolean } {
+  const shown = runner.errorCode === refusal;
+  return { shown, runner: shown ? { ...runner, errorCode: null } : runner };
+}
+
+/**
  * A camera, signature pad or player opened through the step's runner: one thing at a time, and a
  * failure shows where the step's failures do, but `busy` stays false so the step's own button does
  * not spin under the camera as if it were saving.

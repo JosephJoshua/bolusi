@@ -60,11 +60,21 @@ export function FilterStep({
   ];
   const categoryLabel = categoryOptions.find((option) => option.id === draft.categoryId)?.label;
   const stocks = stockViews(runtime.hasPermission);
+  // Only those who sort out stock below zero see its count.
+  const counts = useInventoryQuery(
+    async (rt) =>
+      stocks.includes('belowZero')
+        ? ((await rt.query('countBelowZero', {})).rows[0]?.count ?? 0)
+        : 0,
+    'countBelowZero',
+  );
+  const belowZero = counts.status === 'ready' ? counts.data : 0;
 
   return (
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.filterStep.title')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={ti('inventory.filterStep.show')}
       onPrimary={() => onApply(draft)}
@@ -111,7 +121,11 @@ export function FilterStep({
         <View>
           <Text style={styles.label}>{ti('inventory.filterStep.stock')}</Text>
           <SegmentedControl
-            options={stocks.map((value) => ({ value, label: ti(STOCK_VIEW_KEY[value]) }))}
+            options={stocks.map((value) => ({
+              value,
+              label: ti(STOCK_VIEW_KEY[value]),
+              ...(value === 'belowZero' && belowZero > 0 ? { count: belowZero } : {}),
+            }))}
             value={draft.stock}
             onChange={(stock) => setDraft((current) => ({ ...current, stock }))}
             size="compact"

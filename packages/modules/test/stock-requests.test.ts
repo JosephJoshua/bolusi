@@ -131,6 +131,24 @@ describe('asking another store for parts', () => {
     ).rejects.toMatchObject({ refusal: 'inventory.refusal.requestClosed' });
   });
 
+  test('a Kiriman sent offline for a request withdrawn meanwhile says it still stands', async () => {
+    const { a, b, lcd, ask, toA } = await stores(7731);
+    const requestId = await ask(4);
+    await toA();
+    await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }], requestId },
+      a.storeOwnerId,
+    );
+    await b.runInventory('withdrawStockRequest', { requestId }, b.storeOwnerId);
+    const answered = (await a.ownOps()).find(
+      (op) => op.type === 'inventory.stock_request_answered',
+    )!;
+    await expect(b.checkRule(answered)).rejects.toMatchObject({
+      refusal: 'inventory.refusal.requestClosedSent',
+    });
+  });
+
   test('the asked store declines it with a reason; the store that asked may take one back', async () => {
     const { a, b, ask, list, toA, toB } = await stores(7703);
     const declined = await ask(2);

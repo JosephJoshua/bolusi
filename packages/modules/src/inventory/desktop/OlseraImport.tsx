@@ -25,6 +25,7 @@ import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 import { ti } from '../i18n.js';
+import { useLeaveQuestion, type RegisterLeaveGuard } from './leave-guard.js';
 import { useInventoryRuntime } from '../runtime.js';
 import { useOlseraImport, type ImportView, type OlseraImport } from '../olsera-import.js';
 import {
@@ -43,12 +44,25 @@ interface Row {
   readonly unit: PlanUnit;
 }
 
-export function OlseraImportPage({ onBack }: { readonly onBack: () => void }): React.JSX.Element {
+export function OlseraImportPage({
+  onBack,
+  onRegisterLeaveGuard,
+}: {
+  readonly onBack: () => void;
+  readonly onRegisterLeaveGuard?: RegisterLeaveGuard | undefined;
+}): React.JSX.Element {
   const flow = useOlseraImport();
   const testId = 'inventory.desk.olsera';
   const [asking, setAsking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const saving = flow.phase === 'saving';
+  // A file read and looked through is work; leaving while it saves would hide what was refused.
+  const { guard, question } = useLeaveQuestion(
+    onRegisterLeaveGuard,
+    flow.phase === 'preview' || saving,
+    ti(saving ? 'inventory.olsera.leaveSaving' : 'inventory.discard.message'),
+    testId,
+  );
 
   const runtime = useInventoryRuntime();
   // The browser's file input, unless the platform brings its own picker (the preview app does).
@@ -81,6 +95,7 @@ export function OlseraImportPage({ onBack }: { readonly onBack: () => void }): R
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       {fileInput}
+      {question}
       <PageHeader
         title={ti('inventory.olsera.title')}
         leading={
@@ -88,7 +103,7 @@ export function OlseraImportPage({ onBack }: { readonly onBack: () => void }): R
             icon={ArrowLeft}
             label={ti('inventory.list.title')}
             className="-ml-2"
-            onClick={onBack}
+            onClick={() => guard(onBack)}
             disabled={saving}
             data-testid={`${testId}.back`}
           />

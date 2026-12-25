@@ -332,7 +332,7 @@
     "bonOwn": "{amount} · own limit",
     "bonNone": "No credit",
     "bonField": "Own limit for {name}",
-    "bonHint": "Applies to each customer. Leave empty for no bon.",
+    "bonHint": "Category {category}: {amount}",
     "saleMore": "{first} +{count} more",
     "lastVisit": "Last visit {date}",
     "discard": {

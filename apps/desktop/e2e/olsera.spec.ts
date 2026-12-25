@@ -95,6 +95,11 @@ for (const [width, height] of [
     const preview = page.getByTestId('inventory.desk.olsera.preview');
     await expect(preview).toContainText('LCD Samsung A10 / M10 Incell');
     await check(`preview-${size}`);
+    // Stok in the sidebar leads back to the list, and asks before the preview is lost.
+    await navButton(page, 'Stok').first().click();
+    await expect(page.getByTestId('inventory.desk.olsera.leave')).toBeVisible();
+    await page.getByTestId('inventory.desk.olsera.leave.cancel').click();
+    await expect(preview).toBeVisible();
     // Each Olsera category's place in Barang: "Jasa" is not stock, so it goes in none.
     await page.getByTestId('inventory.desk.olsera.categories.edit').click();
     const dialog = page.getByTestId('inventory.desk.olsera.categories.dialog');

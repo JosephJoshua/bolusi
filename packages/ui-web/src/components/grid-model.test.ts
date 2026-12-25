@@ -64,7 +64,7 @@ describe('headingMap', () => {
         ],
         COLUMNS,
       ),
-    ).toBeNull();
+    ).toEqual(['stock', 'hp', null]);
     expect(
       headingMap(
         [
@@ -87,6 +87,35 @@ describe('headingMap', () => {
       ),
     ).toBeNull();
     expect(headingMap([['Stok', 'HP']], COLUMNS)).toBeNull();
+  });
+});
+
+describe('a pasted sheet with columns this one has not', () => {
+  it('fills the known columns, leaves the others out and names them', () => {
+    const result = pasteBlock({
+      rows: [row({})],
+      columns: COLUMNS,
+      selection: at(0, 0),
+      block: [
+        ['Nama', 'Harga', 'Stok'],
+        ['Lem B7000', '15000', '4'],
+      ],
+      newRow,
+    })!;
+    expect(result.rows.map((r) => r.cells)).toEqual([{ name: 'Lem B7000', stock: '4' }]);
+    expect(result.ignored).toEqual(['Harga']);
+  });
+
+  it('is still a row of items when a cell is a number', () => {
+    expect(
+      headingMap(
+        [
+          ['Nama', 'HP', '4'],
+          ['x', 'y', '5'],
+        ],
+        COLUMNS,
+      ),
+    ).toBeNull();
   });
 });
 

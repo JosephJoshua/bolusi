@@ -27,15 +27,21 @@ import {
   opnameLines,
   opnameRecounts,
   openOpnameIn,
-  partsAwaitingRecount,
+  awaitedRecounts,
+  inScope,
+  listedItems,
   sheetCountMovements,
   scopeItems,
+  storeMovements,
   toHead,
+  uncountedAtOf,
+  type AwaitedCount,
   type OpnameCount,
   type OpnameHead,
   type OpnameLine,
   type OpnameRecount,
   type ScopeItem,
+  type StoreMovement,
 } from './state.js';
 
 type Qctx = QueryContext<InventoryDatabase>;
@@ -80,8 +86,36 @@ async function adjustedLines(
     .execute();
 }
 
-async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
-  const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
+/** Every part this store's opnames may list, and its moves of the archived ones: one read a query. */
+interface Shelf {
+  readonly items: readonly ScopeItem[];
+  readonly archivedMoves: ReadonlyMap<string, readonly StoreMovement[]>;
+}
+
+async function shelfOf(qctx: Qctx): Promise<Shelf> {
+  const items = await scopeItems(qctx.db, qctx.tenantId, null);
+  const archived = items.filter((item) => item.archived).map((item) => item.id);
+  return {
+    items,
+    archivedMoves: await storeMovements(
+      qctx.db,
+      { tenantId: qctx.tenantId, storeId: storeOf(qctx) },
+      archived,
+    ),
+  };
+}
+
+/** The parts an opname lists to count, `counted` its latest count of each part. */
+function listedOf(
+  head: OpnameHead,
+  shelf: Shelf,
+  counted: ReadonlyMap<string, OpnameCount>,
+): ScopeItem[] {
+  const items = shelf.items.filter((item) => inScope(head.categoryIds, item));
+  return listedItems(items, head, counted, shelf.archivedMoves);
+}
+
+async function toRow(qctx: Qctx, head: OpnameHead, shelf: Shelf): Promise<OpnameRow> {
   const counts = await opnameCounts(qctx.db, qctx.tenantId, head.id);
   const byPart = latestCounts(counts, null);
   const recounts = await opnameRecounts(qctx.db, qctx.tenantId, head.id);
@@ -91,10 +125,9 @@ async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
     ...head,
     startedByName: names.get(head.startedBy) ?? null,
     closedByName: head.closedBy === null ? null : (names.get(head.closedBy) ?? null),
-    // As the sheet lists them: archived parts only once counted.
-    partCount: items.filter((item) => !item.archived || byPart.has(item.id)).length,
+    partCount: listedOf(head, shelf, byPart).length,
     countedCount: latestCounts(counts, 'stock').size,
-    recountCount: partsAwaitingRecount(
+    recountCount: awaitedRecounts(
       recounts,
       counts,
       await sheetCountMovements(
@@ -102,7 +135,7 @@ async function toRow(qctx: Qctx, head: OpnameHead): Promise<OpnameRow> {
         { tenantId: qctx.tenantId, storeId: head.storeId },
         counts,
       ),
-    ).length,
+    ).size,
     counters: counterIds.map((userId) => ({ userId, name: names.get(userId) ?? null })),
     unapplied:
       head.adjusted === null
@@ -121,7 +154,10 @@ export async function currentOpnameHandler(
   qctx: Qctx,
 ): Promise<QueryPage<OpnameRow>> {
   const head = await openOpnameIn(qctx.db, qctx.tenantId, storeOf(qctx));
-  return { rows: head === undefined ? [] : [await toRow(qctx, head)], nextCursor: null };
+  return {
+    rows: head === undefined ? [] : [await toRow(qctx, head, await shelfOf(qctx))],
+    nextCursor: null,
+  };
 }
 
 export const currentOpnameQuery = {
@@ -154,7 +190,8 @@ export async function listOpnamesHandler(
     .execute();
   const page = rows.slice(0, OPNAMES_PAGE).map(toHead);
   const out: OpnameRow[] = [];
-  for (const head of page) out.push(await toRow(qctx, head));
+  const shelf = await shelfOf(qctx);
+  for (const head of page) out.push(await toRow(qctx, head, shelf));
   return {
     rows: out,
     nextCursor: rows.length > OPNAMES_PAGE ? String(page[page.length - 1]!.startedAt) : null,
@@ -177,6 +214,8 @@ export interface OpnameSheetLine {
   readonly barcode: string | null;
   readonly categoryId: string | null;
   readonly archived: boolean;
+  /** When the part was added: one added after a paper sheet was printed is not on that sheet. */
+  readonly createdAt: number;
   /** The latest count of its usable stock, or null while nobody counted it. */
   readonly counted: number | null;
   /** The latest count of its Rusak pieces, or null while nobody counted them. */
@@ -187,6 +226,8 @@ export interface OpnameSheetLine {
   readonly countedAt: number | null;
   /** Sent back: counted again by someone other than `recountFrom`. */
   readonly recount: boolean;
+  /** Since when its stock, and its Rusak pieces, wait to be counted again; null when they do not. */
+  readonly awaits: AwaitedCount;
   readonly recountFrom: string | null;
   /** Whose count was sent back: they count it no more in this opname, the recount done or not. */
   readonly sentBackFrom: string | null;
@@ -201,11 +242,11 @@ export function toSheetLine(
     readonly byPart: ReadonlyMap<string, OpnameCount>;
   },
   recounts: ReadonlyMap<string, OpnameRecount>,
-  pending: ReadonlySet<string>,
+  awaited: ReadonlyMap<string, AwaitedCount>,
   nameOf: (userId: string) => string | null,
 ): OpnameSheetLine {
   const last = counts.byPart.get(item.id);
-  const recount = pending.has(item.id);
+  const recount = awaited.has(item.id);
   return {
     itemId: item.id,
     name: item.name,
@@ -213,12 +254,14 @@ export function toSheetLine(
     barcode: item.barcode,
     categoryId: item.categoryId,
     archived: item.archived,
+    createdAt: item.createdAt,
     counted: counts.stock.get(item.id)?.counted ?? null,
     countedRusak: counts.rusak.get(item.id)?.counted ?? null,
     countedBy: last?.userId ?? null,
     countedByName: last === undefined ? null : nameOf(last.userId),
     countedAt: counts.stock.get(item.id)?.countedAt ?? null,
     recount,
+    awaits: awaited.get(item.id) ?? { stock: null, rusak: null },
     recountFrom: recount ? (recounts.get(item.id)?.fromUser ?? null) : null,
     sentBackFrom: recounts.get(item.id)?.fromUser ?? null,
   };
@@ -248,16 +291,14 @@ export async function opnameSheetHandler(
 ): Promise<QueryPage<OpnameSheet>> {
   const head = await headHere(qctx, input.opnameId);
   if (head === undefined) return { rows: [], nextCursor: null };
-  const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
+  const shelf = await shelfOf(qctx);
   const all = await opnameCounts(qctx.db, qctx.tenantId, head.id);
   const counts = sheetCounts(all);
   const recounts = await opnameRecounts(qctx.db, qctx.tenantId, head.id);
-  const pending = new Set(
-    partsAwaitingRecount(
-      recounts,
-      all,
-      await sheetCountMovements(qctx.db, { tenantId: qctx.tenantId, storeId: head.storeId }, all),
-    ),
+  const awaited = awaitedRecounts(
+    recounts,
+    all,
+    await sheetCountMovements(qctx.db, { tenantId: qctx.tenantId, storeId: head.storeId }, all),
   );
   const names = await userNames(
     qctx.db,
@@ -272,18 +313,16 @@ export async function opnameSheetHandler(
         .execute()
     ).map((row) => [row.id, row.name]),
   );
-  // Archived parts only while there is something to say about them: counted, or still on record.
-  const lines = items
-    .filter((item) => !item.archived || counts.byPart.has(item.id))
+  const lines = listedOf(head, shelf, counts.byPart)
     .map((item) =>
-      toSheetLine(item, counts, recounts, pending, (userId) => names.get(userId) ?? null),
+      toSheetLine(item, counts, recounts, awaited, (userId) => names.get(userId) ?? null),
     )
     .sort((a, b) => {
       const ca = a.categoryId === null ? '￿' : (categoryNames.get(a.categoryId) ?? '');
       const cb = b.categoryId === null ? '￿' : (categoryNames.get(b.categoryId) ?? '');
       return ca.localeCompare(cb) || a.name.localeCompare(b.name);
     });
-  return { rows: [{ opname: await toRow(qctx, head), lines }], nextCursor: null };
+  return { rows: [{ opname: await toRow(qctx, head, shelf), lines }], nextCursor: null };
 }
 
 export const opnameSheetQuery = {
@@ -463,9 +502,10 @@ export async function opnameReviewHandler(
   const head = await headHere(qctx, input.opnameId);
   if (head === undefined) return { rows: [], nextCursor: null };
   const items = await scopeItems(qctx.db, qctx.tenantId, head.categoryIds);
-  const byId = new Map(items.map((item) => [item.id, item]));
-  // Still being counted: an uncounted part reads as what the store has now.
-  const uncountedAt = head.submittedAt ?? Number.MAX_SAFE_INTEGER;
+  const byId = new Map<string, Pick<ScopeItem, 'name' | 'code' | 'categoryId'>>(
+    items.map((item) => [item.id, item]),
+  );
+  const uncountedAt = uncountedAtOf(head);
   const { lines, movements } = await opnameLines(
     qctx.db,
     head,
@@ -477,13 +517,11 @@ export async function opnameReviewHandler(
   if (extraIds.length > 0) {
     const extra = await qctx.db
       .selectFrom('inventoryItems')
-      .select(['id', 'name', 'code', 'barcode', 'categoryId', 'archived'])
+      .select(['id', 'name', 'code', 'categoryId'])
       .where('tenantId', '=', qctx.tenantId)
       .where('id', 'in', extraIds)
       .execute();
-    for (const row of extra) {
-      byId.set(row.id, { ...row, archived: Number(row.archived) === 1 });
-    }
+    for (const row of extra) byId.set(row.id, row);
   }
   const seesCost = qctx.hasPermission(INVENTORY_PERMISSION.readCost);
   const averages = seesCost
@@ -516,7 +554,7 @@ export async function opnameReviewHandler(
   return {
     rows: [
       {
-        opname: await toRow(qctx, head),
+        opname: await toRow(qctx, head, await shelfOf(qctx)),
         lines: reviewLines,
         // What the approval writes: with "Anggap 0", uncounted stock goes missing too.
         missingQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.expected - a.counted), 0),

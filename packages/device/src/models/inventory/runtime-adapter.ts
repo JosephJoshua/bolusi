@@ -5,6 +5,7 @@
  */
 import {
   bindModulePort,
+  OP_SYNC_STATUS_TABLE,
   readStoreKind,
   readStores,
   type CommandIdentity,
@@ -16,6 +17,8 @@ import type { Kysely } from 'kysely';
 import { inventoryModule } from '@bolusi/modules';
 import { INVENTORY_TABLE } from '@bolusi/modules/inventory';
 import type { InventoryRuntime } from '@bolusi/modules/inventory/screens';
+
+import { readOpnameApprovals } from '../../bootstrap/opname-approvals.js';
 
 export interface InventoryRuntimeDeps {
   readonly runtime: ModuleRuntime<ClientDatabase>;
@@ -45,7 +48,11 @@ export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRun
   return {
     ...bindModulePort(inventoryModule, deps.runtime, deps.identity),
     subscribe: (listener) =>
-      deps.invalidation.subscribeTables(Object.values(INVENTORY_TABLE), listener),
+      deps.invalidation.subscribeTables(
+        [...Object.values(INVENTORY_TABLE), OP_SYNC_STATUS_TABLE],
+        listener,
+      ),
+    opnameApprovals: (ids) => readOpnameApprovals(deps.db, ids, deps.identity.userId),
     searchModels: deps.searchModels,
     scanCode: deps.scanCode,
     capturePhoto: deps.capturePhoto,

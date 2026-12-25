@@ -1,8 +1,11 @@
 // Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list
 // and the dialogs that record, correct or void one. The form's state
 // and checks are the phone's (`bills/bill-form`).
-import { formatDay, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatMoney, t } from '@bolusi/i18n';
 import {
+  Banner,
+  Button,
+  ConfirmDialog,
   Chip,
   IconButton,
   TextArea,
@@ -36,6 +39,7 @@ import {
   BILL_TERMS,
   addBillLine,
   billDraftChanged,
+  billedBeforeText,
   billDraftOf,
   billLinePiecesText,
   billLineQtyLabel,
@@ -54,12 +58,12 @@ import {
 import type { BillDetailRow, BillRow } from '../bills/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
-import { discardCopy } from './dialogs.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { dayStart } from '../../money/kas.js';
 import { billStanding } from '../payments/pay-form.js';
 
 import { RecordPane } from '../../screen-kit/desktop/record-view.js';
-import { billPage, type BillMove } from '../bills/bill-page.js';
+import { billPage, voidBillLines, type BillMove } from '../bills/bill-page.js';
 import { PayDialog, VoidPaymentDialog } from './payments.js';
 
 // ── the Tagihan list ───────────────────────────────────────────────────────────────────────────
@@ -233,6 +237,7 @@ export function BillPane({
         />
       ) : task.kind === 'voidPayment' ? (
         <VoidPaymentDialog
+          payee={bill.supplierName}
           bill={bill}
           payment={task.payment}
           onClose={() => setTask({ kind: 'none' })}
@@ -296,10 +301,18 @@ export interface BillDialogProps {
   readonly start: BillDraft | null;
   readonly onClose: () => void;
   readonly onDone: (billId: string) => void;
+  /** Closes this and shows a bill it names; absent where there is nowhere to show one. */
+  readonly onOpenBill?: ((billId: string) => void) | undefined;
 }
 
 /** Catat tagihan, or a bill corrected: the supplier's nota, its parts and prices, and its terms. */
-export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): React.JSX.Element {
+export function BillDialog({
+  bill,
+  start,
+  onClose,
+  onDone,
+  onOpenBill,
+}: BillDialogProps): React.JSX.Element {
   const [from] = useState(() => start ?? billDraftOfBill(bill));
   const [draft, setDraft] = useState<BillDraft>(from);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -309,15 +322,31 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
     `desk.billForm.suppliers:${String(reloadNonce)}`,
   );
   const at = Date.now();
-  const { runner, gap, due, save } = useSaveBill(draft, at, bill?.id, onDone);
+  const { runner, notaTaken, gap, due, save } = useSaveBill(draft, at, bill?.id, onDone);
+  // Another bill to look at: what is typed here is asked about first.
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const dirty = billDraftChanged(draft, from);
+  const seeBill = (billId: string | null | undefined, id: string): React.JSX.Element | null =>
+    billId == null || onOpenBill === undefined ? null : (
+      <Button
+        label={tp('purchasing.bill.see')}
+        variant="text"
+        size="sm"
+        className={id === 'notaTaken.open' ? '-ml-2 self-start' : undefined}
+        onClick={() => (dirty ? setLeavingTo(billId) : onOpenBill(billId))}
+        data-testid={`${testId}.${id}`}
+      />
+    );
+  const billedBefore = billedBeforeText(draft);
+  const leave = entryDiscardCopy();
 
   return (
     <TaskDialog
       title={tp(bill === undefined ? 'purchasing.bill.newTitle' : 'purchasing.bill.editTitle')}
       description={bill?.billNumber ?? draft.orderNumber ?? undefined}
       runner={runner}
-      dirty={billDraftChanged(draft, from)}
-      discard={discardCopy()}
+      dirty={dirty}
+      discard={leave}
       onClose={onClose}
       submitLabel={tp('purchasing.bill.save')}
       onSubmit={save}
@@ -326,6 +355,29 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
       size="lg"
       testId={testId}
     >
+      {billedBefore === null ? null : (
+        <div data-testid={`${testId}.billedBefore`}>
+          <Banner
+            tone="warning"
+            message={billedBefore}
+            action={seeBill(draft.billedBefore?.billId, 'billedBefore.open')}
+          />
+        </div>
+      )}
+      <ConfirmDialog
+        open={leavingTo !== null}
+        title={leave.title}
+        message={leave.message}
+        confirmLabel={leave.confirm}
+        cancelLabel={leave.keep}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          if (leavingTo !== null) onOpenBill?.(leavingTo);
+        }}
+        onCancel={() => setLeavingTo(null)}
+        testId={`${testId}.leaveToBill`}
+      />
       <div>
         <p className="mb-2 text-small font-semibold text-text">{tp('purchasing.bill.supplier')}</p>
         <QueryPanel query={suppliers} onRetry={() => setReloadNonce((n) => n + 1)}>
@@ -351,13 +403,17 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <TextField
-          label={tp('purchasing.bill.supplierRef')}
-          value={draft.supplierRef}
-          onChange={(event) => setDraft({ ...draft, supplierRef: event.target.value })}
-          maxLength={MAX_SUPPLIER_REF}
-          data-testid={`${testId}.supplierRef`}
-        />
+        <div>
+          <TextField
+            label={tp('purchasing.bill.supplierRef')}
+            value={draft.supplierRef}
+            onChange={(event) => setDraft({ ...draft, supplierRef: event.target.value })}
+            error={notaTaken?.text}
+            maxLength={MAX_SUPPLIER_REF}
+            data-testid={`${testId}.supplierRef`}
+          />
+          {seeBill(notaTaken?.billId, 'notaTaken.open')}
+        </div>
         <div role="group" aria-label={tp('purchasing.bill.billedOn')}>
           <p className="mb-2 text-small font-semibold text-text">
             {tp('purchasing.bill.billedOn')}
@@ -575,7 +631,7 @@ export function VoidBillDialog({
       description={`${bill.billNumber} · ${formatMoney(bill.total)}`}
       runner={runner}
       dirty={reason.trim() !== ''}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.bill.voidConfirm')}
       destructive
@@ -585,7 +641,11 @@ export function VoidBillDialog({
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text-muted">{tp('purchasing.bill.voidHint')}</p>
+      <div className="flex flex-col gap-1 text-body text-text-muted">
+        {voidBillLines(bill).map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
       <TextArea
         label={tp('purchasing.bill.voidReason')}
         value={reason}

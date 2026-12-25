@@ -1471,9 +1471,7 @@ function CustomerDialog({
               variant="text"
               edge="start"
               onClick={() => {
-                // What was searched for and not found is most likely the new customer.
-                if (/\d/.test(text)) form.setPhone(text.trim());
-                else form.setName(text.trim());
+                form.startFrom(text);
                 setAdding(true);
               }}
               className="mt-2"

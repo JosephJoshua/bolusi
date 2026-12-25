@@ -207,9 +207,33 @@ test('late says so once, in the warning; more than was sent takes its place', ()
   expect(late.chip.label).toBe('Dalam perjalanan');
   const over = pageOf(row('out', 'over', { lines: [line({ arrived: 5, missing: -1 })] }));
   expect(over.warning?.id).toBe('overHint');
+  expect(over.warning?.text).toBe('Jumlah yang sampai melebihi yang dikirim.');
   expect(over.primary?.label).toBe('Selesaikan kiriman');
   expect(linesOf(over).rows[0]?.warning).toBe('Lebih 1');
   expect(pageOf(row('in', 'done')).warning).toBeNull();
+});
+
+test('more accounted for than sent says how that came about', () => {
+  const text = (over: Partial<TransferDetailRow>) => pageOf(row('out', 'over', over)).warning?.text;
+  expect(text({ cancelledAt: TODAY, lines: [line({ arrived: 4, back: 4, missing: -4 })] })).toBe(
+    'Kiriman ini dibatalkan, tetapi barangnya sampai di toko tujuan.',
+  );
+  expect(text({ lines: [line({ arrived: 4, lost: 1, missing: -1 })] })).toBe(
+    'Barang yang dicatat hilang atau kembali ternyata sampai.',
+  );
+});
+
+test('a finished Kiriman does not lead with receiving: parts that turn up wait in the menu', () => {
+  const lines = [line({ arrived: 3, lost: 1, missing: 0 })];
+  expect(offered(pageOf(row('in', 'done', { lines, arrivals: [arrival] })))).toEqual({
+    primary: null,
+    more: ['receive', 'voidArrival'],
+    last: [],
+    quiet: null,
+  });
+  expect(offered(pageOf(row('in', 'done', { lines: [line({ arrived: 4, missing: 0 })] })))).toEqual(
+    { primary: null, more: [], last: [], quiet: null },
+  );
 });
 
 test('harga kirim: each part at what the store pays for it, adding up to the total', () => {

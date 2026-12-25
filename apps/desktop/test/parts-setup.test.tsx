@@ -209,10 +209,30 @@ describe('many items at once on the PC', () => {
     await screen.findByTestId('inventory.desk.bulk.grid');
     paste('Lem B7000 50 ml\t\tLEM-50\t\t\t2\r\nKabel data\t\t\t\t\tdua\r\n');
     fireEvent.click(byTestId('inventory.desk.bulk.save'));
-    expect(await screen.findByText(/^1 barang disimpan\. 1 baris belum disimpan/)).toBeTruthy();
+    expect(
+      await screen.findByText('1 barang disimpan. 1 baris belum disimpan. Periksa baris 1 dulu.'),
+    ).toBeTruthy();
+    expect(byTestId('inventory.desk.bulk.blocked').textContent).toBe('1 perlu diperbaiki');
     const stock = byTestId('inventory.desk.bulk.grid.cell.0.stock');
     expect(stock.textContent).toBe('dua');
     expect(stock.getAttribute('aria-invalid')).toBe('true');
+    // Fixed, the row is no longer counted anywhere, before the next save too.
+    fireEvent.mouseDown(stock);
+    paste('2');
+    expect(await screen.findByText('1 barang disimpan.')).toBeTruthy();
+    expect(screen.queryByTestId('inventory.desk.bulk.blocked')).toBeNull();
+    expect(byTestId('inventory.desk.bulk.save').textContent).toBe('Simpan 1 barang');
+  });
+
+  it('says which pasted columns still have to be filled in elsewhere', async () => {
+    await renderApp(OWNER);
+    await openParts();
+    fireEvent.click(byTestId('inventory.desk.bulk'));
+    await screen.findByTestId('inventory.desk.bulk.grid');
+    paste('Nama\tStok\tHarga jual\r\nLem B7000 50 ml\t2\t15000\r\n');
+    expect(
+      await screen.findByText('Harga jual belum ikut. Isi setelah barang disimpan.'),
+    ).toBeTruthy();
   });
 
   it('asks before a filled sheet is left', async () => {

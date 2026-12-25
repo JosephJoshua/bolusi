@@ -38,6 +38,7 @@ const STEPS = 30;
 // with it still stands).
 const EXPECTED_REFUSALS = new Set([
   'inventory.stock_request_answered: inventory.refusal.requestClosed',
+  'inventory.stock_request_answered: inventory.refusal.requestClosedSent',
   'inventory.stock_request_declined: inventory.refusal.requestClosed',
   'inventory.stock_request_withdrawn: inventory.refusal.requestClosed',
   'inventory.transfer_cancelled: inventory.refusal.nothingToCancel',

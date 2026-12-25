@@ -21,7 +21,9 @@ import {
   opnameSheetPrintQuery,
   opnameSheetQuery,
   type OpnameApprovalPlan,
+  type OpnameSheetLine,
 } from './queries.js';
+import { sheetCovers } from './state.js';
 
 /** The most counts one save sends: a long sheet saves in runs of these. */
 export const MAX_COUNTS_PER_SAVE = 200;
@@ -133,17 +135,25 @@ export async function countOpnameHandler(
   if (new Set(keys).size !== keys.length) {
     throw invalid('counts', 'a part twice');
   }
-  let countedAt: number | null = null;
+  // A place sent back after the sheet was printed is counted on the shelf now, never off that sheet.
+  let printedAt: number | null = null;
+  const awaited = new Map<string, OpnameSheetLine['awaits']>();
   if (input.sheetId !== null) {
     const sheet = (await ctx.query(opnameSheetPrintQuery, { sheetId: input.sheetId })).rows[0];
     if (sheet === undefined || sheet.opnameId !== input.opnameId) {
       throw invalid('sheetId', 'not a sheet of this opname');
     }
-    countedAt = sheet.printedAt;
+    printedAt = sheet.printedAt;
+    for (const line of (await loadSheet(ctx, input.opnameId)).lines) {
+      if (line.recount) awaited.set(line.itemId, line.awaits);
+    }
   }
   const countIds: string[] = [];
   const ops = input.counts.map((count) => {
     const countId = ctx.newId();
+    const offSheet =
+      printedAt !== null &&
+      sheetCovers(printedAt, awaited.get(count.itemId)?.[count.rusak ? 'rusak' : 'stock']);
     countIds.push(countId);
     return ctx.op({
       type: INVENTORY_OP.opnameCounted,
@@ -153,8 +163,8 @@ export async function countOpnameHandler(
         opnameId: input.opnameId,
         itemId: count.itemId,
         counted: count.counted,
-        sheetId: input.sheetId,
-        countedAt,
+        sheetId: offSheet ? input.sheetId : null,
+        countedAt: offSheet ? printedAt : null,
         ...(count.rusak ? { rusak: true } : {}),
       },
     });

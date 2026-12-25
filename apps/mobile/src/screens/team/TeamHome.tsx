@@ -16,6 +16,7 @@ import {
 } from '@bolusi/modules/pay/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
 import { useToastScope, type DiscardGuard, type PlaceStep } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -162,7 +163,7 @@ export function TeamHome({
     <>
       {shown.includes('attendance') && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <View style={section === 'attendance' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'attendance'}>
             <AttendanceSurface
               chrome={chrome}
               place={placeAt('attendance')}
@@ -170,12 +171,12 @@ export function TeamHome({
               onRegisterBack={registerAttendanceBack}
               onRegisterDiscardGuard={registerAttendanceGuard}
             />
-          </View>
+          </Shown>
         </PayRuntimeProvider>
       ) : null}
       {shown.includes('pay') && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <View style={section === 'pay' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'pay'}>
             <PaySurface
               openUserId={payOf}
               onReturn={onBack}
@@ -185,7 +186,7 @@ export function TeamHome({
               onRegisterPlaceStep={setPayStep}
               onRegisterDiscardGuard={registerPayGuard}
             />
-          </View>
+          </Shown>
         </PayRuntimeProvider>
       ) : null}
       {section === 'staff' ? (
@@ -211,7 +212,5 @@ export function TeamHome({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   sections: { marginBottom: space.md },
 });

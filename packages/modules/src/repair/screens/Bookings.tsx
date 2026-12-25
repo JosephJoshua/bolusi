@@ -612,6 +612,7 @@ function BookingDetailStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.booking.title')}
+      dirty={false}
       onBack={onBack}
       bottomAction={
         booking === null || moves.lead === null ? undefined : (
@@ -896,6 +897,7 @@ function BookingFormStep({
             ? 'repair.booking.rebook'
             : 'repair.booking.edit',
       )}
+      dirty="asks"
       onBack={() => {
         if (!stepBack()) discard.requestLeave(onBack);
       }}
@@ -1021,6 +1023,7 @@ function ProposeStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.booking.propose')}
+      dirty={propose.dirty}
       onBack={onBack}
       primaryLabel={tn('repair.booking.proposeSend')}
       onPrimary={propose.send}
@@ -1069,6 +1072,7 @@ function BookingLinkStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.booking.link.title')}
+      dirty={false}
       onBack={onBack}
       {...(act === null ? {} : { primaryLabel: act.label, onPrimary: act.onPress })}
       busy={link.runner.busy}
