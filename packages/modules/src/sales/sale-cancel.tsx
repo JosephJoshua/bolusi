@@ -50,6 +50,10 @@ export interface SaleCancel {
   readonly status: SaleCancelStatus;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
+  /** A reason was typed, beyond what the form started from. */
+  readonly dirty: boolean;
+  /** Back to what the form started from. */
+  readonly clear: () => void;
   readonly runner: ActionRunner;
   /**
    * Cancels the sale (own) or asks for it (ask, rejected). Once either went through, calls `onDone`,
@@ -143,6 +147,8 @@ export function useSaleCancel(saleId: string): SaleCancel {
   const drawer = useDrawerHere();
   const runner = useActionRunner();
   const [reason, setReasonState] = useReason();
+  // What it opened with: the reason of an ask taken back or turned down, else nothing.
+  const [start, setStart] = useState('');
   const holds = money.hasPermission(MONEY_PERMISSION.refund);
   const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
   const sells = sales.hasPermission(SALES_PERMISSION.sell);
@@ -216,6 +222,8 @@ export function useSaleCancel(saleId: string): SaleCancel {
     status,
     reason,
     setReason: setReasonState,
+    dirty: status !== 'waiting' && reason !== start,
+    clear: () => setReasonState(start),
     runner,
     note: status === 'rejected' ? (request?.note ?? null) : null,
     cancelled,
@@ -240,6 +248,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
           )
           .then((result) => {
             if (result === undefined) return;
+            setStart(reason);
             onDone?.();
           });
       }

@@ -11,6 +11,7 @@ import {
   bulkColumns,
   splitList,
   readRow,
+  type CellProblem,
   type BulkColumn,
   type FitMatch,
   type ReadRow,
@@ -18,7 +19,7 @@ import {
 import { valueKey } from './categories.js';
 import { INVENTORY_PERMISSION, MAX_ITEMS_PER_ADD, TAG_FACET } from './constants.js';
 import { ti } from './i18n.js';
-import type { CategoryRow, FacetValueRow } from './queries.js';
+import type { CategoryRow, FacetValueRow, SameItemRow } from './queries.js';
 import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
 
 export interface BulkRow {
@@ -52,10 +53,10 @@ export interface BulkEntry {
   readonly canCount: boolean;
   /** Set while saving. */
   readonly progress: BulkProgress | null;
-  /** What the last save did. */
+  /** What the last save did, and which rows still keep it from being whole. */
   readonly notice: string | null;
-  /** How many rows the last save left on the sheet to fix. */
-  readonly left: number;
+  /** How many filled rows cannot be saved as they are. */
+  readonly blocked: number;
   readonly clearNotice: () => void;
   /** Changes when saved rows leave the sheet, so the sheet's undo forgets them. */
   readonly saves: number;
@@ -78,6 +79,85 @@ export async function lookUpFit(
   return { exact: pick(exact), near: exact === undefined ? pick(found[0]) : null };
 }
 
+/** Names or codes asked of the list at once: SQLite caps how many values one statement binds. */
+const ASKED_AT_ONCE = 200;
+
+/** The active items that already have a name or barcode of these rows, read once typing rests. */
+function useSameItems(rows: readonly ReadRow[]): readonly SameItemRow[] {
+  const [names, barcodes] = useMemo(() => {
+    const filled = rows.filter((row) => row.filled);
+    return [
+      [...new Set(filled.map(rowName).filter((name) => name !== ''))],
+      [...new Set(filled.flatMap(({ item }) => (item.barcode === null ? [] : [item.barcode])))],
+    ];
+  }, [rows]);
+  const found = useInventoryQuery<readonly SameItemRow[]>(
+    async (rt) => {
+      const pages: SameItemRow[] = [];
+      for (let at = 0; at < Math.max(names.length, barcodes.length); at += ASKED_AT_ONCE) {
+        const page = await rt.query('sameItems', {
+          names: names.slice(at, at + ASKED_AT_ONCE),
+          barcodes: barcodes.slice(at, at + ASKED_AT_ONCE),
+        });
+        pages.push(...page.rows);
+      }
+      return pages;
+    },
+    `bulk.same:${JSON.stringify([names, barcodes])}`,
+  );
+  return found.status === 'ready' ? found.data : NO_ITEMS;
+}
+const NO_ITEMS: readonly SameItemRow[] = [];
+
+const rowName = (row: ReadRow): string => (row.item.nameAuto ? row.builtName : row.item.name);
+
+/** Each row with a note where its name or barcode is another row's or already on the list. */
+export function markRepeats(
+  rows: readonly ReadRow[],
+  onList: readonly SameItemRow[],
+): readonly ReadRow[] {
+  const key = (text: string | null): string => (text === null ? '' : valueKey(text));
+  const names = new Map(onList.map((item) => [key(item.name), item.name]));
+  const codes = new Map(onList.map((item) => [key(item.barcode), item.name]));
+  const firstName = new Map<string, number>();
+  const firstCode = new Map<string, number>();
+  return rows.map((row, i) => {
+    if (!row.filled) return row;
+    const problems: Record<string, CellProblem> = { ...row.problems };
+    const note = (
+      column: 'name' | 'barcode',
+      value: string,
+      first: Map<string, number>,
+      listed: ReadonlyMap<string, string>,
+    ): void => {
+      if (value === '') return;
+      const before = first.get(value);
+      if (before === undefined) first.set(value, i);
+      if (problems[column] !== undefined) return;
+      const item = listed.get(value);
+      if (before !== undefined) {
+        problems[column] = {
+          tone: 'warning',
+          message: ti('inventory.bulk.problem.sameAsRow', { n: before + 1 }),
+        };
+      } else if (item !== undefined) {
+        problems[column] = {
+          tone: 'warning',
+          message: ti(
+            column === 'name'
+              ? 'inventory.bulk.problem.nameListed'
+              : 'inventory.bulk.problem.barcodeListed',
+            { name: item },
+          ),
+        };
+      }
+    };
+    note('name', key(rowName(row)), firstName, names);
+    note('barcode', key(row.item.barcode), firstCode, codes);
+    return { ...row, problems };
+  });
+}
+
 export function useBulkEntry(): BulkEntry {
   const runtime = useInventoryRuntime();
   const canCount = runtime.hasPermission(INVENTORY_PERMISSION.count);
@@ -86,8 +166,8 @@ export function useBulkEntry(): BulkEntry {
   const [strict, setStrict] = useState(false);
   const [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<BulkProgress | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [left, setLeft] = useState(0);
+  // How many rows the last save put on the list; null before one is tried and once dismissed.
+  const [saved, setSaved] = useState<number | null>(null);
   const [saves, setSaves] = useState(0);
   const [fits, setFits] = useState<ReadonlyMap<string, FitMatch>>(new Map());
   // One lookup per phone, kept as its promise so a save waits for one still under way.
@@ -176,27 +256,28 @@ export function useBulkEntry(): BulkEntry {
             : known.get(compactModel(typed)),
       }),
     );
-  const read = useMemo(
+  const readRows = useMemo(
     () => readAll(strict, fits),
     [rows, category, columns, strict, spellings, fits],
   );
+  const same = useSameItems(readRows);
+  const read = useMemo(() => markRepeats(readRows, same), [readRows, same]);
 
   const save = async (): Promise<void> => {
     if (progress !== null) return;
     setStrict(true);
-    setNotice(null);
+    setSaved(null);
     // Phones still being looked up are looked up first, so none is saved as typed by accident.
     const latest = new Map([...fits, ...(await lookUp(typedPhones))]);
     const now = readAll(true, latest);
     const ready = rows.map((row, i) => ({ row, read: now[i]! })).filter(({ read: r }) => r.ready);
     const waiting = now.filter((r) => r.filled && !r.ready).length;
     if (ready.length === 0) {
-      setLeft(waiting);
-      if (waiting > 0) setNotice(ti('inventory.bulk.left', { count: waiting }));
+      setSaved(0);
       return;
     }
     setProgress({ done: 0, total: ready.length });
-    const saved = new Set<string>();
+    const done = new Set<string>();
     const failed = new Map<string, string>();
     const send = (batch: typeof ready) =>
       runtime.run('addItems', { items: batch.map(({ read: r }) => r.item) });
@@ -204,13 +285,13 @@ export function useBulkEntry(): BulkEntry {
       const batch = ready.slice(at, at + MAX_ITEMS_PER_ADD);
       try {
         await send(batch);
-        for (const { row } of batch) saved.add(row.id);
+        for (const { row } of batch) done.add(row.id);
       } catch {
         // One save is all or none: find the rows the device refuses, and save the rest.
         for (const one of batch) {
           try {
             await send([one]);
-            saved.add(one.row.id);
+            done.add(one.row.id);
           } catch (error) {
             failed.set(
               one.row.id,
@@ -219,10 +300,10 @@ export function useBulkEntry(): BulkEntry {
           }
         }
       }
-      setProgress({ done: saved.size + failed.size, total: ready.length });
+      setProgress({ done: done.size + failed.size, total: ready.length });
     }
     setRows((current) => {
-      const kept = current.filter((row) => !saved.has(row.id));
+      const kept = current.filter((row) => !done.has(row.id));
       return kept.length === 0 ? [newBulkRow()] : kept;
     });
     setRefused(failed);
@@ -230,18 +311,25 @@ export function useBulkEntry(): BulkEntry {
     setProgress(null);
     // The rows left are the ones to fix; nothing to say about them until saving is tried again.
     setStrict(failed.size > 0 || waiting > 0);
-    setLeft(waiting + failed.size);
-    setNotice(
-      [
-        saved.size > 0 ? ti('inventory.bulk.saved', { count: saved.size }) : '',
-        waiting + failed.size > 0
-          ? ti('inventory.bulk.left', { count: waiting + failed.size })
-          : '',
-      ]
-        .filter((s) => s !== '')
-        .join(' '),
-    );
+    setSaved(done.size);
   };
+
+  // Counted from the sheet as it is now, so the notice and the foot of the sheet never disagree.
+  const stuck = rows.flatMap((row, i) => {
+    const r = read[i];
+    if (r === undefined || !r.filled) return [];
+    const red = Object.values(r.problems).some((problem) => problem.tone === 'danger');
+    return red || refused.has(row.id) ? [i + 1] : [];
+  });
+  const notice =
+    saved === null
+      ? ''
+      : [
+          saved > 0 ? ti('inventory.bulk.saved', { count: saved }) : '',
+          stuck.length > 0 ? ti('inventory.bulk.left', { count: stuck.length, n: stuck[0]! }) : '',
+        ]
+          .filter((s) => s !== '')
+          .join(' ');
 
   return {
     categories,
@@ -251,7 +339,7 @@ export function useBulkEntry(): BulkEntry {
       setRows([newBulkRow()]);
       setStrict(false);
       setRefused(new Map());
-      setNotice(null);
+      setSaved(null);
       setSaves((n) => n + 1);
     },
     columns,
@@ -259,13 +347,14 @@ export function useBulkEntry(): BulkEntry {
     setRows: (next) => {
       setRows(next);
       if (refused.size > 0) {
-        const ids = new Set(next.map((r) => r.id));
-        setRefused(new Map([...refused].filter(([id]) => ids.has(id))));
+        // A refused row that was changed may be fine now: the next save says.
+        const same = new Set(next.filter((row) => rows.includes(row)).map((row) => row.id));
+        setRefused(new Map([...refused].filter(([id]) => same.has(id))));
       }
     },
     read,
     filled: read.filter((r) => r.filled).length,
-    ready: read.filter((r) => r.ready).length,
+    ready: read.filter((r, i) => r.ready && !refused.has(rows[i]?.id ?? '')).length,
     suggestions: (column) =>
       column.kind === 'tags'
         ? (known.get(TAG_FACET) ?? [])
@@ -275,9 +364,9 @@ export function useBulkEntry(): BulkEntry {
     refused,
     canCount,
     progress,
-    notice,
-    left,
-    clearNotice: () => setNotice(null),
+    notice: notice === '' ? null : notice,
+    blocked: stuck.length,
+    clearNotice: () => setSaved(null),
     saves,
     save,
   };

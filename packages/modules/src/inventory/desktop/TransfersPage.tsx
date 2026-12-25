@@ -36,7 +36,7 @@ import {
   type RowsHow,
 } from '../../screen-kit/table-view.js';
 import { transferSheet } from '../sheets.js';
-import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
+import { INVENTORY_PERMISSION, transferStagesOf, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import {
@@ -66,8 +66,6 @@ interface TransferFacets {
 
 const NO_FACETS: TransferFacets = { directions: [], stores: [], stages: [], sent: null };
 const DIRECTIONS: readonly TransferRow['direction'][] = ['out', 'in'];
-const OPEN_STAGES: readonly TransferStage[] = ['sent', 'partial', 'over'];
-const ALL_STAGES: readonly TransferStage[] = [...OPEN_STAGES, 'done', 'cancelled'];
 const TRANSFER_SORTABLE = ['store', 'number', 'progress'] as const;
 type TransferColumn = (typeof TRANSFER_SORTABLE)[number];
 
@@ -170,7 +168,7 @@ export function TransfersPage({
   );
   const setFacets = (patch: Partial<TransferFacets>): void =>
     setView(changeView(view, { facets: { ...view.facets, ...patch } }));
-  const stageOptions = transferFilter === 'open' ? OPEN_STAGES : ALL_STAGES;
+  const stageOptions = transferStagesOf(transferFilter);
 
   const closePane = (): void => {
     setSelectedId(null);

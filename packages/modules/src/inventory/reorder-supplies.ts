@@ -59,6 +59,40 @@ export interface ReorderSupplyInput {
 
 export interface ReorderSupplySource {
   supplies(input: ReorderSupplyInput): Promise<readonly ReorderSupply[]>;
+  /** Every place this source knows by name, so a pinned one is named before it ever supplied. */
+  places?(input: Pick<ReorderSupplyInput, 'db' | 'tenantId'>): Promise<readonly ReorderPlace[]>;
+}
+
+/** A place parts can come from, named; `retired` when taken off the list. */
+export interface ReorderPlace extends ReorderSource {
+  readonly name: string;
+  readonly retired: boolean;
+}
+
+/**
+ * Where a part usually comes from, by the supplies that brought or will bring it: the last one asked,
+ * but never a place taken off the list or a draft. One Kiriman does not make a store the source (an
+ * idle piece asked for once before buying, or sent over): it is once the part's last two supplies
+ * came from it, or for a Gudang once no supplier is known. A Gudang is never supplied by a store:
+ * what a store sends there is sent back.
+ */
+export function usualSupply(
+  supplies: readonly ReorderSupply[],
+  storeId: string,
+  gudangs: ReadonlySet<string>,
+): ReorderSupply | undefined {
+  const [last, before, ...rest] = supplies
+    .filter(
+      ({ asked, retired, source }) =>
+        asked &&
+        !retired &&
+        !(source.kind === 'store' && gudangs.has(storeId) && !gudangs.has(source.id)),
+    )
+    .sort((a, b) => b.askedAt - a.askedAt);
+  if (last === undefined || last.source.kind === 'supplier') return last;
+  if (before !== undefined && sourceKey(before.source) === sourceKey(last.source)) return last;
+  const supplier = [before, ...rest].find((one) => one?.source.kind === 'supplier');
+  return supplier ?? (gudangs.has(last.source.id) ? last : undefined);
 }
 
 type Db = Kysely<InventoryDatabase>;

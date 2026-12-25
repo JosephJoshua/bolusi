@@ -93,6 +93,7 @@ export function QrisStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.qris.title')}
+      dirty={false}
       onBack={onClose}
       primaryLabel={primary?.label}
       onPrimary={primary?.onPress}

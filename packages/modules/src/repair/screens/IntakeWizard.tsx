@@ -303,6 +303,7 @@ export function IntakeWizard({
       // Staff hand the phone over mid-intake: the colleague switches in here and carries on.
       account
       title={intakeTitle(draft)}
+      dirty="asks"
       onBack={back}
       help={stepHelp}
       scrollKey={step}

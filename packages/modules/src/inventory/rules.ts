@@ -9,6 +9,8 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import {
   categoryProblem,
+  losesStockedField,
+  parseFields,
   stockedField,
   valueKey,
   type CategoryField,
@@ -422,7 +424,7 @@ function servicePart() {
 export const categoryEditedRule: Rule = async (op, { db }) => {
   const row = await db
     .selectFrom('inventoryCategories')
-    .select(['id', 'service'])
+    .select(['id', 'service', 'fields'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
@@ -434,6 +436,24 @@ export const categoryEditedRule: Rule = async (op, { db }) => {
   }
   requireSoundCategory(op);
   if (Number(row.service) === 1 && payloadOf<{ isPart: boolean }>(op).isPart) throw servicePart();
+  // Options are told apart by the stocked field: it stays while the list has some.
+  if (losesStockedField(parseFields(row.fields), payloadOf<CategoryShape>(op).fields)) {
+    const option = await db
+      .selectFrom('inventoryItems')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('categoryId', '=', op.entityId)
+      .where('productId', 'is not', null)
+      .where('archived', '=', 0)
+      .limit(1)
+      .executeTakeFirst();
+    if (option !== undefined) {
+      throw refuse('categoryHasOptions', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'fields', issue: 'options are told apart by the stocked field' },
+      });
+    }
+  }
 };
 
 export const stockCountedRule: Rule = async (op, { db }) => {
@@ -953,6 +973,14 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
         details: { field: 'source.id', issue: 'already voided' },
       });
     }
+    await sources[payload.source.kind].checkVoid?.({
+      db: ctx.db,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      sourceId: payload.source.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+    });
     await requireReversible(ctx.db, op, [payload]);
   };
 }

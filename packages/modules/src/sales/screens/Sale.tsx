@@ -56,6 +56,7 @@ import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { QrisStep } from '../../money/screens/QrisStep.js';
 import {
+  limitText,
   useJustOpened,
   useSettledValue,
   type DiscardGuard,
@@ -853,6 +854,7 @@ function PaketStep({
       chrome={chrome}
       title={tsales('sales.paket.pickTitle')}
       help={tsales('sales.paket.pickHint')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={null}
@@ -963,6 +965,7 @@ function HeldStep({
     <FlowScreen
       chrome={chrome}
       title={tsales(sale.paidCarts.length > 0 ? 'sales.held.both' : 'sales.held.title')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={null}
@@ -1005,6 +1008,7 @@ function CustomerStep({
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customers.newTitle')}
+        dirty={form.dirty}
         onBack={() => {
           form.reset();
           setAdding(false);
@@ -1045,6 +1049,7 @@ function CustomerStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.customers.title')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={customers.status === 'error' ? customers.code : null}
@@ -1066,9 +1071,7 @@ function CustomerStep({
             icon="add"
             edge="start"
             onPress={() => {
-              // What was searched for and not found is most likely the new customer's name.
-              if (text.trim() !== '' && !/\d/.test(text)) form.setName(text.trim());
-              else if (/\d/.test(text)) form.setPhone(text.trim());
+              form.startFrom(text);
               setAdding(true);
             }}
             testID={`${testID}.add`}
@@ -1222,6 +1225,7 @@ function CheckoutStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.checkout.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={next.label}
       onPrimary={next.run}
@@ -1379,6 +1383,7 @@ function CheckoutStep({
                     min={1}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
+                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                   <TextButton
@@ -1519,6 +1524,7 @@ function DoneStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.sell.title')}
+      dirty={false}
       onBack={onNew}
       primaryLabel={tsales('sales.done.new')}
       onPrimary={onNew}
@@ -1607,6 +1613,7 @@ function QuoteSaveStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.quote.save')}
+      dirty={note.trim() !== '' || days !== 7}
       onBack={onBack}
       primaryLabel={tsales('sales.quote.save')}
       onPrimary={() => sale.saveQuote(validUntil, note)}
@@ -1675,6 +1682,7 @@ function QuoteSavedStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.sell.title')}
+      dirty={false}
       onBack={onNew}
       primaryLabel={tsales('sales.quote.new')}
       onPrimary={onNew}

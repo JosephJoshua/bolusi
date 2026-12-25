@@ -30,6 +30,17 @@ async function openCategories(page: Page): Promise<void> {
   await expect(page.getByTestId('inventory.categories.row.cat-lcd').first()).toBeVisible();
 }
 
+test('the filters say how many items are below zero', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'inventory.list.filter');
+  await expect(page.getByTestId('inventory.filterStep.stock').first()).toContainText(
+    /Stok di bawah 0\s*2/,
+  );
+  await shoot(page, 'filter-below-zero');
+});
+
 test('renaming a field carries its place in the name format', async ({ page }) => {
   await openCategories(page);
   await shoot(page, 'list');
@@ -84,6 +95,15 @@ test('a new category needs a format that names only its fields', async ({ page }
     page.getByText('Kategori disimpan.').filter({ visible: true }).first(),
   ).toBeVisible();
   await expect(page.getByText('Speaker').first()).toBeVisible();
+});
+
+test('a name another category has is refused where it is typed', async ({ page }) => {
+  await openCategories(page);
+  await tap(page, 'inventory.categories.primary');
+  await page.getByTestId('inventory.categoryForm.name.field').first().fill('lcd ');
+  await tap(page, 'inventory.categoryForm.primary');
+  await expect(page.getByText('Kategori ini sudah ada.').first()).toBeVisible();
+  await shoot(page, 'name-taken');
 });
 
 test('archiving and restoring a category say so', async ({ page }) => {

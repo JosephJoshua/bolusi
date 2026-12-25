@@ -78,6 +78,7 @@ export function StatementCheckStep({
       chrome={chrome}
       title={tm('money.statement.title')}
       // From a result, back to choosing another file.
+      dirty={false}
       onBack={result === null ? onBack : check.again}
       {...primary}
       busy={runner.busy}

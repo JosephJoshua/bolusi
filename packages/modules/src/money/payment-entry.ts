@@ -7,6 +7,7 @@
 import { formatMoney, formatNumber } from '@bolusi/i18n';
 import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 
+import { rupiahDigits } from '../shared/rupiah.js';
 import {
   CASH_ACCOUNT,
   SYSTEM_ACCOUNT,
@@ -133,7 +134,7 @@ export function changeToCheck(payments: readonly PaymentInput[]): ChangeToCheck 
 
 /** The digits of what was typed into an amount field, or null when it is too long to be money. */
 export function digitsOf(text: string): string | null {
-  const digits = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const digits = rupiahDigits(text).replace(/^0+(?=\d)/, '');
   return digits.length > MAX_DIGITS ? null : digits;
 }
 
@@ -144,7 +145,7 @@ export function digitsText(digits: string): string {
 
 /** Whole rupiah from typed digits; null when empty. */
 export function rupiah(text: string): number | null {
-  const digits = text.replace(/\D/g, '');
+  const digits = rupiahDigits(text);
   return digits === '' ? null : Number(digits);
 }
 

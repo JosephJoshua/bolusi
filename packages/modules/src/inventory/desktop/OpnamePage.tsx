@@ -32,9 +32,11 @@ import { opnameSheet } from '../sheets.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import type { OpnameRow } from '../opname/queries.js';
-import { OPNAME_STAGE_CHIP, opnameProgressText, opnameScopeText } from '../opname/view.js';
+import type { OpnameApprovals } from '../opname/approval-state.js';
+import { opnameStageChip, readApprovals } from '../opname/approval.js';
+import { opnameProgressText, opnameScopeText } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
-import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from '../runtime.js';
 import { StartOpnameDialog } from './opname-dialogs.js';
 import { OpnameWork } from './OpnameWork.js';
 import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
@@ -77,6 +79,10 @@ export function OpnamePage({
         current: current.rows[0] ?? null,
         history: history.rows,
         categories: categories.rows,
+        approvals: await readApprovals(
+          rt,
+          history.rows.map((row) => row.id),
+        ),
       };
     },
     `desk.opname:${String(reloadNonce)}`,
@@ -190,6 +196,7 @@ export function OpnamePage({
         <PastOpnames
           rows={loaded.history.filter((row) => row.id !== current?.id)}
           categories={loaded.categories}
+          approvals={loaded.approvals}
           onOpen={setOpenedId}
           onStart={mayStart ? () => setStarting(true) : null}
           testId={`${testId}.history`}
@@ -213,22 +220,28 @@ export function OpnamePage({
 function PastOpnames({
   rows,
   categories,
+  approvals,
   onOpen,
   onStart,
   testId,
 }: {
   readonly rows: readonly OpnameRow[];
   readonly categories: readonly CategoryRow[];
+  readonly approvals: OpnameApprovals;
   readonly onOpen: (opnameId: string) => void;
   readonly onStart: (() => void) | null;
   readonly testId: string;
 }): React.JSX.Element {
+  const runtime = useInventoryRuntime();
   const [view, setView] = useTableView(
     'inventory.opname.history',
     () => tableView<typeof NO_STAGES, (typeof HISTORY_SORTABLE)[number]>(NO_STAGES),
     { sortable: HISTORY_SORTABLE },
   );
-  const columns = useMemo(() => historyColumns(categories), [categories]);
+  const columns = useMemo(
+    () => historyColumns(runtime, categories, approvals),
+    [runtime, categories, approvals],
+  );
   const synonyms = useShopSynonyms();
   const how = useMemo(
     (): RowsHow<OpnameRow, typeof NO_STAGES, (typeof HISTORY_SORTABLE)[number]> => ({
@@ -304,7 +317,11 @@ type Column = ColumnDef<OpnameRow, unknown>;
 const NO_STAGES: { readonly stages: readonly string[] } = { stages: [] };
 const HISTORY_SORTABLE = ['number', 'progress'] as const;
 
-function historyColumns(categories: readonly CategoryRow[]): Column[] {
+function historyColumns(
+  runtime: InventoryRuntime,
+  categories: readonly CategoryRow[],
+  approvals: OpnameApprovals,
+): Column[] {
   return [
     {
       id: 'number',
@@ -349,14 +366,8 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
       enableSorting: false,
       meta: { track: 'minmax(190px, auto)' },
       cell: ({ row: { original: row } }) => {
-        const chip = OPNAME_STAGE_CHIP[row.stage];
-        return (
-          <Chip
-            label={ti(`inventory.opname.stage.${row.stage}`)}
-            icon={CHIP_ICON[chip.icon]}
-            tone={chip.tone}
-          />
-        );
+        const chip = opnameStageChip(runtime, row, approvals[row.id]);
+        return <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />;
       },
     },
   ];

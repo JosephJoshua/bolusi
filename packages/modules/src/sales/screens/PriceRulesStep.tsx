@@ -59,6 +59,7 @@ export function PriceRulesStep({
       chrome={chrome}
       title={tsales('sales.rules.title', { name })}
       help={tsales('sales.rules.help', { name })}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tsales('sales.rules.save')}

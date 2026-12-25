@@ -1502,6 +1502,10 @@ export interface NewCustomerForm {
   /** Saves the customer (or finds the same one) and picks them for the sale. */
   readonly save: () => void;
   readonly reset: () => void;
+  /** Starts from what was searched for and not found: most likely the new customer. */
+  readonly startFrom: (searched: string) => void;
+  /** Something was typed here, beyond what it started from. */
+  readonly dirty: boolean;
 }
 
 export function useNewCustomer(
@@ -1514,9 +1518,16 @@ export function useNewCustomer(
   const [phone, setPhone] = useState('');
   const phoneWrong = phone.trim() !== '' && phoneInvalid(phone);
   const ready = name.trim() !== '' && !phoneWrong;
+  const [start, setStart] = useState({ name: '', phone: '' });
+  const startFrom = (searched: string): void => {
+    const text = searched.trim();
+    const from = /\d/.test(text) ? { name: '', phone: text } : { name: text, phone: '' };
+    setStart(from);
+    setName(from.name);
+    setPhone(from.phone);
+  };
   const reset = (): void => {
-    setName('');
-    setPhone('');
+    startFrom('');
     runner.clearError();
   };
   return {
@@ -1529,6 +1540,8 @@ export function useNewCustomer(
     ready,
     runner,
     reset,
+    startFrom,
+    dirty: name.trim() !== start.name || phone.trim() !== start.phone,
     save: () => {
       if (!ready) return;
       const typed = { name: name.trim(), phone: phone.trim() === '' ? null : phone.trim() };

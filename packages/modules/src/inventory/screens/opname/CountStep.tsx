@@ -3,19 +3,21 @@
  * Saving goes back to the sheet, or, while "next" is on, straight on to the next part in the list's
  * order, so a run of parts (a paper sheet typed in top to bottom) never goes back to the list in
  * between. A part opened by a scan goes back to the sheet, where the next scan starts. Its Rusak
- * pieces, kept apart, have a box of their own once opened. Blind: it never shows what the store
- * should have.
+ * pieces, kept apart, have a box of their own once opened. A part nobody counted starts empty, so
+ * pressing Simpan twice never saves a 0 nobody counted: none is said with "Tidak ada (0)". Blind: it
+ * never shows what the store should have.
  */
 import { Chip, QuantityStepper, SwitchRow, Text, TextButton, color, space, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
-import { MAX_COUNTED_QTY } from '../../constants.js';
+import { MAX_TYPED_COUNT } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useCountPart } from '../../opname/actions.js';
 import type { OpnameRow, OpnameSheetLine } from '../../opname/queries.js';
-import { countedByText, nextCountable } from '../../opname/view.js';
+import { countedByText, nextCountable, shownCount } from '../../opname/view.js';
 import { useInventoryRuntime } from '../../runtime.js';
 
 export interface CountStepProps {
@@ -26,6 +28,8 @@ export interface CountStepProps {
   readonly lines: readonly OpnameSheetLine[];
   /** The paper sheet being typed in; null while counting directly. */
   readonly sheetId: string | null;
+  /** The part's row number on that sheet. */
+  readonly number: number | null;
   /** Opened by a scan: saving goes back to the sheet to scan the next. */
   readonly scanned: boolean;
   /** Go on to the next part after saving; kept by the caller across parts. */
@@ -42,6 +46,7 @@ export function CountStep({
   line,
   lines,
   sheetId,
+  number,
   scanned,
   goOn,
   onGoOn,
@@ -51,29 +56,50 @@ export function CountStep({
 }: CountStepProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const { runner, save } = useCountPart(opname.id, sheetId);
-  const [counted, setCounted] = useState(line.counted ?? 0);
-  // Rusak pieces are kept apart: counted only when someone opens their box.
-  const [rusak, setRusak] = useState<number | null>(line.countedRusak);
+  // Empty until counted, and again while the part waits for its recount.
+  const before = { stock: shownCount(line, 'stock'), rusak: shownCount(line, 'rusak') };
+  const [counted, setCounted] = useState<number | null>(before.stock);
+  const [typedWrong, setTypedWrong] = useState({ stock: false, rusak: false });
+  // Rusak pieces are kept apart: counted only when someone opens their box, or sent them back.
+  const [rusakOpen, setRusakOpen] = useState(
+    line.countedRusak !== null || line.awaits.rusak !== null,
+  );
+  const [rusak, setRusak] = useState<number | null>(before.rusak);
+  const missing = counted === null || (rusak === null && line.awaits.rusak !== null);
+  const wrong = typedWrong.stock || typedWrong.rusak;
   const next = scanned ? null : nextCountable(lines, line.itemId, runtime.userId);
   const who =
     line.countedByName === null || line.recount ? null : countedByText(line.countedByName);
-  const details = [line.code, who].filter((part): part is string => part !== null);
+  const details = [
+    number === null ? null : ti('inventory.opname.count.row', { number }),
+    line.code,
+    who,
+  ].filter((part): part is string => part !== null);
 
   return (
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.count.title')}
+      dirty={counted !== before.stock || rusak !== before.rusak || wrong}
       onBack={onDone}
       help={ti('inventory.opname.count.zeroHint')}
       primaryLabel={ti('inventory.opname.count.save')}
       onPrimary={() =>
         save(
           line.itemId,
-          counted,
-          // An unchanged Rusak count is not counted again, unless the part was sent back.
-          rusak !== line.countedRusak || line.recount ? rusak : null,
+          // Only what is new is a count: moving past a part already counted counts nothing.
+          counted === before.stock ? null : counted,
+          rusak === before.rusak ? null : rusak,
           next !== null && goOn ? () => onNext(next) : onDone,
         )
+      }
+      primaryDisabled={missing || wrong}
+      primaryHint={
+        wrong
+          ? ti('inventory.opname.count.notNumber', { max: MAX_TYPED_COUNT })
+          : missing
+            ? ti('inventory.opname.count.enterFirst')
+            : undefined
       }
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -89,24 +115,46 @@ export function CountStep({
           <Chip label={ti('inventory.opname.sheet.recount')} icon="retry" tone="warning" />
         </View>
       ) : null}
+      {line.recount && opname.closeNote !== null && opname.closeNote !== '' ? (
+        <Text style={styles.note} testID={`${testID}.note`}>
+          {ti('inventory.opname.sheet.recountNote', { note: opname.closeNote })}
+        </Text>
+      ) : null}
       <View style={styles.stepper}>
         <QuantityStepper
           label={ti('inventory.opname.count.qty')}
           value={counted}
-          onChange={setCounted}
+          onChange={(next) => {
+            setCounted(next);
+            setTypedWrong((now) => ({ ...now, stock: false }));
+          }}
+          onInvalid={(typed) => {
+            setCounted(null);
+            setTypedWrong((now) => ({ ...now, stock: typed !== '' }));
+          }}
           min={0}
-          max={MAX_COUNTED_QTY}
+          max={MAX_TYPED_COUNT}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
+          limitLabel={limitText}
           testID={`${testID}.qty`}
         />
       </View>
-      {rusak === null ? (
-        <View style={styles.rusakAdd}>
+      {counted === null && !typedWrong.stock ? (
+        <View style={styles.link}>
+          <TextButton
+            label={ti('inventory.opname.count.none')}
+            onPress={() => setCounted(0)}
+            testID={`${testID}.none`}
+          />
+        </View>
+      ) : null}
+      {!rusakOpen ? (
+        <View style={styles.link}>
           <TextButton
             label={ti('inventory.opname.count.rusakAdd')}
             icon="add"
-            onPress={() => setRusak(0)}
+            onPress={() => setRusakOpen(true)}
             testID={`${testID}.rusakAdd`}
           />
         </View>
@@ -115,11 +163,19 @@ export function CountStep({
           <QuantityStepper
             label={ti('inventory.opname.count.rusak')}
             value={rusak}
-            onChange={setRusak}
+            onChange={(next) => {
+              setRusak(next);
+              setTypedWrong((now) => ({ ...now, rusak: false }));
+            }}
+            onInvalid={(typed) => {
+              setRusak(null);
+              setTypedWrong((now) => ({ ...now, rusak: typed !== '' }));
+            }}
             min={0}
-            max={MAX_COUNTED_QTY}
+            max={MAX_TYPED_COUNT}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             caption={ti('inventory.opname.count.rusakHint')}
             testID={`${testID}.rusak`}
           />
@@ -143,9 +199,10 @@ export function CountStep({
 const styles = StyleSheet.create({
   name: { ...type.heading, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  note: { ...type.body, color: color.text, marginTop: space.sm },
   chip: { flexDirection: 'row', marginTop: space.sm },
   stepper: { marginTop: space.xl },
   // The link's own padding hangs into the gutter, so its text lines up with the rows above.
-  rusakAdd: { flexDirection: 'row', marginTop: space.lg, marginLeft: -space.sm },
+  link: { flexDirection: 'row', marginTop: space.lg, marginLeft: -space.sm },
   next: { marginTop: space.xl },
 });

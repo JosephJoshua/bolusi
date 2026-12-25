@@ -722,7 +722,8 @@ describe('cancelling', () => {
     expect(await onHand(a, battery)).toBe(2);
     for (const phone of [a, b]) {
       const row = await transfer(phone, transferId);
-      expect(row.stage).toBe('cancelled');
+      // The goods are at B, so it is not read as cancelled.
+      expect(row.stage).toBe('done');
       expect(row.missingQty).toBe(0);
     }
   });
@@ -790,7 +791,7 @@ describe('cancelling', () => {
     }
     // Perlu dipesan at B counts them as coming.
     const plan = await reorderPlan(
-      { db: b.db as never, tenantId: b.tenantId, storeId: b.storeId, storeKind: 'store' },
+      { db: b.db as never, tenantId: b.tenantId, storeId: b.storeId, gudangs: new Set() },
       { now: b.now(), itemIds: [lcd], supplies: [transferSupplies] },
     );
     expect(plan.get(lcd)?.coming).toBe(5);

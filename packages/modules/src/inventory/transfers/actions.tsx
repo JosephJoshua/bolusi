@@ -63,7 +63,7 @@ export interface ReceiveTransferForm {
   readonly save: () => void;
 }
 
-/** What arrived: each line starts at what is still to come. */
+/** What arrived: each line starts at what is still awaited. */
 export function useReceiveTransfer(
   transfer: TransferDetailRow,
   onDone: () => void,

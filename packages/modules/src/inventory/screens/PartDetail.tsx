@@ -39,7 +39,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
-import type { StockAsk } from '../elsewhere-view.js';
+import { useArchiveMessage, type StockAsk } from '../elsewhere-view.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
@@ -144,6 +144,7 @@ export function PartDetail({
     `part:${itemId}:${String(reloadNonce)}`,
   );
   const part = query.status === 'ready' ? query.data : undefined;
+  const archiveMessage = useArchiveMessage(part, confirmArchive);
   const shownNotice = done ?? notice;
   const consignment = useItemConsignment(
     part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
@@ -216,7 +217,7 @@ export function PartDetail({
               ) : undefined
             }
             more={
-              onLabels === undefined ? undefined : (
+              onLabels === undefined || part.service ? undefined : (
                 <Button
                   label={ti('inventory.label.action')}
                   variant="secondary"
@@ -232,7 +233,7 @@ export function PartDetail({
         confirmArchive && part !== undefined ? (
           <ConfirmSheet
             title={ti('inventory.archive.title')}
-            message={ti('inventory.archive.message')}
+            message={archiveMessage}
             confirmLabel={ti('inventory.action.archive')}
             onConfirm={() => setArchived(part, true)}
             cancelLabel={t('core.action.back')}

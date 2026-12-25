@@ -7,6 +7,8 @@ import type { InventoryDatabase } from '../inventory/schema.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { landedCostOf } from './bills/landed.js';
 import { PURCHASING_PERMISSION, PURCHASING_RECEIPT_ENTITY } from './constants.js';
+import { voidCoversReturned } from './queries.js';
+import { sentBackOf } from './returns/sent-back.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import type { PurchasingDatabase } from './schema.js';
 
@@ -42,6 +44,39 @@ export const purchaseReceiptSource: StockSourceTarget = {
       .where('storeId', '=', storeId)
       .executeTakeFirst();
     return receipt?.voidedBy ?? null;
+  },
+  // Pieces of the order already sent back to the supplier left by that return: voiding the delivery
+  // they came in would take them out of stock twice.
+  async checkVoid({ db, tenantId, storeId, sourceId, itemId, qty }) {
+    const purchasing = db as Kysely<PurchasingDatabase>;
+    const receipt = await purchasing
+      .selectFrom('purchasingReceipts')
+      .select('orderId')
+      .where('id', '=', sourceId)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .executeTakeFirst();
+    if (receipt === undefined) return;
+    const returned =
+      (await sentBackOf(purchasing, tenantId, [receipt.orderId]))
+        .get(receipt.orderId)
+        ?.get(itemId) ?? 0;
+    const came = await purchasing
+      .selectFrom('purchasingReceiptLines as l')
+      .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')
+      .select((eb) => eb.fn.sum<number | string>('l.qty').as('qty'))
+      .where('r.tenantId', '=', tenantId)
+      .where('r.orderId', '=', receipt.orderId)
+      .where('l.itemId', '=', itemId)
+      .where('r.voidedAt', 'is', null)
+      .executeTakeFirst();
+    const received = Number(came?.qty ?? 0);
+    if (!voidCoversReturned([{ itemId, qty }], [{ itemId, received, returned }])) {
+      throw refuse('receiptReturned', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'receiptId', issue: `${String(returned)} already returned` },
+      });
+    }
   },
   async check({ op, sourceId, itemId, qty, db }) {
     const row = await (db as Kysely<PurchasingDatabase>)
