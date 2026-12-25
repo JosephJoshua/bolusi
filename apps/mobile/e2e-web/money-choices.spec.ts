@@ -125,7 +125,7 @@ test('a deposit missing from the statement becomes the depositor’s kasbon, aft
   await expect(page.getByTestId('money.checks.settle.hint')).toContainText(
     'Siti Rahayu berutang Rp 1.500.000 sebagai kasbon.',
   );
-  await expect(page.getByText('Isi alasan terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Isi alasan dulu.').first()).toBeVisible();
   await shoot(page, 'settle-kasbon');
   await page.getByTestId('money.checks.settle.choice').getByText('Catat sebagai kerugian').click();
   await expect(page.getByTestId('money.checks.settle.hint')).toContainText(

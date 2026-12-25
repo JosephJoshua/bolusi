@@ -4,8 +4,8 @@
     "rejected": "Ditolak"
   },
   "status": {
-    "upToDate": "Perangkat lain di toko sudah dapat melihat perubahan Anda.",
-    "syncing": "Anda tetap dapat bekerja seperti biasa.",
+    "upToDate": "Perangkat lain di toko sudah bisa melihat perubahan Anda.",
+    "syncing": "Anda tetap bisa bekerja seperti biasa.",
     "pending": "{count} perubahan belum disinkronkan",
     "photosPending": "Perubahan sudah disinkronkan. Foto & video menyusul.",
     "heldForOwner": "Perubahan lainnya sudah disinkronkan.",
@@ -57,7 +57,7 @@
     "progress": "Riwayat sampai {date} · {percent}%",
     "preparing": "Langkah 1 dari 2 · Data sedang disiapkan",
     "installing": "Langkah 2 dari 2 · Mengunduh dan memasang di HP ini",
-    "banner": "Menyiapkan data toko ({percent}%). Anda tetap dapat bekerja.",
+    "banner": "Menyiapkan data toko ({percent}%). Anda tetap bisa bekerja.",
     "chip": "Menyiapkan data toko {percent}%",
     "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.",
     "explainPreparing": "Jika koneksi terputus, proses dilanjutkan otomatis.",
@@ -65,13 +65,13 @@
   },
   "media": {
     "failedTitle": "Foto gagal dikirim",
-    "failedBody": "{count} foto belum dapat dikirim. Foto tetap aman di HP ini.",
+    "failedBody": "{count} foto gagal dikirim. Foto tetap aman di HP ini.",
     "retry": "Kirim ulang foto"
   },
   "pc": {
     "savedHere": "Perubahan disimpan di komputer ini dan akan disinkronkan otomatis.",
     "offline": "Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.",
-    "mediaFailed": "{count} foto belum dapat dikirim. Foto tetap aman di komputer ini.",
+    "mediaFailed": "{count} foto gagal dikirim. Foto tetap aman di komputer ini.",
     "rejectedExplain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
     "rejectedBanner": "{count} perubahan ditolak.",
     "firstSyncInstalling": "Langkah 2 dari 2 · Mengunduh dan memasang di komputer ini",
@@ -83,7 +83,7 @@
     "check": "Periksa pembaruan",
     "checking": "Memeriksa pembaruan…",
     "none": "Belum ada pembaruan untuk HP ini. Coba lagi nanti.",
-    "failed": "Pembaruan tidak dapat diperiksa. Periksa internet, lalu coba lagi.",
+    "failed": "Pembaruan tidak bisa diperiksa. Periksa internet, lalu coba lagi.",
     "lastArrived": "Data baru terakhir masuk {relative}"
   }
 }

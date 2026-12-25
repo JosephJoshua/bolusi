@@ -39,6 +39,6 @@ describe('holdLastWord', () => {
 
   it('leaves short labels and long last words free to wrap', () => {
     expect(holdLastWord('Tutup kas')).toBe('Tutup kas');
-    expect(holdLastWord('Belum dapat disinkronkan')).toBe('Belum dapat disinkronkan');
+    expect(holdLastWord('Belum bisa disinkronkan')).toBe('Belum bisa disinkronkan');
   });
 });

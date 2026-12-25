@@ -62,7 +62,7 @@ test('an owner finds a customer, reads their page and changes their terms', asyn
   await page.getByTestId('sales.customers.edit.name.field').first().fill('Yohanis Wenda Kogoya');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('');
   await expect(
-    page.getByText('Nomor HP tidak dapat dikosongkan. Tulis nomor HP pelanggan.'),
+    page.getByText('Nomor HP tidak bisa dikosongkan. Tulis nomor HP pelanggan.'),
   ).toBeVisible();
   await shoot(page, 'edit');
   await page.getByTestId('sales.customers.edit.phone.field').first().fill('0812-4455-6677');

@@ -10,8 +10,8 @@
   "refusal": {
     "conflictNotFound": "Data bentrok ini tidak ditemukan.",
     "ownConflict": "Perubahan Anda sendiri harus dicek oleh pemilik lain.",
-    "notYourPreference": "Ini hanya dapat diubah oleh pemilik akun.",
-    "idTaken": "Data ini belum dapat disimpan. Silakan buat ulang.",
+    "notYourPreference": "Ini hanya bisa diubah oleh pemilik akun.",
+    "idTaken": "Data ini gagal disimpan. Silakan buat ulang.",
     "decisionNeedsPin": "Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri.",
     "notThisBusiness": "Perubahan ini bukan untuk usaha Anda."
   },
@@ -40,9 +40,9 @@
       "tooManyMembers": "Paling banyak 20 kata per kelompok.",
       "tooManyGroups": "Paling banyak 300 kelompok."
     },
-    "discardTitle": "Buang perubahan?",
+    "discardTitle": "Keluar tanpa menyimpan?",
     "discardMessage": "Perubahan yang belum disimpan akan hilang.",
-    "discard": "Buang",
+    "discard": "Keluar",
     "keepEditing": "Lanjutkan mengubah",
     "help": "Berlaku di semua HP dan komputer usaha ini. Istilah servis HP yang umum sudah dikenali, jadi cukup tambahkan kata khas toko Anda.",
     "foundLead": "Mencari “{term}” juga menemukan:",

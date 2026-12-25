@@ -95,7 +95,7 @@ export const REPAIR_OP = {
   markedRepaired: 'repair.marked_repaired',
   ticketCancelled: 'repair.ticket_cancelled',
   /**
-   * Tidak dapat diperbaiki: its technician gives a phone back unrepaired, with why and a photo. It
+   * Tidak bisa diperbaiki: its technician gives a phone back unrepaired, with why and a photo. It
    * ends the servisan as a cancel does, at the store's own fee for it, and an owner checks each one.
    */
   unrepairableMarked: 'repair.unrepairable_marked',

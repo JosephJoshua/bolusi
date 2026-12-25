@@ -58,7 +58,7 @@ test('an item sent to another store opens its Kiriman from the history', async (
   await row.click();
   const sent = page
     .getByTestId(/^inventory\.part\.timeline\.entry\..+\.open$/)
-    .filter({ hasText: 'Dikirim melalui' })
+    .filter({ hasText: 'Dikirim lewat' })
     .first();
   await sent.scrollIntoViewIfNeeded();
   await shoot(page, 'history-transfer');

@@ -141,7 +141,7 @@ describe('derived error and rejection copy (07-i18n §4.2, §4.3)', () => {
 
   it('a load that failed for no named reason says what did not load', () => {
     initI18n({ locale: 'id' });
-    const what = 'Daftar karyawan belum dapat dimuat.';
+    const what = 'Daftar karyawan gagal dimuat.';
     expect(translateLoadError('UNEXPECTED', what)).toBe(what);
     expect(translateLoadError('NOT_A_REAL_CODE', what)).toBe(what);
     // A code with its own copy already says what happened.

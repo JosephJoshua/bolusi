@@ -597,7 +597,7 @@ test('the pane lists each repair type with its warranty, and the counter changes
   // A part repair added later asks its grade too.
   await page.getByTestId('repair.desk.repairTypes.submit').click();
   await expect(page.getByTestId('repair.desk.repairTypes')).toContainText(
-    'Pilih kualitas sparepart terlebih dahulu.',
+    'Pilih kualitas sparepart dulu.',
   );
   await page
     .getByTestId('repair.desk.repairTypes.grade.screen')
@@ -1241,7 +1241,7 @@ test('a store owner reopens a cancelled servisan (Buka lagi) with why', async ()
   });
   await page.setViewportSize({ width: 1366, height: 768 });
   await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeDisabled();
-  await expect(dialog).toContainText('Tulis alasan terlebih dahulu.');
+  await expect(dialog).toContainText('Tulis alasan dulu.');
   await page.getByTestId('repair.desk.reopenCancelled.reason').fill('Pelanggan jadi servis');
   await expect(page.getByTestId('repair.desk.reopenCancelled.submit')).toBeEnabled();
   await page.waitForTimeout(300);
@@ -1271,7 +1271,7 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await expect(dialog).toContainText('Tidak ada biaya yang ditagih');
   // The DP it holds goes back through Kas.
   await expect(page.getByTestId('repair.desk.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan melalui Kas\./,
+    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat Kas\./,
   );
   await expect(page.getByTestId('repair.desk.lost.submit')).toBeDisabled();
   await page.getByTestId('repair.desk.lost.reason').fill('Dicuri dari rak');

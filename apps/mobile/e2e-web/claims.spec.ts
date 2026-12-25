@@ -45,10 +45,10 @@ test('a part put back damaged asks whose fault it was', async ({ page }) => {
   await page.locator('[data-testid^="repair.ticket.parts.putBack."]').first().click();
   await page.getByTestId('inventory.putBack.condition').getByText('Rusak', { exact: true }).click();
   await page.getByTestId('inventory.putBack.note.field').first().fill('Layar bergaris');
-  await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Pilih penyebab rusak dulu.').first()).toBeVisible();
   await shoot(page, '01-putback-cause-empty');
   await tap(page, 'inventory.putBack.cause.supplier');
-  await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.')).toHaveCount(0);
+  await expect(page.getByText('Pilih penyebab rusak dulu.')).toHaveCount(0);
   await shoot(page, '02-putback-cause-supplier');
   await page.getByText('Kembalikan', { exact: true }).last().click();
   await expect(page.getByTestId('repair.ticket.parts')).toBeVisible();
@@ -62,12 +62,12 @@ test('moving stock to Rusak asks whose fault it was', async ({ page }) => {
   await tap(page, 'inventory.part.toRusak');
   await expect(page.getByTestId('inventory.rusakStep.cause')).toBeVisible();
   // The button waits, saying what is missing: first the cause, then the reason.
-  await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Pilih penyebab rusak dulu.').first()).toBeVisible();
   await shoot(page, '03-to-rusak-cause-empty');
   await tap(page, 'inventory.rusakStep.cause.store');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.').first()).toBeVisible();
   await page.getByTestId('inventory.rusakStep.note.field').first().fill('Jatuh saat dipasang');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toHaveCount(0);
+  await expect(page.getByText('Tulis alasan dulu.')).toHaveCount(0);
   await shoot(page, '04-to-rusak-cause-store');
 });
 

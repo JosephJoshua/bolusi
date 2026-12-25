@@ -52,7 +52,7 @@ export interface TicketStepFacts {
   readonly pause: TicketStanding;
   /** Selesai. */
   readonly finish: TicketStanding;
-  /** Tidak dapat diperbaiki: only once work has started, so someone has looked inside. */
+  /** Tidak bisa diperbaiki: only once work has started, so someone has looked inside. */
   readonly giveUp: TicketStanding & HandedOver;
   /** Why a claim's phone came back, put right once it is finished. */
   readonly claimReason: TicketStanding & { readonly claimOfTicketId: string | null };

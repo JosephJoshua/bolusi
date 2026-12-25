@@ -49,7 +49,7 @@ describe('receiptDocument', () => {
     expect(doc.meta.map((field) => field.label)).toEqual(['No. struk', 'Tanggal', 'Kasir']);
     expect(doc.meta[0]?.value).toBe('J-K7Q-0042');
     expect(doc.footer).toEqual([
-      'Barang dapat dikembalikan dalam 7 hari dengan struk ini.',
+      'Barang bisa dikembalikan dalam 7 hari dengan struk ini.',
       'Terima kasih.',
     ]);
     expect(doc.items[0]).toEqual({
@@ -168,7 +168,7 @@ test('receiptMessage carries the same sale as text', () => {
 
 test('the store’s own closing text follows the return terms, which always stay', () => {
   const note = 'Garansi tempered glass 1 hari.\n\n  IG @tokosorong  \n';
-  const terms = 'Barang dapat dikembalikan dalam 7 hari dengan struk ini.';
+  const terms = 'Barang bisa dikembalikan dalam 7 hari dengan struk ini.';
   const own = ['Garansi tempered glass 1 hari.', 'IG @tokosorong'];
   expect(receiptDocument(sale, header, note).footer).toEqual([terms, '', ...own]);
   expect(receiptMessage(sale, 'Toko Sorong Kota', note)).toMatch(
