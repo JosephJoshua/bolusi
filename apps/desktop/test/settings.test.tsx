@@ -122,6 +122,8 @@ const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 async function typePin(pin: string): Promise<void> {
   for (const key of pin) fireEvent.keyDown(window, { key });
   await new Promise((resolve) => setTimeout(resolve, 110));
+  // The next step's pad is drawn empty in the same render that takes this PIN.
+  await waitFor(() => expect(document.querySelector('[data-filled="6"]')).toBeNull());
 }
 
 /** The colleagues' pages, which are Tim's Karyawan rather than Pengaturan's. */
