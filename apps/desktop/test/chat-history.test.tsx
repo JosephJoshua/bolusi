@@ -1,6 +1,6 @@
 import { useKeptHistory } from '@bolusi/modules/screen-kit';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 interface Kept {
   readonly id: string;
@@ -72,4 +72,26 @@ it('searches once typing rests, then shows the whole list again', async () => {
   act(() => result.current.setSearch(''));
   await waitFor(() => expect(ids()).toBe('dc'));
   expect(kept.asked).toEqual(['|', 'kas|', 'kas|b', 'zz|', '|']);
+});
+
+it('leaves a list that comes after its page was closed alone', async () => {
+  let arrive: (page: object) => void = () => undefined;
+  const coming = new Promise<object>((resolve) => (arrive = resolve));
+  const { result, unmount } = renderHook(() =>
+    useKeptHistory<Kept, 'offline'>(
+      () => coming as never,
+      () => Promise.resolve('removed'),
+    ),
+  );
+  act(() => result.current.open());
+  unmount();
+  // React reads the window for a change of state: with none left, one here fails the run.
+  vi.stubGlobal('window', undefined);
+  try {
+    arrive({ kind: 'listed', items: [one('a')], more: false });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(result.current.state.kind).toBe('loading');
 });

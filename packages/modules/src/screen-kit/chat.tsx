@@ -351,10 +351,11 @@ export function useKeptHistory<C extends { readonly id: string }, F extends stri
     items: [],
     more: false,
   });
+  const live = useLive();
   const read = useCallback(async () => {
     const asked = words.current;
     const outcome = await page(asked, null);
-    if (!('items' in outcome) || words.current !== asked) return outcome;
+    if (!live.current || !('items' in outcome) || words.current !== asked) return outcome;
     // Read again, the older pages already loaded stay below the newest one.
     const fresh = new Set(outcome.items.map((one) => one.id));
     const older =
@@ -366,7 +367,7 @@ export function useKeptHistory<C extends { readonly id: string }, F extends stri
     setHasMore(more);
     shown.current = { search: asked, items: [...outcome.items, ...older], more };
     return { kind: 'listed' as const, items: shown.current.items };
-  }, [page]);
+  }, [live, page]);
   const list = useKeptList<C, F>(read, remove);
   const { state, open, close, show } = list;
   const items = 'items' in state ? state.items : null;
@@ -375,7 +376,6 @@ export function useKeptHistory<C extends { readonly id: string }, F extends stri
   }
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const live = useLive();
   const setSearch = useCallback(
     (text: string) => {
       setText(text);
