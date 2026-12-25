@@ -6,7 +6,7 @@ import { CircleCheck, TriangleAlert } from 'lucide-react';
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 
 import { tm } from '../i18n.js';
-import { digitsOf, digitsText } from '../payment-entry.js';
+import { useAmountText } from '../amount-text-field.js';
 
 /** One task over the Kas page, in the frame every desktop task shares. */
 export function MoneyDialog(
@@ -42,6 +42,7 @@ export function AmountField({
   readonly labelHidden?: boolean | undefined;
   readonly testId: string;
 }): React.JSX.Element {
+  const field = useAmountText(digits, onChange);
   return (
     <TextField
       label={label}
@@ -51,11 +52,8 @@ export function AmountField({
       inputMode="numeric"
       selectOnFocus
       inputClassName="tabular text-right"
-      value={digitsText(digits)}
-      onChange={(event) => {
-        const typed = digitsOf(event.target.value);
-        if (typed !== null) onChange(typed);
-      }}
+      value={field.value}
+      onChange={(event) => field.onChangeText(event.target.value)}
       data-testid={testId}
     />
   );
