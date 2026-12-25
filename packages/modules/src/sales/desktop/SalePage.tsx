@@ -37,6 +37,7 @@ import { StockFigure } from '../../inventory/desktop/StockFigure.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
+import { SameNumber } from './SameNumber.js';
 import { BonPanel } from './BonPanel.js';
 import { KtpDialog } from './CustomerKtp.js';
 import { OrderFillDialog } from './OrderFillDialog.js';
@@ -1455,13 +1456,13 @@ function CustomerDialog({
             maxLength={40}
             data-testid={`${dialog}.new.phone`}
           />
-          {form.sameNumber === null ? null : (
-            <p
-              className="text-small font-semibold text-warning"
-              data-testid={`${dialog}.new.sameNumber`}
-            >
-              {form.sameNumber}
-            </p>
+          {form.holder === null ? null : (
+            <SameNumber
+              name={form.holder.name}
+              action={tsales('sales.customers.pickHolder', { name: form.holder.name })}
+              onAct={form.pickHolder}
+              testId={`${dialog}.new.sameNumber`}
+            />
           )}
         </div>
       ) : (

@@ -394,8 +394,8 @@ export interface CustomerEditForm {
   readonly setPhone: (phone: string) => void;
   /** What is wrong with the number typed, in words; null when it may be saved. */
   readonly phoneProblem: string | null;
-  /** Another customer has the number typed, in words; it may still be saved. */
-  readonly sameNumber: string | null;
+  /** Another customer who has the number typed; it may still be saved. */
+  readonly holder: { readonly id: string; readonly name: string } | null;
   readonly changed: boolean;
   readonly ready: boolean;
   /** Starts the fields at their name and number. */
@@ -429,10 +429,7 @@ export function useCustomerEditForm(): CustomerEditForm {
     phone,
     setPhone,
     phoneProblem,
-    sameNumber:
-      holder === null || normalizePhone(phone) === normalizePhone(was?.phone ?? '')
-        ? null
-        : tsales('sales.customerList.sameNumber', { name: holder.name }),
+    holder: normalizePhone(phone) === normalizePhone(was?.phone ?? '') ? null : holder,
     changed,
     ready: changed && name.trim() !== '' && phoneProblem === null,
     start: (row) => {

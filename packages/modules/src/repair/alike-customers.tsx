@@ -1,6 +1,6 @@
 // Two customers of one name and number read the same at intake: what they owe, may owe and when
 // they last came tells them apart. Only shown to who may read it in Pelanggan.
-import { formatDayInText, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney } from '@bolusi/i18n';
 
 import { SALES_PERMISSION } from '../sales/constants.js';
 import type { CustomerListRow } from '../sales/customers.js';
@@ -18,12 +18,12 @@ export function alikeCustomers<T extends Named>(rows: readonly T[]): readonly T[
   return rows.filter((row) => rows.some((other) => other.id !== row.id && alike(row, other)));
 }
 
-/** "Belum lunas Rp 350.000 · Batas bon Rp 2.000.000 · Terakhir datang 12 Des". */
+/** "Belum lunas Rp 350.000", "Batas bon Rp 2.000.000", "Terakhir datang 12 Des", each on its own line. */
 export function alikeFacts(
   row: Pick<CustomerListRow, 'owed' | 'bonLimit' | 'lastRepairAt'>,
   seesMoney: boolean,
 ): string {
-  return joinFactsWhole([
+  return [
     ...(seesMoney && row.owed > 0
       ? [tsales('sales.customerList.owedShort', { amount: formatMoney(row.owed) })]
       : []),
@@ -31,7 +31,7 @@ export function alikeFacts(
       ? [tsales('sales.customerList.bonOf', { amount: formatMoney(row.bonLimit) })]
       : []),
     tsales('sales.customerList.lastVisit', { date: formatDayInText(row.lastRepairAt) }),
-  ]);
+  ].join('\n');
 }
 
 /** What tells apart the customers offered at intake that read alike, by id; none for the others. */

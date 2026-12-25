@@ -280,7 +280,8 @@
     "phoneHint": "Wajib untuk pelanggan Reseller, Grosir, atau yang boleh bon.",
     "phoneInvalid": "Periksa lagi nomor HP ini, contohnya 0812 3456 7890.",
     "save": "Simpan dan pilih",
-    "sameNumber": "Nomor ini juga tercatat untuk {name}. Jika orangnya sama, pilih {name} dari daftar."
+    "sameNumber": "Nomor ini milik {name}.",
+    "pickHolder": "Pilih {name}"
   },
   "held": {
     "open": "Keranjang ditahan",
@@ -372,8 +373,7 @@
     "depositShort": "Titipan {amount}",
     "showFollowUp": "Perlu dihubungi",
     "noneFollowUp": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
-    "pickedUp": "Diserahkan {date}",
-    "sameNumber": "Nomor ini juga tercatat untuk {name}. Jika orangnya sama, buka “Gabungkan pelanggan yang sama”."
+    "pickedUp": "Diserahkan {date}"
   },
   "join": {
     "action": "Gabungkan pelanggan yang sama",
@@ -381,7 +381,7 @@
     "noneLikely": "Belum ada nama atau nomor HP yang mirip. Cari namanya.",
     "noneFound": "Pelanggan tidak ditemukan.",
     "askTitle": "Gabungkan {other} ke {name}?",
-    "askHint": "Servisan, pembelian, bon, dan titipan keduanya tampil di {name}.",
+    "askHint": "Semua catatan pindah ke {name}.",
     "confirm": "Gabungkan",
     "joined": "{other} digabungkan ke {name}.",
     "alsoAs": "Juga tercatat sebagai",
@@ -391,11 +391,9 @@
     "separateHint": "Servisan, pembelian, bon, dan titipan {name} kembali ke halaman {name}. Yang dicatat setelah digabungkan tetap di {kept}.",
     "separated": "{name} dipisahkan.",
     "likely": "Mungkin orang yang sama",
-    "askTerms": "Kategori harga dan link pesanan mengikuti {name}.",
     "askUndo": "Bisa dipisahkan lagi.",
-    "askLimit": "Batas bon yang berlaku: {amount}, milik {name}.",
-    "askNoLimit": "{name} tidak boleh bon.",
-    "askLimitDropped": "Batas bon {amount} milik {name} tidak berlaku lagi."
+    "askLimit": "Batas bon {name} yang berlaku: {amount}.",
+    "askNoLimit": "{name} tidak boleh bon."
   },
   "receipt": {
     "bon": "Bon",

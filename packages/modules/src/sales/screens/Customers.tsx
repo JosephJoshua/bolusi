@@ -102,6 +102,7 @@ import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
 import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
+import { SameNumber } from './SameNumber.js';
 import type { ExchangeStart } from '../sale-exchange.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
@@ -153,7 +154,8 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
-  | { readonly kind: 'join'; readonly id: string }
+  /** `find`: the other record's name, when a number typed already found it. */
+  | { readonly kind: 'join'; readonly id: string; readonly find?: string }
   | { readonly kind: 'ktp'; readonly id: string }
   | { readonly kind: 'ktpView'; readonly id: string }
   | {
@@ -318,6 +320,7 @@ export function CustomersSurface({
         <EditStep
           chrome={chrome}
           customerId={shown.id}
+          onJoin={(find) => setShown({ kind: 'join', id: shown.id, find })}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.edit`}
         />
@@ -328,6 +331,7 @@ export function CustomersSurface({
           chrome={chrome}
           customerId={shown.id}
           categories={categoryRows}
+          find={shown.find}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.join`}
         />
@@ -1222,18 +1226,20 @@ function JoinStep({
   chrome,
   customerId,
   categories,
+  find,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
+  readonly find: string | undefined;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const row = customer.status === 'ready' ? customer.data : null;
-  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null });
+  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null }, find);
   const joining = useJoinCustomers();
   const { say } = useDoneNote();
   const [other, setOther] = useState<CustomerListRow | null>(null);
@@ -1318,16 +1324,20 @@ function JoinStep({
 function EditStep({
   chrome,
   customerId,
+  onJoin,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
+  /** "Gabungkan" with whoever has the number typed, by their name. */
+  readonly onJoin: (find: string) => void;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const form = useCustomerEditForm();
+  const { canJoin } = useJoinCustomers();
   const { say } = useDoneNote();
   const row = customer.status === 'ready' ? customer.data : null;
   const started = useRef(false);
@@ -1374,10 +1384,13 @@ function EditStep({
           errorMessage={form.phoneProblem ?? undefined}
           testID={`${testID}.phone`}
         />
-        {form.sameNumber === null ? null : (
-          <Text style={styles.sameNumber} testID={`${testID}.sameNumber`}>
-            {form.sameNumber}
-          </Text>
+        {form.holder === null ? null : (
+          <SameNumber
+            name={form.holder.name}
+            action={tsales('sales.join.confirm')}
+            onAct={canJoin ? () => onJoin(form.holder!.name) : undefined}
+            testID={`${testID}.sameNumber`}
+          />
         )}
       </View>
     </FlowScreen>
@@ -1509,7 +1522,6 @@ const styles = StyleSheet.create({
   since: { ...type.bodySm, color: color.textMuted },
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
-  sameNumber: { ...type.bodySm, fontWeight: '600', color: color.warning },
   joinNone: { ...type.body, color: color.textMuted, marginTop: space.lg },
   joinLikely: { ...type.bodyBold, color: color.text, marginTop: space.lg },
   joinRows: { marginTop: space.sm },

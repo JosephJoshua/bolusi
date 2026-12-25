@@ -4,6 +4,7 @@ import { normalizePhone, phoneInvalid } from '../repair/contact.js';
 import type { JoinedRecord } from '../repair/queries.js';
 import { useSettledValue } from '../screen-kit/index.js';
 
+import type { FoundSaleCustomer } from './queries.js';
 import { useSalesQuery } from './runtime.js';
 
 interface Holder {
@@ -33,7 +34,7 @@ export function numberHolder<T extends Holder>(
 }
 
 /** Who else has the number typed, once the typing pauses; null while nobody does. */
-export function useNumberHolder(phone: string, exceptId: string | null): Holder | null {
+export function useNumberHolder(phone: string, exceptId: string | null): FoundSaleCustomer | null {
   const typed = phoneInvalid(phone) ? '' : (normalizePhone(phone) ?? '');
   const settled = useSettledValue(typed);
   const text = typed === '' ? '' : settled;

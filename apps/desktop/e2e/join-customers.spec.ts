@@ -89,8 +89,10 @@ for (const [width, height] of [
     const dialog = page.getByRole('dialog');
     await page.getByTestId('sales.desk.customers.join.search').fill('yulianus wenda');
     await dialog.getByRole('radio').first().click();
-    // Whose bon limit will hold, and the one that is dropped.
-    await expect(dialog).toContainText(/[Bb]atas bon/);
+    // What joining does stands in view, whether the one kept may buy on bon among it.
+    const summary = page.getByTestId('sales.desk.customers.join.summary');
+    await expect(summary).toContainText('Yohanis Wenda tidak boleh bon.');
+    await expect(summary).toBeInViewport({ ratio: 1 });
     await check(`pick-${size}`);
     await dialog.getByRole('button', { name: 'Gabungkan', exact: true }).click();
     const joined = page.getByTestId(new RegExp(`^${pane}\\.joined\\.[^.]+$`));
@@ -132,6 +134,14 @@ for (const [width, height] of [
       'Yulianus Wenda',
     );
     await check(`edit-same-number-${size}`);
+    // The same person after all: the join opens on the one who has the number.
+    await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
+    await expect(page.getByTestId('sales.desk.customers.join')).toContainText('Yulianus Wenda');
+    await check(`edit-to-join-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId(`${pane}.edit`).click();
+    await page.getByTestId(`sales.desk.customers.edit.name`).fill('Yulianus Wenda');
+    await page.getByTestId(`sales.desk.customers.edit.phone`).fill(phone);
     await page.getByRole('dialog').getByRole('button', { name: 'Simpan', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
