@@ -340,6 +340,7 @@ const OPENING_COST: Readonly<Record<string, number>> = {
   'cat-lcd': 120_000,
   'cat-bat': 65_000,
   'cat-con': 8_000,
+  'cat-chg': 45_000,
 };
 
 /** A store's shelf: screens, batteries, small parts and goods, a couple below zero to sort out. */
