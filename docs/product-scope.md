@@ -1585,6 +1585,7 @@ server from what the stores already record, never kept on a device.
   sales and other income per month; a person's first Rp 500 juta a year is free (UU HPP). PT
   perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
   20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
+  A repair one of the stores bills another is not omzet: only the customer's own bill is counted.
   A closed month keeps its row; omzet that reaches it late is added to the first open month.
 
 ## Switching over: debts from before Bolusi (2026-12-13)
