@@ -264,18 +264,37 @@ describe('a cash-out asked of a store owner', () => {
     const kind = tm('money.moveKind.expense');
     expect(described.title).toBe(kind);
     expect(described.amount).toBe(formatMoney(800_000));
+    const book = (await rt.money.query('cashDrawer', { drawer: CASH_ACCOUNT })).rows[0]!;
+    expect(book.expected).toBeGreaterThan(800_000);
     // What it is for, and what already left that drawer on the store day it was asked.
     expect(item.places?.category).toBe('other');
     expect(described.notes).toEqual([
       tm('money.cashOut.category', { category: tm('money.category.other') }),
       from,
       tm('money.cashOut.dayOut', { amount: formatMoney(item.places?.dayOut ?? -1) }),
+      tm('money.cashOut.drawerNow', { amount: formatMoney(book.expected) }),
     ]);
     const line = attentionGroups(attention, DEMO_NOW)
       .find((group) => group.section === 'requests')!
       .items.find((row) => row.id === item.request.id)!.line;
     // On a drawer, not on a servisan the device cannot find.
     expect(line.on).toBe(`${kind} · ${tm('money.category.other')} · ${from}`);
+  });
+
+  test('warns when the drawer holds less than is asked', () => {
+    const row = {
+      kind: MONEY_APPROVAL_KIND.cashOut,
+      amount: 600_000,
+      input: { kind: 'withdrawal', amount: 600_000, drawer: CASH_ACCOUNT },
+    } as unknown as ApprovalRow;
+    const notes = (holds: number) =>
+      describeRepairApproval(row, { from: null, to: null, category: null, holds }).notes;
+    expect(notes(600_000)).toEqual([
+      tm('money.cashOut.drawerNow', { amount: formatMoney(600_000) }),
+    ]);
+    expect(notes(599_999)).toEqual([
+      tm('money.cashOut.aboveDrawer', { amount: formatMoney(599_999) }),
+    ]);
   });
 
   test('says so when nothing left the drawer yet that day', () => {

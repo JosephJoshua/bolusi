@@ -36,6 +36,7 @@ import {
   differenceToSettle,
   drawerSourceLine,
   recordsCosts,
+  seesExpected,
 } from '../money/kas.js';
 import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
@@ -223,6 +224,18 @@ async function cashOutPlaces(
       outBefore.set(request.id, total ?? null);
     }
   }
+  // What each drawer holds now, for a reader who sees that figure (kas.ts `seesExpected`).
+  const holds = new Map<string, number>();
+  const seesCash = seesExpected(
+    (permission) => rt.money.hasPermission(permission),
+    (permission) => rt.money.limitOf(permission),
+  );
+  if (seesCash && rt.money.hasPermission(MONEY_PERMISSION.countCash)) {
+    for (const ref of new Set(asked.map((one) => String(one.input['drawer'] ?? CASH_ACCOUNT)))) {
+      const book = (await rt.money.query('cashDrawer', { drawer: ref, counts: 0 })).rows[0];
+      if (book !== undefined) holds.set(ref, book.expected);
+    }
+  }
   return (request) => {
     if (request.kind !== MONEY_APPROVAL_KIND.cashOut) return null;
     const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
@@ -234,6 +247,7 @@ async function cashOutPlaces(
       category:
         request.input['kind'] !== 'expense' || categories === null ? null : (item ?? 'other'),
       dayOut: outBefore.get(request.id) ?? null,
+      holds: holds.get(drawerRef) ?? null,
       from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:
         typeof account === 'string'
