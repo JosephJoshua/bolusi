@@ -555,7 +555,6 @@ function PersonDialog({
         >
           <TextField
             label={t('auth.staff.name')}
-            hint={t('auth.staff.nameHint')}
             error={nameProblem}
             value={draft.name}
             onChange={(event) => {
@@ -571,7 +570,6 @@ function PersonDialog({
           />
           <fieldset className="flex flex-col gap-2">
             <legend className="text-small font-semibold text-text">{t('auth.staff.roles')}</legend>
-            <p className="-mt-1 text-small text-text-muted">{t('auth.staff.rolesHint')}</p>
             <div className="flex flex-col divide-y divide-border rounded-sm border border-border">
               {roles.map((role) => {
                 const checked = draft.roleIds.includes(role.id);

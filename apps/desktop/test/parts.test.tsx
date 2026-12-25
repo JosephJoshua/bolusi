@@ -249,15 +249,15 @@ describe('parts on the PC', () => {
       target: { value: '6941059648208' },
     });
     expect(
-      await screen.findByText(/^Barcode ini juga digunakan Baterai .*Redmi 9.*\. Saat dipindai/),
+      await screen.findByText(/^Barcode ini juga di Baterai .*Redmi 9.*\. Pilih salah satu/),
     ).toBeTruthy();
     // A barcode nobody has: no note.
     fireEvent.change(byTestId('inventory.desk.form.barcode'), { target: { value: '1234567890' } });
-    await waitFor(() => expect(screen.queryByText(/juga digunakan Baterai/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/juga di Baterai/)).toBeNull());
     fireEvent.change(byTestId('inventory.desk.form.barcode'), {
       target: { value: '6941059648208' },
     });
-    await screen.findByText(/juga digunakan Baterai/);
+    await screen.findByText(/juga di Baterai/);
     fireEvent.click(byTestId('inventory.desk.form.submit'));
     await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
     await waitFor(() =>

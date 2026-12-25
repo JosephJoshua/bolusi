@@ -62,7 +62,7 @@ test('the limit used up asks the counter to tell the customer, which takes them 
   await tap(page, 'repair.board.views.remind');
   await tap(page, 'repair.board.row.t-2');
   const untold = page.getByTestId('repair.ticket.untold').first();
-  await expect(untold).toContainText('batas biaya WhatsApp bulan ini habis');
+  await expect(untold).toContainText('Batas biaya WhatsApp bulan ini habis');
   await shoot('limit-ticket');
   await page.evaluate(() => {
     window.open = () => null;
@@ -122,7 +122,7 @@ test('a store with no number yet is told why it cannot be turned on', async ({ p
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-automatic-messages');
-  await expect(page.getByTestId('repair.messages.blocked')).toContainText('tidak wajib');
+  await expect(page.getByTestId('repair.messages.blocked')).toContainText('Tidak wajib');
   await expect(page.getByTestId('repair.messages.link')).toBeHidden();
   await shoot('settings-no-number');
 });
@@ -154,7 +154,7 @@ test('an owner links their own WhatsApp, leaves it to another store, and takes i
   await expect(at('.optional')).toContainText('Tidak wajib');
   await shoot('number-whose');
   await tap(page, 'repair.number.whose.mine');
-  await expect(at('.before')).toContainText('Masih menggunakan WhatsApp biasa?');
+  await expect(at('.before')).toContainText('Masih WhatsApp biasa?');
   await shoot('own-begin');
   await at('.changes').scrollIntoViewIfNeeded();
   await shoot('own-changes');
@@ -193,13 +193,13 @@ test("the owner links the store's number, corrected to the one that was scanned"
   await tap(page, 'settings-whatsapp-number');
   await tap(page, 'repair.number.whose.store');
   // What it changes comes before anything is asked for.
-  await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak bisa');
+  await expect(at('.changes')).toContainText('WhatsApp Windows tidak bisa');
   await shoot('number-begin');
   await tap(page, 'repair.number.primary');
   await shoot('number-type');
   await field(page, 'repair.number.phone').fill('12');
   await tap(page, 'repair.number.primary');
-  await expect(at('')).toContainText('Nomor belum benar.');
+  await expect(at('')).toContainText('Format nomor salah.');
   await field(page, 'repair.number.phone').scrollIntoViewIfNeeded();
   await shoot('number-bad');
   await field(page, 'repair.number.phone').fill('0811 4800 1234');

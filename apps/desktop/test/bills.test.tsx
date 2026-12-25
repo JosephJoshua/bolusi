@@ -142,7 +142,7 @@ describe('supplier bills on the PC', () => {
     // A discount above the parts is asked to be fixed; one within them comes off the total.
     fireEvent.change(byTestId('purchasing.desk.billForm.discount'), { target: { value: '90000' } });
     expect(byTestId('purchasing.desk.billForm.hint').textContent).toMatch(
-      /^Diskon nota tidak boleh melebihi harga\sbarang\.$/,
+      /^Diskon nota melebihi total harga\sbarang\.$/,
     );
     fireEvent.change(byTestId('purchasing.desk.billForm.discount'), { target: { value: '5000' } });
     expect(byTestId('purchasing.desk.billForm.total').textContent).toContain('90.000');
@@ -222,9 +222,7 @@ describe('supplier bills on the PC', () => {
     expect(screen.queryByTestId('purchasing.desk.pay.reference')).toBeNull();
     // More than the drawer holds: said under the source with what to do, and not saved.
     fireEvent.change(amount, { target: { value: '99000000' } });
-    expect(byTestId('purchasing.desk.pay.short').textContent).toContain(
-      'Pilih sumber lain atau kurangi jumlah.',
-    );
+    expect(byTestId('purchasing.desk.pay.short').textContent).toContain('Pilih sumber lain.');
     expect(byTestId('purchasing.desk.pay.submit')).toHaveProperty('disabled', true);
     fireEvent.change(amount, { target: { value: '540000' } });
     expect(screen.queryByTestId('purchasing.desk.pay.short')).toBeNull();

@@ -129,12 +129,7 @@ export function CountCashDialog({
   return (
     <MoneyDialog
       title={tm('money.kas.count')}
-      // A count taken up again shows its difference in the Selisih row; nothing above repeats it.
-      description={
-        [drawerLine, view.mayRecount ? null : tm('money.count.hint')]
-          .filter((part) => part !== null)
-          .join(' · ') || undefined
-      }
+      description={drawerLine ?? undefined}
       runner={runner}
       // A check saved at Cek is on record: leaving loses only what was typed after it.
       dirty={dirty}

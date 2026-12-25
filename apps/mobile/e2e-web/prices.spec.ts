@@ -161,7 +161,7 @@ test('the price fills in from the list at intake, and comes down only by a disco
   await tap(page, 'repair.intake.price.edit.0');
   await fill(page, 'repair.intake.price.amount.0', '400000');
   await expect(page.getByTestId('repair.intake.price.listed.0')).toContainText(
-    'Di bawah harga daftar (Rp 450.000)',
+    'Di bawah daftar harga (Rp 450.000)',
   );
   await shoot(page, 'intake-below');
   await tap(page, 'repair.intake.price.listed.0.toDiscount');
@@ -184,7 +184,7 @@ test('the counter cannot take a listed price lower', async ({ page }) => {
   // Lanjut waits, and says why right above it.
   await expect(page.getByTestId('repair.intake.primary')).toBeDisabled();
   await expect(page.getByTestId('repair.intake.primaryHint')).toHaveText(
-    'Kembalikan ke harga daftar.',
+    'Kembalikan ke daftar harga.',
   );
   await shoot(page, 'intake-below-counter');
   // One tap puts the list's price back.
@@ -254,7 +254,7 @@ test('a store owner raises this store’s prices of one repair by rupiah, and ta
   await expect(amounts.first()).toContainText('125.000');
 
   await tap(page, 'repair.prices.adjust');
-  await expect(page.getByText('Harga toko yang tampil')).toBeVisible();
+  await expect(page.getByText('Harga toko di layar', { exact: false })).toBeVisible();
   await tap(page, 'repair.prices.adjust.unit.rupiah');
   await fill(page, 'repair.prices.adjust.value', '5000');
   await tap(page, 'repair.prices.adjust.primary');
@@ -309,7 +309,7 @@ test('the owner looks over the part each price watches and names the right one',
   await tap(page, 'repair.prices.margin.openParts');
   const a14 = page.getByTestId('repair.prices.margin.parts.row.p-3');
   await expect(a14).toContainText('LCD Samsung A14 Original');
-  await expect(a14).toContainText('Dipelajari dari 4 servisan');
+  await expect(a14).toContainText('Dari 4 servisan');
   await expect(a14).toContainText('Rp 430.000');
   await shoot(page, 'margin-parts');
   await fill(page, 'repair.prices.margin.parts.search', 'oled');
@@ -349,7 +349,7 @@ test('the owner fills the list from a photo of the shop’s own price list', asy
     'Di kertas: LCD · ip 13 · ori · 1,2jt',
   );
   await expect(page.getByTestId('repair.priceForm.readNote')).toContainText(
-    'Kurang jelas di foto, terbaca 1.200.000',
+    'Kurang jelas, terbaca 1.200.000',
   );
   await shoot(page, 'read-form');
   await fill(page, 'repair.priceForm.models.search', 'iPhone 13');

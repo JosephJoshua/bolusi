@@ -182,7 +182,7 @@ describe('Jual: a discount waiting for its answer', () => {
     await screen.findByTestId(`${CART}.locked`);
 
     await add(OPPO);
-    const why = 'Isi keranjang tidak bisa diubah selama diskon menunggu persetujuan.';
+    const why = 'Keranjang tidak bisa diubah saat menunggu persetujuan diskon.';
     expect(at(`${CART}.locked`).textContent).toBe(why);
     expect(await screen.findByText('Tunggu persetujuan diskon.')).toBeTruthy();
     scan(BATTERY);
@@ -222,7 +222,7 @@ describe('Jual: paying', () => {
     await add(OPPO);
     await pickCustomer('Benny Kambu');
     fireEvent.click(await screen.findByTestId(`${CART}.bon.toggle`));
-    await waitFor(() => expect(at(`${CART}.hint`).textContent).toContain('bon'));
+    await waitFor(() => expect(at(`${CART}.bon.amount`)).toHaveProperty('value', '320.000'));
     expect(at(CART).textContent!.match(/Dibayar sekarang/g)).toHaveLength(1);
     expect(at(`${CART}.save`)).toHaveProperty('disabled', false);
     press(`${CART}.save`);

@@ -400,7 +400,6 @@ export function OrdersPage({
     <StatePanel
       icon={ShoppingCart}
       title={tp('purchasing.list.emptyOpen')}
-      hint={buys ? tp('purchasing.desk.emptyHint') : undefined}
       action={
         buys ? (
           <Button

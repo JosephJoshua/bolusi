@@ -1011,7 +1011,6 @@ function CartPane({
           <StatePanel
             icon={ShoppingCart}
             title={tsales(sale.exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')}
-            hint={tsales('sales.sell.cartEmptyHint')}
           />
         ) : (
           <>
@@ -1160,9 +1159,7 @@ function CartPane({
               <span className="text-body font-semibold text-text">
                 {tsales('sales.checkout.total')}
               </span>
-              <span
-                className={`tabular font-semibold text-text ${sale.exchange === null ? 'text-title' : 'text-body'}`}
-              >
+              <span className={`tabular font-semibold text-text text-body`}>
                 {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
               </span>
             </div>
@@ -1185,7 +1182,7 @@ function CartPane({
                 <span className="text-body font-semibold text-text">
                   {tsales('sales.exchange.dueNow')}
                 </span>
-                <span className="tabular text-title font-semibold text-text">
+                <span className="tabular text-body font-semibold text-text">
                   {formatMoney(sale.exchange.due)}
                 </span>
               </div>
@@ -1248,7 +1245,7 @@ function CartPane({
         />
         {/* What is paid now (or the change to give), where the button is pressed. */}
         {checkoutLine(sale) === undefined ? null : (
-          <p className="tabular text-body font-semibold text-text" data-testid={`${pane}.due`}>
+          <p className="tabular text-title font-semibold text-text" data-testid={`${pane}.due`}>
             {checkoutLine(sale)}
           </p>
         )}
@@ -1423,7 +1420,6 @@ function HeldDialog({
       {sale.paidCarts.length === 0 ? null : (
         <section className="flex flex-col gap-1" data-testid={`${dialog}.paid`}>
           <h3 className="text-body font-semibold text-text">{tsales('sales.paid.title')}</h3>
-          <p className="mb-1 text-small text-text-muted">{tsales('sales.paid.about')}</p>
           <ul className="-mx-2 flex flex-col">
             {sale.paidCarts.map((paid) => {
               const lines = paidLines(paid);

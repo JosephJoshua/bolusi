@@ -1,6 +1,6 @@
 {
   "opType": {
-    "conflictDetected": "Data bentrok terdeteksi",
+    "conflictDetected": "Ada data bentrok",
     "conflictAcknowledged": "Ditandai sudah dicek",
     "userLocaleChanged": "Bahasa diubah",
     "searchWordsChanged": "Kata pencarian diubah",
@@ -9,18 +9,18 @@
   },
   "refusal": {
     "conflictNotFound": "Data bentrok ini tidak ditemukan.",
-    "ownConflict": "Perubahan Anda sendiri harus dicek oleh pemilik lain.",
-    "notYourPreference": "Ini hanya bisa diubah oleh pemilik akun.",
-    "idTaken": "Data ini gagal disimpan. Silakan buat ulang.",
-    "decisionNeedsPin": "Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri.",
+    "ownConflict": "Perubahan sendiri harus dicek pemilik lain.",
+    "notYourPreference": "Hanya pemilik akun yang bisa mengubah ini.",
+    "idTaken": "Gagal disimpan. Coba buat ulang.",
+    "decisionNeedsPin": "Masukkan PIN persetujuan saat ada internet, atau setujui di HP Anda.",
     "notThisBusiness": "Perubahan ini bukan untuk usaha Anda."
   },
   "searchWords": {
     "title": "Kata pencarian",
-    "lead": "Kata yang dianggap sama saat mencari, misalnya aki dan baterai.",
+    "lead": "Kata yang dianggap sama saat mencari, seperti aki dan baterai.",
     "summary": "Kata yang dianggap sama saat mencari",
     "try": "Coba kata",
-    "tryHint": "Coba kata, misalnya lcd",
+    "tryHint": "Coba ketik kata, misalnya lcd",
     "alsoBuiltIn": "Kata bawaan: {words}",
     "alsoOwn": "Kata Anda: {words}",
     "nothingElse": "Tidak ada kata lain untuk “{term}”.",
@@ -30,7 +30,7 @@
     "placeholder": "aki, baterai (pisahkan dengan koma)",
     "remove": "Hapus kelompok",
     "empty": "Belum ada kelompok kata",
-    "emptyHint": "Tambahkan kata yang digunakan pelanggan atau supplier Anda.",
+    "emptyHint": "Tambahkan kata yang biasa disebut pelanggan atau supplier.",
     "noMatch": "Tidak ada kelompok berisi “{term}”.",
     "saved": "Kata pencarian disimpan.",
     "problem": {
@@ -44,7 +44,7 @@
     "discardMessage": "Perubahan yang belum disimpan akan hilang.",
     "discard": "Keluar",
     "keepEditing": "Lanjutkan mengubah",
-    "help": "Berlaku di semua HP dan komputer usaha ini. Istilah servis HP yang umum sudah dikenali, jadi cukup tambahkan kata khas toko Anda.",
+    "help": "Berlaku di semua perangkat toko. Istilah servis HP umum sudah dikenali, cukup tambahkan kata khas toko Anda.",
     "foundLead": "Mencari “{term}” juga menemukan:",
     "groups": "Kelompok kata",
     "countOf": "{shown} dari {count} kelompok",

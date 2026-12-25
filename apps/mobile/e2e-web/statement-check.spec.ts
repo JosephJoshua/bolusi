@@ -22,7 +22,7 @@ test('a bank account another store uses too is matched up to the day that store 
   await page.getByRole('button', { name: 'Pilih file' }).click();
   const step = page.getByTestId('money.checks.statement');
   await expect(step).toContainText('karena Bolusi Jayapura terakhir tersambung');
-  await expect(step).toContainText('Hasil ini hanya untuk toko ini');
+  await expect(step).toContainText('Ini hasil untuk toko ini saja');
   await shoot(page, 'shared-result');
 });
 

@@ -340,7 +340,7 @@ describe('QRs at checkout', () => {
     setOffline(true);
     fireEvent.click(await screen.findByTestId('pay.cancelQr'));
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(screen.getByTestId('pay.qrisUnresolved').textContent).toContain('tidak ada internet');
+    expect(screen.getByTestId('pay.qrisUnresolved').textContent).toContain('Tidak ada internet');
     expect(complete()).toBe('false');
     fireEvent.click(screen.getByTestId('pay.letGo'));
     expect(screen.queryByTestId('pay.qrisUnresolved')).toBeNull();

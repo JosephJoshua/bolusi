@@ -32,7 +32,6 @@ test('a month of rent waits in Perlu dicek, is recorded on Kas, and a late bill 
 
   await rentRow.click();
   await sheetUp(page, 'attention.recurringCost.open');
-  await expect(page.getByTestId('attention.recurringCost.open.sheet')).toContainText('Tekan Catat');
   await shoot(page, 'open');
   await tap(page, 'attention.recurringCost.open.record');
 

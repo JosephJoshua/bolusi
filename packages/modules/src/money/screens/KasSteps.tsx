@@ -209,13 +209,11 @@ export function CountCashStep({
       primaryLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
       onPrimary={submit}
       primaryDisabled={amount === null || noteMissing}
-      primaryHint={tm(
-        !noteMissing
-          ? 'money.count.hint'
-          : view.mayRecount
-            ? 'money.count.recountOrReason'
-            : 'money.count.reasonHint',
-      )}
+      primaryHint={
+        noteMissing
+          ? tm(view.mayRecount ? 'money.count.recountOrReason' : 'money.count.reasonHint')
+          : undefined
+      }
       question={
         view.mayRecount && view.outcome === 'off' ? tm('money.count.recountHint') : undefined
       }

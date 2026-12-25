@@ -63,7 +63,6 @@ import {
   owesMovedNews,
   bookingTime,
   bookingCancelAsk,
-  bookingWaitsReply,
   proposeHint,
   useBookingForm,
   useBookingView,
@@ -544,9 +543,6 @@ function BookingPane({
                   <Flag flag={flag} />
                 </div>
               )}
-              {bookingWaitsReply(row) ? (
-                <p className="text-small text-text-muted">{tn('repair.booking.replyHint')}</p>
-              ) : null}
               {moves.lead === null ? null : (
                 <Button
                   label={bookingMoveLabel(moves.lead.move, row)}
@@ -973,7 +969,6 @@ function BookingLinkDialog({ onClose }: { readonly onClose: () => void }): React
               <p className="text-body text-danger">{tn('repair.booking.link.noSite')}</p>
             ) : (
               <div className="flex flex-col gap-1">
-                <p className="text-small text-text-muted">{tn('repair.booking.link.qrHint')}</p>
                 <p
                   className="select-text break-all text-body font-semibold"
                   data-testid={`${id}.url`}

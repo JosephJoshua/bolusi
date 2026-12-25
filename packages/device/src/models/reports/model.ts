@@ -345,11 +345,29 @@ const NOT_OPENED: ReadonlySet<string> = new Set(['others', 'otherCustomers', 'fl
 /** Reports of what stood at the end of the period, not of what happened in it. */
 const POSITION_REPORTS: ReadonlySet<ReportId> = new Set(['balance']);
 
-/** Which table's total each report leads with. */
-const HEADLINE_TABLE: Partial<Record<ReportId, ReportTableId>> = {
-  profit: 'profit',
-  cashflow: 'cashflow',
-  balance: 'equity',
+/**
+ * The total each report leads with. A statement's total names itself (laba bersih); elsewhere the
+ * figure is the column's, under the column's name (or `named`, where that name says too little).
+ */
+const HEADLINE: Partial<
+  Record<
+    ReportId,
+    {
+      readonly table: ReportTableId;
+      readonly column?: ReportColumn['id'];
+      readonly named?: ReportColumn['id'];
+    }
+  >
+> = {
+  profit: { table: 'profit' },
+  cashflow: { table: 'cashflow' },
+  balance: { table: 'equity' },
+  stores: { table: 'stores', column: 'income' },
+  money: { table: 'methods', column: 'amount', named: 'payments' },
+  sales: { table: 'items', column: 'income' },
+  repairs: { table: 'technicians', column: 'income' },
+  returns: { table: 'returnReasons', column: 'claims' },
+  stock: { table: 'stockStores', column: 'stockValue' },
 };
 
 /** A rupiah figure with the sign it carries: a Kas shortfall reads "−Rp 10.000". */
@@ -666,12 +684,26 @@ function monthModel(month: NonNullable<ReportRes['month']>): ReportMonthModel {
 }
 
 function headlineOf(res: ReportRes): ReportHeadline | null {
-  const id = HEADLINE_TABLE[res.report];
-  const table = res.tables.find((one) => one.id === id);
-  if (table === undefined || table.total === null) return null;
-  const total = rowModel(table.id, table.total, table.columns);
-  const cell = total.cells[0];
-  return cell === undefined ? null : { label: total.label, cell };
+  const lead = HEADLINE[res.report];
+  const table = res.tables.find((one) => one.id === lead?.table);
+  // One row alone (a business of one store) has no total: it is the total.
+  const row = table?.total ?? (table?.rows.length === 1 ? table.rows[0] : undefined);
+  if (lead === undefined || table === undefined || row === undefined) return null;
+  const total = rowModel(table.id, row, table.columns);
+  const at =
+    lead.column === undefined
+      ? 0
+      : table.columns.findIndex((column) => column.id === lead.column) - 1;
+  const cell = total.cells[at];
+  return cell === undefined
+    ? null
+    : {
+        label:
+          lead.column === undefined
+            ? total.label
+            : t(`auth.reports.column.${lead.named ?? lead.column}`),
+        cell,
+      };
 }
 
 /** A figure whose records can be opened: its table, its column, and the row it is in. */

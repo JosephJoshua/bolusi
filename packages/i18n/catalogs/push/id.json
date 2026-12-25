@@ -1,78 +1,78 @@
 {
   "conflict": {
     "title": "Ada data bentrok",
-    "body": "Ada data bentrok yang perlu diputuskan pemilik toko. Ketuk untuk melihat."
+    "body": "Ada data bentrok untuk diputuskan pemilik."
   },
   "device": {
     "title": "Peringatan perangkat",
-    "body": "Ada masalah pada salah satu perangkat toko. Ketuk untuk memeriksa."
+    "body": "Ada perubahan pada perangkat toko. Ketuk untuk melihat."
   },
   "browser": {
     "title": "Browser menunggu persetujuan",
-    "body": "Ada browser baru yang menunggu persetujuan Anda. Ketuk untuk melihat."
+    "body": "Browser baru menunggu persetujuan Anda."
   },
   "summary": {
     "title": "Ringkasan hari ini",
-    "body": "Ringkasan toko hari ini sudah siap. Ketuk untuk melihat."
+    "body": "Ringkasan toko hari ini sudah siap."
   },
   "approval": {
     "title": "Permintaan persetujuan baru",
-    "body": "Ada permintaan yang menunggu keputusan Anda. Ketuk untuk melihat.",
+    "body": "Ada permintaan yang menunggu keputusan Anda.",
     "desk": "Ada permintaan yang menunggu keputusan Anda."
   },
   "part": {
     "title": "Sparepart sudah datang",
-    "body": "Sparepart untuk servisan Anda sudah datang. Ketuk untuk melihat."
+    "body": "Sparepart servisan Anda sudah datang."
   },
   "price": {
     "title": "Pelanggan menjawab perubahan harga",
-    "body": "Pelanggan sudah menjawab perubahan harga servisan. Ketuk untuk melihat."
+    "body": "Pelanggan menjawab perubahan harga servisan."
   },
   "order": {
     "title": "Pesanan baru dari link",
-    "body": "Ada pelanggan yang memesan dari link pesanan. Ketuk untuk melihat.",
-    "deskTitle": "Ada yang baru di Pesanan",
+    "body": "Ada pesanan masuk lewat link pesanan.",
+    "deskTitle": "Pesanan baru masuk",
     "desk": "Ada pesanan dari link atau penawaran yang disetujui pelanggan.",
-    "agreedTitle": "Pelanggan setuju penawaran",
-    "agreedBody": "Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat."
+    "agreedTitle": "Penawaran disetujui pelanggan",
+    "agreedBody": "Pelanggan sudah menyetujui penawaran."
   },
   "booking": {
     "title": "Pelanggan meminta janji servis",
-    "body": "Ada pelanggan yang menunggu jawaban. Ketuk untuk menjawab.",
+    "body": "Ada pelanggan yang menunggu jawaban.",
     "desk": "Ada pelanggan yang menunggu jawaban."
   },
   "permission": {
     "title": "Aktifkan notifikasi?",
-    "message": "Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.",
+    "message": "Agar Anda tahu saat ada yang perlu dicek, meski aplikasi ditutup.",
     "allow": "Aktifkan",
     "later": "Nanti saja"
   },
   "reorder": {
     "title": "Barang perlu dipesan",
-    "body": "Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan."
+    "body": "Ada barang yang hampir habis. Cek Perlu dipesan."
   },
   "ahead": {
     "title": "Uang diperkirakan kurang",
-    "body": "Uang mungkin tidak cukup dalam 30 hari ke depan. Ketuk untuk melihat apa yang bisa dilakukan."
+    "body": "Uang mungkin kurang dalam 30 hari ke depan. Ketuk untuk melihat saran."
   },
   "messages": {
     "title": "Batas biaya WhatsApp otomatis",
-    "nearBody": "Biaya bulan ini sudah melewati 80% dari batas. Ketuk untuk melihat atau mengubah batasnya.",
-    "usedUpBody": "Batas biaya bulan ini sudah habis. Pesan perlu dikirim sendiri. Ketuk untuk mengubah batasnya."
+    "nearBody": "Biaya bulan ini sudah lewat 80% batas. Ketuk untuk mengatur batas.",
+    "usedUpBody": "Batas biaya bulan ini habis. Kirim pesan manual atau ubah batasnya."
   },
   "chat": {
     "title": "Pesan baru di Chat",
-    "body": "Ada pesan baru untuk Anda. Ketuk untuk membaca.",
+    "body": "Ada pesan baru untuk Anda.",
     "desk": "Ada pesan baru untuk Anda.",
     "namedTitle": "Anda disebut di Chat",
-    "namedBody": "Ada pesan yang menyebut nama Anda. Ketuk untuk membaca.",
+    "namedBody": "Nama Anda disebut dalam pesan.",
     "announcedTitle": "Pengumuman baru di Chat",
-    "announcedBody": "Ada pengumuman untuk Anda. Ketuk untuk membaca.",
+    "announcedBody": "Ada pengumuman untuk Anda.",
     "taskTitle": "Tugas baru untuk Anda",
-    "taskBody": "Ada tugas untuk Anda di Chat. Ketuk untuk melihat."
+    "taskBody": "Ada tugas baru untuk Anda di Chat."
   },
   "reminder": {
     "title": "Kabar dari Tanya AI",
-    "body": "Ada yang Anda minta untuk dikabari. Ketuk untuk membaca."
+    "body": "Pengingat yang Anda buat sudah waktunya."
   }
 }

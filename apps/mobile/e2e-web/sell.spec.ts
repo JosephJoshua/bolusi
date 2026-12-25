@@ -309,7 +309,7 @@ test('the counter asks for a discount it may not give, and waits for the approva
   // The counter gives no discount of its own: it is asked of an owner or a Manajer first.
   // Asking takes the save's place under the cart.
   await expect(page.getByTestId('sales.sell.checkout.discount.status').first()).toContainText(
-    'perlu disetujui',
+    /perlu\s(disetujui|persetujuan)/i,
   );
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
     'Minta persetujuan',
@@ -670,7 +670,7 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
   await shoot(page, 'return');
   await primary.click();
   await expect(page.getByTestId('sales.history.sale.return.confirm.message').first()).toContainText(
-    'Uang tunai',
+    'Kembalikan tunai',
   );
   await shoot(page, 'return-confirm');
   await tap(page, 'sales.history.sale.return.confirm.confirm');
@@ -859,7 +859,7 @@ test('a paket puts its items in the cart and its saving comes off the total', as
     .first()
     .click();
   const note = page.getByTestId('sales.history.sale.return.paketBroken').first();
-  await expect(note).toContainText('Potongan Paket HP baru Rp 10.000 tidak berlaku');
+  await expect(note).toContainText('Diskon Paket HP baru Rp 10.000 hangus');
   await note.scrollIntoViewIfNeeded();
   await shoot(page, 'paket-return');
 });
@@ -886,7 +886,9 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
   await fill(page, 'sales.pakets.edit.price', '1000');
   // Rp 1.000 for a charger and a connector is far below their normal price: said, then asked.
-  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText('lebih murah');
+  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText(
+    'di bawah normal',
+  );
   await page.getByTestId('sales.pakets.edit.steep').first().scrollIntoViewIfNeeded();
   await shoot(page, 'paket-form');
   await tap(page, 'sales.pakets.edit.primary');
@@ -1003,7 +1005,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await expect(lines.nth(0).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
   await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Biru');
   await shoot(page, 'order-read');
-  await expect(page.getByText('1 baris melebihi stok, tetap dimasukkan.').first()).toBeVisible();
+  await expect(page.getByText('1 barang melebihi stok, tetap dimasukkan.').first()).toBeVisible();
   await lines.nth(3).scrollIntoViewIfNeeded();
   await shoot(page, 'order-read-end');
 

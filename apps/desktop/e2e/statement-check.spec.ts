@@ -136,7 +136,7 @@ for (const [width, height] of [
     await check(`shared-pick-${size}`);
     await page.getByTestId('money.desk.statement.submit').click();
     await expect(dialog).toContainText('karena Bolusi Jayapura terakhir tersambung');
-    await expect(dialog).toContainText('Hasil ini hanya untuk toko ini');
+    await expect(dialog).toContainText('Ini hasil untuk toko ini saja');
     await check(`shared-result-${size}`);
   });
 }
