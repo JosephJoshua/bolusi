@@ -72,6 +72,8 @@ export interface SellHomeProps {
   /** Link orders and agreed quotes waiting in Pesanan, counted on its section. */
   readonly ordersWaiting?: number | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
+  /** Takes in a phone of a customer's from their page; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onOpenSyncStatus: () => void;
@@ -97,6 +99,7 @@ export function SellHome({
   now,
   repair,
   onOpenTicket,
+  onNewServisan,
   openSale = null,
   openCustomer: customerAsked = null,
   onReturn,
@@ -131,11 +134,30 @@ export function SellHome({
     setCustomersOwing((current) => ({ nonce: (current?.nonce ?? 0) + 1, target }));
     setSection('customers');
   });
+  // The quote opened in Pesanan, and where back from it goes.
+  const [quoteAsk, setQuoteAsk] = useState<{
+    readonly nonce: number;
+    readonly quoteId: string;
+    readonly onBack: (() => void) | undefined;
+  } | null>(null);
   const [quoteNonce, setQuoteNonce] = useState<number | null>(null);
   if (openQuote !== null && openQuote.nonce !== quoteNonce && shown.includes('quotes')) {
     setQuoteNonce(openQuote.nonce);
+    setQuoteAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      quoteId: openQuote.quoteId,
+      onBack: onReturn,
+    }));
     setSection('quotes');
   }
+  const openCustomerQuote = useCallback((quoteId: string) => {
+    setQuoteAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      quoteId,
+      onBack: () => setSection('customers'),
+    }));
+    setSection('quotes');
+  }, []);
   // A sale's buyer opened from Riwayat: Pelanggan shows them, back returning to the sale.
   const [customerOpen, setCustomerOpen] = useState<{
     readonly nonce: number;
@@ -172,6 +194,8 @@ export function SellHome({
   // A quote in Pesanan turned into a sale: Jual takes it into the cart.
   const sellQuote = useCallback((quote: QuoteDetail) => {
     setSellTo({ nonce: Date.now(), quote });
+    // Its page closes because it is being sold, not to go back.
+    setQuoteAsk(null);
     setSection('sale');
   }, []);
   // "Tukar barang" on a sale: Jual picks what replaces the pieces brought back.
@@ -207,6 +231,11 @@ export function SellHome({
     openSale === null ? null : { nonce: openSale.nonce, page: true },
     steps.history,
     onReturn,
+  );
+  useReturnToOpener(
+    quoteAsk === null ? null : { nonce: quoteAsk.nonce, page: true },
+    steps.quotes,
+    quoteAsk?.onBack,
   );
   useEffect(() => {
     onRegisterSurfaceNav?.(
@@ -273,7 +302,7 @@ export function SellHome({
                 documentPrinter={documentPrinter}
                 onRegisterStep={registerQuotesStep}
                 onSell={sells ? sellQuote : undefined}
-                open={openQuote}
+                open={quoteAsk}
               />
             </View>
           ) : null}
@@ -301,6 +330,8 @@ export function SellHome({
                 chrome={chrome}
                 place={place}
                 onOpenTicket={onOpenTicket}
+                onNewServisan={onNewServisan}
+                onOpenQuote={shown.includes('quotes') ? openCustomerQuote : undefined}
                 now={now}
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}

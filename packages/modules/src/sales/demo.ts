@@ -18,6 +18,7 @@ import {
   SALES_PERMISSION,
 } from './constants.js';
 import type { CustomerKtpRow, CustomerListRow } from './customers.js';
+import { plainNumber } from '../shared/record-number.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import {
   judgeBuyerTerms,
@@ -1509,13 +1510,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
-      if (name === 'saleByNumber') {
-        const wanted = String(input['saleNumber']).trim().toUpperCase();
-        const sale = [...recorded.values()].find((one) => one.saleNumber === wanted);
-        return Promise.resolve({
-          rows: sale === undefined ? [] : [dayRow(sale)],
-          nextCursor: null,
-        });
+      if (name === 'salesByNumber') {
+        const typed = plainNumber(String(input['text']));
+        const whole = (one: { readonly saleNumber: string }): number =>
+          plainNumber(one.saleNumber) === typed ? 0 : 1;
+        const rows = [...recorded.values()]
+          .filter((one) => typed !== '' && plainNumber(one.saleNumber).includes(typed))
+          .sort((a, b) => whole(a) - whole(b) || b.soldAt - a.soldAt || (a.id < b.id ? 1 : -1))
+          .slice(0, Number(input['limit']));
+        return Promise.resolve({ rows: rows.map(dayRow), nextCursor: null });
       }
       if (name === 'saleItems') {
         return Promise.resolve({

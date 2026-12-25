@@ -69,7 +69,12 @@ import {
   SalesRuntimeProvider,
 } from '@bolusi/modules/sales/screens';
 import { cartsLeft, SALES_DOCUMENT_KIND, SALES_PERMISSION } from '@bolusi/modules/sales';
-import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/screens';
+import {
+  QUOTE_RECORD_KIND,
+  saleCardHit,
+  salesCardSources,
+  type SaleCustomerRow,
+} from '@bolusi/modules/sales/screens';
 import { SellHome, type SellOpenTarget } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
@@ -214,6 +219,7 @@ import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
 import {
   REPAIR_DOCUMENT_KIND,
   REPAIR_MODULE_ID,
+  customerIntakeDraft,
   keptIntakeDraft,
   landsOnBeranda,
   parseIntakeDraft,
@@ -234,6 +240,7 @@ import {
 } from '@bolusi/modules/repair';
 import {
   CUSTOMER_RECORD_KIND,
+  everywhereSources,
   recordOpener,
   type OpenedKind,
   NewServisanCard,
@@ -311,7 +318,6 @@ import {
   ORDER_RECORD_KIND,
   OrderDraftCard,
   PurchasingRuntimeProvider,
-  purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/screens';
 import { managesSearchWords } from '@bolusi/modules/search-words';
@@ -1812,6 +1818,22 @@ export default function App(props: AppProps): React.JSX.Element {
     },
     [homeTabs, selectTab],
   );
+  /** "Servisan baru" from a customer's page: the intake opens with them already on it. */
+  const newServisanFor = useMemo(
+    () =>
+      props.repair === undefined ||
+      visiting ||
+      !homeTabs.includes('repair') ||
+      !repairAbilities(props.repair.hasPermission).intake
+        ? undefined
+        : (customer: SaleCustomerRow): void => {
+            askNonce.current += 1;
+            const draft = customerIntakeDraft(customer);
+            setRepairOpen({ nonce: askNonce.current, target: { kind: 'newIntake', draft } });
+            selectTab('repair');
+          },
+    [props.repair, visiting, homeTabs, selectTab],
+  );
   // A Kas record's servisan or sale, opened in its own place; back returns to Kas.
   const [saleOpen, setSaleOpen] = useState<{
     readonly nonce: number;
@@ -1826,24 +1848,9 @@ export default function App(props: AppProps): React.JSX.Element {
     readonly customerId: string;
   } | null>(null);
   const searchSources = useMemo(
-    () => [
-      ...(props.repair !== undefined && homeTabs.includes('repair')
-        ? repairSearchSources(props.repair, { customers: homeTabs.includes('sell') })
-        : []),
-      ...(salesRuntime !== null && homeTabs.includes('sell')
-        ? salesSearchSources(salesRuntime)
-        : []),
-      ...(itemsRuntime !== undefined && homeTabs.includes('items')
-        ? inventorySearchSources(itemsRuntime)
-        : []),
-      ...(itemsRuntime !== undefined &&
-      props.repair?.purchasing !== undefined &&
-      homeTabs.includes('items') &&
-      opensPurchasing(itemsRuntime, props.repair.purchasing)
-        ? purchasingSearchSources(props.repair.purchasing)
-        : []),
-    ],
-    [props.repair, salesRuntime, itemsRuntime, homeTabs],
+    () =>
+      props.repair === undefined ? [] : everywhereSources(placesShown, props.repair, salesRuntime),
+    [placesShown, props.repair, salesRuntime],
   );
   // A part taken for a servisan opens on its Barang page; back returns to the servisan.
   const openPart = useCallback(
@@ -1890,6 +1897,10 @@ export default function App(props: AppProps): React.JSX.Element {
           return;
         case SALES_DOCUMENT_KIND:
           setSaleOpen({ nonce, saleId: id, soldAt: record.at });
+          show('sell');
+          return;
+        case QUOTE_RECORD_KIND:
+          setQuoteOpen({ nonce, quoteId: id });
           show('sell');
           return;
         case CUSTOMER_RECORD_KIND:
@@ -1982,7 +1993,7 @@ export default function App(props: AppProps): React.JSX.Element {
             : [
                 {
                   kind: REPAIR_DOCUMENT_KIND,
-                  sources: repairSearchSources(cardRepair, { customers: false }),
+                  sources: repairSearchSources(cardRepair),
                   lookup: (id: string) => ticketCardHit(cardRepair, id),
                 },
               ]),
@@ -4036,6 +4047,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                               now={props.clock ?? systemClock.now}
                                               repair={props.repair}
                                               onOpenTicket={openTicketFromSell}
+                                              onNewServisan={newServisanFor}
                                               openSale={saleOpen}
                                               openCustomer={customerOpen}
                                               onReturn={returnToOpener}

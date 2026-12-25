@@ -17,8 +17,16 @@ import { categoryName } from './category-settings.js';
 import { MAX_BON_LIMIT, SALES_PERMISSION } from './constants.js';
 import type { CustomerListRow, CustomerRow, CustomerSaleRow } from './customers.js';
 import { tsales, type SalesKey } from './i18n.js';
-import type { PriceCategoryRow } from './queries.js';
+import { quoteLive } from './machine.js';
+import type { PriceCategoryRow, SaleCustomerRow } from './queries.js';
+import type { QuoteRow } from './quotes.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
+
+/** The customer as Jual and an intake take them. */
+export function buyerOf(row: SaleCustomerRow): SaleCustomerRow {
+  const { id, name, phone, categoryId } = row;
+  return { id, name, phone, categoryId };
+}
 
 /** The store's customers, kept live, last seen first; a new `retry` reads them again. */
 export function useCustomers(retry = 0): QueryState<readonly CustomerListRow[]> {
@@ -31,6 +39,23 @@ export function useCustomer(customerId: string, retry = 0): QueryState<CustomerR
     async (rt) => (await rt.query('customer', { customerId })).rows[0] ?? null,
     `customer:${customerId}:${retry}`,
   );
+}
+
+/**
+ * The quotes and link orders still waiting for one customer, newest first; one that was sold is
+ * listed with what they bought.
+ */
+export function useCustomerQuotes(
+  row: Pick<CustomerRow, 'id' | 'joined'> | null,
+  now: () => number,
+): readonly QuoteRow[] {
+  const query = useSalesQuery(
+    async (rt) => (await rt.query('quotes', { now: now() })).rows,
+    'customerQuotes',
+  );
+  if (row === null || query.status !== 'ready') return [];
+  const ids = new Set([row.id, ...row.joined.map((record) => record.id)]);
+  return query.data.filter((quote) => ids.has(quote.customerId) && quoteLive(quote.status));
 }
 
 /** What one customer bought here, newest first. */

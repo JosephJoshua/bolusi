@@ -64,8 +64,10 @@ import {
   categoryBonOption,
   categoryBonText,
   joinedFacts,
+  buyerOf,
   customerSaleLine,
   customerSearch,
+  useCustomerQuotes,
   customerSheet,
   customersShown,
   BON_MODES,
@@ -82,6 +84,9 @@ import {
   type CustomerColumn,
   type CustomersShown,
 } from '../customer-page.js';
+import { QUOTE_RECORD_KIND } from '../everywhere.js';
+import { quoteRowDetail } from '../quote-list.js';
+import { useRecordPress } from '../../screen-kit/record-links.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
   bonOver,
@@ -136,6 +141,8 @@ export interface CustomersPageProps {
   readonly openList?: CustomersShown | undefined;
   /** Starts a sale to the customer at Jual; absent where this PC does not sell. */
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
 }
 
 function nameOf(categories: readonly PriceCategoryRow[], categoryId: string): string {
@@ -150,6 +157,7 @@ export function CustomersPage({
   openCustomerId,
   openList = 'all',
   onSell,
+  onNewServisan,
 }: CustomersPageProps): React.JSX.Element {
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
@@ -487,6 +495,7 @@ export function CustomersPage({
                 onOpenTicket={onOpenTicket}
                 onOpenSale={onOpenSale}
                 onSell={onSell}
+                onNewServisan={onNewServisan}
               />
             </div>
           )}
@@ -503,6 +512,7 @@ function CustomerPane({
   onOpenTicket,
   onOpenSale,
   onSell,
+  onNewServisan,
 }: {
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
@@ -510,12 +520,16 @@ function CustomerPane({
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
 }): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const query = useCustomer(customerId, retry);
   const form = useCustomerTermsForm(customerId);
   const edit = useCustomerEditForm();
   const sales = useCustomerSales(customerId);
+  const quotes = useCustomerQuotes(query.status === 'ready' ? query.data : null, Date.now);
+  const pressRecord = useRecordPress();
   const name = query.status === 'ready' && query.data !== null ? query.data.name : '';
   const owed = useCustomerOwed(customerId, name);
   const owedRows = owed.status === 'ready' ? owed.data : NO_DEBTS;
@@ -611,22 +625,23 @@ function CustomerPane({
                   <p className="text-small text-text-muted">
                     {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
                   </p>
-                  {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
-                    <Button
-                      variant="primary"
-                      className="ml-auto"
-                      label={tsales('sales.customerList.sell')}
-                      onClick={() =>
-                        onSell({
-                          id: row.id,
-                          name: row.name,
-                          phone: row.phone,
-                          categoryId: row.categoryId,
-                        })
-                      }
-                      data-testid={`${pane}.sell`}
-                    />
-                  ) : null}
+                  <div className="ml-auto flex flex-wrap justify-end gap-2">
+                    {onNewServisan === undefined ? null : (
+                      <Button
+                        label={tn('repair.action.newIntake')}
+                        onClick={() => onNewServisan(buyerOf(row))}
+                        data-testid={`${pane}.newServisan`}
+                      />
+                    )}
+                    {onSell === undefined ? null : (
+                      <Button
+                        variant={canTake && owedRows.length > 0 ? 'secondary' : 'primary'}
+                        label={tsales('sales.customerList.sell')}
+                        onClick={() => onSell(buyerOf(row))}
+                        data-testid={`${pane}.sell`}
+                      />
+                    )}
+                  </div>
                 </div>
               </header>
               <div className="min-h-0 flex-1 scroll-pane-6">
@@ -875,6 +890,45 @@ function CustomerPane({
                           data-testid={`${pane}.pay`}
                         />
                       ) : null}
+                    </Section>
+                  )}
+                  {quotes.length === 0 ? null : (
+                    <Section title={tsales('sales.quotes.title')} testId={`${pane}.quotes`}>
+                      <ul className="divide-y divide-border">
+                        {quotes.map((quote) => {
+                          const body = (
+                            <>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {quote.quoteNumber}
+                                </span>
+                                <span className="text-small text-text-muted">
+                                  {quoteRowDetail(quote)}
+                                </span>
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                {formatMoney(quote.total)}
+                              </span>
+                            </>
+                          );
+                          const opens = pressRecord({
+                            kind: QUOTE_RECORD_KIND,
+                            id: quote.id,
+                            at: quote.writtenAt,
+                          });
+                          return (
+                            <li key={quote.id} data-testid={`${pane}.quotes.row.${quote.id}`}>
+                              {opens === undefined ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button type="button" onClick={opens} className={ROW_BUTTON}>
+                                  {body}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </Section>
                   )}
                   <PastRepairs

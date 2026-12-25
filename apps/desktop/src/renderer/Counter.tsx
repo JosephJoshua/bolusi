@@ -58,6 +58,7 @@ import {
   keptIntakeDraft,
   placeMap,
   placesAt,
+  customerIntakeDraft,
   emptyIntakeDraft,
   replacesIntakeText,
   sameIntakeSource,
@@ -70,7 +71,7 @@ import {
   screenOpener,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
-import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/desktop';
+import { QUOTE_RECORD_KIND, saleCardHit, salesCardSources } from '@bolusi/modules/sales/desktop';
 import {
   ITEM_RECORD_KIND,
   TRANSFER_RECORD_KIND,
@@ -84,13 +85,13 @@ import {
   billCardHit,
   billCardSources,
   ORDER_RECORD_KIND,
-  purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
 import {
   INTAKE_OPTION_LISTS,
   BookingsPage,
   CUSTOMER_RECORD_KIND,
+  everywhereSources,
   recordOpener,
   type OpenedKind,
   bookingsCount,
@@ -1379,12 +1380,7 @@ function CounterPages({
   const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   // The search over every place shown here, each hit opened where its record lives.
-  const searchSources = [
-    ...(showsRepair ? repairSearchSources(repair, { customers: showsSalesRecords }) : []),
-    ...(showsSalesRecords && sales !== null ? salesSearchSources(sales) : []),
-    ...(showsParts && inventory !== undefined ? inventorySearchSources(inventory) : []),
-    ...(showsPurchasing && purchasing !== undefined ? purchasingSearchSources(purchasing) : []),
-  ];
+  const searchSources = everywhereSources(placesShown, repair, sales);
   // An order shows beside Berjalan or Selesai, never over the bills, returns or suppliers.
   const openOrder = (orderId: string): void => {
     if (ordersFilter !== 'open' && ordersFilter !== 'done') setOrdersFilter('open');
@@ -1418,6 +1414,9 @@ function CounterPages({
         return;
       case SALES_DOCUMENT_KIND:
         openSaleRecord(record);
+        return;
+      case QUOTE_RECORD_KIND:
+        go({ kind: 'quotes', quoteId: id });
         return;
       case CUSTOMER_RECORD_KIND:
         go({ kind: 'customers', customerId: id });
@@ -1565,7 +1564,7 @@ function CounterPages({
             ? [
                 {
                   kind: REPAIR_DOCUMENT_KIND,
-                  sources: repairSearchSources(repair, { customers: false }),
+                  sources: repairSearchSources(repair),
                   lookup: (id: string) => ticketCardHit(repair, id),
                 },
               ]
@@ -2120,6 +2119,11 @@ function CounterPages({
               jump(() => go({ kind: 'salesHistory', open: { saleId, soldAt } }))
             }
             onOpenTicket={(ticketId) => jump(() => openTicket(ticketId))}
+            onNewServisan={
+              showsRepair && !visiting && repairAbilities(repair.hasPermission).intake
+                ? (customer) => startIntakeFrom(customerIntakeDraft(customer))
+                : undefined
+            }
           />
         </SalesRuntimeProvider>
       ) : page.kind === 'priceCheck' &&

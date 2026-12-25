@@ -1168,6 +1168,23 @@ export function nextPhoneIntakeDraft(
   };
 }
 
+/** The intake of a customer picked on their own page: who they are is known, the rest is asked. */
+export function customerIntakeDraft(customer: {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+}): IntakeDraft {
+  return {
+    ...emptyIntakeDraft(),
+    customer: {
+      kind: 'existing',
+      customerId: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+    },
+  };
+}
+
 /**
  * The intake of a customer who booked: who they are, their phone, what is wrong and the repairs they
  * asked for, all still open to change. Repairs the store no longer offers (`options`) are left out.

@@ -19,6 +19,7 @@ import {
   Amount,
   AmountRow,
   Button,
+  ButtonRow,
   AppShell,
   ConfirmSheet,
   Fact,
@@ -71,8 +72,10 @@ import {
   categoryLabel,
   customerRowDetails,
   joinedFacts,
+  buyerOf,
   customerSaleLine,
   customerSearch,
+  useCustomerQuotes,
   customerSheet,
   customersShown,
   BON_MODES,
@@ -89,6 +92,7 @@ import {
   type CustomerColumn,
   type CustomersShown,
 } from '../customer-page.js';
+import { quoteRowDetail } from '../quote-list.js';
 import type { CustomerListRow, CustomerRow } from '../customers.js';
 import {
   bonOver,
@@ -146,6 +150,10 @@ export interface CustomersSurfaceProps {
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** Starts a sale to the customer at Jual; absent where this device does not sell. */
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens a quote of theirs in Pesanan; absent where this person sees none. */
+  readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   /** "Tukar barang" on one of their sales; absent where this device does not sell. */
   readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
   readonly testID?: string | undefined;
@@ -185,6 +193,8 @@ export function CustomersSurface({
   openList = null,
   onRegisterStep,
   onSell,
+  onNewServisan,
+  onOpenQuote,
   onExchange,
   testID = 'sales.customers',
 }: CustomersSurfaceProps): React.JSX.Element {
@@ -262,6 +272,8 @@ export function CustomersSurface({
           onDepositTake={() => setShown({ kind: 'depositTake', id: shown.id })}
           onDepositBack={() => setShown({ kind: 'depositBack', id: shown.id })}
           onSell={onSell}
+          onNewServisan={onNewServisan}
+          onOpenQuote={onOpenQuote}
           onOpenTicket={onOpenTicket}
           onOpenSale={(saleId) => setShown({ kind: 'sale', id: shown.id, saleId, over: null })}
           now={now}
@@ -693,6 +705,8 @@ function CustomerPage({
   onDepositTake,
   onDepositBack,
   onSell,
+  onNewServisan,
+  onOpenQuote,
   onOpenTicket,
   onOpenSale,
   now,
@@ -711,6 +725,10 @@ function CustomerPage({
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Takes in a phone of theirs; absent where this person takes none in. */
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens a quote of theirs in Pesanan; absent where this person sees none. */
+  readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   readonly onOpenSale: (saleId: string) => void;
   readonly now: () => number;
@@ -790,13 +808,7 @@ function CustomerPage({
         canTake && owedRows.length > 0
           ? onPay
           : found !== null && onSell !== undefined
-            ? () =>
-                onSell({
-                  id: found.id,
-                  name: found.name,
-                  phone: found.phone,
-                  categoryId: found.categoryId,
-                })
+            ? () => onSell(buyerOf(found))
             : undefined
       }
       busy={link.runner.busy || joining.runner.busy}
@@ -828,6 +840,10 @@ function CustomerPage({
               onJoin={joining.canJoin ? onJoin : undefined}
               onSeparate={setParting}
               onKtp={onKtp}
+              // Selling to someone who owes is still one tap away, under their number.
+              onSell={canTake && owedRows.length > 0 ? onSell : undefined}
+              onNewServisan={onNewServisan}
+              onOpenQuote={onOpenQuote}
               owedRows={owedRows}
               onDepositTake={onDepositTake}
               onDepositBack={onDepositBack}
@@ -856,6 +872,9 @@ function CustomerBody({
   onJoin,
   onSeparate,
   onKtp,
+  onSell,
+  onNewServisan,
+  onOpenQuote,
   owedRows,
   onDepositTake,
   onDepositBack,
@@ -878,6 +897,9 @@ function CustomerBody({
   readonly onJoin?: (() => void) | undefined;
   readonly onSeparate: (record: JoinedRecord) => void;
   readonly onKtp: (step: 'ktp' | 'ktpView') => void;
+  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
+  readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   readonly owedRows: readonly CustomerDebt[];
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
@@ -889,6 +911,7 @@ function CustomerBody({
   readonly testID: string;
 }): React.JSX.Element {
   const sales = useCustomerSales(row.id);
+  const quotes = useCustomerQuotes(row, clock);
   const deposits = depositAccess(useRepairRuntime().hasPermission);
   // Money is left only by someone the store can reach.
   const canReach = reachable([row, ...row.joined]);
@@ -934,6 +957,28 @@ function CustomerBody({
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
+      {onSell === undefined && onNewServisan === undefined ? null : (
+        <ButtonRow testID={`${testID}.next`}>
+          {onSell === undefined ? null : (
+            <Button
+              label={tsales('sales.customerList.sell')}
+              variant="secondary"
+              size="compact"
+              onPress={() => onSell(buyerOf(row))}
+              testID={`${testID}.sell`}
+            />
+          )}
+          {onNewServisan === undefined ? null : (
+            <Button
+              label={tn('repair.action.newIntake')}
+              variant="secondary"
+              size="compact"
+              onPress={() => onNewServisan(buyerOf(row))}
+              testID={`${testID}.newServisan`}
+            />
+          )}
+        </ButtonRow>
+      )}
       <FactGrid>
         {row.joined.map((record) => (
           <Fact
@@ -1069,6 +1114,27 @@ function CustomerBody({
               {tsales('sales.receipt.sendFailed')}
             </Text>
           ) : null}
+        </Section>
+      )}
+      {quotes.length === 0 || onOpenQuote === undefined ? null : (
+        <Section
+          title={tsales('sales.quotes.title')}
+          count={quotes.length}
+          testID={`${testID}.quotes`}
+        >
+          <Rows>
+            {quotes.map((quote) => (
+              <AmountRow
+                key={quote.id}
+                label={quote.quoteNumber}
+                detail={quoteRowDetail(quote)}
+                detailWide
+                value={quote.total}
+                onPress={() => onOpenQuote(quote.id)}
+                testID={`${testID}.quotes.row.${quote.id}`}
+              />
+            ))}
+          </Rows>
         </Section>
       )}
       <PastRepairs
