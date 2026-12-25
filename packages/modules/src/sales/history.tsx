@@ -174,14 +174,16 @@ export function saleItemsLine(row: DaySaleRow): string {
     : tsales('sales.history.andMore', { name: first, count: rest.length });
 }
 
-/** Who sold and to whom, labelled, each on a line of its own under a sale's title. */
+/** Who sold and, where the sale names one, to whom, labelled, each on a line of its own under a sale's title. */
 export function saleWhoLines(sale: {
   readonly sellerName: string | null;
   readonly customerName: string | null;
 }): readonly string[] {
   return [
     ...(sale.sellerName === null ? [] : [`${tsales('sales.receipt.seller')}: ${sale.sellerName}`]),
-    `${tsales('sales.receipt.customer')}: ${sale.customerName ?? tsales('sales.customers.anyone')}`,
+    ...(sale.customerName === null
+      ? []
+      : [`${tsales('sales.receipt.customer')}: ${sale.customerName}`]),
   ];
 }
 

@@ -883,12 +883,13 @@ function CustomerBody({
     );
   };
   const now = clock();
+  const bothDeposits = deposits.take && deposits.giveBack && row.deposit > 0;
   const takeDeposit = (
     <TextButton
       label={tsales(row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort')}
       accessibilityLabel={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
       onPress={onDepositTake}
-      edge={row.deposit > 0 ? 'start' : undefined}
+      edge={bothDeposits ? 'start' : undefined}
       testID={`${testID}.deposit.take`}
     />
   );
@@ -988,13 +989,13 @@ function CustomerBody({
           <Fact
             label={tsales('sales.deposit.label')}
             value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            // The first deposit is taken beside the label, as "Ubah" is; once there is one, taking
-            // more and giving it back stand together under the amount.
-            action={deposits.take && row.deposit === 0 ? takeDeposit : undefined}
+            // Taking one sits beside the label, as "Ubah" does; with giving back, both stand together
+            // under the amount.
+            action={deposits.take && !bothDeposits ? takeDeposit : undefined}
             wide
             testID={`${testID}.deposit`}
           >
-            {row.deposit > 0 && (deposits.take || deposits.giveBack) ? (
+            {row.deposit > 0 && deposits.giveBack ? (
               <View style={styles.depositActions}>
                 {deposits.take ? takeDeposit : null}
                 {deposits.giveBack ? (
