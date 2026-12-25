@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
-import { STATUS_PAGE_GRACE_MS } from '@bolusi/schemas';
+import { STATUS_PAGE_GRACE_MS, storeDayBounds } from '@bolusi/schemas';
 import { noblePort } from '@bolusi/test-support';
 
 import { initI18n } from '@bolusi/i18n';
@@ -149,7 +149,9 @@ describe('the page', () => {
     const pickup = Date.UTC(2026, 9, 28);
 
     expect(statusPageEndsAt([screen], null)).toBeNull();
-    expect(statusPageEndsAt([screen, none], pickup)).toBe(pickup + 30 * DAY + STATUS_PAGE_GRACE_MS);
+    // The warranty runs to the end of its last day, as a claim is taken and as the slip says.
+    const lastDay = storeDayBounds(pickup + 30 * DAY);
+    expect(statusPageEndsAt([screen, none], pickup)).toBe(lastDay.end - 1 + STATUS_PAGE_GRACE_MS);
     expect(statusPageEndsAt([none], pickup)).toBe(pickup + STATUS_PAGE_GRACE_MS);
     expect(statusPageEndsAt([], pickup)).toBe(pickup + STATUS_PAGE_GRACE_MS);
   });
