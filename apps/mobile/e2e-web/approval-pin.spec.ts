@@ -43,6 +43,26 @@ test('the prompt says what is being approved, and offline it says so before anyt
   await shoot(page, 'approval-pin', 'setup-password');
 });
 
+test('a refused owner stays on screen with why, and another owner starts clean', async ({
+  page,
+}) => {
+  await page.goto('/?screen=approvalPin&state=setupOwnerRefused');
+  const type = async (pad: string, pin: string) => {
+    for (const digit of pin) await page.getByTestId(`${pad}-pad.key.${digit}`).click();
+  };
+  await page.getByTestId('approval-setup-owner-u-yosua').click();
+  await type('approval-setup-owner', '111999');
+  await type('approval-setup', '418273');
+  await type('approval-setup', '418273');
+  const message = page.getByTestId('approval-setup-owner-pad.message');
+  await expect(message).toContainText('salah atau belum diatur');
+  await expect(page.getByTestId('approval-setup-owner')).toContainText('Yosua Wonda');
+  await shoot(page, 'approval-pin', 'setup-owner-refused');
+  await page.getByTestId('approval-setup-other-owner').click();
+  await page.getByTestId('approval-setup-owner-u-andi').click();
+  await expect(message).not.toContainText('salah');
+});
+
 test('sideways on a tablet the prompt and the pad share one midline', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?screen=approvalPin&state=askAbout');

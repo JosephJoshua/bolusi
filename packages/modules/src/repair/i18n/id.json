@@ -1264,7 +1264,7 @@
     "title": "Siapkan toko",
     "staff": "Tambah karyawan",
     "staffSummary": "Belum ada karyawan",
-    "limits": "Atur batas Manajer",
+    "limits": "Atur batas {role}",
     "limitsSummary": "Masih Rp 0, semua perlu persetujuan",
     "items": "Isi daftar barang",
     "itemsSummary": "Belum ada barang",

@@ -1264,7 +1264,7 @@
     "title": "Get the store ready",
     "staff": "Add staff",
     "staffSummary": "No staff yet",
-    "limits": "Set the Manager limits",
+    "limits": "Set the limits for {role}",
     "limitsSummary": "Still Rp 0, everything needs your approval",
     "items": "Fill the item list",
     "itemsSummary": "No items yet",

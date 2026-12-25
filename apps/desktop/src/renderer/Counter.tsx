@@ -406,6 +406,8 @@ export interface CounterPerson {
   readonly name: string;
   /** Their roles, already in words. */
   readonly role: string;
+  /** The same roles by key: who can help with their PIN depends on them. */
+  readonly roleKeys?: readonly string[] | undefined;
 }
 
 interface CounterProps {

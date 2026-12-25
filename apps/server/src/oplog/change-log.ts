@@ -18,7 +18,7 @@ import type { z } from 'zod';
 
 import { DENIAL_ACTION } from '../identity/denial-audit.js';
 import { auditValue, opChanges } from './op-changes.js';
-import { asRecord, opDetails, recordNames } from './op-details.js';
+import { asRecord, opDetails, PAY_RECORDS, recordNames } from './op-details.js';
 
 /** Which lines: the filters of "Riwayat perubahan". */
 export type ChangeQuery = Pick<
@@ -39,6 +39,9 @@ const ACCESS_ACTIONS: readonly string[] = ['auth.login', DENIAL_ACTION];
 
 /** Records about a person: their roles, PINs, sign-ins. */
 const PERSON_RECORDS = ['user', 'approval_pin', 'pin_verifier', 'control_session'] as const;
+
+/** Records that say their own store: a device waiting to be let in, work held from a leaver. */
+const STORE_RECORDS = ['device_request', 'held_work'] as const;
 
 /** Who may read which part of the log. */
 export interface ChangeReach {
@@ -148,12 +151,23 @@ async function changes(
   if (query.entityId !== undefined) {
     const entityId = query.entityId;
     // Money taken or given back for a record is part of its story (a servisan's payments), and so
-    // is an item's stock moving (taken, counted, received).
+    // is an item's stock moving (taken, counted, received), and a person's kasbon, pay and leave.
     qb = qb.where((eb) =>
       eb.or([
         eb('operations.entityId', '=', entityId),
         sql<SqlBool>`${sql.ref('operations.payload')} -> 'document' ->> 'id' = ${entityId}`,
         sql<SqlBool>`${sql.ref('operations.payload')} ->> 'itemId' = ${entityId}`,
+        sql<SqlBool>`${sql.ref('operations.payload')} ->> 'userId' = ${entityId}`,
+        ...PAY_RECORDS.map((table) =>
+          eb(
+            'operations.entityId',
+            'in',
+            eb
+              .selectFrom(table as 'payAdvances')
+              .select('id')
+              .where('userId', '=', entityId),
+          ),
+        ),
       ]),
     );
   }
@@ -213,6 +227,18 @@ async function refused(
         ...(reach.storeIds.length === 0 ? [] : [eb('devices.storeId', 'in', reach.storeIds)]),
         ...(reach.business ? [eb('devices.storeId', 'is', null)] : []),
       ]),
+    )
+    // Work an owner took in after it was held is in the log as made, no longer as refused.
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('heldOperations')
+            .select('heldOperations.id')
+            .whereRef('heldOperations.id', '=', 'refusedOperations.id')
+            .where('heldOperations.status', '=', 'accepted'),
+        ),
+      ),
     );
   if (query.userIds !== undefined) {
     qb = qb.where('refusedOperations.userId', 'in', query.userIds);
@@ -301,8 +327,21 @@ async function adminChanges(
           eb('identityAudit.entityId', 'in', storeIds),
         ]),
         eb.and([
-          eb('identityAudit.action', '=', 'role_limits.changed'),
+          eb.or([
+            eb('identityAudit.action', '=', 'role_limits.changed'),
+            eb('identityAudit.entityType', 'in', STORE_RECORDS),
+          ]),
           sql<SqlBool>`${sql.ref('identityAudit.after')} ->> 'storeId' in (${sql.join(storeIds)})`,
+        ]),
+        // Moved to another store: the store they left still reads who moved them.
+        eb.and([
+          eb('identityAudit.action', '=', 'user.updated'),
+          eb.or(
+            storeIds.map(
+              (id) =>
+                sql<SqlBool>`${sql.ref('identityAudit.before')} -> 'storeIds' @> ${JSON.stringify([id])}::jsonb`,
+            ),
+          ),
         ]),
       ]);
     });
@@ -373,7 +412,11 @@ function fieldChanges(
     if (Array.isArray(value) && value.every((one) => typeof one === 'string')) {
       const of = ID_LISTS[field];
       if (of === undefined) return value.length;
-      return value.map((id: string) => names.get(`${of}:${id}`) ?? '?').join(', ');
+      // In one order, so the same roles or stores listed another way are no change.
+      return value
+        .map((id: string) => names.get(`${of}:${id}`) ?? '?')
+        .sort()
+        .join(', ');
     }
     return auditValue(value);
   };
@@ -442,6 +485,7 @@ export async function changeEntries(
       entityId: row.entityId,
       subject: detail.subject,
       amount: detail.amount,
+      variant: detail.variant,
       part: detail.part,
       note: detail.note,
       changes: [...fieldChanges(row.before, row.after, named), ...(synced.get(row.id) ?? [])],

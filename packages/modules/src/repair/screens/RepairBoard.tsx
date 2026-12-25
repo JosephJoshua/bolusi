@@ -657,7 +657,8 @@ export function RepairBoard({
               badge: filterCount,
               testID: `${testID}.filterOpen`,
             },
-            ...(can.assign
+            // Everyone's open work is for owners and Manajer, who also choose who repairs what.
+            ...(can.setSkills
               ? ([
                   {
                     icon: 'staff',

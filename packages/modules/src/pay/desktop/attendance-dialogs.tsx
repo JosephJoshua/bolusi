@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 
 import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
+import { PickList } from '../../screen-kit/desktop/pick-list.js';
 
 import { ATTENDANCE_KINDS, startTimeText, type AttendanceKind } from '../attendance.js';
 import {
@@ -49,18 +50,21 @@ const DAY_LABEL = {
 export function CorrectionDialog({
   now,
   start,
+  people,
   onClose,
   onDone,
   testId = 'pay.desk.correction',
 }: {
   readonly now: () => number;
   readonly start: CorrectionStart;
+  /** Whom to pick from, when it is opened for anyone. */
+  readonly people?: readonly PayPerson[] | undefined;
   readonly onClose: () => void;
   /** Gets what happened, in words. */
   readonly onDone: (notice: string) => void;
   readonly testId?: string;
 }): React.JSX.Element {
-  const form = useCorrectionForm(start, now, onDone);
+  const form = useCorrectionForm(start, now, onDone, people);
   return (
     <TaskDialog
       title={form.title}
@@ -74,6 +78,21 @@ export function CorrectionDialog({
       hint={form.problem}
       testId={testId}
     >
+      {form.people === null ? null : (
+        <fieldset className="flex flex-col gap-2" data-testid={`${testId}.people`}>
+          <legend className="mb-1 text-small font-semibold text-text">
+            {tpay('pay.leave.person')}
+          </legend>
+          <PickList
+            options={form.people.map((person) => ({ id: person.id, title: person.name }))}
+            value={form.userId}
+            onChange={form.setUserId}
+            label={tpay('pay.leave.person')}
+            searchHint={tpay('pay.leave.personSearch')}
+            testId={`${testId}.person`}
+          />
+        </fieldset>
+      )}
       <div role="group" aria-label={tpay('pay.correction.kind')}>
         <p className="mb-2 text-small font-semibold text-text">{tpay('pay.correction.kind')}</p>
         <Segmented<AttendanceKind>
@@ -118,7 +137,7 @@ export function CorrectionDialog({
         inputMode="numeric"
         maxLength={5}
         autoComplete="off"
-        autoFocus
+        autoFocus={form.people === null}
         className="w-48"
         data-testid={`${testId}.time`}
       />

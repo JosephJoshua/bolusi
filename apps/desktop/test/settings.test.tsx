@@ -46,6 +46,7 @@ vi.mock('../src/renderer/use-core.js', async () => {
 });
 
 const { App } = await import('../src/renderer/App.js');
+const { ApprovalPinSetupDialog } = await import('../src/renderer/approval-pin.js');
 
 const CASHIER_GRANTS = [
   REPAIR_PERMISSION.read,
@@ -828,6 +829,38 @@ describe('the approval PIN on the PC', () => {
       { kind: 'password', password: 'salah' },
       { kind: 'password', password: 'benar' },
     ]);
+  });
+
+  it('keeps the owner whose PIN was refused, and starts clean with another', async () => {
+    render(
+      <TooltipProvider>
+        <ApprovalPinSetupDialog
+          person={{ userId: 'u-lina', name: 'Lina Kogoya' }}
+          port={{
+            open: () => Promise.resolve('failed'),
+            set: () => Promise.reject(new ApprovalPinError('wrongProof')),
+            isSet: () => Promise.resolve(false),
+          }}
+          proofKinds={['owner']}
+          owners={[
+            { userId: 'u-andi', name: 'Andi' },
+            { userId: 'u-yosua', name: 'Yosua' },
+          ]}
+          onClose={() => undefined}
+        />
+      </TooltipProvider>,
+    );
+    fireEvent.click(within(byTestId('desktop.approvalSetup.owners')).getByText('Yosua'));
+    typePin('111999');
+    typePin('418273');
+    typePin('418273');
+    const wrong = 'PIN persetujuan pemilik ini salah atau belum diatur.';
+    await screen.findByText(wrong);
+    expect(byTestId('desktop.approvalSetup.owner.prompt').textContent).toContain('Yosua');
+
+    fireEvent.click(byTestId('desktop.approvalSetup.otherOwner'));
+    fireEvent.click(within(byTestId('desktop.approvalSetup.owners')).getByText('Andi'));
+    expect(screen.queryByText(wrong)).toBeNull();
   });
 
   it('is not offered to someone who makes no decisions', async () => {

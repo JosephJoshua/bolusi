@@ -368,6 +368,54 @@ test('attendance: a weekly day off is not a missed day, and a clock added afterw
   expect(of(month, 'Beni')).toMatchObject({ 'Hari masuk': 2, 'Hari tidak masuk': 0 });
 });
 
+test('attendance: nobody is waited for on a closed date, and a late night is no next day at work', async () => {
+  const cashier = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('name', '=', 'K')
+    .executeTakeFirstOrThrow();
+  const clock = (storeId: string, kind: 'in' | 'out', at: number) => ({
+    id: uuidv7(),
+    tenantId: shop.tenantId,
+    storeId,
+    userId: cashier.id,
+    kind,
+    at: String(at),
+    photoJson: '{}',
+  });
+  // In at 15.00 on the 28th, home at 00.30 on the 29th.
+  const start = Date.parse('2026-11-28T00:00:00+09:00');
+  const HOUR = 3_600_000;
+  await h.idb.db
+    .insertInto('payAttendance')
+    .values([
+      clock(shop.storeA, 'in', start + 15 * HOUR),
+      clock(shop.storeA, 'out', start + 24.5 * HOUR),
+    ])
+    .execute();
+  const of = (read: Read, name: string) => read.rows.find((row) => row['title'] === name);
+  const day = async (date: string) => reads(shop.manager, 'attendance', { from: date, to: date });
+  expect(of(await day('2026-11-28'), 'K')?.['facts']).toEqual([expect.stringContaining('00.30')]);
+  expect(of(await day('2026-11-29'), 'K')).toMatchObject({ status: 'Tidak masuk' });
+
+  await h.idb.db
+    .insertInto('repairStoreClosures')
+    .values({
+      id: uuidv7(),
+      tenantId: shop.tenantId,
+      storeId: shop.storeA,
+      fromDay: '2026-11-30',
+      toDay: '2026-11-30',
+      note: null,
+      createdBy: shop.owner,
+      createdAt: String(NOV30),
+    })
+    .execute();
+  const today = await day('2026-11-30');
+  expect(of(today, 'K')).toMatchObject({ status: 'Toko tutup' });
+  expect(today['counts']).toMatchObject({ 'Sorong Kota': { notInYet: 0 } });
+});
+
 test('a request to approve shows to who may answer it and who asked', async () => {
   const waiting = await reads(shop.owner, 'find_approvals', { which: 'waiting' });
   expect(waiting.rows).toEqual([

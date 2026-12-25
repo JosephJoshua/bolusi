@@ -10,3 +10,17 @@ const MODULE_PERMISSIONS: readonly string[] = ALL_MODULES.flatMap((module) =>
 export function heldPermissions(has: (permission: string) => boolean): string[] {
   return MODULE_PERMISSIONS.filter((permission) => has(permission));
 }
+
+/**
+ * What each person on the store's roster holds. Everyone the roster names, not those who sign in
+ * here: a personal device signs in only its own person, and still asks who may take a job, a kasbon
+ * or a kiriman.
+ */
+export function colleaguePermissions(
+  names: Readonly<Record<string, string>>,
+  has: (userId: string, permission: string) => boolean,
+): Readonly<Record<string, readonly string[]>> {
+  return Object.fromEntries(
+    Object.keys(names).map((id) => [id, heldPermissions((permission) => has(id, permission))]),
+  );
+}

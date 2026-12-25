@@ -253,6 +253,12 @@ function ApprovalPinSetup({
   const [phase, dispatch] = useReducer(setupReducer, proofKinds, setupStart);
   // Held here so "Lanjut" sits in the bottom bar like every step's main action.
   const [password, setPassword] = useState('');
+  // The last try's password goes once it was refused, so its message is about an empty field.
+  const [refusedAt, setRefusedAt] = useState(0);
+  if (phase.kind === 'proof' && phase.tries !== refusedAt) {
+    setRefusedAt(phase.tries);
+    setPassword('');
+  }
   const askingPassword = phase.kind === 'proof' && phase.proofKind === 'password';
   const submitPassword = (): void => {
     if (password !== '') dispatch({ kind: 'proved', proof: { kind: 'password', password } });
@@ -376,6 +382,7 @@ function SetupBody({
         <ProofStep
           person={person}
           proofKind={phase.proofKind}
+          refusedOwnerId={phase.ownerId}
           failure={
             phase.failure === null ? null : t(setupFailureKey(phase.failure, phase.proofKind))
           }
@@ -430,6 +437,7 @@ function SetupBody({
 function ProofStep({
   person,
   proofKind,
+  refusedOwnerId,
   failure,
   tries,
   owners,
@@ -440,6 +448,8 @@ function ProofStep({
 }: {
   readonly person: PinEntryPerson;
   readonly proofKind: ProofKind;
+  /** The owner whose PIN was just refused, whose pad `failure` is about. */
+  readonly refusedOwnerId: string | null;
   readonly failure: string | null;
   readonly tries: number;
   readonly owners: readonly ConfirmingOwner[];
@@ -450,7 +460,7 @@ function ProofStep({
 }): React.JSX.Element {
   const bleed = useBleed();
   const [ownerId, setOwnerId] = useState<string | null>(
-    owners.length === 1 ? owners[0]!.userId : null,
+    refusedOwnerId ?? (owners.length === 1 ? owners[0]!.userId : null),
   );
   if (proofKind === 'current') {
     return (
@@ -482,7 +492,8 @@ function ProofStep({
         }}
         autoCorrect={false}
         autoCapitalize="none"
-        errorMessage={failure ?? undefined}
+        // Typing again answers it.
+        errorMessage={password === '' ? (failure ?? undefined) : undefined}
         onSubmitEditing={onPasswordSubmit}
         testID="approval-setup-password"
       />
@@ -519,16 +530,27 @@ function ProofStep({
       </View>
     );
   }
+  // Another owner's pad starts clean: the refusal was not theirs.
+  const refused = owner.userId === refusedOwnerId ? failure : null;
   return (
     <PinEntry
       person={{ id: owner.userId, name: owner.name }}
       prompt={t('auth.approval.setup.ownerPrompt', { name: owner.name })}
-      message={failure ?? t('auth.approval.setup.proofHint.owner')}
-      state={failure === null ? 'entry' : 'error'}
+      message={refused ?? t('auth.approval.setup.proofHint.owner')}
+      state={refused === null ? 'entry' : 'error'}
       onComplete={(pin) => onProof({ kind: 'owner', userId: owner.userId, pin })}
       padKey={`owner-${owner.userId}-${tries}`}
       backspaceLabel={t('core.action.delete')}
       personSize="compact"
+      footer={
+        owners.length === 1 ? undefined : (
+          <TextButton
+            label={t('auth.approval.setup.otherOwner')}
+            onPress={() => setOwnerId(null)}
+            testID="approval-setup-other-owner"
+          />
+        )
+      }
       testID="approval-setup-owner"
     />
   );
