@@ -24,7 +24,7 @@ import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CoreView } from '../src/renderer/use-core.js';
@@ -267,6 +267,61 @@ describe('the PC over the offline core', () => {
     expect(screen.queryByTestId('desktop.shell')).toBeNull();
   });
 
+  it('says another store needs internet only until the line is back', async () => {
+    const sync = (isOffline: boolean): SyncStatusInput => ({
+      state: {
+        cursor: 1,
+        devicesDirectoryVersion: 1,
+        lastSuccessfulSyncAt: 0,
+        lastPushAt: 0,
+        lastPullAt: 0,
+        lastServerTime: 0,
+        lastServerTimeReceivedAt: 0,
+        pushHalted: false,
+        syncDisabled: false,
+        syncDisabledReason: null,
+        lastSyncError: null,
+        backoffUntil: null,
+        tokenRejectedSince: null,
+        tokenRejectedCount: 0,
+        readSet: null,
+        backfill: null,
+        resendRefusedAfter: null,
+      },
+      loopState: 'idle',
+      pendingOperationCount: 0,
+      pendingMediaCount: 0,
+      rejected: [],
+      quarantined: [],
+      media: [],
+      isOffline,
+      manualSyncBusy: false,
+      manualSyncError: null,
+      firstSync: null,
+      now: 60_000,
+    });
+    const stores = {
+      home: { id: 's-1', name: 'Toko Sorong Kota' },
+      visiting: null,
+      others: [{ id: 's-2', name: 'Toko Aimas' }],
+    };
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(OWNER, ALL), stores }), sync: sync(true) }),
+    );
+    core.answers['stores.visit'] = () => 'offline';
+    renderApp();
+    fireEvent.pointerDown(await screen.findByTestId('desktop.stores'), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Toko Aimas/ }));
+    expect((await screen.findByTestId('desktop.stores.banner')).textContent).toContain(
+      'Belum terhubung ke internet',
+    );
+    core.set({ sync: sync(false) });
+    await waitFor(() => expect(screen.queryByTestId('desktop.stores.banner')).toBeNull());
+  });
+
   it('says how many of a servisan’s changes were refused, and opens the sync panel from there', async () => {
     const refused = (opId: string) => ({
       opId,
@@ -348,13 +403,20 @@ describe('the PC over the offline core', () => {
         },
       ],
     };
-    let waiting = [group];
+    // It reaches the server while the owner's Perlu dicek is open.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let waiting: (typeof group)[] = [];
     core.answers['heldWork.list'] = () => waiting;
     core.answers['heldWork.decide'] = () => {
       waiting = [];
       return { accepted: 1, declined: 0, refused: [] };
     };
     renderApp();
+    await waitFor(() => expect(core.methods()).toContain('heldWork.list'));
+    expect(screen.queryByTestId('repair.desk.attention.heldWork')).toBeNull();
+    waiting = [group];
+    act(() => vi.advanceTimersByTime(60_000));
+    vi.useRealTimers();
     const row = await screen.findByTestId(`repair.desk.attention.heldWork.${group.userId}`);
     expect(row.textContent).toContain('Selfina Ayomi');
     expect(row.textContent).toContain('1\u00A0servisan');

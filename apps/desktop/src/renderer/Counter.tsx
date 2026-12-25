@@ -425,6 +425,8 @@ interface CounterProps {
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** This PC has no connection now, for the pages that work only online to say so as they open. */
   readonly offline?: boolean | undefined;
+  /** When this PC last synced: a new time says the server was just reached. */
+  readonly lastSyncAt?: number | null | undefined;
   /** This person's own changes the server refused, still to be looked at (Perlu dicek counts them). */
   readonly refused?: number | undefined;
   /** What Settings may do for this person besides the repair settings; the demo has only staff. */
@@ -527,6 +529,7 @@ function CounterPages({
   sync,
   onOpenSyncStatus,
   offline = false,
+  lastSyncAt = null,
   refused = 0,
   settings = {},
   restoredDraft,
@@ -556,6 +559,10 @@ function CounterPages({
   const visiting = stores?.visiting != null;
   const practising = practiceBar !== undefined;
   const storeSwitch = useStoreSwitch(stores ?? NO_STORE_VISITS, NOTHING);
+  // "Belum terhubung" over the page is about the try that made it: it goes once the line is back.
+  useEffect(() => {
+    if (!offline && storeSwitch.problem === 'offline') storeSwitch.dismiss();
+  }, [offline, lastSyncAt]);
   // A Beranda card of another store asked for its Kas: the visit's pages start there, once.
   const landsOnKas = visiting && visitLanding === 'kas';
   useEffect(() => {
