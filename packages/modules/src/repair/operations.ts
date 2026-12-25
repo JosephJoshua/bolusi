@@ -172,6 +172,7 @@ import {
   messagesAgreedSetRule,
   priceChangeAskedRule,
   bookingArrivedRule,
+  bookingCancelledRule,
   storeClosureCancelledRule,
   storeJobClosedRule,
   storeJobReturnedRule,
@@ -678,6 +679,9 @@ export const bookingLinkSetPayload = z
     message: 'a nonce goes with its code',
     path: ['code'],
   });
+
+/** `declines`: "Tolak" on a request, made by someone who saw no answer to it yet. */
+export const bookingCancelledPayload = z.object({ declines: z.boolean() }).strict();
 
 /** The servisan a booking became. */
 export const bookingArrivedPayload = z.object({ ticketId: zUuid }).strict();
@@ -1806,11 +1810,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_BOOKING_ENTITY,
   },
   [REPAIR_OP.bookingCancelled]: {
-    schemaVersion: 1,
-    payload: emptyPayload,
+    // v1 does not say whether a request was turned down.
+    schemaVersion: 2,
+    payload: bookingCancelledPayload,
+    payloadByVersion: { 1: emptyPayload },
     reversal: 'Final: the customer is booked again with a new repair.booking_made.',
     apply: bookingCancelledApplier,
-    rule: bookingStepRule('cancel'),
+    rule: bookingCancelledRule,
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_BOOKING_ENTITY,
