@@ -6,6 +6,7 @@ import { useState } from 'react';
 
 import { useBulkRunner, useDoneNote, type BulkOutcome, type BulkRow } from '../screen-kit/index.js';
 
+import { formatNamesItem } from './categories.js';
 import { ti } from './i18n.js';
 import { itemDetails, type CategoryRow, type ItemDetailRow } from './queries.js';
 import { reordersOf } from './reorder-view.js';
@@ -24,11 +25,17 @@ export function losingValues(items: readonly ItemDetailRow[], target: MoveTarget
   ).length;
 }
 
-/** An item's details for `editItem` with only the category changed. */
+/**
+ * An item's details for `editItem` with only the category changed. The new category names it only
+ * when that says as much as before; else the name it has stays, as a typed one.
+ */
 export function movedDetails(item: ItemDetailRow, target: MoveTarget) {
   const details = itemDetails(item);
-  // Without a category there is no name format, so the name it has now becomes its typed name.
-  const nameAuto = item.nameAuto && target !== null;
+  const nameAuto =
+    item.nameAuto &&
+    target !== null &&
+    losingValues([item], target) === 0 &&
+    formatNamesItem(target, item.values, item.models);
   return {
     ...details,
     categoryId: target?.id ?? null,

@@ -27,6 +27,8 @@ export const StockElsewhereRes = z
               .object({
                 itemId: z.string(),
                 onHand: z.number().int(),
+                /** Asked of that store on requests it has not answered yet: spoken for. */
+                asked: z.number().int().nonnegative().default(0),
                 /** On the shelf there and nothing happened to it for `SLOW_DAYS`: "Lama tidak keluar". */
                 idle: z.boolean(),
               })

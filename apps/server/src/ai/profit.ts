@@ -27,10 +27,12 @@ import {
   stockJournal,
   type Lot,
   type LotEvent,
+  RESTOCK_SOURCE_KINDS,
   type SettlementOutcome,
   type StockEntry,
   type StockEntryKind,
   type StockJournal,
+  type StockSourceKind,
 } from '@bolusi/modules/inventory';
 import { landedTotals, type LandedLine, type ReturnOutcome } from '@bolusi/modules/purchasing';
 import {
@@ -161,7 +163,8 @@ function need(map: Map<string, Set<string>>, storeId: string, itemId: string): v
 
 /**
  * Refolds each store's parts with what came from another of `stores` at the sender's average when
- * it left, in place of the price the sender asked (a Gudang's harga kirim).
+ * it left, in place of the price the sender asked (a Gudang's harga kirim), however many of the
+ * stores the goods went through.
  */
 async function atSenderCost(
   db: TenantDb,
@@ -183,7 +186,14 @@ async function atSenderCost(
         .on('m.kind', '=', 'sent')
         .on('m.useKind', '=', 'transfer'),
     )
-    .select(['r.id', 'r.storeId', 'r.itemId', 't.storeId as senderId', 'm.id as sentId'])
+    .select([
+      'r.id',
+      'r.storeId',
+      'r.itemId',
+      't.storeId as senderId',
+      'm.id as sentId',
+      'm.at as sentAt',
+    ])
     .where('r.storeId', 'in', stores)
     .where('t.storeId', 'in', stores)
     .where('r.kind', '=', 'received')
@@ -197,23 +207,93 @@ async function atSenderCost(
     if (folds.get(row.senderId)?.has(row.itemId) !== true) need(missing, row.senderId, row.itemId);
   }
   const senders = await foldsOf(db, tenantId, missing);
-  const senderAverage = (storeId: string, itemId: string, movementId: string) =>
-    (folds.get(storeId)?.get(itemId) ?? senders.get(storeId)?.get(itemId))?.fold.at.get(
-      movementId,
-    ) ?? null;
-  // Every sender's average first, from its own receipts, before any receiver is refolded.
-  const prices = new Map(
-    mine.map((row) => [row.id, senderAverage(row.senderId, row.itemId, row.sentId)] as const),
-  );
-  for (const row of mine) {
-    const items = folds.get(row.storeId)!;
-    const { rows, terms } = items.get(row.itemId)!;
-    if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) continue;
+  const foldIn = (storeId: string, itemId: string): ItemFold | undefined =>
+    folds.get(storeId)?.get(itemId) ?? senders.get(storeId)?.get(itemId);
+  // Goods sent on carry what they came in at, so each send is priced once every earlier one is, in
+  // one pass; until its own turn an arrival has no price, never the one the sender asked. A store's
+  // part is folded again only when something is sent on from it, and once at the end.
+  const came = new Map<
+    string,
+    { storeId: string; itemId: string; prices: Map<string, number | null> }
+  >();
+  const setPrice = (row: (typeof mine)[number], price: number | null): void => {
+    const { storeId, itemId } = row;
+    const key = `${storeId}:${itemId}`;
+    const waiting = came.get(key) ?? { storeId, itemId, prices: new Map<string, number | null>() };
+    waiting.prices.set(row.id, price);
+    came.set(key, waiting);
+  };
+  for (const row of mine) setPrice(row, null);
+  const refold = (key: string): void => {
+    const waiting = came.get(key);
+    if (waiting === undefined) return;
+    came.delete(key);
+    const { storeId, itemId, prices } = waiting;
+    const { rows, terms } = folds.get(storeId)!.get(itemId)!;
+    if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) return;
     const repriced = rows.map((one) =>
-      prices.has(one.id) ? { ...one, unitCost: prices.get(one.id)! } : one,
+      prices.has(one.id)
+        ? { ...one, unitCost: prices.get(one.id)!, totalCost: null }
+        : carriesOwnAverage(one)
+          ? { ...one, unitCost: null, totalCost: null }
+          : one,
     );
-    items.set(row.itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
+    folds.get(storeId)!.set(itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
+  };
+  /** What came into each store's part from another of them, in the order the part moved. */
+  const cameIn = new Map<string, { row: (typeof mine)[number]; place: number }[]>();
+  const places = new Map<string, ReadonlyMap<string, number>>();
+  for (const [key, into] of groupBy(mine, (row) => `${row.storeId}:${row.itemId}`)) {
+    const { storeId, itemId } = into[0]!;
+    const order = new Map(
+      folds
+        .get(storeId)!
+        .get(itemId)!
+        .rows.map((one, place) => [one.id, place] as const),
+    );
+    places.set(key, order);
+    cameIn.set(
+      key,
+      into
+        .flatMap((row) => {
+          const place = order.get(row.id);
+          return place === undefined ? [] : [{ row, place }];
+        })
+        .sort((a, b) => a.place - b.place),
+    );
   }
+  const begun = new Set<string>();
+  // What stood in the sender's stock before the send comes first, whatever the stores' clocks
+  // said; two stores that each seem to wait for the other go by the date sent.
+  const priceArrival = (row: (typeof mine)[number]): void => {
+    if (begun.has(row.id)) return;
+    begun.add(row.id);
+    const sender = `${row.senderId}:${row.itemId}`;
+    const left = places.get(sender)?.get(row.sentId) ?? 0;
+    for (const earlier of cameIn.get(sender) ?? []) {
+      if (earlier.place >= left) break;
+      priceArrival(earlier.row);
+    }
+    refold(sender);
+    setPrice(row, foldIn(row.senderId, row.itemId)?.fold.at.get(row.sentId) ?? null);
+  };
+  const byDateSent = [...mine].sort(
+    (a, b) => Number(a.sentAt) - Number(b.sentAt) || (a.sentId < b.sentId ? -1 : 1),
+  );
+  for (const row of byDateSent) priceArrival(row);
+  for (const key of [...came.keys()]) refold(key);
+}
+
+/**
+ * Whether the server froze a movement at the store's own average (a send, and its parts back),
+ * which holds the harga kirim: read as one business it goes at the average without it.
+ */
+function carriesOwnAverage(movement: StockMovement): boolean {
+  return (
+    movement.kind === 'sent' ||
+    (movement.kind === 'received' &&
+      RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind))
+  );
 }
 
 /**
@@ -383,6 +463,7 @@ export interface CostedMovement {
 /**
  * The movements of a kind in the days, each at the worth it moved: the same figures Laba rugi
  * counts as parts used and goods sold, so a report's cost per part or per servisan adds up to it.
+ * Several stores are read as one business, without a Gudang's harga kirim, as Laba rugi reads them.
  */
 export async function costedMovements(
   db: TenantDb,
@@ -408,9 +489,10 @@ export async function costedMovements(
     .where('id', '=', storeIds[0]!)
     .executeTakeFirst();
   if (tenant === undefined) return [];
-  const needed = new Map<string, Set<string>>();
-  for (const row of moved) need(needed, row.storeId, row.itemId);
-  const folds = await foldsOf(db, tenant.tenantId, needed);
+  // Every store's own folds of these parts, as goods may have come through any of them.
+  const itemIds = new Set(moved.map((row) => row.itemId));
+  const needed = new Map(storeIds.map((id) => [id, itemIds] as const));
+  const folds = await foldsAs(db, tenant.tenantId, needed, storeIds.length > 1 ? storeIds : null);
   return moved.map((row) => ({
     storeId: row.storeId,
     itemId: row.itemId,

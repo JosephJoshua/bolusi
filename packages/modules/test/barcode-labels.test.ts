@@ -117,11 +117,18 @@ describe('the label', () => {
   test('a shelf label never prints without its price', () => {
     const line = { itemId: 'a', name: 'Softcase', barcode: null, copies: 1, price: 35_000 };
     const unpriced = { ...line, itemId: 'b', price: null };
-    const form = (lines: (typeof line | typeof unpriced)[], withPrice: boolean) =>
-      labelBlocker({ lines, fitting: lines, withPrice, installed: true });
+    const form = (
+      lines: (typeof line | typeof unpriced)[],
+      withPrice: boolean,
+      setsPrices = true,
+    ) => labelBlocker({ lines, fitting: lines, withPrice, installed: true, setsPrices });
     expect(form([line], true)).toBeNull();
     expect(form([line, unpriced], true)).toBe(
       'Ada barang yang belum ada harga jualnya. Atur harganya, atau cetak tanpa harga.',
+    );
+    // Someone who may not set prices is told who can.
+    expect(form([line, unpriced], true, false)).toBe(
+      'Ada barang yang belum ada harga jualnya. Minta pemilik mengaturnya, atau cetak tanpa harga.',
     );
     expect(form([line, unpriced], false)).toBeNull();
   });

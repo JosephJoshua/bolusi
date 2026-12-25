@@ -29,9 +29,10 @@ import { buysParts } from '../constants.js';
 import { tp } from '../i18n.js';
 import { usePurchasingRuntime } from '../runtime.js';
 import { useSupplierPage, type SupplierStanding } from '../supplier-page.js';
+import { PaymentLines } from './PaymentLines.js';
 import { BillListRow, OrderListRow, ReturnListRow } from './OrderList.js';
 import { ConsignmentSection, type ConsignmentTask } from './ConsignmentScreens.js';
-import { useSupplierConsignment } from '../consignment-page.js';
+import { hasConsignment, useSupplierConsignment } from '../consignment-page.js';
 
 export interface SupplierPageProps {
   readonly chrome: ScreenChrome;
@@ -77,6 +78,7 @@ export function SupplierPage({
       chrome={chrome}
       account
       title={standing?.supplier.name ?? tp('purchasing.supplier.listTitle')}
+      dirty={false}
       onBack={onBack}
       hideBack={hideBack}
       // A bill past its due date comes before ordering more from the same supplier.
@@ -176,13 +178,18 @@ export function SupplierPage({
               />
               <Standing
                 row={row}
-                quiet={consignment !== null && consignment.items.length > 0}
+                quiet={hasConsignment(consignment)}
                 today={today}
                 onOpenOrder={onOpenOrder}
                 onOpenBill={onOpenBill}
                 onOpenReturn={onOpenReturn}
                 testID={testID}
               />
+              {row.refunds.length === 0 ? null : (
+                <Section title={tp('purchasing.refund.received')} testID={`${testID}.refunds`}>
+                  <PaymentLines rows={row.refunds} onVoid={null} testID={`${testID}.refund`} />
+                </Section>
+              )}
             </View>
           )
         }
@@ -219,7 +226,11 @@ function Standing({
   if ((bills === null || bills.total === 0) && row.ordersTotal === 0 && row.returnsTotal === 0) {
     return quiet ? null : (
       <Text style={styles.muted} testID={`${testID}.nothing`}>
-        {tp('purchasing.supplierPage.nothing')}
+        {tp(
+          bills === null
+            ? 'purchasing.supplierPage.nothingNoBills'
+            : 'purchasing.supplierPage.nothing',
+        )}
       </Text>
     );
   }

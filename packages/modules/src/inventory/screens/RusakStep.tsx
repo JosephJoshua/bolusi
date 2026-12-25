@@ -6,7 +6,7 @@
 import { QuantityStepper, TextInput, color, space, type, Text } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { useMoveRusak, type RusakMove } from '../item-actions.js';
@@ -50,6 +50,7 @@ export function RusakStep({
     <FlowScreen
       chrome={chrome}
       title={ti(`inventory.rusak.${move}.title`)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti(`inventory.rusak.${move}.save`)}
       onPrimary={form.save}
@@ -80,6 +81,7 @@ export function RusakStep({
           max={form.max}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
+          limitLabel={limitText}
           caption={form.caption}
           testID={`${testID}.qty`}
         />

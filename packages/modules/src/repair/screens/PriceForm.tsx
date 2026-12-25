@@ -119,6 +119,7 @@ export function PriceForm({
             : 'repair.prices.addTitle'
           : 'repair.prices.editTitle',
       )}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.prices.save')}
       onPrimary={() => save()}

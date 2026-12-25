@@ -434,9 +434,21 @@ class SyncClientImpl implements SyncClient {
 
   async settle(): Promise<void> {
     await this.loop.settle().catch(() => undefined);
-    this.currentSyncState = await readSyncState(this.deps.db.db);
+    this.adopt(await readSyncState(this.deps.db.db));
     if (this.currentSyncState.lastSuccessfulSyncAt !== null) this.firstSyncProgress = null;
     this.notify();
+  }
+
+  /**
+   * Take in what a cycle left behind. One that got through reached the server, whatever the network
+   * report says: a browser can miss the event that it is back, and would read offline for good.
+   */
+  private adopt(state: SyncState): void {
+    const before = this.currentSyncState.lastSuccessfulSyncAt;
+    if (state.lastSuccessfulSyncAt !== null && state.lastSuccessfulSyncAt !== before) {
+      this.connected = true;
+    }
+    this.currentSyncState = state;
   }
 
   private request(reason: SyncTriggerReason): void {
@@ -459,7 +471,7 @@ class SyncClientImpl implements SyncClient {
       busy: false,
       error: failed ? (state.lastSyncError ?? MANUAL_SYNC_FALLBACK_ERROR) : null,
     };
-    this.currentSyncState = state;
+    this.adopt(state);
     this.notify();
   }
 
@@ -525,7 +537,7 @@ class SyncClientImpl implements SyncClient {
     // settles — success OR backoff — re-read `sync_state` and notify, and the banner reflects the
     // real column: `lastSuccessfulSyncAt` from a durable write, never a default (T-19).
     await this.loop.settle().catch(() => undefined);
-    this.currentSyncState = await readSyncState(this.deps.db.db).catch(() => this.currentSyncState);
+    this.adopt(await readSyncState(this.deps.db.db).catch(() => this.currentSyncState));
     if (this.currentSyncState.lastSuccessfulSyncAt !== null) this.firstSyncProgress = null;
     this.notify();
     this.deps.onCycleSettled?.();

@@ -19,7 +19,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import {
@@ -28,7 +28,7 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
+import { acceptsRupiahText, rupiahDigits, rupiahFieldText } from '../../shared/rupiah.js';
 import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
 import {
   MAX_PAYMENT,
@@ -116,6 +116,7 @@ export function ReturnForm({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.form.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.return.form.send')}
@@ -212,6 +213,7 @@ export function ReturnForm({
                     max={Math.max(1, returnLineMax(line))}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
+                    limitLabel={limitText}
                     caption={
                       held === 0
                         ? tp('purchasing.return.form.noneHere')
@@ -335,6 +337,7 @@ export function VoidCreditStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.voidCreditTitle')}
+      dirty={reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={tp('purchasing.return.voidCredit')}
       primaryVariant="destructive"
@@ -393,6 +396,7 @@ export function SettleReturnStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.settle.title')}
+      dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={tp('purchasing.return.settle.save')}
       onPrimary={form.save}
@@ -428,8 +432,7 @@ export function SettleReturnStep({
             label={tp('purchasing.return.settle.amount')}
             value={rupiahFieldText(draft.amount, MAX_PAYMENT)}
             onChangeText={(text) => {
-              if (acceptsRupiahText(text, MAX_PAYMENT))
-                form.set({ amount: text.replace(/\D/g, '') });
+              if (acceptsRupiahText(text, MAX_PAYMENT)) form.set({ amount: rupiahDigits(text) });
             }}
             keyboardType="number-pad"
             selectTextOnFocus
@@ -486,6 +489,7 @@ export function SettleReturnStep({
                 max={line.open}
                 decreaseLabel={tp('purchasing.form.decrease')}
                 increaseLabel={tp('purchasing.form.increase')}
+                limitLabel={limitText}
                 caption={tp('purchasing.return.settle.open', { count: line.open })}
                 testID={`${testID}.line.${line.itemId}.qty`}
               />

@@ -374,13 +374,184 @@ describe('stock opname', () => {
       'INVALID_TRANSITION',
       'inventory.refusal.recountByOther',
     );
-    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+    // Asked again without a note, the first one is still shown to whoever counts.
+    await h.runInventory(
+      'askOpnameRecount',
+      { opnameId, itemIds: [lcd], note: null },
+      h.storeOwnerId,
+    );
+    h.advance(1_000);
+    // Ended now, nobody could count it any more: the counting stays open until it is.
+    expect((await sheet(h, opnameId)).opname.closeNote).toBe('Cek rak belakang');
     await expectRefused(
-      h.runInventory('approveOpname', { opnameId, missingAsZero: false, note: null }, h.ownerId),
+      h.runInventory('submitOpname', { opnameId }, h.storeOwnerId),
       'INVALID_TRANSITION',
       'inventory.refusal.recountPending',
     );
-    await h.runInventory('rejectOpname', { opnameId, note: null }, h.storeOwnerId);
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.storeOwnerId);
+    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+    // Closed, the note is its approver's.
+    expect((await sheet(h, opnameId)).opname.closeNote).toBeNull();
+  });
+
+  test('counting ended too early opens again by asking for a part nobody counted', async () => {
+    const h = await harness(8111);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const battery = await addItem(h, 'Baterai Redmi Note 10', 4);
+    const cable = await addItem(h, 'Kabel data', 3);
+    const { opnameId } = await start(h, h.storeOwnerId);
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.managerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    h.advance(1_000);
+    await expectRefused(
+      count(h, opnameId, [{ itemId: battery, counted: 4 }], h.managerId),
+      'INVALID_TRANSITION',
+      'inventory.refusal.opnameNotCounting',
+    );
+    await h.runInventory(
+      'askOpnameRecount',
+      { opnameId, itemIds: [battery], note: null },
+      h.storeOwnerId,
+    );
+    // Anyone counts it, and the other parts still uncounted too.
+    h.advance(1_000);
+    await count(
+      h,
+      opnameId,
+      [
+        { itemId: battery, counted: 4 },
+        { itemId: cable, counted: 3 },
+      ],
+      h.managerId,
+    );
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    expect((await sheet(h, opnameId)).opname.countedCount).toBe(3);
+  });
+
+  test('a recount of a part with Rusak pieces counted takes both numbers', async () => {
+    const h = await harness(8112);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const { opnameId } = await start(h, h.storeOwnerId);
+    await count(
+      h,
+      opnameId,
+      [
+        { itemId: lcd, counted: 9 },
+        { itemId: lcd, counted: 1, rusak: true },
+      ],
+      h.managerId,
+    );
+    h.advance(1_000);
+    await h.runInventory(
+      'askOpnameRecount',
+      { opnameId, itemIds: [lcd], note: null },
+      h.storeOwnerId,
+    );
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.storeOwnerId);
+    const waiting = (await sheet(h, opnameId)).lines.find((l) => l.itemId === lcd)!;
+    expect([waiting.awaits.stock, waiting.awaits.rusak === null]).toEqual([null, false]);
+    await expectRefused(
+      h.runInventory('submitOpname', { opnameId }, h.storeOwnerId),
+      'INVALID_TRANSITION',
+      'inventory.refusal.recountPending',
+    );
+    await count(h, opnameId, [{ itemId: lcd, counted: 0, rusak: true }], h.storeOwnerId);
+    await h.runInventory('submitOpname', { opnameId }, h.storeOwnerId);
+  });
+
+  test('a recount typed while an older paper sheet is open is judged now, not as of the sheet', async () => {
+    const h = await harness(8113);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const { opnameId } = await start(h, h.storeOwnerId);
+    const { sheetId } = (await h.runInventory('printOpnameSheet', { opnameId }, h.managerId)) as {
+      sheetId: string;
+    };
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 8 }], h.managerId, sheetId);
+    h.advance(1_000);
+    await h.runInventory(
+      'askOpnameRecount',
+      { opnameId, itemIds: [lcd], note: null },
+      h.storeOwnerId,
+    );
+    // One leaves, then the shelf is counted again: 9 there, 9 on record.
+    await sendOne(h, lcd);
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 9 }], h.storeOwnerId, sheetId);
+    const line = (await review(h, opnameId)).lines.find((l) => l.itemId === lcd)!;
+    expect([line.fromSheet, line.expected, line.difference, line.recountPending]).toEqual([
+      false,
+      9,
+      0,
+      false,
+    ]);
+    // Counted off a sheet printed after the ask, it is that sheet's.
+    h.advance(1_000);
+    await h.runInventory('askOpnameRecount', { opnameId, itemIds: [lcd], note: null }, h.managerId);
+    h.advance(1_000);
+    const again = (await h.runInventory('printOpnameSheet', { opnameId }, h.managerId)) as {
+      sheetId: string;
+    };
+    h.advance(1_000);
+    await count(h, opnameId, [{ itemId: lcd, counted: 9 }], h.managerId, again.sheetId);
+    expect((await review(h, opnameId)).lines.find((l) => l.itemId === lcd)!.fromSheet).toBe(true);
+  });
+
+  test('an archived part still in stock is on the sheet, so "Jadikan 0" never takes it unseen', async () => {
+    const h = await harness(8114);
+    const old = await addItem(h, 'LCD Nokia 2.3', 3);
+    const gone = await addItem(h, 'LCD Nokia 3.1', 0);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    for (const [itemId, name] of [
+      [old, 'LCD Nokia 2.3'],
+      [gone, 'LCD Nokia 3.1'],
+    ]) {
+      await h.runInventory(
+        'editItem',
+        { itemId, name, code: null, fits: [], archived: true },
+        h.storeOwnerId,
+      );
+    }
+    const { opnameId } = await start(h);
+    const listed = await sheet(h, opnameId);
+    expect(listed.lines.map((l) => l.itemId).sort()).toEqual([old, lcd].sort());
+    expect(listed.opname.partCount).toBe(2);
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.managerId);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    const zeroed = await review(h, opnameId, true);
+    expect(zeroed.uncountedWithStock).toBe(1);
+    // Every part it would write off could be counted.
+    const listedIds = new Set(listed.lines.map((l) => l.itemId));
+    for (const line of zeroed.lines) expect(listedIds.has(line.itemId)).toBe(true);
+  });
+
+  test('a closed opname keeps its total when parts are added after it', async () => {
+    const h = await harness(8115);
+    const lcd = await addItem(h, 'LCD Redmi Note 10 + frame', 10);
+    const { opnameId } = await start(h);
+    await count(h, opnameId, [{ itemId: lcd, counted: 10 }], h.managerId);
+    h.advance(1_000);
+    const during = await addItem(h, 'Kabel data', 0);
+    expect((await sheet(h, opnameId)).opname.partCount).toBe(2);
+    await h.runInventory('submitOpname', { opnameId }, h.managerId);
+    await h.runInventory(
+      'approveOpname',
+      { opnameId, missingAsZero: false, note: null },
+      h.ownerId,
+    );
+    h.advance(1_000);
+    await addItem(h, 'Baterai Redmi Note 10', 4);
+    const row = (await h.queryInventory('listOpnames', {}, h.ownerId)).rows[0] as OpnameRow;
+    expect([row.countedCount, row.partCount]).toEqual([1, 2]);
+    expect((await sheet(h, opnameId)).lines.map((l) => l.itemId).sort()).toEqual(
+      [lcd, during].sort(),
+    );
   });
 
   test('parts nobody counted stay unless the approver sets them to 0', async () => {

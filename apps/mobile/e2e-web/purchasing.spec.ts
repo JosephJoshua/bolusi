@@ -222,6 +222,36 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await shoot(page, 'void-receipt-done');
 });
 
+test('a delivery whose parts already left says why it cannot be voided', async ({ page }) => {
+  // Every battery it brought leaves the shelf.
+  await openItems(page, 'owner');
+  await tap(page, 'items.sections.stock');
+  await page.getByTestId('inventory.list.search.field').first().fill('Baterai Redmi 9');
+  await page.getByText('Baterai Xiaomi Redmi 9/Note 9 Original').first().click();
+  await tap(page, 'inventory.part.toRusak');
+  const more = page.getByTestId('inventory.rusakStep.qty.increase').first();
+  while (await more.isEnabled()) await more.click();
+  await tap(page, 'inventory.rusakStep.cause.store');
+  await page.getByTestId('inventory.rusakStep.note.field').first().fill('Terendam air');
+  await page.getByTestId('inventory.rusakStep.primary').last().click();
+  await expect(page.getByTestId('inventory.rusakStep.cause')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kembali', exact: true }).last().click();
+  await tap(page, 'items.sections.orders');
+  await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
+  await rowWith(page, 'Mitra Ponsel Jayapura').click();
+  // Its bill sets what its parts cost, so a price is changed there.
+  const onBill = page.getByRole('button', { name: /^Ubah lewat tagihan/ }).first();
+  await onBill.scrollIntoViewIfNeeded();
+  await shoot(page, 'cost-from-bill');
+  // Nothing else is left to do on it, so the action stands at the end of the page.
+  await tap(page, 'purchasing.order.voidReceipt');
+  // The reason, and nothing to press: what cannot be done has no button.
+  await expect(page.getByTestId('purchasing.voidReceipt.blocked')).toBeVisible();
+  await expect(page.getByTestId('purchasing.voidReceipt.reason.field')).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.voidReceipt.primary')).toHaveCount(0);
+  await shoot(page, 'void-receipt-blocked');
+});
+
 test('with two deliveries standing, the owner picks which one to void', async ({ page }) => {
   await openBuying(page);
   await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
@@ -282,6 +312,21 @@ test('a technician sees the stock in Barang but is not offered Belanja', async (
   await openItems(page, 'technician');
   await expect(page.getByTestId('inventory.list')).toBeVisible();
   await expect(page.getByTestId('items.sections')).toHaveCount(0);
+});
+
+test('orders narrow to a stage, and bills keep the days but not the stage', async ({ page }) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.filterOpen');
+  const step = page.getByTestId('purchasing.orders.filterStep');
+  await step.getByText('Draf', { exact: true }).first().click();
+  await step.getByText('30 hari terakhir', { exact: true }).first().scrollIntoViewIfNeeded();
+  await shoot(page, '12-filter');
+  await page.getByText('Terapkan', { exact: true }).last().click();
+  await expect(rowWith(page, 'Draf')).toBeVisible();
+  await expect(rowWith(page, 'Dipesan')).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.orders.filterOpen.badge')).toHaveText('1');
+  await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
+  await expect(page.getByTestId('purchasing.orders.filterOpen.badge')).toHaveCount(0);
 });
 
 test('after Pesan the order is sent to the supplier first, and a double tap sends nothing', async ({

@@ -11,7 +11,7 @@ import { normalizeText } from '@bolusi/core';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import { formatMoney } from '@bolusi/i18n';
 
-import { parseRupiah } from '../shared/rupiah.js';
+import { parseRupiah, rupiahDigits } from '../shared/rupiah.js';
 
 import {
   DEFAULT_BON_DAYS,
@@ -187,8 +187,7 @@ export function usePriceCategoryEdit(
     dirty,
     canRemove: draft.id !== null && !draft.isUmum,
     setName: (name) => setDraft((current) => ({ ...current, name })),
-    setBon: (digits) =>
-      setDraft((current) => ({ ...current, bonDigits: digits.replace(/\D/g, '') })),
+    setBon: (digits) => setDraft((current) => ({ ...current, bonDigits: rupiahDigits(digits) })),
     setDays: (digits) =>
       setDraft((current) => ({ ...current, daysDigits: digits.replace(/\D/g, '').slice(0, 3) })),
     save: (onDone, onUnchanged) => {

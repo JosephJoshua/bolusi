@@ -212,6 +212,7 @@ export function Handover({
       chrome={chrome}
       wide
       title={tn('repair.handover.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         <>

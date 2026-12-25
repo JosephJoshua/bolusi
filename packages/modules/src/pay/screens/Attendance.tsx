@@ -37,6 +37,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
+  limitText,
   capturedThumbnailRef,
   useThumbnailState,
   type ActionRunner,
@@ -169,6 +170,7 @@ function ClockToday({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.clock.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
       onPrimary={clock.clock}
@@ -1109,6 +1111,7 @@ function LeaveStep({
           ? tpay('pay.leave.title')
           : tpay('pay.leave.titleFor', { name: form.name })
       }
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.leave.save')}
@@ -1182,6 +1185,7 @@ function LeaveStep({
           max={LEAVE_MAX_DAYS}
           decreaseLabel={tpay('pay.leave.fewer')}
           increaseLabel={tpay('pay.leave.more')}
+          limitLabel={limitText}
           caption={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
           testID={`${testID}.days`}
         />
@@ -1234,6 +1238,7 @@ function AttendanceSettingStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.attendanceSet.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.attendanceSet.save')}

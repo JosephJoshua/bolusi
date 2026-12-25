@@ -149,18 +149,37 @@ export function severalDrawers(sources: readonly Pick<PaymentSourceRow, 'kind'>[
   return sources.filter((row) => row.kind === 'cash').length > 1;
 }
 
-/** "28/11/2026 · BCA Toko · TRF 0912": when a payment was made and from where, for the screen. */
-/** What cancelling a payment does, naming where its money goes back to. */
-export function voidPaymentHint(payment: PaymentRow): string {
-  if (payment.sourceKind === 'owner') return tp('purchasing.pay.voidHintOwner');
-  const source = sourceLabel(
-    { kind: payment.sourceKind, name: payment.accountName },
-    payment.severalDrawers,
+/**
+ * What cancelling a payment does, naming where its money goes back to. `billVoid`: its bill was
+ * cancelled first, so its money is the supplier's credit now.
+ */
+export function voidPaymentHint(payment: PaymentRow, billVoid = false): string {
+  const what = tp(
+    payment.consignment
+      ? 'purchasing.pay.voidConsignment'
+      : billVoid
+        ? 'purchasing.pay.voidCredit'
+        : 'purchasing.pay.voidOwed',
   );
-  return tp('purchasing.pay.voidHint', { source });
+  const back =
+    payment.sourceKind === 'owner'
+      ? tp('purchasing.pay.voidBackOwner')
+      : tp('purchasing.pay.voidBack', {
+          source: sourceLabel(
+            { kind: payment.sourceKind, name: payment.accountName },
+            payment.severalDrawers,
+          ),
+        });
+  return `${what} ${back}`;
 }
 
-export function paymentLine(payment: PaymentRow): string {
+/** "28/11/2026 · BCA Toko · TRF 0912": when a payment was made and from where, for the screen. */
+export function paymentLine(
+  payment: Pick<
+    PaymentRow,
+    'sourceKind' | 'accountName' | 'severalDrawers' | 'reference' | 'createdAt'
+  >,
+): string {
   const source = sourceLabel(
     { kind: payment.sourceKind, name: payment.accountName },
     payment.severalDrawers,

@@ -213,6 +213,7 @@ export function KasbonStep({
           ? tpay('pay.kasbon.title')
           : tpay('pay.kasbon.titleFor', { name: chosen })
       }
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={
@@ -326,6 +327,7 @@ export function RepayStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.repay.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={
@@ -408,6 +410,7 @@ export function PayMonthStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.payout.title', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.payout.save', { amount: formatMoney(figures.paid) })}
@@ -560,6 +563,7 @@ export function TermsStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.terms.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.terms.save')}
@@ -710,6 +714,7 @@ export function BpjsStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.bpjs.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.bpjs.save')}
@@ -796,6 +801,7 @@ export function StoreCommissionStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.storeCommission.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.storeCommission.save')}
@@ -873,6 +879,7 @@ export function AdjustStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.adjust.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={
         form.confirming === null ? (
@@ -957,6 +964,7 @@ export function ThrTermsStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.thr.formTitle', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.thr.save')}
@@ -1035,6 +1043,7 @@ export function PayThrStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.thr.payTitle', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
@@ -1104,6 +1113,7 @@ export function BonusStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.bonus.title', { name: nameWhole(name) })}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={
@@ -1189,6 +1199,7 @@ export function UndoStep({
     <FlowScreen
       chrome={chrome}
       title={copy.title}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={copy.confirm}

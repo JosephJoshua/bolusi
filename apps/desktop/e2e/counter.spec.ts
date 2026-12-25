@@ -792,6 +792,22 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   await expect(
     sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
   ).toContainText(String(left - 2));
+  // "12+7" and an unknown barcode are refused as typed, not read as another number.
+  for (const [typed, said] of [
+    ['12+7', '12+7'],
+    ['8991234567890', 'Ini barcode, bukan jumlah.'],
+  ] as const) {
+    await boxes.first().fill(typed);
+    await page.keyboard.press('Enter');
+    await expect(boxes.first()).toHaveValue(typed);
+    await expect(sheet.getByTestId('inventory.desk.opname.work.sheet.notCount')).toContainText(
+      said,
+    );
+  }
+  await page.keyboard.press('Escape');
+  await expect(
+    sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
+  ).toContainText(String(left - 2));
   // Rusak pieces have a box of their own; counting them leaves the part's stock uncounted.
   const rusak = sheet.getByRole('textbox', { name: /^Jumlah rusak / }).first();
   await rusak.fill('1');
@@ -836,10 +852,10 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
   const changed = sheet.locator('input[data-count-item]');
   const changedLeft = await changed.count();
   expect(changedLeft).toBeGreaterThan(0);
-  // Typed again, even the same number, it is a count made after the part moved.
-  const same = await changed.first().inputValue();
+  // The number from before it moved is not offered again.
+  await expect(changed.first()).toHaveValue('');
   await changed.first().click();
-  await page.keyboard.type(same);
+  await page.keyboard.type('2');
   await page.keyboard.press('Enter');
   await expect(changed).toHaveCount(changedLeft - 1);
 

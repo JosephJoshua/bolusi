@@ -16,13 +16,17 @@ import {
   latestCounts,
   lossValue,
   unpricedLoss,
-  partsAwaitingRecount,
-  sheetChangedParts,
+  awaitedRecounts,
+  listedItems,
+  sheetChangedCounts,
+  sheetCovers,
+  uncountedAtOf,
   stockAt,
   type OpnameCount,
   type OpnameHead,
   type OpnameLine,
   type OpnameRecount,
+  type ScopeItem,
 } from './state.js';
 
 interface Person {
@@ -41,6 +45,8 @@ interface DemoItem {
   readonly barcode: string | null;
   readonly categoryId: string | null;
   readonly archived: boolean;
+  /** Absent for one the demo has had from the start. */
+  readonly createdAt?: number;
 }
 
 type Movement = MovementRow & { readonly at: number };
@@ -116,13 +122,26 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   };
   const isOpen = (opname: DemoOpname): boolean =>
     opname.head.stage === 'counting' || opname.head.stage === 'submitted';
-  const scope = (opname: DemoOpname): DemoItem[] =>
-    options.items().filter(
-      (item) =>
-        // Jasa keeps no stock to count.
-        options.category(item.categoryId)?.service !== true &&
-        inScope(opname.head.categoryIds, item),
+  const scope = (opname: DemoOpname): ScopeItem[] =>
+    options
+      .items()
+      .filter(
+        (item) =>
+          // Jasa keeps no stock to count.
+          options.category(item.categoryId)?.service !== true &&
+          inScope(opname.head.categoryIds, item),
+      )
+      .map((item) => ({ ...item, createdAt: item.createdAt ?? 0 }));
+  const listed = (opname: DemoOpname): ScopeItem[] => {
+    const items = scope(opname);
+    const archived = items.filter((item) => item.archived);
+    return listedItems(
+      items,
+      opname.head,
+      latestCounts(opname.counts, null),
+      new Map(archived.map((item) => [item.id, movementsOf(item.id)])),
     );
+  };
   const movementsOf = (itemId: string): Movement[] =>
     options.movements().filter((m) => m.itemId === itemId);
   /** The moves of each counted part, as the sheet's changed lines read them. */
@@ -133,16 +152,14 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     options.movements().filter((m) => m.useKind === OPNAME_USE_KIND && m.useId === opname.head.id);
 
   const toRow = (opname: DemoOpname): OpnameRow => {
-    const byPart = latestCounts(opname.counts, null);
     const counters = [...new Set(opname.counts.map((count) => count.userId))];
     return {
       ...opname.head,
       startedByName: nameOf(opname.head.startedBy),
       closedByName: nameOf(opname.head.closedBy),
-      partCount: scope(opname).filter((item) => !item.archived || byPart.has(item.id)).length,
+      partCount: listed(opname).length,
       countedCount: latestCounts(opname.counts, 'stock').size,
-      recountCount: partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts))
-        .length,
+      recountCount: awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts)).size,
       counters: counters.map((userId) => ({ userId, name: nameOf(userId) })),
       unapplied:
         opname.head.adjusted === null
@@ -162,8 +179,6 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       uncountedAt,
     });
   };
-  const uncountedAtOf = (opname: DemoOpname): number =>
-    opname.head.submittedAt ?? Number.MAX_SAFE_INTEGER;
   const average = (itemId: string): number | null =>
     foldCost(
       movementsOf(itemId).map((m) => ({
@@ -207,13 +222,13 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   const review = (opname: DemoOpname, missingAsZero: boolean): OpnameReview => {
     const costs = options.actor().permissions.includes(P.readCost);
     const byId = new Map(options.items().map((item) => [item.id, item]));
-    const reviewLines = lines(opname, uncountedAtOf(opname))
+    const reviewLines = lines(opname, uncountedAtOf(opname.head))
       .filter(reviewed)
       .map((line) =>
         toReviewLine(line, byId.get(line.itemId), nameOf, costs ? average(line.itemId) : null),
       );
     // As the query: what the approval would write, made since or not.
-    const uncountedAt = uncountedAtOf(opname);
+    const uncountedAt = uncountedAtOf(opname.head);
     const adjustments = lines(opname, uncountedAt).flatMap((line) => {
       const zeroed = opname.head.stage === 'approved' ? opname.head.missingAsZero : missingAsZero;
       const adjustment = adjustmentOf(line, zeroed, uncountedAt);
@@ -264,12 +279,9 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const opname = seek(input['opnameId']);
       if (opname === undefined) return page([]);
       const counts = sheetCounts(opname.counts);
-      const pending = new Set(
-        partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts)),
-      );
-      const sheetLines = scope(opname)
-        .filter((item) => !item.archived || counts.byPart.has(item.id))
-        .map((item) => toSheetLine(item, counts, opname.recounts, pending, nameOf))
+      const awaited = awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts));
+      const sheetLines = listed(opname)
+        .map((item) => toSheetLine(item, counts, opname.recounts, awaited, nameOf))
         .sort(
           (a, b) =>
             // By category, the parts filed under none last.
@@ -396,17 +408,24 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         }
       }
       const ids: string[] = [];
+      const awaited = awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts));
       for (const count of counts) {
         const at = options.clock();
+        const place = count.rusak === true ? 'rusak' : 'stock';
+        // As the command: a place sent back since the sheet was printed is counted live.
+        const from =
+          sheet !== undefined && sheetCovers(sheet.printedAt, awaited.get(count.itemId)?.[place])
+            ? sheet
+            : null;
         const id = options.newId('count');
         ids.push(id);
         opname.counts.push({
           id,
           itemId: count.itemId,
-          place: count.rusak === true ? 'rusak' : 'stock',
+          place,
           counted: count.counted,
-          countedAt: sheet?.printedAt ?? at,
-          sheetId: sheet?.id ?? null,
+          countedAt: from?.printedAt ?? at,
+          sheetId: from?.id ?? null,
           userId: who.userId,
           at,
         });
@@ -417,8 +436,12 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const who = require(P.count);
       const opname = find(input['opnameId']);
       requireCounting(opname);
-      if (sheetChangedParts(opname.counts, movesOf(opname.counts)).size > 0) {
+      const moves = movesOf(opname.counts);
+      if (sheetChangedCounts(opname.counts, moves).length > 0) {
         throw INVENTORY_REFUSALS.refuse('sheetChanged');
+      }
+      if (awaitedRecounts(opname.recounts, opname.counts, moves).size > 0) {
+        throw INVENTORY_REFUSALS.refuse('recountPending');
       }
       opname.head = {
         ...opname.head,
@@ -442,14 +465,18 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         });
       }
       // As the applier: a part sent back is counted again, so counting is open again.
-      opname.head = { ...opname.head, stage: 'counting' };
+      opname.head = {
+        ...opname.head,
+        stage: 'counting',
+        closeNote: noteOf(input) ?? opname.head.closeNote,
+      };
       return { opnameId: opname.head.id };
     },
     approveOpname: (input) => {
       const who = require(P.approve);
       const opname = find(input['opnameId']);
       if (opname.head.stage !== 'submitted') throw INVENTORY_REFUSALS.refuse('opnameNotSubmitted');
-      if (partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts)).length > 0) {
+      if (awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts)).size > 0) {
         throw INVENTORY_REFUSALS.refuse('recountPending');
       }
       const limit = options.limitOf(P.approve);

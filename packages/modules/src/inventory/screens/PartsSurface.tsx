@@ -10,6 +10,7 @@ import type { RecordOpener } from '../../screen-kit/record-opener.js';
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { leaveStep } from '../../screen-kit/screens/leave-step.js';
 import {
   type BulkRefusal,
   type BulkRow,
@@ -40,6 +41,7 @@ import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
 import { OpeningCostStep } from './OpeningCostStep.js';
 import { RusakStep } from './RusakStep.js';
+import { WithPurchasing, type PurchasingRuntime } from '../../purchasing/runtime.js';
 import type { PriceEdit } from '../../sales/item-prices.js';
 import { PriceStep } from '../../sales/screens/ItemPrices.js';
 import type { RusakMove } from '../item-actions.js';
@@ -87,6 +89,8 @@ type View =
 export type StockShow = PartFilter | { readonly part: string };
 
 export interface PartsSurfaceProps {
+  /** Belanja beside Barang: null for whoever has none here, so no mount forgets it. */
+  readonly purchasing: PurchasingRuntime | null;
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
@@ -127,7 +131,15 @@ function labelsFrom(partId: string | null): View {
   return partId === null ? { kind: 'list' } : { kind: 'part', itemId: partId };
 }
 
-export function PartsSurface({
+export function PartsSurface({ purchasing, ...props }: PartsSurfaceProps): React.JSX.Element {
+  return (
+    <WithPurchasing runtime={purchasing}>
+      <PartsViews {...props} />
+    </WithPurchasing>
+  );
+}
+
+function PartsViews({
   chrome,
   place,
   onRegisterPlaceStep,
@@ -136,7 +148,7 @@ export function PartsSurface({
   openRecord,
   onAskStock,
   onOrderLow,
-}: PartsSurfaceProps): React.JSX.Element {
+}: Omit<PartsSurfaceProps, 'purchasing'>): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const [view, setView] = useState<View>({ kind: 'list' });
   useToastScope(shownPart(view));
@@ -275,7 +287,8 @@ export function PartsSurface({
       onOpenFilters={() => setView({ kind: 'filter' })}
       place={place}
       onOpenPart={(itemId) => {
-        if (itemId !== openId) openPart(itemId);
+        // A form in the open part asks before another part replaces it.
+        if (itemId !== openId) leaveStep(() => openPart(itemId));
       }}
       onAddPart={() => setView({ kind: 'add' })}
       onImportOlsera={importOlsera}

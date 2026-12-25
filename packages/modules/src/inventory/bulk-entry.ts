@@ -4,7 +4,15 @@
 // name built by the category's format when the Nama cell is left empty, values spelled as the
 // category already spells them, and the phones matched to the phone catalog. This file is the pure
 // reading of a row; `useBulkEntry` keeps the sheet and saves it.
-import { MAX_FIELD_VALUE, formatItemName, valueKey, type CategoryField } from './categories.js';
+import {
+  MAX_FIELD_VALUE,
+  formatItemName,
+  formatNamesItem,
+  optionName,
+  stockedField,
+  valueKey,
+  type CategoryField,
+} from './categories.js';
 import {
   MAX_COUNTED_QTY,
   MAX_FIELD_OPTIONS,
@@ -152,6 +160,21 @@ const tooLong = (max: number): CellProblem => ({
   message: ti('inventory.bulk.problem.tooLong', { max }),
 });
 
+/**
+ * A count as a sheet writes it: "1.500" is fifteen hundred, "10,0" is ten, and a part of a piece
+ * ("1.5") is no count, nor is "2,000", which may be two or two thousand. Null when it is not a
+ * whole number.
+ */
+export function readCount(text: string): number | null {
+  const typed = text.replace(/\s/g, '');
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(typed)) return Number(typed.replace(/\./g, ''));
+  const whole = /^(\d+)(?:[.,]0{1,2})?$/.exec(typed);
+  return whole === null ? null : Number(whole[1]);
+}
+
+/** A long barcode as Excel shows it in a number column, its last digits gone: "8,99123E+12". */
+const EXCEL_NUMBER = /^\d(?:[.,]\d+)?E\+\d+$/i;
+
 /** One row of the sheet read into an item, with what is wrong in which cell. */
 export function readRow(cells: Readonly<Record<string, string>>, ctx: RowContext): ReadRow {
   const problems: Record<string, CellProblem> = {};
@@ -237,25 +260,37 @@ export function readRow(cells: Readonly<Record<string, string>>, ctx: RowContext
   if (code.length > MAX_PART_CODE) problems['code'] = tooLong(MAX_PART_CODE);
   const barcode = text('barcode');
   if (barcode.length > MAX_BARCODE) problems['barcode'] = tooLong(MAX_BARCODE);
+  else if (EXCEL_NUMBER.test(barcode)) {
+    problems['barcode'] = { tone: 'danger', message: ti('inventory.bulk.problem.excelNumber') };
+  }
 
   let counted = 0;
-  const stock = text('stock').replace(/[.\s]/g, '');
-  if (stock !== '') {
-    if (!/^\d+$/.test(stock)) {
+  if (text('stock') !== '') {
+    const stock = readCount(text('stock'));
+    if (stock === null) {
       problems['stock'] = { tone: 'danger', message: ti('inventory.bulk.problem.wholeNumber') };
-    } else if (Number(stock) > MAX_COUNTED_QTY) {
+    } else if (stock > MAX_COUNTED_QTY) {
       problems['stock'] = {
         tone: 'danger',
         message: ti('inventory.bulk.problem.tooMany', { max: MAX_COUNTED_QTY }),
       };
     } else {
-      counted = Number(stock);
+      counted = stock;
     }
   }
 
   const category = ctx.category;
-  const builtName = category === null ? '' : formatItemName(category, values, fits);
-  const typedName = text('name').replace(/\s+/g, ' ');
+  const stocked = category === null ? null : stockedField(category);
+  const option = stocked === null ? undefined : values[stocked.id]?.[0];
+  const told = Object.fromEntries(Object.entries(values).filter(([id]) => id !== stocked?.id));
+  // Nothing filled that tells it from the category's other items: it has no name yet.
+  const builtName =
+    category !== null && formatNamesItem(category, told, fits)
+      ? formatItemName(category, values, fits)
+      : '';
+  const typed = text('name').replace(/\s+/g, ' ');
+  // A typed name is the product's; the option's own value goes after it.
+  const typedName = typed === '' || option === undefined ? typed : optionName(typed, option);
   const nameAuto = category !== null && typedName === '';
   const name = nameAuto ? builtName : typedName;
   if (name.length > MAX_PART_NAME) problems['name'] = tooLong(MAX_PART_NAME);

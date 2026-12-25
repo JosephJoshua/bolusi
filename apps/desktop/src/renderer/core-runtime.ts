@@ -141,6 +141,7 @@ export function createCoreRepairRuntime(deps: {
     readCountSheet: (mediaId) => call('inventory.readCountSheet', mediaId),
     stockElsewhere: (itemIds) => call('inventory.stockElsewhere', itemIds),
     loadPhoto: (ref) => call('inventory.loadPhoto', ref),
+    opnameApprovals: (opnameIds) => call('inventory.opnameApprovals', opnameIds),
     otherStores: () => call('inventory.otherStores'),
     storeKind: () => call('inventory.storeKind'),
     labelPrinter: labelPrinting(),

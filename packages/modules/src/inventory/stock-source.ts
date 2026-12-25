@@ -55,6 +55,12 @@ export interface StockSourceTarget {
    * it stands. Absent: this source is never voided.
    */
   voidedBy?(input: Omit<SystemCostInput, 'itemId' | 'movementId'>): Promise<string | null>;
+  /**
+   * Refuse (throw the owning module's refusal) voiding a receipt whose `qty` pieces of this part
+   * have partly left again under the source's own records (returned to the supplier). Absent: the
+   * stock on hand alone decides.
+   */
+  checkVoid?(input: Omit<SystemCostInput, 'movementId'> & { readonly qty: number }): Promise<void>;
 }
 
 /** A price for a received movement: a piece, and all its pieces when that is not a whole rupiah each. */

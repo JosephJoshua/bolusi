@@ -54,7 +54,7 @@ export function transferPage(
   const late = lateHint(row, now);
   // The late warning says "terlambat" once, unless the over warning took its place.
   const chip = transferChip(row, now, over === null);
-  const { steps, primary, settleQuietly, settleLabel } = transferLead(row, who);
+  const { steps, primary, receiveQuietly, settleQuietly, settleLabel } = transferLead(row, who);
   const arrival = voidableArrival(row, who);
   const tracks = canTrack(row, who);
   const travel = trackingFacts(row, now);
@@ -83,19 +83,32 @@ export function transferPage(
           },
     secondary: null,
     send: null,
-    // An owner's correction. A transfer with an arrival can no longer be cancelled.
     more:
-      arrival === null
+      arrival === null && !receiveQuietly
         ? null
         : {
             label: ti('inventory.transfer.action.more'),
             moves: [
-              {
-                id: 'voidArrival',
-                label: ti('inventory.transfer.voidArrival.action'),
-                danger: true,
-                move: { kind: 'voidArrival', arrival },
-              },
+              ...(receiveQuietly
+                ? [
+                    {
+                      id: 'receive',
+                      label: ti('inventory.transfer.action.receive'),
+                      move: { kind: 'receive' as const },
+                    },
+                  ]
+                : []),
+              // An owner's correction. A transfer with an arrival can no longer be cancelled.
+              ...(arrival === null
+                ? []
+                : [
+                    {
+                      id: 'voidArrival',
+                      label: ti('inventory.transfer.voidArrival.action'),
+                      danger: true,
+                      move: { kind: 'voidArrival' as const, arrival },
+                    },
+                  ]),
             ],
           },
     blocks: [

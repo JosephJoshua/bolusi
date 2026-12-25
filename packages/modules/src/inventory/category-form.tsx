@@ -18,7 +18,7 @@ import {
 import type { FieldKind } from './constants.js';
 import { ti, type InventoryKey } from './i18n.js';
 import type { CategoryRow } from './queries.js';
-import { useInventoryRuntime } from './runtime.js';
+import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
 
 /** How each kind of field is named to the owner. */
 export const FIELD_KIND_KEY: Readonly<Record<FieldKind, InventoryKey>> = {
@@ -79,7 +79,11 @@ export interface CategoryProblems {
   readonly format: string | null;
 }
 
-export function categoryProblems(draft: CategoryDraft): CategoryProblems {
+/** `taken`: the names other categories on the list go by, as `valueKey` reads them. */
+export function categoryProblems(
+  draft: CategoryDraft,
+  taken: ReadonlySet<string> = new Set(),
+): CategoryProblems {
   const fields = new Map<string, InventoryKey>();
   const seen = new Set<string>();
   for (const field of draft.fields) {
@@ -102,7 +106,12 @@ export function categoryProblems(draft: CategoryDraft): CategoryProblems {
       ? stocked.label.trim()
       : undefined;
   return {
-    name: draft.name.trim() === '' ? 'inventory.category.nameRequired' : null,
+    name:
+      draft.name.trim() === ''
+        ? 'inventory.category.nameRequired'
+        : taken.has(valueKey(draft.name))
+          ? 'inventory.category.problem.nameTaken'
+          : null,
     fields,
     list,
     format:
@@ -188,7 +197,17 @@ export function useCategoryForm(category: CategoryRow | undefined): CategoryForm
     draft.service !== base.service ||
     JSON.stringify(draft.fields) !== JSON.stringify(base.fields) ||
     format !== formatOf(base);
-  const found = categoryProblems(draft);
+  // Only a name being given is checked: one that already clashed never blocks another change.
+  const others = useInventoryQuery(
+    async (rt) => (await rt.query('listCategories', { includeArchived: false })).rows,
+    'categoryForm.names',
+  );
+  const taken = new Set(
+    others.status !== 'ready' || valueKey(draft.name) === valueKey(base.name)
+      ? []
+      : others.data.filter((c) => c.id !== category?.id).map((c) => valueKey(c.name)),
+  );
+  const found = categoryProblems(draft, taken);
   const blocked =
     found.name !== null || found.fields.size > 0 || found.list.length > 0 || found.format !== null;
   const problems =

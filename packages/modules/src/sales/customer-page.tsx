@@ -11,7 +11,7 @@ import { useRepairRuntime } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import type { Sheet } from '../screen-kit/sheet.js';
 import type { RowsHow } from '../screen-kit/table-view.js';
-import { parseRupiah } from '../shared/rupiah.js';
+import { parseRupiah, rupiahDigits } from '../shared/rupiah.js';
 
 import { categoryName } from './category-settings.js';
 import { MAX_BON_LIMIT, SALES_PERMISSION } from './constants.js';
@@ -364,7 +364,7 @@ export function useCustomerTermsForm(customerId: string): CustomerTermsForm {
     bonMode,
     setBonMode,
     bonDigits,
-    setBonDigits: (digits) => setBon(digits.replace(/\D/g, '')),
+    setBonDigits: (digits) => setBon(rupiahDigits(digits)),
     startBon: (row) => {
       const mode = bonModeOf(row.ownBonLimit);
       const digits = mode === 'own' ? String(row.ownBonLimit) : '';

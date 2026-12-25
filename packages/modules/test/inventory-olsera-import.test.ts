@@ -218,6 +218,72 @@ describe('the preview', () => {
     ]);
   });
 
+  const listed = (over: Partial<ImportMatchItem> & Pick<ImportMatchItem, 'id' | 'name'>) => ({
+    barcode: null,
+    productId: null,
+    categoryId: null,
+    optionLabel: null,
+    stockedHere: false,
+    archived: false,
+    ...over,
+  });
+
+  test('a barcode several rows share matches none of them: names do', () => {
+    const p = plan({
+      products: [
+        product('Kabel A', [variant({ barcode: '000', qty: 1 })]),
+        product('Kabel B', [variant({ barcode: '000', qty: 2 })]),
+      ],
+      items: [listed({ id: 'a', name: 'Kabel A', barcode: '000' })],
+    });
+    expect(p.lines.map((l) => l.units[0]!.itemId)).toEqual(['a', null]);
+  });
+
+  test('two rows of one item: the second is skipped, its stock and price never land', () => {
+    const p = plan({
+      products: [
+        product('Kabel A', [variant({ qty: 1 })]),
+        product('kabel a', [variant({ qty: 9 })]),
+      ],
+      items: [listed({ id: 'a', name: 'Kabel A' })],
+    });
+    expect(p.lines.map((l) => [l.units[0]!.action, l.units[0]!.counted])).toEqual([
+      ['here', 1],
+      ['skip', 0],
+    ]);
+    expect(p.lines[1]!.units[0]!.notes).toContain('twice');
+  });
+
+  test('an archived match waits, unless an active item matches too', () => {
+    const old = listed({ id: 'old', name: 'Kabel A', archived: true });
+    const products = [product('Kabel A', [variant({ qty: 1 })])];
+    const only = plan({ products, items: [old] }).lines[0]!.units[0]!;
+    expect([only.action, only.notes.includes('archived')]).toEqual(['skip', true]);
+    const both = plan({ products, items: [old, listed({ id: 'new', name: 'Kabel A' })] });
+    expect(both.lines[0]!.units[0]).toMatchObject({ action: 'here', itemId: 'new' });
+  });
+
+  test('a name longer than Barang keeps is matched again as it was cut', () => {
+    const long = `Kabel ${'x'.repeat(230)}`;
+    const p = plan({
+      products: [product(long, [variant({ qty: 1 })])],
+      items: [listed({ id: 'a', name: long.slice(0, 200), stockedHere: true })],
+    });
+    expect(p.lines[0]!.units[0]).toMatchObject({ action: 'skip', itemId: 'a' });
+  });
+
+  test('variants that carry one factory barcode are all added', () => {
+    const p = plan({
+      products: [
+        product('Case', [
+          variant({ label: 'Hitam', barcode: '77' }),
+          variant({ label: 'Biru', barcode: '77' }),
+        ]),
+      ],
+    });
+    expect(p.lines.flatMap((l) => l.units).map((u) => u.action)).toEqual(['add', 'add']);
+  });
+
   test('a match this store already stocks is skipped; one it never stocked takes stock here', () => {
     const items: ImportMatchItem[] = [
       {
@@ -228,6 +294,7 @@ describe('the preview', () => {
         categoryId: null,
         optionLabel: null,
         stockedHere: true,
+        archived: false,
       },
       {
         id: 'b',
@@ -237,6 +304,7 @@ describe('the preview', () => {
         categoryId: null,
         optionLabel: null,
         stockedHere: false,
+        archived: false,
       },
     ];
     const p = plan({
@@ -369,6 +437,7 @@ describe('saving the import', () => {
         categoryId: row.categoryId,
         optionLabel: row.values['varian']?.[0] ?? null,
         stockedHere: row.stockedHere,
+        archived: row.archived,
       })),
     });
     expect(again.counts).toMatchObject({ add: 0, here: 0, skip: 3 });
