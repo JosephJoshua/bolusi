@@ -55,6 +55,15 @@ test('wrong password, unknown identifier, and a password-less user all return an
   expect(JSON.stringify(unknown.body)).toBe(JSON.stringify(passwordless.body));
 });
 
+test('an account signs in with its name in any capitals, and those share one count of wrong passwords', async () => {
+  await ownerTenant();
+  expect((await login(h, 'Ocep', PASSWORD)).status).toBe(200);
+  for (const name of ['ocep', 'Ocep', 'OCEP', 'oCep', 'ocEp']) {
+    expect((await login(h, name, 'wrong-password-attempt')).status).toBe(401);
+  }
+  expect((await login(h, 'oceP', PASSWORD)).status).toBe(429);
+});
+
 test('KDF-spy: the dummy argon2id verifier runs for an unknown identifier (no early return)', async () => {
   await ownerTenant();
   const before = h.dummyCalls();

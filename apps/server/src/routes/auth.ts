@@ -53,7 +53,8 @@ export function createAuthRouter(deps: ServerDeps) {
           // §9: 5 failures / identifier / 15 min → locked. Each attempt reserves a failure slot
           // (one atomic count) BEFORE the password is checked, and a success hands it back. Checking first and
           // counting the failure after the KDF let concurrent wrong guesses all pass the check.
-          const failKey = `login-fail:${body.loginIdentifier}`;
+          // An account answers to its name in any capitals, so those share one count.
+          const failKey = `login-fail:${body.loginIdentifier.toLowerCase()}`;
           enforce(
             await deps.identityRateStore.hit(
               failKey,
