@@ -1351,3 +1351,208 @@ describe('another store’s phone taken in after its own store closed the job', 
     expect(await flags()).toEqual([]);
   });
 });
+
+describe('a phone out for repair, taken back and paid for on one device, recorded lost on another', () => {
+  const TICKET = '01920000-0000-7000-8000-0000003e0001';
+  const JOB = id(0x70);
+  const THERE = id(0x72);
+  const photo = (n: number, by: ChainWorld) => ({
+    mediaId: id(n),
+    sha256: n.toString(16).padStart(64, 'e'),
+    mime: 'image/jpeg',
+    type: 'image',
+    sizeBytes: 7,
+    capturedAt: T0,
+    location: null,
+    userId: by.userId,
+    deviceId: by.deviceId,
+  });
+  const onTicket = (type: string, payload: Record<string, unknown>, version = 1): OpSpec => ({
+    type,
+    entityType: 'repair_ticket',
+    entityId: TICKET,
+    schemaVersion: version,
+    payload,
+  });
+
+  /** Both know it left at minute 1; the owner's phone records it lost at minute 10. */
+  async function lost(seed: number, otherStore = false) {
+    const s = await store(seed);
+    await seedRepairTicket(db, s.pc, TICKET);
+    expect(
+      await s.pushPhone(1, [
+        onTicket('repair.device_sent_out', {
+          to: 'Pak Budi',
+          phone: null,
+          note: '',
+          photo: photo(0x71, s.phone),
+        }),
+      ]),
+    ).toEqual(['accepted']);
+    if (otherStore) {
+      await db
+        .insertInto('stores')
+        .values({ id: THERE, tenantId: s.pc.tenantId, name: 'Toko B', createdAt: BigInt(T0) })
+        .execute();
+      await db
+        .insertInto('repairStoreJobs')
+        .values({
+          id: JOB,
+          tenantId: s.pc.tenantId,
+          storeId: s.pc.storeId,
+          toStoreId: THERE,
+          ticketId: TICKET,
+          ticketNumber: 'SEED-0001',
+          complaint: 'Mati total',
+          sentBy: s.phone.userId,
+          sentAt: BigInt(T0 + MINUTE - 1_000),
+        })
+        .execute();
+    }
+    await s.pcHears(2);
+    const closesJob: OpSpec = {
+      type: 'repair.store_job_closed',
+      entityType: 'repair_store_job',
+      entityId: JOB,
+      payload: { toStoreId: THERE },
+    };
+    const ends = otherStore ? [closesJob] : [];
+    expect(
+      await s.pushPhone(10, [onTicket('repair.device_lost', { reason: 'Hilang' }), ...ends]),
+    ).toEqual(['accepted', ...ends.map(() => 'accepted')]);
+    const { id: trip } = await db
+      .selectFrom('operations')
+      .select('id')
+      .where('type', '=', 'repair.device_sent_out')
+      .executeTakeFirstOrThrow();
+    const back = onTicket(
+      'repair.device_came_back',
+      {
+        note: '',
+        from: 'Pak Budi',
+        price: otherStore ? null : 90_000,
+        storeJobId: otherStore ? JOB : null,
+        trip,
+      },
+      4,
+    );
+    return { s, back, ends };
+  }
+
+  /** The cash given to Pak Budi, which names the return as its repair. */
+  const cost = async (by: ChainWorld, refusedReturn?: string): Promise<OpSpec> => {
+    const accepted = async () =>
+      (
+        await db
+          .selectFrom('operations')
+          .select('id')
+          .where('type', '=', 'repair.device_came_back')
+          .executeTakeFirstOrThrow()
+      ).id;
+    const outsideJob = refusedReturn ?? (await accepted());
+    return {
+      type: 'money.cash_moved',
+      entityType: 'money_entry',
+      entityId: id(0x73),
+      schemaVersion: 5,
+      payload: {
+        kind: 'expense',
+        amount: 90_000,
+        reason: 'Servis luar Pak Budi',
+        account: null,
+        category: null,
+        receipt: photo(0x74, by),
+        shippingOfReturn: null,
+        outsideJob,
+      },
+    };
+  };
+
+  const flagged = [{ key: 'repair_ticket.location', entityId: TICKET }];
+  const location = async () =>
+    await db
+      .selectFrom('repairTickets')
+      .select(['location', 'outAt'])
+      .where('id', '=', TICKET)
+      .executeTakeFirstOrThrow();
+
+  test('offline all along, the return and its cash stand, and an owner sees both changes', async () => {
+    const { s, back } = await lost(7530);
+    expect(await s.pushPc(30, [back])).toEqual(['accepted']);
+    expect(await s.pushPc(31, [await cost(s.pc)])).toEqual(['accepted']);
+    expect(await flags()).toEqual(flagged);
+    expect(await location()).toEqual({ location: 'lost', outAt: null });
+  });
+
+  test('from another store of the business it stands with the job it names', async () => {
+    const { s, back, ends } = await lost(7531, true);
+    expect(await s.pushPc(30, [back, ...ends])).toEqual(ACCEPTED);
+    expect(await flags()).toEqual(flagged);
+  });
+
+  test('by a PC that had pulled the loss it is refused, whatever time it says', async () => {
+    const { s, back } = await lost(7532);
+    await s.pcHears(20);
+    expect(await s.pushPc(30, [{ ...back, timestamp: T0 + 5 * MINUTE }])).toEqual([
+      'repair.refusal.lost',
+    ]);
+    expect(await flags()).toEqual([]);
+  });
+
+  test('by a PC that had pulled the loss it is refused, though the servisan changed again since', async () => {
+    const { s, back } = await lost(7534);
+    await s.pcHears(20);
+    expect(await s.pushPhone(25, [onTicket('repair.slip_printed', { slip: 'intake' })])).toEqual([
+      'accepted',
+    ]);
+    // Nor does an earlier time on it help.
+    for (const timestamp of [T0 + 5 * MINUTE, T0 + 29 * MINUTE]) {
+      expect(await s.pushPc(30, [{ ...back, timestamp }])).toEqual(['repair.refusal.lost']);
+    }
+  });
+
+  const missing = [{ key: MONEY_CONFLICT_KEY.outsideJobMissing, entityId: id(0x73) }];
+
+  test('when the PC also sent it out, the trip is refused and the cash it paid still stands', async () => {
+    const { s, back } = await lost(7535);
+    const [out, came] = [id(0x75), id(0x76)];
+    const sends = onTicket('repair.device_sent_out', {
+      to: 'Pak Budi',
+      phone: null,
+      note: '',
+      photo: photo(0x77, s.pc),
+    });
+    expect(
+      await s.pushPc(30, [
+        back,
+        { ...sends, id: out },
+        { ...back, id: came, payload: { ...back.payload, trip: out } },
+      ]),
+    ).toEqual(['accepted', 'repair.refusal.lost', 'repair.refusal.lost']);
+    expect(await s.pushPc(31, [await cost(s.pc, came)])).toEqual(['accepted']);
+    expect(await flags()).toEqual(expect.arrayContaining(missing));
+  });
+
+  test('from an app that does not name the trip, the return is refused and its cash stands', async () => {
+    const { s, back } = await lost(7536);
+    const unnamed = { note: '', from: 'Pak Budi', price: 90_000, storeJobId: null };
+    expect(await s.pushPc(30, [{ ...back, schemaVersion: 3, payload: unnamed }])).toEqual([
+      'repair.refusal.lost',
+    ]);
+    expect(await s.pushPc(31, [await cost(s.pc, id(0x78))])).toEqual(['accepted']);
+    expect(await flags()).toEqual(missing);
+    const { amount } = await db
+      .selectFrom('moneyEntries')
+      .select('amount')
+      .where('id', '=', id(0x73))
+      .executeTakeFirstOrThrow();
+    expect(Number(amount)).toBe(90_000);
+  });
+
+  test('from someone who never had the phone it is refused', async () => {
+    const { s, back } = await lost(7533);
+    expect(
+      await s.pushPc(30, [{ ...back, payload: { ...back.payload, from: 'Pak Anton' } }]),
+    ).toEqual(['repair.refusal.outsideOther']);
+  });
+});

@@ -102,6 +102,8 @@ for (const [width, height] of [
       await camera.getByTestId('desktop.camera.shoot').click();
       await camera.getByTestId('desktop.camera.use').click();
       await page.getByTestId('repair.desk.handover.signature').click();
+      // Measured once the dialog stopped moving, or the stroke lands beside the pad.
+      await page.getByTestId('desktop.signature.pad').hover();
       const pad = (await page.getByTestId('desktop.signature.pad').boundingBox())!;
       await page.mouse.move(pad.x + pad.width * 0.2, pad.y + pad.height * 0.6);
       await page.mouse.down();

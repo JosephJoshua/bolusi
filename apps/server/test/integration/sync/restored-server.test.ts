@@ -2,7 +2,7 @@
 // devices that had sent and pulled past the end of that backup, over the real app and database.
 // The loss is made here by taking the log back to an earlier point, as the database's owner, and
 // recording the restore exactly as deploy/restore.sh does.
-import { DomainError } from '@bolusi/core';
+import { DomainError, refuseUnlessHappened, RuleRefusal } from '@bolusi/core';
 import type { PullResponse, PushResponse, SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -16,16 +16,22 @@ import {
 import { testRegistry } from '../oplog/helpers.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
 
-/** A note titled `after:<title>` builds on the note of that title, which must be here first. */
+/**
+ * A note titled `after:<title>` builds on the note of that title, which must be here first; one
+ * titled `without:<title>` names it, and stands even when it never comes.
+ */
 const registry: OpRegistry = Object.create(testRegistry, {
   checkRule: {
     value: async (op: SignedOperation, ctx: Parameters<OpRegistry['checkRule']>[1]) => {
       const title = String(op.payload['title'] ?? '');
-      if (!title.startsWith('after:')) return;
+      const [how, named] = title.split(':');
+      if (named === undefined) return;
       const found = await sql`
-        SELECT 1 FROM operations WHERE payload->>'title' = ${title.slice('after:'.length)}
+        SELECT 1 FROM operations WHERE payload->>'title' = ${named}
       `.execute(ctx.db as never);
-      if (found.rows.length === 0) throw new DomainError('INVALID_TRANSITION', { title });
+      if (found.rows.length > 0) return;
+      if (how === 'after') throw new DomainError('INVALID_TRANSITION', { title });
+      refuseUnlessHappened(ctx, new RuleRefusal('ENTITY_NOT_FOUND', 'notes.refusal.missing'));
     },
   },
 }) as OpRegistry;
@@ -186,6 +192,23 @@ describe('a server restored from a backup', () => {
 
     expect(statusesOf(await push(b, [repaired]))).toEqual(['accepted']);
     expect(statusesOf(await push(a, [handed, later]))).toEqual(['accepted', 'accepted']);
+  });
+
+  test('a change that stands without the record it names waits for it all the same, then stands', async () => {
+    const [genesisA, genesisB] = [a.builder.genesis(), b.builder.genesis()];
+    await push(a, [genesisA]);
+    await push(b, [genesisB]);
+    const back = note(b, 'back');
+    const paid = note(a, 'without:back');
+    const lone = note(a, 'without:never');
+    await push(b, [back]);
+    await push(a, [paid]);
+    await restore(2);
+
+    expect((await push(a, [paid]))[0]).toMatchObject({ reason: RESTORED_WAIT_REASON });
+    expect(statusesOf(await push(b, [back]))).toEqual(['accepted']);
+    h.clock.set(h.clock.now() + RESTORED_WAIT_MAX_MS + 1);
+    expect(statusesOf(await push(a, [paid, lone]))).toEqual(['accepted', 'accepted']);
   });
 
   test('it does not wait for ever, nor for a change made after the restore', async () => {

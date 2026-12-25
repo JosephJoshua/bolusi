@@ -1486,6 +1486,10 @@
       "title": "Bill lowered twice",
       "note": "Goods came back before the cashier knew the bill had been lowered. Check this sale."
     },
+    "outsideJobMissing": {
+      "title": "Outside payment not matched",
+      "note": "The money went out, but the repair does not show it. Check the repair before paying again."
+    },
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",

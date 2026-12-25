@@ -371,6 +371,32 @@ describe('two devices record the same return without hearing each other', () => 
     await push(second);
     expect(refused).toEqual([`${REPAIR_OP.deviceCameBack}:repair.refusal.notOutside`]);
   });
+
+  test('what was paid for a phone the other recorded lost left the drawer all the same', async () => {
+    const { first, second, server, push, refused, ticketId } = await outOnBoth(6881);
+    await second.run('takeDeviceBack', { ticketId, note: '', price: 200_000 }, second.cashierId);
+    await pay(second, ticketId, 200_000);
+    await first.run('markDeviceLost', { ticketId, reason: 'Hilang' }, first.storeOwnerId);
+    await push(first);
+    await push(second, true);
+    expect(refused).toEqual([]);
+    expect(await ticketOf(server, ticketId)).toMatchObject({
+      location: 'lost',
+      outAt: null,
+      outsideJobs: [{ technician: 'Pak Budi', price: 200_000 }],
+    });
+    const [drawer] = (await server.moneyQuery('cashDrawer', {}, server.cashierId)).rows;
+    expect(drawer).toMatchObject({ expected: 800_000 });
+  });
+
+  test('a phone recorded lost is not taken back by a device that had heard so', async () => {
+    const { first, second, push, refused, ticketId } = await outOnBoth(6891);
+    await back(second, ticketId);
+    await first.run('markDeviceLost', { ticketId, reason: 'Hilang' }, first.storeOwnerId);
+    await push(first);
+    await push(second);
+    expect(refused).toEqual([`${REPAIR_OP.deviceCameBack}:repair.refusal.lost`]);
+  });
 });
 
 test('the PC board’s Servis di luar table lists the phones out, the longest out first', async () => {

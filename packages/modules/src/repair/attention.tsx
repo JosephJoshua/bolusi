@@ -16,6 +16,7 @@ import {
   formatMoney,
   formatShortDate,
   formatTime,
+  keepCodeWhole,
   keepNumbersWhole,
   t,
   translateErrorCode,
@@ -430,6 +431,7 @@ export const FLAGGED_KINDS = [
   'accountClosed',
   'refundedUnheard',
   'takenOffTwice',
+  'outsideJobMissing',
   'nota',
   'stock',
   'rusak',
@@ -661,7 +663,7 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
     line: {
       what: label,
       value: change.line.amount,
-      on: on.length === 0 ? null : on.join(' · '),
+      on: on.length === 0 ? null : keepCodeWhole(on.join(' · ')),
       note: null,
       meta: metaLine(by, change.entry.createdAt, readAt),
       tone: change.line.voided ? 'struck' : 'text',
@@ -881,6 +883,17 @@ function takenOffTwiceRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.takenOffTwice.note'), noteWarns: true },
+  };
+}
+
+/** Cash paid for an outside repair that is not on record: the cost, and what to check. */
+function outsideJobMissingRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // Put right already: cancelled.
+  if (change.line.voided) return row;
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.outsideJobMissing.note'), noteWarns: true },
   };
 }
 
@@ -1987,6 +2000,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     accountClosed,
     refundedUnheard,
     takenOffTwice,
+    outsideJobMissing,
     nota,
     stock,
     rusak,
@@ -2021,6 +2035,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.outsideJobMissing),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readIntoRusak(rt.inventory, rt.conflicts),
@@ -2099,6 +2114,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'takenOffTwice',
       rows: byTime((takenOffTwice ?? []).map((change) => takenOffTwiceRow(change, now))),
+    },
+    {
+      kind: 'outsideJobMissing',
+      rows: byTime((outsideJobMissing ?? []).map((change) => outsideJobMissingRow(change, now))),
     },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     {
@@ -2824,6 +2843,7 @@ export const ATTENTION_SECTIONS = [
   'accountClosed',
   'refundedUnheard',
   'takenOffTwice',
+  'outsideJobMissing',
   'nota',
   'stock',
   'rusak',
@@ -2874,6 +2894,10 @@ export const ATTENTION_SECTION_COPY: Readonly<
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
   takenOffTwice: { title: 'repair.attention.takenOffTwice.title', id: 'takenOffTwice' },
+  outsideJobMissing: {
+    title: 'repair.attention.outsideJobMissing.title',
+    id: 'outsideJobMissing',
+  },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },

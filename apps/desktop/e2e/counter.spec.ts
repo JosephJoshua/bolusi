@@ -553,6 +553,8 @@ test('takes the customer signature at handover, over the handover dialog', async
   await page.getByTestId('repair.desk.handover.signature').click();
   const pad = page.getByTestId('desktop.signature.pad');
   await expect(page.getByTestId('desktop.signature.use')).toBeDisabled();
+  // Measured once the dialog stopped moving, or the stroke lands beside the pad.
+  await pad.hover();
   const box = (await pad.boundingBox())!;
   await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.6);
   await page.mouse.down();
@@ -1063,7 +1065,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await page.getByTestId('nav.attention').click();
   await page.getByRole('tab', { name: /Dibayar setelah batal/ }).click();
   const row = page.getByTestId('repair.desk.attention.paidAfterCancels.row.m-paid-cancelled');
-  await expect(row).toContainText('K7Q-0007');
+  await expect(row).toContainText(/K7Q-\u2060?0007/);
   await row.click();
   await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
     'kembalikan uangnya di servisan.',
