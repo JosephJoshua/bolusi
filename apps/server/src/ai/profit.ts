@@ -186,7 +186,14 @@ async function atSenderCost(
         .on('m.kind', '=', 'sent')
         .on('m.useKind', '=', 'transfer'),
     )
-    .select(['r.id', 'r.storeId', 'r.itemId', 't.storeId as senderId', 'm.id as sentId'])
+    .select([
+      'r.id',
+      'r.storeId',
+      'r.itemId',
+      't.storeId as senderId',
+      'm.id as sentId',
+      'm.at as sentAt',
+    ])
     .where('r.storeId', 'in', stores)
     .where('t.storeId', 'in', stores)
     .where('r.kind', '=', 'received')
@@ -200,33 +207,47 @@ async function atSenderCost(
     if (folds.get(row.senderId)?.has(row.itemId) !== true) need(missing, row.senderId, row.itemId);
   }
   const senders = await foldsOf(db, tenantId, missing);
-  const senderAverage = (storeId: string, itemId: string, movementId: string) =>
-    (folds.get(storeId)?.get(itemId) ?? senders.get(storeId)?.get(itemId))?.fold.at.get(
-      movementId,
-    ) ?? null;
-  // Goods sent on carry what they came in at, so each store refolded may change what the next one
-  // got: again until nothing changes, which takes as many rounds as the longest way goods went.
-  for (let round = 0; round <= mine.length; round += 1) {
-    const prices = new Map(
-      mine.map((row) => [row.id, senderAverage(row.senderId, row.itemId, row.sentId)] as const),
+  const foldIn = (storeId: string, itemId: string): ItemFold | undefined =>
+    folds.get(storeId)?.get(itemId) ?? senders.get(storeId)?.get(itemId);
+  // Goods sent on carry what they came in at, so each send is priced once every earlier one is, in
+  // one pass; until its own turn an arrival has no price, never the one the sender asked. A store's
+  // part is folded again only when something is sent on from it, and once at the end.
+  const came = new Map<
+    string,
+    { storeId: string; itemId: string; prices: Map<string, number | null> }
+  >();
+  const setPrice = (row: (typeof mine)[number], price: number | null): void => {
+    const { storeId, itemId } = row;
+    const key = `${storeId}:${itemId}`;
+    const waiting = came.get(key) ?? { storeId, itemId, prices: new Map<string, number | null>() };
+    waiting.prices.set(row.id, price);
+    came.set(key, waiting);
+  };
+  for (const row of mine) setPrice(row, null);
+  const refold = (key: string): void => {
+    const waiting = came.get(key);
+    if (waiting === undefined) return;
+    came.delete(key);
+    const { storeId, itemId, prices } = waiting;
+    const { rows, terms } = folds.get(storeId)!.get(itemId)!;
+    if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) return;
+    const repriced = rows.map((one) =>
+      prices.has(one.id)
+        ? { ...one, unitCost: prices.get(one.id)!, totalCost: null }
+        : carriesOwnAverage(one)
+          ? { ...one, unitCost: null, totalCost: null }
+          : one,
     );
-    let changed = false;
-    for (const row of mine) {
-      const items = folds.get(row.storeId)!;
-      const { rows, terms } = items.get(row.itemId)!;
-      if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) continue;
-      changed = true;
-      const repriced = rows.map((one) =>
-        prices.has(one.id)
-          ? { ...one, unitCost: prices.get(one.id)!, totalCost: null }
-          : carriesOwnAverage(one)
-            ? { ...one, unitCost: null, totalCost: null }
-            : one,
-      );
-      items.set(row.itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
-    }
-    if (!changed) return;
+    folds.get(storeId)!.set(itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
+  };
+  const inOrder = [...mine].sort(
+    (a, b) => Number(a.sentAt) - Number(b.sentAt) || (a.sentId < b.sentId ? -1 : 1),
+  );
+  for (const row of inOrder) {
+    refold(`${row.senderId}:${row.itemId}`);
+    setPrice(row, foldIn(row.senderId, row.itemId)?.fold.at.get(row.sentId) ?? null);
   }
+  for (const key of [...came.keys()]) refold(key);
 }
 
 /**
