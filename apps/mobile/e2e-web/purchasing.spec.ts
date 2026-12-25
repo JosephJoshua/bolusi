@@ -284,6 +284,21 @@ test('a technician sees the stock in Barang but is not offered Belanja', async (
   await expect(page.getByTestId('items.sections')).toHaveCount(0);
 });
 
+test('orders narrow to a stage, and bills keep the days but not the stage', async ({ page }) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.filterOpen');
+  const step = page.getByTestId('purchasing.orders.filterStep');
+  await step.getByText('Draf', { exact: true }).first().click();
+  await step.getByText('30 hari terakhir', { exact: true }).first().scrollIntoViewIfNeeded();
+  await shoot(page, '12-filter');
+  await page.getByText('Terapkan', { exact: true }).last().click();
+  await expect(rowWith(page, 'Draf')).toBeVisible();
+  await expect(rowWith(page, 'Dipesan')).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.orders.filterOpen.badge')).toHaveText('1');
+  await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
+  await expect(page.getByTestId('purchasing.orders.filterOpen.badge')).toHaveCount(0);
+});
+
 test('after Pesan the order is sent to the supplier first, and a double tap sends nothing', async ({
   page,
 }) => {

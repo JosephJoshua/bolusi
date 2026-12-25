@@ -20,11 +20,22 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { NESTED_DAY_PRESETS } from '../days.js';
 import { useListDownload } from '../download.js';
 import type { ListDownload } from '../sheet.js';
 import { FlowScreen, type ScreenChrome } from './views.js';
 
 export { useFilterStep, useListFilterStep, type OnFilterStep } from '../filter-step.js';
+
+/** The quick day choices of a phone's filter step, as one group; `pickedDayBounds` reads the answer. */
+export const dayFilterGroup = (key: string, label: string): FilterGroup => ({
+  key,
+  label,
+  options: NESTED_DAY_PRESETS.map((preset) => ({
+    value: preset,
+    label: t(`core.table.filter.${preset}`),
+  })),
+});
 
 export { pickedCount } from '../table-view.js';
 

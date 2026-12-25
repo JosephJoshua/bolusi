@@ -1062,11 +1062,23 @@ describe('review round 2 (2026-10-31)', () => {
         return Promise.resolve(pages[asked.length - 1]);
       },
     } as unknown as PurchasingRuntime;
-    // The phone's search and supplier choice ride along on every page.
-    const loaded = await loadOrderPages(rt, 'done', 5, 2, { text: 'sumber', supplierIds: ['s-1'] });
+    // The phone's search and filters ride along on every page.
+    const loaded = await loadOrderPages(rt, 'done', 5, 2, {
+      text: 'sumber',
+      supplierIds: ['s-1'],
+      stages: ['received'],
+      from: 100,
+      before: 200,
+    });
     expect(loaded.rows.map((row) => row.id)).toEqual(['a', 'b', 'c']);
     expect(loaded.hasMore).toBe(false);
-    const find = { text: 'sumber', supplierIds: ['s-1'] };
+    const find = {
+      text: 'sumber',
+      supplierIds: ['s-1'],
+      stages: ['received'],
+      orderedFrom: 100,
+      orderedBefore: 200,
+    };
     expect(asked).toEqual([
       { filter: 'done', ...find, limit: 2, now: expect.any(Number), offset: 0 },
       { filter: 'done', ...find, limit: 2, now: expect.any(Number), offset: 2 },

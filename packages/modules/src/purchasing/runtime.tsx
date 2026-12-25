@@ -10,6 +10,7 @@ import type { PurchasingModule } from './manifest.js';
 import type { BillListFilter, BillRow } from './bills/queries.js';
 import type { NotaReadOutcome } from './nota-match.js';
 import type { OftenFaultyOutcome } from './often-faulty-outcome.js';
+import type { OrderStage } from './constants.js';
 import type { OrderFilter, OrderRow } from './queries.js';
 import type { ReturnRow } from './returns/queries.js';
 import {
@@ -95,13 +96,25 @@ async function loadPages<TRow>(
   return { rows, hasMore: next !== null };
 }
 
-/** What a phone list narrows by: the words searched and the suppliers picked. */
+/**
+ * What a phone list narrows by: the words searched, the suppliers and (for orders) the stages picked,
+ * and the days the order, bill or return was made on.
+ */
 export interface ListFind {
   readonly text: string;
   readonly supplierIds: readonly string[];
+  readonly stages: readonly OrderStage[];
+  readonly from: number | null;
+  readonly before: number | null;
 }
 
-export const FIND_ALL: ListFind = { text: '', supplierIds: [] };
+export const FIND_ALL: ListFind = {
+  text: '',
+  supplierIds: [],
+  stages: [],
+  from: null,
+  before: null,
+};
 
 /** The first `pages` pages of orders. */
 export const loadOrderPages = (
@@ -118,6 +131,9 @@ export const loadOrderPages = (
         now: Date.now(),
         text: find.text,
         supplierIds: [...find.supplierIds],
+        stages: [...find.stages],
+        orderedFrom: find.from,
+        orderedBefore: find.before,
         limit: pageSize,
         offset,
       }),
@@ -144,6 +160,8 @@ export const loadBillPages = (
         orderId: null,
         text: find.text,
         supplierIds: [...find.supplierIds],
+        billedFrom: find.from,
+        billedBefore: find.before,
         limit: pageSize,
         offset,
       }),
@@ -163,6 +181,8 @@ export const loadReturnPages = (
         filter: 'all',
         text: find.text,
         supplierIds: [...find.supplierIds],
+        sentFrom: find.from,
+        sentBefore: find.before,
         limit: pageSize,
         offset,
       }),

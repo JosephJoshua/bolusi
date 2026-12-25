@@ -55,6 +55,25 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 }
 
+test('the list narrows to a stage and to the days a Kiriman was sent', async ({ page }) => {
+  await openTransfers(page);
+  await tap(page, 'inventory.transfers.filterOpen');
+  const step = page.getByTestId('inventory.transfers.filterStep');
+  await expect(step.getByText('Selesai', { exact: true })).toHaveCount(0);
+  await step.getByText('Sebagian sampai', { exact: true }).first().click();
+  await step.getByText('30 hari terakhir', { exact: true }).first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-13-filter');
+  await page.getByText('Terapkan', { exact: true }).last().click();
+  await expect(rowWith(page, SHORT)).toBeVisible();
+  await expect(rowWith(page, INCOMING)).toHaveCount(0);
+  await expect(page.getByTestId('inventory.transfers.filterOpen.badge')).toHaveText('1');
+  await shoot(page, 'phone-14-filtered');
+  // The other list starts without a stage picked for this one.
+  await page.getByTestId('inventory.transfers.filter').getByText('Semua', { exact: true }).click();
+  await expect(page.getByTestId('inventory.transfers.filterOpen.badge')).toHaveCount(0);
+  await expect(rowWith(page, INCOMING)).toBeVisible();
+});
+
 test('parts sent here are received into stock', async ({ page }) => {
   await openTransfers(page);
   await rowWith(page, INCOMING).click();
@@ -151,9 +170,10 @@ test('what never arrived is settled, and a write-off asks for its reason', async
   await tap(page, 'inventory.transfer.settle');
   await expect(page.getByTestId('inventory.settle')).toBeVisible();
   await expect(page.getByText('1 belum sampai')).toBeVisible();
-  // Writing it off instead of taking it back asks why.
+  // Nobody has said yet whether it is back or lost, so nothing is filled in.
+  await shoot(page, 'phone-06b-settle-start');
   const line = page.locator('[data-testid^="inventory.settle.line."]').first();
-  await line.locator('[data-testid$=".back"] [aria-label="Kurangi"]').first().click();
+  // Writing it off asks why.
   await line.locator('[data-testid$=".lost"] [aria-label="Tambah"]').first().click();
   await expect(page.getByTestId('inventory.settle.reason')).toBeVisible();
   await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
