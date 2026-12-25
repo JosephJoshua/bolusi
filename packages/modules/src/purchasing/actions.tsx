@@ -25,6 +25,7 @@ import {
 } from './order-form.js';
 import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from './queries.js';
 import {
+  OUTCOME_LABEL,
   returnInput,
   returnProblem,
   settleReturnInput,
@@ -34,7 +35,7 @@ import {
   type SettleReturnDraft,
   type SettleReturnProblem,
 } from './returns/return-form.js';
-import type { ReturnCreditRow, ReturnDetailRow } from './returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from './returns/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
 
 /** Saves a new or changed order, placing it at once when `place`. */
@@ -274,6 +275,59 @@ export function useVoidSupplierCredit(
     save: () => {
       void runner
         .run(() => runtime.run('voidSupplierCredit', { creditId: credit.id, reason }))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Undoes a supplier's answer entered wrong, with why: its parts leave the store and are out again. */
+export function useUndoReturnAnswer(
+  row: ReturnDetailRow,
+  answer: ReturnSettlementRow,
+  onDone: () => void,
+): {
+  readonly runner: ActionRunner;
+  readonly reason: string;
+  readonly setReason: (reason: string) => void;
+  /** Which answer, on one line: "Diganti: 2 pcs". */
+  readonly title: string;
+  /** Its parts, as the history names them. */
+  readonly summary: string;
+  /** Some of its parts have left the store, so it cannot be undone: `consequence` says so. */
+  readonly blocked: boolean;
+  readonly consequence: string;
+  readonly ready: boolean;
+  readonly save: () => void;
+} {
+  const runtime = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState('');
+  const blocked = !answer.reversible;
+  return {
+    runner,
+    reason,
+    setReason,
+    title: tp('purchasing.return.historyTitle', {
+      outcome: tp(OUTCOME_LABEL[answer.outcome]),
+      count: answer.lines.reduce((sum, line) => sum + line.qty, 0),
+    }),
+    summary: receiptItemsLine(answer),
+    blocked,
+    consequence: tp(
+      blocked
+        ? 'purchasing.return.undoBlocked'
+        : answer.outcome === 'replaced'
+          ? 'purchasing.return.undoReplaced'
+          : 'purchasing.return.undoRefused',
+    ),
+    ready: !blocked && reason.trim() !== '',
+    save: () => {
+      void runner
+        .run(() =>
+          runtime.run('undoReturnAnswer', { returnId: row.id, settlementId: answer.id, reason }),
+        )
         .then((result) => {
           if (result !== undefined) onDone();
         });

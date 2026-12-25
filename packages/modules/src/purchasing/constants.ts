@@ -61,6 +61,7 @@ export const PURCHASING_TABLE = {
   returnLines: 'purchasing_return_lines',
   returnSettlements: 'purchasing_return_settlements',
   returnSettlementLines: 'purchasing_return_settlement_lines',
+  returnUndone: 'purchasing_return_undone',
   credits: 'purchasing_credits',
   refunds: 'purchasing_refunds',
   notaPhotos: 'purchasing_nota_photos',
@@ -103,6 +104,8 @@ export const PURCHASING_OP = {
    * with: those parts are out at the supplier again, to settle with the right credit.
    */
   returnSettlementVoided: 'purchasing.return_settlement_voided',
+  /** An owner undid what a supplier was said to answer (Diganti, Ditolak): the parts are out again. */
+  returnAnswerVoided: 'purchasing.return_answer_voided',
   supplierCreditVoided: 'purchasing.supplier_credit_voided',
   gudangPaid: 'purchasing.gudang_paid',
   gudangPaymentVoided: 'purchasing.gudang_payment_voided',

@@ -140,6 +140,13 @@ export async function takenSuppliers(
       .execute()) {
       supplierOf.set(row.id, row.supplierId);
     }
+    for (const row of await db
+      .selectFrom('purchasingReturnUndone')
+      .select('id')
+      .where('id', 'in', returnIds)
+      .execute()) {
+      voided.add(row.id);
+    }
   }
   const consignmentIds = useIds(['consignment_receipt']);
   if (consignmentIds.length > 0) {

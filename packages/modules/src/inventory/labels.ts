@@ -56,6 +56,9 @@ export function movementTitle(movement: MovementRow): string {
         ? ti('inventory.movement.transferArrivedLate', { transfer: movement.useLabel ?? '' })
         : ti('inventory.movement.transferOut', { transfer: movement.useLabel ?? '' });
     case 'reversed':
+      if (movement.useKind === 'return_replacement' || movement.useKind === 'return_refused') {
+        return ti('inventory.movement.returnUndone', { return: movement.useLabel ?? '' });
+      }
       return ti('inventory.movement.receiptVoided', { source: movement.useLabel ?? '' });
     case 'sold':
       // Pieces back from a cancelled or returned sale are a sale's movement with the sign turned.

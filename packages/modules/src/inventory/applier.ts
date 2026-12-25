@@ -543,17 +543,18 @@ export const stockReceivedApplier: Applier = async (db, op) => {
   });
 };
 
-/** A voided delivery's or arrival's parts back out of stock, filed under the same source. */
+/** A voided receipt's parts back out of where they came into, filed under the same source. */
 export const receiptReversedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{
     itemId: string;
     qty: number;
+    place?: 'rusak';
     source: { kind: string; id: string; label: string };
   }>(op);
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'reversed',
-    place: 'stock',
+    place: payload.place ?? 'stock',
     qty: -payload.qty,
     counted: null,
     use: payload.source,

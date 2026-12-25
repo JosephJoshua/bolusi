@@ -421,10 +421,16 @@ export const RECORDED_WITH_STOCK_SOURCE_KINDS = [
 export type RecordedWithStockSourceKind = (typeof RECORDED_WITH_STOCK_SOURCE_KINDS)[number];
 
 /**
- * Receipts an owner can void (a delivery or a Kiriman arrival recorded by mistake): their parts
- * leave stock again in an `inventory.receipt_reversed` movement filed under the same source.
+ * What an owner can take back when it was recorded by mistake (a delivery, a Kiriman arrival, a
+ * supplier's answer to a return): the parts it brought leave again, from the place they came into,
+ * in an `inventory.receipt_reversed` movement filed under the same source.
  */
-export const VOIDABLE_SOURCE_KINDS = ['purchase_receipt', 'transfer_arrival'] as const;
+export const VOIDABLE_SOURCE_KINDS = [
+  'purchase_receipt',
+  'transfer_arrival',
+  'return_replacement',
+  'return_refused',
+] as const;
 export type VoidableSourceKind = (typeof VOIDABLE_SOURCE_KINDS)[number];
 
 /**

@@ -84,6 +84,7 @@ import {
   purchasingReturnLinesTable,
   purchasingReturnSettlementLinesTable,
   purchasingReturnSettlementsTable,
+  purchasingReturnUndoneTable,
   purchasingReturnsTable,
 } from './returns/applier.js';
 import {
@@ -91,6 +92,8 @@ import {
   sendReturnInput,
   settleReturnHandler,
   settleReturnInput,
+  undoReturnAnswerHandler,
+  undoReturnAnswerInput,
   voidSupplierCreditHandler,
   voidSupplierCreditInput,
 } from './returns/commands.js';
@@ -205,6 +208,7 @@ export const purchasingModuleManifest = {
       [PURCHASING_TABLE.returnLines]: purchasingReturnLinesTable,
       [PURCHASING_TABLE.returnSettlements]: purchasingReturnSettlementsTable,
       [PURCHASING_TABLE.returnSettlementLines]: purchasingReturnSettlementLinesTable,
+      [PURCHASING_TABLE.returnUndone]: purchasingReturnUndoneTable,
       [PURCHASING_TABLE.credits]: purchasingCreditsTable,
       [PURCHASING_TABLE.refunds]: purchasingRefundsTable,
       [PURCHASING_TABLE.notaPhotos]: purchasingNotaPhotosTable,
@@ -300,6 +304,11 @@ export const purchasingModuleManifest = {
       permission: INVENTORY_PERMISSION.read,
       input: noteReturnShippingInput,
       handler: noteReturnShippingHandler,
+    },
+    undoReturnAnswer: {
+      permission: INVENTORY_PERMISSION.voidReceipt,
+      input: undoReturnAnswerInput,
+      handler: undoReturnAnswerHandler,
     },
     voidSupplierCredit: {
       permission: P.bills,

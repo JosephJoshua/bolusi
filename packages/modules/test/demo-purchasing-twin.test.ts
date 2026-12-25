@@ -152,6 +152,8 @@ const settle = as('settleReturn', (w) => ({
   note: null,
   lines: [{ itemId: w.screen, qty: 1 }],
 }));
+const undo = (w: World, returnId: string, settlementId: string, role: DemoRepairRole = 'owner') =>
+  w.purchasing(role).run('undoReturnAnswer', { returnId, settlementId, ...VOID });
 const shipping = as('noteReturnShipping', (w) => ({
   courier: 'JNE',
   resi: 'JP55',
@@ -612,6 +614,42 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a replacement voided as a credit': async (w) => {
     const { settlementId } = await settle(w, { returnId: (await sendBack(w)).returnId });
     return w.purchasing('owner').run('voidSupplierCredit', { creditId: settlementId, ...VOID });
+  },
+  'a replacement undone': async (w) => {
+    const { returnId } = await sendBack(w);
+    const { settlementId } = await settle(w, { returnId });
+    return undo(w, returnId, settlementId);
+  },
+  'a refusal undone, back out of Rusak': async (w) => {
+    const { returnId } = await sendBack(w);
+    const { settlementId } = await settle(w, { returnId, outcome: 'refused' });
+    return undo(w, returnId, settlementId);
+  },
+  'an answer undone twice': async (w) => {
+    const { returnId } = await sendBack(w);
+    const { settlementId } = await settle(w, { returnId });
+    return twice(() => undo(w, returnId, settlementId));
+  },
+  'an answer undone that is not there': async (w) => undo(w, (await sendBack(w)).returnId, NOBODY),
+  'a credit undone as an answer': async (w) => {
+    const { returnId } = await sendBack(w);
+    const { settlementId } = await settle(w, {
+      returnId,
+      outcome: 'credited',
+      credit: { amount: 80_000, billId: null, reference: null },
+    });
+    return undo(w, returnId, settlementId);
+  },
+  'an answer undone by a Manajer': async (w) => {
+    const { returnId } = await sendBack(w);
+    const { settlementId } = await settle(w, { returnId });
+    return undo(w, returnId, settlementId, 'manager');
+  },
+  'a refusal undone after its part was written off': async (w) => {
+    const { returnId } = await sendBack(w);
+    const { settlementId } = await settle(w, { returnId, outcome: 'refused' });
+    await sendBack(w, { lines: [{ itemId: w.screen, qty: 1, place: 'rusak' }] });
+    return undo(w, returnId, settlementId);
   },
   'a credit voided after the supplier gave it back': async (w) => {
     const { settlementId } = await settle(w, {

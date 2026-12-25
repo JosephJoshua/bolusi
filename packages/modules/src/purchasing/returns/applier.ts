@@ -75,6 +75,26 @@ export const purchasingReturnSettlementLinesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const purchasingReturnUndoneTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    return_id: 'text',
+    outcome: 'text',
+    note: 'text',
+    settled_by: 'text',
+    settled_at: 'integer',
+    undone_by: 'text',
+    undone_at: 'integer',
+    reason: 'text',
+  },
+  primaryKey: ['id'],
+  entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
 export const purchasingCreditsTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -226,6 +246,42 @@ export const returnSettlementVoidedApplier: Applier = async (db, op) => {
     .deleteFrom('purchasingReturnSettlementLines')
     .where('settlementId', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .execute();
+  await db
+    .deleteFrom('purchasingReturnSettlements')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+/**
+ * An answer undone: its row moves out of the standing ones, so its parts are out at the supplier
+ * again everywhere they are counted, and what it was stays for the return's history.
+ */
+export const returnAnswerVoidedApplier: Applier = async (db, op) => {
+  const { reason } = payloadOf<{ readonly reason: string }>(op);
+  const answer = await db
+    .selectFrom('purchasingReturnSettlements')
+    .select(['storeId', 'returnId', 'outcome', 'note', 'userId', 'at'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (answer === undefined || answer.outcome === 'credited') return;
+  await db
+    .insertInto('purchasingReturnUndone')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: answer.storeId,
+      returnId: answer.returnId,
+      outcome: answer.outcome,
+      note: answer.note,
+      settledBy: answer.userId,
+      settledAt: Number(answer.at),
+      undoneBy: op.userId,
+      undoneAt: op.timestamp,
+      reason,
+    })
     .execute();
   await db
     .deleteFrom('purchasingReturnSettlements')

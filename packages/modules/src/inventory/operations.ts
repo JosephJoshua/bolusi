@@ -365,11 +365,13 @@ export const itemExchangedPayload = itemSaleReversedPayloadV1
     path: ['cause'],
   });
 
-/** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
+/** A voided receipt's parts back out: as they came, from where they came into, filed under it. */
 export const receiptReversedPayload = z
   .object({
     itemId: zUuidV7,
     qty: zQty,
+    /** Only for parts a supplier refused that went back to Rusak; usable stock otherwise. */
+    place: z.literal('rusak').optional(),
     source: z
       .object({
         kind: z.enum(VOIDABLE_SOURCE_KINDS),

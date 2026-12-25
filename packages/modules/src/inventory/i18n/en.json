@@ -273,7 +273,8 @@
     "unsold": "Back from sale {sale}",
     "warrantySwap": "Warranty swap {sale}",
     "consignmentIn": "Titip jual from {source}",
-    "consignmentOut": "Taken back by {source}"
+    "consignmentOut": "Taken back by {source}",
+    "returnUndone": "Return result {return} undone"
   },
   "stepper": {
     "decrease": "Fewer",

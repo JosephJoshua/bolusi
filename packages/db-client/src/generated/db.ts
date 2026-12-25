@@ -1172,6 +1172,20 @@ export interface PurchasingReturnTracking {
   updatedBy: string;
 }
 
+export interface PurchasingReturnUndone {
+  id: string | null;
+  note: string | null;
+  outcome: string;
+  reason: string;
+  returnId: string;
+  settledAt: number;
+  settledBy: string;
+  storeId: string;
+  tenantId: string;
+  undoneAt: number;
+  undoneBy: string;
+}
+
 export interface PurchasingSuppliers {
   archived: number;
   createdAt: number;
@@ -2058,6 +2072,7 @@ export interface DB {
   purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingReturnShipping: PurchasingReturnShipping;
   purchasingReturnTracking: PurchasingReturnTracking;
+  purchasingReturnUndone: PurchasingReturnUndone;
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;

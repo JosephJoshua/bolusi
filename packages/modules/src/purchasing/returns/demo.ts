@@ -15,8 +15,10 @@ import {
   type ReturnDetailRow,
   type ReturnRow,
   type ReturnSettlementRow,
+  type UndoneAnswerRow,
 } from './queries.js';
-import type { ReturnLineState } from './state.js';
+import { requireStandingAnswer } from './rules.js';
+import { answerStock, type ReturnLineState } from './state.js';
 
 type Input = Record<string, unknown>;
 
@@ -80,12 +82,22 @@ export interface DemoReturnsOptions {
     line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
     of: { readonly id: string; readonly label: string },
   ) => void;
+  /** Takes what an answer brought in back off the made-up shelf, refused once some moved on. */
+  readonly undoStock: (
+    outcome: Exclude<ReturnOutcome, 'credited'>,
+    lines: readonly StockLine[],
+    of: { readonly id: string; readonly label: string },
+  ) => void;
+  readonly held: (itemId: string, place: StockPlace) => number;
 }
+
+type StockLine = ReturnType<typeof answerStock>[number];
 
 export function demoReturns(options: DemoReturnsOptions) {
   const returns: DemoReturn[] = [];
   const settlements: DemoSettlement[] = [];
   const credits: DemoCredit[] = [];
+  const undone: { answer: DemoSettlement; by: Person; at: number; reason: string }[] = [];
   let counter = 0;
   const person = (): Person => ({ userId: options.actor().userId, name: options.actor().name });
 
@@ -133,6 +145,17 @@ export function demoReturns(options: DemoReturnsOptions) {
       open: lines.reduce((sum, line) => sum + line.open, 0),
     };
   };
+  const answerOf = (ret: DemoReturn, s: DemoSettlement) => ({
+    id: s.id,
+    outcome: s.outcome,
+    at: s.at,
+    userName: s.by.name,
+    note: s.note,
+    lines: s.lines.map((l) => ({
+      ...l,
+      name: ret.lines.find((line) => line.itemId === l.itemId)?.name ?? '',
+    })),
+  });
   const detail = (ret: DemoReturn): ReturnDetailRow => ({
     ...row(ret),
     sentBy: ret.sentBy.userId,
@@ -142,15 +165,21 @@ export function demoReturns(options: DemoReturnsOptions) {
       .filter((s) => s.returnId === ret.id)
       .sort((a, b) => b.at - a.at)
       .map((s): ReturnSettlementRow => ({
-        id: s.id,
-        outcome: s.outcome,
-        at: s.at,
-        userName: s.by.name,
-        note: s.note,
-        lines: s.lines.map((l) => ({
-          ...l,
-          name: ret.lines.find((line) => line.itemId === l.itemId)?.name ?? '',
-        })),
+        ...answerOf(ret, s),
+        reversible:
+          s.outcome !== 'credited' &&
+          answerStock(s.outcome, s.lines, ret.lines).every(
+            (line) => options.held(line.itemId, line.place ?? 'stock') >= line.qty,
+          ),
+      })),
+    undone: undone
+      .filter(({ answer }) => answer.returnId === ret.id)
+      .sort((a, b) => b.at - a.at)
+      .map(({ answer, by, at, reason }): UndoneAnswerRow => ({
+        ...answerOf(ret, answer),
+        undoneAt: at,
+        undoneByName: by.name,
+        reason,
       })),
   });
   const find = (returnId: unknown): DemoReturn => {
@@ -312,6 +341,28 @@ export function demoReturns(options: DemoReturnsOptions) {
           }
         }
         return Promise.resolve(done);
+      },
+      undoReturnAnswer: (input: Input) => {
+        const ret = find(input['returnId']);
+        const id = String(input['settlementId']);
+        const answer = settlements.find((s) => s.id === id);
+        requireStandingAnswer(
+          id,
+          answer,
+          undone.some((one) => one.answer.id === id),
+        );
+        options.undoStock(answer.outcome, answerStock(answer.outcome, answer.lines, ret.lines), {
+          id: answer.id,
+          label: ret.returnNumber,
+        });
+        settlements.splice(settlements.indexOf(answer), 1);
+        undone.push({
+          answer,
+          by: person(),
+          at: options.clock(),
+          reason: String(input['reason'] ?? '').trim(),
+        });
+        return Promise.resolve({ settlementId: answer.id });
       },
       // The credit and the settlement it closed parts with go together: the parts are out again.
       voidSupplierCredit: (input: Input) => {

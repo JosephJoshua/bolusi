@@ -864,6 +864,13 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
   }
 };
 
+/** Pieces of one part at one of the store's places: its usable stock unless it says Rusak. */
+interface PlacedPieces {
+  readonly itemId: string;
+  readonly qty: number;
+  readonly place?: StockPlace;
+}
+
 /**
  * A receipt's parts can leave stock again only while they are all still there: the store held at
  * least as many when it was voided, and holds as many now (a take synced since counts too). Once
@@ -872,14 +879,15 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
 export async function requireReversible(
   db: Db,
   op: Pick<SignedOperation, 'tenantId' | 'storeId' | 'timestamp' | 'entityId'>,
-  lines: readonly { readonly itemId: string; readonly qty: number }[],
+  lines: readonly PlacedPieces[],
 ): Promise<void> {
   for (const line of lines) {
-    const then = await onHandBefore(db, op, line.itemId, 'stock', {
+    const place = line.place ?? 'stock';
+    const then = await onHandBefore(db, op, line.itemId, place, {
       at: op.timestamp,
       id: op.entityId,
     });
-    const now = await onHandBefore(db, op, line.itemId, 'stock', {
+    const now = await onHandBefore(db, op, line.itemId, place, {
       at: Number.MAX_SAFE_INTEGER,
       id: op.entityId,
     });
@@ -899,7 +907,7 @@ export async function requireReversible(
 export async function isReversible(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
-  lines: readonly { readonly itemId: string; readonly qty: number }[],
+  lines: readonly PlacedPieces[],
 ): Promise<boolean> {
   try {
     await requireReversible(
@@ -916,8 +924,8 @@ export async function isReversible(
 
 /**
  * A receipt's parts leave stock once, as they came, on the way to voiding it: the same part and
- * quantity the receipt brought into this store, while the receipt still stands and all its parts
- * are still there. They come before the void, which then requires them (`requireReversed`), so a
+ * quantity the receipt brought into this store, from the place it brought them to, while the
+ * receipt still stands and all its parts are still there. They come before the void, which then requires them (`requireReversed`), so a
  * receipt never ends voided with its parts still counted in stock.
  */
 export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
@@ -926,6 +934,7 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
     const payload = payloadOf<{
       readonly itemId: string;
       readonly qty: number;
+      readonly place?: 'rusak';
       readonly source: {
         readonly kind: VoidableSourceKind;
         readonly id: string;
@@ -934,7 +943,7 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
     }>(op);
     const came = await ctx.db
       .selectFrom('inventoryMovements')
-      .select(['qty', 'useLabel'])
+      .select(['qty', 'useLabel', 'place'])
       .where('tenantId', '=', op.tenantId)
       .where('storeId', '=', op.storeId ?? '')
       .where('useId', '=', payload.source.id)
@@ -948,7 +957,11 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
         details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: payload.source.id },
       });
     }
-    if (Number(came.qty) !== payload.qty || came.useLabel !== payload.source.label) {
+    if (
+      Number(came.qty) !== payload.qty ||
+      came.useLabel !== payload.source.label ||
+      came.place !== (payload.place ?? 'stock')
+    ) {
       throw refuse('wrongSource', {
         code: 'VALIDATION_FAILED',
         details: { field: 'qty', issue: 'not as it came in' },

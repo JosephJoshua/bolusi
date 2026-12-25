@@ -2205,6 +2205,10 @@ The owner chose these six from the audit's list of what was missing.
 - **A mistyped Modal awal can be corrected** by whoever reads costs, at any time, also after later
   deliveries: the average is worked out again from that count on, as when a delivery's price is
   fixed.
+- **"Diganti" or "Ditolak" recorded by mistake can be undone** by an owner, with a reason, while
+  the pieces it brought in are still in the store: they leave again, the return waits for the
+  supplier once more, and the undone answer stays in its history. A credit is still undone with
+  "Batalkan kredit".
 
 ## Open product choices
 

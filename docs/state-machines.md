@@ -264,6 +264,8 @@ step stay with whoever buys.
   supplier's credit (`aboveCredit`) by the judging side's own balances.
 - **Return:** parts leave at once; each part is settled `replaced`, `refused` or
   `credited` (credit needs the bills permission) until nothing is still out.
+  An owner undoes `replaced` or `refused` (`purchasing.return_answer_voided`), in
+  one unit with its pieces leaving stock or Rusak again (`inventory.receipt_reversed`).
   Sending needs "Belanja sparepart" or the returns permission
   (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi
   photo are noted when sent or later (`purchasing.return_tracked`, latest wins).

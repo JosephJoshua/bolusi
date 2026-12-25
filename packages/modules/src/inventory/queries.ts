@@ -487,6 +487,8 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
           .execute();
   const lotIds = new Set(lots.map((row) => row.id));
   const delivery = (row: MovementRecord) => ({ receiptId: row.useId!, at: Number(row.at) });
+  // Pieces a supplier was wrongly said to refuse never came back to Rusak.
+  const undone = new Set(moved.flatMap((row) => (row.kind === 'reversed' ? [row.useId] : [])));
   return items.map(toPart).map((item) => {
     const own = moved.filter((row) => row.itemId === item.id);
     return {
@@ -494,7 +496,7 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
       lots: named.filter((row) => row.itemId === item.id),
       moves: own.flatMap((row) => {
         const qty = placeQty({ ...row, qty: Number(row.qty) }, 'rusak');
-        if (qty === 0) return [];
+        if (qty === 0 || (row.useId !== null && undone.has(row.useId))) return [];
         const kind = lotIds.has(row.id)
           ? ('lot' as const)
           : row.kind === 'sent' && row.useKind === 'supplier_return'

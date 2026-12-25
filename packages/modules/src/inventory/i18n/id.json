@@ -273,7 +273,8 @@
     "unsold": "Kembali dari penjualan {sale}",
     "warrantySwap": "Ganti garansi {sale}",
     "consignmentIn": "Titip jual dari {source}",
-    "consignmentOut": "Diambil kembali oleh {source}"
+    "consignmentOut": "Diambil kembali oleh {source}",
+    "returnUndone": "Hasil retur {return} dibatalkan"
   },
   "stepper": {
     "decrease": "Kurangi",

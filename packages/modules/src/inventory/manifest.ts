@@ -264,7 +264,7 @@ export const INVENTORY_PERMISSIONS = {
     isDangerous: true,
     decision: true,
     description:
-      'Can void a received supplier delivery or Kiriman arrival, taking its parts back out of stock.',
+      "Can void a received supplier delivery or Kiriman arrival, or a supplier's answer to a return, taking its parts back out of stock.",
   },
   [INVENTORY_PERMISSION.returnParts]: {
     scope: 'store',

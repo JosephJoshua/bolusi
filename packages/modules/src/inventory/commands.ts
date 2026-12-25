@@ -903,6 +903,8 @@ export function receiptReversedOp(
   reversed: {
     readonly itemId: string;
     readonly qty: number;
+    /** Where they came into, when that is Rusak. */
+    readonly place?: 'rusak';
     readonly source: {
       readonly kind: VoidableSourceKind;
       readonly id: string;
@@ -914,7 +916,7 @@ export function receiptReversedOp(
     type: INVENTORY_OP.receiptReversed,
     entityType: INVENTORY_MOVEMENT_ENTITY,
     entityId: ctx.newId(),
-    payload: { itemId: reversed.itemId, qty: reversed.qty, source: reversed.source },
+    payload: reversed,
   });
 }
 

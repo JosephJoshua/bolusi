@@ -894,6 +894,32 @@ export async function stockJournalOf(
           },
     );
   }
+  // An answer an owner undid: its pieces came onto the shelf, and went off it again when undone.
+  const undone = await db
+    .selectFrom('purchasingReturnSettlementLines as l')
+    .innerJoin('purchasingReturnUndone as u', 'u.id', 'l.settlementId')
+    .select(['u.id', 'u.settledAt', 'u.undoneAt', 'u.returnId', 'u.outcome', 'l.itemId', 'l.qty'])
+    .where('u.storeId', 'in', stores)
+    .execute();
+  for (const row of undone) {
+    const source = {
+      kind:
+        row.outcome === 'refused' ? ('return_refused' as const) : ('return_replacement' as const),
+      id: row.id,
+    };
+    const pieces = Number(row.qty);
+    lotOf(row.returnId, row.itemId)?.events.push(
+      { kind: 'shelf', id: row.id, at: Number(row.settledAt), pieces, source },
+      {
+        kind: 'shelf',
+        id: row.id,
+        at: Number(row.undoneAt),
+        pieces: -pieces,
+        source,
+        undone: true,
+      },
+    );
+  }
   const credits = await db
     .selectFrom('purchasingReturnSettlements as s')
     .innerJoin('purchasingCredits as c', 'c.id', 's.id')

@@ -558,6 +558,120 @@ describe('voiding a wrong credit note', () => {
   });
 });
 
+describe('undoing an answer entered wrong', () => {
+  const answered = async (
+    h: RepairHarness,
+    outcome: 'replaced' | 'refused',
+    place: 'stock' | 'rusak' = 'rusak',
+  ) => {
+    const { supplierId, itemId } = await setUp(h);
+    const { returnId, returnNumber } = await send(h, supplierId, [{ itemId, qty: 2, place }]);
+    const { settlementId } = (await h.purchasing(
+      'settleReturn',
+      { returnId, outcome, lines: [{ itemId, qty: 2 }], note: null },
+      h.ownerId,
+    )) as { settlementId: string };
+    const undo = (userId = h.ownerId, reason = 'Salah pilih') =>
+      h.purchasing('undoReturnAnswer', { returnId, settlementId, reason }, userId);
+    const held = async () => {
+      const row = await part(h, itemId);
+      return [row.onHand, row.rusak];
+    };
+    return { supplierId, itemId, returnId, returnNumber, settlementId, undo, held };
+  };
+
+  test('a replacement leaves stock, the parts are out again, and the history keeps it', async () => {
+    const h = await harness(7650);
+    const { itemId, returnId, returnNumber, settlementId, undo, held } = await answered(
+      h,
+      'replaced',
+    );
+    expect(await held()).toEqual([7, 0]);
+    expect((await returned(h, returnId)).settlements).toMatchObject([{ reversible: true }]);
+    await undo();
+    expect(await held()).toEqual([5, 0]);
+    const last = (await part(h, itemId)).movements[0]!;
+    expect([movementTitle(last), movementChange(last)]).toEqual([
+      `Hasil retur ${returnNumber} dibatalkan`,
+      '−2',
+    ]);
+    const detail = await returned(h, returnId);
+    expect([detail.open, detail.settlements]).toEqual([2, []]);
+    expect(detail.undone).toMatchObject([
+      {
+        id: settlementId,
+        outcome: 'replaced',
+        reason: 'Salah pilih',
+        lines: [{ itemId, qty: 2, name: 'LCD Redmi Note 10' }],
+      },
+    ]);
+    await expectRefused(undo(), 'VALIDATION_FAILED', 'purchasing.refusal.answerUndone');
+    // The right answer is then recorded as usual.
+    await h.purchasing(
+      'settleReturn',
+      { returnId, outcome: 'refused', lines: [{ itemId, qty: 2 }], note: null },
+      h.ownerId,
+    );
+    expect(await held()).toEqual([5, 2]);
+  });
+
+  test('refused parts leave the place they went back to', async () => {
+    const h = await harness(7651);
+    const rusak = await answered(h, 'refused');
+    expect(await rusak.held()).toEqual([5, 2]);
+    await rusak.undo();
+    expect(await rusak.held()).toEqual([5, 0]);
+    const h2 = await harness(7652);
+    const stock = await answered(h2, 'refused', 'stock');
+    expect(await stock.held()).toEqual([5, 2]);
+    await stock.undo();
+    expect(await stock.held()).toEqual([3, 2]);
+  });
+
+  test('owners only, and not once the parts moved on', async () => {
+    const h = await harness(7653);
+    const { itemId, returnId, undo } = await answered(h, 'replaced');
+    await expectRefused(undo(h.managerId), 'PERMISSION_DENIED');
+    await h.runInventory(
+      'countStock',
+      { counts: [{ itemId, counted: 1 }], note: 'Hilang' },
+      h.storeOwnerId,
+    );
+    expect((await returned(h, returnId)).settlements).toMatchObject([{ reversible: false }]);
+    await expectRefused(undo(), 'VALIDATION_FAILED', 'inventory.refusal.stockMovedOn');
+  });
+
+  test('a device that sends the undo without its stock, or stock from the wrong place, is refused', async () => {
+    const h = await harness(7654);
+    const { itemId, settlementId, returnNumber } = await answered(h, 'refused');
+    const settled = (await h.ownOps()).find((op) => op.type === 'purchasing.return_settled')!;
+    await expectRefused(
+      h.checkRule({
+        ...settled,
+        type: 'purchasing.return_answer_voided',
+        payload: { reason: 'Salah' },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'inventory.refusal.notReversed',
+    );
+    const received = (await h.ownOps()).find((op) => op.type === 'inventory.stock_received')!;
+    await expectRefused(
+      h.checkRule({
+        ...received,
+        entityId: '01920000-0000-7000-8000-00000000beef',
+        type: 'inventory.receipt_reversed',
+        payload: {
+          itemId,
+          qty: 2,
+          source: { kind: 'return_refused', id: settlementId, label: returnNumber },
+        },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+      'inventory.refusal.wrongSource',
+    );
+  });
+});
+
 describe('what returned parts cost', () => {
   const SYSTEM_USER = '01920000-0000-7000-8000-00000000c0de';
   test('refused or replaced, they come back at what they left at, not the average of that day', async () => {

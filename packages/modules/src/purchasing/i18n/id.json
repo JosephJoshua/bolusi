@@ -29,7 +29,8 @@
     "returnTracked": "Pengiriman retur dicatat",
     "returnShippingPaid": "Ongkir retur dibayar",
     "consignmentReceived": "Barang titip jual diterima",
-    "consignmentTakenBack": "Barang titip jual diambil kembali"
+    "consignmentTakenBack": "Barang titip jual diambil kembali",
+    "returnAnswerVoided": "Hasil retur dibatalkan, barang di supplier lagi"
   },
   "refusal": {
     "receiptReturned": "Sebagian barang penerimaan ini sudah diretur ke supplier, jadi tidak bisa dibatalkan.",
@@ -86,7 +87,10 @@
     "returnShippingPaid": "Ongkir retur ini sudah dicatat.",
     "consignmentMismatch": "Data titip jual tidak sesuai. Coba lagi.",
     "consignedItem": "Barang titip jual tidak dipesan. Terima dari halaman supplier.",
-    "notConsignedHere": "Barang ini bukan titip jual dari supplier ini."
+    "notConsignedHere": "Barang ini bukan titip jual dari supplier ini.",
+    "answerNotFound": "Hasil retur ini tidak ada di toko ini.",
+    "answerUndone": "Hasil retur ini sudah dibatalkan.",
+    "answerIsCredit": "Hasil retur ini kredit. Batalkan kreditnya."
   },
   "stage": {
     "draft": "Draf",
@@ -533,7 +537,8 @@
     "done": {
       "sent": "Retur dikirim. Stok sudah dikurangi.",
       "settled": "Hasil retur dicatat.",
-      "creditVoided": "Kredit dibatalkan."
+      "creditVoided": "Kredit dibatalkan.",
+      "undone": "Hasil retur dibatalkan."
     },
     "form": {
       "title": "Retur baru",
@@ -586,7 +591,12 @@
     "voidCreditHint": "Hasil retur ikut dibatalkan dan barang kembali tercatat di supplier. Catat ulang dengan kredit yang benar.",
     "creditVoided": "Kredit dibatalkan",
     "creditRecorded": "Dicatat {name}, {date}",
-    "creditVoidedBy": "Dibatalkan {name}, {date}"
+    "creditVoidedBy": "Dibatalkan {name}, {date}",
+    "undo": "Batalkan hasil retur",
+    "undoReplaced": "Barang pengganti keluar dari stok dan retur kembali menunggu jawaban supplier.",
+    "undoRefused": "Barang keluar dari toko dan retur kembali menunggu jawaban supplier.",
+    "undoBlocked": "Barangnya sudah keluar dari toko, jadi hasil retur ini tidak bisa dibatalkan. Koreksi stoknya jika jumlahnya salah.",
+    "undone": "{outcome}, dibatalkan"
   },
   "receiptVoid": {
     "choice": "{when} · {count} barang",

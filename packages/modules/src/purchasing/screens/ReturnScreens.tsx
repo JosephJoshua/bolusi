@@ -5,6 +5,7 @@
  */
 import { formatMoney } from '@bolusi/i18n';
 import {
+  Banner,
   ListRow,
   QuantityStepper,
   Rows,
@@ -29,7 +30,12 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, rupiahDigits, rupiahFieldText } from '../../shared/rupiah.js';
-import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
+import {
+  useSendReturn,
+  useSettleReturn,
+  useUndoReturnAnswer,
+  useVoidSupplierCredit,
+} from '../actions.js';
 import {
   MAX_PAYMENT,
   MAX_PAYMENT_REFERENCE,
@@ -41,7 +47,7 @@ import {
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
 import { wholeParts } from '../../shared/whole-parts.js';
-import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from '../returns/queries.js';
 import {
   OUTCOME_LABEL,
   PLACE_LABEL,
@@ -258,6 +264,8 @@ export interface ReturnDetailProps {
   readonly onShipping: (row: ReturnDetailRow, shipping: ReturnShippingRow) => void;
   /** Batalkan kredit: a credit note entered wrong (only for whoever reads the store's bills). */
   readonly onVoidCredit: (row: ReturnDetailRow, credit: ReturnCreditRow) => void;
+  /** Batalkan hasil retur: an answer entered wrong (owners). */
+  readonly onUndoAnswer: (row: ReturnDetailRow, answer: ReturnSettlementRow) => void;
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
   readonly hideBack?: boolean | undefined;
@@ -271,6 +279,7 @@ export function ReturnDetail({
   onSettle,
   onShipping,
   onVoidCredit,
+  onUndoAnswer,
   notice,
   onClearNotice,
   hideBack = false,
@@ -294,6 +303,8 @@ export function ReturnDetail({
         return onShipping(row, to.shipping);
       case 'voidCredit':
         return onVoidCredit(row, to.credit);
+      case 'undoAnswer':
+        return onUndoAnswer(row, to.answer);
     }
   };
   return (
@@ -364,6 +375,74 @@ export function VoidCreditStep({
           testID={`${testID}.reason`}
         />
       </View>
+    </FlowScreen>
+  );
+}
+
+// ── undoing an answer ─────────────────────────────────────────────────────────────────────────
+
+export interface UndoAnswerStepProps {
+  readonly chrome: ScreenChrome;
+  readonly row: ReturnDetailRow;
+  readonly answer: ReturnSettlementRow;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+  readonly testID?: string | undefined;
+}
+
+/** Batalkan hasil retur: an answer entered wrong, with why. It stays in the history. */
+export function UndoAnswerStep({
+  chrome,
+  row,
+  answer,
+  onDone,
+  onCancel,
+  testID = 'purchasing.undoAnswer',
+}: UndoAnswerStepProps): React.JSX.Element {
+  const form = useUndoReturnAnswer(row, answer, onDone);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tp('purchasing.return.undo')}
+      dirty={form.reason.trim() !== ''}
+      onBack={onCancel}
+      // An answer that cannot be undone says why and what to do: there is nothing to press.
+      {...(form.blocked
+        ? {}
+        : {
+            primaryLabel: tp('purchasing.return.undo'),
+            primaryVariant: 'destructive' as const,
+            onPrimary: form.save,
+            primaryDisabled: !form.ready,
+            primaryHint: tp('purchasing.bill.voidReasonFirst'),
+          })}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.value}>{form.title}</Text>
+      <Text style={styles.meta}>{form.summary}</Text>
+      <Text style={styles.meta}>{wholeParts([row.supplierName, row.returnNumber])}</Text>
+      {form.blocked ? (
+        <View style={styles.field}>
+          <Banner variant="warning" message={form.consequence} testID={`${testID}.blocked`} />
+        </View>
+      ) : (
+        <>
+          <Text style={[styles.meta, styles.field]}>{form.consequence}</Text>
+          <View style={styles.field}>
+            <TextInput
+              label={tp('purchasing.bill.voidReason')}
+              value={form.reason}
+              onChangeText={form.setReason}
+              multiline
+              maxLength={MAX_RETURN_REASON}
+              testID={`${testID}.reason`}
+            />
+          </View>
+        </>
+      )}
     </FlowScreen>
   );
 }

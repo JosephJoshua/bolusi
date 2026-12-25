@@ -537,6 +537,17 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     source: { id: string; label: string },
   ) => string;
   /** Parts sent to a supplier for a return, or come back from it (a replacement, or refused). */
+  /** Takes back what a supplier's answer brought in, refused once some of it moved on. */
+  readonly reverseDemoReturn: (
+    outcome: 'replaced' | 'refused',
+    lines: readonly {
+      readonly itemId: string;
+      readonly qty: number;
+      readonly place?: 'rusak';
+    }[],
+    of: { readonly id: string; readonly label: string },
+  ) => void;
+  readonly demoHeld: (itemId: string, place: StockPlace) => number;
   readonly returnDemoStock: (
     direction: 'out' | 'replaced' | 'refused',
     line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
@@ -2177,6 +2188,24 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         place: direction === 'refused' ? line.place : 'stock',
       });
     },
+    demoHeld: inPlace,
+    reverseDemoReturn: (
+      outcome: 'replaced' | 'refused',
+      lines: readonly { itemId: string; qty: number; place?: 'rusak' }[],
+      of: { id: string; label: string },
+    ) => {
+      if (lines.some((line) => inPlace(line.itemId, line.place ?? 'stock') < line.qty)) {
+        throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
+      }
+      for (const { itemId, qty, place } of lines) {
+        record(itemId, 'reversed', -qty, {
+          useKind: outcome === 'replaced' ? 'return_replacement' : 'return_refused',
+          useId: of.id,
+          useLabel: of.label,
+          place: place ?? 'stock',
+        });
+      }
+    },
     seedDemoRusak: ({
       itemId,
       qty,
@@ -2216,7 +2245,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
               item: row(item),
               lots,
               moves: own.flatMap((m) => {
-                const qty = placeQty(m, 'rusak');
+                const undone = own.some((r) => r.kind === 'reversed' && r.useId === m.useId);
+                const qty = undone ? 0 : placeQty(m, 'rusak');
                 const kind = lots.includes(m)
                   ? ('lot' as const)
                   : m.kind === 'sent' && m.useKind === 'supplier_return'
