@@ -39,7 +39,7 @@ export interface StaffTransportConfig {
    * none; the server then takes nobody it cannot prove (it still takes a personal phone's person).
    */
   readonly personSession?: (actingUserId: string) => Promise<string | null>;
-  /** A fresh random id, naming one request to add someone (@bolusi/schemas `zRequestKey`). */
+  /** A fresh random id, naming one request to add something (@bolusi/schemas `zRequestKey`). */
   readonly newId: () => string;
   /** Injected for tests; defaults to the global. */
   readonly fetchImpl?: typeof fetch;
@@ -54,6 +54,8 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
   let adding: { readonly person: string; readonly key: string } | null = null;
   /** The store last asked for, kept the same way. */
   let addingStore: { readonly store: string; readonly key: string } | null = null;
+  /** And the role. */
+  let addingRole: { readonly role: string; readonly key: string } | null = null;
 
   const call = async (
     actingUserId: string,
@@ -204,10 +206,15 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
 
     async createRole({ actingUserId, name, copyFromRoleId }) {
-      const json = (await call(actingUserId, 'POST', '/v1/roles', { name, copyFromRoleId })) as {
-        readonly roleId?: unknown;
-      } | null;
+      const role = JSON.stringify([actingUserId, name, copyFromRoleId]);
+      if (addingRole?.role !== role) addingRole = { role, key: config.newId() };
+      const json = (await call(actingUserId, 'POST', '/v1/roles', {
+        name,
+        copyFromRoleId,
+        key: addingRole.key,
+      })) as { readonly roleId?: unknown } | null;
       if (typeof json?.roleId !== 'string') throw new StaffAdminError('unexpected');
+      addingRole = null;
       return { roleId: json.roleId };
     },
 

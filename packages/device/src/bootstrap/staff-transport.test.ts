@@ -111,6 +111,25 @@ describe('the staff wire', () => {
     expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
   });
 
+  test('a role made again after a lost answer is the same request; another role is another', async () => {
+    const keys: unknown[] = [];
+    let lost = true;
+    const doFetch = vi.fn((_url: string, init: RequestInit) => {
+      keys.push((JSON.parse(init.body as string) as { key: unknown }).key);
+      if (!lost) return Promise.resolve(jsonResponse(201, { roleId: 'r-new' }));
+      lost = false;
+      return Promise.reject(new TypeError('Network request failed'));
+    });
+    const port = admin(doFetch as unknown as typeof fetch);
+    const senior = { actingUserId: 'u-owner', name: 'Kasir senior', copyFromRoleId: 'r-1' };
+
+    await expect(port.createRole(senior)).rejects.toBeInstanceOf(StaffAdminError);
+    await port.createRole(senior);
+    await port.createRole({ ...senior, name: 'Kasir malam' });
+
+    expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
+  });
+
   test('update sends only what changed; setActive picks the endpoint', async () => {
     const doFetch = vi.fn(async () => jsonResponse(200, { userId: 'u-1' }));
     const port = admin(doFetch as unknown as typeof fetch);

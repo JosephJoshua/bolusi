@@ -439,9 +439,12 @@ export type PutRoleLimitsReq = z.infer<typeof PutRoleLimitsReq>;
 /** The longest role name the editor takes. */
 export const ROLE_NAME_MAX = 40;
 const zRoleName = z.string().trim().min(1).max(ROLE_NAME_MAX);
-/** A new store role, starting as a copy of another (its switches and whether it is limited). */
+/**
+ * A new store role, starting as a copy of another (its switches and whether it is limited). `key`:
+ * this request's own, so one asked again after its answer was lost makes one role.
+ */
 export const CreateRoleReq = z
-  .object({ name: zRoleName, copyFromRoleId: z.string().uuid() })
+  .object({ name: zRoleName, copyFromRoleId: z.string().uuid(), key: zRequestKey.optional() })
   .strict();
 export type CreateRoleReq = z.infer<typeof CreateRoleReq>;
 
