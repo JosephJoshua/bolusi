@@ -80,8 +80,8 @@ export function useDecisionPrompt(input: {
     setOpen(null);
     current?.resolve(opened);
   }, []);
-  // Leaving the screen (a lock, a switch) answers "not approved".
-  useEffect(() => () => pending.current?.resolve(false), []);
+  // Leaving the screen (a lock, a switch) answers "not approved" and closes the prompt with it.
+  useEffect(() => () => finish(false), [finish]);
   return {
     ask,
     prompt:
