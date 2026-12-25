@@ -80,12 +80,16 @@ describe('the web app', () => {
   test('the back office gets its own page and assets under /app', async () => {
     const { app } = makeTestApp({ webDir: build() });
 
-    for (const path of ['/app', '/app/', '/app/servisan/123']) {
+    for (const path of ['/app/', '/app/servisan/123']) {
       const res = await app.request(`http://srv.test${path}`);
       expect(res.status, path).toBe(200);
       expect(res.headers.get('cache-control')).toBe('no-cache');
       expect(await res.text(), path).toContain('Bolusi kantor');
     }
+    // Without its last slash the page would sit outside its service worker's reach.
+    const bare = await app.request('http://srv.test/app?open=x');
+    expect(bare.status).toBe(302);
+    expect(bare.headers.get('location')).toBe('/app/?open=x');
     // A path that only starts with the same letters is the customer's site.
     expect(await (await app.request('http://srv.test/apple')).text()).not.toContain('kantor');
 
