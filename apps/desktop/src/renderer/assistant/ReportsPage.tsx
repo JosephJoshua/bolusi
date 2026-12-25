@@ -871,6 +871,7 @@ function ReportTable({
 
 /** A table of many figures sits closer, so all of them fit the smallest counter screen. */
 function cellPad(table: ReportTableModel): string {
+  if (table.columns.length > 9) return 'px-1 py-2';
   return table.columns.length > 7 ? 'px-1.5 py-2' : 'px-3 py-2';
 }
 

@@ -340,12 +340,7 @@ function explainedOf(table: ReportRes['tables'][number]): string | null {
 }
 
 /** Rows with no records of their own to open. */
-const NOT_OPENED: ReadonlySet<string> = new Set([
-  'others',
-  'otherCustomers',
-  'line.correction',
-  'flow.correction',
-]);
+const NOT_OPENED: ReadonlySet<string> = new Set(['others', 'otherCustomers', 'flow.correction']);
 
 /** Reports of what stood at the end of the period, not of what happened in it. */
 const POSITION_REPORTS: ReadonlySet<ReportId> = new Set(['balance']);
@@ -452,11 +447,12 @@ function rowLabel(table: ReportTableId, row: ReportRow): string {
   return row.label;
 }
 
-/** A record's line: why it came back, then where and who. */
+/** A record's line: why it came back, then where and who, or that Bolusi made it itself. */
 function recordDetail(row: ReportRow): string | null {
   const why =
     row.term !== undefined && saysWhy('records', row) ? t(`auth.reports.row.${row.term}`) : null;
-  return [why, row.detail].filter(Boolean).join(' · ') || null;
+  const by = row.automatic === true ? t('auth.reports.row.automatic') : null;
+  return [why, row.detail, by].filter(Boolean).join(' · ') || null;
 }
 
 function rowModel(
@@ -469,7 +465,6 @@ function rowModel(
     key: row.key,
     label: rowLabel(table, row),
     detail: table === 'records' ? recordDetail(row) : null,
-    // A correction is the closed months' change as one sum: there is no one record behind it.
     opens: row.term === undefined || !NOT_OPENED.has(row.term),
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;

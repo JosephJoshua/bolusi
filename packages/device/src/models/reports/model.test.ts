@@ -219,6 +219,8 @@ test('a row opens each list once, those with something first; records read when 
     'cashDifference',
     'voided',
     'emptiedCarts',
+    'cancelledSales',
+    'salesReturned',
     'countedShort',
   ]);
 
@@ -236,6 +238,20 @@ test('a row opens each list once, those with something first; records read when 
   expect(listed.detailHeader).toBe('Keterangan');
   expect(listed.rows[0]!.detail).toBe('Toko Abepura');
   expect(listed.rows[0]!.cells[0]!.text).toMatch(/^[^ ]+\u00a0\d{2}\.\d{2}$/);
+
+  // A record Bolusi made itself says so where a person's name would stand.
+  const res = demoRecords(
+    'staff',
+    range,
+    null,
+    { table: 'staff', column: 'discounts', row: 't1' },
+    '2026-11-30',
+  );
+  const [table] = res.tables;
+  const itself = { ...table!, rows: [{ ...table!.rows[0]!, automatic: true }] };
+  expect(reportModel({ ...res, tables: [itself] }).tables[0]!.rows[0]!.detail).toBe(
+    'Toko Abepura · Otomatis oleh Bolusi',
+  );
 });
 
 test('a figure moves by its size: a growing cost goes up, a profit turned loss goes down', () => {
@@ -442,13 +458,13 @@ test('Tutup bulan says whether the month is closed, what may be done, and when i
   expect(month('2026-10-01', '2026-10-31', 'stores')).toBeNull();
 });
 
-test('Koreksi bulan lalu counts in the first open month and has no records to open', () => {
+test('Koreksi bulan lalu counts in the first open month and opens what came late', () => {
   const october = reportModel(
     demoReport('profit', { from: '2026-10-01', to: '2026-10-31' }, null, '2026-11-30'),
   );
   const table = october.tables.find((one) => one.id === 'profit')!;
   const correction = table.rows.find((row) => row.label === 'Koreksi bulan lalu')!;
-  expect(correction.opens).toBe(false);
+  expect(correction.opens).toBe(true);
   expect(correction.cells[0]!.change).toBeNull();
   const lines = table.rows.reduce((sum, row) => sum + (row.cells[0]!.value ?? 0), 0);
   expect(table.total!.cells[0]!.value).toBe(lines);
@@ -638,7 +654,9 @@ test('Kartu stok reads by what is left, names it, and says when to pick a store'
   expect(stores.note).toContain('Pilih satu toko');
   const parts = card(stores.rows[0]!.key);
   expect(parts.label.header).toBe('Barang');
-  expect(parts.note).toBe('Tidak termasuk stok rusak.');
+  expect(parts.note).toBe(
+    'Tidak termasuk stok rusak. Stok awal termasuk hitungan pertama setiap barang.',
+  );
   // Every row, and the total, adds up; a shortfall reads with a true minus sign.
   for (const row of [...parts.rows, parts.total!]) {
     const [opening, cameIn, wentOut, recounted, closing] = row.cells.map((cell) => cell.value!);

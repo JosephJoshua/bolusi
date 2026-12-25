@@ -16,11 +16,12 @@ import {
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
-import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { MONEY_PERMISSION, PROFIT_ACCOUNTS } from '@bolusi/modules/money';
+import { sql } from 'kysely';
 
 import { ALL_STORES, standingCloses } from './months.js';
 import { summed } from './profit.js';
-import { periodsOf, type ReportScope } from './tables.js';
+import { periodsOf, type Period, type ReportScope } from './tables.js';
 
 /** The business's tax settings, or null while tax is off. */
 export async function taxSettings(db: TenantDb): Promise<TaxSettings | null> {
@@ -81,21 +82,46 @@ export async function saveTaxSettings(
     .execute();
 }
 
+/** The income Laba rugi counts that is omzet: servisan, sales and other income. */
+const OMZET_LINES = ['revenue', 'sales', 'otherIncome'] as const;
+const OMZET_ACCOUNTS = [...PROFIT_ACCOUNTS]
+  .filter(([, line]) => (OMZET_LINES as readonly string[]).includes(line))
+  .map(([account]) => account);
+
+/**
+ * What one of the stores charged another for a repair done for it: the business is one taxpayer, and
+ * the customer's own servisan counts the income once already.
+ */
+async function chargedBetweenStores(db: TenantDb, { fromMs, beforeMs }: Period): Promise<number> {
+  const row = await db
+    .selectFrom('moneyLines')
+    .select(sql<string>`COALESCE(SUM(credit - debit), 0)`.as('charged'))
+    .where('account', 'in', OMZET_ACCOUNTS)
+    .where(
+      sql<boolean>`document_id IN (SELECT taken_ticket_id FROM repair_store_jobs WHERE taken_ticket_id IS NOT NULL)`,
+    )
+    .where('at', '>=', String(fromMs))
+    .where('at', '<', String(beforeMs))
+    .executeTakeFirst();
+  return Number(row?.charged ?? 0);
+}
+
+/** What came in over the days from outside the business, as the tax counts it. */
+async function omzetOf(
+  db: TenantDb,
+  allStores: readonly string[],
+  period: Period,
+): Promise<number> {
+  const { lines } = await summed(db, allStores, allStores.length > 1, period);
+  const earned = OMZET_LINES.reduce((sum, line) => sum + (lines.get(line) ?? 0), 0);
+  return earned - (await chargedBetweenStores(db, period));
+}
+
 /**
  * The year's months up to the period's end, each with its omzet, what of it is taxed and the PPh
  * final, and the year so far as the total. Empty while tax is off, or for anyone who does not keep
  * every store's books.
  */
-/** What came in over the days, as the tax counts it: servisan, sales and other income. */
-async function omzetOf(
-  db: TenantDb,
-  allStores: readonly string[],
-  period: ReturnType<typeof periodsOf>['now'],
-): Promise<number> {
-  const { lines } = await summed(db, allStores, allStores.length > 1, period);
-  return (lines.get('revenue') ?? 0) + (lines.get('sales') ?? 0) + (lines.get('otherIncome') ?? 0);
-}
-
 export async function taxReport(
   db: TenantDb,
   scope: ReportScope,
