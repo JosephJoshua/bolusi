@@ -156,12 +156,12 @@ export function reorderLines(
 ): { readonly value: string; readonly facts: readonly string[] } {
   const lasts = daysLeftText(row);
   const value =
-    row.set === 0
-      ? ti('inventory.reorder.neverState')
-      : row.needed && row.qty > 0
-        ? orderText(row.qty, pack)
-        : row.needed
-          ? ti('inventory.reorder.drafted')
+    row.needed && row.qty > 0
+      ? orderText(row.qty, pack)
+      : row.needed
+        ? ti('inventory.reorder.drafted')
+        : row.set === 0
+          ? ti('inventory.reorder.neverState')
           : row.perDay === 0 && row.set === null
             ? ti('inventory.reorder.unused', { days: REORDER_USE_DAYS })
             : (lasts ?? ti('inventory.reorder.enough'));
@@ -169,7 +169,8 @@ export function reorderLines(
     // At zero the stock and its chip already say "Stok habis".
     row.needed && row.onHand > 0 && lasts !== null ? lasts : '',
     row.used > 0 ? ti('inventory.reorder.used', { count: row.used, days: REORDER_USE_DAYS }) : '',
-    row.set === 0 ? '' : sourceFact(row),
+    row.set === 0 && !row.needed ? '' : sourceFact(row),
+    row.archivedPin === null ? '' : ti('inventory.reorder.pinArchived', { name: row.archivedPin }),
     row.set === 0 || row.orderAt === 0
       ? ''
       : ti('inventory.reorder.orderAt', { count: row.orderAt }),
@@ -188,7 +189,7 @@ function sourceFact(row: ReorderRow): string {
     : ti('inventory.reorder.from', { name: row.source.name, arrives: days });
 }
 
-/** A place the owner can pin a part to: `auto` (where it last came from) or a source's key. */
+/** A place the owner can pin a part to: `auto` (where it usually comes from) or a source's key. */
 export const AUTO_SOURCE = 'auto';
 
 /** The store's "Pesan tiap" and each source's arrival days, read live for the reorder form. */
@@ -206,7 +207,7 @@ interface SourceChoice extends ReorderSource {
 }
 
 /**
- * Where a part can be ordered from: "Otomatis" first (where it last came from), then the stores
+ * Where a part can be ordered from: "Otomatis" first (where it usually comes from), then the stores
  * (asked for with Minta barang), then the suppliers, each named once.
  */
 export function sourceOptions(
@@ -319,7 +320,8 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
   const suppliers = useSupplierChoices();
   const settings = useReorderSources();
   const view = settings.status === 'ready' ? settings.data : null;
-  const [text, setText] = useState(row.set === 0 ? String(row.worked) : String(row.orderAt));
+  const shown = String(row.set === 0 ? row.worked : row.orderAt);
+  const [text, setText] = useState(shown);
   const [never, setNever] = useState(row.set === 0);
   const pinned = row.source?.pinned === true ? sourceKey(row.source) : AUTO_SOURCE;
   const [source, setSource] = useState(pinned);
@@ -328,13 +330,15 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
   const [everyTyped, setEveryTyped] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const parsed = parseMinimum(text);
-  const valid = parsed !== null && parsed > 0;
+  // The number shown is saved only once it is changed: opened for another setting, it stays Bolusi's.
+  const numberChanged = text !== shown;
+  const valid = !numberChanged || (parsed !== null && parsed > 0);
 
   const { options, choices } = useMemo(
     () => sourceOptions(row, stores, suppliers, view?.sources ?? []),
     [row, stores, suppliers, view],
   );
-  // The source a supply comes from with this pick: the one picked, or where it last came from.
+  // The source a supply comes from with this pick: the one picked, or where it usually comes from.
   const target: (ReorderSource & { readonly name: string | null }) | null =
     source === AUTO_SOURCE ? row.lastSource : (choices.get(source) ?? null);
   const targetKey = target === null ? null : sourceKey(target);
@@ -358,7 +362,7 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
     everyTyped !== null &&
     (everyDays === null ? view.orderEverySet : everyDays !== view.orderEveryDays);
   const sourceChanged = source !== pinned;
-  const minimumChanged = never !== (row.set === 0) || (!never && text !== String(row.orderAt));
+  const minimumChanged = never !== (row.set === 0) || (!never && numberChanged);
   const targetName =
     target === null ? null : (choices.get(sourceKey(target))?.name ?? target.name ?? null);
 
@@ -445,8 +449,7 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
         setAttempted(true);
         return;
       }
-      // The same number as now changes nothing.
-      const minimum = parsed === row.orderAt && row.set !== null ? undefined : parsed;
+      const minimum = numberChanged ? parsed : row.set === 0 ? null : undefined;
       if (minimum === undefined && !sourceChanged && !arrivalChanged && !everyChanged) {
         onDone();
         return;

@@ -29,7 +29,11 @@ import {
   roundToPack,
 } from '../src/inventory/reorder.js';
 import { reorderPlan } from '../src/inventory/reorder-plan.js';
-import { transferSupplies } from '../src/inventory/reorder-supplies.js';
+import {
+  transferSupplies,
+  usualSupply,
+  type ReorderSupply,
+} from '../src/inventory/reorder-supplies.js';
 import { SLOW_DAYS } from '../src/inventory/slow-items.js';
 import { AUTO_SOURCE, sourceOptions, stockViewFacts } from '../src/inventory/reorder-view.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -166,6 +170,7 @@ describe('the numbers', () => {
     const base = {
       perDay: 1,
       onHand: 12,
+      waiting: 0,
       coming: 0,
       drafted: 0,
       set: null,
@@ -199,6 +204,13 @@ describe('the numbers', () => {
       needed: false,
       daysLeft: null,
     });
+    // Who waits is served first, also for a part never used or no longer ordered; a coming one is theirs.
+    const waited = { ...base, perDay: 0, onHand: 0, waiting: 2 };
+    expect(reorder(waited)).toMatchObject({ needed: true, qty: 2, daysLeft: 0 });
+    expect(reorder({ ...waited, set: 0 })).toMatchObject({ needed: true, qty: 2 });
+    expect(reorder({ ...waited, coming: 2 })).toMatchObject({ needed: false, qty: 0 });
+    expect(reorder({ ...waited, onHand: 2 })).toMatchObject({ needed: false, qty: 0 });
+    expect(reorder({ ...base, waiting: 3 }).qty).toBe(18);
     expect(roundToPack(-3, 10)).toBe(0);
     expect(roundToPack(1, 10)).toBe(10);
   });
@@ -322,6 +334,77 @@ describe('Perlu dipesan', () => {
   });
 });
 
+describe('where a part usually comes from', () => {
+  const supply = (kind: 'supplier' | 'store', id: string, askedAt: number, more = {}) =>
+    ({
+      source: { kind, id },
+      name: null,
+      retired: false,
+      asked: true,
+      askedAt,
+      arrivedAt: null,
+      lines: [],
+      ...more,
+    }) satisfies ReorderSupply;
+  const gudangs = new Set(['gudang']);
+  const usual = (supplies: ReorderSupply[], storeId = 'toko') =>
+    usualSupply(supplies, storeId, gudangs)?.source.id;
+
+  test('one request to a store does not replace the supplier; the second in a row does', () => {
+    const bought = supply('supplier', 'mitra', 1);
+    expect(usual([bought, supply('store', 'sorong', 2)])).toBe('mitra');
+    expect(usual([bought, supply('store', 'gudang', 2)])).toBe('mitra');
+    expect(usual([bought, supply('store', 'gudang', 2), supply('store', 'gudang', 3)])).toBe(
+      'gudang',
+    );
+    expect(usual([bought, supply('store', 'sorong', 2), supply('store', 'biak', 3)])).toBe('mitra');
+  });
+
+  test('with no supplier, the Gudang at once and a store from its second time', () => {
+    expect(usual([supply('store', 'gudang', 1)])).toBe('gudang');
+    expect(usual([supply('store', 'sorong', 1)])).toBeUndefined();
+    expect(usual([supply('store', 'sorong', 1), supply('store', 'sorong', 2)])).toBe('sorong');
+  });
+
+  test('never an archived supplier or a draft, nor at a Gudang what a store sent back', () => {
+    expect(
+      usual([
+        supply('supplier', 'mitra', 1),
+        supply('supplier', 'lama', 2, { retired: true }),
+        supply('supplier', 'baru', 3, { asked: false }),
+      ]),
+    ).toBe('mitra');
+    const back = [supply('store', 'toko', 2), supply('store', 'toko', 3)];
+    expect(usual(back, 'gudang')).toBeUndefined();
+    expect(usual([supply('supplier', 'mitra', 1), ...back], 'gudang')).toBe('mitra');
+  });
+
+  test('a pinned supplier is named before its first order, and counts no more once archived', async () => {
+    const h = await harness(7611);
+    const lcd = await addItem(h, 'LCD Vivo Y12', 5);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Mitra Ponsel', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    await h.runInventory(
+      'setReorderSource',
+      { itemId: lcd, source: { kind: 'supplier', id: supplierId } },
+      h.storeOwnerId,
+    );
+    expect(await numbers(h, lcd)).toMatchObject({
+      source: { id: supplierId, name: 'Mitra Ponsel', pinned: true },
+      archivedPin: null,
+    });
+    await h.purchasing(
+      'editSupplier',
+      { supplierId, name: 'Mitra Ponsel', phone: null, note: null, archived: true },
+      h.storeOwnerId,
+    );
+    expect(await numbers(h, lcd)).toMatchObject({ source: null, archivedPin: 'Mitra Ponsel' });
+  });
+});
+
 describe('a Gudang', () => {
   test('counts what it sends the stores as use; a shop does not', async () => {
     const h = await harness(7604);
@@ -340,10 +423,10 @@ describe('a Gudang', () => {
     }
     const scope = { db: h.db as never, tenantId: h.tenantId, storeId: h.storeId };
     const options = { now: h.now(), itemIds: [lcd], supplies: [transferSupplies] };
-    const asGudang = (await reorderPlan({ ...scope, storeKind: 'warehouse_only' }, options)).get(
+    const asGudang = (await reorderPlan({ ...scope, gudangs: new Set([h.storeId]) }, options)).get(
       lcd,
     );
-    const asShop = (await reorderPlan({ ...scope, storeKind: 'store' }, options)).get(lcd);
+    const asShop = (await reorderPlan({ ...scope, gudangs: new Set() }, options)).get(lcd);
     expect(asGudang).toMatchObject({ used: 20, onHand: 30 });
     expect(asShop).toMatchObject({ used: 0, onHand: 30, needed: false });
   });
@@ -453,7 +536,7 @@ describe('"Pesan dari"', () => {
       'supplier:sup-b',
       'supplier:sup-x',
     ]);
-    expect(options[0]!.detail).toBe('Terakhir dari Bintang Part');
+    expect(options[0]!.detail).toBe('Biasanya dari Bintang Part');
     expect(choices.get('supplier:sup-x')).toEqual({ kind: 'supplier', id: 'sup-x', name: 'Lama' });
   });
 });

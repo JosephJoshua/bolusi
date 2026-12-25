@@ -13,7 +13,6 @@ import {
 import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../constants.js';
 import { ti } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
-import { roundToPack } from '../reorder.js';
 import type { PartSource } from '../reorder-plan.js';
 import { reordersOf } from '../reorder-view.js';
 import { overStockHint } from '../take-part.js';
@@ -445,21 +444,12 @@ export async function lowStockLines(
     const row = waitedReorders.get(item.id);
     if (lines.length >= room || row === undefined || !from(row.source)) continue;
     taken.add(item.id);
-    const short = roundToPack(
-      item.tickets.length +
-        item.bookings.length +
-        (row.set === 0 ? 0 : row.upTo) -
-        Math.max(0, item.onHand) -
-        row.coming -
-        row.drafted,
-      row.packSize,
-    );
-    if (short > 0) {
+    if (row.qty > 0) {
       lines.push({
         itemId: item.id,
         name: item.name,
         onHand: item.onHand,
-        qty: short,
+        qty: row.qty,
         waiting: [
           ...item.tickets.map((ticket) => ticket.ticketNumber),
           ...item.bookings.map(({ at }) =>

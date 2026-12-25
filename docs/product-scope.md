@@ -1370,9 +1370,13 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   asked for or drafted, in whole packs. Daily use is the last 60 days, skipping days with
   nothing on the shelf; no seasons. Arrival days are learned per supplier and per store a
   part comes from (the middle of past supplies, the slowest above it as safety, 14 days
-  until one arrives); the owner may set them. The source is the part's last supplier or
-  store asked, and the owner may pin one. The owner's own "Pesan saat sisa" wins; 0 is
-  "Jangan dipesan lagi". Stok's "Perlu dipesan" lists the parts below it, what runs out
+  until one arrives); the owner may set them. The source is the part's last supplier asked,
+  or a store once the part's last two supplies came from it (the Gudang at once when no
+  supplier is known), so one request for idle stock does not replace the supplier; what a
+  store sends to a Gudang is never its source. The owner may pin one, which stops counting
+  when that supplier is archived. A part that servisan here wait for or a booking needs is
+  to order too, even with no use yet. The owner's own "Pesan saat sisa" wins; 0 is
+  "Jangan dipesan lagi", except for who waits. Stok's "Perlu dipesan" lists the parts below it, what runs out
   first on top, each as "Pesan 12 · Cukup 4 hari lagi". At a Gudang, use counts what it
   sends to stores. Tanya AI and Beranda read the same numbers. The owner changes a part's
   number, its source, that source's arrival days and the store's "Pesan tiap" in the part's
@@ -1827,7 +1831,8 @@ Agreed with the owner. Part of Beranda, for whoever keeps the books; how it is c
 - **Too little history:** before 4 full weeks of records only known bills and pay are counted and it says
   it is not ready. After that it is always called an estimate.
 - **Idle stock before buying:** parts unmoved for 90 days in another store are offered as a request to that
-  store before a supplier order, with one tap back to the supplier. The other store still agrees. The
+  store before a supplier order, never more than it holds less what open requests already ask of it,
+  with one tap back to the supplier. The other store still agrees. The
   supplier stays first when the part would run out before a Kiriman arrives and the supplier is faster.
 - **It helps decide, it never forbids:** at most three plain steps, with amounts and names, which open the
   place where the work is done. Tanya AI answers from the same count.

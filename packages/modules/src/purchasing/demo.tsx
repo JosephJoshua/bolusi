@@ -858,30 +858,38 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   };
 
   // Perlu dipesan reads these orders as restock-supplies.ts reads them on a device.
-  inventory.setDemoReorderSupplies(() =>
-    orders
-      .filter((order) => order.status !== 'cancelled')
-      .map((order) => {
-        const supplier = suppliers.find((one) => one.id === order.supplierId);
-        const draft = order.status === 'draft';
-        const firstIn = receipts
-          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
-          .map((receipt) => receipt.at)
-          .sort((a, b) => a - b)[0];
-        return {
-          source: { kind: 'supplier' as const, id: order.supplierId },
-          name: supplier?.name ?? null,
-          retired: supplier?.archived ?? true,
-          asked: !draft,
-          askedAt: order.orderedAt ?? order.createdAt,
-          arrivedAt: draft ? null : (firstIn ?? null),
-          lines: linesOf(order).map((line) => ({
-            itemId: line.itemId,
-            coming: draft ? 0 : Math.max(0, line.qty - line.received),
-            drafted: draft ? line.qty : 0,
-          })),
-        };
-      }),
+  inventory.setDemoReorderSupplies(
+    () =>
+      orders
+        .filter((order) => order.status !== 'cancelled')
+        .map((order) => {
+          const supplier = suppliers.find((one) => one.id === order.supplierId);
+          const draft = order.status === 'draft';
+          const firstIn = receipts
+            .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+            .map((receipt) => receipt.at)
+            .sort((a, b) => a - b)[0];
+          return {
+            source: { kind: 'supplier' as const, id: order.supplierId },
+            name: supplier?.name ?? null,
+            retired: supplier?.archived ?? true,
+            asked: !draft,
+            askedAt: order.orderedAt ?? order.createdAt,
+            arrivedAt: draft ? null : (firstIn ?? null),
+            lines: linesOf(order).map((line) => ({
+              itemId: line.itemId,
+              coming: draft ? 0 : Math.max(0, line.qty - line.received),
+              drafted: draft ? line.qty : 0,
+            })),
+          };
+        }),
+    () =>
+      suppliers.map(({ id, name, archived }) => ({
+        kind: 'supplier' as const,
+        id,
+        name,
+        retired: archived,
+      })),
   );
 
   const recordVisit = (direction: 'in' | 'out', input: Input): { moveId: string } => {

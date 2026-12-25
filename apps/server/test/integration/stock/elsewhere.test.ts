@@ -155,6 +155,32 @@ test('a part lies still after 90 days with nothing but counts, the same as "Lama
   }
 });
 
+test('what open requests already ask of a store is told, not the answered ones', async () => {
+  const { p, storeA, storeB, cashier, item, ask } = await setup();
+  const lcd = await item('LCD A14');
+  const request = (qty: number, closedAs: string | null) =>
+    h.idb.db
+      .insertInto('inventoryStockRequests')
+      .values({
+        id: uuidv7(T0 + (n += 1)),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        fromStoreId: storeB,
+        linesJson: JSON.stringify([{ itemId: lcd, qty }]),
+        createdAt: String(T0),
+        createdBy: p.ownerUserId,
+        closedAs,
+      })
+      .execute();
+  await request(3, null);
+  await request(2, null);
+  await request(4, 'declined');
+  const { body } = await ask(cashier, [lcd]);
+  const asked = new Map(body.stores.map((store) => [store.id, store.items[0]?.asked]));
+  expect(asked.get(storeB)).toBe(5);
+  expect(asked.get(storeA)).toBe(0);
+});
+
 test('another business’s person, or someone without Barang, reads nothing', async () => {
   const { p, storeA, item, ask } = await setup();
   const lcd = await item('LCD A14');

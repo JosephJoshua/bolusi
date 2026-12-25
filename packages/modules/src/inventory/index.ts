@@ -81,6 +81,8 @@ export {
   type ReorderPlanOptions,
   type ReorderRow,
   type ReorderScope,
+  gudangsOf,
+  waitingPieces,
 } from './reorder-plan.js';
 export { registerInventoryCatalog, ti } from './i18n.js';
 export { movementChange, movementTitle } from './labels.js';

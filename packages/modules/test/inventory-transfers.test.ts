@@ -790,7 +790,7 @@ describe('cancelling', () => {
     }
     // Perlu dipesan at B counts them as coming.
     const plan = await reorderPlan(
-      { db: b.db as never, tenantId: b.tenantId, storeId: b.storeId, storeKind: 'store' },
+      { db: b.db as never, tenantId: b.tenantId, storeId: b.storeId, gudangs: new Set() },
       { now: b.now(), itemIds: [lcd], supplies: [transferSupplies] },
     );
     expect(plan.get(lcd)?.coming).toBe(5);

@@ -3,8 +3,10 @@
 // Belanja, Minta barang) and on the server (Tanya AI), from the store's own records and every
 // supply source wired in (reorder-supplies.ts).
 import type { ReadonlyProjectionDb } from '@bolusi/core';
-import type { StoreKind } from '@bolusi/schemas';
 
+import { ticketsWaitingForParts } from '../repair/awaited-part.js';
+import { bookingsNeedingParts } from '../repair/booking-part.js';
+import type { RepairDatabase } from '../repair/schema.js';
 import { placeQty } from './constants.js';
 import {
   ARRIVAL_HISTORY_DAYS,
@@ -22,6 +24,8 @@ import {
 } from './reorder.js';
 import {
   sourceKey,
+  usualSupply,
+  type ReorderPlace,
   type ReorderSource,
   type ReorderSupply,
   type ReorderSupplySource,
@@ -39,8 +43,39 @@ export interface ReorderScope {
   readonly db: ReadonlyProjectionDb<InventoryDatabase>;
   readonly tenantId: string;
   readonly storeId: string;
-  /** A Gudang counts what it sends the stores as use. */
-  readonly storeKind: StoreKind;
+  /**
+   * The business's Gudang (`gudangsOf`), this place included when it is one: it counts what it sends
+   * the stores as use.
+   */
+  readonly gudangs: ReadonlySet<string>;
+}
+
+/** The ids of the Gudang among the business's stores. */
+export function gudangsOf(
+  stores: readonly { readonly id: string; readonly kind?: string }[],
+): ReadonlySet<string> {
+  return new Set(
+    stores.filter((store) => (store.kind ?? 'store') !== 'store').map((store) => store.id),
+  );
+}
+
+/**
+ * How many pieces of each part customers of the store wait for now: one for every servisan paused on
+ * it ("Tunggu sparepart") and every booking still to come that needs it.
+ */
+export async function waitingPieces(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  now: number,
+): Promise<ReadonlyMap<string, number>> {
+  const out = new Map<string, number>();
+  for (const { itemId } of [
+    ...(await ticketsWaitingForParts(db, scope)),
+    ...(await bookingsNeedingParts(db, scope, now)),
+  ]) {
+    out.set(itemId, (out.get(itemId) ?? 0) + 1);
+  }
+  return out;
 }
 
 export interface ReorderPlanOptions {
@@ -50,13 +85,15 @@ export interface ReorderPlanOptions {
   /** Ignore what happened from this time on: the plan as it stood then (the server's day-end count). */
   readonly asOf?: number;
   readonly supplies: readonly ReorderSupplySource[];
+  /** Pieces servisan here wait for and bookings need, by part; none when only the shelf is asked. */
+  readonly waiting?: ReadonlyMap<string, number>;
 }
 
 /** Where a part comes from next. */
 export interface PartSource extends ReorderSource {
   /** A supplier's name; null for a store, named from the store list by whoever shows it. */
   readonly name: string | null;
-  /** The owner pinned it, rather than it being where the part last came from. */
+  /** The owner pinned it, rather than it being where the part usually comes from. */
   readonly pinned: boolean;
 }
 
@@ -72,7 +109,9 @@ export interface ReorderRow extends Reorder {
   /** The owner's "Pesan saat sisa" (0: never again), or null while it is worked out. */
   readonly set: number | null;
   readonly source: PartSource | null;
-  /** Where the part last came from, pinned or not: where it comes from once a pin is taken off. */
+  /** The supplier the owner pinned, when it was archived since: the pin no longer counts. */
+  readonly archivedPin: string | null;
+  /** Where the part usually comes from, pinned or not: where it comes from once a pin is taken off. */
   readonly lastSource: (ReorderSource & { readonly name: string | null }) | null;
   readonly arrival: ArrivalDays;
   readonly orderEveryDays: number;
@@ -88,7 +127,8 @@ export async function reorderPlan(
   const { db, tenantId, storeId } = scope;
   const until = Math.min(options.now, options.asOf ?? options.now);
   const since = until - REORDER_USE_DAYS * DAY_MS;
-  const gudang = scope.storeKind !== 'store';
+  const gudang = scope.gudangs.has(storeId);
+  const waiting = options.waiting ?? new Map<string, number>();
 
   const pins = new Map(
     (
@@ -136,9 +176,13 @@ export async function reorderPlan(
     if (use) usedParts.add(move.itemId);
   }
 
-  // Parts that may need ordering: used lately, or kept at the owner's number.
+  // Parts that may need ordering: used lately, waited for, or kept at the owner's number.
   const candidates = options.itemIds ?? [
-    ...new Set([...usedParts, ...[...pins].filter(([, pin]) => pin > 0).map(([id]) => id)]),
+    ...new Set([
+      ...usedParts,
+      ...waiting.keys(),
+      ...[...pins].filter(([, pin]) => pin > 0).map(([id]) => id),
+    ]),
   ];
   if (candidates.length === 0) return new Map();
   const parts = new Map<string, number | null>();
@@ -179,7 +223,7 @@ export async function reorderPlan(
   const supplies = await suppliesUntil(scope, until, options.supplies);
   const settings = await reorderSettings(scope);
   const coming = new Map<string, { coming: number; drafted: number }>();
-  const lastSource = new Map<string, ReorderSupply>();
+  const suppliesOf = new Map<string, ReorderSupply[]>();
   const pastBySource = pastSupplies(supplies, until);
   for (const supply of supplies) {
     for (const line of supply.lines) {
@@ -188,28 +232,23 @@ export async function reorderPlan(
         coming: sum.coming + line.coming,
         drafted: sum.drafted + line.drafted,
       });
-      const last = lastSource.get(line.itemId);
-      if (
-        supply.asked &&
-        !supply.retired &&
-        (last === undefined || supply.askedAt > last.askedAt)
-      ) {
-        lastSource.set(line.itemId, supply);
-      }
+      suppliesOf.set(line.itemId, [...(suppliesOf.get(line.itemId) ?? []), supply]);
     }
   }
-  const names = new Map(supplies.map((supply) => [sourceKey(supply.source), supply.name]));
+  const places = await placesByKey(scope, options.supplies);
 
   const out = new Map<string, ReorderRow>();
   for (const itemId of candidates) {
     if (!parts.has(itemId)) continue;
     const speed = partSpeed(opening.get(itemId) ?? 0, changes.get(itemId) ?? [], since, until);
     const onHand = options.asOf === undefined ? (onHandNow.get(itemId) ?? 0) : speed.stock;
-    const pinnedSource = settings.sources.get(itemId);
-    const last = lastSource.get(itemId);
+    const pin = settings.sources.get(itemId);
+    const pinPlace = pin === undefined ? undefined : places.get(sourceKey(pin));
+    const pinnedSource = pinPlace?.retired === true ? undefined : pin;
+    const last = usualSupply(suppliesOf.get(itemId) ?? [], storeId, scope.gudangs);
     const source: PartSource | null =
       pinnedSource !== undefined
-        ? { ...pinnedSource, name: names.get(sourceKey(pinnedSource)) ?? null, pinned: true }
+        ? { ...pinnedSource, name: pinPlace?.name ?? null, pinned: true }
         : last === undefined
           ? null
           : { ...last.source, name: last.name, pinned: false };
@@ -230,6 +269,7 @@ export async function reorderPlan(
       perDay: speed.perDay,
       set,
       source,
+      archivedPin: pinPlace?.retired === true ? pinPlace.name : null,
       lastSource: last === undefined ? null : { ...last.source, name: last.name },
       arrival,
       orderEveryDays: settings.orderEvery,
@@ -237,6 +277,7 @@ export async function reorderPlan(
       ...reorder({
         perDay: speed.perDay,
         onHand,
+        waiting: waiting.get(itemId) ?? 0,
         coming: sum.coming,
         drafted: sum.drafted,
         set,
@@ -249,9 +290,20 @@ export async function reorderPlan(
   return out;
 }
 
+/** The places the sources wired in know by name, by source key. */
+async function placesByKey(
+  { db, tenantId }: Omit<ReorderScope, 'gudangs'>,
+  sources: readonly ReorderSupplySource[],
+): Promise<ReadonlyMap<string, ReorderPlace>> {
+  const all = await Promise.all(
+    sources.map((source) => source.places?.({ db: db as never, tenantId }) ?? []),
+  );
+  return new Map(all.flat().map((place) => [sourceKey(place), place]));
+}
+
 /** Every supply asked for before `until` from the sources wired in, as far back as arrivals are learned. */
 async function suppliesUntil(
-  scope: Omit<ReorderScope, 'storeKind'>,
+  scope: Omit<ReorderScope, 'gudangs'>,
   until: number,
   sources: readonly ReorderSupplySource[],
 ): Promise<readonly ReorderSupply[]> {
@@ -312,7 +364,7 @@ export interface ReorderSourcesView {
  * supplies from (or has days for) with how long a supply takes, learned the same way as the plan.
  */
 export async function reorderSources(
-  scope: Omit<ReorderScope, 'storeKind'>,
+  scope: Omit<ReorderScope, 'gudangs'>,
   options: Pick<ReorderPlanOptions, 'now' | 'supplies'>,
 ): Promise<ReorderSourcesView> {
   const supplies = await suppliesUntil(scope, options.now, options.supplies);
@@ -333,9 +385,10 @@ export async function reorderSources(
     });
   };
   for (const supply of supplies) add(supply.source, supply.name);
+  const places = await placesByKey(scope, options.supplies);
   for (const key of settings.arrival.keys()) {
     const [kind, id] = key.split(':') as [ReorderSource['kind'], string];
-    add({ kind, id }, null);
+    add({ kind, id }, places.get(key)?.name ?? null);
   }
   return {
     orderEveryDays: settings.orderEvery,
@@ -345,7 +398,7 @@ export async function reorderSources(
 }
 
 /** The store's own reorder settings: arrival days by source, "Pesan tiap", and pinned sources. */
-export async function reorderSettings(scope: Omit<ReorderScope, 'storeKind'>): Promise<{
+export async function reorderSettings(scope: Omit<ReorderScope, 'gudangs'>): Promise<{
   readonly arrival: ReadonlyMap<string, number>;
   readonly orderEvery: number;
   readonly orderEverySet: boolean;

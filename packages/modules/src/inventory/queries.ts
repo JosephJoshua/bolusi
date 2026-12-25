@@ -56,6 +56,8 @@ import {
   type ReorderRow,
   type ReorderSourcesView,
   type SourceArrival,
+  gudangsOf,
+  waitingPieces,
 } from './reorder-plan.js';
 import { transferSupplies, type ReorderSupplySource } from './reorder-supplies.js';
 
@@ -1177,11 +1179,20 @@ async function planHere(
 ): Promise<ReadonlyMap<string, ReorderRow>> {
   if (qctx.storeId === null) return new Map();
   const stores = await readStores(qctx.db);
-  const storeKind = stores.find((store) => store.id === qctx.storeId)?.kind ?? 'store';
   const plan = await reorderPlan(
-    { db: qctx.db, tenantId: qctx.tenantId, storeId: qctx.storeId, storeKind },
+    {
+      db: qctx.db,
+      tenantId: qctx.tenantId,
+      storeId: qctx.storeId,
+      gudangs: gudangsOf(stores),
+    },
     {
       now,
+      waiting: await waitingPieces(
+        qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>,
+        { tenantId: qctx.tenantId, storeId: qctx.storeId },
+        now,
+      ),
       ...(itemIds === undefined ? {} : { itemIds }),
       supplies: [transferSupplies, ...supplies],
     },

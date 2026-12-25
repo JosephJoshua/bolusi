@@ -16,11 +16,11 @@ beforeAll(() => {
   registerPurchasingCatalog({ id: idCatalog, en: enCatalog });
 });
 
-const store = (id: string, onHand: number, idle = true, kind = 'store') => ({
+const store = (id: string, onHand: number, idle = true, kind = 'store', asked = 0) => ({
   id,
   name: `Toko ${id}`,
   kind,
-  items: [{ itemId: 'lcd', onHand, idle }],
+  items: [{ itemId: 'lcd', onHand, idle, asked }],
 });
 const at = (...stores: StockElsewhereRes['stores']): StockElsewhereRes => ({ stores });
 const need = { itemId: 'lcd', qty: 12, daysLeft: 10, arrivalDays: 14, packSize: null };
@@ -37,6 +37,12 @@ describe('idleOffer', () => {
       first: true,
     });
     expect(idleOffer(need, at(store('B', 20, false)), days(7))).toBeNull();
+  });
+
+  test('never more than the store holds less what requests already ask of it', () => {
+    const res = at(store('A', 9, true, 'store', 6), store('B', 2));
+    expect(idleOffer(need, res, days(7))).toMatchObject({ storeId: 'A', qty: 3, rest: 9 });
+    expect(idleOffer(need, at(store('A', 9, true, 'store', 9)), days(7))).toBeNull();
   });
 
   test('a Gudang before a store when both have enough', () => {

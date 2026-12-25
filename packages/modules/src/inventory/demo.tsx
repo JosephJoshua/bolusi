@@ -59,8 +59,14 @@ import {
   reorder,
   partSpeed,
 } from './reorder.js';
-import { latest, pastSupplies } from './reorder-plan.js';
-import { sourceKey, type ReorderSource, type ReorderSupply } from './reorder-supplies.js';
+import { gudangsOf, latest, pastSupplies } from './reorder-plan.js';
+import {
+  sourceKey,
+  usualSupply,
+  type ReorderPlace,
+  type ReorderSource,
+  type ReorderSupply,
+} from './reorder-supplies.js';
 import { SLOW_DAYS } from './slow-items.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import type { WaitingBooking } from '../repair/booking-part.js';
@@ -612,7 +618,10 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoPriced: (id: string) => { readonly archived: boolean } | null;
   readonly demoIsCategory: (categoryId: string) => boolean;
   /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
-  readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
+  readonly setDemoReorderSupplies: (
+    supplies: () => readonly ReorderSupply[],
+    places: () => readonly ReorderPlace[],
+  ) => void;
 };
 
 /** What a received movement cost, and the last other price it replaced. */
@@ -815,13 +824,21 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   let orderEvery = DEFAULT_ORDER_EVERY_DAYS;
   let orderEverySet = false;
   let supplies: () => readonly ReorderSupply[] = () => [];
+  let supplierPlaces: () => readonly ReorderPlace[] = () => [];
+  const placeOf = (source: ReorderSource): ReorderPlace | undefined =>
+    supplierPlaces().find((one) => sourceKey(one) === sourceKey(source));
+  const gudangs = gudangsOf([
+    { id: DEMO_STORE_ID, kind: demoStoreKind() },
+    ...DEMO_OTHER_STORES.map(({ id }) => ({ id, kind: 'store' })),
+  ]);
   const sourceName = (source: ReorderSource): string | null =>
     source.kind === 'store'
       ? (DEMO_OTHER_STORES.find((store) => store.id === source.id)?.name ?? null)
-      : (supplies().find((one) => sourceKey(one.source) === sourceKey(source))?.name ?? null);
+      : (placeOf(source)?.name ?? null);
   /** Every supply asked for before `at`: Kiriman to this store, then the supplier orders. */
   const suppliesUntil = (at: number): readonly ReorderSupply[] =>
     [...transfers.supplies(), ...supplies()].filter((one) => one.askedAt < at);
+  const waitedNow = () => options.waited?.() ?? { tickets: [], bookings: [] };
   /** Null for a supplier's Titip jual, which is never ordered. */
   const reorderOf = (itemId: string, at: number): ReorderRow | null => {
     if ((find(itemId).consignedBy ?? null) !== null) return null;
@@ -853,10 +870,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     const all = suppliesUntil(at);
     const mine = all.filter((one) => one.lines.some((line) => line.itemId === itemId));
     const lineOf = (one: ReorderSupply) => one.lines.find((line) => line.itemId === itemId)!;
-    const last = mine
-      .filter((one) => one.asked && !one.retired)
-      .sort((a, b) => b.askedAt - a.askedAt)[0];
-    const pinned = pinnedSources.get(itemId);
+    const last = usualSupply(mine, DEMO_STORE_ID, gudangs);
+    const pin = pinnedSources.get(itemId);
+    const pinPlace = pin === undefined ? undefined : placeOf(pin);
+    const pinned = pinPlace?.retired === true ? undefined : pin;
     const from = pinned ?? last?.source;
     const source =
       from === undefined
@@ -882,6 +899,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       perDay: speed.perDay,
       set,
       source,
+      archivedPin: pinPlace?.retired === true ? pinPlace.name : null,
       lastSource: last === undefined ? null : { ...last.source, name: sourceName(last.source) },
       arrival,
       orderEveryDays: orderEvery,
@@ -889,6 +907,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       ...reorder({
         perDay: speed.perDay,
         onHand: speed.stock,
+        waiting: [...waitedNow().tickets, ...waitedNow().bookings].filter(
+          (one) => one.itemId === itemId,
+        ).length,
         coming,
         drafted,
         set,
@@ -1296,7 +1317,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       ]);
     },
     waitedItems: () => {
-      const waited = options.waited?.() ?? { tickets: [], bookings: [] };
+      const waited = waitedNow();
       const itemIds = new Set([...waited.tickets, ...waited.bookings].map((one) => one.itemId));
       return page(
         [...itemIds].flatMap((itemId) => {
@@ -2245,8 +2266,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         }),
       );
     },
-    setDemoReorderSupplies: (read: () => readonly ReorderSupply[]) => {
+    setDemoReorderSupplies: (
+      read: () => readonly ReorderSupply[],
+      places: () => readonly ReorderPlace[],
+    ) => {
       supplies = read;
+      supplierPlaces = places;
     },
   };
   return runtime as unknown as DemoInventoryRuntime;
@@ -2268,7 +2293,7 @@ function demoStockElsewhere(itemIds: readonly string[]): StockElsewhereOutcome {
         items: itemIds.map((itemId) => {
           const onHand = (seed(itemId) + index * 3) % 6;
           // About one part in three has lain still where it is.
-          return { itemId, onHand, idle: onHand > 0 && (seed(itemId) + index) % 3 === 0 };
+          return { itemId, onHand, asked: 0, idle: onHand > 0 && (seed(itemId) + index) % 3 === 0 };
         }),
       })),
     },

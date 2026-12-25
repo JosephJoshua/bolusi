@@ -94,4 +94,18 @@ export const supplierOrderSupplies: ReorderSupplySource = {
     }
     return out;
   },
+
+  async places({ db, tenantId }) {
+    const rows = await (db as Db)
+      .selectFrom('purchasingSuppliers')
+      .select(['id', 'name', 'archived'])
+      .where('tenantId', '=', tenantId)
+      .execute();
+    return rows.map((row) => ({
+      kind: 'supplier' as const,
+      id: row.id,
+      name: row.name,
+      retired: Number(row.archived) === 1,
+    }));
+  },
 };

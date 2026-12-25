@@ -120,6 +120,14 @@ describe('parts a servisan waits for, in what the store gets in', () => {
     expect(lines[0]?.waiting).toHaveLength(2);
     expect(sendLineCaption(lines[0]!, true)?.text).toMatch(/^Ditunggu\s/);
 
+    // Perlu dipesan lists it too, though it was never used before.
+    const low = await h.queryInventory(
+      'listItems',
+      { filter: 'low', now: h.now() },
+      h.storeOwnerId,
+    );
+    expect(low.rows.map((row) => row.id)).toEqual([itemId]);
+
     // One on the shelf already covers one of them; a part already on the ask is left out.
     await h.runInventory('countStock', { counts: [{ itemId, counted: 1 }] }, h.storeOwnerId);
     expect(await lowStockLines(runtime)).toEqual([expect.objectContaining({ itemId, qty: 1 })]);
