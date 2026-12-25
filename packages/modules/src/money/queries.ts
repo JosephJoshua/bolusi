@@ -33,6 +33,7 @@ import {
   type PaymentCheckOutcome,
   type PaymentProvider,
 } from './constants.js';
+import { asReaderMaySee, seesExpected } from './kas.js';
 import type { MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources } from './payouts.js';
 import {
@@ -182,8 +183,9 @@ export interface MoneyEntryRow {
   readonly amount: number;
   /**
    * A month's pay read by someone who may not see what one person was paid (`readsAmount`, money
-   * payouts.ts): `amount` is 0, and Kas names the record without one. Never set on a sum the drawer's
-   * figure needs: those are read from the ledger's lines.
+   * payouts.ts), or a settled difference read by someone who counts blind: `amount` is 0, and Kas
+   * names the record without one. Never set on a sum the drawer's figure needs: those are read from
+   * the ledger's lines.
    */
   readonly amountHidden: boolean;
   readonly subKind: CashEntryKind | null;
@@ -583,6 +585,14 @@ export interface CashDrawer {
   readonly counts: readonly CashCountRow[];
 }
 
+/** Whether the caller sees what a drawer should hold (kas.ts `seesExpected`), or counts it blind. */
+function readsDrawer(qctx: Pick<Qctx, 'hasPermission' | 'limitOf'>): boolean {
+  return seesExpected(
+    (permission) => qctx.hasPermission(permission),
+    (permission) => qctx.limitOf?.(permission) ?? null,
+  );
+}
+
 export function cashBalance(qctx: Qctx, drawer: string): Promise<number> {
   return drawerTotal(qctx.db, storeOf(qctx), drawer);
 }
@@ -934,7 +944,8 @@ const CARD_TOTAL_READERS = [
 
 /**
  * The drawers this person uses, then the store's QRIS, EDC and bank accounts: what each took in
- * and paid out over a period, and each drawer's cash now. A drawer someone does not use is not
+ * and paid out over a period, and each drawer's cash now. Someone who counts blind gets no drawer
+ * at all: its cash, and what moved it, are the figure they count without. A drawer someone does not use is not
  * theirs to read (`drawerOpenTo`), as its records are not. Payouts whose amount is not this
  * reader's (`hiddenPayoutKinds`) are left out of what went in and out.
  */
@@ -945,7 +956,7 @@ async function moneyPositionsHandler(
 ): Promise<QueryPage<MoneyPositionRow>> {
   const store = storeOf(qctx);
   const everyDrawer = (await drawersHandler({ includeInactive: true }, qctx)).rows;
-  const drawers = everyDrawer.filter((row) => row.usable);
+  const drawers = readsDrawer(qctx) ? everyDrawer.filter((row) => row.usable) : [];
   const keepsAccounts = qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney);
   // The counter reads a card machine's slip unaided (`cardMachines`), so whoever checks nothing is
   // not told here what the machine took.
@@ -954,6 +965,7 @@ async function moneyPositionsHandler(
     await paymentAccountsHandler({ includeInactive: false, everyStore: false }, qctx)
   ).rows.filter((row) => row.kind !== 'edc' || seesCards);
   const refs = [...drawers.map((row) => row.ref), ...accounts.map((row) => `account:${row.id}`)];
+  if (refs.length === 0) return { rows: [], nextCursor: null };
   const moved = await qctx.db
     .selectFrom('moneyLines as l')
     .innerJoin('moneyEntries as e', 'e.id', 'l.entryId')
@@ -1315,9 +1327,7 @@ async function moneyEntriesHandler(
   });
   const entries = await entryRows(qctx, rows);
   // A count's difference shows the drawer's figure at that moment: only to those who see it.
-  const seesDrawer =
-    qctx.hasPermission(MONEY_PERMISSION.adjustCash) ||
-    qctx.hasPermission(MONEY_PERMISSION.voidPayment);
+  const seesDrawer = readsDrawer(qctx);
   const counts = seesDrawer ? entries.filter((entry) => entry.kind === 'cash_counted') : [];
   // Each drawer's book read once for the counts of it on this page.
   const expected = new Map<string, number>();
@@ -1327,10 +1337,13 @@ async function moneyEntriesHandler(
     ofDrawer.forEach((entry, n) => expected.set(entry.id, figures[n]!));
   }
   return {
-    rows: entries.map((entry) => {
-      const figure = expected.get(entry.id);
-      return figure === undefined ? entry : { ...entry, countDifference: entry.amount - figure };
-    }),
+    rows: asReaderMaySee(
+      entries.map((entry) => {
+        const figure = expected.get(entry.id);
+        return figure === undefined ? entry : { ...entry, countDifference: entry.amount - figure };
+      }),
+      seesDrawer,
+    ),
     nextCursor,
   };
 }

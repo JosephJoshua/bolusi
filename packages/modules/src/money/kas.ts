@@ -128,12 +128,24 @@ export function accountLabel(
   );
 }
 
-/** Where money out of a bank account went, both ends in one phrase; null for any other record. */
+/**
+ * Both ends of a move in one phrase ("BCA ke Laci utama"): out of a bank account, or between two
+ * drawers the reader knows; null for any other record.
+ */
 export function bankRoute(
   entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'account' | 'drawer' | 'toAccount'>,
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
 ): string | null {
+  if (entry.kind === 'cash_moved' && entry.subKind === 'transfer') {
+    const nameOf = (ref: string | null): string | null => {
+      const row = drawers.find((one) => one.ref === (ref ?? CASH_ACCOUNT));
+      return row === undefined ? null : (row.name ?? tm('money.drawer.main'));
+    };
+    const from = nameOf(entry.drawer);
+    const to = nameOf(entry.account);
+    return from === null || to === null ? null : tm('money.move.route', { from, to });
+  }
   const fromBank = entry.kind === 'cash_moved' && entry.subKind === FROM_BANK;
   if (!fromBank && (entry.kind as string) !== 'bank_moved') return null;
   const drawer = drawers.find((row) => row.ref === (entry.drawer ?? CASH_ACCOUNT));
@@ -208,6 +220,11 @@ export function moneyIn(
   return { methods, refunded, total: paid - refunded };
 }
 
+/** That no customer paid today: into this drawer, where the board counts only its cash (`takenInto`). */
+export function nothingInKey(drawers: readonly DrawerRow[]): MoneyKey {
+  return drawers.length > 1 ? 'money.kas.nothingInDrawer' : 'money.kas.nothingIn';
+}
+
 /** What is still in through each method on one document: its payments less what went back. */
 export function moneyInByMethod(entries: readonly MoneyEntryRow[]): MethodTotal[] {
   const totals = new Map<string, number>();
@@ -237,6 +254,7 @@ export const CASH_MOVE_LABEL: Readonly<Record<CashEntryKind, MoneyKey>> = {
 
 /** The built-in categories' app names. */
 const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
+  rent: 'money.category.rent',
   utilities: 'money.category.utilities',
   internet: 'money.category.internet',
   meals: 'money.category.meals',
@@ -290,11 +308,14 @@ export const isPayout = (kind: string): kind is PayoutKind =>
 export interface DrawerMove {
   readonly entry: MoneyEntryRow;
   readonly label: MoneyKey;
-  /** A cost's or other income's category, the other drawer of a move, or the account it came from. */
+  /**
+   * A cost's or other income's category, the other drawer of a move, or the bank account it went to
+   * or came from.
+   */
   readonly about: string | null;
   /**
    * What it did to the drawer: positive in, negative out. Null for an amount this reader may not
-   * see (a month's pay, `MoneyEntryRow.amountHidden`): the row names it without a figure.
+   * see (`MoneyEntryRow.amountHidden`): the row names it without a figure.
    */
   readonly delta: number | null;
 }
@@ -338,12 +359,22 @@ function drawerMove(
     return {
       entry,
       label: kind === 'transfer' ? 'money.moveKind.transferOut' : CASH_MOVE_LABEL[kind],
-      about: kind === 'transfer' ? drawerName(entry.account) : entryCategory(entry, categories),
+      about:
+        kind === 'transfer'
+          ? drawerName(entry.account)
+          : kind === 'deposit' && accounts.length > 0
+            ? accountLabel(entry.account ?? '', accounts, drawers)
+            : entryCategory(entry, categories),
       delta: movesOut(kind) ? -entry.amount : entry.amount,
     };
   }
   if (entry.kind === 'cash_adjusted' && here) {
-    return { entry, label: 'money.kas.adjusted', about: null, delta: entry.amount };
+    return {
+      entry,
+      label: 'money.kas.adjusted',
+      about: null,
+      delta: entry.amountHidden ? null : entry.amount,
+    };
   }
   if (isPayout(entry.kind) && entry.account === drawer) {
     // Who was paid and for what is the paying module's; the drawer shows only that it moved.
@@ -498,10 +529,13 @@ const isPlace = (account: string | null): account is string =>
 
 /**
  * The drawers and accounts a record's money went through, for Riwayat's Metode filter: a payment's
- * method, the drawer a move, count or settlement is of, and where a deposit or transfer went.
+ * method, the drawer a move, count or settlement is of, and where a deposit, a transfer or a move
+ * between accounts went.
  */
-export function historyPlaces(entry: Pick<MoneyEntryRow, 'account' | 'drawer'>): string[] {
-  return [...new Set([entry.account, entry.drawer].filter(isPlace))];
+export function historyPlaces(
+  entry: Pick<MoneyEntryRow, 'account' | 'drawer' | 'toAccount'>,
+): string[] {
+  return [...new Set([entry.account, entry.drawer, entry.toAccount].filter(isPlace))];
 }
 
 /**
@@ -509,7 +543,7 @@ export function historyPlaces(entry: Pick<MoneyEntryRow, 'account' | 'drawer'>):
  * names it, the drawers first.
  */
 export function historyPlaceOptions(
-  entries: readonly Pick<MoneyEntryRow, 'account' | 'drawer'>[],
+  entries: readonly Pick<MoneyEntryRow, 'account' | 'drawer' | 'toAccount'>[],
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
 ): { value: string; label: string }[] {
@@ -553,8 +587,7 @@ export interface HistoryLine {
   readonly label: MoneyKey;
   /**
    * The customer, the servisan, the method, the reason and who recorded it, as far as the record
-   * has them. A cancelled one keeps whose and which method it was, and says why it was cancelled
-   * instead.
+   * has them. A cancelled one keeps all of it and adds why it was cancelled.
    */
   readonly details: readonly string[];
   /**
@@ -622,8 +655,8 @@ export function countedLine(
 /**
  * The day's records as Riwayat lists them. A blind count saved at its check and then followed by
  * the count saved after it is one closing: the later count stands for both and names the first
- * figure ("Hitungan pertama"), so the check is not listed again. Whoever counts blind does not see
- * a count's difference.
+ * figure ("Hitungan pertama"), so the check is not listed again. Whoever counts blind reads them as
+ * `asReaderMaySee` gives them.
  */
 export function historyRecords(
   rows: readonly MoneyEntryRow[],
@@ -632,14 +665,28 @@ export function historyRecords(
   const followed = new Set(
     rows.flatMap((row) => (row.checkedCount === null ? [] : [row.checkedCount])),
   );
-  return rows
-    .filter((row) => !(row.kind === 'cash_counted' && followed.has(row.id)))
-    .map((row) => {
-      if (seesDrawer || row.countDifference === undefined) return row;
-      const rest = { ...row };
-      delete rest.countDifference;
-      return rest;
-    });
+  return asReaderMaySee(
+    rows.filter((row) => !(row.kind === 'cash_counted' && followed.has(row.id))),
+    seesDrawer,
+  );
+}
+
+/**
+ * Records as someone who counts blind may read them: a count without how far it was off, and a
+ * settled difference without its amount, since either tells what the drawer held.
+ */
+export function asReaderMaySee(
+  rows: readonly MoneyEntryRow[],
+  seesDrawer: boolean,
+): MoneyEntryRow[] {
+  if (seesDrawer) return [...rows];
+  return rows.map((row) => {
+    if (row.kind === 'cash_adjusted') return { ...row, amount: 0, amountHidden: true };
+    if (row.countDifference === undefined) return row;
+    const rest = { ...row };
+    delete rest.countDifference;
+    return rest;
+  });
 }
 
 /** One record as the history lists it. */
@@ -720,11 +767,12 @@ export function historyLine(
       entry.documentLabel,
       ...(route === null ? [inDrawer, method] : [route]),
       move?.about ?? null,
+      reasonText(entry.reason),
       voidedPayment
         ? entry.voidReason
         : voided
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
-          : reasonText(entry.reason),
+          : null,
       // A count that came out exact says so among its facts; one that was off has its own line.
       entry.countDifference === 0 ? differenceText(0) : null,
       entry.createdByName,
@@ -749,6 +797,30 @@ export function historyLine(
     neutral,
     voided,
   };
+}
+
+/**
+ * What a record is, read on its own (the detail and cancel screens): what kind it is where `title`
+ * does not say it, then its line as Riwayat reads it, and when it was made. `document` false leaves
+ * out the servisan or sale, for a screen that names it itself.
+ */
+export function recordFacts(
+  entry: MoneyEntryRow,
+  read: {
+    readonly accounts: readonly PaymentAccountRow[];
+    readonly drawers: readonly DrawerRow[];
+    readonly categories: MoneyCategoryLists;
+    readonly customer: string | null;
+  },
+  title: MoneyKey,
+  document = true,
+): string {
+  const line = historyLine(entry, read.accounts, read.drawers, read.categories, read.customer);
+  return factsLine([
+    entry.kind === 'payment_received' || line.label === title ? null : tm(line.label),
+    ...line.details.filter((fact) => document || fact !== entry.documentLabel),
+    formatDayTime(entry.createdAt),
+  ]);
 }
 
 /**
@@ -921,10 +993,19 @@ export function settleSum(
   };
 }
 
+/** What the person picked, or the only choice: a guess among several could be the wrong account. */
+export function pickedOrOnly(
+  options: readonly { readonly value: string }[],
+  picked: string | null,
+): string | null {
+  if (options.some((row) => row.value === picked)) return picked;
+  return options.length === 1 ? (options[0]?.value ?? null) : null;
+}
+
 export interface CashMoveCheck {
   /** The store's bank accounts a deposit can go into. */
   readonly banks: readonly PaymentAccountRow[];
-  /** Where a deposit goes: the one picked, else the only or first bank account. */
+  /** Where a deposit goes: the one picked, else the only bank account; null while one is to pick. */
   readonly depositAccount: PaymentAccountRow | null;
   /** What is still missing before it can be saved, in words; null when nothing is. */
   readonly missing: MoneyKey | null;
@@ -953,10 +1034,14 @@ export function cashMoveCheck(move: {
   readonly category?: string | null | undefined;
 }): CashMoveCheck {
   const banks = move.accounts.filter((row) => row.kind === 'transfer');
-  const depositAccount =
+  const depositRef =
     move.kind === 'deposit'
-      ? (banks.find((row) => `account:${row.id}` === move.account) ?? banks[0] ?? null)
+      ? pickedOrOnly(
+          banks.map((row) => ({ value: `account:${row.id}` })),
+          move.account,
+        )
       : null;
+  const depositAccount = banks.find((row) => `account:${row.id}` === depositRef) ?? null;
   const aboveDrawer =
     move.amount !== null &&
     movesOut(move.kind) &&
@@ -984,7 +1069,9 @@ export function cashMoveCheck(move: {
         : move.reason.trim() === ''
           ? 'money.move.hintReason'
           : move.kind === 'deposit' && depositAccount === null
-            ? 'money.move.noAccount'
+            ? banks.length === 0
+              ? 'money.move.noAccount'
+              : 'money.move.hintAccount'
             : move.kind === 'transfer' && (move.to ?? null) === null
               ? 'money.move.hintTo'
               : hasCategory(move.kind) && move.category === undefined
@@ -1202,6 +1289,17 @@ export function resumeCount(
         check: { id: latest.id, counted: latest.counted, at: latest.countedAt },
       }
     : null;
+}
+
+/**
+ * The latest count, when it was made after the check this form holds: someone else counted the
+ * drawer in between. Null while the check is the latest, or its count has not arrived yet.
+ */
+export function overtakenBy(
+  form: CashCountForm,
+  counts: readonly CashCountRow[],
+): CashCountRow | null {
+  return counts.findIndex((count) => count.id === form.check?.id) > 0 ? counts[0]! : null;
 }
 
 /**

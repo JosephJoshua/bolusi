@@ -14,6 +14,7 @@ import {
   recurringMonthStage,
   type RecurringMonthStage,
 } from '../src/money/recurring-machine.js';
+import { isLate } from '../src/money/recurring-forms.js';
 import { dueMonths, type RecurringCost, type RecurringDue } from '../src/money/recurring.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -72,6 +73,47 @@ describe('which months wait', () => {
     expect(months(cost({ createdAt: Date.UTC(2026, 10, 20) }))).toEqual(['2026-12']);
     expect(months(cost({ active: false }))).toEqual([]);
     expect(dueMonths(cost(), new Map(), DEC_10)[2]?.dueOn).toBe('2026-12-05');
+  });
+});
+
+describe('late', () => {
+  test('from the day after its due day, in the same month too', () => {
+    expect(isLate({ dueOn: '2026-12-09' }, DEC_10)).toBe(true);
+    expect(isLate({ dueOn: '2026-12-10' }, DEC_10)).toBe(false);
+  });
+});
+
+describe('switched off, and on again', () => {
+  test('the months it was off are not asked for; off by mistake the same day changes nothing', async () => {
+    h = await openRepairHarness(43);
+    const harness = h;
+    const cost = { name: 'Sewa', category: null, amount: 50_000, dueDay: 1 };
+    const save = (id: string | undefined, active: boolean) =>
+      harness.money(
+        'saveRecurringCost',
+        { ...(id === undefined ? {} : { id }), ...cost, active },
+        harness.storeOwnerId,
+      ) as Promise<{ id: string }>;
+    const waiting = async () =>
+      (
+        (await harness.moneyQuery('recurringDue', { at: harness.now() }, harness.cashierId))
+          .rows as readonly RecurringDue[]
+      ).length;
+    const { id } = await save(undefined, true);
+    harness.advance(62 * DAY);
+    const before = await waiting();
+    expect(before).toBeGreaterThan(0);
+    await save(id, false);
+    expect(await waiting()).toBe(0);
+    await save(id, true);
+    expect(await waiting()).toBe(before);
+    // Off for two months.
+    await save(id, false);
+    harness.advance(62 * DAY);
+    await save(id, true);
+    expect(await waiting()).toBe(0);
+    harness.advance(32 * DAY);
+    expect(await waiting()).toBe(1);
   });
 });
 

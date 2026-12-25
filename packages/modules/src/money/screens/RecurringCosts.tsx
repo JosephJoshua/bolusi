@@ -251,12 +251,17 @@ function RecurringForm({
                 value: choice.id ?? OTHER_CATEGORY,
                 label: choice.name,
               }))}
-              value={form.category ?? OTHER_CATEGORY}
+              value={form.category === undefined ? '' : (form.category ?? OTHER_CATEGORY)}
               onChange={(value) => form.setCategory(value === OTHER_CATEGORY ? null : value)}
               layout="scroll"
               size="compact"
               testID={`${testID}.category`}
             />
+            {shown === 'money.move.hintCategory' ? (
+              <Text style={styles.problem} testID={`${testID}.categoryMissing`}>
+                {tm(shown)}
+              </Text>
+            ) : null}
           </View>
         )}
         {stop === null ? null : (
@@ -281,5 +286,6 @@ const styles = StyleSheet.create({
   groups: { gap: space.lg },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
+  problem: { ...type.caption, color: color.danger, marginTop: space.sm },
   stop: { alignItems: 'flex-start' },
 });

@@ -185,7 +185,7 @@
     "move": "Uang keluar/masuk",
     "waitingOwner": "Menunggu pemilik",
     "inToday": "Masuk hari ini",
-    "nothingIn": "Belum ada uang masuk hari ini.",
+    "nothingIn": "Belum ada pembayaran pelanggan hari ini.",
     "refunded": "Dikembalikan ke pelanggan",
     "total": "Total",
     "movesToday": "Keluar/masuk laci hari ini",
@@ -200,7 +200,7 @@
     "adjusted": "Selisih kas diselesaikan",
     "receive": "Terima pembayaran",
     "settle": "Selesaikan",
-    "nothingOwed": "Semua pelanggan sudah lunas.",
+    "nothingOwed": "Tidak ada tagihan yang belum lunas.",
     "supplierPaid": "Bayar supplier",
     "supplierRefunded": "Uang dari supplier",
     "kasbonGranted": "Kasbon",
@@ -209,7 +209,8 @@
     "moveHint": "Biaya, setoran, pindah laci",
     "gudangPaid": "Bayar ke Gudang",
     "depositLoss": "Setoran hilang",
-    "depositOpened": "Titipan sebelum Bolusi"
+    "depositOpened": "Titipan sebelum Bolusi",
+    "nothingInDrawer": "Belum ada pembayaran pelanggan ke laci ini hari ini."
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
@@ -242,7 +243,9 @@
     "reasonHint": "Tulis alasan terlebih dahulu.",
     "keptAt": "Dihitung {time} · tidak dapat diubah",
     "keptAtOpen": "Dihitung {time}",
-    "recountOrReason": "Hitung ulang, atau tulis alasannya."
+    "recountOrReason": "Hitung ulang, atau tulis alasannya.",
+    "overtaken": "Laci ini baru saja dihitung. Hitung lagi, alasan Anda tetap tersimpan.",
+    "overtakenBy": "Laci ini baru saja dihitung {name}. Hitung lagi, alasan Anda tetap tersimpan."
   },
   "move": {
     "fromAccount": "Dari rekening",
@@ -282,7 +285,8 @@
     "photoUnavailable": "Belum ada di perangkat ini",
     "photoMismatch": "Foto rusak",
     "receiptHintOutside": "Foto nota servis. Tanpa nota, foto HP yang diservis.",
-    "receiptHintScan": "Foto nota untuk mengisi otomatis. Tanpa nota, foto barang yang dibeli."
+    "receiptHintScan": "Foto nota untuk mengisi otomatis. Tanpa nota, foto barang yang dibeli.",
+    "hintAccount": "Pilih rekening tujuan."
   },
   "settle": {
     "note": "Catatan: {note}",
@@ -410,7 +414,8 @@
     "someStores": "Pilih toko",
     "storeCount": "{count} toko",
     "storeRequired": "Pilih minimal satu toko.",
-    "thisStore": "Toko ini"
+    "thisStore": "Toko ini",
+    "nameTaken": "Sudah ada metode dengan nama ini."
   },
   "fee": {
     "title": "Potongan bank",
@@ -454,7 +459,7 @@
     "received": "QRIS {amount} diterima.",
     "section": "Xendit (opsional)",
     "offer": "Hubungkan Xendit",
-    "connectHint": "Jumlah di QR terisi otomatis dan pembayaran langsung tercatat. Toko membayar Xendit sekitar Rp 4.440 per pembayaran.",
+    "connectHint": "Jumlah di QR terisi otomatis dan pembayaran langsung tercatat. Toko membayar Xendit sekitar Rp\u00a04.440 per pembayaran.",
     "secretKey": "Secret key Xendit",
     "connect": "Hubungkan",
     "connected": "Terhubung",
@@ -555,7 +560,10 @@
     "activeCaption": "Jika dinonaktifkan, laci tidak dapat dipilih. Catatan lama tetap ada.",
     "cashOutLimit": "Batas tanpa persetujuan",
     "cashOutLimitHint": "Berlaku untuk setor ke pemilik dan biaya toko.",
-    "limitRequired": "Isi batas uang keluar."
+    "limitRequired": "Isi batas uang keluar.",
+    "nameTaken": "Sudah ada laci dengan nama ini.",
+    "holdsCash": "Laci ini masih berisi {amount}. Pindahkan uangnya terlebih dahulu.",
+    "holdsCashBlind": "Laci ini masih berisi uang. Pindahkan uangnya terlebih dahulu."
   },
   "category": {
     "other": "Lainnya",
@@ -567,7 +575,8 @@
     "upkeep": "Perbaikan toko",
     "fees": "Iuran & retribusi",
     "scrap": "Jual barang bekas",
-    "cashback": "Cashback & bonus"
+    "cashback": "Cashback & bonus",
+    "rent": "Sewa toko"
   },
   "categories": {
     "title": "Kategori kas",
@@ -601,7 +610,9 @@
     "toAccount": "Ke rekening {account}",
     "category": "Kategori: {category}",
     "dayOut": "Sudah keluar hari ini: {amount}",
-    "dayOutNone": "Belum ada uang keluar hari ini."
+    "dayOutNone": "Belum ada uang keluar hari ini.",
+    "drawerNow": "Uang di laci sekarang: {amount}",
+    "aboveDrawer": "Uang di laci hanya {amount}, tidak cukup untuk permintaan ini."
   },
   "positions": {
     "title": "Posisi kas",
@@ -621,7 +632,8 @@
     "deposits": "Titipan pelanggan",
     "depositsHeld": "{count} pelanggan",
     "depositsHint": "Sudah termasuk dalam uang di laci dan rekening.",
-    "depositUses": "Titipan yang digunakan"
+    "depositUses": "Titipan yang digunakan",
+    "openHintBlind": "QRIS, EDC, dan transfer"
   },
   "checks": {
     "title": "Cocokkan mutasi",
@@ -865,7 +877,8 @@
       "loan": "Batalkan pinjaman",
       "payment": "Batalkan pembayaran",
       "bank": "Batalkan saldo awal"
-    }
+    },
+    "allBanks": "Semua rekening bank sudah memiliki saldo awal."
   },
   "recurring": {
     "title": "Biaya rutin",

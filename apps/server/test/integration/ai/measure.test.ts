@@ -1241,7 +1241,7 @@ test('the evening summary sets each store day beside its usual day and says what
 });
 
 test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {
-  const { p, storeA, device, manager } = await setup();
+  const { p, storeA, device, manager, cashier } = await setup();
   const owner = p.ownerUserId;
   const DAY = 24 * HOUR;
   const account = async (kind: string, name: string, roleIds: readonly string[] = []) => {
@@ -1301,6 +1301,8 @@ test('cash is read from the drawers only, a drawer kept to some roles only for w
   const managerView = await cash(manager, device.token, 'total');
   expect(managerView.status).toBe(200);
   expect(managerView.body.total).toBe(400_000);
+  // Who counts a drawer before being told what it should hold is not told it here either.
+  expect((await cash(cashier, device.token, 'total')).status).toBe(403);
 });
 
 test('what is owed to suppliers is each bill less what paid it by then, and what is overdue', async () => {

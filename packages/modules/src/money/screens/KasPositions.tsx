@@ -127,7 +127,11 @@ export function KasPositionsBody({
             )}
             {/* Customers' money inside the drawers and accounts: not the store's to spend. */}
             {deposits === null ? null : (
-              <Section title={tm('money.positions.deposits')} testID={`${testID}.deposits`}>
+              <Section
+                first={first && drawers.length === 0}
+                title={tm('money.positions.deposits')}
+                testID={`${testID}.deposits`}
+              >
                 <Rows>
                   <AmountRow
                     label={depositsLabel(deposits)}
