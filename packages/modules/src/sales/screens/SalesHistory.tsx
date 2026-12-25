@@ -711,8 +711,11 @@ function CancelSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.cancel.title')}
-      dirty={false}
-      onBack={onBack}
+      dirty={cancel.dirty}
+      onBack={() => {
+        cancel.clear();
+        onBack();
+      }}
       // The step is the confirm: one red press, as with a servisan's cancel. While an owner or
       // Manajer is asked, nothing more is pressed here.
       primaryLabel={
@@ -771,8 +774,11 @@ function ReturnSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.return.title')}
-      dirty={false}
-      onBack={onBack}
+      dirty={sale.dirty}
+      onBack={() => {
+        sale.clear();
+        onBack();
+      }}
       primaryLabel={held ? undefined : returnActionLabel(sale)}
       onPrimary={held ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
@@ -976,8 +982,11 @@ function ExchangeStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.exchange.title')}
-      dirty={false}
-      onBack={onBack}
+      dirty={exchange.dirty}
+      onBack={() => {
+        exchange.clear();
+        onBack();
+      }}
       primaryLabel={tsales('sales.exchange.next')}
       onPrimary={() => {
         if (start !== null) onNext(start);
@@ -1082,8 +1091,11 @@ function ClaimStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.claim.title')}
-      dirty={false}
-      onBack={onBack}
+      dirty={claim.dirty}
+      onBack={() => {
+        claim.clear();
+        onBack();
+      }}
       primaryLabel={tsales('sales.claim.primary')}
       onPrimary={() => claim.run(onBack)}
       primaryDisabled={!claim.ready}

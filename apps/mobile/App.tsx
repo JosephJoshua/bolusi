@@ -98,7 +98,7 @@ import {
   type VideoCapture,
   type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
-import { leaveStep, Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
+import { leaveStep, Shown, stepBack } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
 import { placeTabsShow, type SurfaceNav } from './src/navigation/surface.js';
@@ -1031,14 +1031,19 @@ export default function App(props: AppProps): React.JSX.Element {
   });
 
   /**
-   * The `home` module surface's own back/leave delegate (task 145). `NotesHome` owns a list→detail→
-   * editor stack the pure zone gate cannot see, so it publishes this while it is off its list root;
+   * The shown page's own back/leave delegate (task 145). A page may own a list→detail→editor stack
+   * the pure zone gate cannot see, so it publishes this while it is off its root;
    * the shell reads it at the moment of a back/leave. A ref, not state — a registration change must not
    * re-render the shell, and `goBack`/`leaveHome` must see the LIVE value, not a captured one.
    */
   const surfaceNavRef = useRef<SurfaceNav | null>(null);
   const registerSurfaceNav = useCallback((nav: SurfaceNav | null): void => {
     surfaceNavRef.current = nav;
+  }, []);
+  /** The same for the tabs, which register again as they close under another page. */
+  const homeNavRef = useRef<SurfaceNav | null>(null);
+  const registerHomeNav = useCallback((nav: SurfaceNav | null): void => {
+    homeNavRef.current = nav;
   }, []);
 
   /**
@@ -1049,7 +1054,7 @@ export default function App(props: AppProps): React.JSX.Element {
    */
   const leaveHome = useCallback((proceed: () => void): void => {
     leaveStep(() => {
-      const nav = surfaceNavRef.current;
+      const nav = surfaceNavRef.current ?? homeNavRef.current;
       if (nav !== null) nav.requestLeave(proceed);
       else proceed();
     });
@@ -1115,21 +1120,8 @@ export default function App(props: AppProps): React.JSX.Element {
       setSearching(false);
       return true;
     }
-    // A module surface at `home` owns an internal stack the pure zone gate cannot see (NotesHome:
-    // list→detail→editor). While it has somewhere to go back to, hardware back IS that surface's back
-    // — routed through the editor's discard gate — never an app exit (design-system §8.1; task 145).
-    if (
-      zone.kind === 'shell' &&
-      MODULE_SURFACE_ROUTES.has(zone.route) &&
-      surfaceNavRef.current !== null
-    ) {
-      let handled = true;
-      // A step holding typed work asks first, and goes back once the person agrees.
-      leaveStep(() => {
-        handled = surfaceNavRef.current?.handleBack() ?? true;
-      });
-      return handled;
-    }
+    // A step in view goes back as its header does: a picker to its form, a half-filled form asks.
+    if (zone.kind === 'shell' && stepBack()) return true;
     // The wizard asks before discarding typed input (§8.1) — BEFORE any target dispatch, because
     // where back would otherwise go is irrelevant to whether the user is about to lose work.
     //
@@ -1143,38 +1135,54 @@ export default function App(props: AppProps): React.JSX.Element {
       setDiscardPrompt(true);
       return true;
     }
-    const target = backTarget(zone);
-    if (target === null) return true; // Nothing behind this surface — consume, never exit past a lock.
-    if (target.kind === 'switcher') {
-      // Back from the PIN pad to the roster — a mis-tapped face costs no attempt (§8.2). The switch is
-      // still in progress, so `switching` STAYS set: clearing it here would drop straight to the shell.
-      setPinFor(null);
-      // `reenrolling` is the OPPOSITE case and must be cleared (task 168). `resolveZone` re-derives
-      // the zone from state on every render, so leaving it set means back lands on the switcher and
-      // the very next render computes the wizard again — a dead loop, and afterwards every
-      // logged-out render shows the wizard instead of the roster for the life of the process.
-      // Abandoning a voluntary re-enrolment is exactly what this clear makes possible.
-      setReenrolling(false);
-      return true;
-    }
-    if (target.kind === 'shellRoute') {
-      // Landing on a shell surface ends any voluntary switch (task 143): the abandoned switcher returns
-      // to its `origin`, a shell sub-route returns home. `setSwitching(false)` is a no-op off the
-      // switcher and the load-bearing clear on it — without it `resolveZone` would re-open the roster.
-      setPinFor(null);
-      setSwitching(false);
-      // Sync Status backs to where it was opened from, the same as its header back.
-      // A page opened from elsewhere than its menu backs to where that was.
-      setRoute(
-        zone.kind === 'shell' && zone.route === 'syncStatus'
-          ? syncReturn
-          : zone.kind === 'shell' && zone.route === jumped?.to
-            ? jumped.back
-            : target.route,
-      );
-      return true;
-    }
-    return false; // Let Android exit.
+    const leavePage = (): boolean => {
+      const target = backTarget(zone);
+      if (target === null) return true; // Nothing behind this surface — consume, never exit past a lock.
+      if (target.kind === 'switcher') {
+        // Back from the PIN pad to the roster — a mis-tapped face costs no attempt (§8.2). The switch is
+        // still in progress, so `switching` STAYS set: clearing it here would drop straight to the shell.
+        setPinFor(null);
+        // `reenrolling` is the OPPOSITE case and must be cleared (task 168). `resolveZone` re-derives
+        // the zone from state on every render, so leaving it set means back lands on the switcher and
+        // the very next render computes the wizard again — a dead loop, and afterwards every
+        // logged-out render shows the wizard instead of the roster for the life of the process.
+        // Abandoning a voluntary re-enrolment is exactly what this clear makes possible.
+        setReenrolling(false);
+        return true;
+      }
+      if (target.kind === 'shellRoute') {
+        // Landing on a shell surface ends any voluntary switch (task 143): the abandoned switcher returns
+        // to its `origin`, a shell sub-route returns home. `setSwitching(false)` is a no-op off the
+        // switcher and the load-bearing clear on it — without it `resolveZone` would re-open the roster.
+        setPinFor(null);
+        setSwitching(false);
+        // Sync Status backs to where it was opened from, the same as its header back.
+        // A page opened from elsewhere than its menu backs to where that was.
+        setRoute(
+          zone.kind === 'shell' && zone.route === 'syncStatus'
+            ? syncReturn
+            : zone.kind === 'shell' && zone.route === jumped?.to
+              ? jumped.back
+              : target.route,
+        );
+        return true;
+      }
+      return false; // Let Android exit.
+    };
+    if (zone.kind !== 'shell') return leavePage();
+    // The page's own stack first (NotesHome: list→detail→editor), then out of the page. Sync Status
+    // covers the tabs without closing them, so theirs waits (design-system §8.1; task 145).
+    const nav =
+      zone.route === 'home'
+        ? homeNavRef.current
+        : zone.route === 'syncStatus'
+          ? null
+          : surfaceNavRef.current;
+    let handled = true;
+    leaveStep(() => {
+      handled = nav?.handleBack() === true || leavePage();
+    });
+    return handled;
   }, [
     accountMenu,
     searching,
@@ -2366,10 +2374,10 @@ export default function App(props: AppProps): React.JSX.Element {
       (shown === backTabRef.current && backToAnswer.current === null) ||
       (shown === 'repair' && repairNavRef.current !== null)
     ) {
-      registerSurfaceNav(placeNav());
+      registerHomeNav(placeNav());
       return;
     }
-    registerSurfaceNav(
+    registerHomeNav(
       shown === 'repair'
         ? {
             handleBack: () => {
@@ -2402,7 +2410,7 @@ export default function App(props: AppProps): React.JSX.Element {
             },
           },
     );
-  }, [registerSurfaceNav]);
+  }, [registerHomeNav]);
   // Tabs show only on a place's top level: a screen with its own back (a servisan, an intake, a Kas
   // step) owns the bottom for its action, and a Kas step would lose what was typed on a switch.
   const [repairTabs, setRepairTabs] = useState(true);
@@ -4143,7 +4151,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           runtime={props.notes}
                           now={props.now}
                           // The surface publishes its internal back/leave here (task 145) — see `leaveHome`/`goBack`.
-                          onRegisterSurfaceNav={registerSurfaceNav}
+                          onRegisterSurfaceNav={registerHomeNav}
                           // SEC-AUTH-08 retention (task 155): the draft this user had in flight when they last
                           // locked (owner-checked above, so it is theirs), and the write-back that keeps it
                           // current. On a clean editor `restoredNotesDraft` is null and nothing is restored.
@@ -4169,7 +4177,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             syncStatus === null ? 'auto' : 'no-hide-descendants'
                           }
                         >
-                          {homeSurface()}
+                          <Shown when={syncStatus === null}>{homeSurface()}</Shown>
                         </View>
                         {syncStatus}
                       </>
@@ -4437,41 +4445,6 @@ const FILL = { flex: 1 } as const;
 /** The view of Stok each way in from Beranda opens on. */
 const BERANDA_STOCK = { parts: 'active', low: 'low', idle: 'slow' } as const;
 const HIDDEN = { display: 'none' } as const;
-/**
- * Shell routes whose module surface keeps its own stack and publishes a `SurfaceNav` (task 145), so
- * hardware back asks the surface first: the repair/notes home, the owner's repair settings, and the
- * new-phone setup's steps.
- */
-const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
-  'home',
-  'intakeOptions',
-  'cancelFees',
-  'uncollectedDays',
-  'storeHours',
-  'automaticMessages',
-  'whatsAppNumber',
-  'technicianSkills',
-  'staff',
-  'staffPins',
-  'limits',
-  'roles',
-  'stores',
-  'printSettings',
-  'printPaper',
-  'receiptPrinter',
-  'paymentMethods',
-  'moneyCategories',
-  'moneyRecurring',
-  'moneyBooks',
-  'openingKit',
-  'priceCategories',
-  'warranties',
-  'cashRounding',
-  'pakets',
-  'searchWords',
-  'deviceSetup',
-]);
-
 /**
  * Fallback status-bar inset (dp) for the rare render where `RNStatusBar.currentHeight` is not yet
  * populated. 24 dp is the standard Android status-bar height; over-insetting by a hairline is harmless,

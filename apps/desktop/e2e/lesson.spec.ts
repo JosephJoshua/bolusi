@@ -432,7 +432,7 @@ const LESSONS: readonly {
     steps: [
       ['Tekan Barang.', 'nav.parts'],
       ['Tekan Kiriman.', 'nav.transfers'],
-      ['Pilih kiriman dari Toko Manokwari.', 'inventory.desk.transfers.table.row.tr-101'],
+      ['Pilih kiriman dari Toko Manokwari.', 'inventory.desk.transfers.table.row.tr-incoming'],
       ['Tekan Terima barang.', 'inventory.desk.transfer.receive'],
       ['LCD yang datang 2. Jumlahnya benar.', READ],
       [

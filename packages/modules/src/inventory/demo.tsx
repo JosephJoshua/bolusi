@@ -808,7 +808,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   // no cost is left to fill.
   items.forEach((item, at) => {
     const seed = SEED[at];
-    if (seed === undefined || seed.stock <= 0 || at === 3) return;
+    // Titip jual came in on its own visit above.
+    if (seed === undefined || seed.stock <= 0 || at === 3 || seed.consigned !== undefined) return;
     if (at % 3 === 2) {
       record(item.id, 'counted', seed.stock, { counted: seed.stock, at: now - 200 * DAY_MS });
       return;

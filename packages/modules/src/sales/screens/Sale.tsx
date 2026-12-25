@@ -997,7 +997,7 @@ function CustomerStep({
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customers.newTitle')}
-        dirty={form.name.trim() !== '' || form.phone.trim() !== ''}
+        dirty={form.dirty}
         onBack={() => {
           form.reset();
           setAdding(false);
@@ -1060,9 +1060,7 @@ function CustomerStep({
             icon="add"
             edge="start"
             onPress={() => {
-              // What was searched for and not found is most likely the new customer's name.
-              if (text.trim() !== '' && !/\d/.test(text)) form.setName(text.trim());
-              else if (/\d/.test(text)) form.setPhone(text.trim());
+              form.startFrom(text);
               setAdding(true);
             }}
             testID={`${testID}.add`}

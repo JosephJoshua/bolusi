@@ -390,8 +390,11 @@ function QuoteCancelStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.quote.cancel')}
-      dirty={false}
-      onBack={onBack}
+      dirty={view.cancelReason !== ''}
+      onBack={() => {
+        view.setCancelReason('');
+        onBack();
+      }}
       primaryLabel={tsales('sales.quote.cancel')}
       primaryVariant="destructive"
       onPrimary={() => {

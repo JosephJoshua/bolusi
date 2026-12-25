@@ -246,7 +246,7 @@ test('a delivery whose parts already left says why it cannot be voided', async (
   // Nothing else is left to do on it, so the action stands at the end of the page.
   await tap(page, 'purchasing.order.voidReceipt');
   await expect(
-    page.getByText(/tidak dapat dibatalkan karena sebagian barangnya sudah tidak\sada di\sstok/),
+    page.getByText(/tidak bisa dibatalkan karena sebagian barangnya sudah tidak\sada di\sstok/),
   ).toHaveCount(1);
   await expect(page.getByTestId('purchasing.voidReceipt.reason.field')).toHaveCount(0);
   await expect(page.getByTestId('purchasing.voidReceipt.primary').last()).toBeDisabled();
