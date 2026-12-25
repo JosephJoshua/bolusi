@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from 'vitest';
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
-import { billPage, voidBillHint } from '../src/purchasing/bills/bill-page.js';
+import { billPage, voidBillLines } from '../src/purchasing/bills/bill-page.js';
 import type { BillDetailRow } from '../src/purchasing/bills/queries.js';
 import type { PaymentRow } from '../src/purchasing/payments/queries.js';
 import type { RecordBlock, RecordPage } from '../src/screen-kit/record-page.js';
@@ -142,9 +142,12 @@ test('each state offers its own moves, and paying only to whoever pays suppliers
 });
 
 test('cancelling a bill says what was paid on it becomes supplier credit', () => {
-  expect(voidBillHint(bill)).toContain(`${formatMoney(payment.amount)} untuk tagihan ini menjadi`);
+  const lines = voidBillLines(bill);
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toContain(formatMoney(payment.amount));
+  expect(lines[1]).toContain('kredit');
   const undone = { ...bill, payments: [{ ...payment, voidedAt: TODAY }] };
-  expect(voidBillHint(undone)).not.toContain('kredit');
+  expect(voidBillLines(undone).join(' ')).not.toContain('kredit');
 });
 
 test('a paid bill shows what it came to; a void one why, struck through, with no figure due', () => {

@@ -201,7 +201,8 @@ export function QuantityStepper({
           {limitLabel(limited === 'most' ? max : min, limited)}
         </Text>
       )}
-      {caption === undefined ? null : (
+      {/* The limit says it better than a quiet "Dikirim 2" under it. */}
+      {caption === undefined || (limited !== null && captionTone === 'muted') ? null : (
         <Text
           style={[
             styles.caption,

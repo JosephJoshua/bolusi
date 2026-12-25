@@ -654,6 +654,7 @@ export function PartsPage({
                   ) : (
                     <Button
                       label={ti('inventory.action.archive')}
+                      variant="dangerText"
                       size="sm"
                       disabled={many.bulk.busy}
                       onClick={() => setManyTask('archive')}

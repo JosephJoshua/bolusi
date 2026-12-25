@@ -10,7 +10,7 @@ import { limitText } from '../../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
 import { useSettleTransfer } from '../../transfers/actions.js';
-import { settleLines } from '../../transfers/form.js';
+import { settleLines, settleTitle } from '../../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../../transfers/operations.js';
 import type { TransferDetailRow } from '../../transfers/queries.js';
 import { overSettleCaption } from '../../transfers/view.js';
@@ -36,7 +36,7 @@ export function SettleStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={ti('inventory.transfer.settle.title')}
+      title={settleTitle(over)}
       dirty={dirty}
       onBack={onCancel}
       primaryLabel={ti('inventory.transfer.settle.save')}

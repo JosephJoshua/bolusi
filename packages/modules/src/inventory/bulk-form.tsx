@@ -53,10 +53,10 @@ export interface BulkEntry {
   readonly canCount: boolean;
   /** Set while saving. */
   readonly progress: BulkProgress | null;
-  /** What the last save did. */
+  /** What the last save did, and which rows still keep it from being whole. */
   readonly notice: string | null;
-  /** How many rows the last save left on the sheet to fix. */
-  readonly left: number;
+  /** How many filled rows cannot be saved as they are. */
+  readonly blocked: number;
   readonly clearNotice: () => void;
   /** Changes when saved rows leave the sheet, so the sheet's undo forgets them. */
   readonly saves: number;
@@ -166,8 +166,8 @@ export function useBulkEntry(): BulkEntry {
   const [strict, setStrict] = useState(false);
   const [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [progress, setProgress] = useState<BulkProgress | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [left, setLeft] = useState(0);
+  // How many rows the last save put on the list; null before one is tried and once dismissed.
+  const [saved, setSaved] = useState<number | null>(null);
   const [saves, setSaves] = useState(0);
   const [fits, setFits] = useState<ReadonlyMap<string, FitMatch>>(new Map());
   // One lookup per phone, kept as its promise so a save waits for one still under way.
@@ -266,19 +266,18 @@ export function useBulkEntry(): BulkEntry {
   const save = async (): Promise<void> => {
     if (progress !== null) return;
     setStrict(true);
-    setNotice(null);
+    setSaved(null);
     // Phones still being looked up are looked up first, so none is saved as typed by accident.
     const latest = new Map([...fits, ...(await lookUp(typedPhones))]);
     const now = readAll(true, latest);
     const ready = rows.map((row, i) => ({ row, read: now[i]! })).filter(({ read: r }) => r.ready);
     const waiting = now.filter((r) => r.filled && !r.ready).length;
     if (ready.length === 0) {
-      setLeft(waiting);
-      if (waiting > 0) setNotice(ti('inventory.bulk.left', { count: waiting }));
+      setSaved(0);
       return;
     }
     setProgress({ done: 0, total: ready.length });
-    const saved = new Set<string>();
+    const done = new Set<string>();
     const failed = new Map<string, string>();
     const send = (batch: typeof ready) =>
       runtime.run('addItems', { items: batch.map(({ read: r }) => r.item) });
@@ -286,13 +285,13 @@ export function useBulkEntry(): BulkEntry {
       const batch = ready.slice(at, at + MAX_ITEMS_PER_ADD);
       try {
         await send(batch);
-        for (const { row } of batch) saved.add(row.id);
+        for (const { row } of batch) done.add(row.id);
       } catch {
         // One save is all or none: find the rows the device refuses, and save the rest.
         for (const one of batch) {
           try {
             await send([one]);
-            saved.add(one.row.id);
+            done.add(one.row.id);
           } catch (error) {
             failed.set(
               one.row.id,
@@ -301,10 +300,10 @@ export function useBulkEntry(): BulkEntry {
           }
         }
       }
-      setProgress({ done: saved.size + failed.size, total: ready.length });
+      setProgress({ done: done.size + failed.size, total: ready.length });
     }
     setRows((current) => {
-      const kept = current.filter((row) => !saved.has(row.id));
+      const kept = current.filter((row) => !done.has(row.id));
       return kept.length === 0 ? [newBulkRow()] : kept;
     });
     setRefused(failed);
@@ -312,18 +311,25 @@ export function useBulkEntry(): BulkEntry {
     setProgress(null);
     // The rows left are the ones to fix; nothing to say about them until saving is tried again.
     setStrict(failed.size > 0 || waiting > 0);
-    setLeft(waiting + failed.size);
-    setNotice(
-      [
-        saved.size > 0 ? ti('inventory.bulk.saved', { count: saved.size }) : '',
-        waiting + failed.size > 0
-          ? ti('inventory.bulk.left', { count: waiting + failed.size })
-          : '',
-      ]
-        .filter((s) => s !== '')
-        .join(' '),
-    );
+    setSaved(done.size);
   };
+
+  // Counted from the sheet as it is now, so the notice and the foot of the sheet never disagree.
+  const stuck = rows.flatMap((row, i) => {
+    const r = read[i];
+    if (r === undefined || !r.filled) return [];
+    const red = Object.values(r.problems).some((problem) => problem.tone === 'danger');
+    return red || refused.has(row.id) ? [i + 1] : [];
+  });
+  const notice =
+    saved === null
+      ? ''
+      : [
+          saved > 0 ? ti('inventory.bulk.saved', { count: saved }) : '',
+          stuck.length > 0 ? ti('inventory.bulk.left', { count: stuck.length, n: stuck[0]! }) : '',
+        ]
+          .filter((s) => s !== '')
+          .join(' ');
 
   return {
     categories,
@@ -333,7 +339,7 @@ export function useBulkEntry(): BulkEntry {
       setRows([newBulkRow()]);
       setStrict(false);
       setRefused(new Map());
-      setNotice(null);
+      setSaved(null);
       setSaves((n) => n + 1);
     },
     columns,
@@ -341,13 +347,14 @@ export function useBulkEntry(): BulkEntry {
     setRows: (next) => {
       setRows(next);
       if (refused.size > 0) {
-        const ids = new Set(next.map((r) => r.id));
-        setRefused(new Map([...refused].filter(([id]) => ids.has(id))));
+        // A refused row that was changed may be fine now: the next save says.
+        const same = new Set(next.filter((row) => rows.includes(row)).map((row) => row.id));
+        setRefused(new Map([...refused].filter(([id]) => same.has(id))));
       }
     },
     read,
     filled: read.filter((r) => r.filled).length,
-    ready: read.filter((r) => r.ready).length,
+    ready: read.filter((r, i) => r.ready && !refused.has(rows[i]?.id ?? '')).length,
     suggestions: (column) =>
       column.kind === 'tags'
         ? (known.get(TAG_FACET) ?? [])
@@ -357,9 +364,9 @@ export function useBulkEntry(): BulkEntry {
     refused,
     canCount,
     progress,
-    notice,
-    left,
-    clearNotice: () => setNotice(null),
+    notice: notice === '' ? null : notice,
+    blocked: stuck.length,
+    clearNotice: () => setSaved(null),
     saves,
     save,
   };

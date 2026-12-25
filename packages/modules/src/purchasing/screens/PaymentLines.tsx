@@ -42,24 +42,26 @@ export function PaymentLines<T extends PaymentRow | SupplierRefundRow>({
                 <Text style={styles.meta}>
                   {tp('purchasing.pay.voided', { reason: payment.voidReason ?? '' })}
                 </Text>
-              ) : payment !== null && onVoid !== null && paymentCancellable(payment) ? (
-                <View style={styles.action}>
-                  <TextButton
-                    label={tp('purchasing.pay.void')}
-                    accessibilityLabel={tp('purchasing.pay.voidLabel', {
-                      amount: formatMoney(payment.amount),
-                      date: formatDayInText(payment.createdAt),
-                    })}
-                    tone="danger"
-                    onPress={() => onVoid(payment)}
-                    testID={`${testID}.${row.id}.void`}
-                  />
-                </View>
               ) : null}
             </View>
-            <Text style={[styles.amount, cancelled ? styles.struck : null]}>
-              {formatMoney(row.amount)}
-            </Text>
+            <View style={styles.end}>
+              <Text style={[styles.amount, cancelled ? styles.struck : null]}>
+                {formatMoney(row.amount)}
+              </Text>
+              {payment !== null && !cancelled && onVoid !== null && paymentCancellable(payment) ? (
+                <TextButton
+                  label={tp('purchasing.pay.void')}
+                  accessibilityLabel={tp('purchasing.pay.voidLabel', {
+                    amount: formatMoney(payment.amount),
+                    date: formatDayInText(payment.createdAt),
+                  })}
+                  tone="danger"
+                  edge="end"
+                  onPress={() => onVoid(payment)}
+                  testID={`${testID}.${row.id}.void`}
+                />
+              ) : null}
+            </View>
           </View>
         );
       })}
@@ -79,5 +81,5 @@ const styles = StyleSheet.create({
   meta: { ...type.caption, color: color.textMuted },
   amount: { ...type.bodySm, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
-  action: { alignItems: 'flex-start', marginLeft: -space.sm },
+  end: { alignItems: 'flex-end' },
 });

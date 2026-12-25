@@ -20,6 +20,7 @@ import {
   size,
   space,
   Text,
+  TextButton,
   touch,
   type,
   ValueText,
@@ -312,19 +313,15 @@ export function PartList({
             testID={`${testID}.many`}
           >
             <View style={styles.manyActions}>
-              {canManage ? (
+              {canManage && archivedView ? (
                 <View style={styles.manyAction}>
                   <Button
-                    label={ti(
-                      archivedView ? 'inventory.action.restore' : 'inventory.action.archive',
-                    )}
+                    label={ti('inventory.action.restore')}
                     variant="secondary"
                     busy={ticks.busy}
-                    onPress={() =>
-                      archivedView ? ticks.onArchive(tickedRows, false) : setAskingArchive(true)
-                    }
+                    onPress={() => ticks.onArchive(tickedRows, false)}
                     fill
-                    testID={`${testID}.many.${archivedView ? 'restore' : 'archive'}`}
+                    testID={`${testID}.many.restore`}
                   />
                 </View>
               ) : null}
@@ -364,6 +361,17 @@ export function PartList({
                 </View>
               ) : null}
             </View>
+            {canManage && !archivedView ? (
+              <View style={styles.manyArchive}>
+                <TextButton
+                  label={ti('inventory.action.archive')}
+                  tone="danger"
+                  disabled={ticks.busy}
+                  onPress={() => setAskingArchive(true)}
+                  testID={`${testID}.many.archive`}
+                />
+              </View>
+            ) : null}
           </BulkBar>
         ) : onOrderLow !== undefined && filter.stock === 'low' && (loaded?.rows.length ?? 0) > 0 ? (
           <Button
@@ -600,6 +608,7 @@ const styles = StyleSheet.create({
   refused: { marginBottom: space.sm },
   manyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   // Each as tall as its neighbour, whose label may wrap at a large font.
+  manyArchive: { alignItems: 'center' },
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },

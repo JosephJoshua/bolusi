@@ -27,6 +27,10 @@ export const TRANSFER_STAGE_CHIP: Readonly<
 /** What the Kiriman section lists: transfers still open, all of them, or Permintaan barang. */
 export type KirimanView = 'open' | 'all' | 'requests';
 
+/** The settling screen is called what its button was: a shortage is recorded, a surplus settled. */
+export const settleTitle = (over: boolean): string =>
+  ti(over ? 'inventory.transfer.action.settleOver' : 'inventory.transfer.action.settle');
+
 export interface StoreChoice {
   readonly id: string;
   readonly name: string;

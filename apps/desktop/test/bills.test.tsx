@@ -236,10 +236,14 @@ describe('supplier bills on the PC', () => {
       (await screen.findByTestId('purchasing.desk.billForm.fromOrder', {}, { timeout: 5000 }))
         .textContent,
     ).toBe('Sumber Jaya Sparepart');
-    expect(byTestId('purchasing.desk.billForm.billedBefore').textContent).toBe(
-      'Semua barang pesanan ini sudah ada di tagihan lain.',
-    );
+    const before = byTestId('purchasing.desk.billForm.billedBefore');
+    expect(before.textContent).toMatch(/^Semua barang pesanan ini sudah ada di\stagihan\slain\./);
     expect(screen.queryByTestId('purchasing.desk.billForm.lines')).toBeNull();
+    // The bill that has them is one press away.
+    fireEvent.click(within(before).getByRole('button', { name: 'Lihat tagihan' }));
+    expect(
+      await within(await screen.findByTestId('purchasing.desk.bill')).findByText(/SJ-\u2060?0912/),
+    ).toBeTruthy();
   });
 
   it("opens one of an order's bills in the Tagihan list", async () => {

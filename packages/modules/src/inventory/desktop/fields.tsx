@@ -279,7 +279,8 @@ export function QtyField({
     <FieldFrame
       id={id}
       label={label}
-      hint={hint}
+      // The limit says it better than a quiet "Dikirim 2" beside it.
+      hint={limited !== null && hintTone !== 'warning' ? undefined : hint}
       hintTone={hintTone}
       error={error}
       warning={limited === null ? undefined : limitText(limited === 'most' ? max : min, limited)}

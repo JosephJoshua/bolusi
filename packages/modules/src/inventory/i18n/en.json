@@ -303,7 +303,7 @@
     "picked": "Selected",
     "fitsDevice": "Fits {model}",
     "otherParts": "Other parts",
-    "overStock": "{extra} more than in stock.",
+    "overStock": "{extra} more than in stock. Check the quantity.",
     "searchMore": "Search to see more parts.",
     "putBackRusakMessage": "{name} goes to Rusak and can no longer be used.",
     "rusakNote": "Damage",
@@ -472,8 +472,8 @@
       "excelNumber": "Excel cut this barcode short. Set its column to Text, then copy again."
     },
     "saved": "{count} items saved.",
-    "left": "{count} rows not saved yet; check the ones marked red.",
-    "blocked": "{count} incomplete",
+    "left": "{count} rows not saved yet. Check row {n} first.",
+    "blocked": "{count} to fix",
     "save": "Save {count} items",
     "saving": "Saving {done} of {total}…",
     "hint": {
@@ -488,7 +488,7 @@
     "switchMessage": "Rows not saved yet will be removed.",
     "switchConfirm": "Change",
     "leaveMessage": "Rows not saved yet will be lost.",
-    "ignored": "Columns left out: {headings}."
+    "ignored": "{headings} not included yet. Fill it in after saving the items."
   },
   "transfer": {
     "section": "Transfers",
@@ -582,7 +582,6 @@
       "back": "{count} taken back by the sender"
     },
     "settle": {
-      "title": "Settle transfer",
       "back": "Back to stock",
       "lost": "Lost",
       "arrived": "Arrived after all",
@@ -970,7 +969,7 @@
     "moveTitle": "Choose a category for {count} items",
     "moveAsk": "Move {count} items to {name}?",
     "moved": "{count} items moved to {name}.",
-    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "losing": "Fields such as colour on {count} items will be removed, because {name} does not have them.",
     "moveConfirm": "Move",
     "archiveTitle": "Archive {count} items?",
     "archived": "{count} items archived.",
@@ -1060,7 +1059,7 @@
       "noPrice": "No sell price yet",
       "cut": "Too long, shortened",
       "variantsApart": "Variant becomes its own item",
-      "twice": "Duplicate row",
+      "twice": "Already in another row, not imported again",
       "stockedHere": "Already here, stock not added",
       "storePrice": "This store’s price",
       "archived": "Archived. Make it active in Items, then import again"
@@ -1274,7 +1273,8 @@
       "title": "Discard these labels?",
       "message": "The chosen items are not kept."
     },
-    "printNone": "Print labels"
+    "printNone": "Print labels",
+    "askPrice": "Some parts have no sell price yet. Ask the owner to set it, or print without prices."
   },
   "everywhere": {
     "items": "Items",

@@ -114,9 +114,7 @@ describe('asking the Gudang in the same step', () => {
       'Kirim 1 permintaan barang',
     );
     expect(restockSaveLabel({ groups: [], asks: [], unknown: [] })).toBe('Buat draf pesanan');
-    expect(restockSaveLabel({ groups: [group], asks: [ask], unknown: [] })).toBe(
-      'Buat pesanan dan permintaan',
-    );
+    expect(restockSaveLabel({ groups: [group], asks: [ask], unknown: [] })).toBe('Buat pesanan');
   });
 });
 
