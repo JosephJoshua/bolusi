@@ -38,6 +38,7 @@ import {
   MAX_SUPPLIER_REF,
   MAX_UNIT_PRICE,
 } from '../constants.js';
+import { entryDiscardCopy } from '../discard-copy.js';
 import { tp } from '../i18n.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
@@ -94,12 +95,7 @@ export function BillForm({
 }: BillFormProps): React.JSX.Element {
   const discard = useDiscardConfirm({
     dirty,
-    copy: {
-      title: tp('purchasing.discard.title'),
-      message: tp('purchasing.discard.message'),
-      confirm: tp('purchasing.discard.confirm'),
-      keep: tp('purchasing.discard.keep'),
-    },
+    copy: entryDiscardCopy(),
     onRegisterDiscardGuard,
     testID,
   });

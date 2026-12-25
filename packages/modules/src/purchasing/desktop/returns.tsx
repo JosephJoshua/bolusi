@@ -16,6 +16,7 @@ import {
 import { X } from 'lucide-react';
 import { useState } from 'react';
 
+import { entryDiscardCopy } from '../discard-copy.js';
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
@@ -67,7 +68,7 @@ import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 /** The credit choice that lowers no bill: held as the supplier's credit. */
 const HELD = 'held';
 
-function discardCopy(): DiscardCopy {
+function returnDiscardCopy(): DiscardCopy {
   return {
     title: tp('purchasing.return.discard.title'),
     message: tp('purchasing.return.discard.message'),
@@ -238,7 +239,7 @@ export function ReturnDialog({ onClose, onDone, initial }: ReturnDialogProps): R
       title={tp('purchasing.return.form.title')}
       runner={runner}
       dirty={returnChanged(draft)}
-      discard={discardCopy()}
+      discard={returnDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.return.form.send')}
       onSubmit={() => send(draft)}
@@ -383,7 +384,7 @@ export function SettleReturnDialog({
       description={wholeParts([row.supplierName, row.returnNumber])}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.return.settle.save')}
       onSubmit={form.save}
@@ -494,7 +495,7 @@ function VoidCreditDialog({
       description={wholeParts([formatMoney(credit.amount), supplierName])}
       runner={runner}
       dirty={reason.trim() !== ''}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.return.voidCredit')}
       destructive

@@ -4,12 +4,16 @@ import { initI18n } from '@bolusi/i18n';
 import { beforeAll, expect, test } from 'vitest';
 
 import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
-import type { BillRow } from '../src/purchasing/bills/queries.js';
 import { PURCHASING_PERMISSION } from '../src/purchasing/constants.js';
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
-import { orderPage, type OrderMove, type OrderPart } from '../src/purchasing/order-page.js';
+import {
+  orderPage,
+  type OrderMove,
+  type OrderPageBill,
+  type OrderPart,
+} from '../src/purchasing/order-page.js';
 import type { OrderDetailRow, ReceiptCostRow, ReceiptRow } from '../src/purchasing/queries.js';
 import type { RecordBlock, RecordPage } from '../src/screen-kit/record-page.js';
 
@@ -87,7 +91,8 @@ const cost = (id: string, unitCost: number | null): ReceiptCostRow => ({
   unitCost,
   totalCost: null,
 });
-const bill = (id: string, total: number): BillRow => ({
+const bill = (id: string, total: number, itemIds: readonly string[] = []): OrderPageBill => ({
+  itemIds,
   id,
   billNumber: `TG-W4M-${id}`,
   supplierId: 's-1',
@@ -191,6 +196,20 @@ test('a Kasir only receives, and is told nothing of prices or notas', () => {
   });
 });
 
+test('a price a bill sets is changed on that bill, any other on the order', () => {
+  const costs = read(cost('m-1', 50_000), { ...cost('m-2', 9_000), itemId: 'pin' });
+  const rows = block(
+    pageOf(received(), { bills: read(bill('0001', 100_000, ['lcd'])), costs }),
+    'costs',
+    'rows',
+  ).rows;
+  expect(rows[0]?.action).toMatchObject({
+    label: 'Ubah lewat tagihan TG-W4M-0001',
+    move: { kind: 'openBill', billId: '0001' },
+  });
+  expect(rows[1]?.action).toMatchObject({ label: 'Ubah harga', move: { kind: 'price' } });
+});
+
 test('once all came, a missing price leads, then the nota, then nothing', () => {
   const unpriced = pageOf(received(), { costs: read(cost('m-1', 50_000), cost('m-2', null)) });
   expect(unpriced.primary).toMatchObject({
@@ -247,7 +266,7 @@ test('more than ordered is flagged, with the way to send it back for whoever may
   });
 });
 
-test('"Lainnya" holds one void for every delivery that can be, and never the cancel', () => {
+test('"Lainnya" holds one void for every delivery that stands, parts gone or not, and never the cancel', () => {
   const both = order({
     stage: 'partial',
     receipts: [receipt('r-2'), receipt('r-1'), receipt('r-0', { reversible: false })],
@@ -256,7 +275,7 @@ test('"Lainnya" holds one void for every delivery that can be, and never the can
   expect(page.more?.moves).toHaveLength(1);
   expect(page.more?.moves[0]?.move).toMatchObject({
     kind: 'voidReceipt',
-    receipts: [{ id: 'r-2' }, { id: 'r-1' }],
+    receipts: [{ id: 'r-2' }, { id: 'r-1' }, { id: 'r-0' }],
   });
   expect(ids(page).last).toEqual(['cancel']);
 });

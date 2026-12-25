@@ -268,7 +268,11 @@ function Standing({
   if ((bills === null || bills.total === 0) && row.ordersTotal === 0 && row.returnsTotal === 0) {
     return quiet ? null : (
       <p className="py-4 text-body text-text-muted" data-testid={`${testId}.nothing`}>
-        {tp('purchasing.supplierPage.nothing')}
+        {tp(
+          bills === null
+            ? 'purchasing.supplierPage.nothingNoBills'
+            : 'purchasing.supplierPage.nothing',
+        )}
       </p>
     );
   }

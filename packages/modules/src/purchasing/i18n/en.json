@@ -145,6 +145,7 @@
     "costLine": "{qty} × {price}",
     "costLineAverage": "{qty} pieces, {price} each on average",
     "costTotal": "Total cost of what arrived",
+    "costBill": "Change on bill {number}",
     "costUnpriced": "{count} items have no buy price yet",
     "returnOver": "Return the extra",
     "receiptVoidedTitle": "Receipt voided",
@@ -388,6 +389,7 @@
     "voidTitle": "Void this bill?",
     "voidAction": "Void bill",
     "voidHint": "A voided bill stays in the history but no longer counts.",
+    "voidHintPaid": "The {amount} paid on this bill becomes supplier credit. If the money never went out, cancel the payment on this page too.",
     "voidReason": "Reason",
     "voidConfirm": "Void bill",
     "voidReasonFirst": "Write the reason first.",
@@ -581,6 +583,7 @@
   "receiptVoid": {
     "choice": "{when} · {count} items",
     "which": "Choose a delivery",
+    "blocked": "This delivery cannot be cancelled because some of its parts have already left stock.",
     "pickFirst": "Choose a delivery first.",
     "title": "Void receipt",
     "hint": "Stock goes down by {count} items and the order waits for them again.",
@@ -666,6 +669,7 @@
     "newOrder": "Order parts",
     "payOverdue": "Pay bill",
     "nothing": "No open orders, bills or returns.",
+    "nothingNoBills": "No order or return is open.",
     "notFound": "Supplier not found.",
     "credit": "Credit with supplier",
     "take": "Take back"

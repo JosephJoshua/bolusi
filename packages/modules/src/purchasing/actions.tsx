@@ -266,7 +266,9 @@ export function useVoidReceipt(
   readonly reference: string;
   /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 × 2"). */
   readonly summary: string;
-  /** What voiding it does, in one sentence. */
+  /** Some of its parts have left stock, so it cannot be voided: `consequence` says so. */
+  readonly blocked: boolean;
+  /** What voiding it does, or why it cannot be, in one sentence. */
   readonly consequence: string;
   /** A save waits for the delivery and the reason. */
   readonly ready: boolean;
@@ -276,6 +278,7 @@ export function useVoidReceipt(
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const when = receipt === null ? '' : receiptWhen(receipt);
+  const blocked = receipt !== null && !receipt.reversible;
   return {
     runner,
     reason,
@@ -283,9 +286,14 @@ export function useVoidReceipt(
     when,
     reference: joinFactsWhole([order.orderNumber, when]),
     summary: receipt === null ? '' : receiptItemsLine(receipt),
+    blocked,
     consequence:
-      receipt === null ? '' : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
-    ready: receipt !== null && reason.trim() !== '',
+      receipt === null
+        ? ''
+        : blocked
+          ? tp('purchasing.receiptVoid.blocked')
+          : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
+    ready: receipt !== null && !blocked && reason.trim() !== '',
     save: () => {
       if (receipt === null) return;
       void runner

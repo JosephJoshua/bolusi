@@ -54,12 +54,12 @@ import {
 import type { BillDetailRow, BillRow } from '../bills/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
-import { discardCopy } from './dialogs.js';
+import { entryDiscardCopy } from '../discard-copy.js';
 import { dayStart } from '../../money/kas.js';
 import { billStanding } from '../payments/pay-form.js';
 
 import { RecordPane } from '../../screen-kit/desktop/record-view.js';
-import { billPage, type BillMove } from '../bills/bill-page.js';
+import { billPage, voidBillHint, type BillMove } from '../bills/bill-page.js';
 import { PayDialog, VoidPaymentDialog } from './payments.js';
 
 // ── the Tagihan list ───────────────────────────────────────────────────────────────────────────
@@ -318,7 +318,7 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
       description={bill?.billNumber ?? draft.orderNumber ?? undefined}
       runner={runner}
       dirty={billDraftChanged(draft, from)}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.bill.save')}
       onSubmit={save}
@@ -576,7 +576,7 @@ export function VoidBillDialog({
       description={`${bill.billNumber} · ${formatMoney(bill.total)}`}
       runner={runner}
       dirty={reason.trim() !== ''}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.bill.voidConfirm')}
       destructive
@@ -586,7 +586,7 @@ export function VoidBillDialog({
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text-muted">{tp('purchasing.bill.voidHint')}</p>
+      <p className="text-body text-text-muted">{voidBillHint(bill)}</p>
       <TextArea
         label={tp('purchasing.bill.voidReason')}
         value={reason}

@@ -1,5 +1,5 @@
-// What leaving a half-filled payment, Titip jual visit or other small form asks: a sentence that fits
-// any of them, where an order, a bill or a return names itself.
+// What leaving a half-filled bill, delivery, payment or other form asks: a sentence that fits any of
+// them. Only a new order and a new return name themselves.
 import { t } from '@bolusi/i18n';
 
 export function entryDiscardCopy(): {

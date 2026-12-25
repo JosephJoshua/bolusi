@@ -225,7 +225,11 @@ function Standing({
   if ((bills === null || bills.total === 0) && row.ordersTotal === 0 && row.returnsTotal === 0) {
     return quiet ? null : (
       <Text style={styles.muted} testID={`${testID}.nothing`}>
-        {tp('purchasing.supplierPage.nothing')}
+        {tp(
+          bills === null
+            ? 'purchasing.supplierPage.nothingNoBills'
+            : 'purchasing.supplierPage.nothing',
+        )}
       </Text>
     );
   }

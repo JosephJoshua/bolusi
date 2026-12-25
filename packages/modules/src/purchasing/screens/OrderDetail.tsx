@@ -72,7 +72,7 @@ export function OrderDetail({
     onClearNotice,
   });
   const [confirmCancel, setConfirmCancel] = useState(false);
-  // Which delivery to void, when more than one can be.
+  // Which delivery to void, when more than one stands.
   const [voidChoice, setVoidChoice] = useState<readonly ReceiptRow[] | null>(null);
 
   const move = (row: OrderDetailRow, to: OrderMove): void => {
@@ -178,7 +178,7 @@ export function VoidReceiptStep({
       primaryVariant="destructive"
       onPrimary={form.save}
       primaryDisabled={!form.ready}
-      primaryHint={tp('purchasing.bill.voidReasonFirst')}
+      primaryHint={form.blocked ? form.consequence : tp('purchasing.bill.voidReasonFirst')}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
@@ -191,16 +191,18 @@ export function VoidReceiptStep({
       <Text style={styles.meta}>{order.orderNumber}</Text>
       <Text style={styles.meta}>{form.summary}</Text>
       <Text style={[styles.meta, styles.stepHint]}>{form.consequence}</Text>
-      <View style={styles.stepReason}>
-        <TextInput
-          label={tp('purchasing.bill.voidReason')}
-          value={form.reason}
-          onChangeText={form.setReason}
-          multiline
-          maxLength={MAX_PURCHASING_NOTE}
-          testID={`${testID}.reason`}
-        />
-      </View>
+      {form.blocked ? null : (
+        <View style={styles.stepReason}>
+          <TextInput
+            label={tp('purchasing.bill.voidReason')}
+            value={form.reason}
+            onChangeText={form.setReason}
+            multiline
+            maxLength={MAX_PURCHASING_NOTE}
+            testID={`${testID}.reason`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }

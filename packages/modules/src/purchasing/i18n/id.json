@@ -145,6 +145,7 @@
     "costLine": "{qty} × {price}",
     "costLineAverage": "{qty} barang, rata-rata {price}",
     "costTotal": "Total harga beli yang datang",
+    "costBill": "Ubah lewat tagihan {number}",
     "costUnpriced": "{count} barang belum ada harga beli",
     "returnOver": "Retur kelebihan",
     "receiptVoidedTitle": "Penerimaan dibatalkan",
@@ -388,6 +389,7 @@
     "voidTitle": "Batalkan tagihan ini?",
     "voidAction": "Batalkan tagihan",
     "voidHint": "Tagihan yang dibatalkan tetap ada di riwayat, tetapi tidak dihitung lagi.",
+    "voidHintPaid": "Pembayaran {amount} untuk tagihan ini menjadi kredit supplier. Jika uangnya tidak pernah keluar, batalkan juga pembayarannya di halaman ini.",
     "voidReason": "Alasan",
     "voidConfirm": "Batalkan tagihan",
     "voidReasonFirst": "Tulis alasan terlebih dahulu.",
@@ -581,6 +583,7 @@
   "receiptVoid": {
     "choice": "{when} · {count} barang",
     "which": "Pilih penerimaan",
+    "blocked": "Penerimaan ini tidak dapat dibatalkan karena sebagian barangnya sudah tidak ada di stok.",
     "pickFirst": "Pilih penerimaan terlebih dahulu.",
     "title": "Batalkan penerimaan",
     "hint": "Stok berkurang {count} barang dan pesanan kembali menunggu barang ini.",
@@ -666,6 +669,7 @@
     "newOrder": "Pesan barang",
     "payOverdue": "Bayar tagihan",
     "nothing": "Tidak ada pesanan, tagihan, atau retur yang berjalan.",
+    "nothingNoBills": "Tidak ada pesanan atau retur yang berjalan.",
     "notFound": "Supplier tidak ditemukan.",
     "credit": "Kredit di supplier",
     "take": "Terima"

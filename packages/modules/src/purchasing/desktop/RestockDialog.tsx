@@ -7,7 +7,7 @@ import { SpendWarningNote } from '../../money/desktop/SpendWarningNote.js';
 import { useOrderSpendWarning } from '../order-spend.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tp } from '../i18n.js';
-import { discardCopy } from './dialogs.js';
+import { entryDiscardCopy } from '../discard-copy.js';
 import { useOftenFaulty } from '../often-faulty.js';
 import { FaultyNote } from './FaultyNote.js';
 import {
@@ -40,7 +40,7 @@ export function RestockDialog({
       description={tp('purchasing.restock.leadShort')}
       runner={runner}
       dirty={false}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={restockSaveLabel(plan)}
       onSubmit={() => plan !== null && make(plan)}

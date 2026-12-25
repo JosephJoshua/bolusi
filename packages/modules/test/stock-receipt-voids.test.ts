@@ -22,7 +22,7 @@ import {
   orderHistory,
   receiptChoiceLabel,
   showsReceived,
-  voidableReceipts,
+  standingReceipts,
 } from '../src/purchasing/order-form.js';
 import purchasingEn from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import purchasingId from '../src/purchasing/i18n/id.json' with { type: 'json' };
@@ -167,8 +167,8 @@ describe('voiding a delivery', () => {
     });
     expect(entries.find((entry) => entry.key === firstReceipt)?.badge).toBeUndefined();
     // An owner alone is offered to void the delivery that still stands.
-    expect(voidableReceipts(after, owner).map((r) => r.id)).toEqual([firstReceipt]);
-    expect(voidableReceipts(after, manager)).toEqual([]);
+    expect(standingReceipts(after, owner).map((r) => r.id)).toEqual([firstReceipt]);
+    expect(standingReceipts(after, manager)).toEqual([]);
 
     // Voiding the first delivery too: the order waits for all of it, the average is the opening.
     await h.purchasing(
@@ -193,13 +193,13 @@ describe('voiding a delivery', () => {
       h.storeOwnerId,
     )) as { receiptId: string };
     const both = await order(h, orderId);
-    expect(voidableReceipts(both, owner).map((r) => r.id)).toEqual([receiptId, firstReceipt]);
+    expect(standingReceipts(both, owner).map((r) => r.id)).toEqual([receiptId, firstReceipt]);
     // The choice names each by when it came and how many it brought, the date and time unsplit.
     expect(both.receipts.map(receiptChoiceLabel)).toEqual([
       expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 3\u00a0barang$/),
       expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 2\u00a0barang$/),
     ]);
-    expect(voidableReceipts(both, manager)).toEqual([]);
+    expect(standingReceipts(both, manager)).toEqual([]);
 
     // 7 on the shelf counted down to 2: the newest delivery's 3 cannot all leave, the first's 2 can.
     await h.runInventory(
@@ -212,14 +212,17 @@ describe('voiding a delivery', () => {
       [receiptId, false],
       [firstReceipt, true],
     ]);
-    expect(voidableReceipts(counted, owner).map((r) => r.id)).toEqual([firstReceipt]);
+    expect(standingReceipts(counted, owner).map((r) => r.id)).toEqual([receiptId, firstReceipt]);
     await h.purchasing(
       'voidReceipt',
       { orderId, receiptId: firstReceipt, reason: 'Salah catat' },
       h.storeOwnerId,
     );
     expect(await onHand(h, lcd)).toBe(0);
-    expect(voidableReceipts(await order(h, orderId), owner)).toEqual([]);
+    // The other still stands, and its page says why it cannot be voided.
+    expect(standingReceipts(await order(h, orderId), owner)).toMatchObject([
+      { id: receiptId, reversible: false },
+    ]);
   });
 
   test('refused once its parts moved on: reversing would leave stock below zero', async () => {
