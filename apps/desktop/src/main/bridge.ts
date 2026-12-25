@@ -61,12 +61,17 @@ export type UpdateState =
   | { readonly kind: 'downloading' }
   | { readonly kind: 'ready'; readonly version: string };
 
+/** What asking for a new version found: none, one on its way or on disk, or no answer. */
+export type UpdateCheck = 'none' | 'found' | 'failed';
+
 export interface UpdatesBridge {
   /** The installed version, as Settings shows it. */
   version(): Promise<string>;
   state(): Promise<UpdateState>;
   /** Calls back on every change; returns the unsubscribe. */
   onChange(listener: (state: UpdateState) => void): () => void;
+  /** Ask for a new version now; one that is there downloads by itself. */
+  check(): Promise<UpdateCheck>;
   /** Restart into the downloaded version. */
   install(): Promise<void>;
   /** A dialog is open on the counter, so a quiet-time update must wait. */

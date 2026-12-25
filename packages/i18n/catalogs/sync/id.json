@@ -86,6 +86,10 @@
     "checking": "Memeriksa pembaruan…",
     "none": "Belum ada pembaruan untuk HP ini. Coba lagi nanti.",
     "failed": "Pembaruan tidak bisa diperiksa. Periksa internet, lalu coba lagi.",
+    "nonePc": "Belum ada pembaruan untuk komputer ini. Coba lagi nanti.",
+    "downloading": "Pembaruan sedang diunduh. Anda tetap dapat bekerja.",
+    "webBody": "Bolusi sudah diperbarui. Muat ulang halaman ini untuk menerima data terbaru.",
+    "reload": "Muat ulang",
     "lastArrived": "Data baru terakhir masuk {relative}"
   }
 }

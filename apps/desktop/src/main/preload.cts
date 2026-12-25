@@ -45,6 +45,7 @@ const bridge: DesktopBridge = {
       electron.ipcRenderer.on('updates:changed', relay);
       return () => electron.ipcRenderer.removeListener('updates:changed', relay);
     },
+    check: () => electron.ipcRenderer.invoke('updates:check'),
     install: () => electron.ipcRenderer.invoke('updates:install'),
     busy: (busy) => electron.ipcRenderer.send('updates:busy', busy),
   },

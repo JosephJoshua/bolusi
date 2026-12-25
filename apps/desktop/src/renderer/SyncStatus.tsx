@@ -41,6 +41,7 @@ import { useTick } from '@bolusi/modules/screen-kit';
 import { useMemo, useState } from 'react';
 
 import { BAR_CONTROL } from './TitleBar.js';
+import { UpdateNeeded, useUpdateWhenNeeded } from './updates.js';
 
 // Keyed by what the line says, so photos still waiting never show the all-sent tick.
 const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
@@ -102,6 +103,7 @@ export function SyncStatusButton({
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
 }): React.JSX.Element {
   const input = useAgedInput(snapshot);
+  useUpdateWhenNeeded(syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded'));
   const state = syncTitleState(input);
   const Icon = ICON[state];
   const title = t(SYNC_TITLE_KEY[state]);
@@ -291,7 +293,7 @@ function SyncStatusDialog({
           <Banner tone="warning" message={t('sync.pc.mediaFailed', { count: failedPhotos })} />
         )}
         {syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded') ? (
-          <Banner tone="warning" message={t('sync.updateNeeded.body')} />
+          <UpdateNeeded />
         ) : null}
         {input.quarantined.length === 0 ? null : (
           <Banner tone="warning" message={t('sync.quarantine.body')} />

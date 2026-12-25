@@ -70,11 +70,13 @@ export function fakePrinters(
 
 export function fakeUpdates(state: UpdateState = { kind: 'none' }): UpdatesBridge & {
   readonly install: ReturnType<typeof vi.fn<UpdatesBridge['install']>>;
+  readonly check: ReturnType<typeof vi.fn<UpdatesBridge['check']>>;
 } {
   return {
     version: () => Promise.resolve('0.1.0'),
     state: () => Promise.resolve(state),
     onChange: () => () => undefined,
+    check: vi.fn<UpdatesBridge['check']>(() => Promise.resolve('none')),
     install: vi.fn<UpdatesBridge['install']>(() => Promise.resolve()),
     busy: vi.fn<UpdatesBridge['busy']>(),
   };

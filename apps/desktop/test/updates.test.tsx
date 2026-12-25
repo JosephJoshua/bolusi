@@ -99,6 +99,24 @@ describe('checking', () => {
     expect(h.check).toHaveBeenCalledTimes(2);
   });
 
+  it('looks at once when asked, and again hours after that', async () => {
+    const h = harness();
+    h.policy.start();
+    expect(await h.policy.checkNow()).toBe('none');
+    expect(h.check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS - 1);
+    expect(h.check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.check).toHaveBeenCalledTimes(2);
+
+    h.online = false;
+    expect(await h.policy.checkNow()).toBe('failed');
+    // One on its way is not asked for twice.
+    h.policy.downloading();
+    expect(await h.policy.checkNow()).toBe('found');
+    expect(h.check).toHaveBeenCalledTimes(3);
+  });
+
   it('stops checking once a version is ready', async () => {
     const h = harness();
     h.policy.start();
@@ -179,6 +197,7 @@ describe('the page reports open dialogs', () => {
       version: () => Promise.resolve('0.1.0'),
       state: () => Promise.resolve({ kind: 'none' }),
       onChange: () => () => undefined,
+      check: () => Promise.resolve('none'),
       install: () => Promise.resolve(),
       busy: vi.fn<UpdatesBridge['busy']>(),
     };

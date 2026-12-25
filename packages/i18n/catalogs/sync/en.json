@@ -86,6 +86,10 @@
     "checking": "Checking for updates…",
     "none": "No update for this phone yet. Try again later.",
     "failed": "Couldn’t check for updates. Check the connection, then try again.",
+    "nonePc": "No update for this computer yet. Try again later.",
+    "downloading": "The update is downloading. You can keep working.",
+    "webBody": "Bolusi has been updated. Reload this page to receive the latest data.",
+    "reload": "Reload",
     "lastArrived": "New data last arrived {relative}"
   }
 }

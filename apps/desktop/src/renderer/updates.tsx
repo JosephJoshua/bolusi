@@ -2,11 +2,11 @@
 // counter has been quiet for a while, or now if someone chooses to. Nothing shows while there is
 // nothing to install.
 import { t } from '@bolusi/i18n';
-import { Menu } from '@bolusi/ui-web';
+import { Banner, Button, Menu } from '@bolusi/ui-web';
 import { CircleArrowUp, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import type { UpdatesBridge, UpdateState } from '../main/bridge.js';
+import type { UpdateCheck, UpdatesBridge, UpdateState } from '../main/bridge.js';
 
 import { BAR_CONTROL } from './TitleBar.js';
 
@@ -73,6 +73,86 @@ export function UpdateNotice({
         </button>
       }
     />
+  );
+}
+
+/**
+ * Another device runs a newer app, whose data waits here until this one updates: a PC looks for the
+ * version at once, not at its next check hours from now.
+ */
+export function useUpdateWhenNeeded(
+  needed: boolean,
+  updates: UpdatesBridge | undefined = updatesBridge(),
+): void {
+  useEffect(() => {
+    if (needed) void updates?.check().catch(() => undefined);
+  }, [needed, updates]);
+}
+
+/** Says so in the sync panel, with the way to update: a PC's own update, or a browser's reload. */
+export function UpdateNeeded({
+  updates = updatesBridge(),
+}: {
+  readonly updates?: UpdatesBridge | undefined;
+}): React.JSX.Element {
+  const state = useUpdateState(updates);
+  const [asked, setAsked] = useState<'checking' | UpdateCheck | null>(null);
+  if (updates === undefined) {
+    return (
+      <Banner
+        tone="warning"
+        message={t('sync.updateNeeded.webBody')}
+        action={
+          <Button
+            label={t('sync.updateNeeded.reload')}
+            variant="secondary"
+            size="sm"
+            icon={RotateCw}
+            onClick={() => window.location.reload()}
+            data-testid="desktop.sync.reload"
+          />
+        }
+      />
+    );
+  }
+  const check = (): void => {
+    setAsked('checking');
+    updates.check().then(setAsked, () => setAsked('failed'));
+  };
+  const ready = state.kind === 'ready';
+  const downloading = state.kind === 'downloading';
+  return (
+    <div className="flex flex-col gap-2">
+      <Banner
+        tone="warning"
+        message={t('sync.updateNeeded.body')}
+        action={
+          downloading ? undefined : (
+            <Button
+              label={t(ready ? 'core.update.install' : 'sync.updateNeeded.check')}
+              variant="secondary"
+              size="sm"
+              busy={asked === 'checking'}
+              onClick={ready ? () => void updates.install() : check}
+              data-testid="desktop.sync.update"
+            />
+          )
+        }
+      />
+      <p className="text-small text-text-muted empty:hidden" role="status">
+        {downloading
+          ? t('sync.updateNeeded.downloading')
+          : ready || asked === null || asked === 'found'
+            ? null
+            : t(
+                asked === 'checking'
+                  ? 'sync.updateNeeded.checking'
+                  : asked === 'none'
+                    ? 'sync.updateNeeded.nonePc'
+                    : 'sync.updateNeeded.failed',
+              )}
+      </p>
+    </div>
   );
 }
 
