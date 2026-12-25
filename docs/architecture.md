@@ -466,9 +466,13 @@ visible category has its own Android channel, `bolusi.<category>`, which the pho
 creates at boot and lists in Settings, Notifikasi; muting is the phone's own setting.
 
 - `sync`: data-only wake for devices with no live connection, at most one a minute.
-- `conflict`: every device of the conflict's store that may read the changes it names.
+- `conflict`: whoever may check the flagged record in Perlu dicek (`mayCheckFlag` in
+  repair, and nobody checks their own change but the main owner); a tap opens it there.
+  A flag Perlu dicek does not list is told to nobody.
 - `device` and `summary`: devices whose current person holds `auth.device_read`, or
-  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md).
+  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md). A person's
+  own sign-out and a replaced registration tell nobody; a block tells everyone but
+  whoever did it.
 - `approval` (2026-12-08): a request that waits, 30 s after the server accepts it,
   to devices of its store whose current person can decide it as Perlu dicek reads
   it (approvals `decisionNeeds`: the decision's and command's permission, within
@@ -483,9 +487,13 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   out, so the sweep tries again a send that failed. The PC has no push.
 - `part` (2026-12-09): a part a servisan waits for (Tunggu sparepart names it) comes
   into its store's stock from a supplier delivery or a Kiriman's arrival; the
-  technician holding the servisan is told on that store's devices where they are
-  the current person, once per servisan and delivery. The text names no servisan
+  technician holding the servisan is told once per servisan and delivery. The text names no servisan
   number (lock screen); a tap opens the servisan.
+
+News of one store (`conflict`, `part`, `price`, `order`, `booking`, `reorder`,
+`messages`) goes to that store's devices and, wherever it is kept, to the own phone or
+browser of someone who works there and may read it. It names the store, so a tap opens
+that store first.
 
 A device's current person is the owner of a personal phone, or on a shared device
 whoever holds a live person session there (signed in, online). A push token's

@@ -45,6 +45,7 @@ function renderAttention(
   runtime: ReturnType<typeof demoRepairRuntime>,
   onOpenTicket?: (ticketId: string) => void,
   onOpenList: (list: string) => void = () => undefined,
+  openId?: string,
 ): void {
   render(
     <TooltipProvider>
@@ -54,6 +55,7 @@ function renderAttention(
           refused={0}
           onOpenList={onOpenList}
           onOpenTicket={onOpenTicket}
+          openId={openId}
         />
       </RepairRuntimeProvider>
     </TooltipProvider>,
@@ -85,6 +87,21 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   const [conflict] = (await runtime.conflicts!.query('listConflicts', { status: 'acknowledged' }))
     .rows;
   expect(conflict).toMatchObject({ entityId: 'm-1', acknowledgedBy: 'u-andi' });
+});
+
+it('opens on the flagged record a clicked notification is about', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const flags = (await runtime.conflicts!.query('listConflicts', { status: 'surfaced' })).rows;
+  const flag = flags.find((one) => one.entityId === 'm-1')!;
+  renderAttention(runtime, undefined, undefined, flag.id);
+  const pane = await screen.findByTestId('repair.desk.attention.flagged');
+  expect(pane.textContent).toContain('Rp\u00a0200.000');
+  cleanup();
+
+  // One already checked, or on its way: the list, and nothing opened.
+  renderAttention(runtime, undefined, undefined, 'flag-elsewhere');
+  await screen.findByTestId(ALL);
+  expect(screen.queryByTestId('repair.desk.attention.flagged')).toBeNull();
 });
 
 it('leaves the section out for someone who cannot check it', async () => {

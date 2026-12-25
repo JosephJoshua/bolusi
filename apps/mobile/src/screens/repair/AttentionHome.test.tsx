@@ -5,6 +5,7 @@ import { DEFAULT_LOCALE, setLocale } from '@bolusi/i18n';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
+import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import type { PlaceOpen } from '@bolusi/modules/screen-kit';
 import {
   tn,
@@ -290,6 +291,18 @@ describe('Perlu dicek', () => {
     expect(await waitUntil(() => missed.mock.calls.length === 1)).toBe(true);
     expect(counter.query('repair.ticket.approval.primary')).toBeNull();
     expect(counter.query('attention.empty')).not.toBeNull();
+  });
+
+  test('a tapped notification about a flagged record opens that record', async () => {
+    h = await openRepairScreenHarness(7310);
+    const opened = vi.fn();
+    const screen = await mount(h, h.storeOwnerId, {
+      wrap: () => demoRepairRuntime('owner', { now: NOW }),
+      openRequestId: 'c-demo-1',
+      onOpenedRequest: opened,
+    });
+    expect(await waitUntil(() => screen.query('attention.countChanges.check') !== null)).toBe(true);
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 });
 

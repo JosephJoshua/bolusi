@@ -15,7 +15,7 @@
  * A test that called `registerPushTokenOnAppStart` directly (registration.test.ts) was GREEN BEFORE
  * the fix and proves nothing about the defect, which was the MISSING PRODUCER. So this drives the
  * composition root: boot the REAL data layer, reach a session through the REAL PIN unlock, and assert
- * the app calls the registration seam with THIS device's id — and that a `conflict` tap navigates to
+ * the app calls the registration seam with THIS device's id — and that a `device` tap navigates to
  * the reachable sync-status route while an unknown tap navigates nowhere. Break `Root`'s wiring and
  * the assertions below red; the unit tests would not.
  *
@@ -162,7 +162,7 @@ function fakePushRouter(): {
   };
 }
 
-const CONFLICT_ID = '018f4e2a-1111-7abc-8def-000000000abc';
+const DEVICE_ID = '018f4e2a-1111-7abc-8def-000000000abc';
 
 // ── Enrollment-leg fixtures (api/02-auth §4.1), mirroring enrollment.test.ts so the enroll runs REAL:
 // runEnrollment → genesis → meta_kv → applyBundle, over fake transports. The OWNER is the acting user
@@ -287,9 +287,9 @@ async function pressHardwareBack(): Promise<boolean> {
 }
 
 /** Drive one warm tap and let its route application settle. */
-async function tapConflict(router: { emit(data: unknown): void }): Promise<void> {
+async function tapDevice(router: { emit(data: unknown): void }): Promise<void> {
   await act(async () => {
-    router.emit({ category: 'conflict', route: 'conflicts', params: { conflictId: CONFLICT_ID } });
+    router.emit({ category: 'device', route: 'devices', params: { deviceId: DEVICE_ID } });
     for (let i = 0; i < 12; i += 1) await Promise.resolve();
   });
 }
@@ -311,7 +311,7 @@ describe('a push tap preserves the draft and does not drift the switcher origin 
     await settle();
     expect(screen.query('notes.editor.discard')).toBeNull(); // dirty, but no prompt yet
 
-    await tapConflict(router);
+    await tapDevice(router);
 
     // Navigated at once (the tap is never gated), and the editor left WITHOUT raising the discard sheet
     // — the D23 answer is retention, not a prompt. If the push path were routed through `leaveHome`
@@ -340,7 +340,7 @@ describe('a push tap preserves the draft and does not drift the switcher origin 
     await settle();
     expect(screen.query('switcher-screen')).not.toBeNull();
 
-    await tapConflict(router);
+    await tapDevice(router);
     // The gate still shows the switcher (a tap does not interrupt a switch in progress), and crucially
     // the route underneath did NOT move to sync-status.
     expect(screen.query('switcher-screen')).not.toBeNull();
@@ -394,7 +394,7 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     expect(push.posts[0]?.actingUserId).toBe(fixture.userId);
   });
 
-  test('a `conflict` tap navigates to the sync-status route (api/04-push §4)', async () => {
+  test('a `device` tap of someone who cannot open Perangkat navigates to the sync-status route (api/04-push §4)', async () => {
     fixture = await bootFixture();
     const router = fakePushRouter();
     const screen = await liveShellWithSession(fixture, { pushRouter: router.port });
@@ -403,13 +403,13 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     expect(screen.query('notes.list.title')).not.toBeNull();
     expect(screen.query('sync-status-screen')).toBeNull();
 
-    // Tap a conflict notification. `resolvePushRoute` validates the wire shape, `resolvePushShellRoute`
+    // Tap a device notification. `resolvePushRoute` validates the wire shape, `resolvePushShellRoute`
     // maps it to the reachable `syncStatus` route, and `App` applies it — the sync-status screen shows.
     await act(async () => {
       router.emit({
-        category: 'conflict',
-        route: 'conflicts',
-        params: { conflictId: CONFLICT_ID },
+        category: 'device',
+        route: 'devices',
+        params: { deviceId: DEVICE_ID },
       });
       for (let i = 0; i < 12; i += 1) await Promise.resolve();
     });
@@ -425,7 +425,7 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     expect(screen.query('sync-status-screen')).toBeNull();
 
     await act(async () => {
-      router.emit({ category: 'device', route: 'devices', params: { deviceId: CONFLICT_ID } });
+      router.emit({ category: 'device', route: 'devices', params: { deviceId: DEVICE_ID } });
       for (let i = 0; i < 12; i += 1) await Promise.resolve();
     });
 

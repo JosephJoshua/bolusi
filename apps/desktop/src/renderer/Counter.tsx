@@ -272,7 +272,8 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
 type Page =
   // Mulai: the few jobs of whoever works the counter or the bench.
   | { readonly kind: 'start' }
-  | { readonly kind: 'attention' }
+  /** `openId`: the request or flag a clicked notification is about. */
+  | { readonly kind: 'attention'; readonly openId?: string }
   | {
       readonly kind: 'chat';
       readonly conversationId?: string | undefined;
@@ -1241,10 +1242,9 @@ function CounterPages({
         return;
     }
   };
-  // A clicked notification opens its place. One about another store's request opens that store
-  // (a visit lands on its Perlu dicek); anything else of this store's is opened at home, so a visit
-  // is left first and the remounted pages open it.
+  // A clicked notification opens its place, in the store it is about.
   const openPushed = useRef<() => void>(NOTHING);
+  const pushStoreTried = useRef<number | null>(null);
   openPushed.current = () => {
     if (pushOpened === null) return;
     const { place } = pushOpened;
@@ -1254,39 +1254,44 @@ function CounterPages({
       if (chat !== undefined) go({ kind: 'chat', conversationId: place.params.conversationId });
       return;
     }
-    // A change the server refused is this device's own, whatever store is shown.
-    if (place.screen === 'conflicts') {
-      onPushOpened();
-      onOpenSyncStatus?.();
-      return;
-    }
     // The whole business's money, so whatever store is shown.
     if (place.screen === 'ahead') {
       onPushOpened();
       if (showsAhead) go({ kind: 'ahead' });
       return;
     }
+    // Another store's opens that store first; what names no store is this device's own store's. The
+    // pages of the store that opens take the place up, and one that does not open drops it.
     const here = stores?.visiting ?? stores?.home ?? null;
-    if (place.screen === 'approvals' || place.screen === 'reorder' || place.screen === 'messages') {
-      const there =
-        place.params.storeId === undefined || here === null || place.params.storeId === here.id
-          ? null
-          : storeSwitch.list.status === 'ready'
-            ? (storeSwitch.list.stores.find((store) => store.id === place.params.storeId) ?? null)
-            : null;
-      onPushOpened();
-      if (there !== null) storeSwitch.choose(there);
-      else if (place.screen === 'reorder') openFromBeranda('low', null, null);
-      else if (place.screen === 'messages') go({ kind: 'settings', section: 'messages' });
-      else if (showsAttention) go({ kind: 'attention' });
-      return;
-    }
-    if (visiting && stores !== undefined) {
-      storeSwitch.choose(stores.home);
+    const at =
+      'storeId' in place.params && place.params.storeId !== undefined
+        ? place.params.storeId
+        : stores?.home.id;
+    if (here !== null && at !== here.id) {
+      if (storeSwitch.list.status !== 'ready') return;
+      const there = storeSwitch.list.stores.find((store) => store.id === at);
+      const tried = pushStoreTried.current === pushOpened.nonce;
+      if (there === undefined || (tried && storeSwitch.problem !== null)) onPushOpened();
+      else if (!tried) {
+        pushStoreTried.current = pushOpened.nonce;
+        storeSwitch.choose(there);
+      }
       return;
     }
     onPushOpened();
     switch (place.screen) {
+      case 'approvals':
+        if (showsAttention) go({ kind: 'attention', openId: place.params.requestId });
+        return;
+      case 'conflicts':
+        if (showsAttention) go({ kind: 'attention', openId: place.params.conflictId });
+        return;
+      case 'reorder':
+        openFromBeranda('low', null, null);
+        return;
+      case 'messages':
+        go({ kind: 'settings', section: 'messages' });
+        return;
       case 'devices':
         if (settings.devices !== undefined) go({ kind: 'settings', section: 'devices' });
         return;
@@ -1341,9 +1346,10 @@ function CounterPages({
   );
   const pushNonce = pushOpened?.nonce ?? null;
   const storesReady = storeSwitch.list.status === 'ready';
+  const storeProblem = storeSwitch.problem;
   useEffect(() => {
     if (pushNonce !== null) openPushed.current();
-  }, [pushNonce, storesReady]);
+  }, [pushNonce, storesReady, storeProblem]);
   const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   // The search over every place shown here, each hit opened where its record lives.
@@ -2129,6 +2135,8 @@ function CounterPages({
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
         <AttentionPage
+          key={page.openId === undefined ? 'attention' : visit}
+          openId={page.openId}
           servisan={showsRepair}
           now={Date.now}
           refused={visiting ? 0 : refused}

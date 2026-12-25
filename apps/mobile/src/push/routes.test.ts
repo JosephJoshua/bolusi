@@ -25,7 +25,7 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     ).toEqual({ screen: 'devices', params: { deviceId: DEVICE_ID } });
   });
 
-  test('a device alert opens Perangkat; a conflict opens Sync Status', () => {
+  test('a device alert opens Perangkat; a flagged record opens Perlu dicek on it, at its store', () => {
     expect(
       resolvePushRequest({ category: 'device', route: 'devices', params: { deviceId: DEVICE_ID } }),
     ).toEqual({ route: 'devices' });
@@ -33,9 +33,13 @@ describe('resolvePushRoute (api/04-push §4)', () => {
       resolvePushRequest({
         category: 'conflict',
         route: 'conflicts',
-        params: { conflictId: CONFLICT_ID },
+        params: { conflictId: CONFLICT_ID, storeId: DEVICE_ID },
       }),
-    ).toEqual({ route: 'syncStatus' });
+    ).toEqual({
+      route: 'home',
+      approvalRequestId: CONFLICT_ID,
+      approvalStoreId: DEVICE_ID,
+    });
   });
 
   test('the evening summary opens on its store day; a day that is not a date is ignored', () => {
@@ -94,6 +98,21 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     });
     expect(resolvePushRequest(data)).toEqual({ route: 'home', bookingId: DEVICE_ID });
     expect(resolvePushRoute({ route: 'bookings', params: {} })).toBeNull();
+  });
+
+  test('a servisan, an order and a booking name the store they are at', () => {
+    const at = { storeId: CONFLICT_ID };
+    for (const [route, id] of [
+      ['servisan', 'ticketId'],
+      ['quotes', 'quoteId'],
+      ['bookings', 'bookingId'],
+    ] as const) {
+      expect(resolvePushRequest({ route, params: { [id]: DEVICE_ID, ...at } })).toEqual({
+        route: 'home',
+        [id]: DEVICE_ID,
+        ...at,
+      });
+    }
   });
 
   test('parts to order open Perlu dipesan of the store; one with no store is ignored', () => {

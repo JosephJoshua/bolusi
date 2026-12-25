@@ -540,7 +540,7 @@ export function createUsersRouter(deps: ServerDeps) {
           if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
           const t = deps.now();
           const tenantId = tenantIdFromContext(c);
-          const blocked = await withTenant(c, async (db) => {
+          const { blocked, blockedBy } = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             const target = await db
               .selectFrom('users')
@@ -618,11 +618,13 @@ export function createUsersRouter(deps: ServerDeps) {
               });
               if (outcome.kind === 'revoked' && outcome.newlyRevoked) newly.push(device.id);
             }
-            return newly;
+            return { blocked: newly, blockedBy: acting.userId };
           });
 
           // Post-commit, once per device, as the revoke endpoint does: their sockets close now.
-          for (const deviceId of blocked) await deps.revocationHooks.fire({ deviceId, tenantId });
+          for (const deviceId of blocked) {
+            await deps.revocationHooks.fire({ deviceId, tenantId, blockedBy });
+          }
           announceDirectoryChange(deps, tenantId);
           return c.json({ userId: targetUserId, status: 'deactivated' });
         }),

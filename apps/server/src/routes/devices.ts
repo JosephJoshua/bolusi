@@ -340,7 +340,11 @@ export function createDevicesRouter(deps: ServerDeps) {
           // live sockets must close, or a revoked identity keeps streaming until it happens to
           // reconnect (task 20 registers the socket-close hook).
           if (replacedNewly && body.replacesDeviceId !== undefined) {
-            await deps.revocationHooks.fire({ deviceId: body.replacesDeviceId, tenantId });
+            await deps.revocationHooks.fire({
+              deviceId: body.replacesDeviceId,
+              tenantId,
+              blockedBy: null,
+            });
           }
 
           if (result.replay) c.header('X-Idempotent-Replay', 'true');
@@ -479,7 +483,11 @@ export function createDevicesRouter(deps: ServerDeps) {
           });
           if (outcome.kind === 'not_found') throw new ApiError('NOT_FOUND');
           if (outcome.newlyRevoked) {
-            await deps.revocationHooks.fire({ deviceId: device.deviceId, tenantId });
+            await deps.revocationHooks.fire({
+              deviceId: device.deviceId,
+              tenantId,
+              blockedBy: null,
+            });
           }
           return c.json(outcome.body);
         }),
@@ -492,7 +500,7 @@ export function createDevicesRouter(deps: ServerDeps) {
           if (!LOWERCASE_UUID.test(deviceId)) throw new ApiError('NOT_FOUND');
           const t = deps.now();
           const tenantId = tenantIdFromContext(c);
-          const outcome = await withTenant(c, async (db) => {
+          const { outcome, blockedBy } = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             await authorizeRevoke(db, {
               actor: acting,
@@ -509,12 +517,18 @@ export function createDevicesRouter(deps: ServerDeps) {
                 t,
               ),
             );
-            return revokeDevice(db, { tenantId, deviceId, revokedBy: acting.userId, now: t });
+            const blockedBy = acting.userId;
+            return {
+              outcome: await revokeDevice(db, { tenantId, deviceId, revokedBy: blockedBy, now: t }),
+              blockedBy,
+            };
           });
 
           if (outcome.kind === 'not_found') throw new ApiError('NOT_FOUND');
           // Hooks fire post-commit, once, on the transition to revoked (task 20 registers socket-close).
-          if (outcome.newlyRevoked) await deps.revocationHooks.fire({ deviceId, tenantId });
+          if (outcome.newlyRevoked) {
+            await deps.revocationHooks.fire({ deviceId, tenantId, blockedBy });
+          }
           return c.json(outcome.body);
         }),
       )

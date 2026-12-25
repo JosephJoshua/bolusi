@@ -58,15 +58,36 @@ describe('a clicked notification', () => {
     expect(await heading()).not.toBe(first);
   });
 
-  it('opens the WhatsApp limit an alert is about', async () => {
+  async function asOwner(): Promise<void> {
     fireEvent.pointerDown(screen.getByTestId('desktop.person'), {
       button: 0,
       pointerType: 'mouse',
     });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
     await waitFor(() => expect(screen.getByTestId('desktop.person').textContent).toContain('Andi'));
-    clicked('messages', { storeId: 's-elsewhere' });
+  }
+
+  it('opens the WhatsApp limit an alert is about', async () => {
+    await asOwner();
+    clicked('messages', { storeId: 'store-home' });
     expect(await screen.findByTestId('repair.desk.messages')).toBeTruthy();
+  });
+
+  it('opens the store a flag is about, then Perlu dicek at it, and comes back for one here', async () => {
+    await asOwner();
+    clicked('conflicts', { conflictId: 'c-demo-1', storeId: 'store-sentani' });
+    expect((await screen.findByTestId('desktop.stores.banner')).textContent).toContain('Sentani');
+    expect(await screen.findByTestId('repair.desk.attention.flagged')).toBeTruthy();
+    clicked('messages', { storeId: 'store-home' });
+    expect(await screen.findByTestId('repair.desk.messages')).toBeTruthy();
+    expect(screen.queryByTestId('desktop.stores.banner')).toBeNull();
+  });
+
+  it('drops one about a store this person does not open', async () => {
+    await asOwner();
+    clicked('bookings', { bookingId: 'b-8', storeId: 's-elsewhere' });
+    await act(() => Promise.resolve());
+    expect(screen.queryByTestId('repair.desk.bookings')).toBeNull();
   });
 
   it('opens nothing for one it cannot place', () => {

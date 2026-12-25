@@ -2871,12 +2871,16 @@ const source = {
     },
     push: {
       conflict: {
-        title: 'Ada data bentrok',
-        body: 'Ada data bentrok yang perlu diputuskan pemilik toko. Ketuk untuk melihat.',
+        title: 'Ada yang perlu dicek',
+        body: 'Ada catatan toko yang perlu Anda cek. Ketuk untuk melihat.',
       },
       device: {
         title: 'Peringatan perangkat',
         body: 'Ada masalah pada salah satu perangkat toko. Ketuk untuk memeriksa.',
+      },
+      blocked: {
+        title: 'Perangkat diblokir',
+        body: 'Salah satu perangkat toko diblokir. Ketuk untuk melihat.',
       },
       browser: {
         title: 'Browser menunggu persetujuan',
@@ -5834,12 +5838,16 @@ export const resources = {
       },
       push: {
         conflict: {
-          title: 'A conflict needs a decision',
-          body: 'A conflict needs the store owner’s decision. Tap to view.',
+          title: 'Something to check',
+          body: 'A store record needs your check. Tap to see it.',
         },
         device: {
           title: 'Device alert',
           body: 'Something needs attention on one of your store’s devices. Tap to check.',
+        },
+        blocked: {
+          title: 'Device blocked',
+          body: "One of the store's devices was blocked. Tap to see it.",
         },
         browser: {
           title: 'A browser waits for approval',

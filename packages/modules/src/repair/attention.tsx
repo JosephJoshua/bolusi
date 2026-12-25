@@ -2732,6 +2732,21 @@ export function marginLine({ row, title, phones }: MarginFlag): AttentionLine {
   };
 }
 
+/** The row a tapped notification opens: the request, or the record this flag is on, once it is here. */
+export function askedItem(
+  attention: Attention,
+  readAt: number,
+  id: string,
+): AttentionItem | undefined {
+  return attentionGroups(attention, readAt)
+    .flatMap((group) => group.items)
+    .find((item) =>
+      item.section === 'requests'
+        ? item.request.request.id === id
+        : 'flagged' in item && item.flagged.conflictId === id,
+    );
+}
+
 /** The sections with something in them, in `ATTENTION_SECTIONS` order, each row ready to draw. */
 export function attentionGroups(attention: Attention, readAt: number): readonly AttentionGroup[] {
   const groups: AttentionGroup[] = [

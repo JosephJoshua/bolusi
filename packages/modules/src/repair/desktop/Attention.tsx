@@ -28,7 +28,7 @@ import {
 } from '@bolusi/ui-web';
 import { useDataArriving, useDataStalled } from '@bolusi/ui/arrival';
 import { Check, ClipboardCheck, Clock, CloudOff, RefreshCw, TriangleAlert, X } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
@@ -42,6 +42,7 @@ import {
   ATTENTION_SECTION_COPY,
   VISIT_DECIDES,
   attentionEmpty,
+  askedItem,
   attentionGroups,
   comparePhotos,
   flaggedPhotoCopy,
@@ -107,6 +108,11 @@ export interface AttentionPageProps {
   /** This person's own changes the server refused, still to be looked at. */
   readonly refused: number;
   readonly onOpenList: (list: AttentionCount) => void;
+  /**
+   * A request or a flag to open as its row would (a clicked notification), once Perlu dicek has it:
+   * one still on its way opens when it arrives, unless this person opened something else first.
+   */
+  readonly openId?: string | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
@@ -156,6 +162,7 @@ export function AttentionPage({
   now,
   refused,
   onOpenList,
+  openId,
   onOpenOrder,
   onOpenPay,
   onOpenReport,
@@ -351,6 +358,30 @@ export function AttentionPage({
     reload();
   });
   const [askingAll, setAskingAll] = useState<readonly FlaggedRow[] | null>(null);
+  // Each row opens where it is worked off.
+  const [asked, setAsked] = useState(openId);
+  const select = (item: RankedRow): void => {
+    setAsked(undefined);
+    if (item.section === 'list') onOpenList(item.id);
+    else if (item.section === 'requests' && (visiting || answersInPlace(item.request.request)))
+      setDeciding(item.request);
+    // A customer's bon is followed up on their page.
+    else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
+    // A THR is paid on the person's page in Gaji.
+    else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
+    // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.
+    else if (item.section === 'claimSoon') onOpenReturns?.();
+    else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
+    // Another store's servisan is worked on its own devices.
+    else if (!(visiting && (item.section === 'wrongGrades' || item.section === 'outsidePay')))
+      setOpen(item);
+  };
+  useEffect(() => {
+    if (asked === undefined || loaded === null) return;
+    const item = askedItem(loaded, readAt, asked);
+    if (item !== undefined) select(item);
+    // Looked up again each time the list is read; the handlers of that moment open it.
+  }, [asked, loaded]);
   const close = (): void => {
     setOpen(null);
     tableRef.current?.focus();
@@ -605,27 +636,7 @@ export function AttentionPage({
                             ? (shownOpen?.id ?? null)
                             : null
                         }
-                        onSelect={(item) => {
-                          if (item.section === 'list') onOpenList(item.id);
-                          else if (
-                            item.section === 'requests' &&
-                            (visiting || answersInPlace(item.request.request))
-                          )
-                            setDeciding(item.request);
-                          // A customer's bon is followed up on their page.
-                          else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
-                          // A THR is paid on the person's page in Gaji.
-                          else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
-                          // A claim is sent from Belanja's "Siap diklaim"; a return is chased there.
-                          else if (item.section === 'claimSoon') onOpenReturns?.();
-                          else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
-                          // Another store's servisan is worked on its own devices.
-                          else if (!(
-                            visiting &&
-                            (item.section === 'wrongGrades' || item.section === 'outsidePay')
-                          ))
-                            setOpen(item);
-                        }}
+                        onSelect={select}
                         bodyRef={tableRef}
                         // Two lines a row when some text in the section wraps, one when all of
                         // it is short; a line more for each column whose text moved under the title.

@@ -129,6 +129,7 @@ export type {
 } from './queries.js';
 export type { OpenTicketInput, OpenTicketResult, ReturnDeviceInput } from './commands.js';
 export * from './flows.js';
+export { mayCheckFlag } from './flag-checks.js';
 export {
   arrivedPart,
   awaitedPart,

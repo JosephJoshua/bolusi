@@ -120,13 +120,14 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   // PUSH `device` ALERT ON REVOCATION (api/04-push §3; task 134). The revoke handler fires this hook
   // post-commit (routes/devices.ts → revocationHooks.fire), the SAME registry the realtime
   // socket-close hook uses (routes/realtime.ts). Owner devices (auth.device_read holders) are told a
-  // device was revoked. The delivery is DISPATCHED fire-and-forget (api/04-push §1/§6): the hook
+  // device was blocked, but for whoever blocked it, and a device nobody blocked tells nobody. The delivery is DISPATCHED fire-and-forget (api/04-push §1/§6): the hook
   // returns immediately, so the awaited `revocationHooks.fire` never waits on the Expo round-trip —
   // a revocation must not block or fail on a push. Registered once, at composition, so it can never
   // be the "only tests installed it" defect this task removed.
-  deps.revocationHooks.register((ctx) => {
+  deps.revocationHooks.register(({ tenantId, deviceId, blockedBy }) => {
+    if (blockedBy === null) return;
     deps.deliveryDispatcher.dispatch(() =>
-      sendDeviceAlert(deps.pushDelivery, { tenantId: ctx.tenantId, aboutDeviceId: ctx.deviceId }),
+      sendDeviceAlert(deps.pushDelivery, { tenantId, aboutDeviceId: deviceId, blockedBy }),
     );
   });
 

@@ -17,6 +17,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
 import { APPROVAL_ENTITY, APPROVAL_OP } from '@bolusi/modules/approvals';
+import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { PAY_APPROVAL_KIND } from '@bolusi/modules/pay';
 import { breakPreviousHash } from '@bolusi/test-support';
 import type { PushResponse } from '@bolusi/schemas';
@@ -205,12 +206,29 @@ describe('composed delivery through createApp (signed push path)', () => {
         category: 'conflict',
       },
     ];
+    await h.db
+      .insertInto('conflicts')
+      .values({
+        id: conflictId,
+        tenantId: dev.world.tenantId,
+        storeId: dev.world.storeId,
+        entityType: 'money_entry',
+        entityId: detUuid('surfaced-entry-1'),
+        conflictKey: MONEY_CONFLICT_KEY.beforeCount,
+        severity: 'significant',
+        status: 'surfaced',
+        opAId: detUuid('surfaced-op-1'),
+        opBId: detUuid('surfaced-op-1'),
+        detectedAt: 1,
+      })
+      .execute();
     const tokA = expoToken('conf-dev');
     await seedToken(h, {
       tenantId: dev.world.tenantId,
       deviceId: dev.world.deviceId,
       userId: dev.world.userId,
       token: tokA,
+      personal: true,
     });
 
     // Zero-relationship tenant B: its token must NEVER receive tenant A's conflict.
@@ -234,7 +252,7 @@ describe('composed delivery through createApp (signed push path)', () => {
     expect(msg.push.data).toEqual({
       category: 'conflict',
       route: 'conflicts',
-      params: { conflictId },
+      params: { conflictId, storeId: dev.world.storeId },
     });
 
     // TENANT SCOPING (zero-relationship control): tenant B's token appears in NOTHING delivered.
@@ -463,7 +481,11 @@ describe('composed revocation alert through createApp', () => {
       storeId: owner.storeId,
     });
     const revokedDeviceId = revoked.deviceId;
-    await h.revocationHooks.fire({ deviceId: revokedDeviceId, tenantId: owner.tenantId });
+    await h.revocationHooks.fire({
+      deviceId: revokedDeviceId,
+      tenantId: owner.tenantId,
+      blockedBy: revoked.userId,
+    });
     await h.deliveries.flush();
 
     const deviceSends = h.pushPort.allSent.filter((m) => m.push.data.category === 'device');
@@ -476,6 +498,19 @@ describe('composed revocation alert through createApp', () => {
       route: 'devices',
       params: { deviceId: revokedDeviceId },
     });
+    expect(msg.push.title).toBe('Perangkat diblokir');
+
+    // Whoever blocked it is not told, and one nobody blocked (signed out, registered again) tells
+    // nobody.
+    for (const blockedBy of [owner.userId, null]) {
+      await h.revocationHooks.fire({
+        deviceId: revokedDeviceId,
+        tenantId: owner.tenantId,
+        blockedBy,
+      });
+    }
+    await h.deliveries.flush();
+    expect(h.pushPort.allSent.filter((m) => m.push.data.category === 'device')).toHaveLength(1);
     // TENANT SCOPING: the revocation was in tenant A; tenant B's owner token is never reached.
     expect(h.pushPort.allSent.map((m) => m.to)).not.toContain(bystanderTok);
   });
