@@ -58,7 +58,7 @@ test('an owner ticks payments off with a statement file', async ({ page }) => {
   await page.getByTestId('money.checks.file').click();
   await page.getByRole('button', { name: 'Pilih file' }).click();
   await expect(page.getByTestId('money.checks.statement.heading')).toHaveText(
-    'Tidak ada lagi yang cocok',
+    'Belum ada yang cocok',
   );
   await shoot(page, 'none-left');
 });

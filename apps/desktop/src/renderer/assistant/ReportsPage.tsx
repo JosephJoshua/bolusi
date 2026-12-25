@@ -67,7 +67,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 const TEST_ID = 'desktop.reports';
 
@@ -745,8 +745,19 @@ function ReportTable({
   const testId = `${TEST_ID}.table.${table.id}`;
   const narrow = table.columns.length <= 2;
   const listed = useReportRows(table.rows);
-  // Its headings stay in view: a table that always fits its column (Kartu stok's short counts too).
-  const pinned = narrow || table.leadNamed;
+  // Its headings stay in view wherever the table fits its column; a wider one scrolls sideways in
+  // its own box, which would hold the headings back.
+  const box = useRef<HTMLDivElement>(null);
+  const [pinned, setPinned] = useState(false);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element === null || typeof ResizeObserver === 'undefined') return;
+    const measure = (): void => setPinned(element.scrollWidth <= element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [listed.total, table]);
   const noteFirst = table.leadNamed && table.note !== null;
   // A narrow table keeps its figures near their names on a wide screen: a method and its amount
   // never sit a screen apart.
@@ -778,9 +789,6 @@ function ReportTable({
         {table.rows.length === 0 ? (
           <p className="text-body text-text-muted">{t('auth.reports.emptyTable')}</p>
         ) : (
-          // A narrow table (a name and two figures, as Neraca saldo) never runs wider than its
-          // column, so it scrolls with the page and its headings stay in view; a wide one scrolls
-          // sideways in its own box on a small window.
           <div className="flex flex-col gap-3">
             {listed.long ? (
               <SearchField
@@ -797,6 +805,7 @@ function ReportTable({
               <p className="text-body text-text-muted">{t('core.table.noMatches')}</p>
             ) : null}
             <div
+              ref={box}
               className={clsx(
                 'rounded-sm border border-border bg-surface',
                 listed.total === 0 && 'hidden',

@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react';
 
-import { useReportUnread } from '../screen-kit/unread-fields.js';
+import { useHasUnread, useReportUnread } from '../screen-kit/unread-fields.js';
 import { amountOf, editAmount } from './amount-text.js';
 import { tm } from './i18n.js';
 import { digitsText } from './payment-entry.js';
 
 /** How long typing rests before a text is called unclear: "1.5" is also the start of "1.5jt". */
 const PAUSE_MS = 1000;
+
+/** The words for an amount that stays unclear, for a save button far from its field; null while typing. */
+export function useUnclearHint(): string | null {
+  const unread = useHasUnread();
+  const [rested, setRested] = useState(false);
+  useEffect(() => {
+    if (!unread) return;
+    const timer = setTimeout(() => setRested(true), PAUSE_MS);
+    return () => {
+      clearTimeout(timer);
+      setRested(false);
+    };
+  }, [unread]);
+  return unread && rested ? tm('money.pay.unclear') : null;
+}
 
 /**
  * An amount field's text and its edits, for a form that keeps the amount as digits. A text that

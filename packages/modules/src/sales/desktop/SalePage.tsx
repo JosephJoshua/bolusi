@@ -60,6 +60,7 @@ import { takesPayments } from '../customer-owed.js';
 import { BonPayDialog } from './BonPayDialog.js';
 import { useSettledValue } from '../../screen-kit/index.js';
 import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
+import { useUnclearHint } from '../../money/amount-text-field.js';
 import {
   ActionError,
   QueryPanel,
@@ -774,10 +775,11 @@ function CartPane({
   const [readingKtp, setReadingKtp] = useState(false);
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const unread = useHasUnread();
+  const unclear = useUnclearHint();
   const step = saleNextStep(sale);
   const next = { ...step, disabled: step.disabled || unread };
   // An empty cart says what to do in its own panel, so the footer does not say it again.
-  const hint = sale.lines.length === 0 || unread ? null : saleHint(sale);
+  const hint = sale.lines.length === 0 ? null : unread ? unclear : saleHint(sale);
   const ifApproved = totalIfApproved(sale);
   // From anywhere on the page: F4 goes to how it is paid, Ctrl+Enter presses the main button, so
   // a sale goes from search to saved without the mouse (the same Ctrl+Enter as Servisan baru).

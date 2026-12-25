@@ -319,7 +319,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.move'));
     await screen.findByTestId('money.desk.move');
     fireEvent.click(within(byTestId('money.desk.move.kind')).getByText('Pindah dari rekening'));
-    const unclear = 'Jumlah belum jelas. Tulis lengkap, contoh 1.500.000.';
+    const unclear = 'Jumlah belum jelas. Tulis lengkap, contoh 50.000.';
     // The amount itself: the form does not ask for what is already typed.
     expect(byTestId('money.desk.move.hint').textContent).toBe('Isi jumlah.');
     fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '1.5' } });

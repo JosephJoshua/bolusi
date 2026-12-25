@@ -172,7 +172,9 @@ it('a payment two devices both recorded shows the other one and opens Kas to can
     /Pembayaran mungkin tercatat dua kali/,
     (entry) => opened.push(entry),
   );
-  expect(pane).toMatch(/\S+ juga mencatat Rp [\d.]+ \(.+\)\. Cek apakah pelanggan benar membayar/);
+  expect(pane).toMatch(
+    /Pembayaran Rp [\d.]+ juga dicatat oleh .+ \(.+\)\. Cek apakah pelanggan benar membayar/,
+  );
   expect(pane).toContain('Jika tidak, batalkan salah satu di Kas.');
   fireEvent.click(screen.getByTestId('repair.desk.attention.flagged.openEntry'));
   expect(opened.map((entry) => entry.id)).toEqual([second]);

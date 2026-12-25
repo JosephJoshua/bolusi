@@ -946,7 +946,7 @@ export function voidKind(
         explain:
           (entry.kind as string) === 'bank_charged'
             ? 'money.void.chargeExplain'
-            : bank || entry.subKind === FROM_BANK || missesDrawers(entry, drawers)
+            : bank || missesDrawers(entry, drawers)
               ? 'money.void.bankExplain'
               : 'money.void.cashExplain',
         label: 'money.history.voidCashLabel',

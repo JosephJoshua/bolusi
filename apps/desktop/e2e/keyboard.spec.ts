@@ -61,8 +61,9 @@ test('a cash sale is made with the keyboard alone', async () => {
   // Money handed over that cannot be read holds the save back, by the keys as by the button.
   await page.keyboard.type('4.5');
   await page.keyboard.press('Control+Enter');
-  await expect(page.getByText('Jumlah belum jelas.', { exact: false })).toBeVisible();
   await expect(page.getByTestId('sales.desk.sell.cart.save')).toBeDisabled();
+  // The reason stands over the grey button, however far the field has scrolled.
+  await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText('Jumlah belum jelas');
   await shoot(page, { path: path.join(ARTIFACTS, 'sale-unclear-tendered.png') });
   await page.keyboard.press('Control+A');
   await page.keyboard.type('400000');

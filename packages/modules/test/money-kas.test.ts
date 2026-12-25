@@ -883,6 +883,11 @@ describe('history', () => {
       'voidCashMove',
       'voidBankMove',
     ]);
+    // Money brought into the drawer leaves its count when cancelled; between two banks nothing does.
+    expect([taken, moved].map((e) => voidKind(e).explain)).toEqual([
+      'money.void.cashExplain',
+      'money.void.bankExplain',
+    ]);
   });
 
   test('a void limit of 0 cancels no payment, the same as not holding it', () => {

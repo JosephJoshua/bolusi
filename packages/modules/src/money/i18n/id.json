@@ -149,7 +149,7 @@
   "pay": {
     "depositLeft": "Saldo titipan {amount}",
     "amount": "Jumlah",
-    "unclear": "Jumlah belum jelas. Tulis lengkap, contoh 1.500.000.",
+    "unclear": "Jumlah belum jelas. Tulis lengkap, contoh 50.000.",
     "tendered": "Uang diterima",
     "change": "Kembalian",
     "approvalCode": "Kode approval",
@@ -717,7 +717,7 @@
     "accountFirst": "Pilih rekening dulu.",
     "noAccount": "Belum ada rekening bank di toko ini.",
     "found": "{found} dari {total} transaksi cocok",
-    "noneFound": "Tidak ada lagi yang cocok",
+    "noneFound": "Belum ada yang cocok",
     "allFound": "Semua {total} transaksi cocok",
     "nothing": "Tidak ada transaksi yang perlu dicek pada tanggal file ini.",
     "period": "{account}, {from} sampai {to}",
