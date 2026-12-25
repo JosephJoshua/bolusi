@@ -2,7 +2,9 @@
 // that came in over the days and why, beside the work done in the same days, by repair type, part,
 // supplier and technician. Every table and every list of records is counted from `readReturns`, so
 // a figure and the records behind it cannot differ.
-// - A claim counts by the day it came in, and under its earlier servisan's repair types.
+// - A claim counts by the day it came in, and under its earlier servisan's repair types. One given
+//   back as Tidak dapat diperbaiki counts too, with no reason: nobody was asked for one. A cancelled
+//   one does not: the customer took the phone back, or it was opened by mistake.
 // - Only a failed part or poor work counts against anyone ("blamed").
 // - Parts and suppliers need `inventory.read`, what a claim's parts cost needs `inventory.read_cost`,
 //   and technicians are an owner's to see.
@@ -14,6 +16,7 @@ import {
   CLAIM_REASONS,
   REPAIR_PERMISSION,
   claimReasonOf,
+  finishersOf,
   keptCustomerSql,
   recordedOption,
   sameModelAnySpelling,
@@ -42,6 +45,9 @@ const UNSURE = 'unsure';
 /** A claim's row in "Alasan kembali": its reason, or why it has none. */
 const REASON_ROWS = [...CLAIM_REASONS, 'open', 'unsaid'] as const;
 type ReasonRow = (typeof REASON_ROWS)[number];
+
+/** Work on a claim is over: repaired, or given back unrepaired. */
+const ENDED: readonly string[] = ['repaired', 'cancelled'];
 
 interface Ticket {
   readonly id: string;
@@ -121,7 +127,8 @@ const add = <K>(sums: Map<K, number>, key: K, by = 1) => {
   sums.set(key, (sums.get(key) ?? 0) + by);
 };
 
-function ticketsOf(db: TenantDb) {
+/** Servisan not cancelled; with `givenUp`, those closed as Tidak dapat diperbaiki too. */
+function ticketsOf(db: TenantDb, givenUp = false) {
   return db
     .selectFrom('repairTickets as t')
     .select([
@@ -139,10 +146,30 @@ function ticketsOf(db: TenantDb) {
       't.returnedAt',
       't.repairTypesJson',
     ])
-    .where('t.cancelledAt', 'is', null);
+    .where((eb) =>
+      eb.or([
+        eb('t.cancelledAt', 'is', null),
+        ...(givenUp ? [eb('t.unrepairableReason', 'is not', null)] : []),
+      ]),
+    );
 }
 
 type TicketRow = Awaited<ReturnType<ReturnType<typeof ticketsOf>['execute']>>[number];
+
+/**
+ * Servisan as read, each held to whoever first finished it (as commission counts it): taking over a
+ * phone already repaired takes neither the work nor its faults.
+ */
+async function finishedTickets(db: TenantDb, rows: readonly TicketRow[]): Promise<Ticket[]> {
+  const finishers = await finishersOf(
+    db as never,
+    rows.map((row) => row.id),
+  );
+  return rows.map((row) => {
+    const ticket = ticketOf(row);
+    return { ...ticket, technicianId: finishers.get(ticket.id) ?? ticket.technicianId };
+  });
+}
 
 function ticketOf(row: TicketRow): Ticket {
   const types = new Map<string, string | null>();
@@ -217,7 +244,7 @@ export async function readClaims(
 ): Promise<readonly ReturnedClaim[]> {
   if (stores.length === 0) return [];
   const claimed = (
-    await ticketsOf(db)
+    await ticketsOf(db, true)
       .where('t.claimOfTicketId', 'is not', null)
       .where('t.storeId', 'in', [...stores])
       .where('t.createdAt', '>=', String(period.fromMs))
@@ -227,9 +254,9 @@ export async function readClaims(
   if (claimed.length === 0) return [];
   const originalIds = [...new Set(claimed.map((claim) => claim.claimOf!))];
   const originals = new Map(
-    (await ticketsOf(db).where('t.id', 'in', originalIds).execute())
-      .map(ticketOf)
-      .map((ticket) => [ticket.id, ticket] as const),
+    (await finishedTickets(db, await ticketsOf(db).where('t.id', 'in', originalIds).execute())).map(
+      (ticket) => [ticket.id, ticket] as const,
+    ),
   );
   const reasons = await reasonsOf(db, claimed);
 
@@ -279,7 +306,7 @@ export async function readClaims(
     return [
       {
         ticket,
-        row: reason?.reason ?? (ticket.outcome === 'repaired' ? 'unsaid' : 'open'),
+        row: reason?.reason ?? (ENDED.includes(ticket.outcome) ? 'unsaid' : 'open'),
         blamed: reason !== null && (BLAMING_REASONS as readonly string[]).includes(reason.reason),
         types: original.types,
         technicianId: original.technicianId,
@@ -354,13 +381,14 @@ async function readReturns(
       .execute()
   ).map(ticketOf);
   // What was handed back in the days, and what a phone that came in them may have come back from.
-  const returned = (
+  const returned = await finishedTickets(
+    db,
     await ticketsOf(db)
       .where('t.storeId', 'in', stores)
       .where('t.returnedAt', '>=', String(period.fromMs - REPEAT_WITHIN_MS))
       .where('t.returnedAt', '<', before)
-      .execute()
-  ).map(ticketOf);
+      .execute(),
+  );
 
   const done = new Map<string, number>();
   const doneBy = new Map<string, number>();
