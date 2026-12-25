@@ -1144,9 +1144,11 @@ Agreed with Joseph for customers who bring phones often, such as other shops (ko
   for any "Bayar nanti".
   As built: the server refuses one phone above the limit (or without a phone number); several
   handovers offline that add up past it are listed in Perlu dicek, as for goods. A servisan on bon
-  falls due after the category's bon days. The approver reads the limit and what is owed already.
-  A customer without a bon limit is unchanged: an unpaid servisan there is an owner's one-off word,
-  not bon.
+  falls due after the category's bon days, at the end of that day (WIT), as every bon does. The
+  approver reads the limit and what is owed already. A customer without a bon limit is unchanged: an
+  unpaid servisan there is an owner's one-off word, not bon. Which of the two it is stays as it was
+  at the handover, whatever their limit becomes later. A handover taken back is no debt until the
+  phone goes home again, and is then due from that day; what was paid stays on the servisan.
 
 ## POS: selling goods (2026-12-01)
 

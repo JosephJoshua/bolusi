@@ -75,11 +75,41 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     return location === 'returned' || location === 'lost';
   },
 
+  // A phone whose handover was taken back is in the store again: nobody owes for it until it goes
+  // home, and then from that day. What was paid on it stays on the servisan.
+  async owedSince(db, lookup, chargedAt) {
+    if ((await ticketQuery(db, lookup))?.location === 'in_store') return null;
+    const handed = await latestHandovers(db, lookup.storeId, [lookup.documentId]);
+    return handed.get(lookup.documentId) ?? chargedAt;
+  },
+
   // The phone's owner may pay its DP, its pickup and what they still owe on it from their deposit.
   async customer(db, lookup) {
     return (await ticketQuery(db, lookup))?.customerId ?? null;
   },
 };
+
+/** When each of these servisan last went home; one handed over again counts from then. */
+export async function latestHandovers(
+  db: { readonly selectFrom: unknown },
+  storeId: string,
+  ticketIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  const at = new Map<string, number>();
+  // In chunks: SQLite caps how many values one statement binds.
+  for (let from = 0; from < ticketIds.length; from += 400) {
+    const rows = await (db as unknown as Kysely<RepairDatabase>)
+      .selectFrom('repairTicketEvents')
+      .select((eb) => ['ticketId', eb.fn.max('at').as('at')])
+      .where('storeId', '=', storeId)
+      .where('ticketId', 'in', ticketIds.slice(from, from + 400))
+      .where('kind', '=', REPAIR_OP.deviceReturned)
+      .groupBy('ticketId')
+      .execute();
+    for (const row of rows) at.set(row.ticketId, Number(row.at));
+  }
+  return at;
+}
 
 /**
  * What a servisan charges and the revenue it counts as, once its outcome is settled: the price of a

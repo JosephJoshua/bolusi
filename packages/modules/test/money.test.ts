@@ -11,7 +11,12 @@ import { MONEY_OP } from '../src/money/index.js';
 import type { MoneyEntryRow } from '../src/money/queries.js';
 import { voidAbilities, voidable } from '../src/money/kas.js';
 import { REPAIR_DOCUMENT_KIND, REPAIR_PERMISSION } from '../src/repair/index.js';
-import { openRepairHarness, intake, type RepairHarness } from './support/repair-harness.js';
+import {
+  accessoriesBack,
+  intake,
+  openRepairHarness,
+  type RepairHarness,
+} from './support/repair-harness.js';
 
 let h: RepairHarness | null = null;
 afterEach(async () => {
@@ -128,10 +133,24 @@ describe('charges follow the servisan', () => {
     await expectBalancedBooks(h);
   });
 
-  test('a debt (charged, unpaid) shows on the unpaid list until it is paid', async () => {
+  test('a debt (gone home unpaid) shows on the unpaid list until it is paid', async () => {
     h = await openRepairHarness(502);
     const document = await repaired(h);
     await charge(h, document, TOTAL, h.cashierId);
+    // Nobody owes for a phone still in the store.
+    expect((await h.moneyQuery('openBalances', {}, h.cashierId)).rows).toEqual([]);
+    await h.run(
+      'returnDevice',
+      {
+        ticketId: document.id,
+        handoverPhoto: h.photo(7),
+        signature: h.photo(8),
+        checklist: accessoriesBack(),
+        payments: [],
+        unpaidReason: 'Bayar Jumat',
+      },
+      h.ownerId,
+    );
     const before = await h.moneyQuery('openBalances', {}, h.cashierId);
     expect(before.rows).toMatchObject([{ documentId: document.id, balance: TOTAL }]);
 
