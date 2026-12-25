@@ -9,7 +9,7 @@ import {
 } from '@bolusi/i18n';
 import { PIN_REFUSED, useSignInAgain } from '@bolusi/ui/sign-in-again';
 import { Banner, Button, ConfirmDialog, Dialog, StatePanel } from '@bolusi/ui-web';
-import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock } from 'lucide-react';
+import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock, SearchX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
@@ -82,6 +82,17 @@ export function QueryPanel<TData>({
             title={t('core.errors.NOT_ON_DEVICE')}
             hint={t('core.notOnDevice.hint')}
             testId="query.notOnDevice"
+          />
+        );
+      }
+      // Often a tapped notification whose record is still on its way: the read runs again as it lands.
+      if (query.code === 'ENTITY_NOT_FOUND') {
+        return (
+          <StatePanel
+            icon={SearchX}
+            title={t('core.notYetHere.title')}
+            hint={t('core.notYetHere.hint')}
+            testId="query.notYetHere"
           />
         );
       }

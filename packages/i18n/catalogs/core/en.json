@@ -115,6 +115,10 @@
   "notOnDevice": {
     "hint": "This isn’t kept on this device. It shows up once you’re online."
   },
+  "notYetHere": {
+    "title": "This isn’t on this device yet.",
+    "hint": "If it was just recorded on another device, it shows up after syncing."
+  },
   "pinRefused": {
     "hint": "It may have been changed on another device."
   },

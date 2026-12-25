@@ -1,6 +1,7 @@
 // "Pesanan", shared by the phone and the PC: the store's quotes, the open ones first, searched by
 // number, buyer or item; one opened shows its lines and what became of it, prints or goes to the
 // buyer by WhatsApp, is taken into the cart to be sold, or is withdrawn. Screens only draw it.
+import { DomainError } from '@bolusi/core';
 import { formatDayInText, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useEffect, useState } from 'react';
@@ -219,10 +220,12 @@ export function useQuoteView(
   const runner = useActionRunner();
   const [nonce, setNonce] = useState(0);
   const query = useSalesQuery(
-    async (rt): Promise<QuoteDetail | null> =>
-      quoteId === null
-        ? null
-        : ((await rt.query('quote', { quoteId, now: now() })).rows[0] ?? null),
+    async (rt): Promise<QuoteDetail | null> => {
+      if (quoteId === null) return null;
+      const quote = (await rt.query('quote', { quoteId, now: now() })).rows[0];
+      if (quote === undefined) throw new DomainError('ENTITY_NOT_FOUND', { entityId: quoteId });
+      return quote;
+    },
     `quote:${quoteId ?? ''}:${String(nonce)}`,
   );
   const quote = query.status === 'ready' ? query.data : null;

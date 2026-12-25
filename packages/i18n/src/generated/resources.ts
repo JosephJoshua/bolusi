@@ -115,6 +115,10 @@ const source = {
       notOnDevice: {
         hint: 'Data ini tidak disimpan di perangkat ini dan akan muncul saat terhubung internet.',
       },
+      notYetHere: {
+        title: 'Data ini belum ada di perangkat ini.',
+        hint: 'Jika baru dicatat di perangkat lain, data ini akan muncul setelah disinkronkan.',
+      },
       pinRefused: { hint: 'Mungkin PIN sudah diganti di perangkat lain.' },
       opType: { unknown: 'Perubahan' },
       errors: {
@@ -3083,6 +3087,10 @@ export const resources = {
         language: { id: 'Bahasa Indonesia', en: 'English' },
         unauthorized: { askOwner: 'Ask your store owner for access.' },
         notOnDevice: { hint: 'This isn’t kept on this device. It shows up once you’re online.' },
+        notYetHere: {
+          title: 'This isn’t on this device yet.',
+          hint: 'If it was just recorded on another device, it shows up after syncing.',
+        },
         pinRefused: { hint: 'It may have been changed on another device.' },
         opType: { unknown: 'Change' },
         errors: {
@@ -5853,7 +5861,7 @@ export const resources = {
         },
         blocked: {
           title: 'Device blocked',
-          body: "One of the store's devices was blocked. Tap to see it.",
+          body: 'One of the store’s devices was blocked. Tap to see it.',
         },
         browser: {
           title: 'A browser waits for approval',

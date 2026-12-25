@@ -115,6 +115,10 @@
   "notOnDevice": {
     "hint": "Data ini tidak disimpan di perangkat ini dan akan muncul saat terhubung internet."
   },
+  "notYetHere": {
+    "title": "Data ini belum ada di perangkat ini.",
+    "hint": "Jika baru dicatat di perangkat lain, data ini akan muncul setelah disinkronkan."
+  },
   "pinRefused": {
     "hint": "Mungkin PIN sudah diganti di perangkat lain."
   },
