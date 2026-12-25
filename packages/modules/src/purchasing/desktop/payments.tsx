@@ -2,7 +2,7 @@
 // bill or cancel a payment made by mistake. The form's state and checks are the phone's
 // (`pay.tsx`).
 import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { ChoiceList, TextArea, TextField } from '@bolusi/ui-web';
+import { Banner, ChoiceList, TextArea, TextField } from '@bolusi/ui-web';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
@@ -130,8 +130,7 @@ function PaymentDialog({
           : tp('purchasing.pay.save', { amount: formatMoney(form.amount) })
       }
       onSubmit={form.save}
-      submitDisabled={form.gap !== null}
-      // Whatever still stops the payment sits beside the button, never scrolled out of view.
+      submitDisabled={!form.ready}
       hint={form.gap}
       size="sm"
       testId={testId}
@@ -167,6 +166,11 @@ function PaymentDialog({
             />
           )}
         </QueryPanel>
+        {form.short === null ? null : (
+          <div className="mt-2" data-testid={`${testId}.short`}>
+            <Banner tone="warning" message={form.short} />
+          </div>
+        )}
       </div>
       {form.bank ? (
         <TextField

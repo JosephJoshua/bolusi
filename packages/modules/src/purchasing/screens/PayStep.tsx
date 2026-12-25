@@ -8,7 +8,7 @@
  * It stays in the history.
  */
 import { formatDay, formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
-import { color, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
+import { Banner, color, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
@@ -164,7 +164,7 @@ function PaymentFormStep({
           : tp('purchasing.pay.save', { amount: formatMoney(form.amount) })
       }
       onPrimary={form.save}
-      primaryDisabled={form.gap !== null}
+      primaryDisabled={!form.ready}
       primaryHint={form.gap ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -220,6 +220,11 @@ function PaymentFormStep({
           />
         )}
       </QueryView>
+      {form.short === null ? null : (
+        <View style={styles.short}>
+          <Banner variant="warning" message={form.short} testID={`${testID}.short`} />
+        </View>
+      )}
 
       {form.bank ? (
         <View style={styles.field}>
@@ -352,5 +357,6 @@ const styles = StyleSheet.create({
   label: { ...type.caption, color: color.textMuted, marginTop: space.lg, marginBottom: space.xs },
   warning: { ...type.bodySm, color: color.warning, marginTop: space.xs },
   hint: { marginTop: space.md },
+  short: { marginTop: space.md },
   field: { marginTop: space.lg },
 });
