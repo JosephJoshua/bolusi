@@ -20,7 +20,6 @@
     "supplierRefunded": "Uang dari supplier diterima",
     "supplierWordsKept": "Nama barang di nota supplier disimpan",
     "receiptVoided": "Penerimaan barang dibatalkan",
-    "receiptReturned": "Sebagian barang penerimaan ini sudah diretur ke supplier, jadi tidak bisa dibatalkan.",
     "gudangPaid": "Gudang dibayar",
     "gudangPaymentVoided": "Pembayaran ke Gudang dibatalkan",
     "returnSettlementVoided": "Hasil retur dibatalkan",
@@ -33,6 +32,7 @@
     "consignmentTakenBack": "Barang titip jual diambil kembali"
   },
   "refusal": {
+    "receiptReturned": "Sebagian barang penerimaan ini sudah diretur ke supplier, jadi tidak bisa dibatalkan.",
     "supplierNameUsed": "Supplier dengan nama ini sudah ada di daftar.",
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
     "supplierNotFound": "Supplier ini tidak ada di daftar.",
