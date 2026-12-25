@@ -992,7 +992,6 @@ function LineText({
             styles.what,
             line.what.length > LONG_NAME ? styles.whatLong : null,
             line.tone === 'warning' ? styles.warning : null,
-            line.tone === 'struck' ? styles.struck : null,
           ]}
         >
           {line.what}
@@ -1081,7 +1080,11 @@ function FlaggedDetail({
   return (
     <View style={styles.detail}>
       <View style={styles.detailLines}>
-        {line.value === null ? null : <Text style={styles.detailValue}>{line.value}</Text>}
+        {line.value === null ? null : (
+          <Text style={[styles.detailValue, line.tone === 'struck' ? styles.struck : null]}>
+            {line.value}
+          </Text>
+        )}
         {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
         {line.note === null ? null : (
           <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>

@@ -61,7 +61,7 @@ const shown = (id: string): string => screen.getByTestId(id).textContent!.replac
 async function openFlag(
   runtime: Runtime,
   tab: RegExp,
-  onOpenEntry?: (entry: MoneyEntryRow) => void,
+  onOpenEntry?: (entry: MoneyEntryRow, opensTo: 'cancel' | 'read') => void,
 ): Promise<string> {
   render(
     <TooltipProvider>
@@ -117,9 +117,8 @@ it('a monthly cost paid twice names the other one and opens Kas to cancel it', a
   );
   expect(pane).toContain('Rp 110.000');
   expect(pane).toMatch(/Sewa ruko · \S+ \d{4}/);
-  expect(pane).toMatch(
-    /\S+ sudah mencatat Rp 100\.000 untuk bulan ini\. Batalkan salah satu jika hanya dibayar sekali\./,
-  );
+  expect(pane).toMatch(/\S+ sudah mencatat biaya ini\. Jika hanya dibayar sekali, batalkan satu\./);
+  expect(pane).toMatch(/Catatan lainRp 100\.000/);
   fireEvent.click(screen.getByTestId('repair.desk.attention.flagged.openEntry'));
   expect(opened.map((entry) => entry.id)).toEqual([second]);
   cleanup();
@@ -206,7 +205,7 @@ it('cancelling a matched payment warns first, and Perlu dicek says who did it', 
     </TooltipProvider>,
   );
   expect((await screen.findByTestId('money.desk.void.matched')).textContent).toBe(
-    'Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk.',
+    'Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.',
   );
   fireEvent.change(screen.getByTestId('money.desk.void.reason'), {
     target: { value: 'Tercatat dua kali' },
@@ -215,13 +214,40 @@ it('cancelling a matched payment warns first, and Perlu dicek says who did it', 
   await waitFor(() => expect(screen.queryByTestId('money.desk.void')).toBeNull());
   cleanup();
 
+  const opened: [MoneyEntryRow, string][] = [];
   const pane = await openFlag(
     flagged(runtime, MONEY_CONFLICT_KEY.voidedAfterMatch, payment.id),
-    /Dibatalkan setelah dicocokkan/,
+    /Batal setelah cocok/,
+    (entry, opensTo) => opened.push([entry, opensTo]),
   );
   expect(pane).toContain('Tercatat dua kali');
   expect(pane).toContain('Cek lagi di mutasi.');
   expect(pane).toMatch(/Dibatalkan olehAndi/);
+  // The way to the record leads: the last button of the footer, after the quieter one.
+  const openEntry = screen.getByTestId('repair.desk.attention.flagged.openEntry');
+  expect(
+    openEntry.compareDocumentPosition(screen.getByTestId('repair.desk.attention.flagged.check')) &
+      Node.DOCUMENT_POSITION_PRECEDING,
+  ).toBeTruthy();
+  fireEvent.click(openEntry);
+  expect(opened).toHaveLength(1);
+  expect(opened[0]![1]).toBe('read');
+  cleanup();
+
+  // Kas shows it on its own day, picked out, with nothing left to cancel.
+  render(
+    <TooltipProvider>
+      <MoneyRuntimeProvider runtime={moneyRuntimeOf(runtime, () => null)}>
+        <KasPage
+          now={Date.now}
+          open={{ nonce: 1, target: { kind: 'record', entry: opened[0]![0] } }}
+        />
+      </MoneyRuntimeProvider>
+    </TooltipProvider>,
+  );
+  expect(await screen.findByTestId(`money.desk.history.table.row.${payment.id}`)).toBeDefined();
+  expect(screen.queryByTestId('money.desk.void')).toBeNull();
+  expect(screen.queryByTestId(`money.desk.history.void.${payment.id}`)).toBeNull();
 });
 
 it('cash out under a clock set back says to check the drawer', async () => {
@@ -229,7 +255,11 @@ it('cash out under a clock set back says to check the drawer', async () => {
   const entry = await payRent(runtime, 90_000);
   const pane = await openFlag(
     flagged(runtime, MONEY_CONFLICT_KEY.cashOutBackdated, entry),
-    /Pengeluaran bertanggal mundur/,
+    /Tanggal mundur/,
+    () => undefined,
   );
-  expect(pane).toContain('melebihi batas satu hari. Cek uang di laci.');
+  expect(pane).toMatch(
+    /Tanggal di perangkat Andi Pratama salah, dan uang keluarnya melebihi batas harian\. Cek uang di laci\./,
+  );
+  expect(screen.getByTestId('repair.desk.attention.flagged.openEntry')).toBeDefined();
 });

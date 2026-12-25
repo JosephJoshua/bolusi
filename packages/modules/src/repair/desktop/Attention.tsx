@@ -7,7 +7,7 @@
 // What else waits sits under the table as links to the page where it is worked off. One search
 // runs over the section open, and requests filter by kind, in the shared table.
 import type { MoneyEntryRow } from '../../money/queries.js';
-import { t } from '@bolusi/i18n';
+import { holdLastWord, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -112,8 +112,8 @@ export interface AttentionPageProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
-  /** A cash record opened in Kas to cancel it; absent where Kas does not open from here. */
-  readonly onOpenEntry?: ((entry: MoneyEntryRow) => void) | undefined;
+  /** A cash record opened in Kas, to cancel it or to read it; absent where Kas does not open from here. */
+  readonly onOpenEntry?: ((entry: MoneyEntryRow, opensTo: 'cancel' | 'read') => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** Opens a servisan a flagged record is on. */
@@ -465,7 +465,10 @@ export function AttentionPage({
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             {notice}
-            <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
+            {/* On a short window an open record leaves the room to its own row. */}
+            <div className={shownOpen === null ? '' : '[@media(max-height:600px)]:hidden'}>
+              <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
+            </div>
             {query.status !== 'ready' || waitingForData ? (
               <QueryPanel query={waitingForData ? LOADING : query} onRetry={reload}>
                 {() => null}
@@ -723,7 +726,10 @@ export function AttentionPage({
                       ? null
                       : () => {
                           if (shownOpen.flagged.kasEntry !== undefined) {
-                            onOpenEntry(shownOpen.flagged.kasEntry);
+                            onOpenEntry(
+                              shownOpen.flagged.kasEntry,
+                              shownOpen.flagged.kasFor ?? 'cancel',
+                            );
                           }
                         }
                   }
@@ -943,7 +949,7 @@ function FlaggedPane({
   readonly onOpenOrder: (() => void) | null;
   /** Opens the person's pay in Gaji, to put it right there; null when it is not about pay. */
   readonly onOpenPay: (() => void) | null;
-  /** Opens the cash record in Kas, to cancel it there; null when it is not one to cancel. */
+  /** Opens the cash record in Kas; null when it is not about one. */
   readonly onOpenEntry: (() => void) | null;
   readonly onOpenReport: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
@@ -975,17 +981,13 @@ function FlaggedPane({
     >
       <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
         <div className="min-w-0 flex-1">
-          <h2
-            className={
-              line.tone === 'struck'
-                ? 'text-title font-bold text-text-muted line-through'
-                : 'text-title font-bold text-text'
-            }
-          >
-            {line.what}
-          </h2>
+          <h2 className="text-title font-bold text-text">{line.what}</h2>
           {line.value === null ? null : (
-            <p className="tabular mt-1 text-title font-bold text-text">{line.value}</p>
+            <p
+              className={`tabular mt-1 text-title font-bold ${line.tone === 'struck' ? 'text-text-muted line-through' : 'text-text'}`}
+            >
+              {line.value}
+            </p>
           )}
         </div>
         <Button
@@ -1214,8 +1216,9 @@ function ComparePhotos({
 }
 
 /**
- * What happened, bold: warning-coloured for what went wrong, struck for a voided record. What it is
- * on, why, and who and when follow under it only while their own columns are out of sight.
+ * What happened, bold: warning-coloured for what went wrong, muted for a voided record, whose value
+ * is struck. What went wrong, what it is on, why, and who and when follow under it only while their
+ * own columns are out of sight.
  */
 function WhatCell({
   line,
@@ -1230,6 +1233,7 @@ function WhatCell({
   readonly withNote: boolean;
   readonly withMeta: boolean;
 }): React.JSX.Element {
+  const warns = line.note !== null && line.noteWarns === true;
   return (
     <span className="block min-w-0" data-testid={testId}>
       <OverflowText
@@ -1239,28 +1243,35 @@ function WhatCell({
           line.tone === 'warning'
             ? 'text-body font-semibold text-warning'
             : line.tone === 'struck'
-              ? 'text-body text-text-muted line-through'
+              ? 'text-body text-text-muted'
               : 'text-body font-semibold text-text'
         }
       />
+      {!withNote || !warns ? null : <WarningNote text={line.note!} className="text-small" />}
       {!withOn || line.on === null ? null : (
         <OverflowText text={line.on} className="text-small text-text-muted" />
       )}
-      {!withNote || line.note === null ? null : line.noteChip !== undefined ? (
+      {!withNote || line.note === null || warns ? null : line.noteChip !== undefined ? (
         <NoteChip label={line.note} tone={line.noteChip} />
       ) : (
-        // Why it is asked, read before answering on the row, whole.
-        <OverflowText
-          text={line.note}
-          lines={3}
-          className={
-            line.noteWarns === true
-              ? 'text-small font-semibold text-warning'
-              : 'text-small text-text'
-          }
-        />
+        <OverflowText text={line.note} lines={3} className="text-small text-text" />
       )}
       {!withMeta || line.meta === '' ? null : <MetaLine meta={line.meta} />}
+    </span>
+  );
+}
+
+/** What went wrong and what to do about it, whole on its row: never cut. */
+function WarningNote({
+  text,
+  className,
+}: {
+  readonly text: string;
+  readonly className: string;
+}): React.JSX.Element {
+  return (
+    <span className={`block break-words font-semibold text-warning ${className}`}>
+      {holdLastWord(text)}
     </span>
   );
 }
@@ -1406,16 +1417,10 @@ function attentionColumns(
       cell: ({ row: { original: item } }) =>
         item.line.note === null ? null : item.line.noteChip !== undefined ? (
           <NoteChip label={item.line.note} tone={item.line.noteChip} />
+        ) : item.line.noteWarns === true ? (
+          <WarningNote text={item.line.note} className="text-body" />
         ) : (
-          <OverflowText
-            text={item.line.note}
-            lines={3}
-            className={
-              item.line.noteWarns === true
-                ? 'text-body font-semibold text-warning'
-                : 'text-body text-text-muted'
-            }
-          />
+          <OverflowText text={item.line.note} lines={3} className="text-body text-text-muted" />
         ),
     },
     {
@@ -1442,7 +1447,13 @@ function attentionColumns(
       },
       cell: ({ row: { original: item } }) =>
         item.line.value === null ? null : (
-          <span className="tabular text-body font-semibold text-text">
+          <span
+            className={
+              item.line.tone === 'struck'
+                ? 'tabular text-body text-text-muted line-through'
+                : 'tabular text-body font-semibold text-text'
+            }
+          >
             {item.section === 'list' ? item.counted : item.line.value}
           </span>
         ),
