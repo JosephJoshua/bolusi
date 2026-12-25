@@ -126,6 +126,8 @@ describe('readStaffDirectory', () => {
       user('u-owner', 'Ocep', ['r-main']),
       user('u-zed', 'Zed', ['r-tech', 'r-cashier']),
       user('u-ana', 'Ana', ['r-cashier'], 'deactivated'),
+      // Moved to another store: named on old records, but not this store's to reactivate.
+      user('u-rina', 'Rina', [], 'deactivated'),
       user('u-budi', 'Budi', ['r-store']),
     ]);
     const directory = await readStaffDirectory(db);

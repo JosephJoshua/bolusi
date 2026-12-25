@@ -608,6 +608,22 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', (ctx) => `/v1/users/${ctx.tenantBUserId}/deactivate`),
   },
+  // Asked before moving someone between stores: only the asker's own stores and people are listed.
+  'GET /v1/users/workplaces': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/users/workplaces',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the list holds only the stores where the acting user may change staff; none at all is refused (403), never an empty list',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/users/workplaces'),
+  },
   // Asked before deactivating someone: another business's person is not found, as deactivating
   // them is; a person of a store the asker may not deactivate staff at is refused.
   'GET /v1/users/:userId/unsynced-devices': {

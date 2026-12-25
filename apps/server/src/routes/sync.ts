@@ -36,7 +36,7 @@ import { ApiError } from '../errors.js';
 import { toVerifier } from '../identity/bundle.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { scheduleApprovalPush, sendPartArrived } from '../push/fanout.js';
+import { scheduleApprovalPush, sendApprovalAnswered, sendPartArrived } from '../push/fanout.js';
 import { personExtraReadSet } from '../sync/read-set.js';
 import type { TenantDb } from '@bolusi/db-server';
 import { runPull } from '../sync/pull.js';
@@ -124,6 +124,16 @@ export function createSyncRouter(deps: ServerDeps) {
               tenantId: device.tenantId,
               requestId: op.entityId,
             });
+          }
+          // Its answer is told to whoever asked.
+          const answers = op.type === APPROVAL_OP.approved || op.type === APPROVAL_OP.rejected;
+          if (answers && accepted.has(op.id)) {
+            deps.deliveryDispatcher.dispatch(() =>
+              sendApprovalAnswered(deps.pushDelivery, {
+                tenantId: device.tenantId,
+                requestId: op.entityId,
+              }),
+            );
           }
         }
         // A part a servisan waits for that came into a store's stock is told to its technician.

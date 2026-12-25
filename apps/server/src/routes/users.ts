@@ -42,6 +42,7 @@ import { revokeDevice } from '../identity/revocation.js';
 import { appendAudit } from '../identity/audit.js';
 import { closeDepartures, recordDepartures } from '../identity/departures.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
+import { stillHeld } from '../identity/still-held.js';
 import { IdentityError, withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { enforce, IDENTITY_LIMITS } from '../identity/rate-limits.js';
@@ -379,6 +380,73 @@ export function createUsersRouter(deps: ServerDeps) {
         }),
       )
 
+      // ---- GET /v1/users/workplaces: where people work, before moving someone ----
+      // A device's directory holds its own store's people only. Lists whom the PATCH below would let
+      // this person move, so every choice offered is one the server takes. Asking is no decision
+      // yet, so it needs no approval PIN.
+      .get('/workplaces', (c) =>
+        withIdentityErrors(c, async () => {
+          const workplaces = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            const { storeIds: mine } = await storesGranting(db, {
+              userId: acting.userId,
+              tenantId: acting.tenantId,
+              permissionId: PERM.userEdit,
+            });
+            if (mine.length === 0) {
+              throw new PermissionDeniedError({
+                actorUserId: acting.userId,
+                permissionId: PERM.userEdit,
+                scopeStoreId: null,
+                reason: 'not_granted',
+              });
+            }
+            const [stores, users, memberships, grants, mainOwner] = await Promise.all([
+              db
+                .selectFrom('stores')
+                .select(['id', 'name', 'kind'])
+                .where('id', 'in', [...mine])
+                .orderBy('id')
+                .execute(),
+              db
+                .selectFrom('users')
+                .select(['id', 'name'])
+                .where('status', '=', 'active')
+                .where('isSystem', '=', false)
+                .execute(),
+              db.selectFrom('userStores').select(['userId', 'storeId']).execute(),
+              db
+                .selectFrom('userRoles')
+                .innerJoin('roles', 'roles.id', 'userRoles.roleId')
+                .select(['userRoles.userId', 'roles.id', 'roles.scopeType'])
+                .execute(),
+              isTenantAdmin(db, acting.tenantId, acting.userId),
+            ]);
+            const ownerRoles = new Set<string>();
+            for (const role of new Map(grants.map((grant) => [grant.id, grant])).values()) {
+              if (await rolesConferOwnerPowers(db, [role])) ownerRoles.add(role.id);
+            }
+            const people = users.flatMap((user) => {
+              const storeIds = memberships
+                .filter((row) => row.userId === user.id)
+                .map((row) => row.storeId);
+              const roleIds = [
+                ...new Set(grants.filter((row) => row.userId === user.id).map((row) => row.id)),
+              ];
+              const theirs =
+                user.id !== acting.userId &&
+                storeIds.length > 0 &&
+                storeIds.every((storeId) => mine.includes(storeId)) &&
+                (mainOwner || !roleIds.some((roleId) => ownerRoles.has(roleId)));
+              return theirs ? [{ userId: user.id, name: user.name, roleIds, storeIds }] : [];
+            });
+            people.sort((a, b) => a.name.localeCompare(b.name));
+            return { stores, people };
+          });
+          return c.json(workplaces);
+        }),
+      )
+
       // ---- PATCH /v1/users/:userId (§5.4) ----
       .patch('/:userId', zJson(UpdateUserReq), (c) =>
         withIdentityErrors(c, async () => {
@@ -642,16 +710,17 @@ export function createUsersRouter(deps: ServerDeps) {
         }),
       )
 
-      // ---- GET /v1/users/:userId/unsynced-devices: asked before deactivating someone ----
+      // ---- GET /v1/users/:userId/unsynced-devices: asked before deactivating or moving someone ----
       // The store devices that may still hold their work not yet sent: every active shared device
       // of their stores with no live connection now, and when it last sent changes. The server
       // cannot see into an offline device, so this is all it can honestly say (owner decision
       // 2026-12-09); such work, once it arrives, waits in the owner's Perlu dicek (held-work.ts).
+      // With them, the servisan and kasbon they still hold at each store the asker may read.
       .get('/:userId/unsynced-devices', (c) =>
         withIdentityErrors(c, async () => {
           const targetUserId = c.req.param('userId');
           if (!LOWERCASE_UUID.test(targetUserId)) throw new ApiError('NOT_FOUND');
-          const devices = await withTenant(c, async (db) => {
+          const leaving = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             // Another business's person, or nobody: not found, as deactivating them would be.
             const target = await db
@@ -677,16 +746,17 @@ export function createUsersRouter(deps: ServerDeps) {
                 reason: 'not_granted',
               });
             }
-            if (stores.length === 0) return [];
+            if (stores.length === 0) return { devices: [], holds: [] };
+            const holds = await stillHeld(db, acting, targetUserId, stores);
             const rows = await db
               .selectFrom('devices')
-              .select(['id', 'name', 'lastSyncAt', 'lastSeenAt'])
+              .select(['id', 'storeId', 'name', 'lastSyncAt', 'lastSeenAt'])
               .where('storeId', 'in', stores)
               .where('status', '=', 'active')
               .where('kind', '=', 'member')
               .where('personalUserId', 'is', null)
               .execute();
-            return rows
+            const devices = rows
               .filter((row) => !deps.realtimeHub.isConnected(row.id))
               .map((row) => {
                 const seen = [row.lastSyncAt, row.lastSeenAt]
@@ -694,13 +764,15 @@ export function createUsersRouter(deps: ServerDeps) {
                   .map(Number);
                 return {
                   deviceId: row.id,
+                  storeId: row.storeId,
                   name: row.name,
                   lastContactAt: seen.length === 0 ? null : Math.max(...seen),
                 };
               })
               .sort((a, b) => (a.lastContactAt ?? 0) - (b.lastContactAt ?? 0));
+            return { devices, holds };
           });
-          return c.json({ devices });
+          return c.json(leaving);
         }),
       )
 

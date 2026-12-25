@@ -8,6 +8,7 @@ import {
   CONFLICTS_TABLE,
   listDeactivatedUsers,
   listSwitcherUsers,
+  readStaffWhereabouts,
   OP_SYNC_STATUS_TABLE,
   platformModule,
   readStaffDirectory,
@@ -42,6 +43,7 @@ import {
   REPAIR_TABLE,
   REPAIR_TICKET_ENTITY,
   repairModule,
+  withStaffHere,
 } from '@bolusi/modules/repair';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import { searchWordsOperations } from '@bolusi/modules/screen-kit';
@@ -169,14 +171,20 @@ function repairDocumentOf(payload: unknown): string | null {
 /** Pay as this user, with the store's staff: whoever is paid here holds `pay.own`. */
 function payPort(deps: RepairRuntimeDeps) {
   const port = bindModulePort(payModule, deps.runtime, deps.identity);
+  const placed = async (people: readonly { readonly id: string; readonly name: string }[]) => {
+    const whereabouts = await readStaffWhereabouts(deps.db);
+    return people.map(({ id, name }) => ({ id, name, ...whereabouts.get(id) }));
+  };
   return {
     ...port,
     staff: async () =>
-      (await listSwitcherUsers(deps.db))
-        .filter((user) => port.colleagueHasPermission(user.id, PAY_PERMISSION.own))
-        .map(({ id, name }) => ({ id, name })),
+      placed(
+        (await listSwitcherUsers(deps.db)).filter((user) =>
+          port.colleagueHasPermission(user.id, PAY_PERMISSION.own),
+        ),
+      ),
     // Who left still gets their last pay: Gaji keeps those its own records say worked here.
-    formerStaff: () => listDeactivatedUsers(deps.db),
+    formerStaff: async () => placed(await listDeactivatedUsers(deps.db)),
     ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
   };
 }
@@ -196,8 +204,14 @@ function heardHere(
 
 export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
   const port = bindModulePort(repairModule, deps.runtime, deps.identity);
+  const technicians = async () =>
+    (await listSwitcherUsers(deps.db))
+      .filter((user) => port.colleagueHasPermission(user.id, REPAIR_PERMISSION.work))
+      .map(({ id, name }) => ({ id, name }));
   return {
     ...port,
+    // Nobody's servisan are also those of someone who no longer repairs here.
+    query: async (name, input) => port.query(name, await withStaffHere(input, technicians)),
     money: {
       ...bindModulePort(moneyModule, deps.runtime, deps.identity),
       stores: () => readStores(deps.db),
@@ -227,10 +241,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     // screen shows its tickets' sync status.
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
-    technicians: async () =>
-      (await listSwitcherUsers(deps.db))
-        .filter((user) => port.colleagueHasPermission(user.id, REPAIR_PERMISSION.work))
-        .map(({ id, name }) => ({ id, name })),
+    technicians,
     ...deps.media,
     ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,

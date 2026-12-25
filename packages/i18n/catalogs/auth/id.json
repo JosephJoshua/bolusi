@@ -158,7 +158,8 @@
       "nameMissing": "Tulis nama dulu.",
       "nameTooLong": "Maksimal 64 huruf.",
       "nameTaken": "Nama sudah ada. Tambahkan nama belakang agar berbeda.",
-      "roleMissing": "Pilih jabatan dulu."
+      "roleMissing": "Pilih jabatan dulu.",
+      "placeMissing": "Pilih tempat kerja dulu."
     },
     "failure": {
       "offline": "Tidak ada internet. Hubungkan dulu untuk mengubah karyawan.",
@@ -218,7 +219,27 @@
     "webLoginSaved": "Akses web {name} aktif. Akun: {login}.",
     "webClearTitle": "Cabut akses web {name}?",
     "webClearBody": "{name} tidak bisa masuk di web lagi. Browser yang disetujui langsung diblokir dan datanya dihapus.",
-    "webCleared": "Akses web {name} dicabut."
+    "webCleared": "Akses web {name} dicabut.",
+    "places": "Tempat kerja",
+    "placesHint": "Centang semua tempat ia bekerja. Gaji diatur di tiap toko.",
+    "placesUnknown": "Tidak bisa dicek tanpa internet.",
+    "elsewhere": "Sudah bekerja di toko lain?",
+    "elsewhereHint": "Pilih orangnya, tidak perlu ditambahkan lagi.",
+    "elsewhereTitle": "Karyawan toko lain",
+    "moveTitle": "{name} tidak bekerja di {stores} lagi?",
+    "moveBody": "Tidak bisa masuk lagi di {stores}.",
+    "moveConfirm": "Keluarkan dari toko",
+    "moveToTitle": "Pindahkan {name} ke {stores}?",
+    "moveToConfirm": "Pindahkan",
+    "moved": "{name} sekarang bekerja di {stores}.",
+    "movePhone": "HP pribadi yang terdaftar di sana perlu didaftarkan ulang.",
+    "heldAt": "Di {store}: {held}",
+    "placeAdds": "Akan ditambahkan",
+    "placeLeaves": "Tidak bekerja di sini lagi",
+    "bringTitle": "Tambahkan ke {store}",
+    "bringConfirm": "Tambahkan",
+    "elsewhereSearch": "Cari nama atau toko",
+    "elsewhereNone": "Tidak ada karyawan bernama itu."
   },
   "pc": {
     "enrollTitle": "Daftarkan komputer ini",

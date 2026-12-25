@@ -10,6 +10,9 @@ export {
 } from './Board.js';
 export { StartPage, type StartPageProps } from './Start.js';
 export { PracticeBar } from './PracticeBar.js';
+export { AnsweredRequests, type AnswerTap } from '../answered-requests.js';
+export { leaverHolds } from '../leaver.js';
+export type { LeaverHolds } from '../leaver-lines.js';
 export { LessonCoach } from './LessonCoach.js';
 export { LessonDone, LessonIntro, LessonList, LessonMissed } from './Lessons.js';
 export { LESSON_READ, type Lesson } from '../lesson.js';

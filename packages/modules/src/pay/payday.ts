@@ -2,6 +2,8 @@
 // days in some months, and comes a few days early in others, so a payday is paid by whichever payout
 // is for its month, on whatever day that was handed over.
 
+import { storeDayOf, type StaffAway } from '@bolusi/schemas';
+
 /** The last day of any month: 31 in the setting is "akhir bulan". */
 export const PAYDAY_MONTH_END = 31;
 /** A payday longer ago than this with nothing paid was paid outside Bolusi. */
@@ -35,6 +37,8 @@ export function paydaysToCome(input: {
   readonly until: string;
   readonly paidMonths: readonly string[];
   readonly since: string;
+  /** When they did not work at the store: a month spent away owes them nothing. */
+  readonly away?: readonly StaffAway[] | undefined;
 }): readonly string[] {
   const { today, until, paidMonths, since } = input;
   const year = Number(today.slice(0, 4));
@@ -49,6 +53,7 @@ export function paydaysToCome(input: {
     if (from(day, PAYDAY_SLIP_DAYS) < today || day < since) continue;
     const paidFor = monthPaidOn(day);
     if (paidFor < since.slice(0, 7) || paidMonths.includes(paidFor)) continue;
+    if (awayAllMonth(input.away, paidFor)) continue;
     days.push(day);
   }
 }
@@ -74,6 +79,16 @@ export interface PayHistory {
   /** The store day their pay was first set; null while it never was. */
   readonly since: string | null;
   readonly paid: readonly PaidMonth[];
+  /** When they did not work at this store. */
+  readonly away?: readonly StaffAway[] | undefined;
+}
+
+/** Whether someone was away from the store from before `month` began until after it ended. */
+export function awayAllMonth(away: readonly StaffAway[] | undefined, month: string): boolean {
+  return (away ?? []).some(
+    ({ from, to }) =>
+      storeDayOf(from) < `${month}-01` && (to === null || storeDayOf(to).slice(0, 7) > month),
+  );
 }
 export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
 
@@ -81,9 +96,20 @@ export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
  * The month someone is paid for on `today`. Stores pay on the last day or the first days after, so
  * until pay for the running month could come early (`EARLY_FROM`), last month
  * is the one to pay while it is unpaid, and stays the one shown once paid this month. A month
- * before their pay was first set owes them nothing.
+ * before their pay was first set owes them nothing, nor does one they spent away from the store:
+ * then it is the running one, or the last they worked in for whoever has not come back.
  */
-export function dueMonth(today: string, { since, paid }: PayHistory): string {
+export function dueMonth(today: string, history: PayHistory): string {
+  const due = dueByDay(today, history);
+  if (!awayAllMonth(history.away, due)) return due;
+  const running = today.slice(0, 7);
+  const worked = Array.from({ length: PAYABLE_MONTHS_BACK + 1 }, (_, back) =>
+    addMonths(running, -back),
+  ).find((month) => !awayAllMonth(history.away, month));
+  return worked ?? due;
+}
+
+function dueByDay(today: string, { since, paid }: PayHistory): string {
   const running = today.slice(0, 7);
   const last = addMonths(running, -1);
   if (since === null || since.slice(0, 7) > last) return running;
@@ -127,14 +153,15 @@ export function monthsById(due: PayMonthDue): Record<string, string> {
 }
 
 /**
- * The months still open for a payout on `today`, oldest first: none that is paid, and none before
+ * The months still open for a payout on `today`, oldest first: none that is paid, none they
+ * spent away from the store, and none before
  * the month ahead of the one their pay was first set in (a store starting on Bolusi may owe that
  * one). With PPh 21 on, a month of a year December already settled is closed: its tax would be
  * left out of the settlement.
  */
 export function unpaidMonths(
   today: string,
-  { since, paid }: PayHistory,
+  { since, paid, away }: PayHistory,
   taxOn: boolean,
 ): readonly string[] {
   if (since === null) return [];
@@ -144,6 +171,6 @@ export function unpaidMonths(
   return Array.from({ length: PAYABLE_MONTHS_BACK + 1 }, (_, index) =>
     addMonths(running, index - PAYABLE_MONTHS_BACK),
   )
-    .filter((month) => month >= first && !isPaid(month))
+    .filter((month) => month >= first && !isPaid(month) && !awayAllMonth(away, month))
     .filter((month) => !taxOn || !isPaid(`${month.slice(0, 4)}-12`));
 }

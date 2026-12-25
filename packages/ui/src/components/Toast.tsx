@@ -27,6 +27,8 @@ export const TOAST_AUTO_HIDE_MS = 4_000;
 export interface ToastProps {
   /** Already-localized. */
   readonly message: string;
+  /** A second, quieter line under the message. */
+  readonly detail?: string | undefined;
   readonly tone?: ToastTone | undefined;
   /** Called after `TOAST_AUTO_HIDE_MS`. The owner unmounts us. */
   readonly onHide: () => void;
@@ -63,6 +65,17 @@ const styles = StyleSheet.create({
     minHeight: touch.min,
   },
   message: { ...type.bodySm, color: color.onInverse, flex: 1, paddingVertical: space.sm },
+  twoLines: { flexWrap: 'wrap', rowGap: 0 },
+  // A line of its own under the message and its action, however long.
+  detail: {
+    ...type.bodySm,
+    color: color.onInverse,
+    opacity: 0.75,
+    width: '100%',
+    paddingRight: space.sm,
+    paddingBottom: space.sm,
+  },
+  underMark: { paddingLeft: size.iconInline + space.sm },
   action: {
     paddingHorizontal: space.sm,
     paddingVertical: space.sm,
@@ -74,6 +87,7 @@ const styles = StyleSheet.create({
 
 export function Toast({
   message,
+  detail,
   tone = 'neutral',
   onHide,
   actionLabel,
@@ -98,13 +112,12 @@ export function Toast({
       // §3.7: toasts never block touch. `box-none` lets presses through the container while the
       // action inside stays tappable.
       pointerEvents="box-none"
-      style={[styles.base, entrance]}
+      style={[styles.base, detail === undefined ? null : styles.twoLines, entrance]}
     >
       {mark === null ? null : <Icon name={mark.icon} size={size.iconInline} color={mark.fg} />}
       <Text testID={`${testID}.message`} style={styles.message}>
         {message}
       </Text>
-
       {actionLabel === undefined || onAction === undefined ? null : (
         <Pressable
           testID={`${testID}.action`}
@@ -116,6 +129,9 @@ export function Toast({
         >
           <Text style={styles.actionLabel}>{actionLabel}</Text>
         </Pressable>
+      )}
+      {detail === undefined ? null : (
+        <Text style={[styles.detail, mark === null ? null : styles.underMark]}>{detail}</Text>
       )}
     </Animated.View>
   );

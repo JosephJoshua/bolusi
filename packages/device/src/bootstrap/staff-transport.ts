@@ -14,6 +14,7 @@ import {
   zHeldWorkDecided,
   zHeldWorkResponse,
   zUnsyncedDevicesResponse,
+  zWorkplacesResponse,
 } from '@bolusi/schemas';
 import {
   ApprovalPinError,
@@ -164,11 +165,28 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       return { userId: json.userId };
     },
 
-    async update({ actingUserId, userId, name, roleIds }) {
+    async update({ actingUserId, userId, name, roleIds, storeIds }) {
       await call(actingUserId, 'PATCH', `/v1/users/${userId}`, {
         ...(name === undefined ? {} : { name }),
         ...(roleIds === undefined ? {} : { roleIds }),
+        ...(storeIds === undefined ? {} : { storeIds }),
       });
+    },
+
+    async workplaces({ actingUserId }) {
+      const json = zWorkplacesResponse.safeParse(
+        await call(actingUserId, 'GET', '/v1/users/workplaces'),
+      );
+      if (!json.success) throw new StaffAdminError('unexpected');
+      return {
+        stores: json.data.stores,
+        people: json.data.people.map(({ userId, name, roleIds, storeIds }) => ({
+          id: userId,
+          name,
+          roleIds,
+          storeIds,
+        })),
+      };
     },
 
     async setActive({ actingUserId, userId, active }) {
@@ -237,16 +255,15 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
       return { set: json.set === true, ownPhone: json.ownPhone === true };
     },
 
-    async unsyncedDevices({ actingUserId, userId }) {
+    async beforeLeaving({ actingUserId, userId }) {
       const json = zUnsyncedDevicesResponse.safeParse(
         await call(actingUserId, 'GET', `/v1/users/${userId}/unsynced-devices`),
       );
       if (!json.success) throw new StaffAdminError('unexpected');
-      return json.data.devices.map((device) => ({
-        id: device.deviceId,
-        name: device.name,
-        lastContactAt: device.lastContactAt,
-      }));
+      return {
+        devices: json.data.devices.map(({ deviceId, ...device }) => ({ id: deviceId, ...device })),
+        holds: json.data.holds,
+      };
     },
 
     async heldWork({ actingUserId }) {

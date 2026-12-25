@@ -8,7 +8,7 @@
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
-import { storeDayOf, storeMonth, zUuid } from '@bolusi/schemas';
+import { StaffAwaySchema, storeDayOf, storeMonth, zUuid, type StaffAway } from '@bolusi/schemas';
 
 import { advanceBalance } from './advances.js';
 import { countSettledSince, settledCountsThrough } from '../money/rules.js';
@@ -129,9 +129,13 @@ function paidBpjs(paid: Pick<PayoutFigures, 'bpjs' | 'bpjsStore'> | undefined): 
 
 // ── the month to pay ───────────────────────────────────────────────────────────────────────────
 
+/** When each person did not work at the store, by id: the device's staff list says it. */
+const awayById = z.record(z.string(), z.array(StaffAwaySchema));
+
 async function historiesOf(
   qctx: Qctx,
   userIds: readonly string[],
+  away: Readonly<Record<string, readonly StaffAway[]>> = {},
 ): Promise<Map<string, PayHistory>> {
   if (userIds.length === 0) return new Map();
   const first = await qctx.db
@@ -156,6 +160,7 @@ async function historiesOf(
       userId,
       {
         since: since.get(userId) ?? null,
+        away: away[userId],
         paid: paid
           .filter((row) => row.userId === userId)
           .map((row) => ({ month: row.month, paidOn: storeDayOf(Number(row.createdAt)) })),
@@ -169,6 +174,7 @@ export const payMonthDueInput = z
     userIds: z.array(zUuid).max(500),
     /** People who left: each has a month of their own, but none opens Gaji on last month. */
     former: z.array(zUuid).max(500),
+    away: awayById.optional(),
     at: z.number().int(),
   })
   .strict();
@@ -182,7 +188,7 @@ export const payMonthDueQuery = {
     input: z.output<typeof payMonthDueInput>,
     qctx: Qctx,
   ): Promise<QueryPage<PayMonthDue>> => {
-    const histories = await historiesOf(qctx, [...input.userIds, ...input.former]);
+    const histories = await historiesOf(qctx, [...input.userIds, ...input.former], input.away);
     return {
       rows: [payMonthDue(storeDayOf(input.at), input.userIds, histories)],
       nextCursor: null,
@@ -419,6 +425,8 @@ export const payPersonInput = z
     at: z.number().int(),
     /** The month the figures are for; the one `at` falls in if left out. */
     month: z.string().regex(MONTH_PATTERN).optional(),
+    /** When they did not work at this store: a month spent away is not left to pay. */
+    away: z.array(StaffAwaySchema).optional(),
   })
   .strict();
 
@@ -638,7 +646,10 @@ async function payPersonHandler(
     taxOn
       ? taxContextAt(qctx.db, scope, input.userId, at, of, taxMethodOf(of, false))
       : NO_TAX_CONTEXT;
-  const history = (await historiesOf(qctx, [input.userId])).get(input.userId) ?? NO_PAY_HISTORY;
+  const history =
+    (await historiesOf(qctx, [input.userId], { [input.userId]: input.away ?? [] })).get(
+      input.userId,
+    ) ?? NO_PAY_HISTORY;
   const unpaid: UnpaidMonth[] = [];
   for (const of of unpaidMonths(storeDayOf(at), history, taxOn)) {
     if (of === month) continue;
@@ -695,6 +706,7 @@ export async function ownStatement(
   db: unknown,
   scope: { readonly tenantId: string; readonly storeId: string; readonly userId: string },
   at: number,
+  away: readonly StaffAway[] = [],
 ): Promise<PayStatement> {
   const qctx: Qctx = {
     db: db as Qctx['db'],
@@ -704,9 +716,12 @@ export async function ownStatement(
     hasPermission: (permission) => permission === PAY_PERMISSION.advances,
     rolesHeld: () => [],
   };
-  const history = (await historiesOf(qctx, [scope.userId])).get(scope.userId) ?? NO_PAY_HISTORY;
+  const history =
+    (await historiesOf(qctx, [scope.userId], { [scope.userId]: away })).get(scope.userId) ??
+    NO_PAY_HISTORY;
   const month = dueMonth(storeDayOf(at), history);
-  return (await payPersonHandler({ userId: scope.userId, at, month }, qctx)).rows[0]!;
+  return (await payPersonHandler({ userId: scope.userId, at, month, away: [...away] }, qctx))
+    .rows[0]!;
 }
 
 /** The own statement, or why it could not be read: no connection, or anything else. */

@@ -486,6 +486,9 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   30 s tells any request from the last day whose timer a restart dropped, so it is
   told once. A claim is a 2-minute lease, and it counts as told only once the push went
   out, so the sweep tries again a send that failed. The PC has no push.
+  Its answer (2026-12-25) goes to whoever asked, on that store's devices where they are the
+  current person, once the approval or refusal syncs. The push says only that it was answered;
+  a tap opens the servisan or sale, or shows the answer in the app (`AnsweredRequests`).
 - `part` (2026-12-09): a part a servisan waits for (Tunggu sparepart names it) comes
   into its store's stock from a supplier delivery or a Kiriman's arrival; the
   technician holding the servisan is told on that store's devices where they are

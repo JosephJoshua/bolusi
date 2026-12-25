@@ -433,6 +433,7 @@ export function RepairBoardPage({
       boardColumns({
         statuses: loaded?.statuses ?? {},
         showCancel,
+        nobodys: !searching && view === 'unassigned',
         searching,
         // Late work to everyone; the counter and owners call the customer about a phone left too long.
         overdue:
@@ -825,6 +826,7 @@ type Column = ColumnDef<TicketSummaryRow, unknown>;
 function boardColumns({
   statuses,
   showCancel,
+  nobodys,
   searching,
   overdue: overdueOf,
   approvalWaiting,
@@ -855,6 +857,8 @@ function boardColumns({
   readonly showReady: boolean;
   /** The owners' cancelled view: who cancelled and why, and the fee charged. */
   readonly showCancel: boolean;
+  /** "Belum ada teknisi": a name here is who held it before they left. */
+  readonly nobodys: boolean;
 }): Column[] {
   const device = (row: TicketSummaryRow): string =>
     [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
@@ -932,7 +936,11 @@ function boardColumns({
             {tn('repair.ticket.unassigned')}
           </span>
         ) : (
-          <span className="text-body text-text">{row.technicianName}</span>
+          <span className="text-body text-text">
+            {nobodys
+              ? tn('repair.leaver.before', { name: row.technicianName })
+              : row.technicianName}
+          </span>
         ),
     },
     {

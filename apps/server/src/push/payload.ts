@@ -66,6 +66,13 @@ export type ApprovalPushData = {
   readonly params: { readonly requestId: string; readonly storeId: string };
 };
 
+/** A request the recipient made was answered: opens what it was about. Its id, never the answer. */
+export type AnswerPushData = {
+  readonly category: 'approval';
+  readonly route: 'answers';
+  readonly params: { readonly requestId: string };
+};
+
 /** The part a servisan waited for came into its store: opens that servisan. Its id, never the part. */
 export type PartPushData = {
   readonly category: 'part';
@@ -169,7 +176,7 @@ export type ComposedPush =
       readonly channelId: 'bolusi.summary';
     }
   | {
-      readonly data: ApprovalPushData;
+      readonly data: ApprovalPushData | AnswerPushData;
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.approval';
@@ -264,11 +271,18 @@ const zSummaryData = z.strictObject({
   route: z.literal('summary'),
   params: z.strictObject({ day: z.iso.date() }),
 });
-const zApprovalData = z.strictObject({
-  category: z.literal('approval'),
-  route: z.literal('approvals'),
-  params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
-});
+const zApprovalData = z.discriminatedUnion('route', [
+  z.strictObject({
+    category: z.literal('approval'),
+    route: z.literal('approvals'),
+    params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
+  }),
+  z.strictObject({
+    category: z.literal('approval'),
+    route: z.literal('answers'),
+    params: z.strictObject({ requestId: z.uuid() }),
+  }),
+]);
 
 const zPartData = z.strictObject({
   category: z.literal('part'),
@@ -507,6 +521,16 @@ export function composeApproval(requestId: string, storeId: string, locale: Loca
     data: { category: 'approval', route: 'approvals', params: { requestId, storeId } },
     title: pushString(locale, 'push.approval.title'),
     body: pushString(locale, 'push.approval.body'),
+    channelId: pushChannelId('approval'),
+  };
+}
+
+/** `approval` — visible; the recipient's own request was answered, deep link to what it was about. */
+export function composeAnswer(requestId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'approval', route: 'answers', params: { requestId } },
+    title: pushString(locale, 'push.answer.title'),
+    body: pushString(locale, 'push.answer.body'),
     channelId: pushChannelId('approval'),
   };
 }

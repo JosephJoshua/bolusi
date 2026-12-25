@@ -20,6 +20,11 @@
     "body": "A request is waiting for your decision. Tap to view.",
     "desk": "A request is waiting for your decision."
   },
+  "answer": {
+    "title": "Your request was answered",
+    "body": "Tap to see the answer.",
+    "desk": "Click to see the answer."
+  },
   "part": {
     "title": "Part arrived",
     "body": "The part for your repair has arrived. Tap to view."

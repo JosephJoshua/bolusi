@@ -35,7 +35,8 @@ export class FakeCore {
     // The server's lists a signed-in owner's screens read: none waiting unless a test says so.
     'heldWork.list': () => [],
     'audit.read': () => ({ entries: [], next: null, stores: [], people: [] }),
-    'staff.unsyncedDevices': () => [],
+    'staff.beforeLeaving': () => ({ devices: [], holds: [] }),
+    'staff.workplaces': () => null,
     // The business's Gudangs, read where Belanja lists what the store owes them: none.
     'purchasing.gudangs': () => [],
     // No QRIS method through Xendit, as in a store that uses its own.

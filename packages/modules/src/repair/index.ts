@@ -130,6 +130,7 @@ export type {
 } from './queries.js';
 export type { OpenTicketInput, OpenTicketResult, ReturnDeviceInput } from './commands.js';
 export * from './flows.js';
+export { leaverLines, type LeaverHolds } from './leaver-lines.js';
 export {
   arrivedPart,
   awaitedPart,
@@ -148,3 +149,4 @@ export {
 } from './follow-ups.js';
 export { keptCustomerSql } from '../shared/same-customer.js';
 export { wasClosed } from './store-hours.js';
+export { withStaffHere } from './queue.js';

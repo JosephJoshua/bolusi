@@ -9,6 +9,7 @@ import {
   makeIdentityHarness,
   provision,
   roleIdOf,
+  seedControlSession,
   seedDevice,
   seedUser,
   type IdentityHarness,
@@ -48,6 +49,8 @@ async function fetchBundle(token: string): Promise<{
     status: string;
     grants: Array<{ roleId: string; storeId: string | null }>;
     pinVerifier: unknown;
+    away?: Array<{ from: number; to: number | null }>;
+    elsewhereUntil?: number | null;
   }>;
 }> {
   const res = await h.app.request('http://srv.test/v1/devices/me/bundle', {
@@ -257,4 +260,61 @@ test('the bundle names every store of its business, and no other business’s', 
     { id: s1, name: 'Store One', kind: 'store' },
     { id: s2, name: 'Store Two', kind: 'store' },
   ]);
+});
+
+test('someone moved to another store stays named in the old one, with no role and no PIN there', async () => {
+  const { tenantId, s1, s2 } = await twoStoreTenant();
+  const userId = await seedUser(h, {
+    tenantId,
+    name: 'Rina',
+    storeIds: [s1],
+    roleKeys: ['cashier'],
+  });
+  await writeVerifier(userId, tenantId);
+  const owner = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('tenantId', '=', tenantId)
+    .where('name', '=', 'Owner')
+    .executeTakeFirstOrThrow();
+  const token = await seedControlSession(h, { tenantId, userId: owner.id });
+  const old = await seedDevice(h, { tenantId, storeId: s1, enrolledBy: owner.id });
+  const joined = await seedDevice(h, { tenantId, storeId: s2, enrolledBy: owner.id });
+  const inBundle = async (device: { token: string }) =>
+    (await fetchBundle(device.token)).users.find((user) => user.id === userId);
+  const work = async (storeIds: string[]) => {
+    h.clock.advance(60_000);
+    const res = await h.app.request(`http://srv.test/v1/users/${userId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeIds }),
+    });
+    expect(res.status).toBe(200);
+  };
+
+  expect(await inBundle(joined)).toBeUndefined();
+  await work([s2]);
+  expect(await inBundle(old)).toMatchObject({
+    name: 'Rina',
+    status: 'deactivated',
+    grants: [],
+    pinVerifier: null,
+  });
+  expect(await inBundle(joined)).toMatchObject({ status: 'active', grants: [{ storeId: s2 }] });
+  expect((await inBundle(joined))?.pinVerifier).not.toBeNull();
+
+  // Back at the old store as well: a person of both, and when they were away is kept.
+  await work([s1, s2]);
+  const again = await inBundle(old);
+  expect(again).toMatchObject({
+    status: 'active',
+    grants: [{ storeId: s1 }],
+    elsewhereUntil: null,
+  });
+  expect(again?.away).toEqual([{ from: expect.any(Number), to: expect.any(Number) }]);
+  expect((await inBundle(joined))?.away).toBeUndefined();
+
+  // Only at the old store again: when they last worked at the other one is still said.
+  await work([s1]);
+  expect((await inBundle(old))?.elsewhereUntil).toEqual(expect.any(Number));
 });

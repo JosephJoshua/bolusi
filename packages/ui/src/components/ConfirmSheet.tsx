@@ -34,8 +34,11 @@ export interface ConfirmSheetProps {
   /** Drawn over the title, for an ask that is easier seen than read. */
   readonly picture?: ReactNode;
   readonly title: string;
-  /** Already-localized consequence text, short (§3.10). Never cut off: at a large font it wraps. */
-  readonly message?: string | undefined;
+  /**
+   * Already-localized consequence text, short (§3.10). Never cut off: at a large font it
+   * wraps. Several are drawn as a paragraph each.
+   */
+  readonly message?: string | readonly string[] | undefined;
   /** Already-localized label for the confirming action, destructive unless `tone` says not. */
   readonly confirmLabel: string;
   /** `primary` for a confirmation that loses nothing ("yes, it printed", allowing notifications). */
@@ -108,9 +111,13 @@ export function ConfirmSheet({
           {title}
         </Text>
         {message === undefined ? null : (
-          <Text testID={`${testID}.message`} style={styles.message}>
-            {message}
-          </Text>
+          <View testID={`${testID}.message`}>
+            {(typeof message === 'string' ? [message] : message).map((line) => (
+              <Text key={line} style={styles.message}>
+                {line}
+              </Text>
+            ))}
+          </View>
         )}
         <View style={styles.confirm}>
           <Button

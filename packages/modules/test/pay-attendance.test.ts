@@ -950,6 +950,21 @@ describe('what a day counts', () => {
     ]);
   });
 
+  test('nobody is missing on a day they may have worked at another store', () => {
+    const read = readOf([row('i', 'Ani', 'in', at(8, 0)), row('j', 'Ani', 'in', at(8, 0) + DAY)]);
+    const missing = (budi: object) =>
+      attendanceDays(read, () => null, [], {
+        firstDay: '2026-12-01',
+        lastDay: '2026-12-31',
+        today: '2026-12-14',
+        staff: [{ id: 'Budi', name: 'Budi', ...budi }],
+      }).flatMap((one) => (one.people.some((person) => person.absent) ? [one.day] : []));
+    expect(missing({})).toEqual(['2026-12-11', '2026-12-10']);
+    expect(missing({ elsewhereUntil: null })).toEqual([]);
+    expect(missing({ elsewhereUntil: at(9, 0) })).toEqual(['2026-12-11']);
+    expect(missing({ away: [{ from: at(8, 0) - 5 * DAY, to: at(9, 0) }] })).toEqual(['2026-12-11']);
+  });
+
   test('leave counts only on days begun that they would have worked, and nobody is late on it', () => {
     // Thursday the 10th to Tuesday the 15th; Fridays off, the 12th closed, the 14th today.
     const read = readOf([row('i', 'Ani', 'in', at(10, 0))], {

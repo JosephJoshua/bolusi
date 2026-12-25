@@ -28,6 +28,7 @@ import { registerDevice } from '../identity/register-device.js';
 import { revokeDevice } from '../identity/revocation.js';
 import { EnrollReq, RenameDeviceReq, type EnrollRes } from '@bolusi/schemas';
 import { zJson } from '../middleware/validator-hook.js';
+import { ownerLeft } from '../sync/read-set.js';
 import { createWithTenant } from '../tenant.js';
 import { tenantIdFromContext } from '../tenant.js';
 
@@ -369,11 +370,14 @@ export function createDevicesRouter(deps: ServerDeps) {
               .select('personalUserId')
               .where('id', '=', device.deviceId)
               .executeTakeFirst();
+            const storeId = device.storeId as string;
+            const personalUserId = personal?.personalUserId ?? null;
             const bundle = await buildBundle(
               db,
               device.tenantId,
-              device.storeId as string,
-              personal?.personalUserId ?? null,
+              storeId,
+              personalUserId,
+              await ownerLeft(db, device.tenantId, { storeId, personalUserId }),
             );
             const etag = bundleEtag(bundle);
             if (c.req.header('If-None-Match') === etag) {

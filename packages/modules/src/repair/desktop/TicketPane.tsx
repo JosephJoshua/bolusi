@@ -139,6 +139,7 @@ import {
   useDueReviewLink,
   useRepairRuntime,
   useStoreDisplayName,
+  useHolderLeft,
   useUncollectedLimit,
 } from '../runtime.js';
 import { reminderSummary } from '../reminders.js';
@@ -288,6 +289,7 @@ export function TicketPane({
   const reviewLink = useDueReviewLink(ticketId, now());
   const uncollectedLimit = useUncollectedLimit();
   const limitDays = uncollectedLimit.status === 'ready' ? uncollectedLimit.data.days : null;
+  const holderLeft = useHolderLeft(ticket?.technicianId ?? null);
   const { actions, layout, messageKind, untold, claimAction } = ticketPageActions(ticket, can, {
     userId: runtime.userId,
     now: now(),
@@ -295,6 +297,7 @@ export function TicketPane({
     offersClaim: onStartClaim !== undefined,
     reviewLink,
     uncollectedLimit: limitDays,
+    holderLeft,
     waitingAsks:
       query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });

@@ -1,7 +1,7 @@
 // Who was at a store each day, worked out from its clocks and leave ("Absen"): the days as Absensi
 // lists them and each person's month. The screens and Tanya AI (server) read the same. NODE-SAFE.
 import { formatTime } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf, type StaffAway } from '@bolusi/schemas';
 
 import { LEAVE_KINDS, lateMinutes, type LeaveKind } from './attendance.js';
 import type { FarClock } from './attendance-flags.js';
@@ -144,7 +144,24 @@ export interface AttendanceMonth {
   readonly today: string;
   /** The moment it is read at: in the small hours whoever is still at work has not forgotten. */
   readonly now?: number;
-  readonly staff: readonly { readonly id: string; readonly name: string }[];
+  readonly staff: readonly ExpectedPerson[];
+}
+
+/** Someone expected to come, and when they worked at another store instead. */
+export interface ExpectedPerson {
+  readonly id: string;
+  readonly name: string;
+  readonly away?: readonly StaffAway[] | undefined;
+  readonly elsewhereUntil?: number | null | undefined;
+}
+
+/** Whether they may have been at work in another store on `day`, which this store cannot see. */
+function maybeElsewhere({ away = [], elsewhereUntil }: ExpectedPerson, day: string): boolean {
+  return (
+    elsewhereUntil === null ||
+    (elsewhereUntil !== undefined && day <= storeDayOf(elsewhereUntil)) ||
+    away.some(({ from, to }) => day >= storeDayOf(from) && (to === null || day <= storeDayOf(to)))
+  );
 }
 
 /** The leave standing for someone on a day: the one recorded last, where two cover it. */
@@ -232,6 +249,7 @@ export function attendanceDays(
         for (const person of month.staff) {
           const first = firstClock.get(person.id);
           if (here.has(person.id) || first === undefined || storeDayOf(first) >= day) continue;
+          if (maybeElsewhere(person, day)) continue;
           away.push(
             awayDay(person.id, person.name, null, {
               dayOff: isDayOff(read.schedules, person.id, day),

@@ -1666,6 +1666,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       memberId: string,
       change: Parameters<StaffControls['onUpdate']>[1],
     ) => staffFor(userId).onUpdate(memberId, change),
+    'staff.workplaces': (userId: string) => staffFor(userId).workplaces(),
     'staff.setActive': (userId: string, memberId: string, active: boolean) =>
       staffFor(userId).onSetActive(memberId, active),
     'staff.setLimits': (userId: string, roleId: string, limits: LimitAmounts) =>
@@ -1680,8 +1681,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       staffFor(userId).onAddStore(name, kind),
     'staff.renameStore': (userId: string, storeId: string, name: string) =>
       staffFor(userId).onRenameStore(storeId, name),
-    'staff.unsyncedDevices': (userId: string, memberId: string) =>
-      staffFor(userId).unsyncedDevices(memberId),
+    'staff.beforeLeaving': (userId: string, memberId: string) =>
+      staffFor(userId).beforeLeaving(memberId),
     'staff.webLogin': (userId: string, memberId: string) =>
       staffFor(userId).webLogin.read(memberId),
     'staff.setWebLogin': (userId: string, memberId: string, login: string, password: string) =>

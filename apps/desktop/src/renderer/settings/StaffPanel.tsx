@@ -5,7 +5,12 @@
 //
 // A new person has no PIN. Right after adding, the owner is offered "Buat PIN", the same new-PIN
 // dialog as "PIN karyawan": one PIN flow, not two.
-import { PracticeProgress } from '@bolusi/modules/repair/desktop';
+import {
+  leaverHolds,
+  type LeaverHolds,
+  PracticeProgress,
+  useRepairRuntime,
+} from '@bolusi/modules/repair/desktop';
 import { useDoneNote, useRecordHistory, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
@@ -14,23 +19,37 @@ import {
   type StaffDirectory,
   type StaffDraft,
   type StaffMember,
-  type UnsyncedDevice,
+  type LeavingCheck,
 } from '@bolusi/core';
-import type { StaffControls, WebLoginControls } from '@bolusi/device/bootstrap/staff';
+import type { StaffChange, StaffControls, WebLoginControls } from '@bolusi/device/bootstrap/staff';
 import {
   FAILURE_KEY,
   formRoles,
+  homeStoreOf,
+  type Leaving,
+  NOTHING_KNOWN,
   hasOtherStaff,
   deactivateMessage,
+  type ElsewherePerson,
+  moveAsk,
+  moveMessage,
+  peopleElsewhere,
+  placeChoice,
+  placeNote,
+  placesLeft,
   PROBLEM_KEY,
   staffChange,
   staffDraftProblem,
   staffListItems,
+  storeNames,
   toggleRole,
+  searchElsewhere,
   type StaffListItem,
   staffStepPerson,
   type StaffStep,
+  type WorkplacesRead,
 } from '@bolusi/device/models/staff/model';
+import { SWITCHER_SEARCH_MIN } from '@bolusi/device/models/switcher/model';
 import { roleHint, roleName } from '@bolusi/device/models/staff/roles';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { t } from '@bolusi/i18n';
@@ -42,6 +61,7 @@ import {
   ConfirmDialog,
   Dialog,
   SettingsPanel,
+  SearchField,
   Skeleton,
   StatePanel,
   TextField,
@@ -49,6 +69,7 @@ import {
 import { clsx } from 'clsx';
 import {
   Check,
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   KeyRound,
@@ -84,6 +105,7 @@ export function StaffPanel({
   /** Make a new person's first PIN; absent when this owner may not. */
   readonly resetPin?: ((targetUserId: string, newPin: string) => Promise<void>) | undefined;
 }): React.JSX.Element {
+  const repair = useRepairRuntime();
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [step, setStep] = useState<StaffStep>({ kind: 'list' });
   useToastScope(staffStepPerson(step));
@@ -96,7 +118,13 @@ export function StaffPanel({
   const latest = useRef(controls);
   latest.current = controls;
 
+  const [places, setPlaces] = useState<WorkplacesRead>({ kind: 'loading' });
   const reload = useCallback(async (): Promise<StaffDirectory | null> => {
+    // Read beside the list, which waits for nothing: only a person's page and adding one use it.
+    void latest.current.workplaces().then(
+      (value) => setPlaces({ kind: 'ready', value }),
+      () => setPlaces({ kind: 'failed' }),
+    );
     try {
       const directory = await latest.current.load();
       setLoaded({ kind: 'ready', directory });
@@ -129,7 +157,10 @@ export function StaffPanel({
   };
 
   const items = directory === null ? [] : staffListItems(directory, actor);
-  const editing = step.kind === 'edit' ? member(step.id) : undefined;
+  const elsewhere = directory === null ? [] : peopleElsewhere(places, directory);
+  const brought =
+    step.kind === 'bring' ? elsewhere.find((one) => one.member.id === step.id)?.member : undefined;
+  const editing = step.kind === 'edit' ? member(step.id) : brought;
   const inactive = step.kind === 'inactive' ? member(step.id) : undefined;
 
   return (
@@ -208,31 +239,50 @@ export function StaffPanel({
           directory={directory}
           actor={actor}
           editing={editing ?? null}
+          bringing={brought !== undefined}
+          places={places}
+          onElsewhere={
+            step.kind === 'add' && elsewhere.length > 0
+              ? () => setStep({ kind: 'elsewhere' })
+              : undefined
+          }
           onClose={() => finish(null)}
           onCreate={async (draft) => {
             const { userId } = await latest.current.onCreate(draft);
             await reload();
             setStep({ kind: 'added', id: userId, name: draft.name.trim() });
           }}
-          onUpdate={async (userId, change) => {
+          onUpdate={async (userId, change, moved) => {
             await latest.current.onUpdate(userId, change);
             await reload();
-            finish(t('auth.staff.saved'));
+            finish(moved ?? t('auth.staff.saved'));
           }}
           onDeactivate={async (target) => {
             await latest.current.onSetActive(target.id, false);
             await reload();
             finish(t('auth.staff.deactivated', { name: target.name }));
           }}
-          unsyncedDevices={(userId) => latest.current.unsyncedDevices(userId)}
+          beforeLeaving={(userId) => latest.current.beforeLeaving(userId)}
+          holds={(target) => leaverHolds(repair, target)}
           onMakePin={resetPin === undefined ? undefined : makePin}
           // Whoever may make someone's PIN may give them a web sign-in (the same server rule).
           webLogin={
-            resetPin === undefined || editing === undefined || editing.id === actorUserId
+            resetPin === undefined ||
+            editing === undefined ||
+            brought !== undefined ||
+            editing.id === actorUserId
               ? undefined
               : controls.webLogin
           }
           onWebLoginDone={(message) => finish(message)}
+        />
+      ) : null}
+
+      {step.kind === 'elsewhere' ? (
+        <ElsewhereDialog
+          people={elsewhere}
+          onBack={() => setStep({ kind: 'add' })}
+          onPick={(id) => setStep({ kind: 'bring', id })}
         />
       ) : null}
 
@@ -384,11 +434,15 @@ function PersonDialog({
   directory,
   actor,
   editing,
+  bringing,
+  places,
+  onElsewhere,
   onClose,
   onCreate,
   onUpdate,
   onDeactivate,
-  unsyncedDevices,
+  beforeLeaving,
+  holds,
   onMakePin,
   webLogin,
   onWebLoginDone,
@@ -396,15 +450,25 @@ function PersonDialog({
   readonly directory: StaffDirectory;
   readonly actor: StaffActor;
   readonly editing: StaffMember | null;
+  /** They work at another store: this store starts picked, and only what moving takes is shown. */
+  readonly bringing: boolean;
+  /** Where people work, for "Tempat kerja". */
+  readonly places: WorkplacesRead;
+  /** Pick someone of another store instead of adding a new person. */
+  readonly onElsewhere?: (() => void) | undefined;
   readonly onClose: () => void;
   readonly onCreate: (draft: StaffDraft) => Promise<void>;
   readonly onUpdate: (
     userId: string,
-    change: { readonly name?: string; readonly roleIds?: readonly string[] },
+    change: StaffChange,
+    /** What to say once they work somewhere else than before. */
+    moved: string | null,
   ) => Promise<void>;
   readonly onDeactivate: (member: StaffMember) => Promise<void>;
   /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
-  readonly unsyncedDevices: (userId: string) => Promise<readonly UnsyncedDevice[]>;
+  readonly beforeLeaving: (userId: string) => Promise<LeavingCheck>;
+  /** What they still hold in this store, said in the same confirm. */
+  readonly holds: (member: StaffMember) => Promise<LeaverHolds>;
   readonly onMakePin?: ((member: StaffMember) => void) | undefined;
   /** "Akses web", for an owner who may give this person a sign-in; absent otherwise. */
   readonly webLogin?: WebLoginControls | undefined;
@@ -419,39 +483,68 @@ function PersonDialog({
     name: editing?.name ?? '',
     roleIds: editing?.roleIds ?? [],
   }));
+  // "Tempat kerja": what was picked, or where they work now (and here, for someone brought here).
+  const choice = editing === null ? null : placeChoice(places, editing.id);
+  const [chosen, setChosen] = useState<readonly string[] | null>(null);
+  const picked =
+    chosen ??
+    (choice === null ? [] : bringing ? [...choice.current, choice.homeStoreId] : choice.current);
+  const left = choice === null ? [] : placesLeft(choice, picked);
+  const placeMissing = choice !== null && picked.length === 0;
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
-  const [ask, setAsk] = useState<'discard' | 'deactivate' | null>(null);
+  const [ask, setAsk] = useState<'discard' | 'deactivate' | 'move' | null>(null);
   // The confirm says the consequence at once; devices still holding unsynced work lead it once
   // the server answered. No answer (offline) leaves the plain consequence: deactivating fails too.
-  const [unsynced, setUnsynced] = useState<readonly UnsyncedDevice[]>([]);
+  const [leaving, setLeaving] = useState<Leaving>(NOTHING_KNOWN);
   const editingId = editing?.id;
   // Read once per confirm, through the panel's latest controls.
-  const unsyncedRef = useRef(unsyncedDevices);
-  unsyncedRef.current = unsyncedDevices;
+  const unsyncedRef = useRef(beforeLeaving);
+  unsyncedRef.current = beforeLeaving;
+  const holdsRef = useRef((): Promise<LeaverHolds | null> => Promise.resolve(null));
+  holdsRef.current = () => (editing === null ? Promise.resolve(null) : holds(editing));
+  const asksLeaving = ask === 'deactivate' || ask === 'move';
+  const leavesHere = ask === 'deactivate' || (choice !== null && left.includes(choice.homeStoreId));
   useEffect(() => {
-    if (ask !== 'deactivate' || editingId === undefined) return;
+    if (!asksLeaving || editingId === undefined) return;
     let live = true;
     void unsyncedRef.current(editingId).then(
-      (devices) => {
-        if (live) setUnsynced(devices);
+      (check) => {
+        if (live) setLeaving((known) => ({ ...known, check }));
+      },
+      () => undefined,
+    );
+    void (leavesHere ? holdsRef.current() : Promise.resolve(null)).then(
+      (here) => {
+        if (live) setLeaving((known) => ({ ...known, here }));
       },
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [ask, editingId]);
+  }, [asksLeaving, leavesHere, editingId]);
 
   const roles = useMemo(
     () => formRoles(directory, actor, editing?.roleIds ?? []),
     [directory, actor, editing],
   );
   const problem = staffDraftProblem(draft, directory.members, editing?.id ?? null);
-  const change = editing === null ? null : staffChange(editing, draft);
+  const change =
+    editing === null
+      ? null
+      : staffChange(
+          editing,
+          draft,
+          choice === null ? undefined : { from: choice.current, to: picked },
+        );
   const dirty =
-    editing === null ? draft.name.trim() !== '' || draft.roleIds.length > 0 : change !== null;
+    editing === null
+      ? draft.name.trim() !== '' || draft.roleIds.length > 0
+      : bringing
+        ? chosen !== null || staffChange(editing, draft) !== null
+        : change !== null;
 
   const leave = (): void => {
     if (busy) return;
@@ -474,12 +567,24 @@ function PersonDialog({
     );
   };
 
+  const update = (): void => {
+    if (editing === null || change === null) return;
+    const moved =
+      choice === null || change.storeIds === undefined
+        ? null
+        : t('auth.staff.moved', {
+            name: draft.name.trim(),
+            stores: storeNames(choice.stores, picked),
+          });
+    run(() => onUpdate(editing.id, change, moved));
+  };
   const save = (): void => {
     setAttempted(true);
-    if (problem !== null || busy) return;
+    if (problem !== null || placeMissing || busy) return;
     if (editing === null) run(() => onCreate({ name: draft.name.trim(), roleIds: draft.roleIds }));
     else if (change === null) onClose();
-    else run(() => onUpdate(editing.id, change));
+    else if (left.length > 0) setAsk('move');
+    else update();
   };
 
   const nameProblem =
@@ -488,12 +593,50 @@ function PersonDialog({
       : undefined;
   const testId = editing === null ? 'desktop.staff.add' : 'desktop.staff.edit';
 
+  // Someone brought here comes for this, so it leads their page.
+  const placesSection =
+    editing === null || (choice === null && places.kind !== 'failed') ? null : (
+      <fieldset className="flex flex-col gap-2" data-testid="desktop.staff.places">
+        <legend className="text-small font-semibold text-text">{t('auth.staff.places')}</legend>
+        <p className="-mt-1 text-small text-text-muted">
+          {t(choice === null ? 'auth.staff.placesUnknown' : 'auth.staff.placesHint')}
+        </p>
+        {choice === null ? null : (
+          <div className="flex flex-col divide-y divide-border rounded-sm border border-border">
+            {choice.stores.map((store) => (
+              <TickRow
+                key={store.id}
+                title={store.name}
+                hint={placeNote(choice, picked, store.id)?.text}
+                checked={picked.includes(store.id)}
+                disabled={busy}
+                onToggle={() => {
+                  setFailure(null);
+                  setChosen(toggleRole(picked, store.id));
+                }}
+                testId={`desktop.staff.place.${store.id}`}
+              />
+            ))}
+          </div>
+        )}
+        {attempted && placeMissing ? (
+          <p role="alert" className="text-small text-danger">
+            {t('auth.staff.problem.placeMissing')}
+          </p>
+        ) : null}
+      </fieldset>
+    );
+
   return (
     <>
       <Dialog
         open={ask === null && !web.open}
         onRequestClose={leave}
-        title={t(editing === null ? 'auth.staff.addTitle' : 'auth.staff.editTitle')}
+        title={
+          bringing && choice !== null
+            ? t('auth.staff.bringTitle', { store: storeNames(choice.stores, [choice.homeStoreId]) })
+            : t(editing === null ? 'auth.staff.addTitle' : 'auth.staff.editTitle')
+        }
         closeLabel={t('core.action.close')}
         // Wide enough for all its buttons beside each other.
         size={editing === null ? 'md' : 'lg'}
@@ -507,7 +650,7 @@ function PersonDialog({
           )
         }
         aside={
-          editing === null ? undefined : (
+          editing === null || bringing ? undefined : (
             <>
               <Button
                 label={t('auth.staff.deactivate')}
@@ -537,7 +680,13 @@ function PersonDialog({
           <>
             <Button label={t('core.action.back')} onClick={leave} disabled={busy} />
             <Button
-              label={t(editing === null ? 'auth.staff.add' : 'auth.staff.save')}
+              label={t(
+                editing === null
+                  ? 'auth.staff.add'
+                  : bringing
+                    ? 'auth.staff.bringConfirm'
+                    : 'auth.staff.save',
+              )}
               variant="primary"
               onClick={save}
               busy={busy}
@@ -553,6 +702,23 @@ function PersonDialog({
             save();
           }}
         >
+          {onElsewhere === undefined ? null : (
+            <button
+              type="button"
+              onClick={onElsewhere}
+              disabled={busy}
+              className="flex cursor-pointer items-center justify-between gap-3 rounded-sm border border-border px-3 py-2.5 text-left hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
+              data-testid="desktop.staff.elsewhere"
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="text-body font-semibold text-text">
+                  {t('auth.staff.elsewhere')}
+                </span>
+                <span className="text-small text-text-muted">{t('auth.staff.elsewhereHint')}</span>
+              </span>
+              <ChevronRight size={18} aria-hidden className="shrink-0 text-text-muted" />
+            </button>
+          )}
           <TextField
             label={t('auth.staff.name')}
             error={nameProblem}
@@ -568,52 +734,27 @@ function PersonDialog({
             autoFocus={editing === null}
             data-testid={`${testId}.name`}
           />
+          {bringing ? placesSection : null}
           <fieldset className="flex flex-col gap-2">
             <legend className="text-small font-semibold text-text">{t('auth.staff.roles')}</legend>
             <div className="flex flex-col divide-y divide-border rounded-sm border border-border">
-              {roles.map((role) => {
-                const checked = draft.roleIds.includes(role.id);
-                return (
-                  <label
-                    key={role.id}
-                    className={clsx(
-                      'flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-surface-alt',
-                      busy && 'pointer-events-none opacity-60',
-                    )}
-                    data-testid={`${testId}.role.${role.key}`}
-                    data-filled={checked}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={busy}
-                      onChange={() => {
-                        setFailure(null);
-                        setDraft((current) => ({
-                          ...current,
-                          roleIds: toggleRole(current.roleIds, role.id),
-                        }));
-                      }}
-                      className="peer sr-only"
-                    />
-                    <span
-                      aria-hidden
-                      className={clsx(
-                        'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs border peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40',
-                        checked
-                          ? 'border-primary bg-primary text-on-primary'
-                          : 'border-border bg-surface',
-                      )}
-                    >
-                      {checked ? <Check size={14} strokeWidth={3} /> : null}
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="text-body font-semibold text-text">{roleName(role)}</span>
-                      <span className="text-small text-text-muted">{roleHint(role)}</span>
-                    </span>
-                  </label>
-                );
-              })}
+              {roles.map((role) => (
+                <TickRow
+                  key={role.id}
+                  title={roleName(role)}
+                  hint={roleHint(role)}
+                  checked={draft.roleIds.includes(role.id)}
+                  disabled={busy}
+                  onToggle={() => {
+                    setFailure(null);
+                    setDraft((current) => ({
+                      ...current,
+                      roleIds: toggleRole(current.roleIds, role.id),
+                    }));
+                  }}
+                  testId={`${testId}.role.${role.key}`}
+                />
+              ))}
             </div>
             {attempted && problem === 'roleMissing' ? (
               <p
@@ -625,6 +766,7 @@ function PersonDialog({
               </p>
             ) : null}
           </fieldset>
+          {bringing ? null : placesSection}
           {editing === null || editing.hasPin || onMakePin === undefined ? null : (
             <div
               className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-warning-bg px-4 py-3"
@@ -642,7 +784,9 @@ function PersonDialog({
               />
             </div>
           )}
-          {editing === null ? null : <PracticeProgress userId={editing.id} name={editing.name} />}
+          {editing === null || bringing ? null : (
+            <PracticeProgress userId={editing.id} name={editing.name} />
+          )}
           {web.row}
           {/* Enter in the name field saves, as in any form. */}
           <button type="submit" hidden />
@@ -663,7 +807,9 @@ function PersonDialog({
       <ConfirmDialog
         open={ask === 'deactivate' && editing !== null}
         title={editing === null ? '' : t('auth.staff.deactivateTitle', { name: editing.name })}
-        message={editing === null ? '' : deactivateMessage(editing.name, unsynced)}
+        message={
+          editing === null ? '' : deactivateMessage(editing.name, leaving, homeStoreOf(places))
+        }
         confirmLabel={t('auth.staff.deactivateConfirm')}
         cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
@@ -675,8 +821,139 @@ function PersonDialog({
         onCancel={() => setAsk(null)}
         testId="desktop.staff.deactivateConfirm"
       />
+      <ConfirmDialog
+        open={ask === 'move' && editing !== null && choice !== null}
+        title={
+          editing === null || choice === null ? '' : moveAsk(editing.name, choice, picked).title
+        }
+        message={
+          editing === null || choice === null
+            ? ''
+            : moveMessage(editing.name, choice, left, leaving)
+        }
+        confirmLabel={
+          editing === null || choice === null ? '' : moveAsk(editing.name, choice, picked).confirm
+        }
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        onConfirm={() => {
+          setAsk(null);
+          update();
+        }}
+        onCancel={() => setAsk(null)}
+        testId="desktop.staff.moveConfirm"
+      />
       {web.dialogs}
     </>
+  );
+}
+
+/** One ticked or unticked choice of a list: a role, or a store. */
+function TickRow({
+  title,
+  hint,
+  checked,
+  disabled,
+  onToggle,
+  testId,
+}: {
+  readonly title: string;
+  readonly hint?: string | undefined;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly onToggle: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <label
+      className={clsx(
+        'flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-surface-alt',
+        disabled && 'pointer-events-none opacity-60',
+      )}
+      data-testid={testId}
+      data-filled={checked}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={onToggle}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden
+        className={clsx(
+          'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-xs border peer-focus-visible:ring-2 peer-focus-visible:ring-primary/40',
+          checked ? 'border-primary bg-primary text-on-primary' : 'border-border bg-surface',
+        )}
+      >
+        {checked ? <Check size={14} strokeWidth={3} /> : null}
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="text-body font-semibold text-text">{title}</span>
+        {hint === undefined ? null : <span className="text-small text-text-muted">{hint}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** The people of the owner's other stores: picking one opens their page with this store added. */
+function ElsewhereDialog({
+  people,
+  onBack,
+  onPick,
+}: {
+  readonly people: readonly ElsewherePerson[];
+  readonly onBack: () => void;
+  readonly onPick: (userId: string) => void;
+}): React.JSX.Element {
+  const [search, setSearch] = useState('');
+  const found = searchElsewhere(people, search);
+  return (
+    <Dialog
+      open
+      onRequestClose={onBack}
+      title={t('auth.staff.elsewhereTitle')}
+      closeLabel={t('core.action.close')}
+      testId="desktop.staff.elsewhereList"
+      footer={<Button label={t('core.action.back')} onClick={onBack} />}
+    >
+      {people.length < SWITCHER_SEARCH_MIN ? null : (
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder={t('auth.staff.elsewhereSearch')}
+          label={t('auth.staff.elsewhereSearch')}
+          clearLabel={t('core.action.clearSearch')}
+          className="mb-3"
+          testId="desktop.staff.elsewhereSearch"
+        />
+      )}
+      {found.length === 0 ? (
+        <p className="text-body text-text-muted">{t('auth.staff.elsewhereNone')}</p>
+      ) : null}
+      <ul className="flex flex-col divide-y divide-border rounded-sm border border-border empty:hidden">
+        {found.map(({ member, at }) => (
+          <li key={member.id}>
+            <button
+              type="button"
+              onClick={() => onPick(member.id)}
+              className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+              data-testid={`desktop.staff.elsewhere.${member.id}`}
+            >
+              <Avatar userId={member.id} name={member.name} size={32} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-body font-semibold break-words text-text">{member.name}</span>
+                <span className="text-small break-words text-text-muted">
+                  {[roleText(member.roleKeys), at].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+              <ChevronRight size={18} aria-hidden className="shrink-0 text-text-muted" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   );
 }
 

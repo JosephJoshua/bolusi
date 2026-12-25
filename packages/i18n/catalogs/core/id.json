@@ -12,7 +12,8 @@
     "clearSearch": "Hapus pencarian",
     "change": "Ganti",
     "help": "Keterangan",
-    "signInAgain": "Masuk lagi"
+    "signInAgain": "Masuk lagi",
+    "view": "Lihat"
   },
   "status": {
     "loadFailed": "Halaman ini gagal dimuat.",

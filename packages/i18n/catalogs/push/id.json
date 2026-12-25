@@ -20,6 +20,11 @@
     "body": "Ada permintaan yang menunggu keputusan Anda.",
     "desk": "Ada permintaan yang menunggu keputusan Anda."
   },
+  "answer": {
+    "title": "Permintaan Anda sudah dijawab",
+    "body": "Ketuk untuk melihat jawabannya.",
+    "desk": "Klik untuk melihat jawabannya."
+  },
   "part": {
     "title": "Sparepart sudah datang",
     "body": "Sparepart servisan Anda sudah datang."

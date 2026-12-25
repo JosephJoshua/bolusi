@@ -15,6 +15,7 @@ import {
   InMemorySyncCoalescer,
   NO_LIVE_CONNECTIONS,
   scheduleApprovalPush,
+  sendApprovalAnswered,
   sendApprovalRequested,
   sendDueApprovalPushes,
   sendSummaryReady,
@@ -603,4 +604,66 @@ test('an owner who signed out of a shared phone is not told the evening summary 
   await sendSummaryReady(deps(), { tenantId: owner.tenantId, day: '2026-12-08' });
 
   expect(sentTokens()).toEqual([tOwner, tCounter].sort());
+});
+
+test('an answer is told to whoever asked, on that store’s phones where they are the person now', async () => {
+  const asker = await h.seedDevice('an-asker');
+  const at = { tenantId: asker.tenantId, storeId: asker.storeId };
+  const owner = await h.seedDeviceInTenant('an-owner', at);
+  const colleague = await h.seedDeviceInTenant('an-colleague', at);
+  const { tenantId } = asker;
+  await h.db
+    .insertInto('userStores')
+    .values({ tenantId, userId: asker.userId, storeId: asker.storeId! })
+    .execute();
+  for (const device of [asker, owner, colleague]) await personal(device);
+  const tAsker = await token(asker);
+  await token(owner);
+  await token(colleague);
+  const requestId = await askKasbon(asker, {
+    seed: 'told-answer',
+    asker: asker.userId,
+    employee: colleague.userId,
+    amount: 500_000,
+  });
+
+  // Nothing to tell while it waits.
+  await sendApprovalAnswered(deps(), { tenantId, requestId });
+  expect(port.allSent).toEqual([]);
+
+  await h.db
+    .updateTable('approvalRequests')
+    .set({ status: 'rejected', decidedBy: owner.userId, decidedAt: h.clock.now(), note: 'Nanti' })
+    .where('id', '=', requestId)
+    .execute();
+  await sendApprovalAnswered(deps(), { tenantId, requestId });
+  expect(sentTokens()).toEqual([tAsker]);
+  const { push } = port.allSent[0]!;
+  expect(validateComposedPush(push).success).toBe(true);
+  expect(push).toMatchObject({
+    data: { category: 'approval', route: 'answers', params: { requestId } },
+    title: 'Permintaan Anda sudah dijawab',
+    channelId: 'bolusi.approval',
+  });
+  expect(JSON.stringify(push)).not.toContain('Nanti');
+});
+
+test('someone who no longer works at the store is not told', async () => {
+  const asker = await h.seedDevice('an-left');
+  const { tenantId } = asker;
+  await personal(asker);
+  await token(asker);
+  const requestId = await askKasbon(asker, {
+    seed: 'told-left',
+    asker: asker.userId,
+    employee: asker.userId,
+    amount: 500_000,
+  });
+  await h.db
+    .updateTable('approvalRequests')
+    .set({ status: 'approved', decidedBy: detUuid('an-someone'), decidedAt: h.clock.now() })
+    .where('id', '=', requestId)
+    .execute();
+  await sendApprovalAnswered(deps(), { tenantId, requestId });
+  expect(port.allSent).toEqual([]);
 });

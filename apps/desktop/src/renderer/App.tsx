@@ -1045,6 +1045,8 @@ function useSettingsAccess(
           load: () => call<StaffDirectory>('staff.list'),
           onCreate: (draft) => decide<{ readonly userId: string }>('staff.create', draft),
           onUpdate: (memberId, change) => decide<void>('staff.update', memberId, change),
+          workplaces: () =>
+            call<Awaited<ReturnType<StaffControls['workplaces']>>>('staff.workplaces'),
           onSetActive: (memberId, active) => decide<void>('staff.setActive', memberId, active),
           canSetLimits,
           onSetLimits: (roleId, limits) => decide<void>('staff.setLimits', roleId, limits),
@@ -1056,9 +1058,9 @@ function useSettingsAccess(
           onAddStore: (name, kind) =>
             decide<{ readonly storeId: string }>('staff.addStore', name, kind),
           onRenameStore: (storeId, name) => decide<void>('staff.renameStore', storeId, name),
-          unsyncedDevices: (memberId) =>
-            call<Awaited<ReturnType<StaffControls['unsyncedDevices']>>>(
-              'staff.unsyncedDevices',
+          beforeLeaving: (memberId) =>
+            call<Awaited<ReturnType<StaffControls['beforeLeaving']>>>(
+              'staff.beforeLeaving',
               memberId,
             ),
           webLogin: {

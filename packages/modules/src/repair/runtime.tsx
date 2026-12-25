@@ -352,6 +352,17 @@ export function useUncollectedLimit(reloadKey = 0): QueryState<{ readonly days: 
   );
 }
 
+/** Whether `technicianId` no longer repairs here: what they held waits to be given out again. */
+export function useHolderLeft(technicianId: string | null): boolean {
+  const left = useRepairQuery(
+    async (rt) =>
+      technicianId !== null &&
+      !(await rt.technicians()).some((person) => person.id === technicianId),
+    `holderLeft:${String(technicianId)}`,
+  );
+  return left.status === 'ready' && left.data;
+}
+
 /** After how many days this store's unfinished servisan is late; `reloadKey` re-reads after a failure. */
 export function useLateLimit(reloadKey = 0): QueryState<{ readonly days: number }> {
   return useRepairQuery(

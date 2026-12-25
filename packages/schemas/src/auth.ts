@@ -285,6 +285,12 @@ const BundlePinVerifierSchema = z
   })
   .strict();
 
+/** A time someone did not work at a store: from when they left until they were back, or null. */
+export const StaffAwaySchema = z
+  .object({ from: z.number().int(), to: z.number().int().nullable() })
+  .strict();
+export type StaffAway = z.infer<typeof StaffAwaySchema>;
+
 export const DeviceBundleSchema = z
   .object({
     tenant: z.object({ id: zBundleId, name: zDisplayName }).strict(),
@@ -317,6 +323,10 @@ export const DeviceBundleSchema = z
           status: z.enum(['active', 'deactivated']),
           grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() }).strict()),
           pinVerifier: BundlePinVerifierSchema.nullable(),
+          // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
+          away: z.array(StaffAwaySchema).optional(),
+          // The last moment they also worked at another store; null while they still do.
+          elsewhereUntil: z.number().int().nullable().optional(),
         })
         .strict(),
     ),
@@ -408,6 +418,23 @@ export const UpdateUserReq = z
   })
   .strict();
 export type UpdateUserReq = z.infer<typeof UpdateUserReq>;
+
+/**
+ * `GET /v1/users/workplaces`: the stores where the asker may change staff, and the active people
+ * they may move between them. Someone who also works where the asker may not is left out.
+ */
+export const zWorkplacesResponse = z.object({
+  stores: z.array(z.object({ id: zId, name: z.string(), kind: StoreKindSchema })),
+  people: z.array(
+    z.object({
+      userId: zId,
+      name: z.string(),
+      roleIds: z.array(zId),
+      storeIds: z.array(zId),
+    }),
+  ),
+});
+export type WorkplacesResponse = z.infer<typeof zWorkplacesResponse>;
 
 export const PutPinVerifierReq = z
   .object({

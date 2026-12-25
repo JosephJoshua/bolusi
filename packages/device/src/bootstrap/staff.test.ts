@@ -28,7 +28,8 @@ function port(): StaffAdminPort {
     approvalPinSet: vi.fn(() => Promise.resolve({ set: false, ownPhone: false })),
     clearApprovalPin: vi.fn(() => Promise.resolve()),
     changePassword: vi.fn(() => Promise.resolve()),
-    unsyncedDevices: vi.fn(() => Promise.resolve([])),
+    beforeLeaving: vi.fn(() => Promise.resolve({ devices: [], holds: [] })),
+    workplaces: vi.fn(() => Promise.resolve({ stores: [], people: [] })),
     heldWork: vi.fn(() => Promise.resolve([])),
     decideHeldWork: vi.fn(() => Promise.resolve({ accepted: 0, declined: 0, refused: [] })),
     auditLog: vi.fn(() => Promise.resolve({ entries: [], next: null, stores: [], people: [] })),
@@ -162,5 +163,30 @@ describe('createStaffControls', () => {
     });
     await expect(controls.onSetActive('u-1', false)).rejects.toBeInstanceOf(StaffAdminError);
     expect(admin.setActive).not.toHaveBeenCalled();
+  });
+
+  test('reads where people work only in a business with more than one store', async () => {
+    const admin = port();
+    const store = (id: string) => ({ id, name: id });
+    let stores = [store('s-1')];
+    const controls = createStaffControls({
+      port: admin,
+      tenantAdmin: false,
+      canSetLimits: false,
+      load: () => Promise.resolve(EMPTY),
+      loadStores: () => Promise.resolve({ homeStoreId: 's-1', stores }),
+      context: () => ({ actingUserId: 'u-owner', storeId: 's-1' }),
+      refreshDirectory: () => Promise.resolve(),
+    });
+    await expect(controls.workplaces()).resolves.toBeNull();
+    expect(admin.workplaces).not.toHaveBeenCalled();
+
+    stores = [store('s-1'), store('s-2')];
+    await expect(controls.workplaces()).resolves.toEqual({
+      stores: [],
+      people: [],
+      homeStoreId: 's-1',
+    });
+    expect(admin.workplaces).toHaveBeenCalledWith({ actingUserId: 'u-owner' });
   });
 });

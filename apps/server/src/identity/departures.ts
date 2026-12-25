@@ -4,6 +4,7 @@
 // before leaving that reached the server only afterwards can be taken in by the owner
 // (oplog/steps/departed.ts). A row closes when the person is back at the store.
 import type { TenantDb } from '@bolusi/db-server';
+import type { StaffAway } from '@bolusi/schemas';
 
 /** One membership that ended: who, where, when, and the roles they held there. */
 export interface Departure {
@@ -92,6 +93,82 @@ export async function closeDepartures(
     .where('storeId', 'in', [...params.storeIds])
     .where('returnedAt', 'is', null)
     .execute();
+}
+
+/**
+ * Who left `storeId` for another store and has not come back: active or not, they no longer belong
+ * to it. Someone deactivated still does, so they are not among these.
+ */
+export async function movedAwayFrom(db: TenantDb, storeId: string): Promise<readonly string[]> {
+  const rows = await db
+    .selectFrom('staffDepartures')
+    .leftJoin('userStores', (join) =>
+      join
+        .onRef('userStores.userId', '=', 'staffDepartures.userId')
+        .onRef('userStores.storeId', '=', 'staffDepartures.storeId'),
+    )
+    .select('staffDepartures.userId')
+    .distinct()
+    .where('staffDepartures.storeId', '=', storeId)
+    .where('staffDepartures.returnedAt', 'is', null)
+    .where('userStores.userId', 'is', null)
+    .execute();
+  return rows.map((row) => row.userId);
+}
+
+/** When someone did not work at a store, or worked at another one too. */
+export interface Whereabouts {
+  readonly away?: StaffAway[];
+  /** The last moment they also worked at another store; null while they still do. */
+  readonly elsewhereUntil?: number | null;
+}
+
+/**
+ * Where each of `userIds` was as seen from `storeId`, so its Absensi and Gaji ask nothing of the
+ * days they worked at another store. Whoever always worked only here is not in it.
+ */
+export async function whereaboutsAt(
+  db: TenantDb,
+  storeId: string,
+  userIds: readonly string[],
+): Promise<ReadonlyMap<string, Whereabouts>> {
+  if (userIds.length === 0) return new Map();
+  const departures = await db
+    .selectFrom('staffDepartures')
+    .select(['userId', 'storeId', 'leftAt', 'returnedAt'])
+    .where('userId', 'in', [...userIds])
+    // A change of roles closes at the moment it opened: they never left.
+    .where((eb) => eb.or([eb('returnedAt', 'is', null), eb('returnedAt', '>', eb.ref('leftAt'))]))
+    .orderBy('leftAt', 'asc')
+    .execute();
+  const others = await db
+    .selectFrom('userStores')
+    .select('userId')
+    .where('userId', 'in', [...userIds])
+    .where('storeId', '!=', storeId)
+    .execute();
+  const found = new Map<string, Whereabouts>();
+  for (const userId of userIds) {
+    const own = departures.filter((row) => row.userId === userId);
+    const away = own
+      .filter((row) => row.storeId === storeId)
+      .map((row) => ({
+        from: Number(row.leftAt),
+        to: row.returnedAt === null ? null : Number(row.returnedAt),
+      }));
+    const left = own.filter((row) => row.storeId !== storeId).map((row) => Number(row.leftAt));
+    const elsewhereUntil = others.some((row) => row.userId === userId)
+      ? null
+      : left.length > 0
+        ? Math.max(...left)
+        : undefined;
+    if (away.length === 0 && elsewhereUntil === undefined) continue;
+    found.set(userId, {
+      ...(away.length === 0 ? {} : { away }),
+      ...(elsewhereUntil === undefined ? {} : { elsewhereUntil }),
+    });
+  }
+  return found;
 }
 
 /** Every departure of `userId` from `storeId`, oldest first. */

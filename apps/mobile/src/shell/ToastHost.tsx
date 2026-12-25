@@ -13,9 +13,16 @@ function OneToast({ shown }: { readonly shown: ShownToast }): React.JSX.Element 
   return shown.failed === undefined ? (
     <Toast
       message={shown.message}
+      detail={shown.detail}
       tone={shown.tone}
-      actionLabel={shown.undo === undefined ? undefined : t('core.action.undo')}
-      onAction={shown.undo}
+      actionLabel={
+        shown.undo !== undefined
+          ? t('core.action.undo')
+          : shown.open !== undefined
+            ? t('core.action.view')
+            : undefined
+      }
+      onAction={shown.undo ?? shown.open}
       onHide={shown.dismiss}
       autoHide={false}
       testID="toast"

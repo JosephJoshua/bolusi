@@ -13,6 +13,8 @@
 //              approve it (`auth.device_enroll` at its store), not the person who asked.
 //   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
 //   approval → devices of the request's store whose current person can decide it (not the asker).
+//   answer   → (category `approval`) the asker of a request someone else approved or rejected, on
+//              the request's store's devices where they are the current person.
 //   reminder → the person who set it with Tanya AI, wherever they are the current person.
 //   part     → devices of the store whose current person holds a servisan waiting for a part that
 //              just came into the store's stock (a supplier delivery, a Kiriman's arrival).
@@ -52,6 +54,7 @@ import {
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
   composeAhead,
+  composeAnswer,
   composeApproval,
   composeChat,
   composeConflict,
@@ -667,6 +670,42 @@ export async function sendApprovalRequested(
         .where('claimedAt', '=', String(now))
         .execute(),
     );
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'approval',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * Request `requestId` was approved or rejected: tells whoever asked for it, on the devices of its
+ * store where they are the current person, while they still work there.
+ */
+export async function sendApprovalAnswered(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; requestId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) => {
+      const request = await db
+        .selectFrom('approvalRequests')
+        .select(['storeId', 'status', 'requestedBy', 'decidedBy'])
+        .where('id', '=', params.requestId)
+        .executeTakeFirst();
+      if (request === undefined) return [];
+      const { storeId, status, requestedBy, decidedBy } = request;
+      if (status !== 'approved' && status !== 'rejected') return [];
+      if (decidedBy === requestedBy) return [];
+      if (!(await usableOnDevice(db, { storeId }, requestedBy))) return [];
+      const theirs = (await currentPeople(db, deps.now(), storeId)).filter(
+        (person) => person.userId === requestedBy,
+      );
+      return outgoing(theirs, (r) => composeAnswer(params.requestId, resolveLocale(localeRow(r))));
+    });
+    await dispatch(deps, params.tenantId, 'approval', messages);
   } catch (err) {
     deps.logger?.({
       kind: 'dispatch_failed',

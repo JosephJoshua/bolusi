@@ -13,6 +13,8 @@ export type PushNavigation =
       /** `storeId`: the request's store, opened first when it is not the one shown (a store visit). */
       readonly params: { readonly requestId: string; readonly storeId?: string };
     }
+  /** The person's own request was answered: what it was about. */
+  | { readonly screen: 'answers'; readonly params: { readonly requestId: string } }
   | { readonly screen: 'servisan'; readonly params: { readonly ticketId: string } }
   | { readonly screen: 'bookings'; readonly params: { readonly bookingId: string } }
   | { readonly screen: 'quotes'; readonly params: { readonly quoteId: string } }
@@ -59,6 +61,9 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
         ...(typeof storeId === 'string' ? { storeId } : {}),
       },
     };
+  }
+  if (d['route'] === 'answers' && typeof params['requestId'] === 'string') {
+    return { screen: 'answers', params: { requestId: params['requestId'] } };
   }
   if (d['route'] === 'servisan' && typeof params['ticketId'] === 'string') {
     return { screen: 'servisan', params: { ticketId: params['ticketId'] } };
