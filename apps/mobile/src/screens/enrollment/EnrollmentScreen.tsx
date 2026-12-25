@@ -61,7 +61,8 @@ export interface EnrollmentScreenProps {
   readonly onLogin: () => void;
   readonly onEnroll: () => void;
   readonly onFinish: () => void;
-  readonly onBack: () => void;
+  /** The header arrow; absent where there is nothing behind the step. */
+  readonly onBack?: (() => void) | undefined;
   /** Set when a back press hit non-empty input — §8.1's ConfirmSheet before discarding. */
   readonly discardPrompt: boolean;
   readonly onConfirmDiscard: () => void;
@@ -72,7 +73,7 @@ export interface EnrollmentScreenProps {
 const STEPS = ['credentials', 'confirm', 'done'] as const;
 
 export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Element {
-  const { state, discardPrompt, onConfirmDiscard, onCancelDiscard } = props;
+  const { state, onBack, discardPrompt, onConfirmDiscard, onCancelDiscard } = props;
   const stepNumber = STEPS.indexOf(state.step) + 1;
 
   return (
@@ -80,6 +81,7 @@ export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Elemen
       // A tenant with several stores overflows a small viewport (task 206).
       scrollable
       title={t('auth.enroll.title')}
+      onBack={onBack}
       syncChip={null}
       avatar={<View testID="enroll-no-avatar" />}
       banner={<EnrollBanner state={state} />}

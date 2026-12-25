@@ -8,16 +8,19 @@ import {
   Icon,
   ListRow,
   useBottomInset,
+  OutOfSight,
   Sheet,
   ShellBannerProvider,
   ShellSearchProvider,
   ShellTabsProvider,
+  Shown,
   SyncChip,
   TabBar,
   color,
   size,
   space,
   RailFrame,
+  useSheetBack,
   useTabsAsRail,
   type TabBarTab,
   Rows,
@@ -1077,10 +1080,6 @@ export default function App(props: AppProps): React.JSX.Element {
   }, []);
   const approvalSurface = props.approval ?? null;
   const goBack = useCallback((): boolean => {
-    if (accountMenu) {
-      setAccountMenu(false);
-      return true;
-    }
     if (approvalSurface !== null) {
       approvalSurface.onDone(false);
       return true;
@@ -1105,23 +1104,14 @@ export default function App(props: AppProps): React.JSX.Element {
       videoSurface.onBack();
       return true;
     }
-    if (history !== null) {
-      if (historyFilterClose.current !== null) historyFilterClose.current();
-      else setHistory(null);
-      return true;
-    }
     if (searching && zone.kind === 'shell' && zone.route === 'home') {
       setSearching(false);
       return true;
     }
-    // A module surface at `home` owns an internal stack the pure zone gate cannot see (NotesHome:
+    // A module surface owns an internal stack the pure zone gate cannot see (NotesHome:
     // list→detail→editor). While it has somewhere to go back to, hardware back IS that surface's back
     // — routed through the editor's discard gate — never an app exit (design-system §8.1; task 145).
-    if (
-      zone.kind === 'shell' &&
-      MODULE_SURFACE_ROUTES.has(zone.route) &&
-      surfaceNavRef.current !== null
-    ) {
+    if (zone.kind === 'shell' && surfaceNavRef.current !== null) {
       return surfaceNavRef.current.handleBack();
     }
     // The wizard asks before discarding typed input (§8.1) — BEFORE any target dispatch, because
@@ -1133,6 +1123,18 @@ export default function App(props: AppProps): React.JSX.Element {
     // wizard task 168 added fell into the `switcher` branch and silently destroyed the typed input.
     // Found by a QA sweep of this surface. Checking here covers both, which is why it is not a
     // `voluntary`-only fix.
+    if (zone.kind === 'enrollment' && (enrollment.busy || enrollment.step === 'done')) return true;
+    if (zone.kind === 'enrollment' && enrollment.step === 'confirm') {
+      setEnrollment((s) => ({
+        ...s,
+        step: 'credentials',
+        login: null,
+        selectedStoreId: null,
+        personalUserId: null,
+        failure: null,
+      }));
+      return true;
+    }
     if (zone.kind === 'enrollment' && needsDiscardConfirm(enrollment)) {
       setDiscardPrompt(true);
       return true;
@@ -1170,7 +1172,6 @@ export default function App(props: AppProps): React.JSX.Element {
     }
     return false; // Let Android exit.
   }, [
-    accountMenu,
     searching,
     zone,
     enrollment,
@@ -1178,7 +1179,6 @@ export default function App(props: AppProps): React.JSX.Element {
     signatureSurface,
     scanSurface,
     videoSurface,
-    history,
     approvalSurface,
     syncReturn,
     jumped,
@@ -2347,6 +2347,20 @@ export default function App(props: AppProps): React.JSX.Element {
         setRoute('assistant');
       }
     : null;
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  // The home surface answers back and leaving only where it is mounted: at home, and under Sync
+  // Status. On any other page it withdraws, never the nav that page has published.
+  const homeNav = useRef<SurfaceNav | null>(null);
+  const registerHomeNav = useCallback(
+    (nav: SurfaceNav | null): void => {
+      const mounted = routeRef.current === 'home' || routeRef.current === 'syncStatus';
+      if (mounted) registerSurfaceNav(nav);
+      else if (surfaceNavRef.current === homeNav.current) registerSurfaceNav(null);
+      homeNav.current = mounted ? nav : null;
+    },
+    [registerSurfaceNav],
+  );
   const syncHomeNav = useCallback((): void => {
     const shown = tabRef.current;
     const placeNav = (): SurfaceNav | null =>
@@ -2360,10 +2374,10 @@ export default function App(props: AppProps): React.JSX.Element {
       (shown === backTabRef.current && backToAnswer.current === null) ||
       (shown === 'repair' && repairNavRef.current !== null)
     ) {
-      registerSurfaceNav(placeNav());
+      registerHomeNav(placeNav());
       return;
     }
-    registerSurfaceNav(
+    registerHomeNav(
       shown === 'repair'
         ? {
             handleBack: () => {
@@ -2396,7 +2410,7 @@ export default function App(props: AppProps): React.JSX.Element {
             },
           },
     );
-  }, [registerSurfaceNav]);
+  }, [registerHomeNav]);
   // Tabs show only on a place's top level: a screen with its own back (a servisan, an intake, a Kas
   // step) owns the bottom for its action, and a Kas step would lose what was typed on a switch.
   const [repairTabs, setRepairTabs] = useState(true);
@@ -2449,7 +2463,7 @@ export default function App(props: AppProps): React.JSX.Element {
   useEffect(() => {
     tabRef.current = tab;
     syncHomeNav();
-  }, [tab, backTab, answerBehind, syncHomeNav]);
+  }, [tab, backTab, answerBehind, route, syncHomeNav]);
   /** A row of Perlu dicek: the place that does that work, showing it, with back returning here. */
   const openFromAttention = useCallback(
     (target: AttentionTarget): void => {
@@ -2734,13 +2748,8 @@ export default function App(props: AppProps): React.JSX.Element {
       ) : null}
       {/* Dark icons: the app is light-only (app.config.ts), even when the phone is in dark mode. */}
       <StatusBar style="dark" />
-      <View
-        style={styles.zone}
-        // Hidden from touch and screen readers while the overlay covers it, but still mounted.
-        pointerEvents={modal === null ? 'auto' : 'none'}
-        accessibilityElementsHidden={modal !== null}
-        importantForAccessibility={modal === null ? 'auto' : 'no-hide-descendants'}
-      >
+      {/* Hidden from touch, back and screen readers while the overlay covers it, but still mounted. */}
+      <OutOfSight style={styles.zone} hidden={modal !== null}>
         {/* Batalkan belongs to whoever made the slip: a new person signing in starts with none. */}
         <ToastProvider
           key={currentUser?.id ?? 'nobody'}
@@ -2774,7 +2783,16 @@ export default function App(props: AppProps): React.JSX.Element {
                         // still-set `reenrolling` would immediately pull it back into the wizard (task 168).
                         setReenrolling(false);
                       }}
-                      onBack={goBack}
+                      // No arrow where nothing is behind it: a phone that must be registered starts
+                      // here, and a registered one goes on with Continue.
+                      onBack={
+                        enrollment.busy ||
+                        enrollment.step === 'done' ||
+                        (enrollment.step === 'credentials' &&
+                          !(zone.kind === 'enrollment' && zone.voluntary))
+                          ? undefined
+                          : goBack
+                      }
                       discardPrompt={discardPrompt}
                       onConfirmDiscard={() => {
                         setDiscardPrompt(false);
@@ -3849,11 +3867,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                 />
                               </View>
                             ) : null}
-                            <View
-                              style={searching ? HIDDEN : FILL}
-                              accessibilityElementsHidden={searching}
-                              importantForAccessibility={searching ? 'no-hide-descendants' : 'auto'}
-                            >
+                            <Shown when={!searching}>
                               <ShellSearchProvider
                                 search={
                                   searchSources.length === 0 ? null : (
@@ -4001,7 +4015,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     salesRuntime !== null &&
                                     itemsRuntime !== undefined &&
                                     moneyRuntime !== null ? (
-                                      <View style={tab === 'sell' ? FILL : HIDDEN}>
+                                      <Shown when={tab === 'sell'}>
                                         <ShellTabsProvider tabs={bottomTabs('sell')}>
                                           <SellHome
                                             sales={salesRuntime}
@@ -4026,14 +4040,14 @@ export default function App(props: AppProps): React.JSX.Element {
                                             sections={sectionsOf(placesShown, 'sell')}
                                           />
                                         </ShellTabsProvider>
-                                      </View>
+                                      </Shown>
                                     ) : null}
                                     {showsRepair ? (
-                                      <View style={tab === 'repair' ? FILL : HIDDEN}>
+                                      <Shown when={tab === 'repair'}>
                                         <ShellTabsProvider tabs={bottomTabs('repair')}>
                                           {repairHome}
                                         </ShellTabsProvider>
-                                      </View>
+                                      </Shown>
                                     ) : null}
                                     {tab === 'kas' && moneyRuntime !== null ? (
                                       <View style={FILL}>
@@ -4104,7 +4118,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       </View>
                                     ) : null}
                                     {showsItems && itemsRuntime !== undefined && itemsOpened ? (
-                                      <View style={tab === 'items' ? FILL : HIDDEN}>
+                                      <Shown when={tab === 'items'}>
                                         <ShellTabsProvider tabs={bottomTabs('items')}>
                                           <ItemsHome
                                             inventory={itemsRuntime}
@@ -4120,12 +4134,12 @@ export default function App(props: AppProps): React.JSX.Element {
                                             sections={sectionsOf(placesShown, 'items')}
                                           />
                                         </ShellTabsProvider>
-                                      </View>
+                                      </Shown>
                                     ) : null}
                                   </RailFrame>
                                 </ShellBannerProvider>
                               </ShellSearchProvider>
-                            </View>
+                            </Shown>
                             {storeSheet}
                           </View>
                         );
@@ -4154,17 +4168,9 @@ export default function App(props: AppProps): React.JSX.Element {
                     // exactly where the person was. Same element shape on both routes, so React keeps it mounted.
                     return (
                       <>
-                        <View
-                          key="home"
-                          testID="shell-home-surface"
-                          style={syncStatus === null ? FILL : HIDDEN}
-                          accessibilityElementsHidden={syncStatus !== null}
-                          importantForAccessibility={
-                            syncStatus === null ? 'auto' : 'no-hide-descendants'
-                          }
-                        >
+                        <Shown key="home" testID="shell-home-surface" when={syncStatus === null}>
                           {homeSurface()}
-                        </View>
+                        </Shown>
                         {syncStatus}
                       </>
                     );
@@ -4172,6 +4178,9 @@ export default function App(props: AppProps): React.JSX.Element {
                 })}
                 {history === null || props.staff === undefined || !readsHistory ? null : (
                   <View style={[StyleSheet.absoluteFill, shellStyle]}>
+                    <OverlayBack
+                      onBack={() => (historyFilterClose.current ?? (() => setHistory(null)))()}
+                    />
                     <AuditLogScreen
                       chrome={{ syncChip: null, avatar: null }}
                       place={{ title: t('auth.audit.title'), onBack: () => setHistory(null) }}
@@ -4187,7 +4196,7 @@ export default function App(props: AppProps): React.JSX.Element {
             </DownloadProvider>
           </ToastHost>
         </ToastProvider>
-      </View>
+      </OutOfSight>
       {/* Asked once a day of whoever signs in here without having clocked in; then, once, Latihan. */}
       {currentUser === null ||
       zone.kind !== 'shell' ||
@@ -4316,6 +4325,12 @@ export default function App(props: AppProps): React.JSX.Element {
   );
 }
 
+/** Back closes what lies over the place it was opened from, before any sheet left open there. */
+function OverlayBack({ onBack }: { readonly onBack: () => void }): null {
+  useSheetBack(onBack);
+  return null;
+}
+
 /** Users whose PIN is locked on this device, read from the same lockout machine as the PIN pad. */
 function lockedUserIds(
   users: readonly SwitcherUser[] | null,
@@ -4430,42 +4445,6 @@ const FILL = { flex: 1 } as const;
 
 /** The view of Stok each way in from Beranda opens on. */
 const BERANDA_STOCK = { parts: 'active', low: 'low', idle: 'slow' } as const;
-const HIDDEN = { display: 'none' } as const;
-/**
- * Shell routes whose module surface keeps its own stack and publishes a `SurfaceNav` (task 145), so
- * hardware back asks the surface first: the repair/notes home, the owner's repair settings, and the
- * new-phone setup's steps.
- */
-const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
-  'home',
-  'intakeOptions',
-  'cancelFees',
-  'uncollectedDays',
-  'storeHours',
-  'automaticMessages',
-  'whatsAppNumber',
-  'technicianSkills',
-  'staff',
-  'staffPins',
-  'limits',
-  'roles',
-  'stores',
-  'printSettings',
-  'printPaper',
-  'receiptPrinter',
-  'paymentMethods',
-  'moneyCategories',
-  'moneyRecurring',
-  'moneyBooks',
-  'openingKit',
-  'priceCategories',
-  'warranties',
-  'cashRounding',
-  'pakets',
-  'searchWords',
-  'deviceSetup',
-]);
-
 /**
  * Fallback status-bar inset (dp) for the rare render where `RNStatusBar.currentHeight` is not yet
  * populated. 24 dp is the standard Android status-bar height; over-insetting by a hairline is harmless,

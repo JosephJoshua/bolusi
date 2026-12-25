@@ -70,6 +70,9 @@ export { brandMarkWidth } from './components/BrandMark.js';
 // ---- Platform insets (system-window measurements, NOT design tokens — task 205) -----------------
 export { BottomInsetProvider, useBottomInset } from './platform-insets.js';
 
+// ---- Android back, and places kept mounted out of sight -------------------------------------------
+export { OutOfSight, Shown, pressBack, useOutOfSight, useSheetBack } from './back.js';
+
 // ---- Room on screen (phone, tablet) -------------------------------------------------------------
 export { ViewportProvider, breakpoint, useViewport, widthClassOf } from './viewport.js';
 export type { Viewport, WidthClass } from './viewport.js';

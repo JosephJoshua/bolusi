@@ -34,7 +34,7 @@ import {
 } from '@bolusi/modules/screen-kit';
 import { SalesRuntimeProvider, type SalesRuntime } from '@bolusi/modules/sales/screens';
 import type { StockAsk } from '@bolusi/modules/inventory/screens';
-import { SegmentedControl, space } from '@bolusi/ui';
+import { SegmentedControl, Shown, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -299,7 +299,7 @@ export function ItemsHome({
 
   return (
     <InventoryRuntimeProvider runtime={inventory}>
-      <View style={section === 'stock' ? styles.fill : styles.hidden}>
+      <Shown when={section === 'stock'}>
         <SalesRuntimeProvider runtime={sales}>
           <PartsSurface
             chrome={chrome}
@@ -312,10 +312,10 @@ export function ItemsHome({
             onOrderLow={buys && purchasing !== undefined ? orderLow : undefined}
           />
         </SalesRuntimeProvider>
-      </View>
+      </Shown>
       {buys && purchasing !== undefined ? (
         <PurchasingRuntimeProvider runtime={purchasing}>
-          <View style={section === 'orders' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'orders'}>
             <PurchasingSurface
               chrome={chrome}
               place={place}
@@ -330,11 +330,11 @@ export function ItemsHome({
               showRestock={restock}
               openRecord={openRecord}
             />
-          </View>
+          </Shown>
         </PurchasingRuntimeProvider>
       ) : null}
       {moves ? (
-        <View style={section === 'transfers' ? styles.fill : styles.hidden}>
+        <Shown when={section === 'transfers'}>
           <TransfersSurface
             chrome={chrome}
             showTransfer={showTransfer}
@@ -344,10 +344,10 @@ export function ItemsHome({
             onRegisterPlaceStep={registerTransfersStep}
             onRegisterDiscardGuard={registerTransfersGuard}
           />
-        </View>
+        </Shown>
       ) : null}
       {counts ? (
-        <View style={section === 'opname' ? styles.fill : styles.hidden}>
+        <Shown when={section === 'opname'}>
           <OpnameSurface
             chrome={chrome}
             place={place}
@@ -356,14 +356,12 @@ export function ItemsHome({
             onRegisterDiscardGuard={registerOpnameGuard}
             show={showOpname}
           />
-        </View>
+        </Shown>
       ) : null}
     </InventoryRuntimeProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   sections: { marginBottom: space.md },
 });
