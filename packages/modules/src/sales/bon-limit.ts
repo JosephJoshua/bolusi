@@ -5,7 +5,9 @@ import type { Kysely } from 'kysely';
 import { knownFrom, type OpRuleContext } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { REPAIR_OP } from '../repair/constants.js';
 import type { RepairCustomersTable } from '../repair/schema.js';
+import { customerPhone } from '../shared/same-customer.js';
 import { SALES_OP } from './constants.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -18,23 +20,34 @@ const BON_TERMS = [
   SALES_OP.customerBonLimitSet,
 ] as const;
 
+/** What the server knows of the device that made an op; empty on a device. */
+type Heard = Pick<OpRuleContext<never>, 'unheardFrom'>;
+
 /**
- * The records whose terms a customer may go by: their own, and the one it was joined into. The terms
- * are the kept record's, or its own while the phone had not heard of the join.
+ * The records whose terms a customer goes by: the one theirs was joined into, else their own. A
+ * phone that had not heard of the join, or of the two being separated again, may go by the other.
  */
 export async function termRecords(
   db: Db,
   op: SignedOperation,
+  ctx: Heard,
   customerId: string,
 ): Promise<readonly string[]> {
   const recorded = await db
     .selectFrom('repairCustomers')
-    .select('joinedInto')
+    .select(['joinedInto', 'separatedFrom'])
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .where('id', '=', customerId)
     .executeTakeFirst();
-  return [...(recorded?.joinedInto == null ? [] : [recorded.joinedInto]), customerId];
+  const joinedInto = recorded?.joinedInto ?? null;
+  const [now, before, change] =
+    joinedInto === null
+      ? [customerId, recorded?.separatedFrom ?? null, REPAIR_OP.customerSeparated]
+      : [joinedInto, customerId, REPAIR_OP.customerJoined];
+  if (before === null) return [now];
+  const missed = (await ctx.unheardFrom?.([change], [customerId])) ?? null;
+  return missed === null ? [now] : [now, before];
 }
 
 /**
@@ -44,11 +57,12 @@ export async function termRecords(
 export async function categoriesSince(
   db: Db,
   op: SignedOperation,
+  ctx: Heard,
   customerId: string,
   since: number,
 ): Promise<readonly string[]> {
   const found = new Set<string>();
-  for (const id of await termRecords(db, op, customerId)) {
+  for (const id of await termRecords(db, op, ctx, customerId)) {
     for (const categoryId of await recordCategoriesSince(db, op, id, since)) found.add(categoryId);
   }
   return [...found];
@@ -131,12 +145,13 @@ function inForceSince<T extends { readonly setAt: number | string }>(
 export async function bonLimitSince(
   db: Db,
   op: SignedOperation,
+  ctx: Heard,
   customerId: string,
   since: number,
   categoryId?: string,
 ): Promise<number> {
   let limit = 0;
-  for (const id of await termRecords(db, op, customerId)) {
+  for (const id of await termRecords(db, op, ctx, customerId)) {
     for (const one of await recordCategoriesSince(db, op, id, since)) {
       if (categoryId !== undefined && one !== categoryId) continue;
       limit = Math.max(limit, await bonLimitAt(db, op, id, one, since));
@@ -201,18 +216,11 @@ export async function customerBonLimit(
   db: Db,
   customerId: string,
 ): Promise<number> {
-  const recorded = await db
-    .selectFrom('repairCustomers')
-    .select('phone')
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .where('id', '=', customerId)
-    .executeTakeFirst();
-  if (recorded === undefined || recorded.phone === null) return 0;
+  if ((await customerPhone(db, op.storeId ?? '', customerId)) === null) return 0;
   const since = await knownFrom(op, ctx, BON_TERMS, [
     op.tenantId,
     ...(op.storeId === null ? [] : [op.storeId]),
-    ...(await termRecords(db, op, customerId)),
+    ...(await termRecords(db, op, ctx, customerId)),
   ]);
-  return bonLimitSince(db, op, customerId, since);
+  return bonLimitSince(db, op, ctx, customerId, since);
 }

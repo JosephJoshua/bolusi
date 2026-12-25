@@ -15,7 +15,7 @@ import type {
 } from '@bolusi/core';
 import { z } from 'zod';
 
-import { REPAIR_PERMISSION, REPAIR_STORE_JOB_ENTITY } from './constants.js';
+import { REPAIR_OP, REPAIR_PERMISSION, REPAIR_STORE_JOB_ENTITY } from './constants.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import type { RepairDatabase, RepairStoreJobsTable } from './schema.js';
 
@@ -167,11 +167,48 @@ export const storeJobWithdrawnApplier: ProjectionApplier<RepairDatabase> = async
 };
 
 /** The first store owes what the other bills, on its repair of that trip once the phone is back. */
-async function billOutsideJob(db: Db, jobId: string): Promise<void> {
+async function billOutsideJob(db: Db, storeJobId: string): Promise<void> {
+  const trips = await db
+    .selectFrom('repairOutsideJobs')
+    .select('id')
+    .where('storeJobId', '=', storeJobId)
+    .execute();
+  for (const { id } of trips) await settleOutsidePrice(db, id);
+}
+
+/**
+ * What one outside repair costs, from everything said of it: another store's own bill, else the
+ * latest price typed, else the one it came back with (its row in the history, under the same id). A
+ * phone whose clock runs behind signs its price before the trip it is about, so that may fold first.
+ */
+export async function settleOutsidePrice(db: Db, jobId: string): Promise<void> {
+  const job = await db
+    .selectFrom('repairOutsideJobs')
+    .select(['ticketId', 'storeId', 'storeJobId'])
+    .where('id', '=', jobId)
+    .executeTakeFirst();
+  if (job === undefined) return;
+  const said = (
+    await db
+      .selectFrom('repairTicketEvents')
+      .select(['id', 'detailJson'])
+      .where('ticketId', '=', job.ticketId)
+      .where('storeId', '=', job.storeId)
+      .where((eb) => eb.or([eb('id', '=', jobId), eb('kind', '=', REPAIR_OP.outsidePriced)]))
+      .orderBy('at')
+      .orderBy('id')
+      .execute()
+  ).map((event) => ({
+    id: event.id,
+    ...(JSON.parse(event.detailJson) as { jobId?: string; amount?: number }),
+  }));
+  const typed = said.filter((event) => event.jobId === jobId).at(-1);
+  const cameWith = said.find((event) => event.id === jobId);
+  const billed = job.storeJobId === null ? null : await storeJobPrice(db, job.storeJobId);
   await db
     .updateTable('repairOutsideJobs')
-    .set({ price: await storeJobPrice(db, jobId) })
-    .where('storeJobId', '=', jobId)
+    .set({ price: billed ?? typed?.amount ?? cameWith?.amount ?? null })
+    .where('id', '=', jobId)
     .execute();
 }
 
@@ -293,6 +330,7 @@ export interface StoreJobRow {
   /** This store's own repair the phone comes back from, with its warranty's end; null for none. */
   readonly claimOf: {
     readonly ticketId: string;
+    readonly customerId: string;
     readonly ticketNumber: string;
     readonly warrantyUntil: number;
   } | null;
@@ -397,7 +435,7 @@ async function claimsUnderWarranty(
     const repaired = await db
       .selectFrom('repairStoreJobs as j')
       .innerJoin('repairTickets as t', 't.id', 'j.takenTicketId')
-      .select(['t.id', 't.ticketNumber', 't.repairTypesJson', 't.returnedAt'])
+      .select(['t.id', 't.customerId', 't.ticketNumber', 't.repairTypesJson', 't.returnedAt'])
       .where('j.tenantId', '=', tenantId)
       .where('j.toStoreId', '=', storeId)
       .where('j.ticketId', '=', job.claimOf)
@@ -421,6 +459,7 @@ async function claimsUnderWarranty(
     if (until === null || claimed !== undefined) continue;
     claims.set(job.id, {
       ticketId: repaired.id,
+      customerId: repaired.customerId,
       ticketNumber: repaired.ticketNumber,
       warrantyUntil: until,
     });

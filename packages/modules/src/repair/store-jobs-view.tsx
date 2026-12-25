@@ -35,10 +35,7 @@ export function useOtherShops(): readonly ShopName[] {
 
 /** This store's own repair a phone on its way here comes back from, while its warranty runs. */
 function claimed(job: StoreJobRow, now: number): StoreJobRow['claimOf'] {
-  // A claim is opened for the customer of the servisan it claims on, which is that store.
-  return job.claimOf !== null && job.customerId !== null && now <= job.claimOf.warrantyUntil
-    ? job.claimOf
-    : null;
+  return job.claimOf !== null && now <= job.claimOf.warrantyUntil ? job.claimOf : null;
 }
 
 /**
@@ -47,14 +44,16 @@ function claimed(job: StoreJobRow, now: number): StoreJobRow['claimOf'] {
  */
 export function storeJobIntakeDraft(job: StoreJobRow, storeName: string, now: number): IntakeDraft {
   const claimOf = claimed(job, now);
+  // A claim is opened for the customer of the servisan it claims on: that store, as recorded then.
+  const customerId = claimOf?.customerId ?? job.customerId;
   const empty = emptyIntakeDraft();
   const lock = job.devicePasscode === null ? null : decodeScreenLock(job.devicePasscode);
   return {
     ...empty,
     customer:
-      job.customerId === null
+      customerId === null
         ? { kind: 'new', name: storeName, phone: '' }
-        : { kind: 'existing', customerId: job.customerId, name: storeName, phone: '' },
+        : { kind: 'existing', customerId, name: storeName, phone: '' },
     device: {
       ...empty.device,
       brand: job.deviceBrand,

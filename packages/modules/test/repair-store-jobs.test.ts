@@ -441,6 +441,31 @@ describe('what the other store hears after the phone is handed back', () => {
     expect((await ticketOf(first, ticketId)).storeJob).toMatchObject({ price: PRICE });
   });
 
+  test('a price typed while its bill was withdrawn stands again when a later bill is', async () => {
+    const { first, second, sync, followUp, ticketId, theirs } = await handedBack(7241);
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    await sync(first);
+    const undo = async () => {
+      await second.run('undoHandover', { ticketId: theirs, reason: 'Salah' }, second.ownerId);
+      await sync(second);
+      expect(await followUp(theirs)).toBe(REPAIR_OP.storeJobWithdrawn);
+    };
+    await undo();
+    const [trip] = await owed(first, ticketId);
+    expect(trip).toMatchObject({ price: null });
+    const { outsideJobs } = await ticketOf(first, ticketId);
+    await first.run(
+      'priceOutsideJob',
+      { ticketId, jobId: outsideJobs[0]!.id, price: 90_000 },
+      first.cashierId,
+    );
+    await handedLater(second, theirs);
+    await sync(second);
+    expect(await owed(first, ticketId)).toMatchObject([{ price: PRICE }]);
+    await undo();
+    expect(await owed(first, ticketId)).toMatchObject([{ price: 90_000 }]);
+  });
+
   test('a phone lost there is said to the first store', async () => {
     const { first, second, sync, followUp } = await stores(7221);
     const ticketId = await sent(first, second.storeId);
@@ -521,6 +546,7 @@ describe('a repair of theirs that comes back', () => {
     const before = await ticketOf(second, theirs);
     expect(job!.claimOf).toEqual({
       ticketId: theirs,
+      customerId: before.customerId,
       ticketNumber: before.ticketNumber,
       warrantyUntil: warrantyUntil(before.repairTypes, before.returnedAt),
     });
@@ -530,6 +556,10 @@ describe('a repair of theirs that comes back', () => {
       claimOf: { ticketId: theirs },
       lines: [{ amount: 0 }],
     });
+    // Under the record that repair was done for, also when the store was written down twice.
+    expect(
+      storeJobIntakeDraft({ ...job!, customerId: first.ownerId }, 'Toko A', second.now()).customer,
+    ).toMatchObject({ kind: 'existing', customerId: before.customerId });
     // After the warranty it comes in as an ordinary repair, priced as any.
     expect(storeJobIntakeDraft(job!, 'Toko A', job!.claimOf!.warrantyUntil + 1).claimOf).toBeNull();
 
@@ -606,6 +636,29 @@ describe('what the server refuses', () => {
     expect(await forged(7151, type, payload({ fromStoreId: THIRD_STORE }))).toBe(
       'repair.refusal.storeJobNotFound',
     );
+  });
+
+  test("a customer's own servisan put on the first store's bill", async () => {
+    const { first, second, server, sync, unsent } = await stores(7191);
+    await sent(first, second.storeId);
+    await sync(first);
+    const { ticketId: customers } = (await second.run(
+      'openTicket',
+      intake(second),
+      second.cashierId,
+    )) as { ticketId: string };
+    await sync(second);
+    await taken(second);
+    const ops = await unsent(second);
+    for (const [n, op] of ops.entries()) {
+      if (op.type !== REPAIR_OP.storeJobTaken) {
+        await server.deliverPulled(op, 200 + n);
+        continue;
+      }
+      const theirs = { ...op, payload: { ...op.payload, ticketId: customers } };
+      expect(await refusal(server.checkRule(theirs))).not.toBe('accepted');
+      expect(await refusal(server.checkRule(op))).toBe('accepted');
+    }
   });
 
   test('a handover a device says was taken back', async () => {

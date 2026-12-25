@@ -119,7 +119,7 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
     const previous = ops[index - 1];
     ops.push(
       builder.append(
-        follows.has(index) && previous !== undefined
+        (follows.has(index) || spec.type === 'repair.store_job_taken') && previous !== undefined
           ? { ...spec, timestamp: previous.timestamp }
           : withTrip(withCountTime(spec, ops), ops),
       ),
@@ -1164,6 +1164,13 @@ function journey(world: ChainWorld): OpSpec[] {
     });
     return [
       opened(hopelessTicket, formatTicketNumber(world.deviceId, 5), id(0x2e7)),
+      // Another store's phone: taken in by the same command that opens its servisan.
+      {
+        type: 'repair.store_job_taken',
+        entityType: 'repair_store_job',
+        entityId: INCOMING_PHONE,
+        payload: { fromStoreId: OTHER_STORE, ticketId: hopelessTicket },
+      },
       { ...on('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
       on('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
       { ...on('repair.work_started', {}), schemaVersion: 2 },
@@ -1239,10 +1246,6 @@ function journey(world: ChainWorld): OpSpec[] {
       onJob('repair.store_job_closed', job, { toStoreId: OTHER_STORE }),
       on('repair.outside_priced', { price: 40_000 }),
       // The servisan given up on is the other store's phone: handed back at nothing.
-      onJob('repair.store_job_taken', INCOMING_PHONE, {
-        fromStoreId: OTHER_STORE,
-        ticketId: hopelessTicket,
-      }),
       {
         ...onTicket('repair.device_returned', {
           handoverPhoto: photo(10),

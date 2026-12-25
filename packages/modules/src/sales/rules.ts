@@ -46,6 +46,7 @@ import type { InventoryDatabase } from '../inventory/schema.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
+import { customerPhone } from '../shared/same-customer.js';
 import {
   SALE_NUMBER_PREFIX,
   SALES_APPROVAL_KIND,
@@ -237,7 +238,6 @@ export async function priceCategoriesBasis(db: Db, tenantId: string): Promise<nu
 
 interface StoreCustomer {
   readonly id: string;
-  readonly phone: string | null;
 }
 
 async function requireCustomer(
@@ -247,7 +247,7 @@ async function requireCustomer(
 ): Promise<StoreCustomer> {
   const customer = await db
     .selectFrom('repairCustomers')
-    .select(['id', 'phone'])
+    .select('id')
     .where('id', '=', customerId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -259,8 +259,14 @@ async function requireCustomer(
   });
 }
 
-function requirePhone(customer: StoreCustomer, field: string): void {
-  if (customer.phone !== null && customer.phone.trim() !== '') return;
+/** The store can call them, on the number of any record of theirs. */
+async function requirePhone(
+  db: Db,
+  op: SignedOperation,
+  customer: StoreCustomer,
+  field: string,
+): Promise<void> {
+  if ((await customerPhone(db, op.storeId ?? '', customer.id)) !== null) return;
   throw refuse('needsPhone', {
     code: 'VALIDATION_FAILED',
     details: { field, issue: 'the customer has no phone number' },
@@ -285,13 +291,13 @@ export const customerCategorySetRule: Rule = async (op, { db }) => {
       details: { field: 'categoryId', issue: 'not on the category list' },
     });
   }
-  requirePhone(customer, 'categoryId');
+  await requirePhone(db, op, customer, 'categoryId');
 };
 
 export const customerBonLimitSetRule: Rule = async (op, { db }) => {
   const customer = await requireCustomer(db, op);
   const { bonLimit } = payloadOf<{ bonLimit: number | null }>(op);
-  if (bonLimit !== null && bonLimit > 0) requirePhone(customer, 'bonLimit');
+  if (bonLimit !== null && bonLimit > 0) await requirePhone(db, op, customer, 'bonLimit');
 };
 
 /** A KTP is kept for a customer of this store, with a number a KTP can carry. */
@@ -332,7 +338,7 @@ export const customerKtpMarkedRule: Rule = async (op, { db, readHere }) => {
 export const openingBonRecordedRule: Rule = async (op, { db }) => {
   const { customerId } = payloadOf<OpeningBonRecordedPayload>(op);
   const customer = await requireCustomer(db, op, customerId);
-  requirePhone(customer, 'customerId');
+  await requirePhone(db, op, customer, 'customerId');
   const same = await customersSharingPhone(db as unknown as Kysely<never>, {
     tenantId: op.tenantId,
     storeId: op.storeId ?? '',
@@ -551,7 +557,7 @@ async function soldFrom(
   const records = [
     op.tenantId,
     op.storeId,
-    ...(sale.customerId === null ? [] : await termRecords(ctx.db, op, sale.customerId)),
+    ...(sale.customerId === null ? [] : await termRecords(ctx.db, op, ctx, sale.customerId)),
     sale.quoteId,
     ...itemIds,
     ...items.flatMap((item) => [item.productId, item.categoryId]),
@@ -693,7 +699,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
     await requireCustomer(db, { ...op, entityId: payload.customerId });
-    categories = await categoriesSince(db, op, payload.customerId, since);
+    categories = await categoriesSince(db, op, ctx, payload.customerId, since);
   }
   requireCategoryIn(categories, payload.categoryId);
 
@@ -758,7 +764,15 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     );
   }
   if (payload.bon > 0)
-    await requireBonAllowed(db, op, payload.customerId, payload.categoryId, payload.bon, since);
+    await requireBonAllowed(
+      db,
+      op,
+      ctx,
+      payload.customerId,
+      payload.categoryId,
+      payload.bon,
+      since,
+    );
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -1000,7 +1014,7 @@ async function requireQuoteHead(
   await requireCustomer(db, op, payload.customerId);
   // A promise, not goods that left: at the customer's category then, whatever the phone had heard.
   requireCategoryIn(
-    await categoriesSince(db, op, payload.customerId, op.timestamp),
+    await categoriesSince(db, op, ctx, payload.customerId, op.timestamp),
     payload.categoryId,
   );
   await requireListedLines(ctx, op, payload.lines, payload.categoryId, since, null);
@@ -1096,7 +1110,7 @@ export const orderLinkSetRule: Rule = async (op, ctx) => {
   const customer = await requireCustomer(ctx.db, op);
   const { nonce, code } = payloadOf<OrderLinkSetPayload>(op);
   if (nonce === null || code === null) return;
-  requirePhone(customer, 'entityId');
+  await requirePhone(ctx.db, op, customer, 'entityId');
   const expected = orderCodeFor(
     { tenantId: op.tenantId, storeId: op.storeId ?? '', customerId: op.entityId },
     nonce,
@@ -1203,6 +1217,7 @@ export const paketSetRule: Rule = async (op, { db }) => {
 async function requireBonAllowed(
   db: Db,
   op: SignedOperation,
+  ctx: Parameters<Rule>[1],
   customerId: string | null,
   categoryId: string,
   bon: number,
@@ -1215,8 +1230,8 @@ async function requireBonAllowed(
       details: { field: 'bon', issue: 'bon needs a named customer' },
     });
   }
-  requirePhone(await requireCustomer(db, { ...op, entityId: customerId }), 'bon');
-  const limit = await bonLimitSince(db, op, customerId, knownFrom, categoryId);
+  await requirePhone(db, op, await requireCustomer(db, op, customerId), 'bon');
+  const limit = await bonLimitSince(db, op, ctx, customerId, knownFrom, categoryId);
   if (bon > limit) {
     throw refuse('bonOverLimit', {
       code: 'VALIDATION_FAILED',

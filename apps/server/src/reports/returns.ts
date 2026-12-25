@@ -134,8 +134,9 @@ function ticketsOf(db: TenantDb) {
       't.deviceModel',
       't.deviceImei',
       // Repaired by someone outside (Servis di luar), it is no technician of the store's own work.
+      // One that came back free was not repaired there.
       sql<string | null>`CASE WHEN EXISTS (
-        SELECT 1 FROM repair_outside_jobs j WHERE j.ticket_id = t.id
+        SELECT 1 FROM repair_outside_jobs j WHERE j.ticket_id = t.id AND (j.price IS NULL OR j.price > 0)
       ) THEN NULL ELSE t.technician_id END`.as('technicianId'),
       't.claimOfTicketId',
       't.outcome',

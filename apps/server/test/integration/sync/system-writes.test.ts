@@ -1195,18 +1195,26 @@ test('a servisan done for another store tells it when the phone is not handed ba
       takenTicketId: ticket,
       takenBy: userId,
       takenAt: at,
-      price: 350_000n,
-      repaired: 1,
-      returnedBy: userId,
-      returnedAt: at,
     })
     .execute();
+  // Handed back by a counter whose clock ran 8 minutes fast and was set right after.
+  const fast = T0 + 3_600_000 + 8 * 60_000;
+  await s.pushPc([
+    {
+      type: 'repair.store_job_returned',
+      entityType: 'repair_store_job',
+      entityId: job,
+      timestamp: fast,
+      payload: { fromStoreId: first, price: 0, repaired: true },
+    },
+  ]);
   const told = async () => ({
     ops: (
       await db
         .selectFrom('operations')
         .select(['type', 'payload', 'deviceId', 'storeId', 'otherStoreId'])
         .where('entityId', '=', job)
+        .where('source', '=', 'system')
         .orderBy('serverSeq')
         .execute()
     ).map((op) => ({ ...op, lost: (op.payload as { lost?: boolean }).lost })),

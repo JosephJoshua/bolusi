@@ -40,6 +40,27 @@ export async function customerRecords(
   };
 }
 
+/** A number the customer is reached on: the first of their records that has one, the kept one first. */
+export function phoneOf(records: readonly { readonly phone: string | null }[]): string | null {
+  return records.find(({ phone }) => phone !== null && phone.trim() !== '')?.phone ?? null;
+}
+
+/** `phoneOf` for the customer a record belongs to. */
+export async function customerPhone(
+  db: { readonly selectFrom: unknown },
+  storeId: string,
+  customerId: string,
+): Promise<string | null> {
+  const mine = (await customerRecords(db, storeId)).all(customerId);
+  const rows = await (db as unknown as Kysely<CustomersDatabase>)
+    .selectFrom('repairCustomers')
+    .select(['id', 'phone'])
+    .where('storeId', '=', storeId)
+    .where('id', 'in', [...mine])
+    .execute();
+  return phoneOf(mine.flatMap((id) => rows.filter((row) => row.id === id)));
+}
+
 /** A map by customer record, summed under the record each customer is kept under. */
 export function underKept(
   amounts: ReadonlyMap<string, number>,

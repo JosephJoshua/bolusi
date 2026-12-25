@@ -1795,6 +1795,7 @@ export interface RepairCustomers {
   joinedInto: string | null;
   name: string;
   phone: string | null;
+  separatedFrom: string | null;
   storeId: string;
   tenantId: string;
   updatedAt: Int8;

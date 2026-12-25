@@ -64,7 +64,7 @@ import { catalogKeys } from './device-models.js';
 import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
-import { storeJobPrice } from './store-jobs.js';
+import { settleOutsidePrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -1157,6 +1157,7 @@ export const customerRegisteredApplier: ProjectionApplier<RepairDatabase> = asyn
       updatedBy: op.userId,
       updatedAt: op.timestamp,
       joinedInto: null,
+      separatedFrom: null,
     })
     .execute();
 };
@@ -1173,7 +1174,7 @@ export const customerJoinedApplier: ProjectionApplier<RepairDatabase> = async (d
 export const customerSeparatedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   await db
     .updateTable('repairCustomers')
-    .set({ joinedInto: null })
+    .set((eb) => ({ separatedFrom: eb.ref('joinedInto'), joinedInto: null }))
     .where('id', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
     .execute();
@@ -1833,56 +1834,15 @@ export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (d
       storeJobId: payload.storeJobId ?? null,
     })
     .execute();
-  await settleOutsidePrice(db, op.entityId, storeIdOf(op), op.id);
+  await settleOutsidePrice(db, op.id);
 };
 
 /** What an outside technician asks for one repair, said later or put right. */
 export const outsidePricedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { jobId, price } = payloadOf<{ jobId: string; price: number }>(op);
   await recordEvent(db, op, { jobId, amount: price });
-  await settleOutsidePrice(db, op.entityId, storeIdOf(op), jobId);
+  await settleOutsidePrice(db, jobId);
 };
-
-/**
- * The latest price said for one outside repair stands over the one it came back with. A phone whose
- * clock runs behind signs its price before the trip it is about, so it may fold first and wait here.
- * Another store's own bill stands over both.
- */
-async function settleOutsidePrice(
-  db: Db,
-  ticketId: string,
-  storeId: string,
-  jobId: string,
-): Promise<void> {
-  const events = await db
-    .selectFrom('repairTicketEvents')
-    .select('detailJson')
-    .where('ticketId', '=', ticketId)
-    .where('storeId', '=', storeId)
-    .where('kind', '=', REPAIR_OP.outsidePriced)
-    .orderBy('at')
-    .orderBy('id')
-    .execute();
-  const said = events
-    .map((event) => JSON.parse(event.detailJson) as { jobId: string; amount: number })
-    .filter((detail) => detail.jobId === jobId)
-    .at(-1);
-  const job = await db
-    .selectFrom('repairOutsideJobs')
-    .select('storeJobId')
-    .where('id', '=', jobId)
-    .executeTakeFirst();
-  const billed = job?.storeJobId == null ? null : await storeJobPrice(db, job.storeJobId);
-  const price = billed ?? said?.amount;
-  if (price === undefined) return;
-  await db
-    .updateTable('repairOutsideJobs')
-    .set({ price })
-    .where('id', '=', jobId)
-    .where('ticketId', '=', ticketId)
-    .where('storeId', '=', storeId)
-    .execute();
-}
 
 /**
  * HP hilang: an owner closed a servisan whose phone is gone. It leaves the store's servisan for good

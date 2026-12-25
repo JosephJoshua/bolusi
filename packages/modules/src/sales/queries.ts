@@ -32,7 +32,12 @@ import { keptCustomers, type JoinedRecord } from '../repair/queries.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode } from '../shared/device-code.js';
-import { customerRecords, keptCustomerSql, underKept } from '../shared/same-customer.js';
+import {
+  customerPhone,
+  customerRecords,
+  keptCustomerSql,
+  underKept,
+} from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -180,7 +185,10 @@ export const handoverBonInput = z
   .object({ customerId: zUuid, ticketId: zUuid, now: zMsEpoch })
   .strict();
 
-/** One customer's terms under the record they are kept under, without what `ticketId` owes itself. */
+/**
+ * One customer's terms under the record they are kept under, without what `ticketId` owes itself.
+ * One the store has no number for takes nothing on bon.
+ */
 export async function handoverBonTerms(
   qctx: Qctx,
   customerId: string,
@@ -192,7 +200,13 @@ export async function handoverBonTerms(
   const others = new Map(
     [...open].map(([id, list]) => [id, list.filter((bon) => bon.documentId !== ticketId)]),
   );
-  return termsOfCustomers(qctx, [records.kept(customerId)], now, { open: others, deposits });
+  const terms = await termsOfCustomers(qctx, [records.kept(customerId)], now, {
+    open: others,
+    deposits,
+  });
+  return (await customerPhone(qctx.db, qctx.storeId ?? '', customerId)) === null
+    ? terms.map((row) => ({ ...row, bonLimit: 0 }))
+    : terms;
 }
 
 /**

@@ -62,6 +62,17 @@ interface Subject {
   readonly template: SignedOperation;
 }
 
+/** The latest any op on this record says it was made; 0 for a new one. */
+async function newestOn(db: TenantDb, tenantId: string, entityId: string): Promise<number> {
+  const row = await db
+    .selectFrom('operations')
+    .select((eb) => eb.fn.max('timestampMs').as('at'))
+    .where('tenantId', '=', tenantId)
+    .where('entityId', '=', entityId)
+    .executeTakeFirst();
+  return Number(row?.at ?? 0);
+}
+
 export function buildSystemWrites(deps: SystemWritesDeps): SystemWritesFn {
   return async (db, tenantId, accepted, fold) => {
     let identity: SystemIdentity | undefined;
@@ -92,15 +103,17 @@ export function buildSystemWrites(deps: SystemWritesDeps): SystemWritesFn {
           if (write === null) continue;
           identity ??= await loadSystemIdentity(db, tenantId, deps.keyStore);
           const now = deps.now();
+          const entityId = write.entityId ?? deps.newId();
           const content = {
             storeId,
             type: write.type,
             entityType: write.entityType,
-            entityId: write.entityId ?? deps.newId(),
+            entityId,
             schemaVersion: write.schemaVersion,
             payload: write.payload,
-            // Never before the record it follows, whatever the phone's clock said.
-            timestamp: Math.max(now, timestamp),
+            // After the record it follows and all that stands on the one it changes, whatever the
+            // phones' clocks said: it is the latest word.
+            timestamp: Math.max(now, timestamp, (await newestOn(db, tenantId, entityId)) + 1),
           };
           const candidate = {
             ...template,

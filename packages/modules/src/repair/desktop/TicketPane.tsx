@@ -719,7 +719,9 @@ export function TicketPane({
         )}
 
         {theirs === null || theirs.back === null ? null : (
-          <Banner tone="warning" message={theirs.back} data-testid="repair.desk.ticket.backThere" />
+          <div data-testid="repair.desk.ticket.backThere">
+            <Banner tone="warning" message={theirs.back} />
+          </div>
         )}
 
         {/* Where the phone is comes before what is wrong with it: it is not on the shelf. */}
