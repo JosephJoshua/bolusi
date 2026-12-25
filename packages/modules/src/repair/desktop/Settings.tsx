@@ -1189,6 +1189,7 @@ function SlipForm({
               label={tn('repair.printSettings.phone')}
               value={form.phone}
               onChange={(event) => edit({ phone: event.target.value })}
+              error={settings.phoneError}
               maxLength={100}
               inputMode="tel"
               data-testid={`${testId}.phone`}

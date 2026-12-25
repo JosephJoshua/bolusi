@@ -175,6 +175,7 @@ function SettingsForm({
             label={tn('repair.printSettings.phone')}
             value={form.phone}
             onChangeText={(phone) => edit({ phone })}
+            errorMessage={settings.phoneError}
             maxLength={100}
             keyboardType="phone-pad"
             testID={`${testID}.phone`}

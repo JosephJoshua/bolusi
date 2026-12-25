@@ -117,8 +117,10 @@ function renderApp(): void {
 
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 
-function typePin(pin: string): void {
+/** Types a PIN and waits until the pad has taken it: at this speed it might be a barcode. */
+async function typePin(pin: string): Promise<void> {
   for (const key of pin) fireEvent.keyDown(window, { key });
+  await new Promise((resolve) => setTimeout(resolve, 110));
 }
 
 /** The colleagues' pages, which are Tim's Karyawan rather than Pengaturan's. */
@@ -291,15 +293,15 @@ describe('Settings on the PC', () => {
     await openSettings();
     fireEvent.click(byTestId('desktop.settings.changePin'));
     await screen.findByTestId('desktop.changePin');
-    typePin('571938');
-    typePin('593026');
-    typePin('593026');
+    await typePin('571938');
+    await typePin('593026');
+    await typePin('593026');
     await waitFor(() =>
       expect(byTestId('desktop.changePin.message').textContent).toBe('PIN lama salah. Coba lagi.'),
     );
-    typePin('274816');
-    typePin('639174');
-    typePin('639174');
+    await typePin('274816');
+    await typePin('639174');
+    await typePin('639174');
     await screen.findByTestId('desktop.changePin.done');
     expect(callsTo('session.changePin')).toEqual([
       [TECH.id, '571938', '593026'],
@@ -364,9 +366,9 @@ describe('Settings on the PC', () => {
     await openSettings();
     fireEvent.click(byTestId('desktop.settings.changePin'));
     await screen.findByTestId('desktop.changePin');
-    typePin('571938');
-    typePin('593026');
-    typePin('361548');
+    await typePin('571938');
+    await typePin('593026');
+    await typePin('361548');
     await waitFor(() =>
       expect(byTestId('desktop.changePin.message').textContent).toContain('tidak sama'),
     );
@@ -389,8 +391,8 @@ describe('Settings on the PC', () => {
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.reset.${TECH.id}`));
     fireEvent.click(await screen.findByTestId('desktop.resetPin.proceed'));
-    typePin('482915');
-    typePin('482915');
+    await typePin('482915');
+    await typePin('482915');
     await screen.findByTestId('desktop.resetPin.done');
     expect(callsTo('session.resetPin')).toEqual([[OWNER.id, TECH.id, '482915']]);
   });
@@ -710,11 +712,11 @@ describe('the approval PIN on the PC', () => {
     fireEvent.change(before, { target: { value: '35.000' } });
     fireEvent.click(byTestId('repair.desk.fees.save'));
     await screen.findByTestId('desktop.approvalAsk');
-    typePin('730264');
+    await typePin('730264');
     await waitFor(() =>
       expect(byTestId('desktop.approvalAsk.message').textContent).toBe('PIN salah. Coba lagi.'),
     );
-    typePin('730265');
+    await typePin('730265');
     await screen.findByTestId('toast');
     expect(opened).toEqual(['730264', '730265']);
     expect(tries).toBe(2);
@@ -767,7 +769,7 @@ describe('the approval PIN on the PC', () => {
     fireEvent.change(before, { target: { value: '35.000' } });
     fireEvent.click(byTestId('repair.desk.fees.save'));
     await screen.findByTestId('desktop.approvalAsk');
-    typePin('730264');
+    await typePin('730264');
     await waitFor(() => expect(callsTo('session.openDecision')).toHaveLength(1));
     fireEvent.click(await screen.findByTestId(`desktop.approvalAsk.${button}`));
     // The main owner proves it with their account password, then types the new PIN twice.
@@ -776,8 +778,8 @@ describe('the approval PIN on the PC', () => {
     });
     fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
     await screen.findByTestId('desktop.approvalSetup.pad');
-    typePin('418273');
-    typePin('418273');
+    await typePin('418273');
+    await typePin('418273');
     fireEvent.click(await screen.findByTestId('desktop.approvalSetup.finish'));
     await screen.findByTestId('toast');
     expect(callsTo('approvalPin.set')).toEqual([
@@ -818,13 +820,13 @@ describe('the approval PIN on the PC', () => {
       target: { value: 'salah' },
     });
     fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
-    typePin('418273');
-    typePin('418273');
+    await typePin('418273');
+    await typePin('418273');
     await screen.findByText('Kata sandi salah.');
     fireEvent.change(byTestId('desktop.approvalSetup.password'), { target: { value: 'benar' } });
     fireEvent.click(byTestId('desktop.approvalSetup.passwordNext'));
-    typePin('418273');
-    typePin('418273');
+    await typePin('418273');
+    await typePin('418273');
     await screen.findByTestId('desktop.approvalSetup.done');
     expect(callsTo('approvalPin.set').map((args) => args[2])).toEqual([
       { kind: 'password', password: 'salah' },
@@ -866,6 +868,35 @@ describe('repair settings on the PC', () => {
     await screen.findByTestId('toast');
     const run = callsTo('searchWords.run').find((args) => args[1] === 'changeSearchWords');
     expect(run?.[2]).toEqual({ groups: [['lcd', 'layar']] });
+  });
+
+  it('ends a search word with a comma on Enter, so two words never run into one', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, WORDS)) }));
+    renderApp();
+    await openSettings('searchWords');
+    fireEvent.click(await screen.findByTestId('desktop.settings.searchWords.add'));
+    const field = document.activeElement as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: 'aki' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('aki, ');
+    // Once is enough.
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('aki, ');
+  });
+
+  it('refuses a phone line on the slip with no number in it, and takes a number', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await openSettings('slip');
+    const phone = await screen.findByTestId('repair.desk.slip.phone');
+    fireEvent.change(phone, { target: { value: 'abc' } });
+    fireEvent.click(byTestId('repair.desk.slip.save'));
+    await screen.findByText('Nomor HP belum benar. Periksa kembali.');
+    const saves = () => callsTo('repair.run').filter((args) => args[1] === 'setPrintSettings');
+    expect(saves()).toEqual([]);
+    fireEvent.change(phone, { target: { value: 'WA 0812-3456-7890 / (0981) 21234' } });
+    fireEvent.click(byTestId('repair.desk.slip.save'));
+    await waitFor(() => expect(saves()).toHaveLength(1));
   });
 
   it('says how many groups a tried word shows of all of them', async () => {
