@@ -8,6 +8,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 export type PinPadState = 'entry' | 'error' | 'locked' | 'busy';
 
+/** Every digit of a PIN in this time is a barcode scanner typing: a hand takes far longer. */
+const SCANNED_WITHIN_MS = 250;
+/** A scanner's next key comes well within this; after a pause this long the pad listens again. */
+const SCAN_PAUSE_MS = 100;
+
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', null, '0', 'delete'] as const;
 
 export function PinPad({
@@ -33,6 +38,16 @@ export function PinPad({
   completeRef.current = onComplete;
 
   const typed = useRef('');
+  // A code scanned at the pad is no try at the PIN. It is longer than one, so a PIN that came at a
+  // scanner's speed waits a moment for the rest of the code: more keys, and none of them count.
+  const startedAt = useRef(0);
+  const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLayoutEffect(
+    () => () => {
+      if (waiting.current !== null) clearTimeout(waiting.current);
+    },
+    [],
+  );
   const press = useCallback(
     (key: string) => {
       if (!live) return;
@@ -49,15 +64,48 @@ export function PinPad({
     [live, length],
   );
 
+  const latestPress = useRef(press);
+  latestPress.current = press;
+
   // The whole window types into the pad: there is nothing else on a PIN screen to type into.
   // Attached as the pad shows and detached as it goes, in the same commit: a passive effect lags a
   // frame, so keys typed straight after the next step appeared went to the pad it replaced.
   useLayoutEffect(() => {
+    const later = (then: () => void): void => {
+      if (waiting.current !== null) clearTimeout(waiting.current);
+      waiting.current = setTimeout(() => {
+        waiting.current = null;
+        then();
+      }, SCAN_PAUSE_MS);
+    };
     const onKey = (event: KeyboardEvent): void => {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (/^[0-9]$/.test(event.key)) press(event.key);
-      else if (event.key === 'Backspace') press('delete');
-      else return;
+      if (waiting.current !== null && (event.key.length === 1 || event.key === 'Enter')) {
+        event.preventDefault();
+        typed.current = '';
+        setDigits('');
+        later(() => undefined);
+        return;
+      }
+      if (/^[0-9]$/.test(event.key)) {
+        if (typed.current === '') startedAt.current = event.timeStamp;
+        if (
+          live &&
+          typed.current.length === length - 1 &&
+          event.timeStamp - startedAt.current < SCANNED_WITHIN_MS
+        ) {
+          setDigits(`${typed.current}${event.key}`);
+          later(() => latestPress.current(event.key));
+        } else press(event.key);
+      } else if (event.key === 'Backspace') {
+        if (waiting.current === null) press('delete');
+        else {
+          // Only the last digit is waiting: it is the one taken back.
+          clearTimeout(waiting.current);
+          waiting.current = null;
+          setDigits(typed.current);
+        }
+      } else return;
       event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
