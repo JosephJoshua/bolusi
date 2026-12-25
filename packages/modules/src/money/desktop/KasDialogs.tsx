@@ -7,25 +7,34 @@ import { useVoidPayment } from '../void-ask.js';
 import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatMoney, formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Banner, Button, CaptureTile, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
-import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
+import {
+  CASH_ACCOUNT,
+  FROM_BANK,
+  MAX_REASON,
+  MAX_REFERENCE,
+  MONEY_PERMISSION,
+} from '../constants.js';
 import { drawerLabel, useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
   CASH_MOVE_LABEL,
-  bankRoute,
-  accountLabel,
-  differenceText,
+  COUNT_OUTCOME,
+  OUTCOME_TONE,
+  differenceLine,
   differenceTone,
   settleSum,
   type NamedBalance,
   receiveLabel,
+  recordFacts,
 } from '../kas.js';
+import { useMoneyCategories } from '../category-settings.js';
 import { rupiah } from '../payment-entry.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { canSimulateQris } from '../qris.js';
@@ -111,6 +120,8 @@ export function CountCashDialog({
     submit,
     dirty,
     recount,
+    drawerLine,
+    overtaken,
   } = useCashCount(onDone, now);
   const testId = 'money.desk.count';
   const cards = cardsWaiting(useCardMachines());
@@ -118,6 +129,7 @@ export function CountCashDialog({
   return (
     <MoneyDialog
       title={tm('money.kas.count')}
+      description={drawerLine ?? undefined}
       runner={runner}
       // A check saved at Cek is on record: leaving loses only what was typed after it.
       dirty={dirty}
@@ -143,6 +155,7 @@ export function CountCashDialog({
       }
       testId={testId}
     >
+      {overtaken === null ? null : <Banner tone="info" message={overtaken} className="mb-1" />}
       {cartsLeft > 0 ? (
         <Banner
           tone="warning"
@@ -206,8 +219,8 @@ export function CountCashDialog({
         <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
           <AmountLine
             label={tm('money.count.outcome')}
-            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
-            tone={view.outcome === 'exact' ? 'success' : 'danger'}
+            value={tm(COUNT_OUTCOME[view.outcome])}
+            tone={OUTCOME_TONE[view.outcome]}
             strong
             testId={`${testId}.outcome`}
           />
@@ -222,8 +235,7 @@ export function CountCashDialog({
           />
           {view.difference === null ? null : (
             <AmountLine
-              label={tm('money.count.difference')}
-              value={differenceText(view.difference)}
+              {...differenceLine(view.difference, view.opening)}
               tone={differenceTone(view.difference)}
               strong
               testId={`${testId}.difference`}
@@ -343,7 +355,7 @@ export function MoveCashDialog({
       size="md"
       testId={testId}
     >
-      {checked}
+      {kind === FROM_BANK ? null : checked}
       {move.spendWarning === null ? null : (
         <SpendWarningNote warning={move.spendWarning} testId={`${testId}.spend`} />
       )}
@@ -413,6 +425,8 @@ export function MoveCashDialog({
               testId={`${testId}.bankTo`}
             />
           </div>
+          {/* Beside where it goes, so the amount and what is still missing are in view together. */}
+          {checked}
           <AmountField
             label={tm('money.move.bankFee')}
             digits={move.bank.feeDigits}
@@ -421,16 +435,23 @@ export function MoveCashDialog({
           />
         </>
       )}
-      {kind === 'deposit' && banks.length > 1 ? (
+      {kind === 'deposit' && banks.length > 0 ? (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.account')}</span>
-          <Segmented
-            label={tm('money.move.account')}
-            options={banks.map((row) => ({ value: row.id, label: row.name }))}
-            value={depositAccount?.id ?? null}
-            onChange={(id) => setAccount(`account:${id}`)}
-            testId={`${testId}.account`}
-          />
+          {/* The only bank account is a fact, not a choice. */}
+          {banks.length === 1 ? (
+            <span className="text-body text-text" data-testid={`${testId}.account`}>
+              {banks[0]!.name}
+            </span>
+          ) : (
+            <Segmented
+              label={tm('money.move.account')}
+              options={banks.map((row) => ({ value: row.id, label: row.name }))}
+              value={depositAccount?.id ?? null}
+              onChange={(id) => setAccount(`account:${id}`)}
+              testId={`${testId}.account`}
+            />
+          )}
         </div>
       ) : null}
       {kind === 'transfer' ? (
@@ -503,22 +524,30 @@ export function SettleCountDialog({
   /** Another drawer than this PC's, when the count is of one. */
   readonly drawer?: DrawerRow | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
-    count,
-    onDone,
-    drawer,
-  );
+  const {
+    runner,
+    reason,
+    setReason,
+    live,
+    drawerName,
+    countedBy,
+    hint,
+    submit,
+    opening,
+    title,
+    save,
+  } = useSettleCount(count, onDone, drawer);
   const sum = settleSum(live);
   const testId = 'money.desk.settle';
 
   return (
     <MoneyDialog
-      title={tm('money.settle.title')}
+      title={title}
       description={countedBy}
       runner={runner}
       dirty={reason.trim() !== ''}
       onClose={onClose}
-      submitLabel={tm('money.settle.save')}
+      submitLabel={save}
       onSubmit={submit}
       submitDisabled={hint !== null}
       hint={hint}
@@ -556,12 +585,16 @@ export function SettleCountDialog({
           {tm('money.settle.note', { note: live.note })}
         </p>
       )}
-      <ReasonField
-        label={tm('money.settle.reason')}
-        value={reason}
-        onChange={setReason}
-        testId={`${testId}.reason`}
-      />
+      {opening ? (
+        <p className="text-body text-text-muted">{tm('money.settle.openingHint')}</p>
+      ) : (
+        <ReasonField
+          label={tm('money.settle.reason')}
+          value={reason}
+          onChange={setReason}
+          testId={`${testId}.reason`}
+        />
+      )}
     </MoneyDialog>
   );
 }
@@ -908,6 +941,7 @@ export function VoidPaymentDialog({
   const { runner, reason, setReason, kind, explain, ask, customer, blocked, submit } =
     useVoidPayment(entry, { onDone, onAsked });
   const drawers = useStoreDrawers();
+  const categories = useMoneyCategories();
   const testId = 'money.desk.void';
 
   return (
@@ -928,17 +962,21 @@ export function VoidPaymentDialog({
           {formatMoney(entry.amount)}
         </span>
         <span className="text-body text-text-muted">
-          {[
-            customer,
-            bankRoute(entry, accounts, drawers) ??
-              accountLabel(entry.account ?? '', accounts, drawers),
-            entry.documentLabel,
-            formatDayTime(entry.createdAt),
-          ]
-            .filter((part) => part !== null && part !== '')
-            .join(' · ')}
+          {recordFacts(entry, { accounts, drawers, categories, customer }, kind.title)}
         </span>
       </div>
+      {ask.warning === null ? null : (
+        <div className="flex gap-2">
+          <TriangleAlert size={16} aria-hidden className="mt-1 shrink-0 text-warning" />
+          <p
+            className="text-body font-semibold text-warning"
+            role="alert"
+            data-testid={`${testId}.matched`}
+          >
+            {ask.warning}
+          </p>
+        </div>
+      )}
       <p className="text-body text-text">{explain}</p>
       {ask.limit === null ? null : (
         <p className="text-small text-text-muted" data-testid={`${testId}.limit`}>

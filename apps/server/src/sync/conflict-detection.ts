@@ -112,12 +112,17 @@ export interface InvariantCheck {
   readonly locks?: true;
   /**
    * The record the flag is about, when that is not the op's own entity (a part taken, flagged on
-   * its servisan). Asked only after `fires`.
+   * its servisan). Asked only after `fires`. `authors` names who may not mark it checked, when that
+   * is not the op's author: the record it is about is someone else's.
    */
   entity?(
     db: TenantDb,
     op: SignedOperation,
-  ): Promise<{ readonly entityType: string; readonly entityId: string }>;
+  ): Promise<{
+    readonly entityType: string;
+    readonly entityId: string;
+    readonly authors?: readonly string[];
+  }>;
 }
 
 /**
@@ -401,7 +406,7 @@ async function collectPairs(
       if (seen.has(key)) continue;
       seen.add(key);
       if (await alreadyRecorded(db, op.id, op.id)) continue;
-      const about =
+      const about: Awaited<ReturnType<NonNullable<InvariantCheck['entity']>>> =
         check.entity === undefined
           ? { entityType: op.entityType, entityId: op.entityId }
           : await check.entity(db, op);
@@ -414,7 +419,7 @@ async function collectPairs(
         entityType: about.entityType,
         entityId: about.entityId,
         storeId: op.storeId,
-        authors: [op.userId],
+        authors: about.authors ?? [op.userId],
         deviceSyncedAt: check.late === true ? await deviceSyncedBefore(db, op.deviceId) : null,
       });
     }

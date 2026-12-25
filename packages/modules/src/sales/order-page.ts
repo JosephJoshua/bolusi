@@ -53,6 +53,7 @@ function readContext(db: Db, link: OrderPageLink): QueryContext<SalesDatabase> {
     storeId: link.storeId,
     userId: '',
     hasPermission: () => false,
+    limitOf: () => 0,
     rolesHeld: () => [],
   };
 }

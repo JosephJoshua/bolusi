@@ -207,6 +207,24 @@ test('screens reach the table only through the shared TableFrame', async () => {
   expect(await lintAt(text, 'packages/modules/src/notes/screens/List.tsx')).toContain(rule);
 });
 
+test('an op the server writes itself goes through writeAsServer', async () => {
+  const eslint = new ESLint({
+    overrideConfigFile: true,
+    overrideConfig: configWithoutTypeAwareLane,
+  });
+  const lintAt = async (filePath) => {
+    const [result] = await eslint.lintText(
+      "import { appendSystemOp } from '../oplog/system-op.js';\nappendSystemOp();\n",
+      { filePath },
+    );
+    return result.messages.map((message) => message.ruleId);
+  };
+  expect(await lintAt('apps/server/src/qris/service.ts')).toContain('no-restricted-imports');
+  expect(await lintAt('apps/server/src/sync/server-writes.ts')).not.toContain(
+    'no-restricted-imports',
+  );
+});
+
 test('code the browser and the phones share may not use Node globals', async () => {
   const eslint = new ESLint({
     overrideConfigFile: true,

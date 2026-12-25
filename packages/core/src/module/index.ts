@@ -77,7 +77,6 @@ export {
   type DecisionAbout,
   type DecisionPrompt,
   retryAfterDecision,
-  limitOfAllowance,
   type CommandFrom,
   type CommandName,
   type ModuleOperations,

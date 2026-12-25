@@ -30,8 +30,6 @@ import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
 import {
   changeLooksWrong,
-  digitsOf,
-  digitsText,
   lineKind,
   methodOffered,
   newPaymentLine,
@@ -47,6 +45,8 @@ import {
 } from '../payment-entry.js';
 import type { PaymentAccountRow } from '../queries.js';
 import { qrAmountOk, unresolvedText, type QrisCheckout } from '../qris-hooks.js';
+
+import { AmountField } from './AmountField.js';
 
 export interface PaymentLinesProps {
   readonly lines: readonly PaymentLine[];
@@ -143,11 +143,6 @@ export function PaymentLines({
   const overDeposit = Object.values(entry.problems).includes('deposit');
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
-  const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
-    const typed = digitsOf(text);
-    if (typed === null) return;
-    set(key, field === 'amount' ? { amount: typed, amountTyped: true } : { tendered: typed });
-  };
 
   return (
     <View style={styles.lines} testID={testID}>
@@ -197,13 +192,10 @@ export function PaymentLines({
             )}
             {/* Until a method is picked there is nothing to fill in; the bottom bar asks for it. */}
             {unpicked ? null : (
-              <TextInput
+              <AmountField
                 label={tm('money.pay.amount')}
-                prefix={tm('money.pay.currency')}
-                value={digitsText(line.amount)}
-                onChangeText={digits(line.key, 'amount')}
-                keyboardType="number-pad"
-                selectTextOnFocus
+                digits={line.amount}
+                onChange={(amount) => set(line.key, { amount, amountTyped: true })}
                 testID={`${id}.amount`}
               />
             )}
@@ -222,13 +214,10 @@ export function PaymentLines({
               </Text>
             ) : kind === 'deposit' ? null : kind === 'cash' ? (
               <View style={styles.field}>
-                <TextInput
+                <AmountField
                   label={tm('money.pay.tendered')}
-                  prefix={tm('money.pay.currency')}
-                  value={digitsText(line.tendered)}
-                  onChangeText={digits(line.key, 'tendered')}
-                  keyboardType="number-pad"
-                  selectTextOnFocus
+                  digits={line.tendered}
+                  onChange={(typed) => set(line.key, { tendered: typed })}
                   errorMessage={
                     problem === 'tendered' ? tm('money.pay.problem.tendered') : undefined
                   }

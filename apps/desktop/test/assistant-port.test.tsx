@@ -15,6 +15,8 @@ import { ALL, FakeCore, OWNER, ready, session, signedIn } from './fake-core.js';
 import { navButton, openPlace } from './desk.js';
 
 let core: FakeCore;
+/** What the demo was asked and may still be answering. */
+const replies: unknown[] = [];
 
 vi.mock('../src/renderer/use-core.js', () => ({
   useCore: (): CoreView => ({ mode: 'live', client: core.client, state: core.state }),
@@ -38,7 +40,11 @@ beforeEach(() => {
   );
   for (const [name, answer] of Object.entries(demo) as [string, unknown][])
     if (typeof answer === 'function')
-      core.answers[`assistant.${name}`] = (_user, ...args) => answer(...args) as unknown;
+      core.answers[`assistant.${name}`] = (_user, ...args) => {
+        const reply = answer(...args) as unknown;
+        replies.push(reply);
+        return reply;
+      };
   core.answers['assistant.ask'] = () => new Promise(() => undefined);
   render(
     <TooltipProvider>
@@ -48,7 +54,9 @@ beforeEach(() => {
 });
 afterEach(async () => {
   cleanup();
-  // The panel reads the kept conversations by itself: that read ends before the page is taken away.
+  // The panel reads the kept conversations by itself: every read ends, and what waits on it runs,
+  // before the page is taken away.
+  await Promise.allSettled(replies.splice(0));
   await new Promise((done) => setTimeout(done, 50));
 });
 

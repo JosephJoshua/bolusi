@@ -10,6 +10,7 @@ import {
   computeEffectiveSet,
   evaluateAllowance,
   evaluatePermission,
+  limitOfAllowance,
   OWNER_POWER_PERMISSIONS,
   parseLimitAmounts,
   type DirectoryGrant,
@@ -21,6 +22,7 @@ import {
   type PermissionResult,
 } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
+import { seesExpected } from '@bolusi/modules/money';
 
 import { ApiError } from '../errors.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
@@ -183,6 +185,24 @@ export function evaluateWithDirectory(
 }
 
 /**
+ * Asked like a permission wherever the server reads for a person (`storesGranting`,
+ * `grantsReading`): the stores where they see what a drawer should hold, by the rule the device
+ * counts blind by (money kas.ts `seesExpected`). No role holds it by itself: it is
+ * `money.adjust_cash`, or `money.void_payment` with a limit other than Rp 0.
+ */
+export const SEES_DRAWER = 'money.sees_drawer';
+
+/** Whether the loaded user may read what `permissionId` guards in the query's store. */
+export function grantsReading(directory: DirectorySnapshot, query: PermissionQuery): boolean {
+  if (query.permissionId !== SEES_DRAWER) return evaluateWithDirectory(directory, query).allowed;
+  return seesExpected(
+    (permissionId) => evaluateWithDirectory(directory, { ...query, permissionId }).allowed,
+    (permissionId) =>
+      limitOfAllowance(allowanceWithDirectory(directory, { ...query, permissionId })),
+  );
+}
+
+/**
  * Does `userId` hold `permissionId` in evaluation scope `storeId`? Fail-closed: unknown permission,
  * inactive or absent user, or no matching grant → false. For a store-scoped permission a tenant-wide
  * grant satisfies every store; for a tenant-scoped permission only a tenant-wide grant counts.
@@ -217,7 +237,7 @@ export async function storesGranting(
   const stores = await db.selectFrom('stores').select('id').execute();
   const storeIds = stores
     .map((store) => store.id)
-    .filter((storeId) => evaluateWithDirectory(directory, { ...params, storeId }).allowed);
+    .filter((storeId) => grantsReading(directory, { ...params, storeId }));
   return { tenantWide: holdsTenantWide(directory, params.userId, params.permissionId), storeIds };
 }
 

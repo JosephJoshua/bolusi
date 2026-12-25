@@ -9,7 +9,7 @@ import APPROVALS_ID from '@bolusi/modules/approvals/i18n/id.json' with { type: '
 import { registerInventoryCatalog } from '@bolusi/modules/inventory';
 import INVENTORY_EN from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
 import INVENTORY_ID from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
-import { registerMoneyCatalog } from '@bolusi/modules/money';
+import { MONEY_PERMISSION, registerMoneyCatalog } from '@bolusi/modules/money';
 import MONEY_EN from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
 import MONEY_ID from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { registerNotesCatalog } from '@bolusi/modules/notes';
@@ -29,6 +29,7 @@ import SALES_EN from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
 import SALES_ID from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
 import type { z } from 'zod';
 
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { dayStart } from './catalog.js';
 import { ToolRefusal, type AskRead, type ToolRun } from './tool-kit.js';
 import { serverWords } from '../words.js';
@@ -129,6 +130,14 @@ export function appReads({ db, person }: ToolRun): AppReads {
         storeId,
         userId: person.userId,
         hasPermission: (permission) => holds(permission, storeId),
+        limitOf(permission) {
+          const limit = person.limitOf(permission, storeId);
+          // What a limit lets someone see is a drawer's figure: it goes again with the limit.
+          if (permission === MONEY_PERMISSION.voidPayment && limit !== 0) {
+            holds(SEES_DRAWER, storeId);
+          }
+          return limit;
+        },
         rolesHeld: () => person.rolesIn(storeId),
       });
     },

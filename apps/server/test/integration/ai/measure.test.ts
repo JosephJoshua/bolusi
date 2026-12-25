@@ -21,6 +21,7 @@ import {
   provision,
   seedDevice,
   seedUser,
+  setRefundLimit,
   type IdentityHarness,
 } from '../../helpers/identity-app.js';
 import { askIn } from './asking.js';
@@ -1241,7 +1242,7 @@ test('the evening summary sets each store day beside its usual day and says what
 });
 
 test('cash is read from the drawers only, a drawer kept to some roles only for who manages accounts', async () => {
-  const { p, storeA, device, manager } = await setup();
+  const { p, storeA, device, manager, cashier } = await setup();
   const owner = p.ownerUserId;
   const DAY = 24 * HOUR;
   const account = async (kind: string, name: string, roleIds: readonly string[] = []) => {
@@ -1297,10 +1298,23 @@ test('cash is read from the drawers only, a drawer kept to some roles only for w
     { key: `${storeA}|cash`, label: 'Laci utama', value: 400_000 },
     { key: `${storeA}|${back}`, label: 'Laci belakang', value: 200_000 },
   ]);
-  // A Manajer reads the store's cash, but not a drawer kept to roles they do not manage.
+  // A Manajer who may cancel no payment (Rp 0) counts the drawer blind, so it is not told here.
+  const limit = (amount: number) =>
+    setRefundLimit(
+      h,
+      { tenantId: p.tenantId, storeId: storeA, roleKey: 'manager', by: owner },
+      amount,
+    );
+  expect((await cash(manager, device.token, 'total')).body.stores).toStrictEqual([]);
+  await limit(0);
+  expect((await cash(manager, device.token, 'total')).body.stores).toStrictEqual([]);
+  // One who may reads the store's cash, but not a drawer kept to roles they do not manage.
+  await limit(100_000);
   const managerView = await cash(manager, device.token, 'total');
   expect(managerView.status).toBe(200);
   expect(managerView.body.total).toBe(400_000);
+  // Who counts a drawer before being told what it should hold is not told it here either.
+  expect((await cash(cashier, device.token, 'total')).status).toBe(403);
 });
 
 test('what is owed to suppliers is each bill less what paid it by then, and what is overdue', async () => {
@@ -1729,6 +1743,15 @@ test('Beranda counts every card it may in one call, with the same weekday last w
   const managerToday = await overview(manager, device.token, { period: 'today' });
   expect(managerToday.body.cards.map((card) => card.id)).not.toContain('owed');
   expect(managerToday.body.cards[0]!.current.total).toBe(300_000);
+  // Without a limit to cancel payments they count the drawer blind: no Kas card says its figure.
+  expect(managerToday.body.cards.map((card) => card.id)).not.toContain('cash');
+  await setRefundLimit(
+    h,
+    { tenantId: p.tenantId, storeId: storeA, roleKey: 'manager', by: p.ownerUserId },
+    100_000,
+  );
+  const unblinded = await overview(manager, device.token, { period: 'today' });
+  expect(unblinded.body.cards.map((card) => card.id)).toContain('cash');
   const elsewhere = await overview(manager, device.token, { period: 'week', storeId: storeB });
   expect(elsewhere.body.cards).toStrictEqual([]);
   // The counter has no Beranda.

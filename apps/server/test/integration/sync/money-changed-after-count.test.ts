@@ -109,6 +109,9 @@ async function store(seed: number) {
     expect(results).toEqual(specs.map(() => expect.objectContaining({ status: 'accepted' })));
   };
   return {
+    /** Who photographs a nota on the PC, and on the phone. */
+    pcUser: { userId: pc.userId, deviceId: pc.deviceId },
+    phoneUser: { userId: phone.userId, deviceId: phone.deviceId },
     /** A second cash drawer, as an owner set it up (a decision, so seeded here). */
     drawer: (accountId: string) =>
       db
@@ -127,15 +130,15 @@ async function store(seed: number) {
           updatedAt: BigInt(T0),
         })
         .execute(),
-    /** Someone who works at the store, so may be given a kasbon. */
-    staff: async (userId: string) => {
+    /** Someone who works at the store, so may be given a kasbon, or do what `permissionIds` allow. */
+    staff: async (userId: string, permissionIds: string[] = ['pay.own']) => {
       await seedUser(db, pc.tenantId, userId);
       await grantRole(db, {
         tenantId: pc.tenantId,
         userId,
         roleId: id(2),
         roleName: 'technician',
-        permissionIds: ['pay.own'],
+        permissionIds,
       });
     },
     /** A card machine's settlement, its slip photographed on the PC. */
@@ -631,4 +634,280 @@ test('a card payment that arrives after its settlement was matched is flagged fo
   await s.pushPc([paid(0x717, T0 + 850_000, 5_000)]);
   await s.pushPhone([money('money.payment_checked', 0x715, T0 + 950_000, { outcome: 'matched' })]);
   expect(await late()).toEqual([id(0x713), id(0x717)]);
+});
+
+/** The records flagged with this key, oldest first, with who may not mark them checked. */
+async function flaggedAs(key: string): Promise<{ entityId: string; authors: unknown }[]> {
+  return db
+    .selectFrom('conflicts')
+    .select(['entityId', 'authorsJson as authors'])
+    .where('conflictKey', '=', key)
+    .orderBy('detectedAt')
+    .orderBy('entityId')
+    .execute();
+}
+
+const flaggedIds = async (key: string) => (await flaggedAs(key)).map((row) => row.entityId);
+
+test('a count off made offline, arriving after a later exact one, flags the later one', async () => {
+  const s = await store(7130);
+  const cashier = id(0x800);
+  await s.staff(cashier, ['money.read', 'money.count_cash']);
+  await s.pushPhone([counted(0x801, T0 + 900_000, { counted: 0 })]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.countRedone)).toEqual([]);
+  await s.pushPc([
+    { ...counted(0x802, T0 + 300_000, { counted: 50_000, note: 'Lebih' }), userId: cashier },
+  ]);
+  const flags = await flaggedAs(MONEY_CONFLICT_KEY.countRedone);
+  expect(flags.map((row) => row.entityId)).toEqual([id(0x801)]);
+  // The later count is the owner's: they may not check it off themselves, the cashier's is not it.
+  expect(JSON.stringify(flags[0]!.authors)).not.toContain(cashier);
+  // Another late one in between does not flag the same count again.
+  await s.pushPhone([counted(0x803, T0 + 400_000, { counted: 50_000, note: 'Masih' })]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.countRedone)).toEqual([id(0x801)]);
+});
+
+test('a late count the next one agrees with flags nothing', async () => {
+  const s = await store(7131);
+  await s.pushPc([counted(0x811, T0 + 900_000, { counted: 50_000, note: 'Lebih' })]);
+  await s.pushPhone([counted(0x812, T0 + 300_000, { counted: 50_000, note: 'Lebih' })]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.countRedone)).toEqual([]);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+
+test('cash taken out day by day with the clock set back is flagged once over a day’s limit', async () => {
+  const s = await store(7132);
+  const cashier = id(0x820);
+  await s.staff(cashier, ['money.read', 'money.move_cash']);
+  const out = (n: number, at: number, amount: number): OpSpec => ({
+    ...cashOut(n, at),
+    payload: { ...cashOut(n, at).payload, amount },
+    userId: cashier,
+  });
+  // The device has reached today, then its clock goes back three days.
+  await s.pushPc([
+    out(0x820, T0 + 1_000, 10_000),
+    out(0x821, T0 - 3 * DAY, 400_000),
+    out(0x822, T0 - 2 * DAY, 400_000),
+    out(0x823, T0 - DAY, 400_000),
+  ]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([id(0x823)]);
+});
+
+test('changes a phone carries over after it is registered again are not taken for a clock set back', async () => {
+  const s = await store(7135);
+  const cashier = id(0x840);
+  await s.staff(cashier, ['money.read', 'money.move_cash']);
+  const out = (n: number, at: number, amount: number): OpSpec => ({
+    ...cashOut(n, at),
+    payload: { ...cashOut(n, at).payload, amount },
+    userId: cashier,
+  });
+  const transferred: OpSpec = {
+    type: 'auth.device_changes_transferred',
+    entityType: 'device',
+    entityId: s.pcUser.deviceId,
+    timestamp: T0 + 1_000,
+    payload: { fromDeviceIds: [id(0x841)], opCount: 2 },
+    source: 'system',
+  };
+  // Offline for days, registered again today, and only then sent, as they were made.
+  await s.pushPc([transferred, out(0x842, T0 - 2 * DAY, 400_000), out(0x843, T0 - DAY, 400_000)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([]);
+  // The clock set back afterwards still shows.
+  await s.pushPc([out(0x844, T0 + 2_000, 10_000), out(0x845, T0 - DAY, 80_000)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([id(0x845)]);
+});
+
+test('days worked offline in order are not flagged, however much they come to', async () => {
+  const s = await store(7133);
+  const cashier = id(0x830);
+  await s.staff(cashier, ['money.read', 'money.move_cash']);
+  const out = (n: number, at: number, amount: number): OpSpec => ({
+    ...cashOut(n, at),
+    payload: { ...cashOut(n, at).payload, amount },
+    userId: cashier,
+  });
+  // Offline since four days ago: well over one day's limit together, each on its own day in order.
+  await s.pushPc([
+    out(0x830, T0 - 4 * DAY, 400_000),
+    out(0x831, T0 - 3 * DAY, 400_000),
+    out(0x832, T0 - 2 * DAY, 400_000),
+    out(0x833, T0 - DAY, 400_000),
+  ]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([]);
+});
+
+test('cash taken out under a clock set back, within one day’s limit together, is not flagged', async () => {
+  const s = await store(7134);
+  const cashier = id(0x83f);
+  await s.staff(cashier, ['money.read', 'money.move_cash']);
+  await s.pushPc(
+    [cashOut(0x834, T0 + 1_000), cashOut(0x835, T0 - 2 * DAY), cashOut(0x836, T0 - DAY)].map(
+      (spec) => ({ ...spec, userId: cashier }),
+    ),
+  );
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([]);
+});
+
+/** The electricity's month paid from the drawer, as one command signs it. */
+const paidMonth = (
+  n: number,
+  at: number,
+  recurringId: string,
+  by: { readonly userId: string; readonly deviceId: string },
+): OpSpec[] => [
+  {
+    ...cashOut(n, at),
+    payload: {
+      kind: 'expense',
+      amount: 45_000,
+      reason: 'Listrik',
+      account: null,
+      category: 'utilities',
+      receipt: {
+        mediaId: id(n + 0x1000),
+        sha256: n.toString(16).padStart(64, '0'),
+        mime: 'image/jpeg',
+        type: 'image',
+        sizeBytes: 50_000,
+        capturedAt: at,
+        location: null,
+        ...by,
+      },
+    },
+    userId: by.userId,
+  },
+  {
+    type: 'money.recurring_cost_settled',
+    entityType: 'money_recurring_cost',
+    entityId: recurringId,
+    timestamp: at,
+    payload: { month: '2024-09', entryId: id(n) },
+    userId: by.userId,
+  },
+];
+
+test('a monthly cost paid at two counters, or after someone else skipped it, flags the second', async () => {
+  const s = await store(7135);
+  const cashier = id(0x840);
+  await s.staff(cashier, ['money.read', 'money.move_cash']);
+  const listed = (n: number, name: string): OpSpec => ({
+    type: 'money.recurring_cost_saved',
+    entityType: 'money_recurring_cost',
+    entityId: id(n),
+    timestamp: T0 + 1_000,
+    payload: { name, category: 'utilities', amount: 45_000, dueDay: 11, active: true },
+  });
+  await s.pushPhone([listed(0x841, 'Listrik'), listed(0x842, 'Wifi'), listed(0x843, 'Air')]);
+  const atPc = { ...s.pcUser, userId: cashier };
+  await s.pushPc(paidMonth(0x844, T0 + 10_000, id(0x841), atPc));
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.recurringTwice)).toEqual([]);
+  // The phone had not heard of it: its cost stands too, and is the one flagged.
+  await s.pushPhone(paidMonth(0x845, T0 + 5_000, id(0x841), s.phoneUser));
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.recurringTwice)).toEqual([id(0x845)]);
+
+  // Skipped by the owner, then paid at the counter that had not heard.
+  await s.pushPhone([
+    {
+      type: 'money.recurring_cost_settled',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x842),
+      timestamp: T0 + 20_000,
+      payload: { month: '2024-09', entryId: null },
+    },
+  ]);
+  await s.pushPc(paidMonth(0x846, T0 + 21_000, id(0x842), atPc));
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.recurringTwice)).toEqual([id(0x845), id(0x846)]);
+
+  // Paid, cancelled, and paid again: only one stands.
+  await s.pushPc(paidMonth(0x847, T0 + 30_000, id(0x843), atPc));
+  await s.pushPhone([
+    money('money.cash_move_voided', 0x847, T0 + 31_000, { reason: 'Salah laci' }),
+  ]);
+  await s.pushPc(paidMonth(0x848, T0 + 32_000, id(0x843), atPc));
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.recurringTwice)).toEqual([id(0x845), id(0x846)]);
+});
+
+test('a payment cancelled after it was matched is flagged, by the statement or its settlement', async () => {
+  const s = await store(7136);
+  const [edc, bank] = [id(0x850), id(0x851)];
+  const customer = id(0x852);
+  const paid = (n: number, at: number, account: string): OpSpec =>
+    money('money.payment_received', n, at, {
+      document: { kind: 'customer_deposit', id: customer, label: 'Budi' },
+      account: `account:${account}`,
+      amount: 50_000,
+      reference: '004512',
+      tendered: null,
+    });
+  const voided = (n: number, at: number) =>
+    money('money.payment_voided', n, at, { reason: 'Dicatat dua kali' });
+  const matched = (n: number, at: number) =>
+    money('money.payment_checked', n, at, { outcome: 'matched' });
+  await s.pushPhone([
+    {
+      type: 'repair.customer_registered',
+      entityType: 'repair_customer',
+      entityId: customer,
+      timestamp: T0 + 500,
+      payload: { name: 'Budi', phone: '+6281234567890' },
+    },
+    ...[
+      { accountId: edc, kind: 'edc', name: 'EDC BCA' },
+      { accountId: bank, kind: 'transfer', name: 'BCA' },
+    ].map(({ accountId, kind, name }): OpSpec => ({
+      type: 'money.account_saved',
+      entityType: 'money_account',
+      entityId: accountId,
+      timestamp: T0 + 600,
+      payload: { kind, name, active: true },
+    })),
+  ]);
+  await s.pushPc([
+    paid(0x860, T0 + 1_000, bank),
+    paid(0x861, T0 + 2_000, bank),
+    paid(0x862, T0 + 3_000, edc),
+    s.settled(0x863, T0 + 600_000, {
+      account: `account:${edc}`,
+      amount: 50_000,
+      receipt: {
+        mediaId: id(0x864),
+        sha256: 'a'.repeat(64),
+        mime: 'image/jpeg',
+        type: 'image',
+        sizeBytes: 50_000,
+        capturedAt: T0,
+        location: null,
+      },
+    }),
+    paid(0x865, T0 + 700_000, edc),
+  ]);
+  await s.phonePulls();
+  await s.pushPhone([matched(0x860, T0 + 710_000), matched(0x863, T0 + 720_000)]);
+  // Never matched, or in no settlement yet: an ordinary cancel.
+  await s.pushPhone([voided(0x861, T0 + 730_000), voided(0x865, T0 + 740_000)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.voidedAfterMatch)).toEqual([]);
+  await s.pushPhone([voided(0x860, T0 + 750_000), voided(0x862, T0 + 760_000)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.voidedAfterMatch)).toEqual([id(0x860), id(0x862)]);
+
+  // Taking the "Cocok" back first hides nothing, the payment's own or its settlement's.
+  const unmatched = (n: number, at: number) =>
+    money('money.payment_checked', n, at, { outcome: null });
+  await s.pushPc([paid(0x866, T0 + 1_500, bank), paid(0x867, T0 + 4_000, edc)]);
+  await s.phonePulls();
+  await s.pushPhone([
+    matched(0x866, T0 + 770_000),
+    unmatched(0x866, T0 + 780_000),
+    unmatched(0x863, T0 + 790_000),
+    voided(0x866, T0 + 800_000),
+    voided(0x867, T0 + 810_000),
+  ]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.voidedAfterMatch)).toEqual([
+    id(0x860),
+    id(0x862),
+    id(0x866),
+    id(0x867),
+  ]);
 });

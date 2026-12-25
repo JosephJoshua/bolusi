@@ -50,7 +50,10 @@ export async function paySupplierHandler(
 ): Promise<CommandHandlerResult<{ paymentId: string }>> {
   if (
     input.source !== OWNER_FUNDS &&
-    seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))
+    seesExpected(
+      (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+      (permission) => ctx.limitOf(permission),
+    )
   ) {
     // A bank account is no drawer, and a drawer the payer does not use reads as none: both have no
     // book to stop at here, and the rule refuses the second.

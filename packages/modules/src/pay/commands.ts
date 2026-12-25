@@ -83,7 +83,13 @@ async function requireCashInDrawer(
   amount: number,
 ): Promise<void> {
   if (account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance) return;
-  if (!seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))) return;
+  if (
+    !seesExpected(
+      (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+      (permission) => ctx.limitOf(permission),
+    )
+  )
+    return;
   // A bank account is not a drawer: the query reads only a drawer this person uses.
   const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: account })).rows[0]
     ?.expected;

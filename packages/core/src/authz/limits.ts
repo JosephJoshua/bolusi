@@ -40,6 +40,11 @@ export function allowanceCovers(allowance: PermissionAllowance, amount: number):
   return allowance.limit === null || amount <= 0 || amount <= allowance.limit;
 }
 
+/** The amount an allowance goes up to: 0 when not held, null when not limited. */
+export function limitOfAllowance(allowance: PermissionAllowance): number | null {
+  return allowance.allowed ? allowance.limit : 0;
+}
+
 /** Read stored amounts, keeping only known kinds and whole non-negative numbers; the rest are 0. */
 export function parseLimitAmounts(value: unknown): LimitAmounts {
   const source =

@@ -8,9 +8,12 @@ export {
   managesPaymentMethods,
   opensKas,
   recordsCosts,
+  seesExpected,
 } from './kas.js';
 export {
   landedInMatchedSettlement,
+  matchedAs,
+  matchedOn,
   settlementWindows,
   standingSettlements,
 } from './card-windows.js';
@@ -29,20 +32,23 @@ export {
   type FeeToRecord,
 } from './bank-fees.js';
 export { claimOf, storeMoneyIn, type StatementReads } from './statement-claims.js';
-export {
-  heardAt,
-  type StatementElsewhere,
-  type StatementElsewhereOutcome,
-  type StatementElsewhereRead,
+export type {
+  StatementElsewhere,
+  StatementElsewhereOutcome,
+  StatementServerRead,
 } from './statement-elsewhere.js';
 export {
   MONEY_REFUSALS,
   accountVisibleTo,
+  cashOutApproved,
   centralStoreIds,
+  countAfter,
+  otherPaymentsOf,
   countShrankUnsettled,
   documentBalance,
   documentPaidIn,
   documentTotal,
+  drawerCashOutLimit,
   drawerOpenTo,
   overpaidByAccount,
   type OverpaymentEntry,

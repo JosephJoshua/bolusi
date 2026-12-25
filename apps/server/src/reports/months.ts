@@ -4,9 +4,12 @@
 // the first open month shows it as "Koreksi bulan lalu", so the months still add up to the truth.
 // Months close in order and only the last closed one opens again, so the closed ones are always a
 // run from the business's first month and the first open month is the one after them.
-import type { ReportId, ReportTable } from '@bolusi/schemas';
+import type { ReportId, ReportRow, ReportTable } from '@bolusi/schemas';
 import { monthAfter, monthEnd, monthStart, storeDayOf } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
+import { PROFIT_ACCOUNTS } from '@bolusi/modules/money';
+
+import { sql, type RawBuilder } from 'kysely';
 
 import { moneyBefore } from './cashflow.js';
 import { profitStores, summed } from './profit.js';
@@ -76,6 +79,125 @@ export function figuresKey(
   return allStores.length === read.size && allStores.every((id) => read.has(id))
     ? ALL_STORES
     : null;
+}
+
+/**
+ * Records a figure counts, by their days and by when the server took them: a figure counted while
+ * months are closed takes a record in the month it reached the server for, never twice.
+ */
+export interface Stretch {
+  readonly fromMs: number;
+  readonly beforeMs: number;
+  /** Only what the server took after this moment. */
+  readonly after?: number;
+  /** Only what the server had taken by this moment. */
+  readonly upTo?: number;
+}
+
+/**
+ * What Koreksi bulan lalu counts in the month after `closes`: every record dated in one of them that
+ * the server took after the last closed. A later month's close already counted what came before it.
+ */
+export function correctedBy(closes: readonly MonthClose[], upTo?: number): Stretch | null {
+  const first = closes[0];
+  const last = closes.at(-1);
+  if (first === undefined || last === undefined) return null;
+  return {
+    fromMs: dayStart(monthStart(first.month)),
+    beforeMs: dayStart(monthEnd(last.month)) + DAY_MS,
+    after: last.closedAt,
+    ...(upTo === undefined ? {} : { upTo }),
+  };
+}
+
+/**
+ * When the server took the op behind a ledger line: the one that made its record, or for a reversing
+ * line (`<entry>:void:<n>`, money applier.ts) the one that cancelled it. Null for a line with no op.
+ */
+export const lineTakenAt = sql<string | null>`(SELECT MIN(o.received_at) FROM operations o
+  WHERE o.entity_id = l.entry_id AND (o.type LIKE '%voided') = (l.id LIKE '%:void:%'))`;
+
+/** Whether what the server took at `taken` is in the stretch; with no op it was there all along. */
+export function takenIn(taken: RawBuilder<string | null>, stretch: Stretch): RawBuilder<boolean> {
+  return sql<boolean>`(COALESCE(${taken}, 0) > ${String(stretch.after ?? -1)}::bigint
+    AND (${stretch.upTo === undefined}::boolean OR COALESCE(${taken}, 0) <= ${String(stretch.upTo ?? 0)}::bigint))`;
+}
+
+/** What the pay (Gaji) lines of Laba rugi come to in a stretch, below nothing for pay given. */
+export async function payIn(
+  db: TenantDb,
+  storeIds: readonly string[],
+  stretch: Stretch,
+): Promise<number> {
+  if (storeIds.length === 0) return 0;
+  const accounts = [...PROFIT_ACCOUNTS].flatMap(([id, line]) => (line === 'salaries' ? [id] : []));
+  let sum = 0;
+  for (const table of ['moneyLines', 'moneyOwnerLines'] as const) {
+    const row = await db
+      // The owners' book has the same columns.
+      .selectFrom(`${table as 'moneyLines'} as l`)
+      .select(sql<string>`COALESCE(SUM(l.credit - l.debit), 0)`.as('amount'))
+      .where('l.storeId', 'in', [...storeIds])
+      .where('l.account', 'in', accounts)
+      .where('l.at', '>=', String(stretch.fromMs))
+      .where('l.at', '<', String(stretch.beforeMs))
+      .where(takenIn(lineTakenAt, stretch))
+      .executeTakeFirstOrThrow();
+    sum += Number(row.amount);
+  }
+  return sum;
+}
+
+/** When the server first took each record, by its id. */
+export async function takenAt(
+  db: TenantDb,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('operations')
+    .select((eb) => ['entityId', eb.fn.min('receivedAt').as('at')])
+    .where(sql<boolean>`entity_id = ANY(${[...new Set(ids)]}::uuid[])`)
+    .groupBy('entityId')
+    .execute();
+  return new Map(rows.map((row) => [row.entityId, Number(row.at)] as const));
+}
+
+/**
+ * The tables with the period before read as a closed month kept it, not as its records say now: a
+ * line only the kept month has stands here too, at nothing.
+ */
+export function besideKept(
+  tables: readonly ReportTable[],
+  kept: readonly ReportTable[],
+): ReportTable[] {
+  return tables.map((table) => {
+    const twin = kept.find((one) => one.id === table.id);
+    if (twin === undefined || !table.columns.some((column) => column.compares)) return table;
+    const was = new Map(twin.rows.map((row) => [row.key, row.values] as const));
+    const nothing = table.columns.slice(1).map(() => 0);
+    const rows: ReportRow[] = table.rows.map((row) => ({
+      ...row,
+      before: was.get(row.key) ?? nothing,
+    }));
+    twin.rows.forEach((row, index) => {
+      if (rows.some((one) => one.key === row.key)) return;
+      // The kept month's own correction is in its total; a month with none has no such line.
+      if (row.term === 'line.correction' || row.term === 'flow.correction') return;
+      if (row.values.every((value) => value === 0 || value === null)) return;
+      const earlier = new Set(twin.rows.slice(0, index).map((one) => one.key));
+      const at = rows.reduce((last, one, i) => (earlier.has(one.key) ? i + 1 : last), 0);
+      rows.splice(at, 0, { ...row, values: nothing, before: row.values });
+    });
+    return {
+      ...table,
+      rows,
+      total:
+        table.total === null
+          ? null
+          : { ...table.total, before: twin.total?.values ?? nothing.map(() => null) },
+    };
+  });
 }
 
 /**

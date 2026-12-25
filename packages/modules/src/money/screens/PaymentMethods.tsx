@@ -507,6 +507,8 @@ export function DrawerForm({
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}
       onPrimary={() => form.save(onDone, onCancel)}
+      primaryDisabled={form.holdsCash !== null}
+      primaryHint={form.holdsCash ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -519,9 +521,7 @@ export function DrawerForm({
           value={name}
           onChangeText={form.setName}
           maxLength={MAX_ACCOUNT_NAME}
-          errorMessage={
-            form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined
-          }
+          errorMessage={form.nameError ?? undefined}
           testID={`${testID}.name`}
         />
         <View testID={`${testID}.users`}>

@@ -2,8 +2,10 @@
 // sections at each kind of store, so the PC sidebar and the phone tabs show the same.
 import { describe, expect, test } from 'vitest';
 
-import type { StoreKind } from '@bolusi/schemas';
+import { REPORTS, type StoreKind } from '@bolusi/schemas';
 
+import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
+import { readableReports } from '../src/repair/ahead-access.js';
 import { placeMap, type Place } from '../src/repair/place-map.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
 
@@ -35,6 +37,32 @@ function mapOf(
   });
   return Object.fromEntries(map.map((place) => [place.key, place.sections]));
 }
+
+describe('readableReports', () => {
+  test('a Manajer is offered no report counted from buy prices; an owner every one', () => {
+    expect(readableReports(runtimeOf('manager'), false)).toEqual([
+      'stores',
+      'sales',
+      'repairs',
+      'returns',
+      'staff',
+      'stock',
+      'money',
+    ]);
+    expect(readableReports(runtimeOf('owner'), false)).toEqual(REPORTS);
+  });
+
+  test('a Manajer here who owns another store is offered them all', () => {
+    expect(readableReports(runtimeOf('manager'), true)).toEqual(REPORTS);
+  });
+
+  test('buy prices without account money open the books but not Pajak', () => {
+    const costs = { hasPermission: (id: string) => id === INVENTORY_PERMISSION.readCost };
+    const offered = readableReports(costs, false);
+    expect(offered).toContain('accountant');
+    expect(offered).not.toContain('tax');
+  });
+});
 
 describe('placeMap', () => {
   test('whoever decides without Beranda keeps Perlu dicek as a place of its own', () => {

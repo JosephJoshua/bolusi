@@ -28,11 +28,16 @@ export interface Sheet<T> {
   /** Already localized: the list's name, the file's name and its worksheet's. */
   readonly title: string;
   readonly columns: readonly SheetColumn<T>[];
+  /** Its days, then its store: a long title is cut from the file's name before these. */
+  readonly about?: readonly string[] | undefined;
+  /** The last row, summing the others: outside Excel's filter, so sorting never moves it. */
+  readonly total?: T | null | undefined;
+  /** What the reader must know of the rows ("Hanya 200 catatan terbaru…"), said on the first line. */
+  readonly remark?: string | undefined;
 }
 
 /** One list's "Unduh Excel": its name, and the file of what its view lets through (`listDownload`). */
-export interface ListDownload {
-  readonly title: string;
+export interface ListDownload extends Pick<Sheet<unknown>, 'title' | 'about' | 'remark'> {
   /** Reads the rows and writes the workbook, `note` its first line. */
   readonly write: (note: string) => Promise<{ readonly bytes: Uint8Array; readonly rows: number }>;
 }
@@ -41,6 +46,8 @@ export interface ListDownload {
 export function listDownload<T>(sheet: Sheet<T>, rows: () => Promise<readonly T[]>): ListDownload {
   return {
     title: sheet.title,
+    about: sheet.about,
+    remark: sheet.remark,
     write: async (note) => {
       const all = await rows();
       return { bytes: writeSheet(sheet, all, note), rows: all.length };
@@ -69,17 +76,33 @@ export async function readEveryPage<T>(
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-/** The file's name: the list and when it was taken on the store's clock, `Barang 2026-12-09 14.05.xlsx`. */
-export function sheetFileName(title: string, at: number): string {
+/** Text as a file keeps it: spaces and joiners that only hold a line together on screen are plain. */
+function plainText(text: string): string {
+  return text.replace(/[\u200B\u2060\uFEFF]/g, '').replace(/[\u00A0\u202F]/g, ' ');
+}
+
+// The longest a list's name, or its days and store, run in a file's name; and the least left of
+// the list's name when both are there.
+const NAME_MAX = 80;
+const NAME_MIN = 24;
+
+/**
+ * The file's name: the list, its days and store, and when it was taken on the store's clock,
+ * `Barang 2026-12-09 14.05.xlsx`.
+ */
+export function sheetFileName(title: string, at: number, about: readonly string[] = []): string {
   const two = (n: number): string => String(n).padStart(2, '0');
   const clock = storeClock(at);
   const day = `${String(clock.year)}-${two(clock.month)}-${two(clock.day)}`;
-  const safe =
-    title
+  const cut = (text: string, room: number): string =>
+    plainText(text)
       .replace(/[\\/:*?"<>|]+/g, ' ')
       .trim()
-      .slice(0, 80)
-      .trim() || 'Bolusi';
+      .slice(0, room)
+      .trim();
+  const of = cut(about.join(' '), NAME_MAX);
+  const name = cut(title, Math.max(NAME_MIN, NAME_MAX - of.length)) || 'Bolusi';
+  const safe = of === '' ? name : `${name} ${of}`;
   return `${safe} ${day} ${two(clock.hours)}.${two(clock.minutes)}.xlsx`;
 }
 
@@ -156,7 +179,7 @@ interface Cell {
 }
 
 function textCell(ref: string, text: string, style: number): Cell {
-  const shown = text.replace(NOT_XML, '');
+  const shown = plainText(text).replace(NOT_XML, '');
   // Excel holds at most 32,767 characters in a cell.
   const kept = shown.length > 32_767 ? shown.slice(0, 32_767) : shown;
   const space = /^\s|\s$|\n/.test(kept) ? ' xml:space="preserve"' : '';
@@ -247,7 +270,8 @@ export function writeSheet<T>(
       )
       .join('')}</row>`,
   );
-  rows.forEach((row, at) => {
+  const total = sheet.total ?? null;
+  (total === null ? rows : [...rows, total]).forEach((row, at) => {
     const r = at + 3;
     const cells = columns.map((column, index) => {
       const cell = cellOf(column, row, `${columnName(index)}${String(r)}`);
@@ -256,7 +280,8 @@ export function writeSheet<T>(
     });
     lines.push(`<row r="${String(r)}">${cells.join('')}</row>`);
   });
-  const end = rows.length + 2;
+  const filtered = rows.length + 2;
+  const end = filtered + (total === null ? 0 : 1);
   const cols = widths
     .map(
       (width, index) =>
@@ -264,15 +289,15 @@ export function writeSheet<T>(
     )
     .join('');
   const worksheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:${last}${String(end)}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${lines.join('')}</sheetData><autoFilter ref="A2:${last}${String(end)}"/></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:${last}${String(end)}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${lines.join('')}</sheetData><autoFilter ref="A2:${last}${String(filtered)}"/></worksheet>`;
   // A worksheet's name: at most 31 characters, none of []:*?/\, not starting or ending with '.
   const sheetName =
-    sheet.title
+    plainText(sheet.title)
       .replace(/[[\]:*?/\\]/g, ' ')
       .slice(0, 31)
       .replace(/^[\s']+|[\s']+$/g, '') || 'Bolusi';
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xml(sheetName)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${xml(sheetName.replace(/'/g, "''"))}'!$A$2:$${last}$${String(end)}</definedName></definedNames></workbook>`;
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xml(sheetName)}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${xml(sheetName.replace(/'/g, "''"))}'!$A$2:$${last}$${String(filtered)}</definedName></definedNames></workbook>`;
   return zipSync(
     {
       '[Content_Types].xml': strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

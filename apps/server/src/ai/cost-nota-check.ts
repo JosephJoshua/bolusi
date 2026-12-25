@@ -12,29 +12,16 @@
 // could not read now (no key, the budget spent, every model failing) stays unchecked and is tried
 // on a later run. The calls are charged to the cost's store and the business, never to a person, so
 // no person's limit can switch the check off.
-import {
-  PLATFORM_ENTITY,
-  PLATFORM_OP,
-  type CryptoPort,
-  type ProjectionRegistry,
-} from '@bolusi/core';
-import {
-  createServerProjectionEngine,
-  type DB,
-  type ForTenant,
-  type TenantDb,
-} from '@bolusi/db-server';
+import { PLATFORM_ENTITY, PLATFORM_OP } from '@bolusi/core';
+import type { TenantDb } from '@bolusi/db-server';
 import { MONEY_CONFLICT_KEY, MONEY_OP, NOTA_OLD_DAYS } from '@bolusi/modules/money';
 import { ReadReceiptRes, STORE_UTC_OFFSET_MS, type ReceiptReading } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { streamToBytes, type BlobStore } from '../media/blob-store.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
-import { appendSystemOp } from '../oplog/system-op.js';
 import { announceChange, type AnnounceDeps } from '../realtime/announce.js';
-import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import { loadSystemIdentity, type SystemKeyStore } from '../sync/conflict-wiring.js';
-import type { TenantQueue } from '../sync/tenant-queue.js';
+import { writeAsServer, type ServerWriteDeps } from '../sync/server-writes.js';
 
 import { AiBudgetError } from './budget.js';
 import { AiUnavailableError, type AiGateway } from './gateway.js';
@@ -50,16 +37,8 @@ const STORE_OFFSET_MS = STORE_UTC_OFFSET_MS;
 const DAY_MS = 86_400_000;
 const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-export interface CostNotaCheckDeps extends AnnounceDeps {
-  readonly forTenant: ForTenant;
-  readonly tenantPushQueue: TenantQueue;
-  readonly now: () => number;
-  readonly serverCrypto: CryptoPort;
-  readonly newOpLogId: () => string;
-  readonly projections: ProjectionRegistry<DB>;
+export interface CostNotaCheckDeps extends AnnounceDeps, ServerWriteDeps {
   readonly ai?: AiGateway | undefined;
-  readonly systemKeyStore?: SystemKeyStore | undefined;
-  readonly onConflictSurfaced?: ((conflict: SurfacedConflict) => Promise<void>) | undefined;
   readonly blobStore: BlobStore;
 }
 
@@ -232,81 +211,60 @@ async function checkOne(
   }
 
   // The flag: a significant conflict on the cost, signed by the system device like any other.
-  const conflictId = await deps.tenantPushQueue(tenantId, () =>
-    deps.forTenant(tenantId, async (db) => {
-      // The push pipeline's lock order: the tenant counter, then the system chain (system-op.ts).
-      await lockTenantCounter(db, tenantId);
-      const entry = await db
-        .selectFrom('moneyEntries')
-        .select('voidedAt')
-        .where('id', '=', cost.entryId)
-        .executeTakeFirst();
-      const recorded = await db
-        .selectFrom('operations')
-        .select('id')
-        .where('entityId', '=', cost.entryId)
-        .where('type', '=', MONEY_OP.cashMoved)
-        .executeTakeFirst();
-      // Voided while the nota was read: nothing is left to look at.
-      if (entry === undefined || entry.voidedAt !== null || recorded === undefined) {
-        await settle(db, cost.entryId, 'matches', deps.now());
-        return null;
-      }
-      // One op carries one flag: an owner already has this cost to look at.
-      const flagged = await db
-        .selectFrom('conflicts')
-        .select('id')
-        .where('opAId', '=', recorded.id)
-        .where('opBId', '=', recorded.id)
-        .executeTakeFirst();
-      if (flagged !== undefined) {
-        await settle(db, cost.entryId, 'flagged', deps.now());
-        return null;
-      }
-      const identity = await loadSystemIdentity(db, tenantId, keyStore);
-      const { op } = await appendSystemOp(
-        db,
-        { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
-        {
-          tenantId,
-          ...identity,
-          storeId: cost.storeId,
-          otherStoreId: null,
-          type: PLATFORM_OP.conflictDetected,
-          entityType: PLATFORM_ENTITY.conflict,
-          entityId: deps.newOpLogId(),
-          schemaVersion: 4,
-          payload: {
-            entityType: 'money.entry',
-            entityId: cost.entryId,
-            conflictKey: MONEY_CONFLICT_KEY.notaMismatch,
-            severity: 'significant',
-            opAId: recorded.id,
-            opBId: recorded.id,
-            authors: [cost.createdBy],
-            nota,
-            deviceSyncedAt: null,
-          },
-          timestamp: deps.now(),
-        },
-      );
-      const engine = createServerProjectionEngine<DB>(db, tenantId, deps.projections, {
-        batchWatermarks: true,
-      });
-      await engine.applyPulledOp(op);
-      await engine.advancePulledWatermarks();
+  const flagged = await writeAsServer(deps, tenantId, async (db, record) => {
+    const entry = await db
+      .selectFrom('moneyEntries')
+      .select('voidedAt')
+      .where('id', '=', cost.entryId)
+      .executeTakeFirst();
+    const recorded = await db
+      .selectFrom('operations')
+      .select('id')
+      .where('entityId', '=', cost.entryId)
+      .where('type', '=', MONEY_OP.cashMoved)
+      .executeTakeFirst();
+    // Voided while the nota was read: nothing is left to look at.
+    if (entry === undefined || entry.voidedAt !== null || recorded === undefined) {
+      await settle(db, cost.entryId, 'matches', deps.now());
+      return false;
+    }
+    // One op carries one flag: an owner already has this cost to look at.
+    const flagged = await db
+      .selectFrom('conflicts')
+      .select('id')
+      .where('opAId', '=', recorded.id)
+      .where('opBId', '=', recorded.id)
+      .executeTakeFirst();
+    if (flagged !== undefined) {
       await settle(db, cost.entryId, 'flagged', deps.now());
-      return op.entityId;
-    }),
-  );
-  if (conflictId === null) return;
-  announceChange(deps, [{ tenantId, storeId: cost.storeId }]);
-  await deps.onConflictSurfaced?.({
-    conflictId,
-    tenantId,
-    storeId: cost.storeId,
-    category: 'conflict',
+      return false;
+    }
+    await record(
+      {
+        storeId: cost.storeId,
+        type: PLATFORM_OP.conflictDetected,
+        entityType: PLATFORM_ENTITY.conflict,
+        entityId: deps.newOpLogId(),
+        schemaVersion: 4,
+        payload: {
+          entityType: 'money.entry',
+          entityId: cost.entryId,
+          conflictKey: MONEY_CONFLICT_KEY.notaMismatch,
+          severity: 'significant',
+          opAId: recorded.id,
+          opBId: recorded.id,
+          authors: [cost.createdBy],
+          nota,
+          deviceSyncedAt: null,
+        },
+      },
+      'unjudged',
+    );
+    await settle(db, cost.entryId, 'flagged', deps.now());
+    return true;
   });
+  if (!flagged) return;
+  announceChange(deps, [{ tenantId, storeId: cost.storeId }]);
 }
 
 /** The nota as the receipt reader reads it, kept so it is never paid for twice; null if unreadable. */

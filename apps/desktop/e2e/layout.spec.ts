@@ -824,6 +824,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByText('Oktober 2026 ditutup.', { exact: true })).toBeVisible();
     await check(`reports-month-closed-${size}`);
     await page.getByTestId('desktop.reports.monthBar.reopen').click();
+    await expect(page.getByText('Oktober 2026 ditutup.', { exact: true })).toBeHidden();
     await page.getByTestId('desktop.reports.monthDialog.reason').fill('Nota supplier datang telat');
     await check(`reports-month-reopen-${size}`);
     await page.getByTestId('desktop.reports.monthDialog.submit').click();
@@ -857,7 +858,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-tax-${size}`);
     await page.getByText(/tanggal 15 bulan berikutnya/).scrollIntoViewIfNeeded();
     await check(`reports-tax-note-${size}`);
-    await page.locator('[data-testid^="desktop.reports.taxYear.month:"]').click();
+    await page.getByTestId('desktop.reports.taxYear.lastYear').click();
     // Last year's figures, not this year's still dimmed while they load.
     await expect(page.getByRole('table').first()).toContainText(
       `Desember ${String(Number(storeDayOf(Date.now()).slice(0, 4)) - 1)}`,

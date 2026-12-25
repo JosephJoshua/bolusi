@@ -8,7 +8,7 @@ import {
   createDemoVoiceRecorder,
 } from '@bolusi/device/models/assistant/demo';
 import type { DemoAhead } from '@bolusi/device/models/assistant/demo-ahead';
-import type { ReportId } from '@bolusi/schemas';
+import { REPORTS, type ReportId } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
 import { DEMO_ASK_PHOTOS } from './chat-demo.js';
@@ -106,7 +106,9 @@ export function AheadDemo({
       controls={controls}
       syncChip={null}
       avatar={null}
-      sections={<BerandaSections value="ahead" ahead onChange={() => undefined} />}
+      sections={
+        <BerandaSections value="ahead" ahead reports={REPORTS} onChange={() => undefined} />
+      }
       onOpen={() => undefined}
     />
   );
@@ -136,6 +138,7 @@ export function ReportsDemo({
       sections={
         <BerandaSections
           value={report}
+          reports={REPORTS}
           onChange={(section) => {
             if (section !== 'summary' && section !== 'attention' && section !== 'ahead') {
               setReport(section);

@@ -7,6 +7,7 @@ import {
   settlementWindows,
   type CardTotals,
   type CardWindow,
+  type MatchedAs,
 } from './card-windows.js';
 import type { CardMachineRow, CardSettlementRow } from './card-settlements.js';
 import { paymentAccountRef } from './constants.js';
@@ -65,6 +66,16 @@ export function demoSettlementCovers(
 ): DemoEntry[] | null {
   const found = settlements(entries).find(({ row }) => row.id === settlementId);
   return found === undefined ? null : covered(entries, found.window);
+}
+
+/** What a payment was matched as, as `matchedAs` reads it. */
+export function demoMatchedAs(entries: readonly DemoEntry[], entry: DemoEntry): MatchedAs | null {
+  if (entry.provider !== null || entry.checkedOutcome === 'missing') return null;
+  const covering = settlements(entries, entry.account ?? '').find(
+    ({ row }) => row.createdAt >= entry.createdAt,
+  );
+  if (covering?.row.checkedOutcome === 'matched') return 'settlement';
+  return entry.checkedOutcome === 'matched' ? 'statement' : null;
 }
 
 /** The settlements the next one, matched, keeps from being cancelled. */

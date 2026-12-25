@@ -47,18 +47,27 @@ import {
   countedLine,
   dayStart,
   differenceText,
+  differencesTitle,
+  givesBack,
+  owedBackNote,
   waitingDifference,
   factsLine,
   firstCountLine,
   owedDetail,
   type NamedBalance,
+  nothingInKey,
 } from '../kas.js';
 import { countsBlind } from '../cash-forms.js';
 import { useDrawerDifferences, useKasDay, type OtherDifference } from '../kas-day.js';
-import type { CashCountRow, DrawerRow } from '../queries.js';
+import type { CashCountRow, DrawerRow, OpenBalanceRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
-import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
+import {
+  checksCount,
+  useMayCheckPayments,
+  usePaymentChecks,
+  type PaymentChecksCount,
+} from '../payment-checks.js';
 import { cardsWaitingLine, useCardMachines } from '../card-settlement-form.js';
 import { MONEY_PERMISSION } from '../constants.js';
 import { KasPositionsBody } from './KasPositions.js';
@@ -137,16 +146,24 @@ export function KasBoard({
     counted,
     may,
   } = useKasDay(now);
-  const { count: mayCount, settle: maySettle, receive: mayReceive, read: mayRead } = may;
+  const {
+    count: mayCount,
+    settle: maySettle,
+    receive: mayReceive,
+    refund: mayRefund,
+    read: mayRead,
+  } = may;
   // What this person asked an owner for from Kas and was turned down today: told here, not only
   // in Riwayat.
   const since = dayStart(now());
   const turnedDown = useVoidRequests().turnedDown.filter((row) => (row.decidedAt ?? 0) >= since);
   const about = useAskedAbout(turnedDown);
-  // Payments an owner still has to find on the statement: said only while some wait.
+  // Payments an owner still has to find on the statement. The row stays once all are ticked: a
+  // wrong tick is taken back there, and a downloaded statement matched.
+  const mayCheck = useMayCheckPayments();
   const checks = usePaymentChecks(1, 0);
-  const toCheck = checks.status === 'ready' ? checksCount(checks.data, dayStart(now())) : null;
-  const showChecks = onChecks !== undefined && toCheck !== null && toCheck.open > 0;
+  const toCheck =
+    mayCheck && checks.status === 'ready' ? checksCount(checks.data, dayStart(now())) : null;
   const machines = useCardMachines();
   // Cash-outs this person asked an owner for: recorded here once approved.
   const cashOuts = useOpenCashOuts();
@@ -374,7 +391,16 @@ export function KasBoard({
             )}
 
             {difference === null && otherDifferences.length === 0 ? null : (
-              <Section title={tm('money.kas.difference')} testID={`${testID}.differences`}>
+              <Section
+                title={differencesTitle(
+                  [
+                    ...(difference === null ? [] : [difference]),
+                    ...otherDifferences.map(({ count }) => count),
+                  ],
+                  countsBlind(runtime),
+                )}
+                testID={`${testID}.differences`}
+              >
                 {/* Who counted leads beside the difference; when, and a recount's first figure on
                     a line of its own, run the row's width under them. */}
                 {difference === null ? null : (
@@ -384,7 +410,8 @@ export function KasBoard({
                       otherDifferences.length > 0 && cash.current !== null
                         ? drawerLabel(cash.current)
                         : maySettle
-                          ? (runtime.nameOf(difference.countedBy) ?? tm('money.kas.difference'))
+                          ? (runtime.nameOf(difference.countedBy) ??
+                            differencesTitle([difference], countsBlind(runtime)))
                           : tm('money.kas.waitingOwner')
                     }
                     detail={[
@@ -399,8 +426,8 @@ export function KasBoard({
                       .filter((part) => part !== null)
                       .join('\n')}
                     detailWide
-                    value={waitingDifference(difference.difference, countsBlind(runtime)).text}
-                    tone={waitingDifference(difference.difference, countsBlind(runtime)).tone}
+                    value={waitingDifference(difference, countsBlind(runtime)).text}
+                    tone={waitingDifference(difference, countsBlind(runtime)).tone}
                     onPress={maySettle ? () => onSettle(difference) : undefined}
                     testID={`${testID}.difference.${difference.id}`}
                   />
@@ -428,8 +455,9 @@ export function KasBoard({
               onPositions={mayRead ? onPositions : undefined}
               onBooks={onBooks}
               beforeBolusi={beforeBolusi}
-              checks={showChecks && toCheck !== null ? toCheck : null}
+              checks={onChecks === undefined ? null : toCheck}
               onChecks={onChecks}
+              blind={!may.seeExpected}
               testID={testID}
             />
           </>
@@ -441,7 +469,7 @@ export function KasBoard({
               {showsTakings ? (
                 <Section title={tm('money.kas.inToday')} testID={`${testID}.in`}>
                   {moneyIn.methods.length === 0 && moneyIn.refunded === 0 ? (
-                    <Text style={styles.muted}>{tm('money.kas.nothingIn')}</Text>
+                    <Text style={styles.muted}>{tm(nothingInKey(drawers))}</Text>
                   ) : (
                     <Rows>
                       {moneyIn.methods.map((method) => (
@@ -509,15 +537,23 @@ export function KasBoard({
 
               {open.owedBack.length === 0 ? null : (
                 <Section title={tm('money.kas.owedBack')} testID={`${testID}.owedBack`}>
-                  <Text style={styles.muted}>{tm('money.kas.owedBackHint')}</Text>
+                  {givesBack(open.owedBack) ? (
+                    <Text style={styles.muted}>{tm('money.kas.owedBackHint')}</Text>
+                  ) : null}
                   <Rows>
                     {open.owedBack.map((row) => (
                       <AmountRow
                         key={row.documentId}
                         label={row.customer ?? row.documentLabel}
                         detail={row.customer === null ? undefined : row.documentLabel}
+                        flag={owedBackFlag(row)}
+                        detailWide={row.awaiting !== null}
                         value={-row.balance}
-                        onPress={mayReceive ? () => onRefund(row) : undefined}
+                        onPress={
+                          mayReceive && (row.awaiting === null || mayRefund)
+                            ? () => onRefund(row)
+                            : undefined
+                        }
                         testID={`${testID}.owedBack.${row.documentId}`}
                       />
                     ))}
@@ -568,6 +604,7 @@ function KasLinks({
   checks,
   onChecks,
   leading = false,
+  blind = false,
   testID,
 }: {
   readonly onCards?: (() => void) | undefined;
@@ -578,11 +615,13 @@ function KasLinks({
   readonly onPositions: (() => void) | undefined;
   readonly onBooks?: (() => void) | undefined;
   readonly beforeBolusi?: KasLink | undefined;
-  /** Payments an owner still has to find on the statement: listed only while some wait. */
+  /** Payments an owner still has to find on the statement; null for whoever does not check them. */
   readonly checks: PaymentChecksCount | null;
   readonly onChecks: (() => void) | undefined;
   /** First on the screen, right under the header: no gap above. */
   readonly leading?: boolean | undefined;
+  /** Counts the drawer blind: Posisi kas names no drawer. */
+  readonly blind?: boolean | undefined;
   readonly testID: string;
 }): React.JSX.Element | null {
   const bleed = useBleed();
@@ -616,6 +655,11 @@ function KasLinks({
             // What is missing leads, in red: money that may never have come in.
             secondaryAside={
               <>
+                {checks.open > 0 ? null : (
+                  <Text style={styles.checksOpen} testID={`${testID}.checks.done`}>
+                    {tm('money.checks.none')}
+                  </Text>
+                )}
                 {checks.missing === 0 ? null : (
                   <Chip
                     icon="rejected"
@@ -659,7 +703,7 @@ function KasLinks({
           <ListRow
             bleed={bleed}
             primaryText={tm('money.positions.open')}
-            secondaryText={tm('money.positions.openHint')}
+            secondaryText={tm(blind ? 'money.positions.openHintBlind' : 'money.positions.openHint')}
             onPress={onPositions}
             testID={`${testID}.positions`}
           />
@@ -687,6 +731,11 @@ function KasLinks({
   );
 }
 
+function owedBackFlag(row: OpenBalanceRow): { text: string; tone: 'warning' } | null {
+  const text = owedBackNote(row);
+  return text === null ? null : { text, tone: 'warning' };
+}
+
 /** A drawer's counted difference waiting to be settled: the drawer leads, who counted under it. */
 function DrawerDifferenceRow({
   waiting: { drawer, count },
@@ -708,7 +757,7 @@ function DrawerDifferenceRow({
         .filter((part) => part !== null)
         .join('\n')}
       detailWide
-      value={differenceText(count.difference)}
+      value={differenceText(count.difference, count.opening)}
       tone={count.difference < 0 ? 'danger' : 'text'}
       onPress={() => onSettle(count, drawer)}
       testID={`${testID}.difference.${count.id}`}
@@ -742,10 +791,11 @@ export function KasVisitBoard({
   testID = 'money.kas',
 }: KasVisitBoardProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
+  const mayCheck = useMayCheckPayments();
   const checks = usePaymentChecks(1, 0);
-  const toCheck = checks.status === 'ready' ? checksCount(checks.data, dayStart(now())) : null;
+  const toCheck =
+    mayCheck && checks.status === 'ready' ? checksCount(checks.data, dayStart(now())) : null;
   const mayRead = runtime.hasPermission(MONEY_PERMISSION.read);
-  const open = toCheck !== null && toCheck.open > 0 ? toCheck : null;
   const differences = useDrawerDifferences(null);
   return (
     <AppShell
@@ -759,7 +809,14 @@ export function KasVisitBoard({
       {/* Where the money sits leads, as the drawer figure leads the home Kas; the payments still
           to find on the statement follow. */}
       {differences.length === 0 ? null : (
-        <Section first title={tm('money.kas.difference')} testID={`${testID}.differences`}>
+        <Section
+          first
+          title={differencesTitle(
+            differences.map(({ count }) => count),
+            false,
+          )}
+          testID={`${testID}.differences`}
+        >
           {differences.map((waiting) => (
             <DrawerDifferenceRow
               key={waiting.count.id}
@@ -782,7 +839,7 @@ export function KasVisitBoard({
         onMove={undefined}
         onHistory={mayRead ? onHistory : undefined}
         onPositions={undefined}
-        checks={open}
+        checks={toCheck}
         onChecks={onChecks}
         leading={!mayRead}
         testID={testID}

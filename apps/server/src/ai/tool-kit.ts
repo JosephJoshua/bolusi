@@ -39,6 +39,8 @@ export interface AskPerson {
   readonly readable: (permission: string) => Promise<readonly string[]>;
   /** Whether they hold a permission in one of those stores, as the app's own reads ask it. */
   readonly holds: (permission: string, storeId: string) => boolean;
+  /** How far they may use it there: 0 when not held, null when not limited. */
+  readonly limitOf: (permission: string, storeId: string) => number | null;
   /** The roles they hold in a store. */
   readonly rolesIn: (storeId: string) => readonly string[];
   /** The stores whose Laporan they may read. */

@@ -10,6 +10,7 @@
     "cashMoved": "Cash in/out",
     "cashCounted": "Cash counted",
     "cashAdjusted": "Cash difference settled",
+    "drawerOpened": "Drawer opening cash recorded",
     "cashMoveVoided": "Cash record cancelled",
     "categoriesChanged": "Cash categories changed",
     "supplierPaid": "Supplier payment",
@@ -64,7 +65,7 @@
     "alreadyVoided": "This payment is already cancelled.",
     "replacementNotFound": "Its replacement payment wasn’t found.",
     "refundAboveCredit": "That’s more than the customer overpaid. Ask an owner.",
-    "refundAwaitsOwner": "A payment on this repair must be checked by an owner first. Ask an owner.",
+    "refundAwaitsOwner": "An owner has to check this payment first. Ask an owner.",
     "notCharged": "The bill isn’t recorded yet. Ask an owner to give the money back.",
     "refundAbovePaid": "That’s more than the customer paid.",
     "paymentRefunded": "That money was already given back to the customer, so the payment can’t be cancelled.",
@@ -75,6 +76,7 @@
     "countSettled": "This cash count is already settled.",
     "countSuperseded": "There is a newer cash count. Settle the latest difference.",
     "differenceChanged": "The difference has changed. Check it again before settling.",
+    "openingNotFirst": "This drawer was counted before or money already moved in it, so this is not opening cash. The count is kept.",
     "overLimit": "Over your limit. Ask a store owner.",
     "moveAboveDrawer": "Not enough cash in the drawer.",
     "cashMoveNotFound": "This cash record isn’t in this store.",
@@ -146,6 +148,7 @@
   "pay": {
     "depositLeft": "Deposit balance: {amount}",
     "amount": "Amount",
+    "unclear": "The amount is not clear. Write it in full, for example 50.000.",
     "tendered": "Cash received",
     "change": "Change",
     "approvalCode": "Approval code",
@@ -184,7 +187,7 @@
     "move": "Cash out/in",
     "waitingOwner": "Waiting for an owner",
     "inToday": "In today",
-    "nothingIn": "No money in yet today.",
+    "nothingIn": "No customer payments yet today.",
     "refunded": "Given back to customers",
     "total": "Total",
     "movesToday": "Drawer moves today",
@@ -192,14 +195,18 @@
     "since": "Since {date}",
     "owedBack": "Overpaid",
     "owedBackHint": "This money needs to go back to the customer.",
+    "maybeTwice": "Check first. One payment may be recorded twice. Do not give the money back before an owner has checked.",
+    "checkFirst": "An owner has to check this payment first.",
     "exact": "Exact",
     "short": "Short {amount}",
     "over": "Over {amount}",
+    "openingTitle": "Drawer opening cash",
+    "opening": "Opening cash {amount}",
     "difference": "Cash difference",
     "adjusted": "Cash difference settled",
     "receive": "Take payment",
     "settle": "Settle",
-    "nothingOwed": "Every customer has paid.",
+    "nothingOwed": "No unpaid bills.",
     "supplierPaid": "Supplier payment",
     "supplierRefunded": "Money from supplier",
     "kasbonGranted": "Kasbon",
@@ -208,7 +215,8 @@
     "moveHint": "Costs, deposits, drawer moves",
     "gudangPaid": "Payment to Gudang",
     "depositLoss": "Missing deposit",
-    "depositOpened": "Deposit from before Bolusi"
+    "depositOpened": "Deposit from before Bolusi",
+    "nothingInDrawer": "No customer payments into this drawer yet today."
   },
   "moveKind": {
     "withdrawal": "To the owner",
@@ -240,7 +248,9 @@
     "reasonHint": "Enter the reason first.",
     "keptAt": "Counted {time} · cannot be changed",
     "keptAtOpen": "Counted {time}",
-    "recountOrReason": "Count again, or write the reason."
+    "recountOrReason": "Count again, or write the reason.",
+    "overtaken": "This drawer was just counted. Count again; your reason is kept.",
+    "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept."
   },
   "move": {
     "fromAccount": "From account",
@@ -267,7 +277,6 @@
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
     "hintCategory": "Choose a category.",
-    "inDrawer": "Drawer: {drawer}",
     "ask": "Ask for approval",
     "askHint": "Cash out today {total}, above the limit of {amount}. An owner must approve it.",
     "askBlocked": "Cash out today {total}, above the limit of {amount}. Ask a store owner to record it.",
@@ -280,7 +289,8 @@
     "photoUnavailable": "Not on this device yet",
     "photoMismatch": "Photo damaged",
     "receiptHintOutside": "Photograph their receipt. Without one, photograph the repaired phone.",
-    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
+    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought.",
+    "hintAccount": "Choose the account it goes to."
   },
   "settle": {
     "note": "Note: {note}",
@@ -288,6 +298,8 @@
     "countedBy": "Counted by {name}, {time}",
     "reason": "Reason",
     "save": "Settle difference",
+    "saveOpening": "Save as opening cash",
+    "openingHint": "This cash was in the drawer before the store started on Bolusi, so it is not counted as profit.",
     "hint": "Enter the reason first.",
     "closed": "This difference is already settled, or there is a newer count."
   },
@@ -359,6 +371,8 @@
     "hint": "Enter the reason first.",
     "explain": "The record stays, marked as cancelled. The customer’s balance goes back up by this amount.",
     "reason": "Reason",
+    "matched": "This payment already matched the statement, so the money did come in. Cancel it only if it was recorded wrongly.",
+    "matchedSettlement": "The card settlement for this payment is already marked as matched. Cancelling puts that settlement {amount} off. Cancel it only if it was recorded wrongly.",
     "limit": "Your cancel limit is {amount} per repair.",
     "waiting": "Waiting for approval",
     "rejected": "{name} turned down cancelling the {amount} payment.",
@@ -563,7 +577,10 @@
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
     "cashOutLimit": "Limit without approval",
     "cashOutLimitHint": "Applies to payouts to the owner and store costs.",
-    "limitRequired": "Enter the cash-out limit."
+    "limitRequired": "Enter the cash-out limit.",
+    "nameTaken": "There is already a drawer with this name.",
+    "holdsCash": "This drawer still holds {amount}. Move the money out first.",
+    "holdsCashBlind": "This drawer still holds money. Move the money out first."
   },
   "category": {
     "other": "Other",
@@ -575,7 +592,8 @@
     "upkeep": "Shop upkeep",
     "fees": "Dues & local fees",
     "scrap": "Scrap sold",
-    "cashback": "Cashback & bonuses"
+    "cashback": "Cashback & bonuses",
+    "rent": "Store rent"
   },
   "categories": {
     "title": "Cash categories",
@@ -609,7 +627,9 @@
     "toAccount": "Into {account}",
     "category": "Category: {category}",
     "dayOut": "Already out today: {amount}",
-    "dayOutNone": "Nothing out yet today."
+    "dayOutNone": "Nothing out yet today.",
+    "drawerNow": "In the drawer now: {amount}",
+    "aboveDrawer": "The drawer holds only {amount}, not enough for this request."
   },
   "positions": {
     "title": "Money position",
@@ -629,7 +649,8 @@
     "deposits": "Customer deposits",
     "depositsHeld": "{count} customers",
     "depositsHint": "Already inside the money in the drawers and accounts.",
-    "depositUses": "Deposits used"
+    "depositUses": "Deposits used",
+    "openHintBlind": "QRIS, EDC and transfer"
   },
   "checks": {
     "title": "Check statement",
@@ -716,6 +737,11 @@
     "saved": "{count} transactions marked matched.",
     "problem": {
       "notRead": "This file cannot be read. Download the statement as CSV or Excel, not PDF.",
+      "pdf": "A PDF file cannot be used. Download the statement as CSV or Excel.",
+      "empty": "This file is empty. Download the statement from internet banking again.",
+      "locked": "This Excel file has a password. Save it again without one, then pick it again.",
+      "dateNotRead": "The date in row {row} cannot be read. Download the statement again with dates as day, month, year.",
+      "amountNotRead": "The amount in row {row} cannot be read. Download the statement again without changing it.",
       "noHeader": "No date and amount columns were found in this file. Choose an account statement.",
       "noLines": "There are no transactions in this file.",
       "noSides": "This file does not say which money came in and which went out. Download the full statement with CR and DB.",
@@ -723,8 +749,10 @@
       "offline": "Other stores use this account too, so this needs internet. Connect, then pick the file again.",
       "denied": "Other stores use this account too. Only someone who may match payments at all of them can use this file.",
       "unavailable": "The other stores’ data cannot be read right now. Try again later.",
-      "behind": "The stores’ data for the days in this file is not complete yet. Try again tomorrow, once every device has been online.",
-      "row": "The date or amount in row {row} cannot be read, so this file is not used. Download the statement in another format."
+      "behind": "The other stores have not sent their data for the days in this file. Try again once they are online.",
+      "offlineHere": "Internet is needed to be sure that every device of this store has sent its data. Connect, then pick the file again.",
+      "unavailableHere": "The data of this store’s other devices cannot be confirmed right now. Try again later.",
+      "behindHere": "The data of {device} for the days in this file has not been sent. Connect it and pick the file again, or block it in Devices if it is no longer used."
     },
     "stepDownload": "Download the statement from internet banking (Excel or CSV).",
     "stepPick": "Choose that file here.",
@@ -737,8 +765,11 @@
     "shared": "Other stores use this account too. Internet is needed to get their data.",
     "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
-    "behind": "{store}’s data is only complete up to {day}. Later days are not matched yet.",
-    "unheard": "The records of this store’s other devices could not be checked. Make sure they have all synced.",
+    "behind": "Matched up to {to} because {store} was last connected {day}. Connect that store, then pick the file again.",
+    "behindHere": "Matched up to {to} because {device} was last connected {day}. Connect it and pick the file again, or block it in Devices if it is no longer used.",
+    "unnamedDevice": "an unnamed device",
+    "leftOut": "{count} QRIS payments are not matched yet.",
+    "pickQris": "Choose QRIS",
     "noAccountAsk": "This store has no bank account yet. Ask the owner to add it in Payment methods.",
     "addAccount": "Add account"
   },
@@ -877,7 +908,8 @@
       "loan": "Cancel loan",
       "payment": "Cancel payment",
       "bank": "Cancel starting balance"
-    }
+    },
+    "allBanks": "Every bank account already has an opening balance."
   },
   "recurring": {
     "title": "Monthly costs",

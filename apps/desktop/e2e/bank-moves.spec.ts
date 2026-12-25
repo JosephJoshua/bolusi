@@ -80,6 +80,11 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.move.amount').fill('500000');
     await check(`form-to-pick-${size}`);
     await page.getByTestId('money.desk.move.bankFrom').getByText('Transfer BRI').click();
+    await page.getByTestId('money.desk.move.bankFee').fill('7.5');
+    await expect(page.getByText('Jumlah belum jelas.', { exact: false })).toBeVisible();
+    await expect(page.getByTestId('money.desk.move.submit')).toBeDisabled();
+    await page.getByText('Jumlah belum jelas.', { exact: false }).scrollIntoViewIfNeeded();
+    await check(`form-unclear-fee-${size}`);
     await page.getByTestId('money.desk.move.bankFee').fill('7500');
     await page.getByTestId('money.desk.move.bankFee').scrollIntoViewIfNeeded();
     await check(`form-filled-${size}`);

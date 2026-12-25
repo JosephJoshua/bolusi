@@ -180,6 +180,11 @@ export interface CommandContext extends CommandIdentity {
    */
   colleagueHasPermission(userId: string, permissionId: string): boolean;
   /**
+   * How far the ACTING user may use a permission, as `ModulePort.limitOf`: 0 when not held, null
+   * when not limited. Silent and synchronous, like `colleagueHasPermission`.
+   */
+  limitOf(permissionId: string): number | null;
+  /**
    * Read through the query layer (04 §5.2) — the same layer the UI uses. The only read seam a
    * handler has.
    */
@@ -276,6 +281,8 @@ export interface CommandContextInternals {
   ) => Promise<void>;
   /** The runtime's silent check (the enforcement point's `hasPermission`). */
   readonly hasPermission: (identity: CommandIdentity, permissionId: string) => boolean;
+  /** How far the user may use a permission (authz `limitOfAllowance`). */
+  readonly limitOf: (identity: CommandIdentity, permissionId: string) => number | null;
   readonly queryExecutor: QueryExecutorPort;
   /** Attribution for every op this invocation produces, and for its denial op (02 §7). */
   readonly invocation: InvocationMeta;
@@ -356,6 +363,10 @@ export function createCommandContext(
 
     colleagueHasPermission(userId: string, permissionId: string): boolean {
       return internals.hasPermission({ ...identity, userId }, permissionId);
+    },
+
+    limitOf(permissionId: string): number | null {
+      return internals.limitOf(identity, permissionId);
     },
 
     query<TInput, TOutput>(query: QueryHandle<TInput, TOutput>, input: TInput): Promise<TOutput> {

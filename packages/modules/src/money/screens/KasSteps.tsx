@@ -54,13 +54,15 @@ import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
 import {
   CASH_MOVE_LABEL,
-  differenceText,
+  COUNT_OUTCOME,
+  OUTCOME_TONE,
+  differenceLine,
   differenceTone,
   settleSum,
   type NamedBalance,
   receiveLabel,
 } from '../kas.js';
-import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
+import { rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
 import type { CashCountRow, DrawerRow } from '../queries.js';
 import {
@@ -76,8 +78,11 @@ import {
 import { debtsHeading, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
+import { AmountField } from './AmountField.js';
 import { ChangeCheckSheet, PaymentLines } from './PaymentLines.js';
 import { QrisStep, useQrStepBack } from './QrisStep.js';
+
+export { AmountField };
 
 export interface StepProps {
   readonly chrome: ScreenChrome;
@@ -105,36 +110,6 @@ export function useStepLeave(
     testID,
   });
   return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
-}
-
-export function AmountField({
-  label,
-  digits,
-  onChange,
-  errorMessage,
-  testID,
-}: {
-  readonly label: string;
-  readonly digits: string;
-  readonly onChange: (digits: string) => void;
-  readonly errorMessage?: string | undefined;
-  readonly testID: string;
-}): React.JSX.Element {
-  return (
-    <TextInput
-      label={label}
-      value={digitsText(digits)}
-      onChangeText={(text) => {
-        const typed = digitsOf(text);
-        if (typed !== null) onChange(typed);
-      }}
-      keyboardType="number-pad"
-      selectTextOnFocus
-      prefix={tm('money.pay.currency')}
-      errorMessage={errorMessage}
-      testID={testID}
-    />
-  );
 }
 
 /** A label and its amount on one line. */
@@ -218,6 +193,8 @@ export function CountCashStep({
     submit,
     dirty,
     recount,
+    drawerLine,
+    overtaken,
   } = useCashCount(onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
   const cards = cardsWaiting(useCardMachines());
@@ -237,12 +214,24 @@ export function CountCashStep({
           ? tm(view.mayRecount ? 'money.count.recountOrReason' : 'money.count.reasonHint')
           : undefined
       }
-      question={view.mayRecount ? tm('money.count.recountHint') : undefined}
+      question={
+        view.mayRecount && view.outcome === 'off' ? tm('money.count.recountHint') : undefined
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
       testID={testID}
     >
+      {drawerLine === null ? null : (
+        <Text style={styles.fromDrawer} testID={`${testID}.drawer`}>
+          {drawerLine}
+        </Text>
+      )}
+      {overtaken === null ? null : (
+        <View style={styles.cartsLeft}>
+          <Banner variant="info" message={overtaken} testID={`${testID}.overtaken`} />
+        </View>
+      )}
       {cartsLeft > 0 ? (
         <View style={styles.cartsLeft}>
           <Banner
@@ -308,9 +297,9 @@ export function CountCashStep({
         <View style={styles.sum}>
           <Line
             label={tm('money.count.outcome')}
-            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
+            value={tm(COUNT_OUTCOME[view.outcome])}
             strong
-            tone={view.outcome === 'exact' ? 'success' : 'danger'}
+            tone={OUTCOME_TONE[view.outcome]}
             testID={`${testID}.outcome`}
           />
         </View>
@@ -324,8 +313,7 @@ export function CountCashStep({
           />
           {view.difference === null ? null : (
             <Line
-              label={tm('money.count.difference')}
-              value={differenceText(view.difference)}
+              {...differenceLine(view.difference, view.opening)}
               strong
               tone={differenceTone(view.difference)}
               testID={`${testID}.difference`}
@@ -560,15 +548,22 @@ export function MoveCashStep({
           {note}
         </View>
       )}
-      {kind === 'deposit' && banks.length > 1 ? (
+      {kind === 'deposit' && banks.length > 0 ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>
-          <SegmentedControl
-            options={banks.map((row) => ({ value: row.id, label: row.name }))}
-            value={depositAccount?.id ?? ''}
-            onChange={(id) => setAccount(`account:${id}`)}
-            testID={`${testID}.account`}
-          />
+          {/* The only bank account is a fact, not a choice. */}
+          {banks.length === 1 ? (
+            <Text style={styles.fact} testID={`${testID}.account`}>
+              {banks[0]!.name}
+            </Text>
+          ) : (
+            <SegmentedControl
+              options={banks.map((row) => ({ value: row.id, label: row.name }))}
+              value={depositAccount?.id ?? ''}
+              onChange={(id) => setAccount(`account:${id}`)}
+              testID={`${testID}.account`}
+            />
+          )}
         </View>
       ) : null}
       {kind === 'transfer' ? (
@@ -626,11 +621,19 @@ export function SettleCountStep({
   readonly drawer?: DrawerRow | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
-    count,
-    onDone,
-    drawer,
-  );
+  const {
+    runner,
+    reason,
+    setReason,
+    live,
+    drawerName,
+    countedBy,
+    hint,
+    submit,
+    opening,
+    title,
+    save,
+  } = useSettleCount(count, onDone, drawer);
   const sum = settleSum(live);
   const leave = useStepLeave(
     reason.trim() !== '',
@@ -641,11 +644,11 @@ export function SettleCountStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm('money.settle.title')}
+      title={title}
       dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
-      primaryLabel={tm('money.settle.save')}
+      primaryLabel={save}
       onPrimary={submit}
       primaryDisabled={hint !== null}
       primaryHint={hint ?? undefined}
@@ -683,15 +686,19 @@ export function SettleCountStep({
           {tm('money.settle.note', { note: live.note })}
         </Text>
       )}
-      <View style={styles.gap}>
-        <TextInput
-          label={tm('money.settle.reason')}
-          value={reason}
-          onChangeText={setReason}
-          maxLength={MAX_REASON}
-          testID={`${testID}.reason`}
-        />
-      </View>
+      {opening ? (
+        <Text style={styles.muted}>{tm('money.settle.openingHint')}</Text>
+      ) : (
+        <View style={styles.gap}>
+          <TextInput
+            label={tm('money.settle.reason')}
+            value={reason}
+            onChangeText={setReason}
+            maxLength={MAX_REASON}
+            testID={`${testID}.reason`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }

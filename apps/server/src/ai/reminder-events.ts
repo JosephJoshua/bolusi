@@ -155,6 +155,15 @@ async function happened(
              AND again.drawer IS NOT DISTINCT FROM e.drawer
              AND again.created_at > e.created_at AND again.created_at <= e.created_at + ${RECOUNT_MS})`,
       )
+      // A drawer's first count that finds more than the book finds the money it started with.
+      .where(
+        sql<boolean>`(e.amount < e.expected_seen OR EXISTS (
+          SELECT 1 FROM money_entries first
+           WHERE first.store_id = e.store_id AND first.kind = 'cash_counted'
+             AND first.drawer IS NOT DISTINCT FROM e.drawer
+             AND first.created_at < e.created_at
+             AND first.id IS DISTINCT FROM e.related_entry_id))`,
+      )
       // The count that follows a check stands for both, and what they settled themselves is no news.
       .where(
         sql<boolean>`NOT EXISTS (

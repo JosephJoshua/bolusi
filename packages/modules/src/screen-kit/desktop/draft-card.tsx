@@ -12,6 +12,7 @@ import {
 import type { ReactNode } from 'react';
 
 import type { DraftLine } from '../draft.js';
+import { UnreadFields, useHasUnread } from '../unread-fields.js';
 import { ActionError } from './index.js';
 
 export interface DraftAction {
@@ -94,7 +95,15 @@ export function Warned({
   );
 }
 
-export function DraftCard({
+export function DraftCard(props: DraftCardProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <DraftFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function DraftFrame({
   title,
   headline,
   amount = false,
@@ -113,6 +122,7 @@ export function DraftCard({
   outcome,
   testId,
 }: DraftCardProps): React.JSX.Element {
+  const unread = useHasUnread();
   const warned = typeof warning === 'string' ? { said: warning, items: [] } : warning;
   const open =
     outcome?.open === undefined ? null : (
@@ -192,7 +202,7 @@ export function DraftCard({
       )}
       {primary === undefined && secondary.length === 0 ? null : (
         <div className="flex flex-col gap-2">
-          {hint === null ? null : hintWarns ? (
+          {hint === null || unread ? null : hintWarns ? (
             <div data-testid={`${testId}.hint`}>
               <Warned said={hint} />
             </div>
@@ -210,7 +220,7 @@ export function DraftCard({
                 icon={primary.icon}
                 label={primary.label}
                 onClick={primary.onPress}
-                disabled={primary.disabled}
+                disabled={primary.disabled === true || unread}
                 busy={primary.busy}
                 data-testid={`${testId}.primary`}
               />

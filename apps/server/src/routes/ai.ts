@@ -702,21 +702,20 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
-      // A shared account's statement (money/statement-elsewhere.ts): what every store using it
+      // A bank account's statement (money/statement-elsewhere.ts): what every store using it
       // recorded into it, for someone who may tick payments at all of them.
       .post('/statement/elsewhere', zJson(StatementElsewhereReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db, MONEY_PERMISSION.checkPayments);
-            return c.json(
-              await statementElsewhere(
-                db,
-                scope,
-                c.req.valid('json'),
-                deps.now(),
-                requireDevice(c).deviceId,
-              ),
+            const answer = await statementElsewhere(
+              db,
+              scope,
+              c.req.valid('json'),
+              deps.now(),
+              requireDevice(c),
             );
+            return c.json(answer);
           }),
         ),
       )

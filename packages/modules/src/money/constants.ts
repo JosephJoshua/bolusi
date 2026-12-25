@@ -66,6 +66,11 @@ export const MONEY_OP = {
   /** An owner settles a counted difference, so the drawer's book matches the cash again. */
   cashAdjusted: 'money.cash_adjusted',
   /**
+   * The cash a drawer already held when the store started on Bolusi, recorded with the drawer's
+   * very first count while its book is still empty (rules.ts `drawerOpenedRule`).
+   */
+  drawerOpened: 'money.drawer_opened',
+  /**
    * A card machine settled at closing ("Settlement EDC"): the total its slip prints, with the slip's
    * photo. No money moves; it covers the machine's card payments since its settlement before.
    */
@@ -180,6 +185,13 @@ export const MONEY_CONFLICT_KEY = {
    */
   paidAfterCancel: 'money.paid_after_cancel',
   /**
+   * A payment that took its document above its charge while a payment another device recorded,
+   * which this one had not heard of, stands on it: most likely one payment entered on both. Both
+   * stand, since the customer may have paid twice; the counter gives nothing back until an owner
+   * looked or one is cancelled (rules.ts `otherPaymentsOf`).
+   */
+  paidTwice: 'money.paid_twice',
+  /**
    * A count that shows less of a difference than the count before it, which was off and unsettled:
    * a blind check counted again to the figure it showed, or a shortfall counted away later. An
    * owner checks the drawer.
@@ -190,6 +202,24 @@ export const MONEY_CONFLICT_KEY = {
    * covers it: the total they agreed to did not have it.
    */
   cardAfterMatch: 'money.card_after_match',
+  /**
+   * A payment cancelled after it was found in the bank statement, or after the card settlement that
+   * covers it was matched: the money did come in, so the books now miss it. Whoever cancelled may
+   * well be right (a payment typed twice), so it stands and is looked at.
+   */
+  voidedAfterMatch: 'money.voided_after_match',
+  /**
+   * A monthly cost recorded for a month already paid by another store cost, or skipped by someone
+   * else, on a device that had not heard of it. Both stand, since both may have paid; an owner
+   * cancels one or gets the money back.
+   */
+  recurringTwice: 'money.recurring_twice',
+  /**
+   * Cash taken out under an earlier day than the same device had already stamped, by one person from
+   * one drawer, where what the server got from them that day is above the drawer's limit for a day.
+   * A device that was offline for days stamps them in order; only a clock set back does this.
+   */
+  cashOutBackdated: 'money.cash_out_backdated',
   /**
    * Money recorded offline through an account or drawer another device had turned off meanwhile: it
    * stands (rules.ts `accountUsed`), under the refusal's own key. An owner checks where it went.
