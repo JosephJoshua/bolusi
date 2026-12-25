@@ -27,6 +27,7 @@ import {
   flaggedTickets,
   readClaimPartsMissing,
   readPartsAfterCancel,
+  readTakenBackStoreJobs,
 } from '../src/repair/below-list-flags.js';
 import { readArrivedLate } from '../src/repair/arrived-late-flags.js';
 import { REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from '../src/repair/constants.js';
@@ -78,6 +79,7 @@ async function listed(held: ReadonlySet<string>): Promise<ReadonlySet<string>> {
     readArrivedLate(rt, conflicts),
     readClaimPartsMissing(rt, conflicts),
     readPartsAfterCancel(rt, conflicts),
+    readTakenBackStoreJobs(rt, conflicts),
     ...[
       REPAIR_CONFLICT_KEY.belowList,
       REPAIR_CONFLICT_KEY.noRepairType,

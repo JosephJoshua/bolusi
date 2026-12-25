@@ -114,7 +114,10 @@ test('what the outside technician charges is filled in, corrected and paid from 
   await page.getByTestId('money.move.amount.field').fill('100000');
   await tap(page, 'money.move.receipt.press');
   await tap(page, 'money.move.primary');
+  // Paid, it is back on the servisan.
   await expect(page.getByTestId('money.move.primary')).toHaveCount(0);
+  await expect(paid).toContainText('Kurang');
+  await tap(page, 'repair.ticket.back');
   await tap(page, 'shell-tabs.attention');
   await readKind(page, 'outsidePay', 'Biaya servis di luar');
   await expect(row).toContainText('150.000');
@@ -200,8 +203,8 @@ test('the counter hands a phone back to the store that sent it, which pays later
   await tap(page, 'repair.board.row.t-4');
   await expect(page.getByText(/M2K-.?0031/).first()).toBeVisible();
   await page.waitForTimeout(400);
-  await expect(page.getByTestId('repair.ticket.backThere')).toContainText(
-    'sudah kembali di Toko Manokwari',
+  await expect(page.getByTestId('repair.ticket.closedThere')).toContainText(
+    'Toko Manokwari mencatat HP ini sudah kembali',
   );
   await shoot(page, '27-their-ticket');
   await tap(page, 'repair.ticket.action.handover');
@@ -218,6 +221,53 @@ test('the counter hands a phone back to the store that sent it, which pays later
   await expect(page.getByTestId('repair.handover.primary')).toHaveCount(0);
 });
 
+test('a phone the other store never took in costs nothing, and HP hilang says who has it', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('repair.board.search.field').fill('K7Q-0011');
+  await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
+  await page.getByRole('button', { name: 'Servis di luar', exact: true }).click();
+  await page.getByRole('radio', { name: 'Toko lain' }).click();
+  await tap(page, 'repair.sendOut.stores.0');
+  await tap(page, 'repair.sendOut.photo');
+  await tap(page, SUBMIT);
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.markLost');
+  await expect(page.getByTestId('repair.lost.outside')).toContainText('Toko Manokwari');
+  await shoot(page, '30-lost-other-store');
+  await tap(page, 'repair.lost.back');
+  await expect(page.getByTestId('repair.lost.outside')).toHaveCount(0);
+  await tap(page, 'repair.ticket.more.open');
+  await page.getByRole('button', { name: 'HP sudah kembali' }).click();
+  const bill = page.getByTestId('repair.takeBack.bill');
+  await expect(bill).toContainText('Belum ada biaya');
+  await expect(page.getByText('biaya diisi otomatis')).toBeVisible();
+  await shoot(page, '31-back-never-taken');
+  await tap(page, 'repair.takeBack.primary');
+  await expect(page.getByTestId('repair.ticket.outsideJob.0')).toContainText('Gratis');
+});
+
+test('a phone of another store is found by that store’s number, waiting or taken in', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter&stores=1');
+  await toServisan(page);
+  const search = page.getByTestId('repair.board.search.field');
+  await search.fill('M4R-0087');
+  await expect(page.getByTestId('repair.board.incoming.0')).toContainText('Galaxy A54');
+  await expect(page.getByText('Tidak ada servisan lain')).toBeVisible();
+  await page.waitForTimeout(400);
+  await shoot(page, '32-search-waiting');
+  await search.fill('M2K-0031');
+  await expect(page.getByTestId('repair.board.row.t-4')).toBeVisible();
+  await expect(page.getByTestId('repair.board.incoming')).toHaveCount(0);
+  await page.waitForTimeout(400);
+  await shoot(page, '33-search-taken');
+});
+
 test('cancelling a servisan says which parts to put back first', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
@@ -230,5 +280,5 @@ test('cancelling a servisan says which parts to put back first', async ({ page }
   await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.more.cancel');
   await expect(page.getByTestId('repair.cancel.partsOut')).toBeVisible();
-  await shoot(page, '30-cancel-parts-out');
+  await shoot(page, '34-cancel-parts-out');
 });

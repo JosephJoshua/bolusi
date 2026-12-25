@@ -450,7 +450,7 @@ test('an answer from what the person may no longer read is not shown again, nor 
 
 test('servisan, sales and customers who owe are found by what people call them', async () => {
   const { tenantId, owner, storeA, device } = await askShop(h);
-  const old = await seedServisan(h, {
+  await seedServisan(h, {
     tenantId,
     storeId: storeA,
     by: owner,
@@ -458,6 +458,18 @@ test('servisan, sales and customers who owe are found by what people call them',
     customer: 'Maria Kambu',
     createdAt: NOV30 - 9 * DAY,
   });
+  const home = await seedServisan(h, {
+    tenantId,
+    storeId: storeA,
+    by: owner,
+    number: 'A1-0003',
+    customer: 'Maria Kambu',
+  });
+  await h.idb.db
+    .updateTable('repairTickets')
+    .set({ location: 'returned' })
+    .where('id', '=', home.ticketId)
+    .execute();
   const petrus = await seedServisan(h, {
     tenantId,
     storeId: storeA,
@@ -466,11 +478,11 @@ test('servisan, sales and customers who owe are found by what people call them',
     customer: 'Petrus',
     brand: 'Xiaomi',
   });
-  // Maria's is priced at 450.000 with 100.000 paid; two phones offline spent Petrus's Titipan 30.000
-  // past what was in it.
+  // Maria's other phone went home at 450.000 with 100.000 paid; two phones offline spent Petrus's
+  // Titipan 30.000 past what was in it.
   for (const [documentKind, documentId, side, amount] of [
-    ['repair.ticket', old.ticketId, 'debit', 450_000],
-    ['repair.ticket', old.ticketId, 'credit', 100_000],
+    ['repair.ticket', home.ticketId, 'debit', 450_000],
+    ['repair.ticket', home.ticketId, 'credit', 100_000],
     ['customer_deposit', petrus.customerId, 'debit', 30_000],
   ] as const) {
     await h.idb.db
@@ -506,7 +518,7 @@ test('servisan, sales and customers who owe are found by what people call them',
       found: 2,
       totalRp: 380_000,
       rows: [
-        { customer: '[[P1]]', owed: 350_000, records: [{ number: 'A1-0001' }] },
+        { customer: '[[P1]]', owed: 350_000, records: [{ number: 'A1-0003' }] },
         { customer: '[[P2]]', owed: 30_000, records: [{ kind: 'deposit', number: '' }] },
       ],
     },

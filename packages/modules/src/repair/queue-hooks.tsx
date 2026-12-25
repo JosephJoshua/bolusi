@@ -69,6 +69,9 @@ export function useNextTicket(onTaken: (ticketId: string) => void) {
             });
           },
           [next.id],
+          undefined,
+          // Taken on Mulai, its page opens in Servisan: Batalkan goes there with it.
+          next.id,
         );
         onTaken(next.id);
       });

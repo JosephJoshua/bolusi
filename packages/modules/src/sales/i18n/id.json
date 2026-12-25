@@ -279,7 +279,9 @@
     "phone": "Nomor HP",
     "phoneHint": "Wajib untuk pelanggan Reseller, Grosir, atau yang boleh bon.",
     "phoneInvalid": "Periksa lagi nomor HP ini, contohnya 0812 3456 7890.",
-    "save": "Simpan dan pilih"
+    "save": "Simpan dan pilih",
+    "sameNumber": "Nomor ini milik {name}.",
+    "pickHolder": "Pilih {name}"
   },
   "held": {
     "open": "Keranjang ditahan",
@@ -379,7 +381,7 @@
     "noneLikely": "Belum ada nama atau nomor HP yang mirip. Cari namanya.",
     "noneFound": "Pelanggan tidak ditemukan.",
     "askTitle": "Gabungkan {other} ke {name}?",
-    "askHint": "Servisan, pembelian, bon, dan titipan keduanya tampil di {name}.",
+    "askHint": "Semua catatan pindah ke {name}.",
     "confirm": "Gabungkan",
     "joined": "{other} digabungkan ke {name}.",
     "alsoAs": "Juga tercatat sebagai",
@@ -389,8 +391,9 @@
     "separateHint": "Servisan, pembelian, bon, dan titipan {name} kembali ke halaman {name}. Yang dicatat setelah digabungkan tetap di {kept}.",
     "separated": "{name} dipisahkan.",
     "likely": "Mungkin orang yang sama",
-    "askTerms": "Kategori harga, batas bon, dan link pesanan mengikuti {name}.",
-    "askUndo": "Bisa dipisahkan lagi."
+    "askUndo": "Bisa dipisahkan lagi.",
+    "askLimit": "Batas bon {name} yang berlaku: {amount}.",
+    "askNoLimit": "{name} tidak boleh bon."
   },
   "receipt": {
     "bon": "Bon",

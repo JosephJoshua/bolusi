@@ -13,6 +13,7 @@ import { sql, type Kysely } from 'kysely';
 import {
   DomainError,
   findUnits,
+  ledSpan,
   refusalKeyOf,
   registerModules,
   sameCommand,
@@ -199,7 +200,7 @@ async function raceOn<R, S>(
 
   /**
    * Judges a device's push as the server does: each op alone by its rule, against what was taken
-   * before it, and a unit whole or not at all. `unheard` are the records another device changed.
+   * before it, and a unit whole or not at all, an approval's decision with it. `unheard` are the records another device changed.
    */
   const judge = async (pushed: Ops, unheard: ReadonlySet<string>) => {
     const taken: SignedOperation[] = [];
@@ -217,9 +218,13 @@ async function raceOn<R, S>(
         throw error;
       }
     };
-    const units = findUnits(pushed, (type) => operations.unitFor(type), sameCommand);
+    const unitFor = (type: string) => operations.unitFor(type);
     for (let index = 0; index < pushed.length; index += 1) {
-      const unit = units.find(({ start }) => start === index);
+      // From here on: what a lead (an approval) took along is no part of a later unit.
+      const [next] = findUnits(pushed.slice(index), unitFor, sameCommand);
+      const unit =
+        (await ledSpan(pushed, index, unitFor, server.db as never)) ??
+        (next?.start === 0 ? { start: index, end: index + next.end } : undefined);
       const run = unit === undefined ? [pushed[index]!] : pushed.slice(unit.start, unit.end + 1);
       const refusal = await server.attempt(async () => {
         for (const op of run) {

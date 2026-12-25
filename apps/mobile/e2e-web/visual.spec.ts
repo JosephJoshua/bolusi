@@ -932,8 +932,10 @@ test('Tanya AI: a question asked out loud lands in the field to check before ask
   // Nothing is asked until the person sends it.
   await expect(page.getByTestId('assistant-turn')).toHaveCount(0);
   await check(page, 'screens', 'assistant-voice-written');
-  // A tap is not a question.
+  // A tap is not a question. Selesai listens at once only when no bottom button was just tapped
+  // (`useFreshAction`).
   await field.fill('');
+  await page.waitForTimeout(1_600);
   await page.getByTestId('assistant-composer.speak').click();
   await page.getByTestId('assistant-voice-done').click();
   await expect(page.getByTestId('assistant-voice-problem')).toBeVisible();

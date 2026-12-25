@@ -65,6 +65,11 @@ export interface MoneyDocumentSource {
    */
   delivered(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
   /**
+   * Since when a charged document's customer owes what is left on it; null while they do not have
+   * what it is for (a phone whose handover was taken back). Absent: since it was charged.
+   */
+  owedSince?(db: Kysely<never>, lookup: DocumentLookup, chargedAt: number): Promise<number | null>;
+  /**
    * Whether the document was called off (a cancelled servisan); absent for a kind that never is.
    * Money that arrives on it afterwards beyond its fee is flagged for an owner (`paidAfterCancel`).
    */

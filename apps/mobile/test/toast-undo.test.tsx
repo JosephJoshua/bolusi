@@ -1,6 +1,6 @@
 // A Batalkan on its way keeps its toast: moving to another screen or raising another note while the
 // reverse is being recorded must not lose what it came to, so a refused reverse is always said.
-import { ToastProvider, useToast } from '@bolusi/modules/screen-kit';
+import { ToastProvider, useToast, useToastScope } from '@bolusi/modules/screen-kit';
 import { useShellToast } from '@bolusi/ui';
 import { useState } from 'react';
 import { Pressable } from 'react-native';
@@ -38,6 +38,40 @@ function Shell({ undo }: { readonly undo: () => Promise<void> }): React.JSX.Elem
         <Dock />
       </ToastHost>
     </ToastProvider>
+  );
+}
+
+function Traveller(): React.JSX.Element {
+  const [place, setPlace] = useState('start');
+  const [opened, setOpened] = useState<string | null>(null);
+  return (
+    <ToastProvider place={place}>
+      <ToastHost>
+        <Job onTaken={() => setPlace('repair')} />
+        <Page ticketId={opened} />
+        <Pressable testID="open" onPress={() => setOpened('ticket-1')} />
+        <Pressable testID="leave" onPress={() => setPlace('kas')} />
+        <Dock />
+      </ToastHost>
+    </ToastProvider>
+  );
+}
+
+function Page({ ticketId }: { readonly ticketId: string | null }): null {
+  useToastScope(ticketId);
+  return null;
+}
+
+function Job({ onTaken }: { readonly onTaken: () => void }): React.JSX.Element {
+  const show = useToast();
+  return (
+    <Pressable
+      testID="take"
+      onPress={() => {
+        show?.({ message: 'Diambil.', undo: () => Promise.resolve(), lands: 'ticket-1' });
+        onTaken();
+      }}
+    />
   );
 }
 
@@ -84,4 +118,15 @@ describe('a Batalkan under way', () => {
     await settle();
     expect(screen.all('toast.failed')).toHaveLength(1);
   });
+});
+
+test('a job taken on Mulai keeps its Batalkan until its own page, and goes when that page is left', async () => {
+  const screen = render(<Traveller />);
+  await tap(screen, 'take');
+  // Another place is on screen, its record not open yet.
+  expect(screen.all('toast.action')).not.toHaveLength(0);
+  await tap(screen, 'open');
+  expect(screen.all('toast.action')).not.toHaveLength(0);
+  await tap(screen, 'leave');
+  expect(screen.all('toast.action')).toHaveLength(0);
 });

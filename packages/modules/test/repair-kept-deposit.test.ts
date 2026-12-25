@@ -226,7 +226,11 @@ describe('HP hilang', () => {
       { documentId: ticketId, balance: -50_000 },
     ]);
     const row = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0];
-    expect(ticketMoneyActions(row, may(h, h.cashierId))).toEqual({ refund: 'due', reduce: false });
+    expect(ticketMoneyActions(row, may(h, h.cashierId))).toEqual({
+      refund: 'due',
+      reduce: false,
+      receive: false,
+    });
     const document = { kind: REPAIR_DOCUMENT_KIND, id: ticketId, label: row.ticketNumber };
     await h.money(
       'refund',

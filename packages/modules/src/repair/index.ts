@@ -47,6 +47,7 @@ export {
   type ClaimReason,
   type ClaimReasonKind,
 } from './claim-reason.js';
+export { finishersOf } from './paid-work.js';
 // The module's translator, for device code that names a servisan outside the screens (sync problems).
 export { registerRepairCatalog, tn } from './i18n.js';
 // The phone catalog as the parts list's "fits" picker searches it, bound by the device core.

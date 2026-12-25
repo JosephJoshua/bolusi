@@ -1,8 +1,11 @@
 // Model suggestions at intake: the downloaded catalog found with typos and maker codes, models
 // learned from this store's intakes, and the warm index following both kinds of change.
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+
 import { afterEach, expect, test } from 'vitest';
 
-import { samePhone } from '../src/repair/device-models.js';
+import { catalogKeys, phoneKey, samePhone } from '../src/repair/device-models.js';
 import { PHONE_MODELS_TABLE } from '../src/repair/index.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -216,6 +219,10 @@ test('a phone is itself however it is written, and never a phone with a name lik
     [phone('Apple', 'iPhone 13'), phone('', 'iphone 13')],
     [phone('Xiaomi', 'Redmi Note 10'), phone('', 'Redmi Note 10')],
     [phone('Xiaomi', 'Redmi Note 10'), phone('Redmi', 'Note 10')],
+    [phone('Samsung', 'Galaxy S10+'), phone('Samsung', 's10 plus')],
+    [phone('Samsung', 'Galaxy S10+'), phone('Samsung', 'S10plus')],
+    [phone('Xiaomi', 'Redmi Note 13 Pro+ 5G'), phone('Redmi', 'Note 13 Pro+5G')],
+    [phone('Vivo', 'Y3 4GB+64GB'), phone('Vivo', 'Y3 (4GB 64GB)')],
   ] as const) {
     expect(samePhone(one, same), same.model).toBe(true);
   }
@@ -224,6 +231,8 @@ test('a phone is itself however it is written, and never a phone with a name lik
     [phone('Xiaomi', 'Redmi Note 12'), phone('Xiaomi', 'Poco Note 12')],
     [phone('Samsung', 'A5'), phone('Oppo', 'A5')],
     [phone('Samsung', 'Galaxy Tab A8'), phone('Samsung', 'Galaxy A8')],
+    [phone('Samsung', 'Galaxy S10+'), phone('Samsung', 'Galaxy S10')],
+    [phone('Xiaomi', 'Redmi Note 13 Pro+'), phone('Xiaomi', 'Redmi Note 13 Pro')],
     [phone('', ''), phone('', '')],
   ] as const) {
     expect(samePhone(one, other), other.model).toBe(false);
@@ -239,4 +248,56 @@ test('the model that is exactly the name wins over one that only ends like it', 
   ]);
   const found = await h.query('findDeviceModel', { brand: 'Xiaomi', model: '12' }, h.cashierId);
   expect(found.rows).toMatchObject([{ model: '12' }]);
+});
+
+const PLUS: CatalogEntry[] = [
+  { id: 1, brand: 'Samsung', name: 'Galaxy S10', announcedYear: 2019, photoSha256: 'a'.repeat(64) },
+  {
+    id: 2,
+    brand: 'Samsung',
+    name: 'Galaxy S10+',
+    announcedYear: 2019,
+    photoSha256: 'b'.repeat(64),
+  },
+];
+
+test('the picker offers the S10 and the S10+ apart, each with its own photo', async () => {
+  const h = await openRepairHarness(432);
+  open.push(h);
+  await download(h, PLUS);
+  const names = async (text: string) => (await suggest(h, text)).map((row) => row.model);
+  // Searching stays forgiving: "s10" finds both, and the Plus is found however it is typed.
+  expect([...(await names('samsung s10'))].sort()).toEqual(['Galaxy S10', 'Galaxy S10+']);
+  for (const text of ['s10+', 's10 plus', 's10plus', 'galaxy s10+']) {
+    expect((await names(text))[0], text).toBe('Galaxy S10+');
+  }
+  const photo = async (model: string) =>
+    (await h.query('findDeviceModel', { brand: 'Samsung', model }, h.cashierId)).rows[0]?.photo
+      ?.modelId;
+  expect(await photo('Galaxy S10')).toBe(1);
+  expect(await photo('Galaxy S10+')).toBe(2);
+  expect(await photo('s10 plus')).toBe(2);
+});
+
+test('no "+" in the shipped phone catalog makes two phones one', () => {
+  const file = new URL('../../../apps/server/seed/phone-catalog.ndjson.gz', import.meta.url);
+  const phones = gunzipSync(readFileSync(file))
+    .toString()
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { type: string; brand: string; name: string })
+    .filter((row) => row.type !== 'brand');
+  const plus = phones.filter((row) => /\+|plus/i.test(row.name));
+  expect(plus.length).toBeGreaterThan(400);
+  for (const key of [
+    (row: { brand: string; name: string }) => phoneKey(row.brand, row.name),
+    (row: { brand: string; name: string }) => catalogKeys(row.brand, row.name)[0]!,
+  ]) {
+    const byKey = new Map<string, Set<string>>();
+    for (const row of phones) {
+      byKey.set(key(row), (byKey.get(key(row)) ?? new Set()).add(row.name));
+    }
+    const shared = plus.map((row) => [...byKey.get(key(row))!]).filter((names) => names.length > 1);
+    expect(shared).toEqual([]);
+  }
 });

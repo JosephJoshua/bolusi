@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { initI18n } from '@bolusi/i18n';
 
@@ -1223,21 +1223,21 @@ describe('a sale on bon', () => {
     const terms = async (now: number) =>
       (await h.salesQuery('customerTerms', { customerIds: [customerId], now }, h.cashierId))
         .rows[0] as { bonDays: number; bonOverdue: number; bonDueAt: number | null };
-    // Thirty days by default: due on the thirtieth day, overdue from then on.
+    // Thirty days by default: due all of the thirtieth day at the store, overdue once it is over.
+    const due = storeDayBounds(soldAt).end + 30 * day - 1;
     expect(await terms(soldAt + 29 * day)).toMatchObject({
       bonDays: 30,
       bonOverdue: 0,
-      bonDueAt: soldAt + 30 * day,
+      bonDueAt: due,
     });
-    expect((await terms(soldAt + 30 * day)).bonOverdue).toBe(60_000);
+    expect((await terms(due - 1)).bonOverdue).toBe(0);
+    expect((await terms(due)).bonOverdue).toBe(60_000);
     expect(
       (await h.salesQuery('bonOverdue', { now: soldAt + 29 * day }, h.managerId)).rows,
     ).toEqual([]);
     expect(
       (await h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.managerId)).rows,
-    ).toEqual([
-      { customerId, name: expect.any(String), bonOverdue: 60_000, bonDueAt: soldAt + 30 * day },
-    ]);
+    ).toEqual([{ customerId, name: expect.any(String), bonOverdue: 60_000, bonDueAt: due }]);
     await expectRefused(
       h.salesQuery('bonOverdue', { now: soldAt + 31 * day }, h.cashierId),
       'PERMISSION_DENIED',

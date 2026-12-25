@@ -35,7 +35,8 @@ export async function intakeHintsHandler(
   // The same phone however it was written ("Samsung A14", "Samsung Galaxy A14").
   const words = input.model.trim().toLowerCase().split(/\s+/);
   const modelWord = (words.find((word) => /\d/.test(word)) ?? words[words.length - 1]!).replace(
-    /[%_\\]/g,
+    // Its Plus is told apart by `samePhone` too, written "S10+" or "S10plus".
+    /[%_\\+]|plus$/g,
     '',
   );
   const rows = await db

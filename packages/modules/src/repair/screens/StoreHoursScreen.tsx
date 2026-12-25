@@ -392,6 +392,14 @@ function ClosureStep({
           />
         </View>
       )}
+      {form.affected === 0 ? null : (
+        <View style={styles.field}>
+          <Warning
+            text={tn('repair.storeHours.affected', { count: form.affected })}
+            testID={`${testID}.affected`}
+          />
+        </View>
+      )}
       <View style={styles.field}>
         <TextInput
           label={tn('repair.storeHours.note')}
@@ -402,14 +410,6 @@ function ClosureStep({
           testID={`${testID}.note`}
         />
       </View>
-      {form.affected === 0 ? null : (
-        <View style={styles.field}>
-          <Warning
-            text={tn('repair.storeHours.affected', { count: form.affected })}
-            testID={`${testID}.affected`}
-          />
-        </View>
-      )}
     </FlowScreen>
   );
 }

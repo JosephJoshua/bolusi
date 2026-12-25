@@ -90,6 +90,7 @@ import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
 import {
   useMarkLost,
+  type LostFacts,
   useMarkUnrepairable,
   useReleaseDevice,
   useSendDeviceOut,
@@ -798,38 +799,43 @@ export function CancelDialog({
         <QueryPanel query={fees} onRetry={cancel.retry}>
           {() => (
             <div className="rounded-sm bg-surface-alt p-4" data-testid="repair.desk.cancel.fee">
-              <div className="flex items-center justify-between gap-4">
-                <p className="text-small text-text-muted">{tn('repair.cancel.fee')}</p>
-                {changing ? null : (
-                  <Button
-                    label={tn('repair.cancel.changeFee')}
-                    aria-label={tn('repair.cancel.changeFeeLabel')}
-                    variant="text"
-                    size="sm"
-                    className="-my-1 -mr-2"
-                    onClick={() => setFee(standard ?? 0)}
-                    data-testid="repair.desk.cancel.changeFee"
-                  />
-                )}
-              </div>
+              {/* One row, so the reason under it stays in view in the smallest window. */}
               {changing ? (
-                <MoneyField
-                  className="mt-2"
-                  label={tn('repair.cancel.feeInput')}
-                  value={fee}
-                  onChange={setFee}
-                  autoFocus
-                  data-testid="repair.desk.cancel.feeInput"
-                />
+                <>
+                  <MoneyField
+                    label={tn('repair.cancel.feeInput')}
+                    value={fee}
+                    onChange={setFee}
+                    autoFocus
+                    data-testid="repair.desk.cancel.feeInput"
+                  />
+                  <p className="mt-1 text-small text-text-muted">{cancel.feeBasis}</p>
+                </>
               ) : (
-                <p
-                  className="tabular text-title font-bold text-text"
-                  data-testid="repair.desk.cancel.feeAmount"
-                >
-                  {charged === null ? '–' : formatMoney(charged)}
-                </p>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <p className="text-body font-semibold text-text">{tn('repair.cancel.fee')}</p>
+                    <p className="text-small text-text-muted">{cancel.feeBasis}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <p
+                      className="tabular text-title font-bold text-text"
+                      data-testid="repair.desk.cancel.feeAmount"
+                    >
+                      {charged === null ? '–' : formatMoney(charged)}
+                    </p>
+                    <Button
+                      label={tn('repair.cancel.changeFee')}
+                      aria-label={tn('repair.cancel.changeFeeLabel')}
+                      variant="text"
+                      size="sm"
+                      className="-mr-2"
+                      onClick={() => setFee(standard ?? 0)}
+                      data-testid="repair.desk.cancel.changeFee"
+                    />
+                  </div>
+                </div>
               )}
-              <p className="mt-1 text-small text-text-muted">{cancel.feeBasis}</p>
               {!changing || room === null ? null : (
                 <p
                   className="mt-1 text-small text-text-muted"
@@ -1284,15 +1290,14 @@ export function OutsidePriceDialog({
 /** Close a servisan whose phone is gone: why, and how the customer was settled. Final, so it says so. */
 export function MarkLostDialog({
   ticketId,
-  downPayment,
+  facts,
   stale,
   onDone,
   onClose,
 }: StepDialogProps & {
-  /** The DP the servisan holds, which goes back through Kas; null when none. */
-  readonly downPayment: number | null;
+  readonly facts: LostFacts;
 }): React.JSX.Element {
-  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const lost = useMarkLost(ticketId, facts, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const leave = useLeaveGuard(stale === null && lost.dirty, onClose);
   return (
@@ -1305,6 +1310,7 @@ export function MarkLostDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.lost"
+        note={complete ? null : tn('repair.hint.reason')}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -1320,10 +1326,10 @@ export function MarkLostDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          {lost.downPaymentNote === null ? null : (
-            <p className="text-body text-text" data-testid="repair.desk.lost.downPayment">
-              {lost.downPaymentNote}
-            </p>
+          {lost.outside === null ? null : (
+            <div data-testid="repair.desk.lost.outside">
+              <Banner tone="warning" message={lost.outside} />
+            </div>
           )}
           <TextArea
             label={tn('repair.lost.reason')}
@@ -1336,6 +1342,7 @@ export function MarkLostDialog({
           <TextArea
             label={tn('repair.lost.settlement')}
             placeholder={tn('repair.lost.settlementHint')}
+            hint={lost.owed ?? undefined}
             value={settlement}
             onChange={(event) => setSettlement(event.target.value)}
             data-testid="repair.desk.lost.settlement"
@@ -2090,6 +2097,7 @@ export function HandoverDialog({
     | 'outcome'
     | 'peripherals'
     | 'unrepairableReason'
+    | 'location'
     | 'quoteTotal'
     | 'cancelFee'
     | 'reduced'

@@ -36,8 +36,8 @@ import { tn, type RepairKey } from '../i18n.js';
 import { SPEC_FACT_KEY, paidRow, refundLabel, staleStepMessage, statusLabel } from '../labels.js';
 import type { TicketRefund } from '../queries.js';
 import {
-  balanceAfterDownPayment,
   balanceLabelKey,
+  type Balance,
   statusTone,
   type StaleStep,
   type TicketStatus,
@@ -239,11 +239,14 @@ export function useStackedRows(): boolean {
 /**
  * Under a total: what an owner took off it, the down payment taken off it, then what the customer
  * still pays, or what the store gives back when they paid more, through each method it goes back
- * by when `refunds` says. Nothing when neither was taken. `total` is what is owed, already less
- * `reduced`. `action` sits beside the down payment, the one thing it changes.
+ * by when `refunds` says. Nothing when neither was taken, unless the phone went home and is still
+ * owed on. `total` is what is owed, already less `reduced`; `balance` what `ticketBalance` makes of
+ * it (null: none to say yet, a DP is only held). `action` sits beside the down payment, the one
+ * thing it changes.
  */
 export function DownPaymentRows({
   total,
+  balance,
   reduced = 0,
   downPayment,
   refunds = [],
@@ -254,6 +257,7 @@ export function DownPaymentRows({
   testID,
 }: {
   readonly total: number;
+  readonly balance: Balance | null;
   /** What an owner took off the bill (`TicketSummaryRow.reduced`), shown above what was paid. */
   readonly reduced?: number;
   readonly downPayment: number | null;
@@ -270,10 +274,10 @@ export function DownPaymentRows({
 }): React.JSX.Element | null {
   const stacked = useStackedRows();
   const paid = downPayment ?? 0;
-  if (paid === 0 && reduced === 0) return null;
+  const owed = returned && balance?.kind === 'due' && balance.amount > 0;
+  if (paid === 0 && reduced === 0 && !owed) return null;
   const label = [repairStyles.rowText, stacked && repairStyles.rowTextStacked];
-  const balance = balanceAfterDownPayment(total, paid);
-  const split = balance.kind === 'refund' ? refunds : [];
+  const split = balance?.kind === 'refund' ? refunds : [];
   const paidText = paidRow(paid, paidLabel);
   return (
     <View style={styles.paidRows} testID={`${testID}.downPaymentRows`}>
@@ -316,7 +320,7 @@ export function DownPaymentRows({
           </RollingText>
         </View>
       )}
-      {split.length === 0 ? (
+      {balance === null ? null : split.length === 0 ? (
         <View style={[repairStyles.row, stacked && repairStyles.rowStacked, styles.paidRow]}>
           <Text style={[styles.balanceLabel, ...label]}>
             {tn(balanceLabelKey(balance.kind, returned))}

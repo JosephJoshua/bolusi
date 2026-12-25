@@ -47,7 +47,12 @@ type KasView =
       /** Done or left, it goes back to the place that opened it (Mulai), not to the board. */
       readonly returns?: true;
     }
-  | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
+  | {
+      readonly kind: 'move';
+      readonly prefill?: CostPrefill | undefined;
+      /** As for `count`: back to the servisan, Perlu dicek or Tanya AI that opened it. */
+      readonly returns?: true;
+    }
   | {
       readonly kind: 'settle';
       readonly count: CashCountRow;
@@ -127,9 +132,7 @@ export function KasHome({
     guardRef.current = guard;
   }, []);
   const toBoard = (): void => setView({ kind: 'board' });
-  usePlaceOpen(open, (target) =>
-    setView(target.kind === 'count' ? { kind: 'count', returns: true } : target),
-  );
+  usePlaceOpen(open, (target) => setView({ ...target, returns: true }));
   const returnRef = useRef(onReturn);
   returnRef.current = onReturn;
   /** Leaves an open step: to the place that opened it, or to the board. */
@@ -139,7 +142,8 @@ export function KasHome({
       return;
     }
     setView({ kind: step.kind === 'void' ? 'history' : 'board' });
-    if (step.kind === 'count' && step.returns === true) returnRef.current?.();
+    if ((step.kind === 'count' || step.kind === 'move') && step.returns === true)
+      returnRef.current?.();
   }, []);
   const askedFromBoard = (): void => {
     setBoardNotice(ta('approvals.done.asked'));
@@ -243,8 +247,8 @@ export function KasHome({
             chrome={stepChrome}
             prefill={view.prefill}
             onRegisterDiscardGuard={registerGuard}
-            onDone={toBoard}
-            onCancel={toBoard}
+            onDone={() => closeStep(view)}
+            onCancel={() => closeStep(view)}
           />
         );
       case 'settle':

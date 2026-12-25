@@ -91,10 +91,20 @@ for (const [width, height] of [
       await page.getByTestId(`${intake}.save`).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();
     };
+    // A search left on the board does not hide the servisan taken in after it.
+    await page.getByTestId('repair.desk.board.search').fill('Ester');
     await page.getByTestId('repair.desk.board.newIntake').click();
     await page.getByTestId(`${intake}.name`).fill('Konter Maju');
     await page.getByTestId(`${intake}.phone`).fill('081299887755');
+    // A DP without its method is named at the field, not only as "Belum lengkap".
+    await page.getByTestId(`${intake}.downPayment`).fill('100000');
+    await page.getByTestId(`${intake}.save`).click();
+    await expect(page.getByTestId(`${intake}.downPaymentMethod.error`)).toBeVisible();
+    await page.getByTestId(`${intake}.downPaymentMethod.error`).scrollIntoViewIfNeeded();
+    await check(`dp-method-${String(width)}x${String(height)}`);
+    await page.getByTestId(`${intake}.downPayment`).fill('');
     await phone('Oppo', 'A58');
+    await expect(page.getByTestId('repair.desk.board.search')).toHaveValue('');
     await check(`offered-${String(width)}x${String(height)}`);
     // Nothing about the customer is asked again: the next phone's model is already being typed.
     await page.getByTestId('repair.desk.ticket.action.nextPhone').click();
