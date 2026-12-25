@@ -1669,20 +1669,6 @@ export interface PurchasingReturnSettlements {
   userId: string;
 }
 
-export interface PurchasingReturnUndone {
-  id: string;
-  note: string | null;
-  outcome: string;
-  reason: string;
-  returnId: string;
-  settledAt: Int8;
-  settledBy: string;
-  storeId: string;
-  tenantId: string;
-  undoneAt: Int8;
-  undoneBy: string;
-}
-
 export interface PurchasingReturnShipping {
   amount: Int8;
   drawer: string;
@@ -1703,6 +1689,20 @@ export interface PurchasingReturnTracking {
   tenantId: string;
   updatedAt: Int8;
   updatedBy: string;
+}
+
+export interface PurchasingReturnUndone {
+  id: string;
+  note: string | null;
+  outcome: string;
+  reason: string;
+  returnId: string;
+  settledAt: Int8;
+  settledBy: string;
+  storeId: string;
+  tenantId: string;
+  undoneAt: Int8;
+  undoneBy: string;
 }
 
 export interface PurchasingSuppliers {
@@ -2867,9 +2867,9 @@ export interface DB {
   purchasingReturns: PurchasingReturns;
   purchasingReturnSettlementLines: PurchasingReturnSettlementLines;
   purchasingReturnSettlements: PurchasingReturnSettlements;
-  purchasingReturnUndone: PurchasingReturnUndone;
   purchasingReturnShipping: PurchasingReturnShipping;
   purchasingReturnTracking: PurchasingReturnTracking;
+  purchasingReturnUndone: PurchasingReturnUndone;
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   pushTokens: PushTokens;

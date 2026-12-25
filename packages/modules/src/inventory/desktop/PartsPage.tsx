@@ -527,7 +527,8 @@ export function PartsPage({
                   label={ti('inventory.action.add')}
                   variant={leads ? 'secondary' : 'primary'}
                   icon={Plus}
-                  shortcut="F2"
+                  // Beside "Isi harga" the key's hint leaves the search box its words at 1024.
+                  shortcut={fillsPrices ? undefined : 'F2'}
                   onClick={() => setAdding(true)}
                   data-testid="inventory.desk.add"
                 />
