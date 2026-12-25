@@ -40,6 +40,7 @@ import {
   type RepairOutcome,
   type SlipKind,
   type UnrepairableReason,
+  REPAIR_APPROVAL_KIND,
   WORK_START_KINDS,
 } from './constants.js';
 import {
@@ -52,6 +53,7 @@ import {
   type IntakeOptionSettings,
   type RecordedRepairType,
 } from './intake-options.js';
+import { approvedRequestIds } from '../approvals/permits.js';
 import { customerRecords, sameCustomerSql } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
@@ -175,6 +177,8 @@ export interface QuoteLineRow {
   readonly decidedBy: string | null;
   readonly decidedAt: number | null;
   readonly decisionNote: string | null;
+  /** An approved request put it there, so whoever changes prices records the customer's yes to it. */
+  readonly approved: boolean;
 }
 
 export interface TicketPhotoRow {
@@ -1306,6 +1310,12 @@ export async function getTicketHandler(
   const { refunds, givenBack, deposit } = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await ticketMoney(qctx, toSummary(summary, names))
     : { refunds: [], givenBack: [], deposit: null };
+  const approved = await approvedRequestIds(qctx.db as unknown as Kysely<never>, {
+    tenantId: qctx.tenantId,
+    storeId: qctx.storeId ?? '',
+    kind: REPAIR_APPROVAL_KIND.discount,
+    targetId: summary.id,
+  });
   const undone = new Set(
     events
       .filter((event) => event.kind === REPAIR_OP.changeReverted)
@@ -1372,6 +1382,7 @@ export async function getTicketHandler(
           decidedBy: line.decidedBy,
           decidedAt: line.decidedAt === null ? null : Number(line.decidedAt),
           decisionNote: line.decisionNote,
+          approved: approved.has(line.id),
         })),
         photos: photos.map((photo) => ({ ...photo, capturedAt: Number(photo.capturedAt) })),
         events: events.map((event) => ({

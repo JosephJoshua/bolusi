@@ -1058,6 +1058,7 @@ function journey(world: ChainWorld): OpSpec[] {
   };
   /** Discount requests on the open second servisan: one line (650.000) until the third applies. */
   const approvals = (): OpSpec[] => {
+    const approvedAt = 1_726_004_000_000;
     const line = {
       ticketId: cancelledTicket,
       kind: 'discount',
@@ -1093,9 +1094,10 @@ function journey(world: ChainWorld): OpSpec[] {
       asked(0x501),
       answered('approvals.request_withdrawn', 0x501, ASKER),
       asked(0x502),
-      answered('approvals.request_approved', 0x502),
-      // The decision, as the approver's, on a line named after the request.
+      // The decision, as the approver's in the same command, on a line named after the request.
+      { ...answered('approvals.request_approved', 0x502), timestamp: approvedAt },
       {
+        timestamp: approvedAt,
         type: 'repair.quote_changed',
         entityType: 'repair_ticket',
         entityId: cancelledTicket,

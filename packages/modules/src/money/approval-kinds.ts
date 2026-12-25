@@ -24,6 +24,7 @@ import {
   isCashOut,
   MONEY_APPROVAL_KIND,
   MONEY_ENTRY_ENTITY,
+  MONEY_OP,
   MONEY_PERMISSION,
   paymentAccountIdOf,
 } from './constants.js';
@@ -105,6 +106,11 @@ async function cashOutRecorded(db: Db, scope: ApprovalScope, entryId: string): P
 
 type Document = { readonly kind: string; readonly id: string };
 
+/** The document a decision's entry is on, whatever it is called there. */
+function documentRef({ kind, id }: Document): Document {
+  return { kind, id };
+}
+
 /** Whether the document still has money on it (it exists for the ledger). */
 async function hasMoney(db: Db, scope: ApprovalScope, document: Document): Promise<boolean> {
   const row = await db
@@ -169,6 +175,15 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       input: voidPaymentRequestInput,
       handler: (input, ctx) =>
         voidPaymentHandler({ entryId: input.entryId, reason: input.reason }, ctx),
+      records: (_db, _scope, input) => ({
+        decision: [
+          {
+            type: MONEY_OP.paymentVoided,
+            entityId: input.entryId,
+            payload: { reason: input.reason },
+          },
+        ],
+      }),
       commandPermission: MONEY_PERMISSION.voidPayment,
       permission: MONEY_PERMISSION.voidPayment,
       // Whoever takes payments may ask to take one back.
@@ -196,6 +211,21 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       input: refundRequestInput,
       handler: ({ document, account, amount, reason, reference }, ctx) =>
         refundHandler({ document, account, amount, reason, reference }, ctx),
+      records: (_db, _scope, { document, account, amount, reason }) => ({
+        decision: [
+          {
+            type: MONEY_OP.refundPaid,
+            payload: { document: documentRef(document), account, amount, reason },
+          },
+        ],
+        // Beyond the overpayment the bill comes down first, which only this refund lets it.
+        beside: [
+          {
+            type: MONEY_OP.chargeReduced,
+            payload: { document: documentRef(document), reason, forRefund: true },
+          },
+        ],
+      }),
       commandPermission: MONEY_PERMISSION.receive,
       permission: MONEY_PERMISSION.refund,
       // Only someone who gives money back asks: a manager beyond their limit.
@@ -243,6 +273,14 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       id: MONEY_APPROVAL_KIND.reduceCharge,
       input: reduceChargeInput,
       handler: reduceChargeHandler,
+      records: (_db, _scope, { document, amount, reason }) => ({
+        decision: [
+          {
+            type: MONEY_OP.chargeReduced,
+            payload: { document: documentRef(document), amount, reason },
+          },
+        ],
+      }),
       commandPermission: MONEY_PERMISSION.refund,
       permission: MONEY_PERMISSION.refund,
       askPermission: MONEY_PERMISSION.refund,

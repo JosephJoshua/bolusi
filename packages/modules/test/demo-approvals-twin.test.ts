@@ -140,9 +140,13 @@ async function requests(w: World): Promise<string> {
           ...(row.mine ? ['mine'] : []),
           ...(row.canDecide ? ['decides'] : []),
           ...(row.openPermit ? ['permit'] : []),
+          ...(row.held === null ? [] : [row.held]),
           ...(row.subject === null
             ? []
-            : [`about ${pieces} of ${row.subject.customer ?? 'nobody'} ${row.subject.owed}`]),
+            : [
+                `about ${pieces} of ${row.subject.customer ?? 'nobody'} ${row.subject.owed}`,
+                JSON.stringify([row.subject.total, row.subject.cancel]),
+              ]),
           ...(row.note === null ? [] : [row.note]),
         ].join(' '),
       );
@@ -207,6 +211,7 @@ const askDiscount = asks('repair.discount', 'counter', (w) => ({
   amount: -25_000,
   customerAgreed: true,
 }));
+const askWaiting = (w: World) => askDiscount(w, { customerAgreed: false });
 const askCancel = asks('repair.cancel', 'counter', onTicket);
 const askFee = asks('repair.cancelFee', 'manager', (w) => ({ ...onTicket(w), fee: 0 }));
 const askChargedFee = asks('repair.cancelFeeCharged', 'manager', (w) => ({
@@ -293,6 +298,13 @@ const change = does('changeQuote', 'counter', () => ({
 }));
 const discount = (w: World, amount: number) =>
   change(w, { kind: 'discount', amount: -amount }, 'owner');
+const agree = async (w: World, over: Fields = {}) => {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const lineId = ticket.quoteLines.at(-1).id as string;
+  return does('applyProposal', 'counter', () => ({ lineId, customerAgreed: true }))(w, over);
+};
+const sendOut = does('sendDeviceOut', 'counter', (w) => ({ to: 'Pak Budi', photo: w.receipt() }));
+const comeBack = does('takeDeviceBack', 'counter', () => ({ note: '' }));
 const cancel = does('cancelTicket', 'owner', () => REASON);
 const dp = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
 const give = does('returnDevice', 'counter', (w) => ({
@@ -414,6 +426,24 @@ const STEPS: Readonly<Record<string, Step>> = {
   'a discount that raises the price': over(askDiscount, { kind: 'labour', amount: 25_000 }),
   'a discount of the wrong sign': over(askDiscount, { amount: 25_000 }),
   'a discount below nothing': over(askDiscount, { amount: -800_000 }),
+  'a waiting discount approved, asked again': then(askWaiting, approve, askWaiting),
+  'a waiting discount approved, agreed by the counter': then(askWaiting, approve, agree),
+  'a waiting discount approved, agreed for more': then(askWaiting, approve, (w) =>
+    agree(w, { amount: -30_000 }),
+  ),
+  'a waiting discount of an owner, agreed by the counter': then(
+    (w) =>
+      change(
+        w,
+        { kind: 'discount', description: 'Potongan', amount: -25_000, customerAgreed: false },
+        'owner',
+      ),
+    agree,
+  ),
+  'a cancel asked, the phone out for repair': then(start, askCancel, sendOut),
+  'a cancel approved with the phone out for repair': then(start, askCancel, sendOut, approve),
+  'a cancel asked, the phone out and back': then(start, askCancel, sendOut, comeBack, approve),
+  'a cancel asked with a DP on it': then(dp, askCancel),
   'a discount with no amount': over(askDiscount, { amount: undefined }),
   'a discount on nothing': over(askDiscount, { ticketId: NOBODY }),
   'a discount on a cancelled servisan': then(cancel, askDiscount),

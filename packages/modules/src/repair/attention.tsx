@@ -91,7 +91,7 @@ import {
   flagsMissing,
   flagsUncollected,
   photoThumbnailRef,
-  repairAbilities,
+  readerAbilities,
   uncollectedBefore,
 } from './flows.js';
 import {
@@ -145,10 +145,11 @@ import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.
  */
 export async function readApprovals(
   runtime: RepairRuntime,
+  now: number,
   targetId?: string,
 ): Promise<readonly ApprovalRow[]> {
   if (!runtime.approvals.hasPermission(APPROVAL_PERMISSION.use)) return [];
-  const input = targetId === undefined ? {} : { targetId };
+  const input = targetId === undefined ? { now } : { now, targetId };
   return (await runtime.approvals.query('approvalRequests', input)).rows;
 }
 
@@ -162,7 +163,9 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
   const state = useLiveQuery<LiveSource, number>(
     runtime ?? NO_SOURCE,
     async () =>
-      runtime === null ? 0 : (await readApprovals(runtime)).filter((row) => row.canDecide).length,
+      runtime === null
+        ? 0
+        : (await readApprovals(runtime, Date.now())).filter((row) => row.canDecide).length,
     'requestsWaiting',
   );
   return state.status === 'ready' ? state.data : 0;
@@ -199,7 +202,7 @@ async function cashOutPlaces(
   const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
     ? (await rt.money.query('drawers', { includeInactive: true })).rows
     : [];
-  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+  const accounts = rt.money.colleagueHasPermission(rt.money.userId, MONEY_PERMISSION.receive)
     ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
     : [];
   const several = drawers.filter((row) => row.active).length > 1;
@@ -1808,7 +1811,7 @@ const ORDER_PAGES_MAX = 5;
  * a store's device that comes down only after the owner signs in, and nothing else waits for it.
  */
 export async function readAttention(rt: RepairRuntime, now: number): Promise<Attention> {
-  const waiting = (await readApprovals(rt)).filter((row) => row.canDecide);
+  const waiting = (await readApprovals(rt, now)).filter((row) => row.canDecide);
   // Every servisan a request is on, read a page of ids at a time.
   const ids = [...new Set(waiting.map((row) => row.targetId))];
   const tickets: TicketSummaryRow[] = [];
@@ -1831,7 +1834,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       places: placesOf(request),
     }));
 
-  const can = repairAbilities(rt.hasPermission);
+  const can = readerAbilities(rt);
   let uncollected: number | null = null;
   if (flagsUncollected(can)) {
     const days = (await rt.query('uncollectedDays', {})).rows[0]!.days;

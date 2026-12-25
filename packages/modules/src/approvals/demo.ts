@@ -7,7 +7,7 @@ import { DomainError } from '@bolusi/core';
 import { judgeCommand, judgeInput, type DemoCommands } from '../shared/demo-judge.js';
 import type { ApprovalStatus } from './constants.js';
 import { decisionLimit, decisionPermissions } from './deciders.js';
-import type { ApprovalKind, ApprovalKinds, ApprovalSubject } from './kinds.js';
+import type { ApprovalKind, ApprovalKinds, ApprovalSubject, DecisionBlock } from './kinds.js';
 import type { ApprovalRow } from './queries.js';
 import { APPROVAL_REFUSALS, requireWaiting, requireWithdrawable } from './rules.js';
 
@@ -20,8 +20,11 @@ export interface DemoDecision {
   readonly amount: (input: Input) => number | null;
   readonly basis: (input: Input) => string | null;
   readonly counted?: (input: Input) => number | null;
-  readonly open?: (input: Input) => boolean | null;
-  readonly subject?: (input: Input) => ApprovalSubject | null;
+  readonly blocked?: (input: Input) => DecisionBlock | null;
+  readonly subject?: (
+    input: Input,
+    may: (permissionId: string) => boolean,
+  ) => ApprovalSubject | null;
   /** The made-up store's own command, which approving this request runs; absent for a permit. */
   readonly apply?: (input: Input, requestId: string) => unknown;
 }
@@ -145,8 +148,14 @@ export function demoApprovals(options: {
       ? against.amount <= request.amount
       : against.amount === request.amount;
   };
+  /** As `waitingBlock`. */
+  const blockOn = (request: DemoRequest): 'closed' | DecisionBlock | null => {
+    if (!stands(request)) return 'closed';
+    const block = decisionOf(kindOf(request.kind)).blocked?.(request.input) ?? null;
+    return block?.forGood === true ? 'closed' : block;
+  };
   const statusOf = (request: DemoRequest): ApprovalRow['status'] =>
-    request.status === 'waiting' && !stands(request) ? 'closed' : request.status;
+    request.status === 'waiting' && blockOn(request) === 'closed' ? 'closed' : request.status;
   const openPermit = (request: DemoRequest): boolean =>
     request.status === 'approved' && kindOf(request.kind).handler === undefined && stands(request);
 
@@ -157,6 +166,7 @@ export function demoApprovals(options: {
     const target = targetOf(kind, input);
     const mine = requestedBy === me.userId;
     const status = statusOf(request);
+    const block = status === 'waiting' ? blockOn(request) : null;
     const canDecide = status === 'waiting' && !mine && decisionPermissions(kind).every(me.can);
     return {
       id: request.id,
@@ -164,7 +174,7 @@ export function demoApprovals(options: {
       targetType: target.entityType,
       targetId: target.entityId,
       targetName: nameOf(target.entityId),
-      subject: decisionOf(kind).subject?.(input) ?? null,
+      subject: decisionOf(kind).subject?.(input, me.can) ?? null,
       input,
       amount,
       reason,
@@ -180,6 +190,7 @@ export function demoApprovals(options: {
       aiDrafted: false,
       openPermit: openPermit(request),
       canDecide,
+      held: block === null || block === 'closed' ? null : block.refusal.refusal,
       counted: canDecide ? countedOf(kind, input, amount) : amount,
       limitedBy: decisionLimit(kind),
     };
@@ -235,16 +246,15 @@ export function demoApprovals(options: {
       ) {
         throw refuse('cannotAsk', { code: 'PERMISSION_DENIED' });
       }
-      if (decisionOf(kind).open?.(input) === false) {
-        throw refuse('targetNotFound', { code: 'ENTITY_NOT_FOUND' });
-      }
+      const blocked = decisionOf(kind).blocked?.(input) ?? null;
+      if (blocked !== null) throw blocked.refusal;
       const target = targetOf(kind, input).entityId;
       const twice = requests.some(
         (other) =>
           other.status === 'waiting' &&
           other.kind === kind.id &&
           other.basis === against.basis &&
-          stands(other) &&
+          blockOn(other) !== 'closed' &&
           targetOf(kind, other.input).entityId === target,
       );
       if (twice) throw refuse('alreadyAsked');
@@ -259,6 +269,8 @@ export function demoApprovals(options: {
       if (!me.can(kind.commandPermission)) throw new DomainError('PERMISSION_DENIED');
       await judgeDecision(kind, request.input);
       requireDecider(me, request);
+      const block = blockOn(request);
+      if (block !== null && block !== 'closed') throw block.refusal;
       const limit = me.limitOf(decisionLimit(kind));
       if (limit !== null && countedOf(kind, request.input, request.amount) > limit) {
         throw refuse('overLimit', { code: 'PERMISSION_DENIED' });

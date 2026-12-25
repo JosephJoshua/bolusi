@@ -9,7 +9,7 @@ import { useActionRunner, useDoneNote, type EntitySyncStatuses } from '../screen
 
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 import { asksReplies } from './customer-replies.js';
-import { repairAbilities, type TicketAction } from './flows.js';
+import { readerAbilities, type TicketAction } from './flows.js';
 import { stepAllowed } from './machine.js';
 import type { UndoChangeInput } from './commands.js';
 import { tn } from './i18n.js';
@@ -33,10 +33,7 @@ export interface LoadedTicket {
 
 export function useTicketPage(ticketId: string, cacheKey: string) {
   const runtime = useRepairRuntime();
-  const can = useMemo(
-    () => repairAbilities(runtime.hasPermission, (id) => runtime.limitOf(id)),
-    [runtime],
-  );
+  const can = useMemo(() => readerAbilities(runtime), [runtime]);
   // Money back to the customer and a lowered bill are the ledger's steps, over repair's port.
   const money = useMemo(() => moneyRuntimeOf(runtime, () => null), [runtime]);
   const runner = useActionRunner();
@@ -52,7 +49,7 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
       return {
         ticket: page.rows[0],
         statuses: await rt.ticketSyncStatuses([ticketId]),
-        approvals: await readApprovals(rt, ticketId),
+        approvals: await readApprovals(rt, Date.now(), ticketId),
       };
     },
     `${cacheKey}:${ticketId}:${String(reloadNonce)}`,

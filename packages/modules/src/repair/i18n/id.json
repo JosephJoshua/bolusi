@@ -993,7 +993,8 @@
     "storeNotAShop": "Toko itu tidak menerima servisan. Pilih toko lain.",
     "storeJobNotFound": "Kiriman HP ini tidak ditemukan. Sinkronkan, lalu coba lagi.",
     "storeJobTakenBack": "Toko asal sudah mengambil kembali HP ini.",
-    "storeJobPrice": "Biaya yang dikirim ke toko asal tidak sama dengan tagihan servisan ini. Buka lagi servisannya."
+    "storeJobPrice": "Biaya yang dikirim ke toko asal tidak sama dengan tagihan servisan ini. Buka lagi servisannya.",
+    "discountWaitsCustomer": "Diskon ini sudah disetujui dan menunggu jawaban pelanggan."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1251,7 +1252,8 @@
     "undoHandover": "Tagihan servisan",
     "undoHandoverAfter": "Penyerahan HP dibatalkan. Setelah disetujui, HP tercatat kembali di toko dan pembayaran tetap tercatat.",
     "freeHandover": "Harga daftar yang digratiskan",
-    "freeHandoverAfter": "Setelah disetujui, kasir bisa menyerahkan HP tanpa biaya."
+    "freeHandoverAfter": "Setelah disetujui, kasir bisa menyerahkan HP tanpa biaya.",
+    "discountTotal": "Total servisan dari {total} menjadi {after}."
   },
   "basics": {
     "title": "Lengkapi data toko",

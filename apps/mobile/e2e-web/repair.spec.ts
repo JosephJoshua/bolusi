@@ -1853,3 +1853,71 @@ test('a customer with several phones is written down once, each phone its own se
   await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Konter Maju');
   await expect(page.getByTestId('repair.ticket.action.nextPhone')).toHaveCount(0);
 });
+
+/** Another person of the preview signs in on the same phone, with the store as it was left. */
+async function switchTo(page: Page, name: string): Promise<void> {
+  await page.locator('[data-testid="ui.avatarButton"]:visible').first().click();
+  await tap(page, 'account-menu-switch-user');
+  await page.getByText(name).first().click();
+  for (const digit of '123456') {
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  }
+}
+
+const seen = (page: Page, testID: string) => page.getByTestId(testID).filter({ visible: true });
+
+test('an approved discount shows the bill it is off, and the counter records the customer’s yes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await tap(page, 'preview.role.storeOwner');
+  await seen(page, 'attention.request.ap-1').click();
+  await expect(seen(page, 'repair.ticket.approval')).toContainText(
+    'Total servisan dari Rp\u00A0750.000 menjadi Rp\u00A0725.000',
+  );
+  await shoot(page, 'approve-discount-total');
+  await seen(page, 'repair.ticket.approval.primary').click();
+  await expect(seen(page, 'repair.ticket.approval')).toHaveCount(0);
+  await seen(page, 'repair.ticket.back').click();
+
+  await switchTo(page, 'Siti Rahayu');
+  await toServisan(page);
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.action.decidePrice');
+  await expect(page.getByTestId('repair.proposal.primary')).toBeEnabled();
+  await shoot(page, 'approved-discount-counter');
+  await tap(page, 'repair.proposal.primary');
+  await expect(page.getByTestId('repair.ticket.total')).toHaveText('Rp\u00A0725.000');
+});
+
+test('the approver of a cancel reads the fee and the DP going back, and why it waits while the phone is out', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await tap(page, 'preview.role.counter');
+  await toServisan(page);
+  await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.cancel');
+  await tap(page, 'repair.cancel.changeFee');
+  await fill(page, 'repair.cancel.feeInput', '20000');
+  await fill(page, 'repair.cancel.reason', 'Pelanggan tidak jadi');
+  await tap(page, 'repair.cancel.primary');
+  await expect(page.getByTestId('repair.ticket.cancelWaiting')).toBeVisible();
+  await tap(page, 'repair.ticket.back');
+
+  await switchTo(page, 'Andi Pratama');
+  await seen(page, 'attention.request.ap-3').click();
+  await expect(seen(page, 'repair.ticket.approval')).toContainText('Rp\u00A030.000');
+  await shoot(page, 'approve-cancel-fee');
+
+  await colleague(page, 'sendDeviceOut', {
+    ticketId: 't-2',
+    to: 'Service Center Samsung',
+    phone: null,
+    note: '',
+    photo: { mediaId: 'm', sha256: 'a'.repeat(64) },
+  });
+  await expect(seen(page, 'repair.ticket.approval.primary')).toBeDisabled();
+  await shoot(page, 'approve-cancel-held');
+});

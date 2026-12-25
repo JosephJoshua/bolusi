@@ -6,12 +6,12 @@
 // never by the asker (whatever roles they hold), and only by someone who holds the decision.
 import type { Kysely } from 'kysely';
 
-import { defineRefusals, type OpRule } from '@bolusi/core';
+import { defineRefusals, type Led, type OperationUnit, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { RequestedPayload } from './applier.js';
-import { requestStands } from './deciders.js';
-import type { ApprovalKind, ApprovalKinds, ApprovalScope } from './kinds.js';
+import { requestStands, waitingBlock } from './deciders.js';
+import type { ApprovalKind, ApprovalKinds, ApprovalScope, DecisionOp } from './kinds.js';
 import type { ApprovalsDatabase } from './schema.js';
 
 type Rule = OpRule<ApprovalsDatabase>;
@@ -167,6 +167,64 @@ async function requireDecider(
   }
 }
 
+/** Whether `payload` holds all `expected` says; a nested object is matched the same way. */
+function holds(payload: unknown, expected: unknown): boolean {
+  if (typeof expected !== 'object' || expected === null) return payload === expected;
+  if (typeof payload !== 'object' || payload === null) return false;
+  return Object.entries(expected).every(([key, value]) =>
+    holds((payload as Readonly<Record<string, unknown>>)[key], value),
+  );
+}
+
+function recordedAs(op: SignedOperation, one: DecisionOp): boolean {
+  return (
+    op.type === one.type &&
+    (one.entityId === undefined || op.entityId === one.entityId) &&
+    holds(op.payload, one.payload ?? {})
+  );
+}
+
+/**
+ * What an approval takes along (core module/op-units.ts, a lead): the ops after it that are the
+ * decision its request asks for, as its kind names them. The two stand or fall together, so a
+ * request answered another way elsewhere never leaves its decision made; and what the request did
+ * not ask for is no part of it.
+ */
+export function approvedUnit(kinds: ApprovalKinds): OperationUnit {
+  const led = async (
+    lead: SignedOperation,
+    rest: readonly SignedOperation[],
+    db: Kysely<ApprovalsDatabase>,
+  ): Promise<Led> => {
+    const nothing = { count: rest.length, whole: false };
+    const row = await db
+      .selectFrom('approvalRequests')
+      .select(['kind', 'inputJson', 'amount'])
+      .where('id', '=', lead.entityId)
+      .where('tenantId', '=', lead.tenantId)
+      .where('storeId', '=', storeOf(lead))
+      .executeTakeFirst();
+    if (row === undefined) return nothing;
+    const kind = kinds[row.kind];
+    // A permit records nothing: what follows it is another command's.
+    if (kind?.records === undefined) return { count: 0, whole: true };
+    const input = kind.input.safeParse(JSON.parse(row.inputJson));
+    if (!input.success) return nothing;
+    const { decision, beside = [] } = await kind.records(
+      asNever(db),
+      scopeOf(lead),
+      input.data as never,
+      { id: lead.entityId, amount: Number(row.amount) },
+    );
+    const all = [...decision, ...beside];
+    let count = 0;
+    while (count < rest.length && all.some((one) => recordedAs(rest[count]!, one))) count += 1;
+    const made = rest.slice(0, count).some((op) => decision.some((one) => recordedAs(op, one)));
+    return made ? { count, whole: true } : nothing;
+  };
+  return { role: 'lead', key: () => null, led };
+}
+
 export function createApprovalRules(kinds: ApprovalKinds) {
   const requestedRule: Rule = async (op, ctx) => {
     const payload = op.payload as unknown as RequestedPayload;
@@ -195,12 +253,8 @@ export function createApprovalRules(kinds: ApprovalKinds) {
     }
     await requireAsRead(ctx.db, op, kind, input, payload);
     const scope = scopeOf(op);
-    if (
-      kind.open !== undefined &&
-      !(await kind.open(asNever(ctx.db), scope, input, op.timestamp))
-    ) {
-      throw refuse('targetNotFound', { code: 'ENTITY_NOT_FOUND' });
-    }
+    const blocked = await kind.blocked?.(asNever(ctx.db), scope, input, op.timestamp);
+    if (blocked != null) throw blocked.refusal;
     // One open question per decision on a record: a second would be answered twice.
     const waiting = await ctx.db
       .selectFrom('approvalRequests')
@@ -213,17 +267,26 @@ export function createApprovalRules(kinds: ApprovalKinds) {
       .where('id', '!=', op.entityId)
       .execute();
     for (const row of waiting) {
-      // One that no longer stands (the store's cancel fee moved) reads closed, so it holds nothing.
-      if (await requestStands(asNever(ctx.db), scope, kind, JSON.parse(row.inputJson), row)) {
-        throw refuse('alreadyAsked');
-      }
+      // A closed one (the store's cancel fee moved) holds nothing.
+      const asked = JSON.parse(row.inputJson) as unknown;
+      const held = await waitingBlock(asNever(ctx.db), scope, kind, asked, row, op.timestamp);
+      if (held !== 'closed') throw refuse('alreadyAsked');
     }
   };
 
   const approvedRule: Rule = async (op, ctx) => {
     const request = await loadWaiting(ctx.db, kinds, op);
     await requireDecider(op, ctx, request);
-    if (!(await stillStands(ctx.db, op, request))) throw refuse('changed');
+    const blocked = await waitingBlock(
+      asNever(ctx.db),
+      scopeOf(op),
+      request.kind,
+      request.input,
+      request,
+      op.timestamp,
+    );
+    if (blocked === 'closed') throw refuse('changed');
+    if (blocked !== null) throw blocked.refusal;
     // The decision's own rules hold the approver to their limit; the approval is held to it too,
     // so a request never reads approved while its decision was refused.
     const counted =

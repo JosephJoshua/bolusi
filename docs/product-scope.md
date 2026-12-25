@@ -156,7 +156,9 @@ repair cancelled, so cancelling is an owner decision, as in the old system.
 - **Discounts are owners' too:** any line that lowers a price (a discount, or a
   negative adjustment) needs an owner, at intake or later. Counter staff and
   technicians can still raise a price or propose a part or labour; the counter
-  can decline an owner's proposed discount but not apply it.
+  can decline an owner's proposed discount but not apply it. A discount approved
+  through a request needs the owner once (2026-12-25): whoever may change prices
+  records the customer's yes on exactly that line and amount.
 - **Any drop in what a customer owes is an owner's** (2026-10-27): a lower
   price, a lower or removed down payment, a lower cancellation fee. Every later
   module follows this rule (for example a POS discount or a refund).
@@ -931,7 +933,9 @@ governance notes in "Decision" where they differ.
   rejects it with a note, never the person who asked (not even through a second
   role), and without changing the amount. An approved request applies itself
   and never expires. A waiting request closes if the servisan changes so it no
-  longer fits (paid, picked up, repriced), and the asker can withdraw it. An
+  longer fits (paid, picked up, repriced), and the asker can withdraw it. While
+  something passing stands in the way (the phone is sent out), it waits and says
+  why instead of offering Setujui (2026-12-25). An
   approved price drop still waits for the customer's yes; a refund request names
   how the money goes back and is recorded when approved.
 - **Offline:** a request reaches the approver when both phones sync. Role and
@@ -955,7 +959,9 @@ governance notes in "Decision" where they differ.
   waiting request of a kind blocks a second one on the same servisan, and any
   change to the servisan (even one that leaves the total as it was) closes it.
   Two approvers answering one request while offline cannot apply it twice: the
-  decision is named after the request, so the second is refused at sync.
+  answer that arrives first stands, and the other is refused with its decision.
+  A discount bigger than the bill is refused at asking, and a second one waits
+  until the customer answered an approved one (2026-12-25).
 - **Approvals as built (second part):** Bayar nanti and DP fixes. At handover,
   "Bayar nanti" beyond someone (or past their limit, shown up front) asks with
   the reason typed; once approved, anyone at the counter may leave that

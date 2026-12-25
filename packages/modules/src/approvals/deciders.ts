@@ -3,7 +3,7 @@
 // approving is held to the limit on `limitedBy` for what it counts.
 import type { Kysely } from 'kysely';
 
-import type { ApprovalKind, ApprovalKinds, ApprovalScope } from './kinds.js';
+import type { ApprovalKind, ApprovalKinds, ApprovalScope, DecisionBlock } from './kinds.js';
 
 /** The permissions whoever decides a request of `kind` holds. */
 export function decisionPermissions(kind: ApprovalKind): readonly string[] {
@@ -26,8 +26,7 @@ export interface StoredRequest {
 
 /**
  * Whether the request's record still stands as it was asked: the same basis and amount now (for a
- * permit, an amount no larger). A waiting request that no longer stands reads closed and is never
- * approved.
+ * permit, an amount no larger). A waiting request reads closed once it does not (`waitingBlock`).
  */
 export async function requestStands(
   db: Kysely<never>,
@@ -46,6 +45,23 @@ export async function requestStands(
   return kind.handler === undefined ? amount <= Number(row.amount) : amount === Number(row.amount);
 }
 
+/**
+ * What keeps a waiting request from being approved at `at`: `closed` when its record moved on or its
+ * step is over for good, what blocks it meanwhile, or null when it can be approved.
+ */
+export async function waitingBlock(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  kind: ApprovalKind | undefined,
+  input: unknown,
+  row: Pick<StoredRequest, 'basis' | 'amount'>,
+  at: number,
+): Promise<'closed' | DecisionBlock | null> {
+  if (kind === undefined || !(await requestStands(db, scope, kind, input, row))) return 'closed';
+  const block = (await kind.blocked?.(db, scope, kind.input.parse(input) as never, at)) ?? null;
+  return block?.forGood === true ? 'closed' : block;
+}
+
 /** What deciding a waiting request needs of the decider now. */
 export interface DecisionNeeds {
   readonly permissions: readonly string[];
@@ -55,19 +71,20 @@ export interface DecisionNeeds {
 }
 
 /**
- * What deciding `row` needs now, or null when nobody can decide it: it is not waiting, its kind is
- * unknown, or its record moved on since it was asked.
+ * What deciding `row` needs at `at`, or null when nobody can decide it: it is not waiting, its kind
+ * is unknown, or it closed since it was asked.
  */
 export async function decisionNeeds(
   db: Kysely<never>,
   scope: ApprovalScope,
   kinds: ApprovalKinds,
   row: StoredRequest,
+  at: number,
 ): Promise<DecisionNeeds | null> {
   const kind = kinds[row.kind];
   if (row.status !== 'waiting' || kind === undefined) return null;
   const input = JSON.parse(row.inputJson) as unknown;
-  if (!(await requestStands(db, scope, kind, input, row))) return null;
+  if ((await waitingBlock(db, scope, kind, input, row, at)) === 'closed') return null;
   const parsed = kind.input.safeParse(input);
   if (!parsed.success) return null;
   return {

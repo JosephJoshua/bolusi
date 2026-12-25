@@ -223,9 +223,10 @@ fails a build, a boot or a test rather than waiting for review:
   that store (`personalDeviceReadSet`) into the same in-memory store, which then holds
   that store only. While visiting, the runtime acts as that store and writes only op
   types declared `anyStore: true` (decisions: approvals, Perlu dicek checks, Cocokkan
-  mutasi, price-list keeps and prices); anything else throws `HOME_STORE_ONLY`, since numbers,
-  drawers and printers belong to a store's own devices. The server takes an op whose
-  `storeId` is not the device's only of such a type and from a member of that store
+  mutasi, price-list keeps and prices), and what an approval decides, right behind it; anything
+  else throws `HOME_STORE_ONLY`, since numbers, drawers and printers belong to a store's own
+  devices. The server takes an op whose
+  `storeId` is not the device's only of such a type (or led by its approval) and from a member of that store
   (`user_stores`), judges its
   permission and rules at that store (`actingStoreOf`), and on a shared device only with
   the author's approval-PIN session, judged as the decision was made (its seq and time
@@ -239,7 +240,7 @@ fails a build, a boot or a test rather than waiting for review:
   Beranda, settings, intake and the sale cart stay home. Screens hide what a visit refuses
   without knowing about visits: `hasPermission` (module port) answers false for a permission
   whose every op is home-store-only (`OperationRegistry.homeStoreOnly`). A permission an op
-  type reads with, or one a module `decides` (approval kinds), stays offered.
+  type reads with stays offered. Approving asks the approval's own permission, so it stays too.
 - An op that records what already happened (cash handed over) must not be refused for a
   record its device had not heard of: the money is gone either way. Its rule throws
   through `refuseUnlessUnheard(ctx, refusal, because)` (core `module/op-rules.ts`),
@@ -314,6 +315,8 @@ record never says money moved that did not (`money/payouts.ts`). The money and
 its record form a unit (`core module/op-units.ts`): ops whose types declare
 `unit` and share its id, pushed next to each other, are accepted whole or
 refused together (`oplog/pipeline.ts`), so no money stands without its record.
+An approval leads its decision the same way: its kind's `records` names the ops
+the approving command writes after it, and a kind without them does not compile.
 A voided delivery or Kiriman arrival is the same: its parts leave stock only
 with the void. A device's push batch never ends inside a command that holds a unit
 (core `sync/push.ts`): a full batch leaves that trailing command for the next one,

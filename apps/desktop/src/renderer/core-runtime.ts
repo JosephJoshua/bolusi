@@ -95,8 +95,10 @@ export function createCoreRepairRuntime(deps: {
         ask,
       );
   const granted = new Set(deps.session.permissions);
-  const limitOf = (permission: string): number | null =>
-    granted.has(permission) ? (deps.session.limits[permission] ?? null) : 0;
+  const limitOf = (permission: string): number | null => {
+    const limit = deps.session.limits[permission];
+    return limit === undefined ? 0 : limit;
+  };
   const call = <T>(method: string, ...args: readonly unknown[]): Promise<T> =>
     client.call<T>(method, userId, ...args);
 

@@ -429,8 +429,8 @@ interface DemoPerson {
 }
 
 /** `ModulePort.limitOf` for a demo actor: their limit when they have one, else none if held. */
-function demoLimitOf(actor: DemoPerson, permitted: ReadonlySet<string>, id: string): number | null {
-  if (!permitted.has(id)) return 0;
+function demoLimitOf(actor: DemoPerson, id: string): number | null {
+  if (!actor.permissions.includes(id)) return 0;
   return actor.limits?.[id] ?? null;
 }
 
@@ -543,6 +543,7 @@ function line(
     decidedBy: null,
     decidedAt: null,
     decisionNote: null,
+    approved: false,
     ...extra,
   };
 }
@@ -1904,7 +1905,7 @@ export function demoRepairRuntime(
     return {
       userId: actor.userId,
       holds: (id) => held.has(id),
-      limitOf: (id) => demoLimitOf(actor, held, id),
+      limitOf: (id) => demoLimitOf(actor, id),
     };
   };
   const claimed = (ticketId: string): boolean =>
@@ -2906,11 +2907,15 @@ export function demoRepairRuntime(
       const proposal = t.quoteLines.find((l) => l.id === lineId);
       requireProposal(t, proposal, lineId, 'repair.quote_changed');
       const amount = Number(input['amount'] ?? proposal!.amount);
+      const description = String(input['description'] ?? proposal!.description);
       judgePrice(judged(), t, { kind: proposal!.kind, amount }, ledger.documentMoney(t.id), {
         applies: true,
         lineId,
+        approved:
+          proposal!.approved &&
+          amount === proposal!.amount &&
+          description === proposal!.description,
       });
-      const description = String(input['description'] ?? proposal!.description);
       const given = String(input['note'] ?? '');
       const reason = given === '' ? (proposal!.reason ?? proposal!.description) : given;
       return decide(
@@ -3471,7 +3476,12 @@ export function demoRepairRuntime(
     update(
       t.id,
       kind,
-      { quoteLines: [...t.quoteLines, { ...added, id: lineId }] },
+      {
+        quoteLines: [
+          ...t.quoteLines,
+          { ...added, id: lineId, approved: input['lineId'] !== undefined },
+        ],
+      },
       {
         lineId,
         description,
@@ -3608,7 +3618,7 @@ export function demoRepairRuntime(
     now: HARNESS_NOW,
     clock,
     labelPrinter: onSheets ? labelSheets : undefined,
-    limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
+    limitOf: (id) => demoLimitOf(actor, id),
     openingSheet: demoOpeningSheet,
     statementFile: () => demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, HARNESS_NOW),
     actor: offeredActor,
@@ -3663,7 +3673,7 @@ export function demoRepairRuntime(
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),
-      limitOf: (permission) => demoLimitOf(actor, new Set(actor.permissions), permission),
+      limitOf: (permission) => demoLimitOf(actor, permission),
       rolesHeld: () => DEMO_ROLES.filter((row) => row.heldBy === actor.userId).map((row) => row.id),
       priceOf: ({ kind, id }) => {
         const ticket = tickets.find((t) => t.id === id);
@@ -4218,7 +4228,7 @@ export function demoRepairRuntime(
       }
     },
     hasPermission: (id: string) => permitted.has(id),
-    limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+    limitOf: (id: string) => demoLimitOf(actor, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
     colleagueHasPermission: may,
     subscribe: (listener: () => void) => {
@@ -4276,7 +4286,7 @@ export function demoRepairRuntime(
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `m-new-${String(Math.random()).slice(2, 10)}`,
       stores: () => Promise.resolve(DEMO_STORES),
       roles: () => Promise.resolve(DEMO_ROLES),
@@ -4314,7 +4324,7 @@ export function demoRepairRuntime(
       run: approvals.run,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `a-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -4329,7 +4339,7 @@ export function demoRepairRuntime(
       ...(salesDemo = demoSalesPort({
         tenantId: DEMO_TENANT_ID,
         hasPermission: (id) => permitted.has(id),
-        limitOf: (id) => demoLimitOf(actor, permitted, id),
+        limitOf: (id) => demoLimitOf(actor, id),
         item: inventory.demoItem,
         listed: inventory.demoListed,
         itemDocuments: inventory.demoItemDocuments,
@@ -4465,7 +4475,7 @@ export function demoRepairRuntime(
       })),
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `s-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -4488,7 +4498,7 @@ export function demoRepairRuntime(
       },
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `w-new-${String(Math.random()).slice(2, 10)}`,
       subscribe: (listener: () => void) => {
         listeners.add(listener);
@@ -4640,7 +4650,11 @@ const BUSY_REASONS = [
 /** A busy store's requests: discounts on its open servisan, and a store cost above the limit. */
 function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
   const discounts = tickets
-    .filter((ticket) => ticket.returnedAt === null && ticket.cancelledAt === null)
+    // With a bill each of these discounts fits in.
+    .filter(
+      (ticket) =>
+        ticket.returnedAt === null && ticket.cancelledAt === null && ticket.quoteTotal >= 65_000,
+    )
     .slice(1, 13)
     .map((ticket, i) => ({
       kind: 'repair.discount',

@@ -14,7 +14,7 @@ import type { z } from 'zod';
 import { defineRefusals, type DomainError, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { approvedPermit } from '../approvals/permits.js';
+import { approvedInput, approvedPermit } from '../approvals/permits.js';
 import { INVENTORY_ITEM_ENTITY } from '../inventory/constants.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import {
@@ -109,7 +109,6 @@ import type {
 import {
   readyToCollect,
   servisanOpen,
-  stepAllowed,
   stepRefusal,
   type TicketStepFacts,
   type TicketStepName,
@@ -192,6 +191,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'feeBelowCharged',
     'feeChangedElsewhere',
     'priceBelowCharged',
+    'discountWaitsCustomer',
     'takenElsewhere',
     'handoverHasClaim',
     'claimSamePhone',
@@ -670,9 +670,10 @@ export function checkTotal(current: number, change: number): void {
  */
 async function requireNotBelowCharged(
   db: Db,
-  op: SignedOperation,
+  op: TicketRef,
   ticket: TicketState,
   change: number,
+  event: string,
 ): Promise<void> {
   if (change >= 0) return;
   const money = db as unknown as Kysely<never>;
@@ -681,7 +682,7 @@ async function requireNotBelowCharged(
   if (charged === 0) return;
   const billed = charged - (await documentTotal(money, storeOf(op), document, 'charge_reduced'));
   if (ticket.quoteTotal + change < billed) {
-    throw invalidTransition(ticket, op.type, 'priceBelowCharged', 'the bill is already charged');
+    throw invalidTransition(ticket, event, 'priceBelowCharged', 'the bill is already charged');
   }
 }
 
@@ -2035,7 +2036,7 @@ export async function ticketDiscounts(db: Db, ref: TicketRef): Promise<number> {
 /** What a cancel of this open servisan is measured from now, or null when it cannot be cancelled. */
 export async function cancelBasisOf(db: Db, ref: TicketRef): Promise<CancelBasis | null> {
   const ticket = await findTicket(db, ref);
-  // Whether it can still be cancelled is the ask's `open` (ticketStepOpen); this is only its amount.
+  // Whether it can still be cancelled is the ask's `blocked` (requireTicketStepAt); this is only its amount.
   if (ticket === undefined || !servisanOpen(ticket)) return null;
   return cancelBasis(db, ref, ticket);
 }
@@ -2099,7 +2100,7 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
-  await requireNotBelowCharged(db, op, ticket, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
   await requireFreshLine(db, ticket, line.lineId, op.type);
 };
 
@@ -2113,7 +2114,11 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   const { db, holdsPermission } = ctx;
   const line = payloadOf<Payload<typeof quoteChangedPayload>>(op);
   checkLineSign(line.kind, line.amount);
-  await requireDiscountPermission(op, ctx, [line.amount], line.lineId);
+  // Recording the customer's yes to a discount an approval already allowed takes no right to give
+  // one: the request behind the line is for this very amount.
+  if (!line.fromProposal || !(await approvedDiscountLine(db, op, line))) {
+    await requireDiscountPermission(op, ctx, [line.amount], line.lineId);
+  }
   const waits = op.schemaVersion >= 2 && line.waitsForCustomer;
   const agreementMismatch = line.fromProposal
     ? !line.customerAgreed
@@ -2127,7 +2132,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
-  await requireNotBelowCharged(db, op, ticket, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
   await requireClaimChargePermission(op, holdsPermission, ticket, line.amount);
   if (!line.fromProposal) {
     await requireFreshLine(db, ticket, line.lineId, op.type);
@@ -2527,27 +2532,91 @@ async function hasClaim(db: Db, ref: TicketRef): Promise<boolean> {
 }
 
 /**
- * Whether a servisan's step an approval asks for can still be taken at `at`, as the step's own
- * rule holds it (limits aside: whoever approves is judged by theirs then).
+ * Refuses a servisan's step an approval asks for that cannot be taken at `at`, as the step's own
+ * rule does (limits aside: whoever approves is judged by theirs then).
  */
-export async function ticketStepOpen(
+export async function requireTicketStepAt(
   db: Db,
   ref: TicketRef,
   step: 'cancel' | 'cancelFee' | 'undoHandover',
   at: number,
-): Promise<boolean> {
-  const ticket = await findTicket(db, ref);
-  if (ticket === undefined) return false;
+): Promise<void> {
+  const ticket = await loadTicket(db, ref);
   switch (step) {
     case 'cancel':
-      return stepAllowed('cancel', ticket);
+      requireStep(ticket, 'cancel', ticket, REPAIR_OP.ticketCancelled);
+      return;
     case 'cancelFee':
-      return (
-        stepAllowed('cancelFee', ticket) && (ticket.cancelledAt === null || at > ticket.cancelledAt)
-      );
+      requireStep(ticket, 'cancelFee', ticket, REPAIR_OP.cancelFeeChanged);
+      requireSignedAfterCancel(ticket, { type: REPAIR_OP.cancelFeeChanged, timestamp: at });
+      return;
     case 'undoHandover':
-      return stepAllowed('undoHandover', { ...ticket, at, claimed: await hasClaim(db, ref) });
+      requireStep(
+        ticket,
+        'undoHandover',
+        { ...ticket, at, claimed: await hasClaim(db, ref) },
+        REPAIR_OP.handoverReversed,
+      );
   }
+}
+
+/**
+ * Refuses a discount asked for that approving could not record, as the price change's own rule
+ * would, or that was already approved and only waits for the customer's answer.
+ */
+export async function requireDiscountAskable(
+  db: Db,
+  ref: TicketRef,
+  asked: Pick<Payload<typeof quoteChangedPayload>, 'kind' | 'description' | 'amount'>,
+): Promise<void> {
+  const ticket = await loadTicket(db, ref);
+  requireStep(ticket, 'price', ticket, REPAIR_OP.quoteChanged);
+  const waiting = await db
+    .selectFrom('repairQuoteLines')
+    .select('id')
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('status', '=', 'proposed')
+    .where('kind', '=', asked.kind)
+    .where('description', '=', asked.description)
+    .where('amount', '=', asked.amount)
+    .execute();
+  for (const line of waiting) {
+    if (await approvedDiscountLine(db, ref, { ...asked, lineId: line.id })) {
+      throw invalidTransition(
+        ticket,
+        REPAIR_OP.quoteChanged,
+        'discountWaitsCustomer',
+        `the approved discount ${line.id} waits for the customer`,
+      );
+    }
+  }
+  checkTotal(ticket.quoteTotal, asked.amount);
+  await requireNotBelowCharged(db, ref, ticket, asked.amount, REPAIR_OP.quoteChanged);
+}
+
+/**
+ * Whether the waiting line is one an approved request put there, for this very discount: approving
+ * writes its line under the request's id. A discount an owner only suggested has no such request.
+ */
+async function approvedDiscountLine(
+  db: Db,
+  ref: TicketRef,
+  line: Pick<Payload<typeof quoteChangedPayload>, 'lineId' | 'kind' | 'description' | 'amount'>,
+): Promise<boolean> {
+  const approved = (await approvedInput(db as unknown as Kysely<never>, {
+    tenantId: ref.tenantId,
+    storeId: storeOf(ref),
+    kind: REPAIR_APPROVAL_KIND.discount,
+    targetId: ref.entityId,
+    requestId: line.lineId,
+  })) as Partial<typeof line> | null;
+  return (
+    approved !== null &&
+    approved.kind === line.kind &&
+    approved.description === line.description &&
+    approved.amount === line.amount
+  );
 }
 
 /**

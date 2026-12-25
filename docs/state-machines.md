@@ -178,7 +178,11 @@ Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
 fix; money void, refund, cash out, reduce charge; pay kasbon; a forgotten clock
 (only for oneself; approving adds it to Absensi). One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
-moved on reads as closed and the server refuses answering it. A permit (cash out,
+moved on reads as closed and the server refuses answering it. So does one whose
+decision can never be made any more (a handover undo after its day, or once a claim
+is open); one only held up (the phone is sent out) stays waiting, with why
+(`ApprovalRow.held`). An approval and what it decides are accepted or refused
+together. A permit (cash out,
 Bayar nanti) decides nothing when approved; its asker can still take it back
 until it is used (`openPermit`), so an unused cash-out leaves Kas.
 
