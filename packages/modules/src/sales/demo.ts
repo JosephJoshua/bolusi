@@ -1054,6 +1054,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'openingBonCustomers') {
+        const asked = (input['bonIds'] ?? []) as readonly string[];
+        return Promise.resolve({
+          rows: openingBons
+            .filter((bon) => asked.includes(bon.id))
+            .map((bon) => ({
+              bonId: bon.id,
+              name: everyone().find((row) => row.id === keptOf(bon.customerId))?.name ?? '',
+            })),
+          nextCursor: null,
+        });
+      }
       if (name === 'openingCustomers') {
         const people = everyone();
         const person = (id: string) => people.find((row) => row.id === id);

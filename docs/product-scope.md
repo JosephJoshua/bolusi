@@ -2100,6 +2100,11 @@ earns and pays the other.
 - The first store pays as for any outside repair, and the other records the money it gets as a payment
   on its servisan. Neither store records for the other.
 - A phone taken back before it was taken in leaves the other store's list. It works offline at both.
+- What the other store changes after handing it back reaches the first store by itself: a reduced
+  bill, a handover taken back (nothing is owed until it is handed back again) and a lost phone
+  (2026-12-25). The other store is told when the first one says it already has the phone.
+- A phone the customer brings back under warranty, sent to the same store again, is offered there as
+  a warranty claim on its own earlier servisan while that warranty runs: free.
 - Both stores count the repair as revenue, so adding stores together counts it twice; profit does not,
   once it is paid.
 

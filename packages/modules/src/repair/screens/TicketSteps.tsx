@@ -559,6 +559,11 @@ export function CancelStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {cancel.partsOut === null ? null : (
+        <View style={repairStyles.gap}>
+          <Banner variant="warning" message={cancel.partsOut} testID={`${testID}.partsOut`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.consequence`}>
         {cancel.consequence}
       </Text>

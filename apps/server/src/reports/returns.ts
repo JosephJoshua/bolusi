@@ -20,6 +20,7 @@ import {
   type ClaimReason,
 } from '@bolusi/modules/repair';
 import type { ReportColumn, ReportOpen, ReportTable, ReportTerm } from '@bolusi/schemas';
+import { sql } from 'kysely';
 
 import { costedMovements } from '../ai/profit.js';
 import { takenSuppliers } from '../stock/part-suppliers.js';
@@ -132,7 +133,10 @@ function ticketsOf(db: TenantDb) {
       't.deviceBrand',
       't.deviceModel',
       't.deviceImei',
-      't.technicianId',
+      // Repaired by someone outside (Servis di luar), it is no technician of the store's own work.
+      sql<string | null>`CASE WHEN EXISTS (
+        SELECT 1 FROM repair_outside_jobs j WHERE j.ticket_id = t.id
+      ) THEN NULL ELSE t.technician_id END`.as('technicianId'),
       't.claimOfTicketId',
       't.outcome',
       't.createdAt',

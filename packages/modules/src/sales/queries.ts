@@ -29,9 +29,10 @@ import { costedItems } from '../inventory/use-costs.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { keptCustomers, type JoinedRecord } from '../repair/queries.js';
+import type { RepairDatabase } from '../repair/schema.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode } from '../shared/device-code.js';
-import { customerRecords, underKept } from '../shared/same-customer.js';
+import { customerRecords, keptCustomerSql, underKept } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -2305,4 +2306,32 @@ export const openingCustomersQuery = {
   permission: MONEY_PERMISSION.recordAccountMoney,
   input: openingCustomersInput,
   handler: openingCustomersHandler,
+} as const;
+
+// ── openingBonCustomers ─────────────────────────────────────────────────────────────────────────
+
+export const openingBonCustomersInput = z.object({ bonIds: z.array(zUuid).max(500) }).strict();
+
+/** Whose each bon from before Bolusi is, for Kas, whose records hold no name. */
+export const openingBonCustomersQuery = {
+  name: 'openingBonCustomers',
+  permission: MONEY_PERMISSION.read,
+  input: openingBonCustomersInput,
+  handler: async (
+    { bonIds }: z.output<typeof openingBonCustomersInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly bonId: string; readonly name: string }>> => {
+    if (bonIds.length === 0) return { rows: [], nextCursor: null };
+    const rows = await (qctx.db as unknown as Kysely<SalesDatabase & RepairDatabase>)
+      .selectFrom('salesOpeningBons as b')
+      .innerJoin('repairCustomers as c', (join) =>
+        join.on('c.id', '=', keptCustomerSql<string>('b.customerId')),
+      )
+      .select(['b.id as bonId', 'c.name'])
+      .where('b.tenantId', '=', qctx.tenantId)
+      .where('b.storeId', '=', qctx.storeId ?? '')
+      .where('b.id', 'in', bonIds)
+      .execute();
+    return { rows, nextCursor: null };
+  },
 } as const;
