@@ -21,8 +21,10 @@ import { Banner, Button, ChoiceList, ConfirmDialog, SecretField, TextField } fro
 import { CircleCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import type { SignOutOutcome } from '../../core/api.js';
 import { AuthHeading, AuthLayout } from './AuthLayout.js';
 import { browserName } from './browser-name.js';
+import { SignOutDialog } from './SignOutDialog.js';
 
 /** The words that differ between registering the counter PC and signing in on the web. */
 const PC_WORDS = {
@@ -49,6 +51,8 @@ export interface EnrolCalls {
   request(request: { storeId: string; deviceName: string }): Promise<void>;
   /** What this PC holds from an earlier registration; null on a new PC. */
   heldPhone(): Promise<HeldPhone | null>;
+  /** Erases this browser, which holds another store's data, to sign in again (the web app). */
+  leave(): Promise<SignOutOutcome>;
   finish(): void;
 }
 
@@ -77,6 +81,7 @@ export function EnrolScreen({
   }));
   const words = web ? WEB_WORDS : PC_WORDS;
   const [discarding, setDiscarding] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const patch = (next: Partial<EnrollmentState>): void => setState((s) => ({ ...s, ...next }));
 
   // A PC enrolled before goes back to its own store, and the owner sees the unsent changes that
@@ -140,9 +145,35 @@ export function EnrolScreen({
   };
 
   const failure =
-    state.failure === null ? null : (
+    state.failure === null ? null : web && state.failure.kind === 'otherStore' ? (
+      // The person works at another store now: this browser is theirs to erase and register again.
+      <Banner
+        tone="danger"
+        message={t('auth.web.otherStore')}
+        className="mb-4"
+        action={
+          <Button
+            label={t('auth.web.signOut')}
+            size="sm"
+            onClick={() => setLeaving(true)}
+            data-testid="enrol.leave"
+          />
+        }
+      />
+    ) : (
       <Banner tone="danger" message={t(failureKey(state.failure) as never)} className="mb-4" />
     );
+  const leaveDialog = web ? (
+    <SignOutDialog
+      open={leaving}
+      unsent={(state.phone?.unsynced ?? []).reduce(
+        (sum, author) => sum + author.count,
+        state.phone?.pendingMedia ?? 0,
+      )}
+      onSignOut={() => calls.leave()}
+      onClose={() => setLeaving(false)}
+    />
+  ) : null;
 
   if (state.step === 'done') {
     const summary = bindingSummary(state);
@@ -254,6 +285,7 @@ export function EnrolScreen({
             />
           </div>
         </form>
+        {leaveDialog}
       </AuthLayout>
     );
   }
@@ -265,7 +297,11 @@ export function EnrolScreen({
         lead={words.enrollLead === null ? undefined : t(words.enrollLead)}
       />
       {state.revoked ? (
-        <Banner tone="danger" message={t('auth.revoked.body')} className="mb-4" />
+        <Banner
+          tone="danger"
+          message={t(web ? 'auth.web.revoked' : 'auth.revoked.body')}
+          className="mb-4"
+        />
       ) : null}
       {failure}
       <form
@@ -333,6 +369,7 @@ export function EnrolScreen({
         }}
         onCancel={() => setDiscarding(false)}
       />
+      {leaveDialog}
     </AuthLayout>
   );
 }

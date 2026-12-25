@@ -86,7 +86,7 @@ export function receiptRows(doc: ReceiptDocument, width: ReceiptWidth): ReceiptR
     for (const line of wrapText(ascii(value), columns))
       rows.push(text(center(line, columns), bold));
   };
-  if (doc.header.logo?.mono != null) rows.push({ kind: 'image', image: doc.header.logo });
+  if (doc.header.logo !== null) rows.push({ kind: 'image', image: doc.header.logo });
   // The shop's name stands out: bold and double height (the width stays), on as many lines as it takes.
   for (const line of wrapText(ascii(doc.header.name), columns))
     rows.push(text(center(line, columns), true, true));
@@ -202,6 +202,11 @@ function esc(value: string): string {
 const SAFE_IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
 const WIDEST_CHARACTER_EM = 0.62;
+const LINE_HEIGHT_EM = 1.25;
+/** The page's height is measured from its rows: room for the padding, and a little for rounding. */
+const PAGE_MARGIN_MM = 12;
+const LOGO_MM = 20;
+const LOGO_GAP_MM = 2;
 
 /**
  * The same rows as a page the width of the roll, in a monospaced font sized so a row fills the
@@ -212,7 +217,16 @@ export function renderReceiptHtml(doc: ReceiptDocument, width: ReceiptWidth): st
   // A monospaced character is 0.6 em wide, a little more in some phones' fonts: sized for the wider
   // one, so the last figure of an amount is never cut at the paper's edge.
   const fontMm = (PRINTABLE_MM[width] / columns / WIDEST_CHARACTER_EM).toFixed(3);
-  const body = receiptRows(doc, width)
+  const rows = receiptRows(doc, width);
+  // A page needs its height in figures: "auto" beside a width is not CSS, and prints on Letter.
+  const lineMm = Number(fontMm) * LINE_HEIGHT_EM;
+  const heightMm = rows.reduce((sum, row) => {
+    if (row.kind === 'image') return sum + LOGO_MM + LOGO_GAP_MM;
+    return sum + (row.kind === 'text' && row.tall ? 2 : 1) * lineMm;
+  }, PAGE_MARGIN_MM);
+  // Never wider than tall, which a print dialog would turn on its side.
+  const pageMm = Math.max(width, Math.ceil(heightMm));
+  const body = rows
     .map((row) => {
       switch (row.kind) {
         case 'blank':
@@ -229,13 +243,13 @@ export function renderReceiptHtml(doc: ReceiptDocument, width: ReceiptWidth): st
     })
     .join('');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(doc.jobName)}</title><style>
-@page { size: ${String(width)}mm auto; margin: 0 ${String((width - PRINTABLE_MM[width]) / 2)}mm; }
+@page { size: ${String(width)}mm ${String(pageMm)}mm; margin: 0 ${String((width - PRINTABLE_MM[width]) / 2)}mm; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
-.receipt { width: ${String(PRINTABLE_MM[width])}mm; padding: 3mm 0 6mm; font-family: "Courier New", Courier, monospace; font-size: ${fontMm}mm; line-height: 1.25; }
+.receipt { width: ${String(PRINTABLE_MM[width])}mm; padding: 3mm 0 6mm; font-family: "Courier New", Courier, monospace; font-size: ${fontMm}mm; line-height: ${String(LINE_HEIGHT_EM)}; }
 .r { white-space: pre; text-rendering: geometricPrecision; }
 .b { font-weight: 700; }
-.t { transform: scaleY(2); transform-origin: top; margin-bottom: 1.25em; }
-.logo { text-align: center; padding-bottom: 2mm; }
-.logo img { max-width: 100%; max-height: 20mm; }
+.t { transform: scaleY(2); transform-origin: top; margin-bottom: ${String(LINE_HEIGHT_EM)}em; }
+.logo { text-align: center; padding-bottom: ${String(LOGO_GAP_MM)}mm; }
+.logo img { max-width: 100%; max-height: ${String(LOGO_MM)}mm; display: block; margin: 0 auto; }
 </style></head><body><div class="receipt">${body}</div></body></html>`;
 }

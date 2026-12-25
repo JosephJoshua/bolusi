@@ -17,6 +17,7 @@ import {
   createModuleRuntime,
   insertOpLogRow,
   ledSpan,
+  markSyncResult,
   operationFromSignedCoreJcs,
   createProjectionEngine,
   SearchIndexCache,
@@ -892,4 +893,14 @@ export async function paidHandover(
     checklist: accessoriesBack(ticket.peripherals),
     ...extra,
   };
+}
+
+/** The server refused this op of the device's own: marked as its sync marks it, and folded away. */
+export async function refuseOwnOp(h: RepairHarness, op: SignedOperation): Promise<void> {
+  await markSyncResult(h.db as never, {
+    id: op.id,
+    currentStatus: 'local',
+    event: { kind: 'rejected', rejectionCode: 'RULE_VIOLATED', rejectionReason: '' },
+  });
+  await h.engine.refoldRefused(op);
 }

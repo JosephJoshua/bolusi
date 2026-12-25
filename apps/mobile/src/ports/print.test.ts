@@ -114,6 +114,11 @@ describe('print on iOS', () => {
 });
 
 describe('share as PDF', () => {
+  test('a closed share sheet does not count as sent: nobody can tell', async () => {
+    printToFileAsync.mockResolvedValueOnce({ uri: 'file:///cache/x.pdf' });
+    await expect(expoPrintPlatform.sharePdf(slip)).resolves.toBe('unconfirmed');
+  });
+
   test('a PDF that never gets written gives up as stuck', async () => {
     setOS('ios');
     printToFileAsync.mockReturnValueOnce(new Promise(() => undefined));

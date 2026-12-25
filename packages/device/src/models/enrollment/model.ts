@@ -88,6 +88,8 @@ export type EnrollmentFailure =
   | { readonly kind: 'otherStore' }
   /** Transport — the only sanctioned "you need internet" in the app. */
   | { readonly kind: 'offline' }
+  /** The line took the request and nothing answered in time. */
+  | { readonly kind: 'unreached' }
   /** Anything else, keyed by DomainError code (07-i18n §4.2). */
   | { readonly kind: 'unexpected'; readonly code: string };
 
@@ -104,6 +106,8 @@ export function failureKey(failure: EnrollmentFailure): string {
       return 'auth.enroll.otherStore';
     case 'offline':
       return 'auth.enroll.needsConnection';
+    case 'unreached':
+      return 'auth.enroll.unreached';
     case 'unexpected':
       return `core.errors.${failure.code}`;
   }
@@ -253,35 +257,26 @@ export function afterLogin(
   if (login.stores.length === 0) {
     const asking = options.mayRequest === true ? (login.requestStores ?? []) : [];
     if (asking.length === 0) return { ...state, busy: false, failure: { kind: 'notPermitted' } };
-    return {
-      ...state,
-      busy: false,
-      login: { ...login, stores: asking },
-      step: 'confirm',
-      requesting: true,
-      selectedStoreId: asking.length === 1 ? (asking[0]?.id ?? null) : state.selectedStoreId,
-    };
+    return chooseStore({ ...state, requesting: true }, { ...login, stores: asking });
   }
+  return chooseStore(state, login);
+}
+
+/** Step 2 over the stores offered, or a refusal when the device holds the data of none of them. */
+function chooseStore(state: EnrollmentState, login: LoginResult): EnrollmentState {
   // A phone holding a store's data goes back to that store only: its records belong there. The
   // choice narrows to it, so step 2 states it instead of offering a list.
-  if (state.phone !== null) {
-    const home = login.stores.find((store) => store.id === state.phone?.storeId);
-    if (home === undefined) return { ...state, busy: false, failure: { kind: 'otherStore' } };
-    return {
-      ...state,
-      busy: false,
-      login: { ...login, stores: [home] },
-      step: 'confirm',
-      selectedStoreId: home.id,
-    };
+  const held = state.phone;
+  const stores = held === null ? login.stores : login.stores.filter((s) => s.id === held.storeId);
+  if (stores.length === 0) {
+    return { ...state, busy: false, requesting: false, failure: { kind: 'otherStore' } };
   }
   return {
     ...state,
     busy: false,
-    login,
+    login: { ...login, stores },
     step: 'confirm',
-    selectedStoreId:
-      login.stores.length === 1 ? (login.stores[0]?.id ?? null) : state.selectedStoreId,
+    selectedStoreId: stores.length === 1 ? (stores[0]?.id ?? null) : state.selectedStoreId,
   };
 }
 
@@ -315,6 +310,8 @@ export function classifyFailure(error: unknown): EnrollmentFailure {
   if (status === 403 || code === 'PERMISSION_DENIED' || code === 'ACTING_USER_INVALID') {
     return { kind: 'notPermitted' };
   }
+  if (code === 'OTHER_STORE') return { kind: 'otherStore' };
+  if (pastDeadline(error)) return { kind: 'unreached' };
   if (code === 'NETWORK' || isTransportError(error)) return { kind: 'offline' };
   return { kind: 'unexpected', code: code ?? 'UNEXPECTED' };
 }
@@ -327,6 +324,13 @@ function readNumber(error: unknown, key: string): number | undefined {
 function readString(error: unknown, key: string): string | undefined {
   const value = (error as Record<string, unknown> | null)?.[key];
   return typeof value === 'string' ? value : undefined;
+}
+
+/** `withDeadline` gave up waiting. By name: on the PC the error crosses to the window as its fields. */
+function pastDeadline(error: unknown): boolean {
+  return (
+    readString(error, 'name') === 'SyncTransportError' && readString(error, 'code') === undefined
+  );
 }
 
 /** A thrown TypeError/`fetch` failure with no HTTP status is a transport failure. */

@@ -6,13 +6,15 @@ import {
   Button,
   Card,
   ChoiceList,
+  IconButton,
   Section,
   Segmented,
   Skeleton,
   Switch,
 } from '@bolusi/ui-web';
-import { Printer } from 'lucide-react';
+import { Printer, RefreshCw } from 'lucide-react';
 
+import { NoPrinters } from '../../repair/desktop/PrintSettings.js';
 import { tn } from '../../repair/i18n.js';
 import { tsales } from '../i18n.js';
 import { RECEIPT_WIDTHS, useReceiptPrintSettings } from '../receipt-print-settings.js';
@@ -25,7 +27,19 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
 
   return (
     <Card testId={testId}>
-      <Section title={tsales('sales.receipt.printer')}>
+      <Section
+        title={tsales('sales.receipt.printer')}
+        action={
+          installed.length === 0 ? null : (
+            <IconButton
+              icon={RefreshCw}
+              label={tn('repair.printer.refresh')}
+              onClick={settings.reload}
+              data-testid={`${testId}.refresh`}
+            />
+          )
+        }
+      >
         <p className="-mt-2 text-small text-text-muted">{tsales('sales.receipt.printerHint')}</p>
         <div className="flex flex-col gap-1">
           <p className="text-small font-semibold text-text">{tn('repair.printer.printer')}</p>
@@ -35,12 +49,7 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
               <Skeleton className="h-10" />
             </div>
           ) : installed.length === 0 ? (
-            <p
-              className="rounded-sm bg-surface-alt px-4 py-3 text-body text-text-muted"
-              data-testid={`${testId}.none`}
-            >
-              {tn('repair.printer.none')}
-            </p>
+            <NoPrinters onSearch={settings.reload} testId={`${testId}.none`} />
           ) : (
             <ChoiceList
               label={tsales('sales.receipt.printer')}

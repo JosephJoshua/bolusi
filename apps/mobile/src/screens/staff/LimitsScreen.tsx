@@ -15,7 +15,7 @@ import {
   type StaffAdminFailure,
   type StaffDirectory,
 } from '@bolusi/core';
-import { formatMoney, t } from '@bolusi/i18n';
+import { amountDigits, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -326,7 +326,7 @@ function LimitsForm({
                   if (busy || !acceptsLimitText(next)) return;
                   setFailure(null);
                   onClearNotice();
-                  setText((current) => ({ ...current, [field.kind]: next.replace(/\D/g, '') }));
+                  setText((current) => ({ ...current, [field.kind]: amountDigits(next) }));
                 }}
                 keyboardType="number-pad"
                 selectTextOnFocus

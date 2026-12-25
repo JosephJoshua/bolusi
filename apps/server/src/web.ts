@@ -6,7 +6,8 @@
 // index.html (the app picks its page by path, e.g. /c/<code>), never cached, so a new build reaches
 // customers on their next visit. The back office is its own build under /app/: its assets are
 // /app/assets/*, its service worker and notification icon sit beside its page (never cached, so a
-// new worker is picked up), and every other /app path gets app/index.html. The server's own paths
+// new worker is picked up), and every other path under /app/ gets app/index.html; /app itself goes to
+// /app/, where the service worker that opens the page offline reaches. The server's own paths
 // (API, handoff, updates) are never answered here.
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -81,7 +82,11 @@ export function webSite(dir: string): MiddlewareHandler<AppEnv> {
       return;
     }
     const path = c.req.path;
-    const inApp = path === APP_PREFIX || path.startsWith(`${APP_PREFIX}/`);
+    if (path === APP_PREFIX) {
+      for (const [name, value] of Object.entries(PAGE_HEADERS)) c.header(name, value);
+      return c.redirect(`${APP_PREFIX}/${new URL(c.req.url).search}`, 302);
+    }
+    const inApp = path.startsWith(`${APP_PREFIX}/`);
     const assets = inApp ? `${APP_PREFIX}/assets/` : '/assets/';
     const asset = path.startsWith(assets) ? fileUnder(root, path) : null;
     const assetBytes = asset === null ? null : await readOrNull(asset);

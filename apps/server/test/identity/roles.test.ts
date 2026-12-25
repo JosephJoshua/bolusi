@@ -113,6 +113,28 @@ describe('making a role', () => {
     expect(bundle.bundle.rolesSnapshot.find((r) => r.id === roleId)?.name).toBe('Kasir senior');
   });
 
+  test('a role asked for again after its answer was lost is the same role', async () => {
+    const { owner, manager } = await setup();
+    const asked = {
+      name: 'Kasir senior',
+      copyFromRoleId: manager,
+      key: '0190a000-0000-7000-8000-0000000000ab',
+    };
+    const first = await call(owner, 'POST', '', asked);
+    const again = await call(owner, 'POST', '', asked);
+    expect([first.status, again.status]).toEqual([201, 201]);
+    expect(await again.json()).toEqual(await first.json());
+    const audit = await h.idb.db
+      .selectFrom('identityAudit')
+      .select('entityId')
+      .where('action', '=', 'role.created')
+      .execute();
+    expect(audit).toHaveLength(1);
+    // Another request for the same name is refused as before.
+    const another = { ...asked, key: '0190a000-0000-7000-8000-0000000000ac' };
+    expect((await call(owner, 'POST', '', another)).status).toBe(422);
+  });
+
   test('refused: a taken or preset name, an owner role to copy, and anyone but the main owner', async () => {
     const { p, owner, storeOwner, cashier } = await setup();
     expect((await call(owner, 'POST', '', { name: 'X', copyFromRoleId: cashier })).status).toBe(

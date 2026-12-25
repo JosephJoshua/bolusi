@@ -31,7 +31,7 @@ import {
 
 /** How long a done note stays. */
 export const TOAST_MS = 5_000;
-/** How long Batalkan stays offered: a little longer, so it can be reached. */
+/** How long Batalkan stays offered, and a note to act on: a little longer, so it can be reached. */
 export const UNDO_WINDOW_MS = 8_000;
 /** How long news stays: it comes unasked, so there is time to look up and read it. */
 export const NEWS_MS = 20_000;
@@ -63,6 +63,8 @@ export interface ToastOffer {
         readonly open?: (() => void) | undefined;
       }
     | undefined;
+  /** Something to act on rather than a step done: it stays as long as one with Batalkan. */
+  readonly long?: boolean | undefined;
 }
 
 export type ToastNoteTone = 'success' | 'neutral' | 'danger';
@@ -118,8 +120,9 @@ function Expiry({
   readonly drop: (key: number) => void;
 }): null {
   const { key, undoing, failed } = held;
-  const { undo, news } = held.offer;
-  const lasts = news !== undefined ? NEWS_MS : undo === undefined ? TOAST_MS : UNDO_WINDOW_MS;
+  const { undo, news, long } = held.offer;
+  const lasts =
+    news !== undefined ? NEWS_MS : undo === undefined && long !== true ? TOAST_MS : UNDO_WINDOW_MS;
   useEffect(() => {
     if (undoing) return;
     const timer = setTimeout(() => drop(key), lasts);

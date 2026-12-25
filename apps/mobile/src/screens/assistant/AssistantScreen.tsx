@@ -98,6 +98,7 @@ import {
   type,
   Button,
   ButtonRow,
+  useOutOfSight,
 } from '@bolusi/ui';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -189,8 +190,10 @@ export function AssistantScreen({
   };
   const { question, setQuestion } = chat;
   const verdicts = useFindingVerdicts(controls.judgeFinding);
+  // The microphone closes when a lock hides the screen.
+  const recorder = useVoiceRecorder();
   const voice = useVoice({
-    recorder: useVoiceRecorder(),
+    recorder: useOutOfSight() ? undefined : recorder,
     transcribe: controls.transcribe,
     textOf: transcribedText,
     // The words join what is typed, for the person to check and then ask.

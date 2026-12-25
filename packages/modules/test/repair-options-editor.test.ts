@@ -15,6 +15,7 @@ import {
   editorFor,
   editorProblems,
   moveRow,
+  rebaseRows,
   removeRow,
   updateRow,
   type BuiltInName,
@@ -126,5 +127,60 @@ describe('the list editor', () => {
     state = removeRow(state, state.rows[0]!.key);
     for (const row of state.rows) state = removeRow(state, row.key);
     expect(editorProblems(state, builtInName, nameOf).list).toStrictEqual(['empty']);
+  });
+
+  test('another device’s save joins the rows being edited, and saving keeps both', () => {
+    const before = editorFor('checks', settings, builtInName);
+    const added = addRow(updateRow(before, 'touch', { text: 'Layar sentuh' }));
+    const state = updateRow(added.state, added.key, { text: 'Dari B' });
+    const theirs: IntakeOptionSettings = {
+      lists: {
+        ...settings.lists,
+        checks: [
+          { id: 'opt-a', label: 'Dari A' },
+          { id: 'screen', label: 'Layar depan' },
+          { id: 'touch', label: null },
+        ],
+      },
+      hidden: { ...NOTHING_HIDDEN, checks: [] },
+    };
+    const rebased = rebaseRows(state, before, editorFor('checks', theirs, builtInName));
+    expect(changedItems(rebased, theirs.lists.checks, builtInName)).toStrictEqual([
+      { id: 'opt-a', label: 'Dari A' },
+      { id: 'screen', label: 'Layar depan' },
+      { id: 'touch', label: 'Layar sentuh' },
+      { id: null, label: 'Dari B' },
+    ]);
+    expect(changedHidden(rebased, [])).toBeNull();
+  });
+
+  test('an order made here stays, and an item removed on either side stays removed', () => {
+    const three: IntakeOptionSettings = {
+      ...settings,
+      lists: {
+        ...settings.lists,
+        checks: [...settings.lists.checks, { id: 'front', label: null }],
+      },
+    };
+    const before = editorFor('checks', three, builtInName);
+    const moved = removeRow(moveRow(before, 0, 1), 'front');
+    const theirs: IntakeOptionSettings = {
+      ...three,
+      lists: {
+        ...three.lists,
+        checks: [...three.lists.checks, { id: 'opt-a', label: 'Dari A' }],
+      },
+    };
+    const after = editorFor('checks', theirs, builtInName);
+    expect(rebaseRows(moved, before, after).rows.map((row) => row.key)).toStrictEqual([
+      'touch',
+      'screen',
+      'opt-a',
+    ]);
+    const gone = editorFor('checks', settings, builtInName);
+    expect(rebaseRows(before, before, gone).rows.map((row) => row.key)).toStrictEqual([
+      'screen',
+      'touch',
+    ]);
   });
 });

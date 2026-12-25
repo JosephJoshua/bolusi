@@ -72,6 +72,8 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
   const [kind, setKind] = useState<NumberKind | null>(null);
   const [phone, setPhone] = useState('');
   const [apiKey, setApiKey] = useState('');
+  // The PC's idle lock hides the page: a key being typed does not wait behind it.
+  useEffect(() => () => setApiKey(''), []);
   // Read at the press, so a second one before the re-render does not send it twice.
   const inFlight = useRef(false);
   const looking = useRef(false);

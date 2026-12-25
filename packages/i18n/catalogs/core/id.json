@@ -115,6 +115,10 @@
   "notOnDevice": {
     "hint": "Tidak disimpan di perangkat ini. Akan muncul saat ada internet."
   },
+  "notYetHere": {
+    "title": "Data ini belum ada di perangkat ini.",
+    "hint": "Jika baru dicatat di perangkat lain, data ini akan muncul setelah disinkronkan."
+  },
   "pinRefused": {
     "hint": "Mungkin PIN sudah diganti di perangkat lain."
   },
@@ -225,7 +229,8 @@
     "qrLabel": "Kode QR untuk HP",
     "orOpen": "Atau buka di HP:",
     "waiting": "Menunggu HP…",
-    "offline": "Tidak ada internet di komputer ini. Hubungkan dulu, lalu coba lagi.",
+    "offline": "Tidak ada internet.",
+    "cut": "Tidak ada internet. Kiriman dari HP masuk setelah terhubung lagi.",
     "failed": "HP gagal dihubungkan. Coba lagi.",
     "expired": "Sambungan ke HP sudah berakhir. Buat kode baru.",
     "page": {

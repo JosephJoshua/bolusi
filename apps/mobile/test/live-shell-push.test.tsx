@@ -15,7 +15,7 @@
  * A test that called `registerPushTokenOnAppStart` directly (registration.test.ts) was GREEN BEFORE
  * the fix and proves nothing about the defect, which was the MISSING PRODUCER. So this drives the
  * composition root: boot the REAL data layer, reach a session through the REAL PIN unlock, and assert
- * the app calls the registration seam with THIS device's id — and that a `conflict` tap navigates to
+ * the app calls the registration seam with THIS device's id — and that a `device` tap navigates to
  * the reachable sync-status route while an unknown tap navigates nowhere. Break `Root`'s wiring and
  * the assertions below red; the unit tests would not.
  *
@@ -131,6 +131,7 @@ function fakePushRegistration(): {
         lastRegistered = token;
         return Promise.resolve();
       },
+      now: () => 1_726_000_000_000,
       postToken: (token) => {
         posts.push({ deviceId: app.deviceId, actingUserId, token });
         return Promise.resolve();
@@ -162,7 +163,7 @@ function fakePushRouter(): {
   };
 }
 
-const CONFLICT_ID = '018f4e2a-1111-7abc-8def-000000000abc';
+const DEVICE_ID = '018f4e2a-1111-7abc-8def-000000000abc';
 
 // ── Enrollment-leg fixtures (api/02-auth §4.1), mirroring enrollment.test.ts so the enroll runs REAL:
 // runEnrollment → genesis → meta_kv → applyBundle, over fake transports. The OWNER is the acting user
@@ -287,9 +288,9 @@ async function pressHardwareBack(): Promise<boolean> {
 }
 
 /** Drive one warm tap and let its route application settle. */
-async function tapConflict(router: { emit(data: unknown): void }): Promise<void> {
+async function tapDevice(router: { emit(data: unknown): void }): Promise<void> {
   await act(async () => {
-    router.emit({ category: 'conflict', route: 'conflicts', params: { conflictId: CONFLICT_ID } });
+    router.emit({ category: 'device', route: 'devices', params: { deviceId: DEVICE_ID } });
     for (let i = 0; i < 12; i += 1) await Promise.resolve();
   });
 }
@@ -311,7 +312,7 @@ describe('a push tap preserves the draft and does not drift the switcher origin 
     await settle();
     expect(screen.query('notes.editor.discard')).toBeNull(); // dirty, but no prompt yet
 
-    await tapConflict(router);
+    await tapDevice(router);
 
     // Navigated at once (the tap is never gated), and the editor left WITHOUT raising the discard sheet
     // — the D23 answer is retention, not a prompt. If the push path were routed through `leaveHome`
@@ -326,11 +327,9 @@ describe('a push tap preserves the draft and does not drift the switcher origin 
     expect(screen.get('notes.editor.body.field').props['value']).toBe('setengah tertulis');
   });
 
-  test('Leg B — a tap that lands WHILE the switcher is open does not drift its back-origin', async () => {
-    // The same tap that fixes Leg A must not fold into the switcher's `origin` (task 143/145). Open the
-    // switcher from home, tap a push: the guard drops it while `switching`, so `origin` stays `home` and
-    // a back returns THERE — not the pushed sync-status route. Remove the `!switchingRef` guard and the
-    // final assertion reds (back lands on sync-status).
+  test('Leg B — a tap that lands WHILE the switcher is open waits for whoever comes back to the shell', async () => {
+    // It must not fold into the switcher's `origin` (task 143/145): the switcher stays, over home, and
+    // the tapped place opens once the switch is over, with home behind it.
     fixture = await bootFixture();
     const router = fakePushRouter();
     const screen = await liveShellWithSession(fixture, { pushRouter: router.port });
@@ -340,17 +339,20 @@ describe('a push tap preserves the draft and does not drift the switcher origin 
     await settle();
     expect(screen.query('switcher-screen')).not.toBeNull();
 
-    await tapConflict(router);
+    await tapDevice(router);
     // The gate still shows the switcher (a tap does not interrupt a switch in progress), and crucially
     // the route underneath did NOT move to sync-status.
     expect(screen.query('switcher-screen')).not.toBeNull();
     expect(screen.query('sync-status-screen')).toBeNull();
 
-    // Abandon the switch. It returns to where the switch was opened — home — not the pushed route.
-    const consumed = await pressHardwareBack();
-    expect(consumed).toBe(true);
-    expect(screen.query('notes.list.title')).not.toBeNull();
+    // Abandon the switch: the tapped place opens now, and back from it is home.
+    expect(await pressHardwareBack()).toBe(true);
+    await settle();
+    expect(screen.query('switcher-screen')).toBeNull();
+    expect(screen.query('sync-status-screen')).not.toBeNull();
+    expect(await pressHardwareBack()).toBe(true);
     expect(screen.query('sync-status-screen')).toBeNull();
+    expect(screen.query('notes.list.title')).not.toBeNull();
   });
 });
 
@@ -394,7 +396,7 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     expect(push.posts[0]?.actingUserId).toBe(fixture.userId);
   });
 
-  test('a `conflict` tap navigates to the sync-status route (api/04-push §4)', async () => {
+  test('a `device` tap of someone who cannot open Perangkat navigates to the sync-status route (api/04-push §4)', async () => {
     fixture = await bootFixture();
     const router = fakePushRouter();
     const screen = await liveShellWithSession(fixture, { pushRouter: router.port });
@@ -403,19 +405,48 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     expect(screen.query('notes.list.title')).not.toBeNull();
     expect(screen.query('sync-status-screen')).toBeNull();
 
-    // Tap a conflict notification. `resolvePushRoute` validates the wire shape, `resolvePushShellRoute`
+    // Tap a device notification. `resolvePushRoute` validates the wire shape, `resolvePushShellRoute`
     // maps it to the reachable `syncStatus` route, and `App` applies it — the sync-status screen shows.
     await act(async () => {
       router.emit({
-        category: 'conflict',
-        route: 'conflicts',
-        params: { conflictId: CONFLICT_ID },
+        category: 'device',
+        route: 'devices',
+        params: { deviceId: DEVICE_ID },
       });
       for (let i = 0; i < 12; i += 1) await Promise.resolve();
     });
 
     expect(screen.query('sync-status-screen')).not.toBeNull();
     expect(homeShown(screen)).toBe(false);
+  });
+
+  test('a tap on a locked phone opens its place once someone signs in, and only once', async () => {
+    fixture = await bootFixture();
+    await enrolledDevice(fixture);
+    await seedDirectory(fixture);
+    const router = fakePushRouter();
+    const screen = await mountRoot(fixture, { pushRouter: router.port });
+    await tapDevice(router);
+    expect(screen.query('sync-status-screen')).toBeNull();
+
+    const signIn = async (): Promise<void> => {
+      fireOn(screen, `switcher-user-${fixture!.userId}`);
+      await settle();
+      expect(await submitPin(screen, TEST_PIN)).toBe(true);
+      await waitUntil(() => screen.query('ui.avatarButton') !== null);
+    };
+    await signIn();
+    expect(await waitUntil(() => screen.query('sync-status-screen') !== null)).toBe(true);
+    fireOn(screen, 'sync-status-screen.back');
+    await settle();
+    expect(homeShown(screen)).toBe(true);
+
+    // It was taken up: signing in again does not open it again.
+    fireOn(screen, 'ui.avatarButton');
+    fireOn(screen, 'account-menu-switch-user');
+    await settle();
+    await signIn();
+    expect(screen.query('sync-status-screen')).toBeNull();
   });
 
   test('a `device` tap for someone who cannot open Perangkat lands on sync status', async () => {
@@ -425,7 +456,7 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     expect(screen.query('sync-status-screen')).toBeNull();
 
     await act(async () => {
-      router.emit({ category: 'device', route: 'devices', params: { deviceId: CONFLICT_ID } });
+      router.emit({ category: 'device', route: 'devices', params: { deviceId: DEVICE_ID } });
       for (let i = 0; i < 12; i += 1) await Promise.resolve();
     });
 

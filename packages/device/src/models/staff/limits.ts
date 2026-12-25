@@ -3,6 +3,7 @@
  * the store owner (product-scope.md, "Managers, limits, approvals and roles"). Shared by the phone
  * and the counter PC; the server checks the same bounds again (`PutRoleLimitsReq`).
  */
+import { amountDigits } from '@bolusi/i18n';
 import {
   LIMIT_KINDS,
   settableLimitRoles,
@@ -29,7 +30,7 @@ export function limitsText(limits: LimitAmounts): LimitsText {
 
 /** Whole rupiah from a field; null when empty or above what the server takes. */
 export function parseLimit(text: string): number | null {
-  const digits = text.replace(/\D/g, '');
+  const digits = amountDigits(text);
   if (digits === '') return null;
   const value = Number(digits);
   return value <= ROLE_LIMIT_MAX ? value : null;
@@ -37,7 +38,7 @@ export function parseLimit(text: string): number | null {
 
 /** Keep a keystroke only when the field still reads as an amount the server takes. */
 export function acceptsLimitText(text: string): boolean {
-  return text.replace(/\D/g, '') === '' || parseLimit(text) !== null;
+  return amountDigits(text) === '' || parseLimit(text) !== null;
 }
 
 /** The amounts once every field is filled in; null while one is empty. */

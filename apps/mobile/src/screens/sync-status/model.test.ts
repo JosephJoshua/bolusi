@@ -19,6 +19,7 @@ import {
 import {
   bannerCauses,
   dataArriving,
+  dataStalled,
   FIRST_SYNC_BANNER_ID,
   firstSyncLines,
   firstSyncPercent,
@@ -310,6 +311,7 @@ describe('the reassurance line reads REASSURANCE_KEY — the map the screen rend
       'photosPending',
       'savedHere',
       'syncing',
+      'unreached',
     ]);
   });
 });
@@ -422,13 +424,14 @@ describe('the headline is honest about pending media (task 147, FR-1138)', () =>
     expect(syncTitleState(off)).toBe('offline');
   });
 
-  test('DENOMINATOR: `syncTitleState` reaches all seven title states, no dead arm (T-14)', () => {
+  test('DENOMINATOR: `syncTitleState` reaches every title state, no dead arm (T-14)', () => {
     const reached = new Set([
       syncTitleState(input()),
       syncTitleState(input({ pendingOperationCount: 1 })),
       syncTitleState(input({ pendingMediaCount: 1 })),
       syncTitleState(input({ loopState: 'pushing' })),
       syncTitleState(input({ isOffline: true })),
+      syncTitleState(input({ loopState: 'backoff' })),
       syncTitleState(input({ rejected: [rejectedRow('BAD_SIGNATURE')] })),
       syncTitleState(
         input({
@@ -439,7 +442,7 @@ describe('the headline is honest about pending media (task 147, FR-1138)', () =>
       ),
     ]);
     expect([...reached].sort()).toEqual(Object.keys(SYNC_TITLE_KEY).sort());
-    expect(reached.size).toBe(7);
+    expect(reached.size).toBe(8);
   });
 });
 
@@ -460,10 +463,13 @@ describe('manual sync (§8.4 item 3)', () => {
     expect(
       manualSyncErrorShown(input({ manualSyncError: 'NETWORK', manualSyncBusy: true })),
     ).toBeNull();
-    // Waiting to retry, the failure is still the news.
-    expect(manualSyncErrorShown(input({ manualSyncError: 'NETWORK', loopState: 'backoff' }))).toBe(
-      'NETWORK',
-    );
+    // Waiting to retry with work unsent, the failure is still the news; with none, the title is
+    // "Belum terhubung ke server" and says it already.
+    const waiting = { manualSyncError: 'NETWORK', loopState: 'backoff' } as const;
+    expect(manualSyncErrorShown(input({ ...waiting, pendingOperationCount: 1 }))).toBe('NETWORK');
+    expect(manualSyncErrorShown(input({ ...waiting, pendingOperationCount: 0 }))).toBeNull();
+    expect(manualSyncErrorShown(input({ manualSyncError: 'NETWORK', isOffline: true }))).toBeNull();
+    expect(manualSyncErrorShown(input({ manualSyncError: 'APP_UPDATE_REQUIRED' }))).toBeNull();
   });
 
   test('disabled WITH an explanation when the device is revoked', () => {
@@ -695,6 +701,69 @@ describe('the one filled action on Status data (design guide §2)', () => {
       state: state({ syncDisabled: true, syncDisabledReason: 'device_revoked' }),
     });
     expect(syncLead(given, true)).toBe('syncNow');
+  });
+});
+
+describe('a device that does not get through never says everything is synced', () => {
+  const neverSynced = state({ lastSuccessfulSyncAt: null });
+
+  test('waiting to try again with nothing to send: not connected, in the chip and in words', () => {
+    const given = input({ loopState: 'backoff' });
+    expect(syncChipState(given)).toBe('offline');
+    expect(syncTitleState(given)).toBe('unreached');
+    expect(reassurance(given)).toEqual({ kind: 'unreached' });
+    // Photos still waiting do not turn it into "changes are synced" either.
+    expect(reassurance({ ...given, pendingMediaCount: 2 })).toEqual({ kind: 'unreached' });
+  });
+
+  test('work that waits is still counted, and a real problem still leads', () => {
+    expect(syncChipState(input({ loopState: 'backoff', pendingOperationCount: 2 }))).toBe(
+      'pending',
+    );
+    expect(
+      syncChipState(input({ loopState: 'backoff', rejected: [rejectedRow('SCOPE_VIOLATION')] })),
+    ).toBe('attention');
+  });
+
+  test('never synced: its first sync is under way, or not getting through', () => {
+    const starting = input({ state: neverSynced });
+    expect(syncChipState(starting)).toBe('syncing');
+    expect(reassurance(starting)).toEqual({ kind: 'syncing' });
+    const failing = input({
+      state: state({ lastSuccessfulSyncAt: null, lastSyncError: 'NETWORK' }),
+      loopState: 'backoff',
+    });
+    expect(syncTitleState(failing)).toBe('unreached');
+    // What it made itself meanwhile does not lead: the store's data never came.
+    const working = { ...failing, pendingOperationCount: 3 };
+    expect(syncTitleState(working)).toBe('unreached');
+    expect(reassurance(working)).toEqual({ kind: 'unreached' });
+    // Once it has synced, unsent work is what leads.
+    const synced = input({
+      state: state({ lastSyncError: 'NETWORK' }),
+      loopState: 'backoff',
+      pendingOperationCount: 3,
+    });
+    expect(syncTitleState(synced)).toBe('pending');
+    expect(reassurance(synced)).toEqual({ kind: 'savedHere', pendingOperationCount: 3 });
+  });
+
+  test('its data is stalled from the first failure until progress comes', () => {
+    const failed = state({ lastSuccessfulSyncAt: null, lastSyncError: 'NETWORK' });
+    expect(dataStalled(input({ state: neverSynced, loopState: 'pulling' }))).toBe(false);
+    expect(dataStalled(input({ state: failed, loopState: 'backoff' }))).toBe(true);
+    // The next try alone does not bring the spinner back; its first batch does.
+    expect(dataStalled(input({ state: failed, loopState: 'pulling' }))).toBe(true);
+    expect(
+      dataStalled(
+        input({
+          state: failed,
+          loopState: 'pulling',
+          firstSync: { stage: 'preparing', percent: 10 },
+        }),
+      ),
+    ).toBe(false);
+    expect(dataStalled(input({ state: state({ lastSyncError: 'NETWORK' }) }))).toBe(false);
   });
 });
 

@@ -123,6 +123,13 @@ async function syncStateRow(): Promise<{
 const netFail = () => {
   throw new SyncTransportError('network down');
 };
+/** What `fetch` itself rejects with, as the device's transport passes it on. */
+const fetchFail = () => {
+  throw new TypeError('fetch failed');
+};
+const serverFail = () => {
+  throw new SyncTransportError('bad gateway', { status: 502 });
+};
 
 describe('the §10 transition table is encoded data, and invalid pairs throw (03 §1)', () => {
   it('every state and event of 03 §10 is expressible; the table matches the doc', () => {
@@ -541,10 +548,16 @@ describe('single-flight + coalescing — the CONCURRENCY axis (03 §10, api/01 �
 });
 
 describe('backoff (api/01 §6: 5 s → 15 s → 60 s → 5 min cap, reset on success)', () => {
-  it('escalates 5 s → 15 s → 60 s → 5 min and CAPS, under FakeClock', async () => {
+  it.each([
+    // A server that answers with a failure is spared more and more.
+    ['a failing server', serverFail, [5_000, 15_000, 60_000, 300_000, 300_000]],
+    // A dead line has no server to spare, and nothing tells the app when the internet is back.
+    ['a dead line', fetchFail, [5_000, 15_000, 60_000, 60_000, 60_000]],
+    ['no answer in time', netFail, [5_000, 15_000, 60_000, 60_000, 60_000]],
+  ])('escalates and CAPS under FakeClock: %s', async (_name, fail, delays) => {
     const loop = await harness.makeLoop({ deviceId: device.id });
     // Every pull fails, forever.
-    harness.transport.scriptPull(...Array.from({ length: 12 }, () => netFail));
+    harness.transport.scriptPull(...Array.from({ length: 12 }, () => fail));
 
     const observed: number[] = [];
     loop.requestSync('manual');
@@ -560,7 +573,7 @@ describe('backoff (api/01 §6: 5 s → 15 s → 60 s → 5 min cap, reset on suc
     }
 
     // The cap holds forever after — backoff escalates visibility, it never stops retrying.
-    expect(observed).toEqual([5_000, 15_000, 60_000, 300_000, 300_000]);
+    expect(observed).toEqual(delays);
   });
 
   it('resets to the first delay after a success', async () => {

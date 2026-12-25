@@ -224,7 +224,11 @@ describe('realtime WS — real upgrade (api/00 §12.1)', () => {
       token: fx.deviceToken,
       revoked: true,
     });
-    await rig.revocationHooks.fire({ deviceId: fx.deviceId, tenantId: fx.tenantId });
+    await rig.revocationHooks.fire({
+      deviceId: fx.deviceId,
+      tenantId: fx.tenantId,
+      blockedBy: null,
+    });
 
     // Socket closed by the server, bounded well under 5 s.
     await expect(

@@ -65,7 +65,7 @@ import {
 } from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
-import type { PushResponse, PushRouterPort } from './src/push/router.js';
+import { createPushRouter, showsInFront } from './src/push/tap-source.js';
 import { Root, type RootProps } from './src/bootstrap/Root.js';
 import { lockPhonesToPortrait } from './src/ports/orientation.js';
 import type { AppRuntime } from '@bolusi/device/bootstrap/runtime';
@@ -87,6 +87,7 @@ import {
   readPrintedLines,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
+import { hushable } from '@bolusi/modules/screen-kit';
 import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { lessonVoice } from './src/practice/lesson-recordings.js';
 import { expoGallery } from './src/media/native-gallery.js';
@@ -711,6 +712,7 @@ function createPushRegistration(
     projectId,
     readLastRegistered: () => fileLocaleStore.read(PUSH_LAST_REGISTERED_KEY),
     writeLastRegistered: (token) => fileLocaleStore.write(PUSH_LAST_REGISTERED_KEY, token),
+    now: systemClock.now,
     postToken: (expoPushToken) => postToken(expoPushToken, actingUserId),
     // Best-effort diagnostics through the app's ONE client channel (§2.8), never a bare console: a
     // token that could not be acquired or POSTed is expected offline, and must not surface as an error.
@@ -721,30 +723,21 @@ function createPushRegistration(
   };
 }
 
-/**
- * THE NOTIFICATION-TAP SEAM (api/04-push §4/§6) — bound over `expo-notifications` (native, so bound
- * HERE like the other native modules). Warm taps via `addNotificationResponseReceivedListener`; the
- * cold-start tap (killed-app delivery, §6) via `getLastNotificationResponseAsync`. Each yields the
- * payload's `content.data`, which `Root` resolves to a reachable route — verified against SDK 57's API
- * (Context7). No permission is needed to LISTEN for a tap; token acquisition handles denial by skipping.
- */
-function pushResponseData(
-  response: Notifications.NotificationResponse | null,
-): PushResponse | null {
-  return response === null ? null : { data: response.notification.request.content.data };
-}
+/** THE NOTIFICATION-TAP SEAM (api/04-push §4/§6): `src/push/tap-source.ts` over the native module. */
+const expoPushRouter = createPushRouter(Notifications);
 
-const expoPushRouter: PushRouterPort = {
-  subscribeToResponses(handler) {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      handler({ data: response.notification.request.content.data });
+// Without a handler the system shows nothing while the app is in front.
+Notifications.setNotificationHandler({
+  handleNotification: (notification) => {
+    const shown = showsInFront(notification.request.content.data);
+    return Promise.resolve({
+      shouldShowBanner: shown,
+      shouldShowList: shown,
+      shouldPlaySound: shown,
+      shouldSetBadge: false,
     });
-    return () => subscription.remove();
   },
-  async getInitialResponse() {
-    return pushResponseData(await Notifications.getLastNotificationResponseAsync());
-  },
-};
+});
 
 /**
  * THE NOTIFICATION PERMISSION SEAM (`src/push/permission.ts`), bound over `expo-notifications` here
@@ -778,7 +771,7 @@ const expoNotificationPermission: NotificationPermissionPort = {
 let rootProps: RootProps | null = null;
 
 function buildRootProps(): RootProps {
-  const voiceDeck = createNativeVoiceDeck();
+  const voiceDeck = hushable(createNativeVoiceDeck());
   return {
     checkForUpdate: expoUpdatesPort.isEnabled ? () => updateNow(expoUpdatesPort) : undefined,
     onDeviceBlocked: restartAfterBlock,

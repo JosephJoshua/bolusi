@@ -136,6 +136,8 @@ export function runtimeFor(app: Bootstrapped): AppRuntime {
   });
 }
 
+const mountedRoots = new Set<() => void>();
+
 /** Boot a fresh app over a FILE database (so the seed survives the re-boot `mountRoot` performs). */
 export async function bootFixture(): Promise<Fixture> {
   const location = `${process.env['TMPDIR'] ?? '/tmp'}/bolusi-live-shell-${String(Date.now())}-${String(
@@ -150,6 +152,8 @@ export async function bootFixture(): Promise<Fixture> {
     deviceId: '01920000-0000-7000-8000-0000000119c0',
     userId: '01920000-0000-7000-8000-0000000119d0',
     close: async () => {
+      // An app left mounted would still answer back for the next test's.
+      for (const unmount of [...mountedRoots]) unmount();
       await closeClientDb();
     },
   };
@@ -740,10 +744,17 @@ export async function mountRoot(
   await settle();
   // The first render's props, so a re-render keeps every other identity, as production now does.
   const props: RootProps = element.props;
-  return Object.assign(screen, {
-    rerenderRoot: (replaced: Partial<RootProps>) =>
-      screen.rerender(<Root {...props} {...replaced} />),
-  });
+  const unmount = (): void => {
+    if (mountedRoots.delete(unmount)) screen.unmount();
+  };
+  mountedRoots.add(unmount);
+  return Object.assign(
+    { ...screen, unmount },
+    {
+      rerenderRoot: (replaced: Partial<RootProps>) =>
+        screen.rerender(<Root {...props} {...replaced} />),
+    },
+  );
 }
 
 /** Flush the microtask queue inside `act` so effects and queries settle before an assertion. */
@@ -751,6 +762,13 @@ export async function settle(): Promise<void> {
   await act(async () => {
     for (let i = 0; i < 12; i += 1) await Promise.resolve();
   });
+}
+
+/** Answer "Nanti saja" to the offer of Latihan, which back would close first. */
+export async function declinePractice(screen: RenderResult): Promise<void> {
+  const later = screen.query('repair.practice.offer.cancel');
+  if (later !== null) fire(later, 'onPress');
+  await settle();
 }
 
 /** Press a node by testID and let the tree settle. */

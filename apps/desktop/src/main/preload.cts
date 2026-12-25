@@ -32,6 +32,7 @@ const bridge: DesktopBridge = {
     setOpensDrawer: (on) => electron.ipcRenderer.invoke('printers:opens-drawer', on),
     printReceipt: (bytes, jobName) =>
       electron.ipcRenderer.invoke('printers:receipt', bytes, jobName),
+    pulseDrawer: (bytes, jobName) => electron.ipcRenderer.invoke('printers:drawer', bytes, jobName),
   },
   media: {
     choices: () => electron.ipcRenderer.invoke('media:choices'),
@@ -45,6 +46,7 @@ const bridge: DesktopBridge = {
       electron.ipcRenderer.on('updates:changed', relay);
       return () => electron.ipcRenderer.removeListener('updates:changed', relay);
     },
+    check: () => electron.ipcRenderer.invoke('updates:check'),
     install: () => electron.ipcRenderer.invoke('updates:install'),
     busy: (busy) => electron.ipcRenderer.send('updates:busy', busy),
   },

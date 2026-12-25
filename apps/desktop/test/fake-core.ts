@@ -155,6 +155,7 @@ export function session(over: Partial<SessionView> = {}): SessionView {
     pinRows: {},
     locked: false,
     lockReason: null,
+    removedName: null,
     workspace: null,
     deviceDrafts: null,
     canUnlock: true,

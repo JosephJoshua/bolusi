@@ -1,10 +1,11 @@
 /** Virtualized list with shared loading, empty, error and unauthorized states.
  * Rows may have different heights; let FlatList measure them instead of supplying guessed offsets.
  */
+import { t } from '@bolusi/i18n';
 import { useCallback, type ReactElement, type RefObject } from 'react';
 import { FlatList, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
 
-import { useDataArriving } from '../arrival.js';
+import { useDataArriving, useDataStalled } from '../arrival.js';
 import { useCoached } from '../coach.js';
 import { RevealProvider, useRevealingList } from '../shell/keyboard.js';
 import { EmptyState, type EmptyStateProps } from './EmptyState.js';
@@ -80,7 +81,16 @@ export function List<TItem>({
   const reveal = useRevealingList();
   // A new device's first sync is still bringing the rows: an empty list then is loading, not news.
   const arriving = useDataArriving();
-  const shown: ListState<TItem> = state.kind === 'empty' && arriving ? { kind: 'loading' } : state;
+  const stalled = useDataStalled();
+  const shown: ListState<TItem> =
+    state.kind !== 'empty' || !arriving
+      ? state
+      : stalled
+        ? {
+            kind: 'empty',
+            empty: { title: t('sync.firstSync.stalled'), hint: t('sync.firstSync.stalledHint') },
+          }
+        : { kind: 'loading' };
   switch (shown.kind) {
     case 'loading':
       return (

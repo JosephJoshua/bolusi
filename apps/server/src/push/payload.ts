@@ -45,7 +45,8 @@ export type SyncPushData = { readonly category: 'sync' };
 export type ConflictPushData = {
   readonly category: 'conflict';
   readonly route: 'conflicts';
-  readonly params: { readonly conflictId: string };
+  /** `storeId`: the conflict's store; absent for one about the whole business. */
+  readonly params: { readonly conflictId: string; readonly storeId?: string };
 };
 export type DevicePushData = {
   readonly category: 'device';
@@ -70,21 +71,21 @@ export type ApprovalPushData = {
 export type AnswerPushData = {
   readonly category: 'approval';
   readonly route: 'answers';
-  readonly params: { readonly requestId: string };
+  readonly params: { readonly requestId: string; readonly storeId: string };
 };
 
 /** The part a servisan waited for came into its store: opens that servisan. Its id, never the part. */
 export type PartPushData = {
   readonly category: 'part';
   readonly route: 'servisan';
-  readonly params: { readonly ticketId: string };
+  readonly params: { readonly ticketId: string; readonly storeId: string };
 };
 
 /** A customer agreed to or declined a price change on their status page: opens that servisan. */
 export type PricePushData = {
   readonly category: 'price';
   readonly route: 'servisan';
-  readonly params: { readonly ticketId: string };
+  readonly params: { readonly ticketId: string; readonly storeId: string };
 };
 
 /**
@@ -94,14 +95,14 @@ export type PricePushData = {
 export type OrderPushData = {
   readonly category: 'order';
   readonly route: 'quotes';
-  readonly params: { readonly quoteId: string };
+  readonly params: { readonly quoteId: string; readonly storeId: string };
 };
 
 /** A customer asked for a booking on the store's page: opens it in Janji servis. Its id only. */
 export type BookingPushData = {
   readonly category: 'booking';
   readonly route: 'bookings';
-  readonly params: { readonly bookingId: string };
+  readonly params: { readonly bookingId: string; readonly storeId: string };
 };
 
 /**
@@ -259,7 +260,7 @@ const zSyncData = z.strictObject({ category: z.literal('sync') });
 const zConflictData = z.strictObject({
   category: z.literal('conflict'),
   route: z.literal('conflicts'),
-  params: z.strictObject({ conflictId: z.uuid() }),
+  params: z.strictObject({ conflictId: z.uuid(), storeId: z.uuid().optional() }),
 });
 const zDeviceData = z.strictObject({
   category: z.literal('device'),
@@ -280,32 +281,32 @@ const zApprovalData = z.discriminatedUnion('route', [
   z.strictObject({
     category: z.literal('approval'),
     route: z.literal('answers'),
-    params: z.strictObject({ requestId: z.uuid() }),
+    params: z.strictObject({ requestId: z.uuid(), storeId: z.uuid() }),
   }),
 ]);
 
 const zPartData = z.strictObject({
   category: z.literal('part'),
   route: z.literal('servisan'),
-  params: z.strictObject({ ticketId: z.uuid() }),
+  params: z.strictObject({ ticketId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zPriceData = z.strictObject({
   category: z.literal('price'),
   route: z.literal('servisan'),
-  params: z.strictObject({ ticketId: z.uuid() }),
+  params: z.strictObject({ ticketId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zOrderData = z.strictObject({
   category: z.literal('order'),
   route: z.literal('quotes'),
-  params: z.strictObject({ quoteId: z.uuid() }),
+  params: z.strictObject({ quoteId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zBookingData = z.strictObject({
   category: z.literal('booking'),
   route: z.literal('bookings'),
-  params: z.strictObject({ bookingId: z.uuid() }),
+  params: z.strictObject({ bookingId: z.uuid(), storeId: z.uuid() }),
 });
 
 const zReorderData = z.strictObject({
@@ -475,9 +476,17 @@ export function composeSync(): ComposedPush {
 
 /** `conflict` — visible; title/body from `push.conflict.*`, deep link to the conflict (api/04 §4).
  *  `channelId` derives from the shared `pushChannelId` scheme so it matches the mobile channel (107). */
-export function composeConflict(conflictId: string, locale: Locale): ComposedPush {
+export function composeConflict(
+  conflictId: string,
+  storeId: string | null,
+  locale: Locale,
+): ComposedPush {
   return {
-    data: { category: 'conflict', route: 'conflicts', params: { conflictId } },
+    data: {
+      category: 'conflict',
+      route: 'conflicts',
+      params: { conflictId, ...(storeId === null ? {} : { storeId }) },
+    },
     title: pushString(locale, 'push.conflict.title'),
     body: pushString(locale, 'push.conflict.body'),
     channelId: pushChannelId('conflict'),
@@ -491,6 +500,16 @@ export function composeDevice(deviceId: string, locale: Locale): ComposedPush {
     data: { category: 'device', route: 'devices', params: { deviceId } },
     title: pushString(locale, 'push.device.title'),
     body: pushString(locale, 'push.device.body'),
+    channelId: pushChannelId('device'),
+  };
+}
+
+/** `device` — visible; someone else blocked a device, deep link to Perangkat. */
+export function composeDeviceBlocked(deviceId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'device', route: 'devices', params: { deviceId } },
+    title: pushString(locale, 'push.blocked.title'),
+    body: pushString(locale, 'push.blocked.body'),
     channelId: pushChannelId('device'),
   };
 }
@@ -526,9 +545,9 @@ export function composeApproval(requestId: string, storeId: string, locale: Loca
 }
 
 /** `approval` — visible; the recipient's own request was answered, deep link to what it was about. */
-export function composeAnswer(requestId: string, locale: Locale): ComposedPush {
+export function composeAnswer(requestId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'approval', route: 'answers', params: { requestId } },
+    data: { category: 'approval', route: 'answers', params: { requestId, storeId } },
     title: pushString(locale, 'push.answer.title'),
     body: pushString(locale, 'push.answer.body'),
     channelId: pushChannelId('approval'),
@@ -536,9 +555,9 @@ export function composeAnswer(requestId: string, locale: Locale): ComposedPush {
 }
 
 /** `part` — visible; the part a servisan waited for came in, deep link to that servisan. */
-export function composePart(ticketId: string, locale: Locale): ComposedPush {
+export function composePart(ticketId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'part', route: 'servisan', params: { ticketId } },
+    data: { category: 'part', route: 'servisan', params: { ticketId, storeId } },
     title: pushString(locale, 'push.part.title'),
     body: pushString(locale, 'push.part.body'),
     channelId: pushChannelId('part'),
@@ -546,9 +565,9 @@ export function composePart(ticketId: string, locale: Locale): ComposedPush {
 }
 
 /** `price` — visible; a customer answered a price change on their status page, deep link to it. */
-export function composePrice(ticketId: string, locale: Locale): ComposedPush {
+export function composePrice(ticketId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'price', route: 'servisan', params: { ticketId } },
+    data: { category: 'price', route: 'servisan', params: { ticketId, storeId } },
     title: pushString(locale, 'push.price.title'),
     body: pushString(locale, 'push.price.body'),
     channelId: pushChannelId('price'),
@@ -561,11 +580,12 @@ export function composePrice(ticketId: string, locale: Locale): ComposedPush {
  */
 export function composeOrder(
   quoteId: string,
+  storeId: string,
   kind: 'ordered' | 'agreed',
   locale: Locale,
 ): ComposedPush {
   return {
-    data: { category: 'order', route: 'quotes', params: { quoteId } },
+    data: { category: 'order', route: 'quotes', params: { quoteId, storeId } },
     title: pushString(locale, kind === 'ordered' ? 'push.order.title' : 'push.order.agreedTitle'),
     body: pushString(locale, kind === 'ordered' ? 'push.order.body' : 'push.order.agreedBody'),
     channelId: pushChannelId('order'),
@@ -573,9 +593,9 @@ export function composeOrder(
 }
 
 /** `booking` — visible; a customer asked for a booking on the store's page, deep link to it. */
-export function composeBooking(bookingId: string, locale: Locale): ComposedPush {
+export function composeBooking(bookingId: string, storeId: string, locale: Locale): ComposedPush {
   return {
-    data: { category: 'booking', route: 'bookings', params: { bookingId } },
+    data: { category: 'booking', route: 'bookings', params: { bookingId, storeId } },
     title: pushString(locale, 'push.booking.title'),
     body: pushString(locale, 'push.booking.body'),
     channelId: pushChannelId('booking'),

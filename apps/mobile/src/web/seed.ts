@@ -241,6 +241,15 @@ export const SYNC_STATUS_STATES = {
   savedHere: () => demoSyncInput({ pendingOperationCount: 3, loopState: 'idle' }),
   photosPending: () => demoSyncInput({ pendingMediaCount: 3, pendingOperationCount: 0 }),
   offline: () => demoSyncInput({ isOffline: true, pendingOperationCount: 2 }),
+  // Wi-Fi without internet behind it, or a server that does not answer: nothing gets through.
+  unreached: () => demoSyncInput({ loopState: 'backoff' }),
+  // A new phone that has reached nothing yet, with work of its own waiting.
+  stalled: () =>
+    demoSyncInput({
+      state: demoSyncState({ lastSuccessfulSyncAt: null, lastSyncError: 'NETWORK' }),
+      loopState: 'backoff',
+      pendingOperationCount: 3,
+    }),
   // The live loop actively pushing (03 §10's in-memory loop state) with nothing wrong: `syncChipState`
   // ranks `syncing` above the pending count, so the chip reads "Mengirim…" and the header title
   // "Sedang Mengirim". This is the one chip state the visual matrix had never screenshotted (item 5).

@@ -24,7 +24,7 @@ import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/desktop';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CoreView } from '../src/renderer/use-core.js';
@@ -155,6 +155,7 @@ describe('the PC over the offline core', () => {
         { userId: 'u-siti', name: 'Siti Rahayu', count: 3, types: ['repair.ticket_opened'] },
         { userId: 'u-gone', name: null, count: 1, types: ['repair.work_started'] },
       ],
+      pendingMedia: 0,
     });
     core.answers['enrollment.login'] = () => ({
       tenantId: 't-1',
@@ -177,6 +178,38 @@ describe('the PC over the offline core', () => {
     expect(screen.queryByTestId('enrol.stores')).toBeNull();
     expect(screen.getByTestId('enrol.unsynced.u-siti').textContent).toContain('3 perubahan');
     expect(screen.getByTestId('enrol.unsynced.u-gone').textContent).toContain('Karyawan lama');
+  });
+
+  it('lets someone who moved stores clear their browser instead of blaming the internet', async () => {
+    core = new FakeCore(ready({ platform: 'web', device: 'revoked', session: null }));
+    core.answers['enrollment.heldPhone'] = () => ({
+      storeId: 'st-1',
+      storeName: 'Toko Utama',
+      replacesDeviceId: null,
+      unsynced: [{ userId: 'u-rina', name: 'Rina', count: 2, types: ['repair.ticket_opened'] }],
+      pendingMedia: 3,
+    });
+    core.answers['enrollment.login'] = () => ({
+      tenantId: 't-1',
+      tenantName: 'Bolusi',
+      user: { id: 'u-rina', name: 'Rina' },
+      stores: [],
+      requestStores: [{ id: 'st-2', name: 'Toko Kedua' }],
+      controlSession: '',
+    });
+    core.answers['enrollment.leave'] = () => 'signedOut';
+    renderApp();
+    await waitFor(() => expect(core.methods()).toContain('enrollment.heldPhone'));
+    fireEvent.change(screen.getByTestId('enrol.identifier'), { target: { value: 'rina' } });
+    fireEvent.change(screen.getByTestId('enrol.password'), { target: { value: 'rahasia-toko' } });
+    fireEvent.click(screen.getByTestId('enrol.submit'));
+    fireEvent.click(await screen.findByTestId('enrol.leave'));
+    expect(screen.getByTestId('enrol.credentials').textContent).toContain('data toko lain');
+    expect(core.methods()).not.toContain('enrollment.request');
+    // What the erase would lose is said first: changes and photos.
+    expect(screen.getByTestId('web.signOut').textContent).toMatch(/\b5\s/);
+    fireEvent.click(screen.getByTestId('web.signOut.confirm'));
+    await waitFor(() => expect(core.methods()).toContain('enrollment.leave'));
   });
 
   it('shows a blocked PC the registration again, whatever session was open', () => {
@@ -234,6 +267,61 @@ describe('the PC over the offline core', () => {
     fireEvent.click(screen.getByTestId('desktop.sync.reenrol'));
     expect(await screen.findByTestId('enrol.credentials')).toBeTruthy();
     expect(screen.queryByTestId('desktop.shell')).toBeNull();
+  });
+
+  it('says another store needs internet only until the line is back', async () => {
+    const sync = (isOffline: boolean): SyncStatusInput => ({
+      state: {
+        cursor: 1,
+        devicesDirectoryVersion: 1,
+        lastSuccessfulSyncAt: 0,
+        lastPushAt: 0,
+        lastPullAt: 0,
+        lastServerTime: 0,
+        lastServerTimeReceivedAt: 0,
+        pushHalted: false,
+        syncDisabled: false,
+        syncDisabledReason: null,
+        lastSyncError: null,
+        backoffUntil: null,
+        tokenRejectedSince: null,
+        tokenRejectedCount: 0,
+        readSet: null,
+        backfill: null,
+        resendRefusedAfter: null,
+      },
+      loopState: 'idle',
+      pendingOperationCount: 0,
+      pendingMediaCount: 0,
+      rejected: [],
+      quarantined: [],
+      media: [],
+      isOffline,
+      manualSyncBusy: false,
+      manualSyncError: null,
+      firstSync: null,
+      now: 60_000,
+    });
+    const stores = {
+      home: { id: 's-1', name: 'Toko Sorong Kota' },
+      visiting: null,
+      others: [{ id: 's-2', name: 'Toko Aimas' }],
+    };
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(OWNER, ALL), stores }), sync: sync(true) }),
+    );
+    core.answers['stores.visit'] = () => 'offline';
+    renderApp();
+    fireEvent.pointerDown(await screen.findByTestId('desktop.stores'), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Toko Aimas/ }));
+    expect((await screen.findByTestId('desktop.stores.banner')).textContent).toContain(
+      'Tidak ada internet',
+    );
+    core.set({ sync: sync(false) });
+    await waitFor(() => expect(screen.queryByTestId('desktop.stores.banner')).toBeNull());
   });
 
   it('says how many of a servisan’s changes were refused, and opens the sync panel from there', async () => {
@@ -316,13 +404,20 @@ describe('the PC over the offline core', () => {
         },
       ],
     };
-    let waiting = [group];
+    // It reaches the server while the owner's Perlu dicek is open.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let waiting: (typeof group)[] = [];
     core.answers['heldWork.list'] = () => waiting;
     core.answers['heldWork.decide'] = () => {
       waiting = [];
       return { accepted: 1, declined: 0, refused: [] };
     };
     renderApp();
+    await waitFor(() => expect(core.methods()).toContain('heldWork.list'));
+    expect(screen.queryByTestId('repair.desk.attention.heldWork')).toBeNull();
+    waiting = [group];
+    act(() => vi.advanceTimersByTime(60_000));
+    vi.useRealTimers();
     const row = await screen.findByTestId(`repair.desk.attention.heldWork.${group.userId}`);
     expect(row.textContent).toContain('Selfina Ayomi');
     expect(row.textContent).toContain('1\u00A0servisan');
@@ -446,8 +541,121 @@ describe('the PC over the offline core', () => {
     await screen.findByTestId('desktop.shell');
     core.session({ active: null, locked: true, lockReason: 'manual_lock', permissions: [] });
     expect(screen.getByTestId('switcher').textContent).toContain('Pilih karyawan');
+    // They locked it themselves: nothing about a screen left alone.
+    expect(screen.getByTestId('switcher').textContent).not.toContain('lama tidak digunakan');
     expect(screen.queryByTestId('switcher.back')).toBeNull();
     expect(screen.queryByTestId('desktop.shell')).toBeNull();
+  });
+
+  /** Pengaturan › Biaya pembatalan with an amount typed and not saved. */
+  async function typeCancelFee(): Promise<HTMLInputElement> {
+    await screen.findByTestId('desktop.shell');
+    fireEvent.pointerDown(screen.getByTestId('desktop.person'), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByText('Pengaturan'));
+    fireEvent.click(await screen.findByTestId('desktop.settings.nav.fees'));
+    await waitFor(() => expect(feeBoxes().length).toBeGreaterThan(0));
+    const box = feeBoxes()[0]!;
+    fireEvent.change(box, { target: { value: '25.000' } });
+    return box;
+  }
+  /** Whether an element, or something it is in, is not displayed at all. */
+  const hidden = (element: HTMLElement | null): boolean =>
+    element !== null && (element.style.display === 'none' || hidden(element.parentElement));
+  const feeBoxes = (): HTMLInputElement[] => [
+    ...screen.getByTestId('desktop.settings.page').querySelectorAll<HTMLInputElement>('input'),
+  ];
+
+  it('gives the same person their page back after an idle lock, hidden until their PIN', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    expect(screen.getByTestId('desktop.settings').getAttribute('data-unsaved')).toBe('true');
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    expect(screen.getByTestId('switcher').textContent).toContain('lama tidak digunakan');
+    // Out of sight, of the keyboard and of a screen reader.
+    expect(hidden(screen.getByTestId('desktop.shell'))).toBe(true);
+    fireEvent.keyDown(window, { key: '1', altKey: true });
+    // Closing the app or a quiet-time update still know there is something unsaved.
+    await waitFor(() => expect(document.querySelector('[data-unsaved="true"]')).toBeTruthy());
+
+    // Signed in again, their rights read a moment later.
+    core.session({ ...signedIn(OWNER, []), locked: false, lockReason: null, rightsRead: false });
+    expect(screen.getByTestId('boot')).toBeTruthy();
+    expect(hidden(screen.getByTestId('desktop.shell'))).toBe(true);
+    core.session({ ...signedIn(OWNER, ALL), rightsRead: true });
+    expect(screen.queryByTestId('boot')).toBeNull();
+    expect(hidden(screen.getByTestId('desktop.shell'))).toBe(false);
+    expect(feeBoxes()[0]!.value).toContain('25.000');
+  });
+
+  it("hides an open dialog at the idle lock, and never gives anyone else the first person's page", async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    fireEvent.click(navButton('Servisan'));
+    const asking = await screen.findByTestId('desktop.settings.discard');
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    expect(hidden(asking)).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    core.session({ ...signedIn(TECH, ALL), locked: false, lockReason: null });
+    expect(screen.queryByTestId('desktop.settings')).toBeNull();
+    // Nor is it there when the first person comes back after them.
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    core.session({ ...signedIn(OWNER, ALL), locked: false, lockReason: null });
+    expect(screen.queryByTestId('desktop.settings')).toBeNull();
+  });
+
+  it.each([
+    ['a shared PC', 'windows' as const, false],
+    ["one person's own browser", 'web' as const, true],
+  ])(
+    "drops an open chat behind %s's idle lock, unless it is one person's own (%s, kept: %s)",
+    async (_name, platform, kept) => {
+      core = new FakeCore(ready({ platform, session: session(signedIn(OWNER, ALL)) }));
+      renderApp();
+      await screen.findByTestId('desktop.shell');
+      fireEvent.click(await screen.findByTestId('nav.chat'));
+      await screen.findByTestId('desktop.chat');
+      core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+      expect(screen.getByTestId('desktop.shell')).toBeTruthy();
+      await waitFor(() => expect(screen.queryByTestId('desktop.chat') !== null).toBe(kept));
+
+      // Back where they were, read from the server again where it was dropped.
+      core.session({ ...signedIn(OWNER, ALL), locked: false, lockReason: null });
+      expect(hidden(await screen.findByTestId('desktop.chat'))).toBe(false);
+    },
+  );
+
+  it('keeps no password being typed behind the idle lock', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    fireEvent.click(await screen.findByTestId('nav.settings'));
+    fireEvent.click(await screen.findByTestId('desktop.settings.changePassword'));
+    fireEvent.change(await screen.findByTestId('desktop.changePassword.current'), {
+      target: { value: 'rahasia-toko' },
+    });
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    const typed = () =>
+      [...document.querySelectorAll('input')].filter((box) => box.value === 'rahasia-toko');
+    await waitFor(() => expect(typed()).toEqual([]));
+  });
+
+  it('asks about unsaved changes before "Kunci layar" locks', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    fireEvent.pointerDown(screen.getByTestId('desktop.person'), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByText('Kunci layar'));
+    await screen.findByTestId('desktop.settings.discard');
+    expect(core.methods()).not.toContain('session.lock');
   });
 
   it('switches person from the menu and goes back without a PIN', async () => {

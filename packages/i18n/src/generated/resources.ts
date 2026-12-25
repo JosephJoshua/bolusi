@@ -113,6 +113,10 @@ const source = {
       language: { id: 'Bahasa Indonesia', en: 'English' },
       unauthorized: { askOwner: 'Minta akses ke pemilik toko.' },
       notOnDevice: { hint: 'Tidak disimpan di perangkat ini. Akan muncul saat ada internet.' },
+      notYetHere: {
+        title: 'Data ini belum ada di perangkat ini.',
+        hint: 'Jika baru dicatat di perangkat lain, data ini akan muncul setelah disinkronkan.',
+      },
       pinRefused: { hint: 'Mungkin PIN sudah diganti di perangkat lain.' },
       opType: { unknown: 'Perubahan' },
       errors: {
@@ -218,7 +222,8 @@ const source = {
         qrLabel: 'Kode QR untuk HP',
         orOpen: 'Atau buka di HP:',
         waiting: 'Menunggu HP…',
-        offline: 'Tidak ada internet di komputer ini. Hubungkan dulu, lalu coba lagi.',
+        offline: 'Tidak ada internet.',
+        cut: 'Tidak ada internet. Kiriman dari HP masuk setelah terhubung lagi.',
         failed: 'HP gagal dihubungkan. Coba lagi.',
         expired: 'Sambungan ke HP sudah berakhir. Buat kode baru.',
         page: {
@@ -348,6 +353,11 @@ const source = {
         reenroll: 'Daftarkan ulang',
         emptyUsers: 'Belum ada karyawan di HP ini. Minta bantuan pemilik toko.',
         idleLocked: 'Terkunci otomatis. Pekerjaan Anda tetap aman.',
+        idleLockedOnly: 'Terkunci otomatis.',
+        manualLocked: 'Layar dikunci. Data servisan baru tetap tersimpan.',
+        sessionEnded: 'Sesi berakhir. Masukkan PIN untuk masuk kembali.',
+        removed: 'Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.',
+        removedNamed: 'Akun {name} tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.',
         search: 'Cari nama',
         noMatches: 'Tidak ada nama yang cocok',
         locked: 'PIN terkunci',
@@ -356,6 +366,7 @@ const source = {
       },
       pin: {
         title: 'Masukkan PIN',
+        notChecked: 'PIN belum bisa diperiksa. Coba lagi.',
         wrong: 'PIN salah.',
         attemptsLeft: 'Sisa {count} percobaan.',
         wait: 'Coba lagi dalam {duration}.',
@@ -446,6 +457,7 @@ const source = {
         pickStoreFirst: 'Pilih toko dulu.',
         nameDeviceFirst: 'Beri nama HP dulu.',
         needsConnection: 'Tidak ada internet. Coba lagi setelah terhubung.',
+        unreached: 'Server belum bisa dihubungi. Coba lagi.',
         wrongCredentials: 'Nama akun atau kata sandi salah. Coba lagi.',
         notOwner: 'Akun ini bukan akun pemilik.',
         success: 'Pendaftaran selesai',
@@ -593,6 +605,7 @@ const source = {
         elsewhereNone: 'Tidak ada karyawan bernama itu.',
       },
       pc: {
+        pickPrinter: 'Pilih printer',
         enrollTitle: 'Daftarkan komputer ini',
         deviceNameField: 'Nama komputer',
         deviceNamePlaceholder: 'Contoh: Komputer Kasir',
@@ -606,7 +619,8 @@ const source = {
         noStorageHint:
           'Buka Bolusi di jendela biasa Chrome, Edge, Firefox, atau Safari terbaru (bukan mode penyamaran).',
         otherTab: 'Bolusi sudah terbuka di tab lain',
-        otherTabHint: 'Tutup tab itu, lalu muat ulang halaman ini.',
+        otherTabHint: 'Tutup tab itu dulu.',
+        reload: 'Muat ulang',
         backTo: 'Kembali ke {name}',
         otherPerson: 'Bukan Anda?',
         showPassword: 'Tampilkan kata sandi',
@@ -674,7 +688,8 @@ const source = {
           micDenied: 'Izin mikrofon belum aktif. Buka Pengaturan Windows › Privasi › Mikrofon.',
           micFailed: 'Mikrofon gagal menyala. Tutup aplikasi lain yang menggunakannya.',
         },
-        idleLocked: 'Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan.',
+        idleLocked:
+          'Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.',
       },
       limits: {
         loadFailed: 'Batas wewenang gagal dimuat.',
@@ -2211,10 +2226,15 @@ const source = {
         waitingBody:
           'Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini terbuka otomatis setelah disetujui.',
         checkAgain: 'Periksa sekarang',
+        stillWaiting: 'Belum disetujui.',
         cancelRequest: 'Batalkan permintaan',
         refusedTitle: 'Permintaan ditolak',
         refusedBody: 'Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.',
         startAgain: 'Mulai lagi',
+        otherStore:
+          'Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi.',
+        revoked:
+          'Akses Bolusi di browser ini sudah dihentikan. Hubungi pemilik toko jika ini keliru.',
       },
       audit: {
         title: 'Riwayat perubahan',
@@ -2299,6 +2319,9 @@ const source = {
           roleLimitsChanged: 'Batas wewenang diubah',
           deviceEnrolled: 'Perangkat didaftarkan',
           deviceRenamed: 'Nama perangkat diubah',
+          deviceRequestApproved: 'Permintaan perangkat disetujui',
+          deviceRequestRefused: 'Permintaan perangkat ditolak',
+          deviceRequestWithdrawn: 'Permintaan perangkat dibatalkan',
           deviceRequested: 'Pendaftaran perangkat diajukan',
           deviceRevoked: 'Perangkat diblokir',
           storeCreated: 'Toko ditambahkan',
@@ -2315,8 +2338,6 @@ const source = {
           authLogin: 'Masuk dengan sandi',
           permissionDenied: 'Akses ditolak',
           unknown: 'Perubahan data karyawan',
-          deviceRequestApproved: 'Perangkat pribadi diizinkan',
-          deviceRequestRefused: 'Perangkat pribadi ditolak',
           heldWorkAccepted: 'Catatan tertahan diterima',
           heldWorkDeclined: 'Catatan tertahan ditolak',
         },
@@ -2711,6 +2732,8 @@ const source = {
         titlePending: 'Ada yang belum disinkronkan',
         titleSyncing: 'Menyinkronkan',
         titleOffline: 'Tidak ada internet',
+        titleUnreached: 'Belum terhubung ke server',
+        unreached: 'Data mungkin belum terbaru. Aplikasi akan mencoba lagi.',
         titleAttention: 'Ada yang perlu diperiksa',
         titlePhotosPending: 'Foto & video belum disinkronkan',
         titleHeldForOwner: 'Menunggu keputusan pemilik',
@@ -2755,6 +2778,9 @@ const source = {
         explain: 'Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti.',
         explainPreparing: 'Jika internet putus, proses lanjut otomatis.',
         explainInstalling: 'Jika internet putus, unduhan lanjut otomatis.',
+        stalled: 'Data toko belum masuk',
+        stalledHint:
+          'Perangkat ini belum bisa mengambil data dari server. Aplikasi akan mencoba lagi.',
       },
       media: {
         failedTitle: 'Foto gagal dikirim',
@@ -2776,6 +2802,10 @@ const source = {
         checking: 'Memeriksa pembaruan…',
         none: 'Belum ada pembaruan untuk HP ini. Coba lagi nanti.',
         failed: 'Gagal memeriksa pembaruan. Cek internet, lalu coba lagi.',
+        nonePc: 'Belum ada pembaruan untuk komputer ini. Coba lagi nanti.',
+        downloading: 'Pembaruan sedang diunduh. Anda tetap bisa bekerja.',
+        webBody: 'Bolusi sudah diperbarui. Muat ulang halaman ini untuk menerima data terbaru.',
+        reload: 'Muat ulang',
         lastArrived: 'Data baru terakhir masuk {relative}',
       },
     },
@@ -2878,10 +2908,14 @@ const source = {
       },
     },
     push: {
-      conflict: { title: 'Ada data bentrok', body: 'Ada data bentrok untuk diputuskan pemilik.' },
+      conflict: { title: 'Ada yang perlu dicek', body: 'Ada catatan toko yang perlu Anda cek.' },
       device: {
         title: 'Peringatan perangkat',
         body: 'Ada perubahan pada perangkat toko. Ketuk untuk melihat.',
+      },
+      blocked: {
+        title: 'Perangkat diblokir',
+        body: 'Salah satu perangkat toko diblokir. Ketuk untuk melihat.',
       },
       browser: {
         title: 'Browser menunggu persetujuan',
@@ -3075,6 +3109,10 @@ export const resources = {
         language: { id: 'Bahasa Indonesia', en: 'English' },
         unauthorized: { askOwner: 'Ask your store owner for access.' },
         notOnDevice: { hint: 'This isn’t kept on this device. It shows up once you’re online.' },
+        notYetHere: {
+          title: 'This isn’t on this device yet.',
+          hint: 'If it was just recorded on another device, it shows up after syncing.',
+        },
         pinRefused: { hint: 'It may have been changed on another device.' },
         opType: { unknown: 'Change' },
         errors: {
@@ -3196,7 +3234,8 @@ export const resources = {
           qrLabel: 'QR code for the phone',
           orOpen: 'Or open on the phone:',
           waiting: 'Waiting for the phone…',
-          offline: 'This computer isn’t online. Connect it, then try again.',
+          offline: 'No internet.',
+          cut: 'No internet. What the phone sends arrives once this computer is back online.',
           failed: 'Couldn’t connect a phone. Try again.',
           expired: 'The phone connection has ended. Make a new code.',
           page: {
@@ -3328,6 +3367,12 @@ export const resources = {
           reenroll: 'Re-enroll',
           emptyUsers: 'No one can sign in on this phone yet. Ask the store owner for help.',
           idleLocked: 'Locked after a while unused. Your work is safe.',
+          idleLockedOnly: 'Locked after a while unused.',
+          manualLocked: 'The screen is locked. Unsaved intakes are kept.',
+          sessionEnded: 'The session ended. Enter your PIN to sign in again.',
+          removed: 'This account can no longer sign in at this store. Ask the store owner.',
+          removedNamed:
+            '{name}’s account can no longer sign in at this store. Ask the store owner.',
           search: 'Search name',
           noMatches: 'No matching names',
           locked: 'PIN locked',
@@ -3336,6 +3381,7 @@ export const resources = {
         },
         pin: {
           title: 'Enter your PIN',
+          notChecked: 'The PIN could not be checked. Try again.',
           wrong: 'Wrong PIN.',
           attemptsLeft: '{count, plural, one {# try left.} other {# tries left.}}',
           wait: 'Too many wrong tries. Try again in {duration}.',
@@ -3426,6 +3472,7 @@ export const resources = {
           pickStoreFirst: 'Choose a store first.',
           nameDeviceFirst: 'Name the phone first.',
           needsConnection: 'You’re offline. Connect, then try again.',
+          unreached: 'The server can’t be reached yet. Try again.',
           wrongCredentials: 'Wrong account name or password. Try again.',
           notOwner: 'This isn’t an owner account.',
           success: 'All set',
@@ -3577,6 +3624,7 @@ export const resources = {
           elsewhereNone: 'No staff member by that name.',
         },
         pc: {
+          pickPrinter: 'Pick a printer',
           enrollTitle: 'Register this computer',
           deviceNameField: 'Computer name',
           deviceNamePlaceholder: 'For example: Counter computer',
@@ -3591,7 +3639,8 @@ export const resources = {
           noStorageHint:
             'Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).',
           otherTab: 'Bolusi is already open in another tab',
-          otherTabHint: 'Close that tab, then reload this page.',
+          otherTabHint: 'Close that tab first.',
+          reload: 'Reload',
           backTo: 'Back to {name}',
           otherPerson: 'Not you?',
           showPassword: 'Show password',
@@ -3662,7 +3711,8 @@ export const resources = {
               'The microphone isn’t allowed yet. Allow it in Windows Settings › Privacy › Microphone.',
             micFailed: 'The microphone won’t start. Close other apps that use it.',
           },
-          idleLocked: 'Locked after a while unused. Unsaved intakes are kept.',
+          idleLocked:
+            'Locked after a while unused. If the same person signs in again, their work continues.',
         },
         limits: {
           loadFailed: 'The limits could not be loaded.',
@@ -5213,11 +5263,16 @@ export const resources = {
           waitingBody:
             'The owner approves it in Settings › Devices. This page opens by itself once approved.',
           checkAgain: 'Check now',
+          stillWaiting: 'Not approved yet.',
           cancelRequest: 'Cancel the request',
           refusedTitle: 'Request refused',
           refusedBody:
             'The owner refused this browser. Talk to the owner if needed, then ask again.',
           startAgain: 'Start again',
+          otherStore:
+            'This browser still holds another store’s data. Sign out of this browser, then sign in again.',
+          revoked:
+            'Bolusi can no longer be opened in this browser. Ask the store owner if this is a mistake.',
         },
         audit: {
           title: 'Change history',
@@ -5297,6 +5352,9 @@ export const resources = {
             roleLimitsChanged: 'Limits changed',
             deviceEnrolled: 'Device registered',
             deviceRenamed: 'Device renamed',
+            deviceRequestApproved: 'Device request approved',
+            deviceRequestRefused: 'Device request refused',
+            deviceRequestWithdrawn: 'Device request withdrawn',
             deviceRequested: 'Device asked to register',
             deviceRevoked: 'Device blocked',
             storeCreated: 'Store added',
@@ -5313,8 +5371,6 @@ export const resources = {
             authLogin: 'Signed in with password',
             permissionDenied: 'Access refused',
             unknown: 'Staff record changed',
-            deviceRequestApproved: 'Personal device approved',
-            deviceRequestRefused: 'Personal device refused',
             heldWorkAccepted: 'Held records taken in',
             heldWorkDeclined: 'Held records turned down',
           },
@@ -5702,6 +5758,8 @@ export const resources = {
           titlePending: 'Some changes aren’t synced yet',
           titleSyncing: 'Syncing',
           titleOffline: 'No connection',
+          titleUnreached: 'Not connected to the server',
+          unreached: 'The data may not be up to date. The app will try again.',
           titleAttention: 'Something needs a look',
           titlePhotosPending: 'Photos and videos aren’t synced yet',
           titleHeldForOwner: 'Waiting for the owner',
@@ -5748,6 +5806,8 @@ export const resources = {
             'A new phone downloads the store history. If it stops, it picks up where it left off.',
           explainPreparing: 'If the connection drops, it carries on by itself.',
           explainInstalling: 'If the connection drops, the download picks up where it left off.',
+          stalled: 'The store’s data isn’t here yet',
+          stalledHint: 'This device couldn’t get the data from the server. The app will try again.',
         },
         media: {
           failedTitle: 'Photos didn’t send',
@@ -5773,6 +5833,10 @@ export const resources = {
           checking: 'Checking for updates…',
           none: 'No update for this phone yet. Try again later.',
           failed: 'Couldn’t check for updates. Check the connection, then try again.',
+          nonePc: 'No update for this computer yet. Try again later.',
+          downloading: 'The update is downloading. You can keep working.',
+          webBody: 'Bolusi has been updated. Reload this page to receive the latest data.',
+          reload: 'Reload',
           lastArrived: 'New data last arrived {relative}',
         },
       },
@@ -5880,12 +5944,16 @@ export const resources = {
       },
       push: {
         conflict: {
-          title: 'A conflict needs a decision',
-          body: 'A conflict needs the store owner’s decision. Tap to view.',
+          title: 'Something to check',
+          body: 'A store record needs your check. Tap to see it.',
         },
         device: {
           title: 'Device alert',
           body: 'Something changed on one of your store’s devices. Tap to see.',
+        },
+        blocked: {
+          title: 'Device blocked',
+          body: 'One of the store’s devices was blocked. Tap to see it.',
         },
         browser: {
           title: 'A browser waits for approval',

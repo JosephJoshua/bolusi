@@ -60,6 +60,8 @@ export interface PinScreenProps {
   /** Injected — the caller owns the tick. See the header. */
   readonly now: number;
   readonly lastAttempt: LastAttempt;
+  /** The last PIN could not be checked, right or wrong: the pad says to try again. */
+  readonly notChecked?: boolean | undefined;
   /**
    * Fires on the 6th digit. Gated by ONE thing: `PinPad`'s `state` — when `pinPadState(view)` is
    * `'locked'` (i.e. `delayed`), the pad disables its keys and never reaches `onComplete`, and on
@@ -83,6 +85,7 @@ export function PinScreen({
   row,
   now,
   lastAttempt,
+  notChecked = false,
   onSubmit,
   onSwitchUser,
   syncChip,
@@ -163,7 +166,7 @@ export function PinScreen({
         <PinEntry
           person={{ id: userId, name: userName, roleKeys }}
           prompt={t('auth.pin.title')}
-          message={pinMessage(view)}
+          message={notChecked ? t('auth.pin.notChecked') : pinMessage(view)}
           state={pinPadState(view)}
           onComplete={onSubmit}
           backspaceLabel={t('core.action.delete')}

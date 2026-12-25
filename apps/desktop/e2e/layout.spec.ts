@@ -359,6 +359,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await expect(page.getByTestId('sales.desk.sell.cart.openSettings')).toBeVisible();
     await check(`jual-receipt-problem-${size}`);
+    // Picked over the sale, which is still there to print from.
+    await page.getByTestId('sales.desk.sell.cart.openSettings').click();
+    await expect(page.getByTestId('sales.desk.receiptPrinter')).toBeVisible();
+    await check(`jual-printers-${size}`);
+    await page.getByTestId('desktop.printers.close').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
     await page.getByTestId('sales.desk.sell.cart.new').click();
     // A cart held for later, then carried on with and emptied.
     await page.getByTestId('sales.desk.sell.search').fill('tempered a14');

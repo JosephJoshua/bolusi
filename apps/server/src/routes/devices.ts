@@ -221,6 +221,7 @@ export function createDevicesRouter(deps: ServerDeps) {
           // run `execute`, so this stays false and the hooks do not fire twice — the first call
           // already closed the old device's sockets.
           let replacedNewly = false;
+          let replacedBlockedBy: string | null = null;
           const result = await deps.forTenant(tenantId, (db) =>
             runIdempotent(db, {
               tenantId,
@@ -290,6 +291,20 @@ export function createDevicesRouter(deps: ServerDeps) {
                       t,
                     ),
                   );
+                  // Registered by the same person, or never used since (its answer was lost), nobody
+                  // else hears of it ending; another person's registration is news to the owners.
+                  const replaced = await db
+                    .selectFrom('devices')
+                    .select(['enrolledBy', 'lastSeenAt', 'lastSyncAt'])
+                    .where('id', '=', body.replacesDeviceId)
+                    .executeTakeFirst();
+                  if (
+                    replaced !== undefined &&
+                    replaced.enrolledBy !== control.userId &&
+                    (replaced.lastSeenAt !== null || replaced.lastSyncAt !== null)
+                  ) {
+                    replacedBlockedBy = control.userId;
+                  }
                   const outcome = await revokeDevice(db, {
                     tenantId,
                     deviceId: body.replacesDeviceId,
@@ -341,7 +356,11 @@ export function createDevicesRouter(deps: ServerDeps) {
           // live sockets must close, or a revoked identity keeps streaming until it happens to
           // reconnect (task 20 registers the socket-close hook).
           if (replacedNewly && body.replacesDeviceId !== undefined) {
-            await deps.revocationHooks.fire({ deviceId: body.replacesDeviceId, tenantId });
+            await deps.revocationHooks.fire({
+              deviceId: body.replacesDeviceId,
+              tenantId,
+              blockedBy: replacedBlockedBy,
+            });
           }
 
           if (result.replay) c.header('X-Idempotent-Replay', 'true');
@@ -483,7 +502,11 @@ export function createDevicesRouter(deps: ServerDeps) {
           });
           if (outcome.kind === 'not_found') throw new ApiError('NOT_FOUND');
           if (outcome.newlyRevoked) {
-            await deps.revocationHooks.fire({ deviceId: device.deviceId, tenantId });
+            await deps.revocationHooks.fire({
+              deviceId: device.deviceId,
+              tenantId,
+              blockedBy: null,
+            });
           }
           return c.json(outcome.body);
         }),
@@ -496,7 +519,7 @@ export function createDevicesRouter(deps: ServerDeps) {
           if (!LOWERCASE_UUID.test(deviceId)) throw new ApiError('NOT_FOUND');
           const t = deps.now();
           const tenantId = tenantIdFromContext(c);
-          const outcome = await withTenant(c, async (db) => {
+          const { outcome, blockedBy } = await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             await authorizeRevoke(db, {
               actor: acting,
@@ -513,12 +536,18 @@ export function createDevicesRouter(deps: ServerDeps) {
                 t,
               ),
             );
-            return revokeDevice(db, { tenantId, deviceId, revokedBy: acting.userId, now: t });
+            const blockedBy = acting.userId;
+            return {
+              outcome: await revokeDevice(db, { tenantId, deviceId, revokedBy: blockedBy, now: t }),
+              blockedBy,
+            };
           });
 
           if (outcome.kind === 'not_found') throw new ApiError('NOT_FOUND');
           // Hooks fire post-commit, once, on the transition to revoked (task 20 registers socket-close).
-          if (outcome.newlyRevoked) await deps.revocationHooks.fire({ deviceId, tenantId });
+          if (outcome.newlyRevoked) {
+            await deps.revocationHooks.fire({ deviceId, tenantId, blockedBy });
+          }
           return c.json(outcome.body);
         }),
       )

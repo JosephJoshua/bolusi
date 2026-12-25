@@ -55,6 +55,7 @@ export function NotaOrderDialog({
       title={tp('purchasing.notaOrder.title')}
       closeLabel={t('core.action.close')}
       size="lg"
+      unsaved={!none}
       note={
         none || skipped === null
           ? null

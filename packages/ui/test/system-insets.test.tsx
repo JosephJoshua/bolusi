@@ -6,10 +6,11 @@
  * GEOMETRY — what the layout actually reserves — not about presence.
  */
 import { act, useEffect } from 'react';
-import { Keyboard } from 'react-native';
+import { Keyboard, Text } from 'react-native';
 import { expect, test } from 'vitest';
 
 import { AppShell } from '../src/shell/AppShell.js';
+import { Sheet } from '../src/components/Sheet.js';
 import { TextInput } from '../src/components/TextInput.js';
 import { ConfirmSheet } from '../src/components/ConfirmSheet.js';
 import { BottomInsetProvider, NAV_BAR_FALLBACK, bottomInsetOf } from '../src/platform-insets.js';
@@ -146,6 +147,26 @@ test('the shell is lifted by exactly how far the keyboard covers it, measured in
   expect(r.styleOf('ui.appShell')['paddingBottom']).toBeUndefined();
   r.unmount();
   windowLayout.delete('ui.appShell');
+});
+
+test('a sheet rises above the keyboard with its fields and its button', () => {
+  windowLayout.set('x.sheet', { y: 24, height: 820 });
+  const r = render(
+    <Sheet title="t" closeLabel="x" onClose={() => undefined} testID="x.sheet">
+      <Text>c</Text>
+    </Sheet>,
+  );
+  expect(r.styleOf('x.sheet')['paddingBottom']).toBeUndefined();
+
+  act(() => Keyboard.emit('keyboardDidShow', { endCoordinates: { screenY: 544 } }));
+  expect(r.styleOf('x.sheet')['paddingBottom']).toBe(24 + 820 - 544);
+  // The navigation bar is behind the keyboard: no room is left for it twice.
+  expect(r.styleOf('x.sheet.sheet')['paddingBottom']).toBe(0);
+
+  act(() => Keyboard.emit('keyboardDidHide'));
+  expect(r.styleOf('x.sheet')['paddingBottom']).toBeUndefined();
+  r.unmount();
+  windowLayout.delete('x.sheet');
 });
 
 // ── a wizard's next step opens at the top, not at the last step's scroll position ────────────────

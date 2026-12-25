@@ -55,6 +55,7 @@ import {
 } from './intake-options.js';
 import { approvedRequestIds } from '../approvals/permits.js';
 import { customerRecords, phoneOf, sameCustomerSql } from '../shared/same-customer.js';
+import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
 import {
@@ -72,6 +73,8 @@ import type { OutsideJob } from './outside-jobs.js';
 import { openStoreJob, storeJobHere, type StoreJobHere, type StoreJobOut } from './store-jobs.js';
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
+import { bonDueAt } from '../sales/bon-due.js';
+import { handoverBonTerms } from '../sales/queries.js';
 import { deviceCode } from './ticket-number.js';
 import { DEFAULT_REMINDER_SETTINGS, type ReminderSettings } from './reminders.js';
 
@@ -281,6 +284,11 @@ export interface TicketDetailRow extends TicketSummaryRow {
    * slip and the message to say; null when it paid nothing, or to whoever may not read money.
    */
   readonly deposit: TicketDeposit | null;
+  /**
+   * When what is still owed on a phone that went home on bon falls due (`dueAt` null: nothing is, or
+   * it is not bon). Null to whoever may not read money: what was paid is then not known either.
+   */
+  readonly bill: { readonly dueAt: number | null } | null;
   readonly quoteLines: readonly QuoteLineRow[];
   readonly photos: readonly TicketPhotoRow[];
   readonly events: readonly TicketEventRow[];
@@ -1162,12 +1170,12 @@ function intakePhotoAngles(json: string | null): readonly IntakePhotoAngle[] {
 async function ticketMoney(
   qctx: Qctx,
   ticket: TicketSummaryRow,
-): Promise<Pick<TicketDetailRow, 'refunds' | 'givenBack' | 'deposit'>> {
+): Promise<Pick<TicketDetailRow, 'refunds' | 'givenBack' | 'deposit' | 'bill'>> {
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   const entries = (
     await db
       .selectFrom('moneyEntries')
-      .select(['kind', 'account', 'amount', 'voidedBy'])
+      .select(['kind', 'account', 'amount', 'voidedBy', 'createdAt'])
       .where('storeId', '=', qctx.storeId ?? '')
       .where('documentKind', '=', REPAIR_DOCUMENT_KIND)
       .where('documentId', '=', ticket.id)
@@ -1215,7 +1223,10 @@ async function ticketMoney(
         entry.account === SYSTEM_ACCOUNT.customerDeposits,
     )
     .reduce((sum, entry) => sum + entry.amount, 0);
+  const charge = entries.find((entry) => entry.kind === 'charge_recorded');
+  const onBon = ticket.location === 'returned' && credit < 0 && charge !== undefined;
   return {
+    bill: { dueAt: onBon ? await bonDue(qctx, ticket, Number(charge.createdAt)) : null },
     refunds: split.map(named),
     givenBack: back.map(named),
     deposit:
@@ -1226,6 +1237,17 @@ async function ticketMoney(
             left: Math.max(0, await depositLeft(db, qctx.storeId ?? '', ticket.customerId)),
           },
   };
+}
+
+/** When a servisan charged at `since` falls due: by the bon days of a customer with a bon limit. */
+async function bonDue(
+  qctx: Qctx,
+  { id, customerId }: TicketSummaryRow,
+  since: number,
+): Promise<number | null> {
+  const sales = qctx as unknown as Parameters<typeof handoverBonTerms>[0];
+  const [terms] = await handoverBonTerms(sales, customerId, id);
+  return terms === undefined || terms.bonLimit <= 0 ? null : bonDueAt(since, terms.bonDays);
 }
 
 export async function getTicketHandler(
@@ -1334,9 +1356,9 @@ export async function getTicketHandler(
   ]);
   // Money records are read with money.read: a technician's servisan shows none, and a store device
   // whose people may not read them may not hold them.
-  const { refunds, givenBack, deposit } = qctx.hasPermission(MONEY_PERMISSION.read)
+  const { refunds, givenBack, deposit, bill } = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await ticketMoney(qctx, toSummary(summary, names))
-    : { refunds: [], givenBack: [], deposit: null };
+    : { refunds: [], givenBack: [], deposit: null, bill: null };
   const approved = await approvedRequestIds(qctx.db as unknown as Kysely<never>, {
     tenantId: qctx.tenantId,
     storeId: qctx.storeId ?? '',
@@ -1396,6 +1418,7 @@ export async function getTicketHandler(
         refunds,
         givenBack,
         deposit,
+        bill,
         quoteLines: lines.map((line) => ({
           id: line.id,
           kind: line.kind as QuoteLineKind,
@@ -1540,7 +1563,7 @@ export type NextTicketCounterInput = z.infer<typeof nextTicketCounterInput>;
 /**
  * The next per-device counter for this device's ticket-number code. Takes the highest counter among
  * every visible ticket that shares the code, so a code collision with another synced device also
- * avoids a duplicate.
+ * avoids a duplicate, and among this device's refused intakes, whose slips may be out.
  *
  * One index seek, not a scan: these expressions match the client index
  * `idx_repair_tickets_device_counter` (db-client migration 7) exactly, so SQLite answers the MAX from
@@ -1551,8 +1574,18 @@ export async function nextTicketCounterHandler(
   input: NextTicketCounterInput,
   qctx: Qctx,
 ): Promise<QueryPage<{ readonly counter: number }>> {
-  const row = await maxTicketCounter(qctx.db, qctx, deviceCode(input.deviceId)).executeTakeFirst();
-  return { rows: [{ counter: Number(row?.counter ?? 0) + 1 }], nextCursor: null };
+  const code = deviceCode(input.deviceId);
+  const row = await maxTicketCounter(qctx.db, qctx, code).executeTakeFirst();
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [REPAIR_OP.ticketOpened],
+    'ticketNumber',
+    `${code}-`,
+  );
+  return {
+    rows: [{ counter: Math.max(Number(row?.counter ?? 0), refused) + 1 }],
+    nextCursor: null,
+  };
 }
 
 /** The highest counter for a device code in one store. Exported so a test can check its plan. */

@@ -10,7 +10,7 @@
 import { sql } from 'kysely';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { MediaDrainLoop, recoverInterruptedUploads } from '../../src/index.js';
+import { MediaDrainLoop, MediaTransportError, recoverInterruptedUploads } from '../../src/index.js';
 import { releaseRefusedOpMedia } from '../../src/media/repository.js';
 import {
   FakeClock,
@@ -774,11 +774,10 @@ describe('MEDIA_IMMUTABLE — attach-then-replace is refused, and success is nev
       .set({ uploadStatus: 'pending', uploadedAt: null } as never)
       .where('id', '=', 'im-3' as never)
       .execute();
-    // The server answers MEDIA_IMMUTABLE but the hash question cannot be answered.
-    h.server.faults.failNextWith = { method: 'download', code: 'MEDIA_NOT_FOUND', status: 404 };
+    // The server answers MEDIA_IMMUTABLE, and the signal drops before the hash question.
     const original = h.server.matchesServerHash.bind(h.server);
     h.server.matchesServerHash = async () => {
-      throw new Error('unreachable');
+      throw new MediaTransportError('connection dropped', { code: null, status: null });
     };
 
     loop.requestDrain('manual');
@@ -787,7 +786,12 @@ describe('MEDIA_IMMUTABLE — attach-then-replace is refused, and success is nev
 
     const row = await readStatus(h.db, 'im-3');
     expect(row.uploadStatus).toBe('failed');
-    expect(row.lastErrorCode).toBe('LOCAL_CORRUPT');
+    expect(row.lastErrorCode).toBe('NETWORK');
+
+    // The photo is safe on the server, so it is not called damaged: the next try settles it.
+    await loop.onConnectivityRegained();
+    await loop.settle();
+    expect((await readStatus(h.db, 'im-3')).uploadStatus).toBe('uploaded');
   });
 });
 

@@ -3,12 +3,17 @@
 // arrive; nobody else is. A part is told once while it stays at risk, and again only after it was
 // out of risk. Real PG16 (RLS via appForTenant), FakePushPort (no real Expo).
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { storeTime } from '@bolusi/schemas';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 import {
   InMemorySyncCoalescer,
   NO_LIVE_CONNECTIONS,
+  sendBookingRequested,
+  sendLinkOrder,
+  sendMessageLimit,
   sendReorderNeeded,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
@@ -138,6 +143,70 @@ test('whoever buys for the store is told, on their phone there, and nobody else'
     channelId: 'bolusi.reorder',
   });
   expect(validateComposedPush(push).success).toBe(true);
+});
+
+test('whoever buys for several stores hears of each on their own phone, never on another store’s PC', async () => {
+  const owner = await h.seedDevice('ro2-owner');
+  const { tenantId, userId } = owner;
+  const tOwner = await phoneOf(owner);
+  const away = await h.seedStore(tenantId, 'ro2-away');
+  for (const storeId of [owner.storeId!, away]) {
+    await h.db
+      .insertInto('userStores')
+      .values({ tenantId, userId, storeId })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+  }
+  await h.grantPermissions({ tenantId, userId, storeId: away }, [
+    PURCHASING_PERMISSION.buy,
+    SALES_PERMISSION.sell,
+    REPAIR_PERMISSION.intake,
+    REPAIR_PERMISSION.setUncollectedDays,
+  ]);
+  // They are signed in on their own store's shared PC too: what happens at the other store is not
+  // that PC's.
+  const counter = await h.seedDeviceInTenant('ro2-counter', { tenantId, storeId: owner.storeId });
+  await h.seedPushToken({ tenantId, deviceId: counter.deviceId, userId });
+  await h.db
+    .insertInto('personSessions')
+    .values({
+      id: detUuid('ro2:session'),
+      tenantId,
+      deviceId: counter.deviceId,
+      userId,
+      tokenHash: detUuid('ro2:hash'),
+      createdAt: BigInt(clock - 1_000),
+      expiresAt: BigInt(clock + 3_600_000),
+      revokedAt: null,
+    })
+    .execute();
+  // Someone who left the store keeps their rights row, but does not work there.
+  const left = await h.seedDeviceInTenant('ro2-left', { tenantId, storeId: owner.storeId });
+  await phoneOf(left);
+  await h.grantPermissions({ tenantId, userId: left.userId, storeId: away }, [
+    PURCHASING_PERMISSION.buy,
+  ]);
+  await h.db
+    .deleteFrom('userStores')
+    .where('userId', '=', left.userId)
+    .where('storeId', '=', away)
+    .execute();
+
+  const at = { tenantId, storeId: away };
+  const quoteId = detUuid('ro2:quote');
+  const bookingId = detUuid('ro2:booking');
+  await sendReorderNeeded(deps(), at);
+  await sendLinkOrder(deps(), { ...at, quoteId, kind: 'ordered' });
+  await sendBookingRequested(deps(), { ...at, bookingId });
+  await sendMessageLimit(deps(), { ...at, usedUp: false });
+
+  expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
+    [tOwner, { category: 'reorder', route: 'reorder', params: { storeId: away } }],
+    [tOwner, { category: 'order', route: 'quotes', params: { quoteId, storeId: away } }],
+    [tOwner, { category: 'booking', route: 'bookings', params: { bookingId, storeId: away } }],
+    [tOwner, { category: 'messages', route: 'messages', params: { storeId: away } }],
+  ]);
+  for (const { push } of port.allSent) expect(validateComposedPush(push).success).toBe(true);
 });
 
 test('from 08:00 once a day, a part is told when it becomes at risk and not again while it stays', async () => {

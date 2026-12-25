@@ -64,6 +64,7 @@ export {
   TYPING_PAUSE_MS,
   useJustOpened,
   useJustReplaced,
+  useOnChange,
   useSettledValue,
 } from './settled.js';
 export {
@@ -217,6 +218,7 @@ export {
   useStaffChatVoice,
   voicePlaybackOf,
   createSilentVoiceDeck,
+  hushable,
   useStaffChatPicker,
   useStaffChatRoom,
   useStaffChatTask,
@@ -235,6 +237,7 @@ export {
   type StaffChatVoices,
   type StaffChatVoiceStage,
   type UseVoicePlayback,
+  type HushableVoiceDeck,
   type VoiceDeck,
   type VoiceDeckState,
   type VoicePlayback,
@@ -274,6 +277,7 @@ export {
 } from './voice.js';
 export {
   useChartSaves,
+  useLive,
   useLoaded,
   useHeld,
   useOverview,

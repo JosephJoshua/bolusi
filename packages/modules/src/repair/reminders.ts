@@ -161,6 +161,11 @@ export function reviewLinkProblem(link: string): boolean {
   return link.length > MAX_REVIEW_LINK || !/^https:\/\/[^\s]+$/.test(link);
 }
 
+/** An address copied without its start, such as "g.page/toko", gets the https:// it stands for. */
+function wholeLink(typed: string): string {
+  return /^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(typed) ? `https://${typed}` : typed;
+}
+
 /**
  * The settings a draft saves, or what is wrong with it. An empty reminder box drops that reminder;
  * the rest must rise. An empty link turns the review ask off.
@@ -186,7 +191,7 @@ export function parseReminderDraft(
   if (!(reviewDays >= 1 && reviewDays <= MAX_REVIEW_DAYS)) {
     return { problem: { field: 'reviewDays', issue: 'range' } };
   }
-  const link = draft.reviewLink.trim();
+  const link = wholeLink(draft.reviewLink.trim());
   if (link !== '' && reviewLinkProblem(link)) {
     return { problem: { field: 'reviewLink', issue: 'link' } };
   }

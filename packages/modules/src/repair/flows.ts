@@ -1364,6 +1364,8 @@ export function correctionOptions(
  */
 export function toCorrectionInput(
   ticket: TicketDetailRow,
+  /** The form as it opened: a name or number left as it was takes the servisan's own by now. */
+  initial: IntakeDraft,
   draft: IntakeDraft,
   options: IntakeOptionLists,
   reason: string,
@@ -1377,12 +1379,22 @@ export function toCorrectionInput(
     (ticket.devicePasscode !== null &&
       decodeScreenLock(ticket.devicePasscode).kind === 'unknown' &&
       typed === ticket.devicePasscode);
+  const opened = initial.customer.kind === 'new' ? initial.customer : null;
   return {
     ticketId: ticket.id,
     customer:
       draft.customer.kind === 'existing'
         ? { customerId: draft.customer.customerId }
-        : { name: draft.customer.name.trim(), phone: draft.customer.phone.trim() || null },
+        : {
+            name:
+              draft.customer.name === opened?.name
+                ? ticket.customerName
+                : draft.customer.name.trim(),
+            phone:
+              draft.customer.phone === opened?.phone
+                ? ticket.customerPhone
+                : draft.customer.phone.trim() || null,
+          },
     device: {
       brand: draft.device.brand.trim(),
       model: draft.device.model.trim(),

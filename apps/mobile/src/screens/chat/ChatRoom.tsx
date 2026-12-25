@@ -83,6 +83,7 @@ import {
   space,
   type,
   type IconName,
+  useOutOfSight,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -187,8 +188,9 @@ export function ChatRoom({
   files,
   cards,
 }: ChatRoomProps): React.JSX.Element {
-  // The microphone lives as long as this conversation is open, and no longer.
-  const recorder = (voices?.useRecorder ?? useNoRecorder)();
+  // The microphone lives as long as this conversation is open and in sight, and no longer.
+  const deviceRecorder = (voices?.useRecorder ?? useNoRecorder)();
+  const recorder = useOutOfSight() ? undefined : deviceRecorder;
   const roomVoices = useMemo(
     () => (voices === undefined ? undefined : { recorder, keep: voices.keep }),
     [recorder, voices],

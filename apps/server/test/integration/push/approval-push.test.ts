@@ -606,7 +606,7 @@ test('an owner who signed out of a shared phone is not told the evening summary 
   expect(sentTokens()).toEqual([tOwner, tCounter].sort());
 });
 
-test('an answer is told to whoever asked, on that store’s phones where they are the person now', async () => {
+test('an answer is told to whoever asked, on their own phone wherever it is kept', async () => {
   const asker = await h.seedDevice('an-asker');
   const at = { tenantId: asker.tenantId, storeId: asker.storeId };
   const owner = await h.seedDeviceInTenant('an-owner', at);
@@ -617,6 +617,13 @@ test('an answer is told to whoever asked, on that store’s phones where they ar
     .values({ tenantId, userId: asker.userId, storeId: asker.storeId! })
     .execute();
   for (const device of [asker, owner, colleague]) await personal(device);
+  // Their own phone is kept at the other store they work at.
+  const otherStore = await h.seedStore(tenantId, 'an-other');
+  await h.db
+    .updateTable('devices')
+    .set({ storeId: otherStore })
+    .where('id', '=', asker.deviceId)
+    .execute();
   const tAsker = await token(asker);
   await token(owner);
   await token(colleague);
@@ -641,7 +648,11 @@ test('an answer is told to whoever asked, on that store’s phones where they ar
   const { push } = port.allSent[0]!;
   expect(validateComposedPush(push).success).toBe(true);
   expect(push).toMatchObject({
-    data: { category: 'approval', route: 'answers', params: { requestId } },
+    data: {
+      category: 'approval',
+      route: 'answers',
+      params: { requestId, storeId: asker.storeId },
+    },
     title: 'Permintaan Anda sudah dijawab',
     channelId: 'bolusi.approval',
   });

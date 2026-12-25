@@ -10,9 +10,10 @@
 // leave every model test green while the lock lost its explanation (or a `choose` switch grew one).
 //
 // The assertion is presence/absence of a testID (public structure), never the banner's copy — T-4.
+import { t } from '@bolusi/i18n';
 import { describe, expect, test, vi } from 'vitest';
 
-import { fire, render } from '../../../../../packages/ui/test/render.js';
+import { fire, render, textsIn } from '../../../../../packages/ui/test/render.js';
 
 import { SwitcherScreen } from './SwitcherScreen.js';
 import type { SwitcherState, SwitcherUser } from '@bolusi/device/models/switcher/model';
@@ -52,6 +53,33 @@ describe('the idle-lock banner is wired to `mode` (design-system §8.2 / SEC-AUT
   test('mode="lock" renders the lock banner — the screen tells the user their work is safe', () => {
     const screen = renderSwitcher('lock');
     expect(screen.query('switcher-lock-banner')).not.toBeNull();
+  });
+
+  test('it says why it locked, naming whoever may no longer sign in', () => {
+    const why = (props: Partial<Parameters<typeof SwitcherScreen>[0]>): string => {
+      const screen = render(
+        <SwitcherScreen
+          state={READY}
+          mode="lock"
+          onBack={null}
+          onSelect={vi.fn()}
+          onRetry={vi.fn()}
+          onUnauthorizedBack={vi.fn()}
+          syncChip="synced"
+          pendingCount={0}
+          onOpenSync={vi.fn()}
+          {...props}
+        />,
+      );
+      return textsIn(screen.get('switcher-lock-banner')).join(' ').replaceAll('\u00a0', ' ');
+    };
+    expect(why({ lockReason: 'idle_lock' })).toContain(t('auth.switcher.idleLocked'));
+    expect(why({ lockReason: 'idle_lock', workDropped: true })).toContain(
+      t('auth.switcher.idleLockedOnly'),
+    );
+    expect(why({ lockReason: 'manual_lock' })).toContain(t('auth.switcher.manualLocked'));
+    expect(why({ lockReason: 'session_ended' })).toContain(t('auth.switcher.sessionEnded'));
+    expect(why({ lockReason: 'removed', removedName: 'Rina' })).toContain('Rina');
   });
 
   test('POSITIVE CONTROL: mode="choose" renders NO lock banner — the banner is driven by the mode', () => {

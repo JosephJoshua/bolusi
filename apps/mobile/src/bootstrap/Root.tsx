@@ -136,7 +136,7 @@ import {
   type VideoCapture,
   type VideoPlayback,
   type VoiceClip,
-  type VoiceDeck,
+  type HushableVoiceDeck,
   type VoiceRecorder,
   voicePlaybackOf,
   type StaffChatPickedFile,
@@ -375,7 +375,7 @@ export interface RootProps {
   /** Chooses a PDF, Excel or CSV file for a question to Tanya AI. */
   readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
-  readonly voiceDeck?: VoiceDeck | undefined;
+  readonly voiceDeck?: HushableVoiceDeck | undefined;
   /** The recordings of Latihan, played on the same one player. */
   readonly lessonVoice?: LessonVoice | undefined;
   /** Chat: the phone's file picker for a PDF and its "open with" sheet; absent on the web. */
@@ -474,10 +474,14 @@ export function Root({
   const [session, setSession] = useState<AppSession | null>(null);
   /**
    * The deep link a notification tap requested (api/04-push §4), handed to `App` to apply. A FRESH
-   * object per tap, set ONLY by the push-router effect below (never on an unrelated render), so `App`'s
-   * effect re-navigates on each tap but not on every render. `null` until the first tap.
+   * object per tap, set by the push-router effect below, kept while the phone is locked, and `null`
+   * again once `App` has taken it up.
    */
   const [pushRoute, setPushRoute] = useState<PushRouteRequest | null>(null);
+  // Who has read more than this phone holds since they signed in (or another store, on a visit):
+  // that leaves its memory at a lock, and so do their screens; anyone else's stay for their return.
+  const readBeyond = useRef<string | null>(null);
+  const forgetPushRoute = useCallback(() => setPushRoute(null), []);
   /**
    * The notes surface for the CURRENT session (task 119).
    *
@@ -933,6 +937,8 @@ export function Root({
   const sessionSnapshot = session?.snapshot() ?? null;
   const sessionUserId = sessionSnapshot?.session?.userId ?? null;
   const unlocked = sessionUserId !== null && !(sessionSnapshot?.locked ?? false);
+  // A locked phone falls silent: a voice note playing stops, and one still loading never starts.
+  useEffect(() => voiceDeck?.hush(!unlocked), [voiceDeck, unlocked]);
 
   // The signed-in person's chats: made at unlock, dropped at lock or a switch of person, so on a
   // shared device nothing of one person's talk is in memory for the next.
@@ -1289,6 +1295,18 @@ export function Root({
     scan.scanCode,
   ]);
 
+  useEffect(
+    () =>
+      app?.person.subscribe(() => {
+        const { person } = app;
+        if (person.status() !== 'open' && person.visiting() === null) return;
+        if (readBeyond.current === person.userId()) return;
+        readBeyond.current = person.userId();
+        bump();
+      }),
+    [app],
+  );
+
   /**
    * A STORE VISIT (owner decision 2026-12-09): another store the signed-in person works at, opened
    * live from the server, and the repair surface acting there. It ends when they go back, and with
@@ -1483,6 +1501,8 @@ export function Root({
 
   const shell = resolveShellInputs(app, sync, systemClock.now(), syncReads);
   const openSession = sessionSnapshot?.session ?? null;
+  if (openSession === null) readBeyond.current = null;
+  const keepsThroughLock = openSession !== null && readBeyond.current !== openSession.userId;
   /**
    * The notes runtime, IFF it belongs to the user who is signed in right now.
    *
@@ -1531,6 +1551,7 @@ export function Root({
       <AppWithPractice
         lessonVoice={lessonVoice}
         ownPhone={personalDevice}
+        keepsThroughLock={keepsThroughLock}
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}
@@ -1545,6 +1566,8 @@ export function Root({
         // a sign-out: `resolveZone` would render the switcher in `choose` mode, with a header back
         // that walks straight into the previous user's session (design-system §8.2).
         locked={sessionSnapshot?.locked ?? false}
+        lockReason={sessionSnapshot?.lockReason}
+        removedName={sessionSnapshot?.removedName}
         sync={shell.sync}
         onSyncNow={() => sync?.requestManual()}
         // 06 §5.2 (e) — the media loop's manual trigger, the exact counterpart of `onSyncNow` one
@@ -1596,19 +1619,19 @@ export function Root({
         // re-renders the shell, which is what moves the gate from `pin` to `shell`.
         //
         // The boolean is what lets the shell retire the pending PIN target (see `AppProps.onSubmitPin`).
-        // The `catch` reports FALSE rather than rethrowing: every EXPECTED failure is already an
-        // outcome arm (`wrong` / `gated` / `needs_first_pin`), so a throw here is an infrastructure
-        // fault — and the honest response to one is "you are not signed in", which is exactly what
-        // false renders. Rethrowing would surface as an unhandled rejection and change nothing on
-        // screen; that swallow is what hid a real wiring defect during this task's own bring-up.
-        onSubmitPin={(userId, pin) =>
-          session === null
-            ? Promise.resolve(false)
-            : session
-                .submitPin(userId, pin)
-                .then((outcome) => outcome.kind === 'opened')
-                .catch(() => false)
-        }
+        // Every EXPECTED failure is an outcome arm (`wrong` / `gated` / `needs_first_pin`). A throw is
+        // the phone failing (its storage): logged, and told apart from a wrong PIN on the pad.
+        onSubmitPin={async (userId, pin) => {
+          if (session === null) return false;
+          try {
+            return (await session.submitPin(userId, pin)).kind === 'opened';
+          } catch (error: unknown) {
+            consoleDiagnostics.warn('a PIN could not be checked', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+            throw error;
+          }
+        }}
         // First PIN (api/02-auth §6.6): the owner who enrolled this phone makes their PIN, then is signed
         // in with it. Staff get their first PIN from an owner (Settings, staff PINs).
         onSetFirstPin={(userId, pin) =>
@@ -1758,7 +1781,15 @@ export function Root({
         enrollment={enrollment?.controller ?? UNWIRED_ENROLLMENT}
         // The notification-tap deep link (api/04-push §4), or null until a tap resolves to a reachable
         // route. `App` applies it via `setRoute`; the gate still decides what actually shows.
-        pushRoute={pushRoute}
+        // Held until the person signed in has their places, and the new phone's setup is over.
+        pushRoute={
+          openSession !== null &&
+          (createNotes === undefined || notes?.userId === openSession.userId) &&
+          setupFor !== openSession.userId
+            ? pushRoute
+            : null
+        }
+        onPushRouteTaken={forgetPushRoute}
         onAnswerNotifications={notificationAsk ? answerNotifications : null}
         setupPending={setupFor !== null && setupFor === sessionUserId}
         onSetupDone={finishSetup}

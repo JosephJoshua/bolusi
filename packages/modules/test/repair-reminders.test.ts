@@ -293,7 +293,16 @@ describe('the reminder rules on their own', () => {
     expect(parseReminderDraft({ ...draft, pickupDays: ['14', '3', ''] })).toEqual({
       problem: { field: 'pickupDays', index: 1, issue: 'order' },
     });
-    expect(parseReminderDraft({ ...draft, reviewLink: 'www.google.com' })).toEqual({
+    // Copied without its start, as Google shows it.
+    for (const [typed, reviewLink] of [
+      ['g.page/toko', 'https://g.page/toko'],
+      [' www.google.com ', 'https://www.google.com'],
+    ] as const) {
+      expect(parseReminderDraft({ ...draft, reviewLink: typed })).toMatchObject({
+        settings: { reviewLink },
+      });
+    }
+    expect(parseReminderDraft({ ...draft, reviewLink: 'toko kami' })).toEqual({
       problem: { field: 'reviewLink', issue: 'link' },
     });
   });

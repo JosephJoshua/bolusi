@@ -30,6 +30,8 @@ const SLIP_KEY: Readonly<Record<SlipKind, RepairKey>> = {
   handover: 'repair.print.handover',
 };
 
+const DONE_KEY = { print: 'repair.done.printed', share: 'repair.done.shared' } as const;
+
 export interface PrintStepProps {
   readonly chrome: RepairChrome;
   readonly ticket: TicketDetailRow;
@@ -54,9 +56,9 @@ export function PrintStep({
   // Once the phone is ready, the bill is what the counter is likeliest to print.
   const [slip, setSlip] = useState<SlipKind>(slips[slips.length - 1]!);
   const { paper } = useDevicePaper(printing, PHONE_PAPERS);
-  // The print dialog could not say whether it printed: ask before logging it, so a cancelled first
-  // print does not make the real first slip read "Cetak ulang".
-  const [asking, setAsking] = useState(false);
+  // The print dialog or share sheet could not say whether the slip went out: ask before logging it,
+  // so a cancelled first one does not make the real first slip read "Cetak ulang".
+  const [asking, setAsking] = useState<'print' | 'share' | null>(null);
   // The phone's print dialog or PDF never got ready: the platform gave up on it, so a retry works.
   const [stuck, setStuck] = useState(false);
 
@@ -71,18 +73,17 @@ export function PrintStep({
         }),
       )
       .then((outcome) => {
-        if (outcome === 'unconfirmed') setAsking(true);
-        else if (outcome === 'done')
-          onDone(how === 'print' ? 'repair.done.printed' : 'repair.done.shared');
+        if (outcome === 'unconfirmed') setAsking(how);
+        else if (outcome === 'done') onDone(DONE_KEY[how]);
       });
   };
 
-  const confirmPrinted = (): void => {
-    setAsking(false);
+  const confirmOut = (how: 'print' | 'share'): void => {
+    setAsking(null);
     void runner
       .run(() => logSlipPrinted(runtime, ticket.id, slip))
       .then((result) => {
-        if (result !== undefined) onDone('repair.done.printed');
+        if (result !== undefined) onDone(DONE_KEY[how]);
       });
   };
 
@@ -124,15 +125,17 @@ export function PrintStep({
       notice={stuck ? tn('repair.print.problem.stuck') : null}
       onClearNotice={() => setStuck(false)}
       overlay={
-        asking ? (
+        asking !== null ? (
           <ConfirmSheet
-            title={tn('repair.print.askTitle')}
-            message={tn('repair.print.askMessage')}
-            confirmLabel={tn('repair.print.askYes')}
-            onConfirm={confirmPrinted}
+            title={tn(asking === 'print' ? 'repair.print.askTitle' : 'repair.print.askSentTitle')}
+            message={asking === 'print' ? tn('repair.print.askMessage') : undefined}
+            confirmLabel={tn(
+              asking === 'print' ? 'repair.print.askYes' : 'repair.print.askSentYes',
+            )}
+            onConfirm={() => confirmOut(asking)}
             tone="primary"
             cancelLabel={tn('repair.print.askNo')}
-            onCancel={() => setAsking(false)}
+            onCancel={() => setAsking(null)}
             testID={`${testID}.ask`}
           />
         ) : null

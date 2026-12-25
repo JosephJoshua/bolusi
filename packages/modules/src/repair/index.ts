@@ -131,6 +131,7 @@ export type {
 export type { OpenTicketInput, OpenTicketResult, ReturnDeviceInput } from './commands.js';
 export * from './flows.js';
 export { leaverLines, type LeaverHolds } from './leaver-lines.js';
+export { mayCheckFlag } from './flag-checks.js';
 export {
   arrivedPart,
   awaitedPart,

@@ -1,10 +1,11 @@
 // Perlu dicek over a real runtime, beside Servisan as the shell puts them: the owner sees the
 // counter's request with its servisan, a tap opens the answer itself, and backing out of the
 // servisan comes back to Perlu dicek with the request gone.
-import { DEFAULT_LOCALE, setLocale } from '@bolusi/i18n';
+import { DEFAULT_LOCALE, setLocale, t } from '@bolusi/i18n';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
+import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import type { PlaceOpen } from '@bolusi/modules/screen-kit';
 import {
   tn,
@@ -174,6 +175,20 @@ describe('Perlu dicek', () => {
     }
   });
 
+  test('a new phone whose syncs fail says so in words, with the way to Status data', async () => {
+    h = await openRepairScreenHarness(7302);
+    setDataArriving(true, true);
+    try {
+      const screen = await mount(h, h.storeOwnerId);
+      expect(await waitUntil(() => screen.query('attention.stalled') !== null)).toBe(true);
+      expect(text(screen, 'attention.stalled.title')).toBe(t('sync.firstSync.stalled'));
+      expect(screen.query('attention.arriving')).toBeNull();
+      expect(screen.query('attention.empty')).toBeNull();
+    } finally {
+      setDataArriving(false);
+    }
+  });
+
   test('shows a request while what parts cost still comes down, and never says nothing waits', async () => {
     h = await openRepairScreenHarness(7310);
     const arriving = (runtime: RepairRuntime): RepairRuntime => ({
@@ -276,6 +291,18 @@ describe('Perlu dicek', () => {
     expect(await waitUntil(() => missed.mock.calls.length === 1)).toBe(true);
     expect(counter.query('repair.ticket.approval.primary')).toBeNull();
     expect(counter.query('attention.empty')).not.toBeNull();
+  });
+
+  test('a tapped notification about a flagged record opens that record', async () => {
+    h = await openRepairScreenHarness(7310);
+    const opened = vi.fn();
+    const screen = await mount(h, h.storeOwnerId, {
+      wrap: () => demoRepairRuntime('owner', { now: NOW }),
+      openRequestId: 'c-demo-1',
+      onOpenedRequest: opened,
+    });
+    expect(await waitUntil(() => screen.query('attention.countChanges.check') !== null)).toBe(true);
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 });
 

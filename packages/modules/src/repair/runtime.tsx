@@ -78,18 +78,22 @@ export interface SlipOutput {
 }
 
 /**
- * Why a print did not go out: no printer picked yet, the picked one is gone, it refused the job, or
- * the phone's print dialog or PDF never got ready (the system's print call hung).
+ * Why a print did not go out: no printer picked yet, the picked one is gone, it refused the job,
+ * the job still waits in the PC's print queue and comes out once the printer is ready, or the
+ * phone's print dialog or PDF never got ready (the system's print call hung).
  */
 export type PrinterProblemReason =
   | 'noPrinter'
   | 'printerMissing'
   | 'failed'
+  | 'waiting'
   | 'stuck'
   /** A phone's Bluetooth is off, or Bolusi may not use it. */
-  | 'bluetoothOff';
+  | 'bluetoothOff'
+  /** An older Android looks for printers only with Lokasi on and allowed. */
+  | 'locationOff';
 
-/** Thrown by `RepairPrinting.output` when the job did not reach the printer. */
+/** Thrown by `RepairPrinting.output` when the printer did not take the job. */
 export class PrinterProblem extends Error {
   override readonly name = 'PrinterProblem';
   constructor(readonly reason: PrinterProblemReason) {

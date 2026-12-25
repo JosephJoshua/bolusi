@@ -22,9 +22,9 @@ export interface Scanner {
   readonly search: RefObject<HTMLInputElement | null>;
   /**
    * What the page's other fields hold as a key goes down in one of them; the result puts it back
-   * when the keys turn out to be a scan.
+   * when the keys turn out to be a scan. Left out where the search is the only field of `page`.
    */
-  readonly mark: () => () => void;
+  readonly mark?: (() => () => void) | undefined;
   readonly onScan: (code: string) => void;
 }
 
@@ -51,7 +51,7 @@ export function useScanner(scanner: Scanner): void {
       return {
         code: event.key,
         at: event.timeStamp,
-        putBack: field && event.target !== search.current ? mark() : null,
+        putBack: field && event.target !== search.current ? (mark?.() ?? null) : null,
       };
     };
     const onKey = (event: KeyboardEvent): void => {

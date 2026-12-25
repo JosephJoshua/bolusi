@@ -14,7 +14,8 @@
 //
 // The phone routes answer with bare statuses the page reads (410 the pairing is over, 409 the step
 // was withdrawn or replaced, 413/415/400 a send it cannot take). A wrong key gets the same 410 as
-// an ended one, so keys cannot be probed.
+// an ended one, so keys cannot be probed. The page itself, which a person looks at, says with its 410
+// to scan a new code.
 //
 // The key alone works once. The first browser whose page script asks /next gets a phone secret in
 // an HttpOnly cookie scoped to /h/<key>; /next, /send and any reopen need it after that, so someone
@@ -43,9 +44,10 @@ import {
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv, DevicePrincipal } from '../env.js';
 import { ApiError } from '../errors.js';
-import { handoffPage } from '../handoff/page.js';
+import { handoffGonePage, handoffPage } from '../handoff/page.js';
 import { sendLimit, type HandoffSession } from '../handoff/relay.js';
 import { zJson, zQuery } from '../middleware/validator-hook.js';
+import { serverWords } from '../words.js';
 
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 
@@ -111,6 +113,16 @@ function bare(c: Context<AppEnv>, status: 204 | 400 | 409 | 410 | 413 | 415): Re
   return c.body(null, status);
 }
 
+function gonePage(c: Context<AppEnv>): Response | Promise<Response> {
+  const nonce = randomBytes(16).toString('base64');
+  for (const [name, value] of Object.entries(PHONE_HEADERS)) c.header(name, value);
+  c.header(
+    'Content-Security-Policy',
+    `default-src 'none'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'`,
+  );
+  return c.html(handoffGonePage(serverWords().t('core.handoff.page.expired'), nonce), 410);
+}
+
 /** The cookie holding the paired phone's secret; its path keeps it to that one pairing. */
 const PHONE_COOKIE = 'handoff_phone';
 
@@ -131,9 +143,9 @@ export function createHandoffPageRouter(deps: ServerDeps) {
       // Serving the page binds nothing, so a HEAD, a link preview or a QR scanner's prefetch cannot
       // take the pairing from the browser the person opens it in. Once bound, only that phone.
       const session = sessionOf(c);
-      if (session === null) return bare(c, 410);
+      if (session === null) return gonePage(c);
       if (session.phoneSecret !== null && !relay.isPhone(session, getCookie(c, PHONE_COOKIE))) {
-        return bare(c, 410);
+        return gonePage(c);
       }
       const nonce = randomBytes(16).toString('base64');
       for (const [name, value] of Object.entries(PHONE_HEADERS)) c.header(name, value);

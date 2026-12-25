@@ -344,6 +344,10 @@ export function ChatPage({
       />
     );
   }
+  const moreNearEnd = (event: React.UIEvent<HTMLElement>): void => {
+    const box = event.currentTarget;
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 96) search.more();
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       {refused !== undefined ? (
@@ -372,7 +376,11 @@ export function ChatPage({
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <aside className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border xl:w-90">
+        {/* A short window, zoomed in, has no height left for the list: the whole column scrolls. */}
+        <aside
+          onScroll={moreNearEnd}
+          className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border max-[800px]:w-60 xl:w-90 [@media(max-height:480px)]:overflow-y-auto"
+        >
           <div className="flex flex-col gap-3 p-3 pt-4">
             <div className="flex items-center gap-2 pl-1">
               {onReturn === undefined ? null : (
@@ -481,12 +489,9 @@ export function ChatPage({
             </p>
           ) : (
             <ul
-              className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+              className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [@media(max-height:480px)]:flex-none [@media(max-height:480px)]:overflow-visible"
               data-testid={`${TEST_ID}.list`}
-              onScroll={(event) => {
-                const box = event.currentTarget;
-                if (box.scrollHeight - box.scrollTop - box.clientHeight < 96) search.more();
-              }}
+              onScroll={moreNearEnd}
             >
               {recent.length === 0 ? null : (
                 <>
@@ -1103,10 +1108,15 @@ function Room({
   };
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`${TEST_ID}.room`}>
-      <header className="flex min-h-14 items-center gap-3 border-b border-border px-6 py-2">
+    <section
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      data-testid={`${TEST_ID}.room`}
+      data-conversation={conversationId}
+    >
+      {/* In a window zoomed in, the actions go under the name instead of past the edge. */}
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 border-b border-border px-6 py-2 max-[800px]:px-3">
         <ChatFaceMark face={faceOf(conversation, state.userId, title)} name={title} />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 basis-24 flex-col">
           <h2 className="flex items-center gap-2 text-body font-bold text-text">
             <OverflowText text={title} />
             {conversation.muted ? (

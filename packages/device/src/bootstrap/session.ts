@@ -126,6 +126,8 @@ export interface AppSessionSnapshot {
   readonly locked: boolean;
   /** Why (§6.2's `session_ended` reasons). Null when nothing is locked. */
   readonly lockReason: LockReason | null;
+  /** Their name when the lock is because they may no longer sign in here; null otherwise. */
+  readonly removedName: string | null;
   /** The ACTIVE user's retained work (SEC-AUTH-08), or null at the switcher/lock. */
   readonly workspace: UserWorkspace | null;
   /** Drafts that belong to the device (an intake anyone here may carry on), or null when locked. */
@@ -383,7 +385,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
   });
   person.subscribe(() => {
     if (person.status() === 'ended' && person.userId() === manager.current?.userId) {
-      void person.end().then(() => shell.lockNow());
+      void person.end().then(() => shell.lockNow('session_ended'));
     }
   });
   const beginPerson = async (userId: string, pin: string): Promise<void> => {
@@ -479,6 +481,8 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         names,
         locked: shellState.locked,
         lockReason: shellState.lockReason,
+        removedName:
+          shellState.removedUserId === null ? null : (names[shellState.removedUserId] ?? null),
         workspace: shellState.workspace,
         deviceDrafts: shellState.deviceDrafts,
         canUnlock: actingUserHolds(AUTH_PERMISSION.pinUnlock),
@@ -522,11 +526,9 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         ]);
         names = everyone;
         // Deactivated, or moved to another store, on another device: their session ends here too,
-        // before their work is dropped below, so nothing of it is written again after.
-        const active = manager.current?.userId;
-        if (active !== undefined && !directory.some((user) => user.id === active)) {
-          await shell.lockNow().catch(reportWorkStoreError);
-        }
+        // before their work is dropped below, so nothing of it is written again after. The screen
+        // locks even when recording it fails.
+        await shell.keepSignIns(directory.map((user) => user.id)).catch(reportWorkStoreError);
         // Someone who left the roster can never unlock again: drop their saved drafts. Best
         // effort, so a failed delete never costs the switcher its list.
         await deleteWorkExcept(

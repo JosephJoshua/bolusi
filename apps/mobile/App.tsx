@@ -8,6 +8,7 @@ import {
   Icon,
   ListRow,
   useBottomInset,
+  OutOfSight,
   Sheet,
   ShellBannerProvider,
   ShellSearchProvider,
@@ -18,6 +19,7 @@ import {
   size,
   space,
   RailFrame,
+  useSheetBack,
   useTabsAsRail,
   type TabBarTab,
   Rows,
@@ -33,7 +35,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { SafeAreaInsetsContext, type EdgeInsets } from 'react-native-safe-area-context';
-import { Linking, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
+import {
+  Keyboard,
+  Linking,
+  Platform,
+  StatusBar as RNStatusBar,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { ToastHost } from './src/shell/ToastHost.js';
 import { NothingHere } from './src/screens/NothingHere.js';
@@ -104,7 +113,7 @@ import {
   type VideoCapture,
   type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
-import { leaveStep, Shown, stepBack } from '@bolusi/modules/screen-kit/screens/leave-step';
+import { leaveStep, Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
 import { placeTabsShow, type SurfaceNav } from './src/navigation/surface.js';
@@ -121,6 +130,7 @@ import {
   type DeviceStatus,
   type ShellRoute,
 } from '@bolusi/device/navigation/zone';
+import type { LockReason } from '@bolusi/device/session/shell-session';
 import { EnrollmentScreen } from './src/screens/enrollment/EnrollmentScreen.js';
 import {
   afterLogin,
@@ -183,6 +193,7 @@ import { SyncStatusScreen } from './src/screens/sync-status/SyncStatusScreen.js'
 import type { UpdateCheckResult } from './src/bootstrap/app-updates.js';
 import {
   dataArriving,
+  dataStalled,
   firstSyncPercent,
   syncChipState,
   type SyncStatusInput,
@@ -366,6 +377,9 @@ export interface AppProps {
   readonly clock?: (() => number) | undefined;
   readonly session: { readonly userId: string } | null;
   readonly locked: boolean;
+  /** Why it is locked, and whose account it is about when they may no longer sign in here. */
+  readonly lockReason?: LockReason | null | undefined;
+  readonly removedName?: string | null | undefined;
   /** Live operation-sync state. */
   readonly sync: SyncStatusInput;
   readonly onSyncNow: () => void;
@@ -430,7 +444,8 @@ export interface AppProps {
    */
   readonly stores?: StoreVisits | undefined;
   /**
-   * Submit a PIN for `userId`. Resolves TRUE when a session opened (task 119).
+   * Submit a PIN for `userId`. Resolves TRUE when a session opened (task 119), FALSE when the PIN was
+   * wrong or not taken now, and REJECTS when it could not be checked (the phone's storage failed).
    *
    * The result is load-bearing, not informational. `resolveZone` step 3 keeps rendering the pad
    * while `pinFor` is set — even once a session exists — so something has to tell the shell the
@@ -582,6 +597,14 @@ export interface AppProps {
    * `true` is "Nyalakan" (the OS prompt follows), `false` is "Nanti saja". Null when not asking.
    */
   readonly onAnswerNotifications?: ((allow: boolean) => void) | null | undefined;
+  /** The tapped notification was taken up (or could not be opened): it is not handed over again. */
+  readonly onPushRouteTaken?: (() => void) | undefined;
+  /** Mounted out of sight behind the lock, until its person is back (`bootstrap/HeldApp.tsx`). */
+  readonly held?: boolean | undefined;
+  /** A lock now keeps what is open for this person's return. */
+  readonly keepsThroughLock?: boolean | undefined;
+  /** The lock in front dropped what was open, so it promises nothing. */
+  readonly lockDropped?: boolean | undefined;
   /** This phone's first-run setup waits for the signed-in person: it opens on their first unlock. */
   readonly setupPending?: boolean | undefined;
   /** The setup was finished or put off, so it does not open by itself again. */
@@ -601,12 +624,14 @@ export default function App(props: AppProps): React.JSX.Element {
   const [pinFor, setPinFor] = useState<string | null>(null);
   // Wrong PINs typed for one person since their pad opened. Each one remounts the pad in its error
   // state, which clears the dots and shows "PIN salah" again, even on a second wrong PIN in a row.
-  const [wrongPins, setWrongPins] = useState<{ readonly userId: string; readonly count: number }>({
-    userId: '',
-    count: 0,
-  });
+  // `checked` is false when the last one could not be checked at all, which is no wrong PIN.
+  const [wrongPins, setWrongPins] = useState<{
+    readonly userId: string;
+    readonly count: number;
+    readonly checked: boolean;
+  }>({ userId: '', count: 0, checked: true });
   // A pad opened afresh starts clean, not with the last visit's "PIN salah".
-  useEffect(() => setWrongPins({ userId: '', count: 0 }), [pinFor]);
+  useEffect(() => setWrongPins({ userId: '', count: 0, checked: true }), [pinFor]);
   /**
    * The user asked to open the switcher while a session is open — the voluntary quick-switch
    * (task 143; api/02-auth §6.2). `resolveZone` turns this into the switcher zone only when a session
@@ -618,6 +643,13 @@ export default function App(props: AppProps): React.JSX.Element {
   const [accountMenu, setAccountMenu] = useState(false);
   // The search over every place shown here, opened from the header over the place in front.
   const [searching, setSearching] = useState(false);
+  // What was searched, kept when a result opens so the next search starts on it. Back drops it, and
+  // it is only ever given to the person who typed it.
+  const searched = useRef({ userId: '', text: '' });
+  const closeSearch = useCallback((): void => {
+    searched.current = { userId: '', text: '' };
+    setSearching(false);
+  }, []);
   // The home tab (Servisan or Kas) is the person's own: whoever signs in next starts on Servisan.
   const [homeTab, setHomeTab] = useState<{
     readonly userId: string;
@@ -682,7 +714,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const sessionUserId = props.session?.userId ?? null;
   // A read the server refused this person's PIN for offers the lock screen, where the PIN they
   // enter goes to the server afresh.
-  const { onLock } = props;
+  const { onLock, keepsThroughLock } = props;
   const signInAgain = useMemo(
     () =>
       onLock === undefined
@@ -690,9 +722,9 @@ export default function App(props: AppProps): React.JSX.Element {
         : {
             label: t('core.action.signInAgain'),
             hint: t('core.pinRefused.hint'),
-            onPress: onLock,
+            onPress: () => (keepsThroughLock === true ? onLock() : leaveHome(onLock)),
           },
-    [onLock],
+    [onLock, keepsThroughLock],
   );
   const retained = props.workspace ?? null;
   const workspace =
@@ -881,7 +913,8 @@ export default function App(props: AppProps): React.JSX.Element {
 
   // Lists read it: while a new phone's first sync brings the store's data, empty is loading.
   const arriving = dataArriving(props.sync);
-  useEffect(() => setDataArriving(arriving), [arriving]);
+  const stalled = dataStalled(props.sync);
+  useEffect(() => setDataArriving(arriving, stalled), [arriving, stalled]);
 
   // Record where this user is, continuously (never on a lock signal — by then the shell no longer
   // knows whose route it was; `shell-session.ts`'s header states the race in full).
@@ -889,21 +922,6 @@ export default function App(props: AppProps): React.JSX.Element {
     publishWorkspace((base) => (base.route === route ? base : withRoute(base, route)));
   }, [route, sessionUserId, publishWorkspace]);
 
-  /**
-   * Apply a notification-tap deep link (api/04-push §4). `Root` hands a FRESH `pushRoute` object per
-   * tap, so a repeat tap to the same route re-navigates (object identity is the trigger); an unrelated
-   * re-render passes the SAME object and this does nothing. The gate still decides what actually shows
-   * — a tap while locked sets the route but `resolveZone` keeps the lock until a PIN unlock, then lands
-   * on the requested surface. `null`/`undefined` (every non-tap render) is a no-op.
-   */
-  // Leg B (task 159): a tap that lands mid-switch must not fold into the switcher's `origin` — the same
-  // drift `openSyncStatus` guards (task 145). Read `switching` through a ref so the effect stays keyed on
-  // the TAP alone: adding `switching` to its deps would re-run on a later switcher open/close and re-fire
-  // this stale `pushRoute` (a phantom navigation). The draft the tap would leave behind is already safe —
-  // task 155 writes it through to retention on every keystroke, so this navigates without destroying it
-  // (D23 §1: preserve-then-navigate; the "preserve" half is done by construction, no ConfirmSheet).
-  const switchingRef = useRef(switching);
-  switchingRef.current = switching;
   const pushRoute = props.pushRoute;
   // The evening summary (its notification, or Beranda's card) opens Tanya AI on its store day, and
   // a reminder's notification on what it told, once per tap.
@@ -949,41 +967,6 @@ export default function App(props: AppProps): React.JSX.Element {
   const [chatOpen, setChatOpen] = useState<ChatAsked | null>(null);
   const chatOpened = useCallback(() => setChatOpen(null), []);
   const chatTaps = useRef(0);
-  useEffect(() => {
-    if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
-      const { summaryDay, toldConversationId: toldIn } = pushRoute;
-      const opensOn = summaryDay !== undefined || toldIn !== undefined;
-      if (opensOn) assistantTaps.current += 1;
-      setAssistantOpen(opensOn ? { summaryDay, toldIn, tap: assistantTaps.current } : null);
-      const requestId = pushRoute.approvalRequestId;
-      setApprovalOpen(
-        requestId === undefined ? null : { requestId, storeId: pushRoute.approvalStoreId },
-      );
-      const ticketId = pushRoute.ticketId;
-      setPartTicket(ticketId === undefined ? null : { ticketId });
-      const answered = pushRoute.answeredRequestId;
-      setAnswerTap(answered === undefined ? null : { requestId: answered });
-      const bookingId = pushRoute.bookingId;
-      setAskedBooking(bookingId === undefined ? null : { bookingId });
-      const quoteId = pushRoute.quoteId;
-      setOrderQuote(quoteId === undefined ? null : { quoteId });
-      const reorderStoreId = pushRoute.reorderStoreId;
-      setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
-      setAheadTap(pushRoute.ahead === true);
-      const conversationId = pushRoute.chatConversationId;
-      if (conversationId !== undefined) chatTaps.current += 1;
-      setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
-      // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
-      if (pushRoute.route === 'devices') setDevicesBack('home');
-      setRoute(
-        pushRoute.route === 'devices' && props.devices === undefined
-          ? 'syncStatus'
-          : pushRoute.route === 'automaticMessages' && !repairSettings.messages
-            ? 'home'
-            : pushRoute.route,
-      );
-    }
-  }, [pushRoute]);
   // However Tanya AI is left (its back, Android's, a record it opens), what was tapped is done with.
   useEffect(() => {
     if (route !== 'assistant') setAssistantOpen(null);
@@ -1093,6 +1076,24 @@ export default function App(props: AppProps): React.JSX.Element {
     if (!switching) setRoute('syncStatus');
   }, [switching]);
 
+  // Behind the lock: no PIN, password or own pay stays typed or read, and the person comes back to
+  // their page, not to a menu or the switcher they left open over it.
+  const { held } = props;
+  useEffect(() => {
+    if (held !== true) return;
+    Keyboard.dismiss();
+    setAccountMenu(false);
+    setSwitching(false);
+    setPinFor(null);
+    setRoute((from) =>
+      from === 'changePin' || from === 'changePassword' || from === 'ownPay'
+        ? 'settings'
+        : from === 'staffPins'
+          ? 'home'
+          : from,
+    );
+  }, [held]);
+
   const captureSurface = props.capture ?? null;
   const signatureSurface = props.signature ?? null;
   const scanSurface = props.scan ?? null;
@@ -1105,10 +1106,6 @@ export default function App(props: AppProps): React.JSX.Element {
   }, []);
   const approvalSurface = props.approval ?? null;
   const goBack = useCallback((): boolean => {
-    if (accountMenu) {
-      setAccountMenu(false);
-      return true;
-    }
     if (approvalSurface !== null) {
       approvalSurface.onDone(false);
       return true;
@@ -1133,17 +1130,10 @@ export default function App(props: AppProps): React.JSX.Element {
       videoSurface.onBack();
       return true;
     }
-    if (history !== null) {
-      if (historyFilterClose.current !== null) historyFilterClose.current();
-      else setHistory(null);
-      return true;
-    }
     if (searching && zone.kind === 'shell' && zone.route === 'home') {
-      setSearching(false);
+      closeSearch();
       return true;
     }
-    // A step in view goes back as its header does: a picker to its form, a half-filled form asks.
-    if (zone.kind === 'shell' && stepBack()) return true;
     // The wizard asks before discarding typed input (§8.1) — BEFORE any target dispatch, because
     // where back would otherwise go is irrelevant to whether the user is about to lose work.
     //
@@ -1153,6 +1143,18 @@ export default function App(props: AppProps): React.JSX.Element {
     // wizard task 168 added fell into the `switcher` branch and silently destroyed the typed input.
     // Found by a QA sweep of this surface. Checking here covers both, which is why it is not a
     // `voluntary`-only fix.
+    if (zone.kind === 'enrollment' && (enrollment.busy || enrollment.step === 'done')) return true;
+    if (zone.kind === 'enrollment' && enrollment.step === 'confirm') {
+      setEnrollment((s) => ({
+        ...s,
+        step: 'credentials',
+        login: null,
+        selectedStoreId: null,
+        personalUserId: null,
+        failure: null,
+      }));
+      return true;
+    }
     if (zone.kind === 'enrollment' && needsDiscardConfirm(enrollment)) {
       setDiscardPrompt(true);
       return true;
@@ -1206,15 +1208,14 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     return handled;
   }, [
-    accountMenu,
     searching,
+    closeSearch,
     zone,
     enrollment,
     captureSurface,
     signatureSurface,
     scanSurface,
     videoSurface,
-    history,
     approvalSurface,
     syncReturn,
     jumped,
@@ -1559,32 +1560,107 @@ export default function App(props: AppProps): React.JSX.Element {
     approvalOpen !== null && (approvalStoreId === undefined || approvalStoreId === shownStoreId);
   const storesRef = useRef(props.stores);
   storesRef.current = props.stores;
-  useEffect(() => {
+  /** Shows a store: this phone's own, or a visit to another; false when it cannot be opened. */
+  const openStore = async (storeId: string): Promise<boolean> => {
     // Read through a ref: a visit re-renders with new store visits, which must not open it twice.
     const stores = storesRef.current;
-    if (approvalStoreId === undefined || stores === undefined) return;
+    if (stores === undefined) return false;
+    try {
+      if (storeId === stores.home.id) {
+        await stores.leave();
+        return true;
+      }
+      const store = (await stores.others()).find((one) => one.id === storeId);
+      return store !== undefined && (await stores.visit(store)) === 'opened';
+    } catch {
+      return false;
+    }
+  };
+  useEffect(() => {
+    if (approvalStoreId === undefined || storesRef.current === undefined) return;
     if (approvalStoreId === shownStoreId) return;
     let live = true;
-    const opened =
-      approvalStoreId === stores.home.id
-        ? stores.leave().then(() => 'opened' as const)
-        : stores.others().then((others) => {
-            const store = others.find((one) => one.id === approvalStoreId);
-            return store === undefined ? ('failed' as const) : stores.visit(store);
-          });
-    void opened.then(
-      (outcome) => {
-        if (live && outcome !== 'opened') setApprovalOpen(null);
-      },
-      () => {
-        if (live) setApprovalOpen(null);
-      },
-    );
+    void openStore(approvalStoreId).then((opened) => {
+      if (live && !opened) setApprovalOpen(null);
+    });
     return () => {
       live = false;
     };
     // Once per tapped request: the store it is opening is shown when it lands.
   }, [approvalOpen]);
+  /**
+   * A tapped notification (api/04-push §4). `Root` hands it over once someone is signed in and their
+   * places are ready; it waits here while the switcher or a PIN pad is in front, so it opens for
+   * whoever signs in, as far as they may see it. A record opens in the store it is in, leaving or
+   * starting a store visit first; one whose store cannot be opened leaves the person at home.
+   */
+  const [tapped, setTapped] = useState<{
+    readonly request: PushRouteRequest;
+    readonly storeId: string | undefined;
+  } | null>(null);
+  const takenTap = useRef<PushRouteRequest | null>(null);
+  const inShell = zone.kind === 'shell';
+  const onPushRouteTaken = useLatestCallback(() => props.onPushRouteTaken?.());
+  useEffect(() => {
+    if (!inShell) {
+      // Never the next person's: a store still opening when the phone locked opens nothing.
+      setTapped(null);
+      return;
+    }
+    if (pushRoute === undefined || pushRoute === null || pushRoute === takenTap.current) return;
+    takenTap.current = pushRoute;
+    setTapped({ request: pushRoute, storeId: storeOfTap(pushRoute, props.stores?.home.id) });
+    onPushRouteTaken();
+  }, [inShell, pushRoute, onPushRouteTaken]);
+  useEffect(() => {
+    const storeId = tapped?.storeId;
+    if (storeId === undefined || storeId === shownStoreId) return;
+    let live = true;
+    void openStore(storeId).then((opened) => {
+      if (live && !opened) setTapped({ request: { route: 'home' }, storeId: undefined });
+    });
+    return () => {
+      live = false;
+    };
+  }, [tapped]);
+  useEffect(() => {
+    if (tapped === null) return;
+    if (tapped.storeId !== undefined && tapped.storeId !== shownStoreId) return;
+    setTapped(null);
+    const { request } = tapped;
+    const { summaryDay, toldConversationId: toldIn } = request;
+    const opensOn = summaryDay !== undefined || toldIn !== undefined;
+    if (opensOn) assistantTaps.current += 1;
+    setAssistantOpen(opensOn ? { summaryDay, toldIn, tap: assistantTaps.current } : null);
+    const requestId = request.approvalRequestId;
+    setApprovalOpen(
+      requestId === undefined ? null : { requestId, storeId: request.approvalStoreId },
+    );
+    const ticketId = request.ticketId;
+    setPartTicket(ticketId === undefined ? null : { ticketId });
+    const answered = request.answeredRequestId;
+    setAnswerTap(answered === undefined ? null : { requestId: answered });
+    const bookingId = request.bookingId;
+    setAskedBooking(bookingId === undefined ? null : { bookingId });
+    const quoteId = request.quoteId;
+    setOrderQuote(quoteId === undefined ? null : { quoteId });
+    const reorderStoreId = request.reorderStoreId;
+    setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
+    setAheadTap(request.ahead === true);
+    const conversationId = request.chatConversationId;
+    if (conversationId !== undefined) chatTaps.current += 1;
+    setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
+    // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
+    if (request.route === 'devices') setDevicesBack('home');
+    setRoute(
+      request.route === 'devices' && props.devices === undefined
+        ? 'syncStatus'
+        : (request.route === 'automaticMessages' && !repairSettings.messages) ||
+            (request.route === 'assistant' && props.assistant === undefined)
+          ? 'home'
+          : request.route,
+    );
+  }, [tapped, shownStoreId]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
   // starts: Mulai for whoever works the counter or the bench, Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
   // owners, else the first place where work waits (Servisan, or Barang at a Gudang).
@@ -2508,7 +2584,7 @@ export default function App(props: AppProps): React.JSX.Element {
   useEffect(() => {
     tabRef.current = tab;
     syncHomeNav();
-  }, [tab, backTab, answerBehind, syncHomeNav]);
+  }, [tab, backTab, answerBehind, route, syncHomeNav]);
   /** A row of Perlu dicek: the place that does that work, showing it, with back returning here. */
   const openFromAttention = useCallback(
     (target: AttentionTarget): void => {
@@ -2791,13 +2867,8 @@ export default function App(props: AppProps): React.JSX.Element {
       ) : null}
       {/* Dark icons: the app is light-only (app.config.ts), even when the phone is in dark mode. */}
       <StatusBar style="dark" />
-      <View
-        style={styles.zone}
-        // Hidden from touch and screen readers while the overlay covers it, but still mounted.
-        pointerEvents={modal === null ? 'auto' : 'none'}
-        accessibilityElementsHidden={modal !== null}
-        importantForAccessibility={modal === null ? 'auto' : 'no-hide-descendants'}
-      >
+      {/* Hidden from touch, back and screen readers while the overlay covers it, but still mounted. */}
+      <OutOfSight style={styles.zone} hidden={modal !== null}>
         {/* Batalkan belongs to whoever made the slip: a new person signing in starts with none. */}
         <ToastProvider
           key={currentUser?.id ?? 'nobody'}
@@ -2845,7 +2916,16 @@ export default function App(props: AppProps): React.JSX.Element {
                           // still-set `reenrolling` would immediately pull it back into the wizard (task 168).
                           setReenrolling(false);
                         }}
-                        onBack={goBack}
+                        // No arrow where nothing is behind it: a phone that must be registered starts
+                        // here, and a registered one goes on with Continue.
+                        onBack={
+                          enrollment.busy ||
+                          enrollment.step === 'done' ||
+                          (enrollment.step === 'credentials' &&
+                            !(zone.kind === 'enrollment' && zone.voluntary))
+                            ? undefined
+                            : goBack
+                        }
                         discardPrompt={discardPrompt}
                         onConfirmDiscard={() => {
                           setDiscardPrompt(false);
@@ -2861,6 +2941,9 @@ export default function App(props: AppProps): React.JSX.Element {
                       <SwitcherScreen
                         state={switcherState(props.users, props.usersError)}
                         mode={switcherZone.mode}
+                        lockReason={props.lockReason}
+                        removedName={props.removedName}
+                        workDropped={props.lockDropped}
                         // §8.2: the LOCK has no back. `backTarget` is the single source of that rule.
                         onBack={backTarget(switcherZone) === null ? null : goBack}
                         onSelect={(user) => setPinFor(tapTarget(user).userId)}
@@ -2895,6 +2978,12 @@ export default function App(props: AppProps): React.JSX.Element {
                       />
                     ),
                     pin: (pinZone) => {
+                      const again = (checked: boolean): void =>
+                        setWrongPins((prior) => ({
+                          userId: pinZone.userId,
+                          count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
+                          checked,
+                        }));
                       const signIn = (pin: string): void => {
                         // Clear the pending PIN target only on a CONFIRMED unlock. On a wrong PIN the pad
                         // stays exactly where it is (its own `state` renders the failure), which is why this
@@ -2902,29 +2991,21 @@ export default function App(props: AppProps): React.JSX.Element {
                         // would drop a failed attempt straight into the shell.
                         const submitted = props.onSubmitPin(pinZone.userId, pin);
                         if (submitted !== undefined) {
-                          void submitted.then((opened) => {
-                            if (!opened) {
-                              setWrongPins((prior) => ({
-                                userId: pinZone.userId,
-                                count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
-                              }));
-                            }
-                            if (!opened) {
-                              setWrongPins((prior) => ({
-                                userId: pinZone.userId,
-                                count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
-                              }));
-                            }
-                            if (opened) {
-                              // Absen masuk is asked of whoever opens the app with their PIN.
-                              noteSignIn(pinZone.userId);
-                              // The switch completed (§6.3's ops are appended inside `onSubmitPin`). Retire both
-                              // the pending target AND the switch intent, so the gate lands on the incoming
-                              // user's shell rather than re-rendering the roster over their session (task 143).
-                              setPinFor(null);
-                              setSwitching(false);
-                            }
-                          });
+                          void submitted.then(
+                            (opened) => {
+                              if (!opened) again(true);
+                              if (opened) {
+                                // Absen masuk is asked of whoever opens the app with their PIN.
+                                noteSignIn(pinZone.userId);
+                                // The switch completed (§6.3's ops are appended inside `onSubmitPin`). Retire both
+                                // the pending target AND the switch intent, so the gate lands on the incoming
+                                // user's shell rather than re-rendering the roster over their session (task 143).
+                                setPinFor(null);
+                                setSwitching(false);
+                              }
+                            },
+                            () => again(false),
+                          );
                         }
                       };
                       const user = userOf(props.users, pinZone.userId);
@@ -2960,7 +3041,8 @@ export default function App(props: AppProps): React.JSX.Element {
                           needsFirstPin={tap?.kind === 'askOwnerForPin'}
                           row={props.pinRow(pinZone.userId)}
                           now={props.now}
-                          lastAttempt={wrong > 0 ? 'wrong' : 'none'}
+                          lastAttempt={wrong > 0 && wrongPins.checked ? 'wrong' : 'none'}
+                          notChecked={wrong > 0 && !wrongPins.checked}
                           onSubmit={signIn}
                           onSwitchUser={() => setPinFor(null)}
                           syncChip={chip}
@@ -3937,17 +4019,19 @@ export default function App(props: AppProps): React.JSX.Element {
                                       setSearching(false);
                                       openHit(hit);
                                     }}
-                                    onBack={() => setSearching(false)}
+                                    onBack={closeSearch}
+                                    initialText={
+                                      searched.current.userId === currentUser?.id
+                                        ? searched.current.text
+                                        : ''
+                                    }
+                                    onText={(text) => {
+                                      searched.current = { userId: currentUser?.id ?? '', text };
+                                    }}
                                   />
                                 </View>
                               ) : null}
-                              <View
-                                style={searching ? HIDDEN : FILL}
-                                accessibilityElementsHidden={searching}
-                                importantForAccessibility={
-                                  searching ? 'no-hide-descendants' : 'auto'
-                                }
-                              >
+                              <Shown when={!searching}>
                                 <ShellSearchProvider
                                   search={
                                     searchSources.length === 0 ? null : (
@@ -4222,7 +4306,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     </RailFrame>
                                   </ShellBannerProvider>
                                 </ShellSearchProvider>
-                              </View>
+                              </Shown>
                               {storeSheet}
                             </View>
                           );
@@ -4251,17 +4335,9 @@ export default function App(props: AppProps): React.JSX.Element {
                       // exactly where the person was. Same element shape on both routes, so React keeps it mounted.
                       return (
                         <>
-                          <View
-                            key="home"
-                            testID="shell-home-surface"
-                            style={syncStatus === null ? FILL : HIDDEN}
-                            accessibilityElementsHidden={syncStatus !== null}
-                            importantForAccessibility={
-                              syncStatus === null ? 'auto' : 'no-hide-descendants'
-                            }
-                          >
-                            <Shown when={syncStatus === null}>{homeSurface()}</Shown>
-                          </View>
+                          <Shown key="home" testID="shell-home-surface" when={syncStatus === null}>
+                            {homeSurface()}
+                          </Shown>
                           {syncStatus}
                         </>
                       );
@@ -4269,6 +4345,9 @@ export default function App(props: AppProps): React.JSX.Element {
                   })}
                   {history === null || props.staff === undefined || !readsHistory ? null : (
                     <View style={[StyleSheet.absoluteFill, shellStyle]}>
+                      <OverlayBack
+                        onBack={() => (historyFilterClose.current ?? (() => setHistory(null)))()}
+                      />
                       <AuditLogScreen
                         chrome={{ syncChip: null, avatar: null }}
                         place={{ title: t('auth.audit.title'), onBack: () => setHistory(null) }}
@@ -4285,7 +4364,7 @@ export default function App(props: AppProps): React.JSX.Element {
             </DownloadProvider>
           </ToastHost>
         </ToastProvider>
-      </View>
+      </OutOfSight>
       {/* Asked once a day of whoever signs in here without having clocked in; then, once, Latihan. */}
       {currentUser === null ||
       zone.kind !== 'shell' ||
@@ -4415,6 +4494,12 @@ export default function App(props: AppProps): React.JSX.Element {
   );
 }
 
+/** Back closes what lies over the place it was opened from, before any sheet left open there. */
+function OverlayBack({ onBack }: { readonly onBack: () => void }): null {
+  useSheetBack(onBack);
+  return null;
+}
+
 /** Users whose PIN is locked on this device, read from the same lockout machine as the PIN pad. */
 function lockedUserIds(
   users: readonly SwitcherUser[] | null,
@@ -4541,12 +4626,24 @@ function homeTabItem(
   }
 }
 
+/**
+ * The store a tapped record is in: the one it names, else this phone's own, which its notifications
+ * come from. Undefined where the store does not matter, and for a request, which finds its own.
+ */
+function storeOfTap(request: PushRouteRequest, home: string | undefined): string | undefined {
+  if (home === undefined) return undefined;
+  if (request.reorderStoreId !== undefined) return request.reorderStoreId;
+  if (request.storeId !== undefined) return request.storeId;
+  const record =
+    request.ticketId ?? request.bookingId ?? request.quoteId ?? request.answeredRequestId;
+  return record === undefined ? undefined : home;
+}
+
 const subscribeToNothing = (): (() => void) => () => undefined;
 const FILL = { flex: 1 } as const;
 
 /** The view of Stok each way in from Beranda opens on. */
 const BERANDA_STOCK = { parts: 'active', low: 'low', idle: 'slow' } as const;
-const HIDDEN = { display: 'none' } as const;
 /**
  * Fallback status-bar inset (dp) for the rare render where `RNStatusBar.currentHeight` is not yet
  * populated. 24 dp is the standard Android status-bar height; over-insetting by a hairline is harmless,

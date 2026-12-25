@@ -151,6 +151,34 @@ function handoffProbes(method: string, suffix: string, body?: string): EndpointP
   };
 }
 
+/** What a waiting browser does with its own request: collects it or takes it back. */
+function claimProbes(path: string): EndpointProbes {
+  return {
+    // No token: the browser's secret is the credential, looked up only inside the business named.
+    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path,
+      init: {
+        method: 'POST',
+        headers: { ...JSON_CT },
+        body: JSON.stringify({
+          tenantId: ctx.tenantBTenantId,
+          deviceId: ctx.tenantBDeviceId,
+          key: 'sec-tenant-04-claim-cross-tenant',
+        }),
+      },
+      foreignId: ctx.tenantBTenantId,
+    }),
+    unassignedStore: { kind: 'absent', reason: 'a claim carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt like login: the cross-tenant leg above already issues it with no credentials',
+    },
+    unauthenticatedRequest: unauthLeg('POST', () => path),
+  };
+}
+
 /** An owner's decision on a browser request, addressed by the request's id. */
 function requestDecisionProbes(decision: 'approve' | 'refuse'): EndpointProbes {
   const path = (id: string) => `/v1/devices/requests/${id}/${decision}`;
@@ -285,30 +313,8 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/auth/login'),
   },
-  'POST /v1/auth/claim': {
-    // No token: the browser's secret is the credential, looked up only inside the business named.
-    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
-    crossTenantRequest: (ctx) => ({
-      path: '/v1/auth/claim',
-      init: {
-        method: 'POST',
-        headers: { ...JSON_CT },
-        body: JSON.stringify({
-          tenantId: ctx.tenantBTenantId,
-          deviceId: ctx.tenantBDeviceId,
-          key: 'sec-tenant-04-claim-cross-tenant',
-        }),
-      },
-      foreignId: ctx.tenantBTenantId,
-    }),
-    unassignedStore: { kind: 'absent', reason: 'a claim carries no store scope' },
-    unauthenticated: {
-      kind: 'absent',
-      reason:
-        'bearer-exempt like login: the cross-tenant leg above already issues it with no credentials',
-    },
-    unauthenticatedRequest: unauthLeg('POST', () => '/v1/auth/claim'),
-  },
+  'POST /v1/auth/claim': claimProbes('/v1/auth/claim'),
+  'POST /v1/auth/claim/withdraw': claimProbes('/v1/auth/claim/withdraw'),
   'POST /v1/auth/password': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
     crossTenantRequest: (ctx) => ({
@@ -2669,5 +2675,6 @@ export const EXPECTED_MIDDLEWARE_MOUNTS: readonly string[] = [
   '/v1/*', // per-device rate limit (§13 step 7)
   '/v1/*', // wire cap + gzip decompression (§13 steps 8–9)
   '/v1/auth/claim', // per-IP pre-auth limit, its own bucket (§13 step 5)
+  '/v1/auth/claim/withdraw', // the same bucket
   '/v1/auth/login', // per-IP pre-auth limit (§13 step 5)
 ];

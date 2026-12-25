@@ -68,6 +68,9 @@ export function useStaffWebLogin({
     };
   }, [memberId]);
 
+  // The idle lock hides the page: a password being typed does not wait behind it.
+  useEffect(() => () => setPassword(''), []);
+
   if (member === null || controls === undefined) return { open: false, row: null, dialogs: null };
   const current = read.kind === 'ready' ? read.login : null;
 

@@ -166,6 +166,7 @@ import {
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
 } from '../sales/constants.js';
+import { bonDueAt } from '../sales/bon-due.js';
 import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
@@ -681,6 +682,7 @@ function ticket(spec: {
     forStore: null,
     refunds: spec.refunds ?? [],
     deposit: null,
+    bill: null,
     givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
@@ -1870,6 +1872,21 @@ export function demoRepairRuntime(
       .reduce((sum, e) => sum + e.amount, 0);
     return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
   };
+  /** As getTicket reads it: when a phone taken home on bon is to be paid. */
+  const ticketBill = (t: TicketDetailRow): TicketDetailRow['bill'] => {
+    if (!permitted.has(M.read)) return null;
+    const charged = ledger
+      .documentMoney(t.id)
+      ?.entries.find((e) => e.kind === 'charge_recorded')?.createdAt;
+    const terms = salesDemo?.handoverBon(t.customerId, t.id);
+    const onBon =
+      t.location === 'returned' &&
+      amountOwed(t) > (t.downPayment ?? 0) &&
+      charged !== undefined &&
+      terms !== undefined &&
+      terms.bonLimit > 0;
+    return { dueAt: onBon ? bonDueAt(charged, terms.bonDays) : null };
+  };
   /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
   const claimPartTaken =
     (t: TicketDetailRow) =>
@@ -1888,6 +1905,7 @@ export function demoRepairRuntime(
       ...summary(t),
       photos: [...t.photos].sort((a, b) => (a.slot < b.slot ? -1 : 1)),
       deposit: ticketDeposit(t),
+      bill: ticketBill(t),
       claimOf:
         claimed === undefined
           ? null
@@ -2622,6 +2640,7 @@ export function demoRepairRuntime(
         refunds: [],
         givenBack: [],
         deposit: null,
+        bill: null,
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: clock.tick() }),
         ),
@@ -3683,7 +3702,7 @@ export function demoRepairRuntime(
       link.href = url;
       link.download = `${slip.jobName}.html`;
       link.click();
-      return Promise.resolve('done');
+      return Promise.resolve('unconfirmed');
     },
     imageDataUri: (ref) => Promise.resolve(placeholderUri(ref.mediaId)),
     // A receipt opens as the page a 58 mm roll would print, like a slip; once a Bluetooth printer
@@ -4293,6 +4312,7 @@ export function demoRepairRuntime(
   const opened = HARNESS_NOW;
   pay = demoPayRuntime({
     storeHours: storeHours.record,
+    practising: practising !== undefined,
     now: HARNESS_NOW,
     clock,
     paysOnSales: busyAttention,

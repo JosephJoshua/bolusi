@@ -68,6 +68,22 @@ function session(context: typeof CONTEXT | null) {
 }
 
 describe('createDeviceControls', () => {
+  test('tells what the server calls the device in hand', async () => {
+    const onOwnName = vi.fn(() => Promise.resolve());
+    const load = (thisDeviceId: string) =>
+      createDeviceControls({
+        port: port(),
+        session: session(CONTEXT),
+        thisDeviceId,
+        onOwnName,
+        now: () => 2,
+      }).load();
+    await load('d-elsewhere');
+    expect(onOwnName).not.toHaveBeenCalled();
+    await load('d-1');
+    expect(onOwnName).toHaveBeenCalledWith('HP Ani');
+  });
+
   test('loads as the owner and names the personal phones', async () => {
     const admin = port();
     const controls = createDeviceControls({

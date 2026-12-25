@@ -12,7 +12,15 @@ import {
   type ChangePinPhase,
 } from '@bolusi/device/models/pin/change-pin.model';
 import { newPinPadKey } from '@bolusi/device/models/pin/new-pin';
-import { Avatar, Button, Card, Dialog, PinPad, SettingsPanel } from '@bolusi/ui-web';
+import {
+  Avatar,
+  Button,
+  Card,
+  Dialog,
+  ForgottenWhenHidden,
+  PinPad,
+  SettingsPanel,
+} from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import { CircleCheck, KeyRound, Lock } from 'lucide-react';
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
@@ -91,13 +99,21 @@ export function AccountPanel({
         </Card>
       )}
       {changingPassword && changePassword !== undefined ? (
-        <ChangePasswordDialog
-          onChange={changePassword}
-          onClose={() => setChangingPassword(false)}
-        />
+        <ForgottenWhenHidden>
+          <ChangePasswordDialog
+            onChange={changePassword}
+            onClose={() => setChangingPassword(false)}
+          />
+        </ForgottenWhenHidden>
       ) : null}
       {changing && changePin !== undefined ? (
-        <ChangePinDialog person={person} changePin={changePin} onClose={() => setChanging(false)} />
+        <ForgottenWhenHidden>
+          <ChangePinDialog
+            person={person}
+            changePin={changePin}
+            onClose={() => setChanging(false)}
+          />
+        </ForgottenWhenHidden>
       ) : null}
     </SettingsPanel>
   );
