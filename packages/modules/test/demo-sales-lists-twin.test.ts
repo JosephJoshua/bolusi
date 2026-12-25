@@ -408,6 +408,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'daySales',
     input: (w) => ({ from: today(w), to: today(w) + DAY }),
   },
+  dayReturns: {
+    of,
+    query: 'dayReturns',
+    input: (w) => ({ from: today(w), to: today(w) + DAY }),
+  },
   findSales: { of, query: 'findSales', input: () => ({ text: 'kaca uji', limit: 200 }) },
   'findSales, by the buyer': {
     of,

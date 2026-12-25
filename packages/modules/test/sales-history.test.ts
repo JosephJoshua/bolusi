@@ -11,10 +11,10 @@ import { everyRow, tableView, viewRows } from '../src/screen-kit/table-view.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { describeSalesApproval } from '../src/sales/approval-copy.js';
 import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
-import { SALE_ROWS, saleFlag } from '../src/sales/history.js';
+import { SALE_ROWS, daySummary, saleFlag } from '../src/sales/history.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import type { DaySaleRow } from '../src/sales/queries.js';
-import { returnTotals } from '../src/sales/sale-return.js';
+import { returnTotals, saleAfterReturns } from '../src/sales/sale-return.js';
 import { salesSheet } from '../src/sales/sheets.js';
 
 beforeAll(() => {
@@ -62,6 +62,44 @@ describe('Riwayat penjualan', () => {
     expect(search('J-K7Q-0042')).toEqual(['s1']);
     expect(search('tempered')).toEqual(['s1']);
     expect(search('konter maju')).toEqual(['s2']);
+  });
+
+  test("the day's takings are its sales as sold, less what came back that day", () => {
+    const of = (rows: readonly DaySaleRow[], returned: number) =>
+      daySummary({ rows, returned })?.replace(/\s+/g, ' ') ?? null;
+    expect(of(sales, 0)).toBe('2 penjualan · Rp 910.000');
+    // Brought back on a later day: that day's figure moves, never this one's.
+    expect(of([sales[0]!, { ...sales[1]!, returned: 380_000 }], 0)).toBe(
+      '2 penjualan · Rp 910.000',
+    );
+    expect(of(sales, 380_000)).toBe(
+      '2 penjualan · Rp 910.000 · Retur Rp 380.000 · Setelah retur Rp 530.000',
+    );
+    // A cancelled sale counts nowhere; a day may only take goods back.
+    expect(of([{ ...sales[0]!, cancelled: true }], 380_000)).toBe('Retur Rp 380.000');
+    expect(of([sales[0]!], 380_000)).toBe(
+      '1 penjualan · Rp 150.000 · Retur Rp 380.000 · Setelah retur −Rp 230.000',
+    );
+    expect(of([], 0)).toBeNull();
+  });
+
+  test('an opened sale says what came back, what is left and what still goes to the customer', () => {
+    const back = [
+      { amount: 45_000, exchange: null },
+      { amount: 5_000, exchange: null },
+    ];
+    const standing = { cancelled: null, giveBack: null };
+    expect(saleAfterReturns(150_000, back, standing)).toEqual({
+      label: 'Retur barang',
+      returned: 50_000,
+      left: 100_000,
+      toGiveBack: 0,
+    });
+    const waits = { cancelled: null, giveBack: { cash: [], cashTotal: 20_000, other: 5_000 } };
+    expect(saleAfterReturns(150_000, back, waits)?.toGiveBack).toBe(25_000);
+    expect(saleAfterReturns(150_000, [], standing)).toBeNull();
+    const cancelled = { at: 1, byName: null, reason: 'Batal' };
+    expect(saleAfterReturns(150_000, back, { ...waits, cancelled })).toBeNull();
   });
 
   test('downloads each sale with its customer, items, pieces and total', () => {

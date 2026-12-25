@@ -71,7 +71,7 @@ import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
-import { returnByLine, returnsTitle, useSaleReturn } from '../sale-return.js';
+import { returnByLine, returnsTitle, saleAfterReturns, useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
 import { CancelStatus, ReturnStatus } from './CancelStatus.js';
 import { ReturnSaleDialog } from './ReturnSaleDialog.js';
@@ -450,6 +450,7 @@ function SalePane({
         });
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
+  const after = sale === null ? null : saleAfterReturns(sale.total, giveBackGoods.done, cancel);
   const cancellable = cancel.status !== 'unavailable' && cancel.status !== 'cancelled';
   // Corrections to the finished sale wait under "Lainnya", each opening its own dialog, the cancel
   // last and in red. While a cancel or a return is asked, nothing else is taken back from the sale:
@@ -694,6 +695,28 @@ function SalePane({
                 {formatMoney(sale.total)}
               </span>
             </div>
+            {after === null ? null : (
+              <>
+                <div
+                  className="flex justify-between gap-3 pt-1 text-body"
+                  data-testid={`${pane}.returned`}
+                >
+                  <span className="text-text-muted">{after.label}</span>
+                  <span className="tabular text-text">{`−${formatMoney(after.returned)}`}</span>
+                </div>
+                <div
+                  className="flex items-baseline justify-between gap-3 pt-1"
+                  data-testid={`${pane}.afterReturns`}
+                >
+                  <span className="text-body font-semibold text-text">
+                    {tsales('sales.history.afterReturns')}
+                  </span>
+                  <span className="tabular text-heading font-semibold text-text">
+                    {formatMoney(after.left)}
+                  </span>
+                </div>
+              </>
+            )}
           </section>
           <section>
             <h3 className="pb-1 text-heading font-semibold text-text">
@@ -786,6 +809,19 @@ function SalePane({
                   <span className="tabular text-body text-text">{formatMoney(-refund.amount)}</span>
                 </li>
               ))}
+              {after === null || after.toGiveBack === 0 ? null : (
+                <li
+                  className="flex items-baseline justify-between gap-3 py-1"
+                  data-testid={`${pane}.toGiveBack`}
+                >
+                  <span className="text-body font-semibold text-text">
+                    {tsales('sales.history.detail.toGiveBack')}
+                  </span>
+                  <span className="tabular text-body font-semibold text-text">
+                    {formatMoney(after.toGiveBack)}
+                  </span>
+                </li>
+              )}
             </ul>
           </section>
           {cancel.cancelled === null ? (

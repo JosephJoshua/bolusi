@@ -71,6 +71,7 @@ import {
   returnByLine,
   returnHint,
   returnsTitle,
+  saleAfterReturns,
   useSaleReturn,
   type PiecesForm,
   type SaleReturn,
@@ -396,6 +397,7 @@ function SaleDetail({
     );
   }
   const giveBack = cancel.giveBack;
+  const after = sale === null ? null : saleAfterReturns(sale.total, giveBackGoods.done, cancel);
   const cashBack = giveBack !== null && giveBack.cashTotal > 0;
   const dueText =
     receipt.bonDueAt === null
@@ -565,6 +567,22 @@ function SaleDetail({
                 strong
                 testID={`${testID}.total`}
               />
+              {after === null ? null : (
+                <>
+                  <AmountRow
+                    label={after.label}
+                    value={-after.returned}
+                    signed
+                    testID={`${testID}.returned`}
+                  />
+                  <AmountRow
+                    label={tsales('sales.history.afterReturns')}
+                    value={after.left}
+                    strong
+                    testID={`${testID}.afterReturns`}
+                  />
+                </>
+              )}
             </Rows>
           </Section>
           <Section title={tsales('sales.history.detail.payments')} testID={`${testID}.payments`}>
@@ -629,6 +647,14 @@ function SaleDetail({
                   testID={`${testID}.refund.${String(index)}`}
                 />
               ))}
+              {after === null || after.toGiveBack === 0 ? null : (
+                <AmountRow
+                  label={tsales('sales.history.detail.toGiveBack')}
+                  value={after.toGiveBack}
+                  strong
+                  testID={`${testID}.toGiveBack`}
+                />
+              )}
             </Rows>
           </Section>
           <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />

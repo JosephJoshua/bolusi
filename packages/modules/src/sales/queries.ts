@@ -1658,7 +1658,7 @@ export interface DaySaleRow {
   readonly itemNames: readonly string[];
   /** Taken back with "Batalkan penjualan": listed, never counted in the day's takings. */
   readonly cancelled: boolean;
-  /** What its returns took off, whenever they were: the day's takings count the rest. */
+  /** What its returns took off, whenever they were; each comes off the day it was (`dayReturns`). */
   readonly returned: number;
   /** All of `returned` came back for other goods ("Tukar barang"), none for money. */
   readonly exchanged: boolean;
@@ -1721,7 +1721,7 @@ async function saleRows(
   const customerIds = [
     ...new Set(shown.flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId]))),
   ];
-  const [lines, customers, names, returns] = await Promise.all([
+  const [lines, customers, names, returned] = await Promise.all([
     qctx.db
       .selectFrom('salesSaleLines')
       .select(['saleId', 'name'])
@@ -1741,23 +1741,8 @@ async function saleRows(
       qctx.db,
       shown.map((sale) => sale.soldBy),
     ),
-    qctx.db
-      .selectFrom('salesReturns')
-      .select((eb) => [
-        'saleId',
-        eb.fn.sum<number | string>('amount').as('amount'),
-        eb.fn.count<number | string>('id').as('all'),
-        eb.fn.count<number | string>('exchangeSaleId').as('exchanged'),
-      ])
-      .where('tenantId', '=', qctx.tenantId)
-      .where('saleId', 'in', ids)
-      .groupBy('saleId')
-      .execute(),
+    returnedOfSales(qctx, ids),
   ]);
-  const exchanged = new Set(
-    returns.filter((row) => Number(row.all) === Number(row.exchanged)).map((row) => row.saleId),
-  );
-  const returnedOf = new Map(returns.map((row) => [row.saleId, Number(row.amount)]));
   const itemNames = new Map<string, string[]>();
   for (const line of lines) {
     const list = itemNames.get(line.saleId) ?? [];
@@ -1775,9 +1760,38 @@ async function saleRows(
     pieces: Number(sale.pieces),
     itemNames: itemNames.get(sale.id) ?? [],
     cancelled: sale.cancelledAt !== null,
-    returned: returnedOf.get(sale.id) ?? 0,
-    exchanged: exchanged.has(sale.id),
+    ...(returned.get(sale.id) ?? NOT_RETURNED),
   }));
+}
+
+/** What came back of a sale: worth how much, and whether all of it was swapped for other goods. */
+export type SaleReturned = Pick<DaySaleRow, 'returned' | 'exchanged'>;
+
+export const NOT_RETURNED: SaleReturned = { returned: 0, exchanged: false };
+
+/** What came back of each asked-for sale; a sale with no return is left out. */
+export async function returnedOfSales(
+  qctx: Qctx,
+  saleIds: readonly string[],
+): Promise<ReadonlyMap<string, SaleReturned>> {
+  const rows = await qctx.db
+    .selectFrom('salesReturns')
+    .select((eb) => [
+      'saleId',
+      eb.fn.sum<number | string>('amount').as('amount'),
+      eb.fn.count<number | string>('id').as('all'),
+      eb.fn.count<number | string>('exchangeSaleId').as('exchanged'),
+    ])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('saleId', 'in', [...saleIds])
+    .groupBy('saleId')
+    .execute();
+  return new Map(
+    rows.map((row) => [
+      row.saleId,
+      { returned: Number(row.amount), exchanged: Number(row.all) === Number(row.exchanged) },
+    ]),
+  );
 }
 
 export const daySalesQuery = {
@@ -1785,6 +1799,35 @@ export const daySalesQuery = {
   permission: SALES_PERMISSION.read,
   input: daySalesInput,
   handler: daySalesHandler,
+} as const;
+
+/**
+ * What goods brought back between `from` and `to` took off, whenever they were sold: a return comes
+ * off the day it was, so a past day's figure stays, as Laporan counts it. A cancelled sale and its
+ * returns count nowhere.
+ */
+async function dayReturnsHandler(
+  input: z.output<typeof daySalesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<{ readonly amount: number }>> {
+  const row = await qctx.db
+    .selectFrom('salesReturns')
+    .innerJoin('salesSales', 'salesSales.id', 'salesReturns.saleId')
+    .select((eb) => eb.fn.sum<number | string | null>('salesReturns.amount').as('amount'))
+    .where('salesReturns.tenantId', '=', qctx.tenantId)
+    .where('salesReturns.storeId', '=', qctx.storeId ?? '')
+    .where('salesSales.cancelledAt', 'is', null)
+    .where('salesReturns.returnedAt', '>=', input.from)
+    .where('salesReturns.returnedAt', '<', input.to)
+    .executeTakeFirst();
+  return { rows: [{ amount: Number(row?.amount ?? 0) }], nextCursor: null };
+}
+
+export const dayReturnsQuery = {
+  name: 'dayReturns',
+  permission: SALES_PERMISSION.read,
+  input: daySalesInput,
+  handler: dayReturnsHandler,
 } as const;
 
 // ── findSales ──────────────────────────────────────────────────────────────────────────────────

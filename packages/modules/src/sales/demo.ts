@@ -1171,6 +1171,16 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'dayReturns') {
+        const from = Number(input['from']);
+        const to = Number(input['to']);
+        const amount = [...recorded.values()]
+          .filter((sale) => sale.cancelled === null)
+          .flatMap((sale) => sale.returns)
+          .filter((row) => row.at >= from && row.at < to)
+          .reduce((sum, row) => sum + row.amount, 0);
+        return Promise.resolve({ rows: [{ amount }], nextCursor: null });
+      }
       if (name === 'findSales') {
         const itemIndex = new FuzzyIndex(deps.itemDocuments?.() ?? []);
         const people = customerIndex();
@@ -1435,14 +1445,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                 keptOf(sale.customerId) === keptOf(String(input['customerId'])) &&
                 recorded.get(sale.id)?.cancelled === null,
             )
-            .map(({ id, saleNumber, total, pieces, soldAt, items }) => ({
-              id,
-              saleNumber,
-              total,
-              pieces,
-              soldAt,
-              items,
-            }))
+            .map(({ id, saleNumber, total, pieces, soldAt, items }) => {
+              const { returned, exchanged } = dayRow(recorded.get(id)!);
+              return { id, saleNumber, total, pieces, soldAt, items, returned, exchanged };
+            })
             .sort((a, b) => b.soldAt - a.soldAt),
           nextCursor: null,
         });

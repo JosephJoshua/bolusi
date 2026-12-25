@@ -18,8 +18,13 @@ import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface DaySales {
   readonly rows: readonly DaySaleRow[];
-  /** The day had more sales than one read holds. */
+  /** There were more sales than one read holds. */
   readonly more: boolean;
+}
+
+/** A day's sales, and what goods brought back that day took off, whenever they were sold. */
+export interface SalesOfDay extends DaySales {
+  readonly returned: number;
 }
 
 export interface SalesDay {
@@ -32,12 +37,15 @@ export interface SalesDay {
   /** Null on today: there is no later day yet. */
   readonly next: (() => void) | null;
   readonly toToday: () => void;
-  readonly query: QueryState<DaySales>;
+  readonly query: QueryState<SalesOfDay>;
   /** What each sale still owes on bon, by sale id; empty for someone who may not read Kas. */
   readonly owed: ReadonlyMap<string, number>;
   /** The day's sales, newest first; empty until read. */
   readonly all: readonly DaySaleRow[];
-  /** The day's count and takings ("3 penjualan · Rp 450.000"); null until read or when empty. */
+  /**
+   * The day's count and takings ("3 penjualan · Rp 450.000"), with what came back that day and what
+   * is left when anything did; null until read or when nothing was sold or brought back.
+   */
   readonly summary: string | null;
   /** What an empty day says: today may still sell, a past day is done. */
   readonly emptyTitle: string;
@@ -67,11 +75,19 @@ export function useSalesDay(
   const [nonce, setNonce] = useState(0);
   const today = dayStart(now());
   const day = chosen === null ? today : Math.min(chosen, today);
-  const query = useSalesQuery<DaySales>(
-    (rt) =>
-      rt
-        .query('daySales', { from: day, to: shiftDay(day, 1) })
-        .then((page) => ({ rows: page.rows, more: page.nextCursor !== null })),
+  const query = useSalesQuery<SalesOfDay>(
+    async (rt) => {
+      const range = { from: day, to: shiftDay(day, 1) };
+      const [page, returns] = await Promise.all([
+        rt.query('daySales', range),
+        rt.query('dayReturns', range),
+      ]);
+      return {
+        rows: page.rows,
+        more: page.nextCursor !== null,
+        returned: returns.rows[0]?.amount ?? 0,
+      };
+    },
     `daySales:${String(day)}:${String(nonce)}`,
   );
   const balances = useMoneyQuery(
@@ -102,18 +118,7 @@ export function useSalesDay(
     query,
     owed: balances.status === 'ready' ? balances.data : new Map(),
     all: query.status === 'ready' ? query.data.rows : [],
-    summary:
-      query.status === 'ready' && query.data.rows.some((row) => !row.cancelled)
-        ? tsales('sales.history.summary', {
-            count: query.data.rows.filter((row) => !row.cancelled).length,
-            amount: formatMoney(
-              query.data.rows.reduce(
-                (sum, row) => sum + (row.cancelled ? 0 : row.total - row.returned),
-                0,
-              ),
-            ),
-          })
-        : null,
+    summary: query.status === 'ready' ? daySummary(query.data) : null,
     emptyTitle: tsales(isToday ? 'sales.history.noneToday' : 'sales.history.noneDay'),
     download: (rows, allDays) =>
       query.status === 'ready'
@@ -128,6 +133,43 @@ export function useSalesDay(
   };
 }
 
+/**
+ * A day's takings as Laporan counts them: its sales as sold, less what came back that day, whenever
+ * it was sold. A later return never changes a past day.
+ */
+export function daySummary({
+  rows,
+  returned,
+}: Pick<SalesOfDay, 'rows' | 'returned'>): string | null {
+  const standing = rows.filter((row) => !row.cancelled);
+  const sold = standing.reduce((sum, row) => sum + row.total, 0);
+  const facts = [
+    ...(standing.length === 0
+      ? []
+      : [
+          tsales('sales.history.summary', {
+            count: standing.length,
+            amount: formatMoney(sold),
+          }),
+        ]),
+    ...(returned === 0
+      ? []
+      : [
+          tsales('sales.return.badge', { amount: formatMoney(returned) }),
+          // With nothing sold, what came back says it all.
+          ...(standing.length === 0
+            ? []
+            : [tsales('sales.history.afterReturnsOf', { amount: signedMoney(sold - returned) })]),
+        ]),
+  ];
+  return facts.length === 0 ? null : joinFactsWhole(facts);
+}
+
+/** A day that gave back more than it sold is below zero. */
+function signedMoney(amount: number): string {
+  return amount < 0 ? `\u2212${formatMoney(-amount)}` : formatMoney(amount);
+}
+
 export interface SaleFlag {
   readonly text: string;
   readonly tone: 'danger' | 'warning';
@@ -135,7 +177,10 @@ export interface SaleFlag {
 }
 
 /** The one sign a listed sale carries: cancelled, still owing on bon, or partly returned. */
-export function saleFlag(row: DaySaleRow, owed: number): SaleFlag | null {
+export function saleFlag(
+  row: Pick<DaySaleRow, 'cancelled' | 'returned' | 'exchanged'>,
+  owed: number,
+): SaleFlag | null {
   if (row.cancelled)
     return { text: tsales('sales.cancel.badge'), tone: 'danger', kind: 'cancelled' };
   if (owed > 0) {
