@@ -1841,7 +1841,8 @@
     "busiest": "Busiest at {hour}.",
     "search": "Search {what}",
     "showMore": "Show more",
-    "shownOf": "{shown} of {total}"
+    "shownOf": "{shown} of {total}",
+    "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost."
   },
   "web": {
     "push": {

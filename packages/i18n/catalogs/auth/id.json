@@ -1841,7 +1841,8 @@
     "busiest": "Paling ramai pukul {hour}.",
     "search": "Cari {what}",
     "showMore": "Tampilkan lebih banyak",
-    "shownOf": "{shown} dari {total}"
+    "shownOf": "{shown} dari {total}",
+    "unpricedBoth": "Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya."
   },
   "web": {
     "push": {
