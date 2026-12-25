@@ -826,7 +826,7 @@ describe('payment methods', () => {
     const edc = method({ central: false, kind: 'edc' });
     expect(methodSummary(edc, stores, null, new Set())).toBe('EDC');
     const fees = (percent: number) =>
-      new Map([[edc.id, { accountId: edc.id, percent, freeUpTo: 0 }]]);
+      new Map([[edc.id, { accountId: edc.id, percent, freeUpTo: 0, from: '2026-12-01' }]]);
     expect(methodSummary(edc, stores, fees(70), new Set())).toBe('EDC · Potongan 0,7%');
     expect(methodSummary(edc, stores, fees(0), new Set())).toBe('EDC · Tanpa potongan');
     expect(methodSummary(edc, stores, new Map(), new Set())).toBe(
