@@ -14,6 +14,8 @@ export interface SourcedMove {
   readonly useId: string | null;
   /** What it changed the usable stock by. */
   readonly qty: number;
+  /** For a count of the shelf, how many were there: the stock from then on. Null otherwise. */
+  readonly counted: number | null;
 }
 
 /** What the stock's own records say of where pieces came from, by the id a movement is filed under. */
@@ -44,6 +46,14 @@ export function takenFrom(
     if (move.useId !== null && sources.voided.has(move.useId)) continue;
     const shelf = shelves.get(move.storeId) ?? { held: 0, from: new Set<string>() };
     shelves.set(move.storeId, shelf);
+    if (move.counted !== null) {
+      // A count says what is there, whatever the device that counted thought was: only what stock
+      // lacked is from nobody knows where.
+      if (move.counted > Math.max(0, shelf.held)) shelf.from.add(UNKNOWN);
+      shelf.held = move.counted;
+      if (shelf.held <= 0) shelf.from.clear();
+      continue;
+    }
     if (move.qty < 0) {
       if (move.kind === 'taken') {
         const [only] = shelf.from;
@@ -82,7 +92,18 @@ export async function takenSuppliers(
   if (itemIds.length === 0) return out;
   const rows = await db
     .selectFrom('inventoryMovements')
-    .select(['id', 'storeId', 'itemId', 'at', 'kind', 'useKind', 'useId', 'qty', 'place'])
+    .select([
+      'id',
+      'storeId',
+      'itemId',
+      'at',
+      'kind',
+      'useKind',
+      'useId',
+      'qty',
+      'place',
+      'counted',
+    ])
     .select('fromPlace')
     .where('itemId', 'in', [...itemIds])
     .execute();
@@ -163,6 +184,7 @@ export async function takenSuppliers(
       kind: row.kind,
       useId: row.useId,
       qty: placeQty({ qty: Number(row.qty), place: row.place, fromPlace: row.fromPlace }, 'stock'),
+      counted: row.kind === 'counted' && row.place === 'stock' ? Number(row.counted ?? 0) : null,
     });
   }
   for (const moves of byItem.values()) {

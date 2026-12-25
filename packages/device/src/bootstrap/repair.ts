@@ -55,6 +55,7 @@ import { createRepairRuntime, type RepairMediaSeams } from '../models/repair/run
 import type { Bootstrapped } from './bootstrap.js';
 import { notesMediaSeamsFor } from './notes.js';
 import { createRepairPrinting, type PrintPlatform } from './repair-printing.js';
+import { payloadOf, STOCK_REJECTED_SUBJECTS } from './refused-stock-subjects.js';
 import type { AppRuntime } from './runtime.js';
 import type { RejectedSubject, RejectedSubjectReaders } from './sync-status-reads.js';
 
@@ -281,11 +282,12 @@ export function createSessionRepairRuntime(deps: {
 }
 
 /**
- * Names the servisan a refused change was about, for the sync problems list: "Servisan K7Q-0042".
+ * Names what a refused change was about, for the sync problems list: "Servisan K7Q-0042".
  * A refused intake leaves no servisan, so its own signed op names it, with its customer; what was
  * saved with that intake is redone with it, so it is listed under it.
  */
 export const REPAIR_REJECTED_SUBJECTS: RejectedSubjectReaders = {
+  ...STOCK_REJECTED_SUBJECTS,
   [REPAIR_CUSTOMER_ENTITY]: async (db: Kysely<ClientDatabase>, ids: readonly string[]) => {
     const names = await customerNames(db, ids);
     const intakes = await refusedIntakes(db);
@@ -470,18 +472,6 @@ async function customerNames(
     if (typeof name === 'string') names.set(row.entityId, name);
   }
   return names;
-}
-
-/** A signed op's payload, or null when it does not parse. */
-function payloadOf(signedCoreJcs: string): Readonly<Record<string, unknown>> | null {
-  try {
-    const { payload } = JSON.parse(signedCoreJcs) as { readonly payload?: unknown };
-    return typeof payload === 'object' && payload !== null
-      ? (payload as Readonly<Record<string, unknown>>)
-      : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The document a money entry's signed op is for, if it names one. */

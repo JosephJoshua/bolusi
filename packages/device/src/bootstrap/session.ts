@@ -535,8 +535,10 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
           readPeopleNames(db),
         ]);
         names = everyone;
-        // The screen locks even when recording it fails.
-        await shell.keepSignIns(directory.map((user) => user.id)).catch(() => undefined);
+        // Deactivated, or moved to another store, on another device: their session ends here too,
+        // before their work is dropped below, so nothing of it is written again after. The screen
+        // locks even when recording it fails.
+        await shell.keepSignIns(directory.map((user) => user.id)).catch(reportWorkStoreError);
         // Someone who left the roster can never unlock again: drop their saved drafts. Best
         // effort, so a failed delete never costs the switcher its list.
         await deleteWorkExcept(

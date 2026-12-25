@@ -5,6 +5,7 @@
 import type { PinAttemptRow } from '@bolusi/core';
 import { t, translateRoleKey } from '@bolusi/i18n';
 import {
+  pinHelpKeys,
   pinMessage,
   pinPadState,
   pinView,
@@ -154,7 +155,7 @@ export function PinScreen({
             {t(lockedOut ? 'auth.pin.lockedOutTitle' : 'auth.pin.noPinTitle')}
           </p>
           <p className="text-body text-text-muted">
-            {lockedOut ? pinMessage(view) : t('auth.pin.noPinBody')}
+            {t(lockedOut ? pinHelpKeys(user.roleKeys).lockedOut : 'auth.pin.noPinBody')}
           </p>
         </div>
         <div className="flex flex-col">{switchUser}</div>
@@ -218,7 +219,7 @@ export function PinScreen({
           className="rounded-sm bg-surface-alt px-4 py-3 text-center text-body text-text"
           data-testid="pin.forgot.text"
         >
-          {t('auth.pin.forgot')}
+          {t(pinHelpKeys(user.roleKeys).forgot)}
         </p>
       ) : null}
     </PinLayout>

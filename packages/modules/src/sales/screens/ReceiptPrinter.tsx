@@ -40,6 +40,7 @@ export function ReceiptPrinterScreen({
       chrome={chrome}
       title={tsales('sales.receipt.printer')}
       help={tsales('sales.receipt.bluetoothHint')}
+      dirty={false}
       onBack={onClose}
       busy={false}
       errorCode={null}

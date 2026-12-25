@@ -10,6 +10,7 @@ import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
 import type { RepairOpenTarget } from './RepairHome.js';
 import { ApprovalStep } from '@bolusi/modules/approvals/screens';
 import { recordsCosts, type CostPrefill } from '@bolusi/modules/money';
+import { useDoneNote } from '@bolusi/modules/screen-kit';
 import { ShellTabsProvider } from '@bolusi/ui';
 import {
   answersInPlace,
@@ -115,6 +116,7 @@ export function AttentionHome({
   opensReports = false,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
+  const done = useDoneNote();
   const openRequest = (item: AttentionRequest): void => {
     const { request } = item;
     if (visiting || answersInPlace(request)) {
@@ -145,7 +147,10 @@ export function AttentionHome({
           description={describeAttentionRequest(deciding, { namesTicket: visiting })}
           now={now()}
           askedAt={attentionTime(deciding.request.requestedAt, now())}
-          onDone={() => setDeciding(null)}
+          onDone={(notice) => {
+            done.say(notice);
+            setDeciding(null);
+          }}
           onCancel={() => setDeciding(null)}
         />
       </ShellTabsProvider>

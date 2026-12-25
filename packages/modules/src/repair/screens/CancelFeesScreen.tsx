@@ -91,6 +91,7 @@ function FeesForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.fees.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={tn('repair.fees.save')}
       onPrimary={() => form.save(onClose)}

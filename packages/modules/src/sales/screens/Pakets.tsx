@@ -23,7 +23,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
-import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
+import {
+  limitText,
+  useDoneNote,
+  type DiscardGuard,
+  type StepBack,
+} from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -121,6 +126,7 @@ export function PaketsSurface({
       chrome={chrome}
       title={tsales('sales.pakets.title')}
       help={tsales('sales.pakets.hint')}
+      dirty={false}
       onBack={onClose}
       notice={note}
       onClearNotice={() => say(null)}
@@ -231,6 +237,7 @@ function PaketStep({
     <FlowScreen
       chrome={chrome}
       title={tsales(row === null ? 'sales.pakets.newTitle' : 'sales.pakets.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         form.confirming !== null ? (
@@ -317,6 +324,7 @@ function PaketStep({
                     min={1}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
+                    limitLabel={limitText}
                     testID={`${testID}.item.${item.itemId}.qty`}
                   />
                   <TextButton

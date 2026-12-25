@@ -111,6 +111,13 @@ export function demoReturns(options: DemoReturnsOptions) {
         open: line.qty - replaced - refused - credited,
       };
     });
+  /** As `sentBackOf`: pieces of an order's part away at the supplier or credited. */
+  const sentBack = (orderId: string, itemId: string): number =>
+    returns
+      .filter((ret) => ret.orderId === orderId)
+      .flatMap(linesOf)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + line.sent - line.replaced - line.refused, 0);
   const row = (ret: DemoReturn): ReturnRow => {
     const lines = linesOf(ret);
     return {
@@ -229,6 +236,7 @@ export function demoReturns(options: DemoReturnsOptions) {
   };
 
   return {
+    sentBack,
     /** Credit notes, which lower what the store owes the supplier like a payment does. */
     creditParts: (): readonly PaymentPart[] => credits.filter((credit) => credit.voidedAt === null),
     queries: {

@@ -353,6 +353,17 @@ describe('the sync client constructs, starts, and drives a REAL cycle (task 89 a
     client.stop();
   });
 
+  test('a sync that got through reads online, though the network report missed coming back', async () => {
+    const { client } = await build({ online: false });
+    await client.start();
+    expect(client.isOffline()).toBe(true);
+    client.requestManual();
+    await client.settle();
+    expect(client.syncState().lastSuccessfulSyncAt).not.toBeNull();
+    expect(client.isOffline()).toBe(false);
+    client.stop();
+  });
+
   test('subscribe fires on cycle completion — the signal Root re-reads SyncState on', async () => {
     const { client } = await build({ online: true });
     let notifications = 0;

@@ -6,6 +6,12 @@ import { ChainBuilder, makeWorld, noblePort, nodeColumnAead, opRowOf } from '@bo
 import idCatalog from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '@bolusi/modules/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog } from '@bolusi/modules/repair';
+import { registerInventoryCatalog } from '@bolusi/modules/inventory';
+import enInventory from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
+import idInventory from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
+import { registerPurchasingCatalog } from '@bolusi/modules/purchasing';
+import enPurchasing from '@bolusi/modules/purchasing/i18n/en.json' with { type: 'json' };
+import idPurchasing from '@bolusi/modules/purchasing/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '@bolusi/modules/sales';
 import idSales from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
 import enSales from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
@@ -32,6 +38,8 @@ let db: ClientDb;
 beforeAll(() => {
   registerRepairCatalog({ id: idCatalog, en: enCatalog });
   registerSalesCatalog({ id: idSales, en: enSales });
+  registerInventoryCatalog({ id: idInventory, en: enInventory });
+  registerPurchasingCatalog({ id: idPurchasing, en: enPurchasing });
 });
 
 beforeEach(async () => {
@@ -344,4 +352,86 @@ test('a refused intake is one row that says whose it was, with the reason of its
 
   await markRejectionsHandled(db, maker, refusedOpIds(reads), 10);
   expect((await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected).toEqual([]);
+});
+
+test('a refused stock or supplier change names its document and its parts', async () => {
+  const builder = new ChainBuilder(makeWorld(4407, noblePort), noblePort);
+  builder.genesis();
+  const id = (tail: string) => `01920000-0000-7000-8000-0000000f0a${tail}`;
+  const [lcd, transfer, retur] = [id('01'), id('02'), id('03')];
+  await db.db
+    .insertInto('inventoryItems')
+    .values({
+      id: lcd,
+      tenantId: 't',
+      name: 'LCD Redmi 9',
+      nameAuto: 0,
+      fieldValues: '{}',
+      archived: 0,
+      createdAt: 1,
+      createdBy: 'u',
+      updatedAt: 1,
+      updatedBy: 'u',
+    })
+    .execute();
+  const op = (type: string, entityType: string, entityId: string, payload: object) =>
+    builder.append({ type, entityType, entityId, payload } as never);
+  const sent = op('inventory.transfer_sent', 'inventory_transfer', transfer, {
+    transferNumber: 'TR-K7Q-0018',
+    lines: [{ itemId: lcd, name: 'LCD Redmi 9', qty: 1 }],
+  });
+  const refused = {
+    // A send that stands: its answer to a withdrawn request is what the server refused.
+    answered: op('inventory.stock_request_answered', 'inventory_stock_request', id('04'), {
+      transferId: transfer,
+    }),
+    priced: op('inventory.transfer_priced', 'inventory_transfer_price', transfer, {
+      itemId: lcd,
+      unitPrice: 1000,
+    }),
+    returned: op('purchasing.return_sent', 'purchasing_return', retur, {
+      returnNumber: 'RT-K7Q-0007',
+      lines: [
+        { itemId: lcd, name: 'LCD Redmi 9', qty: 1 },
+        { itemId: id('05'), name: 'Baterai', qty: 1 },
+      ],
+    }),
+    settled: op('purchasing.return_settled', 'purchasing_return_settlement', id('06'), {
+      returnId: retur,
+      lines: [{ itemId: lcd, qty: 1 }],
+    }),
+    moved: op('inventory.stock_received', 'inventory_movement', id('07'), {
+      itemId: lcd,
+      qty: 1,
+      source: { kind: 'purchase', id: id('08'), label: 'PO-K7Q-0002' },
+    }),
+  };
+  for (const one of [sent, ...Object.values(refused)]) {
+    await insertOpLogRow(db.db, opRowOf(one), {
+      syncStatus: 'local',
+      syncedAt: null,
+      arrivalSeq: null,
+    });
+    if (one === sent) continue;
+    await markSyncResult(db.db as unknown as Parameters<typeof markSyncResult>[0], {
+      id: one.id,
+      currentStatus: 'local',
+      event: { kind: 'rejected', rejectionCode: 'RULE_VIOLATED', rejectionReason: 'x' },
+    });
+  }
+  const maker = await makerOf(sent.id);
+  const rows = (await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected;
+  const subjects = Object.fromEntries(
+    Object.entries(refused).map(([key, one]) => [
+      key,
+      rows.find((row) => row.opId === one.id)?.subject,
+    ]),
+  );
+  expect(subjects).toEqual({
+    answered: 'Kiriman TR-K7Q-0018',
+    priced: 'Kiriman TR-K7Q-0018 · LCD Redmi 9',
+    returned: 'Retur RT-K7Q-0007 · LCD Redmi 9 + 1 lainnya',
+    settled: 'Retur RT-K7Q-0007 · LCD Redmi 9',
+    moved: 'PO-K7Q-0002 · LCD Redmi 9',
+  });
 });

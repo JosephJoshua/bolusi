@@ -24,8 +24,11 @@ afterEach(() => {
 /** Stores nothing: hands back what was taken. */
 const asIs = <T,>(taken: T): Promise<T> => Promise.resolve(taken);
 
-function mount(handoff?: HandoffBridge): CaptureDialogs & { unmount: () => void } {
-  const dialogs = createCaptureDialogs(handoff);
+function mount(
+  handoff?: HandoffBridge,
+  options?: { readonly filesAlways?: boolean },
+): CaptureDialogs & { unmount: () => void } {
+  const dialogs = createCaptureDialogs(handoff, options);
   const { unmount } = render(
     <TooltipProvider>
       <dialogs.Host />
@@ -136,6 +139,25 @@ describe('webcam', () => {
     );
     fireEvent.keyDown(screen.getByTestId('desktop.camera'), { key: 'Escape' });
     await waitFor(() => expect(photo).toBeNull());
+  });
+
+  it('takes no saved picture for a photo of the person themselves, and says what to do instead', async () => {
+    cameras([]);
+    const dialogs = mount(undefined, { filesAlways: true });
+    act(() => void dialogs.capture.photo({ title: 'Nota' }, asIs));
+    await screen.findByTestId('desktop.camera.problem');
+    expect(screen.queryAllByTestId('desktop.camera.file')).not.toHaveLength(0);
+    act(
+      () =>
+        void dialogs.capture.photo(
+          { title: 'Foto absen masuk', facing: 'front', otherwise: 'Pilih Lupa absen.' },
+          asIs,
+        ),
+    );
+    expect((await screen.findByTestId('desktop.camera.otherwise')).textContent).toBe(
+      'Pilih Lupa absen.',
+    );
+    expect(screen.queryAllByTestId('desktop.camera.file')).toHaveLength(0);
   });
 
   it('tells a refused camera apart from a missing one', async () => {

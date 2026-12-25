@@ -157,6 +157,14 @@
       "types": "./dist/screen-kit/screens/draft-card.d.ts",
       "default": "./dist/screen-kit/screens/draft-card.js"
     },
+    "./screen-kit/screens/views": {
+      "types": "./dist/screen-kit/screens/views.d.ts",
+      "default": "./dist/screen-kit/screens/views.js"
+    },
+    "./screen-kit/screens/leave-step": {
+      "types": "./dist/screen-kit/screens/leave-step.d.ts",
+      "default": "./dist/screen-kit/screens/leave-step.js"
+    },
     "./screen-kit/desktop/draft-card": {
       "types": "./dist/screen-kit/desktop/draft-card.d.ts",
       "default": "./dist/screen-kit/desktop/draft-card.js"

@@ -5,6 +5,7 @@ import { dayStart } from '../money/kas.js';
 import type { QueryState } from '../screen-kit/live.js';
 import { PURCHASING_PERMISSION, opensBills } from './constants.js';
 import { billOverdue, type BillRow } from './bills/queries.js';
+import type { SupplierRefundRow } from './payments/queries.js';
 import type { OrderRow, SupplierRow } from './queries.js';
 import { useSupplierCredit } from './refund.js';
 import type { ReturnRow } from './returns/queries.js';
@@ -29,6 +30,8 @@ export interface SupplierStanding {
   } | null;
   readonly returns: readonly ReturnRow[];
   readonly returnsTotal: number;
+  /** Money the supplier gave back, latest first; empty for whoever may not read bills. */
+  readonly refunds: readonly SupplierRefundRow[];
 }
 
 export interface SupplierPage {
@@ -50,7 +53,7 @@ export function useSupplierPage(supplierId: string, reloadNonce = 0): SupplierPa
   const query = usePurchasingQuery(
     async (rt): Promise<SupplierStanding | null> => {
       const supplierIds = [supplierId];
-      const [suppliers, orders, returns, bills] = await Promise.all([
+      const [suppliers, orders, returns, bills, refunds] = await Promise.all([
         rt.query('listSuppliers', { text: '', includeArchived: true }),
         rt.query('listOrders', {
           filter: 'open',
@@ -62,6 +65,7 @@ export function useSupplierPage(supplierId: string, reloadNonce = 0): SupplierPa
         readsBills
           ? rt.query('listBills', { filter: 'unpaid', supplierIds, today, limit: 500 })
           : null,
+        readsBills ? rt.query('supplierRefunds', { supplierId }) : null,
       ]);
       const supplier = suppliers.rows.find((row) => row.id === supplierId);
       if (supplier === undefined) return null;
@@ -88,6 +92,7 @@ export function useSupplierPage(supplierId: string, reloadNonce = 0): SupplierPa
               },
         returns: returns.rows,
         returnsTotal: returns.total,
+        refunds: refunds?.rows ?? [],
       };
     },
     `supplierPage:${supplierId}:${String(readsBills)}:${String(today)}:${String(reloadNonce)}`,

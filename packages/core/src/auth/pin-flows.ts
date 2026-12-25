@@ -379,6 +379,13 @@ export async function changePin<DB>(
       'current PIN is incorrect — change refused (api/02-auth §6.6)',
     );
   }
+  if (input.newPin === input.currentPin) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'pin', issue: 'same' },
+      'the new PIN is the one being replaced',
+    );
+  }
   return emitVerifierChange(deps, {
     actorUserId: input.userId,
     targetUserId: input.userId,

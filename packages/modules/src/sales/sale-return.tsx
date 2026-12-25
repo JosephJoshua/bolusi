@@ -74,6 +74,10 @@ export interface PiecesForm {
   readonly late: boolean;
   readonly reason: string;
   readonly setReason: (reason: string) => void;
+  /** Pieces or a reason were filled in, beyond what the form started from. */
+  readonly dirty: boolean;
+  /** Back to what the form started from. */
+  readonly clear: () => void;
   /** Some pieces and a reason. */
   readonly ready: boolean;
 }
@@ -194,6 +198,23 @@ interface ReturnPick {
   readonly cause: RusakCause | null;
 }
 
+const NOTHING_PICKED: ReadonlyMap<string, ReturnPick> = new Map();
+
+/** The same pieces: one put back to 0 is not picked. */
+function samePicks(
+  a: ReadonlyMap<string, ReturnPick>,
+  b: ReadonlyMap<string, ReturnPick>,
+): boolean {
+  const picked = (picks: ReadonlyMap<string, ReturnPick>): string =>
+    JSON.stringify(
+      [...picks]
+        .filter(([, pick]) => pick.qty > 0)
+        .map(([itemId, pick]) => [itemId, pick.qty, pick.damaged, pick.cause])
+        .sort(([x], [y]) => String(x).localeCompare(String(y))),
+    );
+  return picked(a) === picked(b);
+}
+
 /** The pieces and reason an ask named, as its stored input holds them. */
 function askedPicks(input: Readonly<Record<string, unknown>>): {
   picks: Map<string, ReturnPick>;
@@ -299,7 +320,10 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
       next.set(itemId, { ...was, ...change });
       return next;
     });
+  // What the form started from: an ask turned down or taken back, else nothing.
+  const [from, setFrom] = useState({ picks: NOTHING_PICKED, reason: '' });
   const start = (picks: ReadonlyMap<string, ReturnPick>, why: string): void => {
+    setFrom({ picks, reason: why });
     setPicked(picks);
     setReason(why);
   };
@@ -350,6 +374,8 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
       late: sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS),
       reason: shown?.reason ?? reason,
       setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
+      dirty: shown === null && (reason !== from.reason || !samePicks(picked, from.picks)),
+      clear: () => start(from.picks, from.reason),
       ready:
         chosen.length > 0 &&
         reason.trim() !== '' &&

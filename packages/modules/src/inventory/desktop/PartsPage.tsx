@@ -75,6 +75,7 @@ import {
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
+import { archiveManyMessage } from '../elsewhere-view.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { PartDialog } from './dialogs.js';
@@ -217,7 +218,7 @@ export function PartsPage({
   const loaded = query.status === 'ready' ? query.data : null;
   const stale = loaded !== null && loaded.scope !== scope;
 
-  // Ticked items for a bulk step, for whoever manages the list; cleared whenever the list shown
+  // Ticked items for a bulk step, for whoever manages the list or prints labels; cleared whenever the list shown
   // changes, so nothing off screen is ever acted on.
   const ticked = useTicked();
   const [manyTask, setManyTask] = useState<'move' | 'archive' | null>(null);
@@ -231,8 +232,12 @@ export function PartsPage({
     clearTicks();
     setRefused([]);
   }, [scope, clearTicks]);
-  const tickedRows = (loaded?.rows ?? [])
-    .filter((row) => ticked.ids.has(row.id))
+  const tickedItems = (loaded?.rows ?? []).filter((row) => ticked.ids.has(row.id));
+  const tickedRows = tickedItems.map((row) => ({ id: row.id, name: row.name }));
+  // An archived item is no longer sold and a Jasa has nothing to stick one on: neither gets a label.
+  const printsLabels = labels !== null && shownFilter.stock !== 'archived';
+  const labelRows = tickedItems
+    .filter((row) => !row.service)
     .map((row) => ({ id: row.id, name: row.name }));
   const many = useItemsBulk((outcome) => {
     setManyTask(null);
@@ -587,7 +592,7 @@ export function PartsPage({
               label={ti('inventory.list.title')}
               testId="inventory.desk.table"
               checks={
-                canManage && !stale
+                (canManage || printsLabels) && !stale
                   ? {
                       ids: ticked.ids,
                       onChange: ticked.set,
@@ -611,15 +616,15 @@ export function PartsPage({
               countLabel={t('core.bulk.selected', { count: tickedRows.length })}
               actions={
                 <>
-                  {labels === null ? null : (
+                  {!printsLabels || labelRows.length === 0 ? null : (
                     <Button
                       label={ti('inventory.label.action')}
                       size="sm"
-                      onClick={() => setLabelling(tickedRows)}
+                      onClick={() => setLabelling(labelRows)}
                       data-testid="inventory.desk.many.labels"
                     />
                   )}
-                  {orderingView === null ? null : (
+                  {!canManage || orderingView === null ? null : (
                     <Button
                       label={ti(
                         orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
@@ -630,14 +635,16 @@ export function PartsPage({
                       data-testid={`inventory.desk.many.${orderingView === 'slow' ? 'never' : 'again'}`}
                     />
                   )}
-                  <Button
-                    label={ti('inventory.many.move')}
-                    size="sm"
-                    disabled={many.bulk.busy}
-                    onClick={() => setManyTask('move')}
-                    data-testid="inventory.desk.many.moveOpen"
-                  />
-                  {archivedView ? (
+                  {!canManage ? null : (
+                    <Button
+                      label={ti('inventory.many.move')}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => setManyTask('move')}
+                      data-testid="inventory.desk.many.moveOpen"
+                    />
+                  )}
+                  {!canManage ? null : archivedView ? (
                     <Button
                       label={ti('inventory.action.restore')}
                       size="sm"
@@ -648,6 +655,7 @@ export function PartsPage({
                   ) : (
                     <Button
                       label={ti('inventory.action.archive')}
+                      variant="dangerText"
                       size="sm"
                       disabled={many.bulk.busy}
                       onClick={() => setManyTask('archive')}
@@ -690,7 +698,12 @@ export function PartsPage({
           }}
         />
       ) : manyTask === 'archive' ? (
-        <ArchiveItemsDialog many={many} items={tickedRows} onClose={() => setManyTask(null)} />
+        <ArchiveItemsDialog
+          many={many}
+          items={tickedRows}
+          message={archiveManyMessage(tickedItems)}
+          onClose={() => setManyTask(null)}
+        />
       ) : null}
       {labelling !== null && labels !== null ? (
         <LabelDialog

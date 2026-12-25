@@ -82,6 +82,7 @@ export function NotaOrderStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.notaOrder.title')}
+      dirty={fill.pages.length > 0}
       onBack={onCancel}
       // Until a page is taken, taking it is the step.
       primaryLabel={none ? tp('purchasing.notaOrder.take') : notaOrderApplyLabel(fill)}
@@ -261,6 +262,7 @@ function PickPartForLine({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.notaOrder.pick')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

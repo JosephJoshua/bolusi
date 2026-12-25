@@ -38,6 +38,7 @@ export function EverywhereSearch({
     <FlowScreen
       chrome={chrome}
       title={words?.title ?? t('core.everywhere.title')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

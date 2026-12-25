@@ -154,7 +154,7 @@ function ChangePinDialog({
   const done = phase.kind === 'done';
   const submitting = phase.kind === 'submitting';
   const prompt = changePromptKey(phase);
-  const feedback = changeFeedbackKey(phase);
+  const feedback = changeFeedbackKey(phase, person.roleKeys);
   const padState = submitting ? 'busy' : changePadState(phase);
   return (
     <Dialog
@@ -243,6 +243,17 @@ export function PinSteps({
       <p className="text-heading font-semibold text-text" data-testid={`${testId}.prompt`}>
         {prompt}
       </p>
+      {/* The line keeps its height, so the pad does not jump as messages come and go. */}
+      <p
+        role={danger ? 'alert' : undefined}
+        data-testid={`${testId}.message`}
+        className={clsx(
+          'min-h-[22px] text-center text-body',
+          danger ? 'text-danger' : 'text-text-muted',
+        )}
+      >
+        {message ?? ''}
+      </p>
       <PinPad
         key={key}
         state={padState}
@@ -251,17 +262,6 @@ export function PinSteps({
         deleteLabel={t('core.action.delete')}
         testId={`${testId}.pad`}
       />
-      {/* The line keeps its height, so the pad does not jump as messages come and go. */}
-      <p
-        role={danger ? 'alert' : undefined}
-        data-testid={`${testId}.message`}
-        className={clsx(
-          'min-h-[44px] text-center text-body',
-          danger ? 'text-danger' : 'text-text-muted',
-        )}
-      >
-        {message ?? ''}
-      </p>
     </div>
   );
 }

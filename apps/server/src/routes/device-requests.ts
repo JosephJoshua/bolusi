@@ -217,8 +217,16 @@ export function createDeviceRequestsRouter(deps: ServerDeps) {
             .where('deviceRequests.storeId', 'in', storeIds)
             .orderBy('deviceRequests.requestedAt', 'desc')
             .execute();
+          // Only those the reader may approve: someone who also works at another store needs an
+          // owner who holds their rights there too.
+          const mine: typeof rows = [];
+          for (const row of rows) {
+            if (await mayApproveFor(db, acting.tenantId, row.storeId, acting.userId, row.userId)) {
+              mine.push(row);
+            }
+          }
           const res: DeviceRequestsRes = {
-            requests: rows.map((row) => ({
+            requests: mine.map((row) => ({
               id: row.id,
               storeId: row.storeId,
               userId: row.userId,

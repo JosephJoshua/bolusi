@@ -6,11 +6,13 @@ import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { ti } from '../i18n.js';
 import {
+  approveText,
   useApproveOpname,
   useAskOpnameRecount,
   usePrintOpnameSheet,
   useRejectOpname,
   useStartOpname,
+  submitQuestion,
   useSubmitOpname,
 } from '../opname/actions.js';
 import { MAX_OPNAME_NOTE } from '../opname/operations.js';
@@ -176,14 +178,17 @@ export function PrintSheetDialog({
 export function SubmitOpnameDialog({
   opname,
   onClose,
+  onRecounts,
   onDone,
 }: {
   readonly opname: OpnameRow;
   readonly onClose: () => void;
+  /** Show the parts still waiting for their recount. */
+  readonly onRecounts: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const { runner, submit } = useSubmitOpname(opname.id, onDone);
-  const left = opname.partCount - opname.countedCount;
+  const { message, blocked } = submitQuestion(opname);
   return (
     <TaskDialog
       title={ti('inventory.opname.submit.title')}
@@ -191,15 +196,13 @@ export function SubmitOpnameDialog({
       dirty={false}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={ti('inventory.opname.submit.action')}
-      onSubmit={submit}
+      submitLabel={ti(
+        blocked ? 'inventory.opname.submit.toRecount' : 'inventory.opname.submit.action',
+      )}
+      onSubmit={blocked ? onRecounts : submit}
       testId="inventory.desk.opname.submit"
     >
-      <p className="text-body text-text">
-        {left > 0
-          ? ti('inventory.opname.submit.message', { count: left })
-          : ti('inventory.opname.submit.messageAll')}
-      </p>
+      <p className="text-body text-text">{message}</p>
     </TaskDialog>
   );
 }
@@ -208,11 +211,14 @@ export function SubmitOpnameDialog({
 
 export function RecountDialog({
   opnameId,
+  ended,
   itemIds,
   onClose,
   onDone,
 }: {
   readonly opnameId: string;
+  /** Counting had ended: asking opens it again. */
+  readonly ended: boolean;
   readonly itemIds: readonly string[];
   readonly onClose: () => void;
   readonly onDone: () => void;
@@ -231,7 +237,10 @@ export function RecountDialog({
       testId={testId}
     >
       <p className="text-body text-text">
-        {ti('inventory.opname.recount.message', { count: itemIds.length })}
+        {[
+          ti('inventory.opname.recount.message', { count: itemIds.length }),
+          ...(ended ? [ti('inventory.opname.recount.reopens')] : []),
+        ].join(' ')}
       </p>
       <NoteField
         label={ti('inventory.opname.recount.note')}
@@ -252,7 +261,8 @@ export function ApproveOpnameDialog({
 }: {
   readonly opname: OpnameRow;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  /** `checked` false: the server has still to hold it to the approver's limit. */
+  readonly onDone: (checked: boolean) => void;
 }): React.JSX.Element {
   const form = useApproveOpname(opname, onDone);
   const { runner, missingAsZero, setMissingAsZero, note, setNote, limit } = form;
@@ -265,6 +275,7 @@ export function ApproveOpnameDialog({
         ? ti(`inventory.opname.approve.${form.blocked}`)
         : ti(`inventory.opname.approve.problem.${form.blocked}`);
   const uncounted = ready?.review?.uncountedWithStock ?? 0;
+  const says = approveText(form);
   return (
     <TaskDialog
       title={ti('inventory.opname.approve.title')}
@@ -277,20 +288,18 @@ export function ApproveOpnameDialog({
       submitDisabled={blocked !== null || ready === null}
       hint={
         blocked ??
-        (limit === null
+        (limit === null || form.caution === 'serverJudges'
           ? null
           : ti('inventory.opname.approve.limit', { amount: formatMoney(limit) }))
       }
       size="md"
       testId={testId}
     >
-      <p className="text-body text-text" data-testid={`${testId}.adjust`}>
-        {ready === null
-          ? ' '
-          : ready.adjusted === 0
-            ? ti('inventory.opname.approve.adjustNone')
-            : ti('inventory.opname.approve.adjust', { count: ready.adjusted })}
-      </p>
+      {says.adjust === null ? null : (
+        <p className="text-body text-text" data-testid={`${testId}.adjust`}>
+          {says.adjust}
+        </p>
+      )}
       {ready?.review === null || ready === null ? null : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-body">
           <dt className="text-text-muted">
@@ -310,6 +319,11 @@ export function ApproveOpnameDialog({
               : formatMoney(ready.review.gainValue)}
           </dd>
         </dl>
+      )}
+      {says.warning === null ? null : (
+        <div data-testid={`${testId}.caution`}>
+          <Banner tone="warning" message={says.warning} />
+        </div>
       )}
       {uncounted === 0 && !missingAsZero ? null : (
         <Switch

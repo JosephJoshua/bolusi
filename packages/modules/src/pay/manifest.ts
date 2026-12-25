@@ -27,6 +27,7 @@ import {
   attendanceTodayQuery,
   clocksByIdQuery,
   schedulesQuery,
+  leaveUntilQuery,
   unclosedDayQuery,
 } from './attendance-queries.js';
 import {
@@ -293,6 +294,7 @@ export const payModuleManifest = {
     clocksById: clocksByIdQuery,
     schedules: schedulesQuery,
     unclosedDay: unclosedDayQuery,
+    leaveUntil: leaveUntilQuery,
   },
 } as const satisfies ModuleManifest<PayDatabase>;
 

@@ -108,6 +108,7 @@ export function BooksSurface({
       <FlowScreen
         chrome={chrome}
         title={tm('money.book.title')}
+        dirty={false}
         onBack={onClose}
         busy={false}
         errorCode={null}
@@ -182,6 +183,7 @@ export function BooksSurface({
     <FlowScreen
       chrome={chrome}
       title={tm('money.book.title')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -281,6 +283,7 @@ function BookDetail({
     <FlowScreen
       chrome={chrome}
       title={title}
+      dirty={false}
       onBack={onBack}
       notice={notice}
       onClearNotice={onClearNotice}
@@ -377,6 +380,7 @@ function BookFormStep({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={form.saveLabel}
@@ -468,6 +472,7 @@ function VoidStep({
     <FlowScreen
       chrome={chrome}
       title={label}
+      dirty={form.reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={label}
       primaryVariant="destructive"

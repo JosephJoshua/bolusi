@@ -1413,7 +1413,7 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     reversal: 'Replaced by the next handover of the same servisan, once an owner takes one back.',
     apply: storeJobReturnedApplier,
     rule: storeJobReturnedRule,
-    permission: REPAIR_PERMISSION.intake,
+    permission: REPAIR_PERMISSION.handover,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_JOB_ENTITY,
   },

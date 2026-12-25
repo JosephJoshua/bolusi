@@ -654,7 +654,9 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
   phones it fits) and a name format such as `LCD {HP} {Kualitas} {Tambahan}`,
   so names read one way whoever enters them. Choices grow as new values are
   typed ("+ frame"). A name can still be typed for an odd item; a format change
-  renames only the items it named. The owner marks which categories are
+  renames only the items it named. A field stocked per option is not dropped while the category
+  has options, and each option's name is the product's name and its value, shown before saving.
+  In the PC table, rows that differ only in the option become one product. The owner marks which categories are
   spareparts: the take step offers only those and items with no category. Tags
   are free labels on any item.
 - **Finding items:** fuzzy, typo-tolerant search over names, codes, barcodes,
@@ -889,7 +891,19 @@ fixing one part on the spot (lowering still needs a reason).
   one taken after.
 - **Rusak:** a part's damaged pieces, kept apart, are counted in their own box
   (phone, PC and paper) against what Rusak held, and set on approval apart from
-  its stock. An empty Rusak box leaves them uncounted. A recount is of the part.
+  its stock. An empty Rusak box leaves them uncounted. A recount is of the part:
+  its Rusak is counted again too when it was counted before.
+- **Empty is not 0** (2026-12-25): a part nobody counted has an empty box, and none
+  is said by typing 0 or "Tidak ada (0)". Anything but a number up to 99,999 (a
+  scanned barcode, "12+7") is refused as typed; a barcode of a listed item goes to
+  that item. How far the count is off is shown in Periksa only.
+- **Recounts** (2026-12-25): the asker's note stays in view of the counters. A
+  recount is of the shelf now, never judged as of an older paper sheet, and the
+  counting cannot end while one is waiting. Asking for a recount after the counting
+  ended opens it again for every part.
+- **Archived items** still in stock are listed and counted (2026-12-25), so
+  "Jadikan 0" never reaches one nobody could count. A closed opname keeps the
+  parts it had, whatever is added later.
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a
@@ -991,7 +1005,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   it; marking Selesai on someone else's servisan takes it over, 2026-12-01;
   reopening a finished one and finishing it again leaves it with whoever first
   finished it, 2026-12-09), and is earned once the phone has gone home fully paid; with "Bayar nanti",
-  once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
+  once the debt is paid. The rate is the one of the day it was last paid off: a later
+  refund or price cut lowers the amount, never the rate. Cancel fees and warranty claims earn nothing. A refund,
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
   or deduct by hand with a reason (work that came back under warranty).
@@ -1000,7 +1015,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   one balance per person. The person may repay into Kas any time; only an
   owner records a repayment into a bank account or cancels a repayment. A
   Manajer's kasbon limit (2026-12-08) is on what the person would owe with the
-  new kasbon, not the kasbon alone; above it an owner approves.
+  new kasbon, not the kasbon alone; above it an owner approves. Owners are not paid
+  through Gaji, so they are given no kasbon there.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.
@@ -1375,9 +1391,13 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   asked for or drafted, in whole packs. Daily use is the last 60 days, skipping days with
   nothing on the shelf; no seasons. Arrival days are learned per supplier and per store a
   part comes from (the middle of past supplies, the slowest above it as safety, 14 days
-  until one arrives); the owner may set them. The source is the part's last supplier or
-  store asked, and the owner may pin one. The owner's own "Pesan saat sisa" wins; 0 is
-  "Jangan dipesan lagi". Stok's "Perlu dipesan" lists the parts below it, what runs out
+  until one arrives); the owner may set them. The source is the part's last supplier asked,
+  or a store once the part's last two supplies came from it (the Gudang at once when no
+  supplier is known), so one request for idle stock does not replace the supplier; what a
+  store sends to a Gudang is never its source. The owner may pin one, which stops counting
+  when that supplier is archived. A part that servisan here wait for or a booking needs is
+  to order too, even with no use yet. The owner's own "Pesan saat sisa" wins; 0 is
+  "Jangan dipesan lagi", except for who waits. Stok's "Perlu dipesan" lists the parts below it, what runs out
   first on top, each as "Pesan 12 · Cukup 4 hari lagi". At a Gudang, use counts what it
   sends to stores. Tanya AI and Beranda read the same numbers. The owner changes a part's
   number, its source, that source's arrival days and the store's "Pesan tiap" in the part's
@@ -1385,7 +1405,7 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   push when one of its parts will run out before a new order could arrive; each part is told
   once while it stays at risk. The push names no part; a tap opens Perlu dipesan.
   Owners also get two Stok views: "Lama tidak keluar" (on the shelf, nothing moved for 90
-  days, the same list Tanya AI reads) and "Tidak dipesan lagi"; ticked parts become
+  days, the same list Tanya AI reads; a part only ever counted is timed from its first count) and "Tidak dipesan lagi"; ticked parts become
   "Jangan dipesan lagi" or "Pesan lagi" in one step, with Batalkan.
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.
@@ -1474,7 +1494,7 @@ Agreed with the owner on 2026-12-10.
   toko"; the spot is pasted from a map or taken from the phone at the store). A first
   clock in more than 10 minutes after the start time is late, counted from the start time.
 - **Absensi** sits beside Gaji under Kas for owners and Manajer (its own role switch,
-  "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
+  "Lihat dan atur absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
 - **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
@@ -1495,6 +1515,13 @@ Agreed with the owner on 2026-12-10.
   or Manajer approves; or whoever keeps Absensi adds the clock from that day themselves. Nobody adds
   their own. It says who added it and why, stands beside the clocks made with a photo, which are
   never changed, reaches 62 days back at most, and can be taken away again.
+- **How a day is read (2026-12-25):** a shift that runs past midnight stays on the day it began: a
+  "Pulang" before 04.00, within 16 hours of the "Masuk", closes the evening before. Only a "Masuk"
+  says the store was open. Leave counts for days already begun that the person would have worked, and
+  nobody is late on a day they have leave. Two leaves of one person never cover the same day. A clock
+  added by hand is refused when it puts "Pulang" before "Masuk" or repeats one at the same minute.
+  "Tambah absen" also takes someone with no clock that day. On the PC the clock's photo comes from
+  the webcam or a phone, never a file; without either, staff use "Lupa absen".
 
 ## Bookings and the technician queue (2026-12-16)
 
@@ -1834,7 +1861,8 @@ Agreed with the owner. Part of Beranda, for whoever keeps the books; how it is c
 - **Too little history:** before 4 full weeks of records only known bills and pay are counted and it says
   it is not ready. After that it is always called an estimate.
 - **Idle stock before buying:** parts unmoved for 90 days in another store are offered as a request to that
-  store before a supplier order, with one tap back to the supplier. The other store still agrees. The
+  store before a supplier order, never more than it holds less what open requests already ask of it,
+  with one tap back to the supplier. The other store still agrees. The
   supplier stays first when the part would run out before a Kiriman arrives and the supplier is faster.
 - **It helps decide, it never forbids:** at most three plain steps, with amounts and names, which open the
   place where the work is done. Tanya AI answers from the same count.

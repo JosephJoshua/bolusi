@@ -25,8 +25,8 @@ function Form({ field = true }: { readonly field?: boolean }): React.JSX.Element
           closeLabel="Tutup"
           testId="form"
         >
-          <button type="button">Kategori</button>
           {field ? <input aria-label="Jumlah" /> : null}
+          <button type="button">Kategori</button>
         </Dialog>
       ) : null}
       <ConfirmDialog
@@ -79,5 +79,42 @@ describe('the keyboard around a dialog', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     fireEvent.click(await screen.findByTestId('ask.confirm'));
     await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+});
+
+function open(children: React.ReactNode, footer?: React.ReactNode): void {
+  render(
+    <Dialog
+      open
+      onRequestClose={() => undefined}
+      title="Judul"
+      closeLabel="Tutup"
+      footer={footer}
+      testId="dialog"
+    >
+      {children}
+    </Dialog>,
+  );
+}
+
+describe('where a dialog starts', () => {
+  test('opens on itself when it begins with a choice, not on the close button', () => {
+    open(
+      <>
+        <button type="button">Pilih</button>
+        <input aria-label="Catatan" />
+      </>,
+    );
+    expect(document.activeElement).toBe(screen.getByTestId('dialog'));
+  });
+
+  test('leaves focus where the dialog asked for it', () => {
+    open(
+      <input aria-label="Nama" />,
+      <button type="button" autoFocus>
+        Simpan
+      </button>,
+    );
+    expect(document.activeElement).toBe(screen.getByText('Simpan'));
   });
 });

@@ -409,6 +409,8 @@ export interface CounterPerson {
   readonly name: string;
   /** Their roles, already in words. */
   readonly role: string;
+  /** The same roles by key: who can help with their PIN depends on them. */
+  readonly roleKeys?: readonly string[] | undefined;
 }
 
 interface CounterProps {
@@ -831,6 +833,12 @@ function CounterPages({
         setPage(next);
       });
     }
+  };
+  // Stok chosen again on a page within it (Kategori, Tambah banyak, Impor) goes back to the list.
+  const [stockHome, setStockHome] = useState(0);
+  const openStock = (): void => {
+    if (page.kind === 'parts') leave(() => setStockHome((n) => n + 1));
+    else go({ kind: 'parts' });
   };
   const sellItems = [
     ...(showsSale
@@ -1607,9 +1615,11 @@ function CounterPages({
       <InventoryRuntimeProvider runtime={inventory}>
         <SalesRuntimeProvider runtime={sales}>
           <PartsSection
+            purchasing={showsPurchasing ? (purchasing ?? null) : null}
             view={partsList}
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
+            home={stockHome}
             openPart={openPart}
             onOrderLow={
               buysHere && purchasing !== undefined
@@ -1839,7 +1849,7 @@ function CounterPages({
                       label: ti('inventory.list.title'),
                       icon: Package,
                       active: page.kind === 'parts',
-                      onSelect: () => go({ kind: 'parts' }),
+                      onSelect: openStock,
                     },
                   ]
                 : [
@@ -1853,7 +1863,7 @@ function CounterPages({
                           label: ti('inventory.place.stock'),
                           icon: Package,
                           active: page.kind === 'parts',
-                          onSelect: () => go({ kind: 'parts' }),
+                          onSelect: openStock,
                         },
                         ...(showsPurchasing
                           ? [

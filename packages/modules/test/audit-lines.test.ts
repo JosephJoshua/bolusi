@@ -40,6 +40,7 @@ function entryOf(over: Partial<AuditEntry> = {}): AuditEntry {
     entityId: null,
     subject: null,
     amount: null,
+    variant: null,
     part: null,
     note: null,
     changes: [],
@@ -128,6 +129,34 @@ describe('audit lines', () => {
     });
     expect(changes[0]).toMatchObject({ beforeWord: 'Sebelum', difference: null });
     expect(new Set(changes.map((change) => change.key)).size).toBe(changes.length);
+  });
+
+  test('jabatan read by name, on a person and on the jabatan itself', () => {
+    const [line] = auditChanges(
+      entryOf({
+        kind: 'admin',
+        type: 'user.updated',
+        changes: [
+          { field: 'roleIds', of: null, before: 'cashier', after: 'Kasir senior, manager' },
+        ],
+      }),
+    );
+    expect([line?.before, line?.after]).toEqual(['Kasir', 'Kasir senior, Manajer']);
+    expect(auditFacts(entryOf({ entityType: 'role', subject: 'manager' }))).toEqual(['Manajer']);
+  });
+
+  test('a kasbon paid back, cut from pay or written off reads as what it was', () => {
+    const title = (type: string, variant: string | null) => auditTitle(entryOf({ type, variant }));
+    expect(title('pay.advance_settled', 'fromPay')).toBe('Kasbon dipotong dari gaji');
+    expect(title('pay.advance_settled', 'forgiven')).toBe('Sisa kasbon dihapus');
+    expect(title('money.kasbon_settled', 'forgiven')).toBe('Sisa kasbon dihapus');
+    expect(title('money.kasbon_settled', null)).not.toBe('Sisa kasbon dihapus');
+  });
+
+  test('decisions on held work and on a personal device have their own titles', () => {
+    const title = (type: string) => auditTitle(entryOf({ kind: 'admin', type }));
+    expect(title('held_work.declined')).toBe('Catatan tertahan ditolak');
+    expect(title('device.request_approved')).toBe('Permintaan perangkat disetujui');
   });
 
   test('the record, the amount and the part come first; the part named once', () => {

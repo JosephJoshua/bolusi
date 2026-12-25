@@ -16,7 +16,8 @@ import {
 } from '@bolusi/modules/pay/screens';
 import type { PlaceSections } from '@bolusi/modules/repair';
 import { useToastScope, type DiscardGuard, type PlaceStep } from '@bolusi/modules/screen-kit';
-import { SegmentedControl, Shown, space } from '@bolusi/ui';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
+import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 

@@ -92,6 +92,7 @@ import {
   createFetchOrderReader,
   type KtpImage,
   createFetchNotaReader,
+  type AskSent,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -173,7 +174,6 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type AiFindingVerdict,
-  type AskPhoto,
   type ChartSpec,
   type ChatSearchAsk,
   type ChatSyncRequest,
@@ -194,7 +194,7 @@ import {
   type ReportOpen,
 } from '@bolusi/schemas';
 
-import type { Handlers } from '../main/rpc.js';
+import type { Handlers, PlainAnswers } from '../main/rpc.js';
 import {
   actingDeviceAdmin,
   actingDeviceBlocker,
@@ -217,7 +217,7 @@ import type {
   WebPushSubscription,
 } from './api.js';
 import { createHandoffClient } from './handoff.js';
-import { heldPermissions } from './permissions.js';
+import { colleaguePermissions, heldPermissions } from './permissions.js';
 import { initCoreI18n, loadDeviceLocale, saveDeviceLocale, selectableLocale } from './i18n.js';
 
 /** The repair runtime the core builds for whoever is signed in. */
@@ -646,17 +646,6 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       repairRuntime === null
         ? []
         : heldPermissions((permission) => repairRuntime.hasPermission(permission));
-    const colleaguePermissions =
-      repairRuntime === null
-        ? {}
-        : Object.fromEntries(
-            users.map((user) => [
-              user.id,
-              heldPermissions((permission) =>
-                repairRuntime.colleagueHasPermission(user.id, permission),
-              ),
-            ]),
-          );
     const limits =
       repairRuntime === null
         ? {}
@@ -687,7 +676,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       stores: storesView(),
       rightsRead: repairRuntime !== null,
       permissions,
-      colleaguePermissions,
+      colleaguePermissions:
+        repairRuntime === null
+          ? {}
+          : colleaguePermissions(snapshot.names, (id, permission) =>
+              repairRuntime.colleagueHasPermission(id, permission),
+            ),
       limits,
     };
   }
@@ -1175,6 +1169,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         await session?.refreshSettings();
         await session?.refresh();
         await rereadDeviceInfo(booted);
+        // The bundle may name a store opened since: the switch offers it at once.
         if (visitable !== null) {
           const { userId } = visitable;
           const stores = await readVisitableStores(booted.db.db, userId);
@@ -1819,8 +1814,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       question: string,
       conversationId?: string,
       askId?: string,
-      offered = false,
-      photos: readonly AskPhoto[] = [],
+      sent: AskSent = {},
     ) => {
       if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
       const abort = new AbortController();
@@ -1830,8 +1824,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       };
       try {
         return await assistantFor(userId).ask(question, conversationId, {
-          offered,
-          photos,
+          ...sent,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),
@@ -2085,6 +2078,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const load = inventoryFor(userId).loadPhoto;
       return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
     },
+    'inventory.opnameApprovals': (userId: string, opnameIds: readonly string[]) =>
+      inventoryFor(userId).opnameApprovals?.(opnameIds) ?? Promise.resolve({}),
     // The business's other stores (where a Kiriman goes) and what kind of store this PC is in.
     'inventory.otherStores': (userId: string) =>
       inventoryFor(userId).otherStores?.() ?? Promise.resolve([]),
@@ -2212,6 +2207,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'handoff.withdraw': (id: string, seq: number) => handoff.withdraw(id, seq),
     'handoff.unpair': (id: string) => handoff.unpair(id),
   } satisfies Handlers;
+  handlers satisfies PlainAnswers<typeof handlers>;
 
   return {
     handlers,

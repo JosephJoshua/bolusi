@@ -6,6 +6,7 @@
  * open it publishes its back to the shell, so hardware back closes it and the tabs step aside.
  */
 import type { RecordOpener } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import {
   InventoryRuntimeProvider,
   OpnameSurface,
@@ -34,7 +35,7 @@ import {
 } from '@bolusi/modules/screen-kit';
 import { SalesRuntimeProvider, type SalesRuntime } from '@bolusi/modules/sales/screens';
 import type { StockAsk } from '@bolusi/modules/inventory/screens';
-import { SegmentedControl, Shown, space } from '@bolusi/ui';
+import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -302,6 +303,7 @@ export function ItemsHome({
       <Shown when={section === 'stock'}>
         <SalesRuntimeProvider runtime={sales}>
           <PartsSurface
+            purchasing={buys ? (purchasing ?? null) : null}
             chrome={chrome}
             place={place}
             onRegisterPlaceStep={registerStockStep}

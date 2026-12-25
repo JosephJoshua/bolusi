@@ -186,6 +186,11 @@ const addItems = as('addItems', (w) => ({
     { name: 'Baru dua', categoryId: null },
   ],
 }));
+const oneOption = (categoryId: string, colour: string) => ({
+  name: `Tali ${colour}`,
+  categoryId,
+  values: { w: [colour] },
+});
 const addOptions = as('addOptions', (w) => ({
   nameAuto: true,
   categoryId: w.parts,
@@ -554,6 +559,12 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       values: { w: [colour] },
     })),
   })),
+  'items added in a run, an option already listed': then(
+    over(addItems, (w) => ({ items: [oneOption(w.parts, 'Hijau')] })),
+    over(addItems, (w) => ({
+      items: [oneOption(w.parts, 'hijau'), oneOption(w.parts, 'Ungu')],
+    })),
+  ),
   'items added in a run by the counter': over(addItems, {}, 'counter'),
   'options added to a product': then(over(addOptions), options),
   'an option added that is already there': over(addOptions, { options: [{ value: 'HITAM' }] }),

@@ -32,7 +32,8 @@
       "weak": "PIN ini terlalu mudah ditebak. Pilih angka lain.",
       "screenTitle": "Buat PIN",
       "hint": "6 angka. Jangan gunakan tanggal lahir atau 123456.",
-      "failed": "PIN gagal dibuat. Coba lagi."
+      "failed": "PIN gagal dibuat. Coba lagi.",
+      "same": "PIN ini sama dengan PIN lama. Pilih angka lain."
     },
     "change": {
       "title": "Ganti PIN",
@@ -75,7 +76,11 @@
     },
     "noPinTitle": "Belum ada PIN",
     "noPinBody": "Minta pemilik toko membuatkan PIN untuk Anda.",
-    "saving": "Menyimpan PIN…"
+    "saving": "Menyimpan PIN…",
+    "lockedOutOwner": "Minta pemilik utama membuka kunci PIN.",
+    "lockedOutMainOwner": "Masuk dengan PIN yang sama di perangkat lain, atau minta pemilik utama lain membuka kunci PIN di sini.",
+    "forgotOwner": "Minta pemilik utama membuatkan PIN baru. Bisa dilakukan tanpa internet.",
+    "forgotMainOwner": "Hanya pemilik utama lain yang bisa membuatkan PIN baru untuk Anda."
   },
   "enroll": {
     "title": "Daftarkan HP ini",
@@ -334,7 +339,7 @@
     "stockLoss": "Selisih stok",
     "stockLossHint": "Per stok opname: nilai barang yang hilang, dengan harga modal",
     "advance": "Kasbon",
-    "advanceHint": "Per kasbon yang diberikan kepada satu karyawan",
+    "advanceHint": "Per karyawan: total kasbon yang belum lunas, termasuk yang baru",
     "checkAmount": "Jumlah ini sangat besar untuk satu servisan. Periksa kembali.",
     "save": "Simpan",
     "saved": "Batas {role} disimpan.",
@@ -542,8 +547,8 @@
       "payKasbonHint": "Memberi kasbon dan menerima pembayarannya",
       "payView": "Lihat gaji",
       "payViewHint": "Gaji, komisi, dan pembayaran gaji semua karyawan",
-      "payAttendance": "Lihat absensi",
-      "payAttendanceHint": "Jam masuk, keterlambatan, dan absen jauh dari toko",
+      "payAttendance": "Lihat dan atur absensi",
+      "payAttendanceHint": "Melihat jam masuk dan keterlambatan, mencatat cuti dan absen tambahan, mengatur jadwal kerja",
       "payPay": "Bayar gaji",
       "payPayHint": "Membayar gaji dan komisi bulanan",
       "notes": "Catatan",
@@ -681,7 +686,7 @@
       "proofHint": {
         "current": "Jika ingin mengganti PIN.",
         "password": "Jika belum punya atau lupa PIN.",
-        "owner": "Pemilik memasukkan PIN persetujuan di HP ini."
+        "owner": "Pemilik memasukkan PIN persetujuan di perangkat ini."
       },
       "currentPrompt": "Masukkan PIN persetujuan lama",
       "passwordLabel": "Kata sandi akun",
@@ -697,7 +702,7 @@
       "saving": "Menyimpan…",
       "wrongCurrent": "PIN persetujuan lama salah.",
       "wrongPassword": "Kata sandi salah.",
-      "wrongOwner": "PIN persetujuan pemilik salah.",
+      "wrongOwner": "PIN persetujuan pemilik ini salah atau belum diatur.",
       "offline": "Perlu internet untuk menyimpan PIN persetujuan.",
       "denied": "Cara ini tidak bisa digunakan untuk akun Anda.",
       "rateLimited": "Terlalu sering salah. Coba lagi nanti.",
@@ -706,7 +711,8 @@
       "doneBody": "Digunakan saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.",
       "doneNotApproved": "Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.",
       "showPassword": "Tampilkan kata sandi",
-      "hidePassword": "Sembunyikan kata sandi"
+      "hidePassword": "Sembunyikan kata sandi",
+      "otherOwner": "Pilih pemilik lain"
     }
   },
   "aiLimits": {
@@ -1996,7 +2002,11 @@
       "webLoginCleared": "Akses web dicabut",
       "authLogin": "Masuk dengan sandi",
       "permissionDenied": "Akses ditolak",
-      "unknown": "Perubahan data karyawan"
+      "unknown": "Perubahan data karyawan",
+      "deviceRequestApproved": "Permintaan perangkat disetujui",
+      "deviceRequestRefused": "Permintaan perangkat ditolak",
+      "heldWorkAccepted": "Catatan tertahan diterima",
+      "heldWorkDeclined": "Catatan tertahan ditolak"
     },
     "field": {
       "status": "Status",
@@ -2027,7 +2037,10 @@
       "underUmum": "Potongan dari harga Umum",
       "bonLimit": "Batas bon",
       "salary": "Gaji",
-      "commissionPercent": "Komisi"
+      "commissionPercent": "Komisi",
+      "heldAccepted": "Catatan diterima",
+      "heldRefused": "Catatan tidak bisa diterima",
+      "heldDeclined": "Catatan ditolak"
     },
     "value": {
       "active": "Aktif",
@@ -2046,6 +2059,26 @@
     "all": "Lihat semua",
     "lead": {
       "all": "Perubahan terbaru di atas"
+    },
+    "variant": {
+      "payAdvanceSettled": {
+        "forgiven": "Sisa kasbon dihapus",
+        "fromPay": "Kasbon dipotong dari gaji"
+      },
+      "moneyKasbonSettled": {
+        "forgiven": "Sisa kasbon dihapus",
+        "fromPay": "Kasbon dipotong dari gaji"
+      },
+      "payExtraRecorded": {
+        "thr": "THR dicatat",
+        "bonus": "Bonus dicatat"
+      },
+      "payLeaveRecorded": {
+        "cuti": "Cuti dicatat",
+        "izin": "Izin dicatat",
+        "sakit": "Sakit dicatat",
+        "libur": "Libur dicatat"
+      }
     }
   },
   "chat": {

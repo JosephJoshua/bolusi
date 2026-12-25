@@ -1278,7 +1278,7 @@
     "title": "Siapkan toko",
     "staff": "Tambah karyawan",
     "staffSummary": "Belum ada karyawan",
-    "limits": "Atur batas Manajer",
+    "limits": "Atur batas {role}",
     "limitsSummary": "Masih Rp 0, semua perlu persetujuan Anda",
     "items": "Isi daftar barang",
     "itemsSummary": "Belum ada barang",
@@ -1517,6 +1517,7 @@
       "title": "Belanja diterima lebih",
       "value": "Lebih {count}",
       "arrived": "Datang {received} dari {ordered}",
+      "cancelled": "Pesanan sudah dibatalkan.",
       "open": "Buka belanja"
     },
     "billRepriced": {

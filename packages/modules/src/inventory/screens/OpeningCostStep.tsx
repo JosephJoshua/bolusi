@@ -45,6 +45,7 @@ export function OpeningCostStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opening.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.opening.save')}
       onPrimary={form.save}

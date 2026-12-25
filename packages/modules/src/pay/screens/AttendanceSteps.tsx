@@ -16,12 +16,13 @@ import {
   space,
   type,
 } from '@bolusi/ui';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard, StepBack } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { ATTENDANCE_KINDS, startTimeText, type AttendanceKind } from '../attendance.js';
@@ -73,6 +74,7 @@ export function CorrectionStep({
   chrome,
   now,
   start,
+  people,
   onCancel,
   onDone,
   onRegisterDiscardGuard,
@@ -81,11 +83,13 @@ export function CorrectionStep({
 }: StepProps & {
   readonly now: () => number;
   readonly start: CorrectionStart;
+  /** Whom to pick from, when it is opened for anyone. */
+  readonly people?: readonly PayPerson[] | undefined;
   /** Where hardware back closes this step first. */
   readonly onRegisterStepBack?: ((back: StepBack | null) => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const form = useCorrectionForm(start, now, onDone);
+  const form = useCorrectionForm(start, now, onDone, people);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
     copy: discardCopy(),
@@ -100,10 +104,31 @@ export function CorrectionStep({
     });
     return () => onRegisterStepBack?.(null);
   }, [onRegisterStepBack, requestLeave, onCancel]);
+  // As for leave: someone is found by name in a step of its own, and the form keeps what was typed.
+  const [picking, setPicking] = useState(false);
+  const options = (form.people ?? []).map((person) => ({ id: person.id, title: person.name }));
+  if (picking) {
+    return (
+      <PickStep
+        chrome={chrome}
+        title={tpay('pay.leave.person')}
+        options={options}
+        value={form.userId}
+        onPick={(id) => {
+          form.setUserId(id);
+          setPicking(false);
+        }}
+        onCancel={() => setPicking(false)}
+        searchHint={tpay('pay.leave.personSearch')}
+        testID={`${testID}.personPick`}
+      />
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={form.submitLabel}
@@ -115,7 +140,20 @@ export function CorrectionStep({
       onClearError={form.runner.clearError}
       testID={testID}
     >
-      <View>
+      {form.people === null ? null : (
+        <View testID={`${testID}.people`}>
+          <Text style={styles.label}>{tpay('pay.leave.person')}</Text>
+          <PickField
+            options={options}
+            value={form.userId}
+            onChange={form.setUserId}
+            onOpen={() => setPicking(true)}
+            placeholder={tpay('pay.leave.personPick')}
+            testID={`${testID}.person`}
+          />
+        </View>
+      )}
+      <View style={form.people === null ? undefined : styles.group}>
         <Text style={styles.label}>{tpay('pay.correction.kind')}</Text>
         <SegmentedControl<AttendanceKind>
           options={ATTENDANCE_KINDS.map((kind) => ({
@@ -192,6 +230,7 @@ export function SchedulesStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.schedule.title')}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}
@@ -260,6 +299,7 @@ export function ScheduleStep({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.schedule.save')}

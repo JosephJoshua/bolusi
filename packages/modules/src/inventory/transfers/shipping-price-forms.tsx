@@ -24,8 +24,8 @@ export interface LinePriceForm {
   readonly runner: ActionRunner;
   readonly text: string;
   readonly setText: (text: string) => void;
-  /** A save was tried with no amount. */
-  readonly missing: boolean;
+  /** Why the price was not saved: no amount, or a Rp 0 to confirm by saving again. */
+  readonly error: string | undefined;
   /** The markup's price, offered to go back to while an owner's price is set; else null. */
   readonly markupPrice: number | null;
   /** Under the field: the markup's price to compare against, and that arrival locks it. */
@@ -43,7 +43,7 @@ export function useLinePriceForm(
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const [digits, setDigits] = useState(row.price === null ? '' : String(row.price));
-  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState<'empty' | 'free' | null>(null);
   const send = (unitPrice: number | null): void => {
     void runner
       .run(() => runtime.run('priceTransferLine', { transferId, itemId: row.itemId, unitPrice }))
@@ -57,9 +57,9 @@ export function useLinePriceForm(
     setText: (next) => {
       if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
       setDigits(amountDigits(next));
-      setMissing(false);
+      setError(null);
     },
-    missing,
+    error: error === null ? undefined : ti(`inventory.shippingPrice.${error}`),
     markupPrice: row.setPrice === null ? null : markupPriceOf(row),
     hint: row.arrived
       ? ti('inventory.shippingPrice.hintArrived')
@@ -71,7 +71,12 @@ export function useLinePriceForm(
     save: () => {
       const unitPrice = parseRupiah(digits, MAX_UNIT_COST);
       if (unitPrice === null) {
-        setMissing(true);
+        setError('empty');
+        return;
+      }
+      // An arrived part's price stays for good once saved: free is asked about before it is.
+      if (unitPrice === 0 && row.arrived && error !== 'free') {
+        setError('free');
         return;
       }
       send(unitPrice);
@@ -79,6 +84,12 @@ export function useLinePriceForm(
     useMarkup: () => send(null),
   };
 }
+
+/**
+ * What a markup's field keeps as typed. A fraction is kept, so "12,5" is refused as it reads
+ * (`parseMarkup`); dropping its comma would save 125.
+ */
+export const acceptsMarkupText = (text: string): boolean => /^\d{0,3}(?:[.,]\d{0,2})?$/.test(text);
 
 /** Typed digits as a markup; null when empty, undefined when out of range. */
 export function parseMarkup(text: string): number | null | undefined {
@@ -94,7 +105,7 @@ export interface MarkupsForm {
   readonly reload: () => void;
   readonly textOf: (categoryId: string) => string;
   readonly setText: (categoryId: string, text: string) => void;
-  /** Why a category's markup cannot be saved, once a save was tried. */
+  /** Why a category's markup cannot be saved: a fraction at once, the rest when a save is tried. */
   readonly errorOf: (categoryId: string) => string | undefined;
   readonly dirty: boolean;
   readonly save: () => void;
@@ -126,11 +137,12 @@ export function useMarkupsForm(onDone: () => void): MarkupsForm {
     reload: () => setReloadNonce((n) => n + 1),
     textOf,
     setText: (categoryId, text) => {
-      if (!/^\d{0,3}$/.test(text)) return;
+      if (!acceptsMarkupText(text)) return;
       setTyped((now) => ({ ...now, [categoryId]: text }));
     },
     errorOf: (categoryId) =>
-      attempted && parseMarkup(textOf(categoryId)) === undefined
+      (attempted || /[.,]/.test(textOf(categoryId))) &&
+      parseMarkup(textOf(categoryId)) === undefined
         ? ti('inventory.markup.bad', { max: MAX_MARKUP_PERCENT })
         : undefined,
     dirty: changed.length > 0,

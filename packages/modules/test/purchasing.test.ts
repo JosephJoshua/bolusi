@@ -20,6 +20,7 @@ import {
   type OrderDetailRow,
   type OrderRow,
 } from '../src/purchasing/index.js';
+import { supplierMatches } from '../src/purchasing/queries.js';
 import { receiveHint, showsReceived, unpricedCount } from '../src/purchasing/order-form.js';
 import { loadOrderPages, type PurchasingRuntime } from '../src/purchasing/runtime.js';
 import { whatsAppAppUrl, whatsAppLink } from '../src/shared/whatsapp.js';
@@ -102,10 +103,38 @@ async function placed(h: RepairHarness) {
 }
 
 describe('suppliers', () => {
+  test('found by part of the name, or by a number typed alone', () => {
+    const found = (name: string, text: string) =>
+      supplierMatches({ name, phone: '0812 3456 7890' }, text);
+    expect(found('Mitra Ponsel', 'mitra')).toBe(true);
+    expect(found('Mitra Ponsel', '3456')).toBe(true);
+    expect(found('Mitra Ponsel', '0812-3456')).toBe(true);
+    expect(found('Mitra Ponsel', '4')).toBe(false);
+    // The number in a shop's name is not looked for in every phone number.
+    expect(found('Mitra Ponsel', 'Toko 345')).toBe(false);
+    expect(found('Toko 345', 'toko 345')).toBe(true);
+  });
+
   test('one list for the business; the same name twice is refused', async () => {
     const h = await harness(7101);
     await addSupplier(h, 'Sumber Jaya');
-    await expectRefused(addSupplier(h, ' sumber jaya '), 'VALIDATION_FAILED');
+    const used = 'purchasing.refusal.supplierNameUsed';
+    await expectRefused(addSupplier(h, ' sumber jaya '), 'VALIDATION_FAILED', used);
+    // An archived one comes back only while no other took its name.
+    const old = await addSupplier(h, 'Mitra');
+    const details = { supplierId: old, name: 'Mitra', phone: null, note: null };
+    await h.purchasing('editSupplier', { ...details, archived: true }, h.storeOwnerId);
+    const again = await addSupplier(h, 'Mitra');
+    await expectRefused(
+      h.purchasing('editSupplier', { ...details, archived: false }, h.storeOwnerId),
+      'VALIDATION_FAILED',
+      used,
+    );
+    await h.purchasing(
+      'editSupplier',
+      { ...details, supplierId: again, archived: true },
+      h.storeOwnerId,
+    );
     const rows = (await h.purchasingQuery('listSuppliers', {}, h.ownerId)).rows;
     expect(rows.map((row) => row.name)).toEqual(['Sumber Jaya']);
   });
@@ -860,6 +889,7 @@ describe('the order on WhatsApp', () => {
     name: `LCD Samsung Galaxy A${String(i + 10)} + frame`,
     qty: (i % 3) + 1,
     received: 0,
+    returned: 0,
     inPack: null,
     itemPack: null,
   }));
@@ -880,6 +910,41 @@ describe('the order on WhatsApp', () => {
     expect(text).toContain('Catatan: Kirim sebelum Sabtu');
     expect(rows.at(-1)).toBe('Bolusi Sorong (PO-K7Q-0012)');
     expect(text).not.toMatch(/Rp/);
+  });
+
+  test('once some of it came, it asks only for what is still to come', () => {
+    const inPack = { name: 'Dus', size: 10 };
+    const line = (
+      name: string,
+      qty: number,
+      received: number,
+      pack: typeof inPack | null = null,
+    ) => ({
+      ...lines[0]!,
+      name,
+      qty,
+      received,
+      inPack: pack,
+    });
+    const text = orderMessage(
+      {
+        ...long,
+        lines: [
+          line('LCD', 3, 1),
+          line('Baterai', 2, 2),
+          line('Baut', 40, 20, inPack),
+          line('Lem', 20, 5, inPack),
+        ],
+      },
+      null,
+    );
+    expect(text.split('\n').slice(0, 5)).toEqual([
+      'Halo Sumber Jaya, barang pesanan ini masih kami tunggu:',
+      '1. LCD: 2 pcs',
+      '2. Baut: 2 Dus (20 pcs)',
+      '3. Lem: 15 pcs',
+      '',
+    ]);
   });
 
   test('opens WhatsApp on the supplier’s number, or nothing without one', () => {
@@ -1062,11 +1127,23 @@ describe('review round 2 (2026-10-31)', () => {
         return Promise.resolve(pages[asked.length - 1]);
       },
     } as unknown as PurchasingRuntime;
-    // The phone's search and supplier choice ride along on every page.
-    const loaded = await loadOrderPages(rt, 'done', 5, 2, { text: 'sumber', supplierIds: ['s-1'] });
+    // The phone's search and filters ride along on every page.
+    const loaded = await loadOrderPages(rt, 'done', 5, 2, {
+      text: 'sumber',
+      supplierIds: ['s-1'],
+      stages: ['received'],
+      from: 100,
+      before: 200,
+    });
     expect(loaded.rows.map((row) => row.id)).toEqual(['a', 'b', 'c']);
     expect(loaded.hasMore).toBe(false);
-    const find = { text: 'sumber', supplierIds: ['s-1'] };
+    const find = {
+      text: 'sumber',
+      supplierIds: ['s-1'],
+      stages: ['received'],
+      orderedFrom: 100,
+      orderedBefore: 200,
+    };
     expect(asked).toEqual([
       { filter: 'done', ...find, limit: 2, now: expect.any(Number), offset: 0 },
       { filter: 'done', ...find, limit: 2, now: expect.any(Number), offset: 2 },

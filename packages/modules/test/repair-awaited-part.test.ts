@@ -12,6 +12,8 @@ import { initI18n } from '@bolusi/i18n';
 import enInventory from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idInventory from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
+import { itemReordersHandler, waitedItemsHandler } from '../src/inventory/queries.js';
+import { REPAIR_PERMISSION } from '../src/repair/constants.js';
 import { lowStockLines, sendLineCaption } from '../src/inventory/transfers/request-forms.js';
 import { awaitedPart, ticketsAwaitingParts } from '../src/repair/awaited-part.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -119,6 +121,26 @@ describe('parts a servisan waits for, in what the store gets in', () => {
     expect(lines).toEqual([expect.objectContaining({ itemId, qty: 2, onHand: 0 })]);
     expect(lines[0]?.waiting).toHaveLength(2);
     expect(sendLineCaption(lines[0]!, true)?.text).toMatch(/^Ditunggu\s/);
+
+    // Perlu dipesan lists it too, though it was never used before.
+    const low = await h.queryInventory(
+      'listItems',
+      { filter: 'low', now: h.now() },
+      h.storeOwnerId,
+    );
+    expect(low.rows.map((row) => row.id)).toEqual([itemId]);
+
+    // A buyer who may not read servisan is not told of them, but reads the rest.
+    const buyer = {
+      db: h.db,
+      tenantId: h.tenantId,
+      storeId: h.storeId,
+      userId: h.cashierId,
+      hasPermission: (id: string) => id !== REPAIR_PERMISSION.read,
+    } as never;
+    expect((await waitedItemsHandler({ now: h.now() }, buyer)).rows).toEqual([]);
+    const seen = await itemReordersHandler({ itemIds: [itemId], now: h.now() }, buyer, []);
+    expect(seen.rows).toMatchObject([{ needed: false, qty: 0 }]);
 
     // One on the shelf already covers one of them; a part already on the ask is left out.
     await h.runInventory('countStock', { counts: [{ itemId, counted: 1 }] }, h.storeOwnerId);

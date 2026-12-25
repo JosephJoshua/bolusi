@@ -4,7 +4,15 @@ import { t } from '@bolusi/i18n';
 import type { AuditEntry } from '@bolusi/schemas';
 
 import type { Sheet } from '../screen-kit/sheet.js';
-import { auditChanges, auditFlags, auditTitle, madeOn, partFact, refusalText } from './lines.js';
+import {
+  auditChanges,
+  auditFlags,
+  auditTitle,
+  madeOn,
+  partFact,
+  refusalText,
+  subjectText,
+} from './lines.js';
 
 /** At most this many lines go into one file. */
 export const AUDIT_SHEET_MAX = 5000;
@@ -16,7 +24,7 @@ export function auditSheet(title: string): Sheet<AuditEntry> {
       { kind: 'time', header: t('auth.audit.col.time'), value: (entry) => entry.at },
       { kind: 'text', header: t('auth.audit.col.person'), value: (entry) => entry.userName },
       { kind: 'text', header: t('auth.audit.col.change'), value: (entry) => auditTitle(entry) },
-      { kind: 'text', header: t('auth.audit.col.record'), value: (entry) => entry.subject },
+      { kind: 'text', header: t('auth.audit.col.record'), value: (entry) => subjectText(entry) },
       { kind: 'rp', header: t('auth.audit.detail.amount'), value: (entry) => entry.amount },
       {
         kind: 'text',

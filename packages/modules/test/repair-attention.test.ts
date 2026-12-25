@@ -290,6 +290,38 @@ describe('a cash-out asked of a store owner', () => {
     expect(notes(150_000)).toEqual([tm('money.cashOut.dayOut', { amount: formatMoney(150_000) })]);
   });
 
+  test('whoever gives kasbon but takes no payments still reads the list with one waiting', async () => {
+    const { rt } = runtime();
+    const kasbon = {
+      id: 'k-1',
+      kind: 'pay.advance',
+      status: 'waiting',
+      targetId: 'u-siti',
+      amount: 100_000,
+      counted: 100_000,
+      requestedAt: 0,
+      canDecide: true,
+      input: { account: 'cash', installment: 50_000 },
+    };
+    const refusing = {
+      ...rt,
+      approvals: { ...rt.approvals, query: async () => ({ rows: [kasbon] }) },
+      money: {
+        ...rt.money,
+        hasPermission: () => false,
+        query: async (name: string) => {
+          throw new Error(`may not read ${name}`);
+        },
+      },
+      pay: {
+        hasPermission: () => false,
+        query: async () => ({ rows: [{ balance: 0, advances: [], repayments: [] }] }),
+      },
+    } as unknown as RepairRuntime;
+    const { requests } = await readAttention(refusing, 0);
+    expect(requests.map((row) => row.request.id)).toEqual(['k-1']);
+  });
+
   test('a kasbon is answered in place too; a servisan request opens its servisan', () => {
     expect(answersInPlace({ kind: 'pay.advance' })).toBe(true);
     expect(answersInPlace({ kind: 'repair.discount' })).toBe(false);
@@ -462,6 +494,26 @@ describe('a request with no servisan', () => {
     expect(row.line.on).toBe(
       'Retur 3 barang dari J-K7Q-0012 · 1 × Tempered glass, rusak · 2 × Softcase',
     );
+  });
+});
+
+describe('pieces that went into Rusak', () => {
+  test('from a sale they name the sale and why the customer brought them back', async () => {
+    const rt = demoRepairRuntime('owner');
+    const inventory = rt.inventory!;
+    const query = inventory.query.bind(inventory) as (name: string, input: never) => Promise<never>;
+    Object.assign(inventory, {
+      query: async (name: string, input: never) => {
+        const page = (await query(name, input)) as { rows: object[] };
+        if (name !== 'movementsById') return page;
+        const sold = { kind: 'sold', useKind: 'sale', useLabel: 'J-0031', note: 'Layar bergaris' };
+        return { ...page, rows: page.rows.map((row) => ({ ...row, ...sold })) };
+      },
+    });
+    const attention = await readAttention(rt, DEMO_NOW);
+    const row = attention.flagged.find((section) => section.kind === 'rusak')!.rows[0]!;
+    expect(row.line.on).toContain('Dikembalikan dari J-0031');
+    expect(row.line.note).toBe('Layar bergaris');
   });
 });
 

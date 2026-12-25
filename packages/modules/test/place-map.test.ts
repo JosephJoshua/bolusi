@@ -115,9 +115,21 @@ describe('placeMap', () => {
       });
       return map.find((place) => place.key === 'start')?.sections;
     };
-    expect(jobs('repair.intake', 'repair.work')).toEqual(['work', 'receive']);
-    expect(jobs('repair.intake')).toBeUndefined();
-    expect(jobs('repair.view')).toBeUndefined();
+    expect(jobs('repair.read', 'repair.intake', 'repair.work')).toEqual(['work', 'receive']);
+    expect(jobs('repair.read', 'repair.intake')).toBeUndefined();
+    expect(jobs('repair.read')).toBeUndefined();
+  });
+
+  test('Servisan is not a place for someone who may not read it', () => {
+    const port = { hasPermission: (id: string) => id === 'notes.read' };
+    const map = placeMap({
+      runtime: { ...port, money: port, inventory: port, sales: port },
+      storeKind: 'store',
+      visiting: false,
+      overview: false,
+      chat: true,
+    });
+    expect(map.map((place) => place.key)).toEqual(['chat']);
   });
 
   test('a Manajer decides and reads Beranda besides the counter work', () => {
@@ -128,6 +140,19 @@ describe('placeMap', () => {
     // Absensi and Gaji live in Tim; the drawer stays in Kas, where salary paid out posts.
     expect(map.kas).toEqual(['kas']);
     expect(map.team).toEqual(['attendance', 'pay']);
+  });
+
+  test('someone who only buys is not sent to a Servisan they may not read', () => {
+    const held = new Set<string>(['inventory.read', 'purchasing.buy']);
+    const port = { hasPermission: (id: string) => held.has(id) };
+    const map = placeMap({
+      runtime: { ...port, money: port, inventory: port, purchasing: port, pay: port, sales: port },
+      storeKind: 'store',
+      visiting: false,
+      overview: false,
+    });
+    expect(map.map((place) => place.key)).not.toContain('repair');
+    expect(map.find((place) => place.key === 'items')?.sections).toContain('orders');
   });
 
   test('a pure Gudang keeps no Servisan, drawer or Jual', () => {

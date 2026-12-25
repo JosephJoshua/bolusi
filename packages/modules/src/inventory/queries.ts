@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   readStores,
+  ReadNotHereError,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
@@ -15,6 +16,7 @@ import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
 import { ticketsWaitingForParts } from '../repair/awaited-part.js';
 import { bookingsNeedingParts, type WaitingBooking } from '../repair/booking-part.js';
+import { REPAIR_PERMISSION } from '../repair/constants.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { compactModel } from '../shared/model-key.js';
 import {
@@ -47,6 +49,7 @@ import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
+import { cameBackReasons } from '../sales/came-back-reasons.js';
 import { slowItems, type SlowItem } from './slow-items.js';
 import { stockByPart } from './stock-sql.js';
 import { DAY_MS, REORDER_USE_DAYS } from './reorder.js';
@@ -56,6 +59,8 @@ import {
   type ReorderRow,
   type ReorderSourcesView,
   type SourceArrival,
+  gudangsOf,
+  waitingPieces,
 } from './reorder-plan.js';
 import { transferSupplies, type ReorderSupplySource } from './reorder-supplies.js';
 
@@ -325,6 +330,7 @@ async function toMovements(
     rows.map((row) => row.userId),
   );
   const transfers = await transfersOf(qctx, rows);
+  const reasons = await cameBackReasons(qctx as unknown as QueryContext<never>, rows);
   return rows.map((row) => ({
     id: row.id,
     itemId: row.itemId,
@@ -337,7 +343,7 @@ async function toMovements(
     useId: row.useId,
     useLabel: row.useLabel,
     transferId: row.useId === null ? null : (transfers.get(row.useId) ?? null),
-    note: row.note,
+    note: row.note ?? reasons.get(row.id) ?? null,
     photo: photoOf(row.photoJson),
     rusakCause: causeOf(row.rusakCause),
     userId: row.userId,
@@ -1111,6 +1117,7 @@ export interface ImportMatchRow {
   readonly values: FieldValues;
   /** True once this store has any movement of it (a count, a delivery, a use). */
   readonly stockedHere: boolean;
+  readonly archived: boolean;
 }
 
 /** Every item of the business, archived ones too, for an import's preview to match against. */
@@ -1127,6 +1134,7 @@ export async function importMatchesHandler(
       'p.productId',
       'p.categoryId',
       'p.fieldValues',
+      'p.archived',
       // One index lookup per part: whether it ever moved in this store.
       eb
         .exists(
@@ -1151,6 +1159,7 @@ export async function importMatchesHandler(
       categoryId: row.categoryId,
       values: parseValues(row.fieldValues),
       stockedHere: Boolean(row.moved),
+      archived: Number(row.archived) === 1,
     })),
     nextCursor: null,
   };
@@ -1163,10 +1172,80 @@ export const importMatchesQuery = {
   handler: importMatchesHandler,
 } as const;
 
+// ── sameItems ─────────────────────────────────────────────────────────────────────────────────
+
+export const sameItemsInput = z
+  .object({
+    names: z.array(z.string().trim().min(1)).max(400),
+    barcodes: z.array(z.string().trim().min(1)).max(400),
+  })
+  .strict();
+
+/** An active item that already has one of the names or barcodes asked about. */
+export interface SameItemRow {
+  readonly id: string;
+  readonly name: string;
+  readonly barcode: string | null;
+}
+
+/** Items already on the list under these names or barcodes, whatever their letters' case. */
+export async function sameItemsHandler(
+  input: z.output<typeof sameItemsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SameItemRow>> {
+  if (input.names.length === 0 && input.barcodes.length === 0)
+    return { rows: [], nextCursor: null };
+  const lower = (values: readonly string[]) => values.map((value) => value.toLowerCase());
+  const rows = await qctx.db
+    .selectFrom('inventoryItems')
+    .select(['id', 'name', 'barcode'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('archived', '=', 0)
+    .where((eb) =>
+      eb.or([
+        ...(input.names.length === 0
+          ? []
+          : [eb(eb.fn<string>('lower', ['name']), 'in', lower(input.names))]),
+        ...(input.barcodes.length === 0
+          ? []
+          : [eb(eb.fn<string>('lower', ['barcode']), 'in', lower(input.barcodes))]),
+      ]),
+    )
+    .orderBy('id')
+    .execute();
+  return { rows, nextCursor: null };
+}
+
+export const sameItemsQuery = {
+  name: 'sameItems',
+  permission: INVENTORY_PERMISSION.read,
+  input: sameItemsInput,
+  handler: sameItemsHandler,
+} as const;
+
 // ── itemReorders ──────────────────────────────────────────────────────────────────────────────
 
 /** The reorder sources wired into the module (purchasing's supplier orders); Kiriman are its own. */
 export type ReorderSupplies = readonly ReorderSupplySource[];
+
+/**
+ * What servisan here wait for. Nothing for someone who may not read servisan, or on a device that
+ * does not hold them: the parts are then planned by their use alone.
+ */
+async function waitingHere(
+  qctx: Qctx,
+  storeId: string,
+  now: number,
+): Promise<{ readonly waiting?: Awaited<ReturnType<typeof waitingPieces>> }> {
+  if (!qctx.hasPermission(REPAIR_PERMISSION.read)) return {};
+  try {
+    const db = qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>;
+    return { waiting: await waitingPieces(db, { tenantId: qctx.tenantId, storeId }, now) };
+  } catch (cause) {
+    if (cause instanceof ReadNotHereError) return {};
+    throw cause;
+  }
+}
 
 /** This store's reorder plan (reorder-plan.ts), for every part that may need ordering or `itemIds`. */
 async function planHere(
@@ -1177,11 +1256,16 @@ async function planHere(
 ): Promise<ReadonlyMap<string, ReorderRow>> {
   if (qctx.storeId === null) return new Map();
   const stores = await readStores(qctx.db);
-  const storeKind = stores.find((store) => store.id === qctx.storeId)?.kind ?? 'store';
   const plan = await reorderPlan(
-    { db: qctx.db, tenantId: qctx.tenantId, storeId: qctx.storeId, storeKind },
+    {
+      db: qctx.db,
+      tenantId: qctx.tenantId,
+      storeId: qctx.storeId,
+      gudangs: gudangsOf(stores),
+    },
     {
       now,
+      ...(await waitingHere(qctx, qctx.storeId, now)),
       ...(itemIds === undefined ? {} : { itemIds }),
       supplies: [transferSupplies, ...supplies],
     },
@@ -1344,6 +1428,8 @@ export async function waitedItemsHandler(
   { now }: z.output<typeof waitedItemsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<WaitedItemRow>> {
+  // Someone who may not read servisan does not hold them on this device.
+  if (!qctx.hasPermission(REPAIR_PERMISSION.read)) return { rows: [], nextCursor: null };
   const db = qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>;
   const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
   type Waiting = { tickets: WaitedItemRow['tickets']; bookings: WaitedItemRow['bookings'] };

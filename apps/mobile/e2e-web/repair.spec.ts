@@ -1582,7 +1582,7 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await shoot(page, 'take-part-qty');
   // More than the stock records is allowed, but said.
   for (let i = 0; i < 6; i += 1) await page.getByLabel('Tambah').first().click();
-  await expect(stepper).toContainText('Lebih 1 dari stok.');
+  await expect(stepper).toContainText('Lebih 1 dari stok. Periksa jumlahnya.');
   for (let i = 0; i < 6; i += 1) await page.getByLabel('Kurangi').first().click();
   await expect(stepper).not.toContainText('dari stok');
   // A search that leaves the picked part out still names it with its count, above the list.

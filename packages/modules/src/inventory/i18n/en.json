@@ -109,6 +109,7 @@
     "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent.",
     "requestNotFound": "This stock request was not found.",
     "requestClosed": "This request was already answered or withdrawn.",
+    "requestClosedSent": "This request was already answered or withdrawn, but the items still count as sent. Cancel that transfer if they have not left.",
     "requestMismatch": "This Kiriman does not match its request.",
     "barcodeNotShops": "This code is not the shop barcode for this item.",
     "hasBarcode": "This item already has a barcode.",
@@ -121,7 +122,8 @@
     "notConsignedHere": "This item is not Titip jual from this supplier.",
     "consignmentBackdated": "This device’s clock is behind. Check the clock and try again.",
     "ownerNotYours": "Only the server records whose goods a movement is.",
-    "replacedStands": "The transfer it replaces is not cancelled yet."
+    "replacedStands": "The transfer it replaces is not cancelled yet.",
+    "categoryHasOptions": "Items in this category keep stock per option, so its stock field can’t be removed or changed."
   },
   "list": {
     "requested": "{count} already requested",
@@ -208,7 +210,10 @@
     "optionTitle": "Add options",
     "optionsHint": "Each {label} becomes its own item with its own stock.",
     "optionsEmpty": "Pick a {label} first.",
-    "optionsNames": "Items to add"
+    "optionsNames": "Items to add",
+    "nameUsed": "“{name}” is already on the list. To add stock, open that item.",
+    "barcodeShared": "Every option gets this barcode. When it is scanned, pick one of them.",
+    "productName": "Product name"
   },
   "count": {
     "title": "Correct stock",
@@ -220,7 +225,10 @@
     "save": "Save correction",
     "more": "{count} more",
     "less": "{count} fewer",
-    "same": "Matches"
+    "same": "Matches",
+    "notNumber": "Enter a number, at most {max}.",
+    "farAbove": "This is far above the recorded stock. Press Save correction again if it is right.",
+    "isBarcode": "That is a barcode, not a count. Clear it, then type how many."
   },
   "detail": {
     "stockHere": "Stock in this store",
@@ -271,7 +279,12 @@
   },
   "archive": {
     "title": "Archive this item?",
-    "message": "It can no longer be taken for repairs. Its history stays."
+    "message": "It can no longer be taken for repairs. Its history stays.",
+    "stock": "This item still has stock: {stores}.",
+    "here": "{count} in this store",
+    "there": "{count} in {store}",
+    "unread": "Stock in other stores cannot be read yet.",
+    "many": "{count} of them still have stock in this store, {pieces} in all."
   },
   "use": {
     "title": "Parts",
@@ -290,7 +303,7 @@
     "picked": "Selected",
     "fitsDevice": "Fits {model}",
     "otherParts": "Other parts",
-    "overStock": "{extra} more than in stock.",
+    "overStock": "{extra} more than in stock. Check the quantity.",
     "searchMore": "Search to see more parts.",
     "putBackRusakMessage": "{name} goes to Rusak and can no longer be used.",
     "rusakNote": "Damage",
@@ -386,7 +399,8 @@
       "phonesTwice": "One phones field is enough.",
       "formatUnknown": "The format names a field that doesn’t exist: {label}.",
       "formatEmpty": "Write the name format.",
-      "formatStocked": "The name must include {label} so each option can be told apart."
+      "formatStocked": "The name must include {label} so each option can be told apart.",
+      "nameTaken": "This category already exists."
     },
     "dragHandle": "Drag to reorder",
     "moveUp": "Move up",
@@ -451,11 +465,15 @@
       "phoneUnknown": "{phones} is not in the phone list yet, so it is saved as typed.",
       "phoneNear": "{phones} is not in the phone list yet. Did you mean {near}?",
       "wholeNumber": "Write a whole number, such as 5.",
-      "nameOrFields": "Fill in the fields or type a name first."
+      "nameOrFields": "Fill in the fields or type a name first.",
+      "sameAsRow": "Same as row {n}.",
+      "nameListed": "“{name}” is already on the list.",
+      "barcodeListed": "{name} already uses this barcode.",
+      "excelNumber": "Excel cut this barcode short. Set its column to Text, then copy again."
     },
     "saved": "{count} items saved.",
-    "left": "{count} rows not saved yet; check the ones marked red.",
-    "blocked": "{count} incomplete",
+    "left": "{count} rows not saved yet. Check row {n} first.",
+    "blocked": "{count} to fix",
     "save": "Save {count} items",
     "saving": "Saving {done} of {total}…",
     "hint": {
@@ -469,7 +487,8 @@
     "switchTitle": "Change category?",
     "switchMessage": "Rows not saved yet will be removed.",
     "switchConfirm": "Change",
-    "leaveMessage": "Rows not saved yet will be lost."
+    "leaveMessage": "Rows not saved yet will be lost.",
+    "ignored": "{headings} not included yet. Fill it in after saving the items."
   },
   "transfer": {
     "section": "Transfers",
@@ -504,6 +523,8 @@
       "extra": "{count} extra",
       "notSent": "Never left",
       "overHint": "More arrived than was sent.",
+      "overCancelled": "This transfer was cancelled, but its items reached the other store.",
+      "overClosed": "Items recorded as lost or returned arrived after all.",
       "history": "History",
       "arrival": "Received",
       "line": "{name} × {qty}",
@@ -546,7 +567,8 @@
       "note": "Note (optional)",
       "send": "Send",
       "pickFirst": "Pick the store and the items first.",
-      "stockLeaves": "This store’s stock goes down at once."
+      "stockLeaves": "This store’s stock goes down at once.",
+      "goesTo": "Goes to {store}. This store’s stock goes down at once."
     },
     "receive": {
       "title": "Receive transfer",
@@ -555,10 +577,11 @@
       "nothing": "Enter what arrived first.",
       "note": "Note (optional)",
       "sent": "Sent {count}",
-      "waiting": "Still to come {count}"
+      "waiting": "Still to come {count}",
+      "lost": "{count} written off",
+      "back": "{count} taken back by the sender"
     },
     "settle": {
-      "title": "Settle transfer",
       "back": "Back to stock",
       "lost": "Lost",
       "arrived": "Arrived after all",
@@ -569,7 +592,9 @@
       "nothing": "Enter a quantity first.",
       "tooMany": "More than has not arrived.",
       "needReason": "Write the reason first.",
-      "overCaption": "Taken off this store’s stock"
+      "overCaption": "Taken off this store’s stock",
+      "overLost": "Already written off, so this store’s stock stays the same",
+      "overPart": "{count} taken off this store’s stock, the rest was written off"
     },
     "done": {
       "sent": "Items sent.",
@@ -666,7 +691,8 @@
       "counting": "Counting",
       "submitted": "Waiting for approval",
       "approved": "Approved",
-      "rejected": "Cancelled"
+      "rejected": "Cancelled",
+      "unchecked": "Waiting for a check"
     },
     "list": {
       "start": "Start stock take",
@@ -727,14 +753,19 @@
       "rusak": "Damaged",
       "countedRusak": "Damaged {count}",
       "col": {
-        "count": "Count"
-      }
+        "count": "Count",
+        "no": "No."
+      },
+      "notCount": "“{text}” is not a count. Enter a number, at most {max}.",
+      "recountNote": "Recount note: {note}"
     },
     "submit": {
       "action": "Finish counting",
       "title": "Finish counting?",
       "message": "The stock take waits for approval. {count} items are not counted.",
-      "messageAll": "The stock take waits for approval."
+      "messageAll": "The stock take waits for approval.",
+      "recount": "{count} items still need a recount. Count them before you finish.",
+      "toRecount": "See the items"
     },
     "review": {
       "col": {
@@ -767,16 +798,17 @@
     },
     "recount": {
       "title": "Ask for recount",
-      "message": "{count} items are counted again by someone else before approval.",
+      "message": "{count} items are counted again before approval. Someone else must recount items already counted.",
       "note": "Note (optional)",
-      "submit": "Ask for recount"
+      "submit": "Ask for recount",
+      "reopens": "Counting opens again, so other items can be counted too."
     },
     "approve": {
       "action": "Approve",
       "title": "Approve stock take",
       "missingAsZero": "Set uncounted stock to 0",
       "missingAsZeroCaption": "{count} items were not counted but still have stock. When on, their stock becomes 0.",
-      "adjust": "{count} items are set to what was counted.",
+      "adjust": "{count} items will be set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
       "note": "Note (optional)",
       "submit": "Approve",
@@ -787,7 +819,11 @@
         "counting": "Finish counting first.",
         "recountPending": "Wait for the recount.",
         "nothingCounted": "Nothing has been counted."
-      }
+      },
+      "serverJudges": "The value short cannot be seen here. The server checks it against your limit, {amount}. Above it, a store owner needs to approve.",
+      "unpriced": "Some missing items have no buy price yet, so their value is not included.",
+      "refused": "The approval was refused. {reason}",
+      "zeroed": "{count} items nobody counted become 0."
     },
     "reject": {
       "action": "Cancel stock take",
@@ -807,7 +843,8 @@
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
       "printed": "Count sheet printed.",
-      "applied": "Stock changes applied."
+      "applied": "Stock changes applied.",
+      "approvedUnchecked": "Approval saved. Stock changes once the server has checked your limit."
     },
     "paper": {
       "print": "Print sheet",
@@ -847,7 +884,11 @@
       "goOn": "Go on to the next item",
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
-      "rusakHint": "Damaged items kept apart."
+      "rusakHint": "Damaged items kept apart.",
+      "none": "None (0)",
+      "enterFirst": "Enter how many first.",
+      "notNumber": "Enter a number, at most {max}.",
+      "row": "No. {number}"
     },
     "unapplied": {
       "mine": "{count} stock changes not applied yet.",
@@ -915,7 +956,7 @@
     },
     "causeLabel": "Why it broke",
     "causeSupplier": "Faulty from the supplier",
-    "causeSupplierHint": "Can be claimed from the supplier",
+    "causeSupplierHint": "Can go back to the supplier",
     "causeStore": "Broke at the store",
     "causeStoreHint": "Cannot be claimed",
     "causeHint": "Choose why it broke first.",
@@ -928,7 +969,7 @@
     "moveTitle": "Choose a category for {count} items",
     "moveAsk": "Move {count} items to {name}?",
     "moved": "{count} items moved to {name}.",
-    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "losing": "Fields such as colour on {count} items will be removed, because {name} does not have them.",
     "moveConfirm": "Move",
     "archiveTitle": "Archive {count} items?",
     "archived": "{count} items archived.",
@@ -1018,9 +1059,10 @@
       "noPrice": "No sell price yet",
       "cut": "Too long, shortened",
       "variantsApart": "Variant becomes its own item",
-      "twice": "Duplicate row",
+      "twice": "Already in another row, not imported again",
       "stockedHere": "Already here, stock not added",
-      "storePrice": "This store’s price"
+      "storePrice": "This store’s price",
+      "archived": "Archived. Make it active in Items, then import again"
     },
     "empty": "None.",
     "file": "File: {name}",
@@ -1046,7 +1088,8 @@
       "categories": "{count} new categories created",
       "skip": "{count} skipped",
       "noted": "{count} to look at"
-    }
+    },
+    "leaveSaving": "The import is still running. If you leave, its result won’t be shown."
   },
   "shippingPrice": {
     "section": "Shipping price",
@@ -1063,6 +1106,7 @@
     "save": "Save",
     "useMarkup": "Use the markup price ({price})",
     "empty": "Enter a price first.",
+    "free": "Rp 0 means the receiving store pays nothing for this item. Press Save again if that is right.",
     "saved": "Shipping price saved.",
     "arrived": "Arrived",
     "hintArrived": "Arrived without a price. Once saved, it cannot change.",
@@ -1071,10 +1115,10 @@
   },
   "markup": {
     "title": "Shipping price markup",
-    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to transfers not yet received.",
+    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to the next transfers.",
     "suffix": "%",
     "placeholder": "0",
-    "bad": "Enter 0 to {max}.",
+    "bad": "Enter a whole number, 0 to {max}.",
     "save": "Save",
     "saved": "Markup saved.",
     "empty": "No categories yet."
@@ -1230,7 +1274,8 @@
       "title": "Discard these labels?",
       "message": "The chosen items are not kept."
     },
-    "printNone": "Print labels"
+    "printNone": "Print labels",
+    "askPrice": "Some parts have no sell price yet. Ask the owner to set it, or print without prices."
   },
   "everywhere": {
     "items": "Items",
@@ -1280,6 +1325,7 @@
     "arrives": "arrives in about {count} days",
     "arrivesSet": "arrives in {count} days",
     "orderAt": "Order when down to {count}",
+    "pinArchived": "{name}, the supplier chosen for this item, is archived",
     "field": "Order when down to",
     "hint": "Goes to To order when stock, counting what is on its way, is below this number.",
     "neverCaption": "This item never goes to To order.",
@@ -1292,7 +1338,7 @@
     "sourceField": "Order from",
     "sourceSearch": "Search stores or suppliers",
     "sourceAuto": "Automatic",
-    "sourceAutoLast": "Last from {name}",
+    "sourceAutoLast": "Usually from {name}",
     "sourceAutoNone": "Never ordered",
     "sourceStore": "Stock request",
     "sourceSupplier": "Supplier",
@@ -1339,5 +1385,10 @@
     "removed": "This item is the store’s own again.",
     "pickSupplier": "Pick a supplier",
     "searchSupplier": "Search supplier name"
+  },
+  "refused": {
+    "transfer": "Transfer {number}",
+    "opname": "Stock opname {number}",
+    "items": "{name} + {count} more"
   }
 }

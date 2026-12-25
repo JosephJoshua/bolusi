@@ -342,5 +342,15 @@
     "previousYear": "Tahun sebelumnya",
     "nextYear": "Tahun berikutnya",
     "pickEnd": "Pilih tanggal akhir"
+  },
+  "count": {
+    "most": "Paling banyak {count}.",
+    "least": "Paling sedikit {count}."
+  },
+  "discard": {
+    "title": "Keluar tanpa menyimpan?",
+    "message": "Data yang belum disimpan akan hilang.",
+    "confirm": "Keluar",
+    "keep": "Lanjutkan mengisi"
   }
 }

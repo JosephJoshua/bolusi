@@ -118,6 +118,7 @@ export function Dialog({
           {/* A window-filling dialog lays its body out itself, each pane scrolling on its own. */}
           {hasBody ? (
             <div
+              data-dialog-body
               className={clsx(
                 'min-h-0 flex-1 py-4',
                 size === 'xl' ? 'flex flex-col px-6' : 'scroll-pane-6',

@@ -20,6 +20,7 @@ import {
   size,
   space,
   Text,
+  TextButton,
   touch,
   type,
   ValueText,
@@ -39,6 +40,7 @@ import {
 } from '../../screen-kit/screens/ticking.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
+import { archiveManyMessage } from '../elsewhere-view.js';
 import { stockText } from '../labels.js';
 import { ti } from '../i18n.js';
 import {
@@ -258,6 +260,9 @@ export function PartList({
     nameOf: (row) => row.name,
   });
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
+  // Nor does a Jasa, which has nothing to stick one on.
+  const services = new Set((loaded?.rows ?? []).filter((r) => r.service).map((r) => r.id));
+  const labelRows = tickedRows.filter((row) => !services.has(row.id));
   // On the slow view and Tidak dipesan lagi, ordering is the step to take, in place of a move.
   const orderingView =
     filter.stock === 'slow' || filter.stock === 'notOrdered' ? filter.stock : null;
@@ -308,29 +313,25 @@ export function PartList({
             testID={`${testID}.many`}
           >
             <View style={styles.manyActions}>
-              {canManage ? (
+              {canManage && archivedView ? (
                 <View style={styles.manyAction}>
                   <Button
-                    label={ti(
-                      archivedView ? 'inventory.action.restore' : 'inventory.action.archive',
-                    )}
+                    label={ti('inventory.action.restore')}
                     variant="secondary"
                     busy={ticks.busy}
-                    onPress={() =>
-                      archivedView ? ticks.onArchive(tickedRows, false) : setAskingArchive(true)
-                    }
+                    onPress={() => ticks.onArchive(tickedRows, false)}
                     fill
-                    testID={`${testID}.many.${archivedView ? 'restore' : 'archive'}`}
+                    testID={`${testID}.many.restore`}
                   />
                 </View>
               ) : null}
-              {printsLabels ? (
+              {printsLabels && labelRows.length > 0 ? (
                 <View style={styles.manyAction}>
                   <Button
                     label={ti('inventory.label.action')}
                     variant={canManage ? 'secondary' : 'primary'}
                     disabled={ticks.busy}
-                    onPress={() => ticks.onLabels?.(tickedRows)}
+                    onPress={() => ticks.onLabels?.(labelRows)}
                     fill
                     testID={`${testID}.many.labels`}
                   />
@@ -360,6 +361,17 @@ export function PartList({
                 </View>
               ) : null}
             </View>
+            {canManage && !archivedView ? (
+              <View style={styles.manyArchive}>
+                <TextButton
+                  label={ti('inventory.action.archive')}
+                  tone="danger"
+                  disabled={ticks.busy}
+                  onPress={() => setAskingArchive(true)}
+                  testID={`${testID}.many.archive`}
+                />
+              </View>
+            ) : null}
           </BulkBar>
         ) : onOrderLow !== undefined && filter.stock === 'low' && (loaded?.rows.length ?? 0) > 0 ? (
           <Button
@@ -380,7 +392,9 @@ export function PartList({
         askingArchive && ticks !== undefined ? (
           <ConfirmSheet
             title={ti('inventory.many.archiveTitle', { count: tickedRows.length })}
-            message={ti('inventory.archive.message')}
+            message={archiveManyMessage(
+              (loaded?.rows ?? []).filter((row) => tickedRows.some((one) => one.id === row.id)),
+            )}
             confirmLabel={ti('inventory.action.archive')}
             tone="destructive"
             onConfirm={() => {
@@ -594,6 +608,7 @@ const styles = StyleSheet.create({
   refused: { marginBottom: space.sm },
   manyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   // Each as tall as its neighbour, whose label may wrap at a large font.
+  manyArchive: { alignItems: 'center' },
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },

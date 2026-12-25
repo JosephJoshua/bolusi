@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { categoryProblem, type CategoryField } from '../src/inventory/categories.js';
+import { itemDetails } from '../src/inventory/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -203,7 +204,98 @@ describe('an option’s sell prices', () => {
   });
 });
 
+describe('a product’s own prices', () => {
+  test('follow the category’s rule, as its options do', async () => {
+    const { h, categoryId, option } = await setup(70);
+    const hitam = await option('Hitam');
+    const { categoryIds } = (await h.sales(
+      'setPriceCategories',
+      {
+        basis: null,
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ name: 'Reseller', bonLimit: 0 }],
+      },
+      h.ownerId,
+    )) as { categoryIds: string[] };
+    const reseller = categoryIds[0]!;
+    await h.sales(
+      'setPrices',
+      { itemId: PRODUCT, prices: [{ categoryId: h.tenantId, price: 40_000 }] },
+      h.ownerId,
+    );
+    await h.sales(
+      'setPriceRules',
+      { rules: [{ itemCategoryId: categoryId, rules: [{ categoryId: reseller, percent: 10 }] }] },
+      h.ownerId,
+    );
+    const { rows } = await h.salesQuery('itemPrices', { itemIds: [PRODUCT, hitam] }, h.cashierId);
+    expect(
+      rows.map(
+        (row) =>
+          (row['prices'] as { categoryId: string; price: number }[]).find(
+            (price) => price.categoryId === reseller,
+          )!.price,
+      ),
+    ).toEqual([36_000, 36_000]);
+  });
+});
+
+describe('the category’s stocked field', () => {
+  test('stays while products have options in it, whatever names them', async () => {
+    const { h, categoryId, option } = await setup(71);
+    const plain = {
+      ...CASES,
+      categoryId,
+      archived: false,
+      fields: CASE_FIELDS.map(({ id, label, kind, options }) => ({ id, label, kind, options })),
+    };
+    const itemId = await option('Hitam');
+    await expectRefused(
+      h.runInventory('editCategory', plain, h.ownerId),
+      'inventory.refusal.categoryHasOptions',
+    );
+    const other = { id: 'motif', label: 'Motif', kind: 'one', options: [], stocked: true };
+    await expectRefused(
+      h.runInventory(
+        'editCategory',
+        { ...plain, fields: [...plain.fields, other], nameFormat: 'Softcase {HP} {Motif}' },
+        h.ownerId,
+      ),
+      'inventory.refusal.categoryHasOptions',
+    );
+    // The options gone from the list, the field may go too.
+    const row = (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0]!;
+    await h.runInventory(
+      'editItem',
+      { itemId, ...itemDetails(row as never), archived: true },
+      h.ownerId,
+    );
+    await h.runInventory('editCategory', { ...plain, name: 'Case' }, h.ownerId);
+  });
+});
+
 describe('adding options at once', () => {
+  test('a typed product name goes before each option’s value', async () => {
+    const { h, categoryId } = await setup(72);
+    const { itemIds } = (await h.runInventory(
+      'addOptions',
+      {
+        name: 'Case motif bunga',
+        nameAuto: false,
+        categoryId,
+        options: [{ value: 'Hitam' }, { value: 'Biru' }],
+      },
+      h.ownerId,
+    )) as { itemIds: string[] };
+    const names = await Promise.all(
+      itemIds.map(
+        async (itemId) =>
+          (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0]!['name'],
+      ),
+    );
+    expect(names).toEqual(['Case motif bunga Hitam', 'Case motif bunga Biru']);
+  });
+
   test('one item per value shares a new product, each with its own count', async () => {
     const { h, categoryId } = await setup(67);
     const { itemIds, productId } = (await h.runInventory(

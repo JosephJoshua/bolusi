@@ -37,6 +37,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
+  limitText,
   capturedThumbnailRef,
   useThumbnailState,
   type ActionRunner,
@@ -73,6 +74,7 @@ import {
   filterEmpty,
   filterOptions,
   leaveDaysText,
+  leaveRemoveText,
   lackingKind,
   leaveText,
   placeText,
@@ -86,6 +88,7 @@ import {
 import { FAR_METERS, type LeaveKind } from '../attendance.js';
 import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';
 import {
+  CORRECTION_FOR_ANYONE,
   useCorrectionRemove,
   useOwnCorrections,
   type CorrectionStart,
@@ -144,7 +147,7 @@ export function ClockScreen(props: ClockScreenProps): React.JSX.Element {
 
 /**
  * The signed-in person's day so far and who else is in, with one button that clocks them in or out.
- * A last day they never clocked out of is asked about first. The photo is of themselves, on the front camera; the place is the device's, when it has one.
+ * A day they never clocked out of is asked about first, the oldest one. The photo is of themselves, on the front camera; the place is the device's, when it has one.
  */
 function ClockToday({
   chrome,
@@ -157,18 +160,17 @@ function ClockToday({
 }): React.JSX.Element {
   const runtime = usePayRuntime();
   const clock = useClock(now);
-  const { today, mine, dayOff, people, next, phase, runner, locationNote } = clock;
+  const { today, mine, status, start, people, next, phase, runner, locationNote } = clock;
   const forgotten = useOwnCorrections(now);
   const { withdraw } = forgotten;
   const working = phase !== 'idle';
-  const setting = today.status === 'ready' ? today.data.setting : null;
-  const start = setting === null ? null : startLine(setting);
   // Everyone else at the store today; the signed-in person's own day leads the screen.
   const others = people.filter((person) => person.userId !== runtime.userId);
   return (
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.clock.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
       onPrimary={clock.clock}
@@ -238,16 +240,14 @@ function ClockToday({
               ) : null}
             </View>
             <Text style={styles.mineStatus} testID={`${testID}.status`}>
-              {mine === null || clockTimes(mine) === ''
-                ? tpay(dayOff ? 'pay.schedule.todayOff' : 'pay.clock.notYet')
-                : clockTimes(mine)}
+              {status}
             </Text>
             {mine !== null && mine.late > 0 ? (
               <Text style={styles.late} testID={`${testID}.late`}>
                 {lateText(mine.late)}
               </Text>
             ) : null}
-            {start === null || mine !== null ? null : <Text style={styles.muted}>{start}</Text>}
+            {start === null ? null : <Text style={styles.muted}>{start}</Text>}
             {/* What clocking takes, said quietly: the button is the screen's one step. */}
             <Text style={styles.caption} testID={`${testID}.hint`}>
               {tpay('pay.clock.hint')}
@@ -328,7 +328,11 @@ function TodayRow({
 type AttendanceView =
   | { readonly kind: 'list' }
   | { readonly kind: 'setting'; readonly current: AttendanceSetting }
-  | { readonly kind: 'correct'; readonly start: CorrectionStart }
+  | {
+      readonly kind: 'correct';
+      readonly start: CorrectionStart;
+      readonly people: readonly PayPerson[];
+    }
   | {
       readonly kind: 'schedules';
       readonly people: readonly PayPerson[];
@@ -365,110 +369,123 @@ export function AttendanceSurface({
     onRegisterBack?.(null);
     setView({ kind: 'list' });
   };
-  if (view.kind === 'leave') {
-    return (
-      <LeaveStep
-        chrome={chrome}
-        now={now}
-        start={view.start}
-        people={view.people}
-        onCancel={toList}
-        onDone={(leave) => {
-          setNotice(tpay('pay.leave.done', { kind: leaveKindText(leave.kind), name: leave.name }));
-          toList();
-        }}
-        onRegisterDiscardGuard={onRegisterDiscardGuard}
-      />
-    );
-  }
-  if (view.kind === 'correct') {
-    return (
-      <CorrectionStep
-        chrome={chrome}
-        now={now}
-        start={view.start}
-        onCancel={toList}
-        onDone={(notice) => {
-          setNotice(notice);
-          toList();
-        }}
-        onRegisterDiscardGuard={onRegisterDiscardGuard}
-      />
-    );
-  }
-  if (view.kind === 'schedules') {
-    const { picked } = view;
-    const toPeople = (): void => {
-      onRegisterBack?.(toList);
-      setView({ ...view, picked: null });
-    };
-    return picked === null ? (
-      <SchedulesStep
-        chrome={chrome}
-        people={view.people}
-        onCancel={toList}
-        onPick={(one) => {
-          onRegisterBack?.(toPeople);
-          setView({ ...view, picked: one });
-        }}
-      />
-    ) : (
-      <ScheduleStep
-        chrome={chrome}
-        picked={picked}
-        storeStart={view.storeStart}
-        onCancel={toPeople}
-        onDone={(notice) => {
-          setNotice(notice);
-          toPeople();
-        }}
-        onRegisterDiscardGuard={onRegisterDiscardGuard}
-      />
-    );
-  }
-  if (view.kind === 'setting') {
-    return (
-      <AttendanceSettingStep
-        chrome={chrome}
-        current={view.current}
-        onCancel={toList}
-        onDone={() => {
-          setNotice(tpay('pay.attendanceSet.done'));
-          toList();
-        }}
-        onRegisterDiscardGuard={onRegisterDiscardGuard}
-      />
-    );
-  }
+  const step = (): React.JSX.Element | null => {
+    if (view.kind === 'leave') {
+      return (
+        <LeaveStep
+          chrome={chrome}
+          now={now}
+          start={view.start}
+          people={view.people}
+          onCancel={toList}
+          onDone={(leave) => {
+            setNotice(
+              tpay('pay.leave.done', { kind: leaveKindText(leave.kind), name: leave.name }),
+            );
+            toList();
+          }}
+          onRegisterDiscardGuard={onRegisterDiscardGuard}
+        />
+      );
+    }
+    if (view.kind === 'correct') {
+      return (
+        <CorrectionStep
+          chrome={chrome}
+          now={now}
+          start={view.start}
+          people={view.people}
+          onCancel={toList}
+          onDone={(notice) => {
+            setNotice(notice);
+            toList();
+          }}
+          onRegisterDiscardGuard={onRegisterDiscardGuard}
+        />
+      );
+    }
+    if (view.kind === 'schedules') {
+      const { picked } = view;
+      const toPeople = (): void => {
+        onRegisterBack?.(toList);
+        setView({ ...view, picked: null });
+      };
+      return picked === null ? (
+        <SchedulesStep
+          chrome={chrome}
+          people={view.people}
+          onCancel={toList}
+          onPick={(one) => {
+            onRegisterBack?.(toPeople);
+            setView({ ...view, picked: one });
+          }}
+        />
+      ) : (
+        <ScheduleStep
+          chrome={chrome}
+          picked={picked}
+          storeStart={view.storeStart}
+          onCancel={toPeople}
+          onDone={(notice) => {
+            setNotice(notice);
+            toPeople();
+          }}
+          onRegisterDiscardGuard={onRegisterDiscardGuard}
+        />
+      );
+    }
+    if (view.kind === 'setting') {
+      return (
+        <AttendanceSettingStep
+          chrome={chrome}
+          current={view.current}
+          onCancel={toList}
+          onDone={() => {
+            setNotice(tpay('pay.attendanceSet.done'));
+            toList();
+          }}
+          onRegisterDiscardGuard={onRegisterDiscardGuard}
+        />
+      );
+    }
+    return null;
+  };
+  const open = step();
   return (
-    <AttendanceList
-      chrome={chrome}
-      place={place}
-      now={now}
-      notice={notice}
-      onClearNotice={() => setNotice(null)}
-      onSet={(current) => {
-        setNotice(null);
-        onRegisterBack?.(toList);
-        setView({ kind: 'setting', current });
-      }}
-      onLeave={(start, people) => {
-        setNotice(null);
-        onRegisterBack?.(toList);
-        setView({ kind: 'leave', start, people });
-      }}
-      onCorrect={(start) => {
-        setNotice(null);
-        onRegisterBack?.(toList);
-        setView({ kind: 'correct', start });
-      }}
-      onSchedules={(people, storeStart) => {
-        setNotice(null);
-        onRegisterBack?.(toList);
-        setView({ kind: 'schedules', people, storeStart, picked: null });
-      }}
-      onNotice={setNotice}
-    />
+    <>
+      {/* The list stays under an open step, so its month, filter and place are kept. */}
+      <View style={open === null ? styles.fill : styles.hidden}>
+        <AttendanceList
+          chrome={chrome}
+          place={place}
+          now={now}
+          notice={notice}
+          onClearNotice={() => setNotice(null)}
+          onSet={(current) => {
+            setNotice(null);
+            onRegisterBack?.(toList);
+            setView({ kind: 'setting', current });
+          }}
+          onLeave={(start, people) => {
+            setNotice(null);
+            onRegisterBack?.(toList);
+            setView({ kind: 'leave', start, people });
+          }}
+          onCorrect={(start, people) => {
+            setNotice(null);
+            onRegisterBack?.(toList);
+            setView({ kind: 'correct', start, people });
+          }}
+          onSchedules={(people, storeStart) => {
+            setNotice(null);
+            onRegisterBack?.(toList);
+            setView({ kind: 'schedules', people, storeStart, picked: null });
+          }}
+          onNotice={setNotice}
+        />
+      </View>
+      {open}
+    </>
   );
 }
 
@@ -495,7 +512,7 @@ function AttendanceList({
     start: LeaveStartWith,
     people: readonly { readonly id: string; readonly name: string }[],
   ) => void;
-  readonly onCorrect: (start: CorrectionStart) => void;
+  readonly onCorrect: (start: CorrectionStart, people: readonly PayPerson[]) => void;
   readonly onSchedules: (people: readonly PayPerson[], storeStart: number | null) => void;
   readonly onNotice: (notice: string) => void;
   readonly testID?: string | undefined;
@@ -553,7 +570,7 @@ function AttendanceList({
         removing !== null ? (
           <ConfirmSheet
             title={tpay('pay.leave.removeTitle', { kind: leaveKindText(removing.kind) })}
-            message={tpay('pay.leave.removeMessage')}
+            message={leaveRemoveText(removing)}
             confirmLabel={tpay('pay.leave.removeConfirm')}
             onConfirm={() => {
               const leave = removing;
@@ -608,13 +625,15 @@ function AttendanceList({
                 ? () => {
                     const { day, person } = opened;
                     setOpened(null);
-                    onCorrect({
-                      userId: person.userId,
-                      name: person.name,
-                      kind: lackingKind(person),
-                      day: day.day,
-                      inAt: person.firstIn?.at ?? null,
-                    });
+                    onCorrect(
+                      {
+                        userId: person.userId,
+                        name: person.name,
+                        kind: lackingKind(person),
+                        day: day.day,
+                      },
+                      attendance.leavePeople,
+                    );
                   }
                 : null
             }
@@ -661,6 +680,12 @@ function AttendanceList({
             showChevron
             onPress={() => onSchedules(attendance.leavePeople, setting.startMinutes)}
             testID={`${testID}.schedules`}
+          />
+          <ListRow
+            primaryText={tpay('pay.correction.add')}
+            showChevron
+            onPress={() => onCorrect(CORRECTION_FOR_ANYONE, attendance.leavePeople)}
+            testID={`${testID}.addClock`}
           />
         </Rows>
       ) : null}
@@ -1086,6 +1111,7 @@ function LeaveStep({
           ? tpay('pay.leave.title')
           : tpay('pay.leave.titleFor', { name: form.name })
       }
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.leave.save')}
@@ -1159,6 +1185,7 @@ function LeaveStep({
           max={LEAVE_MAX_DAYS}
           decreaseLabel={tpay('pay.leave.fewer')}
           increaseLabel={tpay('pay.leave.more')}
+          limitLabel={limitText}
           caption={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
           testID={`${testID}.days`}
         />
@@ -1211,6 +1238,7 @@ function AttendanceSettingStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.attendanceSet.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.attendanceSet.save')}
@@ -1283,6 +1311,8 @@ function AttendanceSettingStep({
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  hidden: { display: 'none' },
   mine: { gap: space.xs },
   unclosed: { marginBottom: space.lg },
   mineTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -52,7 +52,7 @@ import { useLabelsHere } from '../label-form.js';
 import { LabelDialog } from './LabelDialog.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { SendDialog } from './transfer-dialogs.js';
-import type { StockAsk } from '../elsewhere-view.js';
+import { useArchiveMessage, type StockAsk } from '../elsewhere-view.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -123,6 +123,7 @@ export function PartPane({
     part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
     reloadNonce,
   );
+  const archiveMessage = useArchiveMessage(part, task === 'archive');
   const shown = done ?? notice;
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
@@ -256,7 +257,7 @@ export function PartPane({
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
-              {labels !== null && !row.archived ? (
+              {labels !== null && !row.archived && !row.service ? (
                 <Button
                   label={ti('inventory.label.action')}
                   onClick={() => {
@@ -688,7 +689,7 @@ export function PartPane({
           <ConfirmDialog
             open
             title={ti('inventory.archive.title')}
-            message={ti('inventory.archive.message')}
+            message={archiveMessage}
             confirmLabel={ti('inventory.action.archive')}
             cancelLabel={t('core.action.back')}
             closeLabel={t('core.action.close')}

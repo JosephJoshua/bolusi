@@ -40,8 +40,10 @@ import {
 type Asked = (
   | {
       readonly kind: 'photo';
-      /** Whether a saved picture may stand in for the camera. */
-      readonly fromFile: boolean;
+      /** Of the person themselves, now: from a camera, never a saved picture. */
+      readonly live: boolean;
+      /** What to do instead where there is no camera to take it with. */
+      readonly otherwise: string | undefined;
       readonly store: (photo: PcPhoto) => Promise<() => void>;
     }
   | {
@@ -284,7 +286,7 @@ export function createCaptureDialogs(
       />
     );
   const fromFile = (lead = false): React.JSX.Element | null =>
-    pending?.kind !== 'photo' || !pending.fromFile ? null : (
+    pending?.kind !== 'photo' || pending.live ? null : (
       <Button
         label={t('core.camera.fromFile')}
         icon={FileImage}
@@ -293,11 +295,17 @@ export function createCaptureDialogs(
         data-testid="desktop.camera.file"
       />
     );
-  // No webcam, or Windows refused it: a store phone, or a photo saved on this PC.
-  const photoFallback = (): React.JSX.Element => (
+  // No webcam, or Windows refused it: a store phone, or a photo saved on this PC. A photo of whoever
+  // clocks is never a saved one: without a phone either, it says what to do instead.
+  const photoFallback = (current: Pending | null): React.JSX.Element => (
     <>
       {usePhone()}
       {fromFile()}
+      {current?.kind !== 'photo' || !current.live || current.otherwise === undefined ? null : (
+        <p className="text-body text-text-muted" data-testid="desktop.camera.otherwise">
+          {current.otherwise}
+        </p>
+      )}
     </>
   );
 
@@ -353,7 +361,7 @@ export function createCaptureDialogs(
         />
         <CameraDialog
           open={current?.via === 'pc' && current.kind === 'photo'}
-          fallback={photoFallback()}
+          fallback={photoFallback(current)}
           aside={filesAlways ? (fromFile() ?? undefined) : undefined}
           title={current?.title ?? ''}
           onUse={keepPhoto}
@@ -442,8 +450,9 @@ export function createCaptureDialogs(
       photo: (request, store) =>
         ask((stored) => ({
           kind: 'photo',
+          live: request?.facing === 'front',
+          otherwise: request?.otherwise,
           title: request?.title ?? '',
-          fromFile: request?.facing !== 'front',
           store: async (photo) => stored(await store(photo)),
         })),
       signature: (request, store) =>

@@ -220,6 +220,103 @@ describe('Belanja on the PC', () => {
     expect(await screen.findByLabelText('Flexible volume Oppo A78')).toBeTruthy();
   });
 
+  it('shows a part’s supplier warranty on its Stok page', async () => {
+    await renderApp(OWNER);
+    fireEvent.click(await screen.findByTestId('nav.parts'));
+    await screen.findByTestId('inventory.desk.table');
+    fireEvent.change(byTestId('inventory.desk.search'), { target: { value: '6941059648208' } });
+    fireEvent.submit(byTestId('inventory.desk.search').closest('form')!);
+    expect(
+      (await screen.findByTestId('inventory.desk.part.supplierWarranty')).textContent,
+    ).toContain('Garansi supplier');
+  });
+
+  async function openSupplier(id: string): Promise<HTMLElement> {
+    const suppliers = await screen.findByTestId('purchasing.desk.views.suppliers');
+    fireEvent.mouseDown(suppliers, { button: 0 });
+    fireEvent.click(suppliers);
+    fireEvent.click(await screen.findByTestId(`purchasing.desk.suppliers.row.${id}`));
+    return screen.findByTestId('purchasing.desk.supplier');
+  }
+
+  it('asks before paying Titip jual more than is owed, lists the payment and cancels it', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    await openSupplier('sup-4');
+    const owed = await screen.findByTestId('purchasing.desk.supplier.consignment.owed');
+    expect(owed.textContent).toMatch(/Rp\s156\.000/);
+    fireEvent.click(byTestId('purchasing.desk.supplier.consignment.pay'));
+    fireEvent.change(await screen.findByTestId('purchasing.desk.consignmentPay.amount'), {
+      target: { value: '1560000' },
+    });
+    fireEvent.click(
+      await within(byTestId('purchasing.desk.consignmentPay.source')).findByText(
+        'Uang pribadi pemilik',
+      ),
+    );
+    fireEvent.click(byTestId('purchasing.desk.consignmentPay.submit'));
+    const ask = await screen.findByTestId('purchasing.desk.consignmentPay.askAbove');
+    expect(ask.textContent).toMatch(/Rp\s156\.000.*Rp\s1\.404\.000/);
+    // Going back keeps what was typed and pays nothing.
+    fireEvent.click(within(ask).getByRole('button', { name: 'Ubah jumlah' }));
+    expect(
+      ((await screen.findByTestId('purchasing.desk.consignmentPay.amount')) as HTMLInputElement)
+        .value,
+    ).toBe('1.560.000');
+    fireEvent.click(byTestId('purchasing.desk.consignmentPay.submit'));
+    fireEvent.click(
+      within(await screen.findByTestId('purchasing.desk.consignmentPay.askAbove')).getByRole(
+        'button',
+        { name: /^Bayar Rp\s1\.560\.000$/ },
+      ),
+    );
+    const payments = await screen.findByTestId('purchasing.desk.supplier.consignment.payments');
+    fireEvent.click(
+      within(payments).getByRole('button', { name: /Batalkan pembayaran Rp\s1\.560\.000/ }),
+    );
+    expect((await screen.findByTestId('purchasing.desk.voidPayment')).textContent).toContain(
+      'Titip jual kembali belum dibayar',
+    );
+    fireEvent.change(byTestId('purchasing.desk.voidPayment.reason'), {
+      target: { value: 'Salah ketik' },
+    });
+    fireEvent.click(byTestId('purchasing.desk.voidPayment.submit'));
+    expect(await screen.findByText('Dibatalkan: Salah ketik')).toBeTruthy();
+    expect(byTestId('purchasing.desk.supplier.consignment.owed').textContent).toMatch(
+      /Rp\s156\.000/,
+    );
+  });
+
+  it('lists Titip jual still to pay above the bills, and archiving that supplier says so', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    const tab = byTestId('purchasing.desk.views.bills');
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+    const line = await screen.findByTestId('purchasing.desk.titip.sup-4');
+    expect(line.textContent).toMatch(/Titip jual Cahaya Cell Sorong.*Rp\s156\.000/);
+    fireEvent.click(line);
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplier.edit'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplierForm.archive'));
+    const confirm = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    await waitFor(() =>
+      expect(confirm.textContent).toMatch(/Titip jual Rp\s156\.000 belum dibayar\./),
+    );
+    expect(confirm.textContent).toMatch(/\d+ barang titip jual masih di toko ini\./);
+  });
+
+  it('lists money received back from a supplier on their page', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    await openSupplier('sup-6');
+    expect(screen.queryByTestId('purchasing.desk.supplier.refunds')).toBeNull();
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplier.refund'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.refund.submit'));
+    const refunds = await screen.findByTestId('purchasing.desk.supplier.refunds');
+    expect(refunds.textContent).toMatch(/Rp\s250\.000/);
+    expect(within(refunds).queryByRole('button')).toBeNull();
+  });
+
   it('asks before archiving a supplier', async () => {
     await renderApp(OWNER);
     await openBuying();
@@ -251,5 +348,23 @@ describe('Belanja on the PC', () => {
     );
     // Said as an archive, not as a save.
     expect(await screen.findByText('Supplier diarsipkan.')).toBeTruthy();
+  });
+});
+
+describe('Perlu dipesan on the PC', () => {
+  it('a line is changed or left out before the drafts are made', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    fireEvent.click(await screen.findByTestId('purchasing.desk.restock'));
+    const dialog = await screen.findByRole('dialog');
+    const lines = await within(dialog).findAllByTestId(/\.group\.[^.]+\.line\.[^.]+$/);
+    const line = lines[0]!;
+    const count = within(line).getByRole<HTMLInputElement>('textbox');
+    fireEvent.change(count, { target: { value: '7' } });
+    expect(count.value).toBe('7');
+    fireEvent.click(within(line).getByRole('button', { name: /^Keluarkan/ }));
+    expect(line.textContent).toContain('Tidak ikut dibuat');
+    fireEvent.click(within(line).getByRole('button', { name: /^Masukkan lagi/ }));
+    expect(within(line).getByRole<HTMLInputElement>('textbox').value).toBe('7');
   });
 });

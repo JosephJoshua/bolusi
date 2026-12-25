@@ -39,8 +39,8 @@ describe('a line that never answers', () => {
       () =>
         createDeviceRequestTransport({ ...hanging, tenantId: 't-1' }).enroll('bcs_1', 'k', body),
     ],
-  ])('%s says there is no internet', async (_what, call) => {
-    expect(await failure(call())).toEqual({ kind: 'offline' });
+  ])('%s says the server did not answer', async (_what, call) => {
+    expect(await failure(call())).toEqual({ kind: 'unreached' });
   });
 
   test('an answer whose body stalls counts too', async () => {
@@ -50,7 +50,7 @@ describe('a line that never answers', () => {
       fetchImpl: (() => Promise.resolve(stalled)) as typeof fetch,
     });
     expect(await failure(login.login({ loginIdentifier: 'a', password: 'b' }))).toEqual({
-      kind: 'offline',
+      kind: 'unreached',
     });
   });
 });

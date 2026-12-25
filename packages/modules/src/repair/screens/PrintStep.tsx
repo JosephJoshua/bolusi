@@ -109,6 +109,7 @@ export function PrintStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.print.title')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={tn('repair.print.print')}
       onPrimary={() => output('print')}

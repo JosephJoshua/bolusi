@@ -23,6 +23,7 @@ import {
   usePlaceOpen,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
   CustomersSurface,
@@ -38,7 +39,7 @@ import {
   type SaleDraftKeeping,
   type SalesRuntime,
 } from '@bolusi/modules/sales/screens';
-import { SegmentedControl, Shown, space } from '@bolusi/ui';
+import { SegmentedControl, space } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
