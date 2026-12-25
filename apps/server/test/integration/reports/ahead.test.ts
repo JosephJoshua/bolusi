@@ -472,6 +472,14 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
     ['2026-12-31', december],
     ['2027-01-31', next],
   ]);
+  // Looked at before December ends, January is held back as January all the same.
+  h.clock.set(Date.parse('2026-12-29T03:00:00Z'));
+  expect((await shop.set(p.ownerUserId, { payday: 28, safe: null })).status).toBe(200);
+  const early = (await shop.ahead()).body.coming.filter((one) => one.kind === 'salary');
+  expect(early.map(({ dueOn, amount }) => [dueOn, amount])).toEqual([
+    ['2026-12-28', december],
+    ['2027-01-28', next],
+  ]);
 });
 
 test('a THR is counted on its last day and a waiting bonus with the next pay', async () => {
@@ -637,7 +645,7 @@ test('what an outside technician is still owed is due now, less what was paid', 
       updatedAt: String(NOW - DAY),
     })
     .execute();
-  const back = async (price: number | null) => {
+  const back = async (price: number | null, storeJobId: string | null = null) => {
     const jobId = id();
     await h.idb.db
       .insertInto('repairOutsideJobs')
@@ -650,6 +658,7 @@ test('what an outside technician is still owed is due now, less what was paid', 
         backBy: p.ownerUserId,
         backAt: String(NOW - DAY),
         price: price === null ? null : String(price),
+        storeJobId,
       })
       .execute();
     return jobId;
@@ -681,4 +690,9 @@ test('what an outside technician is still owed is due now, less what was paid', 
       storeId: storeA,
     },
   ]);
+  // Another store of the business is owed by this one, and by nobody when they are read together.
+  await back(500_000, id());
+  const owed = (body: AheadRes) => body.coming.reduce((sum, one) => sum + one.amount, 0);
+  expect(owed((await shop.ahead()).body)).toBe(150_000);
+  expect(owed((await shop.ahead(p.ownerUserId, storeA)).body)).toBe(650_000);
 });

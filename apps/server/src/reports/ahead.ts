@@ -30,11 +30,12 @@ import {
 } from '@bolusi/modules/money';
 import {
   monthPaidOn,
-  monthsById,
   openExtras,
   PAYDAY_MONTH_END,
   payoutFigures,
   paydaysToCome,
+  taxContextAt,
+  taxMethodOf,
 } from '@bolusi/modules/pay';
 import { AHEAD_PERMISSIONS, outsideJobsMoney } from '@bolusi/modules/repair';
 import { storeDayOf } from '@bolusi/schemas';
@@ -224,19 +225,9 @@ async function payToCome(
       hasPermission: () => true,
       rolesHeld: () => [],
     };
-    const { payMonthDue, payPeople } = payModule.queries;
+    const { payPeople } = payModule.queries;
     const asked = { userIds: staff, at: now };
     const { people } = (await readQuery(db, payPeople, asked, reader)).rows[0]!;
-    // Last month's pay may still be to come: its tax is that month's, as Bayar gaji holds it back.
-    const months = monthsById(
-      (await readQuery(db, payMonthDue, { ...asked, former: [] }, reader)).rows[0]!,
-    );
-    const due = new Map(
-      (await readQuery(db, payPeople, { ...asked, months }, reader)).rows[0]!.people.map((one) => [
-        one.userId,
-        one,
-      ]),
-    );
     // The newest first: a month may be paid up to two months late.
     const payouts = await db
       .selectFrom('payPayouts')
@@ -279,10 +270,9 @@ async function payToCome(
       const usualCommission = Math.max(0, Number(paid[0]?.commission ?? 0));
       let kasbon = person.kasbon?.balance ?? 0;
       let owed = person.commissionOwed;
-      const next = due.get(userId);
       // The THR and bonus the paydays before took with them.
       const taken = { bonus: 0, handed: 0 };
-      for (const [index, day] of days.entries()) {
+      for (const day of days) {
         const month = monthPaidOn(day);
         const open = await openExtras(db as never, { tenantId, storeId }, userId, now, month);
         const extras = {
@@ -298,7 +288,15 @@ async function payToCome(
           deduction: person.kasbon?.installment ?? 0,
           kasbon,
           bpjs: person.bpjs,
-          tax: index === 0 && next?.paidThisMonth === false ? next.tax : person.tax,
+          // The payday's own month's: December settles its year, whenever it is looked at.
+          tax: await taxContextAt(
+            db as never,
+            { tenantId, storeId },
+            userId,
+            now,
+            month,
+            taxMethodOf(month, false),
+          ),
           extras:
             // The tax on a THR to come is held back from its month's pay.
             thr !== null && monthOfDay(thr.deadline > today ? thr.deadline : today) === month
@@ -347,12 +345,18 @@ async function recurringToCome(
   return coming;
 }
 
-/** What outside technicians are still owed for repairs that came back: due now. */
-async function outsideToPay(db: TenantDb, { tenantId, storeIds, now }: Scope): Promise<Coming[]> {
+/**
+ * What outside technicians are still owed for repairs that came back: due now. What one store owes
+ * another stays in the business, so the whole business's forecast leaves it out.
+ */
+async function outsideToPay(
+  db: TenantDb,
+  { tenantId, storeIds, now, whole }: Scope,
+): Promise<Coming[]> {
   const coming: Coming[] = [];
   for (const storeId of storeIds) {
     for (const job of await outsideJobsMoney(db as never, { tenantId, storeId })) {
-      if (job.stage !== 'owed' || job.price === null) continue;
+      if (job.stage !== 'owed' || job.price === null || (whole && job.theirBill)) continue;
       coming.push({
         id: job.id,
         kind: 'outside',

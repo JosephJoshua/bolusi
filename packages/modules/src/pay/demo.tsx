@@ -197,7 +197,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           row.voidedAt === null &&
           row.taxGross > 0 &&
           row.month.slice(0, 4) === month.slice(0, 4) &&
-          (through ? row.month <= month : row.month < month),
+          (through || row.month !== month),
       )
       .reduce<TaxYearSoFar>(
         (sum, row) => ({
@@ -436,7 +436,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   };
   const paidInFull = (days: number, revenue: number, cost: number | null): DemoPaidWork => {
     const doneAt = now - days * DAY;
-    return { doneAt, settled: { balance: 0, revenue, lastPaidAt: doneAt }, cost };
+    return { doneAt, settled: { balance: 0, revenue, settledAt: doneAt }, cost };
   };
   /** Servisan handed over and paid before the preview opens: number, charge and part cost. */
   const handedOver = (
