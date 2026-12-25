@@ -240,7 +240,9 @@ import {
 } from '@bolusi/modules/repair';
 import {
   CUSTOMER_RECORD_KIND,
+  bookingsCount,
   everywhereSources,
+  useBookingsWaiting,
   recordOpener,
   type OpenedKind,
   NewServisanCard,
@@ -1371,6 +1373,10 @@ export default function App(props: AppProps): React.JSX.Element {
   const canManagePakets = salesRuntime !== null && managesPakets(salesRuntime);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan: the count on Jual.
   const ordersWaiting = useOrdersWaiting(salesRuntime, props.clock ?? systemClock.now);
+  // Customers who asked for a time, and today's still to come: the count on Servisan, and on Janji.
+  const bookingsWaiting = bookingsCount(
+    useBookingsWaiting(props.repair ?? null, props.clock ?? systemClock.now),
+  );
   // Stock other stores asked this one for: the count on Barang, and on Kiriman in it.
   const requestsAsked = useRequestsAsked(props.repair?.inventory ?? null);
   // Approvals waiting for this person: the count on Perlu dicek, or on Beranda, which opens on it.
@@ -3832,6 +3838,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     unreadChats,
                                     ordersWaiting,
                                     requestsWaiting,
+                                    bookingsWaiting,
                                     requestsAsked,
                                   }),
                                 )}
@@ -4415,11 +4422,13 @@ function homeTabItem(
     unreadChats,
     ordersWaiting,
     requestsWaiting,
+    bookingsWaiting,
     requestsAsked,
   }: {
     readonly unreadChats: number;
     readonly ordersWaiting: number;
     readonly requestsWaiting: number;
+    readonly bookingsWaiting: { readonly count: number; readonly label: string } | null;
     readonly requestsAsked: number;
   },
 ): TabBarTab<HomeTab> {
@@ -4456,7 +4465,14 @@ function homeTabItem(
           : {}),
       };
     case 'repair':
-      return { key, label: tn('repair.board.title'), icon: 'repair' };
+      return {
+        key,
+        label: tn('repair.board.title'),
+        icon: 'repair',
+        ...(bookingsWaiting === null
+          ? {}
+          : { count: bookingsWaiting.count, countLabel: bookingsWaiting.label }),
+      };
     case 'kas':
       return {
         key,

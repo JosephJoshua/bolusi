@@ -30,6 +30,8 @@ test('the board says who comes today, and the list has every day', async ({ page
   await expect(page.getByTestId('repair.board.today')).toContainText(
     /1\spermintaan\sjanji, 2\sjanji\shari\sini/,
   );
+  // Counted on Servisan too, for staff who are in another place.
+  await expect(page.getByTestId('shell-tabs.repair.count').first()).toHaveText('3');
   await shoot(page, 'board-today');
 
   // Only over the open work: a list picked for something else is not pushed down by it.

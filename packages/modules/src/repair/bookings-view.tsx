@@ -488,26 +488,46 @@ export interface BookingsToday {
   readonly next: ListedBooking | null;
 }
 
+const NO_BOOKINGS: BookingsToday = { requests: 0, count: 0, next: null };
+
+async function readBookingsToday(rt: RepairRuntime, at: number): Promise<BookingsToday> {
+  const today = storeDayBounds(at);
+  const hours = await readCurrentHours(rt);
+  const rows = (await rt.query('listBookings', { from: today.start })).rows.map((row) =>
+    listedBooking(row, at, hours),
+  );
+  const expected = rows.filter((row) => row.status === 'booked' && row.at < today.end);
+  return {
+    requests: rows.filter((row) => row.status === 'requested' && row.next !== null).length,
+    count: expected.length,
+    next: expected[0] ?? null,
+  };
+}
+
 export function useBookingsToday(now: () => number): BookingsToday {
   const tick = useTick(CLOCK_MS);
   const query = useRepairQuery(
-    async (rt): Promise<BookingsToday> => {
-      const at = now();
-      const today = storeDayBounds(at);
-      const hours = await readCurrentHours(rt);
-      const rows = (await rt.query('listBookings', { from: today.start })).rows.map((row) =>
-        listedBooking(row, at, hours),
-      );
-      const expected = rows.filter((row) => row.status === 'booked' && row.at < today.end);
-      return {
-        requests: rows.filter((row) => row.status === 'requested' && row.next !== null).length,
-        count: expected.length,
-        next: expected[0] ?? null,
-      };
-    },
+    (rt) => readBookingsToday(rt, now()),
     `bookingsToday:${String(tick)}`,
   );
-  return query.status === 'ready' ? query.data : { requests: 0, count: 0, next: null };
+  return query.status === 'ready' ? query.data : NO_BOOKINGS;
+}
+
+/**
+ * `useBookingsToday` for the app's own bar, over its places: a customer who asked for a time waits
+ * for the answer whatever place the staff are in. None while nobody is signed in.
+ */
+export function useBookingsWaiting(
+  runtime: RepairRuntime | null,
+  now: () => number,
+): BookingsToday {
+  const tick = useTick(CLOCK_MS);
+  const state = useLiveQuery<LiveSource, BookingsToday>(
+    runtime ?? NOTHING_LIVE,
+    async () => (runtime === null ? NO_BOOKINGS : readBookingsToday(runtime, now())),
+    `bookingsWaiting:${String(tick)}`,
+  );
+  return state.status === 'ready' ? state.data : NO_BOOKINGS;
 }
 
 /** The count on "Janji": answers owed and customers still to come today; null for nothing. */

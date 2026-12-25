@@ -14,7 +14,7 @@ export { PracticeOffer, PracticeProgress } from './PracticeOffer.js';
 export type { PracticePort } from '../practice-marks.js';
 export type { PracticeStart, StartJob } from '../start.js';
 export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
-export { bookingsCount, useBookingsToday } from '../bookings-view.js';
+export { bookingsCount, useBookingsToday, useBookingsWaiting } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
