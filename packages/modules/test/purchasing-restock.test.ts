@@ -8,13 +8,16 @@ import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 
 import type { OrderDetailRow } from '../src/purchasing/queries.js';
-import { MAX_ORDER_LINES } from '../src/purchasing/constants.js';
+import { MAX_LINE_QTY, MAX_ORDER_LINES } from '../src/purchasing/constants.js';
 import {
+  NO_EDITS,
+  arrangeRestock,
   mergeLines,
   restockGroupCaption,
   restockSaveLabel,
   saveRestock,
   sendRestockAsks,
+  type RestockLine,
 } from '../src/purchasing/restock-form.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import type { PurchasingRuntime } from '../src/purchasing/runtime.js';
@@ -62,6 +65,20 @@ async function orderFrom(
   ).orderId;
 }
 
+/** A line of the plan, standing with one place. */
+const planned = (itemId: string, qty: number, key = `s:${itemId}`): RestockLine => ({
+  key,
+  itemId,
+  name: itemId,
+  qty,
+  onHand: 0,
+  coming: 0,
+  waiting: [],
+  max: MAX_LINE_QTY,
+  left: false,
+  chosen: false,
+});
+
 describe('asking the Gudang in the same step', () => {
   test('one request per store, split where it holds more than a request may', async () => {
     const sent: { fromStoreId: string; lines: readonly unknown[] }[] = [];
@@ -71,14 +88,7 @@ describe('asking the Gudang in the same step', () => {
         return Promise.resolve({ requestId: 'r' });
       },
     } as never;
-    const line = (n: number) => ({
-      itemId: `p${String(n)}`,
-      name: 'LCD',
-      qty: 2,
-      onHand: 0,
-      coming: 0,
-      waiting: [],
-    });
+    const line = (n: number) => planned(`p${String(n)}`, 2);
     const many = Array.from({ length: 201 }, (_, n) => line(n));
     expect(
       await sendRestockAsks(inventory, [
@@ -103,6 +113,7 @@ describe('asking the Gudang in the same step', () => {
     expect(restockSaveLabel({ groups: [], asks: [ask], unknown: [] })).toBe(
       'Kirim 1 permintaan barang',
     );
+    expect(restockSaveLabel({ groups: [], asks: [], unknown: [] })).toBe('Buat draf pesanan');
     expect(restockSaveLabel({ groups: [group], asks: [ask], unknown: [] })).toBe(
       'Buat pesanan dan permintaan',
     );
@@ -131,8 +142,8 @@ describe('adding to a draft already started', () => {
     expect(
       mergeLines(
         [
-          { itemId: 'a', qty: 2 },
-          { itemId: 'b', qty: 1 },
+          { itemId: 'a', qty: 2, inPack: null },
+          { itemId: 'b', qty: 1, inPack: null },
         ],
         [
           { itemId: 'b', qty: 3 },
@@ -141,19 +152,65 @@ describe('adding to a draft already started', () => {
       ),
     ).toEqual({
       lines: [
-        { itemId: 'a', qty: 2 },
-        { itemId: 'b', qty: 4 },
-        { itemId: 'c', qty: 5 },
+        { itemId: 'a', qty: 2, inPack: null },
+        { itemId: 'b', qty: 4, inPack: null },
+        { itemId: 'c', qty: 5, inPack: null },
       ],
       rest: [],
       removed: 0,
     });
   });
 
+  test('a line in packs stays in packs while it is whole packs', () => {
+    const inPack = { name: 'Dus', size: 10 };
+    const had = [{ itemId: 'a', qty: 20, inPack }];
+    expect(mergeLines(had, [{ itemId: 'b', qty: 1 }]).lines[0]).toEqual(had[0]);
+    expect(mergeLines(had, [{ itemId: 'a', qty: 10 }]).lines).toEqual([
+      { itemId: 'a', qty: 30, inPack },
+    ]);
+    expect(mergeLines(had, [{ itemId: 'a', qty: 3 }]).lines).toEqual([
+      { itemId: 'a', qty: 23, inPack: null },
+    ]);
+  });
+
+  test('saved again after an error, only what is missing is saved', async () => {
+    const calls: string[] = [];
+    let offline = true;
+    const purchasing = {
+      query: () => Promise.resolve({ rows: [], nextCursor: null }),
+      run: (_name: string, input: { supplierId: string }) => {
+        if (input.supplierId === 'b' && offline) return Promise.reject(new Error('gone'));
+        calls.push(input.supplierId);
+        return Promise.resolve({});
+      },
+    } as unknown as Pick<PurchasingRuntime, 'run' | 'query'>;
+    const source = (id: string) => ({ kind: 'supplier' as const, id, name: id });
+    const needs = {
+      needs: ['a', 'b'].map((id) => ({
+        line: { itemId: `lcd-${id}`, name: id, qty: 2, onHand: 0, coming: 0, waiting: [] },
+        source: source(id),
+        usualStore: null,
+        offer: null,
+      })),
+      drafts: new Map(),
+      suppliers: [],
+    };
+    let saved: readonly string[] = [];
+    const onSaved = (keys: readonly string[]) => (saved = [...saved, ...keys]);
+    await expect(saveRestock(purchasing, arrangeRestock(needs).groups, onSaved)).rejects.toThrow();
+    expect(saved).toEqual(['a:lcd-a']);
+    offline = false;
+    const left = arrangeRestock(needs, { ...NO_EDITS, saved: new Set(saved) });
+    expect(left.groups.map((group) => group.supplierId)).toEqual(['b']);
+    await saveRestock(purchasing, left.groups, onSaved);
+    expect(calls).toEqual(['a', 'b']);
+  });
+
   test('a part archived since is taken off; what a full draft has no room for is left over', () => {
     const full = Array.from({ length: MAX_ORDER_LINES }, (_, index) => ({
       itemId: `p${String(index)}`,
       qty: 1,
+      inPack: null,
     }));
     const merged = mergeLines(
       full,
@@ -168,7 +225,7 @@ describe('adding to a draft already started', () => {
     expect(merged.lines).toHaveLength(MAX_ORDER_LINES);
     expect(merged.lines.find((line) => line.itemId === 'p0')).toBeUndefined();
     expect(merged.lines.find((line) => line.itemId === 'p1')?.qty).toBe(3);
-    expect(merged.lines.at(-1)).toEqual({ itemId: 'x', qty: 3 });
+    expect(merged.lines.at(-1)).toEqual({ itemId: 'x', qty: 3, inPack: null });
     expect(merged.rest).toEqual([{ itemId: 'y', qty: 4 }]);
   });
 
@@ -204,17 +261,7 @@ describe('adding to a draft already started', () => {
         supplierId: supplier,
         supplierName: 'Sumber Jaya',
         draft: { orderId, orderNumber: 'PO-1', others: 0 },
-        lines: [
-          { itemId: lcd, name: 'LCD Redmi Note 10', qty: 2, onHand: 0, coming: 1, waiting: [] },
-          {
-            itemId: battery,
-            name: 'Baterai Redmi Note 10',
-            qty: 3,
-            onHand: 0,
-            coming: 0,
-            waiting: [],
-          },
-        ],
+        lines: [planned(lcd, 2), planned(battery, 3)],
       },
     ]);
     expect(done).toBe('1 draf pesanan disimpan. 1 barang yang sudah diarsipkan dihapus dari draf.');

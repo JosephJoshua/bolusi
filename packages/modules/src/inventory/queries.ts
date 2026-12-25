@@ -15,6 +15,7 @@ import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
 import { ticketsWaitingForParts } from '../repair/awaited-part.js';
 import { bookingsNeedingParts, type WaitingBooking } from '../repair/booking-part.js';
+import { REPAIR_PERMISSION } from '../repair/constants.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { compactModel } from '../shared/model-key.js';
 import {
@@ -1188,11 +1189,16 @@ async function planHere(
     },
     {
       now,
-      waiting: await waitingPieces(
-        qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>,
-        { tenantId: qctx.tenantId, storeId: qctx.storeId },
-        now,
-      ),
+      // Someone who may not read servisan does not hold them on this device: nothing is counted waiting.
+      ...(qctx.hasPermission(REPAIR_PERMISSION.read)
+        ? {
+            waiting: await waitingPieces(
+              qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>,
+              { tenantId: qctx.tenantId, storeId: qctx.storeId },
+              now,
+            ),
+          }
+        : {}),
       ...(itemIds === undefined ? {} : { itemIds }),
       supplies: [transferSupplies, ...supplies],
     },
@@ -1355,6 +1361,8 @@ export async function waitedItemsHandler(
   { now }: z.output<typeof waitedItemsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<WaitedItemRow>> {
+  // Someone who may not read servisan does not hold them on this device.
+  if (!qctx.hasPermission(REPAIR_PERMISSION.read)) return { rows: [], nextCursor: null };
   const db = qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>;
   const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
   type Waiting = { tickets: WaitedItemRow['tickets']; bookings: WaitedItemRow['bookings'] };

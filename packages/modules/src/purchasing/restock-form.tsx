@@ -20,12 +20,18 @@ import {
   waitingCaption,
   type LowStockLine,
 } from '../inventory/transfers/request-forms.js';
-import { MAX_ORDER_LINES } from './constants.js';
+import type { ItemPack } from '../inventory/item-pack.js';
+import type { PickOption } from '../screen-kit/pick-options.js';
+import { MAX_LINE_QTY, MAX_ORDER_LINES } from './constants.js';
 import { tp } from './i18n.js';
 import { idleOffer, type IdleOffer } from './idle-stock.js';
+import { supplierOptions } from './order-form.js';
+import type { SupplierRow } from './queries.js';
 import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from './runtime.js';
 
 export interface RestockLine {
+  /** The line on the form: a part can stand both with its supplier and with a store asked for some. */
+  readonly key: string;
   readonly itemId: string;
   readonly name: string;
   /** To order. */
@@ -42,6 +48,12 @@ export interface RestockLine {
   readonly note?: string;
   /** Its button to get it from the other place instead: "Minta 12 dari Sorong". */
   readonly swap?: string;
+  /** The most that can be ordered here: what the store asked has to spare. */
+  readonly max: number;
+  /** Left out this time: shown to take back in, not saved. */
+  readonly left: boolean;
+  /** Its supplier was chosen here, and can be changed. */
+  readonly chosen: boolean;
 }
 
 /** Under a part's name: its stock, and what is already ordered when some is ("Stok 1 · 2 sudah dipesan"). */
@@ -95,6 +107,7 @@ export function restockSaveLabel(plan: RestockPlan | null): string {
       ? tp('purchasing.restock.saveBoth')
       : tp('purchasing.restock.saveAsks', { count: asks });
   }
+  if (groups.length === 0) return tp('purchasing.restock.saveNone');
   if (!groups.some((group) => group.draft !== null)) {
     return tp('purchasing.restock.save', { count: groups.length });
   }
@@ -120,44 +133,113 @@ export interface RestockPlan {
 
 /** A part to get in, where it comes from, and what another store has lying still of it. */
 interface RestockNeed {
-  readonly line: RestockLine;
+  readonly line: Omit<RestockLine, 'key' | 'max' | 'left' | 'chosen'>;
   readonly source: {
     readonly kind: 'store' | 'supplier';
     readonly id: string;
     readonly name: string;
   } | null;
+  /** The store it comes from, for someone who may not ask it: they choose a supplier instead. */
+  readonly usualStore: string | null;
   readonly offer: IdleOffer | null;
 }
 
 export interface RestockNeeds {
   readonly needs: readonly RestockNeed[];
   readonly drafts: ReadonlyMap<string, NonNullable<RestockGroup['draft']>>;
+  readonly suppliers: readonly SupplierRow[];
 }
 
+/** What the person changed on the plan before saving it. A line is known by its `key`. */
+export interface RestockEdits {
+  /** Parts moved between the supplier and the store that has them lying still. */
+  readonly swapped: ReadonlySet<string>;
+  /** The count typed for a line. */
+  readonly counts: ReadonlyMap<string, number>;
+  /** Lines left out this time. */
+  readonly left: ReadonlySet<string>;
+  /** The supplier chosen for a part with no source, by part. */
+  readonly suppliers: ReadonlyMap<string, string>;
+  /** Lines saved by a try that failed later on: they are not saved again. */
+  readonly saved: ReadonlySet<string>;
+}
+
+export const NO_EDITS: RestockEdits = {
+  swapped: new Set(),
+  counts: new Map(),
+  left: new Set(),
+  suppliers: new Map(),
+  saved: new Set(),
+};
+
+const toggled = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+};
+
 /**
- * The plan, read through the parts list and this store's orders, and what other stores have lying
- * still while there is a connection. `swap` moves a part between the supplier and the store that has
- * it lying still.
+ * The restock form on the phone and the PC: the plan, read through the parts list, this store's
+ * orders and, while there is a connection, what other stores have lying still; the changes to it;
+ * and saving it. `onDone` gets what to say once all of it is saved.
  */
-export function useRestockPlan(reload: number): {
+export function useRestock(onDone: (done: string) => void): {
   readonly query: QueryState<RestockPlan>;
+  /** What saving does: the plan without the lines left out; null until read. */
+  readonly work: RestockPlan | null;
+  readonly dirty: boolean;
+  readonly runner: ActionRunner;
   readonly swap: (itemId: string) => void;
+  readonly setCount: (key: string, count: number) => void;
+  /** Leaves a line out, or takes it back in. */
+  readonly leave: (key: string) => void;
+  readonly setSupplier: (itemId: string, supplierId: string) => void;
+  /** The suppliers a part can be given. */
+  readonly suppliers: readonly PickOption[];
+  readonly retry: () => void;
+  readonly save: () => void;
 } {
   const inventory = useInventoryRuntime();
+  const purchasing = usePurchasingRuntime();
+  const runner = useActionRunner();
+  const [reload, setReload] = useState(0);
   const query = usePurchasingQuery(
-    (purchasing) => restockNeeds(inventory, purchasing),
+    (rt) => restockNeeds(inventory, rt),
     `restock:${String(reload)}`,
   );
-  const [swapped, setSwapped] = useState<ReadonlySet<string>>(new Set());
+  const [edits, setEdits] = useState(NO_EDITS);
+  const plan = query.status === 'ready' ? arrangeRestock(query.data, edits) : null;
+  const work = plan === null ? null : restockWork(plan);
+  const { swapped, counts, left, suppliers } = edits;
   return {
-    query:
-      query.status === 'ready' ? { ...query, data: arrangeRestock(query.data, swapped) } : query,
-    swap: (itemId) =>
-      setSwapped((now) => {
-        const next = new Set(now);
-        if (!next.delete(itemId)) next.add(itemId);
-        return next;
-      }),
+    query: query.status === 'ready' ? { ...query, data: arrangeRestock(query.data, edits) } : query,
+    work,
+    dirty: swapped.size + counts.size + left.size + suppliers.size > 0,
+    runner,
+    swap: (itemId) => setEdits((now) => ({ ...now, swapped: toggled(now.swapped, itemId) })),
+    setCount: (key, count) =>
+      setEdits((now) => ({ ...now, counts: new Map(now.counts).set(key, count) })),
+    leave: (key) => setEdits((now) => ({ ...now, left: toggled(now.left, key) })),
+    setSupplier: (itemId, supplierId) =>
+      setEdits((now) => ({ ...now, suppliers: new Map(now.suppliers).set(itemId, supplierId) })),
+    suppliers: query.status === 'ready' ? supplierOptions(query.data.suppliers) : [],
+    retry: () => setReload((n) => n + 1),
+    save: () => {
+      if (work === null) return;
+      const onSaved = (keys: readonly string[]): void =>
+        setEdits((now) => ({ ...now, saved: new Set([...now.saved, ...keys]) }));
+      void runner
+        .run(async () => {
+          // The drafts first: a request cannot be unsent by trying again.
+          const drafted =
+            work.groups.length === 0 ? null : await saveRestock(purchasing, work.groups, onSaved);
+          const asked = await sendRestockAsks(inventory, work.asks, onSaved);
+          return [drafted, asked].filter((note) => note !== null).join(' ');
+        })
+        .then((done) => {
+          if (done !== undefined) onDone(done);
+        });
+    },
   };
 }
 
@@ -166,12 +248,7 @@ export async function restockNeeds(
   purchasing: Pick<PurchasingRuntime, 'query'>,
 ): Promise<RestockNeeds> {
   const mayAsk = inventory.hasPermission(INVENTORY_PERMISSION.transfer);
-  const low = await lowStockLines(
-    inventory,
-    new Set(),
-    200,
-    (source) => source === null || source.kind === 'supplier' || mayAsk,
-  );
+  const low = await lowStockLines(inventory, new Set(), 200);
   const bought = low.filter((line) => line.source?.kind !== 'store');
   const offers = mayAsk ? await idleOffers(inventory, bought) : new Map<string, IdleOffer>();
   const needs = low.map((line): RestockNeed => {
@@ -186,22 +263,19 @@ export async function restockNeeds(
         waiting: line.waiting ?? [],
       },
       source:
-        source === null || source.name === null
+        source === null || source.name === null || (source.kind === 'store' && !mayAsk)
           ? null
           : { kind: source.kind, id: source.id, name: source.name },
+      usualStore: source?.kind === 'store' && !mayAsk ? source.name : null,
       offer: offers.get(line.itemId) ?? null,
     };
   });
-  const suppliers = new Set(
-    needs.flatMap(({ source }) => (source?.kind === 'supplier' ? [source.id] : [])),
-  );
-  // The newest draft to each supplier, if any (listed newest first), and how many more there are.
+  // Of every supplier, as one can still be chosen for a part. The newest draft to each (listed newest first), and how many more there are.
   const drafts = new Map<string, NonNullable<RestockGroup['draft']>>();
-  if (suppliers.size > 0) {
+  if (needs.length > 0) {
     const open = await purchasing.query('listOrders', {
       filter: 'open',
       stages: ['draft'],
-      supplierIds: [...suppliers],
       limit: 100,
     });
     for (const order of open.rows) {
@@ -214,7 +288,8 @@ export async function restockNeeds(
       );
     }
   }
-  return { needs, drafts };
+  const suppliers = needs.length > 0 ? (await purchasing.query('listSuppliers', {})).rows : [];
+  return { needs, drafts, suppliers };
 }
 
 /** How long the other stores' stock is waited for; without it the parts are simply ordered. */
@@ -257,46 +332,85 @@ async function idleOffers(
   return offers;
 }
 
-/** The needs grouped by where each comes from, the parts in `swapped` the other way round. */
+export type RestockForm = ReturnType<typeof useRestock>;
+
+/** A part with nowhere to get it from yet: it waits for a supplier to be chosen. */
+export const lineWithoutSource = (line: Pick<RestockLine, 'key'>): boolean =>
+  line.key.startsWith(':');
+
+/** Why there is nothing to save: nothing is to order, or every part waits for a supplier or was left out. */
+export function noneText(query: QueryState<RestockPlan>): string {
+  if (query.status !== 'ready') return tp('purchasing.restock.none');
+  const { groups, asks, unknown } = query.data;
+  if (groups.length + asks.length > 0) return tp('purchasing.restock.allLeft');
+  return tp(unknown.length > 0 ? 'purchasing.restock.pickFirst' : 'purchasing.restock.none');
+}
+
+/** The needs grouped by where each comes from, with what the person changed. */
 export function arrangeRestock(
-  { needs, drafts }: RestockNeeds,
-  swapped: ReadonlySet<string> = new Set(),
+  { needs, drafts, suppliers }: RestockNeeds,
+  edits: RestockEdits = NO_EDITS,
 ): RestockPlan {
   const groups = new Map<string, { supplierName: string; lines: RestockLine[] }>();
   const asks = new Map<string, { storeName: string; lines: RestockLine[] }>();
   const unknown: RestockLine[] = [];
-  const ask = (storeId: string, storeName: string, line: RestockLine): void => {
+  /** The line as the form shows it in one place; null once it is saved there. */
+  const lineIn = (place: string, part: RestockNeed['line'], max = MAX_LINE_QTY) => {
+    const key = `${place}:${part.itemId}`;
+    if (edits.saved.has(key)) return null;
+    return {
+      ...part,
+      key,
+      max,
+      qty: Math.min(max, edits.counts.get(key) ?? part.qty),
+      left: edits.left.has(key),
+      chosen: edits.suppliers.has(part.itemId),
+    };
+  };
+  const ask = (storeId: string, storeName: string, part: RestockNeed['line'], max?: number) => {
+    const line = lineIn(storeId, part, max);
+    if (line === null) return;
     const one = asks.get(storeId) ?? { storeName, lines: [] };
     one.lines.push(line);
     asks.set(storeId, one);
   };
-  for (const { line: part, source, offer } of needs) {
-    if (source?.kind === 'store') {
-      ask(source.id, source.name, part);
+  for (const { line: part, source: usual, usualStore, offer } of needs) {
+    if (usual?.kind === 'store') {
+      ask(usual.id, usual.name, part);
       continue;
     }
-    const fromStore = offer !== null && offer.first !== swapped.has(part.itemId);
-    let line = part;
+    const picked = edits.suppliers.get(part.itemId);
+    const source = usual ?? suppliers.find((one) => one.id === picked) ?? null;
+    const fromStore = offer !== null && offer.first !== edits.swapped.has(part.itemId);
+    let line =
+      usualStore === null
+        ? part
+        : { ...part, note: tp('purchasing.restock.usualStore', { name: usualStore }) };
     if (offer !== null) {
       const { storeId, storeName: name, qty: count, rest } = offer;
       const why = tp('purchasing.restock.idle', { days: SLOW_DAYS, name });
       if (fromStore) {
-        ask(storeId, name, {
-          ...part,
-          qty: count,
-          idle: true,
-          note: why,
-          swap:
-            source === null
-              ? tp('purchasing.restock.notAsked', { name })
-              : tp(
-                  rest > 0 ? 'purchasing.restock.allSupplier' : 'purchasing.restock.fromSupplier',
-                  {
-                    count: part.qty,
-                    name: source.name,
-                  },
-                ),
-        });
+        ask(
+          storeId,
+          name,
+          {
+            ...part,
+            qty: count,
+            idle: true,
+            note: why,
+            swap:
+              source === null
+                ? tp('purchasing.restock.notAsked', { name })
+                : tp(
+                    rest > 0 ? 'purchasing.restock.allSupplier' : 'purchasing.restock.fromSupplier',
+                    {
+                      count: part.qty,
+                      name: source.name,
+                    },
+                  ),
+          },
+          count,
+        );
         if (rest === 0) continue;
         line = { ...part, qty: rest, note: tp('purchasing.restock.askedToo', { count, name }) };
       } else {
@@ -310,12 +424,14 @@ export function arrangeRestock(
         };
       }
     }
+    const placed = lineIn(source?.id ?? '', line);
+    if (placed === null) continue;
     if (source === null) {
-      unknown.push(line);
+      unknown.push(placed);
       continue;
     }
     const group = groups.get(source.id) ?? { supplierName: source.name, lines: [] };
-    if (group.lines.length < MAX_ORDER_LINES) group.lines.push(line);
+    if (group.lines.length < MAX_ORDER_LINES) group.lines.push(placed);
     groups.set(source.id, group);
   }
   return {
@@ -333,48 +449,33 @@ export function arrangeRestock(
   };
 }
 
-/**
- * Puts each supplier group on an order draft: the one already started for that supplier, adding to
- * a part it has, or a new one; and asks each store for its parts. `onDone` gets what to say about it.
- */
-export function useMakeRestockDrafts(onDone: (done: string) => void): {
-  readonly runner: ActionRunner;
-  readonly make: (plan: RestockPlan) => void;
-} {
-  const runtime = usePurchasingRuntime();
-  const inventory = useInventoryRuntime();
-  const runner = useActionRunner();
-  return {
-    runner,
-    make: (plan) => {
-      void runner
-        .run(async () => {
-          const asked = await sendRestockAsks(inventory, plan.asks);
-          const drafted = plan.groups.length === 0 ? null : await saveRestock(runtime, plan.groups);
-          return [drafted, asked].filter((note) => note !== null).join(' ');
-        })
-        .then((done) => {
-          if (done !== undefined) onDone(done);
-        });
-    },
-  };
+/** What saving the plan does: its groups and requests without the lines left out. */
+export function restockWork(plan: RestockPlan): RestockPlan {
+  const kept = <T extends { readonly lines: readonly RestockLine[] }>(all: readonly T[]): T[] =>
+    all.flatMap((one) => {
+      const lines = one.lines.filter((line) => !line.left);
+      return lines.length === 0 ? [] : [{ ...one, lines }];
+    });
+  return { groups: kept(plan.groups), asks: kept(plan.asks), unknown: plan.unknown };
 }
 
 /** Sends one Permintaan barang per store (more when one has more parts than a request holds). */
 export async function sendRestockAsks(
   inventory: Pick<InventoryRuntime, 'run'>,
   asks: readonly RestockAsk[],
+  /** Told the lines of each request once it is sent. */
+  onSaved: (keys: readonly string[]) => void = () => undefined,
 ): Promise<string | null> {
   let sent = 0;
   for (const ask of asks) {
     for (let at = 0; at < ask.lines.length; at += MAX_TRANSFER_LINES) {
+      const lines = ask.lines.slice(at, at + MAX_TRANSFER_LINES);
       await inventory.run('requestStock', {
         fromStoreId: ask.storeId,
         note: null,
-        lines: ask.lines
-          .slice(at, at + MAX_TRANSFER_LINES)
-          .map((line) => ({ itemId: line.itemId, qty: line.qty })),
+        lines: lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
       });
+      onSaved(lines.map((line) => line.key));
       sent += 1;
     }
   }
@@ -382,7 +483,8 @@ export async function sendRestockAsks(
 }
 
 /**
- * Saves the groups as `useMakeRestockDrafts` says, returning the done note. Everything is read
+ * Puts each supplier group on an order draft: the one already started for that supplier, adding to
+ * a part it has, or a new one. Returns the done note. Everything is read
  * first, so a draft that cannot take the parts is known before anything is saved: a part archived
  * since it went on a draft is taken off it (it cannot be ordered again), and the parts a full draft
  * has no room for go on a new one.
@@ -390,6 +492,8 @@ export async function sendRestockAsks(
 export async function saveRestock(
   runtime: Pick<PurchasingRuntime, 'run' | 'query'>,
   groups: readonly RestockGroup[],
+  /** Told the lines of each draft once it is saved, so trying again after an error skips them. */
+  onSaved: (keys: readonly string[]) => void = () => undefined,
 ): Promise<string> {
   const drafts = await Promise.all(
     groups.map(async (group) => {
@@ -424,6 +528,8 @@ export async function saveRestock(
         lines: merged.lines,
         place: false,
       });
+      const later = new Set(merged.rest.map((line) => line.itemId));
+      onSaved(group.lines.filter((line) => !later.has(line.itemId)).map((line) => line.key));
       into += 1;
       removed += merged.removed;
     }
@@ -434,6 +540,7 @@ export async function saveRestock(
         lines: merged.rest,
         place: false,
       });
+      onSaved(group.lines.map((line) => line.key));
       made += 1;
     }
   }
@@ -445,26 +552,41 @@ export async function saveRestock(
     : `${done} ${tp('purchasing.restock.archivedRemoved', { count: removed })}`;
 }
 
+/** An order line as `editOrder` takes it. */
+interface MergedLine {
+  readonly itemId: string;
+  readonly qty: number;
+  readonly inPack: ItemPack | null;
+}
+
 /**
  * A draft's lines with the restock's added: more of a part it has, the rest after, within its limit.
+ * A line in packs stays so while the total is whole packs, else it counts pieces.
  * A part in `archived` is taken off (counted in `removed`); what finds no room is left in `rest`.
  */
 export function mergeLines(
-  had: readonly { readonly itemId: string; readonly qty: number }[],
+  had: readonly MergedLine[],
   more: readonly { readonly itemId: string; readonly qty: number }[],
   archived: ReadonlySet<string> = new Set(),
 ): {
-  lines: { itemId: string; qty: number }[];
+  lines: MergedLine[];
   rest: { itemId: string; qty: number }[];
   removed: number;
 } {
   const kept = had.filter((line) => !archived.has(line.itemId));
-  const lines = kept.map((line) => ({ itemId: line.itemId, qty: line.qty }));
+  const lines = kept.map(({ itemId, qty, inPack }) => ({ itemId, qty, inPack }));
   const rest: { itemId: string; qty: number }[] = [];
   for (const line of more) {
-    const same = lines.find((one) => one.itemId === line.itemId);
-    if (same !== undefined) same.qty += line.qty;
-    else if (lines.length < MAX_ORDER_LINES) lines.push({ ...line });
+    const same = lines.findIndex((one) => one.itemId === line.itemId);
+    if (same >= 0) {
+      const { itemId, qty: before, inPack } = lines[same]!;
+      const qty = Math.min(MAX_LINE_QTY, before + line.qty);
+      lines[same] = {
+        itemId,
+        qty,
+        inPack: inPack !== null && qty % inPack.size === 0 ? inPack : null,
+      };
+    } else if (lines.length < MAX_ORDER_LINES) lines.push({ ...line, inPack: null });
     else rest.push({ ...line });
   }
   return { lines, rest, removed: had.length - kept.length };

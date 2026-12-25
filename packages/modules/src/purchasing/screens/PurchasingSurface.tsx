@@ -354,8 +354,14 @@ export function PurchasingSurface({
           setFromSupplier(null);
           setView({ kind: 'list' });
           return;
+        case 'restock': {
+          const guard = guardRef.current;
+          const close = (): void => setView({ kind: 'list' });
+          if (guard === null) close();
+          else guard(close);
+          return;
+        }
         case 'gudang':
-        case 'restock':
         case 'claimList':
           setView({ kind: 'list' });
           return;
@@ -1058,6 +1064,7 @@ export function PurchasingSurface({
               toast?.({ message: done });
             }}
             onCancel={() => setView({ kind: 'list' })}
+            onRegisterDiscardGuard={registerGuard}
           />
         );
       case 'supplier': {

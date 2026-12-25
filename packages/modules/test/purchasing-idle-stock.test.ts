@@ -9,7 +9,12 @@ import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { idleOffer } from '../src/purchasing/idle-stock.js';
-import { arrangeRestock, restockNeeds } from '../src/purchasing/restock-form.js';
+import {
+  NO_EDITS,
+  arrangeRestock,
+  restockNeeds,
+  restockWork,
+} from '../src/purchasing/restock-form.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -68,8 +73,10 @@ describe('idleOffer', () => {
   });
 });
 
+const SUPPLIER = { kind: 'supplier', id: 's', name: 'Mitra', pinned: false };
+
 describe('the restock plan', () => {
-  const inventory = (read: () => Promise<unknown>, mayAsk = true) =>
+  const inventory = (read: () => Promise<unknown>, mayAsk = true, source: object = SUPPLIER) =>
     ({
       hasPermission: () => mayAsk,
       now: () => 0,
@@ -91,7 +98,7 @@ describe('the restock plan', () => {
                 packSize: null,
                 daysLeft: 10,
                 arrival: { days: 14 },
-                source: { kind: 'supplier', id: 's', name: 'Mitra', pinned: false },
+                source,
               },
             ],
             reorderSources: [{ sources: [] }],
@@ -115,7 +122,7 @@ describe('the restock plan', () => {
       { supplierId: 's', lines: [{ qty: 4, note: '8 pcs lagi akan diminta dari Toko A.' }] },
     ]);
 
-    const back = arrangeRestock(needs, new Set(['lcd']));
+    const back = arrangeRestock(needs, { ...NO_EDITS, swapped: new Set(['lcd']) });
     expect(back.asks).toEqual([]);
     expect(back.groups).toMatchObject([
       { supplierId: 's', lines: [{ qty: 12, swap: 'Minta 8 di antaranya dari Toko A' }] },
@@ -132,5 +139,53 @@ describe('the restock plan', () => {
     const barred = inventory(() => Promise.resolve({ kind: 'listed', read: (read += 1) }), false);
     expect(arrangeRestock(await restockNeeds(barred, purchasing))).toMatchObject(all);
     expect(read).toBe(0);
+  });
+
+  test('someone who may not ask the Gudang chooses a supplier for its parts', async () => {
+    const suppliers = [{ id: 's2', name: 'Bintang', phone: null }];
+    const needs = await restockNeeds(
+      inventory(() => Promise.resolve({ kind: 'offline' }), false, {
+        kind: 'store',
+        id: 'g',
+        name: 'Gudang Jakarta',
+        pinned: false,
+      }),
+      {
+        query: (name: string) =>
+          Promise.resolve({ rows: name === 'listSuppliers' ? suppliers : [], nextCursor: null }),
+      } as unknown as Parameters<typeof restockNeeds>[1],
+    );
+    const plan = arrangeRestock(needs);
+    expect(plan).toMatchObject({ groups: [], asks: [] });
+    expect(plan.unknown[0]).toMatchObject({
+      qty: 12,
+      note: 'Biasanya diminta dari Gudang Jakarta. Pilih supplier jika ingin memesan.',
+    });
+    const chosen = arrangeRestock(needs, { ...NO_EDITS, suppliers: new Map([['lcd', 's2']]) });
+    expect(chosen.unknown).toEqual([]);
+    expect(chosen.groups).toMatchObject([
+      { supplierName: 'Bintang', lines: [{ qty: 12, chosen: true }] },
+    ]);
+  });
+
+  test('a count typed is saved, a line left out is not, and a store is asked for no more than it has', async () => {
+    const needs = await restockNeeds(
+      inventory(() => Promise.resolve({ kind: 'listed', res: at(store('A', 8)) })),
+      purchasing,
+    );
+    const plan = arrangeRestock(needs, {
+      ...NO_EDITS,
+      counts: new Map([
+        ['A:lcd', 50],
+        ['s:lcd', 2],
+      ]),
+    });
+    expect(plan.asks[0]?.lines[0]?.qty).toBe(8);
+    expect(plan.groups[0]?.lines[0]?.qty).toBe(2);
+    const left = arrangeRestock(needs, { ...NO_EDITS, left: new Set(['s:lcd']) });
+    // Still on the form to take back in, but not saved.
+    expect(left.groups[0]?.lines[0]?.left).toBe(true);
+    expect(restockWork(left).groups).toEqual([]);
+    expect(restockWork(left).asks).toHaveLength(1);
   });
 });

@@ -60,7 +60,7 @@ export function gudangsOf(
 }
 
 /**
- * How many pieces of each part customers of the store wait for now: one for every servisan paused on
+ * How many pieces of each part customers of the store wait for at `now`: one for every servisan paused on
  * it ("Tunggu sparepart") and every booking still to come that needs it.
  */
 export async function waitingPieces(
