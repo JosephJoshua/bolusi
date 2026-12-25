@@ -748,7 +748,11 @@ export function TicketPane({
     const theirs = forStoreFact(row);
     return (
       <>
-        {closedThere === null ? null : <Banner tone="warning" message={closedThere} />}
+        {closedThere === null ? null : (
+          <div data-testid="repair.desk.ticket.closedThere">
+            <Banner tone="warning" message={closedThere} />
+          </div>
+        )}
         {row.failedMessage === null ? null : (
           <Banner
             tone="warning"

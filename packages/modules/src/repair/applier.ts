@@ -65,7 +65,7 @@ import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
 import { openTrip } from './outside-jobs.js';
-import { storeJobPrice } from './store-jobs.js';
+import { returnsLike, settleOutsidePrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -1159,6 +1159,7 @@ export const customerRegisteredApplier: ProjectionApplier<RepairDatabase> = asyn
       updatedBy: op.userId,
       updatedAt: op.timestamp,
       joinedInto: null,
+      separatedFrom: null,
     })
     .execute();
 };
@@ -1175,7 +1176,7 @@ export const customerJoinedApplier: ProjectionApplier<RepairDatabase> = async (d
 export const customerSeparatedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   await db
     .updateTable('repairCustomers')
-    .set({ joinedInto: null })
+    .set((eb) => ({ separatedFrom: eb.ref('joinedInto'), joinedInto: null }))
     .where('id', '=', op.entityId)
     .where('storeId', '=', storeIdOf(op))
     .execute();
@@ -1848,80 +1849,15 @@ export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (d
       storeJobId: storeJobId ?? null,
     })
     .execute();
-  await settleOutsidePrice(db, op.entityId, storeIdOf(op), op.id);
+  await settleOutsidePrice(db, op.id);
 };
-
-/** The returns that say what return `id` says: itself, and others of the trip it names, by time. */
-async function returnsLike(db: Db, ticketId: string, storeId: string, id: string) {
-  const backs = (
-    await db
-      .selectFrom('repairTicketEvents')
-      .select(['id', 'actorId', 'at', 'detailJson'])
-      .where('ticketId', '=', ticketId)
-      .where('storeId', '=', storeId)
-      .where('kind', '=', REPAIR_OP.deviceCameBack)
-      .orderBy('at')
-      .orderBy('id')
-      .execute()
-  ).map((back) => ({
-    id: back.id,
-    actorId: back.actorId,
-    at: Number(back.at),
-    ...(JSON.parse(back.detailJson) as { from: string; amount?: number; trip?: string }),
-  }));
-  const trip = backs.find((back) => back.id === id)?.trip;
-  return backs.filter((back) => back.id === id || (trip !== undefined && back.trip === trip));
-}
 
 /** What an outside technician asks for one repair, said later or put right. */
 export const outsidePricedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { jobId, price } = payloadOf<{ jobId: string; price: number }>(op);
   await recordEvent(db, op, { jobId, amount: price });
-  await settleOutsidePrice(db, op.entityId, storeIdOf(op), jobId);
+  await settleOutsidePrice(db, jobId);
 };
-
-/**
- * The latest price said for one outside repair stands over the one it came back with. A phone whose
- * clock runs behind signs its price before the trip it is about, so it may fold first and wait here.
- * Another store's own bill stands over both.
- */
-async function settleOutsidePrice(
-  db: Db,
-  ticketId: string,
-  storeId: string,
-  jobId: string,
-): Promise<void> {
-  const backs = await returnsLike(db, ticketId, storeId, jobId);
-  const ids = backs.map((back) => back.id);
-  if (ids.length === 0) return;
-  const events = await db
-    .selectFrom('repairTicketEvents')
-    .select('detailJson')
-    .where('ticketId', '=', ticketId)
-    .where('storeId', '=', storeId)
-    .where('kind', '=', REPAIR_OP.outsidePriced)
-    .orderBy('at')
-    .orderBy('id')
-    .execute();
-  const said = events
-    .map((event) => JSON.parse(event.detailJson) as { jobId: string; amount: number })
-    .filter((detail) => ids.includes(detail.jobId))
-    .at(-1);
-  const job = await db
-    .selectFrom('repairOutsideJobs')
-    .select('storeJobId')
-    .where('id', 'in', ids)
-    .executeTakeFirst();
-  const billed = job?.storeJobId == null ? null : await storeJobPrice(db, job.storeJobId);
-  const cameWith = backs.filter((back) => back.amount !== undefined).at(-1)?.amount;
-  await db
-    .updateTable('repairOutsideJobs')
-    .set({ price: billed ?? said?.amount ?? cameWith ?? null })
-    .where('id', 'in', ids)
-    .where('ticketId', '=', ticketId)
-    .where('storeId', '=', storeId)
-    .execute();
-}
 
 /**
  * HP hilang: an owner closed a servisan whose phone is gone. It leaves the store's servisan for good

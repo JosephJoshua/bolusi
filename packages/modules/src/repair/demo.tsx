@@ -1671,7 +1671,8 @@ export function demoRepairRuntime(
               id: 'job-0',
               fromStoreId: DEMO_OTHER_STORES[0].id,
               ticketNumber: 'M2K-0031',
-              closedAt: null,
+              // Fetched by its store before the handover was recorded.
+              closedAt: now - 2 * HOUR,
             },
           }
         : t,
@@ -1746,7 +1747,35 @@ export function demoRepairRuntime(
           note: 'Pelanggan minta data tidak dihapus',
           sentAt: now - 5 * HOUR,
           customerId: null,
+          claimOf: null,
         },
+        // One repaired here before, back while its warranty runs.
+        ...tickets
+          .flatMap((t) => {
+            const until = warrantyUntil(t.repairTypes, t.returnedAt);
+            return t.outcome === 'repaired' && until !== null && until > now ? [{ t, until }] : [];
+          })
+          .slice(0, 1)
+          .map(({ t, until }) => ({
+            id: 'job-2',
+            fromStoreId: DEMO_OTHER_STORES[0].id,
+            ticketNumber: 'M2K-0044',
+            deviceBrand: t.deviceBrand,
+            deviceModel: t.deviceModel,
+            deviceColor: t.deviceColor,
+            deviceImei: t.deviceImei,
+            devicePasscode: null,
+            complaint: 'Layar kembali bergaris',
+            note: '',
+            sentAt: now - 2 * HOUR,
+            customerId: t.customerId,
+            claimOf: {
+              ticketId: t.id,
+              customerId: t.customerId,
+              ticketNumber: t.ticketNumber,
+              warrantyUntil: until,
+            },
+          })),
       ]
     : [];
   const storeHours = demoStoreHours({ now: () => now, notify });
@@ -3096,8 +3125,7 @@ export function demoRepairRuntime(
       const payments = (input['payments'] as DemoPayment[] | undefined) ?? [];
       ledger.judgePayments(payments, t.customerId);
       const money = ledger.documentMoney(t.id);
-      const bonLimit =
-        t.customerPhone === null ? 0 : (salesDemo?.handoverBon(t.customerId, t.id).bonLimit ?? 0);
+      const bonLimit = salesDemo?.handoverBon(t.customerId, t.id).bonLimit ?? 0;
       const permit = (kind: string) =>
         asked.rows.find((row) => row.kind === kind && row.openPermit)?.amount;
       judgeHandover(who, t, {
@@ -3209,10 +3237,17 @@ export function demoRepairRuntime(
                     ? {
                         takenAt: clock.tick(),
                         returnedAt: clock.tick(),
+                        lostAt: null,
                         price: 350_000,
                         repaired: true,
                       }
-                    : { takenAt: null, returnedAt: null, price: null, repaired: null }),
+                    : {
+                        takenAt: null,
+                        returnedAt: null,
+                        lostAt: null,
+                        price: null,
+                        repaired: null,
+                      }),
                 },
           photos: [...t.photos, photoRow(sentOutPhotoSlot(photo.mediaId), photo)],
         },

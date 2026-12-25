@@ -1054,6 +1054,7 @@
       "unpaid": "Belum dibayar",
       "noCustomer": "Tanpa nama pelanggan",
       "bon": "Bon",
+      "deposit": "Titipan",
       "repair": "Servisan {number}",
       "sale": "Penjualan {number}",
       "since": "sejak {day}",

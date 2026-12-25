@@ -1434,6 +1434,8 @@ Agreed with the owner on 2026-12-09.
   one kept, its bon, Titipan, servisan and purchases add up there, and its name and number still
   find it. "Pisahkan" undoes it, except once Titipan of the two was spent together. The price
   category, bon limit and order link are those of the record kept; the other's order link stops.
+  A number on either record is enough for bon. A phone that had not heard of a join, or of the two
+  being separated, may still sell at the terms it knew.
 - **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
   prices instead; points would let staff put sales on their own number.
 - **Sales commission** is an optional store setting, off by default, with the
@@ -2127,6 +2129,13 @@ earns and pays the other.
 - Recorded as HP hilang while another store holds it, the first store is told which store has it and
   how far it got. A phone still in that store says the first store recorded it back or lost.
 - The other store finds these phones by the first store's servisan number too.
+- What the other store changes after handing it back reaches the first store by itself: a reduced
+  bill, a handover taken back (nothing is owed until it is handed back again) and a lost phone
+  (2026-12-25). The other store is told when the first one says it already has the phone.
+- A phone the customer brings back under warranty, sent to the same store again, is offered there as
+  a warranty claim on its own earlier servisan while that warranty runs: free.
+- Only the servisan opened when that phone is taken in goes on the first store's bill; one the store
+  already had for a customer of its own cannot be put there.
 - Both stores count the repair as revenue, so adding stores together counts it twice; profit does not,
   once it is paid.
 

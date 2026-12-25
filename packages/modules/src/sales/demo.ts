@@ -62,6 +62,7 @@ import { underUmum } from './pricing.js';
 import { normalizePhone, sameCustomer } from '../repair/contact.js';
 import type { DemoClock } from '../shared/demo-clock.js';
 import { canonicalJson } from '../shared/canonical-json.js';
+import { phoneOf } from '../shared/same-customer.js';
 import { returnAmount, returnSplit, saleSubjectOf, warrantyEnds } from './returns.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { customerDocument } from '../repair/search.js';
@@ -472,7 +473,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   };
   /** A customer whose category was taken off the list buys at Umum. */
   const categoryOf = (customerId: string): string => {
-    const set = categorySet.get(customerId) ?? demoCategoryOf(customerId);
+    const kept = keptOf(customerId);
+    const set = categorySet.get(kept) ?? demoCategoryOf(kept);
     return categories.some((row) => row.id === set) ? set : deps.tenantId;
   };
   /** The limits as they stood until each change, oldest first: `bonLimitsThen` in the demo. */
@@ -492,7 +494,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const bonLimitThen = (customerId: string, at: number): number =>
     (limitsUntil.find(({ until }) => at < until)?.of ?? bonLimitOf)(customerId);
   const bonLimitOf = (customerId: string): number =>
-    bonSet.get(customerId) ??
+    bonSet.get(keptOf(customerId)) ??
     (categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!).bonLimit;
   const book: DemoSalesBook = {
     get now() {
@@ -943,13 +945,24 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       now,
     });
 
+  /** On any of their records' number, the kept one first. */
+  const phoneAt = (customerId: string): string | null =>
+    phoneOf([
+      ...everyone().filter((one) => one.id === keptOf(customerId)),
+      ...joinedTo(customerId),
+    ]);
+  const handoverBon = (customerId: string, ticketId: string, now?: number): CustomerTermsRow => {
+    const terms = termsAt(keptOf(customerId), now, ticketId);
+    return phoneAt(customerId) === null ? { ...terms, bonLimit: 0 } : terms;
+  };
+
   const port: ReturnType<typeof demoSalesPort> = {
     takePrices,
     customerOf: (documentId) =>
       recorded.get(documentId)?.customerId ??
       openingBons.find((bon) => bon.id === documentId)?.customerId ??
       null,
-    handoverBon: (customerId, ticketId) => termsAt(keptOf(customerId), undefined, ticketId),
+    handoverBon,
     subject: (input) => {
       const sale = recorded.get(String(input['saleId']));
       if (sale === undefined) return null;
@@ -1067,6 +1080,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'openingBonCustomers') {
+        const asked = (input['bonIds'] ?? []) as readonly string[];
+        return Promise.resolve({
+          rows: openingBons
+            .filter((bon) => asked.includes(bon.id))
+            .map((bon) => ({
+              bonId: bon.id,
+              name: everyone().find((row) => row.id === keptOf(bon.customerId))?.name ?? '',
+            })),
+          nextCursor: null,
+        });
+      }
       if (name === 'openingCustomers') {
         const people = everyone();
         const person = (id: string) => people.find((row) => row.id === id);
@@ -1120,7 +1145,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                   {
                     id,
                     name: row.name,
-                    phone: row.phone,
+                    phone: phoneAt(row.id),
                     joined: joinedTo(id),
                     categoryId: categoryOf(id),
                   },
@@ -1188,7 +1213,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return {
             id: row.id,
             name: row.name,
-            phone: row.phone,
+            phone: phoneAt(row.id),
             categoryId: termsOf(row.id).categoryId,
             bonOwed: termsOf(row.id).bonOwed,
             owed: termsOf(row.id).owed,
@@ -1212,7 +1237,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       if (name === 'handoverBon') {
-        const terms = termsOf(keptOf(String(input['customerId'])), String(input['ticketId']));
+        const terms = handoverBon(
+          String(input['customerId']),
+          String(input['ticketId']),
+          Number(input['now']),
+        );
         return Promise.resolve({ rows: [terms], nextCursor: null });
       }
       if (name === 'lostCarts') {
@@ -1339,7 +1368,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     ...termsOf(row.id),
                     id: row.id,
                     name: row.name,
-                    phone: row.phone,
+                    phone: phoneAt(row.id),
                     createdAt: row.createdAt,
                     updatedBy: null,
                     updatedAt: null,

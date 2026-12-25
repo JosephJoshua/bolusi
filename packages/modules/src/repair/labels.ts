@@ -856,6 +856,7 @@ export function intakeDownPaymentError(
 
 /** Where a phone at another store stands, as this store's servisan says it. */
 export function storeJobLine(job: StoreJobOut): string {
+  if (job.lostAt !== null) return tn('repair.storeJob.lost');
   if (job.returnedAt !== null) {
     return tn(job.repaired === true ? 'repair.storeJob.repaired' : 'repair.storeJob.unrepaired');
   }

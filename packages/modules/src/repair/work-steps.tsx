@@ -105,8 +105,8 @@ export function useWorkPhotos(
 }
 
 /**
- * What a step that ends the servisan unrepaired says of the parts taken for it and not put back;
- * null when there are none, or for someone who may not read Barang.
+ * The parts still out on a servisan, said before a step that ends it, since only an owner can return
+ * them after. Null when none are, or for someone who does not read the store's Barang.
  */
 export function usePartsOut(ticketId: string): string | null {
   const parts = useRepairQuery(async ({ inventory }) => {

@@ -75,7 +75,8 @@
     "storeJobSent": "Phone sent to another store",
     "storeJobTaken": "Phone from another store taken in",
     "storeJobReturned": "Phone handed back to its store",
-    "storeJobClosed": "Repair at another store closed"
+    "storeJobClosed": "Repair at another store closed",
+    "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there"
   },
   "action": {
     "assign": "Assign technician",
@@ -3217,7 +3218,9 @@
     "replaceTitle": "Take in the phone from the other store?",
     "replaceConfirm": "Take in phone",
     "neverTaken": "If a bill comes, the cost is filled in by itself.",
-    "closedThere": "{name} recorded this phone as back or lost. Contact that store first.",
-    "noBill": "No cost yet"
+    "closedThere": "{name} recorded this phone as back or lost. Check first, then tap “Hand back to customer” if they have it.",
+    "noBill": "No cost yet",
+    "lost": "Reported lost there",
+    "claimOf": "Warranty claim on repair {number}"
   }
 }

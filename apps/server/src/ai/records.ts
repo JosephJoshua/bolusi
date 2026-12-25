@@ -306,11 +306,11 @@ export async function findOwing(
   const keys = owing.map((one) => one.key);
   const named = new Map<
     string,
-    { kind: 'repair' | 'sale' | 'bon'; number: string; customerId: string; name: string }
+    { kind: AskOwing['records'][number]['kind']; number: string; customerId: string; name: string }
   >();
   const records = await sql<{
     id: string;
-    kind: 'repair' | 'sale' | 'bon';
+    kind: AskOwing['records'][number]['kind'];
     number: string;
     customerId: string;
     name: string;
@@ -319,6 +319,7 @@ export async function findOwing(
       SELECT id, customer_id, 'repair' AS kind, ticket_number AS number FROM repair_tickets
       UNION ALL SELECT id, customer_id, 'sale', sale_number FROM sales_sales
       UNION ALL SELECT id, customer_id, 'bon', '' FROM sales_opening_bons
+      UNION ALL SELECT id, id, 'deposit', '' FROM repair_customers
     ) d JOIN repair_customers c ON c.id = d.customer_id
       JOIN repair_customers k ON k.id = COALESCE(c.joined_into, c.id)
     WHERE d.id::text IN (${sql.join(keys)})`.execute(db);

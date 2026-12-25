@@ -333,7 +333,7 @@ function owingRow(row: AskOwing, storeOf: StoreOf, today: string): AnswerRow {
         ? null
         : row.customerName !== null
           ? { kind: 'repair.customer', id: row.id, at: first.since }
-          : first.kind === 'bon'
+          : first.kind === 'bon' || first.kind === 'deposit'
             ? null
             : {
                 kind: first.kind === 'repair' ? 'repair.ticket' : 'sales.sale',

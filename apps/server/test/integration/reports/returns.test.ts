@@ -227,6 +227,7 @@ async function shop() {
     return { status: res.status, body: (await res.json()) as OftenFaultyRes };
   };
   return {
+    tenantId,
     askFaulty,
     owner: by,
     manager,
@@ -319,6 +320,37 @@ test('counts why phones came back, and against which repairs, parts, suppliers a
   expect(await open('returnParts', 'faulty', s.lcd)).toStrictEqual([s.faulty]);
   expect(await open('returnSuppliers', 'faulty', s.jaya)).toStrictEqual([s.faulty]);
   expect(await open('returnTechnicians', 'blamed', `${s.yohanis}|lcd`)).toStrictEqual([s.faulty]);
+});
+
+test('work done outside the store counts for no technician of its own', async () => {
+  const s = await november();
+  await h.idb.db
+    .insertInto('repairOutsideJobs')
+    .values({
+      id: uuidv7(),
+      tenantId: s.tenantId,
+      storeId: s.storeA,
+      ticketId: s.first,
+      technician: 'Pak Budi',
+      backBy: s.owner,
+      backAt: String(nov(4)),
+      price: null,
+    })
+    .execute();
+  const technicians = async () =>
+    (await s.ask(s.owner, NOVEMBER)).body.tables.find((table) => table.id === 'returnTechnicians')
+      ?.rows ?? [];
+  const { body } = await s.ask(s.owner, NOVEMBER);
+  // Of Yohanis's own two only the one that is left; the repair type still counts both.
+  expect(rowsOf(body, 'returnTypes')![0]).toStrictEqual(['Ganti LCD', [1, 2, 500, 2, 0]]);
+  expect(await technicians()).toStrictEqual([]);
+  // Back free, it was not repaired there: the store's technician did it after all.
+  await h.idb.db
+    .updateTable('repairOutsideJobs')
+    .set({ price: 0n })
+    .where('ticketId', '=', s.first)
+    .execute();
+  expect(await technicians()).not.toStrictEqual([]);
 });
 
 test('a Manajer sees repairs, parts and suppliers of their own store, no cost and no technician', async () => {

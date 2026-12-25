@@ -166,6 +166,8 @@ test('the counter takes in a phone another store sent, and lets it go to be paid
   await toServisan(page);
   const sent = page.getByTestId('repair.board.incoming.0');
   await expect(sent).toContainText('HP dari Toko Jayapura');
+  // The one repaired here before comes back as a claim on that servisan.
+  await expect(page.getByTestId('repair.board.incoming.1')).toContainText('Klaim garansi servisan');
   await page.waitForTimeout(400);
   await shoot(page, '21-incoming');
   await tap(page, 'repair.board.incoming.0.take');
@@ -201,6 +203,9 @@ test('the counter hands a phone back to the store that sent it, which pays later
   await tap(page, 'repair.board.row.t-4');
   await expect(page.getByText(/M2K-.?0031/).first()).toBeVisible();
   await page.waitForTimeout(400);
+  await expect(page.getByTestId('repair.ticket.closedThere')).toContainText(
+    'Toko Manokwari mencatat HP ini sudah kembali',
+  );
   await shoot(page, '27-their-ticket');
   await tap(page, 'repair.ticket.action.handover');
   const reason = page.getByTestId('repair.handover.unpaidReason.field');
@@ -261,4 +266,19 @@ test('a phone of another store is found by that store’s number, waiting or tak
   await expect(page.getByTestId('repair.board.incoming')).toHaveCount(0);
   await page.waitForTimeout(400);
   await shoot(page, '33-search-taken');
+});
+
+test('cancelling a servisan says which parts to put back first', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('repair.board.search.field').fill('K7Q-0011');
+  await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.parts.take');
+  await page.locator('[data-testid^="inventory.take.choice."]').last().click();
+  await page.getByText('Ambil sparepart', { exact: true }).last().click();
+  await expect(page.getByTestId('repair.ticket.parts')).toContainText('1 diambil');
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.cancel');
+  await expect(page.getByTestId('repair.cancel.partsOut')).toBeVisible();
+  await shoot(page, '34-cancel-parts-out');
 });

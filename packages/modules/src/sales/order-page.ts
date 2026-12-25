@@ -9,7 +9,7 @@
 //
 // Prices, stock and offering are judged here again, whatever the page showed: the page is a
 // stranger's browser. The op's own rule then judges the write as any other quote.
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 
 import type { QueryContext } from '@bolusi/core';
 import {
@@ -23,6 +23,7 @@ import { stockAllHere, stockHere } from '../inventory/queries.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { deviceCode, deviceCounter } from '../shared/device-code.js';
+import { sameCustomerSql } from '../shared/same-customer.js';
 import { DAY_MS, LINK_ORDER_DAYS, QUOTE_NUMBER_PREFIX } from './constants.js';
 import type { QuoteOrderedPayload } from './operations.js';
 import { loadPrices, sellPrice } from './pricing.js';
@@ -173,7 +174,8 @@ async function pageQuotes(
     ])
     .where('tenantId', '=', link.tenantId)
     .where('storeId', '=', link.storeId)
-    .where('customerId', '=', link.customerId)
+    // A quote written under a record joined into theirs since is theirs too.
+    .where(sameCustomerSql('customerId', sql.val(link.customerId)))
     .where('validUntil', '>=', since)
     .orderBy('writtenAt', 'desc')
     .orderBy('id', 'desc')
@@ -334,7 +336,7 @@ export async function quoteOfLink(db: Db, link: OrderPageLink, quoteId: string):
     .where('id', '=', quoteId)
     .where('tenantId', '=', link.tenantId)
     .where('storeId', '=', link.storeId)
-    .where('customerId', '=', link.customerId)
+    .where(sameCustomerSql('customerId', sql.val(link.customerId)))
     .executeTakeFirst();
   return quote !== undefined;
 }

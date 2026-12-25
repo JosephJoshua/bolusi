@@ -75,7 +75,8 @@
     "storeJobSent": "HP dikirim ke toko lain",
     "storeJobTaken": "HP dari toko lain diterima",
     "storeJobReturned": "HP diserahkan kembali ke toko asal",
-    "storeJobClosed": "Servis di toko lain ditutup"
+    "storeJobClosed": "Servis di toko lain ditutup",
+    "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -3217,7 +3218,9 @@
     "replaceTitle": "Terima HP dari toko lain?",
     "replaceConfirm": "Terima HP",
     "neverTaken": "Jika ada tagihan, biaya diisi otomatis.",
-    "closedThere": "{name} mencatat HP ini sudah kembali atau hilang. Hubungi toko itu dulu.",
-    "noBill": "Belum ada biaya"
+    "closedThere": "{name} mencatat HP ini sudah kembali atau hilang. Pastikan dulu, lalu tekan Serahkan HP jika sudah diambil.",
+    "noBill": "Belum ada biaya",
+    "lost": "HP dilaporkan hilang di sana",
+    "claimOf": "Klaim garansi servisan {number}"
   }
 }

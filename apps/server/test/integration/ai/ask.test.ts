@@ -470,7 +470,7 @@ test('servisan, sales and customers who owe are found by what people call them',
     .set({ location: 'returned' })
     .where('id', '=', home.ticketId)
     .execute();
-  await seedServisan(h, {
+  const petrus = await seedServisan(h, {
     tenantId,
     storeId: storeA,
     by: owner,
@@ -478,10 +478,12 @@ test('servisan, sales and customers who owe are found by what people call them',
     customer: 'Petrus',
     brand: 'Xiaomi',
   });
-  // Maria's other phone went home at 450.000 with 100.000 paid.
-  for (const [account, side, amount] of [
-    ['receivable', 'debit', 450_000],
-    ['receivable', 'credit', 100_000],
+  // Maria's other phone went home at 450.000 with 100.000 paid; two phones offline spent Petrus's
+  // Titipan 30.000 past what was in it.
+  for (const [documentKind, documentId, side, amount] of [
+    ['repair.ticket', home.ticketId, 'debit', 450_000],
+    ['repair.ticket', home.ticketId, 'credit', 100_000],
+    ['customer_deposit', petrus.customerId, 'debit', 30_000],
   ] as const) {
     await h.idb.db
       .insertInto('moneyLines')
@@ -490,9 +492,9 @@ test('servisan, sales and customers who owe are found by what people call them',
         tenantId,
         storeId: storeA,
         entryId: uuidv7(),
-        account,
-        documentKind: 'repair.ticket',
-        documentId: home.ticketId,
+        account: 'receivable',
+        documentKind,
+        documentId,
         debit: side === 'debit' ? String(amount) : '0',
         credit: side === 'credit' ? String(amount) : '0',
         at: String(NOV30),
@@ -513,9 +515,12 @@ test('servisan, sales and customers who owe are found by what people call them',
     { found: 1, rows: [{ number: 'A1-0001', customer: '[[P1]]', late: true, daysInShop: 9 }] },
     { found: 1, rows: [{ number: 'A1-0002' }] },
     {
-      found: 1,
-      totalRp: 350_000,
-      rows: [{ customer: '[[P1]]', owed: 350_000, records: [{ number: 'A1-0003' }] }],
+      found: 2,
+      totalRp: 380_000,
+      rows: [
+        { customer: '[[P1]]', owed: 350_000, records: [{ number: 'A1-0003' }] },
+        { customer: '[[P2]]', owed: 30_000, records: [{ kind: 'deposit', number: '' }] },
+      ],
     },
     { found: 0, rows: [] },
     { found: 0, totalRp: 0 },

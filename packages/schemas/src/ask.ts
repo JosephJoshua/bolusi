@@ -150,10 +150,11 @@ export const AskOwing = z.object({
   owed: zRp,
   records: z.array(
     z.object({
-      kind: z.enum(['repair', 'sale', 'bon']),
+      /** `deposit`: a Titipan two phones offline spent past what was in it. */
+      kind: z.enum(['repair', 'sale', 'bon', 'deposit']),
       id: z.string(),
       ...zStore,
-      /** Its number; '' for a bon carried over from before Bolusi. */
+      /** Its number; '' for a bon carried over from before Bolusi and a Titipan. */
       number: z.string(),
       owed: zRp,
       since: zAt,

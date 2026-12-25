@@ -108,6 +108,7 @@ export interface RepairHarness {
         | 'unheard'
         | 'pulled'
         | 'stands'
+        | 'unheardFrom'
       >
     >,
   ) => Promise<void>;
