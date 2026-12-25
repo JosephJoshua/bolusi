@@ -135,7 +135,10 @@ for (const [width, height] of [
     await expect(page.getByTestId('money.desk.statement.shared')).toBeVisible();
     await check(`shared-pick-${size}`);
     await page.getByTestId('money.desk.statement.submit').click();
-    await expect(dialog).toContainText('Data Bolusi Jayapura baru ada sampai kemarin');
+    // The bank's yesterday (WIB) is two days ago in Jayapura between midnight and 02:00.
+    await expect(dialog).toContainText(
+      /Data\sBolusi\sJayapura\sbaru\sada\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
+    );
     await expect(dialog).toContainText('Hasil ini hanya untuk toko ini');
     await check(`shared-result-${size}`);
   });

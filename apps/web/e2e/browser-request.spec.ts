@@ -72,7 +72,7 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
   await shot(ownerPage, 'request-3-perangkat');
   await asked.getByRole('button', { name: 'Setujui' }).click();
   const confirm = ownerPage.getByTestId('desktop.settings.devices.decide');
-  await expect(confirm).toContainText(`${manager.name} dapat masuk`);
+  await expect(confirm).toContainText(`${manager.name} bisa masuk`);
   await shot(ownerPage, 'request-4-approve');
   await confirm.getByRole('button', { name: 'Setujui' }).click();
   await expect(ownerPage.getByText('sudah disetujui')).toBeVisible({ timeout: 30_000 });

@@ -122,7 +122,7 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
 test('an owner sends parts to another store', async ({ page }) => {
   await openTransfers(page);
   await tap(page, 'inventory.transfers.new');
-  await expect(page.getByText('Pilih toko tujuan dan barang terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih toko tujuan dan barang dulu.')).toBeVisible();
   await tap(page, 'inventory.send.store.store-jayapura');
   await tap(page, 'inventory.send.addPart');
   await page.locator('[data-testid^="inventory.send.pick.choice."]').first().click();
@@ -176,7 +176,7 @@ test('what never arrived is settled, and a write-off asks for its reason', async
   // Writing it off asks why.
   await line.locator('[data-testid$=".lost"] [aria-label="Tambah"]').first().click();
   await expect(page.getByTestId('inventory.settle.reason')).toBeVisible();
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await shoot(page, 'phone-07-settle-lost');
   await page
     .getByTestId('inventory.settle.reason')

@@ -66,7 +66,7 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
 
   await tap(page, 'purchasing.orders.new');
   // Nothing to save until there is a supplier and a part.
-  await expect(page.getByText('Pilih supplier dan barang terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih supplier dan barang dulu.')).toBeVisible();
   await tap(page, 'purchasing.form.supplier.open');
   await tap(page, 'purchasing.supplierPick.sup-2');
   await tap(page, 'purchasing.form.addPart');
@@ -200,7 +200,7 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   );
   await expect(page.getByTestId('ui.avatarButton').filter({ visible: true })).toHaveCount(0);
   // Nothing is voided without a reason.
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidReceipt.reason.field').first().fill('Salah pesanan');
   await expect(page.getByTestId('purchasing.voidReceipt.reference').first()).toBeInViewport();
   await shoot(page, 'void-receipt-step');

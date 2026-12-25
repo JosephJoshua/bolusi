@@ -196,7 +196,7 @@ describe('HP hilang on the page', () => {
 
   test('the step says a DP the servisan holds goes back through Kas', () => {
     expect(lostDownPaymentNote(150_000)).toBe(
-      'Ada DP Rp\u00A0150.000. Kembalikan uang pelanggan melalui Kas.',
+      'Ada DP Rp\u00A0150.000. Kembalikan uang pelanggan lewat Kas.',
     );
     expect(lostDownPaymentNote(null)).toBeNull();
     expect(lostDownPaymentNote(0)).toBeNull();

@@ -4708,7 +4708,7 @@ const DEMO_HINT_TICKETS: readonly HintTicket[] = [
   ...hintTickets('Mati total', ['noPower'], [150_000, 200_000, 150_000, 175_000]),
   ...hintTickets('Mati total setelah kena air', ['noPower', 'waterDamage'], [350_000, 300_000]),
   ...hintTickets('Mati total, tidak dapat dicas', ['battery'], [180_000, 180_000, 200_000]),
-  ...hintTickets('Tidak dapat dicas', ['chargingPort'], [120_000, 120_000, 150_000, 120_000]),
+  ...hintTickets('Tidak bisa dicas', ['chargingPort'], [120_000, 120_000, 150_000, 120_000]),
   ...hintTickets('Dicas lama penuh', ['battery'], [180_000, 200_000]),
 ];
 

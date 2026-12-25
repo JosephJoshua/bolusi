@@ -98,7 +98,7 @@ describe('the words', () => {
   it('says the phone is ready, where, its number and the total', () => {
     expect(customerMessage('ready', repaired, 'Bolusi Cell Sorong')).toBe(
       [
-        'Halo Yohanes, HP Samsung Galaxy A15 sudah selesai diperbaiki dan dapat diambil di Bolusi Cell Sorong.',
+        'Halo Yohanes, HP Samsung Galaxy A15 sudah selesai diperbaiki dan bisa diambil di Bolusi Cell Sorong.',
         'No. servisan: K7Q-0042',
         'Total: Rp\u00A0950.000',
         'Terima kasih.',
@@ -108,7 +108,7 @@ describe('the words', () => {
 
   it('takes a down payment off what is left to pay', () => {
     const text = customerMessage('ready', { ...repaired, downPayment: 200_000 }, null);
-    expect(text).toContain('dapat diambil.');
+    expect(text).toContain('bisa diambil.');
     expect(text).toContain('DP: Rp\u00A0200.000\nSisa bayar: Rp\u00A0750.000');
   });
 

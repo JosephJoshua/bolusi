@@ -531,9 +531,7 @@ describe('technician work', () => {
     expect((await ticketRow(h, c)).technicianId).toBeNull();
     expect(text(screen, 'toast')).toContain(`1 servisan diberikan ke ${USER_NAMES.technician2}.`);
     const number = String((await ticketRow(h, b)).ticketNumber);
-    expect(text(screen, 'repair.board.bulk.refused')).toContain(
-      `1 tidak dapat diubah: ${number} (`,
-    );
+    expect(text(screen, 'repair.board.bulk.refused')).toContain(`1 tidak bisa diubah: ${number} (`);
 
     // Batalkan gives the one that went back to no technician.
     await press(screen, 'toast.action');
@@ -945,7 +943,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     await press(manager, `repair.ticket.approvals.${request!.id}`);
     expect(manager.all('repair.ticket.approval.primary')[0]!.props['disabled']).toBe(true);
     expect(text(manager, 'repair.ticket.approval.primaryHint')).toMatch(
-      /^Di atas batas Anda Rp\s?30\.000\. Hanya pemilik toko yang dapat menyetujui\.$/,
+      /^Di atas batas Anda Rp\s?30\.000\. Hanya pemilik toko yang bisa menyetujui\.$/,
     );
     type(manager, 'repair.ticket.approval.note', 'Pakai nota DP yang asli');
     await settle();
@@ -1236,7 +1234,7 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.cancel.changeFee');
     // The manager's limit is Rp\u00A050.000, but a fee of Rp\u00A010.000 can only be cut by that much.
     expect(text(screen, 'repair.cancel.limit')).toMatch(
-      /^Anda dapat memotong biaya sampai Rp\s?10\.000\.$/,
+      /^Anda bisa memotong biaya sampai Rp\s?10\.000\.$/,
     );
   });
 
@@ -1267,7 +1265,7 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.cancel.changeFee');
     // Rp\u00A050.000 less the Rp\u00A030.000 discount leaves Rp\u00A020.000 to cut.
     expect(text(screen, 'repair.cancel.limit')).toMatch(
-      /^Anda dapat memotong biaya sampai Rp\s?20\.000\.$/,
+      /^Anda bisa memotong biaya sampai Rp\s?20\.000\.$/,
     );
     type(screen, 'repair.cancel.feeInput', '30.000');
     await settle();
@@ -2185,7 +2183,7 @@ describe('printing a slip', () => {
     await press(screen, 'repair.ticket.action.print');
 
     await press(screen, 'repair.print.primary');
-    expect(text(screen, 'repair.print.notice')).toBe('Nota belum dapat disiapkan. Coba lagi.');
+    expect(text(screen, 'repair.print.notice')).toBe('Nota gagal disiapkan. Coba lagi.');
     expect(screen.query('repair.print.error')).toBeNull();
     expect(screen.all('repair.print.primary')[0]!.props['disabled']).not.toBe(true);
 
@@ -2353,7 +2351,7 @@ describe('money once the phone went home', () => {
     await findOnBoard(owner, h, ticketId);
     await press(owner, `repair.board.row.${ticketId}`);
     await press(owner, `repair.ticket.approvals.${request!.id}`);
-    expect(text(owner, 'repair.ticket.approval')).toContain('Dikembalikan melalui Tunai.');
+    expect(text(owner, 'repair.ticket.approval')).toContain('Dikembalikan lewat Tunai.');
     await press(owner, 'repair.ticket.approval.primary');
     await settle();
     expect(text(owner, 'repair.ticket.reduced')).toBe('−Rp\u00A040.000');

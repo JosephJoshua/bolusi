@@ -113,9 +113,7 @@ describe('supplier bills on the PC', () => {
     fireEvent.keyDown(window, { key: 'F2' });
     await screen.findByTestId('purchasing.desk.billForm');
     expect(byTestId('purchasing.desk.billForm.submit')).toHaveProperty('disabled', true);
-    expect(byTestId('purchasing.desk.billForm.hint').textContent).toBe(
-      'Pilih supplier terlebih dahulu.',
-    );
+    expect(byTestId('purchasing.desk.billForm.hint').textContent).toBe('Pilih supplier dulu.');
     // Seven suppliers: a search above them finds one by name, typos and all.
     await screen.findByRole('radio', { name: /Cahaya Cell/ });
     fireEvent.change(byTestId('purchasing.desk.billForm.supplier.search'), {

@@ -108,7 +108,7 @@ export function useWorkPhotos(
 type UnrepairableTicket = Pick<TicketDetailRow, 'id' | 'claimOfTicketId' | 'quoteTotal'>;
 
 /**
- * Tidak dapat diperbaiki: why, with a photo, at the store's own fee, which the technician sees but
+ * Tidak bisa diperbaiki: why, with a photo, at the store's own fee, which the technician sees but
  * cannot change. Parts still out on it are named first, since only an owner can return them after.
  */
 export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => void) {

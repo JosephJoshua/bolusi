@@ -15,7 +15,7 @@
     "signInAgain": "Masuk lagi"
   },
   "status": {
-    "loadFailed": "Halaman ini belum dapat dimuat.",
+    "loadFailed": "Halaman ini gagal dimuat.",
     "loading": "Memuat…",
     "empty": "Belum ada data",
     "noMatches": "Tidak ada yang cocok. Coba kata lain.",
@@ -122,62 +122,62 @@
     "unknown": "Perubahan"
   },
   "errors": {
-    "INVALID_TRANSITION": "Data ini sudah berubah, jadi tindakan ini tidak dapat dilakukan. Periksa kembali.",
-    "PERMISSION_DENIED": "Akun Anda tidak memiliki izin untuk ini.",
+    "INVALID_TRANSITION": "Data ini sudah berubah, jadi tindakan ini tidak bisa dilakukan. Periksa kembali.",
+    "PERMISSION_DENIED": "Akun Anda tidak punya izin untuk ini.",
     "VALIDATION_FAILED": "Ada kolom yang belum benar. Periksa kembali.",
     "ENTITY_NOT_FOUND": "Data tidak ditemukan.",
-    "NOT_AUTHENTICATED": "Masuk terlebih dahulu untuk melanjutkan.",
-    "DEVICE_NOT_ENROLLED": "Perangkat ini belum terdaftar. Daftarkan terlebih dahulu.",
+    "NOT_AUTHENTICATED": "Masuk dulu untuk melanjutkan.",
+    "DEVICE_NOT_ENROLLED": "Perangkat ini belum terdaftar. Daftarkan dulu.",
     "USER_DEACTIVATED": "Akun Anda sudah dinonaktifkan. Hubungi pemilik toko.",
     "PIN_RATE_LIMITED": "Terlalu banyak PIN salah. Tunggu sebentar, lalu coba lagi.",
-    "PIN_NOT_SET": "Anda belum memiliki PIN. Minta pemilik membuatkan PIN Anda, lalu coba lagi.",
+    "PIN_NOT_SET": "Anda belum punya PIN. Minta pemilik membuatkan PIN Anda, lalu coba lagi.",
     "PIN_LOCKED": "PIN terkunci. Minta pemilik toko membuka atau membuatkan PIN baru.",
     "LAST_ADMIN_PROTECTED": "Harus selalu ada minimal satu pemilik utama yang aktif.",
-    "ROLE_IN_USE": "Jabatan ini masih digunakan karyawan, jadi belum dapat dihapus.",
+    "ROLE_IN_USE": "Jabatan ini masih digunakan karyawan, jadi belum bisa dihapus.",
     "CLOCK_AHEAD": "Jam di perangkat ini terlalu cepat. Aktifkan tanggal & jam otomatis, lalu coba lagi.",
     "CLOCK_BEHIND": "Tanggal dan jam di perangkat ini tertinggal. Aktifkan tanggal & jam otomatis, lalu coba lagi.",
     "NOT_ON_DEVICE": "Perlu internet untuk membuka ini.",
     "PIN_REFUSED": "PIN Anda tidak diterima server.",
-    "HOME_STORE_ONLY": "Ini hanya dapat dilakukan di perangkat toko itu sendiri.",
+    "HOME_STORE_ONLY": "Ini hanya bisa dilakukan di perangkat toko itu sendiri.",
     "IDEMPOTENCY_CONFLICT": "Permintaan ini bentrok dengan permintaan sebelumnya. Coba lagi.",
     "RATE_LIMITED": "Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.",
     "UNEXPECTED": "Terjadi kesalahan. Coba lagi.",
     "NETWORK": "Koneksi bermasalah. Perubahan Anda tetap tersimpan di perangkat ini.",
     "MEDIA_NOT_FOUND": "Foto belum ada di server. Aplikasi akan mencoba lagi.",
-    "MEDIA_IMMUTABLE": "Foto yang sudah disinkronkan tidak dapat diganti. Ambil foto baru jika perlu.",
+    "MEDIA_IMMUTABLE": "Foto yang sudah disinkronkan tidak bisa diganti. Ambil foto baru jika perlu.",
     "INIT_MISMATCH": "Data foto ini tidak cocok dengan yang ada di server. Ambil foto baru.",
     "MEDIA_TOO_LARGE": "Foto ini terlalu besar untuk dikirim. Laporkan masalah ini.",
     "CHUNK_TOO_LARGE": "Foto gagal dikirim karena masalah aplikasi. Laporkan masalah ini.",
     "UNSUPPORTED_ENCODING": "Foto gagal dikirim karena masalah aplikasi. Laporkan masalah ini.",
-    "MIME_UNSUPPORTED": "Jenis berkas ini tidak dapat dikirim. Laporkan masalah ini.",
+    "MIME_UNSUPPORTED": "Jenis file ini tidak bisa dikirim. Laporkan masalah ini.",
     "CHUNK_INDEX_INVALID": "Foto gagal dikirim karena masalah aplikasi. Laporkan masalah ini.",
     "CHUNK_SIZE_INVALID": "Foto gagal dikirim karena masalah aplikasi. Laporkan masalah ini.",
     "CHUNKS_MISSING": "Sebagian foto belum sampai. Aplikasi akan mengirim sisanya.",
     "HASH_MISMATCH": "Foto rusak saat dikirim. Aplikasi akan mencoba lagi.",
     "MIME_MISMATCH": "Berkas foto tidak cocok dengan jenisnya. Ambil foto baru.",
-    "CAMERA_UNAVAILABLE": "Kamera tidak dapat dibuka di perangkat ini. Tutup, lalu coba lagi.",
+    "CAMERA_UNAVAILABLE": "Kamera tidak bisa dibuka di perangkat ini. Tutup, lalu coba lagi.",
     "STORAGE_ERROR": "Server gagal menyimpan foto. Aplikasi akan mencoba lagi.",
-    "LOCAL_CORRUPT": "Foto ini rusak dan tidak dapat dikirim. Ambil foto baru.",
+    "LOCAL_CORRUPT": "Foto ini rusak dan tidak bisa dikirim. Ambil foto baru.",
     "AUTH_TOKEN_MISSING": "Masuk kembali untuk melanjutkan pengiriman foto.",
     "AUTH_TOKEN_INVALID": "Sesi perangkat sudah berakhir. Masuk kembali untuk melanjutkan pengiriman foto.",
-    "APP_UPDATE_REQUIRED": "Perbarui aplikasi agar data terbaru dapat diterima."
+    "APP_UPDATE_REQUIRED": "Perbarui aplikasi agar data terbaru bisa diterima."
   },
   "refusal": {
     "heldForOwner": "Menunggu keputusan pemilik di Perlu dicek. Jangan dicatat ulang.",
     "declinedByOwner": "Pemilik menolak perubahan ini. Tanyakan kepada pemilik sebelum mencatatnya lagi."
   },
   "rejection": {
-    "BAD_SIGNATURE": "Server tidak dapat memeriksa perubahan ini. Beri tahu pemilik toko.",
+    "BAD_SIGNATURE": "Server tidak bisa memeriksa perubahan ini. Beri tahu pemilik toko.",
     "CHAIN_BROKEN": "Riwayat di perangkat ini rusak dan pengiriman dihentikan. Segera beri tahu pemilik toko.",
     "CHAIN_GAP": "Ada perubahan yang tertinggal dan akan dikirim ulang otomatis.",
     "CHAIN_HALTED": "Menunggu perubahan sebelumnya selesai.",
     "CLOCK_AHEAD": "Jam perangkat ini terlalu cepat saat perubahan dibuat. Aktifkan tanggal & jam otomatis, lalu ulangi.",
     "DEVICE_REVOKED": "Perangkat ini sudah diblokir. Daftarkan ulang.",
-    "PERMISSION_DENIED": "Pembuat perubahan ini tidak memiliki izin. Minta orang yang berwenang untuk mengulanginya.",
+    "PERMISSION_DENIED": "Pembuat perubahan ini tidak punya izin. Minta orang yang berwenang untuk mengulanginya.",
     "RULE_VIOLATED": "Data sudah berubah di perangkat lain. Periksa kembali, lalu ulangi jika masih perlu.",
     "SCHEMA_INVALID": "Server tidak mengenali perubahan ini. Beri tahu pemilik toko.",
     "SCOPE_VIOLATION": "Perubahan ini bukan untuk toko ini. Beri tahu pemilik toko.",
-    "UNKNOWN_TYPE": "Perbarui aplikasi agar perubahan ini dapat dikirim."
+    "UNKNOWN_TYPE": "Perbarui aplikasi agar perubahan ini bisa dikirim."
   },
   "account": {
     "menu": "Menu akun",
@@ -189,7 +189,7 @@
     "expand": "Lebarkan menu",
     "trail": "Lokasi halaman",
     "team": "Tim",
-    "nothingHere": "Belum ada yang dapat dibuka di sini",
+    "nothingHere": "Belum ada yang bisa dibuka di sini",
     "nothingHereHint": "Minta pemilik memberi Anda akses ke Barang atau Kas di toko ini."
   },
   "update": {
@@ -205,17 +205,17 @@
     "starting": "Menyalakan kamera…",
     "none": "Kamera tidak ditemukan. Pasang kamera, lalu coba lagi.",
     "denied": "Kamera belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Kamera, lalu coba lagi.",
-    "failed": "Kamera tidak dapat dinyalakan. Tutup aplikasi lain yang menggunakan kamera, lalu coba lagi.",
-    "saveFailed": "Foto belum dapat disimpan. Coba lagi.",
+    "failed": "Kamera gagal dinyalakan. Tutup aplikasi lain yang menggunakan kamera, lalu coba lagi.",
+    "saveFailed": "Foto gagal disimpan. Coba lagi.",
     "fromFile": "Pilih berkas foto",
-    "notSaved": "Foto belum dapat disimpan."
+    "notSaved": "Foto gagal disimpan."
   },
   "signature": {
     "hint": "Minta pelanggan tanda tangan di sini.",
     "clear": "Hapus",
     "use": "Simpan tanda tangan",
-    "saveFailed": "Tanda tangan belum dapat disimpan. Coba lagi.",
-    "notSaved": "Tanda tangan belum dapat disimpan."
+    "saveFailed": "Tanda tangan gagal disimpan. Coba lagi.",
+    "notSaved": "Tanda tangan gagal disimpan."
   },
   "handoff": {
     "usePhone": "Gunakan HP",
@@ -225,8 +225,8 @@
     "qrLabel": "Kode QR untuk HP",
     "orOpen": "Atau buka di HP:",
     "waiting": "Menunggu HP…",
-    "offline": "Komputer ini belum terhubung internet. Hubungkan terlebih dahulu, lalu coba lagi.",
-    "failed": "HP belum dapat dihubungkan. Coba lagi.",
+    "offline": "Komputer ini tidak terhubung internet. Coba lagi setelah terhubung.",
+    "failed": "HP gagal dihubungkan. Coba lagi.",
     "expired": "Sambungan ke HP sudah berakhir. Buat kode baru.",
     "page": {
       "photoHint": "Ambil foto, lalu kirim ke komputer.",
@@ -236,13 +236,13 @@
       "sent": "Terkirim.",
       "failed": "Belum terkirim. Pastikan HP terhubung internet, lalu coba lagi.",
       "expired": "Kode ini sudah kedaluwarsa. Pindai kode baru dari komputer.",
-      "unreadable": "Foto tidak dapat dibaca. Ambil ulang.",
+      "unreadable": "Foto tidak bisa dibaca. Ambil ulang.",
       "waiting": "HP sudah terhubung. Langkah berikutnya akan muncul di sini.",
       "rotate": "Putar HP ke posisi mendatar.",
       "rotateNow": "Putar layar",
       "withdrawn": "Dibatalkan di komputer.",
       "videoDenied": "Kamera atau mikrofon belum diizinkan. Izinkan untuk situs ini di browser, lalu coba lagi.",
-      "videoUnsupported": "Browser ini tidak dapat merekam video. Buka kode ini di Chrome atau Safari."
+      "videoUnsupported": "Browser ini tidak bisa merekam video. Buka kode ini di Chrome atau Safari."
     },
     "newCode": "Ganti HP",
     "photoOnPhone": "Ambil foto di HP",
@@ -252,9 +252,9 @@
   },
   "video": {
     "denied": "Kamera atau mikrofon belum diizinkan. Izinkan di Pengaturan Windows › Privasi, lalu coba lagi.",
-    "saveFailed": "Video belum dapat disimpan. Coba lagi.",
+    "saveFailed": "Video gagal disimpan. Coba lagi.",
     "loading": "Memuat video…",
-    "failed": "Video belum dapat diputar. Coba lagi.",
+    "failed": "Video gagal diputar. Coba lagi.",
     "noMicrophone": "Mikrofon tidak ditemukan. Pasang mikrofon atau webcam bermikrofon, lalu coba lagi."
   },
   "closeWindow": {
@@ -269,7 +269,7 @@
     "download": "Unduh Excel",
     "downloading": "Menyiapkan Excel…",
     "downloaded": "Excel ({count} baris) disimpan di Unduhan.",
-    "downloadFailed": "File Excel belum dapat dibuat. Coba lagi.",
+    "downloadFailed": "File Excel gagal dibuat. Coba lagi.",
     "downloadNote": "{title} · diunduh {at}",
     "downloadNoteNarrowed": "{title} · diunduh {at} · hanya baris yang sesuai pencarian dan filter di layar",
     "range": "{from}–{to} dari {total}",
@@ -303,7 +303,7 @@
     "clear": "Kosongkan pilihan",
     "checkAll": "Pilih semua",
     "checkRow": "Pilih {name}",
-    "refused": "{count} tidak dapat diubah:"
+    "refused": "{count} tidak bisa diubah:"
   },
   "list": {
     "sort": "Urutkan",
@@ -316,11 +316,11 @@
     "switch": "Ganti toko",
     "pick": "Pilih toko",
     "here": "Perangkat ini",
-    "visitHint": "Di toko lain Anda hanya dapat menyetujui dan memeriksa.",
+    "visitHint": "Di toko lain Anda hanya bisa menyetujui dan memeriksa.",
     "visiting": "Anda membuka {store} dari perangkat ini.",
     "back": "Ke toko saya",
-    "offline": "Belum terhubung ke internet. Toko lain dapat dibuka setelah terhubung.",
-    "failed": "Toko ini belum dapat dibuka. Coba lagi.",
+    "offline": "Tidak ada internet. Toko lain bisa dibuka setelah terhubung.",
+    "failed": "Toko ini gagal dibuka. Coba lagi.",
     "opening": "Membuka…"
   },
   "everywhere": {
@@ -343,9 +343,9 @@
     "least": "Paling sedikit {count}."
   },
   "discard": {
-    "title": "Buang data ini?",
+    "title": "Keluar tanpa menyimpan?",
     "message": "Data yang belum disimpan akan hilang.",
-    "confirm": "Buang",
+    "confirm": "Keluar",
     "keep": "Lanjutkan mengisi"
   }
 }

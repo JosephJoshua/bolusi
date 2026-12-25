@@ -403,7 +403,7 @@ describe('what the customer wrote back', () => {
     expect(shown(reply('1', ' Sudah jadi? '))).toEqual([null, 'Sudah jadi?']);
     // WhatsApp's newer kinds, or a text it did not pass on, are never an empty line.
     expect(shown(reply('1', '', 'unsupported'))).toEqual([
-      'Pesan ini hanya dapat dibuka di WhatsApp',
+      'Pesan ini hanya bisa dibuka di WhatsApp',
       null,
     ]);
   });
