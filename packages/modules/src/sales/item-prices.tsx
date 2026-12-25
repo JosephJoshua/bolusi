@@ -68,21 +68,7 @@ export interface PriceLine extends CategoryPrice {
 /** The item's prices per category, kept live; a new `retry` reads them again. */
 export function useItemPrices(itemId: string, retry = 0): QueryState<readonly PriceLine[]> {
   return useSalesQuery(
-    async (rt) => {
-      const [categories, prices] = await Promise.all([
-        rt.query('priceCategories', {}),
-        rt.query('itemPrices', { itemIds: [itemId] }),
-      ]);
-      const byId = new Map(categories.rows.map((row: PriceCategoryRow) => [row.id, row] as const));
-      return (prices.rows[0]?.prices ?? []).map((price) => {
-        const category = byId.get(price.categoryId);
-        return {
-          ...price,
-          name: category === undefined ? '' : categoryName(category),
-          isUmum: category?.isUmum ?? false,
-        };
-      });
-    },
+    async (rt) => (await readPriceLines(rt, [itemId])).get(itemId) ?? [],
     `itemPrices:${itemId}:${String(retry)}`,
   );
 }
@@ -216,6 +202,51 @@ function withEmptyMeans(
           ? null
           : following(rulePercent),
   }));
+}
+
+/**
+ * One item's price list as a form holds it, with what is typed so far in place of what is saved
+ * (`typed`, digits by category; a category left out keeps its saved price): the row a sheet of many
+ * items reads its warnings and empty cells from.
+ */
+export function priceDrafts(
+  edit: PriceEdit,
+  lines: readonly PriceLine[],
+  cost: number | null,
+  typed: Readonly<Record<string, string>> = {},
+): PriceDraft[] {
+  const option = edit === 'option';
+  const list: PriceList = option ? 'list' : edit;
+  const rows = startOf(list, lines, option).map((row) => ({
+    ...row,
+    digits: typed[row.categoryId] ?? row.digits,
+  }));
+  return withEmptyMeans(list, rows, cost, option);
+}
+
+/** Each asked item's prices with its categories' names, in the categories' order. */
+export async function readPriceLines(
+  rt: Pick<SalesRuntime, 'query'>,
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly PriceLine[]>> {
+  const [categories, prices] = await Promise.all([
+    rt.query('priceCategories', {}),
+    rt.query('itemPrices', { itemIds: [...itemIds] }),
+  ]);
+  const byId = new Map(categories.rows.map((row: PriceCategoryRow) => [row.id, row] as const));
+  return new Map(
+    prices.rows.map((item) => [
+      item.itemId,
+      item.prices.map((price) => {
+        const category = byId.get(price.categoryId);
+        return {
+          ...price,
+          name: category === undefined ? '' : categoryName(category),
+          isUmum: category?.isUmum ?? false,
+        };
+      }),
+    ]),
+  );
 }
 
 /** The form for one of the item's price lists, starting from what it holds now. */

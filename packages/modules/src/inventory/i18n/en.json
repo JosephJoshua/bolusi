@@ -152,7 +152,8 @@
     "noLow": "Nothing needs ordering.",
     "low": "To order",
     "noSlow": "No parts have been sitting still.",
-    "noNotOrdered": "No parts are set to not be ordered again."
+    "noNotOrdered": "No parts are set to not be ordered again.",
+    "noUnpriced": "Every item has a price."
   },
   "place": {
     "stock": "Stock"
@@ -167,7 +168,8 @@
     "notOrdered": "Not ordered again",
     "consigned": "Titip jual",
     "ownGoods": "The store’s own",
-    "allGoods": "All"
+    "allGoods": "All",
+    "unpriced": "No price yet"
   },
   "action": {
     "add": "Add item",
@@ -457,7 +459,9 @@
       "code": "Code",
       "barcode": "Barcode",
       "tags": "Labels",
-      "stock": "Stock"
+      "stock": "Stock",
+      "cost": "Buy price",
+      "price": "{name} price"
     },
     "problem": {
       "tooLong": "At most {max} characters.",
@@ -469,7 +473,10 @@
       "sameAsRow": "Same as row {n}.",
       "nameListed": "“{name}” is already on the list.",
       "barcodeListed": "{name} already uses this barcode.",
-      "excelNumber": "Excel cut this barcode short. Set its column to Text, then copy again."
+      "excelNumber": "Excel cut this barcode short. Set its column to Text, then copy again.",
+      "amount": "Write an amount in rupiah, such as 35.000.",
+      "costNeedsStock": "Fill in the stock first, or leave the buy price empty.",
+      "priceZero": "A price cannot be Rp 0. Leave it empty if there is none yet."
     },
     "saved": "{count} items saved.",
     "left": "{count} rows not saved yet. Check row {n} first.",
@@ -489,6 +496,23 @@
     "switchConfirm": "Change",
     "leaveMessage": "Rows not saved yet will be lost.",
     "ignored": "{headings} not included yet. Fill it in after saving the items."
+  },
+  "priceSheet": {
+    "open": "Change prices",
+    "fill": "Fill in prices",
+    "title": "Change prices of {count} items",
+    "cost": "Cost",
+    "costIs": "Cost {amount}",
+    "category": "Price for",
+    "save": "Save prices",
+    "saveCount": "Save prices of {count} items",
+    "saved": "Prices of {count} items saved.",
+    "left": "{count} items not saved. Check the ones marked red.",
+    "leaveMessage": "Prices that are not saved will be lost.",
+    "unmatched": "{names} not in this list, so left out.",
+    "unmatchedMore": "{names} and {count} more not in this list, so left out.",
+    "first": "These are the first {count} items. After saving, open again for the next ones.",
+    "none": "No items to price."
   },
   "transfer": {
     "section": "Transfers",

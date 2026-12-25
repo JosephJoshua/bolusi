@@ -13,6 +13,7 @@ import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 
 import {
   bulkColumns,
+  readAmount,
   readCount,
   readRow,
   splitList,
@@ -56,7 +57,53 @@ async function lcdCategory(h: RepairHarness): Promise<string> {
     .categoryId;
 }
 
+/** Every column: what an owner of the business fills in. */
+const ALL = {
+  count: true,
+  cost: true,
+  priceCategories: [
+    { id: 'umum', name: 'Umum', isUmum: true },
+    { id: 'reseller', name: 'Reseller', isUmum: false },
+  ],
+};
+
 describe('addItems', () => {
+  test('a shelf comes in with what it cost and its prices, options at their product price', async () => {
+    const h = await harness(7620);
+    const { categoryId } = (await h.runInventory('addCategory', CASES, h.ownerId)) as {
+      categoryId: string;
+    };
+    const umum = h.tenantId;
+    const row = (warna: string, price: number) => ({
+      ...colour(warna, 'iPhone 13'),
+      categoryId,
+      counted: 5,
+      unitCost: 20_000,
+      prices: [{ categoryId: umum, price }],
+    });
+    const { itemIds } = (await h.runInventory(
+      'addItems',
+      { items: [row('Hitam', 50_000), row('Biru', 50_000), row('Emas', 65_000)] },
+      h.ownerId,
+    )) as { itemIds: string[] };
+    const prices = (await h.salesQuery('itemPrices', { itemIds }, h.ownerId)).rows as {
+      prices: { categoryId: string; price: number; optionList: number | null }[];
+    }[];
+    const umumOf = prices.map((one) => one.prices.find((p) => p.categoryId === umum)!);
+    expect(umumOf.map((p) => p.price)).toEqual([50_000, 50_000, 65_000]);
+    // Hitam and Biru sell at the product's price, so changing it moves them both.
+    expect(umumOf.map((p) => p.optionList)).toEqual([null, null, 65_000]);
+    const cost = await h.queryInventory('itemCost', { itemId: itemIds[0]! }, h.ownerId);
+    expect(cost.rows[0]).toMatchObject({ average: 20_000 });
+    const unpriced = async () =>
+      (await h.queryInventory('listItems', { filter: 'unpriced' }, h.ownerId)).rows.map(
+        (item) => item['name'],
+      );
+    expect(await unpriced()).toEqual([]);
+    await h.runInventory('addItems', { items: [{ name: 'Obeng' }] }, h.ownerId);
+    expect(await unpriced()).toEqual(['Obeng']);
+  });
+
   test('adds every item with its count in one save', async () => {
     const h = await harness(7601);
     const categoryId = await lcdCategory(h);
@@ -123,6 +170,12 @@ const CASES = {
   nameFormat: 'Softcase {HP} {Warna}',
 };
 
+const colour = (warna: string, model: string) => ({
+  nameAuto: true,
+  values: { w: [warna] },
+  fits: [{ brand: 'Apple', model }],
+});
+
 describe('addItems in a category with stock per option', () => {
   const setup = async (seed: number) => {
     const h = await harness(seed);
@@ -143,11 +196,6 @@ describe('addItems in a category with stock per option', () => {
     };
     return { h, add };
   };
-  const colour = (warna: string, model: string) => ({
-    nameAuto: true,
-    values: { w: [warna] },
-    fits: [{ brand: 'Apple', model }],
-  });
 
   test('rows that differ only in the option are one product', async () => {
     const { add } = await setup(7604);
@@ -239,7 +287,7 @@ function ctx(overrides: Partial<RowContext> = {}): RowContext {
   ]);
   return {
     category: CATEGORY,
-    columns: bulkColumns(CATEGORY, true),
+    columns: bulkColumns(CATEGORY, ALL),
     spelling: (facet, value) => known.get(`${facet}\u0000${value.toLowerCase()}`),
     fit: (typed) =>
       typed.toLowerCase() === 'galaxy a14'
@@ -251,8 +299,40 @@ function ctx(overrides: Partial<RowContext> = {}): RowContext {
 }
 
 describe('reading a row of the sheet', () => {
+  test('what a piece cost and each price, however the sheet writes the amount', () => {
+    expect(
+      ['35.000', 'Rp 35.000', '35,000', '35000,00', '35.000,00', '35000'].map(readAmount),
+    ).toEqual([35_000, 35_000, 35_000, 35_000, 35_000, 35_000]);
+    expect(readAmount('1.250.000')).toBe(1_250_000);
+    expect(['35rb', '-5', '35.00.0', '3,5', ''].map(readAmount)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    const row = readRow(
+      { name: 'LCD A', stock: '2', cost: '100.000', 'price.umum': '90.000', 'price.reseller': '' },
+      ctx(),
+    );
+    expect(row.item).toMatchObject({
+      unitCost: 100_000,
+      prices: [{ categoryId: 'umum', price: 90_000 }],
+    });
+    // Under what it cost: said, still allowed.
+    expect(row.problems['price.umum']).toMatchObject({ tone: 'warning' });
+    expect(row.ready).toBe(true);
+  });
+
+  test('a cost with no stock and a price of Rp 0 stop the row', () => {
+    const row = readRow({ name: 'LCD A', cost: '100.000', 'price.umum': '0' }, ctx());
+    expect(row.ready).toBe(false);
+    expect(row.problems['cost']).toMatchObject({ tone: 'danger' });
+    expect(row.problems['price.umum']).toMatchObject({ tone: 'danger' });
+  });
+
   test('a column per field in the category order, then name, codes, labels and stock', () => {
-    expect(bulkColumns(CATEGORY, true).map((c) => c.id)).toEqual([
+    expect(bulkColumns(CATEGORY, ALL).map((c) => c.id)).toEqual([
       'fits',
       'field.q',
       'field.x',
@@ -261,14 +341,13 @@ describe('reading a row of the sheet', () => {
       'barcode',
       'tags',
       'stock',
+      'cost',
+      'price.umum',
+      'price.reseller',
     ]);
-    expect(bulkColumns(null, false).map((c) => c.id)).toEqual([
-      'name',
-      'fits',
-      'code',
-      'barcode',
-      'tags',
-    ]);
+    expect(
+      bulkColumns(null, { count: false, cost: true, priceCategories: [] }).map((c) => c.id),
+    ).toEqual(['name', 'fits', 'code', 'barcode', 'tags']);
   });
 
   test('builds the name from the fields, spelling values as the category does', () => {
@@ -345,7 +424,7 @@ describe('reading a row of the sheet', () => {
       { name: 'lem  b7000' },
       { name: 'Obeng', barcode: '1' },
       { name: 'Pinset' },
-    ].map((cells) => readRow(cells, ctx({ category: null, columns: bulkColumns(null, true) })));
+    ].map((cells) => readRow(cells, ctx({ category: null, columns: bulkColumns(null, ALL) })));
     const marked = markRepeats(read, [{ id: 'p', name: 'PINSET', barcode: null }]);
     expect(marked.map((row) => Object.keys(row.problems))).toEqual([
       [],
@@ -361,10 +440,10 @@ describe('reading a row of the sheet', () => {
   test('a missing name is said only once saving was tried', () => {
     const cells = { code: 'X1' };
     expect(
-      readRow(cells, ctx({ category: null, columns: bulkColumns(null, true), strict: false })),
+      readRow(cells, ctx({ category: null, columns: bulkColumns(null, ALL), strict: false })),
     ).toMatchObject({ ready: false, problems: {} });
     expect(
-      readRow(cells, ctx({ category: null, columns: bulkColumns(null, true) })).problems['name'],
+      readRow(cells, ctx({ category: null, columns: bulkColumns(null, ALL) })).problems['name'],
     ).toMatchObject({ tone: 'danger' });
   });
 

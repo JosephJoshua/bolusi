@@ -3664,6 +3664,8 @@ export function demoRepairRuntime(
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     takePrices: (prices) => salesDemo?.takePrices(prices),
+    priceSet: (id, categoryId, own) => salesDemo?.priceSet(id, categoryId, own) ?? null,
+    priced: (itemId) => salesDemo?.priced(itemId) ?? true,
     waited: () => ({
       tickets: [...tickets]
         .filter((t) => t.location === 'in_store')

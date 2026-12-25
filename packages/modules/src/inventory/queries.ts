@@ -50,6 +50,7 @@ import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
 import { cameBackReasons } from '../sales/came-back-reasons.js';
+import type { SalesDatabase } from '../sales/schema.js';
 import { slowItems, type SlowItem } from './slow-items.js';
 import { stockByPart } from './stock-sql.js';
 import { DAY_MS, REORDER_USE_DAYS } from './reorder.js';
@@ -520,7 +521,8 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
  * `active`: on the list; `low`: "Perlu dipesan", to order now (`now` needed); `belowZero`: more
  * taken than the store had, for the owner to sort out; `outOfStock`: none here (below zero
  * included); `archived`: taken off the list; `slow`: on the shelf and not moved for `SLOW_DAYS`
- * (slow-items.ts, `now` needed); `notOrdered`: set to "Jangan dipesan lagi" at this store.
+ * (slow-items.ts, `now` needed); `notOrdered`: set to "Jangan dipesan lagi" at this store;
+ * `unpriced`: no Umum price here, so Jual cannot sell it.
  */
 export const PART_FILTERS = [
   'active',
@@ -530,6 +532,7 @@ export const PART_FILTERS = [
   'archived',
   'slow',
   'notOrdered',
+  'unpriced',
 ] as const;
 export type PartFilter = (typeof PART_FILTERS)[number];
 
@@ -800,6 +803,29 @@ function filtered(
           .where('m.tenantId', '=', qctx.tenantId)
           .where('m.storeId', '=', qctx.storeId)
           .where('m.minimum', '=', 0),
+      ),
+    );
+  }
+  if (input.filter === 'unpriced') {
+    // As sales/pricing.ts: its own price or its product's, here or on the business's list.
+    const sales = qctx.db as unknown as ReadonlyProjectionDb<SalesDatabase>;
+    const onList = sales
+      .selectFrom('salesPrices')
+      .select('itemId')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('categoryId', '=', qctx.tenantId);
+    const here = sales
+      .selectFrom('salesStorePrices')
+      .select('itemId')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId ?? '')
+      .where('categoryId', '=', qctx.tenantId);
+    query = query.where((eb) =>
+      eb.and(
+        [onList, here].flatMap((priced) => [
+          eb('p.id', 'not in', priced),
+          eb(eb.fn.coalesce('p.productId', 'p.id'), 'not in', priced),
+        ]),
       ),
     );
   }
@@ -2057,6 +2083,37 @@ export const itemCostQuery = {
   permission: INVENTORY_PERMISSION.readCost,
   input: itemCostInput,
   handler: itemCostHandler,
+} as const;
+
+// ── averageCosts ───────────────────────────────────────────────────────────────────────────────
+
+export const averageCostsInput = z
+  .object({ itemIds: z.array(z.string().min(1)).min(1).max(200) })
+  .strict();
+
+/** A part's average cost here per piece, as `itemCost` says it; null before any priced receipt. */
+export interface AverageCostRow {
+  readonly itemId: string;
+  readonly average: number | null;
+}
+
+/** What each of many parts costs this store now, beside the sell prices being typed for them. */
+export async function averageCostsHandler(
+  input: z.output<typeof averageCostsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<AverageCostRow>> {
+  const costed = await costedItems(qctx.db, costScope(qctx), input.itemIds);
+  return {
+    rows: [...costed].map(([itemId, { fold }]) => ({ itemId, average: fold.average })),
+    nextCursor: null,
+  };
+}
+
+export const averageCostsQuery = {
+  name: 'averageCosts',
+  permission: INVENTORY_PERMISSION.readCost,
+  input: averageCostsInput,
+  handler: averageCostsHandler,
 } as const;
 
 // ── useCost ────────────────────────────────────────────────────────────────────────────────────

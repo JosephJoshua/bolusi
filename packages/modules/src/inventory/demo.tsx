@@ -74,7 +74,7 @@ import { SLOW_DAYS } from './slow-items.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import type { WaitingBooking } from '../repair/booking-part.js';
 import { shopBarcode } from './barcode-label.js';
-import { sameValues, type importItemsInput } from './commands.js';
+import { pricesOfAdded, sameValues, type importItemsInput } from './commands.js';
 import { MAX_PART_NAME } from './operations.js';
 import { changesHands, ownershipRefusal } from './ownership-machine.js';
 import { checkOption, INVENTORY_REFUSALS, requireRusakProof } from './rules.js';
@@ -122,6 +122,9 @@ export interface DemoInventoryOptions {
   readonly notify: () => void;
   /** Takes the sell prices an import names, as the sales module keeps them. */
   readonly takePrices?: ((prices: readonly DemoImportedPrice[]) => void) | undefined;
+  /** Jual's side of a price: what is set for an item or product, and whether Umum has one. */
+  readonly priceSet?: ((id: string, categoryId: string, own: boolean) => number | null) | undefined;
+  readonly priced?: ((itemId: string) => boolean) | undefined;
   /** The demo phone catalog, as the intake searches it. */
   readonly searchModels?: InventoryRuntime['searchModels'];
   /** The preview's camera: a photo taken is read as the open opname's filled sheet. */
@@ -1139,7 +1142,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       })
       .filter(({ row: r }) => filter !== 'outOfStock' || r.onHand <= 0)
       .filter(({ item }) => filter !== 'slow' || slowOf(item, Number(input['now'] ?? now)) !== null)
-      .filter(({ item }) => filter !== 'notOrdered' || minimums.get(item.id) === 0);
+      .filter(({ item }) => filter !== 'notOrdered' || minimums.get(item.id) === 0)
+      .filter(({ item }) => filter !== 'unpriced' || options.priced?.(item.id) === false);
     // The same typo-tolerant search the app runs, best match first.
     const matching =
       text === ''
@@ -1218,6 +1222,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     countItems: (input) => page([{ count: matchingItems(input).length }]),
     consignors: () => page(actor().permissions.includes(I.receive) ? consignors() : []),
+    averageCosts: (input) => {
+      require(I.readCost);
+      const itemIds = [...new Set(input['itemIds'] as readonly string[])];
+      return page(itemIds.map((itemId) => ({ itemId, average: costed(itemId).fold.average })));
+    },
     itemCost: (input) => {
       require(I.readCost);
       const itemId = String(input['itemId']);
@@ -1588,6 +1597,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const list = input['items'] as readonly Input[];
       const counted = list.map((item) => Number(item['counted'] ?? 0));
       if (counted.some((n) => n > 0)) require(I.count);
+      const added: Parameters<typeof pricesOfAdded>[0][number][] = [];
       const itemIds = list.map((item, i) => {
         const adding = details(item);
         const category = categoryOf(adding.categoryId);
@@ -1600,10 +1610,30 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
                 items.filter((one) => one.categoryId === category.id),
                 () => newId('prod'),
               )(adding, adding.models);
-        const id = add({ ...adding, productId: productOf(item) ?? joined });
-        if (counted[i]! > 0) countIn(id, counted[i]!);
+        const productId = productOf(item) ?? joined;
+        const id = add({ ...adding, productId });
+        const unitCost = (item['unitCost'] as number | null | undefined) ?? null;
+        if (counted[i]! > 0) {
+          const movement = countIn(id, counted[i]!);
+          if (unitCost !== null) {
+            require(I.readCost);
+            setCost(movement, unitCost);
+          }
+        }
+        added.push({
+          itemId: id,
+          productId,
+          prices: (item['prices'] as { categoryId: string; price: number }[] | undefined) ?? [],
+        });
         return id;
       });
+      const own = input['priceList'] === 'store';
+      importedPrices.push(
+        ...pricesOfAdded(
+          added,
+          (id, categoryId) => options.priceSet?.(id, categoryId, own) ?? null,
+        ).map((row) => ({ ...row, own })),
+      );
       return { itemIds };
     },
     importItems: (input) => {

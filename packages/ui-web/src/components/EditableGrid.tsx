@@ -32,11 +32,12 @@ import {
   type CellRange,
   type GridRow,
   type PasteColumn,
+  type RowMatch,
 } from './grid-model.js';
 import { OverflowText } from './OverflowText.js';
 import { Tooltip } from './Tooltip.js';
 
-export type { CellPos, CellRange, GridRow } from './grid-model.js';
+export type { CellPos, CellRange, GridRow, RowMatch } from './grid-model.js';
 
 export interface GridColumn extends PasteColumn {
   /** Width in px; the least it gets when it `grow`s. */
@@ -73,8 +74,10 @@ export interface EditableGridProps {
   readonly columns: readonly GridColumn[];
   readonly rows: readonly GridRow[];
   readonly onChange: (rows: readonly GridRow[]) => void;
-  /** A fresh empty row with a new id. */
-  readonly newRow: () => GridRow;
+  /** A fresh empty row with a new id. Without it the rows are set: none are added or deleted. */
+  readonly newRow?: (() => GridRow) | undefined;
+  /** With set rows: a pasted block that brings its names lands on the rows of those names. */
+  readonly match?: RowMatch | undefined;
   /** Problems by row id, then column id. */
   readonly problems?: ReadonlyMap<string, Readonly<Record<string, CellProblem>>> | undefined;
   /** A problem with a whole row, such as a save that was refused, by row id. */
@@ -82,8 +85,9 @@ export interface EditableGridProps {
   /** At the end of the line under the grid, such as how many rows still need fixing. */
   readonly aside?: ReactNode;
   readonly disabled?: boolean | undefined;
-  /** After each paste: the pasted sheet's headings that name no column, often none. */
-  readonly onPasted?: ((ignored: readonly string[]) => void) | undefined;
+  /** After each paste: the pasted sheet's headings that name no column, and names of no row. */
+  readonly onPasted?:
+    ((ignored: readonly string[], unmatched: readonly string[]) => void) | undefined;
   /** Changing it forgets the undo history, such as after the rows were saved and taken out. */
   readonly historyKey?: string | number | undefined;
   /** A row to select and scroll to whenever this changes, such as one added from outside. */
@@ -159,6 +163,7 @@ export function EditableGrid({
   rows,
   onChange,
   newRow,
+  match,
   problems = NO_PROBLEMS,
   rowProblems = NO_ROW_PROBLEMS,
   aside,
@@ -207,7 +212,7 @@ export function EditableGrid({
   const commitRows = (next: readonly GridRow[]): void => {
     past.current = [...past.current.slice(-(HISTORY - 1)), rows];
     future.current = [];
-    onChange(withTrailingRow(next, newRow));
+    onChange(newRow === undefined ? next : withTrailingRow(next, newRow));
   };
 
   const setCell = (row: number, col: number, value: string): void => {
@@ -283,7 +288,8 @@ export function EditableGrid({
     scrollRef.current?.focus({ preventScroll: true });
     if (step === null) return;
     // Filling the spare row adds a new one under it, which a move down may land on.
-    const grows = current.row === rowCount - 1 && value !== null && value.trim() !== '';
+    const grows =
+      newRow !== undefined && current.row === rowCount - 1 && value !== null && value.trim() !== '';
     const lastRow = grows ? rowCount : rowCount - 1;
     let row = current.row + step.rows;
     let col = current.col + step.cols;
@@ -317,6 +323,7 @@ export function EditableGrid({
   };
 
   const deleteRows = (top: number, bottom: number): void => {
+    if (newRow === undefined) return;
     commitRows(rows.filter((_, i) => i < top || i > bottom));
     const at = { row: Math.max(0, Math.min(top, rowCount - 2)), col: focus.col };
     setSelection({ anchor: at, focus: at });
@@ -325,10 +332,10 @@ export function EditableGrid({
   const paste = (text: string): void => {
     if (disabled) return;
     const block = parseClipboardTable(text);
-    const result = pasteBlock({ rows, columns, selection, block, newRow });
+    const result = pasteBlock({ rows, columns, selection, block, newRow, match });
     if (result === null) return;
     commitRows(result.rows);
-    onPasted?.(result.ignored);
+    onPasted?.(result.ignored, result.unmatched);
     setSelection(result.range);
     virtualizer.scrollToIndex(result.range.focus.row, { align: 'auto' });
   };
@@ -601,7 +608,7 @@ export function EditableGrid({
               // far the sheet is scrolled sideways.
               const cellProblem = Object.values(rowCells ?? {}).find((p) => p.tone === 'danger');
               const rowProblem = rowProblems.get(row.id) ?? cellProblem?.message;
-              const spare = item.index === rowCount - 1;
+              const spare = newRow === undefined || item.index === rowCount - 1;
               return (
                 <div
                   key={row.id}

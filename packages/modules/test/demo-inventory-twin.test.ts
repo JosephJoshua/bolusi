@@ -566,6 +566,43 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     })),
   ),
   'items added in a run by the counter': over(addItems, {}, 'counter'),
+  'options added in a run with what they cost and their prices': async (w) => {
+    const priced = (value: string, price: number) => ({
+      ...oneOption(w.parts, value),
+      counted: 2,
+      unitCost: 21_000,
+      prices: [{ categoryId: w.tenantId, price }],
+    });
+    const { itemIds } = await addItems(w, {
+      items: [priced('Kuning', 61_000), priced('Abu', 61_000), priced('Emas', 75_000)],
+    });
+    const cost = await w.inventory('owner').query('itemCost', { itemId: itemIds[0] });
+    const { rows } = await w.sales('owner').query('itemPrices', { itemIds });
+    return told({
+      average: cost.rows[0].average,
+      prices: (rows as { prices: Fields[] }[]).map(({ prices: [umum] }) => [
+        umum!['price'],
+        umum!['listPrice'],
+        umum!['optionList'],
+      ]),
+    });
+  },
+  'items priced many at once, and those left without a price': async (w) => {
+    const { itemIds } = await addItems(w, { items: [{ name: 'Obeng A' }, { name: 'Obeng B' }] });
+    const unpriced = async () =>
+      (
+        (await w.inventory('owner').query('listItems', { filter: 'unpriced', text: '' })).rows as {
+          id: string;
+        }[]
+      )
+        .filter((row) => itemIds.includes(row.id))
+        .map((row) => itemIds.indexOf(row.id));
+    const before = await unpriced();
+    await w.sales('owner').run('setManyPrices', {
+      prices: [{ itemId: itemIds[0], categoryId: w.tenantId, price: 30_000 }],
+    });
+    return told({ before, after: await unpriced() });
+  },
   'options added to a product': then(over(addOptions), options),
   'an option added that is already there': over(addOptions, { options: [{ value: 'HITAM' }] }),
   'one option added twice': over(addOptions, { options: [{ value: 'Biru' }, { value: 'biru' }] }),

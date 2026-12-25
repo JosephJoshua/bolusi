@@ -36,6 +36,8 @@ import {
   type ItemRow,
   type PartFilter,
 } from '../queries.js';
+import { usePriceSheetList, type PricedItem } from '../price-sheet.js';
+import { PriceSheetStep } from './PriceSheetStep.js';
 import { useInventoryRuntime } from '../runtime.js';
 import { CategoryForm, CategoryList } from './CategoryScreens.js';
 import { CountStep } from './CountStep.js';
@@ -72,6 +74,12 @@ type View =
   | { readonly kind: 'filter' }
   | { readonly kind: 'categories' }
   | { readonly kind: 'category'; readonly category?: CategoryRow | undefined }
+  /** Many items' sell prices at once: the ticked ones, or those with none yet. */
+  | {
+      readonly kind: 'priceSheet';
+      readonly items: readonly PricedItem[];
+      readonly more: boolean;
+    }
   /** The items ticked on the list, going to one category together. */
   | { readonly kind: 'move' }
   /** Cetak label, from the ticked items (`partId` null) or from one part's page. */
@@ -155,6 +163,7 @@ function PartsViews({
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
   const labels = useLabelsHere();
+  const priceList = usePriceSheetList();
   const { say: sayLabels } = useDoneNote();
   const { note: categoryNotice, say: setCategoryNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
@@ -240,6 +249,7 @@ function PartsViews({
         case 'filter':
         case 'move':
         case 'olsera':
+        case 'priceSheet':
           leave({ kind: 'list' });
           return;
         case 'labels':
@@ -293,6 +303,11 @@ function PartsViews({
       onAddPart={() => setView({ kind: 'add' })}
       onImportOlsera={importOlsera}
       onOrderLow={onOrderLow}
+      onPrices={
+        priceList === null
+          ? undefined
+          : (items, more) => setView({ kind: 'priceSheet', items, more })
+      }
       selectedId={split ? openId : null}
       ticks={ticks}
     />
@@ -360,6 +375,21 @@ function PartsViews({
               many.cancelMove();
               setView({ kind: 'list' });
             }}
+          />
+        );
+      case 'priceSheet':
+        return priceList === null ? null : (
+          <PriceSheetStep
+            chrome={chrome}
+            items={view.items}
+            more={view.more}
+            list={priceList}
+            onDone={() => {
+              clearTicks();
+              setView({ kind: 'list' });
+            }}
+            onCancel={() => setView({ kind: 'list' })}
+            onRegisterDiscardGuard={registerGuard}
           />
         );
       case 'labels':

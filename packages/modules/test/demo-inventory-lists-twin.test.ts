@@ -410,6 +410,7 @@ const WATCHED: Readonly<Record<string, Watched<World>>> = {
   'getItem, too many': about('getItem', (w) => w.over.itemId),
   'itemCost, the screen': about('itemCost', (w) => w.screen),
   'itemCost, the battery': about('itemCost', battery),
+  averageCosts: { of, query: 'averageCosts', input: (w, s) => ({ itemIds: ours(w, s) }) },
   productOptions: { of, query: 'productOptions', input: (w) => ({ productIds: [w.productId] }) },
   importMatches: { of, query: 'importMatches' },
   sameItems: {

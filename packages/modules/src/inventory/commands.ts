@@ -55,8 +55,16 @@ import {
 } from './queries.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { zOptionalText } from '../shared/optional-text.js';
-import { SALES_OP, SALES_PRICES_ENTITY, SALES_STORE_PRICES_ENTITY } from '../sales/constants.js';
+import {
+  MAX_PRICES_PER_SAVE,
+  SALES_OP,
+  SALES_PRICES_ENTITY,
+  SALES_STORE_PRICES_ENTITY,
+} from '../sales/constants.js';
 import { zSellPrice } from '../sales/operations.js';
+import { priceOps } from '../sales/commands.js';
+import { priceKey } from '../sales/pricing.js';
+import { itemPricesQuery } from '../sales/queries.js';
 
 /** A change a command is about to record, as `ctx.op` makes it. */
 export type OpDraft = ReturnType<CommandContext['op']>;
@@ -188,17 +196,57 @@ export const addItemsInput = z
     items: z
       .array(
         zPartDetails
-          .extend({ counted: z.number().int().min(0).max(MAX_COUNTED_QTY).default(0) })
-          .strict(),
+          .extend({
+            counted: z.number().int().min(0).max(MAX_COUNTED_QTY).default(0),
+            unitCost: z.number().int().min(0).max(MAX_UNIT_COST).nullable().default(null),
+            prices: z
+              .array(z.object({ categoryId: z.string().min(1), price: zSellPrice }).strict())
+              .max(MAX_PRICES_PER_SAVE)
+              .default([]),
+          })
+          .strict()
+          .refine((item) => item.unitCost === null || item.counted > 0, {
+            message: 'a cost needs counted stock',
+          }),
       )
       .min(1)
       .max(MAX_ITEMS_PER_ADD),
+    priceList: z.enum(['list', 'store']).default('list'),
   })
   .strict();
 
 /**
- * Add a run of items at once, as the PC's table does, each with how many are on the shelf. All or
- * none: one save never leaves half a sheet behind, and an item never lands without its count. A
+ * The prices to save for items just added. An option of a product sells at its product's price, so
+ * the first option's price becomes the product's, and only one that differs is the option's own.
+ * `known` is what a product already charges.
+ */
+export function pricesOfAdded(
+  added: readonly {
+    readonly itemId: string;
+    readonly productId: string | null;
+    readonly prices: readonly { readonly categoryId: string; readonly price: number }[];
+  }[],
+  known: (productId: string, categoryId: string) => number | null,
+): { itemId: string; categoryId: string; price: number }[] {
+  const now = new Map<string, number>();
+  return added.flatMap(({ itemId, productId, prices }) =>
+    prices.flatMap(({ categoryId, price }) => {
+      if (productId === null) return [{ itemId, categoryId, price }];
+      const key = priceKey(productId, categoryId);
+      const charged = now.get(key) ?? known(productId, categoryId);
+      if (charged === price) return [];
+      if (charged !== null) return [{ itemId, categoryId, price }];
+      now.set(key, price);
+      return [{ itemId: productId, categoryId, price }];
+    }),
+  );
+}
+
+/**
+ * Add a run of items at once, as the PC's table does, each with how many are on the shelf, what a
+ * piece of those cost ("Modal awal") and what each price category pays, on the business's list or in
+ * this store (`priceList`). All or none: one save never leaves half a sheet behind, and an item
+ * never lands without its count. Each op keeps its own permission, as in `importItems`. A
  * count needs `inventory.count` like any count, which the runtime checks per op. In a category with a
  * stocked field, items that differ only in its value are one product's options, joining the product
  * the list already has by that name (`productJoiner`).
@@ -232,10 +280,12 @@ export async function addItemsHandler(
     }
     return (await join)(details, details.fits);
   };
-  for (const { counted, ...details } of input.items) {
+  const added: Parameters<typeof pricesOfAdded>[0][number][] = [];
+  for (const { counted, unitCost, prices, ...details } of input.items) {
     const itemId = ctx.newId();
     const productId = details.productId ?? (await productFor(details));
     itemIds.push(itemId);
+    added.push({ itemId, productId, prices });
     ops.push(
       ctx.op({
         type: INVENTORY_OP.itemAdded,
@@ -246,17 +296,59 @@ export async function addItemsHandler(
     );
     if (counted > 0) {
       // A new item has nothing recorded yet, so its count is what was on the shelf.
+      const movementId = ctx.newId();
       ops.push(
         ctx.op({
           type: INVENTORY_OP.stockCounted,
           entityType: INVENTORY_MOVEMENT_ENTITY,
-          entityId: ctx.newId(),
+          entityId: movementId,
           payload: { itemId, counted, expected: 0, note: null },
         }),
       );
+      if (unitCost !== null) {
+        ops.push(
+          ctx.op({
+            type: INVENTORY_OP.openingCostSet,
+            entityType: INVENTORY_COST_ENTITY,
+            entityId: movementId,
+            payload: { itemId, unitCost },
+          }),
+        );
+      }
     }
   }
+  ops.push(...(await addedPriceOps(ctx, added, input.priceList)));
   return { ops, result: { itemIds } };
+}
+
+async function addedPriceOps(
+  ctx: CommandContext,
+  added: Parameters<typeof pricesOfAdded>[0],
+  priceList: 'list' | 'store',
+): Promise<OpDraft[]> {
+  const products = [
+    ...new Set(
+      added.flatMap((one) =>
+        one.productId === null || one.prices.length === 0 ? [] : [one.productId],
+      ),
+    ),
+  ];
+  const known = new Map<string, number | null>();
+  if (products.length > 0) {
+    for (const row of (await ctx.query(itemPricesQuery, { itemIds: products })).rows) {
+      for (const price of row.prices) {
+        known.set(
+          priceKey(row.itemId, price.categoryId),
+          priceList === 'list' ? price.listPrice : price.storePrice,
+        );
+      }
+    }
+  }
+  const prices = pricesOfAdded(
+    added,
+    (productId, categoryId) => known.get(priceKey(productId, categoryId)) ?? null,
+  );
+  return priceOps(ctx, prices, priceList);
 }
 
 export const addOptionsInput = zPartDetails

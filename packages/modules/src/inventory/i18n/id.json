@@ -152,7 +152,8 @@
     "noLow": "Tidak ada barang yang perlu dipesan.",
     "low": "Perlu dipesan",
     "noSlow": "Tidak ada barang yang lama tidak keluar.",
-    "noNotOrdered": "Tidak ada barang yang diatur tidak dipesan lagi."
+    "noNotOrdered": "Tidak ada barang yang diatur tidak dipesan lagi.",
+    "noUnpriced": "Semua barang sudah punya harga."
   },
   "place": {
     "stock": "Stok"
@@ -167,7 +168,8 @@
     "notOrdered": "Tidak dipesan lagi",
     "consigned": "Titip jual",
     "ownGoods": "Milik toko",
-    "allGoods": "Semua"
+    "allGoods": "Semua",
+    "unpriced": "Belum ada harga"
   },
   "action": {
     "add": "Tambah barang",
@@ -457,7 +459,9 @@
       "code": "Kode",
       "barcode": "Barcode",
       "tags": "Label",
-      "stock": "Stok"
+      "stock": "Stok",
+      "cost": "Harga beli",
+      "price": "Harga {name}"
     },
     "problem": {
       "tooLong": "Maksimal {max} huruf.",
@@ -469,7 +473,10 @@
       "sameAsRow": "Sama dengan baris {n}.",
       "nameListed": "“{name}” sudah ada di daftar.",
       "barcodeListed": "Barcode ini sudah digunakan {name}.",
-      "excelNumber": "Excel memotong barcode ini. Ubah format kolomnya menjadi Teks, lalu salin lagi."
+      "excelNumber": "Excel memotong barcode ini. Ubah format kolomnya menjadi Teks, lalu salin lagi.",
+      "amount": "Tulis jumlah rupiah, misalnya 35.000.",
+      "costNeedsStock": "Isi stoknya dulu, atau kosongkan harga beli.",
+      "priceZero": "Harga tidak bisa Rp 0. Kosongkan bila belum ada."
     },
     "saved": "{count} barang disimpan.",
     "left": "{count} baris belum disimpan. Periksa baris {n} dulu.",
@@ -489,6 +496,23 @@
     "switchConfirm": "Ganti",
     "leaveMessage": "Baris yang belum disimpan akan hilang.",
     "ignored": "{headings} belum ikut. Isi setelah barang disimpan."
+  },
+  "priceSheet": {
+    "open": "Ubah harga",
+    "fill": "Isi harga",
+    "title": "Ubah harga {count} barang",
+    "cost": "Modal",
+    "costIs": "Modal {amount}",
+    "category": "Harga untuk",
+    "save": "Simpan harga",
+    "saveCount": "Simpan harga {count} barang",
+    "saved": "Harga {count} barang disimpan.",
+    "left": "{count} barang belum disimpan. Periksa yang ditandai merah.",
+    "leaveMessage": "Harga yang belum disimpan akan hilang.",
+    "unmatched": "{names} tidak ada di daftar ini, jadi dilewati.",
+    "unmatchedMore": "{names} dan {count} lainnya tidak ada di daftar ini, jadi dilewati.",
+    "first": "Ini {count} barang pertama. Setelah disimpan, buka lagi untuk barang berikutnya.",
+    "none": "Tidak ada barang untuk diisi harganya."
   },
   "transfer": {
     "section": "Kiriman",

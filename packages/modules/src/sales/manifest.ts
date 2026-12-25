@@ -71,6 +71,8 @@ import {
   setPriceCategoriesInput,
   setPriceRulesHandler,
   setPriceRulesInput,
+  setManyPricesHandler,
+  setManyPricesInput,
   setPricesHandler,
   setPricesInput,
   setStorePricesHandler,
@@ -279,6 +281,11 @@ export const salesModuleManifest = {
       permission: P.setPrices,
       input: setPricesInput,
       handler: setPricesHandler,
+    },
+    setManyPrices: {
+      permission: P.setPrices,
+      input: setManyPricesInput,
+      handler: setManyPricesHandler,
     },
     setStorePrices: {
       permission: P.setStorePrices,

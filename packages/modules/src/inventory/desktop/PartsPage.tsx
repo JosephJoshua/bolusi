@@ -79,6 +79,7 @@ import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { PartDialog } from './dialogs.js';
 import { ArchiveItemsDialog, MoveItemsDialog } from './ItemsBulk.js';
+import { MAX_SHEET_ITEMS, type PricedItem } from '../price-sheet.js';
 import { useItemsBulk } from '../item-bulk.js';
 import { PartPane } from './PartPane.js';
 import { LabelDialog } from './LabelDialog.js';
@@ -102,6 +103,8 @@ export interface PartsPageProps {
   readonly onBulkAdd?: (() => void) | undefined;
   /** The page that brings a product list exported from Olsera into Barang. */
   readonly onImportOlsera?: (() => void) | undefined;
+  /** The sheet of these items' sell prices; absent for whoever sets none. */
+  readonly onPrices?: ((items: readonly PricedItem[], more: boolean) => void) | undefined;
   /** A part to open in the side pane; a new object opens it again. */
   readonly openPart?: { readonly itemId: string } | undefined;
   /** Opens the servisan or sale a stock movement was for. */
@@ -143,6 +146,7 @@ export function PartsPage({
   onOpenCategories,
   onBulkAdd,
   onImportOlsera,
+  onPrices,
   openPart,
   openRecord,
   onOrderLow,
@@ -303,6 +307,18 @@ export function PartsPage({
   // On Perlu dipesan, ordering is the step to take: it leads, and adding a part steps back.
   const ordersLow =
     onOrderLow !== undefined && shownFilter.stock === 'low' && (loaded?.rows.length ?? 0) > 0;
+  // On Belum ada harga, filling the prices in is the step to take, for every item on its pages.
+  const fillsPrices =
+    onPrices !== undefined && shownFilter.stock === 'unpriced' && (loaded?.rows.length ?? 0) > 0;
+  const fillPrices = async (): Promise<void> => {
+    const now = runtime.now?.() ?? Date.now();
+    const page = await runtime.query('listItems', {
+      ...listInput(shownFilter, searchText, { limit: MAX_SHEET_ITEMS, offset: 0 }, now),
+      sort,
+    });
+    onPrices?.(page.rows, page.nextCursor !== null);
+  };
+  const leads = ordersLow || fillsPrices;
   // Every item the view lets through, on all pages.
   const download: ListDownload = listDownload(
     itemSheet(
@@ -466,7 +482,7 @@ export function PartsPage({
         trail={place?.trail}
         trailLabel={t('core.nav.trail')}
         actions={
-          canManage || canSetUp || labels !== null || ordersLow ? (
+          canManage || canSetUp || labels !== null || leads ? (
             <>
               {/* At a Gudang, Cetak label is the everyday step: it stays out, the setup folds. */}
               {labels === null ? null : (
@@ -509,7 +525,7 @@ export function PartsPage({
               {canManage ? (
                 <Button
                   label={ti('inventory.action.add')}
-                  variant={ordersLow ? 'secondary' : 'primary'}
+                  variant={leads ? 'secondary' : 'primary'}
                   icon={Plus}
                   shortcut="F2"
                   onClick={() => setAdding(true)}
@@ -523,6 +539,15 @@ export function PartsPage({
                   icon={ShoppingCart}
                   onClick={onOrderLow}
                   data-testid="inventory.desk.orderLow"
+                />
+              ) : null}
+              {fillsPrices ? (
+                <Button
+                  label={ti('inventory.priceSheet.fill')}
+                  variant="primary"
+                  icon={Tags}
+                  onClick={() => void fillPrices()}
+                  data-testid="inventory.desk.fillPrices"
                 />
               ) : null}
             </>
@@ -591,7 +616,7 @@ export function PartsPage({
               label={ti('inventory.list.title')}
               testId="inventory.desk.table"
               checks={
-                (canManage || printsLabels) && !stale
+                (canManage || printsLabels || (onPrices !== undefined && !archivedView)) && !stale
                   ? {
                       ids: ticked.ids,
                       onChange: ticked.set,
@@ -621,6 +646,15 @@ export function PartsPage({
                       size="sm"
                       onClick={() => setLabelling(labelRows)}
                       data-testid="inventory.desk.many.labels"
+                    />
+                  )}
+                  {onPrices === undefined || archivedView ? null : (
+                    <Button
+                      label={ti('inventory.priceSheet.open')}
+                      size="sm"
+                      disabled={many.bulk.busy}
+                      onClick={() => onPrices(tickedItems, false)}
+                      data-testid="inventory.desk.many.prices"
                     />
                   )}
                   {!canManage || orderingView === null ? null : (

@@ -133,12 +133,14 @@ const headingKey = (text: string): string =>
 export function headingMap(
   block: readonly (readonly string[])[],
   columns: readonly PasteColumn[],
+  /** The read-only column whose cells say which row a pasted line is for (`RowMatch`). */
+  matchColumn?: string,
 ): (string | null)[] | null {
   const first = block[0];
   if (first === undefined || block.length < 2) return null;
   const byHeading = new Map<string, string>();
   for (const column of columns) {
-    if (column.readOnly === true) continue;
+    if (column.readOnly === true && column.id !== matchColumn) continue;
     for (const heading of [column.label, ...(column.aliases ?? [])]) {
       const key = headingKey(heading);
       if (key !== '' && !byHeading.has(key)) byHeading.set(key, column.id);
@@ -162,13 +164,24 @@ export interface PasteResult {
   readonly range: CellRange;
   /** Headings of the pasted sheet that name no column here, whose cells were left out. */
   readonly ignored: readonly string[];
+  /** Pasted names that are no row here, or more than one, whose lines were left out. */
+  readonly unmatched: readonly string[];
+}
+
+/** For a sheet whose rows are set: a pasted line goes to the row its name says. */
+export interface RowMatch {
+  /** The column pasted names stand in. */
+  readonly column: string;
+  /** The names a row goes by, such as an item's name and its code. */
+  readonly names: (row: GridRow) => readonly string[];
 }
 
 /**
  * Put a pasted block into the rows. A heading row maps the block's columns by name, from the first
  * column; otherwise the block lands with its top left on the selection's top left. One value
- * pasted over a selected block fills the whole block, as in Excel. Rows are added as needed;
- * columns past the last one, and read-only columns, are left alone.
+ * pasted over a selected block fills the whole block, as in Excel. Rows are added as needed, or
+ * without `newRow` lines past the last row are left out; columns past the last one, and read-only
+ * columns, are left alone. With `match`, a block that brings its names lands by name.
  */
 export function pasteBlock({
   rows,
@@ -176,19 +189,22 @@ export function pasteBlock({
   selection,
   block,
   newRow,
+  match,
 }: {
   readonly rows: readonly GridRow[];
   readonly columns: readonly PasteColumn[];
   readonly selection: CellRange;
   readonly block: readonly (readonly string[])[];
-  readonly newRow: () => GridRow;
+  readonly newRow?: (() => GridRow) | undefined;
+  readonly match?: RowMatch | undefined;
 }): PasteResult | null {
   if (block.length === 0 || columns.length === 0) return null;
   const bounds = boundsOf(selection);
   const next = [...rows];
   const setCell = (rowIndex: number, columnId: string, value: string): void => {
-    while (next.length <= rowIndex) next.push(newRow());
-    const row = next[rowIndex]!;
+    while (newRow !== undefined && next.length <= rowIndex) next.push(newRow());
+    const row = next[rowIndex];
+    if (row === undefined) return;
     next[rowIndex] = { ...row, cells: { ...row.cells, [columnId]: value } };
   };
   const writable = (index: number): PasteColumn | null => {
@@ -196,7 +212,60 @@ export function pasteBlock({
     return column === undefined || column.readOnly === true ? null : column;
   };
 
-  const headings = headingMap(block, columns);
+  const headings = headingMap(block, columns, match?.column);
+  const ignoredHeadings =
+    headings === null
+      ? []
+      : block[0]!
+          .filter((_, index) => headings[index] === null)
+          .map((heading) => heading.trim())
+          .filter((heading) => heading !== '');
+
+  if (match !== undefined) {
+    // Named by its heading, or by starting on the names' own column.
+    const width = Math.max(...block.map((line) => line.length));
+    const onNames = columns[bounds.left]?.id === match.column && width > 1;
+    const places =
+      headings ??
+      (onNames
+        ? Array.from({ length: width }, (_, i) => columns[bounds.left + i]?.id ?? null)
+        : null);
+    const nameAt = places?.indexOf(match.column) ?? -1;
+    if (places !== null && nameAt >= 0) {
+      const rowOf = new Map<string, number | null>();
+      rows.forEach((row, index) => {
+        for (const name of new Set(match.names(row).map(headingKey))) {
+          // Two rows of one name: neither is meant for sure.
+          if (name !== '') rowOf.set(name, rowOf.has(name) ? null : index);
+        }
+      });
+      const unmatched: string[] = [];
+      let first: number | null = null;
+      for (const line of headings === null ? block : block.slice(1)) {
+        const name = (line[nameAt] ?? '').trim();
+        if (name === '') continue;
+        const at = rowOf.get(headingKey(name)) ?? null;
+        if (at === null) {
+          unmatched.push(name);
+          continue;
+        }
+        first = first === null ? at : Math.min(first, at);
+        line.forEach((value, index) => {
+          const column = columns.find((c) => c.id === places[index]);
+          if (column !== undefined && column.readOnly !== true)
+            setCell(at, column.id, value.trim());
+        });
+      }
+      const at = { row: first ?? bounds.top, col: bounds.left };
+      return {
+        rows: next,
+        range: { anchor: at, focus: at },
+        ignored: ignoredHeadings,
+        unmatched,
+      };
+    }
+  }
+
   if (headings !== null) {
     const body = block.slice(1);
     body.forEach((line, offset) =>
@@ -210,10 +279,8 @@ export function pasteBlock({
       .filter((i) => i >= 0);
     return {
       rows: next,
-      ignored: block[0]!
-        .filter((_, index) => headings[index] === null)
-        .map((heading) => heading.trim())
-        .filter((heading) => heading !== ''),
+      ignored: ignoredHeadings,
+      unmatched: [],
       range: {
         anchor: { row: bounds.top, col: Math.min(...used) },
         focus: { row: bounds.top + body.length - 1, col: Math.max(...used) },
@@ -230,7 +297,7 @@ export function pasteBlock({
         if (column !== null) setCell(r, column.id, value);
       }
     }
-    return { rows: next, range: selection, ignored: [] };
+    return { rows: next, range: selection, ignored: [], unmatched: [] };
   }
 
   const width = Math.max(...block.map((line) => line.length));
@@ -243,6 +310,7 @@ export function pasteBlock({
   return {
     rows: next,
     ignored: [],
+    unmatched: [],
     range: {
       anchor: { row: bounds.top, col: bounds.left },
       focus: {

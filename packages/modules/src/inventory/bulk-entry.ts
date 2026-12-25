@@ -4,6 +4,8 @@
 // name built by the category's format when the Nama cell is left empty, values spelled as the
 // category already spells them, and the phones matched to the phone catalog. This file is the pure
 // reading of a row; `useBulkEntry` keeps the sheet and saves it.
+import { formatMoney } from '@bolusi/i18n';
+
 import {
   MAX_FIELD_VALUE,
   formatItemName,
@@ -18,13 +20,17 @@ import {
   MAX_FIELD_OPTIONS,
   MAX_ITEM_TAGS,
   MAX_PART_FITS,
+  MAX_UNIT_COST,
   TAG_FACET,
 } from './constants.js';
+import { MAX_SELL_PRICE } from '../sales/constants.js';
+import { costWarning } from '../sales/item-prices.js';
 import { ti } from './i18n.js';
 import { MAX_BARCODE, MAX_PART_CODE, MAX_PART_NAME } from './operations.js';
 import type { CategoryRow, ItemFitRow } from './queries.js';
 
-export type BulkColumnKind = 'field' | 'fits' | 'name' | 'code' | 'barcode' | 'tags' | 'stock';
+export type BulkColumnKind =
+  'field' | 'fits' | 'name' | 'code' | 'barcode' | 'tags' | 'stock' | 'cost' | 'price';
 
 export interface BulkColumn {
   readonly id: string;
@@ -34,16 +40,34 @@ export interface BulkColumn {
   readonly aliases: readonly string[];
   /** For a field's column: the field. */
   readonly field?: CategoryField | undefined;
+  /** For a price's column: the price category, and whether it is Umum's. */
+  readonly priceCategory?: BulkPriceCategory | undefined;
+}
+
+export interface BulkPriceCategory {
+  readonly id: string;
+  readonly name: string;
+  readonly isUmum: boolean;
+}
+
+/** What this person may fill in beside the item itself. */
+export interface BulkRights {
+  readonly count: boolean;
+  /** "Harga beli", the Modal awal of the stock on the shelf. */
+  readonly cost: boolean;
+  /** One price column each; empty for whoever sets no prices. */
+  readonly priceCategories: readonly BulkPriceCategory[];
 }
 
 export const fieldColumnId = (field: CategoryField): string => `field.${field.id}`;
 
 /**
  * The sheet's columns: the category's fields in its order (its phones field where the owner put
- * it), then the name, code, barcode, labels and, for whoever may count, the stock. Without a
- * category the name comes first and the phones follow it.
+ * it), then the name, code, barcode, labels and, for whoever may, the stock, what a piece of it
+ * cost and what each price category pays. Without a category the name comes first and the phones
+ * follow it.
  */
-export function bulkColumns(category: CategoryRow | null, canCount: boolean): BulkColumn[] {
+export function bulkColumns(category: CategoryRow | null, may: BulkRights): BulkColumn[] {
   const name: BulkColumn = {
     id: 'name',
     kind: 'name',
@@ -87,7 +111,7 @@ export function bulkColumns(category: CategoryRow | null, canCount: boolean): Bu
       label: ti('inventory.bulk.col.tags'),
       aliases: [ti('inventory.form.tags'), 'Tag', 'Tags'],
     },
-    ...(canCount
+    ...(may.count
       ? [
           {
             id: 'stock',
@@ -97,6 +121,23 @@ export function bulkColumns(category: CategoryRow | null, canCount: boolean): Bu
           },
         ]
       : []),
+    ...(may.count && may.cost
+      ? [
+          {
+            id: 'cost',
+            kind: 'cost' as const,
+            label: ti('inventory.bulk.col.cost'),
+            aliases: [ti('inventory.opening.title'), 'Modal', 'HPP', 'Harga modal'],
+          },
+        ]
+      : []),
+    ...may.priceCategories.map((priceCategory): BulkColumn => ({
+      id: `price.${priceCategory.id}`,
+      kind: 'price',
+      label: ti('inventory.bulk.col.price', { name: priceCategory.name }),
+      aliases: priceCategory.isUmum ? ['Harga jual', 'Harga'] : [priceCategory.name],
+      priceCategory,
+    })),
   ];
 }
 
@@ -131,6 +172,8 @@ export interface ItemToAdd {
   readonly tags: string[];
   readonly fits: ItemFitRow[];
   readonly counted: number;
+  readonly unitCost: number | null;
+  readonly prices: { readonly categoryId: string; readonly price: number }[];
 }
 
 export interface ReadRow {
@@ -170,6 +213,20 @@ export function readCount(text: string): number | null {
   if (/^\d{1,3}(?:\.\d{3})+$/.test(typed)) return Number(typed.replace(/\./g, ''));
   const whole = /^(\d+)(?:[.,]0{1,2})?$/.exec(typed);
   return whole === null ? null : Number(whole[1]);
+}
+
+/**
+ * An amount of rupiah as a sheet writes it: "Rp 35.000", "35,000" and "35000,00" are all thirty-five
+ * thousand. Null when it is no whole amount ("35rb", "-5").
+ */
+export function readAmount(text: string): number | null {
+  const typed = text.replace(/^\s*rp\.?/i, '').replace(/\s/g, '');
+  if (!/^\d[\d.,]*$/.test(typed)) return null;
+  // Rupiah has no thousandths: threes after a mark are thousands, whichever mark it is.
+  const grouped = /^(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})*)(?:[.,]0{1,2})?$/.exec(typed);
+  if (grouped !== null) return Number(grouped[1]!.replace(/[.,]/g, ''));
+  const plain = /^(\d+)(?:[.,]0{1,2})?$/.exec(typed);
+  return plain === null ? null : Number(plain[1]);
 }
 
 /** A long barcode as Excel shows it in a number column, its last digits gone: "8,99123E+12". */
@@ -279,6 +336,39 @@ export function readRow(cells: Readonly<Record<string, string>>, ctx: RowContext
     }
   }
 
+  const amount = (id: string, max: number): number | null => {
+    if (text(id) === '') return null;
+    const value = readAmount(text(id));
+    if (value === null || value > max) {
+      problems[id] = {
+        tone: 'danger',
+        message:
+          value === null
+            ? ti('inventory.bulk.problem.amount')
+            : ti('inventory.bulk.problem.tooMany', { max: formatMoney(max) }),
+      };
+      return null;
+    }
+    return value;
+  };
+  const unitCost = amount('cost', MAX_UNIT_COST);
+  if (unitCost !== null && counted === 0 && problems['stock'] === undefined) {
+    problems['cost'] = { tone: 'danger', message: ti('inventory.bulk.problem.costNeedsStock') };
+  }
+  const prices: { categoryId: string; price: number }[] = [];
+  for (const { id, priceCategory } of ctx.columns) {
+    if (priceCategory === undefined) continue;
+    const price = amount(id, MAX_SELL_PRICE);
+    if (price === null) continue;
+    if (price === 0) {
+      problems[id] = { tone: 'danger', message: ti('inventory.bulk.problem.priceZero') };
+      continue;
+    }
+    prices.push({ categoryId: priceCategory.id, price });
+    const warning = costWarning(price, unitCost);
+    if (warning !== null) problems[id] = { tone: 'warning', message: warning };
+  }
+
   const category = ctx.category;
   const stocked = category === null ? null : stockedField(category);
   const option = stocked === null ? undefined : values[stocked.id]?.[0];
@@ -318,6 +408,8 @@ export function readRow(cells: Readonly<Record<string, string>>, ctx: RowContext
       tags,
       fits,
       counted,
+      unitCost,
+      prices,
     },
   };
 }

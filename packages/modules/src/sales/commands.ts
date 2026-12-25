@@ -2,7 +2,12 @@
 import { ORDER_NONCE_BYTES, orderCodeFor, orderNonceFrom } from './order-link.js';
 import { z } from 'zod';
 
-import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
+import {
+  DomainError,
+  type CommandContext,
+  type CommandHandlerResult,
+  type OpDraft,
+} from '@bolusi/core';
 import { zMsEpoch, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
@@ -42,6 +47,7 @@ import {
   SALES_OP,
   SALES_PRICE_CATEGORIES_ENTITY,
   MAX_ITEM_CATEGORIES_PER_SAVE,
+  MAX_PRICES_PER_SAVE,
   SALES_PRICES_ENTITY,
   SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
@@ -69,6 +75,7 @@ import {
   zBonDays,
   zBonLimit,
   zCategoryName,
+  zSellPrice,
   warrantySetPayload,
   cashRoundingSetPayload,
   saleRecordedRounding,
@@ -379,6 +386,68 @@ export function setStorePricesHandler(
     ],
     result: null,
   };
+}
+
+/** Items one save of "Ubah harga" carries. */
+export const MAX_ITEMS_PRICED = 50;
+
+export const setManyPricesInput = z
+  .object({
+    prices: z
+      .array(z.object({ itemId: zUuid, categoryId: zUuid, price: zSellPrice.nullable() }).strict())
+      .min(1)
+      .max(MAX_PRICES_PER_SAVE)
+      .refine((rows) => new Set(rows.map((row) => row.itemId)).size <= MAX_ITEMS_PRICED, {
+        message: 'too many items in one save',
+      }),
+  })
+  .strict();
+
+/**
+ * Set the prices of many items on the business's list at once ("Ubah harga"), all or none; a null
+ * clears one. This store's own are `setStorePrices`, which takes many already.
+ */
+export function setManyPricesHandler(
+  input: z.output<typeof setManyPricesInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return { ops: priceOps(ctx, input.prices, 'list'), result: null };
+}
+
+/** The ops that set these prices: one per item on the business's list, one in all for this store's. */
+export function priceOps(
+  ctx: CommandContext,
+  prices: readonly {
+    readonly itemId: string;
+    readonly categoryId: string;
+    readonly price: number | null;
+  }[],
+  priceList: 'list' | 'store',
+): OpDraft[] {
+  if (prices.length === 0) return [];
+  if (priceList === 'store') {
+    requireStore(ctx, 'prices');
+    return [
+      ctx.op({
+        type: SALES_OP.storePricesSet,
+        entityType: SALES_STORE_PRICES_ENTITY,
+        entityId: ctx.storeId!,
+        payload: { prices },
+      }),
+    ];
+  }
+  return [...new Set(prices.map((row) => row.itemId))].map((itemId) =>
+    ctx.op({
+      type: SALES_OP.pricesSet,
+      entityType: SALES_PRICES_ENTITY,
+      entityId: itemId,
+      payload: {
+        prices: prices
+          .filter((row) => row.itemId === itemId)
+          .map(({ categoryId, price }) => ({ categoryId, price })),
+      },
+    }),
+  );
 }
 
 export const setPriceRulesInput = z

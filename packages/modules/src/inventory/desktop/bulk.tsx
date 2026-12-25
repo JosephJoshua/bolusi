@@ -33,6 +33,8 @@ const WIDTH: Readonly<Record<BulkColumnKind, number>> = {
   barcode: 160,
   tags: 180,
   stock: 88,
+  cost: 136,
+  price: 136,
 };
 
 const MAX_LENGTH: Partial<Record<BulkColumnKind, number>> = {
@@ -75,7 +77,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
       label: column.label,
       aliases: column.aliases,
       width: WIDTH[column.kind],
-      numeric: column.kind === 'stock',
+      numeric: column.kind === 'stock' || column.kind === 'cost' || column.kind === 'price',
       multiple: list,
       maxLength: MAX_LENGTH[column.kind] ?? (column.kind === 'field' ? MAX_FIELD_VALUE : undefined),
       ...(suggestions.length > 0 ? { suggestions } : {}),

@@ -322,9 +322,11 @@ interface DraftRow {
   readonly bonDays?: number;
 }
 
-/** An Umum price an imported list names: the business's, or this store's own. */
+/** A price added or imported items came with: the business's, or this store's own. */
 export interface DemoImportedPrice {
   readonly itemId: string;
+  /** Umum's when left out. */
+  readonly categoryId?: string | undefined;
   readonly price: number;
   readonly own: boolean;
 }
@@ -353,6 +355,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   customerOf: (documentId: string) => string | null;
   /** Keeps the Umum prices an imported list names: the business's, and this store's own. */
   takePrices: (prices: readonly DemoImportedPrice[]) => void;
+  /** What an item or product is set to pay in a category, on the business's list or in this store. */
+  readonly priceSet: (id: string, categoryId: string, own: boolean) => number | null;
+  /** Whether Umum has a price for the item here. */
+  readonly priced: (itemId: string) => boolean;
 } {
   const clock = deps.clock ?? { now: Date.now, tick: Date.now };
   let categories: PriceCategoryRow[] = [
@@ -640,9 +646,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         throw new DomainError('PERMISSION_DENIED');
       }
     }
-    for (const { itemId, price, own } of prices) {
+    for (const { itemId, categoryId, price, own } of prices) {
       seedFor(itemId);
-      (own ? store : list).set(key(itemId, deps.tenantId), price);
+      (own ? store : list).set(key(itemId, categoryId ?? deps.tenantId), price);
     }
   };
   const setPrices = (
@@ -1033,6 +1039,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
 
   const port: ReturnType<typeof demoSalesPort> = {
     takePrices,
+    priceSet: (id, categoryId, own) => (own ? store : list).get(key(id, categoryId)) ?? null,
+    priced: (itemId) =>
+      pricesOf(itemId).some((row) => row.categoryId === deps.tenantId && row.price !== null),
     customerOf: (documentId) =>
       recorded.get(documentId)?.customerId ??
       openingBons.find((bon) => bon.id === documentId)?.customerId ??
@@ -2231,6 +2240,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           list,
           SALES_PERMISSION.setPrices,
           (input['prices'] as readonly PriceRow[]).map((row) => ({ itemId, ...row })),
+        );
+      }
+      if (name === 'setManyPrices') {
+        return setPrices(
+          list,
+          SALES_PERMISSION.setPrices,
+          input['prices'] as readonly (PriceRow & { itemId: string })[],
         );
       }
       if (name === 'setStorePrices') {

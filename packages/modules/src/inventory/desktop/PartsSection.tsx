@@ -8,6 +8,8 @@ import { BulkAddPage } from './bulk.js';
 import { CategoriesPage } from './categories.js';
 import type { RegisterLeaveGuard } from './leave-guard.js';
 import { OlseraImportPage } from './OlseraImport.js';
+import { PriceSheetPage } from './prices.js';
+import { usePriceSheetList, type PricedItem } from '../price-sheet.js';
 import { PartsPage, type PartsPageProps, type PartsView } from './PartsPage.js';
 
 export interface PartsSectionProps {
@@ -27,7 +29,13 @@ export interface PartsSectionProps {
   readonly onOrderLow?: PartsPageProps['onOrderLow'];
 }
 
-type View = 'list' | 'categories' | 'bulk' | 'olsera';
+type View =
+  | 'list'
+  | 'categories'
+  | 'bulk'
+  | 'olsera'
+  /** Ubah harga for these items, the first of more when the view holds that many. */
+  | { readonly prices: readonly PricedItem[]; readonly more: boolean };
 
 export function PartsSection({ purchasing, ...props }: PartsSectionProps): React.JSX.Element {
   return (
@@ -53,6 +61,18 @@ function PartsPages({
   }, [openPart]);
   useEffect(() => setView('list'), [home]);
   const back = (): void => setView('list');
+  const priceList = usePriceSheetList();
+  if (typeof view === 'object' && priceList !== null) {
+    return (
+      <PriceSheetPage
+        items={view.prices}
+        more={view.more}
+        list={priceList}
+        onBack={back}
+        onRegisterLeaveGuard={onRegisterLeaveGuard}
+      />
+    );
+  }
   switch (view) {
     case 'categories':
       return <CategoriesPage onBack={back} />;
@@ -60,7 +80,7 @@ function PartsPages({
       return <BulkAddPage onBack={back} onRegisterLeaveGuard={onRegisterLeaveGuard} />;
     case 'olsera':
       return <OlseraImportPage onBack={back} onRegisterLeaveGuard={onRegisterLeaveGuard} />;
-    case 'list':
+    default:
       return (
         <PartsPage
           place={place}
@@ -69,6 +89,7 @@ function PartsPages({
           onOpenCategories={() => setView('categories')}
           onBulkAdd={() => setView('bulk')}
           onImportOlsera={() => setView('olsera')}
+          onPrices={priceList === null ? undefined : (prices, more) => setView({ prices, more })}
           openPart={openPart}
           openRecord={openRecord}
           onOrderLow={onOrderLow}
