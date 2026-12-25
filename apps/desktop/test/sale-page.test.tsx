@@ -30,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
 import { navButton, onBoard, openPlace } from './desk.js';
+import { fakePrinters, setBridge } from './fake-printers.js';
 
 const SELL = 'sales.desk.sell';
 const CART = `${SELL}.cart`;
@@ -46,7 +47,10 @@ beforeEach(() => {
   registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
   registerApprovalsCatalog({ id: idApprovalsCatalog, en: enApprovalsCatalog });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  delete (window as { bolusi?: unknown }).bolusi;
+});
 
 const at = (id: string): HTMLElement => screen.getByTestId(id);
 const press = (id: string): void => void fireEvent.click(at(id));
@@ -294,6 +298,29 @@ describe('Jual: paying', () => {
     press(`${SELL}.heldOpen`);
     fireEvent.click(await screen.findByTestId(/^sales\.desk\.sell\.held\.held-/));
     expect((await screen.findByTestId(`${id}.hint`)).textContent).toMatch(/stok/i);
+  });
+});
+
+describe('Jual: a receipt with no printer picked yet', () => {
+  it('picks one over the finished sale and prints from it', async () => {
+    const printers = fakePrinters({ installed: ['EPSON LX-310', 'Xprinter XP-Q80A'] });
+    printers.printReceipt.mockResolvedValueOnce({ ok: false, problem: 'noPrinter' });
+    setBridge(printers);
+    await openJual();
+    await add(OPPO);
+    await sellForCash();
+    await waitFor(() => expect(at(`${CART}.print`)).toHaveProperty('disabled', false));
+    press(`${CART}.print`);
+    await pressSoon(`${CART}.openSettings`);
+    const dialog = await screen.findByTestId('desktop.printers');
+    // Only the printer a receipt needs, never the one for the slips beside it.
+    expect(within(dialog).queryByTestId('repair.desk.printing')).toBeNull();
+    fireEvent.click(await within(dialog).findByText('Xprinter XP-Q80A'));
+    press('desktop.printers.close');
+    await waitFor(() => expect(screen.queryByTestId('desktop.printers')).toBeNull());
+    press(`${CART}.print`);
+    await waitFor(() => expect(printers.printReceipt).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId(`${CART}.receiptProblem`)).toBeNull());
   });
 });
 

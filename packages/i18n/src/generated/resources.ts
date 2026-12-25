@@ -606,6 +606,7 @@ const source = {
         webCleared: 'Akses web {name} sudah dicabut.',
       },
       pc: {
+        pickPrinter: 'Pilih printer',
         enrollTitle: 'Daftarkan komputer ini',
         deviceNameField: 'Nama komputer',
         deviceNamePlaceholder: 'Contoh: Komputer Kasir',
@@ -3654,6 +3655,7 @@ export const resources = {
           webCleared: 'Web access for {name} is removed.',
         },
         pc: {
+          pickPrinter: 'Pick a printer',
           enrollTitle: 'Register this computer',
           deviceNameField: 'Computer name',
           deviceNamePlaceholder: 'For example: Counter computer',

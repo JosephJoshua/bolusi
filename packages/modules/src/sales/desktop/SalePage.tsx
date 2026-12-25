@@ -35,7 +35,7 @@ import { useEffect, useRef, useState } from 'react';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { StockFigure } from '../../inventory/desktop/StockFigure.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
-import { useSaleReceipt } from '../receipt-actions.js';
+import { useSaleReceipt, type PrinterKind } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 import { SameNumber } from './SameNumber.js';
 import { BonPanel } from './BonPanel.js';
@@ -100,7 +100,7 @@ export interface SalePageProps {
   /** The store's document printer, for a sale's invoice; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
-  readonly onOpenPrinterSettings?: (() => void) | undefined;
+  readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** A sale to start for a customer picked on their page (`useSellTo`). */
   readonly sellTo?: SellTo | null | undefined;
 }
@@ -610,7 +610,7 @@ function DonePane({
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   /** The next customer: the cursor goes to the search. */
   readonly onNext: () => void;
   readonly frame: string;
@@ -718,7 +718,7 @@ function QuoteSavedPane({
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   /** The next customer: the cursor goes to the search. */
   readonly onNext: () => void;
   readonly frame: string;
@@ -858,7 +858,7 @@ function CartPane({
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onPickCustomer: () => void;
   readonly onNext: () => void;
 }): React.JSX.Element {

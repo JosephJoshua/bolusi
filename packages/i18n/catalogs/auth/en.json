@@ -233,6 +233,7 @@
     "webCleared": "Web access for {name} is removed."
   },
   "pc": {
+    "pickPrinter": "Pick a printer",
     "enrollTitle": "Register this computer",
     "deviceNameField": "Computer name",
     "deviceNamePlaceholder": "For example: Counter computer",

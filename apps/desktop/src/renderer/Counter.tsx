@@ -37,6 +37,7 @@ import {
   SalesPricesCard,
   SalesRuntimeProvider,
   tsales,
+  type PrinterKind,
   type SaleDraftKeeping,
   type SellTo,
 } from '@bolusi/modules/sales/desktop';
@@ -230,6 +231,7 @@ import {
 } from './settings/SettingsPage.js';
 import { DeviceSetupPage } from './setup/DeviceSetupPage.js';
 import { PrinterReminder } from './setup/PrinterReminder.js';
+import { PrintersDialog } from './PrintersDialog.js';
 import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
@@ -805,6 +807,8 @@ function CounterPages({
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
+  // The printer a print needed, picked over the page it was asked on, which keeps its sale.
+  const [printerAsked, setPrinterAsked] = useState<PrinterKind | null>(null);
   // Absen for whoever works at this store.
   const showsClock = pay !== null && opensClock(pay) && !visiting;
   const [clockOpen, setClockOpen] = useState(false);
@@ -2040,7 +2044,7 @@ function CounterPages({
               keeping={salesKeeping}
               receiptPrinter={saleReceipts}
               documentPrinter={documentPrinter}
-              onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+              onOpenPrinterSettings={setPrinterAsked}
               sellTo={page.sellTo ?? null}
             />
           </SalesRuntimeProvider>
@@ -2054,7 +2058,7 @@ function CounterPages({
             now={Date.now}
             receiptPrinter={saleReceipts}
             documentPrinter={documentPrinter}
-            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            onOpenPrinterSettings={setPrinterAsked}
             onSell={
               showsSale
                 ? (quote) => go({ kind: 'sell', sellTo: { nonce: Date.now(), quote } })
@@ -2070,7 +2074,7 @@ function CounterPages({
             now={Date.now}
             receiptPrinter={saleReceipts}
             documentPrinter={documentPrinter}
-            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            onOpenPrinterSettings={setPrinterAsked}
             open={page.open}
             onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}
             onExchange={
@@ -2361,6 +2365,7 @@ function CounterPages({
         onCancel={() => setIntakeAsked(null)}
         testId="desktop.claimReplacesIntake"
       />
+      <PrintersDialog printer={printerAsked} onClose={() => setPrinterAsked(null)} />
       {ownPayOpen && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
           <ForgottenWhenHidden>

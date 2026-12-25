@@ -233,6 +233,7 @@
     "webCleared": "Akses web {name} sudah dicabut."
   },
   "pc": {
+    "pickPrinter": "Pilih printer",
     "enrollTitle": "Daftarkan komputer ini",
     "deviceNameField": "Nama komputer",
     "deviceNamePlaceholder": "Contoh: Komputer Kasir",

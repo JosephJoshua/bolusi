@@ -193,6 +193,18 @@ describe('printing on the counter PC', () => {
     await within(byTestId('repair.desk.printing')).findByText('Xprinter XP-Q80A');
   });
 
+  it('finds a receipt printer plugged in since from its own card', async () => {
+    const installed: string[] = [];
+    setBridge(fakePrinters({ installed }));
+    renderApp();
+    await openSettings();
+    const receipts = await screen.findByTestId('sales.desk.receiptPrinter');
+    await within(receipts).findByTestId('sales.desk.receiptPrinter.none');
+    installed.push('Xprinter XP-Q80A');
+    fireEvent.click(byTestId('sales.desk.receiptPrinter.none.search'));
+    await within(receipts).findByText('Xprinter XP-Q80A');
+  });
+
   it('says to pick a printer first instead of printing nowhere', async () => {
     setBridge(fakePrinters());
     renderApp();
