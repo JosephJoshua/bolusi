@@ -3,16 +3,18 @@
 //
 // - A transfer or a "Setor ke bank" is one line of its exact amount, a day before to four days after
 //   it was recorded (banks post a weekend on Monday). Two alike are found when there are two such
-//   lines; two payments and one line prove neither.
+//   lines; two payments and one line prove neither. A line that says it pays out QRIS or card
+//   payments is never one, whatever its amount.
 // - QRIS money comes in batches: a line is the sum of the payments since the last batch, whole or
 //   less the bank's fee. Lines that read alike are one series, and a series is proved where three
 //   batches or more in a row each take up exactly where the one before stopped, in one way only.
 //   One made-up payment breaks that, so the batches around it are proved and it is not. A batch at
-//   the end of such a row proves nothing yet: the next one shows where it stopped.
+//   the end of such a row proves nothing yet: the next one shows where it stopped. A payment someone
+//   answered "Tidak ada" may be such a made-up one, so the batches are also read without it.
 //
 // Payments found earlier are matched again with the rest: they hold on to their own lines, so a file
 // downloaded twice never lends an old line to a new payment. Pure: no bank, file or screen.
-import { feeOn, type Fee } from './bank-fees.js';
+import { feeKept, type Rate } from './bank-fees.js';
 import { bankDayOf, type Statement, type StatementLine } from './statement.js';
 
 export interface Claim {
@@ -22,10 +24,12 @@ export interface Claim {
   readonly amount: number;
 }
 
-/** One QRIS paid into the account, with what the bank keeps of each payment, where it is known. */
+/** One QRIS paid into the account, with what the bank keeps of each payment, as far as is known. */
 export interface BatchedMethod {
-  readonly fee: Fee | null;
+  readonly rates: readonly Rate[];
   readonly claims: readonly Claim[];
+  /** The claims someone looked for and did not find. */
+  readonly missing?: ReadonlySet<string>;
 }
 
 export interface StatementMatch {
@@ -39,6 +43,22 @@ export interface StatementMatch {
 export const MATCH_DAYS = { before: 1, after: 4 } as const;
 /** Fewer batches in a row can add up by chance. */
 const MIN_CHAIN = 3;
+
+/**
+ * Whether a line says it pays out QRIS or card payments: "KR OTOMATIS ... QR", "KARTU DEBIT", "EDC",
+ * "MDR", "SETTLEMENT". A transfer that merely reads so is left for the owner to look up. BCA's
+ * automatic credits are such payouts unless they name the transfer they come from.
+ */
+export function isSettlement(text: string): boolean {
+  const words = text.toLowerCase();
+  return (
+    /qris|settle|xendit|midtrans|merchant|mastercard/.test(words) ||
+    /(?<![a-z])(qr|edc|mdr|mid|tid|gpn|visa|setl|settl)(?![a-z])/.test(words) ||
+    /(?<![a-z])(kartu|card) ?(debit|debet|kredit|credit)|(debit|credit) ?card/.test(words) ||
+    (/kr ?otomatis/.test(words) &&
+      !/(?<![a-z])(llg|rtgs|kliring|trsf|transfer|bi.?fast)/.test(words))
+  );
+}
 
 /** Lines that each may be this claim's, by place. */
 function linesFor(claim: Claim, lines: readonly StatementLine[]): StatementLine[] {
@@ -103,6 +123,10 @@ export const seriesOf = (text: string): string =>
     .filter((word) => word !== '' && !/\d/.test(word))
     .join(' ');
 
+/** What the bank keeps of a payment. */
+type Kept = (claim: Claim) => number;
+const none: Kept = () => 0;
+
 interface Run {
   readonly start: number;
   readonly end: number;
@@ -114,10 +138,10 @@ interface Run {
 function matchSeries(
   claims: readonly Claim[],
   lines: readonly StatementLine[],
-  kept: (amount: number) => number,
+  kept: Kept,
 ): ReadonlyMap<number, readonly Run[]> {
   const sums = [0];
-  for (const { amount } of claims) sums.push(sums.at(-1)! + amount - kept(amount));
+  for (const claim of claims) sums.push(sums.at(-1)! + claim.amount - kept(claim));
   const days = claims.map((claim) => bankDayOf(claim.at));
   /** Where the batch of `line` ends when it starts at `start`; null when none adds up to it. */
   const endOf = (line: StatementLine, start: number): number | null => {
@@ -174,7 +198,12 @@ function matchSeries(
   return runs;
 }
 
-const none = (): number => 0;
+/** Another payment alike, near in time, that `claim` could be taken for. */
+const twinOf =
+  (claim: Claim) =>
+  (other: Claim): boolean =>
+    other.amount === claim.amount &&
+    Math.abs(bankDayOf(other.at) - bankDayOf(claim.at)) <= MATCH_DAYS.after;
 
 export function matchStatement(
   statement: Statement,
@@ -186,27 +215,44 @@ export function matchStatement(
 
   const series = new Map<string, StatementLine[]>();
   for (const line of credits) {
+    if (line.unsided === true) continue;
     const key = seriesOf(line.text);
     series.set(key, [...(series.get(key) ?? []), line]);
   }
-  // Every batch each line could be, over the methods, whole or less the fee.
-  const batches = new Map<number, Map<string, { ids: readonly string[]; held: boolean }>>();
-  batched.forEach(({ fee, claims }, method) => {
-    const ordered = [...claims].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-    const ways = [
-      none,
-      ...(fee === null || fee.percent === 0 ? [] : [(amount: number) => feeOn(fee, amount)]),
+  // Every batch each line could be, with the payments of it the line would prove.
+  const batches = new Map<number, Map<string, ReadonlySet<string>>>();
+  batched.forEach(({ rates, claims, missing = new Set<string>() }, method) => {
+    const all = [...claims].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+    const [flagged, unflagged] = [
+      all.filter(({ id }) => missing.has(id)),
+      all.filter(({ id }) => !missing.has(id)),
     ];
-    for (const lines of series.values()) {
-      for (const kept of ways) {
-        for (const [at, runs] of matchSeries(ordered, lines, kept)) {
-          const could =
-            batches.get(at) ?? new Map<string, { ids: readonly string[]; held: boolean }>();
-          for (const { start, end, held } of runs) {
-            const ids = ordered.slice(start, end).map(({ id }) => id);
-            could.set([method, start, end].join(':'), { ids, held });
+    const ways: Kept[] = [
+      none,
+      ...(rates.every(({ percent }) => percent === 0)
+        ? []
+        : [({ at, amount }: Claim) => feeKept(rates, at, amount)]),
+    ];
+    // Read without the flagged ones, a payment alike to one of them could be it: not proved.
+    const readings = [
+      { ordered: all, sure: () => true },
+      ...(flagged.length === 0
+        ? []
+        : [{ ordered: unflagged, sure: (claim: Claim) => !flagged.some(twinOf(claim)) }]),
+    ];
+    for (const { ordered, sure } of readings) {
+      for (const lines of series.values()) {
+        for (const kept of ways) {
+          for (const [at, runs] of matchSeries(ordered, lines, kept)) {
+            const could = batches.get(at) ?? new Map<string, ReadonlySet<string>>();
+            for (const { start, end, held } of runs) {
+              const paid = ordered.slice(start, end);
+              const key = [method, paid[0]!.id, paid.at(-1)!.id, paid.length].join(':');
+              const proves = held ? paid.filter(sure).map(({ id }) => id) : [];
+              could.set(key, new Set([...(could.get(key) ?? []), ...proves]));
+            }
+            batches.set(at, could);
           }
-          batches.set(at, could);
         }
       }
     }
@@ -214,13 +260,15 @@ export function matchStatement(
   // A line that can be read one way only proves its payments; one two lines would prove is not.
   const proofs = [...batches.values()]
     .filter((could) => could.size === 1)
-    .flatMap((could) => [...could.values()].flatMap(({ ids, held }) => (held ? ids : [])));
+    .flatMap((could) => [...could.values()].flatMap((proves) => [...proves]));
   const times = new Map<string, number>();
   for (const id of proofs) times.set(id, (times.get(id) ?? 0) + 1);
   for (const [id, count] of times) if (count === 1) found.add(id);
 
   // A line that is a batch, or may be one, proves no transfer of the same amount.
-  const free = credits.filter((line) => !batches.has(line.at));
+  const free = credits.filter(
+    (line) => !batches.has(line.at) && line.unsided !== true && !isSettlement(line.text),
+  );
   for (const id of matchSingles(singles, free)) found.add(id);
 
   const covers = (claim: Claim): boolean => {

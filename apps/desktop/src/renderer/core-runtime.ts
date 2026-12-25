@@ -228,6 +228,10 @@ export function createCoreRepairRuntime(deps: {
         read: () => call('money.drawer.read'),
         write: (drawer) => call('money.drawer.write', drawer),
       }),
+      statementQris: {
+        read: () => call('money.statementQris.read'),
+        write: (paidInto) => call('money.statementQris.write', paidInto),
+      },
       // QRIS through Xendit, made by the core like the staff calls; errors come back as QrisError.
       qris: {
         connections: () => call('money.qris.connections'),

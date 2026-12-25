@@ -7,12 +7,16 @@ import { initI18n } from '@bolusi/i18n';
 import { MONEY_PERMISSION } from '../src/money/constants.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 import type { MoneyRuntime } from '../src/money/runtime.js';
-import { checkStatement, type StatementRow } from '../src/money/statement-check.js';
+import {
+  checkStatement,
+  knownOf,
+  qrisOf,
+  type StatementRow,
+} from '../src/money/statement-check.js';
 import { bankDayOf, bankDayStart, type Statement } from '../src/money/statement.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 let h: RepairHarness;
-afterEach(() => h.close());
 beforeAll(() => {
   initI18n({ locale: 'id' });
 });
@@ -26,6 +30,8 @@ const as = (userId: string, permissions: readonly string[]): MoneyRuntime =>
   }) as unknown as MoneyRuntime;
 
 const owner = () => as(h.ownerId, Object.values(MONEY_PERMISSION));
+
+const only = (account: PaymentAccountRow) => ({ account, qris: [], accounts: [account] });
 
 /** One bank account, whose statement of the last days lists `amounts` coming in today. */
 async function bank(name: string): Promise<PaymentAccountRow> {
@@ -60,14 +66,49 @@ const float = () =>
 
 const ids = (rows: readonly StatementRow[]) => rows.map(({ entry }) => entry.id);
 
+describe('before the match', () => {
+  test('a QRIS is held against the account it is said to be paid into', () => {
+    const row = (id: string) => ({ id }) as PaymentAccountRow;
+    const [bca, bri, one, two] = ['bca', 'bri', 'one', 'two'].map(row) as [
+      PaymentAccountRow,
+      PaymentAccountRow,
+      PaymentAccountRow,
+      PaymentAccountRow,
+    ];
+    const at = (banks: PaymentAccountRow[], said: Record<string, string | null>) => {
+      const { through, unsaid } = qrisOf(bca, banks, [one, two], said);
+      return [through, unsaid].map((rows) => rows.map(({ id }) => id));
+    };
+    // The only account there is takes every QRIS, unless one is said not to.
+    expect(at([bca], {})).toEqual([['one', 'two'], []]);
+    expect(at([bca], { two: null })).toEqual([['one'], ['two']]);
+    // Of several, only what someone said; one paid into another account is not left out here.
+    expect(at([bca, bri], {})).toEqual([[], ['one', 'two']]);
+    expect(at([bca, bri], { one: 'bca', two: 'bri' })).toEqual([['one'], []]);
+    expect(at([bca, bri], { one: 'closed' })).toEqual([[], ['one', 'two']]);
+  });
+
+  test('without the server, only the one device of a store knows all of its own account', () => {
+    const unread = (kind: 'offline' | 'denied' | 'unavailable', alone: boolean, sharing = false) =>
+      knownOf({ kind, alone }, sharing);
+    expect(unread('offline', true)).toEqual({ own: null, others: [] });
+    expect(unread('offline', false)).toBe('offlineHere');
+    expect(unread('unavailable', false)).toBe('unavailableHere');
+    expect(unread('offline', true, true)).toBe('offline');
+    expect(unread('denied', true)).toBe('denied');
+  });
+});
+
 describe('a statement against the book', () => {
+  afterEach(() => h.close());
+
   test('ticks what came in and leaves what did not', async () => {
     h = await openRepairHarness(9731);
     await float();
     const bri = await bank('BRI toko');
     const came = await deposit(bri, 300_000);
     const lost = await deposit(bri, 450_000);
-    const result = await checkStatement(owner(), await listing([300_000]), bri, [], [bri]);
+    const result = await checkStatement(owner(), await listing([300_000]), only(bri));
     expect(ids(result.found)).toEqual([came]);
     // Its money may still come in the days after the file ends.
     expect(result.absent).toEqual([]);
@@ -82,9 +123,9 @@ describe('a statement against the book', () => {
     const first = await deposit(bri, 300_000);
     await h.money('checkPayment', { entryId: first, outcome: 'matched' }, h.ownerId);
     await deposit(bri, 300_000);
-    const once = await checkStatement(owner(), await listing([300_000]), bri, [], [bri]);
+    const once = await checkStatement(owner(), await listing([300_000]), only(bri));
     expect([once.total, once.found.length]).toEqual([1, 0]);
-    const twice = await checkStatement(owner(), await listing([300_000, 300_000]), bri, [], [bri]);
+    const twice = await checkStatement(owner(), await listing([300_000, 300_000]), only(bri));
     expect(twice.found).toHaveLength(1);
   });
 
@@ -105,7 +146,7 @@ describe('a statement against the book', () => {
       },
       h.ownerId,
     );
-    const result = await checkStatement(owner(), await listing([300_000]), bri, [], [bri, bni]);
+    const result = await checkStatement(owner(), await listing([300_000]), only(bri));
     expect(result.found).toEqual([]);
   });
 
@@ -119,11 +160,8 @@ describe('a statement against the book', () => {
     const file = await listing([200_000, 300_000]);
     // The checks list needs its own permission, which the book reads as the owner here.
     const rt = { ...owner(), userId: h.cashierId, hasPermission: () => false };
-    expect((await checkStatement(rt, file, bri, [], [bri])).total).toBe(0);
-    expect(ids((await checkStatement(owner(), file, bri, [], [bri])).found)).toEqual([
-      flagged,
-      own,
-    ]);
+    expect((await checkStatement(rt, file, only(bri))).total).toBe(0);
+    expect(ids((await checkStatement(owner(), file, only(bri))).found)).toEqual([flagged, own]);
   });
 
   test("on a shared account another store's line proves no payment here", async () => {
@@ -133,7 +171,10 @@ describe('a statement against the book', () => {
     const made = await deposit(bri, 300_000);
     const file = await listing([300_000]);
     const at = (await h.moneyQuery('paymentChecks', {}, h.ownerId)).rows[0]!['createdAt'] as number;
-    const store = (bankClaims: { id: string; at: number; amount: number }[], reported = at) => ({
+    const store = (
+      bankClaims: { id: string; at: number; amount: number }[],
+      reported: number | null = null,
+    ) => ({
       id: 'b',
       name: 'Toko Sentani',
       reportedUntil: reported,
@@ -141,7 +182,7 @@ describe('a statement against the book', () => {
       qris: [],
     });
     const check = (statement: Statement, others: ReturnType<typeof store>[]) =>
-      checkStatement(owner(), statement, bri, [], [bri], others);
+      checkStatement(owner(), statement, only(bri), { own: null, others });
 
     const alone = await check(file, [store([])]);
     expect([ids(alone.found), alone.shared, alone.behind]).toEqual([[made], true, null]);
@@ -151,9 +192,55 @@ describe('a statement against the book', () => {
     // Two lines are one for each, and only this store's is listed.
     const both = await check(await listing([300_000, 300_000]), [store([theirs])]);
     expect([ids(both.found), both.total]).toEqual([[made], 1]);
-    // Past the day the other store last reported, a line may be a payment it has not sent yet.
-    const late = await check(file, [store([], at - 86_400_000)]);
-    expect([late.found, late.total, late.behind]).toEqual([[], 0, 'Toko Sentani']);
+    // From the day before the other store last reported on, a line may be a payment it has not sent.
+    for (const [ago, found] of [
+      [0, 0],
+      [-1, 0],
+      [-2, 1],
+    ] as const) {
+      const late = await check(file, [store([], at - ago * 86_400_000)]);
+      expect([late.found.length, late.behind?.store ?? null]).toEqual([
+        found,
+        found === 0 ? 'Toko Sentani' : null,
+      ]);
+    }
+  });
+
+  test('money another device of this store took proves no payment here', async () => {
+    h = await openRepairHarness(9737);
+    await float();
+    const bri = await bank('BRI toko');
+    await deposit(bri, 300_000);
+    const file = await listing([300_000]);
+    const at = (await h.moneyQuery('paymentChecks', {}, h.ownerId)).rows[0]!['createdAt'] as number;
+    const check = (
+      reportedUntil: number | null,
+      sent: { id: string; at: number; amount: number }[],
+    ) =>
+      checkStatement(owner(), file, only(bri), {
+        own: { id: 'a', name: 'Toko ini', reportedUntil, bank: sent, qris: [] },
+        others: [],
+      });
+    expect((await check(null, [])).found).toHaveLength(1);
+    // Sent by the counter PC and not received here yet: one line, two payments.
+    const theirs = await check(null, [{ id: 'pc-1', at, amount: 300_000 }]);
+    expect([theirs.found, theirs.shared]).toEqual([[], false]);
+    // A phone out of reach since that day may hold another one.
+    const behind = await check(at, []);
+    expect([behind.found, behind.behind]).toEqual([[], { store: null, reportedUntil: at }]);
+  });
+
+  test('a payment from just before the file is listed when the file proves it, else not', async () => {
+    h = await openRepairHarness(9738);
+    await float();
+    const bri = await bank('BRI toko');
+    const friday = await deposit(bri, 300_000);
+    await deposit(bri, 450_000);
+    const { lines, to } = await listing([300_000]);
+    const file = { lines: [{ ...lines[0]!, day: to + 3 }], from: to + 3, to: to + 20 };
+    const result = await checkStatement(owner(), file, only(bri));
+    expect(ids(result.found)).toEqual([friday]);
+    expect([result.total, result.absent, result.rest]).toEqual([1, [], []]);
   });
 
   test('QRIS batches of two stores add up only with the payments of both', async () => {
@@ -195,6 +282,7 @@ describe('a statement against the book', () => {
       amount,
     }));
     const file = { lines, from: day, to: day + 3 };
+    const both = { account: bri, qris: [qris], accounts: [bri, qris] };
     const elsewhere = {
       id: 'b',
       name: 'Toko Sentani',
@@ -202,8 +290,13 @@ describe('a statement against the book', () => {
       bank: [],
       qris: [{ accountId: qris.id, claims: theirs }],
     };
-    const known = await checkStatement(rt, file, bri, [qris], [bri, qris], [elsewhere]);
+    const known = await checkStatement(rt, file, both, { own: null, others: [elsewhere] });
     expect(ids(known.found)).toEqual(['h0', 'h1', 'h2']);
-    expect((await checkStatement(rt, file, bri, [qris], [bri, qris])).found).toEqual([]);
+    expect((await checkStatement(rt, file, both)).found).toEqual([]);
+
+    // Not said to be paid in here: counted, so the owner knows they were not looked at.
+    const aside = { account: bri, qris: [], unsaid: [qris], accounts: [bri, qris] };
+    const left = await checkStatement(rt, file, aside, { own: null, others: [elsewhere] });
+    expect([left.leftOut, left.total]).toEqual([3, 0]);
   });
 });

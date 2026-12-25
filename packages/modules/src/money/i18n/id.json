@@ -708,6 +708,11 @@
     "saved": "{count} transaksi ditandai cocok.",
     "problem": {
       "notRead": "File ini tidak terbaca. Unduh mutasi sebagai CSV atau Excel, bukan PDF.",
+      "pdf": "File PDF tidak dapat digunakan. Unduh mutasi sebagai CSV atau Excel.",
+      "empty": "File ini kosong. Unduh ulang mutasi dari internet banking.",
+      "locked": "File Excel ini dikunci dengan kata sandi. Simpan ulang tanpa kata sandi, lalu pilih lagi.",
+      "dateNotRead": "Tanggal di baris {row} tidak terbaca. Unduh ulang mutasi dengan tanggal berurutan hari, bulan, tahun.",
+      "amountNotRead": "Jumlah uang di baris {row} tidak terbaca. Unduh ulang mutasi tanpa mengubah isinya.",
       "noHeader": "Kolom tanggal dan jumlah tidak ditemukan di file ini. Pilih file mutasi rekening.",
       "noLines": "Tidak ada transaksi di file ini.",
       "noSides": "File ini tidak menyebut mana uang masuk dan uang keluar. Unduh mutasi lengkap dengan CR dan DB.",
@@ -715,7 +720,10 @@
       "offline": "Rekening ini digunakan juga oleh toko lain, jadi perlu internet. Sambungkan, lalu pilih file lagi.",
       "denied": "Rekening ini digunakan juga oleh toko lain. Hanya yang boleh mencocokkan di semua toko itu yang dapat menggunakan file ini.",
       "unavailable": "Data toko lain belum dapat diambil. Coba lagi nanti.",
-      "behind": "Data toko lain untuk tanggal di file ini belum masuk. Coba lagi setelah toko itu tersambung internet."
+      "behind": "Data toko lain untuk tanggal di file ini belum masuk. Coba lagi setelah toko itu tersambung internet.",
+      "offlineHere": "Perlu internet untuk memastikan data dari semua perangkat toko ini sudah masuk. Sambungkan, lalu pilih file lagi.",
+      "unavailableHere": "Data dari perangkat lain di toko ini belum dapat dipastikan. Coba lagi nanti.",
+      "behindHere": "Ada perangkat toko ini yang belum mengirim data untuk tanggal di file ini. Sambungkan perangkat itu ke internet, lalu pilih file lagi."
     },
     "stepDownload": "Unduh mutasi dari internet banking (Excel atau CSV).",
     "stepPick": "Pilih file itu di sini.",
@@ -728,7 +736,9 @@
     "shared": "Rekening ini juga digunakan toko lain. Perlu internet untuk mengambil data toko itu.",
     "sharedResult": "Hasil ini hanya untuk toko ini. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
     "savedShared": "{count} transaksi ditandai cocok. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
-    "behind": "Data {store} baru ada sampai {day}."
+    "behind": "Dicocokkan sampai {to} karena {store} terakhir tersambung {day}.",
+    "behindHere": "Dicocokkan sampai {to} karena ada perangkat toko ini yang terakhir tersambung {day}. Sambungkan perangkat itu, lalu pilih file lagi.",
+    "leftOut": "{count} pembayaran QRIS tidak dicocokkan karena QRIS-nya belum dipilih untuk rekening ini."
   },
   "receiptScan": {
     "reading": "Membaca nota…",

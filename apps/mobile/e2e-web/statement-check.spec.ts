@@ -21,7 +21,7 @@ test('a bank account another store uses too is matched up to the day that store 
   await shoot(page, 'shared-pick');
   await page.getByRole('button', { name: 'Pilih file' }).click();
   const step = page.getByTestId('money.checks.statement');
-  await expect(step).toContainText('Data Bolusi Jayapura baru ada sampai kemarin');
+  await expect(step).toContainText('karena Bolusi Jayapura terakhir tersambung kemarin');
   await expect(step).toContainText('Hasil ini hanya untuk toko ini');
   await shoot(page, 'shared-result');
 });
@@ -61,4 +61,22 @@ test('an owner ticks payments off with a statement file', async ({ page }) => {
     'Tidak ada lagi yang cocok',
   );
   await shoot(page, 'none-left');
+});
+
+test('a QRIS switched off is said to be left out, and stays off on this device', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.kas').click();
+  await page.getByTestId('money.kas.checks.open').click();
+  await page.getByTestId('money.checks.file').click();
+  await page.getByRole('switch').first().click();
+  await page.getByRole('button', { name: 'Pilih file' }).click();
+  await expect(page.getByTestId('money.checks.statement.leftOut')).toContainText('QRIS');
+  await shoot(page, 'qris-left-out');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await page.getByTestId('money.checks.file').click();
+  await expect(page.getByRole('switch').first()).not.toBeChecked();
 });

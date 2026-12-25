@@ -3655,6 +3655,14 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
+  let qrisPaidInto: string | null = null;
+  const statementQris = {
+    read: () => Promise.resolve(qrisPaidInto),
+    write: (paidInto: string) => {
+      qrisPaidInto = paidInto;
+      return Promise.resolve();
+    },
+  };
   const ledger = demoMoneyLedger(
     {
       now,
@@ -4272,7 +4280,8 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
-      statementElsewhere: demoStatementElsewhere,
+      statementElsewhere: demoStatementElsewhere(sharedBank),
+      statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,

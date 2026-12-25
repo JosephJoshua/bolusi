@@ -708,6 +708,11 @@
     "saved": "{count} transactions marked matched.",
     "problem": {
       "notRead": "This file cannot be read. Download the statement as CSV or Excel, not PDF.",
+      "pdf": "A PDF file cannot be used. Download the statement as CSV or Excel.",
+      "empty": "This file is empty. Download the statement from internet banking again.",
+      "locked": "This Excel file has a password. Save it again without one, then pick it again.",
+      "dateNotRead": "The date in row {row} cannot be read. Download the statement again with dates as day, month, year.",
+      "amountNotRead": "The amount in row {row} cannot be read. Download the statement again without changing it.",
       "noHeader": "No date and amount columns were found in this file. Choose an account statement.",
       "noLines": "There are no transactions in this file.",
       "noSides": "This file does not say which money came in and which went out. Download the full statement with CR and DB.",
@@ -715,7 +720,10 @@
       "offline": "Other stores use this account too, so this needs internet. Connect, then pick the file again.",
       "denied": "Other stores use this account too. Only someone who may match payments at all of them can use this file.",
       "unavailable": "The other stores’ data cannot be read right now. Try again later.",
-      "behind": "The other stores have not sent their data for the days in this file. Try again once they are online."
+      "behind": "The other stores have not sent their data for the days in this file. Try again once they are online.",
+      "offlineHere": "Internet is needed to be sure that every device of this store has sent its data. Connect, then pick the file again.",
+      "unavailableHere": "The data of this store’s other devices cannot be confirmed right now. Try again later.",
+      "behindHere": "A device of this store has not sent its data for the days in this file. Connect it to the internet, then pick the file again."
     },
     "stepDownload": "Download the statement from internet banking (Excel or CSV).",
     "stepPick": "Choose that file here.",
@@ -728,7 +736,9 @@
     "shared": "Other stores use this account too. Internet is needed to get their data.",
     "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
-    "behind": "{store}’s data only reaches {day}."
+    "behind": "Matched up to {to} because {store} was last connected {day}.",
+    "behindHere": "Matched up to {to} because a device of this store was last connected {day}. Connect it, then pick the file again.",
+    "leftOut": "{count} QRIS payments were not matched because their QRIS is not chosen for this account."
   },
   "receiptScan": {
     "reading": "Reading the receipt…",
