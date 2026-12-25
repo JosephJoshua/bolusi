@@ -477,6 +477,7 @@
     "history": "History",
     "lastNote": "Last note",
     "numbered": "Repair {number}",
+    "numberedNamed": "Repair {number} · {name}",
     "price": "Price",
     "readyBy": "Ready by",
     "technician": "Technician",

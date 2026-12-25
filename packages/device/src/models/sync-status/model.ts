@@ -69,6 +69,8 @@ export interface RejectedOpRow {
   readonly rejectionReason: string | null;
   /** What the change was about, in the owning module's words ("Servisan K7Q-0042"); null if unknown. */
   readonly subject: string | null;
+  /** Refused ops redone with this one, so listed as it: what else a refused intake had saved. */
+  readonly with?: readonly string[];
 }
 
 /**
@@ -579,4 +581,9 @@ export function refusedOps(input: Pick<SyncStatusInput, 'rejected'>): readonly R
 /** The person's changes the server holds for the owner (their role or rights changed meanwhile). */
 export function heldForOwner(input: Pick<SyncStatusInput, 'rejected'>): readonly RejectedOpRow[] {
   return input.rejected.filter((row) => row.rejectionReason === HELD_FOR_OWNER_REASON);
+}
+
+/** Every refused op the listed rows stand for, to mark checked together. */
+export function refusedOpIds(input: Pick<SyncStatusInput, 'rejected'>): readonly string[] {
+  return refusedOps(input).flatMap((row) => [row.opId, ...(row.with ?? [])]);
 }

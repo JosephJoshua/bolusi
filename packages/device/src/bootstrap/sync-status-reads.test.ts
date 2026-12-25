@@ -17,7 +17,7 @@ import { readTicketSyncStatuses } from '../models/repair/runtime-adapter.js';
 import { REPAIR_REJECTED_SUBJECTS } from './repair.js';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 
-import { heldForOwner, refusedOps } from '../models/sync-status/model.js';
+import { heldForOwner, refusedOpIds, refusedOps } from '../models/sync-status/model.js';
 import { readEntitySyncStatuses } from './entity-sync-statuses.js';
 
 import {
@@ -278,4 +278,70 @@ test('a refused sale and its money are named by the sale, its total and the depo
   expect(subjectOf(sale.id)).toBe('Penjualan J-FFN-0001 · Rp 85.000');
   expect(subjectOf(paid.id)).toBe('Penjualan J-FFN-0001 · Rp 85.000');
   expect(subjectOf(taken.id)).toBe('Titipan pelanggan');
+});
+
+test('a refused intake is one row that says whose it was, with the reason of its first refusal', async () => {
+  const builder = new ChainBuilder(makeWorld(4407, noblePort), noblePort);
+  builder.genesis();
+  const customerId = '01920000-0000-7000-8000-0000000f0a01';
+  const ticketId = '01920000-0000-7000-8000-0000000f0a02';
+  const ticket = { entityType: 'repair_ticket', entityId: ticketId };
+  const document = { kind: 'repair.ticket', id: ticketId, label: 'XC9-0007' };
+  const registered = builder.append({
+    type: 'repair.customer_registered',
+    entityType: 'repair_customer',
+    entityId: customerId,
+    payload: { name: 'Kembar Satu', phone: null },
+  });
+  const at = { timestamp: registered.timestamp };
+  const opened = builder.append({
+    type: 'repair.ticket_opened',
+    ...ticket,
+    ...at,
+    payload: { ticketNumber: 'XC9-0007', customerId },
+  });
+  const paid = (entityId: string, when: object) =>
+    builder.append({
+      type: 'money.payment_received',
+      entityType: 'money_entry',
+      entityId,
+      ...when,
+      payload: { document, amount: 50_000 },
+    });
+  const link = builder.append({
+    type: 'repair.status_link_made',
+    ...ticket,
+    ...at,
+    payload: { code: 'x' },
+  });
+  const downPayment = paid('01920000-0000-7000-8000-0000000f0a03', at);
+  const later = paid('01920000-0000-7000-8000-0000000f0a04', {});
+  const reasons = new Map([[registered.id, 'TIMESTAMP_AHEAD']]);
+  for (const op of [registered, opened, link, downPayment, later]) {
+    await insertOpLogRow(db.db, opRowOf(op), {
+      syncStatus: 'local',
+      syncedAt: null,
+      arrivalSeq: null,
+    });
+    await markSyncResult(db.db as unknown as Parameters<typeof markSyncResult>[0], {
+      id: op.id,
+      currentStatus: 'local',
+      event: {
+        kind: 'rejected',
+        rejectionCode: 'RULE_VIOLATED',
+        rejectionReason: reasons.get(op.id) ?? 'notFound',
+      },
+    });
+  }
+  const maker = await makerOf(opened.id);
+  const reads = await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker);
+  // Cash taken in a later step is its own matter, so it keeps its row.
+  expect(reads.rejected.map(({ opId, subject }) => [opId, subject])).toEqual([
+    [later.id, 'Servisan XC9-0007'],
+    [opened.id, 'Servisan XC9-0007 · Kembar Satu'],
+  ]);
+  expect(reads.rejected[1]!.rejectionReason).toBe('TIMESTAMP_AHEAD');
+
+  await markRejectionsHandled(db, maker, refusedOpIds(reads), 10);
+  expect((await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected).toEqual([]);
 });

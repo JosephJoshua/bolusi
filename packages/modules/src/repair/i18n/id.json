@@ -477,6 +477,7 @@
     "history": "Riwayat",
     "lastNote": "Catatan terakhir",
     "numbered": "Servisan {number}",
+    "numberedNamed": "Servisan {number} · {name}",
     "price": "Biaya",
     "readyBy": "Estimasi selesai",
     "technician": "Teknisi",

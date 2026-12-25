@@ -16,6 +16,7 @@ import {
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  refusedOpIds,
   refusedOps,
   SYNC_TITLE_KEY,
   syncLead,
@@ -174,7 +175,7 @@ function SyncStatusDialog({
           ...firstSyncLines(input.firstSync, 'computer'),
           percent: firstSyncPercent(input.firstSync),
         };
-  const markHandled = (): void => onMarkRejectedHandled(refused.map((row) => row.opId));
+  const markHandled = (): void => onMarkRejectedHandled(refusedOpIds(input));
   return (
     <Dialog
       open={open}
