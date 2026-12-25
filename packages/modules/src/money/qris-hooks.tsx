@@ -13,9 +13,9 @@
 // no connection the counter may still let it go on this device; a payment that comes anyway is
 // recorded and shows in Kas as money to give back.
 //
-// The default: a new line on a bill starts on the store's QRIS through Xendit when one is
-// connected and reachable (Joseph, 2026-11-25). Such a line can only be completed by the customer
-// paying its QR, so a cash payment is never booked to it for want of a tap.
+// Xendit is an option a business turns on, never the default: a new line waits for the counter to
+// pick its method, connected or not (Joseph, 2026-12-25). A store's own QRIS (its printed code, or
+// the QR its card machine shows) is a method like any other, recorded by hand.
 import { formatMoney } from '@bolusi/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -29,7 +29,7 @@ import {
 
 import type { MoneyDocument } from './documents.js';
 import { tm } from './i18n.js';
-import { NO_METHOD, rupiah, type PaymentLine } from './payment-entry.js';
+import { rupiah, type PaymentLine } from './payment-entry.js';
 import { qrisFailure, type QrisFailure, type QrisPort } from './qris.js';
 
 /** How often an open QR asks whether it is paid; the server reads Xendit at most every 4 s. */
@@ -120,11 +120,6 @@ export interface QrisCheckoutInput {
   /** The ids of the payments this device's ledger holds for the document; null while they load. */
   readonly recorded: ReadonlySet<string> | null;
   readonly newId: () => string;
-  /**
-   * The lines are still the screen's own first line, untouched by the counter: it starts on the
-   * store's QRIS through Xendit when one is connected here.
-   */
-  readonly untouched?: boolean | undefined;
 }
 
 /** A QR shown earlier that is still payable and not on a line, with what cancelling it is doing. */
@@ -196,7 +191,6 @@ export function useQrisCheckout({
   setLines,
   recorded,
   newId,
-  untouched = false,
 }: QrisCheckoutInput): QrisCheckout {
   const connections = useQrisConnections(port);
   const [open, setOpen] = useState<OpenQr | null>(null);
@@ -245,15 +239,7 @@ export function useQrisCheckout({
     () => new Set(connected.map((connection) => `${ACCOUNT_PREFIX}${connection.accountId}`)),
     [connected],
   );
-  const defaultAccount =
-    connected.length === 0 ? null : `${ACCOUNT_PREFIX}${connected[0]!.accountId}`;
-  const withDefault =
-    untouched && defaultAccount !== null
-      ? lines.map((line) =>
-          line.account === NO_METHOD ? { ...line, account: defaultAccount } : line,
-        )
-      : lines;
-  const visible = withDefault
+  const visible = lines
     .filter((line) => line.qr === undefined || !done(line.qr.id))
     // A line whose QR was cancelled or expired keeps its method; a new QR is made when shown again.
     .map((line) => (line.qr !== undefined && gone(line.qr.id) ? { ...line, qr: undefined } : line));
@@ -559,6 +545,9 @@ export interface QrisConnectionControl {
   /** This method's connection, once loaded. */
   readonly connection: QrisConnection | null;
   readonly reload: () => void;
+  /** Asked to connect it, so the secret key is typed; until then only the offer shows. */
+  readonly connecting: boolean;
+  readonly startConnecting: () => void;
   readonly secretKey: string;
   readonly setSecretKey: (key: string) => void;
   /** The key typed looks like one. */
@@ -582,6 +571,7 @@ export function useQrisConnection(
   const [nonce, setNonce] = useState(0);
   const loaded = useQrisConnections(port, nonce);
   const [override, setOverride] = useState<{ readonly value: QrisConnection | null } | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const [secretKey, setSecretKey] = useState('');
   const [busy, setBusy] = useState(false);
   // Read at the click, so a second click before the re-render does not send it twice.
@@ -601,6 +591,7 @@ export function useQrisConnection(
     try {
       setOverride({ value: await call() });
       setSecretKey('');
+      setConnecting(false);
       return true;
     } catch (error) {
       setFailure(qrisFailure(error));
@@ -618,6 +609,8 @@ export function useQrisConnection(
       setOverride(null);
       setNonce((n) => n + 1);
     },
+    connecting,
+    startConnecting: () => setConnecting(true),
     secretKey,
     setSecretKey: (key) => {
       setSecretKey(key);

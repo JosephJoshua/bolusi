@@ -1099,7 +1099,7 @@ export const SCREEN_LABELS: Readonly<
       'money.methods.inactive money.methods.saved money.drawers.everyone',
       'money.drawer.main',
       'money.fee.title money.fee.hint money.fee.xendit =money.fee.percent =money.fee.freeUpTo =money.fee.from',
-      'money.qris.section money.qris.checking !money.qris.retry !money.qris.disconnect money.qris.testConnected money.qris.connected money.qris.connectHint =money.qris.secretKey =money.qris.showKey =money.qris.hideKey !money.qris.connect',
+      'money.qris.section money.qris.checking !money.qris.retry !money.qris.disconnect money.qris.testConnected money.qris.connected money.qris.connectHint =money.qris.secretKey =money.qris.showKey =money.qris.hideKey !money.qris.connect !money.qris.offer',
     ],
     pc: [
       '#money.methods.title core.action.close money.drawers.title !money.drawers.add =money.methods.name =money.drawers.usedBy money.methods.listTitle !money.methods.add money.methods.kind =money.methods.usedAt money.methods.thisStore #money.methods.none money.methods.noneHint money.methods.inactive #money.methods.addTitle #money.methods.editTitle money.methods.save money.methods.namePlaceholder =money.methods.nameRequired =money.methods.allStores =money.methods.allStoresCaption money.methods.central money.methods.someStores money.methods.storeRequired =money.methods.active =money.methods.activeCaption #money.drawers.addTitle #money.drawers.editTitle money.drawers.namePlaceholder money.drawers.everyone money.drawers.someRoles money.drawers.roleRequired =money.drawers.cashOutLimit money.drawers.cashOutLimitHint =money.pay.currency =money.drawers.limitRequired =money.drawers.activeCaption',
@@ -1109,7 +1109,7 @@ export const SCREEN_LABELS: Readonly<
       'money.drawer.main',
       '#money.discard.title #money.discard.message #money.discard.confirm #money.discard.keep =money.pay.currency',
       'money.fee.title money.fee.hint money.fee.xendit =money.fee.percent =money.fee.freeUpTo =money.fee.from',
-      'money.qris.section money.qris.checking !money.qris.retry money.qris.testConnected money.qris.connected !money.qris.disconnect !money.qris.connectHint =money.qris.secretKey money.qris.showKey money.qris.hideKey !money.qris.connect #money.qris.disconnectTitle money.qris.disconnectMessage core.action.back money.qris.close',
+      'money.qris.section money.qris.checking !money.qris.retry money.qris.testConnected money.qris.connected !money.qris.disconnect !money.qris.connectHint !money.qris.offer =money.qris.secretKey money.qris.showKey money.qris.hideKey !money.qris.connect #money.qris.disconnectTitle money.qris.disconnectMessage core.action.back money.qris.close',
     ],
   },
   moneyCategories: {

@@ -1,8 +1,8 @@
 // The money ledger in memory, for the preview and the screen harnesses: the store's methods, the
 // drawer with today's payments and moves, a count an owner still has to settle and one customer
 // who took their phone before paying. Commands do what the real ones do to the figures the Kas
-// screens read; rules and postings are the real module's job and are tested there. Its QRIS method
-// is connected to a Xendit test account (`demoQris`), so the QR can be shown and "paid".
+// screens read; rules and postings are the real module's job and are tested there. `demoQris` is a
+// pretend Xendit test account, so a QR can be shown and "paid".
 import {
   AUTH_PERMISSION,
   DomainError,
@@ -600,7 +600,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
 
   // What the bank keeps, set for the QRIS and the card machine, and the days the server counted.
   const fees: MethodFee[] = [
-    ...(qris === undefined ? [] : [{ accountId: qris.id, ...QRIS_FEES.regular }]),
+    ...accounts
+      .filter((row) => row.kind === 'qris')
+      .map((row) => ({ accountId: row.id, ...QRIS_FEES.regular })),
     ...(edc === undefined ? [] : [{ accountId: edc.id, percent: 100, freeUpTo: 0 }]),
   ];
   const feeDays = new Map<string, DemoEntry>();

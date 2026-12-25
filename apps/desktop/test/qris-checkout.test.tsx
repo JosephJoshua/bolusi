@@ -117,7 +117,6 @@ function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
     setLines,
     recorded: new Set(),
     newId: () => `01920000-0000-7000-8000-0000000000${String((ids.current += 1)).padStart(2, 'c')}`,
-    untouched: lines === null,
   });
   const entry = paymentEntry(
     DUE - qris.pending,
@@ -159,6 +158,13 @@ function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
 
 const complete = () => screen.getByTestId('complete').textContent;
 
+/** Picks the method connected to Xendit and shows its QR. */
+async function showQr() {
+  const methods = within(await screen.findByTestId('pay.line0.methods'));
+  fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+  fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+}
+
 /** Cash handed over exactly, on the first line. */
 function takeCash(methods: ReturnType<typeof within>) {
   fireEvent.click(methods.getByRole('radio', { name: 'Tunai' }));
@@ -166,19 +172,24 @@ function takeCash(methods: ReturnType<typeof within>) {
 }
 
 describe('QRs at checkout', () => {
-  it('starts a bill on QRIS through Xendit when it is connected', async () => {
+  it('leaves the method to the counter, also when one is connected to Xendit', async () => {
     render(<Checkout port={xendit().port} />);
-    expect(await screen.findByTestId('pay.line0.showQr')).toBeTruthy();
+    // The connection has loaded by now: picked by hand, the method shows a QR.
+    await act(() => vi.advanceTimersByTimeAsync(0));
     const methods = within(screen.getByTestId('pay.line0.methods'));
-    expect(methods.getByRole('radio', { name: 'QRIS BCA' }).getAttribute('aria-checked')).toBe(
-      'true',
-    );
+    for (const method of methods.getAllByRole('radio')) {
+      expect(method.getAttribute('aria-checked')).toBe('false');
+    }
+    expect(screen.queryByTestId('pay.line0.showQr')).toBeNull();
+    expect(complete()).toBe('false');
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    expect(screen.getByTestId('pay.line0.showQr')).toBeTruthy();
   });
 
   it('keeps checking a QR left behind, and counts it once the customer paid it', async () => {
     const { port, pay } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     // The counter moves the line to cash without cancelling: cash cannot be taken yet.
@@ -206,7 +217,7 @@ describe('QRs at checkout', () => {
   it('takes cash only once the QR is cancelled', async () => {
     const { port } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     // The customer says they will pay cash: cancelled from the QR itself.
     fireEvent.click(screen.getByTestId('qr.cancelQr'));
@@ -219,7 +230,7 @@ describe('QRs at checkout', () => {
   it('cancels a QR left behind from the payment, and a later payment of it still counts', async () => {
     const { port, pay } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     takeCash(within(screen.getByTestId('pay.line0.methods')));
@@ -260,7 +271,7 @@ describe('QRs at checkout', () => {
   it('with no connection to cancel, the counter may let the QR go on this device', async () => {
     const { port, setOffline } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     takeCash(within(screen.getByTestId('pay.line0.methods')));
@@ -277,7 +288,7 @@ describe('QRs at checkout', () => {
   it('a new amount cancels the QR shown for the old one before showing another', async () => {
     const { port, charges } = xendit();
     render(<Checkout port={port} />);
-    fireEvent.click(await screen.findByTestId('pay.line0.showQr'));
+    await showQr();
     await screen.findByTestId('qr.code');
     fireEvent.click(screen.getByTestId('qr.close'));
     fireEvent.change(screen.getByTestId('pay.line0.amount'), { target: { value: '100000' } });

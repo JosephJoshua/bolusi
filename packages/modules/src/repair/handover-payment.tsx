@@ -177,7 +177,6 @@ export function useHandoverPayment(
     ...qrisInput,
     lines: typedLines ?? (due > 0 ? [newPaymentLine('line0', due)] : []),
     setLines,
-    untouched: typedLines === null,
   });
   const { lines } = qris;
   const cash = useRepairCashDrawer();

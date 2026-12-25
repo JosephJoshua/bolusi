@@ -360,6 +360,11 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     expect(text('money.desk.receive.owed')).toBe('Rp450.000');
+    // No method is picked for the counter, so nothing is booked to the drawer for want of a tap
+    // (round 2 QA, A11; Joseph 2026-12-25).
+    expect(screen.queryByTestId('money.desk.receive.pay.line0.showQr')).toBeNull();
+    expect(byTestId('money.desk.receive.submit')).toHaveProperty('disabled', true);
+    pick('money.desk.receive.pay.line0');
     // Part of it is fine; more than is owed is not.
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '500000' },
@@ -368,11 +373,6 @@ describe('Kas on the PC', () => {
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '200000' },
     });
-    // The store's QRIS through Xendit is the default, and only its QR can pay that line: nothing is
-    // booked to the drawer for want of a tap (round 2 QA, A11; Joseph 2026-11-25).
-    expect(byTestId('money.desk.receive.pay.line0.showQr')).toBeTruthy();
-    expect(byTestId('money.desk.receive.submit')).toHaveProperty('disabled', true);
-    pick('money.desk.receive.pay.line0');
     expect(screen.queryByTestId('money.desk.receive.pay.line0.showQr')).toBeNull();
     // QA round F: 2.000.000 handed over for 200.000 is asked about; the counter says it is right.
     fireEvent.change(byTestId('money.desk.receive.pay.line0.tendered'), {
@@ -430,10 +430,10 @@ describe('Kas on the PC', () => {
     await openKas('Andi Pratama');
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
+    pick('money.desk.receive.pay.line0');
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '200000' },
     });
-    pick('money.desk.receive.pay.line0');
     fireEvent.click(byTestId('money.desk.receive.submit'));
     await waitFor(() => expect(text('money.desk.kas.owed.t-9.value')).toBe('Rp250.000'));
 
@@ -481,7 +481,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
     fireEvent.click(await screen.findByTestId('money.desk.receive.pay.line0.showQr'));
     expect(text('money.desk.receive.qris.amount')).toBe('Rp450.000');
     fireEvent.click(await screen.findByTestId('money.desk.receive.qris.simulate'));
@@ -498,10 +498,10 @@ describe('Kas on the PC', () => {
     await openKas('Andi Pratama');
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
+    pick('money.desk.receive.pay.line0');
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '100000' },
     });
-    pick('money.desk.receive.pay.line0');
     fireEvent.click(byTestId('money.desk.receive.pay.add'));
     expect(byTestId('money.desk.receive.pay.line0.remove').getAttribute('aria-label')).toBe(
       'Hapus pembayaran Tunai',
@@ -517,7 +517,7 @@ describe('Kas on the PC', () => {
     fireEvent.click(await screen.findByTestId('money.desk.kas.owed.t-9.receive'));
     await screen.findByTestId('money.desk.receive');
     const methods = within(byTestId('money.desk.receive.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
     fireEvent.change(byTestId('money.desk.receive.pay.line0.amount'), {
       target: { value: '1000' },
     });
@@ -717,14 +717,17 @@ describe('payment methods in PC Settings', () => {
 
   it('connects a QRIS method to Xendit with its secret key, and disconnects it after asking', async () => {
     await openMethods('Yosua Wonda');
-    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a001.open'));
+    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
     await screen.findByTestId('money.desk.methodForm');
     expect(
       (await screen.findByTestId('money.desk.methodForm.qris.connected')).textContent,
     ).toContain('Terhubung, mode uji');
     fireEvent.click(byTestId('money.desk.methodForm.qris.disconnect'));
     fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.confirm.confirm'));
-    const key = await screen.findByTestId('money.desk.methodForm.qris.key');
+    // Only offered until someone asks for it.
+    expect(screen.queryByTestId('money.desk.methodForm.qris.key')).toBeNull();
+    fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.offer'));
+    const key = byTestId('money.desk.methodForm.qris.key');
     expect(byTestId('money.desk.methodForm.qris.connect')).toHaveProperty('disabled', true);
     fireEvent.change(key, { target: { value: 'xnd_production_0123456789abcdef' } });
     fireEvent.click(byTestId('money.desk.methodForm.qris.connect'));

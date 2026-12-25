@@ -79,27 +79,41 @@ export function QrisConnectSection({
       ) : (
         <View style={styles.group}>
           <Text style={styles.muted}>{tm('money.qris.connectHint')}</Text>
-          <TextInput
-            label={tm('money.qris.secretKey')}
-            value={control.secretKey}
-            onChangeText={control.setSecretKey}
-            secureTextEntry
-            revealLabels={{ show: tm('money.qris.showKey'), hide: tm('money.qris.hideKey') }}
-            autoCorrect={false}
-            autoCapitalize="none"
-            errorMessage={failure === null ? undefined : tm(QRIS_FAILURE_KEY[failure])}
-            testID={`${testID}.key`}
-          />
-          <View style={styles.action}>
-            <Button
-              label={tm('money.qris.connect')}
-              variant="secondary"
-              size="compact"
-              disabled={!control.keyTyped || control.busy}
-              onPress={() => void control.connect()}
-              testID={`${testID}.connect`}
-            />
-          </View>
+          {control.connecting ? (
+            <>
+              <TextInput
+                label={tm('money.qris.secretKey')}
+                value={control.secretKey}
+                onChangeText={control.setSecretKey}
+                secureTextEntry
+                revealLabels={{ show: tm('money.qris.showKey'), hide: tm('money.qris.hideKey') }}
+                autoCorrect={false}
+                autoCapitalize="none"
+                errorMessage={failure === null ? undefined : tm(QRIS_FAILURE_KEY[failure])}
+                testID={`${testID}.key`}
+              />
+              <View style={styles.action}>
+                <Button
+                  label={tm('money.qris.connect')}
+                  variant="secondary"
+                  size="compact"
+                  disabled={!control.keyTyped || control.busy}
+                  onPress={() => void control.connect()}
+                  testID={`${testID}.connect`}
+                />
+              </View>
+            </>
+          ) : (
+            <View style={styles.action}>
+              <Button
+                label={tm('money.qris.offer')}
+                variant="secondary"
+                size="compact"
+                onPress={control.startConnecting}
+                testID={`${testID}.offer`}
+              />
+            </View>
+          )}
         </View>
       )}
       {connection !== null && failure !== null ? (
