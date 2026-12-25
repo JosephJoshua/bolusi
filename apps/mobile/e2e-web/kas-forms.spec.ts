@@ -48,7 +48,7 @@ test('a counter who counts blind reads the accounts in Posisi kas, never the dra
   await shoot(page, 'positions-blind');
 });
 
-test('an amount is read as it is written, and one that reads two ways is asked for', async ({
+test('an amount is read as it is written, and one that reads two ways is refused', async ({
   page,
 }) => {
   await kas(page, 'owner');
@@ -66,7 +66,10 @@ test('an amount is read as it is written, and one that reads two ways is asked f
   await expect(amount).toHaveValue('1.500.000');
   await amount.fill('');
   await amount.pressSequentially('1.5');
-  await expect(page.getByTestId('money.move.primaryHint')).toHaveText('Isi jumlah.');
+  // Something is typed, so the field says it is not clear; nothing asks for an amount as if empty.
+  await expect(page.getByText('Jumlah belum jelas.', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('money.move.primaryHint')).toHaveCount(0);
+  await expect(page.getByTestId('money.move.primary')).toBeDisabled();
   await shoot(page, 'amount-unclear');
 });
 
