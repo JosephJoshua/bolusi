@@ -3116,6 +3116,7 @@
     "note": "Reason (optional)",
     "notePlaceholder": "Example: Public holiday",
     "noDate": "Pick the first closed day.",
+    "closedAlready": "The store is already marked closed on {days}. Pick other dates.",
     "addSave": "Save closed dates",
     "added": "Closed dates saved: {days}.",
     "affected": "{count} bookings are already made on these dates. After saving, contact the customers in Bookings.",

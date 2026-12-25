@@ -3116,6 +3116,7 @@
     "note": "Alasan (boleh kosong)",
     "notePlaceholder": "Contoh: Hari raya",
     "noDate": "Pilih hari pertama toko tutup.",
+    "closedAlready": "Toko sudah dicatat tutup pada {days}. Pilih tanggal lain.",
     "addSave": "Simpan tanggal tutup",
     "added": "Tanggal tutup disimpan: {days}.",
     "affected": "{count} janji sudah dibuat pada tanggal ini. Setelah disimpan, hubungi pelanggannya di menu Servisan, bagian Janji.",

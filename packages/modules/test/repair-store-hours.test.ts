@@ -156,6 +156,28 @@ describe('setting them', () => {
   });
 });
 
+describe('dates closed already', () => {
+  test('a day is recorded closed once, until those dates are taken away', async () => {
+    const h = await harness(9731);
+    const day = storeDayOf(h.now());
+    const add = (from: number, to: number) =>
+      said(
+        h.run(
+          'addStoreClosure',
+          { fromDay: addStoreDays(day, from), toDay: addStoreDays(day, to), note: null },
+          h.storeOwnerId,
+        ),
+      );
+    expect(await add(1, 3)).toBeNull();
+    expect(await add(1, 3)).toBe('VALIDATION_FAILED');
+    expect(await add(3, 5)).toBe('VALIDATION_FAILED');
+    expect(await add(4, 5)).toBeNull();
+    const [first] = (await recordOf(h)).closures;
+    await h.run('cancelStoreClosure', { closureId: first!.id }, h.storeOwnerId);
+    expect(await add(2, 2)).toBeNull();
+  });
+});
+
 describe('bookings', () => {
   test('none is made, moved or agreed to for when the store is closed; its other details still change', async () => {
     const h = await harness(9703);

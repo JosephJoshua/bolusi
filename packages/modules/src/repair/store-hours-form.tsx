@@ -19,9 +19,9 @@ import { WEEKDAYS, type Weekday } from '../pay/schedule.js';
 import { bookingExpected } from './booking-machine.js';
 import { weekdayName } from './booking-message.js';
 import { tn } from './i18n.js';
-import { useRepairQuery, useRepairRuntime } from './runtime.js';
+import { useRepairQuery, useRepairRuntime, useStoreHours } from './runtime.js';
 import { useFollowSaved } from './settings-forms.js';
-import { MAX_CLOSED_DAYS, openForHour, type StoreClosure } from './store-hours.js';
+import { closedAlready, MAX_CLOSED_DAYS, openForHour, type StoreClosure } from './store-hours.js';
 
 export { WEEKDAYS as STORE_WEEKDAYS, type Weekday };
 export { MAX_CLOSED_NOTE } from './store-hours.js';
@@ -299,6 +299,8 @@ export function useClosureForm(now: () => number, onDone: (notice: string) => vo
   const last = to ?? from;
   const days =
     from === null || last === null ? null : { fromDay: storeDayOf(from), toDay: storeDayOf(last) };
+  const { closures } = useStoreHours();
+  const already = days === null ? undefined : closedAlready(closures, days);
   const affected = useBookingsWhenClosed(
     {
       week: WEEKDAYS.map(() => ({ open: 0, close: 24 * 60 })),
@@ -323,10 +325,15 @@ export function useClosureForm(now: () => number, onDone: (notice: string) => vo
     note,
     setNote,
     affected,
-    problem: days === null ? tn('repair.storeHours.noDate') : null,
+    problem:
+      days === null
+        ? tn('repair.storeHours.noDate')
+        : already === undefined
+          ? null
+          : tn('repair.storeHours.closedAlready', { days: closedDaysText(already, openedAt) }),
     dirty: from !== null || note !== '',
     submit: (): void => {
-      if (days === null) return;
+      if (days === null || already !== undefined) return;
       void runner
         .run(() => runtime.run('addStoreClosure', { ...days, note: note.trim() || null }))
         .then((result) => {
