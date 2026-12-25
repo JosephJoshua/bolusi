@@ -290,6 +290,14 @@ const STEPS: Steps<TwinStore> = {
       receipt: w.receipt(),
       recurring: { id: s['rent'].id, month: storeMonth(w.now()) },
     }),
+  'rent paid again': (w, s) =>
+    owner(w).run('moveCash', {
+      kind: 'expense',
+      amount: 15_000,
+      reason: 'Sewa lagi',
+      receipt: w.receipt(),
+      recurring: { id: s['rent'].id, month: storeMonth(w.now()) },
+    }),
   'internet skipped': (w, s) =>
     owner(w).run('skipRecurringMonth', { id: s['internet'].id, month: storeMonth(w.now()) }),
   'internet stopped': (w, s) =>
@@ -418,6 +426,11 @@ const of = 'money';
 const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   recurringCosts: { of, query: 'recurringCosts' },
   recurringDue: { of, query: 'recurringDue', input: (w) => ({ at: w.now() }) },
+  recurringTwice: {
+    of,
+    query: 'recurringTwice',
+    input: (_, s) => s['rent paid again'] && { entryIds: [s['rent paid again'].entryId] },
+  },
   paymentAccounts: { of, query: 'paymentAccounts' },
   'paymentAccounts, all of them': {
     of,

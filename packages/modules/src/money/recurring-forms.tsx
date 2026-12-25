@@ -60,7 +60,7 @@ const MONTH_KEYS = [
 ] as const;
 
 /** "Desember 2026" for `2026-12`. */
-function monthName(month: string): string {
+export function monthName(month: string): string {
   const [year = 0, index = 1] = month.split('-').map(Number);
   return tm(`money.recurring.month.${MONTH_KEYS[index - 1] ?? 'jan'}`, { year });
 }

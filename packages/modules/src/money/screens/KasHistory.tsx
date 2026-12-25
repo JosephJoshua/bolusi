@@ -558,6 +558,11 @@ function CancelFields({
 }): React.JSX.Element {
   return (
     <>
+      {ask.warning === null ? null : (
+        <Text style={styles.warning} accessibilityRole="alert" testID={`${testID}.matched`}>
+          {ask.warning}
+        </Text>
+      )}
       <Text style={styles.body}>{explain}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>
@@ -601,6 +606,7 @@ const styles = StyleSheet.create({
   receipt: { height: 360, marginBottom: space.md },
   more: { marginTop: space.lg },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  warning: { ...type.body, fontWeight: '600', color: color.warning, marginTop: space.lg },
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });

@@ -51,7 +51,13 @@ import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-count
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
-import { readCountChanges, type CountChange } from '../money/count-changes.js';
+import {
+  readCountChanges,
+  readRecurringTwice,
+  type CountChange,
+  type RecurringTwiceChange,
+} from '../money/count-changes.js';
+import type { MoneyEntryRow } from '../money/queries.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
 import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
 import {
@@ -134,7 +140,7 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
-import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
+import { isLate, monthName, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
 import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.js';
@@ -343,6 +349,9 @@ export const FLAGGED_KINDS = [
   'cash',
   'countRedone',
   'cardAfterMatch',
+  'voidedAfterMatch',
+  'recurringTwice',
+  'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
   'nota',
@@ -445,6 +454,8 @@ export interface FlaggedRow {
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
+  /** A cash record that may be cancelled in Kas, which the opened record offers to open there. */
+  readonly kasEntry?: MoneyEntryRow | undefined;
   /** The person whose pay the record is on, which the opened record offers to open in Gaji. */
   readonly payUserId?: string | undefined;
   /**
@@ -460,7 +471,10 @@ export interface FlaggedRow {
  */
 export function recordLeads(row: FlaggedRow): boolean {
   return (
-    (row.ticketId !== undefined || row.payUserId !== undefined || row.report !== undefined) &&
+    (row.ticketId !== undefined ||
+      row.payUserId !== undefined ||
+      row.report !== undefined ||
+      row.kasEntry !== undefined) &&
     row.line.noteWarns === true
   );
 }
@@ -573,6 +587,83 @@ function cardAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
   };
 }
 
+/** A payment cancelled after its money was found: why, who cancelled it, and to look again. */
+function voidedAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const { voidedAt, voidedByName } = change.entry;
+  if (voidedAt === null) return row;
+  return {
+    ...row,
+    line: {
+      ...row.line,
+      note: tn('repair.attention.voidedAfterMatch.note'),
+      noteWarns: true,
+      meta: metaLine(voidedByName, voidedAt, readAt),
+    },
+    facts: [
+      {
+        label: tn('repair.attention.fact.recordedAt'),
+        value: factDateTime(change.entry.createdAt),
+      },
+      { label: tn('repair.attention.fact.cancelledAt'), value: factDateTime(voidedAt) },
+      ...(voidedByName === null
+        ? []
+        : [{ label: tn('repair.attention.voidedAfterMatch.by'), value: voidedByName }]),
+    ],
+  };
+}
+
+/**
+ * A monthly cost recorded for a month already done: the cost, with whose record or skip came first,
+ * and the way to cancel it in Kas. Once only one stands, there is nothing left to warn of.
+ */
+function recurringTwiceRow(
+  { change, name, month, other, skipped }: RecurringTwiceChange,
+  readAt: number,
+): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const onMonth = { ...row, line: { ...row.line, on: `${name} · ${monthName(month)}` } };
+  if (change.line.voided || (other === null && skipped === null)) return onMonth;
+  const someone = tn('repair.attention.recurringTwice.someone');
+  return {
+    ...onMonth,
+    kasEntry: change.cancellable ? change.entry : undefined,
+    line: {
+      ...onMonth.line,
+      note:
+        other === null
+          ? tn('repair.attention.recurringTwice.skipped', { name: skipped?.byName ?? someone })
+          : tn('repair.attention.recurringTwice.paid', {
+              amount: formatMoney(other.amount),
+              name: other.createdByName ?? someone,
+            }),
+      noteWarns: true,
+    },
+    facts: [
+      ...row.facts,
+      ...(other === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.recurringTwice.other'),
+              value: factDateTime(other.createdAt),
+            },
+          ]),
+    ],
+  };
+}
+
+/** Cash taken out under a clock set back: the cash-out, and what to look at. */
+function cashOutBackdatedRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // Put right already: cancelled.
+  if (change.line.voided) return row;
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.cashOutBackdated.note'), noteWarns: true },
+  };
+}
+
 /**
  * A count that shows less of a difference than the unsettled one before it: the count as a cash
  * row reads it (a first figure under it, when it has one), and that the drawer is worth checking.
@@ -584,6 +675,8 @@ function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
     ...row,
     // Its amount is all the drawer held, not what is missing from it.
     stake: null,
+    // Its own arrival says nothing: the flag may come from an earlier count that came in later.
+    facts: row.facts.filter(({ label }) => label !== tn('repair.attention.fact.arrivedAt')),
     line: {
       ...row.line,
       on: on.length === 0 ? null : on.join(' · '),
@@ -1628,6 +1721,9 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     cash,
     countRedone,
     cardAfterMatch,
+    voidedAfterMatch,
+    recurringTwice,
+    cashOutBackdated,
     accountClosed,
     refundedUnheard,
     nota,
@@ -1655,6 +1751,9 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.voidedAfterMatch),
+    readRecurringTwice(rt.money, rt.conflicts),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cashOutBackdated),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
@@ -1705,6 +1804,18 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'cardAfterMatch',
       rows: byTime((cardAfterMatch ?? []).map((change) => cardAfterMatchRow(change, now))),
+    },
+    {
+      kind: 'voidedAfterMatch',
+      rows: byTime((voidedAfterMatch ?? []).map((change) => voidedAfterMatchRow(change, now))),
+    },
+    {
+      kind: 'recurringTwice',
+      rows: byTime((recurringTwice ?? []).map((twice) => recurringTwiceRow(twice, now))),
+    },
+    {
+      kind: 'cashOutBackdated',
+      rows: byTime((cashOutBackdated ?? []).map((change) => cashOutBackdatedRow(change, now))),
     },
     {
       kind: 'accountClosed',
@@ -2395,6 +2506,9 @@ export const ATTENTION_SECTIONS = [
   'cash',
   'countRedone',
   'cardAfterMatch',
+  'voidedAfterMatch',
+  'recurringTwice',
+  'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
   'nota',
@@ -2438,6 +2552,9 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },
+  voidedAfterMatch: { title: 'repair.attention.voidedAfterMatch.title', id: 'voidedAfterMatch' },
+  recurringTwice: { title: 'repair.attention.recurringTwice.title', id: 'recurringTwice' },
+  cashOutBackdated: { title: 'repair.attention.cashOutBackdated.title', id: 'cashOutBackdated' },
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },

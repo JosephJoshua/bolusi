@@ -220,6 +220,7 @@ export interface MoneyEntryRow {
   readonly createdByName: string | null;
   readonly createdAt: number;
   readonly voidedBy: string | null;
+  readonly voidedByName: string | null;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
   /** Confirmed by its provider (`xendit`): no statement check needed. */
@@ -300,6 +301,7 @@ function entryRow(
     createdByName: names.get(row['createdBy'] as string) ?? null,
     createdAt: Number(row['createdAt']),
     voidedBy: (row['voidedBy'] as string | null) ?? null,
+    voidedByName: names.get((row['voidedBy'] as string | null) ?? '') ?? null,
     voidedAt: num(row['voidedAt']),
     voidReason: (row['voidReason'] as string | null) ?? null,
     provider: (row['provider'] as PaymentProvider | null) ?? null,
@@ -431,12 +433,13 @@ export async function entryRows(
     readonly id: string;
     readonly createdBy: string;
     readonly checkedBy?: string | null;
+    readonly voidedBy?: string | null;
   }[],
 ): Promise<MoneyEntryRow[]> {
   const names = await userNames(
     qctx.db,
     rows.flatMap((row) =>
-      row.checkedBy == null ? [row.createdBy] : [row.createdBy, row.checkedBy],
+      [row.createdBy, row.checkedBy, row.voidedBy].filter((userId) => userId != null),
     ),
   );
   const drafted = await aiDraftedIds(
@@ -1219,6 +1222,7 @@ interface EntryPageRow {
   readonly createdAt: number;
   readonly createdBy: string;
   readonly checkedBy?: string | null;
+  readonly voidedBy?: string | null;
 }
 
 async function moneyEntriesHandler(

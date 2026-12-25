@@ -1503,6 +1503,7 @@
     },
     "openTicket": "Open servisan",
     "openPay": "Open pay",
+    "openEntry": "Open in Kas",
     "orderOver": {
       "title": "Orders received over",
       "value": "{count} over",
@@ -1631,6 +1632,22 @@
     "cardAfterMatch": {
       "title": "Card machine changed after the match",
       "note": "This machine’s settlement was matched without seeing this change. Check the statement again."
+    },
+    "voidedAfterMatch": {
+      "title": "Cancelled after it was matched",
+      "note": "This payment was marked as matched before it was cancelled. Check the statement again.",
+      "by": "Cancelled by"
+    },
+    "recurringTwice": {
+      "title": "Monthly cost recorded again",
+      "paid": "{name} already recorded {amount} for this month. Cancel one if it was paid only once.",
+      "skipped": "{name} already skipped this month. Cancel it if it was not paid after all.",
+      "other": "Earlier record",
+      "someone": "Another staff member"
+    },
+    "cashOutBackdated": {
+      "title": "Cash out dated back",
+      "note": "The date on this device went back, and the total is above the limit for one day. Check the cash in the drawer."
     },
     "unrepairable": {
       "title": "Can’t be repaired",

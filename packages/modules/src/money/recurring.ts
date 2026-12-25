@@ -16,6 +16,7 @@ import type {
 } from '@bolusi/core';
 import { storeMonth, zMoneyIdr, zUuid, type SignedOperation } from '@bolusi/schemas';
 
+import { userNames } from '../shared/user-names.js';
 import { zCategoryId } from './categories.js';
 import { MAX_AMOUNT, MONEY_PERMISSION, MONEY_RECURRING_ENTITY } from './constants.js';
 import {
@@ -365,8 +366,8 @@ export interface RecurringTwice {
   readonly month: string;
   /** The other costs recorded for that month and not cancelled, first to come in first. */
   readonly others: readonly string[];
-  /** Who skipped the month, when no other cost stands for it; null when nobody else did. */
-  readonly skippedBy: string | null;
+  /** Someone else had skipped the month; their name is null when the device does not know them. */
+  readonly skipped: { readonly byName: string | null } | null;
 }
 
 /** For each of these costs that paid a month of a monthly cost, what else stands for that month. */
@@ -397,6 +398,10 @@ export const recurringTwiceQuery = {
       .orderBy('s.settledAt')
       .orderBy('s.id')
       .execute();
+    const names = await userNames(
+      qctx.db,
+      same.map((row) => row.settledBy),
+    );
     const rows = own.flatMap(({ entryId, recurringId, month, settledBy, name }) => {
       if (entryId === null) return [];
       const rest = same.filter(
@@ -412,7 +417,7 @@ export const recurringTwiceQuery = {
           name,
           month,
           others,
-          skippedBy: others.length > 0 ? null : (skip?.settledBy ?? null),
+          skipped: skip === undefined ? null : { byName: names.get(skip.settledBy) ?? null },
         },
       ];
     });

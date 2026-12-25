@@ -6,6 +6,7 @@
 // a price under the owner's margin opens beside it with its answers.
 // What else waits sits under the table as links to the page where it is worked off. One search
 // runs over the section open, and requests filter by kind, in the shared table.
+import type { MoneyEntryRow } from '../../money/queries.js';
 import { t } from '@bolusi/i18n';
 import {
   Banner,
@@ -111,6 +112,8 @@ export interface AttentionPageProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
+  /** A cash record opened in Kas to cancel it; absent where Kas does not open from here. */
+  readonly onOpenEntry?: ((entry: MoneyEntryRow) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** Opens a servisan a flagged record is on. */
@@ -158,6 +161,7 @@ export function AttentionPage({
   onOpenList,
   onOpenOrder,
   onOpenPay,
+  onOpenEntry,
   onOpenReport,
   onOpenTicket,
   onOpenCustomer,
@@ -712,6 +716,15 @@ export function AttentionPage({
                           }
                         }
                   }
+                  onOpenEntry={
+                    onOpenEntry === undefined || shownOpen.flagged.kasEntry === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.kasEntry !== undefined) {
+                            onOpenEntry(shownOpen.flagged.kasEntry);
+                          }
+                        }
+                  }
                   onOpenReport={
                     onOpenReport === undefined || shownOpen.flagged.report === undefined
                       ? null
@@ -911,6 +924,7 @@ function FlaggedPane({
   onCheck,
   onOpenOrder,
   onOpenPay,
+  onOpenEntry,
   onOpenReport,
   onOpenTicket,
   onClose,
@@ -927,6 +941,8 @@ function FlaggedPane({
   readonly onOpenOrder: (() => void) | null;
   /** Opens the person's pay in Gaji, to put it right there; null when it is not about pay. */
   readonly onOpenPay: (() => void) | null;
+  /** Opens the cash record in Kas, to cancel it there; null when it is not one to cancel. */
+  readonly onOpenEntry: (() => void) | null;
   readonly onOpenReport: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
@@ -934,7 +950,11 @@ function FlaggedPane({
   const { line } = row;
   const testId = `${TEST_ID}.flagged`;
   const opensFirst =
-    (onOpenTicket !== null || onOpenPay !== null || onOpenReport !== null) && recordLeads(row);
+    (onOpenTicket !== null ||
+      onOpenPay !== null ||
+      onOpenEntry !== null ||
+      onOpenReport !== null) &&
+    recordLeads(row);
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
@@ -1042,6 +1062,14 @@ function FlaggedPane({
             variant={opensFirst ? 'primary' : 'secondary'}
             onClick={onOpenPay}
             data-testid={`${testId}.openPay`}
+          />
+        )}
+        {onOpenEntry === null ? null : (
+          <Button
+            label={tn('repair.attention.openEntry')}
+            variant={opensFirst ? 'primary' : 'secondary'}
+            onClick={onOpenEntry}
+            data-testid={`${testId}.openEntry`}
           />
         )}
         {onOpenOrder === null ? null : (

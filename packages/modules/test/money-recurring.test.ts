@@ -240,8 +240,14 @@ describe('which cost pays a month', () => {
         )) as { entryId: string }
       ).entryId;
     const first = await pay({ id: internet, month });
-    // A second counter paying the same bill is accepted too.
-    await pay({ id: internet, month });
+    // A second counter paying the same bill is accepted too, and each names the other.
+    const second = await pay({ id: internet, month });
+    const twice = async () =>
+      (await harness.moneyQuery('recurringTwice', { entryIds: [second] }, harness.storeOwnerId))
+        .rows;
+    expect(await twice()).toEqual([
+      { entryId: second, name: 'Internet', month, others: [first], skipped: null },
+    ]);
     const unrelated = await pay(null);
     const settled = (await harness.ownOps()).filter(
       (op) => op.type === 'money.recurring_cost_settled',

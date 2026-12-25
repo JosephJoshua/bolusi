@@ -9,7 +9,7 @@
 import type { ItemsOpenTarget } from '../inventory/ItemsHome.js';
 import type { RepairOpenTarget } from './RepairHome.js';
 import { ApprovalStep } from '@bolusi/modules/approvals/screens';
-import { recordsCosts, type CostPrefill } from '@bolusi/modules/money';
+import { recordsCosts, type CostPrefill, type MoneyEntryRow } from '@bolusi/modules/money';
 import { ShellTabsProvider } from '@bolusi/ui';
 import {
   answersInPlace,
@@ -32,8 +32,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 export type AttentionTarget =
   | { readonly place: 'repair'; readonly open: RepairOpenTarget }
   | { readonly place: 'items'; readonly open: ItemsOpenTarget }
-  /** Kas; with `cost`, its store-cost form filled in for a month of a monthly cost. */
-  | { readonly place: 'kas'; readonly cost?: CostPrefill | undefined }
+  /**
+   * Kas; with `cost`, its store-cost form filled in for a month of a monthly cost; with `entry`, that
+   * record, to cancel it.
+   */
+  | {
+      readonly place: 'kas';
+      readonly cost?: CostPrefill | undefined;
+      readonly entry?: MoneyEntryRow | undefined;
+    }
   | { readonly place: 'sell' }
   /** Someone's pay, in Gaji under Tim. */
   | { readonly place: 'pay'; readonly userId: string }
@@ -186,6 +193,7 @@ export function AttentionHome({
         onOpenPay={
           visiting || opensPay !== true ? undefined : (userId) => onOpen({ place: 'pay', userId })
         }
+        onOpenEntry={visiting ? undefined : (entry) => onOpen({ place: 'kas', entry })}
         onOpenReport={
           visiting || !opensReports ? undefined : (report) => onOpen({ place: 'reports', report })
         }

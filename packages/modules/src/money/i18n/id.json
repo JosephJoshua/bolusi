@@ -361,6 +361,8 @@
     "hint": "Tulis alasan terlebih dahulu.",
     "explain": "Catatan tetap ada dan ditandai batal. Sisa tagihan pelanggan bertambah sebesar jumlah ini.",
     "reason": "Alasan",
+    "matched": "Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk.",
+    "matchedSettlement": "Settlement EDC untuk pembayaran ini sudah ditandai cocok. Jika dibatalkan, settlement itu selisih {amount}.",
     "limit": "Batas pembatalan Anda {amount} per servisan.",
     "waiting": "Menunggu persetujuan",
     "rejected": "{name} menolak membatalkan pembayaran {amount}.",

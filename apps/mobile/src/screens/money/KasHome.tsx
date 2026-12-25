@@ -34,6 +34,7 @@ import type { ReactNode } from 'react';
 
 import { useListFilterStep, usePlaceOpen, type PlaceOpen } from '@bolusi/modules/screen-kit';
 import type { CostPrefill, KasOpenTarget } from '@bolusi/modules/money';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { ta } from '@bolusi/modules/approvals/screens';
 import type { DiscardGuard } from '@bolusi/modules/screen-kit';
@@ -127,9 +128,16 @@ export function KasHome({
     guardRef.current = guard;
   }, []);
   const toBoard = (): void => setView({ kind: 'board' });
-  usePlaceOpen(open, (target) =>
-    setView(target.kind === 'count' ? { kind: 'count', returns: true } : target),
-  );
+  usePlaceOpen(open, (target) => {
+    if (target.kind === 'void') setHistoryDay(storeDayBounds(target.entry.createdAt).start);
+    setView(
+      target.kind === 'count'
+        ? { kind: 'count', returns: true }
+        : target.kind === 'void'
+          ? { ...target, cancelling: false }
+          : target,
+    );
+  });
   const returnRef = useRef(onReturn);
   returnRef.current = onReturn;
   /** Leaves an open step: to the place that opened it, or to the board. */

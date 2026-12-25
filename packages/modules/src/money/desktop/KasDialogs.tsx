@@ -940,6 +940,15 @@ export function VoidPaymentDialog({
             .join(' · ')}
         </span>
       </div>
+      {ask.warning === null ? null : (
+        <p
+          className="text-body font-semibold text-warning"
+          role="alert"
+          data-testid={`${testId}.matched`}
+        >
+          {ask.warning}
+        </p>
+      )}
       <p className="text-body text-text">{explain}</p>
       {ask.limit === null ? null : (
         <p className="text-small text-text-muted" data-testid={`${testId}.limit`}>

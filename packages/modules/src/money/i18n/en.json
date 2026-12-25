@@ -361,6 +361,8 @@
     "hint": "Enter the reason first.",
     "explain": "The record stays, marked as cancelled. The customer’s balance goes back up by this amount.",
     "reason": "Reason",
+    "matched": "This payment already matched the statement, so the money did come in.",
+    "matchedSettlement": "The card settlement for this payment is already marked as matched. Cancelling puts that settlement {amount} off.",
     "limit": "Your cancel limit is {amount} per repair.",
     "waiting": "Waiting for approval",
     "rejected": "{name} turned down cancelling the {amount} payment.",

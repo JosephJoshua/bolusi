@@ -6,6 +6,7 @@
  * the list read one kind at a time, where flagged records can be marked checked together. With
  * nothing waiting the screen says so.
  */
+import type { MoneyEntryRow } from '../../money/queries.js';
 import { formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
@@ -135,6 +136,8 @@ export interface AttentionListProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
+  /** A cash record opened in Kas to cancel it; absent where Kas does not open from here. */
+  readonly onOpenEntry?: ((entry: MoneyEntryRow) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -171,6 +174,7 @@ export function AttentionList({
   visiting = false,
   onOpenOrder,
   onOpenPay,
+  onOpenEntry,
   onOpenReport,
   onOpenCustomer,
   onRecordCost,
@@ -206,7 +210,9 @@ export function AttentionList({
       ? onOpenReport
       : opened.row.payUserId !== undefined
         ? onOpenPay
-        : onOpenTicket) !== undefined &&
+        : opened.row.kasEntry !== undefined
+          ? onOpenEntry
+          : onOpenTicket) !== undefined &&
     recordLeads(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
@@ -541,6 +547,15 @@ export function AttentionList({
                         const userId = opened.row.payUserId;
                         setOpened(null);
                         if (userId !== undefined) onOpenPay(userId);
+                      }
+                }
+                openEntry={
+                  onOpenEntry === undefined || opened.row.kasEntry === undefined
+                    ? null
+                    : () => {
+                        const entry = opened.row.kasEntry;
+                        setOpened(null);
+                        if (entry !== undefined) onOpenEntry(entry);
                       }
                 }
                 openReport={
@@ -1179,6 +1194,7 @@ function FlaggedActions({
   check,
   openOrder,
   openPay,
+  openEntry,
   openReport,
   openTicket,
   openLeads,
@@ -1188,6 +1204,7 @@ function FlaggedActions({
   readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
   readonly openPay: (() => void) | null;
+  readonly openEntry: (() => void) | null;
   readonly openReport: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
@@ -1199,13 +1216,15 @@ function FlaggedActions({
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
         : openPay !== null
           ? { label: tn('repair.attention.openPay'), onPress: openPay, id: 'openPay' }
-          : openReport !== null
-            ? {
-                label: tn('repair.attention.oftenFaulty.open'),
-                onPress: openReport,
-                id: 'openReport',
-              }
-            : null;
+          : openEntry !== null
+            ? { label: tn('repair.attention.openEntry'), onPress: openEntry, id: 'openEntry' }
+            : openReport !== null
+              ? {
+                  label: tn('repair.attention.oftenFaulty.open'),
+                  onPress: openReport,
+                  id: 'openReport',
+                }
+              : null;
   if (open === null) return check;
   const opens = (
     <Button
