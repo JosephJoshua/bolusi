@@ -6,7 +6,7 @@
 // error at every caller. Permission checks stay where they are: in the runtimes this delegates to.
 import type { z } from 'zod';
 
-import type { PermissionAllowance } from '../authz/limits.js';
+import { limitOfAllowance } from '../authz/limits.js';
 import type { CommandIdentity, InputParser, QueryHandle } from '../runtime/ctx.js';
 import type {
   CommandDefinition,
@@ -207,9 +207,4 @@ export function askingDecision<P extends object>(
         : value;
   }
   return wrapped as P;
-}
-
-/** `ModulePort.limitOf` from an allowance: 0 when not held, null when not limited. */
-export function limitOfAllowance(allowance: PermissionAllowance): number | null {
-  return allowance.allowed ? allowance.limit : 0;
 }
