@@ -72,6 +72,19 @@ describe('audit lines', () => {
     expect(madeOn({ ...entry, userId: null })).toBe('Otomatis oleh Bolusi');
   });
 
+  test("a device's request, taken back or answered, is named in words", () => {
+    const titleOf = (type: string) => auditTitle(entryOf({ kind: 'admin', type }));
+    expect(
+      ['device.request_withdrawn', 'device.request_approved', 'device.request_refused'].map(
+        titleOf,
+      ),
+    ).toEqual([
+      'Permintaan perangkat dibatalkan',
+      'Permintaan perangkat disetujui',
+      'Permintaan perangkat ditolak',
+    ]);
+  });
+
   test('an idle lock in seconds reads in minutes; money reads as rupiah', () => {
     const changes = auditChanges(
       entryOf({
