@@ -244,6 +244,8 @@ export async function termsOfCustomers(
   if (customerIds.length === 0) return [];
   const storeId = qctx.storeId ?? '';
   const scope = customerIds.length > TERMS_BY_ID_MAX ? null : customerIds;
+  const records = await customerRecords(qctx.db, storeId);
+  const keptIds = scope?.map((id) => records.kept(id)) ?? null;
   const categories = new Map((await listCategories(qctx)).map((row) => [row.id, row]));
   const umum = categories.get(qctx.tenantId)!;
   // History in order: the last change per customer stands.
@@ -255,7 +257,7 @@ export async function termsOfCustomers(
     .where('storeId', '=', storeId)
     .orderBy('setAt')
     .orderBy('id');
-  if (scope !== null) categoryRows = categoryRows.where('customerId', 'in', [...scope]);
+  if (keptIds !== null) categoryRows = categoryRows.where('customerId', 'in', keptIds);
   for (const row of await categoryRows.execute()) {
     categoryOf.set(row.customerId, row.categoryId);
   }
@@ -267,13 +269,12 @@ export async function termsOfCustomers(
     .where('storeId', '=', storeId)
     .orderBy('setAt')
     .orderBy('id');
-  if (scope !== null) limitRows = limitRows.where('customerId', 'in', [...scope]);
+  if (keptIds !== null) limitRows = limitRows.where('customerId', 'in', keptIds);
   for (const row of await limitRows.execute()) {
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
-  const records = await customerRecords(qctx.db, storeId);
-  // Price category and limit are each record's own, as the server judges a sale under it; what is
-  // owed and left counts over every record of the customer.
+  // The price category and limit are those of the record the customer is kept under, as the server
+  // judges a sale to any of their records; what is owed and left counts over all of them.
   const { open, deposits } =
     ledger ??
     (await termsLedgerOf(
@@ -283,10 +284,11 @@ export async function termsOfCustomers(
   const held = underKept(deposits, records);
   return customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
-    const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
-    const ownBonLimit = limitOf.get(customerId) ?? null;
+    const kept = records.kept(customerId);
+    const category = categories.get(categoryOf.get(kept) ?? '') ?? umum;
+    const ownBonLimit = limitOf.get(kept) ?? null;
     const sales = records.all(customerId).flatMap((id) => open.get(id) ?? []);
-    const deposit = held.get(records.kept(customerId)) ?? 0;
+    const deposit = held.get(kept) ?? 0;
     return customerTermsRow({ customerId, category, ownBonLimit, open: sales, deposit, now });
   });
 }

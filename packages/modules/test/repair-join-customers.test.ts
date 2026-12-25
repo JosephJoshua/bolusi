@@ -225,6 +225,51 @@ describe('a customer recorded twice', () => {
     expect((await list())[0]).toMatchObject({ id: kept, purchases: 1 });
   });
 
+  test('buys at the category and bon limit of the record kept, under either', async () => {
+    const { categoryIds } = (await h.sales(
+      'setPriceCategories',
+      {
+        basis: null,
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ name: 'Reseller', bonLimit: 0 }],
+      },
+      h.ownerId,
+    )) as { categoryIds: string[] };
+    const reseller = categoryIds.find((id) => id !== h.tenantId)!;
+    await h.sales(
+      'setPrices',
+      {
+        itemId,
+        prices: [
+          { categoryId: h.tenantId, price: PRICE },
+          { categoryId: reseller, price: PRICE - 20_000 },
+        ],
+      },
+      h.ownerId,
+    );
+    await h.sales('setCustomerCategory', { customerId: kept, categoryId: reseller }, h.ownerId);
+    await h.sales('setCustomerBonLimit', { customerId: kept, bonLimit: 150_000 }, h.ownerId);
+    await join();
+
+    const terms = await h.salesQuery('customerTerms', { customerIds: [twice] }, h.cashierId);
+    expect(terms.rows[0]).toMatchObject({ categoryId: reseller, bonLimit: 150_000 });
+    // A sale taken from a penawaran or a swap still names the joined record.
+    const onBon = (qty: number) =>
+      h.sales(
+        'recordSale',
+        {
+          customerId: twice,
+          lines: [{ itemId, qty }],
+          payments: [],
+          bon: qty * (PRICE - 20_000),
+        },
+        h.cashierId,
+      );
+    await expectRefused(onBon(2), 'sales.refusal.bonOverLimit');
+    await onBon(1);
+    expect((await page(kept)).bonOwed).toBe(PRICE - 20_000);
+  });
+
   test('is joined by an owner or Manajer, into a record that stands on its own', async () => {
     const third = await register('Yohanis K.', null);
     await expect(join(twice, kept, h.cashierId)).rejects.toMatchObject({

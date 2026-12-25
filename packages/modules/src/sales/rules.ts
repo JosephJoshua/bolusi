@@ -88,7 +88,7 @@ import type {
 } from './operations.js';
 import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
-import { bonLimitAt, categoriesSince } from './bon-limit.js';
+import { bonLimitSince, categoriesSince, termRecords } from './bon-limit.js';
 import { isNik } from './ktp.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
@@ -551,7 +551,7 @@ async function soldFrom(
   const records = [
     op.tenantId,
     op.storeId,
-    sale.customerId,
+    ...(sale.customerId === null ? [] : await termRecords(ctx.db, op, sale.customerId)),
     sale.quoteId,
     ...itemIds,
     ...items.flatMap((item) => [item.productId, item.categoryId]),
@@ -1196,7 +1196,7 @@ export const paketSetRule: Rule = async (op, { db }) => {
 
 /**
  * Bon is for a named customer with a phone number, up to their bon limit as the phone knew it
- * (`bonLimitAt`): their own limit, else their category's. What they already owe is not judged here: two
+ * (`bonLimitSince`): their own limit, else their category's. What they already owe is not judged here: two
  * phones may each sell within the limit offline, so a customer over it is counted on read and shown
  * in Perlu dicek instead of refusing a sale whose goods have already gone.
  */
@@ -1216,7 +1216,7 @@ async function requireBonAllowed(
     });
   }
   requirePhone(await requireCustomer(db, { ...op, entityId: customerId }), 'bon');
-  const limit = await bonLimitAt(db, op, customerId, categoryId, knownFrom);
+  const limit = await bonLimitSince(db, op, customerId, knownFrom, categoryId);
   if (bon > limit) {
     throw refuse('bonOverLimit', {
       code: 'VALIDATION_FAILED',

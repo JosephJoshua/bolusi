@@ -474,11 +474,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   };
   /** A customer whose category was taken off the list buys at Umum. */
   const categoryOf = (customerId: string): string => {
-    const set = categorySet.get(customerId) ?? demoCategoryOf(customerId);
+    const kept = keptOf(customerId);
+    const set = categorySet.get(kept) ?? demoCategoryOf(kept);
     return categories.some((row) => row.id === set) ? set : deps.tenantId;
   };
   const bonLimitOf = (customerId: string): number =>
-    bonSet.get(customerId) ??
+    bonSet.get(keptOf(customerId)) ??
     (categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!).bonLimit;
   const book: DemoSalesBook = {
     get now() {
