@@ -126,6 +126,7 @@ import { deskPapers, paperLabel, useDevicePaper, useDevicePrinters } from '../pa
 import { logSlipPrinted, outputSlip } from '../slip-output.js';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { AccessoryChips, CustomerFields, DeviceFields } from './Intake.js';
 import {
   MoneyField,
@@ -2062,21 +2063,7 @@ export function ProposalDialog({
 
 // ── handover ────────────────────────────────────────────────────────────────────────────────
 
-/**
- * Giving the device back: the checklist gone through with the customer (anything not ticked needs a
- * note), the payment, then a photo of the handover and the customer's signature, both required.
- * The amount shown is what the customer owes and signs for: the price on a repaired phone, the
- * cancellation fee on a cancelled one.
- */
-export function HandoverDialog({
-  now,
-  ticket,
-  ticketId,
-  stale,
-  customerName,
-  onDone,
-  onClose,
-}: StepDialogProps & {
+type HandoverDialogProps = StepDialogProps & {
   readonly now: () => number;
   /**
    * What the checklist is made of (whether it was repaired, what was left with it), and what the
@@ -2102,8 +2089,33 @@ export function HandoverDialog({
     | 'forStore'
   >;
   readonly customerName: string;
-}): React.JSX.Element {
+};
+
+/**
+ * Giving the device back: the checklist gone through with the customer (anything not ticked needs a
+ * note), the payment, then a photo of the handover and the customer's signature, both required.
+ * The amount shown is what the customer owes and signs for: the price on a repaired phone, the
+ * cancellation fee on a cancelled one.
+ */
+export function HandoverDialog(props: HandoverDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <HandoverStep {...props} />
+    </UnreadFields>
+  );
+}
+
+function HandoverStep({
+  now,
+  ticket,
+  ticketId,
+  stale,
+  customerName,
+  onDone,
+  onClose,
+}: HandoverDialogProps): React.JSX.Element {
   const runtime = useRepairRuntime();
+  const unread = useHasUnread();
   const [photo, setPhoto] = useState<MediaRef | null>(null);
   const [signature, setSignature] = useState<MediaRef | null>(null);
   const [note, setNote] = useState('');
@@ -2121,7 +2133,7 @@ export function HandoverDialog({
   /** The price, or a cancelled servisan's fee, before any reduction (shown beneath it). */
   const amount = amountOwed(ticket) + reduced;
   const split = balance.kind === 'refund' ? ticket.refunds : [];
-  const leave = useLeaveGuard(stale === null && handover.touched, onClose);
+  const leave = useLeaveGuard(stale === null && (handover.touched || unread), onClose);
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
   const signatureState = usePhotoState(signature === null ? null : capturedThumbnailRef(signature));
 
@@ -2134,7 +2146,7 @@ export function HandoverDialog({
       if (captured !== undefined && captured !== null) keep(captured.mediaRef);
     });
   };
-  const complete = handover.ready;
+  const complete = handover.ready && !unread;
   const submit = handover.submit;
 
   return (
@@ -2151,7 +2163,7 @@ export function HandoverDialog({
         stale={stale}
         onRequestClose={leave.requestClose}
         testId="repair.desk.handover"
-        note={complete ? null : tn(handover.hint)}
+        note={complete || unread ? null : tn(handover.hint)}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />

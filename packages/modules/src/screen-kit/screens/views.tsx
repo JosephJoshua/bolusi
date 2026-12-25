@@ -26,6 +26,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
+import { UnreadFields, useHasUnread } from '../unread-fields.js';
 
 /**
  * Render a read's loading, unauthorized and error states, and `ready` through `children`. A missing
@@ -136,41 +137,7 @@ export interface PlaceHeader {
   readonly onBack?: (() => void) | undefined;
 }
 
-/**
- * One full-screen step of a flow (design-system §3.10: flows, not modals): a back arrow, the body,
- * the refused-action banner and one primary action at the bottom. A step whose choices are its rows
- * (picking a technician) has no primary action. A step that asks a yes/no question (did the customer
- * agree?) puts the question over both answers, the "no" beside the primary as its equal. Its header
- * keeps only the sync chip beside the title, so a long step title keeps the row: the account menu
- * waits on the record or list the step came from, unless the step asks for it (`account`).
- */
-export function FlowScreen({
-  chrome,
-  account = false,
-  title,
-  onBack,
-  hideBack = false,
-  primaryLabel,
-  onPrimary,
-  primaryDisabled,
-  primaryHint,
-  primaryVariant,
-  bottomAction,
-  secondary,
-  question,
-  busy,
-  errorCode,
-  onClearError,
-  notice,
-  onClearNotice,
-  overlay,
-  stale,
-  scrollKey,
-  wide,
-  help,
-  testID,
-  children,
-}: {
+interface FlowScreenProps {
   readonly chrome: ScreenChrome;
   /**
    * Keep the account menu in the header: a step staff hand over in the middle of (intake), where a
@@ -227,11 +194,56 @@ export function FlowScreen({
   readonly help?: string | undefined;
   readonly testID: string;
   readonly children: ReactNode;
-}): React.JSX.Element {
+}
+
+/**
+ * One full-screen step of a flow (design-system §3.10: flows, not modals): a back arrow, the body,
+ * the refused-action banner and one primary action at the bottom. A step whose choices are its rows
+ * (picking a technician) has no primary action. A step that asks a yes/no question (did the customer
+ * agree?) puts the question over both answers, the "no" beside the primary as its equal. Its header
+ * keeps only the sync chip beside the title, so a long step title keeps the row: the account menu
+ * waits on the record or list the step came from, unless the step asks for it (`account`).
+ */
+export function FlowScreen(props: FlowScreenProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <FlowFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function FlowFrame({
+  chrome,
+  account = false,
+  title,
+  onBack,
+  hideBack = false,
+  primaryLabel,
+  onPrimary,
+  primaryDisabled,
+  primaryHint,
+  primaryVariant,
+  bottomAction,
+  secondary,
+  question,
+  busy,
+  errorCode,
+  onClearError,
+  notice,
+  onClearNotice,
+  overlay,
+  stale,
+  scrollKey,
+  wide,
+  help,
+  testID,
+  children,
+}: FlowScreenProps): React.JSX.Element {
   // A step is a screen of its own: opening it drops the toast the record behind it showed, and the
   // same step opened on another record is another screen.
   const opened = useId();
   useToastScope(`step:${testID}:${opened}`, { over: true });
+  const unread = useHasUnread();
   const staleNow = busy || stale === undefined ? null : stale;
   return (
     <AppShell
@@ -281,7 +293,7 @@ export function FlowScreen({
         ) : primaryLabel === undefined || onPrimary === undefined ? undefined : (
           <View>
             {/* One line over the answers: what still blocks the primary, else the question. */}
-            {primaryDisabled === true && primaryHint !== undefined ? (
+            {primaryDisabled === true && primaryHint !== undefined && !unread ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>
                 {primaryHint}
               </Text>
@@ -296,7 +308,7 @@ export function FlowScreen({
                   label={secondary.label}
                   onPress={secondary.onPress}
                   variant="secondary"
-                  disabled={secondary.disabled === true || busy}
+                  disabled={secondary.disabled === true || busy || unread}
                   fill
                   testID={secondary.testID}
                 />
@@ -305,7 +317,7 @@ export function FlowScreen({
                 label={primaryLabel}
                 onPress={onPrimary}
                 variant={primaryVariant ?? 'primary'}
-                disabled={primaryDisabled === true || busy}
+                disabled={primaryDisabled === true || busy || unread}
                 busy={busy}
                 fill={secondary !== undefined}
                 testID={`${testID}.primary`}

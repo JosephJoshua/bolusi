@@ -15,6 +15,7 @@ import { useState, type ReactNode } from 'react';
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
+import { UnreadFields, useHasUnread } from '../unread-fields.js';
 
 /** A refused action, in the dialog or pane it came from. */
 export function ActionError({
@@ -131,27 +132,7 @@ export interface DiscardCopy {
   readonly keep: string;
 }
 
-/** One task in a dialog: the refusal above the body, Cancel and the task's own button below. */
-export function TaskDialog({
-  title,
-  description,
-  runner,
-  dirty,
-  discard,
-  onClose,
-  submitLabel,
-  onSubmit,
-  submitDisabled = false,
-  destructive = false,
-  hint,
-  summary,
-  secondary,
-  nothingToKeep = false,
-  remove,
-  size = 'sm',
-  children,
-  testId,
-}: {
+interface TaskDialogProps {
   readonly title: string;
   readonly description?: ReactNode;
   readonly runner: ActionRunner;
@@ -194,11 +175,43 @@ export function TaskDialog({
   readonly size?: 'sm' | 'md' | 'lg' | 'xl';
   readonly children: ReactNode;
   readonly testId: string;
-}): React.JSX.Element {
+}
+
+/** One task in a dialog: the refusal above the body, Cancel and the task's own button below. */
+export function TaskDialog(props: TaskDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <TaskFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function TaskFrame({
+  title,
+  description,
+  runner,
+  dirty,
+  discard,
+  onClose,
+  submitLabel,
+  onSubmit,
+  submitDisabled = false,
+  destructive = false,
+  hint,
+  summary,
+  secondary,
+  nothingToKeep = false,
+  remove,
+  size = 'sm',
+  children,
+  testId,
+}: TaskDialogProps): React.JSX.Element {
   // A task is a screen of its own: opening it drops the toast the page showed.
   useToastScope(`task:${testId}`, { over: true });
   const [asking, setAsking] = useState(false);
-  const requestClose = (): void => (dirty ? setAsking(true) : onClose());
+  const unread = useHasUnread();
+  const blocked = submitDisabled || unread;
+  const requestClose = (): void => (dirty || unread ? setAsking(true) : onClose());
   return (
     <>
       <Dialog
@@ -214,7 +227,7 @@ export function TaskDialog({
         }
         size={size}
         testId={testId}
-        note={hint == null ? undefined : { text: hint, testId: `${testId}.hint` }}
+        note={hint == null || unread ? undefined : { text: hint, testId: `${testId}.hint` }}
         aside={
           remove === undefined && (summary === undefined || summary === null) ? undefined : (
             <>
@@ -245,7 +258,7 @@ export function TaskDialog({
               <Button
                 label={secondary.label}
                 onClick={secondary.onClick}
-                disabled={runner.busy || (secondary.disabled ?? submitDisabled)}
+                disabled={runner.busy || unread || (secondary.disabled ?? submitDisabled)}
                 data-testid={secondary.testId}
               />
             )}
@@ -254,7 +267,7 @@ export function TaskDialog({
               variant={destructive ? 'danger' : 'primary'}
               onClick={onSubmit}
               busy={runner.busy}
-              disabled={submitDisabled}
+              disabled={blocked}
               data-testid={`${testId}.submit`}
             />
           </>
@@ -265,7 +278,7 @@ export function TaskDialog({
           onSubmit={(event) => {
             event.preventDefault();
             // A destructive task is never one Enter away: it takes the button.
-            if (!submitDisabled && !runner.busy && !destructive) onSubmit();
+            if (!blocked && !runner.busy && !destructive) onSubmit();
           }}
         >
           {children}

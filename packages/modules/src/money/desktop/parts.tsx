@@ -47,7 +47,7 @@ export function AmountField({
     <TextField
       label={label}
       labelHidden={labelHidden}
-      error={error}
+      error={field.unclear ?? error}
       prefix={tm('money.pay.currency')}
       inputMode="numeric"
       selectOnFocus

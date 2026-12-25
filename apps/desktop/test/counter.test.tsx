@@ -856,6 +856,14 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.handover.askPayLater')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
     await captureHandover();
+    await waitFor(() =>
+      expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', false),
+    );
+    // Cash handed over may be left empty, but a text that cannot be read is not empty.
+    fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
+      target: { value: '2.5' },
+    });
+    expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '10000' },
     });

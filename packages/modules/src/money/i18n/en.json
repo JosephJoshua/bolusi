@@ -149,6 +149,7 @@
   "pay": {
     "depositLeft": "Deposit balance: {amount}",
     "amount": "Amount",
+    "unclear": "The amount is not clear. Write it in full, for example 1.500.000.",
     "tendered": "Cash received",
     "change": "Change",
     "approvalCode": "Approval code",

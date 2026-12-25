@@ -1,6 +1,6 @@
 // What a person types into a rupiah field, read the way they meant it: thousands dots as they come
-// ("1.500.000"), a copied decimal tail ("1.500.000,00", "1500000.5") left off, and "50rb" or
-// "1,5jt" as the shop says them. What cannot be read for sure gives no amount at all and stays in
+// ("1.500.000"), a copied decimal tail ("1.500.000,00", "1500000.5") left off, and "50rb", "50k"
+// or "1,5jt" as the shop says them. What cannot be read for sure gives no amount at all and stays in
 // the field as typed, so a form asks for the amount instead of saving a small one.
 import { digitsOf, digitsText } from './payment-entry.js';
 
@@ -12,7 +12,7 @@ export interface TypedAmount {
   readonly keep: string | null;
 }
 
-const UNITS: Readonly<Record<string, number>> = { rb: 3, ribu: 3, jt: 6, juta: 6 };
+const UNITS: Readonly<Record<string, number>> = { k: 3, rb: 3, ribu: 3, jt: 6, juta: 6 };
 
 /** A number split into its whole part and its decimals; null when its separators read two ways. */
 interface ReadNumber {
@@ -77,9 +77,9 @@ export function amountOf(text: string): TypedAmount {
 }
 
 /**
- * The amount after an edit of a field that showed `before`. Digits added to or taken from an amount
- * the field grouped itself move its dots along ("1.500.000" and a 0 is 15.000.000); anything else
- * is read as it stands. Null when it is too long to be money: the field keeps what it had.
+ * The amount after an edit of a field that showed `before`. Digits added to an amount the field
+ * grouped itself, or one key taken from it, move its dots along ("1.500.000" and a 0 is
+ * 15.000.000); anything else, such as "1.5" pasted over "1.500", is read as it stands. Null when it is too long to be money: the field keeps what it had.
  */
 export function editAmount(before: string, digits: string, text: string): TypedAmount | null {
   if (before === digitsText(digits)) {
@@ -94,7 +94,8 @@ export function editAmount(before: string, digits: string, text: string): TypedA
     ) {
       end += 1;
     }
-    if (/^\d*$/.test(text.slice(start, text.length - end))) {
+    const removed = before.length - start - end;
+    if (removed <= 1 && /^\d*$/.test(text.slice(start, text.length - end))) {
       const typed = digitsOf(text);
       return typed === null ? null : { digits: typed, keep: null };
     }

@@ -314,6 +314,37 @@ describe('Kas on the PC', () => {
     expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
   });
 
+  it('waits while a bank fee cannot be read, and says so under the field', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.click(byTestId('money.desk.kas.move'));
+    await screen.findByTestId('money.desk.move');
+    fireEvent.click(within(byTestId('money.desk.move.kind')).getByText('Pindah dari rekening'));
+    const unclear = 'Jumlah belum jelas. Tulis lengkap, contoh 1.500.000.';
+    // The amount itself: the form does not ask for what is already typed.
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Isi jumlah.');
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '1.5' } });
+    expect(screen.queryByTestId('money.desk.move.hint')).toBeNull();
+    expect(await screen.findByText(unclear, undefined, { timeout: 3000 })).toBeTruthy();
+    fireEvent.change(byTestId('money.desk.move.amount'), { target: { value: '500k' } });
+    expect(byTestId('money.desk.move.amount')).toHaveProperty('value', '500.000');
+    expect(screen.queryByText(unclear)).toBeNull();
+    fireEvent.click(within(byTestId('money.desk.move.bankFrom')).getByText('Transfer BRI'));
+    await waitFor(() =>
+      expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false),
+    );
+    // The fee may be left empty, so the form alone would save the move without it.
+    const fee = byTestId('money.desk.move.bankFee');
+    fireEvent.change(fee, { target: { value: '6.5' } });
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
+    fireEvent.submit(fee.closest('form')!);
+    expect(await screen.findByText(unclear, undefined, { timeout: 3000 })).toBeTruthy();
+    expect(byTestId('money.desk.move')).toBeTruthy();
+    fireEvent.change(fee, { target: { value: '6.500' } });
+    expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', false);
+    fireEvent.click(byTestId('money.desk.move.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.move')).toBeNull());
+  });
+
   it('an owner pays a cost from the bank, leaving the drawer as it was', async () => {
     await openKas();
     fireEvent.click(byTestId('money.desk.kas.move'));

@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { shoot } from './shoot.js';
 import { toBoard } from './sidebar.js';
 
+const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'keyboard');
 const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
 
 let app: ElectronApplication;
@@ -56,6 +58,13 @@ test('a cash sale is made with the keyboard alone', async () => {
   await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.methods.cash')).toBeFocused();
   await page.keyboard.press('Space');
   await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.tendered')).toBeFocused();
+  // Money handed over that cannot be read holds the save back, by the keys as by the button.
+  await page.keyboard.type('4.5');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByText('Jumlah belum jelas.', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('sales.desk.sell.cart.save')).toBeDisabled();
+  await shoot(page, { path: path.join(ARTIFACTS, 'sale-unclear-tendered.png') });
+  await page.keyboard.press('Control+A');
   await page.keyboard.type('400000');
   // Ctrl+Enter saves, as on Servisan baru.
   await page.keyboard.press('Control+Enter');

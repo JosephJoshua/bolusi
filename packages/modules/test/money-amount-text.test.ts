@@ -38,6 +38,8 @@ describe('pasted whole', () => {
     ['2jt', '2000000'],
     ['50rb', '50000'],
     ['50 ribu', '50000'],
+    ['50k', '50000'],
+    ['7,5 k', '7500'],
     ['7,5rb', '7500'],
     ['1.250rb', '1250000'],
   ])('%s', (text, digits) => {
@@ -68,6 +70,14 @@ describe('typed a key at a time', () => {
     expect(editAmount('1.500.000', '1500000', '1.500.0000')?.digits).toBe('15000000');
     expect(editAmount('1.500.000', '1500000', '1.500.00')?.digits).toBe('150000');
     expect(editAmount('1.500', '1500', '1500')?.digits).toBe('1500');
+    expect(editAmount('1.500', '1500', '1.500000')?.digits).toBe('1500000');
     expect(editAmount('', '', '')).toEqual({ digits: '', keep: null });
+  });
+
+  test('a text pasted over a grouped amount is read as it stands', () => {
+    expect(editAmount('1.500', '1500', '1.5')).toEqual({ digits: '', keep: '1.5' });
+    expect(editAmount('1.500.000', '1500000', '1.500')?.digits).toBe('1500');
+    expect(editAmount('1.500.000', '1500000', '1.700.000')?.digits).toBe('1700000');
+    expect(editAmount('1.500.000', '1500000', '50')?.digits).toBe('50');
   });
 });

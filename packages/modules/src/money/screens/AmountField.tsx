@@ -26,7 +26,7 @@ export function AmountField({
       keyboardType="number-pad"
       selectTextOnFocus
       prefix={tm('money.pay.currency')}
-      errorMessage={errorMessage}
+      errorMessage={field.unclear ?? errorMessage}
       testID={testID}
     />
   );

@@ -293,4 +293,5 @@ export {
   type HistoryRecord,
   type OpenRecordHistory,
 } from './record-history.js';
+export { UnreadFields } from './unread-fields.js';
 export type { DraftStanding } from './draft.js';
