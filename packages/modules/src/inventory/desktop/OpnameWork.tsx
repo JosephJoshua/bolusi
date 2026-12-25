@@ -307,7 +307,7 @@ export function OpnameWork({
       </div>
 
       {refused === null ? null : (
-        <div className="px-6 pt-3" data-testid={`${testId}.refused`}>
+        <div className="px-6 py-3" data-testid={`${testId}.refused`}>
           <Banner tone="danger" message={refused} />
         </div>
       )}

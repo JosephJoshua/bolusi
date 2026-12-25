@@ -220,18 +220,20 @@ function Line({
         {line.left ? null : (
           <>
             <FaultyNote note={faulty} testId={`${testId}.faulty`} />
-            {line.note === undefined ? null : (
-              <span className="text-small text-text-muted">{line.note}</span>
-            )}
-            {line.swap === undefined ? null : (
-              <Button
-                variant="text"
-                size="sm"
-                label={line.swap}
-                onClick={() => form.swap(line.itemId)}
-                className="-ml-2 self-start"
-                data-testid={`${testId}.swap`}
-              />
+            {line.note === undefined && line.swap === undefined ? null : (
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 flex-1 text-small text-text-muted">{line.note}</span>
+                {line.swap === undefined ? null : (
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label={line.swap}
+                    onClick={() => form.swap(line.itemId)}
+                    className="-mr-2 shrink-0"
+                    data-testid={`${testId}.swap`}
+                  />
+                )}
+              </div>
             )}
             {(noSource || line.chosen) && !picking ? (
               <Button

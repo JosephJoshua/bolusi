@@ -332,6 +332,7 @@ export function BillDialog({
         label={tp('purchasing.bill.see')}
         variant="text"
         size="sm"
+        className={id === 'notaTaken.open' ? '-ml-2 self-start' : undefined}
         onClick={() => (dirty ? setLeavingTo(billId) : onOpenBill(billId))}
         data-testid={`${testId}.${id}`}
       />
