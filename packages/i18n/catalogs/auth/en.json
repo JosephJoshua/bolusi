@@ -1530,7 +1530,7 @@
       "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
     "from": "from {before}",
-    "new": "New",
+    "new": "Was 0",
     "column": {
       "account": "Account",
       "debit": "Debit",
@@ -1846,7 +1846,11 @@
     "busiest": "Busiest at {hour}.",
     "search": "Search {what}",
     "showMore": "Show more",
-    "shownOf": "{shown} of {total}"
+    "shownOf": "{shown} of {total}",
+    "newShort": "New",
+    "before": "Was {before}",
+    "larger": "Larger by {change}",
+    "smaller": "Smaller by {change}"
   },
   "web": {
     "push": {

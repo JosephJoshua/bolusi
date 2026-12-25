@@ -861,10 +861,13 @@ function ReportTable({
 const ownColumn = (column: ReportTableModel['columns'][number]): boolean =>
   column.id !== 'discountCount';
 
-/** A table of many figures sits closer, so all of them fit the smallest counter screen. */
+/**
+ * A table of many figures sits closer, so all of them fit the smallest counter screen; its first and
+ * last columns keep the usual room to the table's edge.
+ */
 function cellPad(table: ReportTableModel): string {
-  if (table.columns.length > 10) return 'px-1 py-2';
-  return table.columns.length > 7 ? 'px-1.5 py-2' : 'px-3 py-2';
+  if (table.columns.length > 10) return 'px-1 py-2 first:pl-3 last:pr-3';
+  return table.columns.length > 7 ? 'px-1.5 py-2 first:pl-3 last:pr-3' : 'px-3 py-2';
 }
 
 function Row({

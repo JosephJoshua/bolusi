@@ -1530,7 +1530,7 @@
       "returnTechnicians": "Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya."
     },
     "from": "dari {before}",
-    "new": "Dari 0",
+    "new": "Sebelumnya 0",
     "column": {
       "account": "Akun",
       "debit": "Debit",
@@ -1846,7 +1846,11 @@
     "busiest": "Paling ramai pukul {hour}.",
     "search": "Cari {what}",
     "showMore": "Tampilkan lebih banyak",
-    "shownOf": "{shown} dari {total}"
+    "shownOf": "{shown} dari {total}",
+    "newShort": "Baru ada",
+    "before": "Sebelumnya {before}",
+    "larger": "Lebih besar {change}",
+    "smaller": "Lebih kecil {change}"
   },
   "web": {
     "push": {
