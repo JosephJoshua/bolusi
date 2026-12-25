@@ -1881,7 +1881,7 @@ const source = {
             'Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya.',
         },
         from: 'dari {before}',
-        new: 'Dari 0',
+        new: 'Sebelumnya 0',
         column: {
           account: 'Akun',
           debit: 'Debit',
@@ -2192,6 +2192,10 @@ const source = {
         search: 'Cari {what}',
         showMore: 'Tampilkan lebih banyak',
         shownOf: '{shown} dari {total}',
+        newShort: 'Baru ada',
+        before: 'Sebelumnya {before}',
+        larger: 'Lebih besar {change}',
+        smaller: 'Lebih kecil {change}',
       },
       web: {
         push: {
@@ -4849,7 +4853,7 @@ export const resources = {
               'Counted for the technician of the first repair, not whoever did the claim.',
           },
           from: 'from {before}',
-          new: 'New',
+          new: 'Was 0',
           column: {
             account: 'Account',
             debit: 'Debit',
@@ -5161,6 +5165,10 @@ export const resources = {
           search: 'Search {what}',
           showMore: 'Show more',
           shownOf: '{shown} of {total}',
+          newShort: 'New',
+          before: 'Was {before}',
+          larger: 'Larger by {change}',
+          smaller: 'Smaller by {change}',
         },
         web: {
           push: {
