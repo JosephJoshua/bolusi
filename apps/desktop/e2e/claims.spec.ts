@@ -124,6 +124,13 @@ for (const [width, height] of [
       .first()
       .click();
     await page.getByTestId('inventory.desk.take.submit').click();
+    // Cancelling the servisan names the part still out first.
+    await expect(page.locator('[data-testid^="repair.desk.ticket.parts.putBack."]')).toBeVisible();
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Batalkan servisan' }).click();
+    await expect(page.getByTestId('repair.desk.cancel.partsOut')).toContainText('LCD Oppo A16');
+    await check(`cancel-parts-out-${size}`);
+    await leave('repair.desk.cancel');
     await page.locator('[data-testid^="repair.desk.ticket.parts.putBack."]').first().click();
     await page
       .getByTestId('inventory.desk.putBack.condition')

@@ -13,6 +13,7 @@ import { tn } from './i18n.js';
 import { cancelConsequenceKey } from './labels.js';
 import { cancelDrop, cancelRoom, standardCancelFee, type CancelBasis } from './queries.js';
 import { useCancelFees, useRepairRuntime } from './runtime.js';
+import { usePartsOut } from './work-steps.js';
 
 export interface CancelTicketFacts {
   readonly ticketId: string;
@@ -42,6 +43,7 @@ export function useCancelTicket(
   const runner = useActionRunner();
   const [reloadNonce, setReloadNonce] = useState(0);
   const fees = useCancelFees(reloadNonce);
+  const partsOut = usePartsOut(facts.ticketId);
   const { fee, reason } = form;
   const changing = fee !== undefined;
   const standard =
@@ -106,6 +108,8 @@ export function useCancelTicket(
     room: cancelRoom(limit, basis, facts.discounted),
     title: tn(holds ? 'repair.cancel.title' : 'repair.approval.askCancel'),
     submitLabel: asking ? ta('approvals.action.ask') : tn('repair.action.cancel'),
+    /** The parts taken for it and not put back, named first; null when there are none. */
+    partsOut,
     /** What cancelling does to the customer's money. */
     consequence:
       refund > 0
