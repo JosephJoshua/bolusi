@@ -69,6 +69,16 @@ export function Dialog({
           // A stray click beside a dialog must not throw away what was typed in it; it closes
           // through its own buttons or Escape (which a dialog with input can intercept).
           onPointerDownOutside={(event) => event.preventDefault()}
+          // A field with autoFocus already has it; else the answer marked for it, over the ✕ that
+          // comes first (React's autoFocus is taken back by a dialog underneath).
+          onOpenAutoFocus={(event) => {
+            const to = (event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>(
+              '[data-dialog-focus]',
+            );
+            if (to == null) return;
+            event.preventDefault();
+            to.focus();
+          }}
           aria-describedby={description === undefined ? undefined : `${testId ?? 'dialog'}-desc`}
           className={clsx(
             'fixed left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-md bg-surface shadow-2xl focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',

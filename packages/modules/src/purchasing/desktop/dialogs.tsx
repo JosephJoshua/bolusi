@@ -2,6 +2,7 @@
 // what came, and keep the suppliers. The rules and the form's state are the phone's (`order-form`).
 import { formatMoney, t } from '@bolusi/i18n';
 import {
+  Banner,
   Button,
   ChoiceList,
   ConfirmDialog,
@@ -470,6 +471,7 @@ export function SupplierDialog({
     runner,
     name,
     setName,
+    nameTaken,
     phone,
     setPhone,
     note,
@@ -527,6 +529,7 @@ export function SupplierDialog({
           label={tp('purchasing.supplier.name')}
           value={name}
           onChange={(event) => setName(event.target.value)}
+          error={nameTaken}
           maxLength={MAX_SUPPLIER_NAME}
           autoFocus
           data-testid={`${testId}.name`}
@@ -602,6 +605,7 @@ export function VoidReceiptDialog({
   const receipt = receipts.find((row) => row.id === chosenId) ?? null;
   const form = useVoidReceipt(order, receipt, onDone);
   const { runner, reason, setReason, save } = form;
+  const stuck = form.blocked && receipts.length === 1;
   const testId = 'purchasing.desk.voidReceipt';
   return (
     <TaskDialog
@@ -612,10 +616,12 @@ export function VoidReceiptDialog({
       dirty={reason.trim() !== ''}
       discard={entryDiscardCopy()}
       onClose={onClose}
-      submitLabel={tp('purchasing.receiptVoid.confirm')}
-      destructive
-      onSubmit={save}
-      submitDisabled={!form.ready}
+      // The only delivery cannot be voided: there is nothing to press but the way back.
+      nothingToKeep={stuck}
+      submitLabel={stuck ? t('core.action.back') : tp('purchasing.receiptVoid.confirm')}
+      destructive={!stuck}
+      onSubmit={stuck ? onClose : save}
+      submitDisabled={!stuck && !form.ready}
       hint={
         form.ready || form.blocked
           ? null
@@ -647,7 +653,11 @@ export function VoidReceiptDialog({
       {receipt === null ? null : (
         <>
           {receipts.length > 1 ? null : <p className="text-body text-text">{form.summary}</p>}
-          <p className="text-body text-text-muted">{form.consequence}</p>
+          {form.blocked ? (
+            <Banner tone="warning" message={form.consequence} />
+          ) : (
+            <p className="text-body text-text-muted">{form.consequence}</p>
+          )}
         </>
       )}
       {form.blocked ? null : (

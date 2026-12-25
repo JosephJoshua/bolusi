@@ -74,7 +74,13 @@ export interface BillDraft {
    * The order already has a bill: `lines` start at what no bill counts yet, `rest` false when they
    * all are. Absent for the first bill of an order and for one without an order.
    */
-  readonly billedBefore?: { readonly rest: boolean } | undefined;
+  readonly billedBefore?:
+    | {
+        readonly rest: boolean;
+        /** The latest of the bills it already has. */
+        readonly billId?: string | undefined;
+      }
+    | undefined;
 }
 
 export const EMPTY_BILL: BillDraft = {

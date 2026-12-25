@@ -14,7 +14,7 @@ import { RecordScreen } from '../../screen-kit/screens/record-view.js';
 import { useVoidBill } from '../actions.js';
 import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { billPage, voidBillHint, type BillMove } from '../bills/bill-page.js';
+import { billPage, voidBillLines, type BillMove } from '../bills/bill-page.js';
 import type { BillDetailRow } from '../bills/queries.js';
 import { dayStart } from '../../money/kas.js';
 import type { PaymentRow } from '../payments/queries.js';
@@ -123,7 +123,13 @@ export function VoidBillStep({
         {bill.billNumber} · {bill.supplierName}
       </Text>
       <Text style={styles.meta}>{formatMoney(bill.total)}</Text>
-      <Text style={[styles.meta, styles.voidHint]}>{voidBillHint(bill)}</Text>
+      <View style={styles.voidHint}>
+        {voidBillLines(bill).map((line) => (
+          <Text key={line} style={styles.meta}>
+            {line}
+          </Text>
+        ))}
+      </View>
       <View style={styles.reason}>
         <TextInput
           label={tp('purchasing.bill.voidReason')}

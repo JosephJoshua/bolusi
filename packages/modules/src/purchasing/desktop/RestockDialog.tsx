@@ -176,45 +176,9 @@ function Line({
       className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0"
       data-testid={testId}
     >
-      <div className="flex items-start gap-4">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className={`text-body ${line.left ? 'text-text-muted' : 'text-text'}`}>
-            {line.name}
-          </span>
-          <span className="tabular text-small text-text-muted">
-            {line.left ? tp('purchasing.restock.left') : restockCaption(line)}
-          </span>
-          {line.left ? null : (
-            <>
-              <FaultyNote note={faulty} testId={`${testId}.faulty`} />
-              {line.note === undefined ? null : (
-                <span className="text-small text-text-muted">{line.note}</span>
-              )}
-              {line.swap === undefined ? null : (
-                <Button
-                  variant="text"
-                  size="sm"
-                  label={line.swap}
-                  onClick={() => form.swap(line.itemId)}
-                  className="-ml-2 self-start"
-                  data-testid={`${testId}.swap`}
-                />
-              )}
-              {(noSource || line.chosen) && !picking ? (
-                <Button
-                  variant="text"
-                  size="sm"
-                  label={tp(
-                    noSource ? 'purchasing.supplier.pick' : 'purchasing.restock.changeSupplier',
-                  )}
-                  aria-label={`${tp('purchasing.supplier.pick')} ${line.name}`}
-                  onClick={() => setPicking(true)}
-                  className="-ml-2 self-start"
-                  data-testid={`${testId}.supplier`}
-                />
-              ) : null}
-            </>
-          )}
+      <div className="flex items-center gap-4">
+        <span className={`min-w-0 flex-1 text-body ${line.left ? 'text-text-muted' : 'text-text'}`}>
+          {line.name}
         </span>
         {line.left ? (
           <Button
@@ -247,6 +211,42 @@ function Line({
               data-testid={`${testId}.leave`}
             />
           </div>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-col">
+        <span className="tabular text-small text-text-muted">
+          {line.left ? tp('purchasing.restock.left') : restockCaption(line)}
+        </span>
+        {line.left ? null : (
+          <>
+            <FaultyNote note={faulty} testId={`${testId}.faulty`} />
+            {line.note === undefined ? null : (
+              <span className="text-small text-text-muted">{line.note}</span>
+            )}
+            {line.swap === undefined ? null : (
+              <Button
+                variant="text"
+                size="sm"
+                label={line.swap}
+                onClick={() => form.swap(line.itemId)}
+                className="-ml-2 self-start"
+                data-testid={`${testId}.swap`}
+              />
+            )}
+            {(noSource || line.chosen) && !picking ? (
+              <Button
+                variant="text"
+                size="sm"
+                label={tp(
+                  noSource ? 'purchasing.supplier.pick' : 'purchasing.restock.changeSupplier',
+                )}
+                aria-label={`${tp('purchasing.supplier.pick')} ${line.name}`}
+                onClick={() => setPicking(true)}
+                className="-ml-2 self-start"
+                data-testid={`${testId}.supplier`}
+              />
+            ) : null}
+          </>
         )}
       </div>
       {picking ? (

@@ -1,10 +1,10 @@
 // Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
-import { formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { refusedAtField, useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
@@ -165,6 +165,8 @@ export function useSaveBill(
   onDone: (billId: string) => void,
 ): {
   readonly runner: ActionRunner;
+  /** The bill that already has this nota's number, said under it; null while none was met. */
+  readonly notaTaken: { readonly text: string; readonly billId: string | null } | null;
   /** What still keeps the bill from being saved. */
   readonly gap: PurchasingKey | null;
   /** The day it is due by its terms. */
@@ -174,13 +176,41 @@ export function useSaveBill(
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const gap = billGap(draft, at);
+  const refused = refusedAtField(runner, 'purchasing.refusal.notaUsed');
+  // The refusal was about the nota as typed then: another number or supplier is not refused yet.
+  const nota = `${draft.supplierId ?? ''}:${draft.supplierRef.trim()}`;
+  const [tried, setTried] = useState<string | null>(null);
+  const taken = refused.shown && tried === nota;
+  const holder = usePurchasingQuery(
+    async (rt) => {
+      if (!taken) return null;
+      const { rows } = await rt.query('listBills', {
+        filter: 'open',
+        supplierIds: draft.supplierId === null ? [] : [draft.supplierId],
+        text: draft.supplierRef.trim(),
+      });
+      const same = draft.supplierRef.trim().toLowerCase();
+      return rows.find((bill) => bill.supplierRef?.trim().toLowerCase() === same) ?? null;
+    },
+    `notaTaken:${String(taken)}:${nota}`,
+  );
+  const held = holder.status === 'ready' ? holder.data : null;
   return {
-    runner,
+    runner: refused.runner,
+    notaTaken: !taken
+      ? null
+      : held === null
+        ? { text: tp('purchasing.refusal.notaUsed'), billId: null }
+        : {
+            text: tp('purchasing.bill.notaTaken', { number: keepCodeWhole(held.billNumber) }),
+            billId: held.id,
+          },
     gap,
     due: dueOnOf(draft, at),
     save: () => {
       if (gap !== null) return;
       const input = billInput(draft, at);
+      setTried(nota);
       void runner
         .run(async () =>
           billId === undefined
@@ -309,6 +339,8 @@ export interface SupplierForm {
   readonly runner: ActionRunner;
   readonly name: string;
   readonly setName: (name: string) => void;
+  /** Another supplier has this name, said under it. */
+  readonly nameTaken: string | undefined;
   readonly phone: string;
   readonly setPhone: (phone: string) => void;
   readonly note: string;
@@ -346,7 +378,10 @@ export function useSupplierForm(
   onDone: (supplierId: string, notice: string, archived: boolean) => void,
 ): SupplierForm {
   const runtime = usePurchasingRuntime();
-  const runner = useActionRunner();
+  const { runner, shown: nameTaken } = refusedAtField(
+    useActionRunner(),
+    'purchasing.refusal.supplierNameUsed',
+  );
   const still = useSupplierStill(supplier?.archived === false ? supplier.id : null);
   const [name, setName] = useState(supplier?.name ?? '');
   const [phone, setPhone] = useState(supplier?.phone ?? '');
@@ -364,7 +399,11 @@ export function useSupplierForm(
   return {
     runner,
     name,
-    setName,
+    nameTaken: nameTaken ? tp('purchasing.refusal.supplierNameUsed') : undefined,
+    setName: (next) => {
+      setName(next);
+      if (nameTaken) runner.clearError();
+    },
     phone,
     setPhone,
     note,

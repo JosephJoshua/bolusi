@@ -28,7 +28,11 @@ export async function billDraftForOrder(
       for (const line of bills.flatMap((bill) => bill.lines)) {
         billed.set(line.itemId, (billed.get(line.itemId) ?? 0) + linePieces(line));
       }
-      return billDraftFromOrder(order, [], packs, billed);
+      const draft = billDraftFromOrder(order, [], packs, billed);
+      return {
+        ...draft,
+        billedBefore: { rest: draft.lines.length > 0, billId: bills.at(-1)?.billId },
+      };
     }
     if (!rt.hasPermission(INVENTORY_PERMISSION.readCost))
       return billDraftFromOrder(order, [], packs);
