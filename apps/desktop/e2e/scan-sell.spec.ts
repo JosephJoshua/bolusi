@@ -49,6 +49,11 @@ async function check(name: string): Promise<void> {
   );
 }
 
+/** A code as a scanner types it: every key sent at once, whatever the page is still doing. */
+async function scan(code: string): Promise<void> {
+  await Promise.all([...code, 'Enter'].map((key) => page.keyboard.press(key)));
+}
+
 for (const [width, height] of [
   [1024, 520],
   [1366, 768],
@@ -105,5 +110,61 @@ for (const [width, height] of [
     await expect(search).toHaveValue('');
     await expect(page.getByTestId('sales.desk.sell.cart')).toContainText('Redmi');
     await check(`added-${size}`);
+
+    // A scanner types wherever the cursor stands: from a button, the code still finds its item, and
+    // one that names nothing is left selected, so the next scan replaces it.
+    const pieces = page.getByTestId(/^sales\.desk\.sell\.cart\.line\..+\.qty$/);
+    await page.getByTestId('sales.desk.sell.cart.customer').focus();
+    await scan('BN54');
+    await expect(pieces).toHaveValue('2');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(search).toBeFocused();
+    await scan('1111111111');
+    await expect(search).toHaveValue('1111111111');
+    await check(`unknown-selected-${size}`);
+    await scan('BN54');
+    await expect(pieces).toHaveValue('3');
+    // Into a quantity: the count is put back as it was, and the piece is added.
+    await pieces.focus();
+    await scan('BN54');
+    await expect(pieces).toHaveValue('4');
+    await check(`scanned-in-quantity-${size}`);
+
+    // The whole sale on bon needs no way of paying.
+    await page.getByTestId('sales.desk.sell.cart.customer').click();
+    await page.getByTestId('sales.desk.sell.customers.search').fill('Agustina');
+    await expect(page.getByRole('dialog').getByText('Agustina Rumbiak')).toBeVisible();
+    await check(`customer-found-${size}`);
+    await page.getByTestId('sales.desk.sell.customers.search').press('Enter');
+    await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Agustina');
+    await pieces.fill('1');
+    await page.getByTestId('sales.desk.sell.cart.bon.toggle').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.save')).toBeEnabled();
+    await check(`all-on-bon-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.bon')).toContainText('Agustina');
+    await expect(page.getByTestId('sales.desk.sell.cart.new')).toBeEnabled();
+    await check(`bon-done-${size}`);
+
+    // A Kasir's discount waits for its answer: the cart takes nothing more, and says why.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Siti' }).click();
+    await navButton(page, 'Jual').first().click();
+    await search.fill('BN54');
+    await search.press('Enter');
+    await expect(pieces).toHaveValue('1');
+    await page.getByTestId('sales.desk.sell.cart.discount.open').click();
+    await page.getByTestId('sales.desk.sell.cart.discount.amount').fill('20000');
+    await page.getByTestId('sales.desk.sell.cart.discount.reason').fill('Pelanggan tetap');
+    await page.getByTestId('sales.desk.sell.cart.save').click();
+    await expect(page.getByTestId('sales.desk.sell.cart.locked')).toBeVisible();
+    await search.fill('BN54');
+    await search.press('Enter');
+    await expect(
+      page.getByTestId('toast').filter({ visible: true, hasText: 'menunggu persetujuan' }).first(),
+    ).toBeVisible();
+    await check(`discount-waiting-${size}`);
+    await page.getByTestId('sales.desk.sell.cart.hold').click();
+    await expect(page.getByTestId('sales.desk.sell.heldOpen')).toBeVisible();
   });
 }
