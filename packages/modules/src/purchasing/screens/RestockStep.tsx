@@ -15,7 +15,8 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import type { DiscardGuard } from '../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickStep, type PickOption } from '../../screen-kit/screens/pick.js';
 import { tp } from '../i18n.js';
@@ -56,12 +57,7 @@ export function RestockStep({
   const spendWarning = useOrderSpendWarning(work?.groups ?? []);
   const { requestLeave, overlay } = useDiscardConfirm({
     dirty: form.dirty,
-    copy: {
-      title: tp('purchasing.discard.title'),
-      message: tp('purchasing.discard.message'),
-      confirm: tp('purchasing.discard.confirm'),
-      keep: tp('purchasing.discard.keep'),
-    },
+    copy: entryDiscardCopy(),
     onRegisterDiscardGuard: picking === null ? onRegisterDiscardGuard : undefined,
     testID,
   });
@@ -84,6 +80,7 @@ export function RestockStep({
       chrome={chrome}
       title={tp('purchasing.restock.title')}
       help={tp('purchasing.restock.lead')}
+      dirty="asks"
       onBack={() => requestLeave(onCancel)}
       primaryLabel={restockSaveLabel(work)}
       onPrimary={form.save}
@@ -276,6 +273,7 @@ function Lines({
                     max={line.max}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
+                    limitLabel={limitText}
                     testID={`${id}.qty`}
                   />
                 )}

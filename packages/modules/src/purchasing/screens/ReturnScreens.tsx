@@ -116,6 +116,7 @@ export function ReturnForm({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.form.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.return.form.send')}
@@ -336,6 +337,7 @@ export function VoidCreditStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.voidCreditTitle')}
+      dirty={reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={tp('purchasing.return.voidCredit')}
       primaryVariant="destructive"
@@ -394,6 +396,7 @@ export function SettleReturnStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.return.settle.title')}
+      dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={tp('purchasing.return.settle.save')}
       onPrimary={form.save}

@@ -143,6 +143,7 @@ function HoursForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.storeHours.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onClose)}
       primaryLabel={tn('repair.storeHours.save')}
       onPrimary={() => form.save(onClose)}
@@ -355,6 +356,7 @@ function ClosureStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.storeHours.addTitle')}
+      dirty="asks"
       onBack={() => requestLeave(onBack)}
       overlay={discard.overlay}
       primaryLabel={tn('repair.storeHours.addSave')}

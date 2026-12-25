@@ -41,6 +41,7 @@ export function TechnicianSkillsScreen({
         <FlowScreen
           chrome={chrome}
           title={tn('repair.skills.title')}
+          dirty="asks"
           onBack={() => (changed ? setPendingLeave(() => onClose) : onClose())}
           help={tn('repair.skills.help')}
           primaryLabel={form.rows.length === 0 ? undefined : tn('repair.skills.save')}

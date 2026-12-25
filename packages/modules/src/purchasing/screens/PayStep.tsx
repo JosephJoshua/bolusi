@@ -8,7 +8,7 @@
  * It stays in the history.
  */
 import { formatDay, formatMoney, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
-import { color, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
+import { color, ConfirmSheet, space, Text, TextInput, SegmentedControl, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
@@ -29,6 +29,7 @@ import {
 import { gudangPaymentLine, gudangStandingText, gudangVoidHint } from '../gudang/account.js';
 import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
 import type { GudangChoice } from '../runtime.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 
@@ -49,12 +50,7 @@ function useLeave(
 ) {
   return useDiscardConfirm({
     dirty,
-    copy: {
-      title: tp('purchasing.discard.title'),
-      message: tp('purchasing.discard.message'),
-      confirm: tp('purchasing.discard.confirm'),
-      keep: tp('purchasing.discard.keep'),
-    },
+    copy: entryDiscardCopy(),
     onRegisterDiscardGuard,
     testID,
   });
@@ -156,8 +152,23 @@ function PaymentFormStep({
     <FlowScreen
       chrome={chrome}
       title={title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
-      overlay={discard.overlay}
+      overlay={
+        form.asksAbove === null ? (
+          discard.overlay
+        ) : (
+          <ConfirmSheet
+            title={tp('purchasing.pay.aboveTitle')}
+            message={form.asksAbove.message}
+            confirmLabel={tp('purchasing.pay.save', { amount: formatMoney(form.amount ?? 0) })}
+            onConfirm={form.save}
+            cancelLabel={tp('purchasing.pay.aboveKeep')}
+            onCancel={form.asksAbove.keep}
+            testID={`${testID}.askAbove`}
+          />
+        )
+      }
       primaryLabel={
         form.amount === null
           ? tp('purchasing.pay.action')
@@ -238,7 +249,10 @@ function PaymentFormStep({
 
 export interface VoidPaymentStepProps {
   readonly chrome: ScreenChrome;
-  readonly bill: BillDetailRow;
+  /** Whom it paid. */
+  readonly payee: string;
+  /** The bill it paid, or null for Titip jual, which has none. */
+  readonly bill: Pick<BillDetailRow, 'billNumber' | 'status'> | null;
   readonly payment: PaymentRow;
   readonly onDone: () => void;
   readonly onCancel: () => void;
@@ -247,6 +261,7 @@ export interface VoidPaymentStepProps {
 }
 
 export function VoidPaymentStep({
+  payee,
   bill,
   payment,
   onDone,
@@ -256,21 +271,24 @@ export function VoidPaymentStep({
     <VoidFormStep
       {...props}
       form={useVoidPayment(payment, onDone)}
-      headline={`${formatMoney(payment.amount)} · ${bill.supplierName}`}
+      headline={`${formatMoney(payment.amount)} · ${payee}`}
       meta={[
         formatDay(payment.createdAt),
         sourceLabel(
           { kind: payment.sourceKind, name: payment.accountName },
           payment.severalDrawers,
         ),
-        keepCodeWhole(bill.billNumber),
+        ...(bill === null ? [] : [keepCodeWhole(bill.billNumber)]),
       ].join(' · ')}
-      hint={voidPaymentHint(payment)}
+      hint={voidPaymentHint(payment, bill?.status === 'void')}
     />
   );
 }
 
-export interface VoidGudangPaymentStepProps extends Omit<VoidPaymentStepProps, 'bill' | 'payment'> {
+export interface VoidGudangPaymentStepProps extends Omit<
+  VoidPaymentStepProps,
+  'payee' | 'bill' | 'payment'
+> {
   readonly gudang: GudangChoice;
   readonly payment: GudangPaymentRow;
 }
@@ -304,7 +322,7 @@ function VoidFormStep({
   onCancel,
   onRegisterDiscardGuard,
   testID = 'purchasing.voidPayment',
-}: Omit<VoidPaymentStepProps, 'bill' | 'payment' | 'onDone'> & {
+}: Omit<VoidPaymentStepProps, 'payee' | 'bill' | 'payment' | 'onDone'> & {
   readonly form: VoidPaymentForm;
   readonly headline: string;
   readonly meta: string;
@@ -315,6 +333,7 @@ function VoidFormStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.pay.voidTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.pay.voidConfirm')}

@@ -222,6 +222,37 @@ test('an owner voids a delivery recorded by mistake, with a reason', async ({ pa
   await shoot(page, 'void-receipt-done');
 });
 
+test('a delivery whose parts already left says why it cannot be voided', async ({ page }) => {
+  // Every battery it brought leaves the shelf.
+  await openItems(page, 'owner');
+  await tap(page, 'items.sections.stock');
+  await page.getByTestId('inventory.list.search.field').first().fill('Baterai Redmi 9');
+  await page.getByText('Baterai Xiaomi Redmi 9/Note 9 Original').first().click();
+  await tap(page, 'inventory.part.toRusak');
+  const more = page.getByTestId('inventory.rusakStep.qty.increase').first();
+  while (await more.isEnabled()) await more.click();
+  await tap(page, 'inventory.rusakStep.cause.store');
+  await page.getByTestId('inventory.rusakStep.note.field').first().fill('Terendam air');
+  await page.getByTestId('inventory.rusakStep.primary').last().click();
+  await expect(page.getByTestId('inventory.rusakStep.cause')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kembali', exact: true }).last().click();
+  await tap(page, 'items.sections.orders');
+  await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();
+  await rowWith(page, 'Mitra Ponsel Jayapura').click();
+  // Its bill sets what its parts cost, so a price is changed there.
+  const onBill = page.getByRole('button', { name: /^Ubah lewat tagihan/ }).first();
+  await onBill.scrollIntoViewIfNeeded();
+  await shoot(page, 'cost-from-bill');
+  // Nothing else is left to do on it, so the action stands at the end of the page.
+  await tap(page, 'purchasing.order.voidReceipt');
+  await expect(
+    page.getByText(/tidak dapat dibatalkan karena sebagian barangnya sudah tidak\sada di\sstok/),
+  ).toHaveCount(1);
+  await expect(page.getByTestId('purchasing.voidReceipt.reason.field')).toHaveCount(0);
+  await expect(page.getByTestId('purchasing.voidReceipt.primary').last()).toBeDisabled();
+  await shoot(page, 'void-receipt-blocked');
+});
+
 test('with two deliveries standing, the owner picks which one to void', async ({ page }) => {
   await openBuying(page);
   await page.getByTestId('purchasing.orders.filter').getByText('Selesai', { exact: true }).click();

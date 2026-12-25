@@ -350,6 +350,12 @@ const source = {
         pickEnd: 'Pilih tanggal akhir',
       },
       count: { most: 'Paling banyak {count}.', least: 'Paling sedikit {count}.' },
+      discard: {
+        title: 'Buang data ini?',
+        message: 'Data yang belum disimpan akan hilang.',
+        confirm: 'Buang',
+        keep: 'Lanjutkan mengisi',
+      },
     },
     auth: {
       switcher: {
@@ -3319,6 +3325,12 @@ export const resources = {
           pickEnd: 'Pick the end date',
         },
         count: { most: 'At most {count}.', least: 'At least {count}.' },
+        discard: {
+          title: 'Discard this?',
+          message: 'Anything not saved will be lost.',
+          confirm: 'Discard',
+          keep: 'Keep editing',
+        },
       },
       auth: {
         switcher: {

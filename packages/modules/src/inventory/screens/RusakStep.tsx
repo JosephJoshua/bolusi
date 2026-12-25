@@ -50,6 +50,7 @@ export function RusakStep({
     <FlowScreen
       chrome={chrome}
       title={ti(`inventory.rusak.${move}.title`)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti(`inventory.rusak.${move}.save`)}
       onPrimary={form.save}

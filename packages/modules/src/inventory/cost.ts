@@ -201,6 +201,11 @@ export interface CostFold {
    */
   readonly repriced: ReadonlyMap<string, number>;
   /**
+   * Movements that left below zero before the part had any price, by id: how many of their pieces the
+   * first priced receipt paid for (its `repriced`), so nothing about them waits for a price.
+   */
+  readonly pricedLater: ReadonlyMap<string, number>;
+  /**
    * The movements made while the item was Titip jual, by id, each with the supplier whose goods it
    * was then. Their `moved` is what the store came to owe (below zero) or no longer owes (above),
    * never the stock's worth.
@@ -288,6 +293,9 @@ export function foldCost(
   const worth = new Map<string, number>();
   const counts = new Map<string, number>();
   const repriced = new Map<string, number>();
+  const pricedLater = new Map<string, number>();
+  /** Pieces that left before any price, in the order they went. */
+  const leftUnpriced: { readonly id: string; readonly pieces: number }[] = [];
   /**
    * The worth `pieces` more (or, below zero, fewer) pieces add at the average, out of `onHand`.
    * The last pieces out take all the worth that is left, so nothing is lost to rounding.
@@ -480,6 +488,9 @@ export function foldCost(
       case 'sold':
         move(movement);
         shift(movement, total() - onHand, onHand);
+        if (average === null && total() < onHand) {
+          leftUnpriced.push({ id: movement.id, pieces: onHand - total() });
+        }
         break;
       case 'received': {
         move(movement);
@@ -501,6 +512,16 @@ export function foldCost(
                 : shareOf(cost, after, movement.qty);
           moved.set(movement.id, now - value);
           if (onHand <= 0 && now - value !== cost) repriced.set(movement.id, now - value - cost);
+          if (average === null) {
+            // The last pieces to leave are the ones below zero.
+            let below = -onHand;
+            for (let i = leftUnpriced.length - 1; i >= 0 && below > 0; i -= 1) {
+              const left = leftUnpriced[i]!;
+              const paid = Math.min(below, left.pieces);
+              pricedLater.set(left.id, paid);
+              below -= paid;
+            }
+          }
           value = now;
           average = movement.unitCost;
         } else {
@@ -534,6 +555,7 @@ export function foldCost(
     worth: plainValues(worth),
     counts: plainValues(counts),
     repriced: plainValues(repriced),
+    pricedLater,
     consigned,
     owed,
   };

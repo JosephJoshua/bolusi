@@ -84,6 +84,18 @@ test('a supplier’s warranty days, and a part’s own', async ({ page }) => {
   await days.scrollIntoViewIfNeeded();
   await days.fill('45');
   await shoot(page, '06-supplier-warranty-days');
+
+  // The part's own days show on its page in Stok, opened outside Belanja.
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.stock');
+  await page.getByTestId('inventory.list.search.field').first().fill('IC power');
+  await page.getByText('IC power Redmi Note 12').first().click();
+  const warranty = page.getByTestId('inventory.part.supplierWarranty').first();
+  await warranty.scrollIntoViewIfNeeded();
+  await expect(warranty).toContainText('Garansi supplier');
+  await shoot(page, '06b-part-warranty');
 });
 
 test('Siap diklaim makes a return for a supplier, and the return says how it travels', async ({

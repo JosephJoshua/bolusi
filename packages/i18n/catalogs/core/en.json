@@ -341,5 +341,11 @@
   "count": {
     "most": "At most {count}.",
     "least": "At least {count}."
+  },
+  "discard": {
+    "title": "Discard this?",
+    "message": "Anything not saved will be lost.",
+    "confirm": "Discard",
+    "keep": "Keep editing"
   }
 }

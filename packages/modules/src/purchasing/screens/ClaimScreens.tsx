@@ -469,6 +469,7 @@ export function ShippingStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.shipping.title')}
+      dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={tp('purchasing.shipping.save')}
       onPrimary={form.save}

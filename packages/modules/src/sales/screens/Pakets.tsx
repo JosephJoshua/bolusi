@@ -126,6 +126,7 @@ export function PaketsSurface({
       chrome={chrome}
       title={tsales('sales.pakets.title')}
       help={tsales('sales.pakets.hint')}
+      dirty={false}
       onBack={onClose}
       notice={note}
       onClearNotice={() => say(null)}
@@ -236,6 +237,7 @@ function PaketStep({
     <FlowScreen
       chrome={chrome}
       title={tsales(row === null ? 'sales.pakets.newTitle' : 'sales.pakets.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         form.confirming !== null ? (

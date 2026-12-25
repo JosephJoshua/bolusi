@@ -103,6 +103,7 @@ export function OpeningKitScreen({
       chrome={chrome}
       title={tn('repair.opening.title')}
       help={tn('repair.opening.help')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -194,6 +195,7 @@ function CancelStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.opening.cancel')}
+      dirty={form.reason.trim() !== ''}
       onBack={onBack}
       primaryLabel={tn('repair.opening.cancel')}
       primaryVariant="destructive"
@@ -242,6 +244,7 @@ function ImportSteps({
       <FlowScreen
         chrome={chrome}
         title={title}
+        dirty={false}
         onBack={onClose}
         primaryLabel={tn('repair.opening.pick')}
         onPrimary={() => void importer.pick()}
@@ -276,6 +279,7 @@ function ImportSteps({
       <FlowScreen
         chrome={chrome}
         title={title}
+        dirty={false}
         onBack={onClose}
         primaryLabel={t('core.action.close')}
         onPrimary={onClose}
@@ -320,6 +324,7 @@ function ImportSteps({
     <FlowScreen
       chrome={chrome}
       title={importer.fileName ?? title}
+      dirty={false}
       onBack={onClose}
       primaryLabel={
         saving && importer.progress !== null

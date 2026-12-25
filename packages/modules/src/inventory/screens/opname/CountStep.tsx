@@ -80,6 +80,7 @@ export function CountStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.count.title')}
+      dirty={counted !== (line.counted ?? 0) || rusak !== line.countedRusak}
       onBack={onDone}
       help={ti('inventory.opname.count.zeroHint')}
       primaryLabel={ti('inventory.opname.count.save')}

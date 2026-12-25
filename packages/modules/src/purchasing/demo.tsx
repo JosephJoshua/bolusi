@@ -34,9 +34,17 @@ import {
 } from './constants.js';
 import { allocate, consignmentBalance } from './payments/balances.js';
 import { demoClaims } from './claims/demo.js';
-import type { ConsignmentVisitRow, SupplierConsignmentRow } from './consignment/queries.js';
+import {
+  CONSIGNMENT_PAYMENTS_SHOWN,
+  type ConsignmentVisitRow,
+  type SupplierConsignmentRow,
+} from './consignment/queries.js';
 import { demoReturns } from './returns/demo.js';
-import type { PaymentRow, PaymentSourceRow } from './payments/queries.js';
+import {
+  SUPPLIER_REFUNDS_SHOWN,
+  type PaymentRow,
+  type PaymentSourceRow,
+} from './payments/queries.js';
 import type {
   GudangAccountDetailRow,
   GudangArrivalRow,
@@ -341,7 +349,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     };
   };
   /** Money suppliers gave back, off their credit. */
-  const refunds: { supplierId: string; amount: number }[] = [];
+  const refunds: {
+    id: string;
+    supplierId: string;
+    amount: number;
+    account: string;
+    reference: string | null;
+    by: string;
+    createdAt: number;
+  }[] = [];
   let billCounter = 0;
   const nextBillNumber = (): string => `TG-W4M-${String((billCounter += 1)).padStart(4, '0')}`;
 
@@ -577,6 +593,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     id: payment.id,
     supplierId: payment.supplierId,
     billId: payment.billId,
+    consignment: payment.consignment,
     amount: payment.amount,
     source: payment.source,
     ...accountOf(payment.source),
@@ -1089,6 +1106,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           return {
             itemId: item.itemId,
             name: item.name,
+            theirs: true,
             onHand: item.onHand,
             rusak: item.rusak,
             received: moved(item.itemId, 'in'),
@@ -1106,6 +1124,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           note: visit.note,
           pieces: visit.pieces,
         })),
+        payments: readsMoney
+          ? payments
+              .filter((p) => p.consignment && p.supplierId === supplierId)
+              .map(paymentRow)
+              .reverse()
+              .slice(0, CONSIGNMENT_PAYMENTS_SHOWN)
+          : [],
         since,
         lastPaidAt,
         money: readsMoney
@@ -1114,6 +1139,38 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       };
       return Promise.resolve({ rows: [page], nextCursor: null });
     },
+    consignmentDebts: () => {
+      const who = actor().permissions;
+      return Promise.resolve({
+        rows: who.includes(INVENTORY_PERMISSION.readCost)
+          ? suppliers
+              .map((s) => ({
+                supplierId: s.id,
+                supplierName: s.name,
+                owed: consignmentBalance(consignmentTotal(s.id), consignmentPaid(s.id)).owed,
+              }))
+              .filter((row) => row.owed > 0)
+              .sort((a, b) => a.supplierName.localeCompare(b.supplierName))
+          : [],
+        nextCursor: null,
+      });
+    },
+    supplierRefunds: (input) =>
+      Promise.resolve({
+        rows: refunds
+          .filter((r) => r.supplierId === input['supplierId'])
+          .reverse()
+          .slice(0, SUPPLIER_REFUNDS_SHOWN)
+          .map((r) => ({
+            id: r.id,
+            amount: r.amount,
+            ...accountOf(r.account),
+            reference: r.reference,
+            createdByName: r.by,
+            createdAt: r.createdAt,
+          })),
+        nextCursor: null,
+      }),
     supplierCredit: (input) => {
       const all = balances();
       const owed = bills
@@ -1447,7 +1504,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         account: String(input['account']),
         own: false,
       });
-      refunds.push({ supplierId, amount });
+      const reference = typeof input['reference'] === 'string' ? input['reference'].trim() : '';
+      refunds.push({
+        id: refundId,
+        supplierId,
+        amount,
+        account: String(input['account']),
+        reference: reference === '' ? null : reference,
+        by: actor().name,
+        createdAt: clock(),
+      });
       return Promise.resolve({ refundId });
     },
     voidSupplierPayment: (input) => {

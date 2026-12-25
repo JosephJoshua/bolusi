@@ -57,6 +57,7 @@ export function SupplierForm({
       title={tp(
         supplier === undefined ? 'purchasing.supplier.add' : 'purchasing.supplier.editTitle',
       )}
+      dirty={changed}
       onBack={onCancel}
       primaryLabel={tp('purchasing.supplier.save')}
       onPrimary={() => save(supplier?.archived ?? false)}
@@ -192,6 +193,7 @@ export function SupplierPickStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.supplier.pick')}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}

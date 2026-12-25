@@ -148,6 +148,7 @@
     "costLine": "{qty} × {price}",
     "costLineAverage": "{qty} pieces, {price} each on average",
     "costTotal": "Total cost of what arrived",
+    "costBill": "Change on bill {number}",
     "costUnpriced": "{count} items have no buy price yet",
     "returnOver": "Return the extra",
     "receiptVoidedTitle": "Receipt voided",
@@ -288,7 +289,13 @@
     "warranty": "Warranty length (days)",
     "warrantyNone": "None",
     "warrantyDays": "{count}-day warranty",
-    "warrantyTooLong": "At most {max} days."
+    "warrantyTooLong": "At most {max} days.",
+    "still": {
+      "bills": "Bills of {amount} are unpaid.",
+      "consignment": "Consignment of {amount} is unpaid.",
+      "goods": "{count} consignment pieces are still in this store.",
+      "returns": "{count} returns are still with the supplier."
+    }
   },
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
@@ -387,6 +394,7 @@
     "voidTitle": "Void this bill?",
     "voidAction": "Void bill",
     "voidHint": "A voided bill stays in the history but no longer counts.",
+    "voidHintPaid": "The {amount} paid on this bill becomes supplier credit. If the money never went out, cancel the payment on this page too.",
     "voidReason": "Reason",
     "voidConfirm": "Void bill",
     "voidReasonFirst": "Write the reason first.",
@@ -456,10 +464,16 @@
     "void": "Cancel",
     "voidLabel": "Cancel payment of {amount}, {date}",
     "voidTitle": "Cancel this payment?",
-    "voidHint": "The bill is owed this amount again, and the money goes back to {source}.",
-    "voidHintOwner": "The bill is owed this amount again, and the money goes back to the owner.",
     "voidConfirm": "Cancel payment",
-    "balanceHint": "Left on the bill: {amount}"
+    "balanceHint": "Left on the bill: {amount}",
+    "voidOwed": "The bill is owed this amount again.",
+    "voidConsignment": "This amount is owed for consignment again.",
+    "voidCredit": "The supplier credit goes down by this amount.",
+    "voidBack": "The money goes back to {source}.",
+    "voidBackOwner": "The money goes back to the owner.",
+    "aboveTitle": "Pay more than is owed?",
+    "aboveMessage": "{owed} is owed. The extra {more} is kept for the next payment.",
+    "aboveKeep": "Change the amount"
   },
   "refund": {
     "title": "Receive money from supplier",
@@ -471,7 +485,8 @@
     "amountFirst": "Enter the amount received first.",
     "noAccount": "This store has no account to receive this money yet.",
     "aboveCredit": "At most {amount}, this supplier’s credit.",
-    "hint": "The supplier’s credit goes down by this amount."
+    "hint": "The supplier’s credit goes down by this amount.",
+    "received": "Money received from the supplier"
   },
   "view": {
     "orders": "Orders",
@@ -511,7 +526,7 @@
     "historyTitle": "{outcome}: {count} pcs",
     "creditLine": "Credit {amount}",
     "creditBill": "Lowers {bill}",
-    "creditHeld": "Held as supplier credit",
+    "creditHeld": "Added to supplier credit",
     "settleAction": "Record outcome",
     "done": {
       "sent": "Return sent. Stock is lowered.",
@@ -548,10 +563,10 @@
       "refusedHint": "The items go back into stock.",
       "refusedRusakHint": "The items go back to Damaged.",
       "refusedBothHint": "The items go back where they came from, Stock or Damaged.",
-      "creditedHint": "The credit lowers a bill, or is held for the next one.",
+      "creditedHint": "The credit pays the supplier’s unpaid bills. What is left is kept for the next one.",
       "amount": "Credit amount",
       "against": "Credit goes to",
-      "held": "Hold as supplier credit",
+      "held": "Add to supplier credit",
       "billOwed": "{bill} · {amount} left",
       "reference": "Credit note no.",
       "note": "Note",
@@ -574,6 +589,7 @@
   "receiptVoid": {
     "choice": "{when} · {count} items",
     "which": "Choose a delivery",
+    "blocked": "This delivery cannot be cancelled because some of its parts have already left stock.",
     "pickFirst": "Choose a delivery first.",
     "title": "Void receipt",
     "hint": "Stock goes down by {count} items and the order waits for them again.",
@@ -667,6 +683,7 @@
     "newOrder": "Order parts",
     "payOverdue": "Pay bill",
     "nothing": "No open orders, bills or returns.",
+    "nothingNoBills": "No order or return is open.",
     "notFound": "Supplier not found.",
     "credit": "Credit with supplier",
     "take": "Take back"
@@ -837,13 +854,18 @@
       "period": "Sold in total: {amount}",
       "before": "Left from before: {amount}",
       "ahead": "Paid ahead: {amount}",
-      "settled": "Paid in full."
+      "settled": "Paid in full.",
+      "returned": "Returned by customers: {amount}",
+      "cameBack": "Returned by customers {qty} = {amount}"
     },
     "itemCount": "{count} items",
     "ahead": "Paid ahead",
     "settled": "Paid in full",
     "neverPaid": "Never paid yet.",
-    "dateField": "From"
+    "dateField": "From",
+    "cameBack": "Returned by customers {count}",
+    "debt": "Consignment {supplier}",
+    "openDebt": "Consignment {supplier}, {amount} unpaid. Open supplier"
   },
   "aiDraft": {
     "title": "Supplier order · not placed yet",

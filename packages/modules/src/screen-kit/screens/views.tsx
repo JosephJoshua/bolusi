@@ -26,6 +26,9 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
+import { entryDiscardCopy } from '../discard-copy.js';
+import { useDiscardConfirm } from './discard.js';
+import { useStepGuard } from './leave-step.js';
 
 /**
  * Render a read's loading, unauthorized and error states, and `ready` through `children`. A missing
@@ -148,6 +151,7 @@ export function FlowScreen({
   chrome,
   account = false,
   title,
+  dirty,
   onBack,
   hideBack = false,
   primaryLabel,
@@ -178,6 +182,12 @@ export function FlowScreen({
    */
   readonly account?: boolean | undefined;
   readonly title: string;
+  /**
+   * Whether leaving now loses what the person typed or chose: every back then asks first. False
+   * while a form is as it opened, prefilled or not, and on a step with nothing to fill in or whose
+   * draft is kept. `asks`: the step asks by itself (`useDiscardConfirm`, with its own words).
+   */
+  readonly dirty: boolean | 'asks';
   readonly onBack: () => void;
   /** A page beside its list on a wide screen: the list is the way back, so no back arrow. */
   readonly hideBack?: boolean | undefined;
@@ -233,6 +243,13 @@ export function FlowScreen({
   const opened = useId();
   useToastScope(`step:${testID}:${opened}`, { over: true });
   const staleNow = busy || stale === undefined ? null : stale;
+  const discard = useDiscardConfirm({
+    // A stale step cannot be finished, so there is nothing left to keep.
+    dirty: dirty === true && staleNow === null,
+    copy: entryDiscardCopy(),
+    onRegisterDiscardGuard: useStepGuard(),
+    testID,
+  });
   return (
     <AppShell
       scrollable
@@ -240,11 +257,11 @@ export function FlowScreen({
       wide={wide}
       title={title}
       titleVariant="detail"
-      onBack={hideBack ? undefined : onBack}
+      onBack={hideBack ? undefined : () => discard.requestLeave(onBack)}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={account ? chrome.avatar : null}
-      overlay={overlay}
+      overlay={discard.overlay ?? overlay}
       help={
         help === undefined
           ? undefined

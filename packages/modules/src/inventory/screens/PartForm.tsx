@@ -114,6 +114,7 @@ export function PartForm({
             ? 'inventory.form.addTitle'
             : 'inventory.form.editTitle',
       )}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={saveLabel ?? ti('inventory.action.save')}
       onPrimary={() => save()}

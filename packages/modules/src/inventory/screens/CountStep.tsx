@@ -60,6 +60,7 @@ export function CountStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.count.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.count.save')}
       onPrimary={save}
@@ -82,6 +83,7 @@ export function CountStep({
           max={MAX_TYPED_COUNT}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
+          limitLabel={limitText}
           caption={farAbove ? ti('inventory.count.farAbove') : caption}
           captionTone={needsReason || farAbove || counted === null ? 'warning' : 'muted'}
           testID={`${testID}.counted`}

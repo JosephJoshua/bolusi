@@ -74,6 +74,7 @@ export function FilterStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.filterStep.title')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={ti('inventory.filterStep.show')}
       onPrimary={() => onApply(draft)}

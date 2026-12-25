@@ -243,6 +243,7 @@ function QuoteDetailStep({
       chrome={chrome}
       // The number alone: a long title would split it at a large font.
       title={quote === null ? tsales('sales.quotes.title') : quote.quoteNumber}
+      dirty={false}
       onBack={onBack}
       primaryLabel={sells ? tsales('sales.quote.sell') : undefined}
       onPrimary={sells ? () => onSell(quote) : undefined}
@@ -389,6 +390,7 @@ function QuoteCancelStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.quote.cancel')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={tsales('sales.quote.cancel')}
       primaryVariant="destructive"

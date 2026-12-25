@@ -38,6 +38,7 @@ import {
   MAX_SUPPLIER_REF,
   MAX_UNIT_PRICE,
 } from '../constants.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { tp } from '../i18n.js';
 import { FaultyNote } from './FaultyNote.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
@@ -96,12 +97,7 @@ export function BillForm({
 }: BillFormProps): React.JSX.Element {
   const discard = useDiscardConfirm({
     dirty,
-    copy: {
-      title: tp('purchasing.discard.title'),
-      message: tp('purchasing.discard.message'),
-      confirm: tp('purchasing.discard.confirm'),
-      keep: tp('purchasing.discard.keep'),
-    },
+    copy: entryDiscardCopy(),
     onRegisterDiscardGuard,
     testID,
   });
@@ -120,6 +116,7 @@ export function BillForm({
     <FlowScreen
       chrome={chrome}
       title={tp(billId === undefined ? 'purchasing.bill.newTitle' : 'purchasing.bill.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.bill.save')}

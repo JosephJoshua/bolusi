@@ -84,6 +84,7 @@ export function LabelStep({
 
   return (
     <FlowScreen
+      dirty="asks"
       chrome={
         form.problem === null
           ? chrome

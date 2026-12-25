@@ -734,8 +734,8 @@ function stockRow(
 }
 
 /**
- * Parts put into Rusak by hand: the part and how many, where from (a servisan it came back off, or
- * set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
+ * Parts put into Rusak: the part and how many, where from (a servisan or a sale it came back from,
+ * or set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
  * is in the opened record.
  */
 function rusakRow(
@@ -744,7 +744,8 @@ function rusakRow(
   mayChange: boolean,
   worth: number | null,
 ): FlaggedRow {
-  const fromUse = movement.kind === 'put_back' && movement.useLabel !== null;
+  const fromUse =
+    (movement.kind === 'put_back' || movement.kind === 'sold') && movement.useLabel !== null;
   const cause = movement.rusakCause;
   return {
     rusak: { cause, mayChange },

@@ -341,5 +341,11 @@
   "count": {
     "most": "Paling banyak {count}.",
     "least": "Paling sedikit {count}."
+  },
+  "discard": {
+    "title": "Buang data ini?",
+    "message": "Data yang belum disimpan akan hilang.",
+    "confirm": "Buang",
+    "keep": "Lanjutkan mengisi"
   }
 }

@@ -58,13 +58,14 @@ import {
   supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useOftenFaulty } from '../often-faulty.js';
 import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
 import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 
-export function discardCopy(): DiscardCopy {
+function orderDiscardCopy(): DiscardCopy {
   return {
     title: tp('purchasing.discard.title'),
     message: tp('purchasing.discard.message'),
@@ -131,7 +132,7 @@ export function OrderDialog({
         description={order?.orderNumber}
         runner={runner}
         dirty={draftChanged(draft, start)}
-        discard={discardCopy()}
+        discard={orderDiscardCopy()}
         onClose={onClose}
         // Goods on a nota are already here: the order is placed and goes straight to Terima barang.
         submitLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
@@ -353,7 +354,7 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
       description={`${order.orderNumber} · ${order.supplierName}`}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.receive.save')}
       onSubmit={form.save}
@@ -490,7 +491,7 @@ export function SupplierDialog({
         )}
         runner={runner}
         dirty={changed}
-        discard={discardCopy()}
+        discard={entryDiscardCopy()}
         onClose={onClose}
         submitLabel={tp('purchasing.supplier.save')}
         onSubmit={() => save(supplier?.archived ?? false)}
@@ -590,7 +591,7 @@ export function VoidReceiptDialog({
   onDone,
 }: {
   readonly order: OrderDetailRow;
-  /** The deliveries that can be voided, newest first; with more than one, the dialog asks which. */
+  /** The deliveries that stand, newest first; with more than one, the dialog asks which. */
   readonly receipts: readonly ReceiptRow[];
   readonly onClose: () => void;
   readonly onDone: () => void;
@@ -609,14 +610,14 @@ export function VoidReceiptDialog({
       description={receipts.length > 1 ? order.orderNumber : form.reference}
       runner={runner}
       dirty={reason.trim() !== ''}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.receiptVoid.confirm')}
       destructive
       onSubmit={save}
       submitDisabled={!form.ready}
       hint={
-        form.ready
+        form.ready || form.blocked
           ? null
           : tp(
               receipt === null
@@ -649,14 +650,16 @@ export function VoidReceiptDialog({
           <p className="text-body text-text-muted">{form.consequence}</p>
         </>
       )}
-      <TextArea
-        label={tp('purchasing.bill.voidReason')}
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-        maxLength={MAX_PURCHASING_NOTE}
-        rows={2}
-        data-testid={`${testId}.reason`}
-      />
+      {form.blocked ? null : (
+        <TextArea
+          label={tp('purchasing.bill.voidReason')}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={MAX_PURCHASING_NOTE}
+          rows={2}
+          data-testid={`${testId}.reason`}
+        />
+      )}
     </TaskDialog>
   );
 }

@@ -139,6 +139,7 @@ export interface DemoSalesDeps {
           readonly cause: RusakCause | null;
         },
         sale: { readonly id: string; readonly label: string },
+        reason: string,
       ) => void)
     | undefined;
   /** The store's customers, for the sale's customer pick. */
@@ -238,7 +239,13 @@ export interface DemoSalesDeps {
     | ((
         itemId: string,
         qty: number,
-        claim: { id: string; label: string; saleId: string; cause: RusakCause | null },
+        claim: {
+          id: string;
+          label: string;
+          saleId: string;
+          cause: RusakCause | null;
+          reason: string;
+        },
       ) => void)
     | undefined;
 }
@@ -835,6 +842,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       deps.takeBack?.(
         { ...line, cause: line.cause ?? null },
         { id: sale.id, label: sale.saleNumber },
+        String(input['reason']).trim(),
       );
     }
     const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
@@ -1803,6 +1811,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           deps.takeBack?.(
             { itemId: line.itemId, qty: line.qty - line.returned, damaged: false, cause: null },
             { id: sale.id, label: sale.saleNumber },
+            String(input['reason']).trim(),
           );
         }
         deps.cancel?.({
@@ -1909,6 +1918,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           label: sale.saleNumber,
           saleId: sale.id,
           cause: (input['cause'] as RusakCause | undefined) ?? null,
+          reason: String(input['reason']).trim(),
         });
         recorded.set(sale.id, {
           ...sale,

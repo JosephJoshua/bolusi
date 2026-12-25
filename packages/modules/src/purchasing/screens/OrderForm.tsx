@@ -118,6 +118,7 @@ export function OrderForm({
     <FlowScreen
       chrome={chrome}
       title={tp(orderId === undefined ? 'purchasing.form.newTitle' : 'purchasing.form.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       // Goods on a nota are already here: the order is placed and goes straight to Terima barang.

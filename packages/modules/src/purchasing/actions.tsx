@@ -1,16 +1,17 @@
 // Purchasing's commands on the phone and the PC: saving and placing an order, cancelling it,
 // receiving what came, pricing a delivered part, saving or voiding a supplier bill, saving a
 // supplier, and sending and settling a return. Paying a supplier lives in `pay.tsx`. The screens only lay the forms out.
-import { joinFactsWhole } from '@bolusi/i18n';
+import { formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
 import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { MAX_WARRANTY_DAYS } from './claims/claimable.js';
-import { PURCHASING_PERMISSION } from './constants.js';
+import { PURCHASING_PERMISSION, buysParts, opensBills } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import {
   draftOf,
@@ -265,7 +266,9 @@ export function useVoidReceipt(
   readonly reference: string;
   /** What the delivery brought, as the confirm names it ("LCD Redmi Note 10 × 2"). */
   readonly summary: string;
-  /** What voiding it does, in one sentence. */
+  /** Some of its parts have left stock, so it cannot be voided: `consequence` says so. */
+  readonly blocked: boolean;
+  /** What voiding it does, or why it cannot be, in one sentence. */
   readonly consequence: string;
   /** A save waits for the delivery and the reason. */
   readonly ready: boolean;
@@ -275,6 +278,7 @@ export function useVoidReceipt(
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const when = receipt === null ? '' : receiptWhen(receipt);
+  const blocked = receipt !== null && !receipt.reversible;
   return {
     runner,
     reason,
@@ -282,9 +286,14 @@ export function useVoidReceipt(
     when,
     reference: joinFactsWhole([order.orderNumber, when]),
     summary: receipt === null ? '' : receiptItemsLine(receipt),
+    blocked,
     consequence:
-      receipt === null ? '' : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
-    ready: receipt !== null && reason.trim() !== '',
+      receipt === null
+        ? ''
+        : blocked
+          ? tp('purchasing.receiptVoid.blocked')
+          : tp('purchasing.receiptVoid.hint', { count: receiptCount(receipt) }),
+    ready: receipt !== null && !blocked && reason.trim() !== '',
     save: () => {
       if (receipt === null) return;
       void runner
@@ -338,6 +347,7 @@ export function useSupplierForm(
 ): SupplierForm {
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
+  const still = useSupplierStill(supplier?.archived === false ? supplier.id : null);
   const [name, setName] = useState(supplier?.name ?? '');
   const [phone, setPhone] = useState(supplier?.phone ?? '');
   const [note, setNote] = useState(supplier?.note ?? '');
@@ -407,9 +417,51 @@ export function useSupplierForm(
     },
     archiveCopy: {
       title: tp('purchasing.supplier.archiveTitle', { name: supplier?.name ?? '' }),
-      message: tp('purchasing.supplier.archiveMessage'),
+      message: [...still, tp('purchasing.supplier.archiveMessage')].join(' '),
     },
   };
+}
+
+/**
+ * What this store still has running with a supplier, a sentence each, so archiving them says it
+ * first: bills and Titip jual to pay, their goods here, and returns they still hold.
+ */
+function useSupplierStill(supplierId: string | null): readonly string[] {
+  const runtime = usePurchasingRuntime();
+  const readsBills = opensBills(runtime);
+  const buys = buysParts(runtime);
+  const receives = runtime.hasPermission(INVENTORY_PERMISSION.receive);
+  const query = usePurchasingQuery(
+    async (rt): Promise<readonly string[]> => {
+      if (supplierId === null) return [];
+      const [credit, titip, returns] = await Promise.all([
+        readsBills ? rt.query('supplierCredit', { supplierId }) : null,
+        receives ? rt.query('supplierConsignment', { supplierId }) : null,
+        buys
+          ? rt.query('listReturns', { filter: 'open', supplierIds: [supplierId], limit: 1 })
+          : null,
+      ]);
+      const billed = credit?.rows[0]?.owed ?? 0;
+      const owed = titip?.rows[0]?.money?.owed ?? 0;
+      const goods = (titip?.rows[0]?.items ?? []).reduce(
+        (sum, item) => sum + Math.max(0, item.onHand) + Math.max(0, item.rusak),
+        0,
+      );
+      const out = returns?.total ?? 0;
+      return [
+        ...(billed > 0
+          ? [tp('purchasing.supplier.still.bills', { amount: formatMoney(billed) })]
+          : []),
+        ...(owed > 0
+          ? [tp('purchasing.supplier.still.consignment', { amount: formatMoney(owed) })]
+          : []),
+        ...(goods > 0 ? [tp('purchasing.supplier.still.goods', { count: goods })] : []),
+        ...(out > 0 ? [tp('purchasing.supplier.still.returns', { count: out })] : []),
+      ];
+    },
+    `supplierStill:${supplierId ?? ''}:${String(readsBills)}:${String(receives)}:${String(buys)}`,
+  );
+  return query.status === 'ready' ? query.data : [];
 }
 
 /** Warranty days as their field shows them: empty for none. */

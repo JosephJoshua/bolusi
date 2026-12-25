@@ -101,6 +101,7 @@ export function PhoneCheck({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.check.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onCancel) : onCancel())}
       help={tn('repair.check.intro')}
       {...(check.total === 0

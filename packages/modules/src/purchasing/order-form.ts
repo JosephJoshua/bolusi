@@ -439,15 +439,16 @@ export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHis
 }
 
 /**
- * The deliveries an owner can void ("Batalkan penerimaan"), newest first: each that still stands
- * with all its parts still in stock. Empty for whoever may not void one.
+ * The deliveries "Batalkan penerimaan" lists, newest first: each that still stands, and none for
+ * whoever may not void one. One whose parts have
+ * partly left stock is here too, so its page says why it cannot be voided (`useVoidReceipt`).
  */
-export function voidableReceipts(
+export function standingReceipts(
   order: Pick<OrderDetailRow, 'receipts'>,
   who: { hasPermission(permissionId: string): boolean },
 ): readonly ReceiptRow[] {
   if (!who.hasPermission(INVENTORY_PERMISSION.voidReceipt)) return [];
-  return order.receipts.filter((receipt) => receipt.voidedAt === null && receipt.reversible);
+  return order.receipts.filter((receipt) => receipt.voidedAt === null);
 }
 
 /** How many pieces a delivery brought. */
@@ -460,10 +461,6 @@ export function receiptWhen(receipt: Pick<ReceiptRow, 'at'>): string {
   return formatDayTime(receipt.at).replaceAll(' ', '\u00a0');
 }
 
-/**
- * A delivery as the choice of which to void names it, when more than one can be: when it came and
- * its size ("21/07/2026 03.01 · 2 barang"), each fact kept on one line.
- */
 /** What a delivery brought, as a choice of it names it under its time: "LCD Redmi Note 10 × 2". */
 export function receiptItemsLine(receipt: Pick<ReceiptRow, 'lines'>): string {
   return receipt.lines
@@ -471,6 +468,10 @@ export function receiptItemsLine(receipt: Pick<ReceiptRow, 'lines'>): string {
     .join(', ');
 }
 
+/**
+ * A delivery as the choice of which to void names it, when more than one can be: when it came and
+ * its size ("21/07/2026 03.01 · 2 barang"), each fact kept on one line.
+ */
 export function receiptChoiceLabel(receipt: Pick<ReceiptRow, 'at' | 'lines'>): string {
   return tp('purchasing.receiptVoid.choice', {
     when: receiptWhen(receipt),

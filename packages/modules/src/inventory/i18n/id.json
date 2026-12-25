@@ -953,7 +953,7 @@
     },
     "causeLabel": "Penyebab rusak",
     "causeSupplier": "Cacat dari supplier",
-    "causeSupplierHint": "Dapat diklaim ke supplier",
+    "causeSupplierHint": "Dapat dikembalikan ke supplier",
     "causeStore": "Rusak di toko",
     "causeStoreHint": "Tidak dapat diklaim",
     "causeHint": "Pilih penyebab rusak terlebih dahulu.",

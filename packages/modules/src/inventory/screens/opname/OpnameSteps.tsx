@@ -101,6 +101,7 @@ export function StartStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.start.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.opname.start.submit')}
       onPrimary={start}
@@ -180,6 +181,7 @@ export function PaperStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.paper.type')}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}
@@ -238,6 +240,7 @@ export function PrintStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.paper.title')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={ti('inventory.opname.paper.submit')}
       onPrimary={form.print}
@@ -299,6 +302,7 @@ export function RecountStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.recount.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.opname.recount.submit')}
       onPrimary={save}
@@ -362,6 +366,7 @@ export function ApproveStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.approve.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.opname.approve.submit')}
       onPrimary={form.save}
@@ -456,6 +461,7 @@ export function RejectStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.reject.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.opname.reject.submit')}
       primaryVariant="destructive"

@@ -98,6 +98,7 @@ import {
   type VideoCapture,
   type VideoPlayback,
 } from '@bolusi/modules/screen-kit';
+import { leaveStep, Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { renderZone } from './src/navigation/RootNavigator.js';
 import { placeTabsShow, type SurfaceNav } from './src/navigation/surface.js';
@@ -1047,9 +1048,11 @@ export default function App(props: AppProps): React.JSX.Element {
    * avatar / sync-chip tap can no longer unmount a half-written draft with no confirm.
    */
   const leaveHome = useCallback((proceed: () => void): void => {
-    const nav = surfaceNavRef.current;
-    if (nav !== null) nav.requestLeave(proceed);
-    else proceed();
+    leaveStep(() => {
+      const nav = surfaceNavRef.current;
+      if (nav !== null) nav.requestLeave(proceed);
+      else proceed();
+    });
   }, []);
 
   /**
@@ -1120,7 +1123,12 @@ export default function App(props: AppProps): React.JSX.Element {
       MODULE_SURFACE_ROUTES.has(zone.route) &&
       surfaceNavRef.current !== null
     ) {
-      return surfaceNavRef.current.handleBack();
+      let handled = true;
+      // A step holding typed work asks first, and goes back once the person agrees.
+      leaveStep(() => {
+        handled = surfaceNavRef.current?.handleBack() ?? true;
+      });
+      return handled;
     }
     // The wizard asks before discarding typed input (§8.1) — BEFORE any target dispatch, because
     // where back would otherwise go is irrelevant to whether the user is about to lose work.
@@ -3999,7 +4007,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     salesRuntime !== null &&
                                     itemsRuntime !== undefined &&
                                     moneyRuntime !== null ? (
-                                      <View style={tab === 'sell' ? FILL : HIDDEN}>
+                                      <Shown when={tab === 'sell'}>
                                         <ShellTabsProvider tabs={bottomTabs('sell')}>
                                           <SellHome
                                             sales={salesRuntime}
@@ -4024,14 +4032,14 @@ export default function App(props: AppProps): React.JSX.Element {
                                             sections={sectionsOf(placesShown, 'sell')}
                                           />
                                         </ShellTabsProvider>
-                                      </View>
+                                      </Shown>
                                     ) : null}
                                     {showsRepair ? (
-                                      <View style={tab === 'repair' ? FILL : HIDDEN}>
+                                      <Shown when={tab === 'repair'}>
                                         <ShellTabsProvider tabs={bottomTabs('repair')}>
                                           {repairHome}
                                         </ShellTabsProvider>
-                                      </View>
+                                      </Shown>
                                     ) : null}
                                     {tab === 'kas' && moneyRuntime !== null ? (
                                       <View style={FILL}>
@@ -4102,7 +4110,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                       </View>
                                     ) : null}
                                     {showsItems && itemsRuntime !== undefined && itemsOpened ? (
-                                      <View style={tab === 'items' ? FILL : HIDDEN}>
+                                      <Shown when={tab === 'items'}>
                                         <ShellTabsProvider tabs={bottomTabs('items')}>
                                           <ItemsHome
                                             inventory={itemsRuntime}
@@ -4118,7 +4126,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             sections={sectionsOf(placesShown, 'items')}
                                           />
                                         </ShellTabsProvider>
-                                      </View>
+                                      </Shown>
                                     ) : null}
                                   </RailFrame>
                                 </ShellBannerProvider>

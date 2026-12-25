@@ -96,6 +96,7 @@ function RemindersForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.uncollected.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       help={tn('repair.reminders.help')}
       primaryLabel={tn('repair.reminders.save')}

@@ -65,6 +65,7 @@ import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnRow } from '../returns/queries.js';
 import { ClaimsSection } from './ClaimScreens.js';
 import { returnChip, returnProgress } from '../returns/return-form.js';
+import { useConsignmentDebts } from '../consignment-page.js';
 import { gudangStandingText, useGudangAccounts } from '../gudang/account.js';
 import type { GudangAccountRow } from '../gudang/queries.js';
 import type { GudangChoice } from '../runtime.js';
@@ -147,6 +148,7 @@ export function OrderList({
   const keepsSuppliers = buys && filter === 'suppliers';
   const [archived, setArchived] = useState(false);
   const gudangs = useGudangAccounts();
+  const debts = useConsignmentDebts();
   const [pages, setPages] = useState(1);
   // One search, one choice of suppliers and of days across the views: switching view keeps what is looked for.
   const [text, setText] = useState('');
@@ -530,7 +532,26 @@ export function OrderList({
           />
         </View>
       ) : null}
-      {/* What the store owes its Gudang sits above the suppliers' bills, in every bills view. */}
+      {/* What the store owes for Titip jual or to its Gudang has no bill and sits above the suppliers' bills, in every bills view. */}
+      {bills && !searching
+        ? debts.map((debt) => (
+            <RecordRow
+              key={debt.supplierId}
+              title={tp('purchasing.consignment.debt', { supplier: debt.supplierName })}
+              trailing={<Amount value={debt.owed} />}
+              spoken={tp('purchasing.consignment.openDebt', {
+                supplier: debt.supplierName,
+                amount: formatMoney(debt.owed),
+              })}
+              chip={null}
+              details={null}
+              meta={tp('purchasing.consignment.owed')}
+              selected={false}
+              onPress={() => onOpenSupplier(debt.supplierId)}
+              testID={`${testID}.titip.${debt.supplierId}`}
+            />
+          ))
+        : null}
       {bills && !searching
         ? gudangs.map(({ gudang, account }) => (
             <GudangRow

@@ -109,6 +109,7 @@ export function RecurringCostsSurface({
     <FlowScreen
       chrome={chrome}
       title={tm('money.recurring.title')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -188,6 +189,7 @@ function RecurringForm({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         confirming && stop !== null ? (

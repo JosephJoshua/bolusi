@@ -170,6 +170,7 @@ function ClockToday({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.clock.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
       onPrimary={clock.clock}
@@ -1087,6 +1088,7 @@ function LeaveStep({
           ? tpay('pay.leave.title')
           : tpay('pay.leave.titleFor', { name: form.name })
       }
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.leave.save')}
@@ -1213,6 +1215,7 @@ function AttendanceSettingStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.attendanceSet.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.attendanceSet.save')}

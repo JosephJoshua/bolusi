@@ -30,13 +30,14 @@ export function SettleStep({
   onCancel,
   testID = 'inventory.settle',
 }: SettleStepProps): React.JSX.Element {
-  const { runner, counts, set, reason, setReason, over, problem, writesOff, save } =
+  const { runner, counts, set, reason, setReason, over, problem, writesOff, dirty, save } =
     useSettleTransfer(transfer, onDone);
 
   return (
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.transfer.settle.title')}
+      dirty={dirty}
       onBack={onCancel}
       primaryLabel={ti('inventory.transfer.settle.save')}
       onPrimary={save}

@@ -30,7 +30,7 @@ export function ReceiveTransferStep({
   onCancel,
   testID = 'inventory.receiveTransfer',
 }: ReceiveTransferStepProps): React.JSX.Element {
-  const { runner, counts, setCount, note, setNote, total, save } = useReceiveTransfer(
+  const { runner, counts, setCount, note, setNote, total, dirty, save } = useReceiveTransfer(
     transfer,
     onDone,
   );
@@ -39,6 +39,7 @@ export function ReceiveTransferStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.transfer.receive.title')}
+      dirty={dirty}
       onBack={onCancel}
       primaryLabel={ti('inventory.transfer.receive.save')}
       onPrimary={save}

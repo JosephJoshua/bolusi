@@ -283,6 +283,7 @@ export function TakePartStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.use.takeTitle')}
+      dirty={picked !== null}
       onBack={onCancel}
       primaryLabel={ti('inventory.use.takeAction')}
       onPrimary={take}
@@ -469,6 +470,7 @@ export function PutBackStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.use.putBackTitle')}
+      dirty={back.dirty}
       onBack={onCancel}
       primaryLabel={ti('inventory.use.putBackAction')}
       onPrimary={putBack}

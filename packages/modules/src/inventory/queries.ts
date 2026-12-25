@@ -48,6 +48,7 @@ import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
+import { cameBackReasons } from '../sales/came-back-reasons.js';
 import { slowItems, type SlowItem } from './slow-items.js';
 import { stockByPart } from './stock-sql.js';
 import { DAY_MS, REORDER_USE_DAYS } from './reorder.js';
@@ -328,6 +329,7 @@ async function toMovements(
     rows.map((row) => row.userId),
   );
   const transfers = await transfersOf(qctx, rows);
+  const reasons = await cameBackReasons(qctx as unknown as QueryContext<never>, rows);
   return rows.map((row) => ({
     id: row.id,
     itemId: row.itemId,
@@ -340,7 +342,7 @@ async function toMovements(
     useId: row.useId,
     useLabel: row.useLabel,
     transferId: row.useId === null ? null : (transfers.get(row.useId) ?? null),
-    note: row.note,
+    note: row.note ?? reasons.get(row.id) ?? null,
     photo: photoOf(row.photoJson),
     rusakCause: causeOf(row.rusakCause),
     userId: row.userId,

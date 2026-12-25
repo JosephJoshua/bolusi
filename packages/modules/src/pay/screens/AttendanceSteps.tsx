@@ -104,6 +104,7 @@ export function CorrectionStep({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={form.submitLabel}
@@ -192,6 +193,7 @@ export function SchedulesStep({
     <FlowScreen
       chrome={chrome}
       title={tpay('pay.schedule.title')}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}
@@ -260,6 +262,7 @@ export function ScheduleStep({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tpay('pay.schedule.save')}

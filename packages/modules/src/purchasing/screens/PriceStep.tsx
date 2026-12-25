@@ -42,6 +42,7 @@ export function PriceStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.price.title')}
+      dirty={digits !== (line.unitCost === null ? '' : String(line.unitCost))}
       onBack={onCancel}
       primaryLabel={tp('purchasing.price.save')}
       onPrimary={save}

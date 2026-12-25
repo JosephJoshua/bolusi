@@ -42,6 +42,7 @@ import {
   consignmentOwedFact,
   consignmentSoldLine,
   consignmentVisitLine,
+  hasConsignment,
   statementStartShown,
   statementStarts,
   useConsignmentVisit,
@@ -50,9 +51,12 @@ import {
   visitGroups,
   type ConsignmentDirection,
 } from '../consignment-page.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { tp } from '../i18n.js';
 import type { SupplierRow } from '../queries.js';
+import type { PaymentRow } from '../payments/queries.js';
 import { useOrderStoreName } from '../runtime.js';
+import { PaymentLines } from './PaymentLines.js';
 
 /** What the section asks the surface to open. */
 export type ConsignmentTask =
@@ -62,9 +66,10 @@ export type ConsignmentTask =
       readonly items: readonly ConsignmentItemRow[];
     }
   | { readonly kind: 'report' }
-  | { readonly kind: 'pay'; readonly owed: number };
+  | { readonly kind: 'pay'; readonly owed: number }
+  | { readonly kind: 'voidPayment'; readonly payment: PaymentRow };
 
-/** The supplier page's Titip jual section; nothing for a supplier with no Titip jual items. */
+/** The supplier page's Titip jual section; nothing for a supplier who never had any. */
 export function ConsignmentSection({
   consignment,
   canMove,
@@ -78,8 +83,8 @@ export function ConsignmentSection({
   readonly onTask: (task: ConsignmentTask) => void;
   readonly testID: string;
 }): React.JSX.Element | null {
-  if (consignment === null || consignment.items.length === 0) return null;
-  const { items, money, visits } = consignment;
+  if (!hasConsignment(consignment)) return null;
+  const { items, money, visits, payments } = consignment;
   const held = items.some((item) => item.onHand > 0 || item.rusak > 0);
   const owed = money === null ? null : consignmentOwedFact(money);
   return (
@@ -161,6 +166,16 @@ export function ConsignmentSection({
           ) : null}
         </View>
       ) : null}
+      {payments.length === 0 ? null : (
+        <View style={styles.visits} testID={`${testID}.payments`}>
+          <Text style={styles.visitsTitle}>{tp('purchasing.pay.payments')}</Text>
+          <PaymentLines
+            rows={payments}
+            onVoid={canPay ? (payment) => onTask({ kind: 'voidPayment', payment }) : null}
+            testID={`${testID}.payment`}
+          />
+        </View>
+      )}
       {visits.length === 0 ? null : (
         <View style={styles.visits} testID={`${testID}.visits`}>
           <Text style={styles.visitsTitle}>{tp('purchasing.consignment.history')}</Text>
@@ -206,12 +221,7 @@ export function ConsignmentVisitStep({
   const form = useConsignmentVisit(direction, supplier.id, items, onDone);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
-    copy: {
-      title: tp('purchasing.discard.title'),
-      message: tp('purchasing.discard.message'),
-      confirm: tp('purchasing.discard.confirm'),
-      keep: tp('purchasing.discard.keep'),
-    },
+    copy: entryDiscardCopy(),
     onRegisterDiscardGuard,
     testID,
   });
@@ -223,6 +233,7 @@ export function ConsignmentVisitStep({
           ? 'purchasing.consignment.receiveTitle'
           : 'purchasing.consignment.takeBackTitle',
       )}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={form.primaryLabel}
@@ -328,6 +339,7 @@ export function ConsignmentReportStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.consignment.reportTitle')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={tp(reachable ? 'purchasing.consignment.send' : 'purchasing.consignment.share')}
       onPrimary={send}
