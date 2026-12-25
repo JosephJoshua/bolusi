@@ -48,6 +48,8 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { SystemSigner } from '../oplog/system-op.js';
 import {
   INVENTORY_INTO_RUSAK,
+  INVENTORY_ODD_COST,
+  INVENTORY_ODD_COUNT,
   INVENTORY_STOCK_LOWERED,
   INVENTORY_TRANSFER_ARRIVAL_VOIDED,
   INVENTORY_TRANSFER_LOST,
@@ -202,6 +204,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_COUNT_REDONE,
       MONEY_CARD_AFTER_MATCH,
       INVENTORY_STOCK_LOWERED,
+      INVENTORY_ODD_COUNT,
       INVENTORY_INTO_RUSAK,
       INVENTORY_TRANSFER_LOST,
       INVENTORY_TRANSFER_ARRIVAL_VOIDED,
@@ -221,7 +224,9 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       SALES_RETURN_ARRIVED_LATE,
       SALES_CLAIM_ARRIVED_LATE,
       PURCHASING_ORDER_OVER,
+      // A bill that changed a typed price says both already.
       PURCHASING_BILL_REPRICED,
+      INVENTORY_ODD_COST,
       PAY_CLOCK_FAR,
       PAY_CLOCK_TIME_OFF,
       PAY_KASBON_OVERPAID,

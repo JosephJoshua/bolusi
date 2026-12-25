@@ -259,6 +259,10 @@ export const INVENTORY_CONFLICT_KEY = {
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
   /** A part, or a supplier, whose pieces come back faulty far more often than usual. */
   oftenFaulty: 'inventory.often_faulty',
+  /** A buy price far from the item's last one in the store (odd-cost.ts `costFar`). */
+  oddCost: 'inventory.odd_cost',
+  /** A single count far above what the store held (`countFarAbove`). */
+  oddCount: 'inventory.odd_count',
 } as const;
 
 export const INVENTORY_PERMISSION = {

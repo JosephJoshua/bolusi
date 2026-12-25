@@ -8,7 +8,9 @@ import {
   INVENTORY_CONFLICT_KEY,
   INVENTORY_OP,
   countLowersStock,
+  countOddlyHigh,
   movesIntoRusak,
+  oddCostsOf,
   settlesLost,
 } from '@bolusi/modules/inventory';
 
@@ -65,4 +67,44 @@ export const INVENTORY_TRANSFER_ARRIVAL_VOIDED: InvariantCheck = {
   conflictKey: INVENTORY_CONFLICT_KEY.transferArrivalVoided,
   severity: 'significant',
   fires: () => Promise.resolve(true),
+};
+
+/**
+ * `inventory:odd_count`: a single count far above what the store held, a digit too many. Stock that
+ * is not there hides what goes missing later, so the owner looks at it.
+ */
+export const INVENTORY_ODD_COUNT: InvariantCheck = {
+  name: 'inventory:odd_count',
+  appliesTo: [INVENTORY_OP.stockCounted],
+  conflictKey: INVENTORY_CONFLICT_KEY.oddCount,
+  severity: 'significant',
+  fires: (db, op) => countOddlyHigh(db as unknown as Parameters<typeof countOddlyHigh>[0], op),
+};
+
+/**
+ * `inventory:odd_cost`: a buy price at least twice, or at most half, the item's last one in the
+ * store. The form asked whoever typed it once already; a delivery is flagged once, however often it
+ * is priced again.
+ */
+export const INVENTORY_ODD_COST: InvariantCheck = {
+  name: 'inventory:odd_cost',
+  appliesTo: [INVENTORY_OP.stockCosted, INVENTORY_OP.openingCostSet],
+  conflictKey: INVENTORY_CONFLICT_KEY.oddCost,
+  severity: 'significant',
+  async fires(db, op) {
+    if (op.storeId === null) return false;
+    const [odd] = await oddCostsOf(
+      db as unknown as Parameters<typeof oddCostsOf>[0],
+      { tenantId: op.tenantId, storeId: op.storeId },
+      [op.entityId],
+    );
+    if (odd === undefined) return false;
+    const flagged = await db
+      .selectFrom('conflicts')
+      .select('id')
+      .where('conflictKey', '=', INVENTORY_CONFLICT_KEY.oddCost)
+      .where('entityId', '=', op.entityId)
+      .executeTakeFirst();
+    return flagged === undefined;
+  },
 };

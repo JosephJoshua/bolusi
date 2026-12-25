@@ -450,7 +450,10 @@
     "fixOpening": "Change opening cost",
     "currency": "Rp",
     "payout": "Payout",
-    "payoutSince": "In force since {date}"
+    "payoutSince": "In force since {date}",
+    "oddLast": "Last price {last}. Check it again.",
+    "oddAsk": "The buy price of {name} is far from its last one ({last}). Press Save again if it is right.",
+    "oddAskMany": "{count} buy prices are far from their last ones, {name} among them. Press Save again if they are right."
   },
   "bulk": {
     "open": "Add many",

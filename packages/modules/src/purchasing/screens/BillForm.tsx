@@ -24,6 +24,7 @@ import { StyleSheet, View } from 'react-native';
 import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { OddCostNote } from '../../inventory/screens/OddCostNote.js';
 import {
   FlowScreen,
   QueryView,
@@ -110,7 +111,7 @@ export function BillForm({
     `billSuppliers:${String(reloadNonce)}`,
   );
   const at = now();
-  const { runner, notaTaken, gap, due, save } = useSaveBill(draft, at, billId, onDone);
+  const { runner, notaTaken, gap, odd, due, save } = useSaveBill(draft, at, billId, onDone);
 
   const amountField = (text: string, max: number): string | null =>
     acceptsRupiahText(text, max) ? groupedRupiah(text) : null;
@@ -132,6 +133,7 @@ export function BillForm({
       onPrimary={save}
       primaryDisabled={gap !== null}
       primaryHint={gap === null ? undefined : tp(gap)}
+      asks={odd.message}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -347,6 +349,10 @@ export function BillForm({
                     keyboardType="number-pad"
                     selectTextOnFocus
                     testID={`${testID}.line.${line.itemId}.price`}
+                  />
+                  <OddCostNote
+                    text={odd.noteOf(line.itemId)}
+                    testID={`${testID}.line.${line.itemId}.odd`}
                   />
                   {price === null || line.qty < 2 ? null : (
                     <Text style={styles.caption} testID={`${testID}.line.${line.itemId}.amount`}>

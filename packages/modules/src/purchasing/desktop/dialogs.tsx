@@ -341,6 +341,7 @@ export interface ReceiveDialogProps {
 /** What the receive dialog says beside its buttons: what is missing, else what is left to look at. */
 function receiveDialogHint(form: ReceiveForm, reviewing: boolean): string | null {
   if (form.total === 0) return tp('purchasing.receive.nothing');
+  if (form.odd.message !== null) return form.odd.message;
   if (!reviewing || form.nota === null) return null;
   return notaGap(form.nota.summary);
 }
@@ -425,6 +426,8 @@ export function ReceiveDialog({ order, onClose, onDone }: ReceiveDialogProps): R
                     form.setPrice(line.itemId, price === null ? '' : String(price))
                   }
                   max={MAX_UNIT_COST}
+                  hint={form.odd.noteOf(line.itemId) ?? undefined}
+                  hintTone="warning"
                   disabled={(form.counts[line.itemId] ?? 0) === 0}
                   data-testid={`purchasing.desk.receive.line.${line.itemId}.price`}
                 />

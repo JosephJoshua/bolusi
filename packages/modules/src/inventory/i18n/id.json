@@ -450,7 +450,10 @@
     "fixOpening": "Ubah modal awal",
     "currency": "Rp",
     "payout": "Harga setor",
-    "payoutSince": "Berlaku sejak {date}"
+    "payoutSince": "Berlaku sejak {date}",
+    "oddLast": "Harga terakhir {last}. Periksa lagi.",
+    "oddAsk": "Harga beli {name} jauh berbeda dari harga terakhir ({last}). Tekan Simpan lagi jika sudah benar.",
+    "oddAskMany": "{count} harga beli jauh berbeda dari harga terakhir, termasuk {name}. Tekan Simpan lagi jika sudah benar."
   },
   "bulk": {
     "open": "Tambah banyak",

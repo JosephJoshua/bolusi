@@ -18,6 +18,7 @@ import {
   type FieldValues,
 } from './categories.js';
 import {
+  countFarAbove,
   countNeedsReason,
   type OutsideStockSinkKind,
   INVENTORY_CATEGORY_ENTITY,
@@ -226,6 +227,16 @@ export async function countLowersStock(db: Db, op: SignedOperation): Promise<boo
     id: op.entityId,
   });
   return countNeedsReason(payload.counted, held);
+}
+
+/**
+ * Whether a single count finds far more than the store held of a part it already had, which reads as
+ * a slip (`inventory:odd_count`). A first count is how stock is entered, whatever its number.
+ */
+export async function countOddlyHigh(db: Db, op: SignedOperation): Promise<boolean> {
+  const { itemId, counted } = payloadOf<{ itemId: string; counted: number }>(op);
+  const held = await onHandBefore(db, op, itemId, 'stock', { at: op.timestamp, id: op.entityId });
+  return held > 0 && countFarAbove(counted, held);
 }
 
 /**

@@ -1671,6 +1671,14 @@
       "owed": "{name} is not paid yet",
       "overpaid": "{name} was paid too much",
       "back": "Phone back {day}"
+    },
+    "oddCosts": {
+      "title": "Buy price far from the last",
+      "last": "Last price {last}/pc"
+    },
+    "oddCounts": {
+      "title": "Count far above stock",
+      "value": "{count} more"
     }
   },
   "bulk": {

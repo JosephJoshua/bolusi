@@ -84,7 +84,7 @@ const STEPS: Steps<World> = {
   'battery priced': async (w, s) =>
     owner(w).run('priceStock', {
       movementId: await newest(w, s['battery'].itemId),
-      unitCost: 90_000,
+      unitCost: 200_000,
     }),
   servisan: (w) =>
     w.repair('counter').run('openTicket', {
@@ -414,6 +414,22 @@ const WATCHED: Readonly<Record<string, Watched<World>>> = {
   'itemCost, the screen': about('itemCost', (w) => w.screen),
   'itemCost, the battery': about('itemCost', battery),
   averageCosts: { of, query: 'averageCosts', input: (w, s) => ({ itemIds: ours(w, s) }) },
+  // Not the parts on their way here: made up, they come with a price of their own.
+  lastCosts: {
+    of,
+    query: 'lastCosts',
+    input: (w, s) => ({
+      itemIds: ours(w, s).filter((itemId) => itemId !== w.first && itemId !== w.second),
+    }),
+  },
+  oddCosts: {
+    of,
+    query: 'oddCosts',
+    input: (_, s) => {
+      const ids = [s['its movement']?.movementId].filter((id) => id !== undefined);
+      return ids.length === 0 ? null : { movementIds: ids };
+    },
+  },
   productOptions: { of, query: 'productOptions', input: (w) => ({ productIds: [w.productId] }) },
   importMatches: { of, query: 'importMatches' },
   sameItems: {

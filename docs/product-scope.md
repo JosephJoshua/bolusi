@@ -2214,6 +2214,11 @@ The owner chose these six from the audit's list of what was missing.
   by a buyer. They are measured against everything fitted, sold or dead in 90 days. "Kembali
   garansi" shows them as "Cacat dari supplier". When another own store did the repair, a claim's
   failed part is the one that store fitted, if it fitted only one.
+- **A typed buy price far from the last one is asked about once.** At least twice, or at most half,
+  the item's last price in the store: receiving, pricing a delivery and a supplier bill say the last
+  price and save on a second press. The server flags it for the owner in Perlu dicek until it is
+  checked or put right, and flags a single count of 100 or more that is ten times what the store
+  held. Nothing is refused, and the first price or first count of an item is never asked about.
 
 ## Open product choices
 

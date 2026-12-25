@@ -322,7 +322,7 @@ export function BillDialog({
     `desk.billForm.suppliers:${String(reloadNonce)}`,
   );
   const at = Date.now();
-  const { runner, notaTaken, gap, due, save } = useSaveBill(draft, at, bill?.id, onDone);
+  const { runner, notaTaken, gap, odd, due, save } = useSaveBill(draft, at, bill?.id, onDone);
   // Another bill to look at: what is typed here is asked about first.
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
   const dirty = billDraftChanged(draft, from);
@@ -351,7 +351,7 @@ export function BillDialog({
       submitLabel={tp('purchasing.bill.save')}
       onSubmit={save}
       submitDisabled={gap !== null}
-      hint={gap === null ? null : tp(gap)}
+      hint={gap === null ? odd.message : tp(gap)}
       size="lg"
       testId={testId}
     >
@@ -555,6 +555,14 @@ export function BillDialog({
                       {price === null ? '' : formatMoney(line.qty * price)}
                     </span>
                   </div>
+                  {odd.noteOf(line.itemId) === null ? null : (
+                    <p
+                      className="text-small text-warning"
+                      data-testid={`${testId}.line.${line.itemId}.odd`}
+                    >
+                      {odd.noteOf(line.itemId)}
+                    </p>
+                  )}
                   {pieces === null ? null : (
                     <p
                       className="tabular text-small text-text-muted"

@@ -10,6 +10,8 @@ import { formatMoney } from '@bolusi/i18n';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useOddCostCheck, type OddCostCheck } from '../inventory/odd-cost-check.js';
+import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import { useCapture, type ActionRunner } from '../screen-kit/index.js';
 import { useReceiveOrder } from './actions.js';
@@ -138,6 +140,8 @@ export interface ReceiveForm {
   readonly setNote: (note: string) => void;
   readonly total: number;
   readonly dirty: boolean;
+  /** Which prices stand far from the last ones. */
+  readonly odd: OddCostCheck;
   readonly save: () => void;
   /** Filling from the nota; null when this person or device cannot (no AI switch, no camera). */
   readonly nota: NotaScan | null;
@@ -168,6 +172,17 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   const [pages, setPages] = useState<readonly PageState[]>([]);
   const [match, setMatch] = useState<NotaMatch | null>(null);
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
+
+  const odd = useOddCostCheck(
+    order.lines.map((line) => ({
+      itemId: line.itemId,
+      name: line.name,
+      unitCost:
+        (counts[line.itemId] ?? 0) > 0
+          ? parseRupiah(prices[line.itemId] ?? '', MAX_UNIT_COST)
+          : null,
+    })),
+  );
 
   const { capturePhoto, readNota } = runtime;
   const buys = buysParts(runtime);
@@ -360,7 +375,9 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
       pages.length > 0 ||
       Object.values(prices).some((digits) => digits !== ''),
     // The nota line each part was received by becomes the supplier's words for it.
-    save: () =>
+    odd,
+    save: () => {
+      if (!odd.passes()) return;
       saveReceipt(
         counts,
         note,
@@ -368,7 +385,8 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
         match === null
           ? []
           : Object.entries(match.fills).map(([itemId, line]) => ({ itemId, text: line.text })),
-      ),
+      );
+    },
     nota,
   };
 }

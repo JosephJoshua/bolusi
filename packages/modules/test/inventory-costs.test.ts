@@ -17,6 +17,7 @@ import {
 } from '../src/inventory/cost.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import { inventoryOperations } from '../src/inventory/operations.js';
+import { costFar } from '../src/inventory/odd-cost.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
 import type { ItemCostRow } from '../src/inventory/queries.js';
 import type { ReceiptCostRow } from '../src/purchasing/queries.js';
@@ -323,6 +324,61 @@ describe('buy prices at receiving', () => {
     const declared = inventoryOperations({} as never, {} as never, {} as never, {} as never);
     expect(declared['inventory.stock_costed']!.read).toBe('inventory.read_cost');
     expect(declared['inventory.stock_received']!.read).toBe('inventory.read');
+  });
+
+  test('a price far from the last one is told apart, until it is put right', async () => {
+    const h = await harness(7313);
+    const { lcd, battery, orderId } = await placed(h);
+    const receive = (unitCost: number) =>
+      h.purchasing(
+        'receiveOrder',
+        { orderId, lines: [{ itemId: lcd, qty: 1, unitCost }] },
+        h.storeOwnerId,
+      );
+    const last = async (beforeMovementId: string | null = null) =>
+      (
+        await h.queryInventory(
+          'lastCosts',
+          { itemIds: [lcd, battery], beforeMovementId },
+          h.storeOwnerId,
+        )
+      ).rows;
+    expect(await last()).toEqual([]);
+    await receive(185_000);
+    expect(await last()).toEqual([{ itemId: lcd, unitCost: 185_000 }]);
+    await receive(1_850_000);
+    const [, wrong] = (await orderCosts(h, orderId)).sort((a, b) => a.unitCost! - b.unitCost!);
+    const odd = async () =>
+      (
+        await h.queryInventory(
+          'oddCosts',
+          { movementIds: (await orderCosts(h, orderId)).map((row) => row.movementId) },
+          h.storeOwnerId,
+        )
+      ).rows;
+    expect(await odd()).toEqual([
+      expect.objectContaining({
+        movementId: wrong!.movementId,
+        itemName: 'LCD Redmi Note 10 + frame',
+        qty: 1,
+        unitCost: 1_850_000,
+        lastCost: 185_000,
+      }),
+    ]);
+    // Correcting it, the price before it is the one to compare with, not its own.
+    expect(await last(wrong!.movementId)).toEqual([{ itemId: lcd, unitCost: 185_000 }]);
+    await h.runInventory(
+      'priceStock',
+      { movementId: wrong!.movementId, unitCost: 190_000 },
+      h.storeOwnerId,
+    );
+    expect(await odd()).toEqual([]);
+    expect([costFar(200, 100), costFar(199, 100), costFar(50, 100), costFar(51, 100)]).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
   });
 
   test('a fix replaces the price; a price on anything but a delivery is refused', async () => {

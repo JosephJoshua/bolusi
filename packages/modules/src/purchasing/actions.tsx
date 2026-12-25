@@ -7,8 +7,9 @@ import { useState } from 'react';
 import { refusedAtField, useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { useOddCostCheck, type OddCostCheck } from '../inventory/odd-cost-check.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
-import { billGap, billInput, dueOnOf, type BillDraft } from './bills/bill-form.js';
+import { billGap, billInput, dueOnOf, draftUnitCost, type BillDraft } from './bills/bill-form.js';
 import type { BillDetailRow, BillRow } from './bills/queries.js';
 import { MAX_WARRANTY_DAYS } from './claims/claimable.js';
 import { PURCHASING_PERMISSION, buysParts, opensBills } from './constants.js';
@@ -141,14 +142,25 @@ export function useReceiveOrder(
 /** Fills in or fixes what a piece of one delivered part cost. */
 export function usePriceStock(
   line: ReceiptCostRow,
+  unitCost: number | null,
   onDone: () => void,
-): { readonly runner: ActionRunner; readonly save: (unitCost: number | null) => void } {
+): {
+  readonly runner: ActionRunner;
+  /** Whether the price stands far from the one before it. */
+  readonly odd: OddCostCheck;
+  readonly save: () => void;
+} {
   const inventory = useInventoryRuntime();
   const runner = useActionRunner();
+  const odd = useOddCostCheck(
+    [{ itemId: line.itemId, name: line.name, unitCost }],
+    line.movementId,
+  );
   return {
     runner,
-    save: (unitCost) => {
-      if (unitCost === null) return;
+    odd,
+    save: () => {
+      if (unitCost === null || !odd.passes()) return;
       void runner
         .run(() => inventory.run('priceStock', { movementId: line.movementId, unitCost }))
         .then((result) => {
@@ -170,6 +182,8 @@ export function useSaveBill(
   readonly notaTaken: { readonly text: string; readonly billId: string | null } | null;
   /** What still keeps the bill from being saved. */
   readonly gap: PurchasingKey | null;
+  /** Which prices stand far from the last ones. */
+  readonly odd: OddCostCheck;
   /** The day it is due by its terms. */
   readonly due: ReturnType<typeof dueOnOf>;
   readonly save: () => void;
@@ -177,6 +191,13 @@ export function useSaveBill(
   const runtime = usePurchasingRuntime();
   const runner = useActionRunner();
   const gap = billGap(draft, at);
+  const odd = useOddCostCheck(
+    draft.lines.map((line) => ({
+      itemId: line.itemId,
+      name: line.name,
+      unitCost: draftUnitCost(line),
+    })),
+  );
   const refused = refusedAtField(runner, 'purchasing.refusal.notaUsed');
   // The refusal was about the nota as typed then: another number or supplier is not refused yet.
   const nota = `${draft.supplierId ?? ''}:${draft.supplierRef.trim()}`;
@@ -207,9 +228,10 @@ export function useSaveBill(
             billId: held.id,
           },
     gap,
+    odd,
     due: dueOnOf(draft, at),
     save: () => {
-      if (gap !== null) return;
+      if (gap !== null || !odd.passes()) return;
       const input = billInput(draft, at);
       setTried(nota);
       void runner

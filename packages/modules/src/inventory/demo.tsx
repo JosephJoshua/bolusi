@@ -35,7 +35,9 @@ import {
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
+import { costFar, type OddCostRow } from './odd-cost.js';
 import {
+  byTime,
   costOnUse,
   foldCost,
   openingCount,
@@ -732,6 +734,24 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   let consignors: () => readonly ConsignorRow[] = () => [];
   const termsOf = (itemId: string): readonly ConsignmentTerm[] =>
     consignment.get(itemId) ?? OWN_ITEM;
+  /** As `lastCostsOf`: a piece's price at the last priced delivery, before `before` when given. */
+  const lastCostOf = (
+    itemId: string,
+    before?: { readonly at: number; readonly id: string },
+  ): number | null => {
+    const last = movements
+      .filter((m) => m.itemId === itemId && costs.has(m.id))
+      .filter((m) => before === undefined || byTime(m, before) < 0)
+      .filter(
+        (m) =>
+          !movements.some(
+            (r) => r.kind === 'reversed' && r.itemId === itemId && r.useId === m.useId,
+          ),
+      )
+      .sort(byTime)
+      .at(-1);
+    return last === undefined ? null : costs.get(last.id)!.unitCost;
+  };
   const costed = (itemId: string) => {
     const own = movements
       .filter((m) => m.itemId === itemId)
@@ -1250,6 +1270,40 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       require(I.readCost);
       const itemIds = [...new Set(input['itemIds'] as readonly string[])];
       return page(itemIds.map((itemId) => ({ itemId, average: costed(itemId).fold.average })));
+    },
+    lastCosts: (input) => {
+      require(I.readCost);
+      const before = movements.find((m) => m.id === input['beforeMovementId']);
+      return page(
+        (input['itemIds'] as readonly string[]).flatMap((itemId) => {
+          const unitCost = lastCostOf(itemId, before);
+          return unitCost === null ? [] : [{ itemId, unitCost }];
+        }),
+      );
+    },
+    oddCosts: (input) => {
+      require(I.readCost);
+      return page(
+        (input['movementIds'] as readonly string[]).flatMap((id): OddCostRow[] => {
+          const movement = movements.find((m) => m.id === id);
+          const cost = costs.get(id);
+          if (movement === undefined || cost === undefined) return [];
+          const lastCost = lastCostOf(movement.itemId, movement);
+          if (lastCost === null || !costFar(cost.unitCost, lastCost)) return [];
+          return [
+            {
+              movementId: id,
+              itemName: items.find((item) => item.id === movement.itemId)?.name ?? '',
+              qty: movement.qty,
+              unitCost: cost.unitCost,
+              lastCost,
+              receiptId: movement.useKind === 'purchase_receipt' ? movement.useId : null,
+              typedBy: movement.userName,
+              typedAt: movement.at,
+            },
+          ];
+        }),
+      );
     },
     itemCost: (input) => {
       require(I.readCost);

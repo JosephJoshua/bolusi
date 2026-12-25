@@ -126,6 +126,7 @@ import {
   receivedStockQuery,
   movementsByIdQuery,
 } from './queries.js';
+import { lastCostsQuery, oddCostsQuery } from './odd-cost.js';
 import { INVENTORY_REFUSALS } from './rules.js';
 import type { InventoryDatabase } from './schema.js';
 import type { StockSinkTargets, StockSourceTargets } from './stock-source.js';
@@ -600,6 +601,8 @@ export function inventoryModuleManifest(
       receivedStock: receivedStockQuery,
       movementsById: movementsByIdQuery,
       averageCosts: averageCostsQuery,
+      lastCosts: lastCostsQuery,
+      oddCosts: oddCostsQuery,
       itemCost: itemCostQuery,
       consignors: consignorsQuery(consignors),
       markups: markupsQuery,

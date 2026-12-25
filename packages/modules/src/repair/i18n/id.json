@@ -1671,6 +1671,14 @@
       "owed": "Belum bayar {name}",
       "overpaid": "{name} dibayar lebih",
       "back": "HP kembali {day}"
+    },
+    "oddCosts": {
+      "title": "Harga beli jauh berbeda",
+      "last": "Harga terakhir {last}/pcs"
+    },
+    "oddCounts": {
+      "title": "Jumlah hitung jauh lebih banyak",
+      "value": "Lebih {count}"
     }
   },
   "bulk": {

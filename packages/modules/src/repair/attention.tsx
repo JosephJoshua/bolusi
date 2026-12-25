@@ -43,16 +43,21 @@ import {
 import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
+import {
+  INVENTORY_CONFLICT_KEY,
+  INVENTORY_PERMISSION,
+  type RusakCause,
+} from '../inventory/constants.js';
 import { ti } from '../inventory/i18n.js';
 import { rusakCauseLabel } from '../inventory/labels.js';
 import { claimReasonLabel, unrepairableReasonLabel } from './labels.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
-import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
+import { readFlaggedCounts, type FlaggedCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js';
+import { readOddCosts, type OddCost } from '../purchasing/odd-costs.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
@@ -396,6 +401,7 @@ export const FLAGGED_KINDS = [
   'takenOffTwice',
   'nota',
   'stock',
+  'oddCount',
   'rusak',
   'price',
   'noRepairType',
@@ -409,6 +415,7 @@ export const FLAGGED_KINDS = [
   'handoverPhoto',
   'order',
   'billPrice',
+  'oddCost',
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
@@ -758,11 +765,12 @@ function worthText(worth: number | null): readonly string[] {
 }
 
 function stockRow(
-  { conflictId, movement }: LoweredCount,
+  { conflictId, movement }: FlaggedCount,
   readAt: number,
   worth: number | null,
 ): FlaggedRow {
   const counted = movement.counted ?? 0;
+  const more = movement.qty > 0;
   return {
     conflictId,
     entityId: movement.id,
@@ -772,7 +780,12 @@ function stockRow(
     stake: worth,
     line: {
       what: movement.itemName,
-      value: tn('repair.attention.loweredCounts.value', { count: -movement.qty }),
+      value: tn(
+        more ? 'repair.attention.oddCounts.value' : 'repair.attention.loweredCounts.value',
+        {
+          count: Math.abs(movement.qty),
+        },
+      ),
       on: [
         tn('repair.attention.loweredCounts.counted', {
           counted,
@@ -1339,6 +1352,37 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
 }
 
 /**
+ * A buy price typed far from the item's last one: both prices, then who typed it and when. The order
+ * it came in on opens to put it right.
+ */
+function oddCostRow(odd: OddCost, readAt: number): FlaggedRow {
+  return {
+    conflictId: odd.conflictId,
+    entityId: odd.movementId,
+    label: odd.itemName,
+    photo: null,
+    orderId: odd.orderId ?? undefined,
+    at: odd.typedAt,
+    stake: Math.abs(odd.unitCost - odd.lastCost) * odd.qty,
+    line: {
+      what: odd.itemName,
+      value: tn('repair.attention.billRepriced.value', { amount: formatMoney(odd.unitCost) }),
+      on: tn('repair.attention.oddCosts.last', { last: formatMoney(odd.lastCost) }),
+      note: null,
+      meta: metaLine(odd.typedBy, odd.typedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.arrived'), value: String(odd.qty) },
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(odd.typedAt) },
+      ...(odd.typedBy === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: odd.typedBy }]),
+    ],
+  };
+}
+
+/**
  * A flagged clock: who and how far, or how far its time was from when it reached the server; clock in
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
@@ -1741,6 +1785,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     takenOffTwice,
     nota,
     stock,
+    oddCount,
     rusak,
     price,
     noRepairType,
@@ -1754,6 +1799,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     handoverPhoto,
     order,
     billPrice,
+    oddCost,
     clock,
     kasbon,
     commission,
@@ -1769,7 +1815,8 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
-    readLoweredCounts(rt.inventory, rt.conflicts),
+    readFlaggedCounts(rt.inventory, rt.conflicts, INVENTORY_CONFLICT_KEY.stockLowered),
+    readFlaggedCounts(rt.inventory, rt.conflicts, INVENTORY_CONFLICT_KEY.oddCount),
     readIntoRusak(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
     readNoRepairType(rt, rt.conflicts),
@@ -1787,6 +1834,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
       : null,
+    readOddCosts(rt.inventory, rt.purchasing, rt.conflicts),
     readFarClocks(rt.pay, rt.conflicts),
     readOverpaidKasbon(rt.pay, rt.conflicts),
     readOverpaidCommission(rt.pay, rt.conflicts, now),
@@ -1796,7 +1844,9 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   ]);
   const costs = await readPieceCosts(
     rt.inventory,
-    [...(stock ?? []), ...(rusak ?? [])].map(({ movement }) => movement.itemId),
+    [...(stock ?? []), ...(oddCount ?? []), ...(rusak ?? [])].map(
+      ({ movement }) => movement.itemId,
+    ),
   );
   const worth = ({ itemId, qty }: { readonly itemId: string; readonly qty: number }) => {
     const cost = costs.get(itemId);
@@ -1890,6 +1940,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       kind: 'billPrice',
       rows: byTime((billPrice ?? []).map((delivery) => billPriceRow(delivery, now))),
     },
+    { kind: 'oddCost', rows: byTime((oddCost ?? []).map((odd) => oddCostRow(odd, now))) },
     { kind: 'clock', rows: byTime((clock ?? []).map((far) => clockRow(far, now))) },
     {
       kind: 'kasbonOverpaid',
@@ -2536,6 +2587,7 @@ export const ATTENTION_SECTIONS = [
   'takenOffTwice',
   'nota',
   'stock',
+  'oddCount',
   'rusak',
   'price',
   'noRepairType',
@@ -2550,6 +2602,7 @@ export const ATTENTION_SECTIONS = [
   'handoverPhoto',
   'order',
   'billPrice',
+  'oddCost',
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
@@ -2581,6 +2634,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   takenOffTwice: { title: 'repair.attention.takenOffTwice.title', id: 'takenOffTwice' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
+  oddCount: { title: 'repair.attention.oddCounts.title', id: 'oddCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
@@ -2595,6 +2649,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
+  oddCost: { title: 'repair.attention.oddCosts.title', id: 'oddCost' },
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
   kasbonOverpaid: { title: 'repair.attention.kasbonOverpaid.title', id: 'kasbonOverpaid' },
   commissionOverpaid: {
