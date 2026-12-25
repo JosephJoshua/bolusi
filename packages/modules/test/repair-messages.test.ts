@@ -19,6 +19,7 @@ import {
   stepProblems,
   type BoardDue,
 } from '../src/repair/flows.js';
+import { asksToStop } from '../src/repair/auto-messages.js';
 import { asksReplies, repliesView } from '../src/repair/customer-replies.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
@@ -139,6 +140,33 @@ async function toTell(h: RepairHarness, pickupDays?: number[]): Promise<TicketSu
 
 const listed = async (h: RepairHarness, pickupDays?: number[]) =>
   (await toTell(h, pickupDays)).map((row) => row.id);
+
+describe('a reply that asks to stop', () => {
+  test.each([
+    'BERHENTI',
+    ' Berhenti. ',
+    'stop',
+    'tolong berhenti',
+    'berhenti kak',
+    'Mohon berhenti kirim pesan, terima kasih',
+    'saya mau berhenti',
+  ])('%s', (text) => {
+    expect(asksToStop(text)).toBe(true);
+  });
+
+  test.each([
+    'setuju, jangan berhenti',
+    'HP saya berhenti di logo',
+    'apakah sudah berhenti?',
+    'berhenti dulu servisnya',
+    'tidak mau berhenti',
+    'saya stop kerja jam 5, HP diambil besok',
+    'terima kasih kak',
+    '',
+  ])('not: %s', (text) => {
+    expect(asksToStop(text)).toBe(false);
+  });
+});
 
 describe('the store setting', () => {
   test('is off with the default limit until an owner turns it on, and nobody else may', async () => {

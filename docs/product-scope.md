@@ -400,12 +400,13 @@ for it ("WhatsApp that sends itself").
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
   sets the review link. Each customer is asked once, and an ask not sent within
-  two weeks of falling due is dropped ("Minta ulasan").
+  two weeks of falling due is dropped ("Minta ulasan"). A phone that came back under
+  its warranty is not asked about.
 - **Follow-ups after pickup (2026-12-16):** Pelanggan's "Perlu dihubungi" lists
   repaired phones whose warranty ends within 3 days, and phones that went home
   3 months ago ("how is the phone"). Each is sent once per servisan from the
   same tap-to-WhatsApp, and a follow-up not sent within two weeks drops off.
-  Warranty claims are never followed up.
+  Neither goes to a warranty claim, nor to a servisan that came back as one.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
@@ -1787,10 +1788,12 @@ the switch cannot be turned on.
 - **What is sent:** a price change right away, with the status link where the customer answers it;
   "HP siap diambil" two hours after the phone is ready; reminders on the store's reminder days
   (3, 14 and 30). Only while staff have not told the customer themselves and the phone is in the
-  store, and only between 08.00 and 20.00 WIT. The intake link, review asks and follow-ups stay
+  store, and only between 08.00 and 20.00 WIT. A phone the latest Cek HP did not find is not
+  announced as ready until it is found. The intake link, review asks and follow-ups stay
   taps by staff.
 - **Consent:** intake asks "Boleh kami kabari lewat WhatsApp?", Ya or Tidak, and the slip prints
-  the answer. Without a Ya nothing is sent. A reply of "BERHENTI" ends the messages.
+  the answer. Without a Ya nothing is sent. A reply of "BERHENTI" ends the messages,
+  courtesies around it included ("tolong berhenti kak"); in any other sentence it does not.
 - **Limit:** each store has a monthly limit, Rp 500.000 to start (about 1,400 messages at Rp 357).
   Those who set it are told at 80%. When it is used up the messages stop until the next month and
   staff tell customers by hand. The partner's own fee comes on top.
