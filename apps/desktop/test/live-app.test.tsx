@@ -70,7 +70,7 @@ describe('the PC over the offline core', () => {
     renderApp();
     expect(screen.getByTestId('boot')).toBeTruthy();
     core.set({ phase: 'failed', bootError: 'SQLITE_CORRUPT' });
-    expect(screen.getByTestId('boot.failed').textContent).toContain('belum bisa dibuka');
+    expect(screen.getByTestId('boot.failed').textContent).toContain('gagal dibuka');
     // The reason is for support, not for the counter.
     expect(screen.getByTestId('boot.failed').textContent).not.toContain('SQLITE');
   });
@@ -215,7 +215,7 @@ describe('the PC over the offline core', () => {
   it('shows a blocked PC the registration again, whatever session was open', () => {
     core = new FakeCore(ready({ device: 'revoked', session: session(signedIn(OWNER, ALL)) }));
     renderApp();
-    expect(screen.getByTestId('enrol.credentials').textContent).toContain('memblokir');
+    expect(screen.getByTestId('enrol.credentials').textContent).toContain('diblokir');
     expect(screen.queryByTestId('desktop.shell')).toBeNull();
   });
 
@@ -383,7 +383,6 @@ describe('the PC over the offline core', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Periksa status sinkronisasi' }));
     const panel = await screen.findByTestId('desktop.sync.dialog');
     expect(panel.textContent).toContain('Ditolak (2)');
-    expect(panel.textContent).toContain('Perubahan ini tidak berlaku.');
   });
 
   it('lists a former staff member’s changes in Perlu dicek and takes them in for the owner', async () => {
@@ -1014,7 +1013,7 @@ describe('setting up a newly registered PC', () => {
     await openPlace('Barang');
     fireEvent.click(await screen.findByRole('button', { name: 'Belanja' }));
     const panel = await screen.findByTestId('query.pinRefused');
-    expect(panel.textContent).toContain('PIN Anda tidak diterima server');
+    expect(panel.textContent).toContain('PIN ditolak server');
     expect(panel.textContent).not.toContain('Perlu internet');
     fireEvent.click(within(panel).getByRole('button', { name: 'Masuk lagi' }));
     expect(core.methods()).toEqual(expect.arrayContaining(['sync.requestManual', 'session.lock']));

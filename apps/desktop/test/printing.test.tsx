@@ -100,7 +100,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByText(/Dicetak di EPSON LX-310/)).textContent).toBe(
-      'Dicetak di EPSON LX-310, kertas Continuous ½',
+      'Dicetak di EPSON LX-310, kertas Continuous setengah halaman',
     );
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
@@ -110,7 +110,7 @@ describe('printing on the counter PC', () => {
     );
 
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
-    expect((await screen.findByTestId('repair.desk.print.about')).textContent).toContain(
+    expect((await screen.findByTestId('repair.desk.print.reprint')).textContent).toContain(
       'Sudah dicetak 1 kali.',
     );
   });
@@ -248,7 +248,7 @@ describe('printing on the counter PC', () => {
     fireEvent.click(byTestId('repair.desk.print.submit'));
     expect((await screen.findByRole('alert')).textContent).toContain('Printer tidak ditemukan');
     // Still open, and the next try is not a reprint.
-    expect(byTestId('repair.desk.print.about').textContent).not.toContain('Sudah dicetak');
+    expect(screen.queryByTestId('repair.desk.print.reprint')).toBeNull();
   });
 
   it('counts a slip that waits in the queue, and says not to print it again', async () => {
@@ -270,7 +270,7 @@ describe('printing on the counter PC', () => {
     expect(byTestId('repair.desk.print.again').hasAttribute('data-text-button')).toBe(true);
     // It prints once the printer is ready, so the next one is marked as a reprint.
     await waitFor(() =>
-      expect(byTestId('repair.desk.print.about').textContent).toContain('Sudah dicetak 1 kali.'),
+      expect(byTestId('repair.desk.print.reprint').textContent).toContain('Sudah dicetak 1 kali.'),
     );
   });
 
@@ -317,8 +317,8 @@ describe('printing on the counter PC', () => {
     renderApp();
     await openSettings();
     expect(
-      (await screen.findByText(/tidak lagi terpasang/)).textContent?.replaceAll('\u00a0', ' '),
-    ).toBe('EPSON LX-300 tidak lagi terpasang di komputer ini. Pilih printer lain.');
+      (await screen.findByText(/sudah tidak terpasang/)).textContent?.replaceAll('\u00a0', ' '),
+    ).toBe('EPSON LX-300 sudah tidak terpasang. Pilih printer lain.');
     expect(byTestId('repair.desk.printing.test').hasAttribute('disabled')).toBe(true);
   });
 
@@ -460,7 +460,7 @@ describe('updates', () => {
     // Installing restarts the app, so the notice opens a menu rather than installing on a click.
     fireEvent.pointerDown(notice, { button: 0, pointerType: 'mouse' });
     expect(updates.install).not.toHaveBeenCalled();
-    expect(screen.getByText('Akan dipasang otomatis saat aplikasi ditutup.')).toBeTruthy();
+    expect(screen.getByText('Dipasang otomatis saat aplikasi ditutup.')).toBeTruthy();
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Pasang sekarang' }));
     expect(updates.install).toHaveBeenCalledTimes(1);
     await openSettings();

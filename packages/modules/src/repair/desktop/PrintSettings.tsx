@@ -104,11 +104,9 @@ export function PrintSettings(): React.JSX.Element | null {
           )
         }
       >
-        <p className="-mt-2 text-small text-text-muted">
-          {tn(
-            printing.printers === undefined ? 'repair.printer.hintBrowser' : 'repair.printer.hint',
-          )}
-        </p>
+        {printing.printers === undefined ? (
+          <p className="-mt-2 text-small text-text-muted">{tn('repair.printer.hintBrowser')}</p>
+        ) : null}
         {printing.printers === undefined ? null : (
           <Group label={tn('repair.printer.printer')}>
             {state.kind === 'loading' ? (

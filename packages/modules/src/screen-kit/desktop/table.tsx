@@ -209,6 +209,8 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly rowHeight?: number;
   /** Cells sit at the top of a tall row, for rows of several lines. */
   readonly rowAlign?: 'center' | 'start' | undefined;
+  /** A heading over a row that starts a group; null for the rest. */
+  readonly rowHeading?: ((row: T) => ReactNode) | undefined;
   /** Columns out of sight, folded for room or hidden by the person, so a cell can carry them. */
   readonly onHiddenChange?: ((hidden: readonly string[]) => void) | undefined;
   readonly label: string;
@@ -244,6 +246,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
   problem,
   rowHeight,
   rowAlign,
+  rowHeading,
   onHiddenChange,
   label,
   testId,
@@ -377,6 +380,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         }
         {...(rowHeight === undefined ? {} : { rowHeight })}
         {...(rowAlign === undefined ? {} : { rowAlign })}
+        rowHeading={rowHeading}
         label={label}
         testId={testId}
       />

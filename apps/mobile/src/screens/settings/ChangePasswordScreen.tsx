@@ -120,7 +120,6 @@ export function ChangePasswordScreen({
           tone="success"
           icon="success"
           title={t('auth.password.done')}
-          message={t('auth.password.doneBody')}
           testID="change-password-done"
         />
       ) : (

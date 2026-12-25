@@ -58,8 +58,8 @@ describe('deviceList', () => {
       context,
     );
     const byId = new Map(active.map((row) => [row.id, row]));
-    expect(byId.get('d-a')?.detail).toBe('HP pribadi Ani · disinkronkan 5 menit lalu');
-    expect(byId.get('d-b')?.detail).toBe('HP pribadi · belum pernah disinkronkan');
+    expect(byId.get('d-a')?.detail).toBe('Perangkat pribadi Ani · disinkronkan 5 menit lalu');
+    expect(byId.get('d-b')?.detail).toBe('Perangkat pribadi · belum pernah disinkronkan');
     expect(byId.get('d-c')?.name).toBe('Tanpa nama');
     expect(byId.get('d-c')?.detail).toBe('Perangkat toko · disinkronkan 5 menit lalu');
   });

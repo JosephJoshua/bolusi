@@ -189,7 +189,7 @@ for (const [width, height] of [
 
     // Commission by hand is asked about with the figure it leaves.
     await page.getByTestId(`${id}.more`).click();
-    await page.getByRole('menuitem', { name: 'Koreksi komisi' }).click();
+    await page.getByRole('menuitem', { name: 'Sesuaikan komisi' }).click();
     await page.getByTestId('pay.desk.adjust.amount').fill('10000');
     await page.getByTestId('pay.desk.adjust.reason').fill('Garansi dikerjakan ulang');
     await page.getByTestId('pay.desk.adjust.submit').click();

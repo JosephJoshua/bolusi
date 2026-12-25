@@ -419,16 +419,18 @@ function SetupBody({
         />
       );
     }
-    case 'done':
+    case 'done': {
+      const note = setupDoneKey(phase);
       return (
         <OutcomeState
           tone="success"
           icon="success"
           title={t('auth.approval.setup.done')}
-          message={t(setupDoneKey(phase))}
+          message={note === null ? undefined : t(note)}
           testID="approval-setup-done"
         />
       );
+    }
   }
 }
 

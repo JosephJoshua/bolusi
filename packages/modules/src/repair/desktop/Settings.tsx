@@ -632,11 +632,7 @@ export function CancelFeesSettings({ onDirtyChange }: RepairSettingsProps): Reac
   const [reload, setReload] = useState(0);
   const fees = useCancelFees(reload);
   return (
-    <SettingsPanel
-      title={tn('repair.fees.title')}
-      lead={tn('repair.fees.intro')}
-      testId="repair.desk.fees"
-    >
+    <SettingsPanel title={tn('repair.fees.title')} testId="repair.desk.fees">
       <QueryPanel query={fees} onRetry={() => setReload((n) => n + 1)}>
         {(saved) => <FeesForm saved={saved} onDirtyChange={onDirtyChange} />}
       </QueryPanel>
@@ -1112,11 +1108,7 @@ export function SlipSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.
   const [reload, setReload] = useState(0);
   const settings = usePrintSettings(reload);
   return (
-    <SettingsPanel
-      title={tn('repair.printSettings.title')}
-      lead={tn('repair.desk.settings.slipLead')}
-      testId="repair.desk.slip"
-    >
+    <SettingsPanel title={tn('repair.printSettings.title')} testId="repair.desk.slip">
       <QueryPanel query={settings} onRetry={() => setReload((n) => n + 1)}>
         {(saved) => <SlipForm saved={saved} onDirtyChange={onDirtyChange} />}
       </QueryPanel>

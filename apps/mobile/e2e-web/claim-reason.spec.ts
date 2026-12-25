@@ -51,7 +51,7 @@ test('finishing a claim asks why the phone came back, and an owner puts it right
   // The one part the earlier repair took is picked already, so only the photo is left.
   const parts = page.getByTestId('repair.work.after.claimReason.parts');
   await expect(parts).toContainText('LCD');
-  await expect(page.getByText('Ambil minimal satu foto dulu.').first()).toBeVisible();
+  await expect(page.getByText('Ambil minimal 1 foto dulu.').first()).toBeVisible();
   await shoot(page, '02-finish-part');
   await parts.scrollIntoViewIfNeeded();
   await tap(page, 'repair.work.after.take');

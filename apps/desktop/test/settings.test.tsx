@@ -257,7 +257,7 @@ describe('Settings on the PC', () => {
     renderApp();
     await openSettings('devices');
     const error = await screen.findByTestId('desktop.settings.devices.error');
-    expect(error.textContent).toContain('Perlu internet');
+    expect(error.textContent).toContain('Tidak ada internet');
   });
 
   it('counts the locked colleagues beside "PIN karyawan"', async () => {
@@ -334,7 +334,7 @@ describe('Settings on the PC', () => {
     fireEvent.click(byTestId('desktop.changePassword.save'));
     expect(byTestId('desktop.changePassword').textContent).toContain('Minimal 10 karakter.');
     expect(byTestId('desktop.changePassword').textContent).toContain(
-      'Tidak sama. Ketik ulang kata sandi baru.',
+      'Kata sandi baru tidak cocok. Ketik ulang.',
     );
     expect(callsTo('account.changePassword')).toEqual([]);
 
@@ -387,7 +387,7 @@ describe('Settings on the PC', () => {
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.unlock.${TECH.id}`));
     fireEvent.click(await screen.findByTestId('desktop.settings.staffPins.unlockConfirm.confirm'));
-    await screen.findByText('Budi Santoso sudah bisa masuk kembali.');
+    await screen.findByText('Budi Santoso bisa masuk lagi.');
     expect(callsTo('session.clearLockout')).toEqual([[OWNER.id, TECH.id]]);
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.reset.${TECH.id}`));
@@ -576,9 +576,7 @@ describe('Settings on the PC', () => {
     expect(options[0]!.getAttribute('aria-checked')).toBe('true');
 
     fireEvent.click(within(choice).getByText('English'));
-    await waitFor(() =>
-      expect(byTestId('desktop.settings').textContent).toContain('Applies to everyone'),
-    );
+    await waitFor(() => expect(byTestId('desktop.settings').textContent).toContain('Language'));
     expect(callsTo('device.setLocale')).toEqual([[TECH.id, 'en']]);
     // Still on "This computer", with the side menu in English too.
     expect(byTestId('desktop.settings.computer')).toBeTruthy();
@@ -927,7 +925,7 @@ describe('repair settings on the PC', () => {
     fireEvent.click(byTestId('repair.desk.slip.save'));
     // It may be out of sight above the button: the cursor goes to it.
     await waitFor(() => expect(document.activeElement).toBe(phone));
-    await screen.findByText('Nomor HP belum benar. Periksa kembali.');
+    await screen.findByText('Nomor HP salah. Cek lagi angkanya.');
     const saves = () => callsTo('repair.run').filter((args) => args[1] === 'setPrintSettings');
     expect(saves()).toEqual([]);
     fireEvent.change(phone, { target: { value: 'WA 0812-3456-7890 / (0981) 21234' } });

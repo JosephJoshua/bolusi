@@ -93,7 +93,7 @@ describe('createDeviceControls', () => {
     });
     const list = await controls.load();
     expect(admin.listDevices).toHaveBeenCalledWith({ actingUserId: 'u-owner' });
-    expect(list.active[0]?.detail).toMatch(/^HP pribadi Ani/);
+    expect(list.active[0]?.detail).toMatch(/^Perangkat pribadi Ani/);
   });
 
   test('lists browsers waiting at this store, and decides them as the owner', async () => {

@@ -213,7 +213,7 @@ describe('Cocokkan mutasi', () => {
     await settle(4_000);
     const [settled] = await settlements();
     expect(cardLine(settled!).gap?.text.replace(/\u00a0/g, ' ')).toBe(
-      'Kurang Rp 6.000 dari Bolusi',
+      'Kurang Rp 6.000 dari catatan',
     );
     expect(checksCount({ ...checks, cards: [settled!] }, h.now() - HOUR).open).toBe(1);
   });

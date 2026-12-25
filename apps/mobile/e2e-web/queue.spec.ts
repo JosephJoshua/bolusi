@@ -78,7 +78,7 @@ test('intake asks whether the customer waits and suggests a technician', async (
   await waiting.scrollIntoViewIfNeeded();
   await waiting.click();
   await expect(page.getByTestId('repair.intake.price.suggested').first()).toContainText(
-    'Disarankan',
+    'servisan aktif',
   );
   await page.getByTestId('repair.intake.price.suggested').first().scrollIntoViewIfNeeded();
   await shoot(page, 'intake-queue');

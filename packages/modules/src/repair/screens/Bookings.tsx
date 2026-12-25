@@ -65,7 +65,6 @@ import {
   bookingStepLabel,
   bookingTime,
   bookingCancelAsk,
-  bookingWaitsReply,
   bookingsCount,
   proposeHint,
   useBookingForm,
@@ -730,9 +729,6 @@ function BookingDetailStep({
                 <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />
               </View>
             )}
-            {bookingWaitsReply(row) ? (
-              <Text style={styles.log}>{tn('repair.booking.replyHint')}</Text>
-            ) : null}
             <View style={styles.facts}>
               <FactGrid>
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
@@ -1122,9 +1118,6 @@ function BookingLinkStep({
                 accessibilityLabel={tn('repair.booking.link.qr')}
                 testID={`${testID}.qr`}
               />
-              <Text style={[styles.linkText, styles.centred]}>
-                {tn('repair.booking.link.qrHint')}
-              </Text>
               <Text style={styles.url} selectable testID={`${testID}.url`}>
                 {bookingLinkShown(url)}
               </Text>
@@ -1316,7 +1309,6 @@ const styles = StyleSheet.create({
   hint: { ...type.body, color: color.textMuted, marginBottom: space.lg },
   qr: { alignItems: 'center', rowGap: space.sm },
   linkText: { ...type.body, color: color.textMuted, marginTop: space.xs },
-  centred: { textAlign: 'center' },
   url: { ...type.bodyBold, color: color.text, textAlign: 'center', alignSelf: 'stretch' },
   linkActions: {
     flexDirection: 'row',

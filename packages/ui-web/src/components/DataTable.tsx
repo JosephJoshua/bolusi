@@ -163,6 +163,8 @@ export interface DataTableProps<T> {
    * level with the title it belongs to, not in the middle of the row.
    */
   readonly rowAlign?: 'center' | 'start';
+  /** A heading across the table over a row that starts a group; null for the rest. */
+  readonly rowHeading?: ((row: T) => ReactNode) | undefined;
   /** The table's accessible name. */
   readonly label: string;
   readonly testId?: string | undefined;
@@ -259,6 +261,7 @@ export function DataTable<T>({
   empty,
   rowHeight = 60,
   rowAlign = 'center',
+  rowHeading,
   label,
   testId,
   bodyRef,
@@ -559,6 +562,7 @@ export function DataTable<T>({
               const row = modelRows[item.index]!;
               const selected = row.id === selectedId;
               const ticked = checks?.ids.has(row.id) === true;
+              const heading = rowHeading?.(row.original) ?? null;
               return (
                 <div
                   key={row.id}
@@ -595,6 +599,18 @@ export function DataTable<T>({
                   {selected ? (
                     <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-primary" />
                   ) : null}
+                  {heading === null ? null : (
+                    <div
+                      className={clsx(
+                        '-mx-6 mb-1 cursor-default bg-surface-alt px-6 py-2 [grid-column:1/-1]',
+                        rowAlign === 'start' ? '-mt-3' : '-mt-2',
+                      )}
+                      onClick={(event) => event.stopPropagation()}
+                      onDoubleClick={(event) => event.stopPropagation()}
+                    >
+                      {heading}
+                    </div>
+                  )}
                   {row.getVisibleCells().map((cell) =>
                     cell.column.id === CHECK_COLUMN && checks !== undefined ? (
                       <div

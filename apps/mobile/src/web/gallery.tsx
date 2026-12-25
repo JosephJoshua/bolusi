@@ -746,7 +746,7 @@ function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): Re
     <ApproxFrame screen="scan" state={state}>
       <ScanScreen
         state={{ kind: 'scanning' }}
-        hint="Arahkan kamera ke barcode IMEI di dus HP atau di layar *#06#."
+        hint="Pindai barcode IMEI di dus atau layar *#06#."
         preview={
           <View testID="scan-web-placeholder" style={styles.cameraPlaceholder}>
             <Text style={styles.cameraPlaceholderText}>
@@ -764,9 +764,7 @@ function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): Re
         readTextLabel="Baca angka IMEI"
         reading={read === 'reading'}
         textMissing={
-          read === 'missing'
-            ? 'IMEI tidak terbaca. Dekatkan kamera ke angka IMEI, lalu coba lagi.'
-            : undefined
+          read === 'missing' ? 'IMEI gagal dibaca. Dekatkan kamera ke angka IMEI.' : undefined
         }
       />
     </ApproxFrame>

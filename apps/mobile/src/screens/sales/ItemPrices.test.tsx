@@ -130,7 +130,7 @@ test('a store price stands over the list on the section, and clearing it follows
   );
   await settle();
   expect(text(section, `part.prices.${h.tenantId}`)).toContain('40.000');
-  expect(text(section, `part.prices.${h.tenantId}`)).toContain('harga usaha');
+  expect(text(section, `part.prices.${h.tenantId}`)).toContain('harga semua toko');
   // A cashier sees the prices but changes neither list.
   expect(section.query('part.prices.edit.list')).toBeNull();
   expect(section.query('part.prices.edit.store')).toBeNull();

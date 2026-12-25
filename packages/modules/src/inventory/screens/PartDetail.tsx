@@ -405,6 +405,66 @@ export function PartDetail({
                       </View>
                     </InlineAction>
                   )}
+                  {below || low || row.archived ? (
+                    <View style={styles.chips}>
+                      {below ? (
+                        <Chip
+                          label={ti('inventory.list.belowZero')}
+                          icon="warning"
+                          tone="warning"
+                        />
+                      ) : low ? (
+                        <Chip
+                          label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
+                          icon="warning"
+                          tone="warning"
+                          testID={`${testID}.low`}
+                        />
+                      ) : null}
+                      {row.archived ? (
+                        <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
+                      ) : null}
+                    </View>
+                  ) : null}
+                </Card>
+              )}
+
+              {seesPrices ? (
+                <ItemPrices
+                  itemId={row.id}
+                  forProduct={row.productId !== null}
+                  onEdit={(list) => onEditPrices?.(row, list, cost)}
+                  cost={cost}
+                  onBack={onBack}
+                  testID={testID}
+                />
+              ) : null}
+              {row.archived ? null : (
+                <StockElsewhereSection
+                  part={row}
+                  onAsk={onAskStock}
+                  testID={`${testID}.elsewhere`}
+                />
+              )}
+              {onOpenPart === undefined || onAddOption === undefined ? null : (
+                <ProductOptions
+                  part={row}
+                  onOpen={onOpenPart}
+                  onAdd={onAddOption}
+                  onBack={onBack}
+                  testID={testID}
+                />
+              )}
+              {seesCosts && !row.service ? (
+                <PartCost
+                  itemId={row.id}
+                  onBack={onBack}
+                  onSetOpening={() => onSetOpening(row)}
+                  testID={testID}
+                />
+              ) : null}
+              {row.service ? null : (
+                <Section title={ti('inventory.detail.buying')} testID={`${testID}.buying`}>
                   {/* A supplier's goods are never bought, so they have no buying unit. */}
                   {row.consignedBy !== null ? null : (
                     <InlineAction
@@ -434,64 +494,8 @@ export function PartDetail({
                     />
                   ) : null}
                   {consignmentRow(row, consignment)}
-                  {below || low || row.archived ? (
-                    <View style={styles.chips}>
-                      {below ? (
-                        <Chip
-                          label={ti('inventory.list.belowZero')}
-                          icon="warning"
-                          tone="warning"
-                        />
-                      ) : low ? (
-                        <Chip
-                          label={reorder === null ? '' : (reorderChip(row, reorder) ?? '')}
-                          icon="warning"
-                          tone="warning"
-                          testID={`${testID}.low`}
-                        />
-                      ) : null}
-                      {row.archived ? (
-                        <Chip label={ti('inventory.list.archived')} icon="pending" tone="neutral" />
-                      ) : null}
-                    </View>
-                  ) : null}
-                </Card>
+                </Section>
               )}
-
-              {row.archived ? null : (
-                <StockElsewhereSection
-                  part={row}
-                  onAsk={onAskStock}
-                  testID={`${testID}.elsewhere`}
-                />
-              )}
-              {onOpenPart === undefined || onAddOption === undefined ? null : (
-                <ProductOptions
-                  part={row}
-                  onOpen={onOpenPart}
-                  onAdd={onAddOption}
-                  onBack={onBack}
-                  testID={testID}
-                />
-              )}
-              {seesPrices ? (
-                <ItemPrices
-                  itemId={row.id}
-                  forProduct={row.productId !== null}
-                  onEdit={(list) => onEditPrices?.(row, list, cost)}
-                  cost={cost}
-                  onBack={onBack}
-                  testID={testID}
-                />
-              ) : null}
-              {seesCosts && !row.service ? (
-                <PartCost
-                  itemId={row.id}
-                  onBack={onBack}
-                  onSetOpening={() => onSetOpening(row)}
-                  testID={testID}
-                />
-              ) : null}
 
               {facts.length === 0 && !canManage ? null : (
                 <Section

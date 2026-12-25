@@ -5,7 +5,7 @@
   },
   "device": {
     "title": "Device alert",
-    "body": "Something needs attention on one of your store’s devices. Tap to check."
+    "body": "Something changed on one of your store’s devices. Tap to see."
   },
   "blocked": {
     "title": "Device blocked",
@@ -30,7 +30,7 @@
   },
   "price": {
     "title": "Customer answered a price change",
-    "body": "A customer answered a price change on a servisan. Tap to view."
+    "body": "A customer answered a price change on a repair. Tap to view."
   },
   "order": {
     "title": "New order from a link",

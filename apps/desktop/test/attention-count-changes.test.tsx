@@ -196,7 +196,7 @@ it('shows an owner what waits while what parts cost is still coming down', async
     within(table).getAllByTestId(/^repair\.desk\.attention\.all\.row\./).length,
   ).toBeGreaterThan(1);
   expect(screen.getByTestId('repair.desk.attention.prices').textContent).toBe(
-    'Harga dengan persen untung di bawah batas masih dimuat…',
+    'Memuat harga di bawah batas untung…',
   );
   arrive({ rows: [], nextCursor: null } as never);
   await waitFor(() => expect(screen.queryByTestId('repair.desk.attention.prices')).toBeNull());
@@ -208,7 +208,7 @@ it('says the prices were not checked where what parts cost is not here', async (
   expect(await screen.findByTestId(ALL)).not.toBeNull();
   await waitFor(() =>
     expect(screen.getByTestId('repair.desk.attention.prices').textContent).toBe(
-      'Harga dengan persen untung di bawah batas belum dimuat. Perlu internet.',
+      'Tidak ada internet. Harga belum dimuat.',
     ),
   );
 });

@@ -211,7 +211,12 @@ export function AttentionList({
   const bleed = useBleed();
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
-  const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
+  const [opened, setOpened] = useState<{
+    readonly section: string;
+    /** Why it waits, which names the opened record. */
+    readonly why: string;
+    readonly row: FlaggedRow;
+  } | null>(null);
   const recordFirst =
     opened !== null &&
     (opened.row.report !== undefined
@@ -263,7 +268,11 @@ export function AttentionList({
     else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
     else {
       setZoomed(false);
-      setOpened({ section, row: item.flagged });
+      setOpened({
+        section,
+        why: tn(ATTENTION_SECTION_COPY[item.section].title),
+        row: item.flagged,
+      });
     }
   };
 
@@ -528,7 +537,7 @@ export function AttentionList({
           />
         ) : (
           <Sheet
-            title={opened.row.line.what}
+            title={opened.why}
             closeLabel={t('core.action.close')}
             onClose={() => setOpened(null)}
             footer={
@@ -655,13 +664,7 @@ export function AttentionList({
                 </QueryView>
               );
             }
-            return (
-              <EmptyState
-                title={tn('repair.attention.empty')}
-                hint={tn('repair.attention.emptyHint')}
-                testID={`${testID}.empty`}
-              />
-            );
+            return <EmptyState title={tn('repair.attention.empty')} testID={`${testID}.empty`} />;
           }
           const groups = rankedKinds(attentionGroups(attention, readAt));
           const lists = attentionLists(attention, refused);
@@ -1076,7 +1079,7 @@ function HeldDetail({
 }
 
 /**
- * A flagged record opened: its value, what it is on and why, then the facts the row has no room
+ * A flagged record opened, under why it waits: what it is, its value, what it is on and why, then the facts the row has no room
  * for (when it was made against when it came in, or the count against what it should have been),
  * before it is marked checked.
  */
@@ -1100,6 +1103,7 @@ function FlaggedDetail({
   return (
     <View style={styles.detail}>
       <View style={styles.detailLines}>
+        <Text style={styles.part}>{line.what}</Text>
         {line.value === null ? null : <Text style={styles.detailValue}>{line.value}</Text>}
         {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
         {line.note === null ? null : (
@@ -1390,7 +1394,6 @@ function RecurringSheet({
         <Fact label={tm('money.recurring.amount')} value={copy.amount} />
         <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
       </FactGrid>
-      <Text style={styles.recurringHint}>{tm('money.recurring.recordHint')}</Text>
     </Sheet>
   );
 }
@@ -1403,7 +1406,6 @@ const styles = StyleSheet.create({
   kinds: { marginBottom: space.md },
   kindsUnder: { marginTop: space.lg },
   kind: { paddingTop: space.sm },
-  recurringHint: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   placeSections: { paddingTop: space.md, paddingBottom: space.md },
   row: {
     minHeight: touch.rowMin,

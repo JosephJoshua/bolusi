@@ -14,7 +14,7 @@ test('the form names what is wrong, then says the password changed', async ({ pa
   await page.getByTestId('change-password-repeat.field').fill('lain');
   await page.getByTestId('change-password-save').click();
   await expect(page.getByText('Minimal 10 karakter.')).toBeVisible();
-  await expect(page.getByText('Tidak sama. Ketik ulang kata sandi baru.')).toBeVisible();
+  await expect(page.getByText('Kata sandi baru tidak cocok. Ketik ulang.')).toBeVisible();
   await shoot(page, 'change-password', 'problems');
 
   await page.getByTestId('change-password-screen.back').click();

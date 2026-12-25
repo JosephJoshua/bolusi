@@ -328,12 +328,7 @@ export function AttentionPage({
       leads.set(row, { title, count: view.text === '' ? count : null });
     });
   }
-  const columns = attentionColumns(
-    foldedUnder,
-    filled,
-    answerCell,
-    current === null ? leads : null,
-  );
+  const columns = attentionColumns(foldedUnder, filled, answerCell, current === null);
   const kindOptions =
     current?.section === 'requests'
       ? [
@@ -493,7 +488,9 @@ export function AttentionPage({
         <div className={listPaneGrid(shownOpen !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             {notice}
-            <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
+            {current === null ? (
+              <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
+            ) : null}
             {waitingForData && stalled ? (
               <StatePanel
                 icon={CloudOff}
@@ -531,7 +528,6 @@ export function AttentionPage({
                 <StatePanel
                   icon={ClipboardCheck}
                   title={tn('repair.attention.empty')}
-                  hint={tn('repair.attention.emptyHint')}
                   testId={`${TEST_ID}.empty`}
                 />
               )
@@ -643,6 +639,14 @@ export function AttentionPage({
                         // it is short; a line more for each column whose text moved under the title.
                         rowHeight={56}
                         rowAlign="start"
+                        rowHeading={
+                          current === null
+                            ? (item) => {
+                                const lead = leads.get(item);
+                                return lead === undefined ? null : <BandTitle lead={lead} />;
+                              }
+                            : undefined
+                        }
                         onHiddenChange={setHiddenColumns}
                         empty={null}
                         label={
@@ -704,6 +708,7 @@ export function AttentionPage({
               {'flagged' in shownOpen ? (
                 <FlaggedPane
                   key={shownOpen.id}
+                  why={kindTitle(shownOpen)}
                   row={shownOpen.flagged}
                   busy={check.runner.busy}
                   cause={
@@ -894,9 +899,6 @@ function RecurringPane({
           <Fact label={tm('money.recurring.amount')} value={copy.amount} />
           <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
         </FactGrid>
-        {onRecord === null ? null : (
-          <p className="text-body text-text-muted">{tm('money.recurring.recordHint')}</p>
-        )}
       </div>
       {onRecord === null && onSkip === null ? null : (
         <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">
@@ -926,6 +928,7 @@ function RecurringPane({
 
 /** A flagged record open beside the table: what it is, and marking it checked as the step. */
 function FlaggedPane({
+  why,
   row,
   busy,
   cause,
@@ -936,6 +939,8 @@ function FlaggedPane({
   onOpenTicket,
   onClose,
 }: {
+  /** Why it waits: the kind of record it is. */
+  readonly why: string;
   readonly row: FlaggedRow;
   readonly busy: boolean;
   /** A move into Rusak an owner has open: why it broke, changed by picking the other. */
@@ -974,15 +979,16 @@ function FlaggedPane({
     >
       <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
         <div className="min-w-0 flex-1">
-          <h2
+          <h2 className="text-title font-bold text-text">{why}</h2>
+          <p
             className={
               line.tone === 'struck'
-                ? 'text-title font-bold text-text-muted line-through'
-                : 'text-title font-bold text-text'
+                ? 'mt-1 break-words text-body font-semibold text-text-muted line-through'
+                : 'mt-1 break-words text-body font-semibold text-text'
             }
           >
             {line.what}
-          </h2>
+          </p>
           {line.value === null ? null : (
             <p className="tabular mt-1 text-title font-bold text-text">{line.value}</p>
           )}
@@ -1267,16 +1273,15 @@ function MetaLine({ meta }: { readonly meta: string }): React.JSX.Element {
   );
 }
 
-/** A group of the ranked list as its first row names it; no count while a search narrows it. */
+/** A group of the ranked list as the heading over its first row names it; no count while a search narrows it. */
 interface BandLead {
   readonly title: string;
   readonly count: number | null;
 }
 
-function BandTitle({ lead }: { readonly lead: BandLead | undefined }): React.JSX.Element | null {
-  if (lead === undefined) return null;
+function BandTitle({ lead }: { readonly lead: BandLead }): React.JSX.Element {
   return (
-    <span className="block text-body font-semibold text-text">
+    <span className="text-body font-semibold text-text">
       {/* The count stays with the title's last word when the title wraps. */}
       {lead.title}
       {lead.count === null ? null : (
@@ -1333,11 +1338,11 @@ function attentionColumns(
     readonly wideValue: boolean;
   },
   answer: ((item: RankedRow) => ReactNode) | null,
-  /** All kinds together: each row says which kind it is, and the first of a group names the group. */
-  leads: ReadonlyMap<RankedRow, BandLead> | null,
+  /** All kinds together: each row says which kind it is. */
+  saysKind: boolean,
 ): ColumnDef<RankedRow, unknown>[] {
   const columns: ColumnDef<RankedRow, unknown>[] = [
-    ...(leads !== null
+    ...(saysKind
       ? [
           {
             id: 'kind',
@@ -1346,7 +1351,6 @@ function attentionColumns(
             meta: { track: 'minmax(150px, 1.5fr)', fold: 4 },
             cell: ({ row: { original: item } }) => (
               <span className="block min-w-0">
-                <BandTitle lead={leads.get(item)} />
                 {item.section === 'list' ? null : (
                   <OverflowText
                     text={kindTitle(item)}

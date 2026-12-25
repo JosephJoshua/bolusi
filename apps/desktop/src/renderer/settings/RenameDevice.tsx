@@ -85,7 +85,6 @@ export function RenameDeviceDialog({
       >
         <TextField
           label={t('auth.pc.deviceNameField')}
-          hint={t('auth.rename.hint')}
           placeholder={t('auth.pc.deviceNamePlaceholder')}
           error={attempted && problem !== null ? t(RENAME_PROBLEM_KEY[problem]) : undefined}
           value={name}

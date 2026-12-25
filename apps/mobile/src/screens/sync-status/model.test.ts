@@ -631,9 +631,9 @@ describe('a new device in its first sync', () => {
     expect(firstSyncLines(installing, 'computer').progress).toContain('komputer ini');
     expect(firstSyncLines(installing, 'computer').explain).not.toContain('komputer');
     const history = { stage: 'history', historyStart: 0, reachedAt: 1, serverTime: 2 } as const;
-    expect(firstSyncLines(history, 'computer').explain).toContain('Komputer ini');
+    expect(firstSyncLines(history, 'computer').explain).not.toContain('HP');
     expect(firstSyncLines({ stage: 'preparing', percent: 10 }, 'computer').progress).toBe(
-      'Langkah 1 dari 2 · Data sedang disiapkan',
+      'Langkah 1/2 · Menyiapkan data',
     );
   });
 

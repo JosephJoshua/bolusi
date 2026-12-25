@@ -677,7 +677,6 @@ function LanguageSettings({
   return (
     <Card testId="desktop.settings.language">
       <Section title={t('core.settings.language')}>
-        <p className="-mt-2 text-small text-text-muted">{t('auth.pc.language.caption')}</p>
         <ChoiceList
           options={localeOptions.map((locale) => ({
             value: locale,

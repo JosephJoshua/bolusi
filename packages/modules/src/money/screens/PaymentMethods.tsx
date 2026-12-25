@@ -396,7 +396,6 @@ export function PaymentMethodForm({
         {form.choosesCentral ? (
           <SwitchRow
             label={tm('money.methods.allStores')}
-            caption={tm('money.methods.allStoresCaption')}
             value={central}
             onValueChange={form.setCentral}
             testID={`${testID}.central`}

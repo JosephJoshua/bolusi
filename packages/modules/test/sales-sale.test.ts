@@ -1097,7 +1097,7 @@ describe('a cart paid by QR before it is rung up', () => {
     expect(saleHintKey(sale(140_000))).toBe('sales.hint.paidTwice');
     // Paid exactly by QR: only saving is left, and the hint says it was paid.
     expect(saleHintKey(sale(70_000))).toBe('sales.hint.paidByQr');
-    expect(saleHintKey(sale(0))).toBe('sales.hint.ready');
+    expect(saleHintKey(sale(0))).toBeNull();
   });
 
   test('a payment that is not ready says what is missing, not that the amount is off', () => {
@@ -1121,7 +1121,7 @@ describe('a cart paid by QR before it is rung up', () => {
     expect(saleHintKey(sale(null))).toBe('sales.hint.payment');
   });
 
-  test('the save footnote says money goes into Kas only when some does', () => {
+  test('a sale that is ready says nothing, except that the rest of an exchange goes on bon', () => {
     const sale = (
       payments: { account: string; amount: number }[],
       bon: boolean,
@@ -1139,16 +1139,15 @@ describe('a cart paid by QR before it is rung up', () => {
       }) as unknown as Parameters<typeof saleHintKey>[0];
     const cash = { account: CASH_ACCOUNT, amount: 30_000 };
     const titipan = { account: DEPOSIT_METHOD, amount: 30_000 };
-    expect(saleHintKey(sale([cash], false))).toBe('sales.hint.ready');
-    expect(saleHintKey(sale([cash, titipan], true))).toBe('sales.hint.readyBon');
-    expect(saleHintKey(sale([titipan], false))).toBe('sales.hint.readyDeposit');
-    expect(saleHintKey(sale([titipan], true))).toBe('sales.hint.readyDepositBon');
-    expect(saleHintKey(sale([], true))).toBe('sales.hint.readyAllBon');
+    expect(saleHintKey(sale([cash], false))).toBeNull();
+    expect(saleHintKey(sale([cash, titipan], true))).toBeNull();
+    expect(saleHintKey(sale([titipan], false))).toBeNull();
+    expect(saleHintKey(sale([], true))).toBeNull();
     // Goods brought back pay some of it, or all.
     const swap = { pays: 30_000 };
-    expect(saleHintKey(sale([cash], false, swap))).toBe('sales.exchange.paidHint');
+    expect(saleHintKey(sale([cash], false, swap))).toBeNull();
     expect(saleHintKey(sale([], true, swap))).toBe('sales.exchange.restBon');
-    expect(saleHintKey(sale([], false, swap))).toBe('sales.exchange.coveredHint');
+    expect(saleHintKey(sale([], false, swap))).toBeNull();
   });
 
   test('a cart keeps its number, and its sale is rung up under it', async () => {

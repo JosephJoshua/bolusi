@@ -1230,11 +1230,6 @@ export function bookingFlag(
   }
 }
 
-/** Whether another time was proposed that the customer has not answered yet, nor let pass. */
-export function bookingWaitsReply(row: ListedBooking): boolean {
-  return row.status === 'requested' && row.proposedAt !== null && !row.late && !row.closed;
-}
-
 /** The one step a row offers: answer them, take them in, remind them, or ask them to come another time. */
 export function bookingStepLabel(row: Pick<ListedBooking, 'next' | 'status' | 'closed'>): string {
   if (row.next === 'confirm') return tn('repair.booking.agree');

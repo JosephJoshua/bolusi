@@ -36,7 +36,7 @@ export interface PinEntryProps {
   readonly person?: PinEntryPerson | undefined;
   /** Already-localized: the one thing asked of the person right now. */
   readonly prompt: string;
-  /** Already-localized: what the PIN is for ("Untuk mencatat: Servisan dibatalkan"), above the question. */
+  /** Already-localized: what the PIN is for ("Untuk menyetujui: Servisan dibatalkan"), above the question. */
   readonly context?: string | undefined;
   /** Already-localized feedback under the dots, or nothing. */
   readonly message?: string | undefined;
