@@ -84,19 +84,13 @@ test('closed dates are added, the bookings on them are called, and taken away ag
   await tap(page, 'repair.bookings.row.b-3');
   await shoot(page, 'booking-closed');
   await tap(page, 'repair.bookings.booking.back');
-  // A new one is not offered tomorrow, and another day that is closed says so.
+  // A new one is not offered tomorrow, and the month does not take it either.
   await tap(page, 'repair.bookings.new');
   await expect(page.getByTestId('repair.bookings.form.day.tomorrow')).toHaveCount(0);
   await shoot(page, 'booking-form');
   await tap(page, 'repair.bookings.form.day.other');
   await shoot(page, 'booking-form-other-day');
-  await tap(page, 'repair.bookings.form.date.month.day.22');
-  await expect(page.getByTestId('repair.bookings.form.closedDay')).toContainText(
-    'Besok: toko tutup',
-  );
-  // The day picked stays under "Hari lain", where another is picked.
-  await expect(page.getByTestId('repair.bookings.form.date')).toBeVisible();
-  await shoot(page, 'booking-form-closed-day');
+  await expect(page.getByTestId('repair.bookings.form.date.month.day.22').first()).toBeDisabled();
 });
 
 test('a closed date is taken away after it is confirmed', async ({ page }) => {
