@@ -1572,6 +1572,7 @@
       "cancelledBy": "Voided by"
     },
     "twoDevices": {
+      "and": "and",
       "title": "Changed at once",
       "now": "Two devices changed it without knowing of each other. Now: {status}."
     },

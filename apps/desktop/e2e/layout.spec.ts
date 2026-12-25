@@ -924,7 +924,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-handover-photo-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A return made while the internet was down that reached the server after its days ran out.
-    await page.getByRole('tab', { name: /Sampai setelah batas waktu/ }).click();
+    await page.getByRole('tab', { name: /Terkirim lewat batas waktu/ }).click();
     await page.getByTestId('repair.desk.attention.arrivedLates').waitFor();
     await check(`perlu-dicek-arrived-late-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.arrivedLates.row."]').first().click();

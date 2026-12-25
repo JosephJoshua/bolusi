@@ -579,6 +579,8 @@ test('an owner sees a Kiriman written off as lost and an arrival voided, and mar
   await shoot(page, 'phone-arrival-voided');
   await voidedRow.click();
   await sheetUp(page, 'attention.arrivalVoideds.open');
+  // "Ditandai sudah dicek." of the Kiriman before would read as said of this one.
+  await expect(page.getByTestId('toast').filter({ visible: true })).toHaveCount(0);
   await shoot(page, 'phone-arrival-voided-open');
   // Its Kiriman opens from here, and back returns to Perlu dicek.
   await page.getByTestId('attention.arrivalVoideds.open.openRecord').click();
@@ -601,7 +603,7 @@ test('an owner sees a return that reached the server after its days ran out, and
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'arrivedLate', 'Sampai setelah batas waktu');
+  await readKind(page, 'arrivedLate', 'Terkirim lewat batas waktu');
   await expect(page.getByTestId('attention.arrivedLates')).toBeVisible();
   const row = page.locator('[data-testid^="attention.arrivedLate."]').first();
   await expect(row).toContainText('Retur');
@@ -623,7 +625,7 @@ test('an owner sees a return that reached the server after its days ran out, and
   ).toBeVisible();
   await shoot(page, 'phone-arrived-late-sale');
   await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
-  await readKind(page, 'arrivedLate', 'Sampai setelah batas waktu');
+  await readKind(page, 'arrivedLate', 'Terkirim lewat batas waktu');
   await row.click();
   await sheetUp(page, 'attention.arrivedLates.open');
   await page.getByTestId('attention.arrivedLates.check').click();
@@ -634,7 +636,7 @@ test('an owner sees a servisan two devices changed at once, and opens it', async
   await open(page, 'owner');
   await readKind(page, 'twoDevices', 'Diubah bersamaan');
   const row = page.getByTestId('attention.twoDevice.t-6');
-  await expect(row).toContainText('Mulai dikerjakan');
+  await expect(row).toContainText('mulai dikerjakan');
   await shoot(page, 'phone-two-devices');
   await row.click();
   await sheetUp(page, 'attention.twoDevices.open');

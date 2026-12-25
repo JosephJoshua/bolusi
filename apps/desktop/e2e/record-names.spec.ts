@@ -121,7 +121,7 @@ for (const [width, height] of [
 
     // Perlu dicek opens the record a line is about, and "Tagih bon pelanggan" those who owe.
     for (const [kind, list, shot] of [
-      [/Sampai setelah batas waktu/, 'arrivedLates', 'attention-sale'],
+      [/Terkirim lewat batas waktu/, 'arrivedLates', 'attention-sale'],
       [/Kiriman batal diterima/, 'arrivalVoideds', 'attention-kiriman'],
     ] as const) {
       await openPlace(page, 'Beranda');
@@ -133,6 +133,8 @@ for (const [width, height] of [
       await page.getByTestId('repair.desk.attention.flagged.openRecord').click();
       await expect(page.getByTestId('repair.desk.attention.flagged')).toHaveCount(0);
       await check(`${shot}-opened-${size}`);
+      await page.getByTestId('desktop.backTo').click();
+      await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
     }
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.ahead').click();

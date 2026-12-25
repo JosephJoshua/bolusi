@@ -45,6 +45,7 @@ import {
   capturedThumbnailRef,
   refusedMessage,
   useTick,
+  useToastScope,
   type ThumbnailRef,
 } from '../../screen-kit/index.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
@@ -201,6 +202,8 @@ export function AttentionList({
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
+  // What was said of the row before goes when another opens: it would read as said of this one.
+  useToastScope(opened === null ? null : `flagged:${opened.row.conflictId}`, { over: true });
   const recordFirst =
     opened !== null &&
     (opened.row.report !== undefined

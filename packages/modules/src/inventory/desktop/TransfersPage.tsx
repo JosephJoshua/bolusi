@@ -275,7 +275,7 @@ export function TransfersPage({
       items={KIRIMAN_VIEWS.map((value) => ({
         value,
         label: viewLabel(value),
-        ...(value === 'requests' && toAnswer > 0 ? { count: toAnswer } : {}),
+        ...(value === 'requests' && toAnswer > 0 ? { count: toAnswer, waiting: true } : {}),
       }))}
       value={filter}
       onChange={(next) => {

@@ -991,7 +991,12 @@ function twoDevicesRow(change: TwoDeviceChange, readAt: number): FlaggedRow {
       what:
         changes.length === 0
           ? ticket.ticketNumber
-          : changes.map((event) => historyEntry(event).title).join(' + '),
+          : changes
+              .map((event, n) => {
+                const { title } = historyEntry(event);
+                return n === 0 ? title : `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+              })
+              .join(` ${tn('repair.attention.twoDevices.and')} `),
       value: null,
       on: ticketLine(ticket),
       note: status,

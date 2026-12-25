@@ -247,7 +247,7 @@ describe('a servisan two devices changed at once', () => {
     const [row, ...rest] = attention.flagged.find((group) => group.kind === 'twoDevices')!.rows;
     expect(rest).toEqual([]);
     expect(row!.ticketId).toBe('t-6');
-    expect(row!.line.what).toBe('Servisan dibatalkan + Mulai dikerjakan');
+    expect(row!.line.what).toBe('Servisan dibatalkan dan mulai dikerjakan');
     expect(row!.line.note).toBe(
       'Dua perangkat mengubahnya tanpa saling tahu. Sekarang: Sudah diambil.',
     );
