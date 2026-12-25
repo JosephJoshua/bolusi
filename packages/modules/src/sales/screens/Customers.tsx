@@ -1374,6 +1374,11 @@ function EditStep({
           errorMessage={form.phoneProblem ?? undefined}
           testID={`${testID}.phone`}
         />
+        {form.sameNumber === null ? null : (
+          <Text style={styles.sameNumber} testID={`${testID}.sameNumber`}>
+            {form.sameNumber}
+          </Text>
+        )}
       </View>
     </FlowScreen>
   );
@@ -1504,6 +1509,7 @@ const styles = StyleSheet.create({
   since: { ...type.bodySm, color: color.textMuted },
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
+  sameNumber: { ...type.bodySm, fontWeight: '600', color: color.warning },
   joinNone: { ...type.body, color: color.textMuted, marginTop: space.lg },
   joinLikely: { ...type.bodyBold, color: color.text, marginTop: space.lg },
   joinRows: { marginTop: space.sm },

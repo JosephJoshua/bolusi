@@ -96,6 +96,10 @@ test('an owner sees what a customer still owes and takes it from their page', as
   );
   await shoot(page, 'page-over');
 
+  // Someone who owes can still buy, and their number rings them.
+  await expect(page.getByTestId('sales.customers.page.sell').first()).toBeVisible();
+  await expect(page.getByTestId('sales.customers.page.phone').first()).toHaveRole('link');
+
   await tap(page, 'sales.customers.page.primary');
   await expect(page.getByTestId('sales.customers.pay.owed').first()).toContainText('350.000');
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
@@ -106,6 +110,39 @@ test('an owner sees what a customer still owes and takes it from their page', as
   );
   await expect(page.getByTestId('sales.customers.page.owed')).toHaveCount(0);
   await shoot(page, 'paid');
+});
+
+test('a number another customer has is said, and two alike are told apart at intake', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  const search = page.getByTestId('sales.customers.search.field').first();
+  const rows = page.getByTestId(/^sales\.customers\.row\./);
+  await search.fill('yulianus wenda');
+  await rows.first().click();
+  const link = await page.getByTestId('sales.customers.page.phone').first().innerText();
+  const phone = link.replace(/[^\d-]/g, '');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await search.fill('yohanis wenda');
+  await rows.first().click();
+  await tap(page, 'sales.customers.page.edit');
+  await page.getByTestId('sales.customers.edit.name.field').first().fill('Yulianus Wenda');
+  await page.getByTestId('sales.customers.edit.phone.field').first().fill(phone);
+  await expect(page.getByTestId('sales.customers.edit.sameNumber').first()).toContainText(
+    'Yulianus Wenda',
+  );
+  await shoot(page, 'edit-same-number');
+  await tap(page, 'sales.customers.edit.primary');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+
+  await page.getByTestId('shell-tabs.repair').filter({ visible: true }).click();
+  await tap(page, 'repair.board.newIntake');
+  await page.getByTestId('repair.intake.customer.name.field').first().fill('yulianus');
+  await expect(page.getByTestId(/^repair\.intake\.customer\.match\./).first()).toContainText(
+    /Terakhir/,
+  );
+  await shoot(page, 'intake-alike');
 });
 
 test('a bon past its due date says so on the customer page', async ({ page }) => {

@@ -1455,6 +1455,14 @@ function CustomerDialog({
             maxLength={40}
             data-testid={`${dialog}.new.phone`}
           />
+          {form.sameNumber === null ? null : (
+            <p
+              className="text-small font-semibold text-warning"
+              data-testid={`${dialog}.new.sameNumber`}
+            >
+              {form.sameNumber}
+            </p>
+          )}
         </div>
       ) : (
         <>

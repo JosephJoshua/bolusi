@@ -310,6 +310,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.sell.customers.search').fill('Yakobus');
     await page.getByTestId('sales.desk.sell.customers.add').click();
     await expect(page.getByTestId('sales.desk.sell.customers.new.name')).toHaveValue('Yakobus');
+    await page.getByTestId('sales.desk.sell.customers.new.phone').fill('081299887766');
+    await expect(page.getByTestId('sales.desk.sell.customers.new.sameNumber')).toBeVisible();
+    await check(`jual-customer-same-number-${size}`);
     await page.getByTestId('sales.desk.sell.customers.new.phone').fill('081234567890');
     await check(`jual-customer-new-${size}`);
     await page.getByTestId('sales.desk.sell.customers.new.save').click();

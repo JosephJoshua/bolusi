@@ -1310,6 +1310,14 @@ function EditDialog({
           maxLength={40}
           data-testid={`${testId}.edit.phone`}
         />
+        {form.sameNumber === null ? null : (
+          <p
+            className="text-small font-semibold text-warning"
+            data-testid={`${testId}.edit.sameNumber`}
+          >
+            {form.sameNumber}
+          </p>
+        )}
       </div>
     </TaskDialog>
   );

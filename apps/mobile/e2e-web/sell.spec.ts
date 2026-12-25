@@ -56,6 +56,12 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   );
   await fill(page, 'sales.sell.customer.new.phone', '0812345');
   await shoot(page, 'customer-new-invalid');
+  // Another customer's number is said, not refused.
+  await fill(page, 'sales.sell.customer.new.phone', '081299887766');
+  await expect(page.getByTestId('sales.sell.customer.new.sameNumber').first()).toContainText(
+    'Yulianus Wenda',
+  );
+  await shoot(page, 'customer-same-number');
   await fill(page, 'sales.sell.customer.new.phone', '081234567890');
   await shoot(page, 'customer-new');
   await tap(page, 'sales.sell.customer.new.primary');

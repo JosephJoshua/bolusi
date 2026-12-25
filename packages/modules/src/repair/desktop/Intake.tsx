@@ -40,6 +40,7 @@ import { PATTERN_MIN_DOTS, SCREEN_LOCK_KINDS } from '../screen-lock.js';
 import type { DeviceModelRow } from '../device-models.js';
 import { modelCaption, useModelPicker, type ModelPicker } from '../model-picker.js';
 import { CHECKLIST_STATES, type ChecklistState } from '../constants.js';
+import { useAlikeFacts } from '../alike-customers.js';
 import { imeiInput } from '../contact.js';
 import {
   capturedThumbnailRef,
@@ -605,6 +606,7 @@ export function CustomerFields({
 
   const offered =
     matches.status === 'ready' ? matches.data.filter((row) => row.id !== currentCustomerId) : [];
+  const alike = useAlikeFacts(offered);
   // The customers found work like a suggestion list: ↓ from the name or phone moves into them,
   // ↑/↓ move between them, Escape goes back to the phone.
   const intoMatches = (event: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -707,6 +709,14 @@ export function CustomerFields({
                   {row.phone === null ? null : (
                     <p className="tabular text-small text-text-muted">{formatPhone(row.phone)}</p>
                   )}
+                  {alike.has(row.id) ? (
+                    <p
+                      className="text-small text-text-muted"
+                      data-testid={`repair.desk.intake.match.${row.id}.facts`}
+                    >
+                      {alike.get(row.id)}
+                    </p>
+                  ) : null}
                 </div>
                 <Button
                   label={tn('repair.desk.useCustomer')}

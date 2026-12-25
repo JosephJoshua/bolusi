@@ -31,6 +31,7 @@ import {
 import { useState } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 
+import { useAlikeFacts } from '../alike-customers.js';
 import { CHECKLIST_STATES } from '../constants.js';
 import { imeiInput } from '../contact.js';
 import { useImeiScan } from '../imei-scan.js';
@@ -151,6 +152,8 @@ export function CustomerStep({
   const offered =
     matches.status === 'ready' ? matches.data.filter((row) => row.id !== currentCustomerId) : [];
 
+  const alike = useAlikeFacts(offered);
+
   const question =
     messages !== undefined && asksMessages(draft, messages.sends) ? (
       <MessagesQuestion
@@ -222,7 +225,10 @@ export function CustomerStep({
                 key={row.id}
                 primaryText={row.name}
                 secondaryText={
-                  row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))
+                  [
+                    ...(row.phone === null ? [] : [keepNumbersWhole(formatPhone(row.phone))]),
+                    ...(alike.has(row.id) ? [alike.get(row.id)!] : []),
+                  ].join('\n') || undefined
                 }
                 onPress={() =>
                   update({
