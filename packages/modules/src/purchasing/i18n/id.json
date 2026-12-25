@@ -469,6 +469,7 @@
     "into": "Masuk ke",
     "save": "Terima {amount}",
     "amountFirst": "Isi jumlah yang diterima terlebih dahulu.",
+    "noAccount": "Belum ada rekening toko untuk menerima uang ini.",
     "aboveCredit": "Paling banyak {amount}, sebesar kredit supplier ini.",
     "hint": "Kredit supplier berkurang sebesar jumlah ini."
   },
@@ -868,5 +869,10 @@
     "itemTimes": "Sering rusak: {faulty} kali dalam {days} hari",
     "supplier": "Sparepartnya sering rusak: {faulty} dari {used} dalam {days} hari",
     "supplierTimes": "Sparepartnya sering rusak: {faulty} kali dalam {days} hari"
+  },
+  "refused": {
+    "order": "Pesanan {number}",
+    "bill": "Tagihan {number}",
+    "return": "Retur {number}"
   }
 }

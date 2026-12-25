@@ -6,7 +6,7 @@
  * Adding asks how many are on the shelf now, so a new item arrives with its stock in one go, and
  * "Tambah lagi" keeps the category, fields and phones for the next item of a run.
  */
-import { useDoneNote } from '../../screen-kit/index.js';
+import { limitText, useDoneNote } from '../../screen-kit/index.js';
 import {
   ChipRow,
   ChoiceChips,
@@ -238,6 +238,7 @@ export function PartForm({
                     max={MAX_COUNTED_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
+                    limitLabel={limitText}
                     testID={`${testID}.option.${option.value}`}
                   />
                 ))}
@@ -355,6 +356,7 @@ export function PartForm({
             max={MAX_COUNTED_QTY}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             testID={`${testID}.stock`}
           />
         ) : null}

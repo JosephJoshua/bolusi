@@ -266,10 +266,11 @@ step stay with whoever buys.
 
 ## Transfers between stores
 
-Folded per part: sent − arrived − back − written off + found. Stage:
+Folded per part: sent − arrived − back − written off + found. Parts written off or taken
+back can still be counted in when they turn up. Stage:
 `sent` → `partial` → `done`, `cancelled` (only while untouched), or `over`
 (more accounted for than sent, after an offline arrival crossed a cancel or a
-settlement). The receiving store receives; only the sending owner settles
+settlement; settled as arrived it reads `done`, also when cancelled). The receiving store receives; only the sending owner settles
 `missing` (back on the shelf or written off) and `over` (arrived after all).
 `over` transfers are listed in Perlu dicek for whoever settles them.
 An arrival is priced by the server at the sender's average when the part left

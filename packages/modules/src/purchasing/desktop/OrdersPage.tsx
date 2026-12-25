@@ -52,7 +52,7 @@ import {
   type OrderFilter,
   type OrderRow,
 } from '../queries.js';
-import { ORDER_STAGES, type OrderStage } from '../constants.js';
+import { orderStagesOf, type OrderStage } from '../constants.js';
 import { EMPTY_BILL, type BelanjaTab } from '../bills/bill-form.js';
 import {
   BILL_COLUMNS,
@@ -93,10 +93,6 @@ interface Facets {
 }
 
 const NO_FACETS: Facets = { suppliers: [], stages: [], on: null };
-
-/** The stages each tab can hold, to offer as a filter. */
-const OPEN_STAGES: readonly OrderStage[] = ['draft', 'ordered', 'partial'];
-const DONE_STAGES = ORDER_STAGES.filter((stage) => !OPEN_STAGES.includes(stage));
 
 const facetCount = (facets: Facets): number =>
   facets.suppliers.length + facets.stages.length + (facets.on === null ? 0 : 1);
@@ -345,7 +341,7 @@ export function OrdersPage({
   const facets = view.facets;
   const setFacets = (patch: Partial<Facets>): void =>
     setView(changeView(view, { facets: { ...facets, ...patch } }));
-  const stageOptions = tab === 'open' ? OPEN_STAGES : DONE_STAGES;
+  const stageOptions = orderStagesOf(tab);
   const facetFilters = (
     <>
       <ChoiceFacet

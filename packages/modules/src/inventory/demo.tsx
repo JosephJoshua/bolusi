@@ -156,7 +156,7 @@ function demoLabelPrinter(): LabelPrinter {
 }
 
 /** The preview's store: a Gudang when the page is opened with `?store=warehouse`. */
-function demoStoreKind(): StoreKind {
+export function demoStoreKind(): StoreKind {
   const asked = StoreKindSchema.safeParse(
     new URLSearchParams(
       (globalThis as { location?: { search?: string } }).location?.search ?? '',

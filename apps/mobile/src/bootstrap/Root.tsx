@@ -451,6 +451,8 @@ export function Root({
   const introPlaying = useRef(deferred()).current;
   const [app, setApp] = useState<Bootstrapped | null>(null);
   const [deviceInfo, setDeviceInfo] = useState<DeviceInfo | null>(null);
+  /** How many bundle refreshes landed: what is read from the store list is read again on each. */
+  const [bundlesRead, setBundlesRead] = useState(0);
   /** The owner this phone's first-run setup waits for (core device-setup.ts), or null. */
   const [setupFor, setSetupFor] = useState<string | null>(null);
   const [enrollment, setEnrollment] = useState<AppEnrollment | null>(null);
@@ -590,6 +592,8 @@ export function Root({
                 // The bundle may carry new staff or PINs made elsewhere (or reset by an owner), so the
                 // switcher's roster and "no PIN yet" marks are re-read with it.
                 await sessionRef.current?.refresh();
+                // It may name a store opened since: the store switch reads its list again.
+                setBundlesRead((read) => read + 1);
               },
           // Any bundle answer, a 304 included, means the server was just reached (§5.2), so this is
           // the moment to POST any PIN verifier queued by a local change (§5.4). It must not wait for
@@ -1362,6 +1366,7 @@ export function Root({
     video.recordVideo,
     video.playVideo,
     scan.scanCode,
+    bundlesRead,
   ]);
 
   /**

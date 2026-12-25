@@ -58,6 +58,7 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Permintaan barang (transfers/requests.ts).
   'requestNotFound',
   'requestClosed',
+  'requestClosedSent',
   'requestMismatch',
   // Harga kirim (transfers/shipping-price.ts).
   'priceAfterArrival',

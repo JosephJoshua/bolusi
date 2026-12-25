@@ -22,7 +22,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
-import { useSettledValue } from '../../screen-kit/index.js';
+import { limitText, useSettledValue } from '../../screen-kit/index.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
@@ -243,6 +243,7 @@ function OrderLineRow({
             min={1}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             testID={`${testID}.qty`}
           />
         </View>

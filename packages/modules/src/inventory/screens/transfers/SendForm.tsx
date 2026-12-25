@@ -17,7 +17,7 @@ import {
 import { QuantityStepper, TextButton, TextInput, color, space, type, Text, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../../screen-kit/screens/discard.js';
 import { PickField } from '../../../screen-kit/screens/pick.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
@@ -191,6 +191,7 @@ export function SendForm({
                     max={MAX_MOVEMENT_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
+                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                 </View>

@@ -43,6 +43,7 @@ export type {
   VideoMediaRef,
   VideoPlayback,
 } from './media.js';
+export { limitText } from './limit-text.js';
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
 // The app provides it around every screen (a read the server refused the PIN for offers it).
 export { SignInAgainContext, type SignInAgain } from '@bolusi/ui/sign-in-again';

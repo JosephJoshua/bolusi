@@ -6,7 +6,7 @@
 import { QuantityStepper, TextInput, color, space, type, Text } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_COUNTED_QTY } from '../constants.js';
@@ -79,6 +79,7 @@ export function CountStep({
           max={MAX_COUNTED_QTY}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
+          limitLabel={limitText}
           caption={caption}
           captionTone={needsReason ? 'warning' : 'muted'}
           testID={`${testID}.counted`}

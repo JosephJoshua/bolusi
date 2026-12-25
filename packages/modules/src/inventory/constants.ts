@@ -508,6 +508,12 @@ export type SettlementOutcome = (typeof SETTLEMENT_OUTCOMES)[number];
 export const TRANSFER_STAGES = ['sent', 'partial', 'done', 'cancelled', 'over'] as const;
 export type TransferStage = (typeof TRANSFER_STAGES)[number];
 
+/** The stages a transfer list can hold, to offer as a filter: still open, or any. */
+export const transferStagesOf = (filter: 'open' | 'all'): readonly TransferStage[] =>
+  filter === 'open'
+    ? ['sent', 'partial', 'over']
+    : ['sent', 'partial', 'over', 'done', 'cancelled'];
+
 /** What an opname's movements are filed under, as a use is. */
 export const OPNAME_USE_KIND = 'opname' as const;
 

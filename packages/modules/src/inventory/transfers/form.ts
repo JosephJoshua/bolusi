@@ -161,20 +161,27 @@ export function sendInput(draft: SendDraft) {
 
 // ── receiving ──────────────────────────────────────────────────────────────────────────────────
 
-/** What is still to come of a part: sent, less what arrived. */
+/** What can still be counted in of a part: sent, less what arrived. */
 export function stillToCome(line: Pick<TransferLineState, 'sent' | 'arrived'>): number {
   return Math.max(0, line.sent - line.arrived);
 }
 
-/** The lines a receive offers: the parts still to come. */
+/**
+ * What the receiver still waits for of a part: not what the sender wrote off or took back, which can
+ * still be counted in when it turns up.
+ */
+export const awaitedOf = (line: Pick<TransferLineState, 'missing'>): number =>
+  Math.max(0, line.missing);
+
+/** The lines a receive offers: the parts that can still be counted in. */
 export function receivableLines(transfer: TransferDetailRow): readonly TransferLineState[] {
   return transfer.lines.filter((line) => stillToCome(line) > 0);
 }
 
-/** Each part opens at what is still to come; the person sets what actually came. */
+/** Each part opens at what is still awaited; the person sets what actually came. */
 export function receiveStart(transfer: TransferDetailRow): Readonly<Record<string, number>> {
   return Object.fromEntries(
-    receivableLines(transfer).map((line) => [line.itemId, stillToCome(line)]),
+    receivableLines(transfer).map((line) => [line.itemId, awaitedOf(line)]),
   );
 }
 
@@ -222,12 +229,15 @@ export interface SettleCounts {
   readonly arrived: Readonly<Record<string, number>>;
 }
 
-/** Missing parts open as all back on the shelf; an excess opens as all arrived. */
+/**
+ * Missing parts open empty: whether they are back on the shelf or lost is the person's to say, and a
+ * guess saved unread would put stock on the shelf that is not there. An excess opens as all arrived.
+ */
 export function settleStart(transfer: TransferDetailRow): SettleCounts {
   const lines = settleLines(transfer);
   const over = settleMode(transfer) === 'over';
   return {
-    back: over ? {} : Object.fromEntries(lines.map((line) => [line.itemId, line.missing])),
+    back: {},
     lost: {},
     arrived: over ? Object.fromEntries(lines.map((line) => [line.itemId, -line.missing])) : {},
   };
@@ -235,7 +245,7 @@ export function settleStart(transfer: TransferDetailRow): SettleCounts {
 
 /**
  * One count changed: missing parts go back or are written off, never more than are missing between
- * them, so raising one lowers the other. Written off 4 of 4 opened as all back must not stay at 0.
+ * them, so raising one lowers the other.
  */
 export function settleCountSet(
   transfer: TransferDetailRow,

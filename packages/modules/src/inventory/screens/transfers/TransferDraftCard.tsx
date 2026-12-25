@@ -2,6 +2,7 @@
 import { color, QuantityStepper, Rows, space, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../../screen-kit/index.js';
 import { DraftCard, Warned } from '../../../screen-kit/screens/draft-card.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
@@ -179,6 +180,7 @@ function OpenTransfer({
                     max={MAX_MOVEMENT_QTY}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
+                    limitLabel={limitText}
                     testID={`${TEST_ID}.line.${line.itemId}.qty`}
                   />
                 </View>

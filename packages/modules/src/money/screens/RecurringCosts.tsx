@@ -19,7 +19,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
+import {
+  limitText,
+  useDoneNote,
+  type DiscardGuard,
+  type StepBack,
+} from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -240,6 +245,7 @@ function RecurringForm({
           max={RECURRING_DUE_DAY_MAX}
           decreaseLabel={tm('money.recurring.fewer')}
           increaseLabel={tm('money.recurring.more')}
+          limitLabel={limitText}
           caption={tm('money.recurring.dueDayHint')}
           testID={`${testID}.dueDay`}
         />

@@ -109,6 +109,7 @@
     "arrivalBeforeSent": "The expected arrival cannot be before the day it was sent.",
     "requestNotFound": "This stock request was not found.",
     "requestClosed": "This request was already answered or withdrawn.",
+    "requestClosedSent": "This request was already answered or withdrawn, but the items still count as sent. Cancel that transfer if they have not left.",
     "requestMismatch": "This Kiriman does not match its request.",
     "barcodeNotShops": "This code is not the shop barcode for this item.",
     "hasBarcode": "This item already has a barcode.",
@@ -504,6 +505,8 @@
       "extra": "{count} extra",
       "notSent": "Never left",
       "overHint": "More arrived than was sent.",
+      "overCancelled": "This transfer was cancelled, but its items reached the other store.",
+      "overClosed": "Items recorded as lost or returned arrived after all.",
       "history": "History",
       "arrival": "Received",
       "line": "{name} × {qty}",
@@ -546,7 +549,8 @@
       "note": "Note (optional)",
       "send": "Send",
       "pickFirst": "Pick the store and the items first.",
-      "stockLeaves": "This store’s stock goes down at once."
+      "stockLeaves": "This store’s stock goes down at once.",
+      "goesTo": "Goes to {store}. This store’s stock goes down at once."
     },
     "receive": {
       "title": "Receive transfer",
@@ -555,7 +559,9 @@
       "nothing": "Enter what arrived first.",
       "note": "Note (optional)",
       "sent": "Sent {count}",
-      "waiting": "Still to come {count}"
+      "waiting": "Still to come {count}",
+      "lost": "{count} written off",
+      "back": "{count} taken back by the sender"
     },
     "settle": {
       "title": "Settle transfer",
@@ -569,7 +575,9 @@
       "nothing": "Enter a quantity first.",
       "tooMany": "More than has not arrived.",
       "needReason": "Write the reason first.",
-      "overCaption": "Taken off this store’s stock"
+      "overCaption": "Taken off this store’s stock",
+      "overLost": "Already written off, so this store’s stock stays the same",
+      "overPart": "{count} taken off this store’s stock, the rest was written off"
     },
     "done": {
       "sent": "Items sent.",
@@ -1063,6 +1071,7 @@
     "save": "Save",
     "useMarkup": "Use the markup price ({price})",
     "empty": "Enter a price first.",
+    "free": "Rp 0 means the receiving store pays nothing for this item. Press Save again if that is right.",
     "saved": "Shipping price saved.",
     "arrived": "Arrived",
     "hintArrived": "Arrived without a price. Once saved, it cannot change.",
@@ -1071,10 +1080,10 @@
   },
   "markup": {
     "title": "Shipping price markup",
-    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to transfers not yet received.",
+    "hint": "The transfer price is the warehouse’s average cost plus the category markup. Applies to the next transfers.",
     "suffix": "%",
     "placeholder": "0",
-    "bad": "Enter 0 to {max}.",
+    "bad": "Enter a whole number, 0 to {max}.",
     "save": "Save",
     "saved": "Markup saved.",
     "empty": "No categories yet."
@@ -1339,5 +1348,10 @@
     "removed": "This item is the store’s own again.",
     "pickSupplier": "Pick a supplier",
     "searchSupplier": "Search supplier name"
+  },
+  "refused": {
+    "transfer": "Transfer {number}",
+    "opname": "Stock opname {number}",
+    "items": "{name} + {count} more"
   }
 }

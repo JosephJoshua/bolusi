@@ -469,6 +469,7 @@
     "into": "Into",
     "save": "Receive {amount}",
     "amountFirst": "Enter the amount received first.",
+    "noAccount": "This store has no account to receive this money yet.",
     "aboveCredit": "At most {amount}, this supplier’s credit.",
     "hint": "The supplier’s credit goes down by this amount."
   },
@@ -868,5 +869,10 @@
     "itemTimes": "Often faulty: {faulty} times in {days} days",
     "supplier": "Its parts are often faulty: {faulty} of {used} in {days} days",
     "supplierTimes": "Its parts are often faulty: {faulty} times in {days} days"
+  },
+  "refused": {
+    "order": "Order {number}",
+    "bill": "Bill {number}",
+    "return": "Return {number}"
   }
 }

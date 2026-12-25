@@ -689,6 +689,7 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
           onChange={noop}
           decreaseLabel={l.primaryText}
           increaseLabel={l.primaryText}
+          limitLabel={() => l.hint}
           caption={l.hint}
         />
       ),
@@ -703,6 +704,7 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
           onChange={noop}
           decreaseLabel={l.primaryText}
           increaseLabel={l.primaryText}
+          limitLabel={() => l.hint}
         />
       ),
     },

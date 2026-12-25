@@ -23,7 +23,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
 import { PickPartStep } from '../../inventory/screens/PickPartStep.js';
-import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
+import {
+  limitText,
+  useDoneNote,
+  type DiscardGuard,
+  type StepBack,
+} from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -317,6 +322,7 @@ function PaketStep({
                     min={1}
                     decreaseLabel={ti('inventory.stepper.decrease')}
                     increaseLabel={ti('inventory.stepper.increase')}
+                    limitLabel={limitText}
                     testID={`${testID}.item.${item.itemId}.qty`}
                   />
                   <TextButton

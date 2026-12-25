@@ -25,8 +25,10 @@ import {
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { pickedDayBounds, widestPreset } from '../../screen-kit/days.js';
 import { notHere } from '../../screen-kit/live.js';
 import {
+  dayFilterGroup,
   ListFilterStep,
   ListSearchBar,
   type OnFilterStep,
@@ -37,7 +39,13 @@ import { listDownload } from '../../screen-kit/sheet.js';
 import { billSheet, orderSheet, returnSheet } from '../sheets.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
-import { buysParts, opensBills, sendsReturns } from '../constants.js';
+import {
+  buysParts,
+  opensBills,
+  orderStagesOf,
+  sendsReturns,
+  type OrderStage,
+} from '../constants.js';
 import { tp } from '../i18n.js';
 import { orderChip } from '../order-form.js';
 import type { OrderRow, SupplierRow } from '../queries.js';
@@ -61,6 +69,7 @@ import { gudangStandingText, useGudangAccounts } from '../gudang/account.js';
 import type { GudangAccountRow } from '../gudang/queries.js';
 import type { GudangChoice } from '../runtime.js';
 import {
+  FIND_ALL,
   type ListFind,
   loadBillPages,
   loadOrderPages,
@@ -139,19 +148,26 @@ export function OrderList({
   const [archived, setArchived] = useState(false);
   const gudangs = useGudangAccounts();
   const [pages, setPages] = useState(1);
-  // One search and one choice of suppliers across the views: switching view keeps what is looked for.
+  // One search, one choice of suppliers and of days across the views: switching view keeps what is looked for.
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
   const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
-  const find: ListFind = { text: text.trim(), supplierIds: picked.suppliers ?? [] };
-  const findKey = `${find.text}:${find.supplierIds.join(',')}`;
+  // The day the list was read on: overdue counts from its start.
+  const today = dayStart(Date.now());
+  const made = pickedDayBounds(picked.made, today);
+  const find: ListFind = {
+    text: text.trim(),
+    supplierIds: picked.suppliers ?? [],
+    stages: (picked.stages ?? []) as readonly OrderStage[],
+    from: made.from ?? null,
+    before: made.before ?? null,
+  };
+  const findKey = JSON.stringify(find);
   const suppliers = usePurchasingQuery(
     async (rt) => (await rt.query('listSuppliers', { text: '', includeArchived: false })).rows,
     'suppliers',
   );
   const [reloadNonce, setReloadNonce] = useState(0);
-  // The day the list was read on: overdue counts from its start.
-  const today = dayStart(Date.now());
   const query = usePurchasingQuery(
     async (rt): Promise<{ readonly rows: readonly ListedRow[]; readonly hasMore: boolean }> => {
       if (keepsSuppliers) {
@@ -189,8 +205,8 @@ export function OrderList({
     `orders:${filter}:${String(bills)}:${String(keepsSuppliers && archived)}:${billFilter}:${String(today)}:${String(pages)}:${findKey}:${String(reloadNonce)}`,
   );
 
-  const searching = findKey !== ':';
-  // "Unduh Excel": every row of the view open, as searched and narrowed to suppliers.
+  const searching = findKey !== JSON.stringify(FIND_ALL);
+  // "Unduh Excel": every row of the view open, as searched and filtered.
   const download = keepsSuppliers
     ? null
     : bills
@@ -329,6 +345,8 @@ export function OrderList({
   );
   const pick = (next: BelanjaTab): void => {
     setPages(1);
+    // A stage the other view cannot hold is dropped, so no hidden filter empties it.
+    setPicked((now) => ({ ...now, stages: [] }));
     onFilter(next);
   };
 
@@ -345,10 +363,33 @@ export function OrderList({
                 ? suppliers.data.map((supplier) => ({ value: supplier.id, label: supplier.name }))
                 : [],
           },
+          ...(bills || returns
+            ? []
+            : [
+                {
+                  key: 'stages',
+                  label: tp('purchasing.desk.filter.stage'),
+                  options: orderStagesOf(filter === 'done' ? 'done' : 'open').map((stage) => ({
+                    value: stage,
+                    label: tp(`purchasing.stage.${stage}`),
+                  })),
+                },
+              ]),
+          dayFilterGroup(
+            'made',
+            tp(
+              bills
+                ? 'purchasing.desk.filter.billed'
+                : returns
+                  ? 'purchasing.desk.filter.sent'
+                  : 'purchasing.desk.filter.ordered',
+            ),
+          ),
         ]}
         picked={picked}
         onApply={(next) => {
-          setPicked(next);
+          const days = widestPreset(next.made ?? []);
+          setPicked({ ...next, made: days === null ? [] : [days] });
           setPages(1);
           closeFilter();
         }}
@@ -457,7 +498,7 @@ export function OrderList({
             }
             setPages(1);
             onBillFilter(next);
-            if (!bills) onFilter('bills');
+            if (!bills) pick('bills');
           }}
           size="compact"
           layout="scroll"
