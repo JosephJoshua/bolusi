@@ -468,9 +468,6 @@ const WATCHED: Readonly<Record<string, Read>> = {
   getBill: one('getBill', 'billId', 'bill of it', 'billId'),
   'getBill, from before Bolusi': one('getBill', 'billId', 'old bill', 'billId'),
   'getBill, cancelled': one('getBill', 'billId', 'second bill', 'billId'),
-  billsWithRef: one('billsWithRef', 'supplierId', 'supplier', 'supplierId', {
-    supplierRef: 'n-2',
-  }),
   orderBills: one('orderBills', 'orderId', 'draft', 'orderId'),
   supplierPayment: one('supplierPayment', 'paymentId', 'bill paid in part', 'paymentId'),
   'supplierPayment, cancelled': one(
@@ -488,6 +485,14 @@ const WATCHED: Readonly<Record<string, Read>> = {
   supplierCredit: one('supplierCredit', 'supplierId', 'supplier', 'supplierId'),
   'supplierCredit, the other': one('supplierCredit', 'supplierId', 'other supplier', 'supplierId'),
   supplierConsignment: one('supplierConsignment', 'supplierId', 'supplier', 'supplierId'),
+  consignmentDebts: { of, query: 'consignmentDebts' },
+  supplierRefunds: one('supplierRefunds', 'supplierId', 'supplier', 'supplierId'),
+  'supplierRefunds, the other': one(
+    'supplierRefunds',
+    'supplierId',
+    'other supplier',
+    'supplierId',
+  ),
   'supplierConsignment, from the start': one(
     'supplierConsignment',
     'supplierId',

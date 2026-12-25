@@ -884,7 +884,7 @@ const unpack: Lesson = {
     },
     {
       on: 'inventory.transfers.row.*',
-      steps: [{ target: 'inventory.transfers.row.tr-101', say: 'repair.lesson.unpack.pick' }],
+      steps: [{ target: 'inventory.transfers.row.tr-incoming', say: 'repair.lesson.unpack.pick' }],
     },
     {
       on: 'inventory.transfer.receive',

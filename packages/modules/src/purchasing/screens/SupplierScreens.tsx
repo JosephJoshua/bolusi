@@ -38,6 +38,7 @@ export function SupplierForm({
     runner,
     name,
     setName,
+    nameTaken,
     phone,
     setPhone,
     note,
@@ -57,6 +58,7 @@ export function SupplierForm({
       title={tp(
         supplier === undefined ? 'purchasing.supplier.add' : 'purchasing.supplier.editTitle',
       )}
+      dirty={changed}
       onBack={onCancel}
       primaryLabel={tp('purchasing.supplier.save')}
       onPrimary={() => save(supplier?.archived ?? false)}
@@ -88,6 +90,7 @@ export function SupplierForm({
           label={tp('purchasing.supplier.name')}
           value={name}
           onChangeText={setName}
+          errorMessage={nameTaken}
           autoCapitalize="words"
           maxLength={MAX_SUPPLIER_NAME}
           testID={`${testID}.name`}
@@ -192,6 +195,7 @@ export function SupplierPickStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.supplier.pick')}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}

@@ -19,6 +19,7 @@ export {
 export { PriceCheckPage, type PriceCheckPageProps } from './PriceCheckPage.js';
 export { NO_FILTER, type ListFilter } from '../list-filter.js';
 export type { PartUse } from '../take-part.js';
+export { CountSheet, type CountSheetProps } from './CountSheet.js';
 export { OpnamePage, type OpnamePageProps } from './OpnamePage.js';
 export {
   PART_SORTABLE,

@@ -816,8 +816,8 @@ function stockRow(
 }
 
 /**
- * Parts put into Rusak by hand: the part and how many, where from (a servisan it came back off, or
- * set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
+ * Parts put into Rusak: the part and how many, where from (a servisan or a sale it came back from,
+ * or set aside from stock), what was wrong with it, then who and when. Its photo, when there is one,
  * is in the opened record.
  */
 function rusakRow(
@@ -826,7 +826,8 @@ function rusakRow(
   mayChange: boolean,
   worth: number | null,
 ): FlaggedRow {
-  const fromUse = movement.kind === 'put_back' && movement.useLabel !== null;
+  const fromUse =
+    (movement.kind === 'put_back' || movement.kind === 'sold') && movement.useLabel !== null;
   const cause = movement.rusakCause;
   return {
     rusak: { cause, mayChange },
@@ -1278,7 +1279,7 @@ function handoverPhotoRow(flag: HandoverPhotoFlag, readAt: number): FlaggedRow {
  */
 function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
   const { receipt, over } = delivery;
-  const extra = over.reduce((sum, line) => sum + line.received - line.qty, 0);
+  const extra = over.reduce((sum, line) => sum + line.extra, 0);
   const parts = over.map((line) => line.name).join(', ');
   return {
     conflictId: delivery.conflictId,
@@ -1289,10 +1290,12 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
     at: receipt.at,
     stake: null,
     line: {
-      what: parts === '' ? delivery.orderNumber : parts,
-      value: extra > 0 ? tn('repair.attention.orderOver.value', { count: extra }) : null,
+      what: parts,
+      value: tn('repair.attention.orderOver.value', { count: extra }),
       on: `${delivery.orderNumber} · ${delivery.supplierName}`,
-      note: receipt.note,
+      note: delivery.cancelled
+        ? [tn('repair.attention.orderOver.cancelled'), receipt.note].filter(Boolean).join(' ')
+        : receipt.note,
       meta: metaLine(receipt.userName, receipt.at, readAt),
       tone: 'text',
     },
@@ -1300,14 +1303,14 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
       // One part over (the usual case) reads as two short facts; several name each part.
       ...(over.length === 1
         ? [
-            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.qty) },
+            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.ordered) },
             { label: tn('repair.attention.fact.arrived'), value: String(over[0]!.received) },
           ]
         : over.map((line) => ({
             label: line.name,
             value: tn('repair.attention.orderOver.arrived', {
               received: line.received,
-              ordered: line.qty,
+              ordered: line.ordered,
             }),
           }))),
       { label: tn('repair.attention.fact.receivedAt'), value: factDateTime(receipt.at) },

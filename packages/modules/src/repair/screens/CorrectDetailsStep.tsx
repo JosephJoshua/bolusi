@@ -39,6 +39,7 @@ export function CorrectDetailsStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.correct.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.correct.save')}
       onPrimary={submit}

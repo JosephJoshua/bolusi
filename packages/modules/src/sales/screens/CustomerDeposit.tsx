@@ -60,6 +60,7 @@ function TakeStep({ chrome, customerId, onDone, testID }: DepositStepProps): Rea
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.deposit.title')}
+      dirty={form.dirty}
       onBack={onDone}
       overlay={<ChangeCheckSheet check={form.changeCheck} testID={testID} />}
       primaryLabel={

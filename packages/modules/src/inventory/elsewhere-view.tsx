@@ -81,6 +81,60 @@ export function useStockElsewhere(part: {
   };
 }
 
+/**
+ * What archiving an item asks: how many pieces are still in stock, here and in the other stores this
+ * device can read, so nobody takes an item off the list without knowing it is on a shelf.
+ */
+export function useArchiveMessage(
+  part: ArchivePart | undefined,
+  /** The question is on screen: only then are the other stores read. */
+  asking: boolean,
+): string {
+  const elsewhere = useStockElsewhere(asking && part !== undefined ? part : NOTHING_ASKED);
+  const here = part === undefined ? 0 : part.onHand + part.rusak;
+  const stores = [
+    ...(here > 0 ? [ti('inventory.archive.here', { count: here })] : []),
+    ...(elsewhere.state.kind === 'listed'
+      ? elsewhere.state.stores.map((store) =>
+          ti('inventory.archive.there', { count: store.onHand, store: store.name }),
+        )
+      : []),
+  ];
+  return [
+    ...(stores.length === 0 ? [] : [ti('inventory.archive.stock', { stores: stores.join(', ') })]),
+    ...(elsewhere.shown &&
+    (elsewhere.state.kind === 'offline' || elsewhere.state.kind === 'unavailable')
+      ? [ti('inventory.archive.unread')]
+      : []),
+    ti('inventory.archive.message'),
+  ].join(' ');
+}
+
+interface ArchivePart {
+  readonly id: string;
+  readonly name: string;
+  readonly onHand: number;
+  readonly rusak: number;
+  readonly service: boolean;
+}
+
+/** Nothing is read for a part that keeps no stock. */
+const NOTHING_ASKED: ArchivePart = { id: '', name: '', onHand: 0, rusak: 0, service: true };
+
+/** The same for several items at once: how many of them still have stock in this store. */
+export function archiveManyMessage(
+  items: readonly { readonly onHand: number; readonly rusak: number }[],
+): string {
+  const held = items.map((item) => item.onHand + item.rusak).filter((pieces) => pieces > 0);
+  const base = ti('inventory.archive.message');
+  return held.length === 0
+    ? base
+    : `${ti('inventory.archive.many', {
+        count: held.length,
+        pieces: held.reduce((sum, pieces) => sum + pieces, 0),
+      })} ${base}`;
+}
+
 function emptyLine(state: ElsewhereState): string | null {
   switch (state.kind) {
     case 'loading':

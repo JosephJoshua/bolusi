@@ -15,6 +15,9 @@ import {
   cleanTags,
   cleanValues,
   formatItemName,
+  optionName,
+  productJoiner,
+  losesStockedField,
   stockedField,
   valueKey,
   type CategoryField,
@@ -59,8 +62,14 @@ import {
   reorder,
   partSpeed,
 } from './reorder.js';
-import { latest, pastSupplies } from './reorder-plan.js';
-import { sourceKey, type ReorderSource, type ReorderSupply } from './reorder-supplies.js';
+import { gudangsOf, latest, pastSupplies } from './reorder-plan.js';
+import {
+  sourceKey,
+  usualSupply,
+  type ReorderPlace,
+  type ReorderSource,
+  type ReorderSupply,
+} from './reorder-supplies.js';
 import { SLOW_DAYS } from './slow-items.js';
 import type { InventoryRuntime, LabelPrinter, PickedFile } from './runtime.js';
 import type { WaitingBooking } from '../repair/booking-part.js';
@@ -150,7 +159,7 @@ function demoLabelPrinter(): LabelPrinter {
 }
 
 /** The preview's store: a Gudang when the page is opened with `?store=warehouse`. */
-function demoStoreKind(): StoreKind {
+export function demoStoreKind(): StoreKind {
   const asked = StoreKindSchema.safeParse(
     new URLSearchParams(
       (globalThis as { location?: { search?: string } }).location?.search ?? '',
@@ -170,6 +179,8 @@ interface DemoItem {
   tags: string[];
   models: ItemFitRow[];
   archived: boolean;
+  /** Absent for one the shop has had from the start. */
+  createdAt?: number;
   /** The product it is an option of, or null. */
   productId: string | null;
   /** How the supplier sells it; absent or null when bought by the piece. */
@@ -580,6 +591,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
       readonly label: string;
       readonly saleId: string;
       readonly cause: RusakCause | null;
+      readonly reason: string;
     },
   ) => void;
   /** Pieces a returned or cancelled sale brings back: to stock, or to Rusak when damaged. */
@@ -591,6 +603,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
       readonly cause: RusakCause | null;
     },
     sale: { readonly id: string; readonly label: string },
+    reason: string,
   ) => void;
   /** An item as a sale reads it; null for one the store does not have. */
   readonly demoItem: (itemId: string) => {
@@ -612,7 +625,10 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoPriced: (id: string) => { readonly archived: boolean } | null;
   readonly demoIsCategory: (categoryId: string) => boolean;
   /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
-  readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
+  readonly setDemoReorderSupplies: (
+    supplies: () => readonly ReorderSupply[],
+    places: () => readonly ReorderPlace[],
+  ) => void;
 };
 
 /** What a received movement cost, and the last other price it replaced. */
@@ -787,11 +803,17 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (seed.stock > 0 && opening !== undefined) setCost(counted, opening);
     }
   }
-  // Before the day's count, some parts came in lately and some long ago: the long-ago ones and those
-  // never moved since sit on the slow view (slow-items.ts). Priced, so no cost is left to fill.
+  // Before the day's count, some parts came in lately and some long ago, and the rest were
+  // only ever counted: the long-ago ones and those sit on the slow view (slow-items.ts). Priced, so
+  // no cost is left to fill.
   items.forEach((item, at) => {
     const seed = SEED[at];
-    if (seed === undefined || seed.stock <= 0 || at === 3 || at % 3 === 2) return;
+    // Titip jual came in on its own visit above.
+    if (seed === undefined || seed.stock <= 0 || at === 3 || seed.consigned !== undefined) return;
+    if (at % 3 === 2) {
+      record(item.id, 'counted', seed.stock, { counted: seed.stock, at: now - 200 * DAY_MS });
+      return;
+    }
     const received = record(item.id, 'received', seed.stock, {
       at: now - (at % 3 === 0 ? 20 + at : 120 + at * 3) * DAY_MS,
     });
@@ -815,13 +837,21 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   let orderEvery = DEFAULT_ORDER_EVERY_DAYS;
   let orderEverySet = false;
   let supplies: () => readonly ReorderSupply[] = () => [];
+  let supplierPlaces: () => readonly ReorderPlace[] = () => [];
+  const placeOf = (source: ReorderSource): ReorderPlace | undefined =>
+    supplierPlaces().find((one) => sourceKey(one) === sourceKey(source));
+  const gudangs = gudangsOf([
+    { id: DEMO_STORE_ID, kind: demoStoreKind() },
+    ...DEMO_OTHER_STORES.map(({ id }) => ({ id, kind: 'store' })),
+  ]);
   const sourceName = (source: ReorderSource): string | null =>
     source.kind === 'store'
       ? (DEMO_OTHER_STORES.find((store) => store.id === source.id)?.name ?? null)
-      : (supplies().find((one) => sourceKey(one.source) === sourceKey(source))?.name ?? null);
+      : (placeOf(source)?.name ?? null);
   /** Every supply asked for before `at`: Kiriman to this store, then the supplier orders. */
   const suppliesUntil = (at: number): readonly ReorderSupply[] =>
     [...transfers.supplies(), ...supplies()].filter((one) => one.askedAt < at);
+  const waitedNow = () => options.waited?.() ?? { tickets: [], bookings: [] };
   /** Null for a supplier's Titip jual, which is never ordered. */
   const reorderOf = (itemId: string, at: number): ReorderRow | null => {
     if ((find(itemId).consignedBy ?? null) !== null) return null;
@@ -853,10 +883,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     const all = suppliesUntil(at);
     const mine = all.filter((one) => one.lines.some((line) => line.itemId === itemId));
     const lineOf = (one: ReorderSupply) => one.lines.find((line) => line.itemId === itemId)!;
-    const last = mine
-      .filter((one) => one.asked && !one.retired)
-      .sort((a, b) => b.askedAt - a.askedAt)[0];
-    const pinned = pinnedSources.get(itemId);
+    const last = usualSupply(mine, DEMO_STORE_ID, gudangs);
+    const pin = pinnedSources.get(itemId);
+    const pinPlace = pin === undefined ? undefined : placeOf(pin);
+    const pinned = pinPlace?.retired === true ? undefined : pin;
     const from = pinned ?? last?.source;
     const source =
       from === undefined
@@ -882,6 +912,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       perDay: speed.perDay,
       set,
       source,
+      archivedPin: pinPlace?.retired === true ? pinPlace.name : null,
       lastSource: last === undefined ? null : { ...last.source, name: sourceName(last.source) },
       arrival,
       orderEveryDays: orderEvery,
@@ -889,6 +920,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       ...reorder({
         perDay: speed.perDay,
         onHand: speed.stock,
+        waiting: [...waitedNow().tickets, ...waitedNow().bookings].filter(
+          (one) => one.itemId === itemId,
+        ).length,
         coming,
         drafted,
         set,
@@ -962,16 +996,15 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const slowOf = (item: DemoItem, at: number): SlowItem | null => {
     const shown = row(item);
     if (item.archived || shown.service || shown.onHand <= 0) return null;
-    const moved = movements
-      .filter(
-        (m) =>
-          m.itemId === item.id &&
-          m.kind !== 'counted' &&
-          m.at < at &&
-          (m.place === 'stock' || m.fromPlace === 'stock'),
-      )
+    const own = movements.filter(
+      (m) => m.itemId === item.id && m.at < at && (m.place === 'stock' || m.fromPlace === 'stock'),
+    );
+    const moved = own
+      .filter((m) => m.kind !== 'counted')
       .reduce<number | null>((last, m) => Math.max(last ?? m.at, m.at), null);
-    if (moved !== null && moved >= at - SLOW_DAYS * DAY_MS) return null;
+    // Only ever counted: still since its first count.
+    const since = moved ?? Math.min(...own.map((m) => m.at));
+    if (since >= at - SLOW_DAYS * DAY_MS) return null;
     return { itemId: item.id, onHand: shown.onHand, lastMovedAt: moved };
   };
   const find = (itemId: string): DemoItem => {
@@ -1009,7 +1042,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   };
   /** Every item a person adds, one at a time as the rules take them. */
   const add = (item: Omit<DemoItem, 'id' | 'archived'>): string => {
-    const added: DemoItem = { ...item, id: newId('item'), archived: false };
+    const added: DemoItem = {
+      ...item,
+      id: newId('item'),
+      archived: false,
+      createdAt: clock.tick(),
+    };
     if (added.categoryId !== null && categoryOf(added.categoryId) === null) {
       throw INVENTORY_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
     }
@@ -1138,6 +1176,22 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   };
 
   const queries: Record<string, (input: Input) => unknown> = {
+    sameItems: (input) => {
+      const lower = (values: unknown) =>
+        new Set((values as readonly string[]).map((value) => value.trim().toLowerCase()));
+      const names = lower(input['names']);
+      const barcodes = lower(input['barcodes']);
+      return page(
+        items
+          .filter(
+            (item) =>
+              !item.archived &&
+              (names.has(item.name.toLowerCase()) ||
+                (item.barcode !== null && barcodes.has(item.barcode.toLowerCase()))),
+          )
+          .map(({ id, name, barcode }) => ({ id, name, barcode })),
+      );
+    },
     importMatches: () => {
       require(I.manageItems);
       const moved = new Set(movements.map((m) => m.itemId));
@@ -1150,6 +1204,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           categoryId: item.categoryId,
           values: item.values,
           stockedHere: moved.has(item.id),
+          archived: item.archived,
         })),
         nextCursor: null,
       };
@@ -1296,7 +1351,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       ]);
     },
     waitedItems: () => {
-      const waited = options.waited?.() ?? { tickets: [], bookings: [] };
+      const waited = waitedNow();
       const itemIds = new Set([...waited.tickets, ...waited.bookings].map((one) => one.itemId));
       return page(
         [...itemIds].flatMap((itemId) => {
@@ -1506,6 +1561,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (category.service && shape.isPart) {
         throw INVENTORY_REFUSALS.refuse('servicePart', { code: 'VALIDATION_FAILED' });
       }
+      if (
+        losesStockedField(category.fields, shape.fields) &&
+        items.some((i) => i.categoryId === category.id && i.productId !== null && !i.archived)
+      ) {
+        throw INVENTORY_REFUSALS.refuse('categoryHasOptions', { code: 'VALIDATION_FAILED' });
+      }
       Object.assign(category, shape, { archived: input['archived'] === true });
       // As the command: its items named by the format follow the new one.
       let renamed = 0;
@@ -1528,7 +1589,18 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const counted = list.map((item) => Number(item['counted'] ?? 0));
       if (counted.some((n) => n > 0)) require(I.count);
       const itemIds = list.map((item, i) => {
-        const id = add({ ...details(item), productId: productOf(item) });
+        const adding = details(item);
+        const category = categoryOf(adding.categoryId);
+        // As the command: items that differ only in the stocked field's value are one product's.
+        const joined =
+          category === null
+            ? null
+            : productJoiner(
+                category,
+                items.filter((one) => one.categoryId === category.id),
+                () => newId('prod'),
+              )(adding, adding.models);
+        const id = add({ ...adding, productId: productOf(item) ?? joined });
         if (counted[i]! > 0) countIn(id, counted[i]!);
         return id;
       });
@@ -1603,7 +1675,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       }
       const itemIds = options.map((option) => {
         const id = add({
-          ...details({ ...input, values: { ...base.values, [field.id]: [option.value] } }),
+          ...details({
+            ...input,
+            name: base.nameAuto ? '' : optionName(base.name, option.value),
+            values: { ...base.values, [field.id]: [option.value] },
+          }),
           productId,
         });
         if ((option.counted ?? 0) > 0) countIn(id, option.counted!);
@@ -2123,6 +2199,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     takeBackDemoStock: (
       line: { itemId: string; qty: number; damaged: boolean; cause: RusakCause | null },
       sale: { id: string; label: string },
+      reason: string,
     ) => {
       // As the return: Jasa brings nothing back.
       const item = items.find((p) => p.id === line.itemId);
@@ -2133,6 +2210,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         useLabel: sale.label,
         place: line.damaged ? 'rusak' : 'stock',
         rusakCause: line.cause,
+        note: reason,
       });
       if (line.damaged) intoRusak.push(id);
     },
@@ -2231,7 +2309,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     swapDemoStock: (
       itemId: string,
       qty: number,
-      claim: { id: string; label: string; saleId: string; cause: RusakCause | null },
+      claim: {
+        id: string;
+        label: string;
+        saleId: string;
+        cause: RusakCause | null;
+        reason: string;
+      },
     ) => {
       salesOfClaims.set(claim.id, claim.saleId);
       intoRusak.push(
@@ -2242,11 +2326,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           place: 'rusak',
           fromPlace: 'stock',
           rusakCause: claim.cause,
+          note: claim.reason,
         }),
       );
     },
-    setDemoReorderSupplies: (read: () => readonly ReorderSupply[]) => {
+    setDemoReorderSupplies: (
+      read: () => readonly ReorderSupply[],
+      places: () => readonly ReorderPlace[],
+    ) => {
       supplies = read;
+      supplierPlaces = places;
     },
   };
   return runtime as unknown as DemoInventoryRuntime;
@@ -2268,7 +2357,7 @@ function demoStockElsewhere(itemIds: readonly string[]): StockElsewhereOutcome {
         items: itemIds.map((itemId) => {
           const onHand = (seed(itemId) + index * 3) % 6;
           // About one part in three has lain still where it is.
-          return { itemId, onHand, idle: onHand > 0 && (seed(itemId) + index) % 3 === 0 };
+          return { itemId, onHand, asked: 0, idle: onHand > 0 && (seed(itemId) + index) % 3 === 0 };
         }),
       })),
     },

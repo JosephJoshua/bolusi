@@ -31,14 +31,15 @@ import { returnChip, returnProgress } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { useSupplierPage, type SupplierStanding } from '../supplier-page.js';
 import { SupplierDialog } from './dialogs.js';
-import { ConsignmentPayDialog, SupplierRefundDialog } from './payments.js';
+import { ConsignmentPayDialog, SupplierRefundDialog, VoidPaymentDialog } from './payments.js';
+import { PaymentLines } from './PaymentLines.js';
 import {
   ConsignmentBlock,
   ConsignmentReportDialog,
   ConsignmentVisitDialog,
   type ConsignmentTask,
 } from './consignment.js';
-import { useSupplierConsignment } from '../consignment-page.js';
+import { hasConsignment, useSupplierConsignment } from '../consignment-page.js';
 
 /** Where a record from the supplier's page opens: its Belanja tab, beside the table. */
 export type SupplierRecord =
@@ -155,11 +156,19 @@ export function SupplierStandingDialog({
                 />
                 <Standing
                   row={row}
-                  quiet={consignment !== null && consignment.items.length > 0}
+                  quiet={hasConsignment(consignment)}
                   today={today}
                   onOpen={onOpenRecord}
                   testId={testId}
                 />
+                {row.refunds.length === 0 ? null : (
+                  <section data-testid={`${testId}.refunds`}>
+                    <h3 className="border-b border-border pb-1 text-body font-semibold text-text">
+                      {tp('purchasing.refund.received')}
+                    </h3>
+                    <PaymentLines rows={row.refunds} onVoid={null} testId={`${testId}.refund`} />
+                  </section>
+                )}
               </div>
             )
           }
@@ -193,6 +202,18 @@ export function SupplierStandingDialog({
             supplier={supplier}
             onClose={() => setTask('none')}
             onSaid={(message) => done.say(message)}
+          />
+        ) : task.kind === 'voidPayment' ? (
+          <VoidPaymentDialog
+            payee={supplier.name}
+            bill={null}
+            payment={task.payment}
+            onClose={() => setTask('none')}
+            onDone={() => {
+              setTask('none');
+              setRetry((n) => n + 1);
+              done.say(tp('purchasing.done.paymentVoided'));
+            }}
           />
         ) : task.kind === 'pay' ? (
           <ConsignmentPayDialog
@@ -247,7 +268,11 @@ function Standing({
   if ((bills === null || bills.total === 0) && row.ordersTotal === 0 && row.returnsTotal === 0) {
     return quiet ? null : (
       <p className="py-4 text-body text-text-muted" data-testid={`${testId}.nothing`}>
-        {tp('purchasing.supplierPage.nothing')}
+        {tp(
+          bills === null
+            ? 'purchasing.supplierPage.nothingNoBills'
+            : 'purchasing.supplierPage.nothing',
+        )}
       </p>
     );
   }

@@ -1511,6 +1511,7 @@
       "title": "Belanja diterima lebih",
       "value": "Lebih {count}",
       "arrived": "Datang {received} dari {ordered}",
+      "cancelled": "Pesanan sudah dibatalkan.",
       "open": "Buka belanja"
     },
     "billRepriced": {

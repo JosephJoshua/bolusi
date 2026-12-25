@@ -30,8 +30,16 @@ test('the parts running low become an order draft per supplier', async ({ page }
   await group.getByText(/^Minta\s4\sdari/).click();
   await expect(back).toHaveCount(1);
   await shoot(page, 'restock', 'phone-01-plan');
+  // A count changed, and a part left out and taken back in.
+  const line = group.locator('[data-testid*=".line."][data-testid$=".leave"]').first();
+  const id = (await line.getAttribute('data-testid'))!.replace(/\.leave$/, '');
+  await page.getByTestId(`${id}.qty.increase`).first().click();
+  await line.click();
+  await expect(page.getByTestId(id)).toContainText('Tidak ikut dibuat');
+  await shoot(page, 'restock', 'phone-03-left-out');
+  await page.getByTestId(`${id}.back`).first().click();
   await page
-    .getByText(/^Buat pesanan dan\spermintaan$/)
+    .getByText(/^Buat pesanan$/)
     .last()
     .click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
@@ -57,4 +65,27 @@ test('"Pesan semua" on Perlu dipesan opens the same step in Belanja', async ({ p
     'Mitra Ponsel Jayapura',
   );
   await shoot(page, 'restock', 'phone-02-from-list');
+});
+
+test('a part with no source is given a supplier, and back keeps what was filled in', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.items').first().click();
+  await page.getByTestId('items.sections.orders').first().click();
+  await page.getByTestId('purchasing.orders.restock').first().click();
+  // Only Toko Jayapura has it, and no supplier ever brought it: not asked there, it has no source.
+  await page.getByText('Jangan minta dari Toko Jayapura').first().click();
+  const pick = page.locator(
+    '[data-testid^="purchasing.restock.unknown.line."][data-testid$=".supplier"]',
+  );
+  await pick.first().click();
+  await shoot(page, 'restock', 'phone-04-supplier');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(pick.first()).toBeVisible();
+  await pick.first().click();
+  await page.locator('[data-testid^="purchasing.restock.pick.sup-"]').first().click();
+  await expect(page.getByText('Ganti supplier').first()).toBeVisible();
+  await shoot(page, 'restock', 'phone-05-supplier-given');
 });

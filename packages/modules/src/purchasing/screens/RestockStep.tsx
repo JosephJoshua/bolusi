@@ -3,7 +3,8 @@
  * from, at what Perlu dipesan says to order. Saving makes one order draft per supplier, to check and
  * send from Belanja, and asks each store (the Gudang) for its parts; parts with no source are apart.
  */
-import { color, space, type, Text, TextButton, numeric, Rows } from '@bolusi/ui';
+import { color, space, type, Text, TextButton, QuantityStepper, numeric, Rows } from '@bolusi/ui';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
@@ -14,14 +15,20 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
+import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { PickStep, type PickOption } from '../../screen-kit/screens/pick.js';
 import { tp } from '../i18n.js';
 import { useOftenFaulty } from '../often-faulty.js';
 import {
   restockCaption,
   restockGroupCaption,
   restockSaveLabel,
-  useMakeRestockDrafts,
-  useRestockPlan,
+  useRestock,
+  lineWithoutSource,
+  noneText,
+  type RestockForm,
   type RestockLine,
 } from '../restock-form.js';
 import { FaultyNote } from './FaultyNote.js';
@@ -31,6 +38,7 @@ export interface RestockStepProps {
   /** Gets what to say about the drafts saved. */
   readonly onDone: (done: string) => void;
   readonly onCancel: () => void;
+  readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -38,30 +46,53 @@ export function RestockStep({
   chrome,
   onDone,
   onCancel,
+  onRegisterDiscardGuard,
   testID = 'purchasing.restock',
 }: RestockStepProps): React.JSX.Element {
-  const { query, swap } = useRestockPlan(0);
-  const { runner, make } = useMakeRestockDrafts(onDone);
+  const form = useRestock(onDone);
+  const { query, work, runner } = form;
+  const [picking, setPicking] = useState<RestockLine | null>(null);
   const oftenFaulty = useOftenFaulty();
-  const plan = query.status === 'ready' ? query.data : null;
-  const count = (plan?.groups.length ?? 0) + (plan?.asks.length ?? 0);
-  const spendWarning = useOrderSpendWarning(plan?.groups ?? []);
+  const count = (work?.groups.length ?? 0) + (work?.asks.length ?? 0);
+  const spendWarning = useOrderSpendWarning(work?.groups ?? []);
+  const { requestLeave, overlay } = useDiscardConfirm({
+    dirty: form.dirty,
+    copy: entryDiscardCopy(),
+    onRegisterDiscardGuard: picking === null ? onRegisterDiscardGuard : undefined,
+    testID,
+  });
+  if (picking !== null) {
+    return (
+      <LineSupplierStep
+        chrome={chrome}
+        suppliers={form.suppliers}
+        onRegisterDiscardGuard={onRegisterDiscardGuard}
+        onPick={(supplierId) => {
+          form.setSupplier(picking.itemId, supplierId);
+          setPicking(null);
+        }}
+        onCancel={() => setPicking(null)}
+      />
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.restock.title')}
       help={tp('purchasing.restock.lead')}
-      onBack={onCancel}
-      primaryLabel={restockSaveLabel(plan)}
-      onPrimary={() => plan !== null && make(plan)}
+      dirty="asks"
+      onBack={() => requestLeave(onCancel)}
+      primaryLabel={restockSaveLabel(work)}
+      onPrimary={form.save}
       primaryDisabled={count === 0}
-      primaryHint={count === 0 ? tp('purchasing.restock.none') : undefined}
+      primaryHint={work !== null && count === 0 ? noneText(query) : undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
+      overlay={overlay}
       testID={testID}
     >
-      <QueryView query={query} onBack={onCancel} onRetry={() => undefined} testID={testID}>
+      <QueryView query={query} onBack={onCancel} onRetry={form.retry} testID={testID}>
         {(data) => (
           <View>
             {spendWarning === null ? null : (
@@ -69,9 +100,6 @@ export function RestockStep({
                 <SpendWarningNote warning={spendWarning} testID={`${testID}.spend`} />
               </View>
             )}
-            {data.groups.length === 0 && data.asks.length === 0 && data.unknown.length === 0 ? (
-              <Text style={styles.muted}>{tp('purchasing.restock.none')}</Text>
-            ) : null}
             {data.groups.map((group, index) => (
               <Section
                 key={group.supplierId}
@@ -89,7 +117,8 @@ export function RestockStep({
                   testID={`${testID}.group.${group.supplierId}.faulty`}
                 />
                 <Lines
-                  onSwap={swap}
+                  form={form}
+                  onPick={setPicking}
                   lines={group.lines}
                   noteOf={oftenFaulty.item}
                   testID={`${testID}.group.${group.supplierId}`}
@@ -104,7 +133,12 @@ export function RestockStep({
                 testID={`${testID}.ask.${ask.storeId}`}
               >
                 <Text style={styles.muted}>{tp('purchasing.restock.askHint')}</Text>
-                <Lines onSwap={swap} lines={ask.lines} testID={`${testID}.ask.${ask.storeId}`} />
+                <Lines
+                  form={form}
+                  onPick={setPicking}
+                  lines={ask.lines}
+                  testID={`${testID}.ask.${ask.storeId}`}
+                />
               </Section>
             ))}
             {data.unknown.length === 0 ? null : (
@@ -115,7 +149,8 @@ export function RestockStep({
               >
                 <Text style={styles.muted}>{tp('purchasing.restock.unknownHint')}</Text>
                 <Lines
-                  onSwap={swap}
+                  form={form}
+                  onPick={setPicking}
                   lines={data.unknown}
                   noteOf={oftenFaulty.item}
                   testID={`${testID}.unknown`}
@@ -129,42 +164,124 @@ export function RestockStep({
   );
 }
 
+/** The supplier of one part with no source; back returns to the parts. */
+function LineSupplierStep({
+  chrome,
+  suppliers,
+  onPick,
+  onCancel,
+  onRegisterDiscardGuard,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly suppliers: readonly PickOption[];
+  readonly onPick: (supplierId: string) => void;
+  readonly onCancel: () => void;
+  readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+}): React.JSX.Element {
+  // The phone's own back returns to the parts too, not out of the form.
+  const back = useRef(onCancel);
+  back.current = onCancel;
+  useEffect(() => {
+    onRegisterDiscardGuard?.(() => back.current());
+    return () => onRegisterDiscardGuard?.(null);
+  }, [onRegisterDiscardGuard]);
+  return (
+    <PickStep
+      chrome={chrome}
+      title={tp('purchasing.supplier.pick')}
+      options={suppliers}
+      value={null}
+      onPick={onPick}
+      onCancel={onCancel}
+      searchHint={tp('purchasing.supplier.searchHint')}
+      testID="purchasing.restock.pick"
+    />
+  );
+}
+
 function Lines({
   lines,
   noteOf,
-  onSwap,
+  form,
+  onPick,
   testID,
 }: {
   readonly lines: readonly RestockLine[];
   /** What to say of a part that keeps failing; absent where it is asked from another store. */
   readonly noteOf?: ((itemId: string) => string | null) | undefined;
-  readonly onSwap: (itemId: string) => void;
+  readonly form: RestockForm;
+  /** Opens the supplier pick for a part with no source. */
+  readonly onPick: (line: RestockLine) => void;
   readonly testID: string;
 }): React.JSX.Element {
   return (
     <Rows>
-      {lines.map((line) => (
-        <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-          <View style={styles.part}>
-            <Text style={styles.name}>{line.name}</Text>
-            <Text style={styles.caption}>{restockCaption(line)}</Text>
-            <FaultyNote
-              note={noteOf?.(line.itemId) ?? null}
-              testID={`${testID}.line.${line.itemId}.faulty`}
-            />
-            {line.note === undefined ? null : <Text style={styles.caption}>{line.note}</Text>}
-            {line.swap === undefined ? null : (
-              <TextButton
-                label={line.swap}
-                onPress={() => onSwap(line.itemId)}
-                edge="start"
-                testID={`${testID}.line.${line.itemId}.swap`}
-              />
+      {lines.map((line) => {
+        const id = `${testID}.line.${line.itemId}`;
+        const noSource = lineWithoutSource(line);
+        return (
+          <View key={line.key} style={styles.line} testID={id}>
+            <View style={styles.top}>
+              <Text style={[styles.name, line.left ? styles.nameLeft : null]}>{line.name}</Text>
+              {noSource ? (
+                <Text style={styles.qty}>{tp('purchasing.restock.line', { count: line.qty })}</Text>
+              ) : (
+                <TextButton
+                  label={tp(line.left ? 'purchasing.restock.takeBack' : 'purchasing.restock.leave')}
+                  accessibilityLabel={`${tp(
+                    line.left ? 'purchasing.restock.takeBack' : 'purchasing.restock.leave',
+                  )} ${line.name}`}
+                  onPress={() => form.leave(line.key)}
+                  edge="end"
+                  testID={`${id}.${line.left ? 'back' : 'leave'}`}
+                />
+              )}
+            </View>
+            {line.left ? (
+              <Text style={styles.caption}>{tp('purchasing.restock.left')}</Text>
+            ) : (
+              <>
+                <Text style={styles.caption}>{restockCaption(line)}</Text>
+                <FaultyNote note={noteOf?.(line.itemId) ?? null} testID={`${id}.faulty`} />
+                {line.note === undefined ? null : <Text style={styles.caption}>{line.note}</Text>}
+                {line.swap === undefined ? null : (
+                  <TextButton
+                    label={line.swap}
+                    onPress={() => form.swap(line.itemId)}
+                    edge="start"
+                    testID={`${id}.swap`}
+                  />
+                )}
+                {noSource || line.chosen ? (
+                  <TextButton
+                    label={tp(
+                      noSource ? 'purchasing.supplier.pick' : 'purchasing.restock.changeSupplier',
+                    )}
+                    accessibilityLabel={`${tp('purchasing.supplier.pick')} ${line.name}`}
+                    onPress={() => onPick(line)}
+                    edge="start"
+                    testID={`${id}.supplier`}
+                  />
+                ) : null}
+                {noSource ? null : (
+                  <QuantityStepper
+                    label={`${tp('purchasing.form.qty')} ${line.name}`}
+                    labelShown={false}
+                    value={line.qty}
+                    onChange={(qty) => form.setCount(line.key, qty)}
+                    min={1}
+                    max={line.max}
+                    decreaseLabel={tp('purchasing.form.decrease')}
+                    increaseLabel={tp('purchasing.form.increase')}
+                    limitLabel={limitText}
+                    testID={`${id}.qty`}
+                  />
+                )}
+              </>
             )}
           </View>
-          <Text style={styles.qty}>{tp('purchasing.restock.line', { count: line.qty })}</Text>
-        </View>
-      ))}
+        );
+      })}
     </Rows>
   );
 }
@@ -172,9 +289,10 @@ function Lines({
 const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
   spend: { marginBottom: space['2xl'] },
-  line: { flexDirection: 'row', alignItems: 'baseline', gap: space.md, paddingVertical: space.sm },
-  part: { flex: 1, gap: space.xs },
-  name: { ...type.body, color: color.text },
+  line: { gap: space.xs, paddingVertical: space.md },
+  top: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
+  name: { ...type.bodyBold, color: color.text, flex: 1 },
+  nameLeft: { color: color.textMuted },
   caption: { ...type.bodySm, color: color.textMuted },
   qty: { ...type.bodyBold, color: color.text, ...numeric },
 });

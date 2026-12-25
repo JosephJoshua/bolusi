@@ -8,7 +8,7 @@ import type { StockPlace } from '../../inventory/constants.js';
 import { parseRupiah } from '../../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, MAX_PAYMENT, type ReturnOutcome } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import type { OrderLineRow } from '../queries.js';
+import { extraPieces, type OrderLineRow } from '../queries.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
 import { returnStage } from './machine.js';
 import type { ReturnLineState } from './state.js';
@@ -96,7 +96,7 @@ export function overReturnDraft(
   const held = new Map(items.map((item) => [item.id, item]));
   const lines = order.lines.flatMap((line): ReturnLine[] => {
     const item = held.get(line.itemId);
-    const extra = line.received - line.qty;
+    const extra = extraPieces(line);
     if (item === undefined || extra <= 0) return [];
     const stock = Math.max(0, item.onHand);
     return [

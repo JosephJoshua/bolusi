@@ -34,6 +34,7 @@ import {
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../screen-kit/index.js';
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ta } from '../../approvals/i18n.js';
@@ -388,6 +389,7 @@ export function SaleDetailStep({
       chrome={chrome}
       // The number alone: a long title would split it at a large font.
       title={sale === null ? tsales('sales.history.title') : sale.saleNumber}
+      dirty={false}
       onBack={onBack}
       primaryLabel={
         cashBack
@@ -708,7 +710,11 @@ function CancelSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.cancel.title')}
-      onBack={onBack}
+      dirty={cancel.dirty}
+      onBack={() => {
+        cancel.clear();
+        onBack();
+      }}
       // The step is the confirm: one red press, as with a servisan's cancel. While an owner or
       // Manajer is asked, nothing more is pressed here.
       primaryLabel={
@@ -767,7 +773,11 @@ function ReturnSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.return.title')}
-      onBack={onBack}
+      dirty={sale.dirty}
+      onBack={() => {
+        sale.clear();
+        onBack();
+      }}
       primaryLabel={held ? undefined : returnActionLabel(sale)}
       onPrimary={held ? undefined : () => sale.run(onBack)}
       primaryDisabled={!sale.ready}
@@ -876,6 +886,7 @@ function PieceRows({
             max={line.left}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             caption={
               line.returnedBefore > 0
                 ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
@@ -970,7 +981,11 @@ function ExchangeStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.exchange.title')}
-      onBack={onBack}
+      dirty={exchange.dirty}
+      onBack={() => {
+        exchange.clear();
+        onBack();
+      }}
       primaryLabel={tsales('sales.exchange.next')}
       onPrimary={() => {
         if (start !== null) onNext(start);
@@ -1075,7 +1090,11 @@ function ClaimStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.claim.title')}
-      onBack={onBack}
+      dirty={claim.dirty}
+      onBack={() => {
+        claim.clear();
+        onBack();
+      }}
       primaryLabel={tsales('sales.claim.primary')}
       onPrimary={() => claim.run(onBack)}
       primaryDisabled={!claim.ready}
@@ -1110,6 +1129,7 @@ function ClaimStep({
             max={chosen.held}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             caption={tsales('sales.claim.held', { count: chosen.held })}
             testID={`${testID}.qty`}
           />

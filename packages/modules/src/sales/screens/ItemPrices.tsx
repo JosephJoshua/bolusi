@@ -181,6 +181,7 @@ export function PriceStep({
       <FlowScreen
         chrome={chrome}
         title={title}
+        dirty={false}
         onBack={onCancel}
         busy={false}
         errorCode={null}
@@ -252,6 +253,7 @@ function PriceForm({
       chrome={chrome}
       title={title}
       help={tsales(PRICE_EDIT_TITLE[list].lead)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tsales('sales.prices.save')}

@@ -5,7 +5,9 @@
 //
 // - A product matches an item by its barcode, else by its name (a variant: the name with the
 //   variant, or the product's option of that variant). A match is never added twice, so the import
-//   runs again safely.
+//   runs again safely. A barcode that several rows of the file carry tells none of them apart, so
+//   those match by name only.
+// - An active item is matched before an archived one; a row only an archived one matches waits.
 // - A match this store never stocked takes the file's stock here (a second store's Olsera list
 //   fills that store); one this store already stocked is left alone, so stock counted in Bolusi
 //   is never overwritten.
@@ -31,6 +33,8 @@ export interface ImportMatchItem {
   readonly optionLabel: string | null;
   /** True once this store has any stock movement for it. */
   readonly stockedHere: boolean;
+  /** Taken off the list: a row that matches it waits until it is made active again. */
+  readonly archived: boolean;
 }
 
 /** This store's prices for a matched item, from the sales list (Umum). */
@@ -56,8 +60,10 @@ export type ImportNote =
   | 'cut'
   /** The category keeps no options, so each variant is its own item. */
   | 'variantsApart'
-  /** Another product earlier in the file has the same name or barcode. */
-  | 'twice';
+  /** Another row earlier in the file has the same name or barcode, or is the same item of Barang. */
+  | 'twice'
+  /** Barang has it archived: made active there first, then imported again. */
+  | 'archived';
 
 export interface PlanUnit {
   /** The variant's name, or null for a product without variants. */
@@ -217,7 +223,7 @@ export function matchedItemIds(
   products: readonly OlseraProduct[],
   items: readonly ImportMatchItem[],
 ): string[] {
-  const index = matchIndex(items);
+  const index = matchIndex(items, products);
   const ids = new Set<string>();
   for (const product of products) {
     for (const variant of product.variants) {
@@ -228,13 +234,22 @@ export function matchedItemIds(
   return [...ids];
 }
 
-function matchIndex(items: readonly ImportMatchItem[]) {
+function matchIndex(all: readonly ImportMatchItem[], products: readonly OlseraProduct[]) {
+  const items = [...all].sort((a, b) => Number(a.archived) - Number(b.archived));
+  const rowsWith = new Map<string, number>();
+  for (const { barcode } of products.flatMap((product) => product.variants)) {
+    if (barcode === null) continue;
+    rowsWith.set(barcodeKey(barcode), (rowsWith.get(barcodeKey(barcode)) ?? 0) + 1);
+  }
+  const nameKey = (name: string): string => valueKey(cut(name, MAX_PART_NAME).value ?? '');
   const byBarcode = new Map<string, ImportMatchItem>();
   const byName = new Map<string, ImportMatchItem>();
   const byOption = new Map<string, ImportMatchItem>();
   const productNames = new Map<string, string>();
   for (const item of items) {
-    if (item.barcode !== null) byBarcode.set(barcodeKey(item.barcode), item);
+    if (item.barcode !== null && !byBarcode.has(barcodeKey(item.barcode))) {
+      byBarcode.set(barcodeKey(item.barcode), item);
+    }
     if (!byName.has(valueKey(item.name))) byName.set(valueKey(item.name), item);
   }
   // A product is known by its options' shared name start: the name of any option without its label.
@@ -243,22 +258,23 @@ function matchIndex(items: readonly ImportMatchItem[]) {
     const label = valueKey(item.optionLabel);
     const name = valueKey(item.name);
     const base = name.endsWith(` ${label}`) ? name.slice(0, -label.length - 1) : name;
-    productNames.set(base, item.productId);
-    byOption.set(`${item.productId}\u0000${label}`, item);
+    if (!productNames.has(base)) productNames.set(base, item.productId);
+    const option = `${item.productId}\u0000${label}`;
+    if (!byOption.has(option)) byOption.set(option, item);
   }
   return {
     find(name: string, variant: OlseraVariant): ImportMatchItem | null {
-      if (variant.barcode !== null) {
+      if (variant.barcode !== null && rowsWith.get(barcodeKey(variant.barcode)) === 1) {
         const hit = byBarcode.get(barcodeKey(variant.barcode));
         if (hit !== undefined) return hit;
       }
-      if (variant.label === null) return byName.get(valueKey(name)) ?? null;
+      if (variant.label === null) return byName.get(nameKey(name)) ?? null;
       const productId = productNames.get(valueKey(name));
       if (productId !== undefined) {
         const option = byOption.get(`${productId}\u0000${valueKey(variant.label)}`);
         if (option !== undefined) return option;
       }
-      return byName.get(valueKey(`${name} ${variant.label}`)) ?? null;
+      return byName.get(nameKey(`${name} ${variant.label}`)) ?? null;
     },
     productOf(name: string): string | null {
       return productNames.get(valueKey(name)) ?? null;
@@ -268,12 +284,13 @@ function matchIndex(items: readonly ImportMatchItem[]) {
 
 export function planImport(input: PlanInput): ImportPlan {
   const { products, items, categories, chosen, prices, abilities } = input;
-  const index = matchIndex(items);
+  const index = matchIndex(items, products);
   const byId = new Map(categories.map((c) => [c.id, c]));
   const sources = sourceCategories(products, categories, chosen);
   const choiceOf = new Map(sources.map((s) => [sourceKey(s.name), s.choice]));
   const seenNames = new Set<string>();
   const seenBarcodes = new Set<string>();
+  const seenItems = new Set<string>();
   const lines: PlanLine[] = [];
   let add = 0;
   let here = 0;
@@ -318,7 +335,12 @@ export function planImport(input: PlanInput): ImportPlan {
       };
 
       if (match !== null) {
-        if (match.stockedHere) {
+        // Two rows of one item: the first brings its stock and price, never the second over it.
+        const twice = seenItems.has(match.id);
+        seenItems.add(match.id);
+        if (twice) notes.push('twice');
+        else if (match.archived) notes.push('archived');
+        if (match.stockedHere || twice || match.archived) {
           return {
             ...base,
             itemId: match.id,
@@ -357,7 +379,9 @@ export function planImport(input: PlanInput): ImportPlan {
       // The same product twice in one file lands once.
       const nameKey = valueKey(base.name);
       const codeKey = barcode.value === null ? null : barcodeKey(barcode.value);
-      if (seenNames.has(nameKey) || (codeKey !== null && seenBarcodes.has(codeKey))) {
+      // Variants of a product often carry one factory barcode; their names tell them apart.
+      const sameCode = variant.label === null && codeKey !== null && seenBarcodes.has(codeKey);
+      if (seenNames.has(nameKey) || sameCode) {
         notes.push('twice');
         return {
           ...base,

@@ -23,6 +23,7 @@ import {
   sendChanged,
   setSendQty,
   settleLines,
+  settleTitle,
   stillToCome,
   storeOptions,
   type SendDraft,
@@ -40,7 +41,7 @@ import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
 import type { TransferArrivalRow, TransferDetailRow } from '../transfers/queries.js';
 import { useStores } from '../transfers/stores.js';
 import { QtyField } from './fields.js';
-import { receiveCaption } from '../transfers/view.js';
+import { overSettleCaption, receiveCaption } from '../transfers/view.js';
 import { PartSearch } from './PartSearch.js';
 
 function discardCopy(asking = false): DiscardCopy {
@@ -154,32 +155,36 @@ export function SendDialog({
           <p className="mt-3 text-body text-text-muted">{ti('inventory.transfer.form.noParts')}</p>
         ) : (
           <ul className="mt-3 flex flex-col" data-testid={`${testId}.lines`}>
-            {draft.lines.map((line) => (
-              <li
-                key={line.itemId}
-                className="flex items-end gap-2 border-b border-border py-3 last:border-b-0"
-                data-testid={`${testId}.line.${line.itemId}`}
-              >
-                <div className="min-w-0 flex-1">
-                  {/* The part's name labels its count, so each row reads as one thing. */}
-                  <QtyField
-                    label={line.name}
-                    value={line.qty}
-                    onChange={(qty) => setDraft(setSendQty(draft, line.itemId, qty))}
-                    min={1}
-                    max={MAX_MOVEMENT_QTY}
-                    hint={sendLineCaption(line, asking, askedStock)?.text}
-                    testId={`${testId}.line.${line.itemId}.qty`}
+            {draft.lines.map((line) => {
+              const caption = sendLineCaption(line, asking, askedStock);
+              return (
+                <li
+                  key={line.itemId}
+                  className="flex items-end gap-2 border-b border-border py-3 last:border-b-0"
+                  data-testid={`${testId}.line.${line.itemId}`}
+                >
+                  <div className="min-w-0 flex-1">
+                    {/* The part's name labels its count, so each row reads as one thing. */}
+                    <QtyField
+                      label={line.name}
+                      value={line.qty}
+                      onChange={(qty) => setDraft(setSendQty(draft, line.itemId, qty))}
+                      min={1}
+                      max={MAX_MOVEMENT_QTY}
+                      hint={caption?.text}
+                      hintTone={caption?.warning === true ? 'warning' : 'muted'}
+                      testId={`${testId}.line.${line.itemId}.qty`}
+                    />
+                  </div>
+                  <IconButton
+                    icon={X}
+                    label={`${ti('inventory.transfer.form.remove')} ${line.name}`}
+                    onClick={() => setDraft(removeSendLine(draft, line.itemId))}
+                    data-testid={`${testId}.line.${line.itemId}.remove`}
                   />
-                </div>
-                <IconButton
-                  icon={X}
-                  label={`${ti('inventory.transfer.form.remove')} ${line.name}`}
-                  onClick={() => setDraft(removeSendLine(draft, line.itemId))}
-                  data-testid={`${testId}.line.${line.itemId}.remove`}
-                />
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -202,7 +207,7 @@ export interface TransferTaskProps {
   readonly onDone: () => void;
 }
 
-/** Terima kiriman: how many of each part came, starting at what is still to come. */
+/** Terima kiriman: how many of each part came, starting at what is still awaited. */
 export function ReceiveTransferDialog({
   transfer,
   onClose,
@@ -266,7 +271,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
   const testId = 'inventory.desk.settle';
   return (
     <TaskDialog
-      title={ti('inventory.transfer.settle.title')}
+      title={settleTitle(over)}
       description={transfer.transferNumber}
       runner={runner}
       dirty={dirty}
@@ -289,7 +294,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
       size="md"
       testId={testId}
     >
-      {settleLines(transfer).map((line) => {
+      {settleLines(transfer).map((line, at, all) => {
         const open = over ? -line.missing : line.missing;
         const back = counts.back[line.itemId] ?? 0;
         const lost = counts.lost[line.itemId] ?? 0;
@@ -298,7 +303,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
             key={line.itemId}
             role="group"
             aria-label={line.name}
-            className="flex flex-col gap-2 border-b border-border pb-4 last:border-b-0"
+            className={`flex flex-col gap-2 ${at === all.length - 1 ? '' : 'border-b border-border pb-4'}`}
             data-testid={`${testId}.line.${line.itemId}`}
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -315,7 +320,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
                 value={counts.arrived[line.itemId] ?? 0}
                 onChange={(qty) => set('arrived', line.itemId, qty)}
                 max={open}
-                hint={ti('inventory.transfer.settle.overCaption')}
+                hint={overSettleCaption(line, counts.arrived[line.itemId] ?? 0)}
                 testId={`${testId}.line.${line.itemId}.arrived`}
               />
             ) : (

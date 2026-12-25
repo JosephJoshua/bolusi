@@ -7,6 +7,7 @@
 import { formatMoney } from '@bolusi/i18n';
 import {
   AmountRow,
+  Banner,
   color,
   QuantityStepper,
   Rows,
@@ -20,7 +21,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
@@ -38,12 +39,14 @@ import {
   MAX_SUPPLIER_REF,
   MAX_UNIT_PRICE,
 } from '../constants.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { tp } from '../i18n.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
 import {
   BILL_TERMS,
   billLinePiecesText,
+  billedBeforeText,
   billLineQtyLabel,
   billLinePriceLabel,
   billLineUnits,
@@ -69,6 +72,8 @@ export interface BillFormProps {
   readonly onPickSupplier: () => void;
   readonly onDone: (billId: string) => void;
   readonly onCancel: () => void;
+  /** Leaves the form for a bill it names. */
+  readonly onOpenBill: (billId: string) => void;
   readonly dirty: boolean;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** The clock, for "today" (tests and the preview pass their own). */
@@ -87,6 +92,7 @@ export function BillForm({
   onPickSupplier,
   onDone,
   onCancel,
+  onOpenBill,
   dirty,
   onRegisterDiscardGuard,
   now = Date.now,
@@ -94,12 +100,7 @@ export function BillForm({
 }: BillFormProps): React.JSX.Element {
   const discard = useDiscardConfirm({
     dirty,
-    copy: {
-      title: tp('purchasing.discard.title'),
-      message: tp('purchasing.discard.message'),
-      confirm: tp('purchasing.discard.confirm'),
-      keep: tp('purchasing.discard.keep'),
-    },
+    copy: entryDiscardCopy(),
     onRegisterDiscardGuard,
     testID,
   });
@@ -109,15 +110,22 @@ export function BillForm({
     `billSuppliers:${String(reloadNonce)}`,
   );
   const at = now();
-  const { runner, gap, due, save } = useSaveBill(draft, at, billId, onDone);
+  const { runner, notaTaken, gap, due, save } = useSaveBill(draft, at, billId, onDone);
 
   const amountField = (text: string, max: number): string | null =>
     acceptsRupiahText(text, max) ? groupedRupiah(text) : null;
+
+  const billedBefore = billedBeforeText(draft);
+  // Another bill to look at: what is typed here is asked about first.
+  const seeBill = (billId: string | null | undefined): (() => void) | undefined =>
+    billId == null ? undefined : () => discard.requestLeave(() => onOpenBill(billId));
+  const seeTaken = seeBill(notaTaken?.billId);
 
   return (
     <FlowScreen
       chrome={chrome}
       title={tp(billId === undefined ? 'purchasing.bill.newTitle' : 'purchasing.bill.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.bill.save')}
@@ -129,6 +137,19 @@ export function BillForm({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {billedBefore === null ? null : (
+        <View style={styles.billedBefore}>
+          <Banner
+            variant="warning"
+            message={billedBefore}
+            actionLabel={
+              draft.billedBefore?.billId === undefined ? undefined : tp('purchasing.bill.see')
+            }
+            onAction={seeBill(draft.billedBefore?.billId)}
+            testID={`${testID}.billedBefore`}
+          />
+        </View>
+      )}
       <Section title={tp('purchasing.bill.supplier')} first testID={`${testID}.supplier`}>
         <QueryView
           query={suppliers}
@@ -170,8 +191,17 @@ export function BillForm({
           onChangeText={(supplierRef) => onChange({ ...draft, supplierRef })}
           maxLength={MAX_SUPPLIER_REF}
           autoCapitalize="characters"
+          errorMessage={notaTaken?.text}
           testID={`${testID}.supplierRef`}
         />
+        {seeTaken === undefined ? null : (
+          <TextButton
+            label={tp('purchasing.bill.see')}
+            onPress={seeTaken}
+            edge="start"
+            testID={`${testID}.notaTaken.open`}
+          />
+        )}
       </View>
 
       <Section title={tp('purchasing.bill.billedOn')} testID={`${testID}.billedOn`}>
@@ -299,6 +329,7 @@ export function BillForm({
                     max={MAX_LINE_QTY}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
+                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                   {pieces === null ? null : (
@@ -382,6 +413,7 @@ export function BillForm({
 }
 
 const styles = StyleSheet.create({
+  billedBefore: { marginBottom: space.lg },
   field: { marginTop: space.md },
   muted: { ...type.bodySm, color: color.textMuted },
   value: { ...type.bodyBold, color: color.text },

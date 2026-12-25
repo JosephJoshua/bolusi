@@ -51,11 +51,11 @@ import {
   paymentSourcesQuery,
   supplierCreditQuery,
   paymentPartiesQuery,
+  supplierRefundsQuery,
   supplierPaymentQuery,
 } from './payments/queries.js';
 import {
   billItemsQuery,
-  billsWithRefQuery,
   getBillQuery,
   listBillsQuery,
   nextBillNumberQuery,
@@ -127,7 +127,7 @@ import {
   purchasingConsignmentMoveLinesTable,
   purchasingConsignmentMovesTable,
 } from './consignment/operations.js';
-import { supplierConsignmentQuery } from './consignment/queries.js';
+import { consignmentDebtsQuery, supplierConsignmentQuery } from './consignment/queries.js';
 import {
   getReturnQuery,
   listReturnsQuery,
@@ -322,13 +322,14 @@ export const purchasingModuleManifest = {
     listBills: listBillsQuery,
     getBill: getBillQuery,
     nextBillNumber: nextBillNumberQuery,
-    billsWithRef: billsWithRefQuery,
     billItems: billItemsQuery,
     orderBills: orderBillsQuery,
     supplierPayment: supplierPaymentQuery,
     paymentParties: paymentPartiesQuery,
     supplierCredit: supplierCreditQuery,
+    supplierRefunds: supplierRefundsQuery,
     supplierConsignment: supplierConsignmentQuery,
+    consignmentDebts: consignmentDebtsQuery,
     paymentSources: paymentSourcesQuery,
     listReturns: listReturnsQuery,
     getReturn: getReturnQuery,

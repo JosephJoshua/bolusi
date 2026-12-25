@@ -1,8 +1,16 @@
 // The opname's review on the counter PC: each part's count beside what the store should have, the
 // difference, and what it is worth for whoever may see costs. Paper counts of parts that moved while
 // counting are flagged, and picked lines can go back for a recount by someone else.
-import { formatNumber, formatSignedMoney } from '@bolusi/i18n';
-import { Button, Chip, OverflowText, SearchField, Tabs, type ColumnDef } from '@bolusi/ui-web';
+import { formatNumber, formatSignedMoney, t } from '@bolusi/i18n';
+import {
+  BulkBar,
+  Button,
+  Chip,
+  OverflowText,
+  SearchField,
+  Tabs,
+  type ColumnDef,
+} from '@bolusi/ui-web';
 import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -69,7 +77,9 @@ export function OpnameReview({
     // `how` is the same each render.
     [lines, view, synonyms],
   );
-  const pickable = new Set(recountable(review.lines).map((line) => line.itemId));
+  const sendable = recountable(review.lines, review.opname.stage);
+  const pickable = new Set(sendable.map((line) => line.itemId));
+  const boxes = new Set(sendable.map(reviewLineKey));
   // The worth column only when costs may be seen and some difference has a price.
   const costs =
     review.lossValue !== null &&
@@ -83,7 +93,7 @@ export function OpnameReview({
     else next.add(itemId);
     setPicked(next);
   };
-  const columns = reviewColumns({ costs, canRecount, picked, pickable, toggle, testId });
+  const columns = reviewColumns({ costs, canRecount, picked, boxes, toggle, testId });
   const chosen = [...picked].filter((itemId) => pickable.has(itemId));
 
   return (
@@ -117,22 +127,6 @@ export function OpnameReview({
               label={ti('inventory.opname.tab.review')}
               testId={`${testId}.filter`}
             />
-            {canRecount && chosen.length > 0 ? (
-              <div className="ml-auto flex items-center gap-3" data-testid={`${testId}.picked`}>
-                <span className="whitespace-nowrap text-body text-text">
-                  {ti('inventory.opname.review.selected', { count: chosen.length })}
-                </span>
-                <Button
-                  label={ti('inventory.opname.review.recount')}
-                  icon={RotateCcw}
-                  onClick={() => {
-                    onRecount(chosen);
-                    setPicked(new Set());
-                  }}
-                  data-testid={`${testId}.recount`}
-                />
-              </div>
-            ) : null}
           </>
         }
         rows={shown.rows}
@@ -160,6 +154,27 @@ export function OpnameReview({
         label={ti('inventory.opname.tab.review')}
         testId={`${testId}.table`}
       />
+      {canRecount ? (
+        <BulkBar
+          count={chosen.length}
+          countLabel={t('core.bulk.selected', { count: chosen.length })}
+          actions={
+            <Button
+              label={ti('inventory.opname.review.recount')}
+              icon={RotateCcw}
+              size="sm"
+              onClick={() => {
+                onRecount(chosen);
+                setPicked(new Set());
+              }}
+              data-testid={`${testId}.recount`}
+            />
+          }
+          clearLabel={t('core.bulk.clear')}
+          onClear={() => setPicked(new Set())}
+          testId={`${testId}.picked`}
+        />
+      ) : null}
     </div>
   );
 }
@@ -195,14 +210,15 @@ function reviewColumns({
   costs,
   canRecount,
   picked,
-  pickable,
+  boxes,
   toggle,
   testId,
 }: {
   readonly costs: boolean;
   readonly canRecount: boolean;
   readonly picked: ReadonlySet<string>;
-  readonly pickable: ReadonlySet<string>;
+  /** The lines with a tick box, by `reviewLineKey`. */
+  readonly boxes: ReadonlySet<string>;
   readonly toggle: (itemId: string) => void;
   readonly testId: string;
 }): Column[] {
@@ -214,8 +230,8 @@ function reviewColumns({
       enableSorting: false,
       meta: { track: '44px' },
       cell: ({ row: { original: line } }) =>
-        // A part is sent back whole; its box sits on the lines that were counted.
-        pickable.has(line.itemId) && line.counted !== null ? (
+        // A part is sent back whole: its box sits on each of its lines that may be.
+        boxes.has(reviewLineKey(line)) ? (
           <button
             type="button"
             role="checkbox"

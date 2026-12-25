@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from 'vitest';
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
-import { billPage } from '../src/purchasing/bills/bill-page.js';
+import { billPage, voidBillLines } from '../src/purchasing/bills/bill-page.js';
 import type { BillDetailRow } from '../src/purchasing/bills/queries.js';
 import type { PaymentRow } from '../src/purchasing/payments/queries.js';
 import type { RecordBlock, RecordPage } from '../src/screen-kit/record-page.js';
@@ -23,6 +23,7 @@ const payment: PaymentRow = {
   id: 'pay-1',
   supplierId: 's-1',
   billId: 'b-1',
+  consignment: false,
   amount: 200_000,
   source: 'cash',
   sourceKind: 'cash',
@@ -135,7 +136,18 @@ test('each state offers its own moves, and paying only to whoever pays suppliers
   // A payment behind a settled count of its drawer stays.
   const counted = { ...bill, payments: [{ ...payment, drawerSettled: true }] };
   expect(moves(page(counted))).toEqual(['pay', 'edit beside', 'void']);
-  expect(moves(page(voided))).toEqual([]);
+  // A payment on a cancelled bill, now supplier credit, can still be cancelled by whoever pays.
+  expect(moves(page(voided))).toEqual(['payment.pay-1.void']);
+  expect(moves(page(voided, false))).toEqual([]);
+});
+
+test('cancelling a bill says what was paid on it becomes supplier credit', () => {
+  const lines = voidBillLines(bill);
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toContain(formatMoney(payment.amount));
+  expect(lines[1]).toContain('kredit');
+  const undone = { ...bill, payments: [{ ...payment, voidedAt: TODAY }] };
+  expect(voidBillLines(undone).join(' ')).not.toContain('kredit');
 });
 
 test('a paid bill shows what it came to; a void one why, struck through, with no figure due', () => {

@@ -570,6 +570,23 @@ describe('paying from another drawer', () => {
     );
   }
 
+  test('a pure Gudang has no counter, so no drawer is offered', async () => {
+    const h = await harness(7431);
+    const kinds = async () =>
+      ((await h.purchasingQuery('paymentSources', {}, h.ownerId)).rows as PaymentSourceRow[]).map(
+        (row) => row.kind,
+      );
+    expect(await kinds()).toContain('cash');
+    await h.db
+      .insertInto('metaKv')
+      .values({
+        key: 'auth.stores',
+        value: JSON.stringify([{ id: h.storeId, name: 'Gudang', kind: 'warehouse_only' }]),
+      })
+      .execute();
+    expect(await kinds()).toEqual(['owner']);
+  });
+
   test('the cash leaves the drawer it was paid from, and the payment names that drawer', async () => {
     const h = await harness(7412);
     const ref = await accessories(h);
@@ -969,6 +986,24 @@ describe('money a supplier gives back ("Terima uang dari supplier")', () => {
       account: 'cash',
     });
     await expectBalancedBooks(h);
+  });
+
+  test('the supplier’s page lists it, latest first, for whoever reads bills', async () => {
+    const h = await harness(7455);
+    const { supplierId } = await credited(h);
+    const back = async (amount: number, reference: string | null) =>
+      h.purchasing(
+        'receiveSupplierRefund',
+        { supplierId, amount, account: 'cash', reference, note: null },
+        h.ownerId,
+      );
+    await back(50_000, null);
+    await back(70_000, 'Nota 12');
+    const { rows } = await h.purchasingQuery('supplierRefunds', { supplierId }, h.ownerId);
+    expect(rows).toMatchObject([
+      { amount: 70_000, sourceKind: 'cash', reference: 'Nota 12' },
+      { amount: 50_000, sourceKind: 'cash', reference: null },
+    ]);
   });
 
   test('into a bank account goes only in the owners’ book, never Kas or a store device', async () => {

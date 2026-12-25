@@ -94,6 +94,7 @@ function SettingsForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.printSettings.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={tn('repair.printSettings.save')}
       onPrimary={() => settings.save(onClose)}

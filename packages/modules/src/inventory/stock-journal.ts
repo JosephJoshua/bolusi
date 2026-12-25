@@ -185,7 +185,8 @@ export function stockJournal(input: {
           const line = movement.kind === 'sold' ? 'goods' : 'parts';
           const kind = movement.kind === 'sold' ? 'sold' : 'used';
           if (moved === null) {
-            unpriced.push({ storeId, itemId, at, pieces: Math.abs(movement.qty) });
+            const waiting = Math.abs(movement.qty) - (fold.pricedLater.get(id) ?? 0);
+            if (waiting > 0) unpriced.push({ storeId, itemId, at, pieces: waiting });
             return;
           }
           post({ ...entry, kind }, 'shelf', line, -rest);

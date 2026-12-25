@@ -15,7 +15,6 @@ import {
 import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../constants.js';
 import { ti } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
-import { roundToPack } from '../reorder.js';
 import type { PartSource } from '../reorder-plan.js';
 import { reordersOf } from '../reorder-view.js';
 import { overStockHint } from '../take-part.js';
@@ -101,9 +100,11 @@ export function sendConsequence(
   asking: boolean,
   stores: readonly StoreChoice[],
 ): string {
-  return asking
-    ? ti('inventory.request.form.nothingMoves', { store: storeName(stores, draft.toStoreId ?? '') })
-    : ti('inventory.transfer.form.stockLeaves');
+  const store = storeName(stores, draft.toStoreId ?? '');
+  if (asking) return ti('inventory.request.form.nothingMoves', { store });
+  return draft.toStoreId === null
+    ? ti('inventory.transfer.form.stockLeaves')
+    : ti('inventory.transfer.form.goesTo', { store });
 }
 
 /** "Untuk permintaan Toko Manokwari · 20/07/2026": the request a send answers, or null. */
@@ -337,7 +338,10 @@ export function sendLineCaption(
     return { text: joinFactsWhole(facts), warning: short };
   }
   const over = overStockHint(line, line.qty);
-  if (over !== null) return { text: over, warning: true };
+  if (over !== null) {
+    const here = ti('inventory.request.detail.line', { onHand: line.onHand });
+    return { text: joinFactsWhole([here, over]), warning: true };
+  }
   if (line.asked === undefined) return undefined;
   // Fewer than asked because there are no more here: say so, so the lower count is not a slip.
   if (line.qty < line.asked && line.onHand < line.asked) {
@@ -472,21 +476,12 @@ export async function lowStockLines(
     const row = waitedReorders.get(item.id);
     if (lines.length >= room || row === undefined || !from(row.source)) continue;
     taken.add(item.id);
-    const short = roundToPack(
-      item.tickets.length +
-        item.bookings.length +
-        (row.set === 0 ? 0 : row.upTo) -
-        Math.max(0, item.onHand) -
-        row.coming -
-        row.drafted,
-      row.packSize,
-    );
-    if (short > 0) {
+    if (row.qty > 0) {
       lines.push({
         itemId: item.id,
         name: item.name,
         onHand: item.onHand,
-        qty: short,
+        qty: row.qty,
         waiting: [
           ...item.tickets.map((ticket) => ticket.ticketNumber),
           ...item.bookings.map(({ at }) =>

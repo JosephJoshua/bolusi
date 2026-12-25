@@ -37,8 +37,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
-import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
-import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
+import { acceptsRupiahText, rupiahDigits, rupiahFieldText } from '../../shared/rupiah.js';
+import { limitText, useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -120,6 +120,7 @@ export function ReceiveStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.receive.title')}
+      dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={tp('purchasing.receive.save')}
       onPrimary={form.save}
@@ -205,6 +206,7 @@ export function ReceiveStep({
                   max={MAX_LINE_QTY}
                   decreaseLabel={tp('purchasing.form.decrease')}
                   increaseLabel={tp('purchasing.form.increase')}
+                  limitLabel={limitText}
                   caption={receiveHint(line, counts[line.itemId] ?? 0)}
                   testID={`${testID}.line.${line.itemId}.qty`}
                 />
@@ -1007,6 +1009,7 @@ function CountAndPrice({
           max={MAX_LINE_QTY}
           decreaseLabel={tp('purchasing.form.decrease')}
           increaseLabel={tp('purchasing.form.increase')}
+          limitLabel={limitText}
           caption={caption}
           testID={`${testID}.qty`}
         />
@@ -1035,7 +1038,7 @@ function PriceInput({
       value={rupiahFieldText(form.prices[itemId] ?? '', MAX_UNIT_COST)}
       onChangeText={(next) => {
         if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-        form.setPrice(itemId, next.replace(/\D/g, ''));
+        form.setPrice(itemId, rupiahDigits(next));
       }}
       keyboardType="number-pad"
       selectTextOnFocus

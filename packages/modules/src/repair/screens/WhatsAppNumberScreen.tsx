@@ -112,6 +112,7 @@ export function WhatsAppNumberScreen({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.number.title')}
+      dirty={mayKey && control.keyTyped}
       onBack={number === null && typing ? () => setTyping(false) : onClose}
       scrollKey={typing ? 'typing' : (number?.step ?? 'begin')}
       primaryLabel={primary?.label}

@@ -5,9 +5,9 @@ import { formatDayTime } from '@bolusi/i18n';
 import type { RecordEvent } from '../../screen-kit/record-page.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
-import { stillToCome, transferSteps, type TransferStep } from './form.js';
+import { awaitedOf, transferSteps, type TransferStep } from './form.js';
 import type { TransferArrivalRow, TransferDetailRow } from './queries.js';
-import type { TransferLineState } from './state.js';
+import { excessLines, stillBack, stillLost, type TransferLineState } from './state.js';
 
 /**
  * What needs a look on a part: "1 belum sampai", "Lebih 1", "1 hilang" or "Tidak terkirim". Null when
@@ -23,7 +23,9 @@ export function lineStatus(
       ? [ti('inventory.transfer.detail.missing', { count: line.missing })]
       : []),
     ...(line.missing < 0 ? [ti('inventory.transfer.detail.extra', { count: -line.missing })] : []),
-    ...(line.lost > 0 ? [ti('inventory.transfer.detail.lostCount', { count: line.lost })] : []),
+    ...(stillLost(line) > 0
+      ? [ti('inventory.transfer.detail.lostCount', { count: stillLost(line) })]
+      : []),
   ];
   return parts.length === 0 ? null : parts.join(' · ');
 }
@@ -32,22 +34,49 @@ export function lineStatus(
 export function lineProgress(line: TransferLineState): string {
   return [
     ti('inventory.transfer.detail.arrivedOf', { arrived: line.arrived, sent: line.sent }),
-    ...(line.back > 0 ? [ti('inventory.transfer.detail.backCount', { count: line.back })] : []),
+    ...(stillBack(line) > 0
+      ? [ti('inventory.transfer.detail.backCount', { count: stillBack(line) })]
+      : []),
   ].join(' · ');
 }
 
 /**
- * Under a part being received: what was sent (or what is still to come after an earlier arrival),
- * so the person counts against it, and what the count leaves short.
+ * Under a part being received: what was sent (or what is still awaited after an earlier arrival),
+ * so the person counts against it, what the count leaves short, and what the sender already wrote
+ * off or took back, which can still be counted in when it turns up.
  */
 export function receiveCaption(line: TransferLineState, count: number): string {
-  const toCome = stillToCome(line);
+  const awaited = awaitedOf(line);
   return [
-    line.arrived === 0
-      ? ti('inventory.transfer.receive.sent', { count: line.sent })
-      : ti('inventory.transfer.receive.waiting', { count: toCome }),
-    ...(count < toCome ? [ti('inventory.transfer.detail.missing', { count: toCome - count })] : []),
+    ...(line.arrived === 0
+      ? [ti('inventory.transfer.receive.sent', { count: line.sent })]
+      : awaited > 0
+        ? [ti('inventory.transfer.receive.waiting', { count: awaited })]
+        : []),
+    ...(count < awaited
+      ? [ti('inventory.transfer.detail.missing', { count: awaited - count })]
+      : []),
+    ...(stillLost(line) > 0
+      ? [ti('inventory.transfer.receive.lost', { count: stillLost(line) })]
+      : []),
+    ...(stillBack(line) > 0
+      ? [ti('inventory.transfer.receive.back', { count: stillBack(line) })]
+      : []),
   ].join(' · ');
+}
+
+/**
+ * Under an excess being settled as arrived: what it does to this store's stock. Parts that were
+ * written off never came back into it, so only the rest leave it.
+ */
+export function overSettleCaption(line: TransferLineState, qty: number): string {
+  const count = (outcome: 'found' | 'arrived') =>
+    excessLines(line, qty).find((one) => one.outcome === outcome)?.qty ?? 0;
+  const leaves = count('arrived');
+  if (leaves === 0 && stillLost(line) > 0) return ti('inventory.transfer.settle.overLost');
+  return count('found') === 0
+    ? ti('inventory.transfer.settle.overCaption')
+    : ti('inventory.transfer.settle.overPart', { count: leaves });
 }
 
 /** A name that never breaks between its words, so "Andi Pratama" never splits over two lines. */
@@ -58,15 +87,26 @@ export function noteLine(note: string | null): string | null {
   return note === null ? null : ti('inventory.transfer.detail.note', { note });
 }
 
-/** The lasting warning on a transfer whose arrivals add up to more than was sent. */
+/** The lasting warning on a transfer with more accounted for than was sent, and how that came. */
 export function overWarning(row: TransferDetailRow): InventoryKey | null {
-  return row.stage === 'over' ? 'inventory.transfer.detail.overHint' : null;
+  if (row.stage !== 'over') return null;
+  if (row.lines.some((line) => line.arrived > line.sent)) {
+    return 'inventory.transfer.detail.overHint';
+  }
+  return row.cancelledAt !== null
+    ? 'inventory.transfer.detail.overCancelled'
+    : 'inventory.transfer.detail.overClosed';
 }
 
 export interface TransferLead {
   readonly steps: readonly TransferStep[];
   /** The step the screen offers first, or none. */
   readonly primary: 'receive' | 'settle' | null;
+  /**
+   * Nothing is awaited any more, but parts written off or taken back can still turn up: receiving
+   * them waits in the menu.
+   */
+  readonly receiveQuietly: boolean;
   /** Settling while the parts are still on their way: offered quietly, beside the parts. */
   readonly settleQuietly: boolean;
   /** What settling is called here: recording what never came, or closing one that came over. */
@@ -86,10 +126,13 @@ export function transferLead(
     transfer: reader.hasPermission(INVENTORY_PERMISSION.transfer),
     settle: reader.hasPermission(INVENTORY_PERMISSION.settleTransfer),
   });
+  const receives = steps.includes('receive');
+  const receiveLeads = receives && transfer.lines.some((line) => awaitedOf(line) > 0);
   const settleLeads = steps.includes('settle') && transfer.stage !== 'sent';
   return {
     steps,
-    primary: steps.includes('receive') ? 'receive' : settleLeads ? 'settle' : null,
+    primary: receiveLeads ? 'receive' : settleLeads ? 'settle' : null,
+    receiveQuietly: receives && !receiveLeads,
     settleQuietly: steps.includes('settle') && !settleLeads,
     settleLabel:
       transfer.stage === 'over'

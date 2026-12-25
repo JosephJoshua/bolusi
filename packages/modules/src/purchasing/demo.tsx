@@ -6,13 +6,14 @@
  */
 import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
-import { storeDayBounds } from '@bolusi/schemas';
+import { keepsCounter, storeDayBounds } from '@bolusi/schemas';
 
 import { demoSpendCheck } from '../money/demo-spend.js';
 import { opensAhead } from '../repair/ahead-access.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import {
+  demoStoreKind,
   DEMO_BOOKED_PART,
   DEMO_LESSON_PART,
   DEMO_CONSIGNOR,
@@ -33,9 +34,17 @@ import {
 } from './constants.js';
 import { allocate, consignmentBalance } from './payments/balances.js';
 import { demoClaims } from './claims/demo.js';
-import type { ConsignmentVisitRow, SupplierConsignmentRow } from './consignment/queries.js';
+import {
+  CONSIGNMENT_PAYMENTS_SHOWN,
+  type ConsignmentVisitRow,
+  type SupplierConsignmentRow,
+} from './consignment/queries.js';
 import { demoReturns } from './returns/demo.js';
-import type { PaymentRow, PaymentSourceRow } from './payments/queries.js';
+import {
+  SUPPLIER_REFUNDS_SHOWN,
+  type PaymentRow,
+  type PaymentSourceRow,
+} from './payments/queries.js';
 import type {
   GudangAccountDetailRow,
   GudangArrivalRow,
@@ -55,6 +64,7 @@ import {
   orderKept,
   overdueFirst,
   orderStage,
+  voidCoversReturned,
   stillToCome,
   supplierMatches,
   type OrderDetailRow,
@@ -339,7 +349,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     };
   };
   /** Money suppliers gave back, off their credit. */
-  const refunds: { id: string; supplierId: string; amount: number }[] = [];
+  const refunds: {
+    id: string;
+    supplierId: string;
+    amount: number;
+    account: string;
+    reference: string | null;
+    by: string;
+    createdAt: number;
+  }[] = [];
   let billCounter = 0;
   const nextBillNumber = (): string => `TG-W4M-${String((billCounter += 1)).padStart(4, '0')}`;
 
@@ -425,6 +443,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         .flatMap((receipt) => receipt.lines)
         .filter((got) => got.itemId === line.itemId)
         .reduce((sum, got) => sum + got.qty, 0),
+      returned: returns.sentBack(order.id, line.itemId),
     }));
   /** How many days each supplier takes to deliver, as Perlu dipesan counts them at `at`. */
   const arrivalsAt = async (at: number | null): Promise<ReadonlyMap<string, ArrivalDays>> => {
@@ -492,6 +511,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         // As `requireReversible`: while all its parts are still here.
         reversible:
           receipt.voidedAt === null &&
+          voidCoversReturned(receipt.lines, linesOf(order)) &&
           receipt.lines.every((line) => (inventory.demoItem(line.itemId)?.onHand ?? 0) >= line.qty),
       })),
     notaPhotos: notaPhotos
@@ -573,6 +593,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     id: payment.id,
     supplierId: payment.supplierId,
     billId: payment.billId,
+    consignment: payment.consignment,
     amount: payment.amount,
     source: payment.source,
     ...accountOf(payment.source),
@@ -854,31 +875,50 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return id;
   };
 
+  /** The same shop twice on the list is refused, as `addSupplier` and `editSupplier` do. */
+  const requireNewName = (name: string, except?: string): void => {
+    if (
+      suppliers.some(
+        (s) => s.id !== except && !s.archived && s.name.toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      throw PURCHASING_REFUSALS.refuseOnDevice('supplierNameUsed');
+    }
+  };
+
   // Perlu dipesan reads these orders as restock-supplies.ts reads them on a device.
-  inventory.setDemoReorderSupplies(() =>
-    orders
-      .filter((order) => order.status !== 'cancelled')
-      .map((order) => {
-        const supplier = suppliers.find((one) => one.id === order.supplierId);
-        const draft = order.status === 'draft';
-        const firstIn = receipts
-          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
-          .map((receipt) => receipt.at)
-          .sort((a, b) => a - b)[0];
-        return {
-          source: { kind: 'supplier' as const, id: order.supplierId },
-          name: supplier?.name ?? null,
-          retired: supplier?.archived ?? true,
-          asked: !draft,
-          askedAt: order.orderedAt ?? order.createdAt,
-          arrivedAt: draft ? null : (firstIn ?? null),
-          lines: linesOf(order).map((line) => ({
-            itemId: line.itemId,
-            coming: draft ? 0 : Math.max(0, line.qty - line.received),
-            drafted: draft ? line.qty : 0,
-          })),
-        };
-      }),
+  inventory.setDemoReorderSupplies(
+    () =>
+      orders
+        .filter((order) => order.status !== 'cancelled')
+        .map((order) => {
+          const supplier = suppliers.find((one) => one.id === order.supplierId);
+          const draft = order.status === 'draft';
+          const firstIn = receipts
+            .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+            .map((receipt) => receipt.at)
+            .sort((a, b) => a - b)[0];
+          return {
+            source: { kind: 'supplier' as const, id: order.supplierId },
+            name: supplier?.name ?? null,
+            retired: supplier?.archived ?? true,
+            asked: !draft,
+            askedAt: order.orderedAt ?? order.createdAt,
+            arrivedAt: draft ? null : (firstIn ?? null),
+            lines: linesOf(order).map((line) => ({
+              itemId: line.itemId,
+              coming: draft ? 0 : Math.max(0, line.qty - line.received),
+              drafted: draft ? line.qty : 0,
+            })),
+          };
+        }),
+    () =>
+      suppliers.map(({ id, name, archived }) => ({
+        kind: 'supplier' as const,
+        id,
+        name,
+        retired: archived,
+      })),
   );
 
   const recordVisit = (direction: 'in' | 'out', input: Input): { moveId: string } => {
@@ -958,16 +998,6 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     nextBillNumber: () =>
       Promise.resolve({
         rows: [{ billNumber: `TG-W4M-${String(billCounter + 1).padStart(4, '0')}` }],
-        nextCursor: null,
-      }),
-    billsWithRef: (input) =>
-      Promise.resolve({
-        rows: bills
-          .filter((b) => b.status === 'open' && b.supplierId === input['supplierId'])
-          .filter(
-            (b) => b.supplierRef?.toLowerCase() === String(input['supplierRef']).toLowerCase(),
-          )
-          .map((b) => ({ id: b.id, billNumber: b.billNumber })),
         nextCursor: null,
       }),
     orderItems: (input) => queries['billItems']!(input),
@@ -1060,7 +1090,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         rows: [
           ...money
             .payoutAccounts()
-            .filter((row) => row.usable)
+            .filter((row) => row.usable && (row.kind !== 'cash' || keepsCounter(demoStoreKind())))
             .map(({ ref, kind, name, balance }) => ({ source: ref, kind, name, balance })),
           { source: OWNER_FUNDS, kind: 'owner', name: null, balance: null },
         ] satisfies PaymentSourceRow[],
@@ -1095,6 +1125,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           return {
             itemId: item.itemId,
             name: item.name,
+            theirs: true,
             onHand: item.onHand,
             rusak: item.rusak,
             received: moved(item.itemId, 'in'),
@@ -1112,6 +1143,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           note: visit.note,
           pieces: visit.pieces,
         })),
+        payments: readsMoney
+          ? payments
+              .filter((p) => p.consignment && p.supplierId === supplierId)
+              .map(paymentRow)
+              .reverse()
+              .slice(0, CONSIGNMENT_PAYMENTS_SHOWN)
+          : [],
         since,
         lastPaidAt,
         money: readsMoney
@@ -1120,6 +1158,38 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       };
       return Promise.resolve({ rows: [page], nextCursor: null });
     },
+    consignmentDebts: () => {
+      const who = actor().permissions;
+      return Promise.resolve({
+        rows: who.includes(INVENTORY_PERMISSION.readCost)
+          ? suppliers
+              .map((s) => ({
+                supplierId: s.id,
+                supplierName: s.name,
+                owed: consignmentBalance(consignmentTotal(s.id), consignmentPaid(s.id)).owed,
+              }))
+              .filter((row) => row.owed > 0)
+              .sort((a, b) => a.supplierName.localeCompare(b.supplierName))
+          : [],
+        nextCursor: null,
+      });
+    },
+    supplierRefunds: (input) =>
+      Promise.resolve({
+        rows: refunds
+          .filter((r) => r.supplierId === input['supplierId'])
+          .reverse()
+          .slice(0, SUPPLIER_REFUNDS_SHOWN)
+          .map((r) => ({
+            id: r.id,
+            amount: r.amount,
+            ...accountOf(r.account),
+            reference: r.reference,
+            createdByName: r.by,
+            createdAt: r.createdAt,
+          })),
+        nextCursor: null,
+      }),
     supplierCredit: (input) => {
       const all = balances();
       const owed = bills
@@ -1221,9 +1291,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     ...claims.commands,
     addSupplier: (input) => {
       const name = String(input['name']).trim();
-      if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
-        throw invalid('name', 'already on the list');
-      }
+      requireNewName(name);
       const id = newId('sup');
       suppliers.push({
         id,
@@ -1238,6 +1306,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     editSupplier: (input) => {
       const supplier = suppliers.find((s) => s.id === input['supplierId']);
       if (supplier === undefined) throw new DomainError('ENTITY_NOT_FOUND', {});
+      if (input['archived'] !== true) requireNewName(String(input['name']).trim(), supplier.id);
       Object.assign(supplier, {
         name: String(input['name']).trim(),
         phone: input['phone'] ?? null,
@@ -1303,7 +1372,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     },
     recordBill: async (input) => {
       const fields = await billFields(input);
-      if (notaTwice(fields, null)) throw invalid('supplierRef', 'already recorded');
+      if (notaTwice(fields, null))
+        throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
       const bill: DemoBill = {
         id: newId('bill'),
         billNumber: nextBillNumber(),
@@ -1352,7 +1422,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         throw PURCHASING_REFUSALS.refuse('openingBillFixed', { code: 'INVALID_TRANSITION' });
       }
       const fields = await billFields(input, bill.lines);
-      if (notaTwice(fields, bill.id)) throw invalid('supplierRef', 'already recorded');
+      if (notaTwice(fields, bill.id))
+        throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
       const before = bill.orderId;
       Object.assign(bill, fields);
       priceDeliveries(bill.orderId);
@@ -1452,7 +1523,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         account: String(input['account']),
         own: false,
       });
-      refunds.push({ id: refundId, supplierId, amount });
+      const reference = typeof input['reference'] === 'string' ? input['reference'].trim() : '';
+      refunds.push({
+        id: refundId,
+        supplierId,
+        amount,
+        account: String(input['account']),
+        reference: reference === '' ? null : reference,
+        by: actor().name,
+        createdAt: clock(),
+      });
       return Promise.resolve({ refundId });
     },
     voidSupplierPayment: (input) => {
@@ -1531,6 +1611,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (receipt === undefined) throw invalid('receiptId', 'unknown');
       if (receipt.voidedAt !== null) {
         throw PURCHASING_REFUSALS.refuse('receiptVoided', { code: 'VALIDATION_FAILED' });
+      }
+      if (!voidCoversReturned(receipt.lines, linesOf(order))) {
+        throw PURCHASING_REFUSALS.refuse('receiptReturned', { code: 'VALIDATION_FAILED' });
       }
       for (const line of receipt.lines) {
         inventory.reverseDemoStock(line.itemId, line.qty, {

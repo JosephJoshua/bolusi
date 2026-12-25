@@ -177,7 +177,11 @@ function closedApplier(
 
 type Rule = OpRule<InventoryDatabase>;
 
-async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
+async function openRequest(
+  db: Parameters<Rule>[1]['db'],
+  op: SignedOperation,
+  closed: 'requestClosed' | 'requestClosedSent' = 'requestClosed',
+) {
   const request = await db
     .selectFrom('inventoryStockRequests')
     .selectAll()
@@ -192,7 +196,7 @@ async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
     });
   }
   if (Number(request.waits) === 0) {
-    throw refuse('requestClosed', { details: { entityId: op.entityId } });
+    throw refuse(closed, { details: { entityId: op.entityId } });
   }
   return request;
 }
@@ -247,7 +251,8 @@ const stockRequestedRule: Rule = async (op, ctx) => {
 
 /** Answered by the asked store, with a Kiriman it sent to the store that asked in the same save. */
 const stockRequestAnsweredRule: Rule = async (op, { db }) => {
-  const request = await openRequest(db, op);
+  // A Kiriman sent offline stands when the request closed meanwhile: its sender is told so.
+  const request = await openRequest(db, op, 'requestClosedSent');
   const { toStoreId, transferId } = payloadOf<z.output<typeof stockRequestAnsweredPayload>>(op);
   if (request.fromStoreId !== op.storeId) throw mismatch('storeId', 'not the store asked');
   if (request.storeId !== toStoreId) throw mismatch('toStoreId', 'not the store that asked');
@@ -585,6 +590,9 @@ export async function waitingRequest(
       entityId: requestId,
     });
   }
+  // Said here, before anything is recorded: the rule's own words are for a Kiriman already sent.
+  if (request.closedAs !== null)
+    throw refuse('requestClosed', { details: { entityId: requestId } });
   return request;
 }
 

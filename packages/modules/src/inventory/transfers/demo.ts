@@ -292,7 +292,8 @@ export function demoTransfers(options: DemoTransfersOptions) {
   const owner = me();
   // On its way here from Manokwari: nothing counted in yet.
   transfers.push({
-    id: newId('tr'),
+    // Fixed: Latihan's "Terima kiriman" points at it (repair/lessons.ts).
+    id: 'tr-incoming',
     number: 'TR-M2X-0018',
     from: DEMO_OTHER_STORES[0].id,
     to: DEMO_STORE_ID,

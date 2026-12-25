@@ -17,6 +17,7 @@ import {
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../screen-kit/index.js';
 import type { BulkRow, DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -83,6 +84,7 @@ export function LabelStep({
 
   return (
     <FlowScreen
+      dirty="asks"
       chrome={
         form.problem === null
           ? chrome
@@ -178,6 +180,7 @@ function Line({
         max={MAX_LABEL_COPIES}
         decreaseLabel={ti('inventory.stepper.decrease')}
         increaseLabel={ti('inventory.stepper.increase')}
+        limitLabel={limitText}
         caption={labelLineCaption(line, form.withPrice)}
         testID={`${testID}.copies`}
       />
@@ -215,6 +218,7 @@ function SheetPlace({
             max={LABELS_PER_SHEET}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             testID={`${testID}.startAt`}
           />
         </View>

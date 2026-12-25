@@ -78,7 +78,7 @@ export function SheetScanStep({
     opname,
     sheet?.lines ?? [],
     sheet?.categories ?? [],
-    typing.sheetId,
+    typing,
     onDone,
   );
   // The camera opens with the step: taking the first page is why it was opened.
@@ -99,6 +99,7 @@ export function SheetScanStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.scan.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.opname.scan.save', { count: summary.saved })}
       onPrimary={form.save}
