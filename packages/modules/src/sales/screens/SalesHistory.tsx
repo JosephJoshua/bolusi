@@ -563,7 +563,7 @@ export function SaleDetailStep({
               {sale.bon > 0 ? (
                 <AmountRow
                   label={tsales('sales.receipt.bon')}
-                  detail={receipt.bonPaid.length === 0 ? dueText : undefined}
+                  detail={receipt.leftLabel === null ? dueText : undefined}
                   value={sale.bon}
                   testID={`${testID}.bon`}
                 />
@@ -579,9 +579,9 @@ export function SaleDetailStep({
                   testID={`${testID}.bonPaid.${String(index)}`}
                 />
               ))}
-              {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
+              {receipt.leftLabel !== null ? (
                 <AmountRow
-                  label={tsales('sales.history.detail.bonLeft')}
+                  label={receipt.leftLabel}
                   detail={dueText}
                   value={receipt.bonLeft}
                   strong

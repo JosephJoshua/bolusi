@@ -723,7 +723,7 @@ function SalePane({
                 >
                   <span className="flex flex-col">
                     <span className="text-body text-text">{tsales('sales.receipt.bon')}</span>
-                    {receipt.bonPaid.length === 0 && dueText !== null ? (
+                    {receipt.leftLabel === null && dueText !== null ? (
                       <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
                         {dueText}
                       </span>
@@ -748,15 +748,13 @@ function SalePane({
                   <span className="tabular text-body text-text">{formatMoney(payment.amount)}</span>
                 </li>
               ))}
-              {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
+              {receipt.leftLabel !== null ? (
                 <li
                   className="flex items-baseline justify-between py-0.5 pl-3"
                   data-testid={`${pane}.bonLeft`}
                 >
                   <span className="flex flex-col">
-                    <span className="text-small text-text">
-                      {tsales('sales.history.detail.bonLeft')}
-                    </span>
+                    <span className="text-small text-text">{receipt.leftLabel}</span>
                     {dueText === null ? null : (
                       <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
                         {dueText}

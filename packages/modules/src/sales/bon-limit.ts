@@ -6,10 +6,15 @@ import { knownFrom, type OpRuleContext } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { RepairCustomersTable } from '../repair/schema.js';
-import { SALES_OP } from './constants.js';
+import { DAY_MS, SALES_OP } from './constants.js';
 import type { SalesDatabase } from './schema.js';
 
 type Db = Kysely<SalesDatabase & { readonly repairCustomers: RepairCustomersTable }>;
+
+/** When a bon taken at `since` falls due, for a customer whose category gives `bonDays`. */
+export function bonDueAt(since: number, bonDays: number): number {
+  return since + bonDays * DAY_MS;
+}
 
 /** The changes that decide who may owe on bon, and how much. */
 const BON_TERMS = [

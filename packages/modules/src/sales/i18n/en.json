@@ -394,6 +394,8 @@
   },
   "receipt": {
     "bon": "Bon",
+    "unpaid": "Not paid",
+    "dueAt": "Due date",
     "jobName": "Receipt {number}",
     "date": "Date",
     "seller": "Cashier",
@@ -820,6 +822,7 @@
     "discount": "Discount",
     "total": "Total",
     "returned": "Returned",
+    "reduced": "Taken off",
     "paid": "Paid",
     "owed": "Balance due",
     "paidOff": "Paid",

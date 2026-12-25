@@ -394,6 +394,8 @@
   },
   "receipt": {
     "bon": "Bon",
+    "unpaid": "Belum dibayar",
+    "dueAt": "Jatuh tempo",
     "jobName": "Struk {number}",
     "date": "Tanggal",
     "seller": "Kasir",
@@ -820,6 +822,7 @@
     "discount": "Diskon",
     "total": "Total",
     "returned": "Retur",
+    "reduced": "Potongan",
     "paid": "Dibayar",
     "owed": "Sisa tagihan",
     "paidOff": "Lunas",

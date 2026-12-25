@@ -19,7 +19,8 @@ import {
 import { useLiveQuery, type QueryState } from '../screen-kit/index.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
-import { DAY_MS, OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './constants.js';
+import { bonDueAt } from './bon-limit.js';
+import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './constants.js';
 import type { CustomerBonRow, CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery } from './runtime.js';
@@ -140,11 +141,6 @@ export interface OwedLine {
   readonly ticketId: string | null;
   /** The sale a bon row opens; null for anything else. */
   readonly saleId: string | null;
-}
-
-/** When a bon taken at `since` falls due, for a customer whose category gives `bonDays`. */
-export function bonDueAt(since: number, bonDays: number): number {
-  return since + bonDays * DAY_MS;
 }
 
 /** What says when a customer's debts fall due. */

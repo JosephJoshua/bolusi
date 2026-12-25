@@ -11,6 +11,7 @@ import {
   receiptChange,
   receiptDocument,
   receiptMessage,
+  saleOwing,
   splitSalePayments,
   type ReceiptSale,
 } from '../src/sales/receipt.js';
@@ -35,6 +36,8 @@ const sale: ReceiptSale = {
   rounding: 0,
   pakets: [],
   bon: 0,
+  unpaid: 0,
+  dueAt: null,
   depositLeft: null,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
@@ -186,6 +189,44 @@ test('the pieces to take home leave Jasa out', () => {
     receiptDocument({ ...sale, lines }, header, null).totals[0];
   expect(label([...sale.lines, jasa])).toEqual({ label: 'Jumlah barang', amount: '3' });
   expect(label([jasa])?.label).toBe('Total');
+});
+
+describe('what a sale left owing', () => {
+  const rows = (of: ReceiptSale) =>
+    receiptDocument(of, header, null).totals.map((row) => [row.label, row.amount]);
+
+  test('a bon says when it falls due, on paper and in the message', () => {
+    const onBon = {
+      ...sale,
+      customerName: 'Yohanis',
+      bon: 500_000,
+      payments: [{ method: 'Tunai', amount: 410_000, tendered: null }],
+    };
+    const { unpaid, dueAt } = saleOwing(onBon, onBon.payments, 500_000, 14);
+    expect(unpaid).toBe(0);
+    expect(rows({ ...onBon, unpaid, dueAt }).slice(-2)).toEqual([
+      ['Bon', 'Rp\u00a0500.000'],
+      ['Jatuh tempo', '23/12/2026'],
+    ]);
+    expect(receiptMessage({ ...onBon, unpaid, dueAt }, 'Toko Sorong Kota', null)).toContain(
+      'Bon: Rp\u00a0500.000\nJatuh tempo: 23/12/2026',
+    );
+    // Paid off since: the reprint is the receipt the customer got, and nothing is owed.
+    expect(saleOwing(onBon, onBon.payments, 0, 14)).toMatchObject({ left: 0, unpaid: 0, dueAt });
+  });
+
+  test('a payment cancelled since is owed again, and the receipt says so', () => {
+    // Nobody named: no bon days, so no due date.
+    const { left, unpaid, dueAt } = saleOwing(sale, [], 910_000, null);
+    expect([left, unpaid, dueAt]).toEqual([910_000, 910_000, null]);
+    expect(rows({ ...sale, payments: [], unpaid, dueAt })).toEqual([
+      ['Jumlah barang', '3'],
+      ['Total', 'Rp\u00a0910.000'],
+      ['Belum dibayar', 'Rp\u00a0910.000'],
+    ]);
+    // Paid again later: nothing is owed any more.
+    expect(saleOwing(sale, [], 0, null)).toMatchObject({ left: 0, unpaid: 0 });
+  });
 });
 
 describe('a bon paid off later', () => {
