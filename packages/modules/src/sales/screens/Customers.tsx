@@ -883,6 +883,15 @@ function CustomerBody({
     );
   };
   const now = clock();
+  const takeDeposit = (
+    <TextButton
+      label={tsales(row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort')}
+      accessibilityLabel={tsales(row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take')}
+      onPress={onDepositTake}
+      edge={row.deposit > 0 ? 'start' : undefined}
+      testID={`${testID}.deposit.take`}
+    />
+  );
   const change = (onPress: () => void, id: string) => (
     <TextButton
       label={tsales('sales.customerList.change')}
@@ -979,32 +988,23 @@ function CustomerBody({
           <Fact
             label={tsales('sales.deposit.label')}
             value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            // Taking more sits beside the label, as "Ubah" does; giving it back goes under the amount.
-            action={
-              deposits.take ? (
-                <TextButton
-                  label={tsales(
-                    row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort',
-                  )}
-                  accessibilityLabel={tsales(
-                    row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
-                  )}
-                  onPress={onDepositTake}
-                  testID={`${testID}.deposit.take`}
-                />
-              ) : undefined
-            }
+            // The first deposit is taken beside the label, as "Ubah" is; once there is one, taking
+            // more and giving it back stand together under the amount.
+            action={deposits.take && row.deposit === 0 ? takeDeposit : undefined}
             wide
             testID={`${testID}.deposit`}
           >
-            {row.deposit > 0 && deposits.giveBack ? (
+            {row.deposit > 0 && (deposits.take || deposits.giveBack) ? (
               <View style={styles.depositActions}>
-                <TextButton
-                  label={tsales('sales.deposit.giveBack')}
-                  onPress={onDepositBack}
-                  edge="start"
-                  testID={`${testID}.deposit.back`}
-                />
+                {deposits.take ? takeDeposit : null}
+                {deposits.giveBack ? (
+                  <TextButton
+                    label={tsales('sales.deposit.giveBack')}
+                    onPress={onDepositBack}
+                    edge={deposits.take ? undefined : 'start'}
+                    testID={`${testID}.deposit.back`}
+                  />
+                ) : null}
               </View>
             ) : null}
           </Fact>

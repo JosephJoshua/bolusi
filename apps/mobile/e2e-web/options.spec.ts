@@ -104,7 +104,7 @@ test('a barcode another item already has is noted under the field, and the item 
   await page.getByTestId('inventory.form.name.field').first().fill('Baterai Redmi 9 KW');
   await page.getByTestId('inventory.form.barcode.field').first().fill('6941059648208');
   const note = page.getByTestId('inventory.form.barcodeUsed').first();
-  await expect(note).toContainText('Barcode ini juga digunakan Baterai');
+  await expect(note).toContainText('Barcode ini juga di Baterai');
   await note.scrollIntoViewIfNeeded();
   await shoot('barcode-used');
   await tap(page, 'inventory.form.primary');

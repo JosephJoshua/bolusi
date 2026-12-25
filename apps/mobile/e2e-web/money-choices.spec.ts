@@ -129,7 +129,7 @@ test('a deposit missing from the statement becomes the depositor’s kasbon, aft
   await shoot(page, 'settle-kasbon');
   await page.getByTestId('money.checks.settle.choice').getByText('Catat sebagai kerugian').click();
   await expect(page.getByTestId('money.checks.settle.hint')).toContainText(
-    'Rp 1.500.000 dicatat sebagai kerugian toko.',
+    'Rp 1.500.000 dicatat sebagai kerugian.',
   );
   await shoot(page, 'settle-loss');
   await page.getByTestId('money.checks.settle.choice').getByText('Jadikan kasbon').click();

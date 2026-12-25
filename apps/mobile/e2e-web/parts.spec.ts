@@ -129,7 +129,7 @@ test("a part used fast is to order: what to order, how long it lasts, and the ow
   await page.waitForTimeout(400);
   await shoot('reorder-sheet-source');
   await page.getByTestId(`${sheet}.save`).click();
-  await expect(reorder).toContainText(/Dari\W+Toko\W+Jayapura,\W+sampai\W+21\W+hari/u);
+  await expect(reorder).toContainText(/Dari\W+Toko\W+Jayapura,\W+datang\W+dalam\W+21\W+hari/u);
 });
 
 test('parts sitting still are no longer ordered in one step, and come back from Tidak dipesan lagi', async ({
