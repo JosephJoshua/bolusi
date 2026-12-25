@@ -202,7 +202,7 @@ export interface ReportTableModel {
   readonly columns: readonly ReportColumnModel[];
   readonly rows: readonly ReportRowModel[];
   readonly total: ReportRowModel | null;
-  /** Why the total has no cost: a part sold or used with no buy price yet. */
+  /** Why figures are missing (a part or an outside repair with no price yet), or what they count. */
   readonly note: string | null;
   /**
    * No figure leads the others: each row (a person's discounts, voids, Rusak) is read figure by
@@ -535,6 +535,9 @@ export function reportModel(res: ReportRes): ReportModel {
         note:
           [
             unpricedTotal(table) ? t('auth.reports.unpriced') : null,
+            table.outsideUnpriced === undefined
+              ? null
+              : t('auth.reports.outsideUnpriced', { count: table.outsideUnpriced }),
             table.id === 'tax' ? taxNote(res) : null,
             table.id === 'hours' ? busiestNote(table) : null,
             explainedOf(table),

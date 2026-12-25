@@ -1073,22 +1073,25 @@ test("Servisan counts each technician's work, income and parts at cost, and each
       price: '60000',
     })
     .execute();
-  const costs = async () =>
-    (
+  const costs = async () => {
+    const [table] = (
       await report(p.ownerUserId, {
         report: 'repairs',
         from: '2026-11-01',
         to: '2026-11-30',
         storeId: storeA,
       })
-    ).body.tables[0]!.rows[0]!.values.slice(2, 5);
-  expect(await costs()).toStrictEqual([100_000, 60_000, 240_000]);
+    ).body.tables;
+    return [...table!.rows[0]!.values.slice(2, 5), table!.outsideUnpriced];
+  };
+  expect(await costs()).toStrictEqual([100_000, 60_000, 240_000, undefined]);
   await h.idb.db
     .updateTable('repairOutsideJobs')
     .set({ price: null })
     .where('id', '=', job)
     .execute();
-  expect(await costs()).toStrictEqual([100_000, null, null]);
+  // The table says how many prices are missing.
+  expect(await costs()).toStrictEqual([100_000, null, null, 1]);
 });
 
 test('Kontrol staf counts what each person did that an owner checks; a Manajer sees their store', async () => {
