@@ -49,6 +49,7 @@ import {
   auditFacts,
   auditFlags,
   auditTitle,
+  subjectText,
   lateText,
   madeOn,
   mapLink,
@@ -409,7 +410,7 @@ function AuditPane({
           )}
           <FactGrid>
             {entry.subject === null ? null : (
-              <Fact label={t('auth.audit.col.record')} value={entry.subject} wide />
+              <Fact label={t('auth.audit.col.record')} value={subjectText(entry)!} wide />
             )}
             {entry.amount === null ? null : (
               <Fact

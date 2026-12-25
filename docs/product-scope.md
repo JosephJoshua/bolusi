@@ -1467,7 +1467,7 @@ Agreed with the owner on 2026-12-10.
   toko"; the spot is pasted from a map or taken from the phone at the store). A first
   clock in more than 10 minutes after the start time is late, counted from the start time.
 - **Absensi** sits beside Gaji under Kas for owners and Manajer (its own role switch,
-  "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
+  "Lihat dan atur absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
 - **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
