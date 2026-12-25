@@ -279,7 +279,7 @@ describe('a customer recorded twice', () => {
   describe('a sale rung up before', () => {
     /** The last sale, judged as the server would, its device having missed a change of `missed`. */
     const judged = async (missed: string | null): Promise<string> => {
-      const sale = (await h.ownOps()).findLast((op) => op.type === 'sales.sale_recorded')!;
+      const sale = (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded').at(-1)!;
       const at = (await h.ownOps()).find((op) => op.type === missed)?.timestamp ?? null;
       // Not recorded here yet, as on the server it reaches.
       await h.db.deleteFrom('salesSales').where('id', '=', sale.entityId).execute();
