@@ -66,7 +66,8 @@ export function PaymentLines({
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
     const typed = digitsOf(text);
-    if (typed !== null) set(key, { [field]: typed });
+    if (typed === null) return;
+    set(key, field === 'amount' ? { amount: typed, amountTyped: true } : { tendered: typed });
   };
 
   return (

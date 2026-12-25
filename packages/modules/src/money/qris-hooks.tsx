@@ -117,6 +117,9 @@ export interface QrisCheckoutInput {
   /** The lines as the counter typed them. */
   readonly lines: readonly PaymentLine[];
   readonly setLines: (lines: readonly PaymentLine[]) => void;
+  /** Brings the lines still to settle up to what is due, less what a QR is bringing in. */
+  readonly follow?:
+    ((lines: readonly PaymentLine[], pending: number) => readonly PaymentLine[]) | undefined;
   /** The ids of the payments this device's ledger holds for the document; null while they load. */
   readonly recorded: ReadonlySet<string> | null;
   readonly newId: () => string;
@@ -189,6 +192,7 @@ export function useQrisCheckout({
   document,
   lines,
   setLines,
+  follow = (shown) => shown,
   recorded,
   newId,
 }: QrisCheckoutInput): QrisCheckout {
@@ -239,11 +243,16 @@ export function useQrisCheckout({
     () => new Set(connected.map((connection) => `${ACCOUNT_PREFIX}${connection.accountId}`)),
     [connected],
   );
-  const visible = lines
-    .filter((line) => line.qr === undefined || !done(line.qr.id))
-    // A line whose QR was cancelled or expired keeps its method; a new QR is made when shown again.
-    .map((line) => (line.qr !== undefined && gone(line.qr.id) ? { ...line, qr: undefined } : line));
   const pending = pendingQrPayments(documentId, recorded);
+  const visible = follow(
+    lines
+      .filter((line) => line.qr === undefined || !done(line.qr.id))
+      // A line whose QR was cancelled or expired keeps its method; a new QR is made when shown again.
+      .map((line) =>
+        line.qr !== undefined && gone(line.qr.id) ? { ...line, qr: undefined } : line,
+      ),
+    pending,
+  );
   const received = shown
     .filter((charge) => charge.status === 'paid')
     .reduce((sum, charge) => sum + charge.amount, 0);

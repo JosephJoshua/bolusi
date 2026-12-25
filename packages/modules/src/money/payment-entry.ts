@@ -23,6 +23,8 @@ export interface PaymentLine {
   /** `cash` or `account:<id>`. */
   readonly account: string;
   readonly amount: string;
+  /** Somebody typed the amount: it stays as typed, whatever is due (`followDue`). */
+  readonly amountTyped?: boolean | undefined;
   /** Cash handed over, for the change; cash lines only. */
   readonly tendered: string;
   readonly reference: string;
@@ -340,6 +342,26 @@ export function referenceMissing(
     referenceRequired(lineKind(offeredAccount(account, accounts, deposit), accounts)) &&
     reference.trim() === ''
   );
+}
+
+/**
+ * A payment on one line is all of what is due, so it follows it as the cart changes, its method and
+ * the cash handed over kept, until somebody types its amount or its QR is shown. From the customer's
+ * deposit it takes at most what is left.
+ */
+export function followDue(
+  lines: readonly PaymentLine[],
+  due: number,
+  deposit: PaymentDeposit | null = null,
+): readonly PaymentLine[] {
+  const [line] = lines;
+  if (lines.length !== 1 || line === undefined) return lines;
+  if (line.amountTyped === true || line.qr !== undefined) return lines;
+  if (due <= 0) return [];
+  const amount = String(
+    line.account === DEPOSIT_METHOD && depositOffered(deposit) ? Math.min(due, deposit.left) : due,
+  );
+  return line.amount === amount ? lines : [{ ...line, amount }];
 }
 
 export interface PaymentMethod {
