@@ -84,7 +84,7 @@ export function useSaleExchange(saleId: string, now: number): SaleExchange {
 
 /** What a cart's pieces brought back are worth on their sale as it stands, `owed` still on it. */
 export function exchangeWorth(
-  lines: ExchangeDraft['lines'],
+  lines: readonly Pick<ExchangeDraft['lines'][number], 'itemId' | 'qty'>[],
   sale: Pick<SaleRow, 'total' | 'left' | 'lines' | 'pakets' | 'returnedAmount'>,
   step: number,
   owed: number,
