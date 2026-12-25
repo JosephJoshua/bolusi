@@ -757,10 +757,12 @@
     "askYes": "Sudah tercetak",
     "askNo": "Belum",
     "askSentTitle": "PDF nota sudah dikirim?",
-    "askSentMessage": "Periksa apakah PDF sudah terkirim.",
-    "askSentYes": "Sudah dikirim",
+    "askSentYes": "Sudah",
     "title": "Cetak nota",
     "print": "Cetak",
+    "again": "Cetak lagi",
+    "waiting": "Nota menunggu printer. Periksa kertas dan daya printer, jangan cetak lagi.",
+    "waitingNote": "Nota menunggu printer, jangan cetak lagi.",
     "share": "Kirim PDF",
     "slip": "Nota",
     "intake": "Tanda terima",
@@ -782,7 +784,7 @@
       "stuck": "Nota gagal disiapkan. Coba lagi.",
       "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan Bolusi memakainya.",
       "locationOff": "HP ini memerlukan Lokasi untuk mencari printer. Nyalakan Lokasi dan izinkan Bolusi memakainya.",
-      "waiting": "Printer belum selesai mencetak. Jika kertas belum keluar, periksa printernya. Cetakan keluar sendiri setelah printer siap, jadi jangan cetak lagi."
+      "waiting": "Cetakan menunggu printer. Periksa kertas dan daya printer, jangan cetak lagi."
     },
     "paperCustom": "Ukuran lain",
     "paperSize": "{width} × {height} mm",
@@ -1382,8 +1384,6 @@
     },
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
-    "stalled": "Data toko belum masuk",
-    "stalledHint": "Perangkat ini belum bisa mengambil data dari server. Aplikasi akan mencoba lagi.",
     "col": {
       "what": "Apa",
       "on": "Terkait",

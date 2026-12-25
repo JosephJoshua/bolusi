@@ -63,7 +63,9 @@
     "chip": "Setting up store data {percent}%",
     "explain": "A new phone downloads the store history. If it stops, it picks up where it left off.",
     "explainPreparing": "If the connection drops, it carries on by itself.",
-    "explainInstalling": "If the connection drops, the download picks up where it left off."
+    "explainInstalling": "If the connection drops, the download picks up where it left off.",
+    "stalled": "The store’s data isn’t here yet",
+    "stalledHint": "This device couldn’t get the data from the server. The app will try again."
   },
   "media": {
     "failedTitle": "Photos didn’t send",

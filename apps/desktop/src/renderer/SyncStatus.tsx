@@ -179,13 +179,17 @@ function SyncStatusDialog({
           ...firstSyncLines(input.firstSync, 'computer'),
           percent: firstSyncPercent(input.firstSync),
         };
+  // The notice to update carries its own button: sending again cannot bring the data in.
+  const problems = syncProblems(input);
+  const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
+  const updateOnly = updateNeeded && problems.length === 1;
   const markHandled = (): void => onMarkRejectedHandled(refusedOpIds(input));
   return (
     <Dialog
       open={open}
       onRequestClose={onClose}
-      title={t(SYNC_TITLE_KEY[syncTitleState(input)])}
-      description={reassuranceMessage(input, 'computer')}
+      title={t(updateOnly ? 'sync.updateNeeded.title' : SYNC_TITLE_KEY[syncTitleState(input)])}
+      description={updateOnly ? undefined : reassuranceMessage(input, 'computer')}
       closeLabel={t('core.action.close')}
       size="md"
       testId="desktop.sync.dialog"
@@ -216,7 +220,7 @@ function SyncStatusDialog({
               data-testid="desktop.sync.rejected.handled"
             />
           </>
-        ) : (
+        ) : updateNeeded ? undefined : (
           <Button
             label={t('sync.action.syncNow')}
             variant={lead === 'syncNow' ? 'primary' : 'secondary'}
@@ -286,15 +290,13 @@ function SyncStatusDialog({
             <Banner tone="warning" message={translateErrorCode(manualError)} />
           </div>
         )}
-        {syncProblems(input).some((problem) => problem.kind === 'deviceUnrecognised') ? (
+        {problems.some((problem) => problem.kind === 'deviceUnrecognised') ? (
           <Banner tone="warning" message={t('auth.pc.unrecognised.body')} />
         ) : null}
         {failedPhotos === 0 ? null : (
           <Banner tone="warning" message={t('sync.pc.mediaFailed', { count: failedPhotos })} />
         )}
-        {syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded') ? (
-          <UpdateNeeded />
-        ) : null}
+        {updateNeeded ? <UpdateNeeded /> : null}
         {input.quarantined.length === 0 ? null : (
           <Banner tone="warning" message={t('sync.quarantine.body')} />
         )}

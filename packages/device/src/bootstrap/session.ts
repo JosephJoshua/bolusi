@@ -128,6 +128,8 @@ export interface AppSessionSnapshot {
   readonly locked: boolean;
   /** Why (§6.2's `session_ended` reasons). Null when nothing is locked. */
   readonly lockReason: LockReason | null;
+  /** Their name when the lock is because they may no longer sign in here; null otherwise. */
+  readonly removedName: string | null;
   /** The ACTIVE user's retained work (SEC-AUTH-08), or null at the switcher/lock. */
   readonly workspace: UserWorkspace | null;
   /** Drafts that belong to the device (an intake anyone here may carry on), or null when locked. */
@@ -486,6 +488,8 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         names,
         locked: shellState.locked,
         lockReason: shellState.lockReason,
+        removedName:
+          shellState.removedUserId === null ? null : (names[shellState.removedUserId] ?? null),
         workspace: shellState.workspace,
         deviceDrafts: shellState.deviceDrafts,
         canUnlock: actingUserHolds(AUTH_PERMISSION.pinUnlock),

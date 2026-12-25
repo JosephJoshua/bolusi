@@ -110,7 +110,7 @@ export function PrinterProblemBanner({
   if (problem === null) return null;
   return (
     <Banner
-      tone="danger"
+      tone={problem === 'waiting' ? 'warning' : 'danger'}
       message={tn(PRINTER_PROBLEM_KEY[problem])}
       onDismiss={onDismiss}
       dismissLabel={onDismiss === undefined ? undefined : t('core.action.close')}

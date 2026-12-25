@@ -5,8 +5,8 @@
  * (`setDataArriving`), read by `List` and the PC's `DataTable`. Platform-free, so both share it.
  *
  * Offline before that first sync, nothing is arriving: lists then say they are empty, and the sync
- * banner says why. When the syncs that should bring the data fail (`stalled`), a page that would
- * otherwise only spin says so in words.
+ * banner says why. When the syncs that should bring the data fail (`stalled`), a list or page
+ * that would otherwise only load says so in words.
  */
 import { useSyncExternalStore } from 'react';
 

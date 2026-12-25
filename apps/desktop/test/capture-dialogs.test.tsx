@@ -457,6 +457,21 @@ describe('phone handoff', () => {
     expect(handoff.unpaired).toEqual(['h3', 'h3']);
   });
 
+  it('says so when the line drops with the code already open', async () => {
+    cameras([]);
+    const handoff = fakeHandoff({ ok: true, id: 'h8', urls: [PHONE_PAGE] });
+    const dialogs = mount(handoff);
+    act(() => void dialogs.capture.photo({ title: 'Depan' }, asIs));
+    await screen.findByTestId('desktop.handoff.qr');
+    act(() => handoff.emit({ id: 'h8', type: 'cut' }));
+    expect(screen.getByTestId('desktop.handoff').textContent).toContain('Tidak ada internet.');
+    expect(screen.queryByTestId('desktop.handoff.status')).toBeNull();
+    act(() => handoff.emit({ id: 'h8', type: 'back' }));
+    expect(screen.getByTestId('desktop.handoff').textContent).not.toContain('Tidak ada internet.');
+    expect(screen.getByTestId('desktop.handoff.status')).toBeTruthy();
+    dialogs.unmount();
+  });
+
   it('says when the PC is offline, and closing backs out', async () => {
     cameras([]);
     const handoff = fakeHandoff({ ok: false, problem: 'offline' });
@@ -503,7 +518,10 @@ describe('phone handoff', () => {
         await Promise.resolve();
       });
       const phone = await screen.findByTestId('desktop.handoff');
-      expect(within(phone).getByRole('button', { name: 'Pilih berkas foto' })).toBeTruthy();
+      const file = within(phone).getByRole('button', { name: 'Pilih berkas foto' });
+      // Offline there is no code to scan: the saved picture is what is left, so it leads.
+      expect(file.hasAttribute('data-text-button')).toBe(opened.ok);
+      expect((phone.textContent ?? '').includes('Pindai kode')).toBe(opened.ok);
       dialogs.unmount();
     }
   });

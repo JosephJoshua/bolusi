@@ -234,7 +234,8 @@ const source = {
         qrLabel: 'Kode QR untuk HP',
         orOpen: 'Atau buka di HP:',
         waiting: 'Menunggu HP…',
-        offline: 'Komputer ini tidak terhubung internet. Coba lagi setelah terhubung.',
+        offline: 'Tidak ada internet.',
+        cut: 'Tidak ada internet. Kiriman dari HP masuk setelah terhubung lagi.',
         failed: 'HP gagal dihubungkan. Coba lagi.',
         expired: 'Sambungan ke HP sudah berakhir. Buat kode baru.',
         page: {
@@ -361,6 +362,10 @@ const source = {
         emptyUsers: 'Belum ada karyawan yang bisa masuk di HP ini. Minta bantuan pemilik toko.',
         idleLocked: 'Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.',
         idleLockedOnly: 'Terkunci karena lama tidak digunakan.',
+        manualLocked: 'Layar dikunci. Data servisan baru tetap tersimpan.',
+        sessionEnded: 'Sesi berakhir. Masukkan PIN untuk masuk kembali.',
+        removed: 'Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.',
+        removedNamed: 'Akun {name} tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.',
         search: 'Cari nama',
         noMatches: 'Tidak ada nama yang cocok',
         locked: 'PIN terkunci',
@@ -455,6 +460,7 @@ const source = {
         pickStoreFirst: 'Pilih toko dulu.',
         nameDeviceFirst: 'Beri nama HP dulu.',
         needsConnection: 'Tidak ada internet. Coba lagi setelah terhubung.',
+        unreached: 'Server belum bisa dihubungi. Coba lagi.',
         wrongCredentials: 'Nama akun atau kata sandi salah. Coba lagi.',
         notOwner: 'Akun ini bukan akun pemilik.',
         success: 'Pendaftaran selesai',
@@ -601,7 +607,7 @@ const source = {
         noStorageHint:
           'Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).',
         otherTab: 'Bolusi sudah terbuka di tab lain',
-        otherTabHint: 'Tutup tab itu, lalu muat ulang halaman ini.',
+        otherTabHint: 'Tutup tab itu dulu.',
         reload: 'Muat ulang',
         backTo: 'Kembali ke {name}',
         otherPerson: 'Bukan Anda?',
@@ -679,9 +685,6 @@ const source = {
         },
         idleLocked:
           'Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.',
-        manualLocked: 'Layar dikunci. Data servisan baru tetap tersimpan.',
-        sessionEnded: 'Sesi berakhir. Masukkan PIN untuk masuk kembali.',
-        removed: 'Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.',
       },
       limits: {
         loadFailed: 'Batas wewenang gagal dimuat.',
@@ -2229,12 +2232,15 @@ const source = {
         waitingBody:
           'Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini terbuka otomatis setelah disetujui.',
         checkAgain: 'Periksa sekarang',
+        stillWaiting: 'Belum disetujui.',
         cancelRequest: 'Batalkan permintaan',
         refusedTitle: 'Permintaan ditolak',
         refusedBody: 'Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.',
         startAgain: 'Mulai lagi',
         otherStore:
           'Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi.',
+        revoked:
+          'Akses Bolusi di browser ini sudah dihentikan. Hubungi pemilik toko jika ini keliru.',
       },
       audit: {
         title: 'Riwayat perubahan',
@@ -2757,6 +2763,9 @@ const source = {
           'HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.',
         explainPreparing: 'Jika koneksi terputus, proses dilanjutkan otomatis.',
         explainInstalling: 'Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir.',
+        stalled: 'Data toko belum masuk',
+        stalledHint:
+          'Perangkat ini belum bisa mengambil data dari server. Aplikasi akan mencoba lagi.',
       },
       media: {
         failedTitle: 'Foto gagal dikirim',
@@ -3222,7 +3231,8 @@ export const resources = {
           qrLabel: 'QR code for the phone',
           orOpen: 'Or open on the phone:',
           waiting: 'Waiting for the phone…',
-          offline: 'This computer isn’t online. Connect it, then try again.',
+          offline: 'No internet.',
+          cut: 'No internet. What the phone sends arrives once this computer is back online.',
           failed: 'Couldn’t connect a phone. Try again.',
           expired: 'The phone connection has ended. Make a new code.',
           page: {
@@ -3348,6 +3358,11 @@ export const resources = {
           emptyUsers: 'No one can sign in on this phone yet. Ask the store owner for help.',
           idleLocked: 'Locked after a while unused. Your work is safe.',
           idleLockedOnly: 'Locked after a while unused.',
+          manualLocked: 'The screen is locked. Unsaved intakes are kept.',
+          sessionEnded: 'The session ended. Enter your PIN to sign in again.',
+          removed: 'This account can no longer sign in at this store. Ask the store owner.',
+          removedNamed:
+            '{name}’s account can no longer sign in at this store. Ask the store owner.',
           search: 'Search name',
           noMatches: 'No matching names',
           locked: 'PIN locked',
@@ -3442,6 +3457,7 @@ export const resources = {
           pickStoreFirst: 'Choose a store first.',
           nameDeviceFirst: 'Name the phone first.',
           needsConnection: 'You’re offline. Connect, then try again.',
+          unreached: 'The server can’t be reached yet. Try again.',
           wrongCredentials: 'Wrong account name or password. Try again.',
           notOwner: 'This isn’t an owner account.',
           success: 'All set',
@@ -3590,7 +3606,7 @@ export const resources = {
           noStorageHint:
             'Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).',
           otherTab: 'Bolusi is already open in another tab',
-          otherTabHint: 'Close that tab, then reload this page.',
+          otherTabHint: 'Close that tab first.',
           reload: 'Reload',
           backTo: 'Back to {name}',
           otherPerson: 'Not you?',
@@ -3669,9 +3685,6 @@ export const resources = {
           },
           idleLocked:
             'Locked after a while unused. If the same person signs in again, their work continues.',
-          manualLocked: 'The screen is locked. Unsaved intakes are kept.',
-          sessionEnded: 'The session ended. Enter your PIN to sign in again.',
-          removed: 'This account can no longer sign in at this store. Ask the store owner.',
         },
         limits: {
           loadFailed: 'The limits could not be loaded.',
@@ -5218,6 +5231,7 @@ export const resources = {
           waitingBody:
             'The owner approves it in Settings › Devices. This page opens by itself once approved.',
           checkAgain: 'Check now',
+          stillWaiting: 'Not approved yet.',
           cancelRequest: 'Cancel the request',
           refusedTitle: 'Request refused',
           refusedBody:
@@ -5225,6 +5239,8 @@ export const resources = {
           startAgain: 'Start again',
           otherStore:
             'This browser still holds another store’s data. Sign out of this browser, then sign in again.',
+          revoked:
+            'Bolusi can no longer be opened in this browser. Ask the store owner if this is a mistake.',
         },
         audit: {
           title: 'Change history',
@@ -5735,6 +5751,8 @@ export const resources = {
             'A new phone downloads the store history. If it stops, it picks up where it left off.',
           explainPreparing: 'If the connection drops, it carries on by itself.',
           explainInstalling: 'If the connection drops, the download picks up where it left off.',
+          stalled: 'The store’s data isn’t here yet',
+          stalledHint: 'This device couldn’t get the data from the server. The app will try again.',
         },
         media: {
           failedTitle: 'Photos didn’t send',

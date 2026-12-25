@@ -671,6 +671,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       pinRows,
       locked: snapshot.locked,
       lockReason: snapshot.lockReason,
+      removedName: snapshot.removedName,
       workspace: snapshot.workspace,
       deviceDrafts: snapshot.deviceDrafts,
       canUnlock: snapshot.canUnlock,
@@ -1425,7 +1426,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     if (askTimer !== null) clearTimeout(askTimer);
     askTimer = setTimeout(() => {
       askTimer = null;
-      void collectAsked();
+      void collectAsked().catch(() => undefined);
     }, delayMs);
   }
 
@@ -1441,8 +1442,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         if (error.status === 'pending') scheduleCollect(ASK_POLL_MS);
         return;
       }
-      // Offline or the server busy: look again later.
+      // Offline or the server busy: look again later, and tell whoever asked.
       scheduleCollect(ASK_POLL_MS);
+      emit();
+      throw error;
     }
     emit();
   }
@@ -1538,7 +1541,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         scheduleCollect(ASK_POLL_MS);
       }
     },
-    /** "Periksa lagi": look now whether an owner decided. */
+    /** "Periksa sekarang": look now whether an owner decided; rejects when it could not look. */
     async 'enrollment.checkRequest'() {
       await collectAsked();
     },

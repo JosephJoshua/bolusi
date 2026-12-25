@@ -155,6 +155,7 @@ describe('the PC over the offline core', () => {
         { userId: 'u-siti', name: 'Siti Rahayu', count: 3, types: ['repair.ticket_opened'] },
         { userId: 'u-gone', name: null, count: 1, types: ['repair.work_started'] },
       ],
+      pendingMedia: 0,
     });
     core.answers['enrollment.login'] = () => ({
       tenantId: 't-1',
@@ -186,6 +187,7 @@ describe('the PC over the offline core', () => {
       storeName: 'Toko Utama',
       replacesDeviceId: null,
       unsynced: [{ userId: 'u-rina', name: 'Rina', count: 2, types: ['repair.ticket_opened'] }],
+      pendingMedia: 3,
     });
     core.answers['enrollment.login'] = () => ({
       tenantId: 't-1',
@@ -204,8 +206,8 @@ describe('the PC over the offline core', () => {
     fireEvent.click(await screen.findByTestId('enrol.leave'));
     expect(screen.getByTestId('enrol.credentials').textContent).toContain('data toko lain');
     expect(core.methods()).not.toContain('enrollment.request');
-    // What the erase would lose is said first.
-    expect(screen.getByTestId('web.signOut').textContent).toContain('2 perubahan');
+    // What the erase would lose is said first: changes and photos.
+    expect(screen.getByTestId('web.signOut').textContent).toMatch(/\b5\s/);
     fireEvent.click(screen.getByTestId('web.signOut.confirm'));
     await waitFor(() => expect(core.methods()).toContain('enrollment.leave'));
   });

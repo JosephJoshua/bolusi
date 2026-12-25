@@ -120,6 +120,12 @@ export function createHandoffClient(config: HandoffClientConfig): HandoffClient 
   async function listen(id: string, abort: AbortController): Promise<void> {
     let after = 0;
     let failures = 0;
+    let cut = false;
+    const say = (next: boolean): void => {
+      if (cut === next || abort.signal.aborted) return;
+      cut = next;
+      config.emit({ id, type: next ? 'cut' : 'back' });
+    };
     while (!abort.signal.aborted) {
       let body: HandoffEventsResponse;
       try {
@@ -137,12 +143,14 @@ export function createHandoffClient(config: HandoffClientConfig): HandoffClient 
           }
         });
         failures = 0;
+        say(false);
       } catch (error) {
         if (abort.signal.aborted) return;
         if (error instanceof Gone) body = { events: [], ended: true };
         else {
           // Offline for a moment: keep the pairing and try again; the phone's send waits on the
           // server until the PC collects it.
+          if (error instanceof TypeError) say(true);
           await sleep(RETRY_MS[Math.min(failures, RETRY_MS.length - 1)]!);
           failures += 1;
           continue;

@@ -226,3 +226,29 @@ test('a browser whose data waits for a newer app is told to reload', () => {
   expect(screen.getByRole('button', { name: 'Muat ulang' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Periksa pembaruan' })).toBeNull();
 });
+
+test('an update needed is said once, with its own button as the only one', () => {
+  setBridge(fakePrinters());
+  const base = input();
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...base,
+          state: { ...base.state, lastSyncError: APP_UPDATE_REQUIRED_ERROR_CODE },
+          loopState: 'backoff',
+          manualSyncBusy: false,
+          manualSyncError: APP_UPDATE_REQUIRED_ERROR_CODE,
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+  expect(screen.queryByTestId('desktop.sync.manualError')).toBeNull();
+  expect(screen.queryByTestId('desktop.sync.now')).toBeNull();
+  expect(screen.getByTestId('desktop.sync.update')).toBeTruthy();
+});

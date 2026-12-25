@@ -51,6 +51,8 @@ export interface ShellSessionSnapshot {
   readonly userId: string | null;
   readonly locked: boolean;
   readonly lockReason: LockReason | null;
+  /** Who may no longer sign in here, for the `removed` lock to name; null for every other lock. */
+  readonly removedUserId: string | null;
   /** The ACTIVE user's workspace. Null when nobody is signed in — never a stale one. */
   readonly workspace: UserWorkspace | null;
   /**
@@ -79,6 +81,7 @@ export class ShellSession {
       userId,
       locked: this.#locked,
       lockReason: this.#lockReason,
+      removedUserId: this.#lockReason === 'removed' ? this.#lockedUserId : null,
       // Belt and braces: if the session is gone the workspace is not the shell's to show, whatever
       // is cached here. The gate already routes a null session to the switcher; this makes a
       // rendering bug incapable of leaking the previous user's screen behind it.

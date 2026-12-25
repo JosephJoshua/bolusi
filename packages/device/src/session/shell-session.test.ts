@@ -300,6 +300,7 @@ describe('manual lock behaves identically, with `manual_lock` (api/02-auth §6.4
 
     await shell.keepSignIns(['user-b']);
     expect(shell.snapshot()).toMatchObject({ locked: true, lockReason: 'removed', userId: null });
+    expect(shell.snapshot().removedUserId).not.toBeNull();
   });
 
   test('a session the server ended says why once the store has let that person go', async () => {

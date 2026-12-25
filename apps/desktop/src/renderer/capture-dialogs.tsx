@@ -283,12 +283,12 @@ export function createCaptureDialogs(
         data-testid="desktop.usePhone"
       />
     );
-  const fromFile = (): React.JSX.Element | null =>
+  const fromFile = (lead = false): React.JSX.Element | null =>
     pending?.kind !== 'photo' || !pending.fromFile ? null : (
       <Button
         label={t('core.camera.fromFile')}
         icon={FileImage}
-        variant="text"
+        variant={lead ? 'primary' : 'text'}
         onClick={() => void pickPhotoFile().then(keepPicture, () => undefined)}
         data-testid="desktop.camera.file"
       />
@@ -347,7 +347,7 @@ export function createCaptureDialogs(
                 : null
           }
           onBack={() => switchTo('pc')}
-          instead={fromFile()}
+          instead={fromFile}
           onNewCode={() => phone?.repair()}
           onClose={close}
         />

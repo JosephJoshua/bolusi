@@ -440,7 +440,14 @@ function LiveApp({
             users={users}
             usersError={session?.usersError ?? null}
             pinRows={session?.pinRows ?? {}}
-            lockReason={zone.mode === 'lock' ? (session?.lockReason ?? 'idle_lock') : null}
+            lock={
+              zone.mode === 'lock'
+                ? {
+                    reason: session?.lockReason ?? 'idle_lock',
+                    removedName: session?.removedName ?? null,
+                  }
+                : null
+            }
             current={current === undefined ? null : { id: current.id, name: current.name }}
             onPick={(user) => setPinFor(user.id)}
             onBack={() => setSwitching(false)}

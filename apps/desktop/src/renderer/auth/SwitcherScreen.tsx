@@ -5,6 +5,7 @@ import { derivePinAuthState, type PinAttemptRow } from '@bolusi/core';
 import { t, translateRoleKey } from '@bolusi/i18n';
 import {
   filterUsers,
+  lockMessage,
   SWITCHER_SEARCH_MIN,
   switcherState,
   type SwitcherUser,
@@ -16,19 +17,12 @@ import { useState } from 'react';
 
 import { AuthHeading, AuthLayout } from './AuthLayout.js';
 
-const LOCK_KEY = {
-  idle_lock: 'auth.pc.idleLocked',
-  manual_lock: 'auth.pc.manualLocked',
-  session_ended: 'auth.pc.sessionEnded',
-  removed: 'auth.pc.removed',
-} as const satisfies Record<LockReason, string>;
-
 export function SwitcherScreen({
   storeName,
   users,
   usersError,
   pinRows,
-  lockReason,
+  lock,
   current,
   onPick,
   onBack,
@@ -39,7 +33,7 @@ export function SwitcherScreen({
   readonly usersError: string | null;
   readonly pinRows: Readonly<Record<string, PinAttemptRow | null>>;
   /** Why the session ended, said over the list; null when nothing is locked. */
-  readonly lockReason: LockReason | null;
+  readonly lock: { readonly reason: LockReason; readonly removedName: string | null } | null;
   /** Who is signed in while they choose someone else; null at the lock or before anyone. */
   readonly current: { readonly id: string; readonly name: string } | null;
   readonly onPick: (user: SwitcherUser) => void;
@@ -53,8 +47,8 @@ export function SwitcherScreen({
   return (
     <AuthLayout storeName={storeName} width="wide" testId="switcher">
       <AuthHeading title={t('auth.switcher.title')} />
-      {lockReason === null ? null : (
-        <Banner tone="info" message={t(LOCK_KEY[lockReason])} className="mb-6" />
+      {lock === null ? null : (
+        <Banner tone="info" message={lockMessage(lock, 'auth.pc.idleLocked')} className="mb-6" />
       )}
       {state.kind === 'loading' ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-busy>
@@ -93,7 +87,7 @@ export function SwitcherScreen({
           onPick={onPick}
         />
       )}
-      {current === null || lockReason !== null ? null : (
+      {current === null || lock !== null ? null : (
         <div className="mt-6 flex justify-center">
           <Button
             label={t('auth.pc.backTo', { name: current.name })}

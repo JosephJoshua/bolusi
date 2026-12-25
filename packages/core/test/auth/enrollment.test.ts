@@ -922,6 +922,7 @@ describe('re-enrolling a phone that still holds unsynced changes', () => {
       // Sync is off (the server forgot the phone), so there is no registration to replace.
       replacesDeviceId: null,
       unsynced: [{ userId: f.ownerId, name: 'Ocep', count: 1, types: ['auth.pin_locked_out'] }],
+      pendingMedia: 0,
     });
     await sql`UPDATE sync_state SET sync_disabled = 0, sync_disabled_reason = NULL`.execute(f.db);
     expect((await readHeldPhone(f.db))?.replacesDeviceId).toBe(oldDeviceId);

@@ -4,7 +4,7 @@
 // this component's state while it is typed, and never in the DOM as text.
 import { clsx } from 'clsx';
 import { Delete } from 'lucide-react';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export type PinPadState = 'entry' | 'error' | 'locked' | 'busy';
 
@@ -21,6 +21,7 @@ export function PinPad({
   onComplete,
   label,
   deleteLabel,
+  message,
   testId,
 }: {
   readonly length?: number | undefined;
@@ -30,6 +31,8 @@ export function PinPad({
   /** What the dots are, for a screen reader ("PIN"). */
   readonly label: string;
   readonly deleteLabel: string;
+  /** What came of the last try, between the dots and the keys. */
+  readonly message?: ReactNode;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const [digits, setDigits] = useState('');
@@ -113,7 +116,11 @@ export function PinPad({
   }, [press]);
 
   return (
-    <div className="flex flex-col items-center gap-6" data-testid={testId} data-state={state}>
+    <div
+      className={clsx('flex flex-col items-center', message === undefined ? 'gap-6' : 'gap-3')}
+      data-testid={testId}
+      data-state={state}
+    >
       <div
         role="status"
         aria-label={`${label}: ${String(digits.length)}/${String(length)}`}
@@ -138,6 +145,7 @@ export function PinPad({
           />
         ))}
       </div>
+      {message}
       <div className="grid grid-cols-3 gap-2">
         {KEYS.map((key, index) =>
           key === null ? (

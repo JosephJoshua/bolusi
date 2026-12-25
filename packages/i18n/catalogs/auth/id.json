@@ -6,6 +6,10 @@
     "emptyUsers": "Belum ada karyawan yang bisa masuk di HP ini. Minta bantuan pemilik toko.",
     "idleLocked": "Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.",
     "idleLockedOnly": "Terkunci karena lama tidak digunakan.",
+    "manualLocked": "Layar dikunci. Data servisan baru tetap tersimpan.",
+    "sessionEnded": "Sesi berakhir. Masukkan PIN untuk masuk kembali.",
+    "removed": "Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.",
+    "removedNamed": "Akun {name} tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.",
     "search": "Cari nama",
     "noMatches": "Tidak ada nama yang cocok",
     "locked": "PIN terkunci",
@@ -99,6 +103,7 @@
     "pickStoreFirst": "Pilih toko dulu.",
     "nameDeviceFirst": "Beri nama HP dulu.",
     "needsConnection": "Tidak ada internet. Coba lagi setelah terhubung.",
+    "unreached": "Server belum bisa dihubungi. Coba lagi.",
     "wrongCredentials": "Nama akun atau kata sandi salah. Coba lagi.",
     "notOwner": "Akun ini bukan akun pemilik.",
     "success": "Pendaftaran selesai",
@@ -235,7 +240,7 @@
     "noStorage": "Browser ini tidak bisa menyimpan data Bolusi",
     "noStorageHint": "Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).",
     "otherTab": "Bolusi sudah terbuka di tab lain",
-    "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
+    "otherTabHint": "Tutup tab itu dulu.",
     "reload": "Muat ulang",
     "backTo": "Kembali ke {name}",
     "otherPerson": "Bukan Anda?",
@@ -310,10 +315,7 @@
       "micDenied": "Mikrofon belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Mikrofon.",
       "micFailed": "Mikrofon gagal dinyalakan. Tutup aplikasi lain yang menggunakan mikrofon."
     },
-    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.",
-    "manualLocked": "Layar dikunci. Data servisan baru tetap tersimpan.",
-    "sessionEnded": "Sesi berakhir. Masukkan PIN untuk masuk kembali.",
-    "removed": "Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko."
+    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan."
   },
   "limits": {
     "loadFailed": "Batas wewenang gagal dimuat.",
@@ -1882,11 +1884,13 @@
     "waitingTitle": "Menunggu persetujuan pemilik",
     "waitingBody": "Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini terbuka otomatis setelah disetujui.",
     "checkAgain": "Periksa sekarang",
+    "stillWaiting": "Belum disetujui.",
     "cancelRequest": "Batalkan permintaan",
     "refusedTitle": "Permintaan ditolak",
     "refusedBody": "Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.",
     "startAgain": "Mulai lagi",
-    "otherStore": "Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi."
+    "otherStore": "Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi.",
+    "revoked": "Akses Bolusi di browser ini sudah dihentikan. Hubungi pemilik toko jika ini keliru."
   },
   "audit": {
     "title": "Riwayat perubahan",

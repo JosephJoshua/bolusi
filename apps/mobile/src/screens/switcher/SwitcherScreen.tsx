@@ -4,8 +4,8 @@
  * Renders `model.ts`'s state; every decision worth explaining lives there. Two things are visible
  * only here:
  *
- *  - THE LOCK HAS NO BACK and says `auth.switcher.idleLocked` — "Layar terkunci karena lama tidak
- *    dipakai. Pekerjaanmu aman." The second sentence is the whole reason the lock is tolerable
+ *  - THE LOCK HAS NO BACK and says why it is there (`lockMessage`). Left alone, with the work kept,
+ *    that is "Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman." The second sentence is the whole reason the lock is tolerable
  *    (SEC-AUTH-08): the first thing a technician wants to know when the screen locks mid-repair is
  *    whether they just lost the note they were typing. Answering it on the lock screen, before they
  *    ask, is what stops the shop from raising `idleLockSeconds` to its ceiling.
@@ -30,11 +30,13 @@ import {
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { LockReason } from '@bolusi/device/session/shell-session';
 import type { SwitcherMode } from '@bolusi/device/navigation/zone';
 import { syncChipAccessibilityLabels } from '../sync-status/chip-a11y.js';
 
 import {
   filterUsers,
+  lockMessage,
   SWITCHER_EMPTY_HINT_KEY,
   SWITCHER_LOCK_KEY,
   SWITCHER_SEARCH_MIN,
@@ -46,6 +48,10 @@ import { UserRow } from './UserRow.js';
 export interface SwitcherScreenProps {
   readonly state: SwitcherState;
   readonly mode: SwitcherMode;
+  /** Why the lock is showing; left alone when not given. */
+  readonly lockReason?: LockReason | null | undefined;
+  /** Whose account the `removed` lock is about. */
+  readonly removedName?: string | null | undefined;
   /** The lock dropped what was open: it does not say the work is safe. */
   readonly workDropped?: boolean | undefined;
   /** Null when acting as the lock — §8.2: no header back (it would walk into the last session). */
@@ -89,6 +95,8 @@ export interface SwitcherScreenProps {
 export function SwitcherScreen({
   state,
   mode,
+  lockReason,
+  removedName = null,
   workDropped = false,
   onBack,
   onSelect,
@@ -183,7 +191,10 @@ export function SwitcherScreen({
         mode === 'lock' ? (
           <Banner
             variant="info"
-            message={t(workDropped ? 'auth.switcher.idleLockedOnly' : SWITCHER_LOCK_KEY)}
+            message={lockMessage(
+              { reason: lockReason ?? 'idle_lock', removedName },
+              workDropped ? 'auth.switcher.idleLockedOnly' : SWITCHER_LOCK_KEY,
+            )}
             testID="switcher-lock-banner"
           />
         ) : undefined

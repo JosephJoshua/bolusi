@@ -1136,9 +1136,17 @@ function SlipForm({
   useReportDirty(dirty, onDirtyChange);
   const storeName = usePrintStoreName();
   const testId = 'repair.desk.slip';
+  const fields = useRef<HTMLDivElement>(null);
+  const save = (): void => {
+    settings.save();
+    // Refused: the first field to fix may be out of sight, so the cursor goes there.
+    requestAnimationFrame(() =>
+      fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+    );
+  };
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
+    <div ref={fields} className="flex flex-1 flex-col gap-6">
       <Card>
         <Section title={tn('repair.printSettings.header')} testId={`${testId}.header`}>
           {!settings.canPickLogo && form.logo === null ? null : (
@@ -1240,7 +1248,7 @@ function SlipForm({
           dirty={dirty}
           busy={runner.busy}
           saved={settings.notice}
-          onSave={() => settings.save()}
+          onSave={save}
           onDiscard={settings.discard}
           saveLabel={tn('repair.printSettings.save')}
           testId={testId}
