@@ -1,8 +1,9 @@
 // Barang on the counter PC: the parts list, and the two places it leads to for those who keep it,
 // the categories page, the sheet for entering many items at once and the Olsera import. Each is a page of its own
 // with a way back; the list's search, filters and page wait for the person's return.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { useOnChange } from '../../screen-kit/index.js';
 import { BulkAddPage, type LeaveGuard } from './bulk.js';
 import { CategoriesPage } from './categories.js';
 import { OlseraImportPage } from './OlseraImport.js';
@@ -33,7 +34,7 @@ export function PartsSection({
   onOrderLow,
 }: PartsSectionProps): React.JSX.Element {
   const [view, setView] = useState<View>('list');
-  useEffect(() => {
+  useOnChange(() => {
     if (openPart !== undefined) setView('list');
   }, [openPart]);
   const back = (): void => setView('list');

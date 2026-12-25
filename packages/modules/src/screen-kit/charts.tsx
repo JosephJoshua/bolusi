@@ -1,7 +1,7 @@
 // Saved Tanya AI charts on any screen (docs/ai.md, "Saved charts"): keeping a figure from an
 // answer, and Beranda's list, counted on the server each time it is opened. Phone and PC draw this
 // state; the rules live here once. Nothing is kept on the device.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
 
 /** Where keeping one figure got to: not yet, on its way, or what the server said. */
 export type ChartSaveState<R extends string> = 'idle' | 'saving' | R;
@@ -140,9 +140,14 @@ function lastOf<O, F extends string>(state: OverviewState<O, F>): O | null {
   return 'overview' in state ? state.overview : state.last;
 }
 
+/**
+ * Whether the screen is still there, so an answer still has somewhere to land. Hidden behind the
+ * PC's idle lock counts: an ordinary effect is cleaned up as the page is hidden, which would leave
+ * what waits for the answer waiting for good, and an insertion effect only as it goes.
+ */
 export function useLive(): { readonly current: boolean } {
   const live = useRef(true);
-  useEffect(() => {
+  useInsertionEffect(() => {
     live.current = true;
     return () => {
       live.current = false;

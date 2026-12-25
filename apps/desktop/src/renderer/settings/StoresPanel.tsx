@@ -19,7 +19,7 @@ import {
   storesInOrder,
 } from '@bolusi/device/models/staff/stores';
 import { t } from '@bolusi/i18n';
-import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useOnChange, useToastScope } from '@bolusi/modules/screen-kit';
 import { STORE_NAME_MAX, type StoreKind } from '@bolusi/schemas';
 import {
   Banner,
@@ -34,7 +34,7 @@ import {
   TextField,
 } from '@bolusi/ui-web';
 import { CircleAlert, MapPin, Plus, WifiOff } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 type Loaded =
   | { readonly kind: 'loading' }
@@ -60,9 +60,7 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
       setLoaded({ kind: 'error', offline: staffAdminFailure(error) === 'offline' });
     }
   }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useOnChange(() => void reload(), [reload]);
 
   const business = loaded.kind === 'ready' ? loaded.business : null;
 

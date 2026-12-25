@@ -40,6 +40,7 @@ import { StockFigure } from './StockFigure.js';
 import {
   refusedMessage,
   useDoneNote,
+  useOnChange,
   useToast,
   useSettledValue,
   useTicked,
@@ -153,7 +154,7 @@ export function PartsPage({
   const text = view.text;
   const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(openPart?.itemId ?? null);
-  useEffect(() => {
+  useOnChange(() => {
     if (openPart !== undefined) setSelectedId(openPart.itemId);
   }, [openPart]);
   useToastScope(selectedId);
@@ -226,7 +227,7 @@ export function PartsPage({
   const [labelling, setLabelling] = useState<readonly { id: string; name: string }[] | null>(null);
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
   const clearTicks = ticked.clear;
-  useEffect(() => {
+  useOnChange(() => {
     clearTicks();
     setRefused([]);
   }, [scope, clearTicks]);

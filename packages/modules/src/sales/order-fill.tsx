@@ -12,6 +12,7 @@ import type { ItemRow, OptionRow } from '../inventory/queries.js';
 import { useInventoryRuntime } from '../inventory/runtime.js';
 import {
   capturedThumbnailRef,
+  useLive,
   usePaperPages,
   type PaperPage,
   type PaperPageStage,
@@ -81,13 +82,7 @@ export function useOrderFill(sale: Pick<Sale, 'customer' | 'addLines'>): OrderFi
   const [lines, setLines] = useState<readonly OrderFillLine[]>([]);
   const [matching, setMatching] = useState(0);
   const nextKey = useRef(0);
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
+  const live = useLive();
   const customerId = sale.customer?.id ?? null;
 
   const readShot = useCallback(

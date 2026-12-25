@@ -40,3 +40,18 @@ export function useJustReplaced<T>(action: T | null, delayMs: number = FRESH_ACT
   }, [action, delayMs]);
   return held;
 }
+
+/**
+ * Runs `effect` as the screen opens and when `deps` change, and only then. An ordinary effect runs
+ * once more when the PC's idle lock gives the page back, which would lay what it fills in again
+ * over what the person has changed since.
+ */
+export function useOnChange(effect: () => void, deps: readonly unknown[]): void {
+  const last = useRef<readonly unknown[] | null>(null);
+  useEffect(() => {
+    if (last.current?.every((dep, index) => Object.is(dep, deps[index])) === true) return;
+    last.current = deps;
+    effect();
+    // The caller names what it depends on.
+  }, deps);
+}

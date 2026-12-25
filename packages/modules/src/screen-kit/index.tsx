@@ -55,7 +55,13 @@ export {
   type PaperPages,
   type PaperReadOutcome,
 } from './paper-pages.js';
-export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } from './settled.js';
+export {
+  FRESH_ACTION_MS,
+  TYPING_PAUSE_MS,
+  useJustReplaced,
+  useOnChange,
+  useSettledValue,
+} from './settled.js';
 export {
   changeView,
   DEFAULT_PAGE_SIZE,
@@ -207,13 +213,13 @@ export {
   useStaffChatVoice,
   voicePlaybackOf,
   createSilentVoiceDeck,
+  hushable,
   useStaffChatPicker,
   useStaffChatRoom,
   useStaffChatTask,
   useStaffTaskDraft,
   type StaffChatOlder,
   type StaffChatPhotoSource,
-  hushable,
   type StaffChatPhotos,
   type StaffChatKeptVoice,
   staffChatCardsOf,
@@ -226,13 +232,13 @@ export {
   type StaffChatVoices,
   type StaffChatVoiceStage,
   type UseVoicePlayback,
+  type HushableVoiceDeck,
   type VoiceDeck,
   type VoiceDeckState,
   type VoicePlayback,
   type StaffChatPicker,
   type StaffChatRoom,
   type StaffChatTaskDue,
-  type HushableVoiceDeck,
   type StaffChatTaskDueKey,
   type StaffChatTaskForm,
   type StaffChatTaskTarget,
@@ -267,6 +273,7 @@ export {
 } from './voice.js';
 export {
   useChartSaves,
+  useLive,
   useLoaded,
   useHeld,
   useOverview,

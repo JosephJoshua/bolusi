@@ -36,6 +36,7 @@ import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/tabl
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import {
   statusesFor,
+  useOnChange,
   useTick,
   refusedMessage,
   useTicked,
@@ -240,7 +241,7 @@ export function RepairBoardPage({
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
   const bulkAssign = assignsInBulk(can, view, searching);
   const clearTicks = ticked.clear;
-  useEffect(() => {
+  useOnChange(() => {
     clearTicks();
     setRefused([]);
   }, [scope, clearTicks]);

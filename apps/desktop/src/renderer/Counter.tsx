@@ -129,6 +129,7 @@ import {
   type ChatPhotoParts,
   type StaffChatVideos,
   type StaffChatVoices,
+  useOnChange,
 } from '@bolusi/modules/screen-kit';
 import type { KasOpenTarget } from '@bolusi/modules/money';
 import {
@@ -936,7 +937,7 @@ function CounterPages({
       : []),
   ];
   // The core reads whom the setup waits for just after the session opens; it may land after this.
-  useEffect(() => {
+  useOnChange(() => {
     if (setupPending) setPage({ kind: 'setup' });
   }, [setupPending]);
   const finishSetup = (): void => {

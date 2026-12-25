@@ -55,6 +55,7 @@ import { bonNotice, payLaterLines } from '../handover-payment.js';
 import {
   useActionRunner,
   useCapture,
+  useLive,
   type ActionRunner,
   type BulkOutcome,
   type BulkRow,
@@ -2622,13 +2623,7 @@ export function PrintDialog({
   // A printer can take a while to answer, so the dialog may be closed first: how it went is then
   // said as a toast, and whatever step is open by now stays open.
   const say = useToast();
-  const open = useRef(true);
-  useEffect(() => {
-    open.current = true;
-    return () => {
-      open.current = false;
-    };
-  }, []);
+  const open = useLive();
 
   const print = (): void => {
     const output = (): Promise<SlipOutcome> =>
