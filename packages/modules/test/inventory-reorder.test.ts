@@ -475,6 +475,8 @@ describe('Lama tidak keluar and Tidak dipesan lagi', () => {
     h.advance((SLOW_DAYS + 5) * DAY);
     await h.runInventory('takePart', { itemId: busy, qty: 1, use: await use(h) }, h.technicianId);
     h.advance(60_000);
+    // Counted in only now: the store has not had it for long, so it is not slow.
+    await addItem(h, 'Speaker Vivo Y12', 6);
 
     const view = async (filter: 'slow' | 'notOrdered'): Promise<string[]> => {
       const page = await h.queryInventory('listItems', { filter, now: h.now() }, h.storeOwnerId);
