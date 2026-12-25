@@ -452,8 +452,8 @@
     "payout": "Harga setor",
     "payoutSince": "Berlaku sejak {date}",
     "oddLast": "Harga terakhir {last}. Periksa lagi.",
-    "oddAsk": "Harga beli {name} jauh berbeda dari harga terakhir ({last}). Tekan Simpan lagi jika sudah benar.",
-    "oddAskMany": "{count} harga beli jauh berbeda dari harga terakhir, termasuk {name}. Tekan Simpan lagi jika sudah benar."
+    "oddAsk": "Harga beli {name} jauh dari yang terakhir ({last}). Tekan lagi jika sudah benar.",
+    "oddAskMany": "{count} harga beli jauh dari yang terakhir. Tekan lagi jika sudah benar."
   },
   "bulk": {
     "open": "Tambah banyak",

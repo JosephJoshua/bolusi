@@ -443,6 +443,7 @@ function NotaTableRow({
   readonly testId: string;
 }): React.JSX.Element {
   const count = row.itemId === null ? null : (form.counts[row.itemId] ?? 0);
+  const oddPrice = row.itemId === null ? null : form.odd.noteOf(row.itemId);
   const price = row.itemId === null ? null : Number(form.prices[row.itemId] ?? '') || null;
   const part = notaPartText(row);
   return (
@@ -528,6 +529,14 @@ function NotaTableRow({
             {count === null || price === null || count === 0 ? '–' : formatMoney(count * price)}
           </span>
         </>
+      )}
+      {oddPrice === null ? null : (
+        <span
+          className="col-start-2 col-end-[-1] pb-1 text-right text-small text-warning"
+          data-testid={`${testId}.odd`}
+        >
+          {oddPrice}
+        </span>
       )}
       {row.check ? (
         // Why it is marked and the ways to settle it, under the line across the table: the part it
