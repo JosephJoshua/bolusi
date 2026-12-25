@@ -64,9 +64,11 @@ export async function shot(target: Page, name: string): Promise<void> {
 
 /** Latihan is offered once to each person who signs in; from here on whoever is asked works on. */
 export async function putOffPractice(target: Page): Promise<void> {
-  await target.addLocatorHandler(target.getByTestId('repair.desk.practice.offer'), () =>
-    target.getByTestId('repair.desk.practice.offer.later').click(),
-  );
+  await target.addLocatorHandler(target.getByTestId('repair.desk.practice.offer'), async () => {
+    // A menu opened in the same moment lies over the offer and takes its clicks.
+    if (await target.getByRole('menu').isVisible()) await target.keyboard.press('Escape');
+    await target.getByTestId('repair.desk.practice.offer.later').click();
+  });
 }
 
 /** Signs in to the back office with an account name and password, up to the next step. */

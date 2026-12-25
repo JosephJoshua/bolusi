@@ -76,7 +76,6 @@
     "notifications": "Notifications",
     "device": "This phone",
     "language": "Language",
-    "changePinSummary": "Your PIN for signing in on this phone",
     "staffPinsSummary": "Unlock or make a new PIN",
     "staffPinsLocked": "{count, plural, one {# PIN locked} other {# PINs locked}}",
     "notificationsSummary": "Set in the phone’s settings",
@@ -163,7 +162,7 @@
     "APP_UPDATE_REQUIRED": "Update the app to receive the latest data."
   },
   "refusal": {
-    "heldForOwner": "Waiting for the owner in Perlu dicek. Do not record it again.",
+    "heldForOwner": "Waiting for the owner in To check. Do not record it again.",
     "declinedByOwner": "The owner turned this change down. Ask the owner before recording it again."
   },
   "rejection": {
@@ -190,7 +189,7 @@
     "trail": "You are here",
     "team": "Team",
     "nothingHere": "Nothing to open here yet",
-    "nothingHereHint": "Ask an owner to give you Barang or Kas at this store."
+    "nothingHereHint": "Ask an owner to give you Items or Cash at this store."
   },
   "update": {
     "ready": "New version ready",
@@ -325,7 +324,7 @@
   },
   "everywhere": {
     "title": "Search",
-    "placeholder": "Search servisan, customers, items, receipt numbers",
+    "placeholder": "Search repairs, customers, items, receipt numbers",
     "hint": "Type at least 2 letters.",
     "none": "Nothing matches “{text}”.",
     "shortcut": "Search (Ctrl+K)"

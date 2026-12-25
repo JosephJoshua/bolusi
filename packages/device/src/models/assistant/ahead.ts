@@ -335,7 +335,7 @@ function headlineOf(
   };
 }
 
-/** "Uang keluar terbesar sampai 4 Des: gaji Rp 12.000.000 dan tagihan supplier Rp 8.000.000." */
+/** "Pengeluaran terbesar sampai 4 Des: gaji Rp 12.000.000 dan tagihan supplier Rp 8.000.000." */
 function causesText(res: AheadRes, lowestDay: string): string[] {
   const named = res.causes.slice(0, 2).map((cause) =>
     t('auth.ahead.cause', {

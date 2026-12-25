@@ -164,7 +164,7 @@ describe('a drafted store cost', () => {
     kas.entries.set(FIRST, { amount: 350_000, voidedBy: null });
     show(kas.runtime, { amountRp: 400_000, turnId: SECOND, replaces: [FIRST] });
     expect((await card()).textContent!.replace(/\s/g, ' ')).toContain(
-      'Catatan sebelumnya, Rp 350.000, sudah ada di Kas',
+      'Catatan Rp 350.000 sebelumnya sudah di Kas',
     );
     expect(primary()).toBeNull();
     expect(screen.getByTestId('money.desk.draft.open').textContent).toBe('Buka Kas');
@@ -190,7 +190,7 @@ describe('a drafted store cost', () => {
     kas.entries.delete(FIRST);
     kas.changed();
     await waitFor(() =>
-      expect(screen.getByTestId('money.desk.draft').textContent).toContain('Tidak jadi tersimpan'),
+      expect(screen.getByTestId('money.desk.draft').textContent).toContain('Batal disimpan'),
     );
     expect(primary()!.textContent).toBe('Foto nota');
   });
@@ -199,7 +199,7 @@ describe('a drafted store cost', () => {
     const kas = ledger();
     kas.requests.push({ entryId: FIRST, status: 'rejected' });
     show(kas.runtime);
-    expect((await card()).textContent).toContain('Pemilik tidak menyetujui');
+    expect((await card()).textContent).toContain('Ditolak pemilik');
   });
 
   it('is not offered from another store, or where Kas cannot be read', async () => {
@@ -210,7 +210,7 @@ describe('a drafted store cost', () => {
     const kas = ledger();
     kas.fail();
     show(kas.runtime);
-    expect((await card()).textContent).toContain('Belum bisa dibaca');
+    expect((await card()).textContent).toContain('Gagal dimuat');
     expect(primary()).toBeNull();
   });
 

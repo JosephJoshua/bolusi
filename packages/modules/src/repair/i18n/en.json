@@ -46,7 +46,7 @@
     "deviceReleased": "Phone released",
     "storeLateDaysChanged": "Late-work limit changed",
     "deviceLost": "Phone lost",
-    "ticketReopened": "Servisan reopened",
+    "ticketReopened": "Repair reopened",
     "storeSkillsChanged": "Technician skills changed",
     "customerWaitingSet": "Customer waiting changed",
     "warrantyReminded": "Told the warranty ends",
@@ -126,7 +126,6 @@
     "away": "Not clocked in"
   },
   "board": {
-    "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
     "noOtherMatches": "No other repairs",
     "noMatchesHint": "Try other words.",
@@ -168,7 +167,7 @@
       "returned": "No phones picked up yet.",
       "cancelled": "No cancelled repairs.",
       "inStore": "No customer phones are in the store.",
-      "missing": "Every phone was found at the last check.",
+      "missing": "No phone is missing from the shelf.",
       "remind": "No customer to remind today.",
       "review": "No customer to ask for a review today.",
       "outside": "No phones are out for repair."
@@ -216,19 +215,19 @@
     "title": "Check phones in the store",
     "start": "Check phones",
     "intro": "Tick every phone you find on the shelves.",
-    "searchHint": "Search servisan number or name",
+    "searchHint": "Search repair number or name",
     "noMatches": "No phone has that number or name.",
     "progress": "{found} of {total} phones on the shelf",
     "save": "Save check",
     "confirmTitle": "{count} phones not found",
-    "confirmMessage": "Phones not ticked go to Perlu dicek until they are found.",
+    "confirmMessage": "Phones not ticked wait under To check until they are found.",
     "keepChecking": "Keep checking",
     "discardTitle": "Leave this check?",
     "discardMessage": "The ticks so far are not saved.",
     "discard": "Leave",
     "saved": "Check saved",
     "allFound": "Every phone was found.",
-    "savedMissing": "{count} phones were not found and went to Perlu dicek.",
+    "savedMissing": "{count} phones were not found and now wait under To check.",
     "close": "Done",
     "last": "Checked {time} by {name}",
     "lastNoName": "Checked {time}",
@@ -263,7 +262,8 @@
     "existing": "Existing customers",
     "name": "Customer name",
     "phone": "Phone number (recommended)",
-    "phoneHint": "0812…"
+    "phoneHint": "0812…",
+    "phoneOptional": "Phone number (optional)"
   },
   "device": {
     "brand": "Brand",
@@ -339,7 +339,7 @@
     "waiting": "Customer waits in the store",
     "waitingHint": "Worked on first",
     "technicianLater": "Choose later",
-    "suggested": "Suggested: {name} · {facts}"
+    "suggested": "{name}: {facts}"
   },
   "peripheral": {
     "box": "Box",
@@ -378,7 +378,9 @@
     "beforeN": "Before {n}",
     "afterN": "After {n}",
     "released": "Photo when released",
-    "sentOut": "Photo when sent out"
+    "sentOut": "Photo when sent out",
+    "damage": "Damage",
+    "damageN": "Damage photo {n}"
   },
   "price": {
     "amount": "Amount",
@@ -488,7 +490,7 @@
     "unassigned": "Not assigned",
     "reminded": "Reminded {count}x, last on {date} by {name}",
     "remindedNoName": "Reminded {count}x, last on {date}",
-    "customer": "Customer",
+    "customer": "Pickup",
     "waits": "Waits in the store",
     "comesBack": "Comes back later",
     "markWaits": "Mark the customer as waiting",
@@ -516,7 +518,7 @@
     "shared": "Slip PDF sent.",
     "downPayment": "Down payment saved.",
     "repairTypes": "Repair type saved.",
-    "corrected": "Servisan details saved.",
+    "corrected": "Repair details saved.",
     "handoverUndone": "Handover undone. The phone is back in the store.",
     "refund": "Money given back.",
     "reduce": "Bill lowered.",
@@ -557,10 +559,10 @@
     "downPayment": "Enter the amount first.",
     "downPaymentCorrect": "Enter the correct down payment first.",
     "downPaymentSame": "The amount has not changed.",
-    "handoverFree": "This servisan is free. Ask an owner to hand it over.",
+    "handoverFree": "This repair is free. Ask an owner to hand it over.",
     "handoverPayment": "Complete the payment.",
     "handoverPick": "Pick a payment method.",
-    "discountLimit": "Your discount limit is {amount} per servisan.",
+    "discountLimit": "Your discount limit is {amount} per repair.",
     "discountLeft": "{amount} of your discount limit is left on this repair.",
     "handoverChecks": "Tick everything, or write why not.",
     "payLaterWaiting": "Wait for approval, or pay now.",
@@ -686,7 +688,6 @@
   "fees": {
     "title": "Cancellation fees",
     "summary": "When cancelled or beyond repair",
-    "intro": "What the customer pays when a repair is cancelled or the phone can’t be repaired.",
     "beforeWork": "Work hasn’t started",
     "afterWork": "Work has started",
     "save": "Save",
@@ -764,8 +765,6 @@
     "slip": "Slip",
     "intake": "Receipt",
     "handover": "Repair bill",
-    "intakeAbout": "Proof the store received the phone.",
-    "handoverAbout": "The bill and proof of pickup.",
     "reprint": "{count, plural, one {Printed once already.} other {Printed # times already.}}",
     "paper": "Paper",
     "paperHalf": "Half form",
@@ -872,8 +871,7 @@
       "brand": "Brand"
     },
     "settings": {
-      "discard": "Discard changes",
-      "slipLead": "The store name, logo and terms printed on this store’s slips."
+      "discard": "Discard changes"
     },
     "options": {
       "dragHandle": "Drag to reorder, or use the up and down arrows",
@@ -913,9 +911,9 @@
     "downPaymentRecorded": "A down payment is already recorded. Only a store owner can change it.",
     "partsNotInWork": "Parts can only be taken or put back while the repair is being worked on.",
     "partsNotYours": "Another technician is working on this repair.",
-    "notPaid": "This servisan isn’t paid in full yet.",
+    "notPaid": "This repair isn’t paid in full yet.",
     "unpaidOwnerOnly": "Only an owner can hand over a phone that isn’t paid.",
-    "freeHandoverOwnerOnly": "Only an owner can hand over a free servisan.",
+    "freeHandoverOwnerOnly": "Only an owner can hand over a free repair.",
     "downPaymentRefunded": "Part of this down payment was already given back, so it can’t be changed.",
     "repairTypesNotYours": "Only the counter or a technician can change the repair type.",
     "claimNotReturned": "A warranty claim is only for a phone that was repaired and collected.",
@@ -924,11 +922,11 @@
     "claimWithTypes": "A warranty claim uses the repair types of the original repair.",
     "claimReasonNeeded": "First pick why this phone came back.",
     "claimReasonOnlyClaim": "Only a finished warranty claim has a reason.",
-    "claimPartNotUsed": "This part is not recorded on the original servisan.",
+    "claimPartNotUsed": "This part is not recorded on the original repair.",
     "warrantyEnded": "The warranty has ended. Only an owner can open this claim.",
     "claimChargeOwnerOnly": "Warranty claims are free. Only an owner can charge for one.",
-    "claimOtherPhone": "A warranty claim is only for the same customer and phone as its servisan.",
-    "claimOtherImei": "The IMEI differs from the phone on the original servisan. A warranty claim is only for the same phone.",
+    "claimOtherPhone": "A warranty claim is only for the same customer and phone as its repair.",
+    "claimOtherImei": "The IMEI differs from the phone on the original repair. A warranty claim is only for the same phone.",
     "overLimit": "Over your limit. Ask a store owner.",
     "handoverAccessories": "An accessory is missing from the handover list.",
     "handoverNoteNeeded": "Something isn’t ticked. Write a note first.",
@@ -937,12 +935,12 @@
     "reviewAlreadyAsked": "This customer was already asked for a review.",
     "notReturned": "This phone hasn’t been handed over.",
     "takenElsewhere": "Someone else took this repair on another device. If you’re working on it, the technician needs to be changed to you first, then start work again.",
-    "handoverHasClaim": "A warranty claim names this servisan, so its handover can’t be undone.",
+    "handoverHasClaim": "A warranty claim names this repair, so its handover can’t be undone.",
     "claimSamePhone": "A warranty claim is for the same phone. Its brand, model and IMEI can’t change.",
     "nothingChanged": "Nothing has changed yet.",
     "undoTooLate": "This handover was more than a day ago, so it can’t be undone.",
-    "handedOverBefore": "This servisan was handed over before. Its customer and phone can’t change, and it can’t be cancelled.",
-    "customerShared": "This customer has other servisans. Try the change again.",
+    "handedOverBefore": "This repair was handed over before. Its customer and phone can’t change, and it can’t be cancelled.",
+    "customerShared": "This customer has other repairs. Try the change again.",
     "phoneKept": "A customer’s number can be changed but not removed.",
     "customerMismatch": "The customer details don’t match. Try again.",
     "joinSelf": "Pick another customer. This is the same record.",
@@ -958,8 +956,8 @@
     "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
     "discountWaitsCustomer": "This discount is already approved and waits for the customer’s answer.",
     "notCancelled": "This repair isn’t cancelled.",
-    "beforeCancel": "This change is dated before the servisan was cancelled. Check the phone’s date and time, then try again.",
-    "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
+    "beforeCancel": "This change is dated before the repair was cancelled. Check the phone’s date and time, then try again.",
+    "undoChangedSince": "This repair has changed since, so it can’t be undone.",
     "undoNotYours": "Only the person who made this change can undo it.",
     "undoExpired": "This change was too long ago to undo.",
     "checkEmpty": "Tick the phones you found first.",
@@ -972,7 +970,7 @@
     "released": "This phone was already released.",
     "notUncollected": "This phone has not waited past the uncollected days yet.",
     "lost": "This phone is already marked lost.",
-    "closedDownPayment": "This servisan is closed. Give the customer money back through Kas.",
+    "closedDownPayment": "This repair is closed. Give the customer money back through Cash.",
     "claimNoFollowUp": "A warranty claim is not followed up.",
     "followUpAlreadySent": "The customer was already contacted about this.",
     "bookingNotFound": "This booking is not at this store.",
@@ -1003,8 +1001,7 @@
   },
   "paper": {
     "title": "Slip paper",
-    "phoneSummary": "Paper size on this phone",
-    "phoneHint": "Every slip from this phone prints on this paper."
+    "phoneSummary": "Paper size on this phone"
   },
   "uncollected": {
     "title": "Time limits",
@@ -1062,7 +1059,6 @@
   },
   "printer": {
     "title": "Printer and paper",
-    "hint": "Used for every slip from this computer.",
     "hintBrowser": "Slips print through the browser’s print window. For a PDF file, choose “Save as PDF”.",
     "printer": "Printer",
     "refresh": "Look for printers again",
@@ -1116,7 +1112,7 @@
     "noneHint": "Checked, and the phone works well",
     "whichPart": "Which part failed?",
     "partNotListed": "Not in the list",
-    "rusakFirst": "The faulty part is not in Rusak yet. Put it back first under Parts on this servisan."
+    "rusakFirst": "The faulty part is not in Rusak yet. Put it back first under Parts on this repair."
   },
   "warrantyClaim": {
     "action": "Warranty claim",
@@ -1128,13 +1124,13 @@
     "intakeNote": "Repair types and warranty carry over from {number}.",
     "ended": "The warranty has ended. Only an owner can open this claim.",
     "replaceTitle": "Start a warranty claim?",
-    "replaceMessage": "The other servisan you have not finished will be discarded.",
+    "replaceMessage": "The other repair you have not finished will be discarded.",
     "replaceConfirm": "Start claim",
     "sameDevice": "A claim is only for this phone.",
     "lockKept": "Screen lock from {number}. Ask if it is still the same."
   },
   "pastRepairs": {
-    "title": "This customer’s other servisan",
+    "title": "This customer’s other repairs",
     "showAll": "Show all ({count})"
   },
   "handoverCheck": {
@@ -1183,7 +1179,6 @@
       "failed": "Your answer was not sent. Check your internet connection, then try again.",
       "newTotal": "New total",
       "storeTitle": "Price changes",
-      "storeHint": "Contact the store if you have questions about this change.",
       "allAgreed": "Total if you agree to all"
     },
     "money": {
@@ -1239,7 +1234,7 @@
     "recorded": "Recorded",
     "notRecorded": "Not recorded yet",
     "recordedAt": "Recorded {at}",
-    "noCamera": "Record it on a store phone: open this servisan there.",
+    "noCamera": "Record it on a store phone: open this repair there.",
     "expired": "The ownership video was deleted. Record it again."
   },
   "approval": {
@@ -1262,7 +1257,7 @@
     "cancelWaiting": "Cancel waiting",
     "answer": "Answer request",
     "overDiscountLimit": "Over your discount limit ({amount}), so it needs the store owner’s approval.",
-    "undoHandover": "Servisan bill",
+    "undoHandover": "Repair bill",
     "undoHandoverAfter": "The handover is taken back. Once approved, the phone is back in the store and payments stay recorded.",
     "freeHandover": "List price given free",
     "freeHandoverAfter": "Once approved, the counter may hand the phone over free."
@@ -1294,16 +1289,15 @@
     "oldDebtsSummary": "Not recorded yet"
   },
   "correct": {
-    "title": "Edit servisan details",
-    "about": "The change is kept in the history, with what it was before.",
+    "title": "Edit repair details",
     "reason": "Why the change? (optional)",
     "save": "Save changes",
-    "claimDevice": "This is a warranty claim, so the phone stays the one from the original servisan.",
-    "handedOverLocked": "This servisan was handed over before, so its customer and phone can’t change."
+    "claimDevice": "This is a warranty claim, so the phone stays the one from the original repair.",
+    "handedOverLocked": "This repair was handed over before, so its customer and phone can’t change."
   },
   "undoHandover": {
     "title": "Undo this handover?",
-    "explain": "The phone is recorded as back in the store and can be handed over again. Payments stay recorded. If a payment went to the wrong servisan, cancel it in Kas.",
+    "explain": "The phone is recorded as back in the store and can be handed over again. Payments stay recorded. If a payment went to the wrong repair, cancel it in Cash.",
     "reason": "Why undo it?"
   },
   "changed": {
@@ -1358,7 +1352,7 @@
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "heldWork": {
-      "title": "Held records",
+      "title": "Records waiting for your decision",
       "count": "{count} records",
       "unnamedDevice": "Unnamed device",
       "part": "{name} × {qty}",
@@ -1387,10 +1381,9 @@
       "failed": "Could not be sent. Check the internet and try again."
     },
     "empty": "Nothing to check.",
-    "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
-      "what": "What",
-      "on": "On",
+      "what": "To check",
+      "on": "For",
       "note": "Details",
       "meta": "Who and when",
       "value": "Amount",
@@ -1430,7 +1423,7 @@
       "closedAt": "Marked"
     },
     "intoRusak": {
-      "title": "Into Rusak",
+      "title": "Damaged items",
       "value": "{count} damaged",
       "putBack": "Put back from {use}",
       "setAside": "Set aside from stock",
@@ -1493,13 +1486,13 @@
       "title": "Price with no repair type"
     },
     "cancelFeeLow": {
-      "title": "Cancellation fee lower",
+      "title": "Cancellation fee below normal",
       "price": "Repair price {amount}",
-      "storeFee": "Store fee {amount}"
+      "storeFee": "Usual fee {amount}"
     },
     "partAfterCancel": {
       "title": "Part taken after cancel",
-      "note": "Put it back in stock or reopen the servisan.",
+      "note": "Put it back in stock or reopen the repair.",
       "returned": "Part already put back",
       "takenAt": "Taken"
     },
@@ -1507,7 +1500,7 @@
       "title": "Faulty part not in Rusak",
       "note": "Find the part and put it in Rusak, or change the reason.",
       "inRusak": "The part is in Rusak now",
-      "notFinished": "This servisan was opened again",
+      "notFinished": "This repair was opened again",
       "changed": "Reason changed to: {reason}"
     },
     "storeJobBack": {
@@ -1525,7 +1518,7 @@
       "offline": "Prices with a margin below minimum not loaded yet. Internet needed.",
       "unchecked": "Prices with a margin below minimum not loaded yet."
     },
-    "openTicket": "Open servisan",
+    "openTicket": "Open repair",
     "openPay": "Open pay",
     "orderOver": {
       "title": "Orders received over",
@@ -1553,7 +1546,7 @@
       "value": "Over {amount}",
       "settled": "Back in order",
       "paid": "Kasbon paid {amount}",
-      "note": "Give the excess back to the employee, then cancel this payment in Gaji.",
+      "note": "Give the excess back to the employee, then cancel this payment in Pay.",
       "someone": "Employee"
     },
     "commissionOverpaid": {
@@ -1684,7 +1677,7 @@
     "check": "Mark as checked"
   },
   "prices": {
-    "aiName": "Servisan prices",
+    "aiName": "Repair prices",
     "section": "Prices",
     "title": "Price list",
     "searchHint": "Search a phone, e.g. A12",
@@ -1779,8 +1772,8 @@
       "title": "Not priced yet",
       "hint": "Repairs from the last {days} days that are not on the price list.",
       "added": "Added",
-      "suggested": "Usually charged {amount} ({count} servisan). Check it before saving.",
-      "count": "{count} servisan",
+      "suggested": "Usually charged {amount} ({count} repairs). Check it before saving.",
+      "count": "{count} repairs",
       "usually": "usually {amount}",
       "add": "Add",
       "banner": "{count} repairs are not on the price list yet.",
@@ -1826,7 +1819,7 @@
     "margin": {
       "title": "Minimum margin",
       "label": "Margin limit (%)",
-      "hint": "If a part’s buy price rises until the profit falls under this limit, that repair price shows in Perlu dicek.",
+      "hint": "If a part’s buy price rises until the profit falls under this limit, that repair price shows in To check.",
       "invalid": "Enter 1 to 90, or leave it empty.",
       "off": "Leave empty to turn off",
       "value": "{percent}%",
@@ -1904,24 +1897,24 @@
   "lost": {
     "title": "Customer’s phone lost",
     "submit": "Mark lost",
-    "explain": "The servisan closes with no charge and cannot be reopened.",
+    "explain": "The repair closes with no charge and cannot be reopened.",
     "reason": "Reason",
     "reasonHint": "For example: stolen, or handed to the wrong person",
     "settlement": "How the customer was settled (optional)",
     "settlementHint": "For example: replaced with a similar phone, down payment returned",
     "downPayment": "There is a down payment of {amount}. Give it back once the phone is marked lost.",
-    "done": "Servisan closed: phone lost.",
+    "done": "Repair closed: phone lost.",
     "outside": "The phone is with {name}. Contact them first.",
     "otherStore": "The phone is at {name}. Contact that store first.",
     "notTaken": "The phone was sent to {name} and not received there yet. Contact that store first.",
     "returning": "The phone is on its way back from {name}. Contact that store first."
   },
   "reopen": {
-    "title": "Reopen servisan?",
-    "explain": "The servisan goes back to {status}.",
-    "explainFee": "The cancellation bill of {amount} is removed and the servisan goes back to {status}.",
+    "title": "Reopen repair?",
+    "explain": "The repair goes back to {status}.",
+    "explainFee": "The cancellation bill of {amount} is removed and the repair goes back to {status}.",
     "reason": "Reason",
-    "done": "Servisan reopened."
+    "done": "Repair reopened."
   },
   "sheet": {
     "phone": "Phone no.",
@@ -1934,12 +1927,12 @@
     "note": "Note"
   },
   "everywhere": {
-    "tickets": "Servisan",
+    "tickets": "Repairs",
     "customers": "Customers"
   },
   "opening": {
     "title": "Start using Bolusi",
-    "help": "Record debts, bon, deposits and kasbon from before Bolusi, so Kas, Belanja and Gaji start from the right figures. No money goes in or out of the drawer.",
+    "help": "Record debts, bon, deposits and kasbon from before Bolusi, so Cash, Purchasing and Pay start from the right figures. No money goes in or out of the drawer.",
     "link": "Debts and deposits from before Bolusi",
     "section": {
       "supplier": "Owed to suppliers",
@@ -1966,7 +1959,7 @@
       "installment": "{amount} off each pay"
     },
     "cancel": "Cancel entry",
-    "cancelBody": "This entry no longer counts in Kas, Belanja or Gaji, and can be entered again by import.",
+    "cancelBody": "This entry no longer counts in Cash, Purchasing or Pay, and can be entered again by import.",
     "cancelReason": "Reason",
     "cancelled": "Entry cancelled.",
     "import": "Import from Excel",
@@ -2088,8 +2081,7 @@
     "openTicket": "Open repair",
     "mine": "All my repairs",
     "mineCount": "{count} phones",
-    "noWork": "No repairs for you yet",
-    "noWorkHint": "New repairs will show up here."
+    "noWork": "No repairs for you yet"
   },
   "practice": {
     "title": "Practice",
@@ -2243,7 +2235,6 @@
     "askLate": "Its hour passed",
     "unanswered": "Needs an answer",
     "waitsReply": "Waiting for a reply",
-    "replyHint": "If this time suits the customer, tap \"Customer agreed\".",
     "resend": "Send the answer again",
     "agree": "Agree",
     "customerAgreed": "Customer agreed",
@@ -2289,7 +2280,6 @@
       "copy": "Copy link",
       "copied": "Link copied.",
       "qr": "QR code of the booking link",
-      "qrHint": "Customers can scan this code.",
       "replace": "Replace link",
       "replaceTitle": "Replace the booking link?",
       "replaceHint": "The old link stops working. Share the new one with customers.",
@@ -2351,7 +2341,7 @@
     "missing": {
       "brand": "Pick the brand.",
       "otherBrand": "Write the brand name.",
-      "model": "Write the phone model.",
+      "model": "Write the phone model, as well as you know it.",
       "problems": "Pick what is wrong.",
       "note": "Write what is wrong.",
       "at": "Pick a time.",
@@ -2382,21 +2372,21 @@
     "closedHint": "This store takes no bookings in the next 14 days. Ask on WhatsApp when it opens."
   },
   "aiIntake": {
-    "title": "New servisan · not saved yet",
-    "closedTitle": "New servisan",
+    "title": "New repair · not saved yet",
+    "closedTitle": "New repair",
     "noPhone": "No phone named yet",
     "price": "Price {amount}",
     "downPayment": "Deposit {amount}",
     "toldPrice": "The price in Tanya AI is {amount}. Check the total.",
-    "continue": "Finish the servisan",
+    "continue": "Finish the repair",
     "saved": "Saved, {number}",
     "cancelled": "{number} was cancelled",
-    "open": "Open servisan",
-    "corrected": "Replaced by the servisan below",
+    "open": "Open repair",
+    "corrected": "Replaced by the repair below",
     "elsewhere": "Prepared for {store}. Save it on that store’s device.",
-    "earlier": "The earlier servisan, {number}, is already saved. Change it there.",
+    "earlier": "The earlier repair, {number}, is already saved. Change it there.",
     "unreadable": "It cannot be read on this device yet. Open this conversation again.",
-    "replaceTitle": "Start this servisan?",
+    "replaceTitle": "Start this repair?",
     "replaceConfirm": "Discard and start"
   },
   "aiMessage": {
@@ -2816,7 +2806,7 @@
       "asks": "Ester’s phone is done. Please tell Ester.",
       "intro": "Send a WhatsApp message, so Ester comes to collect the phone.",
       "able": "You can now tell customers.",
-      "tab": "Press Servisan.",
+      "tab": "Press Repairs.",
       "ready": "Choose Ready for pickup.",
       "pick": "Choose Ester Mandowen’s phone.",
       "more": "Press More.",
@@ -2844,7 +2834,7 @@
       "title": "Warranty claim",
       "hint": "The phone broke again",
       "asks": "I am Yakob. My screen went dark again. Here is the slip.",
-      "intro": "Find the old servisan, then take in the phone for free.",
+      "intro": "Find the old repair, then take in the phone for free.",
       "able": "You can now take a warranty claim.",
       "number": "Look at the number on the slip. Type: 0005",
       "pick": "Choose Yakob Tabuni’s phone.",

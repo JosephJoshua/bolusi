@@ -60,7 +60,7 @@ it('asks an owner for a cancelled servisan’s fee beyond the manager’s limit'
   fireEvent.change(fee, { target: { value: '90000' } });
   await waitFor(() =>
     expect(byTestId('repair.desk.cancelFee.asks').textContent).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
+      'Melebihi batas Anda. Perlu persetujuan.',
     ),
   );
   // Below what was paid, the form says what goes back to the customer.
@@ -69,7 +69,7 @@ it('asks an owner for a cancelled servisan’s fee beyond the manager’s limit'
   );
   expect(byTestId('repair.desk.cancelFee.submit').textContent).toBe('Minta persetujuan');
   fireEvent.click(byTestId('repair.desk.cancelFee.submit'));
-  await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+  await screen.findByText('Permintaan dikirim ke pemilik.');
 
   const [asked] = (await runtime.approvals.query('approvalRequests', { targetId: 't-5' })).rows;
   expect(asked).toMatchObject({ kind: 'repair.cancelFee', amount: 60_000 });

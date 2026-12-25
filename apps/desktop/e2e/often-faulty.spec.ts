@@ -79,11 +79,11 @@ for (const [width, height] of [
     await check(`attention-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.oftenFaultys.row."]').click();
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
-      '5 dari 18 yang dipasang kembali rusak dalam 90 hari',
+      '5 dari 18 yang dipasang rusak lagi dalam 90 hari',
     );
     await check(`attention-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.openReport').click();
-    await expect(page.getByRole('tab', { name: 'Kembali garansi', selected: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Klaim garansi', selected: true })).toBeVisible();
     await expect(page.getByTestId('desktop.reports.table.returnReasons')).toBeVisible();
     // The table that counts the part stands first.
     await expect(

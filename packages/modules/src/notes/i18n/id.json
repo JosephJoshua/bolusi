@@ -30,12 +30,12 @@
     "noteArchived": "Catatan diarsipkan"
   },
   "list": {
-    "empty": "Belum ada catatan. Ketuk “Catatan baru” untuk memulai.",
+    "empty": "Belum ada catatan.",
     "emptyArchived": "Belum ada catatan arsip.",
     "title": "Catatan"
   },
   "refusal": {
-    "alreadyRecorded": "Catatan ini sudah tercatat sebelumnya.",
+    "alreadyRecorded": "Catatan ini sudah tersimpan.",
     "noteNotFound": "Catatan ini tidak ada di toko ini."
   }
 }

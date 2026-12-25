@@ -103,7 +103,7 @@ test('the counter records an approved cash-out, then asks for one above the limi
   const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
   // It names the request and says what taking it back means.
   await expect(confirm).toContainText(/Tarik permintaan\sRp.800\.000\?/);
-  await expect(confirm).toContainText('Permintaan dibatalkan dan tidak perlu diputuskan pemilik.');
+  await expect(confirm).toContainText('Permintaan ini akan dibatalkan.');
   await sheetUp(page, 'money.kas.cashOut.withdrawConfirm');
   await shoot(page, 'withdraw-waiting-confirm');
   await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');
@@ -118,9 +118,7 @@ test('the counter takes back an approved cash-out it no longer needs', async ({ 
   await tap(page, `money.kas.cashOut.${APPROVED}.withdraw`);
   const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
   await expect(confirm).toContainText(/Tarik permintaan\sRp.750\.000\?/);
-  await expect(confirm).toContainText(
-    'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
-  );
+  await expect(confirm).toContainText('Uang batal diambil dan persetujuan pemilik hangus.');
   await sheetUp(page, 'money.kas.cashOut.withdrawConfirm');
   await shoot(page, 'withdraw-approved-confirm');
   await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');
@@ -169,7 +167,7 @@ test('an owner photographs a receipt first and the cost is filled from it', asyn
   await shoot(page, 'scan-empty');
   await tap(page, 'money.move.receipt.press');
   // The reading fills only what is empty, and says so beside the photo.
-  await expect(page.getByTestId('money.move.receiptNote')).toContainText('Diisi dari nota');
+  await expect(page.getByTestId('money.move.receiptNote')).toContainText('Terisi dari nota');
   await expect(page.getByTestId('money.move.amount.field')).toHaveValue(/50/);
   await expect(page.getByTestId('money.move.reason.field')).toHaveValue('Bensin motor');
   await shoot(page, 'scan-filled');
@@ -193,8 +191,8 @@ test('an owner is told when taking money would leave too little, and may still t
   await fill(page, 'money.move.amount', '3000000');
   await fill(page, 'money.move.reason', 'Setor');
   const note = page.getByTestId('money.move.spend');
-  await expect(note).toContainText('Setelah ini, uang diperkirakan tinggal');
-  await expect(note).toContainText('keluarkan paling banyak');
+  await expect(note).toContainText('Setelah ini, sisa uang diperkirakan');
+  await expect(note).toContainText('agar tetap aman');
   await shoot(page, 'spend-warning');
   // An amount that leaves enough says nothing.
   await fill(page, 'money.move.amount', '500000');

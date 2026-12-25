@@ -159,7 +159,6 @@ export function EnrolScreen({
               </p>
             </div>
           )}
-          <p className="mb-6 text-body text-text-muted">{t('auth.enroll.successNext')}</p>
           <Button
             label={t('auth.enroll.finish')}
             variant="primary"
@@ -184,7 +183,7 @@ export function EnrolScreen({
           title={t(state.requesting ? 'auth.web.requestTitle' : 'auth.enroll.nameTitle')}
           lead={
             state.requesting
-              ? t('auth.web.requestLead')
+              ? undefined
               : t('auth.enroll.account', { tenant: state.login.tenantName })
           }
         />

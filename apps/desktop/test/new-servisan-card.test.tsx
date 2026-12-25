@@ -112,7 +112,7 @@ describe('a new servisan filled in by Tanya AI', () => {
 
   it('that corrects one already saved leads to that servisan, until it is cancelled', async () => {
     const { onOpenTicket } = show({ [FIRST]: { outcome: 'received' } }, { replaces: [FIRST] });
-    expect(await card()).toContain('Servisan sebelumnya, K7Q-0031, sudah disimpan');
+    expect(await card()).toContain('Servisan K7Q-0031 sudah disimpan');
     expect(primary()).toBeNull();
     fireEvent.click(open());
     expect(onOpenTicket).toHaveBeenCalledWith(FIRST);
@@ -124,7 +124,7 @@ describe('a new servisan filled in by Tanya AI', () => {
 
   it('corrected later, or told for another store, has nothing to press', async () => {
     show({}, { corrected: true });
-    expect(await card()).toContain('Sudah diganti servisan di bawah');
+    expect(await card()).toContain('Sudah diganti dengan servisan di bawah');
     expect(primary()).toBeNull();
     cleanup();
     show({}, { elsewhere: true });

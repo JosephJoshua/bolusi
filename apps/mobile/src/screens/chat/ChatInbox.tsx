@@ -10,7 +10,7 @@ import type { ChatState } from '@bolusi/device/models/chat/state';
 import { openTaskCount } from '@bolusi/device/models/chat/tasks';
 import { inboxEntries, tickLabel, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
-import { CHAT_SEARCH_PAGE, type StaffChatSearch } from '@bolusi/modules/screen-kit';
+import { type StaffChatSearch } from '@bolusi/modules/screen-kit';
 import type { ChatSearchKind } from '@bolusi/schemas';
 import {
   AppShell,
@@ -196,12 +196,7 @@ export function ChatInbox({
       ...heading,
       ...held,
       ...found,
-      ...(search.loadingMore
-        ? [note(t('auth.chat.find.searching'), true)]
-        : // The end is said only of a list long enough to have been fetched in pages.
-          !search.hasMore && found.length > CHAT_SEARCH_PAGE
-          ? [note(t('auth.chat.find.all', { count: found.length }))]
-          : []),
+      ...(search.loadingMore ? [note(t('auth.chat.find.searching'), true)] : []),
     ];
   }, [
     query,

@@ -192,7 +192,7 @@ it('adds a clock for someone picked, held to the clocks they have that day', asy
   });
   const time = within(form).getByTestId('pay.desk.correction.time');
   fireEvent.change(time, { target: { value: '07.00' } });
-  await waitFor(() => expect(plain(form)).toContain('Jam pulang harus setelah jam masuk 09.00.'));
+  await waitFor(() => expect(plain(form)).toContain('Jam pulang harus setelah jam masuk (09.00).'));
   fireEvent.change(time, { target: { value: '17.00' } });
   const save = within(form).getByRole('button', { name: 'Simpan' });
   await waitFor(() => expect(save.hasAttribute('disabled')).toBe(false));

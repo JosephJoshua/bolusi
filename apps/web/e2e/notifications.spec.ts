@@ -49,7 +49,7 @@ test('Perlu dicek offers notifications, and turning them on keeps the offer away
   await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
   const offer = page.getByTestId('desktop.push.offer');
   await expect(offer).toBeVisible({ timeout: 15_000 });
-  await expect(offer).toContainText('Dapatkan notifikasi');
+  await expect(offer).toContainText('Nyalakan notifikasi');
   await shot(page, 'push-1-offer');
   await offer.getByRole('button', { name: 'Nyalakan' }).click();
   await expect(offer).toHaveCount(0);
@@ -61,7 +61,7 @@ test('Pengaturan › Browser ini shows them on, and turns them off and on', asyn
   await page.getByRole('button', { name: 'Browser ini' }).click();
   const alerts = page.getByTestId('desktop.settings.push');
   await expect(alerts.getByTestId('desktop.settings.push.status')).toContainText(
-    'Aktif. Anda diberi tahu',
+    'Aktif. Ada notifikasi',
   );
   await shot(page, 'push-3-settings-on');
   await alerts.getByRole('button', { name: 'Matikan' }).click();
@@ -88,7 +88,7 @@ test('the service worker shows a push, and its click opens the place it is about
     };
     const payload = JSON.stringify({
       title: 'Browser menunggu persetujuan',
-      body: 'Ada browser baru yang menunggu persetujuan Anda. Ketuk untuk melihat.',
+      body: 'Browser baru menunggu persetujuan Anda.',
       data: {
         category: 'device',
         route: 'devices',

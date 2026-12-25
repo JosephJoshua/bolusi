@@ -133,7 +133,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await proofCamera.getByTestId('desktop.camera.use').click();
     await expect(proofCamera).toBeHidden();
     await expect(page.getByTestId('repair.desk.handover.photoWarning')).toContainText(
-      'tampak menunjukkan kerusakan baru',
+      'Tampak ada kerusakan baru',
     );
     await page.getByTestId('repair.desk.handover.photoWarning').scrollIntoViewIfNeeded();
     await check(`handover-photo-warning-${size}`);
@@ -322,7 +322,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.sell.cart.discount.open').click();
     await page.getByTestId('sales.desk.sell.cart.discount.amount').fill('20000');
     await page.getByTestId('sales.desk.sell.cart.discount.reason').fill('Pelanggan tetap');
-    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText('perlu disetujui');
+    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText(
+      /perlu\s(disetujui|persetujuan)/i,
+    );
     await check(`jual-discount-ask-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.hint')).toHaveText(
@@ -703,7 +705,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
-    await page.getByRole('tab', { name: 'Kembali garansi' }).click();
+    await page.getByRole('tab', { name: 'Klaim garansi' }).click();
     await page.getByTestId('desktop.reports.table.returnTypes').waitFor();
     await check(`reports-returns-${size}`);
     await page.getByTestId('desktop.reports.table.returnTechnicians').scrollIntoViewIfNeeded();
@@ -793,7 +795,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId('desktop.reports.period')
       .getByText('Bulan ini', { exact: true })
       .click();
-    await page.getByRole('tab', { name: 'Posisi uang' }).click();
+    await page.getByRole('tab', { name: 'Cara bayar' }).click();
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);
     await page.getByTestId('desktop.reports.month').click();
@@ -893,10 +895,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-stock-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Masuk rusak: each part put into Rusak, with what was wrong, for the owner to check.
-    await page.getByRole('tab', { name: /Masuk rusak/ }).click();
+    await page.getByRole('tab', { name: /Barang rusak/ }).click();
     await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
     // The chosen tab stays in sight, though its table is drawn anew.
-    await expect(page.getByRole('tab', { name: /Masuk rusak/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('tab', { name: /Barang rusak/ })).toBeInViewport({ ratio: 1 });
     await check(`perlu-dicek-rusak-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.intoRusaks.row."]').first().click();
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
@@ -927,7 +929,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-handover-photo-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A return made while the internet was down that reached the server after its days ran out.
-    await page.getByRole('tab', { name: /Sampai setelah batas waktu/ }).click();
+    await page.getByRole('tab', { name: /Masuk lewat batas waktu/ }).click();
     await page.getByTestId('repair.desk.attention.arrivedLates').waitFor();
     await check(`perlu-dicek-arrived-late-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.arrivedLates.row."]').first().click();
@@ -981,7 +983,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-pay-offline-gaji-${size}`);
     await page.getByTestId('nav.attention').click();
     // Money recorded offline through an account turned off meanwhile.
-    await page.getByRole('tab', { name: /Metode atau laci nonaktif/ }).click();
+    await page.getByRole('tab', { name: /Metode atau laci kas nonaktif/ }).click();
     await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
     await check(`perlu-dicek-account-closed-${size}`);
     // A DP given back before the counter heard of a new fee.
@@ -1060,7 +1062,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await camera.getByTestId('desktop.camera.shoot').click();
     await camera.getByTestId('desktop.camera.use').click();
     await expect(camera).toBeHidden();
-    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('Diisi dari nota');
+    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('Terisi dari nota');
     await expect(page.getByTestId('money.desk.move.reason')).toHaveValue('Bensin motor');
     await check(`kas-receipt-read-${size}`);
     await page.getByTestId('money.desk.move.amount').fill('45000');
@@ -1098,7 +1100,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(orderLines.first()).toContainText('kabel lightning');
     await expect(orderLines.nth(1)).toContainText('tidak cukup');
     await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
-      '1 baris dilewati · 1 baris melebihi stok, tetap dimasukkan.',
+      '1 baris dilewati · 1 barang melebihi stok, tetap dimasukkan.',
     );
     await expect(page.getByTestId('sales.desk.sell.order.apply')).not.toContainText('lewati');
     await check(`jual-order-read-${size}`);
@@ -1170,7 +1172,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await listCamera.getByTestId('desktop.camera.use').click();
     await expect(listCamera).toBeHidden();
     await expect(page.getByTestId('repair.desk.prices.read.added')).toContainText(
-      '6 harga dari foto',
+      '6 harga ditambahkan',
     );
     await expect(page.getByTestId('repair.desk.prices.grid')).toContainText('Samsung Galaxy A55');
     // The read rows follow the list directly; the sheet's empty last line stays last.
@@ -1438,7 +1440,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // A month's salary is more than the drawer holds: the dialog points to the bank or the owner's
     // own money, and the bank pays it.
     await expect(page.getByTestId('pay.desk.payout')).toContainText(
-      'Uang di laci tidak cukup. Pilih sumber lain.',
+      'Uang di laci kas tidak cukup. Pilih sumber lain.',
     );
     await expect(page.getByTestId('pay.desk.payout.accounts')).toContainText(
       'Uang pribadi pemilik',
@@ -1622,7 +1624,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`stores-${size}`);
     await page.getByTestId('desktop.settings.stores.add').click();
     await page.getByTestId('desktop.stores.edit.name').fill('Gudang Surabaya');
-    await page.getByText('Stok saja, tanpa penjualan dan kas.', { exact: true }).click();
+    await page.getByText('Stok saja, tanpa penjualan dan Kas', { exact: true }).click();
     await check(`store-add-${size}`);
     await page.getByTestId('desktop.stores.edit.save').click();
     await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
@@ -2074,9 +2076,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await field.locator('textarea').or(field).first().fill('Jadi 400 ribu');
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(page.getByTestId('desktop.assistant.draft')).toHaveCount(2);
-    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText(
-      'sudah ada di Kas',
-    );
+    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText('sudah di Kas');
     await check(`assistant-draft-earlier-${size}`);
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.beranda').click();
@@ -2090,7 +2090,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .first()
       .fill('Pesan 5 LCD A14, 2 LCD iPhone 11 dan 3 baterai Vivo Y12 ke Sumber Jaya');
     await page.getByTestId('desktop.assistant.composer.send').click();
-    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Tidak ikut dipesan');
+    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('tidak ikut dipesan');
     await check(`assistant-draft-order-${size}`);
     await page.getByTestId('purchasing.desk.draft.edit').click();
     await check(`assistant-draft-order-edit-${size}`);
@@ -2557,7 +2557,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`payment-checks-deposit-missing-${size}`);
     await settle.click();
     const dialog = page.getByTestId('money.desk.checks.settleDialog');
-    await expect(dialog).toContainText('Siti Rahayu berutang');
+    await expect(dialog).toContainText('Dicatat sebagai kasbon Siti Rahayu');
     await check(`payment-checks-settle-${size}`);
     await page
       .getByTestId('money.desk.checks.settleDialog.reason')
@@ -2631,7 +2631,7 @@ for (const [width, height] of [
     const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
     await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
     await expect(withdrawConfirm).toContainText(
-      'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
+      'Uang batal diambil dan persetujuan pemilik hangus.',
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();
@@ -2644,7 +2644,7 @@ for (const [width, height] of [
     await check(`kas-cashout-waiting-${size}`);
     await cashOuts.locator('[data-testid$=".withdraw"]').first().click();
     await expect(page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm')).toContainText(
-      'Permintaan dibatalkan dan tidak perlu diputuskan pemilik.',
+      'Permintaan ini akan dibatalkan.',
     );
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.cancel').click();
     await expect(cashOuts).toContainText('Ganti kaca etalase');
@@ -2739,7 +2739,7 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.supplierForm.archive').click();
     const archiveConfirm = page.getByTestId('purchasing.desk.supplierForm.archiveConfirm');
     await expect(archiveConfirm).toContainText('Arsipkan Mitra Ponsel Jayapura?');
-    await expect(archiveConfirm).toContainText('Riwayat pesanan tetap tersimpan.');
+    await expect(archiveConfirm).toContainText('Riwayat pesanan tetap ada.');
     await check(`supplier-form-after-${size}`);
     await archiveConfirm.getByRole('button', { name: 'Arsipkan', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.supplierForm')).toHaveCount(0);

@@ -33,8 +33,7 @@
       "title": "Change PIN",
       "enterCurrent": "Enter your current PIN",
       "wrongCurrent": "That’s not your current PIN. Try again.",
-      "done": "Your PIN is changed",
-      "doneBody": "Use the new PIN from now on."
+      "done": "Your PIN is changed"
     },
     "reset": {
       "noUsers": "There’s no other staff on this phone yet.",
@@ -106,8 +105,6 @@
     "notOwner": "This isn’t an owner account.",
     "success": "All set",
     "successStore": "Enrolled in",
-    "successNext": "Next, choose who’s using it.",
-    "successNextPersonal": "Next, sign in with the PIN.",
     "finish": "Continue",
     "discardTitle": "Cancel enrollment?",
     "discardMessage": "What you entered will be lost.",
@@ -148,9 +145,7 @@
     "addTitle": "New staff member",
     "editTitle": "Edit staff member",
     "name": "Name",
-    "nameHint": "Shown when picking an account on the store’s devices.",
     "roles": "Role",
-    "rolesHint": "You can pick more than one.",
     "roleHint": {
       "cashier": "Take in and hand back devices, sell items and run the cash drawer",
       "technician": "Work on repairs, including before and after photos",
@@ -188,8 +183,8 @@
     "deactivate": "Deactivate",
     "deactivateTitle": "Deactivate {name}?",
     "deactivateBody": "They can no longer sign in. Their own phone is blocked too and its data erased. Their work history stays.",
-    "deactivateUnsynced": "{devices} has not synced since {time}. Changes by {name} there will go to Perlu dicek.",
-    "deactivateUnsyncedNever": "{devices} has never synced. Changes by {name} there will go to Perlu dicek.",
+    "deactivateUnsynced": "{devices} has not synced since {time}. Changes by {name} there will wait under To check.",
+    "deactivateUnsyncedNever": "{devices} has never synced. Changes by {name} there will wait under To check.",
     "deviceList": "{first} and {last}",
     "deactivateConfirm": "Deactivate",
     "inactiveBody": "They can’t sign in until reactivated.",
@@ -230,7 +225,7 @@
     "deviceNameField": "Computer name",
     "deviceNamePlaceholder": "For example: Counter computer",
     "nameDeviceFirst": "Name the computer first.",
-    "emptyUsers": "No staff on this computer yet. Ask the store owner to add them.",
+    "emptyUsers": "No staff yet. Ask the store owner to add them.",
     "lock": "Lock screen",
     "opening": "Opening the store’s data…",
     "openFailed": "This computer’s data could not be opened",
@@ -251,7 +246,6 @@
     "settings": {
       "account": "Account",
       "pinTitle": "PIN",
-      "pinSummary": "For signing in on the store’s phones and computers.",
       "thisPc": "This computer",
       "staffOffline": "This computer is offline. Connect it, then try again.",
       "handOverTitle": "{name}’s turn",
@@ -293,11 +287,7 @@
       "printerReminderHint": "Slips cannot be printed from this computer yet."
     },
     "startup": {
-      "label": "Open when Windows starts",
-      "caption": "Bolusi opens as soon as the computer is switched on."
-    },
-    "language": {
-      "caption": "Applies to everyone on this device."
+      "label": "Open when Windows starts"
     },
     "media": {
       "title": "Camera and microphone",
@@ -323,11 +313,11 @@
     "formTitle": "{role} limits",
     "intro": "Above these limits, a store owner must approve.",
     "priceDrop": "Discount",
-    "priceDropHint": "Per servisan, including price drops and cancel-fee cuts",
+    "priceDropHint": "Per repair, including price drops and cancel-fee cuts",
     "refund": "Refund",
-    "refundHint": "Per servisan, including voided payments and deposits",
+    "refundHint": "Per repair, including voided payments and deposits",
     "credit": "Pay later",
-    "creditHint": "Per servisan: what is still owed when the phone goes home",
+    "creditHint": "Per repair: what is still owed when the phone goes home",
     "stockLoss": "Stock loss",
     "stockLossHint": "Per stock count: value of missing items, at cost",
     "advance": "Kasbon",
@@ -371,7 +361,6 @@
   "rename": {
     "titlePhone": "Rename this phone",
     "titlePc": "Rename this computer",
-    "hint": "Use a name people in the store will recognise.",
     "problem": {
       "nameMissing": "Enter a name first.",
       "nameTooLong": "64 characters at most."
@@ -387,7 +376,6 @@
   "password": {
     "title": "Change password",
     "cardTitle": "Account password",
-    "summary": "For registering a new phone or computer.",
     "current": "Current password",
     "new": "New password",
     "repeat": "Repeat the new password",
@@ -405,16 +393,13 @@
       "rateLimited": "Too many attempts. Try again later.",
       "unexpected": "The password has not changed. Try again in a moment."
     },
-    "done": "Password changed",
-    "doneBody": "Use the new password the next time a device is registered."
+    "done": "Password changed"
   },
   "roles": {
     "loadFailed": "The roles could not be loaded.",
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "The roles show once this phone is online.",
     "title": "Staff roles",
-    "settingsSummary": "Choose what each role can do",
-    "intro": "Choose what this role can do.",
     "ownersFixed": "Owner roles can’t be changed.",
     "fixed": "Fixed",
     "add": "Add role",
@@ -510,7 +495,6 @@
       "stockCount": "Count stock",
       "stockCountHint": "Record what is on the shelf",
       "stockCorrect": "Correct part use",
-      "stockCorrectHint": "Change parts already used",
       "stockManage": "Manage items",
       "stockManageHint": "Add and edit items",
       "stockReceive": "Receive incoming parts",
@@ -605,8 +589,8 @@
     "settingsSummary": "See the store’s phones and computers, block a lost one",
     "thisDevice": "This device",
     "shared": "Store device",
-    "personal": "{name}’s own phone",
-    "personalUnknown": "Personal phone",
+    "personal": "{name}’s own device",
+    "personalUnknown": "Personal device",
     "unnamed": "No name",
     "lastSync": "synced {time}",
     "neverSynced": "never synced",
@@ -634,7 +618,6 @@
     "blockConfirm": "Block",
     "blocked": "{name} is blocked.",
     "empty": "No other devices yet",
-    "emptyBody": "Devices registered to this store will appear here.",
     "offlineTitle": "Not connected to the internet",
     "offlineHint": "The device list opens once this phone is online.",
     "failure": {
@@ -661,7 +644,7 @@
       "notSetTitle": "No approval PIN yet",
       "notSetBody": "Make your approval PIN first. It is different from your sign-in PIN.",
       "create": "Make approval PIN",
-      "about": "To record: {action}",
+      "about": "Action: {action}",
       "aboutDecision": "Approving: {decision}",
       "forgot": "Forgot your approval PIN?",
       "offlineNotice": "No internet yet. You can enter the PIN once connected.",
@@ -678,7 +661,7 @@
       "proofHint": {
         "current": "To change your PIN.",
         "password": "If you have none yet or forgot it.",
-        "owner": "The owner enters their approval PIN on this phone."
+        "owner": "The owner enters their approval PIN here"
       },
       "currentPrompt": "Enter your current approval PIN",
       "passwordLabel": "Account password",
@@ -700,7 +683,6 @@
       "rateLimited": "Too many wrong tries. Try again later.",
       "failed": "The approval PIN was not saved. Try again.",
       "done": "Approval PIN saved",
-      "doneBody": "Used when you approve cancellations, discounts and other decisions on shared devices.",
       "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN.",
       "showPassword": "Show password",
       "hidePassword": "Hide password",
@@ -990,10 +972,10 @@
       "openCard": "Open summary",
       "look": {
         "repair": {
-          "received": "Only {value} servisan in",
-          "returned": "{value} servisan collected",
-          "cancelled": "{value} servisan cancelled",
-          "late": "{value} servisan late"
+          "received": "Only {value} repairs in",
+          "returned": "{value} repairs collected",
+          "cancelled": "{value} repairs cancelled",
+          "late": "{value} repairs late"
         },
         "money": {
           "payments": "Only {value} paid in",
@@ -1001,7 +983,7 @@
           "costs": "Store costs of {value}"
         },
         "inventory": {
-          "low": "{value} items to order",
+          "low": "Items to order: {value}",
           "slow": "{value} items not moved for 90 days"
         },
         "purchasing": {
@@ -1282,9 +1264,9 @@
     "late": "{count} late",
     "low": "{count} to order",
     "open": {
-      "kas": "Open Kas",
-      "kasAt": "Open Kas at {store}",
-      "board": "Open Servisan",
+      "kas": "Open Cash",
+      "kasAt": "Open Cash at {store}",
+      "board": "Open Repairs",
       "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what to order",
@@ -1422,7 +1404,7 @@
     "weekCosts": "Daily costs",
     "weekStock": "Buying stock",
     "weekOwner": "Taken by the owner",
-    "weekHint": "Pay, bills and recurring costs come on top. Goods that already have a bill are not counted twice. Money in is counted as in a rather quiet week, so the forecast is not too high.",
+    "weekHint": "Pay, bills and recurring costs come on top.",
     "owingNote": "Customer debts of {amount} are not counted, as it is not certain when they will be paid.",
     "settings": {
       "title": "Forecast settings",
@@ -1469,7 +1451,7 @@
       "balance": "Balance",
       "profit": "Profit",
       "stores": "Stores",
-      "money": "Money",
+      "money": "Payments",
       "sales": "Sales",
       "repairs": "Repairs",
       "returns": "Warranty returns",
@@ -1484,7 +1466,7 @@
       "balance": "Balance sheet",
       "profit": "Profit and loss",
       "stores": "Store comparison",
-      "money": "Money",
+      "money": "Payments",
       "sales": "Sales",
       "repairs": "Repairs",
       "returns": "Warranty returns",
@@ -1498,7 +1480,7 @@
       "balance": "Balance sheet",
       "profit": "Profit and loss",
       "stores": "Store comparison",
-      "money": "Money",
+      "money": "Payments",
       "sales": "Sales",
       "repairs": "Repairs",
       "returns": "Warranty returns",
@@ -1525,7 +1507,7 @@
     "up": "↑ up {change}",
     "down": "↓ down {change}",
     "explain": {
-      "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
+      "profit": "Income counts when a repair is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds.",
       "stockCard": "Damaged stock is not counted.",
@@ -1570,7 +1552,7 @@
       "cancelled": "Cancelled",
       "person": "Staff",
       "discounts": "Discounts",
-      "voided": "Voided Kas entries",
+      "voided": "Voided cash entries",
       "emptiedCarts": "Carts emptied",
       "discountCount": "Discounts given",
       "salesCancelled": "Sales cancelled",
@@ -1599,7 +1581,7 @@
       "recounted": "Count difference",
       "closing": "Closing stock",
       "reason": "Reason",
-      "claims": "Warranty claims",
+      "claims": "Claims",
       "blamed": "Part or workmanship",
       "returnRate": "Return rate",
       "repeats": "Back without a claim",
@@ -1611,7 +1593,7 @@
     "table": {
       "trial": "Trial balance",
       "stores": "By store",
-      "methods": "How customers paid",
+      "methods": "Details",
       "owed": "Unpaid pay-later",
       "suppliers": "Owed to suppliers",
       "items": "By item",
@@ -1622,12 +1604,12 @@
       "stockStores": "Stock per store",
       "stockLosses": "Stock differences",
       "slowItems": "Slow parts",
-      "profit": "Profit and loss",
+      "profit": "Details",
       "unpriced": "No buy price yet",
       "assets": "Assets",
       "debts": "Liabilities",
       "equity": "Owner’s share",
-      "cashflow": "Money in and out",
+      "cashflow": "Details",
       "records": "Records",
       "tax": "PPh final by month",
       "customers": "By customer",
@@ -1668,7 +1650,7 @@
         "loans": "Loans"
       },
       "flow": {
-        "opening": "Money at the start",
+        "opening": "Opening balance",
         "customers": "From customers",
         "otherIncome": "Other money in",
         "ownerIn": "Owner put in",
@@ -1680,7 +1662,7 @@
         "gudang": "To the Gudang",
         "cash": "Cash differences",
         "other": "Other",
-        "closing": "Money at the end",
+        "closing": "Closing balance",
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
         "started": "Starting bank balances entered",
@@ -1747,7 +1729,7 @@
       "record": {
         "payment": "Payment",
         "cashCount": "Cash count",
-        "kas": "Kas record",
+        "kas": "Cash record",
         "count": "Stock count",
         "repriced": "Buying price difference",
         "lost": "Lost in transfer",
@@ -1770,7 +1752,7 @@
         "fromRusak": "Moved from Damaged"
       },
       "otherCustomers": "Other customers",
-      "noCustomer": "Walk-in, no name",
+      "noCustomer": "No name",
       "supplierUnsure": "Supplier not certain",
       "return": {
         "part": "Faulty part",
@@ -1888,7 +1870,6 @@
     "signOutFailed": "Could not sign out. Try again.",
     "stay": "Stay signed in",
     "requestTitle": "Ask the owner to approve",
-    "requestLead": "You can use this browser once an owner approves it.",
     "requestSubmit": "Ask for approval",
     "waitingTitle": "Waiting for the owner’s approval",
     "waitingBody": "The owner approves it in Settings › Devices. This page opens by itself once approved.",
@@ -2161,7 +2142,6 @@
       "searching": "Searching…",
       "none": "Nothing found",
       "noneHint": "Try another word.",
-      "all": "Every matching message is shown ({count}).",
       "held": "No internet yet. Only messages kept on this device are shown.",
       "failed": "The search did not work. Try again.",
       "recent": "Recent searches",
@@ -2313,15 +2293,15 @@
       "failed": "The photo or video could not be added. Try again."
     },
     "card": {
-      "ticket": "Servisan",
+      "ticket": "Repairs",
       "item": "Item",
       "customer": "Customer",
       "sale": "Sale",
       "bill": "Supplier bill",
       "transfer": "Transfer",
       "pick": "Choose a store record",
-      "search": "Search a servisan, a customer, an item or a receipt number",
-      "hint": "Type a servisan number, a customer name, an item name or a receipt number.",
+      "search": "Search a repair, a customer, an item or a receipt number",
+      "hint": "Type a repair number, a customer name, an item name or a receipt number.",
       "open": "Open",
       "closed": "Cannot be opened",
       "remove": "Remove the card"

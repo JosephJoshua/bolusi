@@ -25,11 +25,11 @@ test('an owner gives a web sign-in, then takes it away', async ({ page }) => {
   await expect(page.getByTestId('staff-web')).toContainText('Kata sandi minimal 10 karakter.');
   await page.getByTestId('staff-web-password.field').fill('rahasia-maria-1');
   await page.getByTestId('staff-web-save').click();
-  await expect(page.getByText('Akses web Maria Kogoya diberikan.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Akses web Maria Kogoya aktif.', { exact: false })).toBeVisible();
   await shoot(page, 'given');
 
   await page.getByTestId('staff-member-u-maria').click();
-  await expect(row).toContainText('Nama akun web:');
+  await expect(row).toContainText('Akun web:');
   await row.click();
   await shoot(page, 'change');
   await page.getByTestId('staff-web-clear').click();

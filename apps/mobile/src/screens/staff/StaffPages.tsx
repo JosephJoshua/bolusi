@@ -231,14 +231,10 @@ export function PersonForm({
             disabled={busy}
             testID={`${testID}-name`}
           />
-          {nameProblem === undefined ? (
-            <Text style={styles.hint}>{t('auth.staff.nameHint')}</Text>
-          ) : null}
         </View>
 
         <View>
           <Text style={styles.label}>{t('auth.staff.roles')}</Text>
-          <Text style={styles.hint}>{t('auth.staff.rolesHint')}</Text>
           <Rows style={styles.rows}>
             {roles.map((role) => (
               <ListRow

@@ -25,9 +25,9 @@ import {
   type RepairPrinting,
 } from '../runtime.js';
 
-const SLIP_KEY: Readonly<Record<SlipKind, { title: RepairKey; about: RepairKey }>> = {
-  intake: { title: 'repair.print.intake', about: 'repair.print.intakeAbout' },
-  handover: { title: 'repair.print.handover', about: 'repair.print.handoverAbout' },
+const SLIP_KEY: Readonly<Record<SlipKind, RepairKey>> = {
+  intake: 'repair.print.intake',
+  handover: 'repair.print.handover',
 };
 
 export interface PrintStepProps {
@@ -143,19 +143,15 @@ export function PrintStep({
       <View testID={`${testID}.slipChoice`}>
         {slips.length > 1 ? (
           <SegmentedControl
-            options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value].title) }))}
+            options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value]) }))}
             value={slip}
             onChange={setSlip}
 
             testID={`${testID}.slip`}
           />
-        ) : null}
-        <Text
-          style={[styles.aboutText, slips.length > 1 ? styles.about : null]}
-          testID={`${testID}.about`}
-        >
-          {tn(SLIP_KEY[slip].about)}
-        </Text>
+        ) : (
+          <Text style={styles.slipName}>{tn(SLIP_KEY[slip])}</Text>
+        )}
       </View>
       {preview === null ? null : (
         <View style={styles.preview}>
@@ -184,7 +180,7 @@ export function PrintStep({
 
 const styles = StyleSheet.create({
   // What the chosen slip is, a little apart from the choice so it does not read as its label.
-  about: { marginTop: space.sm },
+  slipName: { ...type.bodyBold, color: color.text },
   aboutText: { ...type.bodySm, color: color.textMuted },
   // The sheet sits on a grey desk so its white edge reads as paper.
   preview: {
