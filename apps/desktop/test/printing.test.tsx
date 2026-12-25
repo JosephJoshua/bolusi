@@ -17,7 +17,7 @@ import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { PrintersBridge } from '../src/main/bridge.js';
+import type { PrintersBridge, PrintResult } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
 import { desktopPrinting, labelPrinting } from '../src/renderer/print.js';
 import { onBoard } from './desk.js';
@@ -208,6 +208,26 @@ describe('printing on the counter PC', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Printer tidak ditemukan');
     // Still open, and the next try is not a reprint.
     expect(byTestId('repair.desk.print.about').textContent).not.toContain('Sudah dicetak');
+  });
+
+  it('says how a print went when the dialog was closed before the printer answered', async () => {
+    const printers = fakePrinters({ chosen: 'EPSON LX-310' });
+    let answer!: (result: PrintResult) => void;
+    printers.printRaw.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    setBridge(printers);
+    renderApp();
+    await onBoard();
+    await openPrintFor('Ester Mandowen');
+    fireEvent.click(byTestId('repair.desk.print.submit'));
+    await waitFor(() => expect(printers.printRaw).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(byTestId('repair.desk.print'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
+    // Another step opened meanwhile is not closed by the answer.
+    fireEvent.click(byTestId('repair.desk.ticket.action.print'));
+    await screen.findByTestId('repair.desk.print');
+    answer({ ok: false, problem: 'failed' });
+    expect((await screen.findByTestId('toast')).textContent).toContain('Belum dapat mencetak');
+    expect(screen.queryByTestId('repair.desk.print')).not.toBeNull();
   });
 
   it('warns when the chosen printer was removed from Windows', async () => {
