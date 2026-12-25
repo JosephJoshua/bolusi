@@ -290,7 +290,8 @@
     "openCount": "Held carts ({count})",
     "when": "Held {time}",
     "both": "Carts",
-    "bothCount": "Other carts ({count})"
+    "bothCount": "Other carts ({count})",
+    "full": "There are already {max} held carts. Save one of them first."
   },
   "customerList": {
     "title": "Customers",

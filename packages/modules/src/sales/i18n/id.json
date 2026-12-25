@@ -290,7 +290,8 @@
     "openCount": "Ditahan ({count})",
     "when": "Ditahan {time}",
     "both": "Keranjang",
-    "bothCount": "Keranjang lain ({count})"
+    "bothCount": "Keranjang lain ({count})",
+    "full": "Sudah ada {max} keranjang ditahan. Simpan salah satunya terlebih dahulu."
   },
   "customerList": {
     "title": "Pelanggan",

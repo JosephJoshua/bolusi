@@ -58,12 +58,13 @@ import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
 import { takesPayments } from '../customer-owed.js';
 import { BonPayDialog } from './BonPayDialog.js';
-import { useSettledValue } from '../../screen-kit/index.js';
+import { useJustOpened, useSettledValue } from '../../screen-kit/index.js';
 import {
   ActionError,
   QueryPanel,
   overlayOpen,
   typingInField,
+  useScanner,
 } from '../../screen-kit/desktop/index.js';
 import { MAX_QUOTE_NOTE, MAX_SALE_LINES, MAX_SALE_QTY } from '../constants.js';
 import { heldLines, heldWhen, paidLines } from '../held.js';
@@ -132,7 +133,46 @@ export function SalePage({
   const pages = paging.key === searchText ? paging.pages : 1;
   const [retry, setRetry] = useState(0);
   const check = usePriceCheck(searchText, pages, sale.categoryId, retry);
+  const pageRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // The cursor goes back to the search once the screen has settled (a closing dialog hands it back
+  // to its button first), with its text chosen where the next thing typed replaces it.
+  const [toSearch, setToSearch] = useState<{ readonly choose: boolean } | null>(null);
+  useEffect(() => {
+    if (toSearch === null) return undefined;
+    const timer = setTimeout(() => {
+      if (overlayOpen()) return;
+      searchRef.current?.focus();
+      if (toSearch.choose) searchRef.current?.select();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [toSearch]);
+  const backToSearch = (): void => setToSearch({ choose: true });
+  /** The one item a code names goes in the cart; any other code is left in the search. */
+  const enterCode = (code: string, scanned: boolean): void => {
+    // Cleared at once, so a second scan does not type onto the first; put back if not added.
+    setText('');
+    setToSearch({ choose: false });
+    void scanSell.addByCode(code).then((added) => {
+      if (added) return;
+      setText((now) => (now === '' ? code : now));
+      // The next scan, or the next thing typed, takes the place of a code that named nothing. A
+      // word searched for with Enter keeps the cursor after it, to be typed on.
+      if (scanned || /\d{4}/.test(code)) setToSearch({ choose: true });
+    });
+  };
+  useScanner({
+    page: pageRef,
+    search: searchRef,
+    mark: sale.mark,
+    onScan: (code) => enterCode(code, true),
+  });
+  // Added with the mouse, the search is next; with the keyboard the cursor stays on the row, so
+  // Enter again adds another and ↑/↓ go on.
+  const addPicked = (pick: CartPick, event: React.MouseEvent): void => {
+    sale.add(pick);
+    if (event.detail > 0) backToSearch();
+  };
   const tableRef = useRef<HTMLTableElement>(null);
   // ↓ from the search reaches the items found; ↑/↓ move between their add buttons (and a colour's
   // own buttons), Enter adds, and ↑ past the first goes back to the search.
@@ -150,6 +190,10 @@ export function SalePage({
     else buttons[Math.min(next, buttons.length - 1)]?.focus();
   };
   const [picking, setPicking] = useState(false);
+  const closing = (set: (open: boolean) => void) => (): void => {
+    set(false);
+    backToSearch();
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -178,21 +222,16 @@ export function SalePage({
         };
 
   return (
-    <div className="flex min-h-0 flex-1" data-testid={testId}>
+    <div ref={pageRef} className="flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
           <SearchField
             ref={searchRef}
             value={text}
             onChange={setText}
-            // A USB scanner types the code and presses Enter: the one item it names goes in the cart.
+            // A code typed by hand; a scanner's is caught wherever the cursor stands (`useScanner`).
             onEnter={() => {
-              // Cleared at once, so a second scan does not type onto the first; put back if not added.
-              const code = text;
-              setText('');
-              void scanSell.addByCode(code).then((added) => {
-                if (!added) setText((now) => (now === '' ? code : now));
-              });
+              if (typed !== '') enterCode(typed, false);
             }}
             onPick={() => addButtons()[0]?.focus()}
             placeholder={tsales('sales.sell.search')}
@@ -322,7 +361,7 @@ export function SalePage({
                           key={product.key}
                           product={product}
                           sale={sale}
-                          onAdd={sale.add}
+                          onAdd={addPicked}
                         />
                       ))}
                     </tbody>
@@ -358,15 +397,18 @@ export function SalePage({
         </div>
       </div>
       <CartPane
+        // What is open on one cart (its discount box, a dialog) is never open on the next.
+        key={sale.cartKey}
         sale={sale}
         printer={receiptPrinter}
         documents={documentPrinter}
         onOpenSettings={onOpenPrinterSettings}
         onPickCustomer={() => setPicking(true)}
+        onNext={backToSearch}
       />
-      {picking ? <CustomerDialog sale={sale} onClose={() => setPicking(false)} /> : null}
-      {viewingHeld ? <HeldDialog sale={sale} onClose={() => setViewingHeld(false)} /> : null}
-      {pickingPaket ? <PaketDialog sale={sale} onClose={() => setPickingPaket(false)} /> : null}
+      {picking ? <CustomerDialog sale={sale} onClose={closing(setPicking)} /> : null}
+      {viewingHeld ? <HeldDialog sale={sale} onClose={closing(setViewingHeld)} /> : null}
+      {pickingPaket ? <PaketDialog sale={sale} onClose={closing(setPickingPaket)} /> : null}
       {addingItem === null ? null : (
         <PartDialog
           name={addingItem}
@@ -402,7 +444,7 @@ export function SalePage({
       {readingOrder ? (
         <OrderFillDialog
           fill={fill}
-          onClose={() => setReadingOrder(false)}
+          onClose={closing(setReadingOrder)}
           testId={`${testId}.order`}
         />
       ) : null}
@@ -421,13 +463,13 @@ function ProductRow({
 }: {
   readonly product: CheckedProduct;
   readonly sale: Sale;
-  readonly onAdd: (pick: CartPick) => void;
+  readonly onAdd: (pick: CartPick, event: React.MouseEvent) => void;
 }): React.JSX.Element {
   const row = `${testId}.row.${product.key}`;
   const price = product.prices?.find((one) => one.categoryId === sale.categoryId)?.price ?? null;
   const lone = product.options === null;
-  const add = (): void =>
-    onAdd({ itemId: product.key, name: product.name, onHand: product.onHand });
+  const add = (event: React.MouseEvent): void =>
+    onAdd({ itemId: product.key, name: product.name, onHand: product.onHand }, event);
   const count = lone ? qtyInCart(sale, product.key) : 0;
   return (
     <tr
@@ -457,8 +499,10 @@ function ProductRow({
                 <li key={option.id}>
                   <button
                     type="button"
-                    onClick={() => onAdd({ itemId: option.id, name, onHand: option.onHand })}
-                    disabled={sale.locked}
+                    // A locked cart says why it takes nothing, so its buttons stay live.
+                    onClick={(event) =>
+                      onAdd({ itemId: option.id, name, onHand: option.onHand }, event)
+                    }
                     aria-label={tsales('sales.sell.add', { name })}
                     className={`flex min-h-8 items-center gap-1.5 rounded-xs border px-2 text-small hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${inCart > 0 ? 'border-primary' : 'border-border'}`}
                     data-testid={`${row}.option.${option.id}`}
@@ -508,9 +552,8 @@ function ProductRow({
             onClick={(event) => {
               // The row adds it too: one click, one piece.
               event.stopPropagation();
-              add();
+              add(event);
             }}
-            disabled={sale.locked}
             data-testid={`${row}.add`}
           />
         ) : null}
@@ -525,6 +568,7 @@ function DonePane({
   printer,
   documents,
   onOpenSettings,
+  onNext,
   frame,
   pane,
 }: {
@@ -532,6 +576,8 @@ function DonePane({
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
   readonly onOpenSettings: (() => void) | undefined;
+  /** The next customer: the cursor goes to the search. */
+  readonly onNext: () => void;
   readonly frame: string;
   readonly pane: string;
 }): React.JSX.Element {
@@ -539,6 +585,13 @@ function DonePane({
   // The change, or what goods worth less leave of those brought back: handed over either way.
   const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
+  // It stands where the save was: the second press of a double one must not take the change away
+  // before it is read. Then the cursor goes on it, unless it is already somewhere.
+  const held = useJustOpened();
+  const next = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!held && document.activeElement === document.body) next.current?.focus();
+  }, [held]);
   return (
     <aside className={frame} data-testid={`${pane}.done`}>
       <div className="flex items-center gap-2 px-4 pb-3 pt-[17px]">
@@ -603,9 +656,13 @@ function DonePane({
         <Button
           label={tsales('sales.done.new')}
           variant="primary"
-          onClick={sale.startNew}
+          onClick={() => {
+            sale.startNew();
+            onNext();
+          }}
+          disabled={held}
           className="w-full"
-          autoFocus
+          ref={next}
           data-testid={`${pane}.new`}
         />
       </div>
@@ -619,6 +676,7 @@ function QuoteSavedPane({
   printer,
   documents,
   onOpenSettings,
+  onNext,
   frame,
   pane,
 }: {
@@ -626,6 +684,8 @@ function QuoteSavedPane({
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
   readonly onOpenSettings: (() => void) | undefined;
+  /** The next customer: the cursor goes to the search. */
+  readonly onNext: () => void;
   readonly frame: string;
   readonly pane: string;
 }): React.JSX.Element {
@@ -655,7 +715,10 @@ function QuoteSavedPane({
         <Button
           label={tsales('sales.quote.new')}
           variant="primary"
-          onClick={sale.closeQuoteSaved}
+          onClick={() => {
+            sale.closeQuoteSaved();
+            onNext();
+          }}
           className="w-full"
           autoFocus
           data-testid={`${pane}.new`}
@@ -755,12 +818,14 @@ function CartPane({
   documents,
   onOpenSettings,
   onPickCustomer,
+  onNext,
 }: {
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onPickCustomer: () => void;
+  readonly onNext: () => void;
 }): React.JSX.Element {
   const pane = `${testId}.cart`;
   const [clearing, setClearing] = useState(false);
@@ -806,6 +871,7 @@ function CartPane({
         printer={printer}
         documents={documents}
         onOpenSettings={onOpenSettings}
+        onNext={onNext}
         frame={frame}
         pane={pane}
       />
@@ -819,6 +885,7 @@ function CartPane({
         printer={printer}
         documents={documents}
         onOpenSettings={onOpenSettings}
+        onNext={onNext}
         frame={frame}
         pane={pane}
       />
@@ -902,27 +969,30 @@ function CartPane({
               <span className="text-small font-semibold text-text">
                 {tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
               </span>
-              {/* A locked cart (paid, or a discount waiting) only saves: nothing to hold or clear. */}
-              {sale.locked ? null : (
+              {/* A paid cart only saves: nothing to hold or clear. One whose discount waits may be
+                  set aside for the next customer. */}
+              {sale.heldByQr ? null : (
                 <span className="flex items-center gap-4">
                   <Button
                     label={tsales('sales.held.hold')}
                     icon={PauseCircle}
                     variant="text"
                     size="sm"
-                    edge="start"
+                    edge={sale.locked ? 'end' : 'start'}
                     onClick={sale.hold}
                     disabled={!sale.canHold}
                     data-testid={`${pane}.hold`}
                   />
-                  <Button
-                    label={tsales('sales.checkout.clear')}
-                    variant="dangerText"
-                    size="sm"
-                    edge="end"
-                    onClick={() => setClearing(true)}
-                    data-testid={`${pane}.clear`}
-                  />
+                  {sale.locked ? null : (
+                    <Button
+                      label={tsales('sales.checkout.clear')}
+                      variant="dangerText"
+                      size="sm"
+                      edge="end"
+                      onClick={() => setClearing(true)}
+                      data-testid={`${pane}.clear`}
+                    />
+                  )}
                 </span>
               )}
             </div>
@@ -1400,6 +1470,37 @@ function CustomerDialog({
   const [adding, setAdding] = useState(false);
   const form = useNewCustomer(sale, onClose);
   const dialog = `${testId}.customers`;
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const choices = (): HTMLElement[] => [
+    ...(listRef.current?.querySelectorAll<HTMLElement>('button') ?? []),
+  ];
+  // Only what is on the list for the name as typed: Enter never picks from the last search's list.
+  const found =
+    customers.status === 'ready' &&
+    customers.current &&
+    (text.trim() === '' || settled === text.trim())
+      ? customers.data
+      : null;
+  // Enter picks the one customer found; with several, it and ↓ go to the first, as ↑ comes back.
+  const onSearchKey = (event: React.KeyboardEvent): void => {
+    if (event.key !== 'Enter' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    if (found === null) return;
+    const [only] = found;
+    if (event.key === 'Enter' && text.trim() !== '' && only !== undefined && found.length === 1) {
+      pick(only);
+    } else choices()[0]?.focus();
+  };
+  const onListKey = (event: React.KeyboardEvent): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const all = choices();
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    if (event.key === 'ArrowUp' && at === 0) searchRef.current?.focus();
+    else all[Math.min(at + (event.key === 'ArrowDown' ? 1 : -1), all.length - 1)]?.focus();
+  };
   const item =
     'flex w-full items-center gap-3 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
   return (
@@ -1425,7 +1526,8 @@ function CustomerDialog({
             <Button
               label={tsales('sales.customers.save')}
               variant="primary"
-              onClick={form.save}
+              type="submit"
+              form={`${dialog}.new.form`}
               disabled={!form.ready}
               busy={form.runner.busy}
               data-testid={`${dialog}.new.save`}
@@ -1435,7 +1537,15 @@ function CustomerDialog({
       }
     >
       {adding ? (
-        <div className="flex flex-col gap-4" data-testid={`${dialog}.new`}>
+        <form
+          id={`${dialog}.new.form`}
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            form.save();
+          }}
+          data-testid={`${dialog}.new`}
+        >
           <ActionError errorCode={form.runner.errorCode} onDismiss={form.runner.clearError} />
           <TextField
             label={tsales('sales.customers.name')}
@@ -1455,19 +1565,22 @@ function CustomerDialog({
             maxLength={40}
             data-testid={`${dialog}.new.phone`}
           />
-        </div>
+        </form>
       ) : (
         <>
-          <SearchField
-            value={text}
-            onChange={setText}
-            placeholder={tsales('sales.customers.search')}
-            label={t('core.action.search')}
-            clearLabel={t('core.action.clearSearch')}
-            autoFocus
-            className="w-full"
-            testId={`${dialog}.search`}
-          />
+          <div onKeyDown={onSearchKey}>
+            <SearchField
+              ref={searchRef}
+              value={text}
+              onChange={setText}
+              placeholder={tsales('sales.customers.search')}
+              label={t('core.action.search')}
+              clearLabel={t('core.action.clearSearch')}
+              autoFocus
+              className="w-full"
+              testId={`${dialog}.search`}
+            />
+          </div>
           {form.canAdd ? (
             <Button
               label={tsales('sales.customers.add')}
@@ -1484,7 +1597,7 @@ function CustomerDialog({
               data-testid={`${dialog}.add`}
             />
           ) : null}
-          <div className="mt-2 max-h-[360px] overflow-auto">
+          <div ref={listRef} onKeyDown={onListKey} className="mt-2 max-h-[360px] overflow-auto">
             {text.trim() === '' ? (
               <button
                 type="button"

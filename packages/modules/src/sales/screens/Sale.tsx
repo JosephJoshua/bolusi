@@ -54,6 +54,7 @@ import { stockText } from '../../inventory/labels.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
 import { QrisStep } from '../../money/screens/QrisStep.js';
 import {
+  useJustOpened,
   useSettledValue,
   type DiscardGuard,
   type PlaceStep,
@@ -348,6 +349,8 @@ export function SaleSurface({
   if (shown === 'checkout') {
     return (
       <CheckoutStep
+        // What is open on one cart (its discount box, a question) is never open on the next.
+        key={sale.cartKey}
         chrome={chrome}
         sale={sale}
         onBack={toList}
@@ -1483,6 +1486,9 @@ function DoneStep({
   // Goods worth less than those brought back: the rest is handed over.
   const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
+  // It stands where the save was: the second tap of a double one must not take the change away
+  // before it is read.
+  const held = useJustOpened();
   return (
     <FlowScreen
       chrome={chrome}
@@ -1490,6 +1496,7 @@ function DoneStep({
       onBack={onNew}
       primaryLabel={tsales('sales.done.new')}
       onPrimary={onNew}
+      primaryDisabled={held}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}

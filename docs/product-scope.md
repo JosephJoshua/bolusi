@@ -1221,8 +1221,11 @@ checked by the server, and the whole sale works offline.
   price drop limit, and the Kasir (or a Manajer above the limit) asks with "Minta persetujuan".
   The request is a permit on the cart's own id, so it waits through a hold or a restart and the
   sale rung up under that id may take up to the approved amount; the server checks the same.
+  Taking the last item off a cart ends its discount, bon and payment too; its customer stays.
+  On the PC and the web a USB scanner puts its item in the cart wherever the cursor stands in
+  Jual, except in an open dialog.
   The cart, the receipt, the WhatsApp text and Riwayat show Subtotal and Diskon, and a sale's
-  total is what the customer paid after it. "Sisanya jadi bon" leaves part of a sale owing
+  total is what the customer paid after it. "Sisanya jadi bon" leaves part or all of a sale owing
   under a named customer with a phone number, at most their room (their limit less what they
   still owe at this store); the rest is paid as usual. The server refuses bon for an anonymous
   sale, one without a phone, or one bon above the limit; several offline sales that add up past
