@@ -1449,7 +1449,7 @@
     },
     "paidTwice": {
       "title": "Payment may be recorded twice",
-      "note": "{name} also recorded {amount} on {time}. Check whether the customer really paid twice. If not, cancel one of them in Kas.",
+      "note": "{name} also recorded {amount} ({time}). Check whether the customer really paid twice. If not, cancel one of them in Kas.",
       "other": "Other payment",
       "someone": "Another employee"
     },

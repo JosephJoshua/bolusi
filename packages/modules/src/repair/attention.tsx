@@ -618,7 +618,8 @@ function paidTwiceRow({ change, others }: PaidTwiceChange, readAt: number): Flag
     },
     facts: [
       ...row.facts,
-      ...others.map((entry) => ({
+      // The note names the latest; any more are listed.
+      ...others.slice(1).map((entry) => ({
         label: tn('repair.attention.paidTwice.other'),
         value: [
           formatMoney(entry.amount),

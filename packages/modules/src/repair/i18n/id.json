@@ -1449,7 +1449,7 @@
     },
     "paidTwice": {
       "title": "Pembayaran mungkin tercatat dua kali",
-      "note": "{name} juga mencatat {amount} pada {time}. Cek apakah pelanggan benar membayar dua kali. Jika tidak, batalkan salah satu di Kas.",
+      "note": "{name} juga mencatat {amount} ({time}). Cek apakah pelanggan benar membayar dua kali. Jika tidak, batalkan salah satu di Kas.",
       "other": "Pembayaran lain",
       "someone": "Karyawan lain"
     },
