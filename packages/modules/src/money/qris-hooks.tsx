@@ -525,6 +525,19 @@ export type QrisConnectionsState =
   | { readonly status: 'ready'; readonly connections: readonly QrisConnection[] }
   | { readonly status: 'failed'; readonly reason: QrisFailure };
 
+/**
+ * The ids of the methods whose payments are QRs through Xendit, for the list of methods; empty until
+ * known and without internet. `nonce` asks again.
+ */
+export function useXenditMethods(port: QrisPort | undefined, nonce: number): ReadonlySet<string> {
+  const state = useQrisConnections(port, nonce);
+  return useMemo(
+    () =>
+      new Set(state.status === 'ready' ? state.connections.map(({ accountId }) => accountId) : []),
+    [state],
+  );
+}
+
 /** The methods connected to Xendit, as the server says; none without a port. */
 function useQrisConnections(port: QrisPort | undefined, nonce = 0): QrisConnectionsState {
   const [state, setState] = useState<QrisConnectionsState>(

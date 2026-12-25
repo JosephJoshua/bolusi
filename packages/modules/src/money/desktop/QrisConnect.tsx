@@ -13,12 +13,24 @@ import { QRIS_FAILURE_KEY } from '../qris.js';
 
 export function QrisConnectSection({
   control,
+  name,
+  incomplete,
   testId = 'money.desk.methodForm.qris',
 }: {
   readonly control: QrisConnectionControl;
+  /** The method, as the counter sees it. */
+  readonly name: string;
+  /** Saving was tried with part of a key typed. */
+  readonly incomplete: boolean;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
   const { state, connection, failure } = control;
+  const keyError =
+    failure !== null
+      ? tm(QRIS_FAILURE_KEY[failure])
+      : incomplete
+        ? tm('money.qris.keyIncomplete')
+        : undefined;
   const [asking, setAsking] = useState(false);
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-4" data-testid={testId}>
@@ -83,6 +95,7 @@ export function QrisConnectSection({
           </div>
           {control.connecting ? (
             <div className="flex flex-col items-start gap-3">
+              <p className="text-body text-text">{tm('money.qris.connectTurns', { name })}</p>
               <SecretField
                 className="w-full"
                 label={tm('money.qris.secretKey')}
@@ -92,7 +105,7 @@ export function QrisConnectSection({
                 onChange={(event) => control.setSecretKey(event.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                error={failure === null ? undefined : tm(QRIS_FAILURE_KEY[failure])}
+                error={keyError}
                 autoFocus
                 data-testid={`${testId}.key`}
               />

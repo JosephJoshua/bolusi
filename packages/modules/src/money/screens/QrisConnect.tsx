@@ -23,15 +23,27 @@ import { QRIS_FAILURE_KEY } from '../qris.js';
 
 export function QrisConnectSection({
   control,
+  name,
+  incomplete,
   onDisconnect,
   testID = 'money.methodForm.qris',
 }: {
   readonly control: QrisConnectionControl;
+  /** The method, as the counter sees it. */
+  readonly name: string;
+  /** Saving was tried with part of a key typed. */
+  readonly incomplete: boolean;
   /** Ask before disconnecting. */
   readonly onDisconnect: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const { state, connection, failure } = control;
+  const keyError =
+    failure !== null
+      ? tm(QRIS_FAILURE_KEY[failure])
+      : incomplete
+        ? tm('money.qris.keyIncomplete')
+        : undefined;
   return (
     <View style={styles.section} testID={testID}>
       <Text style={styles.title}>{tm('money.qris.section')}</Text>
@@ -81,6 +93,7 @@ export function QrisConnectSection({
           <Text style={styles.muted}>{tm('money.qris.connectHint')}</Text>
           {control.connecting ? (
             <>
+              <Text style={styles.body}>{tm('money.qris.connectTurns', { name })}</Text>
               <TextInput
                 label={tm('money.qris.secretKey')}
                 value={control.secretKey}
@@ -89,7 +102,7 @@ export function QrisConnectSection({
                 revealLabels={{ show: tm('money.qris.showKey'), hide: tm('money.qris.hideKey') }}
                 autoCorrect={false}
                 autoCapitalize="none"
-                errorMessage={failure === null ? undefined : tm(QRIS_FAILURE_KEY[failure])}
+                errorMessage={keyError}
                 testID={`${testID}.key`}
               />
               <View style={styles.action}>
@@ -128,6 +141,7 @@ const styles = StyleSheet.create({
   title: { ...type.bodyBold, color: color.text },
   group: { gap: space.md },
   muted: { ...type.bodySm, color: color.textMuted },
+  body: { ...type.body, color: color.text },
   error: { ...type.bodySm, color: color.danger },
   action: { alignItems: 'flex-start' },
   // The text, not the hit box, lines up with the text above.

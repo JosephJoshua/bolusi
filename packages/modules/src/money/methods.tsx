@@ -8,6 +8,7 @@ import type { MethodFee } from './bank-fees.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
+import { useQrisConnection, type QrisConnectionControl } from './qris-hooks.js';
 import type { PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyStore } from './runtime.js';
 
@@ -27,17 +28,27 @@ export function methodStores(account: PaymentAccountRow, stores: readonly MoneyS
     : tm('money.methods.storeCount', { count: account.storeIds.length });
 }
 
+/** What the list says a method costs, or that its QR is Xendit's, which reports its own fee. */
+export function methodFeeText(
+  account: PaymentAccountRow,
+  fees: ReadonlyMap<string, MethodFee> | null,
+  xendit: ReadonlySet<string>,
+): string | null {
+  return xendit.has(account.id) ? tm('money.methods.xendit') : feeSummary(account, fees);
+}
+
 /** "QRIS · Sorong, Manokwari · Potongan 0,7%". */
 export function methodSummary(
   account: PaymentAccountRow,
   stores: readonly MoneyStore[],
   fees: ReadonlyMap<string, MethodFee> | null,
+  xendit: ReadonlySet<string>,
 ): string {
   return [
     tm(KIND_KEY[account.kind]),
     account.central ? methodStores(account, stores) : '',
     account.active ? '' : tm('money.methods.inactive'),
-    feeSummary(account, fees) ?? '',
+    methodFeeText(account, fees, xendit) ?? '',
   ]
     .filter((part) => part !== '')
     .join(' · ');
@@ -90,20 +101,31 @@ export interface PaymentMethodForm {
   readonly dirty: boolean;
   /** A save was tried, so what is missing shows. */
   readonly tried: boolean;
-  readonly nameMissing: boolean;
+  /** Why the name cannot be saved, once that shows. */
+  readonly nameError: string | undefined;
   readonly noStore: boolean;
   /** What the bank keeps of its payments (fee-form.tsx). */
   readonly fee: FeeForm;
+  /** Xendit for a saved QRIS method; null where it cannot be connected. */
+  readonly xendit: QrisConnectionControl | null;
+  /** Save was tried with part of a secret key typed. */
+  readonly keyIncomplete: boolean;
   /** Saves it; `onDone` gets the notice to show. Nothing changed on an edit just closes it. */
   readonly save: (onDone: (notice: string) => void, onUnchanged: () => void) => void;
 }
 
-/** The add or edit form for one method; `account` absent to add one. */
-export function usePaymentMethodForm(account: PaymentAccountRow | undefined): PaymentMethodForm {
+/** Two names a cashier cannot tell apart. */
+const nameKey = (name: string): string => name.replace(/\s+/g, '').toLowerCase();
+
+/** The add or edit form for one method; `account` absent to add one, starting at `firstKind`. */
+export function usePaymentMethodForm(
+  account: PaymentAccountRow | undefined,
+  firstKind: PaymentAccountKind = 'qris',
+): PaymentMethodForm {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const access = useMethodAccess();
-  const [kind, setKind] = useState<PaymentAccountKind>(account?.kind ?? 'qris');
+  const [kind, setKind] = useState<PaymentAccountKind>(account?.kind ?? firstKind);
   const [name, setName] = useState(account?.name ?? '');
   const [active, setActive] = useState(account?.active ?? true);
   // Someone who manages only the franchise's methods adds franchise ones.
@@ -127,13 +149,37 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
       : name.trim() !== account.name ||
         active !== account.active ||
         storeIds.join() !== [...account.storeIds].sort().join();
-  const dirty = changed || fee.dirty;
+  // Xendit, once the method exists: the server must know it before it can be connected.
+  const qris = account?.kind === 'qris' ? runtime.qris : undefined;
+  const xendit = useQrisConnection(qris, account?.id ?? '');
+  const keyTyped = xendit.connection === null && xendit.secretKey.trim() !== '';
+  const dirty = changed || fee.dirty || keyTyped;
   const nameMissing = name.trim() === '';
   const noStore = picksStores && !everyStore && picked.length === 0;
 
+  const others = useMoneyQuery(
+    (rt) => rt.query('paymentAccounts', { everyStore: access.central }),
+    'methodNames',
+  );
+  // The counter picks a method by its name alone, so two on offer in one store need two names.
+  const nameTaken =
+    changed &&
+    active &&
+    others.status === 'ready' &&
+    others.data.rows.some(
+      (other) =>
+        other.id !== (account?.id ?? savedId) &&
+        nameKey(other.name) === nameKey(name) &&
+        (storeIds.length === 0 ||
+          !central ||
+          (other.central &&
+            (other.storeIds.length === 0 || other.storeIds.some((id) => storeIds.includes(id))))),
+    );
+
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
-    if (nameMissing || noStore || !fee.valid) return;
+    if (nameMissing || nameTaken || noStore || !fee.valid) return;
+    if (keyTyped && !xendit.keyTyped) return;
     if (account !== undefined && !dirty) {
       onUnchanged();
       return;
@@ -147,6 +193,8 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
     };
     void runner
       .run(async () => {
+        // First, so a refused key keeps the form open with the key still in it.
+        if (keyTyped && !(await xendit.connect())) return false;
         let id = accountId;
         if (account === undefined || changed) {
           const done = central
@@ -159,7 +207,7 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
         return true;
       })
       .then((result) => {
-        if (result !== undefined) onDone(tm('money.methods.saved', { name: name.trim() }));
+        if (result === true) onDone(tm('money.methods.saved', { name: name.trim() }));
       });
   };
 
@@ -185,9 +233,16 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
     picksStores,
     dirty,
     tried,
-    nameMissing,
+    nameError:
+      tried && nameMissing
+        ? tm('money.methods.nameRequired')
+        : nameTaken
+          ? tm('money.methods.nameTaken')
+          : undefined,
     noStore,
     fee,
+    xendit: qris === undefined ? null : xendit,
+    keyIncomplete: tried && keyTyped && !xendit.keyTyped,
     save,
   };
 }
