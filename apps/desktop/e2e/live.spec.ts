@@ -23,6 +23,9 @@ const ROOT = join(import.meta.dirname, '../../..');
 /** The intake's photo tiles, not its "take them all" button. */
 const TILES = '[data-testid^="repair.desk.intake.photo."]:not([data-testid$=".all"])';
 
+/** PINs typed at a hand's pace: at a machine's, the pad waits to see whether a barcode is coming. */
+const HAND = { delay: 60 };
+
 interface Lane {
   readonly url: string;
   readonly credentials: {
@@ -135,7 +138,7 @@ async function registerAndSignIn(page: Page, name: string): Promise<void> {
   await page.getByTestId('enrol.bind').click();
   await page.getByTestId('enrol.finish').click();
   await page.getByTestId('switcher.person').first().click();
-  await page.keyboard.type(lane.credentials.pin);
+  await page.keyboard.type(lane.credentials.pin, HAND);
   // The owner who registered the PC is offered its setup first; it can wait.
   await page.getByTestId('desktop.setup.next').click();
   await expect(page.getByTestId('desktop.setup.capture')).toBeVisible();
@@ -211,9 +214,9 @@ test('locks the screen and opens again only with the PIN', async () => {
   await expect(counter.getByTestId('switcher')).toBeVisible();
   await expect(counter.getByTestId('switcher.back')).toBeHidden();
   await counter.getByTestId('switcher.person').first().click();
-  await counter.keyboard.type('000000');
+  await counter.keyboard.type('000000', HAND);
   await expect(counter.getByTestId('pin.message')).not.toBeEmpty();
-  await counter.keyboard.type(lane.credentials.pin);
+  await counter.keyboard.type(lane.credentials.pin, HAND);
   await expect(counter.getByTestId('desktop.shell')).toBeVisible();
 });
 
@@ -414,15 +417,15 @@ test('the owner blocks a lost PC from Perangkat; it erases itself and asks to be
   const ask = counter.getByTestId('desktop.approvalAsk');
   await expect(ask).toBeVisible();
   await shoot(counter, { path: test.info().outputPath('pc-block-asks-approval-pin.png') });
-  await counter.keyboard.type(APPROVAL_PIN);
+  await counter.keyboard.type(APPROVAL_PIN, HAND);
   await expect(counter.getByTestId('desktop.approvalAsk.notSet')).toBeVisible({ timeout: 15_000 });
   await counter.getByTestId('desktop.approvalAsk.create').click();
   await counter
     .getByTestId('desktop.approvalSetup.password')
     .fill(lane.credentials.oneTimePassword);
   await counter.getByTestId('desktop.approvalSetup.passwordNext').click();
-  await counter.keyboard.type(APPROVAL_PIN);
-  await counter.keyboard.type(APPROVAL_PIN);
+  await counter.keyboard.type(APPROVAL_PIN, HAND);
+  await counter.keyboard.type(APPROVAL_PIN, HAND);
   await expect(counter.getByTestId('desktop.approvalSetup.done')).toBeVisible({ timeout: 15_000 });
   await counter.getByTestId('desktop.approvalSetup.finish').click();
   await expect(devices.locator('li', { hasText: 'PC Tanpa Kamera' })).toContainText('diblokir');
@@ -446,8 +449,8 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await approveIfAsked(counter.getByTestId('desktop.staff.added.makePin'));
   await counter.getByTestId('desktop.staff.added.makePin').click();
   await counter.getByTestId('desktop.resetPin.proceed').click();
-  await counter.keyboard.type('135790');
-  await counter.keyboard.type('135790');
+  await counter.keyboard.type('135790', HAND);
+  await counter.keyboard.type('135790', HAND);
   await expect(counter.getByTestId('desktop.resetPin.done')).toBeVisible({ timeout: 15_000 });
   await counter.getByTestId('desktop.resetPin.finish').click();
   await expect(counter.getByTestId('desktop.settings.staff')).toContainText('Maria Kambu');
@@ -456,9 +459,9 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.getByTestId('nav.settings').click();
   await counter.getByTestId('desktop.settings.nav.account').click();
   await counter.getByTestId('desktop.settings.changePin').click();
-  await counter.keyboard.type(lane.credentials.pin);
-  await counter.keyboard.type('246802');
-  await counter.keyboard.type('246802');
+  await counter.keyboard.type(lane.credentials.pin, HAND);
+  await counter.keyboard.type('246802', HAND);
+  await counter.keyboard.type('246802', HAND);
   await expect(counter.getByTestId('desktop.changePin.done')).toBeVisible({ timeout: 15_000 });
   await counter.getByTestId('desktop.changePin.finish').click();
 
@@ -466,7 +469,7 @@ test('the owner adds a cashier with a first PIN, and changes their own PIN, on t
   await counter.getByTestId('desktop.person').click();
   await counter.getByRole('menuitem', { name: 'Kunci layar' }).click();
   await counter.getByTestId('switcher.person').filter({ hasText: 'Maria Kambu' }).click();
-  await counter.keyboard.type('135790');
+  await counter.keyboard.type('135790', HAND);
   await expect(counter.getByTestId('desktop.shell')).toBeVisible();
   // Her first PIN of the day asks for Absen masuk; it can wait.
   const ask = counter.getByTestId('pay.desk.clockAsk');
@@ -485,7 +488,7 @@ const APPROVAL_PIN = '864213';
 async function approveIfAsked(next: Locator): Promise<void> {
   const ask = counter.getByTestId('desktop.approvalAsk');
   await expect(ask.or(next).first()).toBeVisible({ timeout: 15_000 });
-  if (await ask.isVisible()) await counter.keyboard.type(APPROVAL_PIN);
+  if (await ask.isVisible()) await counter.keyboard.type(APPROVAL_PIN, HAND);
   await expect(next).toBeVisible({ timeout: 15_000 });
 }
 
@@ -497,7 +500,7 @@ async function signInAs(name: string | null, pin: string): Promise<void> {
     .getByTestId('switcher.person')
     .filter(name === null ? { hasNotText: 'Maria Kambu' } : { hasText: name })
     .click();
-  await counter.keyboard.type(pin);
+  await counter.keyboard.type(pin, HAND);
   await expect(counter.getByTestId('desktop.shell')).toBeVisible();
 }
 

@@ -447,6 +447,7 @@
     "bluetoothSearching": "Mencari printer…",
     "bluetoothEmpty": "Tidak ada printer Bluetooth di dekat HP ini. Nyalakan printer, lalu cari lagi.",
     "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan Bolusi memakainya, lalu cari lagi.",
+    "locationOff": "HP ini memerlukan Lokasi untuk mencari printer. Nyalakan Lokasi dan izinkan Bolusi memakainya, lalu cari lagi.",
     "bluetoothAway": "Tidak terjangkau saat ini",
     "bluetoothDialog": "Pilih printer.",
     "printerSummary": "Printer Bluetooth untuk struk penjualan",

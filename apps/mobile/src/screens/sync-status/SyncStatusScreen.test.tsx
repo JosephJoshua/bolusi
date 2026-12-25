@@ -162,6 +162,7 @@ const STATE_FIXTURES = [
   ['photosPending', { pendingMediaCount: 3 }],
   ['syncing', { loopState: 'pushing' }],
   ['offline', { isOffline: true }],
+  ['unreached', { loopState: 'backoff' }],
   ['attention', { rejected: REJECTED }],
   [
     'heldForOwner',
@@ -186,7 +187,7 @@ describe('the header title states the actual sync state (task 126/147, design-sy
     // Without this, dropping fixtures to a single row would leave "all distinct" trivially true.
     const covered = STATE_FIXTURES.map(([kind]) => kind);
     expect([...covered].sort()).toEqual(Object.keys(SYNC_TITLE_KEY).sort());
-    expect(covered).toHaveLength(7);
+    expect(covered).toHaveLength(8);
   });
 
   test('POSITIVE CONTROL: the instrument detects SAMENESS, so distinctness is a real finding', () => {

@@ -4,7 +4,11 @@
 // `auth/`: the internals below (raw-SQL row shapes, the batch helpers) are implementation, and a
 // blanket re-export is how a private shape becomes someone's dependency without anyone deciding it.
 export { ANCHOR_SLIP_MS, AnchoredClock, type ElapsedPort } from './anchored-clock.js';
-export { SYNC_BACKOFF_SCHEDULE_MS, syncBackoffDelayMs } from './backoff.js';
+export {
+  SYNC_BACKOFF_SCHEDULE_MS,
+  SYNC_UNREACHED_DELAY_CAP_MS,
+  syncBackoffDelayMs,
+} from './backoff.js';
 export {
   assertDeviceClockTrusted,
   CLOCK_AHEAD_MARGIN_MS,

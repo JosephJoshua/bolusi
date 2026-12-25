@@ -63,6 +63,14 @@ function weekdayIndex(day: string): number {
 const closedOn = (closures: readonly ClosedDays[], day: string): boolean =>
   closures.some((closed) => closed.fromDay <= day && day <= closed.toDay);
 
+/** The dates recorded already that share a day with these; undefined when none do. */
+export function closedAlready<T extends ClosedDays>(
+  closures: readonly T[],
+  days: ClosedDays,
+): T | undefined {
+  return closures.find((closed) => closed.fromDay <= days.toDay && days.fromDay <= closed.toDay);
+}
+
 /** The hours of the store day `at` falls on; null when the store is closed that day. */
 export function openOn({ week, closures }: StoreHours, at: number): OpenHours | null {
   const day = storeDayOf(at);

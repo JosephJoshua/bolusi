@@ -460,7 +460,8 @@ export class MediaDrainLoop<DB> {
    *
    * This is the ONLY path that marks an item `uploaded` without our own `complete` succeeding, so
    * it FAILS CLOSED: any inability to confirm the match (network, 404, a server that will not
-   * answer) is LOCAL_CORRUPT-class, never an assumed match. Marking evidence "uploaded" when it
+   * answer) fails with that answer's own code and is asked again on the next pass, never an
+   * assumed match. Only different bytes on the server are final. Marking evidence "uploaded" when it
    * is not is the worst outcome available here — the pruning pass would then delete the local file
    * 7 days later (06 §7) and the evidence would be gone for good.
    */
@@ -468,21 +469,18 @@ export class MediaDrainLoop<DB> {
     item: MediaQueueItem,
     error: MediaTransportError,
   ): Promise<Disposition> {
+    let matches: boolean;
     try {
-      const matches = await this.options.transport.matchesServerHash(item.id, item.sha256);
-      if (matches) return { kind: 'uploaded' };
-      return {
-        kind: 'failed',
-        code: LOCAL_CORRUPT_ERROR_CODE,
-        message: `server holds different bytes for this media id (${error.message})`,
-      };
-    } catch {
-      return {
-        kind: 'failed',
-        code: LOCAL_CORRUPT_ERROR_CODE,
-        message: 'MEDIA_IMMUTABLE and the server hash could not be confirmed',
-      };
+      matches = await this.options.transport.matchesServerHash(item.id, item.sha256);
+    } catch (unconfirmed) {
+      return await this.classify(item, unconfirmed);
     }
+    if (matches) return { kind: 'uploaded' };
+    return {
+      kind: 'failed',
+      code: LOCAL_CORRUPT_ERROR_CODE,
+      message: `server holds different bytes for this media id (${error.message})`,
+    };
   }
 
   /**

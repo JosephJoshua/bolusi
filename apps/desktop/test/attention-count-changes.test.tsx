@@ -21,7 +21,7 @@ import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { PAY_CONFLICT_KEY } from '@bolusi/modules/pay';
 import { setDataArriving, TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 beforeEach(() => {
@@ -46,6 +46,7 @@ function renderAttention(
   runtime: ReturnType<typeof demoRepairRuntime>,
   onOpenTicket?: (ticketId: string) => void,
   onOpenList: (list: string) => void = () => undefined,
+  openId?: string,
 ): void {
   render(
     <TooltipProvider>
@@ -55,6 +56,7 @@ function renderAttention(
           refused={0}
           onOpenList={onOpenList}
           onOpenTicket={onOpenTicket}
+          openId={openId}
         />
       </RepairRuntimeProvider>
     </TooltipProvider>,
@@ -86,6 +88,35 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   const [conflict] = (await runtime.conflicts!.query('listConflicts', { status: 'acknowledged' }))
     .rows;
   expect(conflict).toMatchObject({ entityId: 'm-1', acknowledgedBy: 'u-andi' });
+});
+
+it('opens on the flagged record a clicked notification is about', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const flags = (await runtime.conflicts!.query('listConflicts', { status: 'surfaced' })).rows;
+  const flag = flags.find((one) => one.entityId === 'm-1')!;
+  renderAttention(runtime, undefined, undefined, flag.id);
+  const pane = await screen.findByTestId('repair.desk.attention.flagged');
+  expect(pane.textContent).toContain('Rp\u00a0200.000');
+  cleanup();
+
+  // One already checked, or on its way: the list, and nothing opened.
+  renderAttention(runtime, undefined, undefined, 'flag-elsewhere');
+  await screen.findByTestId(ALL);
+  expect(screen.queryByTestId('repair.desk.attention.flagged')).toBeNull();
+});
+
+it('an arrow key moves on from tab to tab, and the keyboard stays on the tabs', async () => {
+  renderAttention(demoRepairRuntime('owner', { now: Date.now() }));
+  const [first] = await screen.findAllByRole('tab');
+  first!.focus();
+  for (const nth of [1, 2]) {
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    await waitFor(() => {
+      const tab = screen.getAllByRole('tab')[nth]!;
+      expect(tab.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tab);
+    });
+  }
 });
 
 it('checks off a clock both far and late to arrive once, with both its flags', async () => {
@@ -137,8 +168,12 @@ it('a new PC still bringing in the store data does not say nothing waits', async
     renderAttention(demoRepairRuntime('technician', { now: Date.now() }));
     expect(await screen.findByLabelText('Memuat…')).not.toBeNull();
     expect(screen.queryByTestId('repair.desk.attention.empty')).toBeNull();
+    // Its first syncs fail: said in words instead of a spinner.
+    act(() => setDataArriving(true, true));
+    expect(await screen.findByTestId('repair.desk.attention.stalled')).not.toBeNull();
+    expect(screen.queryByLabelText('Memuat…')).toBeNull();
   } finally {
-    setDataArriving(false);
+    act(() => setDataArriving(false));
   }
 });
 

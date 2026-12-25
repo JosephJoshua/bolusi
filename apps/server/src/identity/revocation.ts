@@ -16,6 +16,11 @@ import { appendAudit } from './audit.js';
 export interface RevokeContext {
   readonly deviceId: string;
   readonly tenantId: string;
+  /**
+   * Who blocked it, so the others are told (push/fanout.ts `sendDeviceAlert`); null when its own
+   * person signed out of it or registered it again, which is news to nobody.
+   */
+  readonly blockedBy: string | null;
 }
 
 export type OnRevokeHook = (ctx: RevokeContext) => void | Promise<void>;

@@ -3,6 +3,7 @@
 // A part with a factory barcode gets a label of that code; one without gets the shop's own code,
 // worked out from its id so two PCs printing it offline agree. The label is laid out here once:
 // the PC sends it as TSPL text and the dialog draws the same layout as its preview.
+import { toPrinterAscii } from '@bolusi/core';
 
 /** The label roll: 40 × 30 mm, with a 2 mm gap between labels. */
 export const LABEL_SIZE = { widthMm: 40, heightMm: 30, gapMm: 2 } as const;
@@ -78,6 +79,8 @@ const PATTERNS = [
   '113141', '114131', '311141', '411131', '211412', '211214', '211232',
 ] as const;
 const STOP = '2331112';
+/** Goes on in subset B from subset C. */
+const CODE_B = 100;
 const START_B = 104;
 const START_C = 105;
 
@@ -89,18 +92,29 @@ export function printableBarcode(code: string): boolean {
 interface Encoded {
   /** Bar and space widths in modules, bar first. */
   readonly widths: readonly number[];
-  /** What the printer is told, in TSPL's manual Code 128 ("128M": `!105` starts subset C). */
+  /**
+   * What the printer is told, in TSPL's manual Code 128 ("128M"): `!105` starts subset C, `!104`
+   * subset B, and `!100` goes on in B.
+   */
   readonly tspl: string;
   readonly modules: number;
 }
 
-/** Code 128: subset C for an even run of digits, else subset B. Null when it cannot be printed. */
+/**
+ * Code 128: digits two to a symbol (subset C), an odd last one in subset B; anything else in subset
+ * B. A 13-digit factory code is then short enough for bars any counter scanner reads. Null when the
+ * code cannot be printed.
+ */
 export function encodeCode128(code: string): Encoded | null {
   if (!printableBarcode(code)) return null;
-  const digits = /^\d+$/.test(code) && code.length % 2 === 0;
+  const odd = code.length % 2;
+  // Up to three digits, changing subset costs as much as it saves.
+  const digits = /^\d+$/.test(code) && (odd === 0 || code.length > 3);
+  const paired = code.slice(0, code.length - odd);
   const values: number[] = [digits ? START_C : START_B];
   if (digits) {
-    for (let i = 0; i < code.length; i += 2) values.push(Number(code.slice(i, i + 2)));
+    for (let i = 0; i < paired.length; i += 2) values.push(Number(paired.slice(i, i + 2)));
+    if (odd === 1) values.push(CODE_B, code.charCodeAt(code.length - 1) - 32);
   } else {
     for (const char of code) values.push(char.charCodeAt(0) - 32);
   }
@@ -108,19 +122,17 @@ export function encodeCode128(code: string): Encoded | null {
   const symbols = [...values.map((v) => PATTERNS[v] ?? ''), PATTERNS[check] ?? '', STOP];
   const widths = symbols.flatMap((pattern) => [...pattern].map(Number));
   // A "!" in subset B data would read as a control: such a code goes in TSPL's automatic mode.
-  const tspl = digits ? `!105${code}` : code.includes('!') ? code : `!104${code}`;
+  const tspl = digits
+    ? `!105${paired}${odd === 1 ? `!100${code.slice(-1)}` : ''}`
+    : code.includes('!')
+      ? code
+      : `!104${code}`;
   return { widths, tspl, modules: widths.reduce((a, b) => a + b, 0) };
 }
 
-/** The name as label characters: accents dropped, anything else outside ASCII a "?". */
+/** The name as label characters, as other paper prints it, less the quote TSPL wraps text in. */
 function labelText(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/["]/g, "'")
-    .replace(/[^\x20-\x7e]/g, '?')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return toPrinterAscii(text).replace(/"/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 /** The name in up to three lines of 24 (or `most`), broken between words; "..." where it runs on. */

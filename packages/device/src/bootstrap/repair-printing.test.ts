@@ -41,7 +41,7 @@ afterEach(async () => {
 function printing(load: ThumbnailLoader = () => Promise.resolve({ kind: 'unavailable' })) {
   const platform: PrintPlatform = {
     print: vi.fn(() => Promise.resolve('cancelled' as const)),
-    sharePdf: vi.fn(() => Promise.resolve('done' as const)),
+    sharePdf: vi.fn(() => Promise.resolve('unconfirmed' as const)),
     readBase64: vi.fn(() => Promise.resolve('QUJD')),
   };
   return {
@@ -96,7 +96,7 @@ describe('the phone printing binding', () => {
     };
     const slip = { html: '<p>x</p>', document, jobName: 'Nota SV-1', paper: PAPER_PRESETS.a4 };
     expect(await port.output(slip, 'print')).toBe('cancelled');
-    expect(await port.output(slip, 'share')).toBe('done');
+    expect(await port.output(slip, 'share')).toBe('unconfirmed');
     expect(platform.print).toHaveBeenCalledWith(slip);
     expect(platform.sharePdf).toHaveBeenCalledWith(slip);
   });

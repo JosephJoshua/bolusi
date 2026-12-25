@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatCardRef } from '@bolusi/schemas';
 
+import { useLive } from './charts.js';
 import { recordPress } from './record-opener.js';
 import type { StaffChatCards } from './staff-chat.js';
 
@@ -31,13 +32,7 @@ export function useHeldRecords(
 ): (record: NamedRecord | null) => (() => void) | undefined {
   const [here, setHere] = useState<ReadonlySet<string>>(() => new Set());
   const asked = useRef(new Set<string>());
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-    };
-  }, []);
+  const live = useLive();
   useEffect(() => {
     if (held === undefined) return;
     for (const record of records) {

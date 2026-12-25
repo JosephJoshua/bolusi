@@ -245,7 +245,7 @@ export function createFetchMediaTransport(config: MediaTransportConfig): MediaCl
      *
      * `304` ⇒ the server's ETag equals ours ⇒ true, and no body crosses the wire. `200` ⇒ the
      * server holds something else. Both are answers; anything else is a rejection, which the drain
-     * treats as "cannot confirm" and therefore LOCAL_CORRUPT-class — never as a match.
+     * treats as "cannot confirm" and asks again later — never as a match.
      */
     matchesServerHash: (mediaId, sha256): Promise<boolean> =>
       timed(async (signal) => {

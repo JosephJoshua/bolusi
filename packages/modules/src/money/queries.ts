@@ -124,6 +124,31 @@ export async function paymentAccountsHandler(
   return { rows: accounts, nextCursor: null };
 }
 
+/**
+ * Another method on offer in a same store that a cashier cannot tell apart from this one by its
+ * name; undefined when none is. `methods` are those of the stores it is offered in.
+ */
+export function methodNamed(
+  methods: readonly PaymentAccountRow[],
+  method: Pick<PaymentAccountRow, 'name' | 'central' | 'storeIds'> & {
+    /** Absent for one not saved yet. */
+    readonly id: string | undefined;
+  },
+): PaymentAccountRow | undefined {
+  const key = (name: string): string => name.replace(/\s+/g, '').toLowerCase();
+  const { storeIds } = method;
+  return methods.find(
+    (row) =>
+      row.active &&
+      row.id !== method.id &&
+      key(row.name) === key(method.name) &&
+      (!method.central ||
+        storeIds.length === 0 ||
+        (row.central &&
+          (row.storeIds.length === 0 || row.storeIds.some((id) => storeIds.includes(id))))),
+  );
+}
+
 export const paymentAccountsQuery = {
   name: 'paymentAccounts',
   permission: MONEY_PERMISSION.receive,

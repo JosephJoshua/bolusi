@@ -241,10 +241,12 @@ const GUARDS: {
     (t.outcome === 'repaired' && t.pendingProposals > 0
       ? { reason: 'priceChangesPending', why: 'price proposals are undecided' }
       : null),
+  // A phone let go of or lost never goes back to its customer, and the repair is not charged.
   handoverSlip: (t) =>
-    t.location === 'returned' || finished(t)
+    closed(t) ??
+    (t.location === 'returned' || finished(t)
       ? null
-      : { reason: 'notFinished', why: 'not ready to hand over' },
+      : { reason: 'notFinished', why: 'not ready to hand over' }),
   agreeMessages: inStore,
   askPrice: (t) =>
     open(t) ??

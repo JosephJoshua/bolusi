@@ -84,7 +84,6 @@ import type { NetInfoPort } from '@bolusi/device/bootstrap/triggers';
 import type { RootProps } from '../src/bootstrap/Root.js';
 import {
   bootFixture,
-  closeClientDb,
   enrolledDevice,
   fireCreateNote,
   fireOn,
@@ -195,7 +194,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await closeClientDb();
+  await fixture.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -652,8 +651,7 @@ describe('the empty roster CTA is LIVE and reaches the wizard (design-system §5
     fire(screen.get('switcher-empty.cta'), 'onPress');
     await waitUntil(() => screen.query('enrollment-screen') !== null);
 
-    // The wizard renders no header back control, so the platform back IS the affordance here
-    // (design-system §8.1: hardware back equals header back). This drives the REAL `BackHandler`
+    // The header arrow, for an iPhone, and the platform's back are one (design-system §8.1). This drives the REAL `BackHandler`
     // listener `useHardwareBack` registered, not a prop.
     let consumed = false;
     await act(async () => {

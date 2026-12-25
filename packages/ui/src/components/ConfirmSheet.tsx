@@ -15,14 +15,14 @@
  * caller has to remember to.
  *
  * Rendered as a plain absolute overlay rather than RN `Modal`: the owner mounts it, so there is no
- * second, invisible view hierarchy to reason about. Android hardware-back → cancel is navigation
- * wiring (§8.1), and belongs to the screen (task 24), not here.
+ * second, invisible view hierarchy to reason about. Android hardware back is Cancel (back.tsx).
  */
 import type { ReactNode } from 'react';
 
 import { Text } from '../text.js';
 import { Animated, StyleSheet, View } from 'react-native';
 
+import { useSheetBack } from '../back.js';
 import { useSheetEntrance } from '../motion.js';
 import { useBottomInset } from '../platform-insets.js';
 import { useDismissKeyboard } from '../use-dismiss-keyboard.js';
@@ -95,6 +95,7 @@ export function ConfirmSheet({
 }: ConfirmSheetProps): React.JSX.Element {
   const bottomInset = useBottomInset();
   useDismissKeyboard();
+  useSheetBack(onCancel);
   const entrance = useSheetEntrance();
   return (
     <View testID={testID} style={styles.root}>

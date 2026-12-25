@@ -97,6 +97,8 @@ export interface DemoPayOptions {
   readonly now: number;
   /** When the made-up store is open. */
   readonly storeHours?: (() => StoreHoursRecord) | undefined;
+  /** Latihan's store, where nobody left a clock out for the person practising to add. */
+  readonly practising?: boolean | undefined;
   /** The made-up store's clock, when other modules' demos share it. */
   readonly clock?: DemoClock | undefined;
   /** Budi, whom the lessons are about, has no kasbon and is not in the store today. */
@@ -460,12 +462,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   };
   const handedOver = DEMO_PAST_SERVISAN.map(
     ([ticketId, ticketNumber, device, customer, days, revenue, cost]): DemoServisanWork => ({
-      ticketId,
-      ticketNumber,
-      device,
-      customer,
-      technicianId: 'u-budi',
-      ...paidInFull(days, revenue, cost),
+    ticketId,
+    ticketNumber,
+    device,
+    customer,
+    technicianId: 'u-budi',
+    ...paidInFull(days, revenue, cost),
     }),
   );
   /** Sales rung up and paid for before it opens, by whoever sold them. */
@@ -750,6 +752,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     storeHours: options.storeHours,
     worksHere,
     nameOf,
+    practising: options.practising,
     notInYet: settled ? ['u-siti', 'u-yosua', 'u-budi'] : undefined,
   });
 

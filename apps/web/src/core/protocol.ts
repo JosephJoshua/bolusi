@@ -5,6 +5,19 @@ export interface CoreWorkerInit {
   /** The server, no trailing slash: the page's own origin. */
   readonly apiBaseUrl: string;
   readonly appVersion: string;
+  /** Whether the browser has a connection now; changes follow as {@link CoreWorkerNet}. */
+  readonly online: boolean;
+}
+
+/**
+ * The browser gained or lost its connection. The page tells the worker, because Chromium fires
+ * `online` and `offline` in the page only.
+ */
+export const CORE_WORKER_NET = 'bolusi:core-net';
+
+export interface CoreWorkerNet {
+  readonly type: typeof CORE_WORKER_NET;
+  readonly online: boolean;
 }
 
 /** The core's calls are served on the port: the page hands it to the window. */

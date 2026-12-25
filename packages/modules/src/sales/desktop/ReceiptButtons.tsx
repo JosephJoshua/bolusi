@@ -9,7 +9,7 @@ import { useState } from 'react';
 
 import { whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
-import type { SaleReceipt } from '../receipt-actions.js';
+import type { PrinterKind, SaleReceipt } from '../receipt-actions.js';
 
 export function ReceiptButtons({
   receipt,
@@ -17,7 +17,7 @@ export function ReceiptButtons({
   testId,
 }: {
   readonly receipt: SaleReceipt;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const [sendFailed, setSendFailed] = useState(false);
@@ -87,7 +87,7 @@ export function ReceiptButtons({
                   label={tsales('sales.receipt.openSettings')}
                   size="sm"
                   variant="text"
-                  onClick={onOpenSettings}
+                  onClick={() => onOpenSettings(receipt.problemPrinter)}
                   data-testid={`${testId}.openSettings`}
                 />
               ) : undefined

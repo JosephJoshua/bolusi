@@ -65,8 +65,15 @@ export function QueryView<TData>({
         />
       );
     case 'error':
+      // Often a tapped notification whose record is still on its way: the read runs again as it lands.
       if (query.code === 'ENTITY_NOT_FOUND') {
-        return <EmptyState title={t('core.errors.ENTITY_NOT_FOUND')} testID={`${testID}.empty`} />;
+        return (
+          <EmptyState
+            title={t('core.notYetHere.title')}
+            hint={t('core.notYetHere.hint')}
+            testID={`${testID}.empty`}
+          />
+        );
       }
       // Not kept on this device and not pulled for this person yet: it fills in once online.
       if (query.code === 'NOT_ON_DEVICE') {
@@ -253,7 +260,7 @@ export function FlowScreen({
     testID,
   });
   const back = hideBack ? undefined : () => discard.requestLeave(onBack);
-  useStepInView(back === undefined ? null : { back, close: onBack, asks: dirty !== false, over });
+  useStepInView(back === undefined ? null : { close: onBack, asks: dirty !== false, over });
   return (
     <AppShell
       scrollable

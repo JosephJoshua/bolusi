@@ -43,14 +43,6 @@ export function usePaperPages<R>(
   const nextToken = useRef(0);
   const empty = useRef(isEmpty);
   empty.current = isEmpty;
-  useEffect(
-    () => () => {
-      for (const ask of asking.current.values()) if (ask.timer !== null) clearTimeout(ask.timer);
-      asking.current.clear();
-    },
-    [],
-  );
-
   const setStage = (mediaId: string, stage: PaperPageStage, result: R | null = null) =>
     setPages((now) =>
       now.map((page) => (page.mediaId === mediaId ? { ...page, stage, result } : page)),
@@ -72,14 +64,16 @@ export function usePaperPages<R>(
           outcome = { kind: 'notYet' };
         }
         if (asking.current.get(mediaId)?.token !== token) return;
+        if (outcome.kind === 'notYet' && left > 1) {
+          asking.current.set(mediaId, {
+            token,
+            timer: setTimeout(() => void once(left - 1), PAPER_POLL_MS),
+          });
+          return;
+        }
+        asking.current.delete(mediaId);
         if (outcome.kind === 'notYet') {
-          if (left <= 1) setStage(mediaId, 'later');
-          else {
-            asking.current.set(mediaId, {
-              token,
-              timer: setTimeout(() => void once(left - 1), PAPER_POLL_MS),
-            });
-          }
+          setStage(mediaId, 'later');
           return;
         }
         if (outcome.kind !== 'read') setStage(mediaId, outcome.kind);
@@ -90,6 +84,21 @@ export function usePaperPages<R>(
     },
     [read],
   );
+
+  // Nothing is asked while the screen is gone or the PC's idle lock hides it; back in sight, the
+  // pages still being read are asked about again.
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  useEffect(() => {
+    const waiting = asking.current;
+    for (const mediaId of [...waiting.keys()]) askRef.current(mediaId);
+    return () => {
+      for (const [mediaId, { timer }] of waiting) {
+        if (timer !== null) clearTimeout(timer);
+        waiting.set(mediaId, { token: 0, timer: null });
+      }
+    };
+  }, []);
 
   const add = useCallback(
     (mediaId: string, ref: ThumbnailRef) => {

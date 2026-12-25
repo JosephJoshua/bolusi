@@ -19,12 +19,14 @@ import {
   ApprovalPinError,
   PasswordChangeError,
   StaffAdminError,
+  SyncTransportError,
   WebLoginError,
   type StaffAdminFailure,
   type StaffAdminPort,
 } from '@bolusi/core';
 
 import { decisionRefusal } from './decision-refusal.js';
+import { SYNC_REQUEST_TIMEOUT_MS, withDeadline } from './transport.js';
 
 export interface StaffTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -37,10 +39,12 @@ export interface StaffTransportConfig {
    * none; the server then takes nobody it cannot prove (it still takes a personal phone's person).
    */
   readonly personSession?: (actingUserId: string) => Promise<string | null>;
-  /** A fresh random id, naming one request to add someone (@bolusi/schemas `zRequestKey`). */
+  /** A fresh random id, naming one request to add something (@bolusi/schemas `zRequestKey`). */
   readonly newId: () => string;
   /** Injected for tests; defaults to the global. */
   readonly fetchImpl?: typeof fetch;
+  /** How long one call may take before it counts as offline; injected for tests. */
+  readonly timeoutMs?: number;
 }
 
 export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminPort {
@@ -48,6 +52,10 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
   // The person last asked for, until the server answers that they were added: asked for again
   // unchanged, it is the same request, so a lost answer never adds them twice.
   let adding: { readonly person: string; readonly key: string } | null = null;
+  /** The store last asked for, kept the same way. */
+  let addingStore: { readonly store: string; readonly key: string } | null = null;
+  /** And the role. */
+  let addingRole: { readonly role: string; readonly key: string } | null = null;
 
   const call = async (
     actingUserId: string,
@@ -60,24 +68,34 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     const token = await config.deviceToken();
     const proof = (await config.personSession?.(actingUserId)) ?? null;
     if (token === null) throw new StaffAdminError('unexpected');
-    let response: Response;
+    const send = async (signal: AbortSignal): Promise<unknown> => {
+      let response: Response;
+      try {
+        response = await doFetch(`${config.baseUrl}${path}`, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          signal,
+        });
+      } catch {
+        // fetch rejects only when no answer came back: no connection, DNS, a dropped socket.
+        throw new StaffAdminError('offline');
+      }
+      if (!response.ok) throw (await decisionRefusal(response)) ?? (await refused(response));
+      return response.json().catch(() => null);
+    };
     try {
-      response = await doFetch(`${config.baseUrl}${path}`, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-    } catch {
-      // fetch rejects only when no answer came back: no connection, DNS, a dropped socket.
-      throw new StaffAdminError('offline');
+      return await withDeadline(config.timeoutMs ?? SYNC_REQUEST_TIMEOUT_MS, send);
+    } catch (error) {
+      // The line took the request and never answered.
+      if (error instanceof SyncTransportError) throw new StaffAdminError('offline');
+      throw error;
     }
-    if (!response.ok) throw (await decisionRefusal(response)) ?? (await refused(response));
-    return response.json().catch(() => null);
   };
 
   return {
@@ -188,10 +206,15 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
 
     async createRole({ actingUserId, name, copyFromRoleId }) {
-      const json = (await call(actingUserId, 'POST', '/v1/roles', { name, copyFromRoleId })) as {
-        readonly roleId?: unknown;
-      } | null;
+      const role = JSON.stringify([actingUserId, name, copyFromRoleId]);
+      if (addingRole?.role !== role) addingRole = { role, key: config.newId() };
+      const json = (await call(actingUserId, 'POST', '/v1/roles', {
+        name,
+        copyFromRoleId,
+        key: addingRole.key,
+      })) as { readonly roleId?: unknown } | null;
       if (typeof json?.roleId !== 'string') throw new StaffAdminError('unexpected');
+      addingRole = null;
       return { roleId: json.roleId };
     },
 
@@ -204,10 +227,17 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
 
     async addStore({ actingUserId, name, kind }) {
-      const json = (await call(actingUserId, 'POST', '/v1/tenant/stores', { name, kind })) as {
+      const store = JSON.stringify([actingUserId, name, kind]);
+      if (addingStore?.store !== store) addingStore = { store, key: config.newId() };
+      const json = (await call(actingUserId, 'POST', '/v1/tenant/stores', {
+        name,
+        kind,
+        key: addingStore.key,
+      })) as {
         readonly store?: { readonly id?: unknown };
       } | null;
       if (typeof json?.store?.id !== 'string') throw new StaffAdminError('unexpected');
+      addingStore = null;
       return { storeId: json.store.id };
     },
 

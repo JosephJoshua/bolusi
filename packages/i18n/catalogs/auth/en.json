@@ -5,6 +5,11 @@
     "reenroll": "Re-enroll",
     "emptyUsers": "No one can sign in on this phone yet. Ask the store owner for help.",
     "idleLocked": "Locked after a while unused. Your work is safe.",
+    "idleLockedOnly": "Locked after a while unused.",
+    "manualLocked": "The screen is locked. Unsaved intakes are kept.",
+    "sessionEnded": "The session ended. Enter your PIN to sign in again.",
+    "removed": "This account can no longer sign in at this store. Ask the store owner.",
+    "removedNamed": "{name}’s account can no longer sign in at this store. Ask the store owner.",
     "search": "Search name",
     "noMatches": "No matching names",
     "locked": "PIN locked",
@@ -13,6 +18,7 @@
   },
   "pin": {
     "title": "Enter your PIN",
+    "notChecked": "The PIN could not be checked. Try again.",
     "wrong": "Wrong PIN.",
     "attemptsLeft": "{count, plural, one {# try left.} other {# tries left.}}",
     "wait": "Too many wrong tries. Try again in {duration}.",
@@ -101,6 +107,7 @@
     "pickStoreFirst": "Choose a store first.",
     "nameDeviceFirst": "Name the phone first.",
     "needsConnection": "You’re offline. Connect, then try again.",
+    "unreached": "The server can’t be reached yet. Try again.",
     "wrongCredentials": "Wrong account name or password. Try again.",
     "notOwner": "This isn’t an owner account.",
     "success": "All set",
@@ -221,6 +228,7 @@
     "webCleared": "Web access for {name} is removed."
   },
   "pc": {
+    "pickPrinter": "Pick a printer",
     "enrollTitle": "Register this computer",
     "deviceNameField": "Computer name",
     "deviceNamePlaceholder": "For example: Counter computer",
@@ -233,7 +241,8 @@
     "noStorage": "This browser cannot keep Bolusi’s data",
     "noStorageHint": "Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).",
     "otherTab": "Bolusi is already open in another tab",
-    "otherTabHint": "Close that tab, then reload this page.",
+    "otherTabHint": "Close that tab first.",
+    "reload": "Reload",
     "backTo": "Back to {name}",
     "otherPerson": "Not you?",
     "showPassword": "Show password",
@@ -302,7 +311,7 @@
       "micDenied": "The microphone isn’t allowed yet. Allow it in Windows Settings › Privacy › Microphone.",
       "micFailed": "The microphone won’t start. Close other apps that use it."
     },
-    "idleLocked": "Locked after a while unused. Unsaved intakes are kept."
+    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues."
   },
   "limits": {
     "loadFailed": "The limits could not be loaded.",
@@ -1874,10 +1883,13 @@
     "waitingTitle": "Waiting for the owner’s approval",
     "waitingBody": "The owner approves it in Settings › Devices. This page opens by itself once approved.",
     "checkAgain": "Check now",
+    "stillWaiting": "Not approved yet.",
     "cancelRequest": "Cancel the request",
     "refusedTitle": "Request refused",
     "refusedBody": "The owner refused this browser. Talk to the owner if needed, then ask again.",
-    "startAgain": "Start again"
+    "startAgain": "Start again",
+    "otherStore": "This browser still holds another store’s data. Sign out of this browser, then sign in again.",
+    "revoked": "Bolusi can no longer be opened in this browser. Ask the store owner if this is a mistake."
   },
   "audit": {
     "title": "Change history",
@@ -1966,6 +1978,9 @@
       "roleLimitsChanged": "Limits changed",
       "deviceEnrolled": "Device registered",
       "deviceRenamed": "Device renamed",
+      "deviceRequestApproved": "Device request approved",
+      "deviceRequestRefused": "Device request refused",
+      "deviceRequestWithdrawn": "Device request withdrawn",
       "deviceRequested": "Device asked to register",
       "deviceRevoked": "Device blocked",
       "storeCreated": "Store added",
@@ -1982,8 +1997,6 @@
       "authLogin": "Signed in with password",
       "permissionDenied": "Access refused",
       "unknown": "Staff record changed",
-      "deviceRequestApproved": "Personal device approved",
-      "deviceRequestRefused": "Personal device refused",
       "heldWorkAccepted": "Held records taken in",
       "heldWorkDeclined": "Held records turned down"
     },

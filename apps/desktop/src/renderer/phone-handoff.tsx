@@ -5,6 +5,7 @@
 import { t, type TranslationKey } from '@bolusi/i18n';
 import type { HandoffAsk, HandoffKind, HandoffPageLabels, VideoMime } from '@bolusi/schemas';
 import { Banner, Button, Dialog, QrCode, Spinner, type DrawnSignature } from '@bolusi/ui-web';
+import { clsx } from 'clsx';
 import { RefreshCw, Smartphone } from 'lucide-react';
 
 import { CORE_EVENTS, type HandoffEvent, type HandoffOpened } from '../core/api.js';
@@ -73,6 +74,8 @@ export type PhoneLink =
       readonly urls: readonly string[];
       /** The phone has opened the page. */
       readonly paired: boolean;
+      /** This PC has no line to the server right now: what the phone sends waits there. */
+      readonly cut: boolean;
     };
 
 export type HandoffResult =
@@ -187,7 +190,7 @@ export class PhoneLinkStore {
       const opened = await this.handoff.pair(pageLabels());
       this.set(
         opened.ok
-          ? { state: 'ready', id: opened.id, urls: opened.urls, paired: false }
+          ? { state: 'ready', id: opened.id, urls: opened.urls, paired: false, cut: false }
           : { state: 'problem', problem: opened.problem },
       );
     } catch {
@@ -223,6 +226,10 @@ export class PhoneLinkStore {
     const link = this.link;
     if (link.state !== 'ready' || event.id !== link.id) return;
     if (event.type !== 'photo' && event.type !== 'signature' && event.type !== 'video') {
+      if (event.type === 'cut' || event.type === 'back') {
+        this.set({ ...link, cut: event.type === 'cut' });
+        return;
+      }
       if (event.type === 'paired') {
         this.set({ ...link, paired: true });
         return;
@@ -267,6 +274,7 @@ export function PhoneHandoffDialog({
   title,
   backLabel,
   onBack,
+  instead,
   onNewCode,
   onClose,
 }: {
@@ -277,32 +285,50 @@ export function PhoneHandoffDialog({
   /** Back to the webcam or the on-screen pad, when this PC has one. */
   readonly backLabel: string | null;
   readonly onBack: () => void;
+  /** Another way to do the step, where this PC cannot do it itself; `lead` when it is the one left. */
+  readonly instead: (lead: boolean) => React.ReactNode;
   readonly onNewCode: () => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const url = link.state === 'ready' ? link.urls[0] : undefined;
   const paired = link.state === 'ready' && link.paired;
+  const cut = link.state === 'ready' && link.cut;
+  // Without internet the phone cannot take the step: what this PC can do itself leads.
+  const offline = link.state === 'problem' && link.problem === 'offline';
+  const other =
+    backLabel === null ? (
+      instead(offline)
+    ) : (
+      <Button
+        label={backLabel}
+        variant={offline ? 'primary' : 'text'}
+        {...(offline ? {} : { edge: 'start' as const })}
+        onClick={onBack}
+        data-testid="desktop.handoff.back"
+      />
+    );
   return (
     <Dialog
       open={open}
       onRequestClose={onClose}
       title={title}
-      description={paired ? undefined : t('core.handoff.scanHint')}
+      description={url === undefined || paired ? undefined : t('core.handoff.scanHint')}
+      banner={cut ? <Banner tone="warning" message={t('core.handoff.cut')} /> : undefined}
       closeLabel={t('core.action.close')}
       testId="desktop.handoff"
-      aside={
-        backLabel === null ? undefined : (
-          <Button
-            label={backLabel}
-            variant="text"
-            edge="start"
-            onClick={onBack}
-            data-testid="desktop.handoff.back"
-          />
-        )
-      }
+      aside={offline ? undefined : other}
       footer={
-        paired ? (
+        offline ? (
+          <>
+            <Button
+              label={t('core.action.retry')}
+              icon={RefreshCw}
+              onClick={onNewCode}
+              data-testid="desktop.handoff.retry"
+            />
+            {other}
+          </>
+        ) : paired ? (
           <Button
             label={t('core.handoff.newCode')}
             variant="text"
@@ -312,20 +338,27 @@ export function PhoneHandoffDialog({
         ) : null
       }
     >
-      <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 text-center">
+      <div
+        className={clsx(
+          'flex flex-col items-center justify-center gap-4 text-center',
+          link.state !== 'problem' && 'min-h-[280px]',
+        )}
+      >
         {link.state === 'opening' || link.state === 'none' ? <Spinner size={24} /> : null}
         {paired ? (
           <div className="flex flex-col items-center gap-3" data-testid="desktop.handoff.onPhone">
             <Smartphone size={40} aria-hidden className="text-primary" />
             <p className="text-heading font-semibold text-text">{t(ON_PHONE[kind])}</p>
-            <p
-              role="status"
-              className="flex items-center gap-2 text-body text-text-muted"
-              data-testid="desktop.handoff.status"
-            >
-              <Spinner />
-              {t('core.handoff.waitingSend')}
-            </p>
+            {cut ? null : (
+              <p
+                role="status"
+                className="flex items-center gap-2 text-body text-text-muted"
+                data-testid="desktop.handoff.status"
+              >
+                <Spinner />
+                {t('core.handoff.waitingSend')}
+              </p>
+            )}
           </div>
         ) : null}
         {!paired && url !== undefined ? (
@@ -337,14 +370,16 @@ export function PhoneHandoffDialog({
                 {url}
               </span>
             </p>
-            <p
-              role="status"
-              className="flex items-center gap-2 text-body text-text"
-              data-testid="desktop.handoff.status"
-            >
-              <Spinner />
-              {t('core.handoff.waiting')}
-            </p>
+            {cut ? null : (
+              <p
+                role="status"
+                className="flex items-center gap-2 text-body text-text"
+                data-testid="desktop.handoff.status"
+              >
+                <Spinner />
+                {t('core.handoff.waiting')}
+              </p>
+            )}
           </>
         ) : null}
         {link.state === 'problem' ? (
@@ -352,13 +387,19 @@ export function PhoneHandoffDialog({
             className="flex w-full flex-col items-center gap-4"
             data-testid="desktop.handoff.problem"
           >
-            <Banner tone="danger" message={t(`core.handoff.${link.problem}`)} className="w-full" />
-            <Button
-              label={t('core.action.retry')}
-              icon={RefreshCw}
-              onClick={onNewCode}
-              data-testid="desktop.handoff.retry"
+            <Banner
+              tone={offline ? 'warning' : 'danger'}
+              message={t(`core.handoff.${link.problem}`)}
+              className="w-full text-start"
             />
+            {offline ? null : (
+              <Button
+                label={t('core.action.retry')}
+                icon={RefreshCw}
+                onClick={onNewCode}
+                data-testid="desktop.handoff.retry"
+              />
+            )}
           </div>
         ) : null}
       </div>

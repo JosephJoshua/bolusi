@@ -38,6 +38,7 @@ import {
   keptCustomerSql,
   underKept,
 } from '../shared/same-customer.js';
+import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -49,6 +50,7 @@ import {
   SALE_NUMBER_PREFIX,
   OPENING_BON_DOCUMENT_KIND,
   SALES_DOCUMENT_KIND,
+  SALES_OP,
   SALES_PERMISSION,
   type CashRoundingStep,
 } from './constants.js';
@@ -1037,11 +1039,17 @@ async function nextSaleNumberHandler(
 ): Promise<QueryPage<{ readonly saleNumber: string }>> {
   const prefix = `${SALE_NUMBER_PREFIX}${deviceCode(input.deviceId)}-`;
   // A cart opened for a QR payment holds its number too, rung up or not.
-  const [sold, carts] = await Promise.all([
+  const [sold, carts, refused] = await Promise.all([
     maxSaleCounter(qctx.db, 'salesSales', qctx, prefix).executeTakeFirst(),
     maxSaleCounter(qctx.db, 'salesCheckouts', qctx, prefix).executeTakeFirst(),
+    highestRefusedCounter(
+      qctx.db,
+      [SALES_OP.saleRecorded, SALES_OP.checkoutOpened],
+      'saleNumber',
+      prefix,
+    ),
   ]);
-  const highest = Math.max(Number(sold?.counter ?? 0), Number(carts?.counter ?? 0));
+  const highest = Math.max(Number(sold?.counter ?? 0), Number(carts?.counter ?? 0), refused);
   return {
     rows: [{ saleNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

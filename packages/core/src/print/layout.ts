@@ -55,8 +55,12 @@ interface Group {
   readonly keepWithNext: boolean;
 }
 
-/** In 1/216 inch, ESC/P's finest line-feed unit: an image band is 8 dots at 72 dpi. */
-const IMAGE_BAND_UNITS = 24;
+/**
+ * The room an 8-dot image band is given, in 1/216 inch. Its feed is 24 of the printer's own units
+ * (`escp.ts`): 24/216 inch on a 9-pin head, 24/180 on a 24-pin one, whose dots are further apart.
+ * The printer's kind is unknown, so the taller is reserved and the slip ends on its form on both.
+ */
+const IMAGE_BAND_UNITS = (24 / 180) * 216;
 /** A blank line at the top of each form, so the first line never prints on the perforation. */
 const TOP_LINES = 1;
 /** A line left blank above each perforation, so nothing prints across the tear. */
@@ -74,8 +78,11 @@ const BODY_SHARE = 0.56;
  * the next band it would run into the line below.
  */
 const BANDS_PER_TEXT_LINE = 2;
-/** Bands left blank between a signer's name above and the line they sign on: about half an inch. */
-const SIGNING_BANDS = 5;
+/**
+ * Bands left blank between a signer's role and the line they sign on: about half an inch, or a third
+ * once blank lines are given up to stay on one form.
+ */
+const signingBands = (spacing: Spacing): number => (spacing === 'roomy' ? 5 : 3);
 /** The narrowest signature slot beside a QR code; narrower and the signatures go above it. */
 const MIN_SIGNATURE_SLOT = 14;
 
@@ -475,6 +482,7 @@ function linkGroup(
   link: PrintLink,
   signatures: SignaturesBlock | null,
   geometry: TextGeometry,
+  spacing: Spacing,
 ): Group {
   const width = geometry.columns;
   const bitmap = qrBitmap(link.modules);
@@ -514,7 +522,7 @@ function linkGroup(
       left[band] = row;
       band += BANDS_PER_TEXT_LINE;
     }
-    band += SIGNING_BANDS - BANDS_PER_TEXT_LINE + 1;
+    band += signingBands(spacing) - BANDS_PER_TEXT_LINE + 1;
     for (const row of [rule, ...names]) {
       left[band] = row;
       band += BANDS_PER_TEXT_LINE;
@@ -807,7 +815,7 @@ function closingGroups(doc: PrintDocument, geometry: TextGeometry, spacing: Spac
   const groups = blockGroups(doc.closing, width, spacing);
   if (link !== null) {
     const signatures = (doc.closing[signatureAt] as SignaturesBlock | undefined) ?? null;
-    const group = linkGroup(link, signatures, geometry);
+    const group = linkGroup(link, signatures, geometry, spacing);
     if (signatureAt >= 0) groups[signatureAt] = group;
     else groups.push(group);
   }

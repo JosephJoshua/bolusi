@@ -214,6 +214,7 @@ describe('re-enrolling a phone that still holds unsent changes', () => {
     storeId: STORE_A.id,
     storeName: STORE_A.name,
     replacesDeviceId: null,
+    pendingMedia: 0,
     unsynced: [
       { userId: 'user-ana', name: 'Ana', count: 3, types: ['repair.ticket_opened'] },
       { userId: 'user-gone', name: null, count: 1, types: ['auth.pin_changed'] },

@@ -744,7 +744,7 @@ describe('counter app over demo data', () => {
   });
 
   it('records a down payment at the counter, and only an owner changes one', async () => {
-    const { printReceipt } = await drawerPrinter();
+    const { pulseDrawer } = await drawerPrinter();
     renderApp();
     await openTicket('Petrus Yikwa');
     fireEvent.click(byTestId('repair.desk.ticket.downPayment.record'));
@@ -799,7 +799,7 @@ describe('counter app over demo data', () => {
       expect(byTestId('repair.desk.ticket.balance').textContent).toContain('35.000'),
     );
     // Taken by EDC, then a record put right: no cash moved, so the drawer stays shut.
-    expect(printReceipt).not.toHaveBeenCalled();
+    expect(pulseDrawer).not.toHaveBeenCalled();
   });
 
   it('tells a manager a DP change goes to an owner as soon as the amount is typed', async () => {
@@ -824,7 +824,7 @@ describe('counter app over demo data', () => {
   });
 
   it('says what goes back, and through what, when a cancelled servisan’s DP was above its fee', async () => {
-    const { printReceipt } = await drawerPrinter();
+    const { pulseDrawer } = await drawerPrinter();
     renderApp();
     await onBoard();
     await showView('pickup');
@@ -840,15 +840,15 @@ describe('counter app over demo data', () => {
     expect(handover).toMatch(/Kembalikan lewat QRIS BCA\s*Rp\u00A030\.000/);
     // The cash part comes out of the drawer, so it opens: once, and only once the handover is saved.
     await captureHandover();
-    expect(printReceipt).not.toHaveBeenCalled();
+    expect(pulseDrawer).not.toHaveBeenCalled();
     fireEvent.click(byTestId('repair.desk.handover.submit'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.handover')).toBeNull());
-    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
-    expect(printReceipt.mock.calls[0]![0]).toEqual(DRAWER_PULSE);
+    await waitFor(() => expect(pulseDrawer).toHaveBeenCalledTimes(1));
+    expect(pulseDrawer.mock.calls[0]![0]).toEqual(DRAWER_PULSE);
   });
 
   it('hands a phone back only once the rest is paid, with the change shown', async () => {
-    const { printReceipt } = await drawerPrinter();
+    const { pulseDrawer } = await drawerPrinter();
     renderApp();
     await onBoard();
     await showView('pickup');
@@ -899,7 +899,7 @@ describe('counter app over demo data', () => {
       expect(screen.queryByTestId('repair.desk.handover.changeCheck')).toBeNull(),
     );
     // Nothing was saved: the handover is still open to put right, and the drawer shut.
-    expect(printReceipt).not.toHaveBeenCalled();
+    expect(pulseDrawer).not.toHaveBeenCalled();
     expect(byTestId('repair.desk.handover')).toBeTruthy();
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '20000' },
@@ -908,7 +908,7 @@ describe('counter app over demo data', () => {
     await waitFor(() => expect(screen.queryByTestId('repair.desk.handover')).toBeNull());
     expect(screen.queryByTestId('repair.desk.handover.changeCheck')).toBeNull();
     await waitFor(() =>
-      expect(printReceipt.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]),
+      expect(pulseDrawer.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]),
     );
     // Then the bill the customer takes home is offered, as it stands after the handover.
     await waitFor(() => expect(chosenSlip()).toBe('Nota servisan'));
@@ -1257,7 +1257,7 @@ describe('money after pickup on the servisan', () => {
   }
 
   it('lets an owner give part of a paid bill back, and the bill shows it came off', async () => {
-    const { printReceipt } = await drawerPrinter();
+    const { pulseDrawer } = await drawerPrinter();
     renderApp();
     await onBoard();
     await showView('returned');
@@ -1282,13 +1282,13 @@ describe('money after pickup on the servisan', () => {
     fireEvent.click(await screen.findByTestId('money.desk.refund.confirm.confirm'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.refund')).toBeNull());
     await waitFor(() => expect(text('repair.desk.ticket.reduced')).toBe('−Rp50.000'));
-    expect(printReceipt.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]);
+    expect(pulseDrawer.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]);
     expect(byTestId('repair.desk.ticket.balance').textContent).toContain('Sisa bayar');
     expect(text('repair.desk.ticket.balance')).toContain('SisabayarRp0');
   });
   // Android QA round B: beyond the limit the manager was only told "Melebihi batasmu".
   it('lets a manager ask an owner to give back beyond their limit', async () => {
-    const { printReceipt } = await drawerPrinter();
+    const { pulseDrawer } = await drawerPrinter();
     renderApp();
     await onBoard();
     await switchTo('Maria Kogoya');
@@ -1304,7 +1304,7 @@ describe('money after pickup on the servisan', () => {
     fireEvent.click(byTestId('money.desk.refund.submit'));
     await screen.findByText('Permintaan dikirim ke pemilik.');
     // Nothing came off yet: the owner decides first, and the drawer stays shut.
-    expect(printReceipt).not.toHaveBeenCalled();
+    expect(pulseDrawer).not.toHaveBeenCalled();
     expect(screen.queryByTestId('repair.desk.ticket.reduced')).toBeNull();
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Kembalikan uang');
   });

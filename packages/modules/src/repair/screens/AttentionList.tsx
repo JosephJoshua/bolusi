@@ -37,6 +37,7 @@ import {
   type,
   useBleed,
   useDataArriving,
+  useDataStalled,
   CoachedPressable,
   Icon,
   size,
@@ -60,6 +61,7 @@ import {
   ATTENTION_SECTION_COPY,
   VISIT_DECIDES,
   attentionEmpty,
+  askedItem,
   attentionGroups,
   comparePhotos,
   flaggedPhotoCopy,
@@ -113,7 +115,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { PricePartStep } from './PricePartStep.js';
 import { StoreSetupRows } from './StoreBasicsList.js';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AttentionListProps {
@@ -123,6 +125,13 @@ export interface AttentionListProps {
   /** This person's own changes the server refused, still to be looked at (the shell knows them). */
   readonly refused: number;
   readonly onOpenRequest: (row: AttentionRequest) => void;
+  /**
+   * A request or a flag to open as its row would (a tapped notification), once Perlu dicek has it:
+   * one still on its way opens when it arrives, unless this person opened something else first.
+   */
+  readonly openId?: string | undefined;
+  /** It was opened, or something else was: it is not asked for again. */
+  readonly onOpened?: (() => void) | undefined;
   /** A servisan holding parts in another Kualitas than agreed, opened on its notice. */
   /** Absent where the servisan is not open from here (another store's): its row only reads. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
@@ -168,6 +177,8 @@ export function AttentionList({
   now,
   refused,
   onOpenRequest,
+  openId,
+  onOpened,
   onOpenTicket,
   onOpenList,
   visiting = false,
@@ -186,6 +197,7 @@ export function AttentionList({
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
   const arriving = useDataArriving();
+  const stalled = useDataStalled();
   const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
@@ -248,6 +260,7 @@ export function AttentionList({
   const skips = !visiting && keepsRecurringCosts(money);
 
   const open = (item: RankedRow): void => {
+    onOpened?.();
     const section = sectionId(item, testID);
     if (item.section === 'list') onOpenList?.(item.id);
     else if (item.section === 'requests') onOpenRequest(item.request);
@@ -268,6 +281,14 @@ export function AttentionList({
       });
     }
   };
+
+  const read = query.status === 'ready' ? query.data : null;
+  useEffect(() => {
+    if (openId === undefined || read === null) return;
+    const item = askedItem(read, readAt, openId);
+    if (item !== undefined) open(item);
+    // Looked up again each time the list is read; the handlers of that moment open it.
+  }, [openId, read]);
 
   /** What opens a row, or nothing while a step is being saved or where its place is not open. */
   const opener = (item: RankedRow): (() => void) | undefined =>
@@ -632,6 +653,19 @@ export function AttentionList({
             waiting.length === 0 &&
             !setupShown
           ) {
+            // Its first syncs fail: said in words, with the way to what stopped them.
+            if (arriving && stalled) {
+              return (
+                <EmptyState
+                  title={t('sync.firstSync.stalled')}
+                  hint={t('sync.firstSync.stalledHint')}
+                  createLabel={t('sync.status.screenTitle')}
+                  onCreate={onOpenSyncStatus}
+                  ctaVariant="secondary"
+                  testID={`${testID}.stalled`}
+                />
+              );
+            }
             // A new phone's first sync is still bringing the store's records: not news yet.
             if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
             // Nor before the prices are looked at.
@@ -1235,7 +1269,7 @@ function FlaggedActions({
               }
             : openRecord !== null
               ? { label: openRecord.label, onPress: openRecord.open, id: 'openRecord' }
-              : null;
+            : null;
   if (open === null) return check;
   const opens = (
     <Button

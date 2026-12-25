@@ -15,6 +15,7 @@ import {
   composeReminder,
   composeConflict,
   composeDevice,
+  composeDeviceBlocked,
   composeMessageLimit,
   composeOrder,
   composePart,
@@ -54,11 +55,17 @@ describe('payload shapes (api/04-push §4)', () => {
     expect('channelId' in push).toBe(false);
   });
 
-  test('conflict carries exactly title, body, data{category,route,params:{conflictId}}, channelId', () => {
-    const push = composeConflict(CONFLICT_ID, 'id');
+  test('conflict carries exactly title, body, data{category,route,params:{conflictId,storeId}}, channelId', () => {
+    const push = composeConflict(CONFLICT_ID, STORE_ID, 'id');
     if (!('title' in push)) throw new Error('expected a visible push');
     expect(new Set(Object.keys(push))).toEqual(new Set(['data', 'title', 'body', 'channelId']));
     expect(push.data).toEqual({
+      category: 'conflict',
+      route: 'conflicts',
+      params: { conflictId: CONFLICT_ID, storeId: STORE_ID },
+    });
+    // One about the whole business names no store.
+    expect(composeConflict(CONFLICT_ID, null, 'id').data).toEqual({
       category: 'conflict',
       route: 'conflicts',
       params: { conflictId: CONFLICT_ID },
@@ -84,7 +91,7 @@ describe('payload shapes (api/04-push §4)', () => {
     // notification onto a default channel and silently defeats the per-category mute (api/04-push §5).
     // The server DERIVES it from `@bolusi/schemas`' `pushChannelId`; asserting against that same
     // function proves the server side never re-hardcodes a bare category (the original task-107 bug).
-    expect((composeConflict(CONFLICT_ID, 'id') as { channelId: string }).channelId).toBe(
+    expect((composeConflict(CONFLICT_ID, STORE_ID, 'id') as { channelId: string }).channelId).toBe(
       pushChannelId('conflict'),
     );
     expect((composeDevice(DEVICE_ID, 'id') as { channelId: string }).channelId).toBe(
@@ -104,8 +111,8 @@ describe('locale fallback matrix (07-i18n §8, api/04 §4)', () => {
 
   test('composition renders the resolved locale — en and id differ, and match the catalog', () => {
     const i18n = getI18nInstance();
-    const en = composeConflict(CONFLICT_ID, 'en');
-    const id = composeConflict(CONFLICT_ID, 'id');
+    const en = composeConflict(CONFLICT_ID, STORE_ID, 'en');
+    const id = composeConflict(CONFLICT_ID, STORE_ID, 'id');
     if (!('title' in en) || !('title' in id)) throw new Error('expected visible pushes');
     // Proven against the SAME instance in the target locale — not a hardcoded sentence.
     expect(en.title).toBe(i18n.t('push.conflict.title', { lng: 'en' }));
@@ -116,8 +123,8 @@ describe('locale fallback matrix (07-i18n §8, api/04 §4)', () => {
   });
 
   test('the compose functions take a resolved Locale, never an Accept-Language header (07-i18n §9)', () => {
-    // Structural: composeConflict/composeDevice have arity (id, locale) — no header parameter exists.
-    expect(composeConflict.length).toBe(2);
+    // Structural: composeConflict/composeDevice have arity (ids, locale) — no header parameter exists.
+    expect(composeConflict.length).toBe(3);
     expect(composeDevice.length).toBe(2);
   });
 });
@@ -126,10 +133,11 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push §4; security-guide �
   test('SEC-RT-03 (push leg): every composed push validates against the api/04 §4 shape', () => {
     for (const push of [
       composeSync(),
-      composeConflict(CONFLICT_ID, 'id'),
-      composeConflict(CONFLICT_ID, 'en'),
+      composeConflict(CONFLICT_ID, STORE_ID, 'id'),
+      composeConflict(CONFLICT_ID, STORE_ID, 'en'),
       composeDevice(DEVICE_ID, 'id'),
       composeDevice(DEVICE_ID, 'en'),
+      composeDeviceBlocked(DEVICE_ID, 'id'),
       composeApproval(REQUEST_ID, STORE_ID, 'id'),
       composeApproval(REQUEST_ID, STORE_ID, 'en'),
     ]) {
@@ -197,15 +205,15 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push §4; security-guide �
       noteBody: 'pelanggan minta refund penuh sekarang juga',
     };
     for (const locale of ['id', 'en'] as const) {
-      const serialized = wire(composeConflict(entity.id, locale));
+      const serialized = wire(composeConflict(entity.id, STORE_ID, locale));
       expect(serialized).not.toContain(entity.customerName);
       expect(serialized).not.toContain(entity.amountIdr);
       expect(serialized).not.toContain(entity.noteBody);
-      // The only entity-derived value on the wire is the id (a UUID) inside params.
-      const push = composeConflict(entity.id, locale) as {
+      // The only entity-derived values on the wire are ids (UUIDs) inside params.
+      const push = composeConflict(entity.id, STORE_ID, locale) as {
         data: { params: { conflictId: string } };
       };
-      expect(Object.keys(push.data.params)).toEqual(['conflictId']);
+      expect(Object.keys(push.data.params)).toEqual(['conflictId', 'storeId']);
       expect(push.data.params.conflictId).toBe(entity.id);
     }
   });
@@ -213,14 +221,14 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push §4; security-guide �
 
 /** One of every notification with a place, so a new category cannot be left out here. */
 const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, ComposedPush> = {
-  conflict: composeConflict(CONFLICT_ID, 'id'),
+  conflict: composeConflict(CONFLICT_ID, STORE_ID, 'id'),
   device: composeDevice(DEVICE_ID, 'id'),
   summary: composeSummary('2026-12-22', 'id'),
   approval: composeApproval(REQUEST_ID, STORE_ID, 'id'),
-  part: composePart(REQUEST_ID, 'id'),
-  price: composePrice(REQUEST_ID, 'id'),
-  order: composeOrder(REQUEST_ID, 'ordered', 'id'),
-  booking: composeBooking(REQUEST_ID, 'id'),
+  part: composePart(REQUEST_ID, STORE_ID, 'id'),
+  price: composePrice(REQUEST_ID, STORE_ID, 'id'),
+  order: composeOrder(REQUEST_ID, STORE_ID, 'ordered', 'id'),
+  booking: composeBooking(REQUEST_ID, STORE_ID, 'id'),
   reorder: composeReorder(STORE_ID, 'id'),
   ahead: composeAhead('id'),
   messages: composeMessageLimit(STORE_ID, false, 'id'),
