@@ -89,7 +89,14 @@ import {
   customerWaits,
 } from '../flows.js';
 import { flaggedMissing } from '../phone-check.js';
-import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
+import {
+  stepBesideCancel,
+  ticketMainStep,
+  type TicketMainStep,
+  useTicketPage,
+  waitingCancel,
+  waitingKinds,
+} from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
   lineCaption,
@@ -334,11 +341,19 @@ export function TicketPane({
     recordMessage(kind, row.id);
   };
 
-  // An owner who may answer a waiting cancel gets the answer as the next step.
-  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
-  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
-  // A waiting cancel holds the work: no next step is pushed until it is answered.
-  const next = cancelAsked === undefined ? layout.next : null;
+  const approvals = query.status === 'ready' ? query.data.approvals : [];
+  const cancelAsked = waitingCancel(approvals);
+  const next = stepBesideCancel(cancelAsked, layout.next);
+  const main =
+    ticket === undefined
+      ? null
+      : ticketMainStep(
+          approvals,
+          next,
+          ticketMoneyActions(ticket, runtime.hasPermission),
+          runtime.limitOf,
+        );
+  const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
 
   const label = (action: TicketAction): string =>
     ticketActionLabel(action, can, ticket?.technicianId ?? null);
@@ -524,7 +539,11 @@ export function TicketPane({
             <StatusChip status={ticketStatus(row)} />
             {debt === null ? null : (
               <span className="contents" data-testid="repair.desk.ticket.unpaid">
-                <Chip label={tn('repair.board.unpaid')} icon={Wallet} tone="warning" />
+                <Chip
+                  label={tn('repair.board.owed', { amount: formatMoney(debt.balance.balance) })}
+                  icon={Wallet}
+                  tone="warning"
+                />
               </span>
             )}
             {customerWaits(row) ? (
@@ -628,8 +647,7 @@ export function TicketPane({
             ) : null}
           </div>
         ) : null}
-        {answer === undefined &&
-        next === null &&
+        {main === null &&
         layout.alternative === null &&
         messageKind === null &&
         nextPhone === null &&
@@ -637,19 +655,13 @@ export function TicketPane({
           // The next step leads. A narrow pane wraps the buttons rather than push the last one out
           // of sight.
           <div className="flex flex-wrap items-center gap-2">
-            {answer === undefined ? null : (
-              <Button
-                label={tn('repair.approval.answer')}
-                variant="primary"
-                onClick={() => setStep({ kind: 'approval', requestId: answer.id })}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.action.answerCancel"
-              />
-            )}
+            {main === null || main.kind === 'action' ? null : renderMain(main)}
             {next === null ? null : (
               <Button
                 label={label(next)}
-                variant="primary"
+                // One filled button: an answer leads, and where the other store closed its servisan
+                // on this phone the warning on top does.
+                variant={main?.kind === 'action' && closedThere === null ? 'primary' : 'secondary'}
                 onClick={() => perform(next, row)}
                 busy={runner.busy}
                 data-testid={`repair.desk.ticket.action.${next}`}
@@ -700,6 +712,31 @@ export function TicketPane({
     );
   }
 
+  /** The filled step that is not one of the servisan's own: an answer, or money changing hands. */
+  function renderMain(
+    step: Exclude<TicketMainStep, { readonly kind: 'action' }>,
+  ): React.JSX.Element {
+    const shown = {
+      answer: { label: tn('repair.approval.answer'), testId: 'action.answer' },
+      receive: { label: tm('money.kas.receive'), testId: 'receive' },
+      refund: { label: tm('money.refund.title'), testId: 'refund' },
+    }[step.kind];
+    return (
+      <Button
+        label={shown.label}
+        variant="primary"
+        onClick={() => {
+          setDone(null);
+          if (step.kind === 'answer') setStep({ kind: 'approval', requestId: step.request.id });
+          else if (step.kind === 'refund') setStep({ kind: 'refund' });
+          else if (debt !== null) setStep({ kind: 'receive', balance: debt.balance });
+        }}
+        disabled={runner.busy}
+        data-testid={`repair.desk.ticket.${shown.testId}`}
+      />
+    );
+  }
+
   function renderBody(row: TicketDetailRow): React.JSX.Element {
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     const wait = waitingFact(row, can.intake);
@@ -711,6 +748,7 @@ export function TicketPane({
     const theirs = forStoreFact(row);
     return (
       <>
+        {closedThere === null ? null : <Banner tone="warning" message={closedThere} />}
         {row.failedMessage === null ? null : (
           <Banner
             tone="warning"
@@ -762,16 +800,7 @@ export function TicketPane({
           <FactGrid>
             <Fact
               label={theirs.label}
-              value={
-                <>
-                  {theirs.value}
-                  {theirs.closed === null ? null : (
-                    <span className="block text-small font-semibold text-warning">
-                      {theirs.closed}
-                    </span>
-                  )}
-                </>
-              }
+              value={theirs.value}
               wide
               testId="repair.desk.ticket.forStore"
             />
@@ -1029,7 +1058,6 @@ export function TicketPane({
     const deciding = actions.includes('decidePrice');
     const notCharged = repairNotCharged(row);
     const moneyActions = ticketMoneyActions(row, runtime.hasPermission);
-    const receivable = moneyActions.receive && debt !== null ? debt.balance : null;
     return (
       <Section
         title={tn('repair.ticket.price')}
@@ -1127,57 +1155,26 @@ export function TicketPane({
           }}
         />
         {debt === null ? null : (
-          <div className="flex items-center justify-between gap-4">
-            <p
-              className={`text-small ${debt.overdue ? 'text-danger' : 'text-text-muted'}`}
-              data-testid="repair.desk.ticket.debt"
-            >
-              {debt.detail}
-            </p>
-            {receivable === null ? null : (
-              <Button
-                label={tm('money.kas.receive')}
-                variant="text"
-                size="sm"
-                edge="end"
-                onClick={() => {
-                  setDone(null);
-                  setStep({ kind: 'receive', balance: receivable });
-                }}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.receive"
-              />
-            )}
-          </div>
+          <p
+            className={`text-small ${debt.overdue ? 'text-danger' : 'text-text-muted'}`}
+            data-testid="repair.desk.ticket.debt"
+          >
+            {debt.detail}
+          </p>
         )}
-        {moneyActions.refund === 'due' || moneyActions.reduce ? (
-          <div className="-mr-2 flex flex-wrap justify-end gap-2">
-            {moneyActions.refund === 'due' ? (
-              <Button
-                label={tm('money.refund.title')}
-                variant="text"
-                size="sm"
-                onClick={() => {
-                  setDone(null);
-                  setStep({ kind: 'refund' });
-                }}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.refund"
-              />
-            ) : null}
-            {moneyActions.reduce ? (
-              <Button
-                label={tm('money.reduce.action')}
-                variant="text"
-                size="sm"
-                onClick={() => {
-                  setDone(null);
-                  setStep({ kind: 'reduce' });
-                }}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.reduce"
-              />
-            ) : null}
+        {moneyActions.reduce ? (
+          <div className="-mr-2 flex justify-end">
+            <Button
+              label={tm('money.reduce.action')}
+              variant="text"
+              size="sm"
+              onClick={() => {
+                setDone(null);
+                setStep({ kind: 'reduce' });
+              }}
+              disabled={runner.busy}
+              data-testid="repair.desk.ticket.reduce"
+            />
           </div>
         ) : null}
         {!deciding || pending.length === 0 ? null : (

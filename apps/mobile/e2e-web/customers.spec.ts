@@ -132,6 +132,19 @@ test('a number another customer has is said, and two alike are told apart at int
     'Yulianus Wenda',
   );
   await shoot(page, 'edit-same-number');
+  // The same person after all: the join opens on the one who has the number.
+  await tap(page, 'sales.customers.edit.sameNumber.act');
+  await expect(
+    page
+      .getByTestId(/^sales\.customers\.join\.option\./)
+      .filter({ visible: true })
+      .first(),
+  ).toContainText('Yulianus Wenda');
+  await shoot(page, 'edit-to-join');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await tap(page, 'sales.customers.page.edit');
+  await page.getByTestId('sales.customers.edit.name.field').first().fill('Yulianus Wenda');
+  await page.getByTestId('sales.customers.edit.phone.field').first().fill(phone);
   await tap(page, 'sales.customers.edit.primary');
   await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
   await page.getByRole('button', { name: 'Kembali' }).first().click();

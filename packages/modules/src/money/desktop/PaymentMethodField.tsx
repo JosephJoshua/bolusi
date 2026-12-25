@@ -46,22 +46,20 @@ export function PaymentMethodField({
       className={align === 'end' ? 'flex flex-col items-end gap-3' : 'flex flex-col gap-3'}
       data-testid={testId}
     >
-      <Segmented
-        label={tm('money.pay.method')}
-        options={methods.map((method) => ({
-          value: method.account,
-          label: method.label,
-        }))}
-        value={chosen}
-        onChange={(next) => onChange({ account: next, reference: '' })}
-        testId={`${testId}.methods`}
-      />
+      <div className={align === 'end' ? 'flex w-full justify-end' : 'contents'}>
+        <Segmented
+          label={tm('money.pay.method')}
+          options={methods.map((method) => ({
+            value: method.account,
+            label: method.label,
+          }))}
+          value={chosen}
+          onChange={(next) => onChange({ account: next, reference: '' })}
+          testId={`${testId}.methods`}
+        />
+      </div>
       {error === undefined ? null : (
-        <p
-          role="alert"
-          className="self-start text-small text-danger"
-          data-testid={`${testId}.error`}
-        >
+        <p role="alert" className="text-small text-danger" data-testid={`${testId}.error`}>
           {error}
         </p>
       )}

@@ -271,7 +271,7 @@ for (const [width, height] of [
     await check(`lost-other-store-${size}`);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'HP sudah kembali' }).first().click();
-    await expect(page.getByTestId('repair.desk.takeBack.bill')).toContainText('Gratis');
+    await expect(page.getByTestId('repair.desk.takeBack.bill')).toContainText('Belum ada biaya');
     await check(`never-taken-${size}`);
     await page.getByTestId('repair.desk.takeBack.submit').click();
     await expect(page.getByTestId('repair.desk.ticket.outsideJob.0')).toContainText('Gratis');

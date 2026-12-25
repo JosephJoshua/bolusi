@@ -111,8 +111,12 @@ export interface JoinPicker {
   readonly retry: () => void;
 }
 
-export function useJoinPicker(customer: Pick<CustomerRow, 'id' | 'name' | 'phone'>): JoinPicker {
-  const [text, setText] = useState('');
+/** `find`: a name to open the search on, when the other record is already known. */
+export function useJoinPicker(
+  customer: Pick<CustomerRow, 'id' | 'name' | 'phone'>,
+  find = '',
+): JoinPicker {
+  const [text, setText] = useState(find);
   const [tries, setTries] = useState(0);
   const query = useCustomers(tries);
   const { id, name, phone } = customer;
@@ -153,23 +157,17 @@ export function joinOptionFacts(
   return joinFactsWhole([...customerRowFacts(row, categories), ...moneyFacts(row)]);
 }
 
-/** The bon limit that holds once joined, and the one that no longer does; nothing without either. */
+/** The bon limit that holds once joined; nothing when neither had one. */
 function limitAsk(mine: CustomerListRow, other: CustomerListRow): string[] {
-  const kept = { amount: formatMoney(mine.bonLimit), name: mine.name };
-  const dropped = { amount: formatMoney(other.bonLimit), name: other.name };
-  return [
-    ...(mine.bonLimit > 0
-      ? [tsales('sales.join.askLimit', kept)]
-      : other.bonLimit > 0
-        ? [tsales('sales.join.askNoLimit', kept)]
-        : []),
-    ...(other.bonLimit > 0 ? [tsales('sales.join.askLimitDropped', dropped)] : []),
-  ];
+  if (mine.bonLimit > 0) {
+    return [tsales('sales.join.askLimit', { name: mine.name, amount: formatMoney(mine.bonLimit) })];
+  }
+  return other.bonLimit > 0 ? [tsales('sales.join.askNoLimit', { name: mine.name })] : [];
 }
 
 /**
  * What is asked before two records are joined: both people by number and money, so a namesake
- * shows, then what happens, and whose price, bon limit and order link hold.
+ * shows, then what happens, each fact on its own line, with the bon limit that holds.
  */
 export function joinAsk(
   mine: CustomerListRow,
@@ -187,10 +185,9 @@ export function joinAsk(
     people: `${person(other)}\n\n${person(mine)}`,
     effect: [
       tsales('sales.join.askHint', { name: mine.name }),
-      tsales('sales.join.askTerms', { name: mine.name }),
       ...limitAsk(mine, other),
       tsales('sales.join.askUndo'),
-    ].join(' '),
+    ].join('\n'),
   };
 }
 

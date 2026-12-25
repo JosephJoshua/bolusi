@@ -12,7 +12,7 @@ import { REPAIR_OP } from '../src/repair/constants.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
-import { forStoreFact, lostOutsideNote } from '../src/repair/labels.js';
+import { forStoreFact, lostOutsideNote, storeJobBill } from '../src/repair/labels.js';
 import type { OutsideJobMoney } from '../src/repair/outside-jobs.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
 import { repairOperations } from '../src/repair/operations.js';
@@ -331,12 +331,21 @@ describe('a phone repaired by another store', () => {
   test('HP hilang says who has the phone and how far it is', async () => {
     const { first, second, sync } = await stores(7231);
     const ticketId = await sent(first, second.storeId);
+    const untaken = await sent(first, second.storeId);
     const note = async () => lostOutsideNote(await ticketOf(first, ticketId));
-    expect(await note()).toContain('Toko B: Belum diterima di sana');
+    expect(await note()).toBe(
+      'HP dikirim ke Toko B, belum diterima di sana. Hubungi toko itu dulu.',
+    );
     await sync(first);
     await taken(second);
     await sync(second);
-    expect(await note()).toContain('Toko B: Sudah diterima di sana');
+    expect(await note()).toBe('HP ada di Toko B. Hubungi toko itu dulu.');
+    // Never taken in there, and not called free: a bill may still come.
+    const { storeJob } = await ticketOf(first, untaken);
+    expect(storeJobBill(storeJob!, 'Toko B')).toEqual({
+      amount: 'Belum ada biaya',
+      note: 'Jika ada tagihan, biaya diisi otomatis.',
+    });
   });
 
   test('is found there by the first store’s number', async () => {

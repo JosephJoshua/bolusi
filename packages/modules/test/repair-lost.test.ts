@@ -226,9 +226,9 @@ describe('HP hilang on the page', () => {
     expect(finalActions(offered, 'page')).toEqual(['cancel']);
   });
 
-  test('the step says a DP the servisan holds goes back through Kas', () => {
+  test('the step says a DP the servisan holds goes back afterwards', () => {
     expect(lostDownPaymentNote(150_000)).toBe(
-      'Ada DP Rp\u00A0150.000. Kembalikan uang pelanggan lewat Kas.',
+      'Ada DP Rp\u00A0150.000. Kembalikan setelah HP ditandai hilang.',
     );
     expect(lostDownPaymentNote(null)).toBeNull();
     expect(lostDownPaymentNote(0)).toBeNull();

@@ -1174,7 +1174,7 @@ describe('cancelling (owners; the counter asks)', () => {
     expect(counter.query(`repair.ticket.approvals.${request!.id}`)).not.toBeNull();
     // The record says the cancel waits; the counter cannot answer it, so its work goes on below.
     expect(text(counter, 'repair.ticket.cancelWaiting')).toBe(tn('repair.approval.cancelWaiting'));
-    expect(counter.query('repair.ticket.action.answerCancel')).toBeNull();
+    expect(counter.query('repair.ticket.action.answer')).toBeNull();
     counter.unmount();
 
     // The owner finds the servisan, marked as waiting, and approves it there.
@@ -1183,8 +1183,8 @@ describe('cancelling (owners; the counter asks)', () => {
     expect(owner.query(`repair.board.row.${ticketId}.approvalWaiting`)).not.toBeNull();
     await press(owner, `repair.board.row.${ticketId}`);
     // The answer is the owner's next step on the record.
-    expect(text(owner, 'repair.ticket.action.answerCancel')).toBe(tn('repair.approval.answer'));
-    await press(owner, 'repair.ticket.action.answerCancel');
+    expect(text(owner, 'repair.ticket.action.answer')).toBe(tn('repair.approval.answer'));
+    await press(owner, 'repair.ticket.action.answer');
     await press(owner, 'repair.ticket.approval.primary');
     expect(await ticketRow(h, ticketId)).toMatchObject({
       outcome: 'cancelled',

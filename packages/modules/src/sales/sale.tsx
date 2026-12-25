@@ -1349,8 +1349,10 @@ export interface NewCustomerForm {
   readonly phone: string;
   readonly setPhone: (phone: string) => void;
   readonly phoneWrong: boolean;
-  /** Another customer has the number typed, in words; it may still be saved. */
-  readonly sameNumber: string | null;
+  /** Another customer who has the number typed; it may still be saved. */
+  readonly holder: { readonly id: string; readonly name: string } | null;
+  /** Picks `holder` for the sale instead of making a new customer. */
+  readonly pickHolder: () => void;
   readonly ready: boolean;
   readonly runner: ActionRunner;
   /** Saves the customer (or finds the same one) and picks them for the sale. */
@@ -1384,8 +1386,13 @@ export function useNewCustomer(
     phone,
     setPhone,
     phoneWrong,
-    sameNumber:
-      another === null ? null : tsales('sales.customers.sameNumber', { name: another.name }),
+    holder: another,
+    pickHolder: () => {
+      if (another === null) return;
+      sale.setCustomer(another);
+      reset();
+      onSaved();
+    },
     ready,
     runner,
     reset,

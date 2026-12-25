@@ -658,7 +658,8 @@ export function RepairBoardPage({
                   className="flex h-10 items-center text-body text-text-muted"
                   data-testid="repair.desk.board.results"
                 >
-                  {loaded === null || stale
+                  {/* A phone waiting to be taken in was found instead: no "0" over it. */}
+                  {loaded === null || stale || (loaded.total === 0 && incoming.phones.length > 0)
                     ? ''
                     : tn('repair.desk.results', { count: loaded.total })}
                 </p>

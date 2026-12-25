@@ -309,6 +309,8 @@ export interface Bookings {
   readonly remind: SendMessage;
   /** "Setujui", and the message that says so; false when only the message could not be opened. */
   readonly confirm: SendMessage;
+  /** The new time of a booking that was moved. */
+  readonly tellMoved: SendMessage;
   /** The intake filled in from a booking, for the phone the customer brought. */
   readonly intake: (booking: BookingRow) => IntakeDraft;
   readonly runner: ActionRunner;
@@ -357,7 +359,7 @@ export function useBookings(now: () => number): Bookings {
       (row) => row.id,
     ),
   );
-  const { remind, confirm, runner } = useBookingMessages(now);
+  const { remind, confirm, tellMoved, runner } = useBookingMessages(now);
   const options = useOfferedOptions();
   return {
     query,
@@ -387,6 +389,7 @@ export function useBookings(now: () => number): Bookings {
     ),
     remind,
     confirm,
+    tellMoved,
     intake: (booking) => bookingIntakeDraft(booking, options.lists),
     runner,
   };
@@ -807,6 +810,18 @@ function useBookingPart(
   };
 }
 
+/** Whether the customer of a booking just moved to `movedTo` is still to be told, and can be. */
+export function owesMovedNews(
+  booking: Pick<ListedBooking, 'at' | 'status' | 'customerPhone'>,
+  movedTo: number | null,
+): boolean {
+  return (
+    movedTo === booking.at &&
+    booking.status === 'booked' &&
+    whatsAppNumber(booking.customerPhone) !== null
+  );
+}
+
 /** `canArrive`: phones are taken in here, not on a visit to another store. */
 export function useBookingView(
   bookingId: string,
@@ -849,11 +864,7 @@ export function useBookingView(
               canBook &&
               lastAnswer(booking) !== null &&
               whatsAppNumber(booking.customerPhone) !== null,
-            tellMoved:
-              movedTo === booking.at &&
-              toldOf !== movedTo &&
-              booking.status === 'booked' &&
-              whatsAppNumber(booking.customerPhone) !== null,
+            tellMoved: toldOf !== movedTo && owesMovedNews(booking, movedTo),
           }),
     canCancel: allows('cancel'),
     part: useBookingPart(booking, allows('part'), runner),
@@ -1151,13 +1162,14 @@ export function useBookingForm(
       )
       .then((saved) => {
         if (saved === undefined) return;
+        const movedTo = booking === null || booking.at === at ? null : at;
+        const time = bookingTimeInText(at, now());
         say(
-          tn('repair.booking.saved', {
-            name: details.customerName,
-            time: bookingTimeInText(at, now()),
-          }),
+          movedTo === null
+            ? tn('repair.booking.saved', { name: details.customerName, time })
+            : tn('repair.booking.movedDone', { time }),
         );
-        onSaved(saved.bookingId, booking === null || booking.at === at ? null : at);
+        onSaved(saved.bookingId, movedTo);
       });
   };
   return {

@@ -62,6 +62,12 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
     'Yulianus Wenda',
   );
   await shoot(page, 'customer-same-number');
+  // Picked from there, the sale is theirs and no second record is made.
+  await tap(page, 'sales.sell.customer.new.sameNumber.act');
+  await expect(page.getByTestId('sales.sell.customer').first()).toContainText('Yulianus Wenda');
+  await tap(page, 'sales.sell.customer');
+  await fill(page, 'sales.sell.customer.search', 'Yakobus');
+  await tap(page, 'sales.sell.customer.add');
   await fill(page, 'sales.sell.customer.new.phone', '081234567890');
   await shoot(page, 'customer-new');
   await tap(page, 'sales.sell.customer.new.primary');

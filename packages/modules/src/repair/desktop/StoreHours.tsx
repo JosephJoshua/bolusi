@@ -336,6 +336,14 @@ function ClosureDialog({
           />
         )}
       </div>
+      {form.affected === 0 ? null : (
+        <div data-testid={`${id}.affected`}>
+          <Banner
+            tone="warning"
+            message={tn('repair.storeHours.affected', { count: form.affected })}
+          />
+        </div>
+      )}
       <TextField
         label={tn('repair.storeHours.note')}
         value={form.note}
@@ -345,14 +353,6 @@ function ClosureDialog({
         autoComplete="off"
         data-testid={`${id}.note`}
       />
-      {form.affected === 0 ? null : (
-        <div data-testid={`${id}.affected`}>
-          <Banner
-            tone="warning"
-            message={tn('repair.storeHours.affected', { count: form.affected })}
-          />
-        </div>
-      )}
     </TaskDialog>
   );
 }

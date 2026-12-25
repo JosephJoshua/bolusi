@@ -114,7 +114,10 @@ test('what the outside technician charges is filled in, corrected and paid from 
   await page.getByTestId('money.move.amount.field').fill('100000');
   await tap(page, 'money.move.receipt.press');
   await tap(page, 'money.move.primary');
+  // Paid, it is back on the servisan.
   await expect(page.getByTestId('money.move.primary')).toHaveCount(0);
+  await expect(paid).toContainText('Kurang');
+  await tap(page, 'repair.ticket.back');
   await tap(page, 'shell-tabs.attention');
   await readKind(page, 'outsidePay', 'Biaya servis di luar');
   await expect(row).toContainText('150.000');
@@ -235,8 +238,8 @@ test('a phone the other store never took in costs nothing, and HP hilang says wh
   await tap(page, 'repair.ticket.more.open');
   await page.getByRole('button', { name: 'HP sudah kembali' }).click();
   const bill = page.getByTestId('repair.takeBack.bill');
-  await expect(bill).toContainText('Gratis');
-  await expect(page.getByText('belum mencatat HP ini diterima')).toBeVisible();
+  await expect(bill).toContainText('Belum ada biaya');
+  await expect(page.getByText('biaya diisi otomatis')).toBeVisible();
   await shoot(page, '31-back-never-taken');
   await tap(page, 'repair.takeBack.primary');
   await expect(page.getByTestId('repair.ticket.outsideJob.0')).toContainText('Gratis');

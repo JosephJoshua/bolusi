@@ -489,11 +489,10 @@ export function useMarkLost(
     setSettlement,
     complete,
     dirty: reason.trim() !== '' || settlement.trim() !== '',
-    /** Who has the phone and what the store still owes for it, each a line; none when nothing. */
-    notes: [
-      ...(outside === null ? [] : [{ key: 'outside', text: outside }]),
-      ...(owed === null ? [] : [{ key: 'downPayment', text: owed }]),
-    ],
+    /** Who has the phone, to be asked first; null when it is here. */
+    outside,
+    /** The DP going back, said by the customer's settlement; null when none. */
+    owed,
     submit,
   };
 }

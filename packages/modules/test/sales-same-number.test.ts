@@ -80,6 +80,9 @@ describe('customers of one name and number at intake', () => {
     const hidden = plain(alikeFacts(row, false));
     expect(hidden).not.toContain('Rp');
     expect(hidden).not.toBe('');
+    // One fact a line: a line that wraps never ends in a hanging "·".
+    expect(shown.split('\n')).toHaveLength(3);
+    expect(shown).not.toContain('·');
   });
 });
 
@@ -92,18 +95,16 @@ describe('the bon limit when two records are joined', () => {
       ).effect,
     );
 
-  test('says the one that applies and the one dropped', () => {
-    expect(effect(500_000, 2_000_000)).toContain(
-      'Batas bon yang berlaku: Rp 500.000, milik Yohanis. Batas bon Rp 2.000.000 milik Markus tidak berlaku lagi.',
-    );
+  test('each fact stands on its own line, with the one limit that applies', () => {
+    expect(effect(500_000, 2_000_000).split('\n')).toEqual([
+      'Semua catatan pindah ke Yohanis.',
+      'Batas bon Yohanis yang berlaku: Rp 500.000.',
+      'Bisa dipisahkan lagi.',
+    ]);
   });
 
-  test('says when only one had a limit, and nothing when neither had', () => {
-    expect(effect(500_000, 0)).toContain('Rp 500.000');
-    expect(effect(500_000, 0)).not.toContain('tidak berlaku lagi');
-    expect(effect(0, 2_000_000)).toContain(
-      'Yohanis tidak boleh bon. Batas bon Rp 2.000.000 milik Markus tidak berlaku lagi.',
-    );
-    expect(effect(0, 0)).not.toMatch(/[Bb]atas bon/);
+  test('says when the limit is lost, and nothing when neither had one', () => {
+    expect(effect(0, 2_000_000).split('\n')).toContain('Yohanis tidak boleh bon.');
+    expect(effect(0, 0)).not.toMatch(/bon/);
   });
 });

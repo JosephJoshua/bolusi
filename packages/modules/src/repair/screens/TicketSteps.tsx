@@ -1109,14 +1109,14 @@ export function MarkLostStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {lost.outside === null ? null : (
+        <View style={styles.partsOut}>
+          <Banner variant="warning" message={lost.outside} testID={`${testID}.outside`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.lost.explain')}
       </Text>
-      {lost.notes.map(({ key, text }) => (
-        <Text key={key} style={[repairStyles.body, styles.consequence]} testID={`${testID}.${key}`}>
-          {text}
-        </Text>
-      ))}
       <TextInput
         label={tn('repair.lost.reason')}
         placeholder={tn('repair.lost.reasonHint')}
@@ -1134,6 +1134,11 @@ export function MarkLostStep({
           multiline
           testID={`${testID}.settlement`}
         />
+        {lost.owed === null ? null : (
+          <Text style={repairStyles.caption} testID={`${testID}.downPayment`}>
+            {lost.owed}
+          </Text>
+        )}
       </View>
     </FlowScreen>
   );

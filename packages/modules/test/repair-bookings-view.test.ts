@@ -23,6 +23,7 @@ import {
   bookingTimeInText,
   bookingsCount,
   listedBooking,
+  owesMovedNews,
   proposeHint,
 } from '../src/repair/bookings-view.js';
 import {
@@ -373,4 +374,14 @@ test('the board says the booked hour while the phone is worked on, on the day it
   expect(hour({ bookedAt: null })).toBeNull();
   expect(hour({ bookedAt: NOON - DAY })).toBeNull();
   expect(hour({ outcome: 'repaired' })).toBeNull();
+});
+
+test('the customer of a moved booking is still to be told of that time, when they can be', () => {
+  const moved = { at: NOON, status: 'booked', customerPhone: '+6281344556601' } as const;
+  expect(owesMovedNews(moved, NOON)).toBe(true);
+  // Never moved, moved again since, cancelled, or without a number to write to.
+  expect(owesMovedNews(moved, null)).toBe(false);
+  expect(owesMovedNews(moved, NOON + DAY)).toBe(false);
+  expect(owesMovedNews({ ...moved, status: 'cancelled' }, NOON)).toBe(false);
+  expect(owesMovedNews({ ...moved, customerPhone: null }, NOON)).toBe(false);
 });

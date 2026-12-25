@@ -989,7 +989,7 @@
     "bookingClosed": "The store is closed then. Pick another day or hour.",
     "closureNotFound": "These closed dates are not this store’s.",
     "closureCancelled": "These closed dates were already removed.",
-    "outside": "This phone is still out for repair. Record that it is back first.",
+    "outside": "The phone is still being repaired elsewhere. Record it back first.",
     "notOutside": "This phone is already in the store.",
     "outsideNotYours": "Only the counter or the technician holding this repair can send the phone out.",
     "outsideOther": "The phone is somewhere else for repair now. Open the repair again.",
@@ -1892,15 +1892,17 @@
   "lost": {
     "title": "Customer’s phone lost",
     "submit": "Mark lost",
-    "explain": "The servisan is closed because the phone is lost. Nothing is charged, and this cannot be undone.",
+    "explain": "The servisan closes with no charge and cannot be reopened.",
     "reason": "Reason",
     "reasonHint": "For example: stolen, or handed to the wrong person",
     "settlement": "How the customer was settled (optional)",
     "settlementHint": "For example: replaced with a similar phone, down payment returned",
-    "downPayment": "A down payment of {amount} was paid. Give the customer money back through Kas.",
+    "downPayment": "There is a down payment of {amount}. Give it back once the phone is marked lost.",
     "done": "Servisan closed: phone lost.",
-    "outside": "This phone is recorded as being with {name}. Call them before closing the servisan.",
-    "otherStore": "This phone is recorded as being at {name}: {stage}. Call that store before closing the servisan."
+    "outside": "The phone is with {name}. Contact them first.",
+    "otherStore": "The phone is at {name}. Contact that store first.",
+    "notTaken": "The phone was sent to {name} and not received there yet. Contact that store first.",
+    "returning": "The phone is on its way back from {name}. Contact that store first."
   },
   "reopen": {
     "title": "Reopen servisan?",
@@ -2292,7 +2294,8 @@
     "closed": "Store closed",
     "closedDay": "{day}: the store is closed. Pick another day.",
     "changeShort": "Change",
-    "cancelMessageOnly": "The booking for {time} is cancelled."
+    "cancelMessageOnly": "The booking for {time} is cancelled.",
+    "movedDone": "The booking moved to {time}."
   },
   "bookingPage": {
     "title": "Book a repair",
@@ -3093,7 +3096,7 @@
     "noteNeeded": "Details",
     "fee": "Check fee",
     "charges": "The customer pays a check fee of {amount} when collecting the phone.",
-    "partsOut": "Put these back in stock first if they weren’t used: {parts}.",
+    "partsOut": "Not returned to stock yet: {parts}.",
     "submit": "Mark as beyond repair",
     "needsReason": "Choose a reason first.",
     "needsNote": "Write the details first.",
@@ -3132,7 +3135,7 @@
     "noDate": "Pick the first closed day.",
     "addSave": "Save closed dates",
     "added": "Closed dates saved: {days}.",
-    "affected": "{count} bookings are already made on these dates. After saving, contact the customers in Bookings.",
+    "affected": "{count, plural, one {# booking is} other {# bookings are}} on these dates. Contact the customers from Bookings.",
     "booked": "{count} bookings fall when the store is closed. Contact the customers in Bookings.",
     "remove": "Remove",
     "removeTitle": "Remove closed dates {days}?",
@@ -3213,7 +3216,8 @@
     "number": "Number at {name}",
     "replaceTitle": "Take in the phone from the other store?",
     "replaceConfirm": "Take in phone",
-    "neverTaken": "{name} has not recorded taking in this phone, so it costs nothing. If a bill of theirs comes later, it replaces this by itself.",
-    "closedThere": "{name} recorded this phone as back or lost ({time}). Call that store before going on."
+    "neverTaken": "If a bill comes, the cost is filled in by itself.",
+    "closedThere": "{name} recorded this phone as back or lost. Contact that store first.",
+    "noBill": "No cost yet"
   }
 }

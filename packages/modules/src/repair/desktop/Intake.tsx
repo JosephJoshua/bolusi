@@ -715,7 +715,7 @@ export function CustomerFields({
                   )}
                   {alike.has(row.id) ? (
                     <p
-                      className="text-small text-text-muted"
+                      className="whitespace-pre-line text-small text-text-muted"
                       data-testid={`repair.desk.intake.match.${row.id}.facts`}
                     >
                       {alike.get(row.id)}
@@ -1702,7 +1702,7 @@ function PriceFields({
           </div>
         )}
         {intakeDownPayment(draft) > 0 ? (
-          <div className="mt-3">
+          <div className="mt-3 mr-12">
             <PaymentMethodField
               accounts={accounts}
               deposit={deposit}
