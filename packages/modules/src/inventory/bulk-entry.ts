@@ -162,12 +162,13 @@ const tooLong = (max: number): CellProblem => ({
 
 /**
  * A count as a sheet writes it: "1.500" is fifteen hundred, "10,0" is ten, and a part of a piece
- * ("1.5") is no count. Null when it is not a whole number.
+ * ("1.5") is no count, nor is "2,000", which may be two or two thousand. Null when it is not a
+ * whole number.
  */
 export function readCount(text: string): number | null {
   const typed = text.replace(/\s/g, '');
   if (/^\d{1,3}(?:\.\d{3})+$/.test(typed)) return Number(typed.replace(/\./g, ''));
-  const whole = /^(\d+)(?:[.,]0+)?$/.exec(typed);
+  const whole = /^(\d+)(?:[.,]0{1,2})?$/.exec(typed);
   return whole === null ? null : Number(whole[1]);
 }
 

@@ -15,9 +15,8 @@ import {
   cleanTags,
   cleanValues,
   formatItemName,
-  optionBase,
   optionName,
-  productsByBase,
+  productJoiner,
   losesStockedField,
   stockedField,
   valueKey,
@@ -1592,14 +1591,14 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         const adding = details(item);
         const category = categoryOf(adding.categoryId);
         // As the command: items that differ only in the stocked field's value are one product's.
-        const base = category === null ? null : optionBase(category, adding, adding.models);
         const joined =
-          category === null || base === null || base === ''
+          category === null
             ? null
-            : (productsByBase(
+            : productJoiner(
                 category,
                 items.filter((one) => one.categoryId === category.id),
-              ).get(base) ?? newId('prod'));
+                () => newId('prod'),
+              )(adding, adding.models);
         const id = add({ ...adding, productId: productOf(item) ?? joined });
         if (counted[i]! > 0) countIn(id, counted[i]!);
         return id;

@@ -5,7 +5,7 @@
 import { initI18n } from '@bolusi/i18n';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { DomainError } from '@bolusi/core';
 
 import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
@@ -162,14 +162,40 @@ describe('addItems in a category with stock per option', () => {
     expect(hitam!['onHand']).toBe(3);
   });
 
-  test('a later sheet joins the product already listed, and the same option again is refused', async () => {
+  test('a later sheet joins the product already listed; the same option again is its own item', async () => {
     const { h, add } = await setup(7605);
     const [hitam] = await add([colour('Hitam', 'iPhone 13')]);
     const [biru] = await add([colour('Biru', 'iPhone 13')]);
     expect(biru!['productId']).toBe(hitam!['productId']);
-    const again = await add([colour('Hitam', 'iPhone 13')]).catch((e: unknown) => e);
-    expect(refusalKeyOf(again)).toBe('inventory.refusal.optionTaken');
-    expect((await h.queryInventory('listItems', {}, h.ownerId)).rows).toHaveLength(2);
+    const [again] = await add([colour('Hitam', 'iPhone 13')]);
+    expect(again!['productId']).toBeNull();
+    expect((await h.queryInventory('listItems', {}, h.ownerId)).rows).toHaveLength(3);
+  });
+
+  test('rows of one option told apart by something the name leaves out all save', async () => {
+    const h = await harness(7608);
+    const { categoryId } = (await h.runInventory(
+      'addCategory',
+      { ...CASES, fields: [...CASES.fields, { id: 'q', label: 'Mutu', kind: 'one', options: [] }] },
+      h.ownerId,
+    )) as { categoryId: string };
+    const row = (mutu: string, warna: string) => ({
+      ...colour(warna, 'iPhone 13'),
+      categoryId,
+      values: { q: [mutu], w: [warna] },
+    });
+    const { itemIds } = (await h.runInventory(
+      'addItems',
+      { items: [row('Ori', 'Hitam'), row('KW', 'Hitam'), row('KW', 'Biru')] },
+      h.storeOwnerId,
+    )) as { itemIds: string[] };
+    const products = await Promise.all(
+      itemIds.map(
+        async (itemId) =>
+          (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0]!['productId'],
+      ),
+    );
+    expect(products).toEqual([expect.any(String), null, products[0]]);
   });
 
   test('typed names join by what is left without the option', async () => {
@@ -292,6 +318,8 @@ describe('reading a row of the sheet', () => {
       1500, 10, 10, 1_250_000, 7,
     ]);
     expect(['1.5', '2,5', '-1', 'habis'].map(readCount)).toEqual([null, null, null, null]);
+    // Two, or two thousand: asked again, never guessed.
+    expect(['2,000', '12.0000', '1,500'].map(readCount)).toEqual([null, null, null]);
     expect(counted('1.500')).toBe(1500);
   });
 

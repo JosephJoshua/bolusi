@@ -257,10 +257,25 @@ export function formatNamesProducts(
   );
 }
 
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/** Where `value` last stands in `name` as words of its own ("Red" is not in "Redmi"), or -1. */
+function lastWordAt(name: string, value: string): number {
+  if (value === '') return -1;
+  const joins = (a: string | undefined, b: string | undefined): boolean =>
+    a !== undefined && b !== undefined && LETTER_OR_DIGIT.test(a) && LETTER_OR_DIGIT.test(b);
+  for (let at = name.lastIndexOf(value); at >= 0; at = name.lastIndexOf(value, at - 1)) {
+    const end = at + value.length;
+    if (!joins(name[at - 1], value[0]) && !joins(value[value.length - 1], name[end])) return at;
+    if (at === 0) break;
+  }
+  return -1;
+}
+
 /** A product's name: an option's name without its value (the colour), however it was written. */
 export function withoutValue(name: string, value: string): string {
-  const at = name.toLowerCase().lastIndexOf(value.toLowerCase());
-  if (value === '' || at < 0) return name;
+  const at = lastWordAt(name.toLowerCase(), value.toLowerCase());
+  if (at < 0) return name;
   const rest = `${name.slice(0, at)} ${name.slice(at + value.length)}`.replace(/\s+/g, ' ').trim();
   return rest === '' ? name : rest;
 }
@@ -287,25 +302,51 @@ export function optionBase(
   );
 }
 
-/** A category's products, each by the name its options share (`optionBase`). */
-export function productsByBase(
+/** An item as `productJoiner` reads it. */
+interface OptionItem {
+  readonly name: string;
+  readonly nameAuto: boolean;
+  readonly values: FieldValues;
+}
+
+/**
+ * Which product each item added to a category belongs to: the one whose options share its name
+ * (`optionBase`), or a new one. Null for an item that is no option, and for one whose value that
+ * product already has: they differ in something the name leaves out (Ori and KW), so it stays an
+ * item of its own.
+ */
+export function productJoiner(
   category: Pick<CategoryShape, 'fields' | 'nameFormat'>,
-  items: readonly {
-    readonly name: string;
-    readonly nameAuto: boolean;
-    readonly values: FieldValues;
+  listed: readonly (OptionItem & {
     readonly models: readonly PhoneFit[];
     readonly archived: boolean;
     readonly productId: string | null;
-  }[],
-): Map<string, string> {
+  })[],
+  newId: () => string,
+): (item: OptionItem, fits: readonly PhoneFit[]) => string | null {
+  const field = stockedField(category);
+  /** By the name its options share. */
   const products = new Map<string, string>();
-  for (const item of items) {
+  /** The values each product has, by its id, also of an option named otherwise since. */
+  const taken = new Map<string, Set<string>>();
+  const valueOf = (item: OptionItem): string => valueKey(item.values[field?.id ?? '']?.[0] ?? '');
+  for (const item of listed) {
     if (item.archived || item.productId === null) continue;
+    const values = taken.get(item.productId) ?? new Set<string>();
+    taken.set(item.productId, values.add(valueOf(item)));
     const base = optionBase(category, item, item.models);
     if (base !== null && base !== '') products.set(base, item.productId);
   }
-  return products;
+  return (item, fits) => {
+    const base = optionBase(category, item, fits);
+    if (base === null || base === '') return null;
+    const productId = products.get(base) ?? newId();
+    products.set(base, productId);
+    const values = taken.get(productId) ?? new Set<string>();
+    if (values.has(valueOf(item))) return null;
+    taken.set(productId, values.add(valueOf(item)));
+    return productId;
+  };
 }
 
 /** Only the fields the category has, each once, blanks dropped; a one-value field keeps one. */
