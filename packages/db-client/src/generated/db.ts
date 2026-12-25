@@ -1394,6 +1394,7 @@ export interface RepairStoreIntakeOptions {
 }
 
 export interface RepairStoreJobs {
+  claimOf: string | null;
   closedAt: number | null;
   closedBy: string | null;
   complaint: string | null;
@@ -1403,6 +1404,7 @@ export interface RepairStoreJobs {
   deviceModel: string | null;
   devicePasscode: string | null;
   id: string | null;
+  lostAt: number | null;
   note: string | null;
   price: number | null;
   repaired: number | null;

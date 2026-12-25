@@ -75,6 +75,7 @@
     "storeJobSent": "HP dikirim ke toko lain",
     "storeJobTaken": "HP dari toko lain diterima",
     "storeJobReturned": "HP diserahkan kembali ke toko asal",
+    "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana",
     "storeJobClosed": "Servis di toko lain ditutup"
   },
   "action": {
@@ -3187,6 +3188,9 @@
     "taken": "Sudah diterima di sana",
     "repaired": "Sudah selesai diperbaiki",
     "unrepaired": "Tidak jadi diperbaiki",
+    "lost": "HP dilaporkan hilang di sana",
+    "claimOf": "Klaim garansi servisan {number}",
+    "back": "HP ini sudah kembali di {name}. Catat serah terimanya.",
     "bill": "Tagihan dari {name}",
     "returning": "HP dikirim kembali dari",
     "billLater": "Terisi otomatis setelah toko itu mencatat HP diserahkan.",

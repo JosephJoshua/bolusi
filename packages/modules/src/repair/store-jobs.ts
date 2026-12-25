@@ -16,6 +16,7 @@ import type {
 import { z } from 'zod';
 
 import { REPAIR_PERMISSION, REPAIR_STORE_JOB_ENTITY } from './constants.js';
+import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import type { RepairDatabase, RepairStoreJobsTable } from './schema.js';
 
 export const repairStoreJobsTable: ProjectionTableManifest = {
@@ -35,6 +36,7 @@ export const repairStoreJobsTable: ProjectionTableManifest = {
     note: 'text',
     sent_by: 'text',
     sent_at: 'integer',
+    claim_of: 'text',
     taken_ticket_id: 'text',
     taken_by: 'text',
     taken_at: 'integer',
@@ -42,13 +44,14 @@ export const repairStoreJobsTable: ProjectionTableManifest = {
     repaired: 'integer',
     returned_by: 'text',
     returned_at: 'integer',
+    lost_at: 'integer',
     closed_by: 'text',
     closed_at: 'integer',
   },
   primaryKey: ['id'],
   entityType: REPAIR_STORE_JOB_ENTITY,
   entityIdColumn: 'id',
-  projectionVersion: 1,
+  projectionVersion: 2,
 };
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -88,6 +91,7 @@ export const storeJobSentApplier: ProjectionApplier<RepairDatabase> = async (db,
     };
     complaint: string;
     note: string;
+    claimOf?: string | null;
   }>(op);
   await say(
     db,
@@ -103,6 +107,7 @@ export const storeJobSentApplier: ProjectionApplier<RepairDatabase> = async (db,
       devicePasscode: payload.device.passcode,
       complaint: payload.complaint,
       note: payload.note,
+      claimOf: payload.claimOf ?? null,
       sentBy: op.userId,
       sentAt: op.timestamp,
     },
@@ -134,17 +139,41 @@ export const storeJobReturnedApplier: ProjectionApplier<RepairDatabase> = async 
       repaired: repaired ? 1 : 0,
       returnedBy: op.userId,
       returnedAt: op.timestamp,
+      lostAt: null,
     })
     .where('id', '=', op.entityId)
     .where((eb) => eb.or([eb('returnedAt', 'is', null), eb('returnedAt', '<=', op.timestamp)]))
     .execute();
-  const said = await storeJobPrice(db, op.entityId);
+  await billOutsideJob(db, op.entityId);
+};
+
+/** The other store has the phone again after giving it back, or lost it: it bills nothing. */
+export const storeJobWithdrawnApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { fromStoreId, lost } = payloadOf<{ fromStoreId: string; lost: boolean }>(op);
+  await say(db, op, { storeId: fromStoreId, toStoreId: op.storeId ?? '' }, {});
+  await db
+    .updateTable('repairStoreJobs')
+    .set({
+      price: null,
+      repaired: null,
+      returnedBy: null,
+      returnedAt: null,
+      lostAt: lost ? op.timestamp : null,
+    })
+    .where('id', '=', op.entityId)
+    .where((eb) => eb.or([eb('returnedAt', 'is', null), eb('returnedAt', '<=', op.timestamp)]))
+    .execute();
+  await billOutsideJob(db, op.entityId);
+};
+
+/** The first store owes what the other bills, on its repair of that trip once the phone is back. */
+async function billOutsideJob(db: Db, jobId: string): Promise<void> {
   await db
     .updateTable('repairOutsideJobs')
-    .set({ price: said })
-    .where('storeJobId', '=', op.entityId)
+    .set({ price: await storeJobPrice(db, jobId) })
+    .where('storeJobId', '=', jobId)
     .execute();
-};
+}
 
 export const storeJobClosedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { toStoreId } = payloadOf<{ toStoreId: string }>(op);
@@ -181,6 +210,8 @@ export interface StoreJobOut {
   readonly toStoreId: string;
   readonly takenAt: number | null;
   readonly returnedAt: number | null;
+  /** When the other store recorded the phone lost; null while it did not. */
+  readonly lostAt: number | null;
   /** What the other store charges; null until it gives the phone back. */
   readonly price: number | null;
   readonly repaired: boolean | null;
@@ -193,7 +224,7 @@ export async function openStoreJob(
 ): Promise<StoreJobOut | null> {
   const row = await db
     .selectFrom('repairStoreJobs')
-    .select(['id', 'toStoreId', 'takenAt', 'returnedAt', 'price', 'repaired'])
+    .select(['id', 'toStoreId', 'takenAt', 'returnedAt', 'lostAt', 'price', 'repaired'])
     .where('ticketId', '=', ticketId)
     .where('tenantId', '=', tenantId)
     .where('storeId', '=', storeId)
@@ -206,6 +237,7 @@ export async function openStoreJob(
     toStoreId: row.toStoreId,
     takenAt: row.takenAt === null ? null : Number(row.takenAt),
     returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
+    lostAt: row.lostAt === null ? null : Number(row.lostAt),
     price: row.price === null ? null : Number(row.price),
     repaired: row.repaired === null ? null : Number(row.repaired) === 1,
   };
@@ -217,6 +249,8 @@ export interface StoreJobHere {
   readonly fromStoreId: string;
   /** The first store's own number for it; null until its record of sending it is here. */
   readonly ticketNumber: string | null;
+  /** The first store has the phone again (or closed its servisan), whatever this store recorded. */
+  readonly closedAt: number | null;
 }
 
 /** The job a servisan of this store was opened for; null for a customer's own phone. */
@@ -226,14 +260,19 @@ export async function storeJobHere(
 ): Promise<StoreJobHere | null> {
   const row = await db
     .selectFrom('repairStoreJobs')
-    .select(['id', 'storeId', 'ticketNumber'])
+    .select(['id', 'storeId', 'ticketNumber', 'closedAt'])
     .where('takenTicketId', '=', ticketId)
     .where('tenantId', '=', tenantId)
     .where('toStoreId', '=', storeId)
     .executeTakeFirst();
   return row === undefined
     ? null
-    : { id: row.id, fromStoreId: row.storeId, ticketNumber: row.ticketNumber };
+    : {
+        id: row.id,
+        fromStoreId: row.storeId,
+        ticketNumber: row.ticketNumber,
+        closedAt: row.closedAt === null ? null : Number(row.closedAt),
+      };
 }
 
 /** A phone another store sent here, not taken in yet. */
@@ -251,6 +290,37 @@ export interface StoreJobRow {
   readonly sentAt: number;
   /** That store as this store's customer, from an earlier phone of theirs; null the first time. */
   readonly customerId: string | null;
+  /** This store's own repair the phone comes back from, with its warranty's end; null for none. */
+  readonly claimOf: {
+    readonly ticketId: string;
+    readonly ticketNumber: string;
+    readonly warrantyUntil: number;
+  } | null;
+}
+
+/** What the job of a servisan opened for another store says of it so far; null for any other. */
+export async function storeJobSaid(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  { tenantId, storeId, ticketId }: TicketAt,
+) {
+  const row = await db
+    .selectFrom('repairStoreJobs')
+    .select(['id', 'storeId', 'price', 'repaired', 'returnedAt', 'lostAt'])
+    .where('takenTicketId', '=', ticketId)
+    .where('tenantId', '=', tenantId)
+    .where('toStoreId', '=', storeId)
+    .where('sentAt', 'is not', null)
+    .executeTakeFirst();
+  return row === undefined
+    ? null
+    : {
+        id: row.id,
+        fromStoreId: row.storeId,
+        price: row.price === null ? null : Number(row.price),
+        repaired: row.repaired === null ? null : Number(row.repaired) === 1,
+        returned: row.returnedAt !== null,
+        lost: row.lostAt !== null,
+      };
 }
 
 export const storeJobsInput = z.object({}).strict();
@@ -289,6 +359,7 @@ export const storeJobsQuery = {
         .execute();
       for (const row of earlier) customers.set(row.storeId, row.customerId);
     }
+    const claims = await claimsUnderWarranty(qctx, storeId, rows);
     return {
       rows: rows.map((row) => ({
         id: row.id,
@@ -303,8 +374,56 @@ export const storeJobsQuery = {
         note: row.note ?? '',
         sentAt: Number(row.sentAt),
         customerId: customers.get(row.storeId) ?? null,
+        claimOf: claims.get(row.id) ?? null,
       })),
       nextCursor: null,
     };
   },
 } as const;
+
+/**
+ * This store's own finished repairs that phones on their way here come back from: the first store's
+ * claim names its earlier servisan, whose repair this store did. Only one with a warranty that no
+ * claim holds in the store; whoever takes it in sees whether the warranty still runs.
+ */
+async function claimsUnderWarranty(
+  { db, tenantId }: QueryContext<RepairDatabase>,
+  storeId: string,
+  jobs: readonly { readonly id: string; readonly claimOf: string | null }[],
+): Promise<Map<string, NonNullable<StoreJobRow['claimOf']>>> {
+  const claims = new Map<string, NonNullable<StoreJobRow['claimOf']>>();
+  for (const job of jobs) {
+    if (job.claimOf === null) continue;
+    const repaired = await db
+      .selectFrom('repairStoreJobs as j')
+      .innerJoin('repairTickets as t', 't.id', 'j.takenTicketId')
+      .select(['t.id', 't.ticketNumber', 't.repairTypesJson', 't.returnedAt'])
+      .where('j.tenantId', '=', tenantId)
+      .where('j.toStoreId', '=', storeId)
+      .where('j.ticketId', '=', job.claimOf)
+      .where('t.storeId', '=', storeId)
+      .where('t.outcome', '=', 'repaired')
+      .where('t.location', '=', 'returned')
+      .where('t.claimOfTicketId', 'is', null)
+      .orderBy('t.returnedAt', 'desc')
+      .executeTakeFirst();
+    if (repaired === undefined) continue;
+    const until = warrantyUntil(
+      JSON.parse(repaired.repairTypesJson) as RecordedRepairType[],
+      repaired.returnedAt === null ? null : Number(repaired.returnedAt),
+    );
+    const claimed = await db
+      .selectFrom('repairTickets')
+      .select('id')
+      .where('claimOfTicketId', '=', repaired.id)
+      .where('location', '=', 'in_store')
+      .executeTakeFirst();
+    if (until === null || claimed !== undefined) continue;
+    claims.set(job.id, {
+      ticketId: repaired.id,
+      ticketNumber: repaired.ticketNumber,
+      warrantyUntil: until,
+    });
+  }
+  return claims;
+}

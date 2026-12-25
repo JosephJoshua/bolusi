@@ -316,6 +316,7 @@ async function checkOne(
           tenantId,
           ...identity,
           storeId: one.storeId,
+          otherStoreId: null,
           type: PLATFORM_OP.conflictDetected,
           entityType: PLATFORM_ENTITY.conflict,
           entityId: deps.newOpLogId(),

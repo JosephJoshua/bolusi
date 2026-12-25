@@ -1151,6 +1151,11 @@ export function TicketDetail({
                   />
                 </View>
               )}
+              {theirs === null || theirs.back === null ? null : (
+                <View style={styles.untold}>
+                  <Banner variant="warning" message={theirs.back} testID={`${testID}.backThere`} />
+                </View>
+              )}
               <Card freshId={row.id} testID={`${testID}.summary`}>
                 <View style={styles.statusRow}>
                   <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
@@ -1285,7 +1290,14 @@ export function TicketDetail({
                       ))}
                     </Fact>
                   )}
-                  {theirs === null ? null : <Fact {...theirs} wide testID={`${testID}.forStore`} />}
+                  {theirs === null ? null : (
+                    <Fact
+                      label={theirs.label}
+                      value={theirs.value}
+                      wide
+                      testID={`${testID}.forStore`}
+                    />
+                  )}
                   {outsideJobs.map((one, index) => (
                     <Fact
                       key={one.job.id}

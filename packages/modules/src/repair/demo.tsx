@@ -1671,6 +1671,7 @@ export function demoRepairRuntime(
               id: 'job-0',
               fromStoreId: DEMO_OTHER_STORES[0].id,
               ticketNumber: 'M2K-0031',
+              closedAt: null,
             },
           }
         : t,
@@ -1745,6 +1746,7 @@ export function demoRepairRuntime(
           note: 'Pelanggan minta data tidak dihapus',
           sentAt: now - 5 * HOUR,
           customerId: null,
+          claimOf: null,
         },
       ]
     : [];
@@ -2512,6 +2514,7 @@ export function demoRepairRuntime(
                 id: sentHere.id,
                 fromStoreId: sentHere.fromStoreId,
                 ticketNumber: sentHere.ticketNumber,
+                closedAt: null,
               },
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
@@ -3201,10 +3204,17 @@ export function demoRepairRuntime(
                     ? {
                         takenAt: clock.tick(),
                         returnedAt: clock.tick(),
+                        lostAt: null,
                         price: 350_000,
                         repaired: true,
                       }
-                    : { takenAt: null, returnedAt: null, price: null, repaired: null }),
+                    : {
+                        takenAt: null,
+                        returnedAt: null,
+                        lostAt: null,
+                        price: null,
+                        repaired: null,
+                      }),
                 },
           photos: [...t.photos, photoRow(sentOutPhotoSlot(photo.mediaId), photo)],
         },

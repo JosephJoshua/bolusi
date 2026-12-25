@@ -75,6 +75,7 @@
     "storeJobSent": "Phone sent to another store",
     "storeJobTaken": "Phone from another store taken in",
     "storeJobReturned": "Phone handed back to its store",
+    "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there",
     "storeJobClosed": "Repair at another store closed"
   },
   "action": {
@@ -3187,6 +3188,9 @@
     "taken": "Taken in there",
     "repaired": "Repaired",
     "unrepaired": "Not repaired",
+    "lost": "Reported lost there",
+    "claimOf": "Warranty claim on repair {number}",
+    "back": "This phone is back at {name}. Record its handover.",
     "bill": "Bill from {name}",
     "returning": "Phone sent back from",
     "billLater": "Filled in by itself once that store records handing the phone over.",

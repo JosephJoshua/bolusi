@@ -125,7 +125,12 @@ export function buildSystemWrites(deps: SystemWritesDeps): SystemWritesFn {
           const { op } = await appendSystemOp(
             db,
             { crypto: deps.crypto, now: deps.now, newId: deps.newId },
-            { tenantId, ...identity, ...content },
+            {
+              tenantId,
+              ...identity,
+              ...content,
+              otherStoreId: deps.registry.otherStoreOf(content.type, content.payload),
+            },
           );
           await fold(op);
           written.push(op);

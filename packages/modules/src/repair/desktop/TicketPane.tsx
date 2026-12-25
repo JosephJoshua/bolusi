@@ -718,6 +718,10 @@ export function TicketPane({
           />
         )}
 
+        {theirs === null || theirs.back === null ? null : (
+          <Banner tone="warning" message={theirs.back} data-testid="repair.desk.ticket.backThere" />
+        )}
+
         {/* Where the phone is comes before what is wrong with it: it is not on the shelf. */}
         {outside === null ? null : (
           <FactGrid>
@@ -740,7 +744,12 @@ export function TicketPane({
         )}
         {theirs === null ? null : (
           <FactGrid>
-            <Fact {...theirs} wide testId="repair.desk.ticket.forStore" />
+            <Fact
+              label={theirs.label}
+              value={theirs.value}
+              wide
+              testId="repair.desk.ticket.forStore"
+            />
           </FactGrid>
         )}
         {outsideJobs.length === 0 ? null : (

@@ -33,8 +33,20 @@ export function useOtherShops(): readonly ShopName[] {
   return stores;
 }
 
-/** The intake of a phone another store sent: that store as the customer, the phone as it told it. */
-export function storeJobIntakeDraft(job: StoreJobRow, storeName: string): IntakeDraft {
+/** This store's own repair a phone on its way here comes back from, while its warranty runs. */
+function claimed(job: StoreJobRow, now: number): StoreJobRow['claimOf'] {
+  // A claim is opened for the customer of the servisan it claims on, which is that store.
+  return job.claimOf !== null && job.customerId !== null && now <= job.claimOf.warrantyUntil
+    ? job.claimOf
+    : null;
+}
+
+/**
+ * The intake of a phone another store sent: that store as the customer, the phone as it told it. One
+ * this store repaired for it before comes in as a claim on that servisan, free as any claim.
+ */
+export function storeJobIntakeDraft(job: StoreJobRow, storeName: string, now: number): IntakeDraft {
+  const claimOf = claimed(job, now);
   const empty = emptyIntakeDraft();
   const lock = job.devicePasscode === null ? null : decodeScreenLock(job.devicePasscode);
   return {
@@ -56,6 +68,14 @@ export function storeJobIntakeDraft(job: StoreJobRow, storeName: string): Intake
     complaint: job.complaint,
     intakeNotes: job.note,
     storeJob: { id: job.id, fromStoreId: job.fromStoreId },
+    ...(claimOf === null
+      ? {}
+      : {
+          lines: [
+            { kind: 'labour' as const, description: tn('repair.warrantyClaim.line'), amount: 0 },
+          ],
+          claimOf: { ...claimOf, imei: (job.deviceImei ?? '').trim() },
+        }),
   };
 }
 
@@ -82,21 +102,26 @@ export function useIncomingPhones() {
   const shops = useOtherShops();
   const [all, setAll] = useState(false);
   const query = useRepairQuery(async (rt) => (await rt.query('storeJobs', {})).rows, 'storeJobs');
+  const now = Date.now();
   const jobs = query.status === 'ready' ? query.data : [];
   const phones = jobs.map((job): IncomingPhone => {
     const name =
       shops.find((store) => store.id === job.fromStoreId)?.name ?? tn('repair.storeJob.otherStore');
+    const claim = claimed(job, now);
     return {
       id: job.id,
       from: tn('repair.storeJob.from', { name }),
       device: [job.deviceBrand, job.deviceModel].filter((s) => s !== '').join(' '),
       lines: [
+        ...(claim === null
+          ? []
+          : [tn('repair.storeJob.claimOf', { number: keepCodeWhole(claim.ticketNumber) })]),
         job.complaint,
         `${keepCodeWhole(job.ticketNumber)} · ${tn('repair.outside.since', {
           time: formatDayTimeInText(job.sentAt),
         })}`,
       ],
-      intake: storeJobIntakeDraft(job, name),
+      intake: storeJobIntakeDraft(job, name, now),
     };
   });
   return {
