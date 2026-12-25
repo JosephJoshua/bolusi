@@ -469,7 +469,10 @@ export const STORE_NAME_MAX = 60;
 /** A store's name as the main owner types it: trimmed, never blank. */
 const zStoreName = z.string().trim().min(1).max(STORE_NAME_MAX);
 
-export const CreateStoreReq = z.object({ name: zStoreName, kind: StoreKindSchema }).strict();
+/** `key`: this request's own, so one asked again after its answer was lost adds one store. */
+export const CreateStoreReq = z
+  .object({ name: zStoreName, kind: StoreKindSchema, key: zRequestKey.optional() })
+  .strict();
 export type CreateStoreReq = z.infer<typeof CreateStoreReq>;
 
 export const RenameStoreReq = z.object({ name: zStoreName }).strict();

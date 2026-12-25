@@ -52,6 +52,8 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
   // The person last asked for, until the server answers that they were added: asked for again
   // unchanged, it is the same request, so a lost answer never adds them twice.
   let adding: { readonly person: string; readonly key: string } | null = null;
+  /** The store last asked for, kept the same way. */
+  let addingStore: { readonly store: string; readonly key: string } | null = null;
 
   const call = async (
     actingUserId: string,
@@ -218,10 +220,17 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     },
 
     async addStore({ actingUserId, name, kind }) {
-      const json = (await call(actingUserId, 'POST', '/v1/tenant/stores', { name, kind })) as {
+      const store = JSON.stringify([actingUserId, name, kind]);
+      if (addingStore?.store !== store) addingStore = { store, key: config.newId() };
+      const json = (await call(actingUserId, 'POST', '/v1/tenant/stores', {
+        name,
+        kind,
+        key: addingStore.key,
+      })) as {
         readonly store?: { readonly id?: unknown };
       } | null;
       if (typeof json?.store?.id !== 'string') throw new StaffAdminError('unexpected');
+      addingStore = null;
       return { storeId: json.store.id };
     },
 

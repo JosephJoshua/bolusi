@@ -92,6 +92,25 @@ describe('the staff wire', () => {
     expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
   });
 
+  test('a store added again after a lost answer is the same request; another store is another', async () => {
+    const keys: unknown[] = [];
+    let lost = true;
+    const doFetch = vi.fn((_url: string, init: RequestInit) => {
+      keys.push((JSON.parse(init.body as string) as { key: unknown }).key);
+      if (!lost) return Promise.resolve(jsonResponse(201, { store: { id: 's-new' } }));
+      lost = false;
+      return Promise.reject(new TypeError('Network request failed'));
+    });
+    const port = admin(doFetch as unknown as typeof fetch);
+    const abepura = { actingUserId: 'u-owner', name: 'Toko Abepura', kind: 'store' as const };
+
+    await expect(port.addStore(abepura)).rejects.toBeInstanceOf(StaffAdminError);
+    await port.addStore(abepura);
+    await port.addStore({ ...abepura, name: 'Toko Waena' });
+
+    expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
+  });
+
   test('update sends only what changed; setActive picks the endpoint', async () => {
     const doFetch = vi.fn(async () => jsonResponse(200, { userId: 'u-1' }));
     const port = admin(doFetch as unknown as typeof fetch);

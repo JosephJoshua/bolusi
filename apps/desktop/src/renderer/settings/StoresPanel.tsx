@@ -154,7 +154,11 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
         <StoreDialog
           stores={business.stores}
           store={editing.kind === 'rename' ? editing.store : null}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            // A store whose answer was lost was added all the same.
+            void reload();
+          }}
           onSave={async (name, kind) => {
             if (editing.kind === 'add') await latest.current.onAddStore(name, kind);
             else await latest.current.onRenameStore(editing.store.id, name);
