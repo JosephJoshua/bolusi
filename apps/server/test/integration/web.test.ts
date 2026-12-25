@@ -48,7 +48,8 @@ describe('the web app', () => {
 
     for (const part of own) {
       const res = await app.request(`http://srv.test/${part}/x`);
-      expect(await res.text(), part).not.toContain('<title>Bolusi');
+      // Its own answers may be pages too (a phone's old handoff code): only the web app's build starts so.
+      expect(await res.text(), part).not.toContain('<!doctype html><title>Bolusi');
     }
   });
 
