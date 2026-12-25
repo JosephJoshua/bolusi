@@ -916,3 +916,64 @@ test('an owner’s refund of money another device voided leaves the bill as it w
   expect(await s.pushPc(41, refund(0x535).slice(0, 1))).not.toContain('accepted');
   expect(await s.pushPc(42, refund(0x537))).toEqual(ACCEPTED);
 });
+
+test('two devices record one phone back from outside: one repair, and the cash paid for it stands', async () => {
+  const s = await store(7544);
+  await seedRepairTicket(db, s.pc, TICKET);
+  const photo = {
+    mediaId: id(0x540),
+    sha256: 'd'.repeat(64),
+    mime: 'image/jpeg',
+    type: 'image',
+    sizeBytes: 50_000,
+    capturedAt: T0,
+    location: null,
+    userId: s.pc.userId,
+    deviceId: s.pc.deviceId,
+  };
+  const trip = id(0x541);
+  const sent = await s.pushPc(1, [
+    cashIn(0x542, 200_000),
+    {
+      ...onTicket('repair.device_sent_out', { to: 'Pak Budi', phone: null, note: '', photo }),
+      id: trip,
+    },
+  ]);
+  expect(sent).toEqual(ACCEPTED);
+  const back = (opId: string, price: number | null): OpSpec => ({
+    ...onTicket('repair.device_came_back', {
+      note: '',
+      from: 'Pak Budi',
+      price,
+      storeJobId: null,
+      trip,
+    }),
+    id: opId,
+    schemaVersion: 4,
+  });
+  await s.pcHears(2);
+  expect(await s.pushPhone(10, [back(id(0x543), null)])).toEqual(['accepted']);
+  // The PC had not heard of it: its own return comes with the price and the cash handed over.
+  const paid: OpSpec = {
+    type: 'money.cash_moved',
+    entityType: 'money_entry',
+    entityId: id(0x545),
+    schemaVersion: 5,
+    payload: {
+      kind: 'expense',
+      amount: 90_000,
+      reason: 'Servis di luar',
+      account: null,
+      category: null,
+      receipt: { ...photo, mediaId: id(0x547) },
+      shippingOfReturn: null,
+      outsideJob: id(0x544),
+    },
+  };
+  expect(await s.pushPc(30, [back(id(0x544), 90_000), paid])).toEqual(ACCEPTED);
+  const jobs = await db.selectFrom('repairOutsideJobs').select(['id', 'price']).execute();
+  expect(jobs.map((job) => Number(job.price))).toEqual([90_000]);
+  // Once it has heard, a second return of a phone already here is refused as before.
+  await s.pcHears(40);
+  expect(await s.pushPc(50, [back(id(0x546), 90_000)])).toEqual(['repair.refusal.notOutside']);
+});

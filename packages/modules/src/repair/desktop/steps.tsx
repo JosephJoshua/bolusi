@@ -87,6 +87,7 @@ import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
 import {
   useMarkLost,
+  type LostFacts,
   useMarkUnrepairable,
   useReleaseDevice,
   useSendDeviceOut,
@@ -1276,15 +1277,14 @@ export function OutsidePriceDialog({
 /** Close a servisan whose phone is gone: why, and how the customer was settled. Final, so it says so. */
 export function MarkLostDialog({
   ticketId,
-  downPayment,
+  facts,
   stale,
   onDone,
   onClose,
 }: StepDialogProps & {
-  /** The DP the servisan holds, which goes back through Kas; null when none. */
-  readonly downPayment: number | null;
+  readonly facts: LostFacts;
 }): React.JSX.Element {
-  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const lost = useMarkLost(ticketId, facts, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const leave = useLeaveGuard(stale === null && lost.dirty, onClose);
   return (
@@ -1312,11 +1312,11 @@ export function MarkLostDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          {lost.downPaymentNote === null ? null : (
-            <p className="text-body text-text" data-testid="repair.desk.lost.downPayment">
-              {lost.downPaymentNote}
+          {lost.notes.map(({ key, text }) => (
+            <p key={key} className="text-body text-text" data-testid={`repair.desk.lost.${key}`}>
+              {text}
             </p>
-          )}
+          ))}
           <TextArea
             label={tn('repair.lost.reason')}
             placeholder={tn('repair.lost.reasonHint')}

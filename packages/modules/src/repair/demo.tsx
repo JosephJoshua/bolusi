@@ -193,7 +193,7 @@ import type {
   TicketPhotoRow,
 } from './queries.js';
 import { outsideJobStage } from './outside-jobs.js';
-import type { StoreJobRow } from './store-jobs.js';
+import { takenBackPrice, type StoreJobRow } from './store-jobs.js';
 import { outsideNames, standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
@@ -1671,6 +1671,7 @@ export function demoRepairRuntime(
               id: 'job-0',
               fromStoreId: DEMO_OTHER_STORES[0].id,
               ticketNumber: 'M2K-0031',
+              closedAt: null,
             },
           }
         : t,
@@ -1932,7 +1933,7 @@ export function demoRepairRuntime(
             text: [t.customerName, t.deviceBrand, t.deviceModel, t.complaint],
             phones: [t.customerPhone],
             numbers: [t.deviceImei],
-            codes: [t.ticketNumber],
+            codes: [t.ticketNumber, t.forStore?.ticketNumber ?? null],
             rank: t.createdAt,
           })),
         ),
@@ -2512,6 +2513,7 @@ export function demoRepairRuntime(
                 id: sentHere.id,
                 fromStoreId: sentHere.fromStoreId,
                 ticketNumber: sentHere.ticketNumber,
+                closedAt: null,
               },
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
@@ -3220,7 +3222,7 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('takeBack', t);
       const price =
-        t.storeJob === null ? ((input['price'] ?? null) as number | null) : t.storeJob.price;
+        t.storeJob?.price ?? takenBackPrice(t.storeJob, (input['price'] ?? null) as number | null);
       const from = t.outTo ?? '';
       return update(
         t.id,
@@ -3238,7 +3240,7 @@ export function demoRepairRuntime(
               technician: from,
               backAt: clock.tick(),
               price,
-              theirBill: t.storeJob !== null && price !== null,
+              theirBill: t.storeJob !== null && t.storeJob.price !== null,
             },
           ],
         },

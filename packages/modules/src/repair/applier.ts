@@ -64,6 +64,7 @@ import { catalogKeys } from './device-models.js';
 import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
+import { openTrip } from './outside-jobs.js';
 import { storeJobPrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
@@ -988,8 +989,8 @@ async function replayOutcome(
 
 /**
  * Whether the phone is out for repair elsewhere, whatever order its trips fold in: the server takes a
- * trip out only on a phone that is here, and one back only on a phone that is out, so it is out while
- * there are more trips out than back. Who has it is the latest trip's.
+ * trip out only on a phone that is here, and one back only of a trip that happened, so it is out while
+ * a trip has not ended (`openTrip`). Who has it is the latest trip's.
  */
 async function settleOutside(
   db: Db,
@@ -999,19 +1000,20 @@ async function settleOutside(
 ): Promise<void> {
   const events = await db
     .selectFrom('repairTicketEvents')
-    .select(['kind', 'actorId', 'at', 'detailJson'])
+    .select(['id', 'kind', 'actorId', 'at', 'detailJson'])
     .where('ticketId', '=', ticketId)
     .where('storeId', '=', storeId)
     .where('kind', 'in', [REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack])
     .orderBy('at')
     .orderBy('id')
     .execute();
-  const trips = events.filter((event) => event.kind === REPAIR_OP.deviceSentOut);
-  const latest = trips.length > events.length - trips.length ? trips.at(-1) : undefined;
-  const detail =
-    latest === undefined
-      ? null
-      : (JSON.parse(latest.detailJson) as { sentTo: string; sentPhone: string | null });
+  const latest = openTrip(
+    events.map((event) => ({
+      ...event,
+      detail: JSON.parse(event.detailJson) as Record<string, unknown>,
+    })),
+  );
+  const detail = latest?.detail as { sentTo: string; sentPhone: string | null } | undefined;
   await db
     .updateTable('repairTickets')
     .set({
@@ -1804,37 +1806,72 @@ export const deviceSentOutApplier: ProjectionApplier<RepairDatabase> = async (db
 };
 
 export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  const payload = payloadOf<{
+  const { note, from, price, storeJobId, trip } = payloadOf<{
     note: string;
     from?: string;
     price?: number | null;
     storeJobId?: string | null;
+    trip?: string;
   }>(op);
-  const { note, from, price } = payload;
   await recordEvent(db, op, {
     note,
     ...(from === undefined ? {} : { from }),
     ...(typeof price === 'number' ? { amount: price } : {}),
+    ...(trip === undefined ? {} : { trip }),
   });
   await settleOutside(db, op.entityId, storeIdOf(op), op.timestamp);
   // v1 named nobody and no price: there is nothing to pay on it.
   if (from === undefined) return;
+  // Two devices recorded this return: the first of them keeps the repair's row, whatever order they
+  // fold in, and a price or a cost that names the other is about the same repair.
+  const said = await returnsLike(db, op.entityId, storeIdOf(op), op.id);
+  const first = said[0]!;
+  await db
+    .deleteFrom('repairOutsideJobs')
+    .where(
+      'id',
+      'in',
+      said.map((back) => back.id),
+    )
+    .execute();
   await db
     .insertInto('repairOutsideJobs')
     .values({
-      id: op.id,
+      id: first.id,
       tenantId: op.tenantId,
       storeId: storeIdOf(op),
       ticketId: op.entityId,
-      technician: from,
-      backBy: op.userId,
-      backAt: op.timestamp,
-      price: price ?? null,
-      storeJobId: payload.storeJobId ?? null,
+      technician: first.from,
+      backBy: first.actorId,
+      backAt: first.at,
+      price: null,
+      storeJobId: storeJobId ?? null,
     })
     .execute();
   await settleOutsidePrice(db, op.entityId, storeIdOf(op), op.id);
 };
+
+/** The returns that say what return `id` says: itself, and others of the trip it names, by time. */
+async function returnsLike(db: Db, ticketId: string, storeId: string, id: string) {
+  const backs = (
+    await db
+      .selectFrom('repairTicketEvents')
+      .select(['id', 'actorId', 'at', 'detailJson'])
+      .where('ticketId', '=', ticketId)
+      .where('storeId', '=', storeId)
+      .where('kind', '=', REPAIR_OP.deviceCameBack)
+      .orderBy('at')
+      .orderBy('id')
+      .execute()
+  ).map((back) => ({
+    id: back.id,
+    actorId: back.actorId,
+    at: Number(back.at),
+    ...(JSON.parse(back.detailJson) as { from: string; amount?: number; trip?: string }),
+  }));
+  const trip = backs.find((back) => back.id === id)?.trip;
+  return backs.filter((back) => back.id === id || (trip !== undefined && back.trip === trip));
+}
 
 /** What an outside technician asks for one repair, said later or put right. */
 export const outsidePricedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
@@ -1854,6 +1891,9 @@ async function settleOutsidePrice(
   storeId: string,
   jobId: string,
 ): Promise<void> {
+  const backs = await returnsLike(db, ticketId, storeId, jobId);
+  const ids = backs.map((back) => back.id);
+  if (ids.length === 0) return;
   const events = await db
     .selectFrom('repairTicketEvents')
     .select('detailJson')
@@ -1865,20 +1905,19 @@ async function settleOutsidePrice(
     .execute();
   const said = events
     .map((event) => JSON.parse(event.detailJson) as { jobId: string; amount: number })
-    .filter((detail) => detail.jobId === jobId)
+    .filter((detail) => ids.includes(detail.jobId))
     .at(-1);
   const job = await db
     .selectFrom('repairOutsideJobs')
     .select('storeJobId')
-    .where('id', '=', jobId)
+    .where('id', 'in', ids)
     .executeTakeFirst();
   const billed = job?.storeJobId == null ? null : await storeJobPrice(db, job.storeJobId);
-  const price = billed ?? said?.amount;
-  if (price === undefined) return;
+  const cameWith = backs.filter((back) => back.amount !== undefined).at(-1)?.amount;
   await db
     .updateTable('repairOutsideJobs')
-    .set({ price })
-    .where('id', '=', jobId)
+    .set({ price: billed ?? said?.amount ?? cameWith ?? null })
+    .where('id', 'in', ids)
     .where('ticketId', '=', ticketId)
     .where('storeId', '=', storeId)
     .execute();

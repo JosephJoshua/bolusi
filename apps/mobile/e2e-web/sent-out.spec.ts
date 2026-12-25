@@ -212,3 +212,50 @@ test('the counter hands a phone back to the store that sent it, which pays later
   await tap(page, 'repair.handover.primary');
   await expect(page.getByTestId('repair.handover.primary')).toHaveCount(0);
 });
+
+test('a phone the other store never took in costs nothing, and HP hilang says who has it', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('repair.board.search.field').fill('K7Q-0011');
+  await tap(page, 'repair.board.row.t-2');
+  await tap(page, 'repair.ticket.more.open');
+  await page.getByRole('button', { name: 'Servis di luar', exact: true }).click();
+  await page.getByRole('radio', { name: 'Toko lain' }).click();
+  await tap(page, 'repair.sendOut.stores.0');
+  await tap(page, 'repair.sendOut.photo');
+  await tap(page, SUBMIT);
+  await tap(page, 'repair.ticket.more.open');
+  await tap(page, 'repair.ticket.more.markLost');
+  await expect(page.getByTestId('repair.lost.outside')).toContainText('Toko Manokwari');
+  await shoot(page, '30-lost-other-store');
+  await tap(page, 'repair.lost.back');
+  await expect(page.getByTestId('repair.lost.outside')).toHaveCount(0);
+  await tap(page, 'repair.ticket.more.open');
+  await page.getByRole('button', { name: 'HP sudah kembali' }).click();
+  const bill = page.getByTestId('repair.takeBack.bill');
+  await expect(bill).toContainText('Gratis');
+  await expect(page.getByText('belum mencatat HP ini diterima')).toBeVisible();
+  await shoot(page, '31-back-never-taken');
+  await tap(page, 'repair.takeBack.primary');
+  await expect(page.getByTestId('repair.ticket.outsideJob.0')).toContainText('Gratis');
+});
+
+test('a phone of another store is found by that store’s number, waiting or taken in', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter&stores=1');
+  await toServisan(page);
+  const search = page.getByTestId('repair.board.search.field');
+  await search.fill('M4R-0087');
+  await expect(page.getByTestId('repair.board.incoming.0')).toContainText('Galaxy A54');
+  await expect(page.getByText('Tidak ada servisan lain')).toBeVisible();
+  await page.waitForTimeout(400);
+  await shoot(page, '32-search-waiting');
+  await search.fill('M2K-0031');
+  await expect(page.getByTestId('repair.board.row.t-4')).toBeVisible();
+  await expect(page.getByTestId('repair.board.incoming')).toHaveCount(0);
+  await page.waitForTimeout(400);
+  await shoot(page, '33-search-taken');
+});

@@ -134,13 +134,16 @@ function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec
   return { ...spec, payload: { ...payload, countedAt: count?.timestamp } };
 }
 
-/** What an outside technician asks names the trip back it is for, known only once that is signed. */
+/** A return names the trip it ends, and what its technician asks names that return: ids of signed ops. */
 function withTrip(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec {
-  if (spec.type !== 'repair.outside_priced') return spec;
-  const back = signed.find(
-    (op) => op.type === 'repair.device_came_back' && op.entityId === spec.entityId,
-  );
-  return { ...spec, payload: { ...(spec.payload as object), jobId: back?.id } };
+  const last = (type: string) =>
+    signed.filter((op) => op.type === type && op.entityId === spec.entityId).at(-1)?.id;
+  const payload = spec.payload as { trip?: string };
+  if (spec.type === 'repair.outside_priced') {
+    return { ...spec, payload: { ...payload, jobId: last('repair.device_came_back') } };
+  }
+  if (spec.type !== 'repair.device_came_back' || payload.trip === undefined) return spec;
+  return { ...spec, payload: { ...payload, trip: last('repair.device_sent_out') } };
 }
 
 function productionDeps(now = 1_726_010_000_000): OplogPipelineDeps {
@@ -1227,8 +1230,9 @@ function journey(world: ChainWorld): OpSpec[] {
           from: 'Toko B',
           price: null,
           storeJobId: job,
+          trip: '',
         }),
-        schemaVersion: 3,
+        schemaVersion: 4,
       },
       onJob('repair.store_job_closed', job, { toStoreId: OTHER_STORE }),
       on('repair.outside_priced', { price: 40_000 }),

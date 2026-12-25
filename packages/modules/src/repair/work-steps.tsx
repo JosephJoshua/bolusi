@@ -436,16 +436,29 @@ export function lostDownPaymentNote(downPayment: number | null): string | null {
     : tn('repair.lost.downPayment', { amount: formatMoney(downPayment) });
 }
 
+/** What HP hilang warns of before the servisan is closed for good. */
+export interface LostFacts {
+  /** The DP the servisan holds, which goes back through Kas; null when none. */
+  readonly downPayment: number | null;
+  /** Who has the phone while it is out for repair (`lostOutsideNote`); null when it is here. */
+  readonly outside: string | null;
+}
+
 /**
  * HP hilang (owners): close a servisan whose phone is gone, with why and, when settled, how the
  * customer was. Nothing is charged; a DP it holds goes back through Kas, as the step says.
  */
-export function useMarkLost(ticketId: string, downPayment: number | null, onDone: () => void) {
+export function useMarkLost(
+  ticketId: string,
+  { downPayment, outside }: LostFacts,
+  onDone: () => void,
+) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
   const [settlement, setSettlement] = useState('');
   const complete = reason.trim() !== '';
+  const owed = lostDownPaymentNote(downPayment);
   const submit = (): void => {
     if (!complete) return;
     const settled = settlement.trim();
@@ -468,7 +481,11 @@ export function useMarkLost(ticketId: string, downPayment: number | null, onDone
     setSettlement,
     complete,
     dirty: reason.trim() !== '' || settlement.trim() !== '',
-    downPaymentNote: lostDownPaymentNote(downPayment),
+    /** Who has the phone and what the store still owes for it, each a line; none when nothing. */
+    notes: [
+      ...(outside === null ? [] : [{ key: 'outside', text: outside }]),
+      ...(owed === null ? [] : [{ key: 'downPayment', text: owed }]),
+    ],
     submit,
   };
 }

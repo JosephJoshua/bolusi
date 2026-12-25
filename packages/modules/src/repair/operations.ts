@@ -819,9 +819,15 @@ export const deviceCameBackPayloadV2 = z
   .strict();
 
 /** v3: which repair by another of the business's stores it comes back from; null for anyone else. */
-export const deviceCameBackPayload = deviceCameBackPayloadV2
+export const deviceCameBackPayloadV3 = deviceCameBackPayloadV2
   .extend({ storeJobId: zUuid.nullable() })
   .strict();
+
+/**
+ * v4: the trip out it ends (its `repair.device_sent_out`), so two devices that both recorded one
+ * return offline said it of one repair (outside-jobs.ts).
+ */
+export const deviceCameBackPayload = deviceCameBackPayloadV3.extend({ trip: zUuid }).strict();
 
 /** What the other store needs to know of a phone sent to it. Its owner stays the first store's. */
 export const storeJobSentPayload = z
@@ -1315,10 +1321,15 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
   [REPAIR_OP.deviceCameBack]: {
-    // v2 says who it came back from and their price, v3 which other store's repair it was.
-    schemaVersion: 3,
+    // v2 says who it came back from and their price, v3 which other store's repair it was, v4 which
+    // trip out it ends.
+    schemaVersion: 4,
     payload: deviceCameBackPayload,
-    payloadByVersion: { 1: deviceCameBackPayloadV1, 2: deviceCameBackPayloadV2 },
+    payloadByVersion: {
+      1: deviceCameBackPayloadV1,
+      2: deviceCameBackPayloadV2,
+      3: deviceCameBackPayloadV3,
+    },
     reversal: 'Reversed by sending the phone out again (repair.device_sent_out).',
     apply: deviceCameBackApplier,
     rule: deviceCameBackRule,
