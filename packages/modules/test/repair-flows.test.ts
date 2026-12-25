@@ -3,6 +3,7 @@
 // screens show never leads to a refusal the commands would give.
 import { storeTime } from '@bolusi/schemas';
 import { limitOfAllowance } from '@bolusi/core';
+import type { ApprovalRow } from '../src/approvals/queries.js';
 import { holdsStep } from '../src/approvals/standing.js';
 import { initI18n } from '@bolusi/i18n';
 import { mulberry32 } from '@bolusi/test-support';
@@ -12,6 +13,7 @@ import { PAY_PERMISSION } from '../src/pay/constants.js';
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import { registerRepairCatalog, tn } from '../src/repair/i18n.js';
+import { stepBesideCancel, ticketMainStep } from '../src/repair/ticket-page.js';
 import { openStepStale, ticketMove, ticketPageActions } from '../src/repair/ticket-view.js';
 
 import {
@@ -1574,5 +1576,65 @@ describe('a price change below a charged bill', () => {
     expect(belowBillBy(bill, 'part', 50_000)).toBe(0);
     expect(belowBillBy(null, 'discount', 100_000)).toBe(0);
     expect(belowBillBy(bill, 'discount', null)).toBe(0);
+  });
+});
+
+describe('the one step a servisan’s page leads with', () => {
+  const none = { refund: null, reduce: false, receive: false } as const;
+  const free = () => null;
+  const request = (more: Partial<ApprovalRow> = {}): ApprovalRow => ({
+    id: 'r-1',
+    kind: 'repair.cancel',
+    targetType: 'repair_ticket',
+    targetId: 't-1',
+    targetName: null,
+    subject: null,
+    input: {},
+    amount: 0,
+    reason: 'Pelanggan batal',
+    requestedBy: 'u-budi',
+    requestedByName: 'Budi',
+    requestedAt: 0,
+    status: 'waiting',
+    decidedBy: null,
+    decidedByName: null,
+    decidedAt: null,
+    note: null,
+    mine: false,
+    openPermit: false,
+    canDecide: true,
+    held: null,
+    counted: 0,
+    limitedBy: null,
+    aiDrafted: false,
+    ...more,
+  });
+  const kind = (...args: Parameters<typeof ticketMainStep>) => ticketMainStep(...args)?.kind;
+
+  test('a request this person may answer comes before the next step', () => {
+    expect(kind([request()], 'handover', none, free)).toBe('answer');
+    // Their own ask, another's to answer, or one already answered leaves the next step.
+    for (const other of [{ mine: true }, { canDecide: false }, { status: 'rejected' as const }]) {
+      expect(kind([request(other)], 'handover', none, free)).toBe('action');
+    }
+    // Beyond a Manajer's limit it is an owner's to answer.
+    const beyond = request({ counted: 300_000, limitedBy: 'repair.cancel' });
+    expect(kind([beyond], 'handover', none, () => 100_000)).toBe('action');
+  });
+
+  test('a cancel that waits for the phone to come back leads with taking it back', () => {
+    const held = request({ held: 'repair.refusal.approvalOutside' });
+    expect(stepBesideCancel(held, 'takeBack')).toBe('takeBack');
+    expect(stepBesideCancel(request(), 'takeBack')).toBeNull();
+    expect(kind([held], 'takeBack', none, free)).toBe('action');
+    expect(kind([held], null, none, free)).toBe('answer');
+  });
+
+  test('after pickup or a loss it is the money still to change hands', () => {
+    expect(kind([], null, { ...none, receive: true }, free)).toBe('receive');
+    expect(kind([], null, { ...none, refund: 'due' }, free)).toBe('refund');
+    // Correcting a settled bill is rare: it never leads.
+    expect(kind([], null, { ...none, refund: 'correction' }, free)).toBeUndefined();
+    expect(kind([], null, none, free)).toBeUndefined();
   });
 });

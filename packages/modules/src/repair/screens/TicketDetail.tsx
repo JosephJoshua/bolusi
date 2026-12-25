@@ -127,7 +127,14 @@ import {
   waitingFact,
   customerWaits,
 } from '../flows.js';
-import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
+import {
+  stepBesideCancel,
+  ticketMainStep,
+  type TicketMainStep,
+  useTicketPage,
+  waitingCancel,
+  waitingKinds,
+} from '../ticket-page.js';
 import { flaggedMissing } from '../phone-check.js';
 import {
   lineCaption,
@@ -777,11 +784,20 @@ export function TicketDetail({
     waitingAsks:
       query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });
-  // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
-  // owner who may answer gets the answer as the bottom action.
-  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
-  const primary = cancelAsked === undefined ? (layout.next ?? undefined) : undefined;
-  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
+  const approvals = query.status === 'ready' ? query.data.approvals : [];
+  // A cancel asked of an owner holds the work: no next step is pushed until it is answered.
+  const cancelAsked = waitingCancel(approvals);
+  const primary = stepBesideCancel(cancelAsked, layout.next) ?? undefined;
+  const main =
+    ticket === undefined
+      ? null
+      : ticketMainStep(
+          approvals,
+          primary ?? null,
+          ticketMoneyActions(ticket, runtime.hasPermission),
+          runtime.limitOf,
+        );
+  const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
   // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya";
   // HP hilang only in "Lainnya".
   const finals = finalActions(actions, 'menu');
@@ -928,25 +944,11 @@ export function TicketDetail({
         )
       }
       bottomAction={
-        ticket === undefined ||
-        (primary === undefined && answer === undefined && !hasOthers(ticket)) ? undefined : (
+        ticket === undefined || (main === null && !hasOthers(ticket)) ? undefined : (
           <BottomActions
             primary={
-              answer !== undefined ? (
-                <Button
-                  label={tn('repair.approval.answer')}
-                  onPress={() => setStep({ kind: 'approval', requestId: answer.id })}
-                  disabled={runner.busy}
-                  testID={`${testID}.action.answerCancel`}
-                />
-              ) : primary !== undefined ? (
-                <Button
-                  label={label(primary)}
-                  onPress={() => perform(primary, ticket)}
-                  busy={runner.busy}
-                  disabled={runner.busy}
-                  testID={`${testID}.action.${primary}`}
-                />
+              main !== null ? (
+                renderMain(main, ticket)
               ) : leading === undefined ? undefined : (
                 // No next step: the likeliest other move stands in the bar itself, not one
                 // "Lainnya" alone across it.
@@ -990,12 +992,64 @@ export function TicketDetail({
     return secondaryActions(row).length + moreActions(row).length + finals.length > 0;
   }
 
+  /** The step the bar leads with. */
+  function renderMain(step: TicketMainStep, row: TicketDetailRow): React.JSX.Element {
+    switch (step.kind) {
+      case 'answer':
+        return (
+          <Button
+            label={tn('repair.approval.answer')}
+            onPress={() => setStep({ kind: 'approval', requestId: step.request.id })}
+            disabled={runner.busy}
+            testID={`${testID}.action.answer`}
+          />
+        );
+      case 'action':
+        return (
+          <Button
+            label={label(step.action)}
+            // The other store closed its servisan on this phone: the warning on top comes first.
+            variant={closedThere === null ? 'primary' : 'secondary'}
+            onPress={() => perform(step.action, row)}
+            busy={runner.busy}
+            disabled={runner.busy}
+            testID={`${testID}.action.${step.action}`}
+          />
+        );
+      case 'receive':
+        return (
+          <Button
+            label={tm('money.kas.receive')}
+            onPress={() => {
+              if (debt === null) return;
+              setDone(null);
+              setStep({ kind: 'receive', balance: debt.balance });
+            }}
+            disabled={runner.busy}
+            testID={`${testID}.receive`}
+          />
+        );
+      case 'refund':
+        return (
+          <Button
+            label={tm('money.refund.title')}
+            onPress={() => {
+              setDone(null);
+              setStep({ kind: 'refund' });
+            }}
+            disabled={runner.busy}
+            testID={`${testID}.refund`}
+          />
+        );
+    }
+  }
+
   /** With no next step, the first other move takes the bar's place for one. */
   function lead(
     row: TicketDetailRow,
   ): { key: string; label: string; onPress: () => void } | undefined {
     // A correction (money back, a part taken late) never stands alone where a next step would.
-    return primary !== undefined
+    return main !== null
       ? undefined
       : [...secondaryActions(row), ...moreActions(row)].find((item) => !('correction' in item));
   }
@@ -1020,6 +1074,10 @@ export function TicketDetail({
   ): readonly { key: string; label: string; onPress: () => void }[] {
     const alternative = layout.alternative;
     return [
+      // An answer leads the bar: the next step waits first behind it.
+      ...(main?.kind !== 'answer' || primary === undefined
+        ? []
+        : [{ key: primary, label: label(primary), onPress: () => perform(primary, row) }]),
       ...(claimAction === null
         ? []
         : [
@@ -1162,6 +1220,15 @@ export function TicketDetail({
           testID={`${testID}.columns`}
           start={
             <>
+              {closedThere === null ? null : (
+                <View style={styles.untold}>
+                  <Banner
+                    variant="warning"
+                    message={closedThere}
+                    testID={`${testID}.closedThere`}
+                  />
+                </View>
+              )}
               {row.failedMessage === null ? null : (
                 <View style={styles.untold}>
                   <Banner
@@ -1196,7 +1263,7 @@ export function TicketDetail({
                   />
                   {debt === null ? null : (
                     <Chip
-                      label={tn('repair.board.unpaid')}
+                      label={tn('repair.board.owed', { amount: formatMoney(debt.balance.balance) })}
                       icon="money"
                       tone="warning"
                       testID={`${testID}.unpaid`}
@@ -1320,11 +1387,7 @@ export function TicketDetail({
                       value={theirs.value}
                       wide
                       testID={`${testID}.forStore`}
-                    >
-                      {theirs.closed === null ? null : (
-                        <Text style={styles.outsideOwed}>{theirs.closed}</Text>
-                      )}
-                    </Fact>
+                    />
                   )}
                   {outsideJobs.map((one, index) => (
                     <Fact
@@ -1601,7 +1664,6 @@ export function TicketDetail({
     const notCharged = repairNotCharged(row);
     const paymentAction = downPaymentAction(row, can);
     const moneyActions = ticketMoneyActions(row, runtime.hasPermission);
-    const receivable = moneyActions.receive && debt !== null ? debt.balance : null;
     return (
       <Section title={tn('repair.ticket.price')} action={action} testID={`${testID}.price`}>
         {row.quoteLines.map((line) => {
@@ -1710,28 +1772,12 @@ export function TicketDetail({
           testID={testID}
         />
         {debt === null ? null : (
-          <InlineAction
-            action={
-              receivable === null ? null : (
-                <TextButton
-                  label={tm('money.kas.receive')}
-                  onPress={() => {
-                    setDone(null);
-                    setStep({ kind: 'receive', balance: receivable });
-                  }}
-                  disabled={runner.busy}
-                  testID={`${testID}.receive`}
-                />
-              )
-            }
+          <Text
+            style={[repairStyles.caption, debt.overdue && styles.overdue]}
+            testID={`${testID}.debt`}
           >
-            <Text
-              style={[repairStyles.caption, debt.overdue && styles.overdue]}
-              testID={`${testID}.debt`}
-            >
-              {debt.detail}
-            </Text>
-          </InlineAction>
+            {debt.detail}
+          </Text>
         )}
         {paymentAction === 'record' ? (
           <View style={styles.lineAction}>
@@ -1752,24 +1798,14 @@ export function TicketDetail({
             })}
           </Text>
         )}
-        {moneyActions.refund === 'due' || moneyActions.reduce ? (
+        {moneyActions.reduce ? (
           <View style={styles.moneyActions}>
-            {moneyActions.refund === 'due' ? (
-              <TextButton
-                label={tm('money.refund.title')}
-                onPress={() => setStep({ kind: 'refund' })}
-                disabled={runner.busy}
-                testID={`${testID}.refund`}
-              />
-            ) : null}
-            {moneyActions.reduce ? (
-              <TextButton
-                label={tm('money.reduce.action')}
-                onPress={() => setStep({ kind: 'reduce' })}
-                disabled={runner.busy}
-                testID={`${testID}.reduce`}
-              />
-            ) : null}
+            <TextButton
+              label={tm('money.reduce.action')}
+              onPress={() => setStep({ kind: 'reduce' })}
+              disabled={runner.busy}
+              testID={`${testID}.reduce`}
+            />
           </View>
         ) : null}
       </Section>

@@ -4,12 +4,13 @@
 import { useMemo, useState } from 'react';
 
 import type { ApprovalRow } from '../approvals/queries.js';
+import { approvalBeyondLimit } from '../approvals/copy.js';
 import { holdsStep } from '../approvals/standing.js';
 import { useActionRunner, useDoneNote, type EntitySyncStatuses } from '../screen-kit/index.js';
 
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 import { asksReplies } from './customer-replies.js';
-import { readerAbilities, type TicketAction } from './flows.js';
+import { readerAbilities, type TicketAction, type ticketMoneyActions } from './flows.js';
 import { stepAllowed } from './machine.js';
 import type { UndoChangeInput } from './commands.js';
 import { tn } from './i18n.js';
@@ -158,10 +159,6 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
 }
 
 /**
- * A cancel asked of an owner and not answered yet: it holds the servisan, so both apps show it on
- * the record, and an owner who may answer gets the answer as the next step.
- */
-/**
  * The kinds asked about a servisan that still wait, the person's own asks and others' they cannot
  * answer: the page offers those steps again only to whoever may answer them.
  */
@@ -172,8 +169,53 @@ export function waitingKinds(
   return approvals.filter((row) => holdsStep(row, limitOf)).map((row) => row.kind);
 }
 
+/**
+ * The one step a servisan's page leads with, filled, on the phone and the PC: the answer to a
+ * request this person may give, else the next step, else the money still to change hands after
+ * pickup or a loss (paid in by the customer, or given back to them).
+ */
+export type TicketMainStep =
+  | { readonly kind: 'answer'; readonly request: ApprovalRow }
+  | { readonly kind: 'action'; readonly action: TicketAction }
+  | { readonly kind: 'receive' }
+  | { readonly kind: 'refund' };
+
+export function ticketMainStep(
+  approvals: readonly ApprovalRow[],
+  next: TicketAction | null,
+  money: ReturnType<typeof ticketMoneyActions>,
+  limitOf: (permissionId: string) => number | null,
+): TicketMainStep | null {
+  const request = approvals.find(
+    (row) =>
+      !row.mine &&
+      row.status === 'waiting' &&
+      row.canDecide &&
+      approvalBeyondLimit(row, limitOf) === null,
+  );
+  // One that cannot be approved yet (the phone is out) waits behind the step that frees it.
+  if (request !== undefined && (request.held === null || next === null)) {
+    return { kind: 'answer', request };
+  }
+  if (next !== null) return { kind: 'action', action: next };
+  if (money.receive) return { kind: 'receive' };
+  return money.refund === 'due' ? { kind: 'refund' } : null;
+}
+
+/** A cancel asked of an owner and not answered yet, which both apps show. */
 export function waitingCancel(approvals: readonly ApprovalRow[]): ApprovalRow | undefined {
   return approvals.find(
     (row) => row.kind === REPAIR_APPROVAL_KIND.cancel && row.status === 'waiting',
   );
+}
+
+/**
+ * The next step a waiting cancel leaves: none, as it holds the work, unless that step is what the
+ * answer itself waits for (the phone is still out).
+ */
+export function stepBesideCancel(
+  asked: ApprovalRow | undefined,
+  next: TicketAction | null,
+): TicketAction | null {
+  return asked === undefined || asked.held !== null ? next : null;
 }

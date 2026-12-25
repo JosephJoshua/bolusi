@@ -1772,7 +1772,7 @@ test('an owner closes a servisan whose phone is lost (HP hilang), with why and h
   await page.waitForTimeout(600);
   await shoot(page, 'lost-offered');
   await tap(page, 'repair.ticket.more.markLost');
-  await expect(page.getByTestId('repair.lost.explain')).toContainText('Tidak ada biaya');
+  await expect(page.getByTestId('repair.lost.explain')).toContainText('tanpa biaya');
   await expect(page.getByTestId('repair.lost.downPayment')).toHaveCount(0);
   await fill(page, 'repair.lost.reason', 'Diserahkan ke orang yang salah');
   await fill(page, 'repair.lost.settlement', 'Diganti HP bekas setara');
@@ -1785,13 +1785,13 @@ test('an owner closes a servisan whose phone is lost (HP hilang), with why and h
   await shoot(page, 'lost');
 });
 
-test('HP hilang on a servisan holding a DP says the DP goes back through Kas', async ({ page }) => {
+test('HP hilang on a servisan holding a DP says the DP goes back afterwards', async ({ page }) => {
   await open(page, 'storeOwner');
   await tap(page, 'repair.board.row.t-2');
   await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.more.markLost');
   await expect(page.getByTestId('repair.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat\sKas\./,
+    /Ada DP Rp.50\.000\. Kembalikan setelah HP ditandai\shilang\./,
   );
   await shoot(page, 'lost-step-dp');
   await fill(page, 'repair.lost.reason', 'Dicuri');
@@ -1799,6 +1799,9 @@ test('HP hilang on a servisan holding a DP says the DP goes back through Kas', a
   // Nothing is charged: only the DP to give back, never a "Sisa bayar" beside it.
   await expect(page.getByTestId('repair.ticket.balance')).toHaveText('Rp 50.000');
   await expect(page.getByText('Sisa bayar', { exact: true })).toHaveCount(0);
+  // Giving it back is the one step left, and no sparepart is taken for a phone that is gone.
+  await expect(page.getByTestId('repair.ticket.refund')).toBeVisible();
+  await expect(page.getByText('Ambil', { exact: true })).toHaveCount(0);
   await page.getByTestId('repair.ticket.balance').scrollIntoViewIfNeeded();
   await shoot(page, 'lost-dp');
 });

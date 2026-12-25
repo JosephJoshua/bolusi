@@ -712,7 +712,7 @@ export function canUseParts(
   return ticket.technicianId === userId || hasPermission(REPAIR_PERMISSION.assign);
 }
 
-/** Whether this user may take a new part for the ticket now: never before work or once cancelled. */
+/** Whether this user may take a new part for the ticket now: never before work, once cancelled or lost. */
 export function canTakeParts(
   ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'technicianId'>,
   userId: string,
@@ -721,6 +721,7 @@ export function canTakeParts(
   return (
     ticket.outcome !== 'cancelled' &&
     ticket.outcome !== 'received' &&
+    ticket.location !== 'lost' &&
     canUseParts(ticket, userId, hasPermission)
   );
 }
@@ -1056,8 +1057,8 @@ export function ticketMoneyTarget(
  * give back an overpayment (the counter) or any of what was paid (an owner), and an owner lowers
  * what is still owed.
  *
- * `refund` says where giving money back is offered: `due` beside the money when the customer paid
- * too much (it is what happens next), `correction` under "Lainnya" when an owner may give back a
+ * `refund` says where giving money back is offered: `due` as the page's main step when the customer
+ * paid too much (`ticketMainStep`), `correction` under "Lainnya" when an owner may give back a
  * bill that was settled (rare, so it never reads as the next step).
  */
 export function ticketMoneyActions(

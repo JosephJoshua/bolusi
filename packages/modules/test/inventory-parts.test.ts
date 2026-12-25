@@ -633,6 +633,16 @@ describe('when parts may move', () => {
     expect(await out(h, s, lcd)).toBe(0);
   });
 
+  test('a lost phone is offered no new part, only putting back what is out', async () => {
+    const h = await harness(6403);
+    const s = await inWork(h);
+    await h.run('markDeviceLost', { ticketId: s.ticketId, reason: 'Dicuri' }, h.storeOwnerId);
+    const row = (await h.query('getTicket', { ticketId: s.ticketId }, h.ownerId)).rows[0];
+    const owner = (id: string) => h.hasPermission(h.storeOwnerId, id);
+    expect(canUseParts(row, h.storeOwnerId, owner)).toBe(true);
+    expect(canTakeParts(row, h.storeOwnerId, owner)).toBe(false);
+  });
+
   test('nobody, not even an owner, draws parts for a servisan before work starts', async () => {
     const h = await harness(6402);
     const lcd = await addItem(h, 'LCD', 2);
