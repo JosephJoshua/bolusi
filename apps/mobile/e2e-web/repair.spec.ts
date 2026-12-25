@@ -344,10 +344,10 @@ test('handover takes the rest of the bill, then the photo and the signature', as
   await tap(page, 'repair.board.views.pickup');
   await tap(page, 'repair.board.row.t-4');
   await tap(page, 'repair.ticket.action.handover');
-  // Rp 115.000 less the Rp 100.000 DP: the rest, in cash unless the counter picks another method.
+  // Rp 115.000 less the Rp 100.000 DP: the rest is filled in once the counter picks the method.
   await expect(page.getByTestId('repair.handover.balance')).toHaveText('Rp 15.000');
-  await expect(page.getByTestId('repair.handover.pay.line0.amount.field')).toHaveValue('15.000');
   await payCash(page);
+  await expect(page.getByTestId('repair.handover.pay.line0.amount.field')).toHaveValue('15.000');
   await fill(page, 'repair.handover.pay.line0.tendered', '20000');
   await expect(page.getByTestId('repair.handover.pay.line0.change')).toHaveText('Rp 5.000');
   await expect(page.getByTestId('repair.handover.primary')).toBeDisabled();
