@@ -1203,8 +1203,11 @@ checked by the server, and the whole sale works offline.
   will carry (nothing leaves stock), the QR takes at most its total, and the sale is rung up
   once the payment arrives, the QR counted. A cart whose QR was paid twice (a cancelled QR paid
   anyway) is rung up as it was opened, and the extra shows in Kas as Lebih bayar to give back.
-  A cart its QR already paid keeps the prices, pakets, category and penawaran it was opened on,
-  as long as its goods, customer and discount are the same.
+  A cart Xendit confirmed a payment for keeps the prices, pakets, category and penawaran it was
+  opened on, as long as its goods, customer and discount are the same: for good once the payments
+  cover its whole total, in part only to the end of the next store day, after which today's prices
+  apply and anything paid above them shows as Lebih bayar (2026-12-25). How much may stay on bon is
+  always judged by the customer's category and limit when it is rung up.
   "Tahan" sets a cart aside on the device (up to 20) while the next customer is served; anyone
   signed in on that device carries on with it, and the cart in hand and the held ones survive a
   lock, a user switch and a restart. A cart with an open QR cannot be held until the QR is paid
@@ -1229,9 +1232,9 @@ checked by the server, and the whole sale works offline.
   On the PC and the web a USB scanner puts its item in the cart wherever the cursor stands in
   Jual, except in an open dialog.
   The cart, the receipt, the WhatsApp text and Riwayat show Subtotal and Diskon, and a sale's
-  total is what the customer paid after it. "Sisanya jadi bon" leaves part or all of a sale owing
-  under a named customer with a phone number, at most their room (their limit less what they
-  still owe at this store); the rest is paid as usual. The server refuses bon for an anonymous
+  total is what the customer paid after it. "Sisanya jadi bon" leaves what is not
+  paid now, part or all of a sale, owing under a named customer with a phone number, at most
+  their room (their limit less what they still owe at this store). The server refuses bon for an anonymous
   sale, one without a phone, or one bon above the limit; several offline sales that add up past
   it are counted on read and listed in Perlu dicek ("Pelanggan lewat batas bon") for owners and
   Manajer. What is owed is the sale's open balance in Kas, paid back there under the customer's
@@ -1258,7 +1261,9 @@ checked by the server, and the whole sale works offline.
   and waits to be given back the same way (or lowers what a bon still owes). It uses the refund
   permission and limit; the counter asks. Past 7 days (to the end of the seventh day) only an owner
   takes it. A return, swap or cancel takes back no more than is still billed: what an owner took
-  off or already gave back is not given back again, though the goods may still come back.
+  off or already gave back is not given back again, though the goods may still come back. Made
+  on a device that had not heard of the owner's reduction, it stands at the worth that device knew,
+  and Perlu dicek shows the owner what came off twice ("Tagihan dipotong dua kali").
   "Tukar barang" (chosen 2026-12-22) swaps pieces of a sale for other goods in one step: the
   pieces and the reason are picked in Riwayat, then Jual rings up what replaces them with their
   worth as payment (a bon still owed on them is lowered first). The server takes the whole swap or
