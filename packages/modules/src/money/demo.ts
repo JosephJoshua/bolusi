@@ -22,6 +22,7 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
+import { dayOf } from '../screen-kit/days.js';
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
 import { feeOn, QRIS_FEES, type MethodFee } from './bank-fees.js';
@@ -599,11 +600,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   }
 
   // What the bank keeps, set for the QRIS and the card machine, and the days the server counted.
+  const feesFrom = dayOf(start - 20 * 24 * HOUR);
   const fees: MethodFee[] = [
     ...accounts
       .filter((row) => row.kind === 'qris')
-      .map((row) => ({ accountId: row.id, ...QRIS_FEES.regular })),
-    ...(edc === undefined ? [] : [{ accountId: edc.id, percent: 100, freeUpTo: 0 }]),
+      .map((row) => ({ accountId: row.id, ...QRIS_FEES.regular, from: feesFrom })),
+    ...(edc === undefined
+      ? []
+      : [{ accountId: edc.id, percent: 100, freeUpTo: 0, from: feesFrom }]),
   ];
   const feeDays = new Map<string, DemoEntry>();
   for (const paid of entries) {
@@ -1696,6 +1700,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             accountId: String(input['accountId']),
             percent: Number(input['percent']),
             freeUpTo: Number(input['freeUpTo']),
+            from: String(input['from']),
           };
           const at = fees.findIndex((row) => row.accountId === set.accountId);
           if (at === -1) fees.push(set);

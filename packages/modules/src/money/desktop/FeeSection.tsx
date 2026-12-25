@@ -64,7 +64,7 @@ export function FeeSection({
           {form.explained}
         </p>
       )}
-      {form.dirty ? (
+      {form.choice !== null ? (
         <DayField
           label={tm('money.fee.from')}
           value={form.from.value}
