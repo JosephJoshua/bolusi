@@ -8,9 +8,11 @@
 // - Arrival days: learned per supply source (a supplier, or the Gudang or store that sends it) from
 //   how long its past supplies took to arrive; the owner may set them instead.
 // - Pesan saat sisa: enough for the arrival days and a few safety days. Below it, order.
+// - Waiting: the pieces a servisan here waits for or a booking needs are not free to sell, so they
+//   are ordered first, also for a part never used before.
 // - Pesan: enough to reach the next order too ("Pesan tiap", a store setting), less what is on its
 //   way, rounded up to whole packs. The owner's own number wins over the worked-out one, and 0 means
-//   the part is not ordered again.
+//   the part is not ordered again, but for who waits for it.
 
 import { storeDayBounds } from '@bolusi/schemas';
 
@@ -165,6 +167,8 @@ export interface ReorderInput {
   readonly perDay: number;
   /** Usable stock here now. */
   readonly onHand: number;
+  /** Pieces servisan here wait for or bookings need: taken from the shelf before any use. */
+  readonly waiting: number;
   /** Ordered or asked for and still to arrive (not counting drafts). */
   readonly coming: number;
   /** On order drafts not sent yet: they cover the need, but someone still has to send them. */
@@ -187,9 +191,9 @@ export interface Reorder {
   readonly qty: number;
   /** What an order brings the stock up to, counting what is coming: enough until the next one. */
   readonly upTo: number;
-  /** Below `orderAt`, counting what is coming, and not set to never. */
+  /** Below `orderAt` counting what is coming (not when set to never), or too few for who waits. */
   readonly needed: boolean;
-  /** Whole days the shelf lasts at this speed; null when it does not move. */
+  /** Whole days the shelf lasts at this speed; null when it does not move, 0 when who waits needs more. */
   readonly daysLeft: number | null;
   /** It runs out before a supply asked for today could arrive. */
   readonly runsOutFirst: boolean;
@@ -197,7 +201,8 @@ export interface Reorder {
 
 /** What a part needs now (see the file header). */
 export function reorder(input: ReorderInput): Reorder {
-  const shelf = Math.max(0, input.onHand);
+  // Below 0: fewer on the shelf than who waits for the part needs.
+  const free = Math.max(0, input.onHand) - input.waiting;
   const cover = input.arrival.days + input.arrival.safetyDays;
   const worked = Math.ceil(input.perDay * cover - 1e-9);
   const orderAt = input.set ?? worked;
@@ -205,11 +210,13 @@ export function reorder(input: ReorderInput): Reorder {
   const target =
     input.set === null
       ? Math.ceil(input.perDay * (cover + input.orderEveryDays) - 1e-9)
-      : input.set + cycle;
-  const position = shelf + input.coming;
-  const needed = orderAt > 0 && position < orderAt;
+      : input.set === 0
+        ? 0
+        : input.set + cycle;
+  const position = free + input.coming;
+  const needed = position < Math.max(0, orderAt);
   const qty = needed ? roundToPack(target - position - input.drafted, input.packSize) : 0;
-  const daysLeft = input.perDay > 0 ? Math.floor(shelf / input.perDay + 1e-9) : null;
+  const daysLeft = free < 0 ? 0 : input.perDay > 0 ? Math.floor(free / input.perDay + 1e-9) : null;
   return {
     orderAt,
     worked,
@@ -217,8 +224,7 @@ export function reorder(input: ReorderInput): Reorder {
     upTo: target,
     needed,
     daysLeft,
-    runsOutFirst:
-      needed && input.perDay > 0 && (shelf + input.coming) / input.perDay < input.arrival.days,
+    runsOutFirst: needed && input.perDay > 0 && position / input.perDay < input.arrival.days,
   };
 }
 

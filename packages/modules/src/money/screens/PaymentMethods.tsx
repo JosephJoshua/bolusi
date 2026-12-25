@@ -198,6 +198,7 @@ export function PaymentMethodList({
     <FlowScreen
       chrome={chrome}
       title={tm('money.methods.title')}
+      dirty={false}
       onBack={onBack}
       notice={notice}
       onClearNotice={onClearNotice}
@@ -328,6 +329,7 @@ export function PaymentMethodForm({
     <FlowScreen
       chrome={chrome}
       title={tm(account === undefined ? 'money.methods.addTitle' : 'money.methods.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         askDisconnect ? (
@@ -489,6 +491,7 @@ export function DrawerForm({
     <FlowScreen
       chrome={chrome}
       title={tm(drawer === undefined ? 'money.drawers.addTitle' : 'money.drawers.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}

@@ -516,6 +516,26 @@ describe('a request with no servisan', () => {
   });
 });
 
+describe('pieces that went into Rusak', () => {
+  test('from a sale they name the sale and why the customer brought them back', async () => {
+    const rt = demoRepairRuntime('owner');
+    const inventory = rt.inventory!;
+    const query = inventory.query.bind(inventory) as (name: string, input: never) => Promise<never>;
+    Object.assign(inventory, {
+      query: async (name: string, input: never) => {
+        const page = (await query(name, input)) as { rows: object[] };
+        if (name !== 'movementsById') return page;
+        const sold = { kind: 'sold', useKind: 'sale', useLabel: 'J-0031', note: 'Layar bergaris' };
+        return { ...page, rows: page.rows.map((row) => ({ ...row, ...sold })) };
+      },
+    });
+    const attention = await readAttention(rt, DEMO_NOW);
+    const row = attention.flagged.find((section) => section.kind === 'rusak')!.rows[0]!;
+    expect(row.line.on).toContain('Dikembalikan dari J-0031');
+    expect(row.line.note).toBe('Layar bergaris');
+  });
+});
+
 describe('cash differences to settle', () => {
   function withDrawers(settles: boolean, counts: Record<string, readonly unknown[]>) {
     const { rt } = runtime();

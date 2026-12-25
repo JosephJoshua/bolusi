@@ -160,6 +160,7 @@ export function ApprovalStep({
     <FlowScreen
       chrome={chrome}
       title={ta('approvals.section.title')}
+      dirty={note.trim() !== ''}
       onBack={onCancel}
       question={decides ? ta('approvals.step.question') : undefined}
       primaryLabel={decides ? ta('approvals.action.approve') : undefined}

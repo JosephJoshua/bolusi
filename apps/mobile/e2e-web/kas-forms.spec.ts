@@ -56,6 +56,8 @@ test('an amount is read as it is written, and one that reads two ways is refused
   const amount = field(page, 'money.move.amount');
   await amount.click();
   await expect(amount).toBeFocused();
+  // The field selects its text a tick after it takes focus.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
   await amount.pressSequentially('1.500.000,00');
   await expect(amount).toHaveValue('1.500.000,00');
   await amount.fill('');

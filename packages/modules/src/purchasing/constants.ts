@@ -168,6 +168,12 @@ export const ORDER_STAGES = [
 ] as const;
 export type OrderStage = (typeof ORDER_STAGES)[number];
 
+/** The stages an order list can hold, to offer as a filter: still running, or done. */
+export const orderStagesOf = (filter: 'open' | 'done'): readonly OrderStage[] =>
+  ORDER_STAGES.filter(
+    (stage) => ['draft', 'ordered', 'partial'].includes(stage) === (filter === 'open'),
+  );
+
 /**
  * Limits: enough for any real order (a month's restock runs to hundreds of parts), small enough
  * that a mistake cannot balloon a sync: a full receipt stays well under the push body limit.

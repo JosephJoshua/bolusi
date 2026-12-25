@@ -49,6 +49,7 @@ export function KasPositions({
     <FlowScreen
       chrome={chrome}
       title={tm('money.positions.title')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

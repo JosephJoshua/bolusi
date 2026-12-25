@@ -4,6 +4,7 @@
  *
  * Drives the real `Root` with the real repair runtime over the live shell's database.
  */
+import { STORES_META_KEY, writeMeta } from '@bolusi/core';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -47,6 +48,7 @@ import {
   waitUntil,
   TEST_PIN,
   type Fixture,
+  type MountOptions,
 } from './live-shell-support.js';
 
 const COUNTER = [...NOTES_PERMISSIONS, ...COUNTER_REPAIR_PERMISSIONS];
@@ -74,12 +76,17 @@ async function press(target: RenderResult, testID: string): Promise<void> {
 }
 
 /** Boot the live shell with the repair surface and sign in, holding `permissions`. */
-async function signedIn(permissions: readonly string[]): Promise<RenderResult> {
+async function signedIn(
+  permissions: readonly string[],
+  scope: 'store' | 'tenant' = 'store',
+  options: Pick<MountOptions, 'createSync'> = {},
+): Promise<RenderResult> {
   const target = await bootFixture();
   fixture = target;
   await enrolledDevice(target);
-  await seedTwoUsers(target, 300, permissions);
+  await seedTwoUsers(target, 300, permissions, scope);
   const mounted = await mountRoot(target, {
+    ...options,
     createRepair: (app, runtime, identity, media, capture) =>
       createSessionRepairRuntime({
         app,
@@ -123,4 +130,27 @@ describe('the Perlu dicek tab', () => {
     // On the first place, back is the app's own: nothing to return to.
     expect(__emitHardwareBack()).toBe(false);
   });
+});
+
+test('a store opened since is offered by the store switch without a restart', async () => {
+  let onBundleRefreshed: (() => void | Promise<void>) | undefined;
+  const shown = await signedIn(OWNER, 'tenant', {
+    createSync: (_booted, refresh) => {
+      onBundleRefreshed = refresh;
+      return null;
+    },
+  });
+  expect(await waitUntil(() => shown.query('attention.empty') !== null)).toBe(true);
+  expect(shown.query('stores.switch')).toBeNull();
+  // The next bundle names the new store; its refresh hook fires once it is written.
+  await writeMeta(
+    fixture!.app.db.db,
+    STORES_META_KEY,
+    JSON.stringify([
+      { id: fixture!.storeId, name: 'Servis Ponsel Maju', kind: 'store' },
+      { id: '01920000-0000-7000-8000-0000000119ff', name: 'Gudang Baru', kind: 'warehouse' },
+    ]),
+  );
+  await onBundleRefreshed?.();
+  expect(await waitUntil(() => shown.query('stores.switch') !== null)).toBe(true);
 });

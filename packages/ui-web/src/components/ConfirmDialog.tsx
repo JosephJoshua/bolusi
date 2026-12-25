@@ -40,7 +40,7 @@ export function ConfirmDialog({
           <Button
             label={cancelLabel}
             onClick={onCancel}
-            autoFocus
+            data-dialog-focus
             data-testid={`${testId ?? 'confirm'}.cancel`}
           />
           <Button

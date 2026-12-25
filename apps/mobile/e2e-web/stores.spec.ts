@@ -60,7 +60,8 @@ test('Perlu dicek of another store opens its owner decisions; the rest stays wit
   await expect(atStore).toContainText('Diselesaikan di perangkat toko');
   await expect(atStore.getByTestId('attention.list.kasDifference')).toHaveCount(0);
   await shoot(page, 'phone-visiting-lists');
-  // A Selisih kas is the owner's to settle: it opens Kas there.
+  // A Selisih kas is the owner's to settle: it opens Kas there. Larger losses stand before it.
+  await page.getByTestId('attention.band.loss.seeAll').click();
   await page.getByTestId('attention.list.kasDifference').click();
   await expect(page.getByTestId('money.kas.differences')).toBeVisible();
   await expect(page.getByTestId('money.kas.history')).toBeVisible();

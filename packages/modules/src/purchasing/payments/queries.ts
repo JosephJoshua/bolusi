@@ -2,7 +2,8 @@
 // payment may come from. Read only with "Tagihan supplier" (the pay sources with "Bayar supplier").
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage } from '@bolusi/core';
+import { readStores, type QueryContext, type QueryPage } from '@bolusi/core';
+import { keepsCounter } from '@bolusi/schemas';
 
 import {
   CASH_ACCOUNT,
@@ -28,6 +29,8 @@ export interface PaymentRow {
   readonly id: string;
   readonly supplierId: string;
   readonly billId: string | null;
+  /** Paid through "Bayar titip jual": it pays Titip jual and no bill. */
+  readonly consignment: boolean;
   readonly amount: number;
   readonly source: string;
   readonly sourceKind: PaymentSourceKind;
@@ -104,7 +107,12 @@ export async function sourceAccounts(
 /** A store's payments, oldest first, as the screens read them. */
 export async function paymentRows(
   qctx: Qctx,
-  where: { readonly billId?: string; readonly paymentId?: string },
+  where: {
+    readonly billId?: string;
+    readonly paymentId?: string;
+    /** The payments for this supplier's Titip jual. */
+    readonly consignmentOf?: string;
+  },
 ): Promise<PaymentRow[]> {
   let query = qctx.db
     .selectFrom('purchasingPayments')
@@ -113,6 +121,9 @@ export async function paymentRows(
     .where('storeId', '=', qctx.storeId);
   if (where.billId !== undefined) query = query.where('billId', '=', where.billId);
   if (where.paymentId !== undefined) query = query.where('id', '=', where.paymentId);
+  if (where.consignmentOf !== undefined) {
+    query = query.where('supplierId', '=', where.consignmentOf).where('consignment', '=', 1);
+  }
   const rows = await query.orderBy('createdAt').orderBy('id').execute();
   const through = await settledCountsThrough(
     qctx.db as unknown as Parameters<typeof settledCountsThrough>[0],
@@ -139,6 +150,7 @@ export async function paymentRows(
     id: row.id,
     supplierId: row.supplierId,
     billId: row.billId,
+    consignment: Number(row.consignment) === 1,
     amount: Number(row.amount),
     source: row.source,
     sourceKind: accounts.get(row.source)?.drawer === true ? 'cash' : sourceKindOf(row.source),
@@ -193,6 +205,71 @@ export const supplierCreditQuery = {
   },
 } as const;
 
+// ── supplierRefunds ─────────────────────────────────────────────────────────────────────────────
+
+/** Money a supplier gave back ("Terima uang dari supplier"): final, so it is only read. */
+export interface SupplierRefundRow extends Pick<
+  PaymentRow,
+  'id' | 'amount' | 'sourceKind' | 'accountName' | 'severalDrawers' | 'reference' | 'createdAt'
+> {
+  readonly createdByName: string | null;
+}
+
+/** How many of the latest refunds the supplier's page lists. */
+export const SUPPLIER_REFUNDS_SHOWN = 20;
+
+export const supplierRefundsInput = z.object({ supplierId: z.string().min(1) }).strict();
+
+/** What the supplier gave this store back, the latest first. */
+export const supplierRefundsQuery = {
+  name: 'supplierRefunds',
+  permission: PURCHASING_PERMISSION.bills,
+  input: supplierRefundsInput,
+  handler: async (
+    input: z.output<typeof supplierRefundsInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<SupplierRefundRow>> => {
+    const rows = await qctx.db
+      .selectFrom('purchasingRefunds')
+      .select(['id', 'amount', 'account', 'reference', 'createdBy', 'createdAt'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId)
+      .where('supplierId', '=', input.supplierId)
+      .orderBy('createdAt', 'desc')
+      .orderBy('id', 'desc')
+      .limit(SUPPLIER_REFUNDS_SHOWN)
+      .execute();
+    if (rows.length === 0) return { rows: [], nextCursor: null };
+    const [names, accounts, drawers] = await Promise.all([
+      userNames(
+        qctx.db,
+        rows.map((row) => row.createdBy),
+      ),
+      sourceAccounts(
+        qctx,
+        rows.map((row) => row.account),
+      ),
+      drawersHandler(
+        { includeInactive: false },
+        qctx as unknown as QueryContext<MoneyDatabase>,
+      ).then((page) => page.rows.length),
+    ]);
+    return {
+      rows: rows.map((row) => ({
+        id: row.id,
+        amount: Number(row.amount),
+        sourceKind: accounts.get(row.account)?.drawer === true ? 'cash' : sourceKindOf(row.account),
+        accountName: accounts.get(row.account)?.name ?? null,
+        severalDrawers: drawers > 1,
+        reference: row.reference,
+        createdByName: names.get(row.createdBy) ?? null,
+        createdAt: Number(row.createdAt),
+      })),
+      nextCursor: null,
+    };
+  },
+} as const;
+
 // ── paymentSources ─────────────────────────────────────────────────────────────────────────────
 
 export interface PaymentSourceRow {
@@ -204,9 +281,15 @@ export interface PaymentSourceRow {
   readonly balance: number | null;
 }
 
+/** Whether the store asked about keeps cash drawers: a pure Gudang has no counter. */
+async function keepsDrawers(qctx: Qctx): Promise<boolean> {
+  const store = (await readStores(qctx.db)).find((one) => one.id === qctx.storeId);
+  return keepsCounter(store?.kind ?? 'store');
+}
+
 /**
  * Where this person may pay a supplier from: each active drawer of the store they use (the main
- * one first), each of its active bank (transfer) accounts, and the owner's own money. The bank
+ * one first; none at a pure Gudang), each of its active bank (transfer) accounts, and the owner's own money. The bank
  * accounts are money's; whoever may not read money sees only the drawers and the owner's money.
  */
 export const paymentSourcesQuery = {
@@ -222,9 +305,11 @@ export const paymentSourcesQuery = {
       (permission) => qctx.hasPermission(permission),
       (permission) => qctx.limitOf(permission),
     );
-    const drawers = (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
-      (drawer) => drawer.usable && drawer.active,
-    );
+    const drawers = (await keepsDrawers(qctx))
+      ? (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
+          (drawer) => drawer.usable && drawer.active,
+        )
+      : [];
     const banks = qctx.hasPermission(MONEY_PERMISSION.read)
       ? (
           await paymentAccountsHandler({ includeInactive: false, everyStore: false }, moneyCtx)

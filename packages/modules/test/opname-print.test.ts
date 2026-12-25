@@ -9,6 +9,7 @@ import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { opnameSheetDocument } from '../src/inventory/opname/print.js';
 import type { OpnameSheetLine } from '../src/inventory/opname/queries.js';
+import { sheetNumbers } from '../src/inventory/opname/view.js';
 
 function line(over: Partial<OpnameSheetLine> & { itemId: string; name: string }): OpnameSheetLine {
   return {
@@ -16,12 +17,14 @@ function line(over: Partial<OpnameSheetLine> & { itemId: string; name: string })
     barcode: null,
     categoryId: null,
     archived: false,
+    createdAt: 0,
     counted: null,
     countedRusak: null,
     countedBy: null,
     countedByName: null,
     countedAt: null,
     recount: false,
+    awaits: { stock: null, rusak: null },
     recountFrom: null,
     sentBackFrom: null,
     ...over,
@@ -39,6 +42,7 @@ const LINES = [
   line({ itemId: 'l2', name: 'LCD Redmi Note 10', categoryId: 'lcd' }),
 ];
 const OPNAME = { opnameNumber: 'SO-PC1-0002', categoryIds: ['bat', 'lcd'] };
+const NUMBERS = sheetNumbers(LINES, 1);
 const PRINTED = { at: Date.UTC(2026, 10, 28, 5, 5), by: 'Maria Kogoya' };
 
 beforeAll(() => {
@@ -48,7 +52,7 @@ beforeAll(() => {
 
 describe('the paper count sheet', () => {
   it('lists every part under its category, numbered down the sheet, with nothing counted on it', () => {
-    const doc = opnameSheetDocument(HEADER, OPNAME, LINES, CATEGORIES, PRINTED);
+    const doc = opnameSheetDocument(HEADER, OPNAME, LINES, CATEGORIES, PRINTED, NUMBERS);
     expect(doc.reference).toBe('SO-PC1-0002');
     expect(doc.meta.join(' ')).toContain('Maria Kogoya');
     expect(doc.meta.join(' ')).toContain('Baterai, LCD');
@@ -71,7 +75,7 @@ describe('the paper count sheet', () => {
   });
 
   it('leaves the code column off when no part has a code', () => {
-    const doc = opnameSheetDocument(HEADER, OPNAME, LINES.slice(1), CATEGORIES, PRINTED);
+    const doc = opnameSheetDocument(HEADER, OPNAME, LINES.slice(1), CATEGORIES, PRINTED, NUMBERS);
     const table = doc.blocks.find((block) => block.kind === 'table');
     expect(table?.kind === 'table' && table.columns.map((c) => c.size)).toEqual([
       'fit',
@@ -79,6 +83,10 @@ describe('the paper count sheet', () => {
       'write',
       'write',
     ]);
+    // A sheet of some parts keeps each one's number in the whole list, as the screen shows it.
+    expect(
+      table?.kind === 'table' && table.sections.flatMap((s) => s.rows.map((row) => row[0])),
+    ).toEqual(['2', '3']);
     expect(renderHtml(doc, PAPER_PRESETS.a4)).toContain('<td class="write"></td>');
   });
 });

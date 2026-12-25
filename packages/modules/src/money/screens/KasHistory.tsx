@@ -223,6 +223,7 @@ export function KasHistory({
     <FlowScreen
       chrome={chrome}
       title={tm('money.history.title')}
+      dirty={false}
       onBack={onBack}
       notice={notice}
       onClearNotice={onClearNotice}
@@ -476,6 +477,7 @@ export function VoidPaymentStep({
     <FlowScreen
       chrome={chrome}
       title={tm(title)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       {...(cancelling

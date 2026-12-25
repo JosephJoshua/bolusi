@@ -6,6 +6,7 @@
  * open it publishes its back to the shell, so hardware back closes it and the tabs step aside.
  */
 import type { RecordOpener } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import {
   InventoryRuntimeProvider,
   OpnameSurface,
@@ -299,9 +300,10 @@ export function ItemsHome({
 
   return (
     <InventoryRuntimeProvider runtime={inventory}>
-      <View style={section === 'stock' ? styles.fill : styles.hidden}>
+      <Shown when={section === 'stock'}>
         <SalesRuntimeProvider runtime={sales}>
           <PartsSurface
+            purchasing={buys ? (purchasing ?? null) : null}
             chrome={chrome}
             place={place}
             onRegisterPlaceStep={registerStockStep}
@@ -312,10 +314,10 @@ export function ItemsHome({
             onOrderLow={buys && purchasing !== undefined ? orderLow : undefined}
           />
         </SalesRuntimeProvider>
-      </View>
+      </Shown>
       {buys && purchasing !== undefined ? (
         <PurchasingRuntimeProvider runtime={purchasing}>
-          <View style={section === 'orders' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'orders'}>
             <PurchasingSurface
               chrome={chrome}
               place={place}
@@ -330,11 +332,11 @@ export function ItemsHome({
               showRestock={restock}
               openRecord={openRecord}
             />
-          </View>
+          </Shown>
         </PurchasingRuntimeProvider>
       ) : null}
       {moves ? (
-        <View style={section === 'transfers' ? styles.fill : styles.hidden}>
+        <Shown when={section === 'transfers'}>
           <TransfersSurface
             chrome={chrome}
             showTransfer={showTransfer}
@@ -344,10 +346,10 @@ export function ItemsHome({
             onRegisterPlaceStep={registerTransfersStep}
             onRegisterDiscardGuard={registerTransfersGuard}
           />
-        </View>
+        </Shown>
       ) : null}
       {counts ? (
-        <View style={section === 'opname' ? styles.fill : styles.hidden}>
+        <Shown when={section === 'opname'}>
           <OpnameSurface
             chrome={chrome}
             place={place}
@@ -356,14 +358,12 @@ export function ItemsHome({
             onRegisterDiscardGuard={registerOpnameGuard}
             show={showOpname}
           />
-        </View>
+        </Shown>
       ) : null}
     </InventoryRuntimeProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   sections: { marginBottom: space.md },
 });

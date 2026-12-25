@@ -5,9 +5,14 @@
 // `inventory_runout_parts` while it stays at risk and dropped once it is not, so a part that comes
 // back to risk later is told again. The push names the store only, never a part or a number.
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
-import { reorderPlan, transferSupplies, type ReorderRow } from '@bolusi/modules/inventory';
+import {
+  gudangsOf,
+  reorderPlan,
+  transferSupplies,
+  type ReorderRow,
+} from '@bolusi/modules/inventory';
 import { REORDER_SUPPLIES } from '@bolusi/modules';
-import { StoreKindSchema, storeClock, storeDayOf } from '@bolusi/schemas';
+import { storeClock, storeDayOf } from '@bolusi/schemas';
 
 import type { AuthDirectory } from '../auth/directory.js';
 
@@ -47,6 +52,7 @@ export async function newlyAtRisk(
 ): Promise<readonly string[]> {
   const stores = await db.selectFrom('stores').select(['id', 'kind']).execute();
   const told = await db.selectFrom('inventoryRunoutParts').select(['storeId', 'itemId']).execute();
+  const gudangs = gudangsOf(stores);
   const out: string[] = [];
   for (const store of stores) {
     const plan = await reorderPlan(
@@ -54,7 +60,7 @@ export async function newlyAtRisk(
         db: db as never,
         tenantId,
         storeId: store.id,
-        storeKind: StoreKindSchema.catch('store').parse(store.kind),
+        gudangs,
       },
       { now, supplies: [transferSupplies, ...REORDER_SUPPLIES] },
     );

@@ -46,6 +46,7 @@ export function PriceAdjustStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.prices.adjust.action')}
+      dirty={value !== null}
       onBack={onCancel}
       primaryLabel={tn('repair.prices.adjust.apply')}
       primaryDisabled={!adjustReady(adjust)}

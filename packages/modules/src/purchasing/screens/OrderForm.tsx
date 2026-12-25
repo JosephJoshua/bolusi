@@ -20,7 +20,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
 import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
   FlowScreen,
@@ -118,6 +118,7 @@ export function OrderForm({
     <FlowScreen
       chrome={chrome}
       title={tp(orderId === undefined ? 'purchasing.form.newTitle' : 'purchasing.form.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       // Goods on a nota are already here: the order is placed and goes straight to Terima barang.
@@ -248,6 +249,7 @@ export function OrderForm({
                   max={MAX_LINE_QTY}
                   decreaseLabel={tp('purchasing.form.decrease')}
                   increaseLabel={tp('purchasing.form.increase')}
+                  limitLabel={limitText}
                   testID={`${testID}.line.${line.itemId}.qty`}
                 />
                 {linePiecesText(line) === null ? null : (

@@ -203,6 +203,7 @@ export function CountCashStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.kas.count')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
@@ -450,6 +451,7 @@ export function MoveCashStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.kas.move')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
@@ -645,6 +647,7 @@ export function SettleCountStep({
     <FlowScreen
       chrome={chrome}
       title={title}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={save}
@@ -759,6 +762,7 @@ export function ReceiveDebtStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.receive.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={
         <>
@@ -849,6 +853,7 @@ export function RefundStep({
     <FlowScreen
       chrome={chrome}
       title={tm(form.deposit ? 'money.refund.titleDeposit' : 'money.refund.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={
         form.confirming === null ? (
@@ -999,6 +1004,7 @@ export function ReduceChargeStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.reduce.title')}
+      dirty="asks"
       onBack={leave.onBack}
       overlay={leave.overlay}
       primaryLabel={

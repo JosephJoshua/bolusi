@@ -5,6 +5,7 @@ import type { OrderDetailRow } from '../queries.js';
 import type { PurchasingRuntime } from '../runtime.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 import { billDraftFromOrder, type BillDraft } from './bill-form.js';
+import { linePieces } from './landed.js';
 
 /** How long opening a bill waits for the nota's reading before it opens without it. */
 const NOTA_ADDS_WAIT_MS = 3_000;
@@ -12,22 +13,29 @@ const NOTA_ADDS_WAIT_MS = 3_000;
 /**
  * The first bill of an order starts at the prices typed when its parts arrived, for whoever reads
  * costs, with the ongkir and the discount AI read off the order's nota photos (docs/ai.md). Once it
- * has a bill, those costs carry its charges, so a later bill starts empty.
+ * has a bill, those costs carry its charges, so a later bill starts with no prices, at the pieces no
+ * bill counts yet.
  */
 export async function billDraftForOrder(
   rt: PurchasingRuntime,
   order: OrderDetailRow,
 ): Promise<BillDraft> {
   const packs = await orderPacks(rt, order);
-  if (!rt.hasPermission(INVENTORY_PERMISSION.readCost)) return billDraftFromOrder(order, [], packs);
   try {
-    const billed = await rt.query('listBills', {
-      filter: 'open',
-      orderId: order.id,
-      limit: 1,
-      offset: 0,
-    });
-    if (billed.rows.length > 0) return billDraftFromOrder(order, [], packs);
+    const bills = (await rt.query('orderBills', { orderId: order.id, except: null })).rows;
+    if (bills.length > 0) {
+      const billed = new Map<string, number>();
+      for (const line of bills.flatMap((bill) => bill.lines)) {
+        billed.set(line.itemId, (billed.get(line.itemId) ?? 0) + linePieces(line));
+      }
+      const draft = billDraftFromOrder(order, [], packs, billed);
+      return {
+        ...draft,
+        billedBefore: { rest: draft.lines.length > 0, billId: bills.at(-1)?.billId },
+      };
+    }
+    if (!rt.hasPermission(INVENTORY_PERMISSION.readCost))
+      return billDraftFromOrder(order, [], packs);
     const costs = (await rt.query('orderCosts', { orderId: order.id })).rows;
     const draft = billDraftFromOrder(order, costs, packs);
     const adds = await notaAdds(rt, order);

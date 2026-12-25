@@ -155,6 +155,28 @@ describe('supplier bills on the PC', () => {
     expect(byTestId('purchasing.desk.bill.total').textContent).toContain('90.000');
   });
 
+  it('says a nota was entered before under its number, with a way to that bill', async () => {
+    await renderApp(OWNER);
+    await openBills();
+    fireEvent.keyDown(window, { key: 'F2' });
+    await screen.findByTestId('purchasing.desk.billForm');
+    fireEvent.click(await screen.findByRole('radio', { name: /Sumber Jaya Sparepart/ }));
+    const search = byTestId('purchasing.desk.billForm.part.search');
+    fireEvent.change(search, { target: { value: '6941059648208' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    fireEvent.change(await screen.findByLabelText('Harga satuan'), { target: { value: '85000' } });
+    const nota = byTestId('purchasing.desk.billForm.supplierRef');
+    fireEvent.change(nota, { target: { value: 'SJ-0912' } });
+    fireEvent.click(byTestId('purchasing.desk.billForm.submit'));
+    await waitFor(() => expect(nota.getAttribute('aria-invalid')).toBe('true'));
+    // What was typed is asked about before the other bill opens.
+    fireEvent.click(await screen.findByTestId('purchasing.desk.billForm.notaTaken.open'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keluar' }));
+    expect(
+      await within(await screen.findByTestId('purchasing.desk.bill')).findByText(/SJ-\u2060?0912/),
+    ).toBeTruthy();
+  });
+
   it('voids a bill with a reason, and it stays in the list', async () => {
     await renderApp(OWNER);
     await openBills();
@@ -230,7 +252,7 @@ describe('supplier bills on the PC', () => {
     expect(await within(pane).findByTestId('purchasing.desk.bill.pay')).toBeTruthy();
   });
 
-  it('bills an order from its pane, its parts already listed', async () => {
+  it('a second bill of an order says its parts are billed already and lists none twice', async () => {
     await renderApp(OWNER);
     await openBuying();
     const table = byTestId('purchasing.desk.table');
@@ -240,16 +262,18 @@ describe('supplier bills on the PC', () => {
     expect(await within(bills).findByText(/SJ-\u2060?0912/)).toBeTruthy();
     fireEvent.click(byTestId('purchasing.desk.order.bills.new'));
     await screen.findByTestId('purchasing.desk.billForm');
-    // The order's lines load after the form opens.
     expect(
       (await screen.findByTestId('purchasing.desk.billForm.fromOrder', {}, { timeout: 5000 }))
         .textContent,
     ).toBe('Sumber Jaya Sparepart');
-    await waitFor(() =>
-      expect(
-        within(byTestId('purchasing.desk.billForm.lines')).getAllByRole('listitem'),
-      ).toHaveLength(3),
-    );
+    const before = byTestId('purchasing.desk.billForm.billedBefore');
+    expect(before.textContent).toMatch(/^Semua barang pesanan ini sudah ada di\stagihan\slain\./);
+    expect(screen.queryByTestId('purchasing.desk.billForm.lines')).toBeNull();
+    // The bill that has them is one press away.
+    fireEvent.click(within(before).getByRole('button', { name: 'Lihat tagihan' }));
+    expect(
+      await within(await screen.findByTestId('purchasing.desk.bill')).findByText(/SJ-\u2060?0912/),
+    ).toBeTruthy();
   });
 
   it("opens one of an order's bills in the Tagihan list", async () => {

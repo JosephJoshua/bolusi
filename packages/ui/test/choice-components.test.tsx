@@ -343,6 +343,9 @@ describe('QuantityStepper', () => {
       max={10}
       decreaseLabel="Kurangi"
       increaseLabel="Tambah"
+      limitLabel={(limit, kind) =>
+        `${kind === 'most' ? 'Paling banyak' : 'Paling sedikit'} ${limit}.`
+      }
     />
   );
 
@@ -365,6 +368,18 @@ describe('QuantityStepper', () => {
     fire(r.get('qty.input'), 'onChangeText', '99');
     expect(r.get('qty.input').props['value']).toBe('10');
     expect(onChange).toHaveBeenLastCalledWith(10);
+  });
+
+  test('a typed number that was changed says so, until the count changes again', () => {
+    const r = render(stepper(1, vi.fn()));
+    fire(r.get('qty.input'), 'onChangeText', '5');
+    expect(r.query('qty.limited')).toBeNull();
+    fire(r.get('qty.input'), 'onChangeText', '55');
+    expect(textsIn(r.get('qty.limited'))).toEqual(['Paling banyak 10.']);
+    fire(r.get('qty.input'), 'onChangeText', '0');
+    expect(textsIn(r.get('qty.limited'))).toEqual(['Paling sedikit 1.']);
+    fire(r.get('qty.increase'), 'onPress');
+    expect(r.query('qty.limited')).toBeNull();
   });
 });
 

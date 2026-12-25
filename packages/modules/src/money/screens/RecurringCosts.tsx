@@ -19,7 +19,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
+import {
+  limitText,
+  useDoneNote,
+  type DiscardGuard,
+  type StepBack,
+} from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -104,6 +109,7 @@ export function RecurringCostsSurface({
     <FlowScreen
       chrome={chrome}
       title={tm('money.recurring.title')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -183,6 +189,7 @@ function RecurringForm({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         confirming && stop !== null ? (
@@ -240,6 +247,7 @@ function RecurringForm({
           max={RECURRING_DUE_DAY_MAX}
           decreaseLabel={tm('money.recurring.fewer')}
           increaseLabel={tm('money.recurring.more')}
+          limitLabel={limitText}
           caption={tm('money.recurring.dueDayHint')}
           testID={`${testID}.dueDay`}
         />

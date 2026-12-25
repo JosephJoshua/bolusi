@@ -36,6 +36,8 @@ export interface PayForm {
   readonly amount: number | null;
   /** More than is left on the bill: the rest becomes the supplier's credit. */
   readonly above: boolean;
+  /** Saving more than is owed asks first, as a mistyped amount is money out of the drawer. */
+  readonly asksAbove: { readonly message: string; readonly keep: () => void } | null;
   /** Paid by bank transfer, which takes a reference. */
   readonly bank: boolean;
   readonly runner: ActionRunner;
@@ -109,6 +111,8 @@ function usePaymentForm(
   const [typed, setTyped] = useState<PayDraft>(from);
   const [picked, setPicked] = useState(false);
   const [nonce, setNonce] = useState(0);
+  /** The amount above what is owed that the payer is asked about; another amount asks again. */
+  const [asked, setAsked] = useState<number | null>(null);
   const sources = usePurchasingQuery(
     async (rt) => (await rt.query('paymentSources', {})).rows,
     `paymentSources:${String(nonce)}`,
@@ -145,6 +149,7 @@ function usePaymentForm(
       : null;
   const gap =
     missing !== null ? tp(missing) : short !== null ? tp('purchasing.pay.drawerShort') : null;
+  const above = payAboveBalance(draft, owed);
   return {
     draft,
     setDraft: (next) => {
@@ -157,11 +162,26 @@ function usePaymentForm(
     gap,
     short,
     amount,
-    above: payAboveBalance(draft, owed),
+    above,
+    asksAbove:
+      above && amount !== null && asked === amount
+        ? {
+            message: tp('purchasing.pay.aboveMessage', {
+              owed: formatMoney(Math.max(0, owed.balance)),
+              more: formatMoney(amount - Math.max(0, owed.balance)),
+            }),
+            keep: () => setAsked(null),
+          }
+        : null,
     bank,
     runner,
     save: () => {
       if (gap !== null) return;
+      if (above && asked !== amount) {
+        setAsked(amount);
+        return;
+      }
+      setAsked(null);
       void runner
         .run(() => submit(draft, bank))
         .then((result) => {

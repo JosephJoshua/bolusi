@@ -32,6 +32,8 @@
     "consignmentTakenBack": "Barang titip jual diambil kembali"
   },
   "refusal": {
+    "receiptReturned": "Sebagian barang penerimaan ini sudah diretur ke supplier, jadi tidak bisa dibatalkan.",
+    "supplierNameUsed": "Supplier dengan nama ini sudah ada di daftar.",
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
     "supplierNotFound": "Supplier ini tidak ada di daftar.",
     "orderNotFound": "Pesanan ini tidak ada di toko ini.",
@@ -96,6 +98,7 @@
     "cancelled": "Dibatalkan"
   },
   "message": {
+    "waiting": "Halo {supplier}, barang pesanan ini masih kami tunggu:",
     "greeting": "Halo {supplier}, kami ingin memesan:",
     "line": "{n}. {name}: {qty} pcs",
     "note": "Catatan: {note}",
@@ -145,6 +148,7 @@
     "costLine": "{qty} × {price}",
     "costLineAverage": "{qty} barang, rata-rata {price}",
     "costTotal": "Total harga beli yang datang",
+    "costBill": "Ubah lewat tagihan {number}",
     "costUnpriced": "{count} barang belum ada harga beli",
     "returnOver": "Retur kelebihan",
     "receiptVoidedTitle": "Penerimaan dibatalkan",
@@ -285,7 +289,13 @@
     "warranty": "Lama garansi (hari)",
     "warrantyNone": "Tidak ada",
     "warrantyDays": "Garansi {count} hari",
-    "warrantyTooLong": "Paling lama {max} hari."
+    "warrantyTooLong": "Paling lama {max} hari.",
+    "still": {
+      "bills": "Tagihan {amount} belum dibayar.",
+      "consignment": "Titip jual {amount} belum dibayar.",
+      "goods": "{count} barang titip jual masih di toko ini.",
+      "returns": "{count} retur masih di supplier."
+    }
   },
   "done": {
     "placed": "Pesanan dibuat. Kirim ke supplier lewat WhatsApp.",
@@ -334,6 +344,8 @@
     "discardMessage": "Harga yang diketik akan hilang."
   },
   "bill": {
+    "billedRest": "Pesanan ini sudah punya tagihan. Di bawah hanya barang yang belum ditagih.",
+    "billedAll": "Semua barang pesanan ini sudah ada di tagihan lain.",
     "tab": "Tagihan",
     "listEmpty": "Belum ada tagihan supplier.",
     "new": "Catat tagihan",
@@ -381,7 +393,8 @@
     "statusVoid": "Dibatalkan",
     "voidTitle": "Batalkan tagihan ini?",
     "voidAction": "Batalkan tagihan",
-    "voidHint": "Tagihan yang dibatalkan tetap ada di riwayat, tetapi tidak dihitung lagi.",
+    "voidHint": "Tagihan tidak dihitung lagi.",
+    "voidHintPaid": "{amount} menjadi kredit supplier.",
     "voidReason": "Alasan",
     "voidConfirm": "Batalkan tagihan",
     "voidReasonFirst": "Tulis alasan dulu.",
@@ -432,7 +445,9 @@
     "packPrice": "Harga per {pack}",
     "packPieces": "{qty} {pack} = {pieces} satuan",
     "linePacked": "{qty} {pack} × {price} · {pieces} satuan",
-    "packQty": "Jumlah {pack}"
+    "packQty": "Jumlah {pack}",
+    "see": "Lihat tagihan",
+    "notaTaken": "Nota ini sudah dicatat di tagihan {number}."
   },
   "pay": {
     "title": "Bayar supplier",
@@ -453,10 +468,16 @@
     "void": "Batalkan",
     "voidLabel": "Batalkan pembayaran {amount}, {date}",
     "voidTitle": "Batalkan pembayaran ini?",
-    "voidHint": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke {source}.",
-    "voidHintOwner": "Tagihan kembali belum lunas sebesar jumlah ini, dan uangnya kembali ke pemilik.",
     "voidConfirm": "Batalkan pembayaran",
-    "balanceHint": "Sisa tagihan {amount}"
+    "balanceHint": "Sisa tagihan {amount}",
+    "voidOwed": "Tagihan kembali belum lunas sebesar jumlah ini.",
+    "voidConsignment": "Titip jual kembali belum dibayar sebesar jumlah ini.",
+    "voidCredit": "Kredit supplier berkurang sebesar jumlah ini.",
+    "voidBack": "Uangnya kembali ke {source}.",
+    "voidBackOwner": "Uangnya kembali ke pemilik.",
+    "aboveTitle": "Bayar lebih dari sisa?",
+    "aboveMessage": "Yang belum dibayar {owed}. Kelebihan {more} disimpan untuk pembayaran berikutnya.",
+    "aboveKeep": "Ubah jumlah"
   },
   "refund": {
     "title": "Terima uang dari supplier",
@@ -466,8 +487,10 @@
     "into": "Masuk ke",
     "save": "Terima {amount}",
     "amountFirst": "Isi dulu jumlah yang diterima.",
+    "noAccount": "Belum ada rekening toko untuk menerima uang ini.",
     "aboveCredit": "Paling banyak {amount}, sebesar kredit supplier ini.",
-    "hint": "Kredit supplier berkurang sebesar jumlah ini."
+    "hint": "Kredit supplier berkurang sebesar jumlah ini.",
+    "received": "Uang diterima dari supplier"
   },
   "view": {
     "orders": "Pesanan",
@@ -507,7 +530,7 @@
     "historyTitle": "{outcome}: {count} pcs",
     "creditLine": "Kredit {amount}",
     "creditBill": "Mengurangi {bill}",
-    "creditHeld": "Disimpan sebagai kredit supplier",
+    "creditHeld": "Masuk kredit supplier",
     "settleAction": "Catat hasil retur",
     "done": {
       "sent": "Retur dikirim. Stok sudah dikurangi.",
@@ -544,10 +567,10 @@
       "refusedHint": "Barang kembali ke stok.",
       "refusedRusakHint": "Barang kembali ke Rusak.",
       "refusedBothHint": "Barang kembali ke tempat asalnya, Stok atau Rusak.",
-      "creditedHint": "Nilai kredit mengurangi tagihan, atau disimpan untuk tagihan berikutnya.",
+      "creditedHint": "Kredit membayar tagihan supplier yang belum lunas. Sisanya disimpan untuk tagihan berikutnya.",
       "amount": "Nilai kredit",
       "against": "Kredit untuk",
-      "held": "Simpan sebagai kredit supplier",
+      "held": "Masuk kredit supplier",
       "billOwed": "{bill} · sisa {amount}",
       "reference": "No. nota kredit",
       "note": "Catatan",
@@ -570,6 +593,7 @@
   "receiptVoid": {
     "choice": "{when} · {count} barang",
     "which": "Pilih penerimaan",
+    "blocked": "Sebagian barang ini sudah keluar dari stok, jadi penerimaannya tidak bisa dibatalkan. Untuk barang yang masih ada, buat retur ke supplier atau koreksi stoknya.",
     "pickFirst": "Pilih penerimaan dulu.",
     "title": "Batalkan penerimaan",
     "hint": "Stok berkurang {count} barang dan pesanan kembali menunggu barang ini.",
@@ -612,6 +636,14 @@
     "voidHintOwner": "Tagihan Gudang bertambah lagi sebesar jumlah ini, dan uangnya kembali ke pemilik."
   },
   "restock": {
+    "allLeft": "Semua barang dikeluarkan dari daftar.",
+    "pickFirst": "Pilih supplier untuk barang di bawah.",
+    "saveNone": "Buat draf pesanan",
+    "usualStore": "Biasanya diminta dari {name}. Pilih supplier jika ingin memesan.",
+    "leave": "Keluarkan",
+    "takeBack": "Masukkan lagi",
+    "left": "Tidak ikut dibuat",
+    "changeSupplier": "Ganti supplier",
     "action": "Buat pesanan dari Perlu dipesan",
     "button": "Perlu dipesan",
     "title": "Perlu dipesan",
@@ -621,7 +653,7 @@
     "coming": "{count} sudah dipesan atau diminta",
     "none": "Tidak ada barang yang perlu dipesan.",
     "unknown": "Belum ada sumber",
-    "unknownHint": "Tidak ikut dibuat. Tambahkan ke pesanan sendiri.",
+    "unknownHint": "Pilih supplier agar ikut dipesan.",
     "save": "Buat {count} draf pesanan",
     "footer": "Pesanan belum dikirim ke supplier. Jumlahnya bisa diubah di draf.",
     "done": "{count} draf pesanan dibuat.",
@@ -632,11 +664,11 @@
     "saveOne": "Tambahkan ke draf pesanan",
     "doneInto": "{count} draf pesanan disimpan.",
     "archivedRemoved": "{count} barang yang sudah diarsipkan dihapus dari draf.",
-    "saveBoth": "Buat pesanan dan permintaan",
+    "saveBoth": "Buat pesanan",
     "saveAsks": "Kirim {count} permintaan barang",
     "asked": "{count} permintaan barang dikirim.",
     "askHint": "Dikirim sekarang sebagai permintaan barang.",
-    "idle": "Ada di {name}, sudah {days} hari lebih tidak keluar.",
+    "idle": "Ada di {name}, lebih dari {days} hari tidak keluar.",
     "fromStore": "Minta {count} dari {name}",
     "fromSupplier": "Pesan {count} ke {name}",
     "notAsked": "Jangan minta dari {name}",
@@ -655,6 +687,7 @@
     "newOrder": "Pesan barang",
     "payOverdue": "Bayar tagihan",
     "nothing": "Tidak ada pesanan, tagihan, atau retur yang berjalan.",
+    "nothingNoBills": "Tidak ada pesanan atau retur yang berjalan.",
     "notFound": "Supplier tidak ditemukan.",
     "credit": "Kredit di supplier",
     "take": "Terima"
@@ -669,7 +702,7 @@
     "emptyHint": "Barang rusak karena cacat dari supplier muncul di sini.",
     "pieces": "{count} pcs",
     "unknownSupplier": "Supplier belum diketahui",
-    "unknownHint": "Pilih supplier saat membuat retur.",
+    "unknownHint": "Pilih supplier agar ikut dipesan.",
     "send": "Buat retur",
     "all": "Lihat semua",
     "lateAll": "Garansi supplier sudah lewat.",
@@ -825,13 +858,18 @@
       "period": "Total terjual: {amount}",
       "before": "Sisa sebelumnya: {amount}",
       "ahead": "Lebih bayar: {amount}",
-      "settled": "Lunas."
+      "settled": "Lunas.",
+      "returned": "Dikembalikan pelanggan: {amount}",
+      "cameBack": "Dikembalikan pelanggan {qty} = {amount}"
     },
     "itemCount": "{count} barang",
     "ahead": "Lebih bayar",
     "settled": "Lunas",
     "neverPaid": "Belum pernah dibayar.",
-    "dateField": "Mulai tanggal"
+    "dateField": "Mulai tanggal",
+    "cameBack": "Dikembalikan pelanggan {count}",
+    "debt": "Titip jual {supplier}",
+    "openDebt": "Titip jual {supplier}, belum dibayar {amount}. Buka supplier"
   },
   "aiDraft": {
     "title": "Pesanan ke supplier · belum dipesan",
@@ -857,5 +895,10 @@
     "itemTimes": "Sering rusak: {faulty} kali dalam {days} hari",
     "supplier": "Sparepartnya sering rusak: {faulty} dari {used} dalam {days} hari",
     "supplierTimes": "Sparepartnya sering rusak: {faulty} kali dalam {days} hari"
+  },
+  "refused": {
+    "order": "Pesanan {number}",
+    "bill": "Tagihan {number}",
+    "return": "Retur {number}"
   }
 }

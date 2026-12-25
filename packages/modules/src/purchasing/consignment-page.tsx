@@ -7,11 +7,12 @@ import { useState } from 'react';
 import { INVENTORY_PERMISSION, MAX_MOVEMENT_QTY, type StockPlace } from '../inventory/constants.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import type {
+  ConsignmentDebtRow,
   ConsignmentItemRow,
   ConsignmentVisitRow,
   SupplierConsignmentRow,
 } from './consignment/queries.js';
-import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION } from './constants.js';
+import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION, opensBills } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
 
@@ -52,12 +53,29 @@ export function useSupplierConsignment(
   };
 }
 
+/** Whom the store still owes for Titip jual, for whoever reads the bills; empty until read. */
+export function useConsignmentDebts(): readonly ConsignmentDebtRow[] {
+  const reads = opensBills(usePurchasingRuntime());
+  const query = usePurchasingQuery(
+    async (rt) => (reads ? (await rt.query('consignmentDebts', {})).rows : []),
+    `consignmentDebts:${String(reads)}`,
+  );
+  return query.status === 'ready' ? query.data : [];
+}
+
 const whole = (text: string): string => text.replaceAll(' ', '\u00A0');
+
+/** Whether this supplier's page has a Titip jual section: goods of theirs, or money paid for some. */
+export function hasConsignment(
+  consignment: SupplierConsignmentRow | null,
+): consignment is SupplierConsignmentRow {
+  return consignment !== null && (consignment.items.length > 0 || consignment.payments.length > 0);
+}
 
 /** "Stok 14", "Rusak 1", "Harga setor Rp 15.000": an item's facts, each kept on one line. */
 export function consignmentItemFacts(item: ConsignmentItemRow): string[] {
   return [
-    tp('purchasing.consignment.stock', { count: item.onHand }),
+    item.theirs ? tp('purchasing.consignment.stock', { count: item.onHand }) : '',
     item.rusak === 0 ? '' : tp('purchasing.consignment.rusak', { count: item.rusak }),
     item.payout === null
       ? ''
@@ -69,7 +87,7 @@ export function consignmentItemFacts(item: ConsignmentItemRow): string[] {
 
 /**
  * "Terjual 6" and what those pieces come to, for whoever reads costs; null when none are gone in
- * the period.
+ * the period. "Dikembalikan pelanggan 1" when more came back than was sold.
  */
 export function consignmentSoldLine(
   item: ConsignmentItemRow,
@@ -78,7 +96,11 @@ export function consignmentSoldLine(
     return null;
   }
   return {
-    label: whole(tp('purchasing.consignment.sold', { count: item.gone })),
+    label: whole(
+      item.gone < 0
+        ? tp('purchasing.consignment.cameBack', { count: -item.gone })
+        : tp('purchasing.consignment.sold', { count: item.gone }),
+    ),
     amount: formatMoney(item.amount),
   };
 }
@@ -144,8 +166,10 @@ export interface ConsignmentVisitForm {
 
 function visitLines(
   direction: ConsignmentDirection,
-  items: readonly ConsignmentItemRow[],
+  listed: readonly ConsignmentItemRow[],
 ): Omit<VisitLine, 'qty'>[] {
+  // Only what is still their Titip jual comes in or goes back.
+  const items = listed.filter((item) => item.theirs);
   if (direction === 'in') {
     return items.map((item) => ({
       key: item.itemId,

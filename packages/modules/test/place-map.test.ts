@@ -170,6 +170,19 @@ describe('placeMap', () => {
     expect(map.team).toEqual(['attendance', 'pay']);
   });
 
+  test('someone who only buys is not sent to a Servisan they may not read', () => {
+    const held = new Set<string>(['inventory.read', 'purchasing.buy']);
+    const port = { hasPermission: (id: string) => held.has(id) };
+    const map = placeMap({
+      runtime: { ...port, money: port, inventory: port, purchasing: port, pay: port, sales: port },
+      storeKind: 'store',
+      visiting: false,
+      overview: false,
+    });
+    expect(map.map((place) => place.key)).not.toContain('repair');
+    expect(map.find((place) => place.key === 'items')?.sections).toContain('orders');
+  });
+
   test('a pure Gudang keeps no Servisan, drawer or Jual', () => {
     expect(mapOf('owner', { storeKind: 'warehouse_only' })).toEqual({
       beranda: ['attention', 'summary', 'ahead', 'reports'],

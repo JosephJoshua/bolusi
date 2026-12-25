@@ -63,6 +63,7 @@ export function CardPaymentsStep({
     <FlowScreen
       chrome={chrome}
       title={card.name}
+      dirty={false}
       onBack={onBack}
       busy={false}
       notice={answers.note}

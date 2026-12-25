@@ -13,14 +13,15 @@ import {
   type MeasureReq,
   type MeasureRes,
   STORE_UTC_OFFSET_MS,
-  StoreKindSchema,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import {
   INVENTORY_PERMISSION,
+  gudangsOf,
   reorderPlan,
   slowItems,
   transferSupplies,
+  waitingPieces,
 } from '@bolusi/modules/inventory';
 import {
   CASH_ACCOUNT,
@@ -436,9 +437,10 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
   const at = Math.min(args.beforeMs, args.now);
   const stores = await db
     .selectFrom('stores')
-    .select(['id', 'tenantId', 'kind'])
+    .select(['id', 'tenantId'])
     .where('id', 'in', [...args.storeIds])
     .execute();
+  const gudangs = gudangsOf(await db.selectFrom('stores').select(['id', 'kind']).execute());
   const named = await partsNamed(db, args.filter.part);
   const counts = new Map<string, number>();
   for (const store of stores) {
@@ -447,9 +449,23 @@ async function lowParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRo
         db: db as never,
         tenantId: store.tenantId,
         storeId: store.id,
-        storeKind: StoreKindSchema.catch('store').parse(store.kind),
+        gudangs,
       },
-      { now: at, asOf: at, supplies: [transferSupplies, ...REORDER_SUPPLIES] },
+      {
+        now: at,
+        asOf: at,
+        // Who waits is only known as of now.
+        ...(at === args.now
+          ? {
+              waiting: await waitingPieces(
+                db as never,
+                { tenantId: store.tenantId, storeId: store.id },
+                at,
+              ),
+            }
+          : {}),
+        supplies: [transferSupplies, ...REORDER_SUPPLIES],
+      },
     );
     for (const row of plan.values()) {
       if (!row.needed || (named !== null && !named.has(row.itemId))) continue;

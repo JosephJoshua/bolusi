@@ -1,8 +1,8 @@
 // Supplier payments on the counter PC: a bill's payments in its pane, and the dialogs that pay a
 // bill or cancel a payment made by mistake. The form's state and checks are the phone's
 // (`pay.tsx`).
-import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
-import { Banner, ChoiceList, TextArea, TextField } from '@bolusi/ui-web';
+import { formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import { Banner, ChoiceList, ConfirmDialog, TextArea, TextField } from '@bolusi/ui-web';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
@@ -22,7 +22,7 @@ import type { SupplierRow } from '../queries.js';
 import { useSupplierRefund } from '../refund.js';
 import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import { type PaymentRow } from '../payments/queries.js';
-import { discardCopy } from './dialogs.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { PriceField } from './bills.js';
 
 /** Bayar: what is left on the bill to start with, and where the money comes from. */
@@ -116,13 +116,28 @@ function PaymentDialog({
   readonly testId: string;
 }): React.JSX.Element {
   const { draft, setDraft } = form;
+  if (form.asksAbove !== null) {
+    return (
+      <ConfirmDialog
+        open
+        title={tp('purchasing.pay.aboveTitle')}
+        message={form.asksAbove.message}
+        confirmLabel={tp('purchasing.pay.save', { amount: formatMoney(form.amount ?? 0) })}
+        cancelLabel={tp('purchasing.pay.aboveKeep')}
+        closeLabel={t('core.action.close')}
+        onConfirm={form.save}
+        onCancel={form.asksAbove.keep}
+        testId={`${testId}.askAbove`}
+      />
+    );
+  }
   return (
     <TaskDialog
       title={title}
       description={description}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={
         form.amount === null
@@ -187,12 +202,16 @@ function PaymentDialog({
 
 /** Batalkan pembayaran: one recorded by mistake, with why. It stays in the history. */
 export function VoidPaymentDialog({
+  payee,
   bill,
   payment,
   onClose,
   onDone,
 }: {
-  readonly bill: BillDetailRow;
+  /** Whom it paid. */
+  readonly payee: string;
+  /** The bill it paid, or null for Titip jual, which has none. */
+  readonly bill: Pick<BillDetailRow, 'billNumber' | 'status'> | null;
   readonly payment: PaymentRow;
   readonly onClose: () => void;
   readonly onDone: () => void;
@@ -200,8 +219,8 @@ export function VoidPaymentDialog({
   return (
     <VoidDialog
       form={useVoidPayment(payment, onDone)}
-      description={`${formatMoney(payment.amount)} · ${paymentLine(payment)} · ${keepCodeWhole(bill.billNumber)}`}
-      hint={voidPaymentHint(payment)}
+      description={`${formatMoney(payment.amount)} · ${paymentLine(payment)} · ${bill === null ? payee : keepCodeWhole(bill.billNumber)}`}
+      hint={voidPaymentHint(payment, bill?.status === 'void')}
       onClose={onClose}
       testId="purchasing.desk.voidPayment"
     />
@@ -250,7 +269,7 @@ function VoidDialog({
       description={description}
       runner={form.runner}
       dirty={form.ready}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={tp('purchasing.pay.voidConfirm')}
       destructive
@@ -294,7 +313,7 @@ export function SupplierRefundDialog({
       description={supplier.name}
       runner={form.runner}
       dirty={form.dirty}
-      discard={discardCopy()}
+      discard={entryDiscardCopy()}
       onClose={onClose}
       submitLabel={
         form.amount === null

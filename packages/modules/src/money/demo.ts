@@ -548,6 +548,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         deviceId: 'd-demo',
       },
     }),
+    // The drawer was empty when the store started on Bolusi, so what a later count finds over is a
+    // difference to settle, not opening money.
+    entry({
+      kind: 'cash_counted',
+      amount: 0,
+      createdBy: 'u-andi',
+      createdAt: now - 6 * MONTH,
+    }),
   ];
   // The float came in before last night's count, which found 10.000 short.
   entries[0] = { ...entries[0]!, createdAt: lastNight - 6 * HOUR };
