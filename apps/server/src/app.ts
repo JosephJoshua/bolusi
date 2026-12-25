@@ -58,12 +58,19 @@ import { startLinkChecks } from './whatsapp/linking.js';
 const LOGIN_PATH = '/v1/auth/login';
 /** A browser collects its approved registration with the secret it asked with (routes/auth.ts). */
 const CLAIM_PATH = '/v1/auth/claim';
+/** The browser takes its request back, with the same secret. */
+const WITHDRAW_PATH = '/v1/auth/claim/withdraw';
 
 /** Routes a customer reaches with a link code instead of a token (routes/public-status.ts). */
 const PUBLIC_PREFIX = '/v1/public/';
 
 function isTokenless(path: string): boolean {
-  return path === LOGIN_PATH || path === CLAIM_PATH || path.startsWith(PUBLIC_PREFIX);
+  return (
+    path === LOGIN_PATH ||
+    path === CLAIM_PATH ||
+    path === WITHDRAW_PATH ||
+    path.startsWith(PUBLIC_PREFIX)
+  );
 }
 
 /** Realtime routes carry the reduced chain (§13 last line): no compress, no body middleware. */
@@ -188,7 +195,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   // The web app at the site root (web.ts): every GET outside /v1 and /h, when a build is configured.
   if (deps.webDir !== undefined) app.use('*', webSite(deps.webDir));
 
-  // §13 step 5: per-IP limit, pre-auth, on the two routes without a token.
+  // §13 step 5: per-IP limit, pre-auth, on the routes without a token.
   const perIp = {
     store: deps.perIpStore,
     capacityPerMinute: deps.loginIpPerMinute,
@@ -197,7 +204,9 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   };
   app.use(LOGIN_PATH, perIpRateLimit(perIp));
   // A waiting browser asks every so often; its own bucket keeps the office's sign-ins free.
-  app.use(CLAIM_PATH, perIpRateLimit({ ...perIp, bucket: 'claim' }));
+  const claimLimit = perIpRateLimit({ ...perIp, bucket: 'claim' });
+  app.use(CLAIM_PATH, claimLimit);
+  app.use(WITHDRAW_PATH, claimLimit);
 
   // §13 step 6: bearerAuth on all /v1 routes except the exempt login (§3) and the public routes.
   const auth = bearerAuth({ verifyToken: deps.verifyToken });

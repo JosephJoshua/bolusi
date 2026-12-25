@@ -16,6 +16,7 @@ import {
   platformModule,
   readDeviceId,
   readDeviceSetupFor,
+  readEnrollmentDraft,
   readMeta,
   readSyncState,
   readVisitableStores,
@@ -39,9 +40,11 @@ import {
   createEnrollTransport,
   createLoginTransport,
   DeviceRequestWaiting,
+  withdrawDeviceRequest,
 } from '@bolusi/device/bootstrap/enroll-transport';
 import { createAppEnrollment, type AppEnrollment } from '@bolusi/device/bootstrap/enrollment';
 import { readSessionIdentity } from '@bolusi/device/bootstrap/notes';
+import { withDeadline } from '@bolusi/device/bootstrap/transport';
 import { createUserLocaleWriter } from '@bolusi/device/bootstrap/user-locale';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
 import {
@@ -312,6 +315,8 @@ function warn(message: string, error: unknown): void {
 const ASKED_BROWSER_META_KEY = 'auth.askedBrowser';
 /** How often a waiting browser looks whether an owner decided. */
 const ASK_POLL_MS = 15_000;
+/** How long leaving waits for the server before it says there is no internet. */
+const LEAVE_TIMEOUT_MS = 15_000;
 
 interface AskedBrowser {
   readonly tenantId: string;
@@ -1420,6 +1425,32 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     emit();
   }
 
+  /** End this browser's registration on the server, then erase it and start again on an empty one. */
+  async function leaveBrowser(): Promise<SignOutOutcome> {
+    const token = await loadDeviceToken();
+    // Without a token there is no registration of this browser's to end.
+    if (token !== null) {
+      let response: Response;
+      try {
+        response = await withDeadline(LEAVE_TIMEOUT_MS, (signal) =>
+          (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}/v1/devices/me/sign-out`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            signal,
+          }),
+        );
+      } catch {
+        return 'offline';
+      }
+      // Already ended (blocked on Perangkat meanwhile): erase all the same.
+      if (!response.ok && response.status !== 401) return 'failed';
+    }
+    await stop();
+    await eraseThisPc();
+    deps.onBlocked?.();
+    return 'signedOut';
+  }
+
   const handlers = {
     // ── Enrolment ───────────────────────────────────────────────────────────────────────────────
     async 'enrollment.login'(request: { loginIdentifier: string; password: string }) {
@@ -1489,9 +1520,21 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     async 'enrollment.checkRequest'() {
       await collectAsked();
     },
-    /** Give up waiting (or a refused one): this browser forgets it and starts again. */
+    /**
+     * Give up waiting (or a refused one): the owner is no longer asked, and this browser forgets it
+     * and starts again. Without internet it starts again all the same.
+     */
     async 'enrollment.cancelRequest'() {
-      if (asked === null) return;
+      const browser = asked;
+      if (browser === null || app === null) return;
+      if (askTimer !== null) clearTimeout(askTimer);
+      const draft = await readEnrollmentDraft(app.db.db);
+      if (draft !== null && askedStatus === 'pending') {
+        await withdrawDeviceRequest(
+          { baseUrl: deps.apiBaseUrl, timeoutMs: LEAVE_TIMEOUT_MS, ...fetchOptions },
+          { tenantId: browser.tenantId, deviceId: draft.deviceId, key: draft.idempotencyKey },
+        ).catch((error: unknown) => warn('the browser request was not withdrawn', error));
+      }
       await stop();
       await eraseThisPc();
       deps.onBlocked?.();
@@ -1520,23 +1563,17 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       if (platform.personal === null || signedInUserId() !== userId) {
         throw new DomainError('PERMISSION_DENIED');
       }
-      const token = await loadDeviceToken();
-      if (token === null) return 'failed';
-      let response: Response;
-      try {
-        response = await (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}/v1/devices/me/sign-out`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch {
-        return 'offline';
+      return leaveBrowser();
+    },
+    /**
+     * "Keluar" before anyone can sign in: this browser holds another store's data (its person now
+     * works elsewhere), so whoever just signed in with their password erases it to start again.
+     */
+    async 'enrollment.leave'(): Promise<SignOutOutcome> {
+      if (platform.personal === null || heldLogin === null) {
+        throw new DomainError('PERMISSION_DENIED');
       }
-      // Already ended (blocked on Perangkat meanwhile): erase all the same.
-      if (!response.ok && response.status !== 401) return 'failed';
-      await stop();
-      await eraseThisPc();
-      deps.onBlocked?.();
-      return 'signedOut';
+      return leaveBrowser();
     },
 
     // ── Web Push (a personal browser's notifications, owner decision 2026-12-16) ───────────────

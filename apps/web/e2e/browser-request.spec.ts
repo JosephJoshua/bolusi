@@ -56,6 +56,21 @@ test('the Manajer asks for their browser and waits for the owner', async () => {
   await expect(rinaPage.getByTestId('request.waiting')).toBeVisible({ timeout: 30_000 });
 });
 
+test('a request the Manajer takes back is not left with the owner', async ({ browser }) => {
+  const other = await browser.newContext();
+  const page = await other.newPage();
+  await signIn(page, manager.login.toUpperCase(), manager.password);
+  await page.getByRole('button', { name: 'Minta persetujuan' }).click();
+  await expect(page.getByTestId('request.waiting')).toBeVisible({ timeout: 30_000 });
+  const withdrawn = page.waitForResponse((answer) => answer.url().endsWith('/claim/withdraw'));
+  await page.getByTestId('request.cancel').click();
+  expect((await withdrawn).status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'Masuk ke Bolusi' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await other.close();
+});
+
 test('the owner sees it in Perlu dicek and approves it on Perangkat', async () => {
   await signIn(ownerPage, lane.credentials.ownerLogin, lane.credentials.oneTimePassword);
   await ownerPage.getByRole('button', { name: /Daftarkan ke/ }).click();
@@ -67,6 +82,7 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
   await shot(ownerPage, 'request-3a-perlu-dicek');
   await notice.click();
   const devices = ownerPage.getByTestId('desktop.settings.devices');
+  // One row: the request taken back is gone.
   const asked = devices.locator('li', { hasText: `Diminta oleh ${manager.name}` });
   await expect(asked).toBeVisible({ timeout: 30_000 });
   await shot(ownerPage, 'request-3-perangkat');
