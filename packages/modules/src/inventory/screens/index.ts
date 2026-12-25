@@ -31,3 +31,4 @@ export {
   transferCardSources,
 } from '../everywhere.js';
 export type { StockAsk } from '../elsewhere-view.js';
+export { requestsAskedLabel, useRequestsAsked } from '../transfers/request-forms.js';

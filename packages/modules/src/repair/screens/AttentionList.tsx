@@ -46,6 +46,7 @@ import {
   capturedThumbnailRef,
   refusedMessage,
   useTick,
+  useToastScope,
   type ThumbnailRef,
 } from '../../screen-kit/index.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
@@ -75,6 +76,7 @@ import {
   type AttentionRequest,
   type AttentionSection,
   recordLeads,
+  useOpenRecord,
   type ReportSpot,
   type FlaggedRow,
 } from '../attention.js';
@@ -209,6 +211,8 @@ export function AttentionList({
     readonly why: string;
     readonly row: FlaggedRow;
   } | null>(null);
+  // What was said of the row before goes when another opens: it would read as said of this one.
+  useToastScope(opened === null ? null : `flagged:${opened.row.conflictId}`, { over: true });
   const recordFirst =
     opened !== null &&
     (opened.row.report !== undefined
@@ -219,6 +223,8 @@ export function AttentionList({
           ? onOpenEntry
           : onOpenTicket) !== undefined &&
     recordLeads(opened.row);
+  const openRecord = useOpenRecord();
+  const recordOpened = opened === null ? null : openRecord(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
   // Which of a pair of photos (intake's, the handover's) the viewer opens on.
@@ -583,6 +589,17 @@ export function AttentionList({
                         const ticketId = opened.row.ticketId;
                         setOpened(null);
                         if (ticketId !== undefined) onOpenTicket(ticketId);
+                      }
+                }
+                openRecord={
+                  visiting || recordOpened === null
+                    ? null
+                    : {
+                        label: recordOpened.label,
+                        open: () => {
+                          setOpened(null);
+                          recordOpened.open();
+                        },
                       }
                 }
                 openLeads={recordFirst}
@@ -1207,6 +1224,7 @@ function FlaggedActions({
   openOrder,
   openPay,
   openEntry,
+  openRecord,
   openReport,
   openTicket,
   openLeads,
@@ -1217,6 +1235,7 @@ function FlaggedActions({
   readonly openOrder: (() => void) | null;
   readonly openPay: (() => void) | null;
   readonly openEntry: (() => void) | null;
+  readonly openRecord: { readonly label: string; readonly open: () => void } | null;
   readonly openReport: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
@@ -1236,7 +1255,9 @@ function FlaggedActions({
                   onPress: openReport,
                   id: 'openReport',
                 }
-              : null;
+              : openRecord !== null
+                ? { label: openRecord.label, onPress: openRecord.open, id: 'openRecord' }
+                : null;
   if (open === null) return check;
   const opens = (
     <Button

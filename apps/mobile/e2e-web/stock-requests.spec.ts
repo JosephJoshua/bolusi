@@ -30,6 +30,14 @@ const rowWith = (page: Page, text: string) =>
 
 test('the requests read at a glance, the one to send first', async ({ page }) => {
   await openRequests(page);
+  // The one to answer is counted on the way there: Barang, Kiriman, Permintaan.
+  await expect(
+    page.getByTestId('shell-tabs.items').filter({ visible: true }).first(),
+  ).toContainText('1');
+  await expect(page.getByTestId('items.sections.transfers.count').first()).toHaveText('1');
+  await expect(page.getByTestId('inventory.requests.filter.requests.count').first()).toHaveText(
+    '1',
+  );
   const rows = page.locator('[data-testid^="inventory.requests.row."]');
   await expect(rows.first()).toContainText('Dari Toko Manokwari');
   await expect(rows.first()).toContainText('Perlu dikirim');
@@ -64,6 +72,7 @@ test('a request asked of this store is sent as a Kiriman, short parts and all', 
   // Back from the new Kiriman lands on the requests it came from.
   await tap(page, 'inventory.transfer.back');
   await expect(rowWith(page, 'Dari Toko Manokwari')).toContainText('Sudah dikirim');
+  await expect(page.getByTestId('inventory.requests.filter.requests.count')).toHaveCount(0);
   await rowWith(page, 'Dari Toko Manokwari').click();
   await expect(page.getByTestId('inventory.request.send')).toHaveCount(0);
   await tap(page, 'inventory.request.transfer');

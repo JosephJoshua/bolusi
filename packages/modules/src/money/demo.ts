@@ -249,6 +249,8 @@ export interface DemoMoneyLedger {
   };
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
+  /** The outside repair a store cost paid; null for any other record. */
+  outsideJobOf(entryId: string): string | null;
   /** What the store costs that stand paid on an outside technician's repair. */
   paidOnOutsideJob(jobId: string): number;
   /** The QRIS account's ref, where a QR payment lands. */
@@ -1099,6 +1101,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       );
     },
     documentMoney,
+    outsideJobOf: (entryId) =>
+      entries.find((e) => e.kind === 'cash_moved' && e.id === entryId)?.relatedEntryId ?? null,
     paidOnOutsideJob: (jobId) =>
       entries
         .filter((e) => e.kind === 'cash_moved' && e.voidedAt === null && e.relatedEntryId === jobId)
@@ -2093,6 +2097,8 @@ interface DemoFlag {
   readonly entityType?: string;
   /** The flagged op, where the screen reads its history entry; else a made-up id. */
   readonly opAId?: string;
+  /** The other device's op, for two changes made at once. */
+  readonly opBId?: string;
   /** Who made the flagged change; nobody but the main owner checks their own. */
   readonly authors?: readonly string[];
   /** What the nota says, for a store cost flagged by the nota check. */
@@ -2125,7 +2131,7 @@ export function demoCountConflicts(options: {
     severity: 'significant',
     status: 'surfaced',
     opAId: flag.opAId ?? `op-count-${String(n + 1)}`,
-    opBId: `op-entry-${String(n + 1)}`,
+    opBId: flag.opBId ?? `op-entry-${String(n + 1)}`,
     detectedAt: flag.detectedAt,
     acknowledgedBy: null,
     acknowledgedAt: null,

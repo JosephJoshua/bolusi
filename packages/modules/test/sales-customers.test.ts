@@ -89,6 +89,37 @@ describe('Pelanggan', () => {
     ]);
   });
 
+  test('a sale is found by any part of its receipt number, the whole one first', async () => {
+    const h = await harness(42);
+    const itemId = await charger(h);
+    const numbers: string[] = [];
+    for (let n = 0; n < 3; n += 1) {
+      const { saleNumber } = (await h.sales(
+        'recordSale',
+        {
+          customerId: null,
+          lines: [{ itemId, qty: 1 }],
+          payments: [{ account: 'cash', amount: 120_000 }],
+        },
+        h.cashierId,
+      )) as { saleNumber: string };
+      numbers.push(saleNumber);
+    }
+    const found = async (text: string, limit = 5) =>
+      (
+        (await h.salesQuery('salesByNumber', { text, limit }, h.cashierId)).rows as {
+          saleNumber: string;
+        }[]
+      ).map((row) => row.saleNumber);
+    // Read out from the receipt: its last digits, or all of it without the dashes.
+    expect(await found('0002')).toEqual([numbers[1]]);
+    expect(await found(numbers[0]!.replaceAll('-', '').toLowerCase())).toEqual([numbers[0]]);
+    // What they share finds them all, newest first.
+    expect(await found('000')).toEqual([...numbers].reverse());
+    expect(await found('000', 2)).toEqual([numbers[2], numbers[1]]);
+    expect(await found('--')).toEqual([]);
+  });
+
   test('goods brought back leave a purchase at what was kept, on the day they came back', async () => {
     initI18n({ locale: 'id' });
     registerSalesCatalog({ id: idCatalog, en: enCatalog });

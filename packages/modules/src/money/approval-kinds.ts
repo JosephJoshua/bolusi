@@ -9,7 +9,12 @@ import { z } from 'zod';
 
 import { zUuid, zUuidV7 } from '@bolusi/schemas';
 
-import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
+import {
+  approvalKind,
+  type ApprovalKinds,
+  type ApprovalScope,
+  type ApprovalSubject,
+} from '../approvals/kinds.js';
 import {
   reduceChargeHandler,
   reduceChargeInput,
@@ -123,6 +128,24 @@ async function hasMoney(db: Db, scope: ApprovalScope, document: Document): Promi
   return row !== undefined;
 }
 
+/** The document by the number its records carry (a sale's), so the approver reads which it is. */
+async function documentSubject(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  document: Document,
+): Promise<ApprovalSubject | null> {
+  const row = await (db as unknown as Db)
+    .selectFrom('moneyEntries')
+    .select('documentLabel')
+    .where('storeId', '=', scope.storeId)
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .where('documentLabel', 'is not', null)
+    .limit(1)
+    .executeTakeFirst();
+  return row?.documentLabel == null ? null : { label: row.documentLabel, lines: [] };
+}
+
 /** How many records the document has, and how many of them are voided: any money moving shows. */
 async function moneyMoved(db: Db, scope: ApprovalScope, document: Document): Promise<string> {
   const moved = await db
@@ -204,6 +227,7 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       askPermission: MONEY_PERMISSION.receive,
       fits: () => true,
       target: (input) => ({ entityType: input.document.kind, entityId: input.document.id }),
+      subject: (db, scope, input) => documentSubject(db, scope, input.document),
       amount: async (db, scope, input) => {
         const entry = await livePayment(db, scope, input);
         return entry === undefined ? null : Number(entry.amount);
@@ -256,6 +280,7 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       askPermission: MONEY_PERMISSION.refund,
       fits: () => true,
       target: (input) => ({ entityType: input.document.kind, entityId: input.document.id }),
+      subject: (db, scope, input) => documentSubject(db, scope, input.document),
       amount: async (db, scope, input) =>
         (await hasMoney(db as unknown as Db, scope, input.document)) ? input.amount : null,
       // As the refund's rules count it: beyond the overpayment the bill comes down first, and the
@@ -310,6 +335,7 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       askPermission: MONEY_PERMISSION.refund,
       fits: () => true,
       target: (input) => ({ entityType: input.document.kind, entityId: input.document.id }),
+      subject: (db, scope, input) => documentSubject(db, scope, input.document),
       amount: async (db, scope, input) =>
         (await hasMoney(db as unknown as Db, scope, input.document)) ? input.amount : null,
       counted: (db, scope, input) =>

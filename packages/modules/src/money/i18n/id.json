@@ -362,7 +362,7 @@
     },
     "openDocument": "Buka {label}",
     "bill": "Tagihan",
-    "openBill": "Buka",
+    "party": "Terkait",
     "voidCardLabel": "Batalkan settlement {amount} pukul {time}"
   },
   "void": {

@@ -2078,6 +2078,7 @@ type HandoverDialogProps = StepDialogProps & {
    */
   readonly ticket: Pick<
     TicketDetailRow,
+    | 'location'
     | 'outcome'
     | 'peripherals'
     | 'unrepairableReason'

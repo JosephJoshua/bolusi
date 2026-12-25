@@ -46,9 +46,13 @@ import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
+import { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND } from '../inventory/everywhere.js';
+import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import { useRecordPress, type NamedRecordRef } from '../screen-kit/record-links.js';
+import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { ti } from '../inventory/i18n.js';
 import { rusakCauseLabel } from '../inventory/labels.js';
-import { claimReasonLabel, unrepairableReasonLabel } from './labels.js';
+import { claimReasonLabel, historyEntry, statusLabel, unrepairableReasonLabel } from './labels.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
@@ -105,6 +109,7 @@ import {
   flagsUncollected,
   photoThumbnailRef,
   readerAbilities,
+  ticketStatus,
   uncollectedBefore,
 } from './flows.js';
 import {
@@ -113,6 +118,7 @@ import {
   readBelowList,
   readCancelFeesLow,
   readNoRepairType,
+  readTwoDeviceChanges,
   readClaimPartsMissing,
   readPartsAfterCancel,
   readTakenBackStoreJobs,
@@ -124,6 +130,7 @@ import {
   type CancelFeeLow,
   type HandoverPhotoFlag,
   type NoRepairTypeTicket,
+  type TwoDeviceChange,
   type PartAfterCancel,
   type UnrepairableFlag,
 } from './below-list-flags.js';
@@ -409,7 +416,7 @@ export interface Attention {
  * store costs their nota does not back, counts that lowered stock, parts put into Rusak by hand,
  * servisan whose first price came in below the price list, servisan finished with a price and no
  * repair type, cancels charging less than their record shows, and accessories taken off a
- * servisan's list. Each is checked off the same way.
+ * servisan's list, and servisan two devices changed at once. Each is checked off the same way.
  */
 export const FLAGGED_KINDS = [
   'paidAfterCancel',
@@ -445,6 +452,7 @@ export const FLAGGED_KINDS = [
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
+  'twoDevices',
 ] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
 
@@ -533,6 +541,11 @@ export interface FlaggedRow {
   readonly kasEntry?: MoneyEntryRow | undefined;
   /** What Kas opens `kasEntry` for: to cancel it, or only to read it. */
   readonly kasFor?: 'cancel' | 'read' | undefined;
+  /**
+   * Any other record it is about, which the opened row offers to open: what a payment was for, the
+   * item counted, the Kiriman, the sale.
+   */
+  readonly record?: NamedRecordRef | undefined;
   /** The person whose pay the record is on, which the opened record offers to open in Gaji. */
   readonly payUserId?: string | undefined;
   /**
@@ -540,6 +553,25 @@ export interface FlaggedRow {
    * asked), and whether this person may say otherwise (an owner).
    */
   readonly rusak?: { readonly cause: RusakCause | null; readonly mayChange: boolean } | undefined;
+}
+
+const OPEN_RECORD: Readonly<Record<string, RepairKey>> = {
+  [REPAIR_DOCUMENT_KIND]: 'repair.attention.openTicket',
+  [SALES_DOCUMENT_KIND]: 'repair.attention.openSale',
+  [ITEM_RECORD_KIND]: 'repair.attention.openItem',
+  [TRANSFER_RECORD_KIND]: 'repair.attention.openTransfer',
+};
+
+/** The way to a flagged row's `record`; null where the person here cannot open it. */
+export function useOpenRecord(): (
+  row: FlaggedRow,
+) => { readonly label: string; readonly open: () => void } | null {
+  const pressOf = useRecordPress();
+  return ({ record }) => {
+    const key = record === undefined ? undefined : OPEN_RECORD[record.kind];
+    const open = record === undefined ? undefined : pressOf(record);
+    return key === undefined || open === undefined ? null : { label: tn(key), open };
+  };
 }
 
 /**
@@ -615,9 +647,13 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
   const on = change.line.details.filter(
     (detail) => !normalizeText(label).includes(normalizeText(detail)) && detail !== by,
   );
+  const { documentKind, documentId } = change.entry;
   return {
     conflictId: change.conflictId,
     entityId: change.entry.id,
+    ...(documentKind === null || documentId === null
+      ? {}
+      : { record: { kind: documentKind, id: documentId, at: change.entry.createdAt } }),
     label,
     photo: null,
     at: change.entry.createdAt,
@@ -928,6 +964,7 @@ function stockRow(
   return {
     conflictId,
     entityId: movement.id,
+    record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
     label: movement.itemName,
     photo: null,
     at: movement.at,
@@ -974,6 +1011,7 @@ function rusakRow(
     rusak: { cause, mayChange },
     conflictId,
     entityId: movement.id,
+    record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
     label: movement.itemName,
     photo: movement.photo,
     photoOf: 'part',
@@ -1107,6 +1145,48 @@ function noRepairTypeRow(
         ? []
         : [{ label: tn('repair.attention.fact.by'), value: finishedBy }]),
     ],
+  };
+}
+
+/**
+ * A servisan two devices changed at once: both changes, the servisan, how it stands now that both
+ * are in, then who made them and when the later one was.
+ */
+function twoDevicesRow(change: TwoDeviceChange, readAt: number): FlaggedRow {
+  const { conflictId, ticket, changes, at } = change;
+  const status = tn('repair.attention.twoDevices.now', {
+    status: statusLabel(ticketStatus(ticket)),
+  });
+  const people = [...new Set(changes.flatMap((event) => event.actorName ?? []))];
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: ticket.ticketNumber,
+    at,
+    stake: null,
+    ticketId: ticket.id,
+    line: {
+      what:
+        changes.length === 0
+          ? ticket.ticketNumber
+          : changes
+              .map((event, n) => {
+                const { title } = historyEntry(event);
+                return n === 0 ? title : `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+              })
+              .join(` ${tn('repair.attention.twoDevices.and')} `),
+      value: null,
+      on: ticketLine(ticket),
+      note: status,
+      meta: metaLine(people.length === 0 ? null : people.join(', '), at, readAt),
+      tone: 'text',
+    },
+    // Who did what, so two short names head the columns.
+    facts: changes.map((event) => ({
+      label: event.actorName ?? tn('repair.attention.fact.by'),
+      value: `${historyEntry(event).title} · ${factDateTime(event.at)}`,
+    })),
   };
 }
 
@@ -1739,6 +1819,7 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
   return {
     conflictId,
     entityId: record.id,
+    record: { kind: TRANSFER_RECORD_KIND, id: record.transferId },
     label: record.transferNumber,
     photo: null,
     at: record.at,
@@ -1833,6 +1914,7 @@ function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
   return {
     conflictId: late.conflictId,
     entityId: late.entityId,
+    record: late.record,
     label: `${what} ${late.number}`,
     photo: null,
     at: late.at,
@@ -1926,6 +2008,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     payOffline,
     transfers,
     arrivedLate,
+    twoDevices,
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
     readPaidTwice(rt.money, rt.conflicts),
@@ -1963,6 +2046,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readStandingPay(rt.pay, rt.conflicts, now),
     readFlaggedTransfers(rt.inventory, rt.conflicts),
     readArrivedLate(rt, rt.conflicts),
+    readTwoDeviceChanges(rt, rt.conflicts),
   ]);
   const costs = await readPieceCosts(
     rt.inventory,
@@ -2100,6 +2184,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'arrivedLate',
       rows: byTime((arrivedLate ?? []).map((late) => arrivedLateRow(late, now))),
+    },
+    {
+      kind: 'twoDevices',
+      rows: byTime((twoDevices ?? []).map((change) => twoDevicesRow(change, now))),
     },
   ];
   return groups.filter((group) => group.rows.length > 0);
@@ -2759,6 +2847,7 @@ export const ATTENTION_SECTIONS = [
   'transferLost',
   'arrivalVoided',
   'arrivedLate',
+  'twoDevices',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
 
@@ -2811,6 +2900,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
   arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },
+  twoDevices: { title: 'repair.attention.twoDevices.title', id: 'twoDevice' },
 };
 
 /** One row of a section, with what it opens. */

@@ -81,6 +81,9 @@ import {
   kasbonFact,
 } from '../statement-view.js';
 import type { ThrDue, ThrTerms } from '../thr.js';
+import { REPAIR_DOCUMENT_KIND } from '../../repair/money-document.js';
+import { RecordPressRow } from '../../screen-kit/screens/record-name.js';
+import { SALES_DOCUMENT_KIND } from '../../sales/constants.js';
 
 // ── one person ─────────────────────────────────────────────────────────────────────────────────
 
@@ -811,31 +814,41 @@ function ServisanSection({
       ) : (
         <Rows testID={`${testID}.lines`}>
           {shown.map((row) => (
-            <View key={row.ticketId} style={styles.historyRow} testID={`${testID}.${row.ticketId}`}>
-              <View style={styles.historyTop}>
-                <Text style={styles.historyLabel}>{deviceText(row.device)}</Text>
-                {row.commission === null ? null : <Amount value={row.commission} />}
-              </View>
-              {row.commission === null ? (
-                <View style={styles.chipRow}>
-                  <Chip label={tpay('pay.person.waitingPrice')} icon="clock" tone="warning" />
-                </View>
-              ) : null}
-              <View style={styles.historyTop}>
-                <Pieces
-                  parts={[
-                    keepCodeWhole(row.ticketNumber),
-                    row.customer,
-                    row.partCost === null
-                      ? null
-                      : tpay('pay.person.profit', {
-                          amount: formatMoney(row.revenue - row.partCost),
-                        }),
-                  ].filter((part) => part !== null)}
-                />
-                <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
-              </View>
-            </View>
+            <RecordPressRow
+              key={row.ticketId}
+              record={{ kind: REPAIR_DOCUMENT_KIND, id: row.ticketId }}
+              label={row.ticketNumber}
+              style={styles.historyRow}
+              testID={`${testID}.${row.ticketId}`}
+            >
+              {(link) => (
+                <>
+                  <View style={styles.historyTop}>
+                    <Text style={[styles.historyLabel, link]}>{deviceText(row.device)}</Text>
+                    {row.commission === null ? null : <Amount value={row.commission} />}
+                  </View>
+                  {row.commission === null ? (
+                    <View style={styles.chipRow}>
+                      <Chip label={tpay('pay.person.waitingPrice')} icon="clock" tone="warning" />
+                    </View>
+                  ) : null}
+                  <View style={styles.historyTop}>
+                    <Pieces
+                      parts={[
+                        keepCodeWhole(row.ticketNumber),
+                        row.customer,
+                        row.partCost === null
+                          ? null
+                          : tpay('pay.person.profit', {
+                              amount: formatMoney(row.revenue - row.partCost),
+                            }),
+                      ].filter((part) => part !== null)}
+                    />
+                    <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+                  </View>
+                </>
+              )}
+            </RecordPressRow>
           ))}
         </Rows>
       )}
@@ -874,33 +887,43 @@ function SalesSection({
     >
       <Rows testID={`${testID}.lines`}>
         {shown.map((row) => (
-          <View key={row.saleId} style={styles.historyRow} testID={`${testID}.${row.saleId}`}>
-            <View style={styles.historyTop}>
-              <Text style={styles.historyLabel}>{keepCodeWhole(row.saleNumber)}</Text>
-              {row.commission === null ? null : <Amount value={row.commission} />}
-            </View>
-            {/* On its own row: beside the number it runs off a phone at a large font. */}
-            {row.commission === null ? (
-              <View style={styles.chipRow}>
-                <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
-              </View>
-            ) : null}
-            <View style={styles.historyTop}>
-              <Pieces
-                parts={
-                  row.goodsCost === null
-                    ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
-                    : [
-                        tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
-                        tpay('pay.person.profit', {
-                          amount: formatMoney(row.revenue - row.goodsCost),
-                        }),
-                      ]
-                }
-              />
-              <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
-            </View>
-          </View>
+          <RecordPressRow
+            key={row.saleId}
+            record={{ kind: SALES_DOCUMENT_KIND, id: row.saleId, at: row.earnedAt }}
+            label={row.saleNumber}
+            style={styles.historyRow}
+            testID={`${testID}.${row.saleId}`}
+          >
+            {(link) => (
+              <>
+                <View style={styles.historyTop}>
+                  <Text style={[styles.historyLabel, link]}>{keepCodeWhole(row.saleNumber)}</Text>
+                  {row.commission === null ? null : <Amount value={row.commission} />}
+                </View>
+                {/* On its own row: beside the number it runs off a phone at a large font. */}
+                {row.commission === null ? (
+                  <View style={styles.chipRow}>
+                    <Chip label={tpay('pay.person.waitingCost')} icon="clock" tone="warning" />
+                  </View>
+                ) : null}
+                <View style={styles.historyTop}>
+                  <Pieces
+                    parts={
+                      row.goodsCost === null
+                        ? [tpay('pay.person.sold', { amount: formatMoney(row.revenue) })]
+                        : [
+                            tpay('pay.person.sold', { amount: formatMoney(row.revenue) }),
+                            tpay('pay.person.profit', {
+                              amount: formatMoney(row.revenue - row.goodsCost),
+                            }),
+                          ]
+                    }
+                  />
+                  <Text style={styles.meta}>{dayText(row.earnedAt)}</Text>
+                </View>
+              </>
+            )}
+          </RecordPressRow>
         ))}
       </Rows>
     </Section>

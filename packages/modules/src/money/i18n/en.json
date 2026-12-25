@@ -362,7 +362,7 @@
     },
     "openDocument": "Open {label}",
     "bill": "Bill",
-    "openBill": "Open",
+    "party": "Linked to",
     "voidCardLabel": "Cancel the {amount} settlement at {time}"
   },
   "void": {

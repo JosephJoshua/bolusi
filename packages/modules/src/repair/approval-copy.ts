@@ -15,14 +15,35 @@ import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { describeSalesApproval, isSalesApproval } from '../sales/approval-copy.js';
 import { bonTermsLine } from '../sales/bon-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
+import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 
 /**
  * A request with no servisan to open, answered where it is listed (Perlu dicek): a kasbon is about a
- * person, as a forgotten clock is, a cash-out about a drawer's money, a sale's discount about a cart at the counter.
+ * person, as a forgotten clock is, a cash-out about a drawer's money, a sale's discount about a cart at the counter,
+ * a payment on a sale about that sale.
  */
-export function answersInPlace(row: Pick<ApprovalRow, 'kind'>): boolean {
-  return isPayApproval(row) || row.kind === MONEY_APPROVAL_KIND.cashOut || isSalesApproval(row);
+export function answersInPlace(row: Pick<ApprovalRow, 'kind' | 'targetType'>): boolean {
+  return (
+    isPayApproval(row) ||
+    row.kind === MONEY_APPROVAL_KIND.cashOut ||
+    isSalesApproval(row) ||
+    onOtherDocument(row)
+  );
 }
+
+/** Money taken back on a record other than a servisan: a sale, a bon from the old book. */
+function onOtherDocument(row: Pick<ApprovalRow, 'kind' | 'targetType'>): boolean {
+  return (
+    (row.kind === MONEY_APPROVAL_KIND.voidPayment ||
+      row.kind === MONEY_APPROVAL_KIND.refund ||
+      row.kind === MONEY_APPROVAL_KIND.reduceCharge) &&
+    row.targetType !== REPAIR_DOCUMENT_KIND
+  );
+}
+
+/** The record's number, for a request no servisan names. */
+const documentNote = (row: ApprovalRow): string[] =>
+  onOtherDocument(row) && row.subject !== null ? [row.subject.label] : [];
 
 /** Where a cash-out's money comes from and goes, by the names the store gave them. */
 export interface CashOutPlaces {
@@ -98,7 +119,7 @@ export function describeRepairApproval(
     return {
       title: tn('repair.approval.voidPayment'),
       amount: formatMoney(row.amount),
-      notes: takenOffWith(row),
+      notes: [...documentNote(row), ...takenOffWith(row)],
     };
   }
   if (row.kind === MONEY_APPROVAL_KIND.refund) {
@@ -106,6 +127,7 @@ export function describeRepairApproval(
       title: tn('repair.approval.refund'),
       amount: formatMoney(row.amount),
       notes: [
+        ...documentNote(row),
         tn('repair.approval.refundThrough', {
           // Cash in the reader's own words; any other method by the name the store gave it.
           method:
@@ -121,7 +143,7 @@ export function describeRepairApproval(
     return {
       title: tn('repair.approval.reduceCharge'),
       amount: formatMoney(row.amount),
-      notes: takenOffWith(row),
+      notes: [...documentNote(row), ...takenOffWith(row)],
     };
   }
   if (row.kind === MONEY_APPROVAL_KIND.cashOut) {

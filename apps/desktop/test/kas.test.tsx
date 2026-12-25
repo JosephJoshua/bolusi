@@ -300,8 +300,13 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.kas.tabs.history'));
     const table = await screen.findByTestId('money.desk.history.table');
     // The demo's own fuel cost has a nota too: open this one's.
-    const row = (await within(table).findByText(/Beli lakban/)).closest('[role="row"]')!;
-    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Lihat nota' }));
+    // The names of who each record is with fill in after the rows, drawing them again.
+    await waitFor(() => {
+      const row = within(table)
+        .getByText(/Beli lakban/)
+        .closest<HTMLElement>('[role="row"]')!;
+      fireEvent.click(within(row).getByRole('button', { name: 'Lihat nota' }));
+    });
     expect((await screen.findByTestId('photoViewer')).textContent).toContain('Nota');
   });
 

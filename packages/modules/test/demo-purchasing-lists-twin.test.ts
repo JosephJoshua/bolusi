@@ -512,6 +512,15 @@ const WATCHED: Readonly<Record<string, Read>> = {
   shippingDrawers: { of, query: 'shippingDrawers', input: (w) => ({ at: soon(w) }) },
   gudangAccounts: { of, query: 'gudangAccounts', input: (w) => ({ gudangIds: [w.gudangId] }) },
   gudangAccount: { of, query: 'gudangAccount', input: (w) => ({ gudangId: w.gudangId }) },
+  paymentParties: {
+    of,
+    query: 'paymentParties',
+    input: (_, s) => ({
+      ids: ['bill paid in part', 'paid from the bank', 'Gudang paid'].flatMap(
+        (name) => s[name]?.paymentId ?? [],
+      ),
+    }),
+  },
   gudangPayment: one('gudangPayment', 'paymentId', 'Gudang paid', 'paymentId'),
 };
 

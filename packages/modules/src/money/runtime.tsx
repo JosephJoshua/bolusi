@@ -16,6 +16,7 @@ import type { PhotoCapture } from '../screen-kit/media.js';
 import type { ApprovalsPort } from '../approvals/runtime.js';
 
 import type { DrawerChoice, DrawerChoiceStorage } from './drawer-choice.js';
+import type { MoneyParty, PartyEntry } from './kas.js';
 import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
@@ -107,6 +108,12 @@ export interface MoneyRuntime extends MoneyPort, LiveSource {
   customersOf(
     documents: readonly { readonly kind: string; readonly id: string }[],
   ): Promise<ReadonlyMap<string, string>>;
+  /**
+   * Who each record's money came from or went to, by the record's id: a customer, a supplier, a
+   * Gudang, a colleague's kasbon or pay, an outside technician. Left out where this person may not
+   * read the record that says so, and the line then stays as Kas knows it.
+   */
+  partiesOf(entries: readonly PartyEntry[]): Promise<ReadonlyMap<string, MoneyParty>>;
 }
 
 const MoneyRuntimeContext = createRuntimeContext<MoneyRuntime>('money');

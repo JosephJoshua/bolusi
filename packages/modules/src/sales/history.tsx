@@ -1,7 +1,7 @@
 // Riwayat penjualan, shared by the phone and the PC: the store's sales one store day at a time,
 // newest first, searched by number, customer, item, seller or amount, and downloaded as a sheet.
 import { formatDay, formatDayInText, formatMoney, joinFactsWhole } from '@bolusi/i18n';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { dayStart } from '../money/kas.js';
 import { shiftDay } from '../money/day-records.js';
@@ -12,7 +12,7 @@ import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table
 import { tsales } from './i18n.js';
 import { rowTime, type DayReturnRow, type DaySaleRow } from './queries.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
-import { useSalesQuery } from './runtime.js';
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import { salesSheet } from './sheets.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 
@@ -68,6 +68,46 @@ export const SALE_ROWS: RowsHow<DaySaleRow, object> = {
   value: (row, column) =>
     column === 'total' ? rowAmount(row) : column === 'pieces' ? row.pieces : rowTime(row),
 };
+
+/** A sale to show from another place, named by a record of its own day or a later one. */
+export interface SaleToOpen {
+  readonly saleId: string;
+  /** When what named it happened (a payment, a commission); 0 where only the sale is known. */
+  readonly soldAt: number;
+}
+
+/**
+ * Riwayat on the day the sale was made: what named it may be a payment days later, so the day is
+ * read off the sale itself, and `onDay` told once it is known.
+ */
+export function useDayOfSale(
+  open: SaleToOpen | null | undefined,
+  onDay: (day: number) => void,
+): void {
+  const runtime = useSalesRuntime();
+  const tell = useRef(onDay);
+  tell.current = onDay;
+  const saleId = open?.saleId ?? null;
+  useEffect(() => {
+    if (saleId === null) return;
+    let current = true;
+    runtime
+      .query('sale', { saleId })
+      .then(({ rows }) => {
+        if (current && rows[0] !== undefined) tell.current(dayStart(rows[0].soldAt));
+      })
+      // The sale itself says why it cannot be read.
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [runtime, saleId]);
+}
+
+/** The day `open` starts on until the sale's own is known; null for today. */
+export function firstDayOf(open: SaleToOpen): number | null {
+  return open.soldAt === 0 ? null : dayStart(open.soldAt);
+}
 
 /** A sale's total; what came back of an earlier sale takes off. */
 export function rowAmount(row: DaySaleRow): number {
