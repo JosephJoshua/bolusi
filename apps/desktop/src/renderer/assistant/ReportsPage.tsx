@@ -812,7 +812,13 @@ function ReportTable({
                 pinned ? 'overflow-x-clip' : 'overflow-x-auto',
               )}
             >
-              <table className="w-full border-collapse text-body">
+              <table
+                className={clsx(
+                  'w-full border-collapse',
+                  // Ten figures beside a name fit a counter PC's small window only in the small size.
+                  table.columns.length > 9 ? 'text-small' : 'text-body',
+                )}
+              >
                 <thead className={pinned ? 'sticky -top-4 z-10' : undefined}>
                   <tr className="border-b border-border bg-surface-alt">
                     <th
@@ -883,7 +889,7 @@ function ReportTable({
 
 /** A table of many figures sits closer, so all of them fit the smallest counter screen. */
 function cellPad(table: ReportTableModel): string {
-  if (table.columns.length > 9) return 'px-1 py-2';
+  if (table.columns.length > 9) return 'px-1 py-2 tracking-tight';
   return table.columns.length > 7 ? 'px-1.5 py-2' : 'px-3 py-2';
 }
 
@@ -910,8 +916,12 @@ function Row({
         scope="row"
         className={clsx(
           cellPad(table),
-          table.columns.length > 7 ? 'min-w-28' : 'min-w-40',
-          'text-left align-top text-body',
+          table.columns.length > 9
+            ? 'min-w-20'
+            : table.columns.length > 7
+              ? 'min-w-28'
+              : 'min-w-40',
+          'text-left align-top',
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
       >

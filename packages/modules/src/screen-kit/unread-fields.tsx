@@ -1,6 +1,14 @@
 // A form's fields that hold text the app cannot read. The frame a form is drawn in (TaskDialog,
 // FlowScreen, DraftCard) holds its save back while there is one, so no form has to ask its fields.
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import type { ReactNode } from 'react';
 
 interface UnreadFieldsValue {
@@ -44,7 +52,8 @@ export function useHasUnread(): boolean {
 export function useReportUnread(unread: boolean): void {
   const field = useId();
   const { report } = useUnreadFields();
-  useEffect(() => {
+  // Before the next key can be handled: Ctrl+Enter right after the text must find the save held back.
+  useLayoutEffect(() => {
     report(field, unread);
     return () => report(field, false);
   }, [report, field, unread]);

@@ -1927,7 +1927,7 @@ const source = {
           cancelled: 'Servisan batal',
           person: 'Karyawan',
           discounts: 'Potongan harga',
-          voided: 'Kas dibatalkan',
+          voided: 'Catatan kas batal',
           emptiedCarts: 'Keranjang dikosongkan',
           cancelledSales: 'Penjualan batal',
           salesReturned: 'Retur barang',

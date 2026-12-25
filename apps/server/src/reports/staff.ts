@@ -4,7 +4,7 @@
 //   for who does not count the drawer blind.
 // - Potongan: what this person took off customers' bills after they were charged, and the discounts on
 //   the sales they made, a cancelled one left out (money).
-// - Kas dibatalkan: this person's Kas records that were voided (money).
+// - Catatan kas batal: this person's Kas records that were voided (money).
 // - Keranjang dikosongkan: carts this person emptied before they were paid (sales).
 // - Penjualan batal and Retur barang: sales this person cancelled, and returns they took in (sales).
 // - Batal: servisan this person cancelled, not those marked "Tidak dapat diperbaiki" (repair).
