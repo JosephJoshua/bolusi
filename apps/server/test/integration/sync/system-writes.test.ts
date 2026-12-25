@@ -1127,3 +1127,136 @@ test('a supplier return is frozen at the average as it leaves, so a late bill ne
   expect(fold.moved.get(id(0x72))).toBe(-200_000);
   expect(fold.moved.get(id(0x74))).toBe(200_000);
 });
+
+test('a servisan done for another store tells it when the phone is not handed back after all', async () => {
+  const s = await store(7560);
+  const first = id(0x700);
+  const customer = id(0x701);
+  const ticket = id(0x702);
+  const job = id(0x703);
+  const { tenantId, storeId, userId } = s.pc;
+  const at = BigInt(T0 + 1_000);
+  await db
+    .insertInto('stores')
+    .values({ id: first, tenantId, name: 'Toko A', createdAt: at })
+    .execute();
+  await db
+    .insertInto('repairCustomers')
+    .values({
+      id: customer,
+      tenantId,
+      storeId,
+      name: 'Toko A',
+      phone: '',
+      createdBy: userId,
+      updatedBy: userId,
+      updatedAt: at,
+      createdAt: at,
+    })
+    .execute();
+  await db
+    .insertInto('repairTickets')
+    .values({
+      id: ticket,
+      tenantId,
+      storeId,
+      ticketNumber: 'B0B-0001',
+      customerId: customer,
+      deviceBrand: 'Samsung',
+      deviceModel: 'Galaxy A14',
+      deviceColor: 'Hitam',
+      complaint: 'Mati total',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      repairTypesJson: '[]',
+      outcome: 'repaired',
+      location: 'returned',
+      quoteTotal: 350_000n,
+      createdBy: userId,
+      createdAt: at,
+      updatedAt: at,
+      returnedBy: userId,
+      returnedAt: at,
+      readyAt: at,
+    })
+    .execute();
+  await db
+    .insertInto('repairStoreJobs')
+    .values({
+      id: job,
+      tenantId,
+      storeId: first,
+      toStoreId: storeId,
+      ticketId: id(0x704),
+      ticketNumber: 'A0A-0001',
+      sentBy: userId,
+      sentAt: at,
+      takenTicketId: ticket,
+      takenBy: userId,
+      takenAt: at,
+    })
+    .execute();
+  // Handed back by a counter whose clock ran 8 minutes fast and was set right after.
+  const fast = T0 + 3_600_000 + 8 * 60_000;
+  await s.pushPc([
+    {
+      type: 'repair.store_job_returned',
+      entityType: 'repair_store_job',
+      entityId: job,
+      timestamp: fast,
+      payload: { fromStoreId: first, price: 0, repaired: true },
+    },
+  ]);
+  const told = async () => ({
+    ops: (
+      await db
+        .selectFrom('operations')
+        .select(['type', 'payload', 'deviceId', 'storeId', 'otherStoreId'])
+        .where('entityId', '=', job)
+        .where('source', '=', 'system')
+        .orderBy('serverSeq')
+        .execute()
+    ).map((op) => ({ ...op, lost: (op.payload as { lost?: boolean }).lost })),
+    row: await db
+      .selectFrom('repairStoreJobs')
+      .select(['price', 'repaired', 'returnedAt', 'lostAt'])
+      .where('id', '=', job)
+      .executeTakeFirstOrThrow(),
+  });
+  // Written by this store, and pulled by the store that sent the phone.
+  const withdrawn = (lost: boolean) =>
+    expect.objectContaining({
+      type: 'repair.store_job_withdrawn',
+      deviceId: s.system.deviceId,
+      storeId,
+      otherStoreId: first,
+      lost,
+    });
+
+  await s.pushPc([
+    {
+      type: 'repair.handover_reversed',
+      entityType: 'repair_ticket',
+      entityId: ticket,
+      timestamp: T0 + 2_000,
+      payload: { reason: 'Salah servisan' },
+    },
+  ]);
+  const undone = await told();
+  expect(undone.ops).toEqual([withdrawn(false)]);
+  expect(undone.row).toEqual({ price: null, repaired: null, returnedAt: null, lostAt: null });
+
+  await s.pushPc([
+    {
+      type: 'repair.device_lost',
+      entityType: 'repair_ticket',
+      entityId: ticket,
+      timestamp: T0 + 3_000,
+      payload: { reason: 'Dicuri dari rak', settlement: 'Diganti HP setara' },
+    },
+  ]);
+  const lost = await told();
+  expect(lost.ops).toEqual([withdrawn(false), withdrawn(true)]);
+  expect(lost.row.lostAt).not.toBeNull();
+});

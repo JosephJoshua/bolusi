@@ -106,6 +106,7 @@ export interface RepairHarness {
         | 'deviceSyncedAt'
         | 'unheard'
         | 'stands'
+        | 'unheardFrom'
       >
     >,
   ) => Promise<void>;

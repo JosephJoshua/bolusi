@@ -102,10 +102,9 @@ function bonRoomOf(bon: CustomerTermsRow): number {
   return Math.max(0, bon.bonLimit - bon.bonOwed);
 }
 
-/** Whose phone it is, as bon asks: a customer the store can call, and when they owe past due. */
+/** Whose phone it is, as bon asks, and when what they owe is past due. */
 export interface HandoverCustomer {
   readonly id: string;
-  readonly phone: string | null;
   readonly now: () => number;
 }
 
@@ -116,7 +115,7 @@ function useHandoverBon(
 ): CustomerTermsRow | null {
   const read = useRepairQuery(
     async (rt): Promise<CustomerTermsRow | null> => {
-      if (customer === null || customer.phone === null || rt.sales === undefined) return null;
+      if (customer === null || rt.sales === undefined) return null;
       const { rows } = await rt.sales.query('handoverBon', {
         customerId: customer.id,
         ticketId,
@@ -124,7 +123,7 @@ function useHandoverBon(
       });
       return rows[0] ?? null;
     },
-    `handoverBon:${ticketId}:${customer?.id ?? ''}:${customer?.phone ?? ''}`,
+    `handoverBon:${ticketId}:${customer?.id ?? ''}`,
   );
   return read.status === 'ready' && read.data !== null && read.data.bonLimit > 0 ? read.data : null;
 }

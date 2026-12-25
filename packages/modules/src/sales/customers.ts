@@ -18,7 +18,7 @@ import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { userNames } from '../shared/user-names.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import type { JoinedRecord } from '../repair/queries.js';
-import { customerRecords, type CustomerRecords } from '../shared/same-customer.js';
+import { customerRecords, phoneOf, type CustomerRecords } from '../shared/same-customer.js';
 import {
   NOT_RETURNED,
   returnedOfSales,
@@ -131,12 +131,13 @@ async function customersHandler(
     customers.map((row) => row.id),
   );
   const rows = customers.map((row): CustomerListRow => {
+    const others = joined.filter((one) => one.joinedInto === row.id);
     const repair = repairs.get(row.id);
     const sale = purchases.get(row.id);
     return {
       id: row.id,
       name: row.name,
-      phone: row.phone,
+      phone: phoneOf([row, ...others]),
       categoryId: terms.get(row.id)?.categoryId ?? qctx.tenantId,
       repairs: repair?.n ?? 0,
       purchases: sale?.n ?? 0,
@@ -146,9 +147,7 @@ async function customersHandler(
       owed: terms.get(row.id)?.owed ?? 0,
       bonLimit: terms.get(row.id)?.bonLimit ?? 0,
       deposit: terms.get(row.id)?.deposit ?? 0,
-      joined: joined
-        .filter((one) => one.joinedInto === row.id)
-        .map(({ id, name, phone }) => ({ id, name, phone })),
+      joined: others.map(({ id, name, phone }) => ({ id, name, phone })),
     };
   });
   // The ones seen last come first.
@@ -227,7 +226,7 @@ async function customerHandler(
         ...terms,
         id: row.id,
         name: row.name,
-        phone: row.phone,
+        phone: phoneOf([row, ...joined]),
         createdAt: Number(row.createdAt),
         updatedBy: changed ? row.updatedBy : null,
         updatedAt: changed ? Number(row.updatedAt) : null,

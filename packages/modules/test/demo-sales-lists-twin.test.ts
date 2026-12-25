@@ -396,6 +396,12 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       },
   },
   openingCustomers: { of, query: 'openingCustomers' },
+  openingBonCustomers: {
+    of,
+    query: 'openingBonCustomers',
+    input: (_, s) => ({ bonIds: s['old bon'] ? [s['old bon'].bonId] : [] }),
+    by: 'counter',
+  },
   itemPrices: { of, query: 'itemPrices', input: (_, s) => ({ itemIds: items(s) }) },
   priceRules: { of, query: 'priceRules' },
   priceRuleCosts: { of, query: 'priceRuleCosts' },

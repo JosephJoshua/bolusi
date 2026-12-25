@@ -21,6 +21,15 @@ import { sql } from 'kysely';
 
 import { tableOf, type Counted, type Period, type ReportScope } from './tables.js';
 
+/** What a reduced charge was booked to when it is no price drop: a sale or a bon from before Bolusi cancelled. */
+export const NOT_PRICE_DROPS = [
+  SYSTEM_ACCOUNT.salesRevenue,
+  SYSTEM_ACCOUNT.openingBalance,
+] as const;
+
+/** When the difference an adjustment `a` settles was found: at its count `c`, as the ledger books it. */
+export const COUNTED_AT = sql<string>`COALESCE(c.created_at, a.created_at)`;
+
 type Figure =
   | 'cashDifference'
   | 'discounts'
@@ -79,8 +88,8 @@ async function countedBy(
       .where('a.storeId', 'in', [...ids.money])
       .where('a.kind', '=', 'cash_adjusted')
       .where('a.voidedAt', 'is', null)
-      .where('a.createdAt', '>=', from)
-      .where('a.createdAt', '<', before)
+      .where(COUNTED_AT, '>=', from)
+      .where(COUNTED_AT, '<', before)
       .groupBy(sql`1`)
       .execute();
     for (const row of adjusted) add(row.userId, 'cashDifference', Number(row.value));
@@ -93,10 +102,7 @@ async function countedBy(
       ])
       .where('storeId', 'in', [...ids.money])
       .where('kind', '=', 'charge_reduced')
-      // A sale taken back (Batalkan penjualan) is not a price drop.
-      .where((eb) =>
-        eb.or([eb('account', 'is', null), eb('account', '!=', SYSTEM_ACCOUNT.salesRevenue)]),
-      )
+      .where((eb) => eb.or([eb('account', 'is', null), eb('account', 'not in', NOT_PRICE_DROPS)]))
       .where('voidedAt', 'is', null)
       .where('createdAt', '>=', from)
       .where('createdAt', '<', before)

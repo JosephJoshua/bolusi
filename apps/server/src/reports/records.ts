@@ -19,7 +19,6 @@ import {
   MONEY_PERMISSION,
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
-  SYSTEM_ACCOUNT,
   wornDown,
   type ProfitLine,
 } from '@bolusi/modules/money';
@@ -43,7 +42,7 @@ import { AGES, ageOf, customersOwing } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
-import { saleCancelledFor, saleReturnedFor } from './staff.js';
+import { COUNTED_AT, NOT_PRICE_DROPS, saleCancelledFor, saleReturnedFor } from './staff.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
@@ -217,18 +216,19 @@ async function cashCounts(db: TenantDb, scope: ReportScope, open: Open): Promise
     .leftJoin('users as u', (join) =>
       join.on(sql<boolean>`u.id = COALESCE(c.created_by, a.created_by)`),
     )
-    .select(['a.id', 'a.storeId', 'a.createdAt as at', 'a.amount', 'u.name as person'])
+    .select(['a.id', 'a.storeId', COUNTED_AT.as('at'), 'a.amount', 'u.name as person'])
     .where('a.storeId', 'in', ids)
     .where('a.kind', '=', 'cash_adjusted')
-    .where('a.voidedAt', 'is', null);
-  query = inPeriod(query, 'a.created_at', scope.now);
+    .where('a.voidedAt', 'is', null)
+    .where(COUNTED_AT, '>=', String(scope.now.fromMs))
+    .where(COUNTED_AT, '<', String(scope.now.beforeMs));
   if (open.row !== '') {
     query =
       open.table === 'stores'
         ? query.where('a.storeId', '=', open.row)
         : query.where(sql<string>`COALESCE(c.created_by, a.created_by)`, '=', open.row);
   }
-  const rows = await query.orderBy('a.createdAt', 'desc').orderBy('a.id').limit(LIMIT).execute();
+  const rows = await query.orderBy(COUNTED_AT, 'desc').orderBy('a.id').limit(LIMIT).execute();
   return {
     figures: [rupiah('cashDifference')],
     found: rows.map((row) => ({
@@ -270,10 +270,7 @@ async function kasBy(
       ? query
           .where('e.kind', '=', 'charge_reduced')
           .where((eb) =>
-            eb.or([
-              eb('e.account', 'is', null),
-              eb('e.account', '!=', SYSTEM_ACCOUNT.salesRevenue),
-            ]),
+            eb.or([eb('e.account', 'is', null), eb('e.account', 'not in', NOT_PRICE_DROPS)]),
           )
           .where('e.voidedAt', 'is', null)
       : query;

@@ -192,6 +192,9 @@ for (const [width, height] of [
     // A phone another store sent waits over the board; taking it in fills in the store and the phone.
     const sent = page.getByTestId('repair.desk.board.incoming.0');
     await expect(sent).toContainText('HP dari Toko Jayapura');
+    await expect(page.getByTestId('repair.desk.board.incoming.1')).toContainText(
+      'Klaim garansi servisan',
+    );
     await check(`incoming-${size}`);
     await sent.getByRole('button', { name: 'Terima HP' }).click();
     await expect(page.getByTestId('repair.desk.intake.name')).toHaveValue('Toko Jayapura');
@@ -206,6 +209,7 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.board.search').fill('K7Q-0009');
     await page.getByText('Toko Manokwari').first().click();
     await expect(page.getByTestId('repair.desk.ticket.forStore')).toContainText(/M2K-.?0031/);
+    await expect(page.getByTestId('repair.desk.ticket.backThere')).toBeVisible();
     await check(`theirs-${size}`);
     await page.getByTestId('repair.desk.ticket.action.handover').click();
     await expect(page.getByTestId('repair.desk.handover.unpaidReason')).toHaveValue(
@@ -240,5 +244,22 @@ for (const [width, height] of [
     await expect(job).toContainText('350.000');
     await job.scrollIntoViewIfNeeded();
     await check(`store-owed-${size}`);
+  });
+
+  test(`cancelled with a part still out at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    await start(width, height);
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.repair').click();
+    await page.getByText('Maria Kogoya').first().click();
+    await page.getByTestId('repair.desk.ticket.parts.take').click();
+    await page.locator('[data-testid^="inventory.desk.take.choice."]').first().click();
+    await page.getByTestId('inventory.desk.take.submit').click();
+    await expect(page.getByTestId('inventory.desk.take.submit')).toHaveCount(0);
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: /^Batalkan/ }).click();
+    await expect(page.getByTestId('repair.desk.cancel.partsOut')).toBeVisible();
+    await check(`cancel-parts-out-${String(width)}x${String(height)}`);
   });
 }

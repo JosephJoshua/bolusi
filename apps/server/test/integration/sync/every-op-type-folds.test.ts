@@ -55,7 +55,8 @@ function orderLink(world: ChainWorld, customerId: string): { code: string; nonce
  * Built by the server itself (conflict detection; whose goods a Titip jual movement was; a reseller's order and "Setuju" from their link,
  * routes/public-order.ts, folded in public-order.test.ts; a customer's ask for a booking,
  * routes/public-booking.ts; an automatic WhatsApp message that did not go out, folded in
- * whatsapp-automatic.test.ts; a day's bank fee, folded in bank-fees.test.ts); a device that pushes it is refused.
+ * whatsapp-automatic.test.ts; a day's bank fee, folded in bank-fees.test.ts; a phone another store
+ * has again after giving it back, folded in system-writes.test.ts); a device that pushes it is refused.
  */
 const SERVER_WRITTEN = new Set([
   'platform.conflict_detected',
@@ -65,6 +66,7 @@ const SERVER_WRITTEN = new Set([
   'repair.booking_requested',
   'repair.message_failed',
   'money.bank_fee_recorded',
+  'repair.store_job_withdrawn',
 ]);
 
 /** The store's answers to an ask only the server writes: folded in public-booking.test.ts. */
@@ -117,7 +119,7 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
     const previous = ops[index - 1];
     ops.push(
       builder.append(
-        follows.has(index) && previous !== undefined
+        (follows.has(index) || spec.type === 'repair.store_job_taken') && previous !== undefined
           ? { ...spec, timestamp: previous.timestamp }
           : withTrip(withCountTime(spec, ops), ops),
       ),
@@ -1162,6 +1164,13 @@ function journey(world: ChainWorld): OpSpec[] {
     });
     return [
       opened(hopelessTicket, formatTicketNumber(world.deviceId, 5), id(0x2e7)),
+      // Another store's phone: taken in by the same command that opens its servisan.
+      {
+        type: 'repair.store_job_taken',
+        entityType: 'repair_store_job',
+        entityId: INCOMING_PHONE,
+        payload: { fromStoreId: OTHER_STORE, ticketId: hopelessTicket },
+      },
       { ...on('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
       on('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
       { ...on('repair.work_started', {}), schemaVersion: 2 },
@@ -1207,20 +1216,24 @@ function journey(world: ChainWorld): OpSpec[] {
     return [
       opened(storeTicket, number, id(0x2ed)),
       on('repair.device_sent_out', { to: 'Toko B', phone: null, note: '', photo: photo(9) }),
-      onJob('repair.store_job_sent', job, {
-        toStoreId: OTHER_STORE,
-        ticketId: storeTicket,
-        ticketNumber: number,
-        device: {
-          brand: 'Samsung',
-          model: 'Galaxy A14',
-          color: 'Hitam',
-          imei: null,
-          passcode: null,
-        },
-        complaint: 'Mati total',
-        note: '',
-      }),
+      {
+        ...onJob('repair.store_job_sent', job, {
+          toStoreId: OTHER_STORE,
+          ticketId: storeTicket,
+          ticketNumber: number,
+          device: {
+            brand: 'Samsung',
+            model: 'Galaxy A14',
+            color: 'Hitam',
+            imei: null,
+            passcode: null,
+          },
+          complaint: 'Mati total',
+          note: '',
+          claimOf: null,
+        }),
+        schemaVersion: 2,
+      },
       {
         ...on('repair.device_came_back', {
           note: '',
@@ -1233,10 +1246,6 @@ function journey(world: ChainWorld): OpSpec[] {
       onJob('repair.store_job_closed', job, { toStoreId: OTHER_STORE }),
       on('repair.outside_priced', { price: 40_000 }),
       // The servisan given up on is the other store's phone: handed back at nothing.
-      onJob('repair.store_job_taken', INCOMING_PHONE, {
-        fromStoreId: OTHER_STORE,
-        ticketId: hopelessTicket,
-      }),
       {
         ...onTicket('repair.device_returned', {
           handoverPhoto: photo(10),

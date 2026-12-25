@@ -86,6 +86,7 @@ import {
   closedChargeFollowUp,
   stockOwnedFollowUp,
   stockPricingFollowUp,
+  storeJobFollowUp,
   type SystemFollowUp,
 } from './system-writes.js';
 
@@ -136,6 +137,8 @@ export const SERVER_FOLLOW_UPS: readonly SystemFollowUp[] = [
     serverStockCost(db as unknown as Parameters<typeof serverStockCost>[0], scope, movementId),
   ),
   closedChargeFollowUp,
+  // After it: a lost phone's charge is taken off first.
+  storeJobFollowUp,
 ];
 export type { SystemFollowUp, SystemWrite } from './system-writes.js';
 

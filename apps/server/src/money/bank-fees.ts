@@ -85,6 +85,7 @@ async function recordStore(
             tenantId,
             ...identity,
             storeId,
+            otherStoreId: null,
             type: MONEY_OP.bankFeeRecorded,
             entityType: MONEY_OWNER_ENTRY_ENTITY,
             entityId: entryId ?? deps.newOpLogId(),

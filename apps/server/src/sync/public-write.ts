@@ -34,7 +34,13 @@ export async function recordPublicWrite(
   const { op } = await appendSystemOp(
     db,
     { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
-    { tenantId, ...identity, ...write, timestamp: deps.now() },
+    {
+      tenantId,
+      ...identity,
+      ...write,
+      otherStoreId: deps.opRegistry.otherStoreOf(write.type, write.payload),
+      timestamp: deps.now(),
+    },
   );
   try {
     await deps.opRegistry.checkRule(op, systemRuleContext(db, deps.serverCrypto, deps.now()));
