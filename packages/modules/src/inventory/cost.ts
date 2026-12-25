@@ -19,8 +19,10 @@
 // the average, and the last ones out take what is left, so 3 parts bought for Rp 2.660.000 leave as
 // 886.667 + 886.667 + 886.666. Only a priced receipt moves the average: the worth over the pieces,
 // rounded half up. A receipt with no price yet adds stock at the average, and says so: the
-// average is then not complete. A receipt an owner voided, and the movement that took its parts
-// back out, move stock only: the average is as if it never came.
+// average is then not complete. A receipt an owner voided stands apart until the movement that took
+// its parts back out: its pieces are on hand and worth what they came in at, then leave with
+// exactly that, and whatever comes or goes in between is weighed without them. So the average and
+// every other movement's cost are as if it never came, and what the stock was worth meanwhile stays.
 //
 // Titip jual (consignment.ts, owner decision 2026-12-16): while an item is a supplier's, its pieces
 // are never the store's worth. They cost the store nothing until they are gone.
@@ -265,11 +267,16 @@ export function foldCost(
   const consigned = new Map<string, string>();
   // On hand per place: a count sets its own place; the average weighs what the store holds in all.
   const held = new Map<StockPlace, number>(STOCK_PLACES.map((place) => [place, 0]));
-  const total = () => [...held.values()].reduce((sum, qty) => sum + qty, 0);
+  /** Pieces of voided receipts among those held, which weigh in no average. */
+  let voidedPieces = 0;
+  /** What each voided receipt's pieces came in at, by source id: what they take out again. */
+  const voidedWorth = new Map<string, number | null>();
+  const apart = () => [...voidedWorth.values()].reduce<number>((sum, one) => sum + (one ?? 0), 0);
+  const total = () => [...held.values()].reduce((sum, qty) => sum + qty, 0) - voidedPieces;
   const move = (movement: CostMovement) => {
     for (const place of STOCK_PLACES) held.set(place, held.get(place)! + placeQty(movement, place));
   };
-  // Receipts an owner voided, by source id: their parts come and go without touching the average.
+  // Receipts an owner voided, by source id.
   const voided = new Set(
     ordered.flatMap((m) => (m.kind === 'reversed' && m.useId !== null ? [m.useId] : [])),
   );
@@ -376,7 +383,7 @@ export function foldCost(
       if (parts.length > 0) owed.set(movement.id, parts);
       moved.set(movement.id, payout === null && parts.length === 0 ? null : 0 - amountOf(parts));
       at.set(movement.id, payout);
-      worth.set(movement.id, value);
+      worth.set(movement.id, value + apart());
       continue;
     }
     if (back.length > 0) {
@@ -388,7 +395,7 @@ export function foldCost(
       if (pieces === movement.qty) {
         moved.set(movement.id, 0 - amountOf(back));
         at.set(movement.id, average);
-        worth.set(movement.id, value);
+        worth.set(movement.id, value + apart());
         continue;
       }
       movement = { ...movement, qty: movement.qty - pieces };
@@ -399,6 +406,33 @@ export function foldCost(
         ...(out.get(key) ?? []),
         { supplierId: null, payout: 0, pieces: -placeQtyAll(movement) },
       ]);
+    }
+    if (
+      movement.kind === 'reversed' ||
+      (movement.kind === 'received' && movement.useId !== null && voided.has(movement.useId))
+    ) {
+      move(movement);
+      voidedPieces += placeQtyAll(movement);
+      const source = movement.useId ?? movement.id;
+      if (movement.kind === 'reversed') {
+        const brought = voidedWorth.get(source);
+        moved.set(movement.id, brought == null ? null : -brought);
+        voidedWorth.set(source, 0);
+      } else {
+        // Taken out before it came in (a phone's clock ran behind): it never had a worth here.
+        const cost = voidedWorth.has(source)
+          ? 0
+          : movement.unitCost !== null
+            ? receiptCost(movement)
+            : average === null
+              ? null
+              : movement.qty * average;
+        moved.set(movement.id, cost);
+        voidedWorth.set(source, cost);
+      }
+      at.set(movement.id, average);
+      worth.set(movement.id, value + apart());
+      continue;
     }
     switch (movement.kind) {
       case 'counted': {
@@ -437,23 +471,19 @@ export function foldCost(
           shift(movement, after - onHand, onHand);
         }
         at.set(movement.id, movement.unitCost ?? average);
-        worth.set(movement.id, value);
+        worth.set(movement.id, value + apart());
         continue;
       }
       case 'taken':
       case 'put_back':
       case 'moved':
-      case 'reversed':
       case 'sold':
         move(movement);
         shift(movement, total() - onHand, onHand);
         break;
       case 'received': {
         move(movement);
-        if (movement.useId !== null && voided.has(movement.useId)) {
-          // Voided: as if it never came.
-          shift(movement, movement.qty, onHand);
-        } else if (restocks(movement) && movement.unitCost === null) {
+        if (restocks(movement) && movement.unitCost === null) {
           // Parts back from a transfer or a return, or a supplier's replacement: at the average.
           shift(movement, movement.qty, onHand);
         } else if (movement.unitCost === null) {
@@ -489,7 +519,7 @@ export function foldCost(
     }
     if (back.length > 0) moved.set(movement.id, (moved.get(movement.id) ?? 0) - amountOf(back));
     at.set(movement.id, average);
-    worth.set(movement.id, value);
+    worth.set(movement.id, value + apart());
   }
   // While the item is Titip jual, what a piece costs now is its payout.
   const now = terms.length === 0 ? null : termsAt(Number.MAX_SAFE_INTEGER);
