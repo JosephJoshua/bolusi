@@ -5,6 +5,16 @@ export interface CoreWorkerInit {
   /** The server, no trailing slash: the page's own origin. */
   readonly apiBaseUrl: string;
   readonly appVersion: string;
+  /** Whether the browser had internet as the core started; `CoreWorkerOnline` tells every change. */
+  readonly online: boolean;
+}
+
+/** The browser came online or went offline: only the page hears it, so it tells the core. */
+export const CORE_WORKER_ONLINE = 'bolusi:core-online';
+
+export interface CoreWorkerOnline {
+  readonly type: typeof CORE_WORKER_ONLINE;
+  readonly online: boolean;
 }
 
 /** The core's calls are served on the port: the page hands it to the window. */

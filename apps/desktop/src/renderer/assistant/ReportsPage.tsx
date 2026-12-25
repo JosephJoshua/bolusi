@@ -14,8 +14,8 @@ import {
   reportPeriodKey,
   reportPeriodLabel,
   reportPeriodOf,
+  reportStoreText,
   reportTakesDays,
-  taxYearOf,
   taxYears,
   type ReportFigure,
   type ReportModel,
@@ -27,6 +27,7 @@ import {
 import { formatTime, holdLastWord, t } from '@bolusi/i18n';
 import {
   reportDownload,
+  type ReportFile,
   tableFirst,
   useDaysForm,
   useListDownload,
@@ -40,7 +41,7 @@ import {
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/desktop/day-field';
-import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { REPORT_MAX_RECORDS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -72,10 +73,13 @@ const TEST_ID = 'desktop.reports';
 
 export function ReportsPage({
   controls,
+  reports,
   report: first = 'stores',
   lead,
 }: {
   readonly controls: OverviewControls;
+  /** The reports this person reads (`readableReports`). */
+  readonly reports: readonly ReportId[];
   /** The report to open on. */
   readonly report?: ReportId | undefined;
   /** The table of that report it was opened for, shown before the others. */
@@ -118,7 +122,7 @@ export function ReportsPage({
       <PageHeader title={t('auth.reports.title')} />
       <div className="px-6">
         <Tabs
-          items={REPORTS.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) }))}
+          items={reports.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) }))}
           value={report.report}
           onChange={report.setReport}
           label={t('auth.reports.title')}
@@ -150,7 +154,7 @@ export function ReportsPage({
                   value: year.key,
                   label: year.label,
                 }))}
-                value={taxYearOf(report.period, storeDayOf(Date.now()))}
+                value={report.period}
                 onChange={report.setPeriod}
                 label={t('auth.overview.periodLabel')}
                 testId={`${TEST_ID}.taxYear`}
@@ -285,7 +289,11 @@ export function ReportsPage({
                   key={`${shown.report}.${table.id}`}
                   table={table}
                   onOpen={openFigure}
-                  fileTitle={`${t(`auth.reports.file.${shown.report}`)} ${table.title} ${shown.range}`}
+                  file={{
+                    title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
+                    range: shown.range,
+                    store: reportStoreText(shown),
+                  }}
                 />
               ))}
             </div>
@@ -555,7 +563,14 @@ function RecordsDialog({
   const table = listed?.tables[0] ?? null;
   const title = reportFigureTitle(figure);
   const download = useListDownload(
-    table === null ? null : reportDownload(table, `${title} ${range}`),
+    table === null || listed === null
+      ? null
+      : reportDownload(table, {
+          title,
+          range: figure.table.asOf ?? range,
+          store: reportStoreText(listed),
+          cut: listed.cut,
+        }),
     false,
   );
   const testId = `${TEST_ID}.records`;
@@ -712,16 +727,16 @@ function RecordsDialog({
 
 function ReportTable({
   table,
-  fileTitle,
+  file,
   onOpen,
 }: {
   readonly table: ReportTableModel;
-  readonly fileTitle: string;
+  readonly file: ReportFile;
   /** Opens the records behind a figure. */
   readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
   const download = useListDownload(
-    table.rows.length === 0 ? null : reportDownload(table, fileTitle),
+    table.rows.length === 0 ? null : reportDownload(table, file),
     false,
   );
   const testId = `${TEST_ID}.table.${table.id}`;

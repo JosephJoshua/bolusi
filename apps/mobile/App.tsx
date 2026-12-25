@@ -218,6 +218,7 @@ import {
   parseIntakeDraft,
   parseRepairDraft,
   placeMap,
+  readableReports,
   jobsOf,
   placesAt,
   sectionsOf,
@@ -1484,8 +1485,6 @@ export default function App(props: AppProps): React.JSX.Element {
   // The table a report was opened for from Perlu dicek, until another section is picked.
   const [reportLead, setReportLead] = useState<string | undefined>(undefined);
   const showsAhead = shows(placesShown, 'beranda', 'ahead');
-  // The next person on this phone may not read what the last one left open.
-  const berandaSection = pickedSection === 'ahead' && !showsAhead ? 'summary' : pickedSection;
   const homeTabs: readonly HomeTab[] = [
     // Tim is no tab: it opens from the account menu.
     ...placesShown.flatMap((place) => (place.key === 'team' ? [] : [place.key])),
@@ -1506,6 +1505,13 @@ export default function App(props: AppProps): React.JSX.Element {
     props.stores !== undefined &&
     storeSwitch.list.status === 'ready' &&
     storeSwitch.list.stores.length > 1;
+  const reports = props.repair === undefined ? [] : readableReports(props.repair, otherStores);
+  // The next person on this phone may not read what the last one left open.
+  const berandaSection =
+    pickedSection === 'summary' ||
+    (pickedSection === 'ahead' ? showsAhead : reports.includes(pickedSection))
+      ? pickedSection
+      : 'summary';
   const [pickingStore, setPickingStore] = useState(false);
   // A tapped request of another store opens that store first (a store visit), then the request;
   // one that cannot be opened (offline, no longer theirs) is left to the store switch.
@@ -1604,6 +1610,7 @@ export default function App(props: AppProps): React.JSX.Element {
       value={tab === 'attention' ? 'attention' : berandaSection}
       attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
       ahead={showsAhead}
+      reports={reports}
       onChange={(next) => {
         if (next === 'attention') {
           selectTab('attention');

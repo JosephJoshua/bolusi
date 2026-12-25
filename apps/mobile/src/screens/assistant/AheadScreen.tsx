@@ -15,7 +15,7 @@ import {
   type AheadStepModel,
   type AheadTone,
 } from '@bolusi/device/models/assistant/ahead';
-import { formatMoney, formatNumber, formatTime, t } from '@bolusi/i18n';
+import { formatMoney, formatNumber, formatShortAmount, formatTime, t } from '@bolusi/i18n';
 import { PAYDAY_CHOICES, useAhead, useAheadForm, type AheadForm } from '@bolusi/modules/screen-kit';
 import {
   AmountRow,
@@ -97,7 +97,7 @@ export function AheadScreen({
         <TrendChart
           points={shown.chart.points}
           kind={shown.chart.kind}
-          formatTick={shown.chart.tick}
+          formatTick={formatShortAmount}
           legend={shown.chart.legend}
           resting={shown.chart.resting}
           accessibilityLabel={`${shown.chart.label}. ${shown.headline.title}`}
