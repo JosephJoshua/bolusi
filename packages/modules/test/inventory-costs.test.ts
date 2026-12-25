@@ -168,6 +168,19 @@ describe('the average cost fold', () => {
     expect(fold.average).toBe(150);
   });
 
+  test('a price that comes late pays for the pieces sent below zero, not for one taken off the shelf before', () => {
+    const fold = foldCost(
+      [
+        move('a', 1, 'received', 1),
+        move('b', 2, 'taken', -1),
+        move('c', 3, 'sent', -2),
+        move('d', 4, 'received', 5, { unitCost: 100 }),
+      ],
+      OWN_ITEM,
+    );
+    expect(fold.pricedLater).toEqual(new Map([['c', 2]]));
+  });
+
   test('rounds half up once per receipt, in whole rupiah', () => {
     const fold = foldCost(
       [

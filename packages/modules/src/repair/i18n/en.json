@@ -1508,6 +1508,7 @@
       "title": "Orders received over",
       "value": "{count} over",
       "arrived": "{received} came of {ordered}",
+      "cancelled": "The order was cancelled.",
       "open": "Open order"
     },
     "billRepriced": {

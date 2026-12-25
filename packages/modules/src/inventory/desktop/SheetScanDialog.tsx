@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { ti } from '../i18n.js';
-import type { OpnameRow, OpnameSheetLine } from '../opname/queries.js';
+import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
   sheetScanIssueText,
   sheetScanStatus,
@@ -19,6 +19,7 @@ import {
   type SheetScanRowView,
   type SheetScanSummary,
 } from '../opname/sheet-scan-form.js';
+import { sheetLabel } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
 import { discardCopy } from './opname-dialogs.js';
@@ -38,9 +39,8 @@ export interface SheetScanDialogProps {
   readonly lines: readonly OpnameSheetLine[];
   readonly categories: readonly Pick<CategoryRow, 'id' | 'name'>[];
   /** The printed sheet being typed in: the counts are judged as of its printing. */
-  readonly sheetId: string;
+  readonly sheet: OpnameSheetPrintRow;
   /** The sheet's name, as the paper menu says it. */
-  readonly sheetLabel: string;
   readonly onClose: () => void;
   readonly onDone: (saved: SheetScanSummary) => void;
 }
@@ -49,12 +49,11 @@ export function SheetScanDialog({
   opname,
   lines,
   categories,
-  sheetId,
-  sheetLabel,
+  sheet,
   onClose,
   onDone,
 }: SheetScanDialogProps): React.JSX.Element {
-  const form = useSheetScanForm(opname, lines, categories, sheetId, onDone);
+  const form = useSheetScanForm(opname, lines, categories, sheet, onDone);
   // The camera opens with the window: taking the first page is why it was opened.
   const opened = useRef(false);
   useEffect(() => {
@@ -66,7 +65,7 @@ export function SheetScanDialog({
   return (
     <TaskDialog
       title={ti('inventory.opname.scan.title')}
-      description={`${opname.opnameNumber} · ${sheetLabel}`}
+      description={`${opname.opnameNumber} · ${sheetLabel(sheet)}`}
       runner={form.runner}
       dirty={form.dirty}
       discard={discardCopy()}

@@ -17,7 +17,7 @@ import { ti } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryRuntime } from '../runtime.js';
 import { MAX_COUNTS_PER_SAVE } from './commands.js';
-import type { OpnameRow, OpnameSheetLine } from './queries.js';
+import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from './queries.js';
 import {
   matchSheetScan,
   sheetScanCounts,
@@ -26,7 +26,7 @@ import {
   type SheetScanRow,
 } from './sheet-scan.js';
 import type { ReadCountSheetRes } from '@bolusi/schemas';
-import { parseCount } from './view.js';
+import { linesPrinted, parseCount } from './view.js';
 
 /** One row read, as the review draws it. */
 export interface SheetScanRowView extends SheetScanRow {
@@ -89,7 +89,7 @@ export function useSheetScanForm(
   opname: Pick<OpnameRow, 'id' | 'opnameNumber'>,
   lines: readonly OpnameSheetLine[],
   categories: readonly Pick<CategoryRow, 'id' | 'name'>[],
-  sheetId: string,
+  sheet: Pick<OpnameSheetPrintRow, 'sheetId' | 'printedAt'>,
   onDone: (saved: SheetScanSummary) => void,
 ): SheetScanForm {
   const runtime = useInventoryRuntime();
@@ -106,9 +106,16 @@ export function useSheetScanForm(
   );
   const readKey = paper.pages.map((page) => `${page.mediaId}:${page.stage}`).join(',');
   const scan: SheetScan = useMemo(
-    () => matchSheetScan(opname, lines, categories, read, runtime.userId),
+    () =>
+      matchSheetScan(
+        opname,
+        linesPrinted(lines, sheet.printedAt),
+        categories,
+        read,
+        runtime.userId,
+      ),
     // `read` follows `readKey`: a new reading, not a new array, matches again.
-    [opname, lines, categories, readKey, runtime.userId],
+    [opname, lines, sheet.printedAt, categories, readKey, runtime.userId],
   );
   const counts = sheetScanCounts(scan, edits);
   const saving = new Set(counts.map((count) => count.itemId));
@@ -152,11 +159,13 @@ export function useSheetScanForm(
 
   const edit = (key: string, box: 'count' | 'damaged', text: string): void => {
     const row = scan.rows.find((one) => one.key === key);
-    if (row === undefined) return;
+    const typed = parseCount(text);
+    // Anything but a count (a scanned code) leaves the box as it was.
+    if (row === undefined || typed === 'invalid') return;
     setEdits((now) => {
       const before = now.get(key) ?? { count: row.count, damaged: row.damaged };
       const next = new Map(now);
-      next.set(key, { ...before, [box]: parseCount(text) });
+      next.set(key, { ...before, [box]: typed });
       return next;
     });
   };
@@ -176,7 +185,7 @@ export function useSheetScanForm(
         for (let at = 0; at < counts.length; at += MAX_COUNTS_PER_SAVE) {
           await runtime.run('countOpname', {
             opnameId: opname.id,
-            sheetId,
+            sheetId: sheet.sheetId,
             counts: counts.slice(at, at + MAX_COUNTS_PER_SAVE),
           });
         }

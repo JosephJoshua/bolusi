@@ -12,7 +12,7 @@ import {
 import { PURCHASING_CONFLICT_KEY, PURCHASING_PERMISSION } from './constants.js';
 import type { PurchasingModule } from './manifest.js';
 import type { InventoryModule } from '../inventory/manifest.js';
-import type { OrderDetailRow, OrderLineRow, ReceiptRow } from './queries.js';
+import { cameOver, extraPieces, type OrderDetailRow, type ReceiptRow } from './queries.js';
 import { overReturnDraft, type ReturnDraft } from './returns/return-form.js';
 
 export interface OverDelivery {
@@ -22,8 +22,59 @@ export interface OverDelivery {
   readonly supplierName: string;
   /** The delivery that tipped it over: when, by whom, and its note. */
   readonly receipt: ReceiptRow;
-  /** The order's lines that came in above what was ordered, as they stand now. */
-  readonly over: readonly OrderLineRow[];
+  /** The parts it brought that are still here above what was ordered, as they stand now. */
+  readonly over: readonly OverLine[];
+  /** The order was cancelled, so all it brought is extra. */
+  readonly cancelled: boolean;
+}
+
+/** One part a delivery brought in over the order. */
+export interface OverLine {
+  readonly name: string;
+  readonly ordered: number;
+  /** What all the order's deliveries brought of it. */
+  readonly received: number;
+  /** This delivery's pieces among those over. */
+  readonly extra: number;
+}
+
+/**
+ * What each flagged delivery of an order still leaves over, by delivery id: the pieces over (all it
+ * brought, once the order was cancelled) counted from the newest delivery back, so a piece is
+ * listed once. A voided delivery, or one whose extra went back, leaves nothing.
+ */
+export function overByDelivery(
+  order: Pick<OrderDetailRow, 'status' | 'cancelledAt' | 'lines' | 'receipts'>,
+  flagged: ReadonlySet<string>,
+): ReadonlyMap<string, readonly OverLine[]> {
+  const standing = order.receipts
+    .filter((receipt) => receipt.voidedAt === null)
+    .sort((a, b) => b.at - a.at);
+  const afterCancel = (receipt: ReceiptRow): boolean =>
+    order.status === 'cancelled' && receipt.at >= (order.cancelledAt ?? Infinity);
+  const out = new Map<string, OverLine[]>();
+  for (const line of order.lines) {
+    // After a cancel nothing more was ordered: what came since is over, less what went back.
+    const since = standing
+      .filter(afterCancel)
+      .flatMap((receipt) => receipt.lines)
+      .filter((one) => one.itemId === line.itemId)
+      .reduce((sum, one) => sum + one.qty, 0);
+    let left = Math.max(extraPieces(line), since === 0 ? 0 : since - line.returned);
+    for (const receipt of standing) {
+      if (left <= 0) break;
+      if (!flagged.has(receipt.id)) continue;
+      const brought = receipt.lines
+        .filter((one) => one.itemId === line.itemId)
+        .reduce((sum, one) => sum + one.qty, 0);
+      const extra = Math.min(left, brought);
+      if (extra <= 0) continue;
+      left -= extra;
+      const { name, qty: ordered, received } = line;
+      out.set(receipt.id, [...(out.get(receipt.id) ?? []), { name, ordered, received, extra }]);
+    }
+  }
+  return out;
 }
 
 /**
@@ -61,11 +112,24 @@ export async function readOverDeliveries(
       ),
     ),
   );
+  const overs = new Map(
+    [...orders].flatMap(([orderId, order]) =>
+      order === undefined ? [] : [[orderId, overByDelivery(order, new Set(byReceipt.keys()))]],
+    ),
+  );
   return receipts.flatMap(({ receiptId, orderId }) => {
     const conflictId = byReceipt.get(receiptId);
     const order = orders.get(orderId);
     const receipt = order?.receipts.find((row) => row.id === receiptId);
-    if (conflictId === undefined || order === undefined || receipt === undefined) return [];
+    const over = overs.get(orderId)?.get(receiptId);
+    if (
+      conflictId === undefined ||
+      order === undefined ||
+      receipt === undefined ||
+      over === undefined
+    ) {
+      return [];
+    }
     return [
       {
         conflictId,
@@ -73,7 +137,8 @@ export async function readOverDeliveries(
         orderNumber: order.orderNumber,
         supplierName: order.supplierName,
         receipt,
-        over: order.lines.filter((line) => line.received > line.qty),
+        over,
+        cancelled: order.status === 'cancelled',
       },
     ];
   });
@@ -87,7 +152,7 @@ export async function overReturnFor(
   inventory: ModulePort<InventoryModule>,
   order: Pick<OrderDetailRow, 'id' | 'orderNumber' | 'supplierId' | 'lines'>,
 ): Promise<ReturnDraft> {
-  const over = order.lines.filter((line) => line.received > line.qty);
+  const over = order.lines.filter((line) => cameOver([line]));
   const items = await Promise.all(
     over.map(async (line) => (await inventory.query('getItem', { itemId: line.itemId })).rows[0]),
   );

@@ -23,6 +23,7 @@ import {
   usePlaceOpen,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
+import { Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
 import {
   CustomersSurface,
@@ -233,7 +234,7 @@ export function SellHome({
       <InventoryRuntimeProvider runtime={inventory}>
         <SalesRuntimeProvider runtime={sales}>
           {sells ? (
-            <View style={section === 'sale' ? styles.fill : styles.hidden}>
+            <Shown when={section === 'sale'}>
               <SaleSurface
                 chrome={chrome}
                 place={place}
@@ -244,10 +245,10 @@ export function SellHome({
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}
               />
-            </View>
+            </Shown>
           ) : null}
           {shown.includes('quotes') ? (
-            <View style={section === 'quotes' ? styles.fill : styles.hidden}>
+            <Shown when={section === 'quotes'}>
               <QuotesSurface
                 chrome={chrome}
                 place={place}
@@ -258,14 +259,14 @@ export function SellHome({
                 onSell={sells ? sellQuote : undefined}
                 open={openQuote}
               />
-            </View>
+            </Shown>
           ) : null}
           {shown.includes('prices') ? (
-            <View style={section === 'prices' ? styles.fill : styles.hidden}>
+            <Shown when={section === 'prices'}>
               <PriceCheck chrome={chrome} place={place} />
-            </View>
+            </Shown>
           ) : null}
-          <View style={section === 'history' ? styles.fill : styles.hidden}>
+          <Shown when={section === 'history'}>
             <SalesHistorySurface
               chrome={chrome}
               place={place}
@@ -277,8 +278,8 @@ export function SellHome({
               onExchange={sells ? sellExchange : undefined}
               open={openSale}
             />
-          </View>
-          <View style={section === 'customers' ? styles.fill : styles.hidden}>
+          </Shown>
+          <Shown when={section === 'customers'}>
             <RepairRuntimeProvider runtime={repair}>
               <CustomersSurface
                 chrome={chrome}
@@ -293,7 +294,7 @@ export function SellHome({
                 onExchange={sells ? sellExchange : undefined}
               />
             </RepairRuntimeProvider>
-          </View>
+          </Shown>
         </SalesRuntimeProvider>
       </InventoryRuntimeProvider>
     </MoneyRuntimeProvider>
@@ -319,7 +320,5 @@ const NO_STEPS: Readonly<Record<Section, PlaceStep | null>> = {
 };
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
   sections: { marginBottom: space.md },
 });

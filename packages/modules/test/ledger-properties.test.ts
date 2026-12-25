@@ -396,6 +396,57 @@ describe('average cost', () => {
     );
   });
 
+  test('a delivery an owner voided leaves everything as if it never came', () => {
+    fc.assert(
+      fc.property(
+        movements,
+        fc.integer({ min: 0, max: 50 }),
+        fc.integer({ min: 0, max: 50 }),
+        fc.integer({ min: 1, max: 40 }),
+        fc.option(fc.integer({ min: 0, max: 900_000 })),
+        (list, a, b, qty, unitCost) => {
+          const [came, left] = [Math.min(a, b), Math.max(a, b)];
+          const source = { useKind: 'purchase_receipt', useId: 'wrong' };
+          const wrong = (id: string, at: number, extra: Partial<CostMovement>): CostMovement => ({
+            id,
+            at,
+            kind: 'received',
+            qty,
+            place: 'stock',
+            fromPlace: null,
+            counted: null,
+            unitCost: null,
+            ...source,
+            ...extra,
+          });
+          // Whoever counted the shelf while the pieces were on it counted them too.
+          const beside = list.map((one) =>
+            one.kind === 'counted' && one.place === 'stock' && one.at >= came && one.at <= left
+              ? { ...one, counted: one.counted! + qty }
+              : one,
+          );
+          const without = foldCost(list, OWN_ITEM);
+          const voided = foldCost(
+            [
+              ...beside,
+              wrong('a', came, { unitCost }),
+              wrong('z', left, { kind: 'reversed', qty: -qty }),
+            ],
+            OWN_ITEM,
+          );
+          expect(voided.average).toBe(without.average);
+          expect(voided.value).toBe(without.value);
+          expect(voided.unpriced).toBe(without.unpriced);
+          for (const { id } of list) {
+            expect(voided.moved.get(id)).toBe(without.moved.get(id));
+            expect(voided.repriced.get(id)).toBe(without.repriced.get(id));
+          }
+          expect((voided.moved.get('a') ?? 0) + (voided.moved.get('z') ?? 0)).toBe(0);
+        },
+      ),
+    );
+  });
+
   test('a part bought at Rp 0 with the stock below zero is worth 0, not -0', () => {
     // The property above found it once: -4 pieces x Rp 0 is -0, and -0 is not 0.
     const base = { place: 'stock' as const, fromPlace: null, counted: null, useId: null };

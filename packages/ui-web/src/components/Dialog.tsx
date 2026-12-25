@@ -76,12 +76,15 @@ export function Dialog({
           // A stray click beside a dialog must not throw away what was typed in it; it closes
           // through its own buttons or Escape (which a dialog with input can intercept).
           onPointerDownOutside={(event) => event.preventDefault()}
-          // Open on the first thing to fill in, else on the dialog itself: never on the close button,
-          // where Enter would throw the task away. A field that asks for focus itself keeps it.
+          // Open on the answer marked for it (a confirm's), else the first thing to fill in, else the
+          // dialog itself: never on the close button, where Enter would throw the task away. A field
+          // that asks for focus itself keeps it.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
+            const dialog = event.currentTarget as HTMLElement;
+            const answer = dialog.querySelector<HTMLElement>('[data-dialog-focus]');
             const first = body.current?.querySelector<HTMLElement>(TABBABLE);
-            (first?.matches(TYPED) === true ? first : (event.currentTarget as HTMLElement)).focus();
+            (answer ?? (first?.matches(TYPED) === true ? first : dialog)).focus();
           }}
           aria-describedby={description === undefined ? undefined : `${testId ?? 'dialog'}-desc`}
           className={clsx(

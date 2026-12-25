@@ -8,6 +8,7 @@ import type { StoreKind } from '@bolusi/schemas';
 import type { InventoryModule } from './manifest.js';
 import type { PhoneModelOption } from './model-option.js';
 import type { StockElsewhereOutcome } from './elsewhere.js';
+import type { OpnameApprovals } from './opname/approval-state.js';
 import type { CountSheetReadOutcome } from './opname/sheet-scan.js';
 import type { PhotoCapture, ThumbnailLoader } from '../screen-kit/index.js';
 import {
@@ -117,6 +118,12 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      */
     readonly pickSpreadsheet?:
       ((purpose?: 'olsera' | 'opening' | 'statement') => Promise<PickedFile | null>) | undefined;
+    /**
+     * The approvals of these opnames the server has not accepted, by opname id: waiting for its
+     * check, or this person's own that it refused. Absent where nothing is sent (a demo).
+     */
+    readonly opnameApprovals?:
+      ((opnameIds: readonly string[]) => Promise<OpnameApprovals>) | undefined;
     /** Shows a photo just taken here, beside what was read from it. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
     /**

@@ -128,6 +128,7 @@ export function IntakeOptionsScreen({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.options.title')}
+      dirty={false}
       onBack={onClose}
       help={tn(can.manageIntakeOptions ? 'repair.options.intro' : 'repair.options.introStore')}
       busy={false}
@@ -214,6 +215,7 @@ function ListEditor({
     <FlowScreen
       chrome={chrome}
       title={tn(INTAKE_LIST_KEY[list])}
+      dirty="asks"
       onBack={leave}
       help={tn(INTAKE_HINT_KEY[list])}
       primaryLabel={tn('repair.options.save')}

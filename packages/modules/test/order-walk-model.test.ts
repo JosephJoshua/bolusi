@@ -1,7 +1,7 @@
 // Supplier orders walked at random by an owner's phone and the counter, offline in turns: the
 // owner places and cancels orders and voids deliveries, the counter counts deliveries in (short,
 // in full or over). Each does only what its screen offers (`offeredOrderActions`,
-// `voidableReceipts`), and a server judges every push in the order it arrives. Whatever the
+// `standingReceipts`), and a server judges every push in the order it arrives. Whatever the
 // interleaving, once everything is synced:
 // - every refusal is one the shop is told about by design (listed below);
 // - all three read every order at the same stage;
@@ -12,7 +12,7 @@ import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, expect, test } from 'vitest';
 
 import type { OrderDetailRow } from '../src/purchasing/index.js';
-import { offeredOrderActions, voidableReceipts } from '../src/purchasing/order-form.js';
+import { offeredOrderActions, standingReceipts } from '../src/purchasing/order-form.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -197,7 +197,9 @@ test('supplier orders crossing offline: what is offered stands, and stock is eve
         const choices = (await Promise.all(orders.map((id) => orderAt(owner, id))))
           .filter((row): row is OrderDetailRow => row !== null)
           .flatMap((row) =>
-            voidableReceipts(row, asOwner).map((receipt) => [row, receipt] as const),
+            standingReceipts(row, asOwner)
+              .filter((receipt) => receipt.reversible)
+              .map((receipt) => [row, receipt] as const),
           );
         if (choices.length === 0) continue;
         const [row, receipt] = pick(choices);

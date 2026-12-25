@@ -27,7 +27,7 @@ import {
   pricedTotal,
   showsReceived,
   unpricedCount,
-  voidableReceipts,
+  standingReceipts,
 } from './order-form.js';
 import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from './queries.js';
 
@@ -41,8 +41,13 @@ export type OrderMove =
   | { readonly kind: 'returnOver' }
   | { readonly kind: 'openBill'; readonly billId: string }
   | { readonly kind: 'price'; readonly line: ReceiptCostRow }
-  /** Each delivery that can be voided, newest first, for a choice when there are several. */
+  /** Each delivery that stands, newest first, for a choice when there are several. */
   | { readonly kind: 'voidReceipt'; readonly receipts: readonly ReceiptRow[] };
+
+/** A standing bill of the order, with the parts it prices. */
+export interface OrderPageBill extends BillRow {
+  readonly itemIds: readonly string[];
+}
 
 interface Who {
   hasPermission(permissionId: string): boolean;
@@ -77,7 +82,7 @@ export function orderPage(
     oneButton,
   }: {
     readonly who: Who;
-    readonly bills: OrderPart<BillRow>;
+    readonly bills: OrderPart<OrderPageBill>;
     readonly costs: OrderPart<ReceiptCostRow>;
     /** Sending it to the supplier comes first: it was placed just now. */
     readonly sendLeads: boolean;
@@ -87,7 +92,7 @@ export function orderPage(
 ): RecordPage<OrderMove> {
   const actions = offeredOrderActions(order.stage, who);
   const offers = (action: (typeof actions)[number]): boolean => actions.includes(action);
-  const voidable = voidableReceipts(order, who);
+  const voidable = standingReceipts(order, who);
   const chip = orderChip(order);
   const send = (id: string): RecordAction<OrderMove> => ({
     id,
@@ -148,7 +153,7 @@ export function orderPage(
     blocks: [
       linesBlock(order),
       ...(showsOrderBills(order, who) ? [billsBlock(bills)] : []),
-      ...(showsOrderCosts(order, who) ? [costsBlock(costs)] : []),
+      ...(showsOrderCosts(order, who) ? [costsBlock(costs, bills)] : []),
       ...(order.receipts.length === 0
         ? []
         : [
@@ -203,7 +208,7 @@ const NEW_BILL = (id: string): RecordAction<OrderMove> => ({
 function followUp(
   order: OrderDetailRow,
   who: Who,
-  bills: OrderPart<BillRow>,
+  bills: OrderPart<OrderPageBill>,
   costs: OrderPart<ReceiptCostRow>,
 ): RecordAction<OrderMove> | null {
   if (order.stage === 'cancelled' || !stands(order)) return null;
@@ -306,7 +311,14 @@ function billsBlock({ query, onRetry }: OrderPart<BillRow>): RecordBlock<OrderMo
   };
 }
 
-function costsBlock({ query, onRetry }: OrderPart<ReceiptCostRow>): RecordBlock<OrderMove> {
+function costsBlock(
+  { query, onRetry }: OrderPart<ReceiptCostRow>,
+  bills: OrderPart<OrderPageBill>,
+): RecordBlock<OrderMove> {
+  const billOf = (itemId: string): OrderPageBill | undefined =>
+    bills.query.status === 'ready'
+      ? bills.query.data.find((bill) => bill.itemIds.includes(itemId))
+      : undefined;
   const section = { id: 'costs', title: tp('purchasing.order.costs'), beside: true };
   if (query.status !== 'ready') return { ...section, kind: 'unread', query, onRetry };
   const total = pricedTotal(query.data);
@@ -315,7 +327,7 @@ function costsBlock({ query, onRetry }: OrderPart<ReceiptCostRow>): RecordBlock<
   return {
     ...section,
     kind: 'rows',
-    rows: query.data.map((line) => costRow(line, several)),
+    rows: query.data.map((line) => costRow(line, several, billOf(line.itemId))),
     totals:
       total === null
         ? []
@@ -340,9 +352,14 @@ function costsBlock({ query, onRetry }: OrderPart<ReceiptCostRow>): RecordBlock<
 
 /**
  * One part of one delivery at its price, with the way to fill it in or fix it. `dated`: with when it
- * came, as the same part may have come in several deliveries.
+ * came, as the same part may have come in several deliveries. A `bill` that names the part sets its
+ * price (bills/landed.ts), so it is changed there.
  */
-function costRow(line: ReceiptCostRow, dated: boolean): RecordRow<OrderMove> {
+function costRow(
+  line: ReceiptCostRow,
+  dated: boolean,
+  bill: OrderPageBill | undefined,
+): RecordRow<OrderMove> {
   const { unitCost } = line;
   const priced =
     unitCost === null
@@ -356,12 +373,28 @@ function costRow(line: ReceiptCostRow, dated: boolean): RecordRow<OrderMove> {
   const label = tp(
     unitCost === null ? 'purchasing.action.fillPrice' : 'purchasing.action.fixPrice',
   );
-  return {
+  const row = {
     id: `cost.${line.movementId}`,
     title: line.name,
     detail: dated ? wholeParts([priced, formatDayInText(line.at)]) : priced,
     warning: null,
     amount: unitCost === null ? null : lineCost({ ...line, unitCost }),
+  };
+  if (bill !== undefined && unitCost !== null) {
+    const open = tp('purchasing.order.costBill', { number: bill.billNumber });
+    return {
+      ...row,
+      action: {
+        id: `cost.${line.movementId}.bill`,
+        label: open,
+        spoken: `${open}: ${line.name}`,
+        quiet: true,
+        move: { kind: 'openBill', billId: bill.id },
+      },
+    };
+  }
+  return {
+    ...row,
     action: {
       id: `cost.${line.movementId}.${unitCost === null ? 'fill' : 'fix'}`,
       label,

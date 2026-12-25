@@ -82,6 +82,8 @@ export interface EditableGridProps {
   /** At the end of the line under the grid, such as how many rows still need fixing. */
   readonly aside?: ReactNode;
   readonly disabled?: boolean | undefined;
+  /** After each paste: the pasted sheet's headings that name no column, often none. */
+  readonly onPasted?: ((ignored: readonly string[]) => void) | undefined;
   /** Changing it forgets the undo history, such as after the rows were saved and taken out. */
   readonly historyKey?: string | number | undefined;
   /** A row to select and scroll to whenever this changes, such as one added from outside. */
@@ -161,6 +163,7 @@ export function EditableGrid({
   rowProblems = NO_ROW_PROBLEMS,
   aside,
   disabled = false,
+  onPasted,
   historyKey,
   reveal = null,
   labels,
@@ -325,6 +328,7 @@ export function EditableGrid({
     const result = pasteBlock({ rows, columns, selection, block, newRow });
     if (result === null) return;
     commitRows(result.rows);
+    onPasted?.(result.ignored);
     setSelection(result.range);
     virtualizer.scrollToIndex(result.range.focus.row, { align: 'auto' });
   };

@@ -547,7 +547,7 @@ test('an owner learns Terima kiriman', async ({ page }) => {
   await follow(page, 'owner', 'unpack', [
     ['Tekan Barang.', 'shell-tabs.items'],
     ['Tekan Kiriman.', 'items.sections.transfers'],
-    ['Pilih kiriman dari Toko Manokwari.', 'inventory.transfers.row.tr-101'],
+    ['Pilih kiriman dari Toko Manokwari.', 'inventory.transfers.row.tr-incoming'],
     ['Tekan Terima barang.', 'inventory.transfer.receive'],
     ['LCD yang datang 2. Jumlahnya benar.', READ],
     [

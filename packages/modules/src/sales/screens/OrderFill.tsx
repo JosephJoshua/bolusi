@@ -22,7 +22,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ti } from '../../inventory/i18n.js';
-import { useSettledValue } from '../../screen-kit/index.js';
+import { limitText, useSettledValue } from '../../screen-kit/index.js';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
@@ -71,6 +71,7 @@ export function OrderFillStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.order.title')}
+      dirty={false}
       onBack={onDone}
       primaryLabel={readFirst ? tsales('sales.order.read') : orderApplyLabel(fill)}
       onPrimary={
@@ -243,6 +244,7 @@ function OrderLineRow({
             min={1}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             testID={`${testID}.qty`}
           />
         </View>
@@ -289,6 +291,7 @@ function PickItemStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.order.pick')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

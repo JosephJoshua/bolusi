@@ -44,6 +44,7 @@ export function CustomerPayStep({
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customerList.pay')}
+        dirty={false}
         onBack={onDone}
         busy={taken === null}
         errorCode={null}

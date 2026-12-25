@@ -1,7 +1,7 @@
 // Stok di toko lain (owner decision 2026-12-10): every store's pieces on the shelf of the parts
 // asked, counted as Barang counts them (inventory queries `stockByPart`): the latest count of the
 // shelf plus every movement after it, by when it happened, and whether the part lies still there
-// (inventory `slowItems`). Pieces only, never a cost.
+// (inventory `slowItems`), and how many requests still open ask of it. Pieces only, never a cost.
 import { SLOW_DAYS } from '@bolusi/modules/inventory';
 import type { StockElsewhereRes } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
@@ -54,15 +54,31 @@ export async function stockElsewhere(
       // A count alone does not wake a part.
       sql<string | null>`max(m.at) filter (where m.kind <> 'counted'
         and (m.place = 'stock' or m.from_place = 'stock'))`.as('movedAt'),
+      // One only ever counted has been still since its first count.
+      sql<string | null>`min(m.at) filter (where m.place = 'stock' or m.from_place = 'stock')`.as(
+        'firstAt',
+      ),
     ])
     .where('m.itemId', 'in', ids)
     .groupBy(['m.storeId', 'm.itemId'])
     .execute();
+  const asked = new Map<string, number>();
+  for (const request of await db
+    .selectFrom('inventoryStockRequests')
+    .select(['fromStoreId', 'linesJson'])
+    .where('closedAs', 'is', null)
+    .execute()) {
+    const lines = JSON.parse(request.linesJson) as readonly { itemId: string; qty: number }[];
+    for (const line of lines) {
+      const key = `${request.fromStoreId}:${line.itemId}`;
+      asked.set(key, (asked.get(key) ?? 0) + line.qty);
+    }
+  }
   const idleSince = now - SLOW_DAYS * DAY_MS;
   const held = new Map(
     rows.map((row) => {
       const onHand = Number(row.onHand);
-      const idle = onHand > 0 && (row.movedAt === null || Number(row.movedAt) < idleSince);
+      const idle = onHand > 0 && Number(row.movedAt ?? row.firstAt) < idleSince;
       return [`${row.storeId}:${row.itemId}`, { onHand, idle }];
     }),
   );
@@ -74,6 +90,7 @@ export async function stockElsewhere(
       items: ids.map((itemId) => ({
         itemId,
         ...(held.get(`${store.id}:${itemId}`) ?? { onHand: 0, idle: false }),
+        asked: asked.get(`${store.id}:${itemId}`) ?? 0,
       })),
     })),
   };

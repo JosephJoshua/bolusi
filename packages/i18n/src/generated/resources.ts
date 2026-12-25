@@ -348,6 +348,13 @@ const source = {
         nextYear: 'Tahun berikutnya',
         pickEnd: 'Pilih tanggal akhir',
       },
+      count: { most: 'Paling banyak {count}.', least: 'Paling sedikit {count}.' },
+      discard: {
+        title: 'Keluar tanpa menyimpan?',
+        message: 'Data yang belum disimpan akan hilang.',
+        confirm: 'Keluar',
+        keep: 'Lanjutkan mengisi',
+      },
     },
     auth: {
       switcher: {
@@ -3340,6 +3347,13 @@ export const resources = {
           previousYear: 'Previous year',
           nextYear: 'Next year',
           pickEnd: 'Pick the end date',
+        },
+        count: { most: 'At most {count}.', least: 'At least {count}.' },
+        discard: {
+          title: 'Discard this?',
+          message: 'Anything not saved will be lost.',
+          confirm: 'Discard',
+          keep: 'Keep editing',
         },
       },
       auth: {

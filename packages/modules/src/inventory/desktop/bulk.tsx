@@ -14,12 +14,13 @@ import {
   type GridColumn,
 } from '@bolusi/ui-web';
 import { ArrowLeft } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import type { BulkColumn, BulkColumnKind } from '../bulk-entry.js';
 import { MAX_FIELD_VALUE } from '../categories.js';
 import { useBulkEntry, newBulkRow } from '../bulk-form.js';
 import { ti } from '../i18n.js';
+import { useLeaveQuestion, type RegisterLeaveGuard } from './leave-guard.js';
 import { MAX_BARCODE, MAX_PART_CODE, MAX_PART_NAME } from '../operations.js';
 
 const NONE = '';
@@ -40,12 +41,9 @@ const MAX_LENGTH: Partial<Record<BulkColumnKind, number>> = {
   barcode: MAX_BARCODE,
 };
 
-/** What leaving the sheet does, asked by the app before it moves to another page. */
-export type LeaveGuard = (proceed: () => void) => void;
-
 export interface BulkAddPageProps {
   readonly onBack: () => void;
-  readonly onRegisterLeaveGuard?: ((guard: LeaveGuard | null) => void) | undefined;
+  readonly onRegisterLeaveGuard?: RegisterLeaveGuard | undefined;
 }
 
 export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps): React.JSX.Element {
@@ -53,18 +51,17 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
   const { category, read, rows } = entry;
   const selectId = useId();
   const [pendingCategory, setPendingCategory] = useState<string | null | undefined>(undefined);
-  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const [ignored, setIgnored] = useState<readonly string[]>([]);
   const testId = 'inventory.desk.bulk';
   const dirty = entry.filled > 0;
   const saving = entry.progress !== null;
 
-  // Another page (the sidebar, a person switch) asks before the sheet is lost.
-  const guard = useRef<LeaveGuard>((proceed) => proceed());
-  guard.current = (proceed) => (dirty ? setLeaving(() => proceed) : proceed());
-  useEffect(() => {
-    onRegisterLeaveGuard?.((proceed) => guard.current(proceed));
-    return () => onRegisterLeaveGuard?.(null);
-  }, [onRegisterLeaveGuard]);
+  const { guard, question } = useLeaveQuestion(
+    onRegisterLeaveGuard,
+    dirty,
+    ti('inventory.bulk.leaveMessage'),
+    testId,
+  );
 
   const byId = useMemo(() => new Map(rows.map((row, i) => [row.id, read[i]])), [rows, read]);
   const columns: GridColumn[] = entry.columns.map((column: BulkColumn) => {
@@ -109,10 +106,6 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
     return map;
   }, [rows, read]);
 
-  // Rows marked red; a row still being typed is not counted until saving is tried.
-  const blocked = read.filter(
-    (r) => r.filled && Object.values(r.problems).some((p) => p.tone === 'danger'),
-  ).length;
   const pick = (value: string): void => {
     const id = value === NONE ? null : value;
     if (dirty) setPendingCategory(id);
@@ -133,7 +126,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
             icon={ArrowLeft}
             label={ti('inventory.list.title')}
             className="-ml-2"
-            onClick={() => guard.current(onBack)}
+            onClick={() => guard(onBack)}
             data-testid={`${testId}.back`}
           />
         }
@@ -152,7 +145,10 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
             variant="primary"
             busy={saving}
             disabled={entry.filled === 0}
-            onClick={() => void entry.save()}
+            onClick={() => {
+              setIgnored([]);
+              void entry.save();
+            }}
             data-testid={`${testId}.save`}
           />
         }
@@ -181,9 +177,19 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
       {entry.notice === null ? null : (
         <div className="px-6 pb-3">
           <Banner
-            tone={entry.left > 0 ? 'warning' : 'success'}
+            tone={entry.blocked > 0 ? 'warning' : 'success'}
             message={entry.notice}
             onDismiss={entry.clearNotice}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
+      )}
+      {ignored.length === 0 ? null : (
+        <div className="px-6 pb-3">
+          <Banner
+            tone="warning"
+            message={ti('inventory.bulk.ignored', { headings: ignored.join(', ') })}
+            onDismiss={() => setIgnored([])}
             dismissLabel={t('core.action.close')}
           />
         </div>
@@ -198,11 +204,12 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
         problems={problems}
         rowProblems={entry.refused}
         disabled={saving}
+        onPasted={setIgnored}
         historyKey={entry.saves}
         aside={
-          blocked > 0 ? (
+          entry.blocked > 0 ? (
             <span className="font-semibold text-danger" data-testid={`${testId}.blocked`}>
-              {ti('inventory.bulk.blocked', { count: formatNumber(blocked) })}
+              {ti('inventory.bulk.blocked', { count: formatNumber(entry.blocked) })}
             </span>
           ) : undefined
         }
@@ -229,22 +236,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
         onCancel={() => setPendingCategory(undefined)}
         testId={`${testId}.switch`}
       />
-      <ConfirmDialog
-        open={leaving !== null}
-        title={ti('inventory.discard.title')}
-        message={ti('inventory.bulk.leaveMessage')}
-        confirmLabel={ti('inventory.discard.confirm')}
-        cancelLabel={ti('inventory.discard.keep')}
-        closeLabel={t('core.action.close')}
-        destructive
-        onConfirm={() => {
-          const proceed = leaving;
-          setLeaving(null);
-          proceed?.();
-        }}
-        onCancel={() => setLeaving(null)}
-        testId={`${testId}.leave`}
-      />
+      {question}
     </div>
   );
 }

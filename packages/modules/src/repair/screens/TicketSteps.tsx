@@ -154,6 +154,7 @@ export function WorkPhotosStep({
     <FlowScreen
       chrome={chrome}
       title={tn(copy.title)}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn(copy.submit)}
       onPrimary={submit}
@@ -286,6 +287,7 @@ export function UnrepairableStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.unrepairable.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.unrepairable.submit')}
       onPrimary={form.submit}
@@ -394,6 +396,7 @@ export function WaitForPartsStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.action.waitForParts')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.action.waitForParts')}
       onPrimary={submit}
@@ -466,6 +469,7 @@ export function AwaitedPartPicker({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.work.pickPart')}
+      dirty={false}
       onBack={onCancel}
       busy={false}
       errorCode={null}
@@ -546,6 +550,7 @@ export function CancelStep({
     <FlowScreen
       chrome={chrome}
       title={cancel.title}
+      dirty="asks"
       onBack={leave}
       primaryLabel={cancel.submitLabel}
       primaryVariant={asking ? 'primary' : 'destructive'}
@@ -665,6 +670,7 @@ export function UndoHandoverStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.undoHandover.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={submitLabel}
       primaryVariant={asking ? 'primary' : 'destructive'}
@@ -728,6 +734,7 @@ export function SendDeviceOutStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.outside.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.submit')}
       onPrimary={form.submit}
@@ -865,6 +872,7 @@ export function TakeDeviceBackStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.outside.backTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.backSubmit')}
       onPrimary={submit}
@@ -967,6 +975,7 @@ export function OutsidePriceStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.outside.cost.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.costSave')}
       onPrimary={submit}
@@ -1022,6 +1031,7 @@ export function ReleaseDeviceStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.release.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.action.release')}
       primaryVariant="destructive"
@@ -1096,6 +1106,7 @@ export function MarkLostStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.lost.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.lost.submit')}
       primaryVariant="destructive"
@@ -1170,6 +1181,7 @@ export function ReopenCancelledStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.reopen.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.action.reopenCancelled')}
       onPrimary={submit}
@@ -1238,6 +1250,7 @@ export function ChangeCancelFeeStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.cancelFee.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={form.submitLabel}
       onPrimary={form.submit}
@@ -1336,6 +1349,7 @@ export function DownPaymentStep({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={form.submitLabel}
       onPrimary={form.submit}
@@ -1447,6 +1461,7 @@ export function RepairTypesStep({
     questions,
     grades,
     pickGrade,
+    changed,
     gradeError,
     submit,
   } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onCancel });
@@ -1454,6 +1469,7 @@ export function RepairTypesStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.repairTypes.title')}
+      dirty={changed}
       onBack={onCancel}
       primaryLabel={tn('repair.repairTypes.save')}
       onPrimary={submit}
@@ -1522,6 +1538,7 @@ export function ClaimReasonStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.claimReason.title')}
+      dirty={pick.dirty}
       onBack={onCancel}
       primaryLabel={tn('repair.claimReason.save')}
       onPrimary={submit}
@@ -1567,6 +1584,7 @@ export function AssignStep({
     <FlowScreen
       chrome={chrome}
       title={tn(currentTechnicianId === null ? 'repair.action.assign' : 'repair.action.reassign')}
+      dirty={false}
       onBack={onCancel}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -1608,6 +1626,7 @@ export function AssignManyStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.bulk.assignTitle', { count: tickets.length })}
+      dirty={false}
       onBack={onCancel}
       busy={bulk.busy}
       // A refused servisan is said on the board, row by row, never here.
@@ -1744,6 +1763,7 @@ export function PriceChangeStep({
     <FlowScreen
       chrome={chrome}
       title={form.title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       // Agreement often comes later, by phone: the header's help says "Belum" is not a dead end,
@@ -1904,6 +1924,7 @@ export function ProposalStep({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.price.proposalTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       question={tn('repair.price.customerAgrees')}

@@ -33,6 +33,7 @@ export function VoidArrivalStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.transfer.voidArrival.title')}
+      dirty={form.reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={ti('inventory.transfer.voidArrival.confirm')}
       primaryVariant="destructive"
