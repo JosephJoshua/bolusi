@@ -36,6 +36,7 @@ import {
   BILL_TERMS,
   addBillLine,
   billDraftChanged,
+  billedBeforeText,
   billDraftOf,
   billLinePiecesText,
   billLineQtyLabel,
@@ -54,6 +55,7 @@ import {
 import type { BillDetailRow, BillRow } from '../bills/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
+import { FaultyNote } from './FaultyNote.js';
 import { discardCopy } from './dialogs.js';
 import { dayStart } from '../../money/kas.js';
 import { billStanding } from '../payments/pay-form.js';
@@ -436,6 +438,11 @@ export function BillDialog({ bill, start, onClose, onDone }: BillDialogProps): R
           onPick={(item) => setDraft(addBillLine(draft, item))}
           testId={`${testId}.part`}
         />
+        {draft.billedBefore === undefined ? null : (
+          <div className="mt-3">
+            <FaultyNote note={billedBeforeText(draft)} testId={`${testId}.billedBefore`} />
+          </div>
+        )}
         {draft.lines.length === 0 ? (
           <p className="mt-3 text-body text-text-muted">{tp('purchasing.form.noParts')}</p>
         ) : (

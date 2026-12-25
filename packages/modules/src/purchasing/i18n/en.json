@@ -33,6 +33,7 @@
     "consignmentTakenBack": "Titip jual goods taken back"
   },
   "refusal": {
+    "supplierNameUsed": "A supplier with this name is already on the list.",
     "alreadyRecorded": "This was already recorded.",
     "supplierNotFound": "This supplier is not on the list.",
     "orderNotFound": "This order is not in this store.",
@@ -97,6 +98,7 @@
     "cancelled": "Cancelled"
   },
   "message": {
+    "waiting": "Hello {supplier}, we are still waiting for these items:",
     "greeting": "Hello {supplier}, we would like to order:",
     "line": "{n}. {name}: {qty} pcs",
     "note": "Note: {note}",
@@ -335,6 +337,8 @@
     "discardMessage": "The price you typed will be lost."
   },
   "bill": {
+    "billedRest": "This order already has a bill. Only items not billed yet are listed below.",
+    "billedAll": "Every item on this order is already on another bill.",
     "tab": "Bills",
     "listEmpty": "No supplier bills yet.",
     "new": "Record bill",

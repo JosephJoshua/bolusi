@@ -54,7 +54,6 @@ import {
 } from './payments/queries.js';
 import {
   billItemsQuery,
-  billsWithRefQuery,
   getBillQuery,
   listBillsQuery,
   nextBillNumberQuery,
@@ -321,7 +320,6 @@ export const purchasingModuleManifest = {
     listBills: listBillsQuery,
     getBill: getBillQuery,
     nextBillNumber: nextBillNumberQuery,
-    billsWithRef: billsWithRefQuery,
     billItems: billItemsQuery,
     orderBills: orderBillsQuery,
     supplierPayment: supplierPaymentQuery,

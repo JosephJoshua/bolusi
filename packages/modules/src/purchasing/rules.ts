@@ -97,8 +97,9 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'consignedItem',
     'notConsignedHere',
   ] as const,
-  // A draft names a part archived since it was written. The order itself stays valid.
-  ['partArchived'] as const,
+  // A draft names a part archived since it was written: the order itself stays valid. A supplier's
+  // name is taken: two devices offline may still each add it.
+  ['partArchived', 'supplierNameUsed'] as const,
 );
 const { refuse } = PURCHASING_REFUSALS;
 

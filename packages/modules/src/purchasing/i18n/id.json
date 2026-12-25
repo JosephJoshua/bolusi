@@ -33,6 +33,7 @@
     "consignmentTakenBack": "Barang titip jual diambil kembali"
   },
   "refusal": {
+    "supplierNameUsed": "Supplier dengan nama ini sudah ada di daftar.",
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
     "supplierNotFound": "Supplier ini tidak ada di daftar.",
     "orderNotFound": "Pesanan ini tidak ada di toko ini.",
@@ -97,6 +98,7 @@
     "cancelled": "Dibatalkan"
   },
   "message": {
+    "waiting": "Halo {supplier}, barang pesanan ini masih kami tunggu:",
     "greeting": "Halo {supplier}, kami ingin memesan:",
     "line": "{n}. {name}: {qty} pcs",
     "note": "Catatan: {note}",
@@ -335,6 +337,8 @@
     "discardMessage": "Harga yang diketik akan hilang."
   },
   "bill": {
+    "billedRest": "Pesanan ini sudah punya tagihan. Di bawah hanya barang yang belum ditagih.",
+    "billedAll": "Semua barang pesanan ini sudah ada di tagihan lain.",
     "tab": "Tagihan",
     "listEmpty": "Belum ada tagihan supplier.",
     "new": "Catat tagihan",

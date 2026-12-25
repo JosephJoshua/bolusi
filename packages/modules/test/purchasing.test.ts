@@ -105,7 +105,23 @@ describe('suppliers', () => {
   test('one list for the business; the same name twice is refused', async () => {
     const h = await harness(7101);
     await addSupplier(h, 'Sumber Jaya');
-    await expectRefused(addSupplier(h, ' sumber jaya '), 'VALIDATION_FAILED');
+    const used = 'purchasing.refusal.supplierNameUsed';
+    await expectRefused(addSupplier(h, ' sumber jaya '), 'VALIDATION_FAILED', used);
+    // An archived one comes back only while no other took its name.
+    const old = await addSupplier(h, 'Mitra');
+    const details = { supplierId: old, name: 'Mitra', phone: null, note: null };
+    await h.purchasing('editSupplier', { ...details, archived: true }, h.storeOwnerId);
+    const again = await addSupplier(h, 'Mitra');
+    await expectRefused(
+      h.purchasing('editSupplier', { ...details, archived: false }, h.storeOwnerId),
+      'VALIDATION_FAILED',
+      used,
+    );
+    await h.purchasing(
+      'editSupplier',
+      { ...details, supplierId: again, archived: true },
+      h.storeOwnerId,
+    );
     const rows = (await h.purchasingQuery('listSuppliers', {}, h.ownerId)).rows;
     expect(rows.map((row) => row.name)).toEqual(['Sumber Jaya']);
   });
@@ -881,6 +897,41 @@ describe('the order on WhatsApp', () => {
     expect(text).toContain('Catatan: Kirim sebelum Sabtu');
     expect(rows.at(-1)).toBe('Bolusi Sorong (PO-K7Q-0012)');
     expect(text).not.toMatch(/Rp/);
+  });
+
+  test('once some of it came, it asks only for what is still to come', () => {
+    const inPack = { name: 'Dus', size: 10 };
+    const line = (
+      name: string,
+      qty: number,
+      received: number,
+      pack: typeof inPack | null = null,
+    ) => ({
+      ...lines[0]!,
+      name,
+      qty,
+      received,
+      inPack: pack,
+    });
+    const text = orderMessage(
+      {
+        ...long,
+        lines: [
+          line('LCD', 3, 1),
+          line('Baterai', 2, 2),
+          line('Baut', 40, 20, inPack),
+          line('Lem', 20, 5, inPack),
+        ],
+      },
+      null,
+    );
+    expect(text.split('\n').slice(0, 5)).toEqual([
+      'Halo Sumber Jaya, barang pesanan ini masih kami tunggu:',
+      '1. LCD: 2 pcs',
+      '2. Baut: 2 Dus (20 pcs)',
+      '3. Lem: 15 pcs',
+      '',
+    ]);
   });
 
   test('opens WhatsApp on the supplier’s number, or nothing without one', () => {

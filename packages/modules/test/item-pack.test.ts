@@ -353,6 +353,31 @@ describe('a supplier order in packs', () => {
     expect(billDraftFromOrder(arrived).lines[0]).toMatchObject({ qty: 2, inPacks: true });
   });
 
+  test('a draft switched from a pack to the same pieces is saved as pieces', async () => {
+    const h = await harness(7461);
+    const itemId = await addItem(h, 'Tempered glass A14');
+    await h.runInventory('setItemPack', { itemId, pack: PAK }, h.storeOwnerId);
+    const { supplierId } = (await h.purchasing(
+      'addSupplier',
+      { name: 'Sumber Jaya', phone: null, note: null },
+      h.storeOwnerId,
+    )) as { supplierId: string };
+    const draft = { supplierId, note: null, place: false };
+    const { orderId } = (await h.purchasing(
+      'draftOrder',
+      { ...draft, lines: [{ itemId, qty: 20, inPack: PAK }] },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    await h.purchasing(
+      'editOrder',
+      { ...draft, orderId, lines: [{ itemId, qty: 20, inPack: null }] },
+      h.storeOwnerId,
+    );
+    const saved = (await h.purchasingQuery('getOrder', { orderId }, h.storeOwnerId))
+      .rows[0] as OrderDetailRow;
+    expect(saved.lines).toMatchObject([{ qty: 20, inPack: null }]);
+  });
+
   test('a bill of an order whose part changed its pack starts in pieces, offering the pack now', () => {
     const order = {
       id: 'o',

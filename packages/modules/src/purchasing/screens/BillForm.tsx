@@ -39,11 +39,13 @@ import {
   MAX_UNIT_PRICE,
 } from '../constants.js';
 import { tp } from '../i18n.js';
+import { FaultyNote } from './FaultyNote.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
 import {
   BILL_TERMS,
   billLinePiecesText,
+  billedBeforeText,
   billLineQtyLabel,
   billLinePriceLabel,
   billLineUnits,
@@ -255,6 +257,7 @@ export function BillForm({
         }
         testID={`${testID}.lines`}
       >
+        <FaultyNote note={billedBeforeText(draft)} testID={`${testID}.billedBefore`} />
         {draft.lines.length === 0 ? (
           <Text style={styles.muted}>{tp('purchasing.form.noParts')}</Text>
         ) : (

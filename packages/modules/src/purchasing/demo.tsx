@@ -857,6 +857,17 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return id;
   };
 
+  /** The same shop twice on the list is refused, as `addSupplier` and `editSupplier` do. */
+  const requireNewName = (name: string, except?: string): void => {
+    if (
+      suppliers.some(
+        (s) => s.id !== except && !s.archived && s.name.toLowerCase() === name.toLowerCase(),
+      )
+    ) {
+      throw PURCHASING_REFUSALS.refuseOnDevice('supplierNameUsed');
+    }
+  };
+
   // Perlu dipesan reads these orders as restock-supplies.ts reads them on a device.
   inventory.setDemoReorderSupplies(
     () =>
@@ -950,16 +961,6 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     nextBillNumber: () =>
       Promise.resolve({
         rows: [{ billNumber: `TG-W4M-${String(billCounter + 1).padStart(4, '0')}` }],
-        nextCursor: null,
-      }),
-    billsWithRef: (input) =>
-      Promise.resolve({
-        rows: bills
-          .filter((b) => b.status === 'open' && b.supplierId === input['supplierId'])
-          .filter(
-            (b) => b.supplierRef?.toLowerCase() === String(input['supplierRef']).toLowerCase(),
-          )
-          .map((b) => ({ id: b.id, billNumber: b.billNumber })),
         nextCursor: null,
       }),
     orderItems: (input) => queries['billItems']!(input),
@@ -1213,9 +1214,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     ...claims.commands,
     addSupplier: (input) => {
       const name = String(input['name']).trim();
-      if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
-        throw invalid('name', 'already on the list');
-      }
+      requireNewName(name);
       const id = newId('sup');
       suppliers.push({
         id,
@@ -1230,6 +1229,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     editSupplier: (input) => {
       const supplier = suppliers.find((s) => s.id === input['supplierId']);
       if (supplier === undefined) throw new DomainError('ENTITY_NOT_FOUND', {});
+      if (input['archived'] !== true) requireNewName(String(input['name']).trim(), supplier.id);
       Object.assign(supplier, {
         name: String(input['name']).trim(),
         phone: input['phone'] ?? null,
@@ -1295,7 +1295,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     },
     recordBill: async (input) => {
       const fields = await billFields(input);
-      if (notaTwice(fields, null)) throw invalid('supplierRef', 'already recorded');
+      if (notaTwice(fields, null))
+        throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
       const bill: DemoBill = {
         id: newId('bill'),
         billNumber: nextBillNumber(),
@@ -1344,7 +1345,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         throw PURCHASING_REFUSALS.refuse('openingBillFixed', { code: 'INVALID_TRANSITION' });
       }
       const fields = await billFields(input, bill.lines);
-      if (notaTwice(fields, bill.id)) throw invalid('supplierRef', 'already recorded');
+      if (notaTwice(fields, bill.id))
+        throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
       const before = bill.orderId;
       Object.assign(bill, fields);
       priceDeliveries(bill.orderId);

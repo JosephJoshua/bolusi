@@ -20,8 +20,11 @@ import {
   billCheckKey,
   billDraftFromOrder,
   billDraftOf,
+  billedBeforeText,
   billedOnOf,
 } from '../src/purchasing/bills/bill-form.js';
+import { billDraftForOrder } from '../src/purchasing/bills/open-bill.js';
+import type { PurchasingRuntime } from '../src/purchasing/runtime.js';
 import { landedCosts } from '../src/purchasing/bills/landed.js';
 import type { OrderDetailRow, ReceiptCostRow } from '../src/purchasing/queries.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
@@ -388,7 +391,22 @@ describe('the server rules', () => {
     const recorded = (await h.ownOps()).find((op) => op.type === 'purchasing.bill_recorded')!;
     const payload = recorded.payload as { billNumber: string; supplierRef: string };
     const counter = Number(payload.billNumber.slice(7)) + 1;
-    // The same nota, typed in another case, on a second bill the command never checked.
+    // Typed again here, it says so.
+    await expectRefused(
+      h.purchasing(
+        'recordBill',
+        {
+          supplierId,
+          supplierRef: 'inv-889',
+          billedOn: BILLED_ON,
+          lines: [{ itemId: glass, qty: 1, unitPrice: 1 }],
+        },
+        h.ownerId,
+      ),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.notaUsed',
+    );
+    // The same nota, typed in another case, on a second bill.
     const twice = {
       ...recorded,
       entityId: '01900000-0000-7000-8000-000000000311',
@@ -876,6 +894,51 @@ describe('a bill opened on an order', () => {
       ['camera', 1, ''],
       ['button', 4, ''],
     ]);
+  });
+
+  test('the second bill of an order starts at what the first left out, and says so', async () => {
+    const h = await harness(7331);
+    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+    const runtime = {
+      hasPermission: () => true,
+      query: (name: string, input: unknown) =>
+        h.purchasingQuery(name as never, input as never, h.ownerId),
+    } as unknown as PurchasingRuntime;
+    const opened = async () => {
+      const order = (await h.purchasingQuery('getOrder', { orderId }, h.ownerId))
+        .rows[0] as OrderDetailRow;
+      return billDraftForOrder(runtime, order);
+    };
+    const record = (lines: readonly { itemId: string; qty: number }[]) =>
+      h.purchasing(
+        'recordBill',
+        {
+          supplierId,
+          orderId,
+          billedOn: BILLED_ON,
+          lines: lines.map((line) => ({ ...line, unitPrice: 100_000 })),
+        },
+        h.ownerId,
+      );
+    expect(billedBeforeText(await opened())).toBeNull();
+    await record([{ itemId: lcd, qty: 1 }]);
+    const second = await opened();
+    // Two of three LCDs came and one is billed.
+    expect(second.lines.map((line) => [line.itemId, line.qty])).toEqual([
+      [lcd, 1],
+      [battery, 2],
+    ]);
+    expect(billedBeforeText(second)).toMatch(/hanya barang yang belum ditagih/);
+    await record([
+      { itemId: lcd, qty: 1 },
+      { itemId: battery, qty: 2 },
+    ]);
+    // The LCD still to come is all that is left to bill.
+    expect((await opened()).lines.map((line) => [line.itemId, line.qty])).toEqual([[lcd, 1]]);
+    await record([{ itemId: lcd, qty: 1 }]);
+    const last = await opened();
+    expect(last.lines).toEqual([]);
+    expect(billedBeforeText(last)).toMatch(/sudah ada di tagihan lain/);
   });
 
   test('without costs every price starts empty', () => {
