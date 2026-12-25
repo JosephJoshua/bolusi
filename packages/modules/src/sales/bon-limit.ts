@@ -139,21 +139,18 @@ function inForceSince<T extends { readonly setAt: number | string }>(
 }
 
 /**
- * The most a customer could owe on bon under any of their `termRecords`, each at its own category:
- * only `categoryId` when the sale names the one it is at.
+ * The most a customer could owe on bon under any of their `termRecords`, each at its own category.
  */
-export async function bonLimitSince(
+async function bonLimitSince(
   db: Db,
   op: SignedOperation,
   ctx: Heard,
   customerId: string,
   since: number,
-  categoryId?: string,
 ): Promise<number> {
   let limit = 0;
   for (const id of await termRecords(db, op, ctx, customerId)) {
     for (const one of await recordCategoriesSince(db, op, id, since)) {
-      if (categoryId !== undefined && one !== categoryId) continue;
       limit = Math.max(limit, await bonLimitAt(db, op, id, one, since));
     }
   }
@@ -207,8 +204,9 @@ async function bonLimitAt(
 }
 
 /**
- * The most the customer of a repaired phone could owe on bon by what the counter's phone knew. Zero
- * without a phone number, as for a sale's bon.
+ * The most a customer could owe on bon by what the counter's phone knew, for a sale or a repaired
+ * phone; the highest of the categories they may have been in by then, whatever the prices were. Zero
+ * without a phone number.
  */
 export async function customerBonLimit(
   op: SignedOperation,

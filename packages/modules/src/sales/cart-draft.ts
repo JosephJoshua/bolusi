@@ -112,10 +112,9 @@ const zCart = z
   .strict();
 export type CartDraft = z.infer<typeof zCart>;
 
-// Each cart is read on its own, so one this version cannot read drops alone, not the others.
-const zSalesDraft = z
-  .object({ current: z.unknown(), held: z.array(z.unknown()).max(MAX_HELD_CARTS) })
-  .strict();
+// Each cart is read on its own, so one this version cannot read drops alone, not the others. A list
+// longer than `MAX_HELD_CARTS` is read whole: the limit is on holding one more, never a cart lost.
+const zSalesDraft = z.object({ current: z.unknown(), held: z.array(z.unknown()) }).strict();
 export interface SalesDraft {
   readonly current: CartDraft | null;
   readonly held: readonly CartDraft[];

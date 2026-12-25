@@ -181,7 +181,7 @@ test('a device of the asking store that is out of reach counts too, but not the 
   expect(await until()).toEqual([null]);
 });
 
-test('of an account of the asking store alone, ticking payments is enough', async () => {
+test('an account of the asking store alone needs no right to read Kas', async () => {
   const { p, storeA, storeB, account, ask } = await setup();
   const checker = await seedUser(h, {
     tenantId: p.tenantId,
@@ -212,6 +212,12 @@ test('refused to anyone who may not tick payments at every store using it', asyn
   expect((await ask(owner, { bankId: shared })).status).toBe(403);
   expect((await ask(both, { bankId: shared })).status).toBe(200);
   expect((await ask(both, { bankId: everywhere })).status).toBe(403);
+  // Bank account money they may not see could be any line of the statement.
+  await h.idb.db
+    .deleteFrom('rolePermissions')
+    .where('permissionId', '=', MONEY_PERMISSION.recordAccountMoney)
+    .execute();
+  expect((await ask(both, { bankId: shared })).status).toBe(403);
 });
 
 test('an account the business does not have is not found, and a backwards period is refused', async () => {

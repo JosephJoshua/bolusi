@@ -1537,7 +1537,7 @@
       "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
     "from": "from {before}",
-    "new": "New",
+    "new": "Was 0",
     "column": {
       "account": "Account",
       "debit": "Debit",
@@ -1573,8 +1573,9 @@
       "discounts": "Discounts",
       "voided": "Voided Kas entries",
       "emptiedCarts": "Carts emptied",
-      "cancelledSales": "Cancelled sales",
-      "salesReturned": "Sales returns",
+      "discountCount": "Discounts given",
+      "salesCancelled": "Sales cancelled",
+      "salesReturned": "Sales returned",
       "damaged": "To Rusak",
       "countedShort": "Short at count",
       "refused": "Refused changes",
@@ -1799,6 +1800,8 @@
       "unavailable": "The report cannot be opened yet. Try again."
     },
     "detail": "Details",
+    "times": "{count} times",
+    "returned": "{count} returned",
     "recordsCount": "{count} records",
     "recordsCut": "Only the latest {count} records are shown.",
     "recordsEmpty": "No records.",
@@ -1862,6 +1865,10 @@
     "search": "Search {what}",
     "showMore": "Show more",
     "shownOf": "{shown} of {total}",
+    "newShort": "New",
+    "before": "Was {before}",
+    "larger": "Larger by {change}",
+    "smaller": "Smaller by {change}",
     "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost."
   },
   "web": {

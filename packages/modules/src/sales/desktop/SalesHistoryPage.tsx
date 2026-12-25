@@ -5,6 +5,7 @@ import {
   formatDayInText,
   formatDayTime,
   formatMoney,
+  formatSignedMoney,
   formatTime,
   keepCodeWhole,
   t,
@@ -55,7 +56,8 @@ import {
 } from '../../screen-kit/table-view.js';
 import {
   SALE_ROWS,
-  saleFlag,
+  rowAmount,
+  saleFlags,
   saleWhoLines,
   useSalesDay,
   useSalesSearch,
@@ -66,12 +68,12 @@ import { tsales } from '../i18n.js';
 import { roundingText } from '../cash-rounding.js';
 import { paketsSaving } from '../paket.js';
 import { hasAdjustments, paketLabel } from '../paket-copy.js';
-import type { DaySaleRow } from '../queries.js';
+import { rowTime, type DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
-import { returnByLine, returnsTitle, useSaleReturn } from '../sale-return.js';
+import { returnByLine, returnsTitle, saleAfterReturns, useSaleReturn } from '../sale-return.js';
 import { CancelSaleDialog } from './CancelSaleDialog.js';
 import { CancelStatus, ReturnStatus } from './CancelStatus.js';
 import { ReturnSaleDialog } from './ReturnSaleDialog.js';
@@ -150,13 +152,13 @@ export function SalesHistoryPage({
     (): ColumnDef<DaySaleRow, unknown>[] => [
       {
         id: 'time',
-        accessorFn: (row) => row.soldAt,
+        accessorFn: rowTime,
         header: tsales('sales.history.col.time'),
         // A search lists other days too, each named.
         meta: { track: searching ? '132px' : '72px' },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text-muted">
-            {searching ? formatDayTime(original.soldAt, now()) : formatTime(original.soldAt)}
+            {searching ? formatDayTime(rowTime(original), now()) : formatTime(rowTime(original))}
           </span>
         ),
       },
@@ -210,29 +212,38 @@ export function SalesHistoryPage({
       },
       {
         id: 'total',
-        accessorFn: (row) => row.total,
+        accessorFn: rowAmount,
         header: tsales('sales.history.col.total'),
         meta: { track: '136px', align: 'end' },
         cell: ({ row: { original } }) => {
           // A cancelled sale stays listed, struck through, and leaves the day's total.
-          const flag = saleFlag(original, owed.get(original.id) ?? 0);
+          const flags = saleFlags(original, owed.get(original.id) ?? 0);
           const amount = (
             <span
               className={
-                flag?.kind === 'cancelled'
+                original.cancelled
                   ? 'tabular text-body text-text-muted line-through'
                   : 'tabular text-body font-semibold text-text'
               }
             >
-              {formatMoney(original.total)}
+              {original.back === undefined
+                ? formatMoney(original.total)
+                : formatSignedMoney(rowAmount(original))}
             </span>
           );
-          return flag === null ? (
+          return flags.length === 0 ? (
             amount
           ) : (
             <span className="flex flex-col items-end gap-1">
               {amount}
-              <Chip label={flag.text} icon={FLAG_ICON[flag.kind]} tone={flag.tone} />
+              {flags.map((flag) => (
+                <Chip
+                  key={flag.kind}
+                  label={flag.text}
+                  icon={FLAG_ICON[flag.kind]}
+                  tone={flag.tone}
+                />
+              ))}
             </span>
           );
         },
@@ -316,7 +327,8 @@ export function SalesHistoryPage({
                 {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
                 {history.summary === null || selected !== null ? null : (
                   <span
-                    className="tabular ml-2 whitespace-nowrap text-body text-text-muted"
+                    // What came back stands on a line of its own, so the row never cuts it.
+                    className={`tabular ml-2 whitespace-pre text-text-muted ${history.summary.includes('\n') ? 'text-small' : 'text-body'}`}
                     data-testid={`${testId}.summary`}
                   >
                     {history.summary}
@@ -364,6 +376,9 @@ export function SalesHistoryPage({
       </div>
       {selected === null ? null : (
         <SalePane
+          // Each sale opens with nothing open over it and nothing typed: a cancel's dialog and
+          // reason, or pieces picked for a swap, never pass to the next one.
+          key={selected}
           saleId={selected}
           printer={receiptPrinter}
           documents={documentPrinter}
@@ -447,6 +462,7 @@ function SalePane({
         });
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
+  const after = sale === null ? null : saleAfterReturns(sale.total, giveBackGoods.done, cancel);
   const cancellable = cancel.status !== 'unavailable' && cancel.status !== 'cancelled';
   // Corrections to the finished sale wait under "Lainnya", each opening its own dialog, the cancel
   // last and in red. While a cancel or a return is asked, nothing else is taken back from the sale:
@@ -691,6 +707,28 @@ function SalePane({
                 {formatMoney(sale.total)}
               </span>
             </div>
+            {after === null ? null : (
+              <>
+                <div
+                  className="flex justify-between gap-3 pt-1 text-body"
+                  data-testid={`${pane}.returned`}
+                >
+                  <span className="text-text-muted">{after.label}</span>
+                  <span className="tabular text-text">{`−${formatMoney(after.returned)}`}</span>
+                </div>
+                <div
+                  className="flex items-baseline justify-between gap-3 pt-1"
+                  data-testid={`${pane}.afterReturns`}
+                >
+                  <span className="text-body font-semibold text-text">
+                    {tsales('sales.history.afterReturns')}
+                  </span>
+                  <span className="tabular text-heading font-semibold text-text">
+                    {formatMoney(after.left)}
+                  </span>
+                </div>
+              </>
+            )}
           </section>
           <section>
             <h3 className="pb-1 text-heading font-semibold text-text">
@@ -723,7 +761,7 @@ function SalePane({
                 >
                   <span className="flex flex-col">
                     <span className="text-body text-text">{tsales('sales.receipt.bon')}</span>
-                    {receipt.bonPaid.length === 0 && dueText !== null ? (
+                    {receipt.leftLabel === null && dueText !== null ? (
                       <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
                         {dueText}
                       </span>
@@ -748,15 +786,13 @@ function SalePane({
                   <span className="tabular text-body text-text">{formatMoney(payment.amount)}</span>
                 </li>
               ))}
-              {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
+              {receipt.leftLabel !== null ? (
                 <li
                   className="flex items-baseline justify-between py-0.5 pl-3"
                   data-testid={`${pane}.bonLeft`}
                 >
                   <span className="flex flex-col">
-                    <span className="text-small text-text">
-                      {tsales('sales.history.detail.bonLeft')}
-                    </span>
+                    <span className="text-small text-text">{receipt.leftLabel}</span>
                     {dueText === null ? null : (
                       <span className="text-small text-text-muted" data-testid={`${pane}.due`}>
                         {dueText}
@@ -785,6 +821,19 @@ function SalePane({
                   <span className="tabular text-body text-text">{formatMoney(-refund.amount)}</span>
                 </li>
               ))}
+              {after === null || after.toGiveBack === 0 ? null : (
+                <li
+                  className="flex items-baseline justify-between gap-3 py-1"
+                  data-testid={`${pane}.toGiveBack`}
+                >
+                  <span className="text-body font-semibold text-text">
+                    {tsales('sales.history.detail.toGiveBack')}
+                  </span>
+                  <span className="tabular text-body font-semibold text-text">
+                    {formatMoney(after.toGiveBack)}
+                  </span>
+                </li>
+              )}
             </ul>
           </section>
           {cancel.cancelled === null ? (

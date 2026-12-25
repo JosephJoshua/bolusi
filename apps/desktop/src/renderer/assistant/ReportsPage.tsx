@@ -830,7 +830,7 @@ function ReportTable({
                     >
                       {table.label.header}
                     </th>
-                    {table.columns.map((column) => (
+                    {table.columns.filter(ownColumn).map((column) => (
                       <th
                         key={column.id}
                         scope="col"
@@ -887,10 +887,21 @@ function ReportTable({
   );
 }
 
-/** A table of many figures sits closer, so all of them fit the smallest counter screen. */
+/**
+ * Two counts stand under the figure they go with, "3 kali" under the price drops and "2 retur" under
+ * the cancelled sales: Cek karyawan has more figures than the smallest counter screen has room for
+ * columns.
+ */
+const ownColumn = (column: ReportTableModel['columns'][number]): boolean =>
+  column.id !== 'discountCount' && column.id !== 'salesReturned';
+
+/**
+ * A table of many figures sits closer, so all of them fit the smallest counter screen; its first and
+ * last columns keep the usual room to the table's edge.
+ */
 function cellPad(table: ReportTableModel): string {
-  if (table.columns.length > 9) return 'px-1 py-2 tracking-tight';
-  return table.columns.length > 7 ? 'px-1.5 py-2' : 'px-3 py-2';
+  if (table.columns.length > 10) return 'px-1 py-2 first:pl-3 last:pr-3';
+  return table.columns.length > 7 ? 'px-1.5 py-2 first:pl-3 last:pr-3' : 'px-3 py-2';
 }
 
 function Row({
@@ -906,6 +917,9 @@ function Row({
   readonly total?: boolean;
   readonly last: boolean;
 }): React.JSX.Element {
+  const many = row.cells[table.columns.findIndex((column) => column.id === 'discountCount')];
+  const returned = table.columns.find((column) => column.id === 'salesReturned');
+  const returns = returned && row.cells[table.columns.indexOf(returned)];
   return (
     <tr
       className={clsx(
@@ -927,41 +941,64 @@ function Row({
       >
         {holdLastWord(row.label)}
       </th>
-      {row.cells.map((cell, index) => (
-        <td key={index} className={clsx(cellPad(table), 'text-right align-top whitespace-nowrap')}>
-          {table.columns[index]!.opens && row.opens && cell.value !== null ? (
-            // A figure that opens its records reads as a link to them.
-            <button
-              type="button"
-              onClick={() => onOpen({ table, column: table.columns[index]!, row, total })}
-              title={t('auth.reports.openRecords')}
-              className={clsx(
-                '-my-0.5 block w-full py-0.5 text-right tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary',
-                total ? 'font-semibold text-text' : 'text-text',
-              )}
-              data-testid={`${TEST_ID}.open.${table.id}.${row.key || 'total'}.${table.columns[index]!.id}`}
-            >
-              {cell.text}
-            </button>
-          ) : (
-            <span
-              className={clsx(
-                'block tabular-nums',
-                total ? 'font-semibold text-text' : 'text-text',
-                cell.value === null && 'text-text-muted',
-              )}
-            >
-              {cell.text}
-            </span>
-          )}
-          {cell.change === null ? null : (
-            <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">
-              <span aria-hidden>{cell.changeShort}</span>
-              <span className="sr-only">{cell.change}</span>
-            </span>
-          )}
-        </td>
-      ))}
+      {row.cells.map((cell, index) =>
+        !ownColumn(table.columns[index]!) ? null : (
+          <td
+            key={index}
+            className={clsx(cellPad(table), 'text-right align-top whitespace-nowrap')}
+          >
+            {table.columns[index]!.opens && row.opens && cell.value !== null ? (
+              // A figure that opens its records reads as a link to them.
+              <button
+                type="button"
+                onClick={() => onOpen({ table, column: table.columns[index]!, row, total })}
+                title={t('auth.reports.openRecords')}
+                className={clsx(
+                  '-my-0.5 block w-full py-0.5 text-right tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary',
+                  total ? 'font-semibold text-text' : 'text-text',
+                )}
+                data-testid={`${TEST_ID}.open.${table.id}.${row.key || 'total'}.${table.columns[index]!.id}`}
+              >
+                {cell.text}
+              </button>
+            ) : (
+              <span
+                className={clsx(
+                  'block tabular-nums',
+                  total ? 'font-semibold text-text' : 'text-text',
+                  cell.value === null && 'text-text-muted',
+                )}
+              >
+                {cell.text}
+              </span>
+            )}
+            {table.columns[index]!.id !== 'discounts' || !many?.value ? null : (
+              <span className="block text-small text-text-muted tabular-nums">
+                {t('auth.reports.times', { count: many.value })}
+              </span>
+            )}
+            {table.columns[index]!.id !== 'salesCancelled' ||
+            returned === undefined ||
+            !returns?.value ? null : (
+              <button
+                type="button"
+                onClick={() => onOpen({ table, column: returned, row, total })}
+                title={t('auth.reports.openRecords')}
+                className="block min-h-6 w-full text-right text-small text-text-muted tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
+                data-testid={`${TEST_ID}.open.${table.id}.${row.key || 'total'}.salesReturned`}
+              >
+                {t('auth.reports.returned', { count: returns.value })}
+              </button>
+            )}
+            {cell.change === null ? null : (
+              <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">
+                <span aria-hidden>{cell.changeShort}</span>
+                <span className="sr-only">{cell.change}</span>
+              </span>
+            )}
+          </td>
+        ),
+      )}
     </tr>
   );
 }

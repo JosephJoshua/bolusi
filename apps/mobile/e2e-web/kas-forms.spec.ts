@@ -85,7 +85,7 @@ test('Setor ke bank asks which bank where there are several', async ({ page }) =
     .click();
   await fill(page, 'money.methodForm.name', 'transfer bri');
   await tap(page, 'money.methodForm.primary');
-  await expect(page.getByText('Sudah ada metode dengan nama ini.')).toBeVisible();
+  await expect(page.getByText('Nama ini sudah digunakan metode lain.')).toBeVisible();
   await shoot(page, 'method-name-taken');
   await fill(page, 'money.methodForm.name', 'Transfer BCA');
   await tap(page, 'money.methodForm.primary');

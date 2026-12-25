@@ -31,7 +31,7 @@ import {
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CalendarClock, MessageCircle, SearchX, Users, Wrench, X } from 'lucide-react';
+import { CalendarClock, MessageCircle, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CopyablePhone } from '../../repair/desktop/parts.js';
@@ -908,8 +908,18 @@ function CustomerPane({
                                 </span>
                                 <span className="text-small text-text-muted">{line.detail}</span>
                               </span>
-                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
-                                {formatMoney(line.amount)}
+                              <span className="flex flex-col items-end gap-1">
+                                <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                  {formatMoney(line.amount)}
+                                </span>
+                                {line.flag === null ? null : (
+                                  <Chip label={line.flag.text} icon={Undo2} tone={line.flag.tone} />
+                                )}
+                                {line.now === null ? null : (
+                                  <span className="tabular whitespace-nowrap text-small text-text-muted">
+                                    {line.now}
+                                  </span>
+                                )}
                               </span>
                             </>
                           );

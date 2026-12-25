@@ -5,6 +5,7 @@ import { returnAmount } from '../src/sales/returns.js';
 const sale = {
   // Two glasses and a softcase: Rp 90.000 less Rp 6.800 off, rounded.
   total: 83_000,
+  left: 83_000,
   lines: [
     { itemId: 'glass', qty: 2, unitPrice: 25_000 },
     { itemId: 'case', qty: 1, unitPrice: 40_000 },
@@ -40,17 +41,26 @@ describe('returnAmount', () => {
   });
 
   test('never more than the total, even when the total is not on the step', () => {
-    const odd = { total: 1_150, lines: [{ itemId: 'a', qty: 100, unitPrice: 12 }] };
+    const odd = { total: 1_150, left: 1_150, lines: [{ itemId: 'a', qty: 100, unitPrice: 12 }] };
     expect(returnAmount(odd, new Map(), [{ itemId: 'a', qty: 99 }], 1_000, 0)).toBe(1_000);
     expect(returnAmount(odd, new Map([['a', 99]]), [{ itemId: 'a', qty: 1 }], 1_000, 1_000)).toBe(
       150,
     );
   });
 
+  test('never more than is still billed: what an owner took off is not given back again', () => {
+    // Rp 50.000 of the Rp 83.000 was already handed back.
+    const lowered = { ...sale, left: 33_000 };
+    expect(returnAmount(lowered, new Map(), [{ itemId: 'case', qty: 1 }], 500, 0)).toBe(33_000);
+    const nothingLeft = { ...sale, left: 0 };
+    expect(returnAmount(nothingLeft, new Map(), [{ itemId: 'case', qty: 1 }], 500, 0)).toBe(0);
+  });
+
   describe('with a Paket', () => {
     // A glass and a softcase as a Paket at Rp 60.000 (saves Rp 5.000), and one more glass.
     const paketSale = {
       total: 85_000,
+      left: 85_000,
       lines: [
         { itemId: 'glass', qty: 2, unitPrice: 25_000 },
         { itemId: 'case', qty: 1, unitPrice: 40_000 },
@@ -102,6 +112,7 @@ describe('returnAmount', () => {
       // Rp 190.000 and Rp 10.000 as a Paket at Rp 150.000.
       const bundle = {
         total: 150_000,
+        left: 150_000,
         lines: [
           { itemId: 'lcd', qty: 1, unitPrice: 190_000 },
           { itemId: 'glass', qty: 1, unitPrice: 10_000 },
@@ -124,7 +135,7 @@ describe('returnAmount', () => {
     });
 
     test('a refund rounds to the cash step, and the last return takes the rest', () => {
-      const rounded = { ...paketSale, total: 85_000 };
+      const rounded = { ...paketSale, total: 85_000, left: 85_000 };
       expect(returnAmount(rounded, new Map(), [{ itemId: 'case', qty: 1 }], 500, 0)).toBe(35_000);
       expect(
         returnAmount(rounded, new Map([['case', 1]]), [{ itemId: 'glass', qty: 2 }], 500, 35_000),

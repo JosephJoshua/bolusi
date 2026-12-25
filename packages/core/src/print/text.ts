@@ -5,6 +5,8 @@ const PUNCTUATION: Readonly<Record<string, string>> = {
   '’': "'",
   '“': '"',
   '”': '"',
+  '\u2010': '-',
+  '\u2011': '-',
   '–': '-',
   '—': '-',
   '−': '-',
@@ -13,6 +15,7 @@ const PUNCTUATION: Readonly<Record<string, string>> = {
   '·': '-',
   '×': 'x',
   '→': '->',
+  '\u2044': '/',
   ' ': ' ',
 };
 
@@ -39,7 +42,9 @@ function isEmoji(code: number): boolean {
  */
 export function toPrinterAscii(text: string, keepLineBreaks = false): string {
   let out = '';
-  for (const ch of text.replace(/\r\n?/g, '\n').normalize('NFKD')) {
+  // "1½" is one and a half: apart, else it would read "11/2".
+  const apart = text.replace(/(\d)([\u00bc-\u00be\u2150-\u215e])/g, '$1 $2');
+  for (const ch of apart.replace(/\r\n?/g, '\n').normalize('NFKD')) {
     const code = ch.codePointAt(0) ?? 0;
     // Combining accents (0300-036F), split off by NFKD, are dropped.
     if (code >= 0x300 && code <= 0x36f) continue;

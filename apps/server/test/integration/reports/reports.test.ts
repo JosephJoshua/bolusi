@@ -1354,9 +1354,10 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
     'person',
     'cashDifference',
     'discounts',
+    'discountCount',
     'voided',
     'emptiedCarts',
-    'cancelledSales',
+    'salesCancelled',
     'salesReturned',
     'cancelled',
     'damaged',
@@ -1365,10 +1366,10 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   ]);
   // Most to look at first.
   expect(staff!.rows.map((row) => [row.label, row.values, row.before])).toStrictEqual([
-    ['M', [-50_000, 20_000, 1, 2, 0, 0, 0, 1, 1, 0], [-7_000, 5_000, 0, 0, 0, 0, 0, 0, 0, 0]],
-    ['O', [0, 30_000, 0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ['M', [-50_000, 20_000, 1, 1, 2, 0, 0, 0, 1, 1, 0], [-7_000, 5_000, 1, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ['O', [0, 30_000, 1, 0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
   ]);
-  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 3, 0, 0, 0, 1, 1, 0]);
+  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 2, 1, 3, 0, 0, 0, 1, 1, 0]);
 
   // Behind each figure stand the records it counts, and no other.
   for (const [column, values] of [
@@ -1409,6 +1410,133 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
     ],
     ['1\u00a0×\u00a0Barang 1', 'M', [NOV15, 100_000]],
   ]);
+});
+
+test('Kontrol staf counts sale discounts, cancelled sales and returns under who asked for them', async () => {
+  const { p, storeA, storeB, manager, report } = await setup();
+  const { tenantId, ownerUserId: owner } = p;
+  let n = 0;
+  const sale = async (
+    soldBy: string,
+    over: { discount?: number; cancelledBy?: string; storeId?: string } = {},
+  ) => {
+    n += 1;
+    const id = uuidv7(NOV15 + n);
+    const discount = over.discount ?? 0;
+    await h.idb.db
+      .insertInto('salesSales')
+      .values({
+        id,
+        tenantId,
+        storeId: over.storeId ?? storeA,
+        saleNumber: `J-000${String(n)}`,
+        customerId: null,
+        categoryId: uuidv7(NOV15),
+        total: String(50_000 - discount),
+        discount: String(discount),
+        pieces: 2,
+        soldBy,
+        soldAt: String(NOV15 + n),
+        ...(over.cancelledBy === undefined
+          ? {}
+          : { cancelledBy: over.cancelledBy, cancelledAt: String(NOV15 + HOUR + n) }),
+      })
+      .execute();
+    return id;
+  };
+  const back = async (saleId: string, returnedBy: string, exchangeSaleId: string | null = null) => {
+    n += 1;
+    const id = uuidv7(NOV15 + n);
+    await h.idb.db
+      .insertInto('salesReturns')
+      .values({
+        id,
+        tenantId,
+        storeId: storeA,
+        saleId,
+        amount: '25000',
+        reason: 'Salah tipe',
+        returnedAt: String(NOV15 + HOUR + n),
+        returnedBy,
+        exchangeSaleId,
+      })
+      .execute();
+    return id;
+  };
+  const asked = (id: string, kind: string, targetId: string, status = 'approved') =>
+    h.idb.db
+      .insertInto('approvalRequests')
+      .values({
+        id,
+        tenantId,
+        storeId: storeA,
+        kind,
+        targetType: 'sale',
+        targetId,
+        inputJson: '{}',
+        amount: '25000',
+        reason: 'Salah tipe',
+        basis: '-',
+        requestedBy: manager,
+        requestedAt: String(NOV15),
+        status,
+        decidedBy: owner,
+        decidedAt: String(NOV15 + HOUR),
+      })
+      .execute();
+  // They gave 1.000 and 3.000 off; a discount on a sale cancelled after gave nothing away.
+  const sold = await sale(manager, { discount: 1_000 });
+  await sale(manager, { discount: 3_000 });
+  // They asked the owner twice, turned down once: one sale cancelled, under them.
+  const cancelled = await sale(manager, { discount: 9_000, cancelledBy: owner });
+  await asked(uuidv7(NOV15 + 501), 'sales.cancel', cancelled, 'rejected');
+  await asked(uuidv7(NOV15 + 502), 'sales.cancel', cancelled);
+  // One return they took, one the owner took for them; a swap is no return.
+  await back(sold, manager);
+  await asked(await back(sold, owner), 'sales.return', sold);
+  await back(sold, manager, await sale(manager));
+  // The owner's own returns, whatever request's id they were given: one turned down, one for
+  // something else, one for another sale.
+  await asked(await back(sold, owner), 'sales.return', sold, 'rejected');
+  await asked(await back(sold, owner), 'sales.discount', sold);
+  await asked(await back(sold, owner), 'sales.return', cancelled);
+  // The owner cancelled one of their own accord, and gave a discount at Sentani.
+  await sale(manager, { cancelledBy: owner });
+  await sale(owner, { discount: 7_000, storeId: storeB });
+  // They took 20.000 off a bill as well.
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(NOV15 + 600),
+      tenantId,
+      storeId: storeA,
+      kind: 'charge_reduced',
+      amount: '20000',
+      createdAt: String(NOV15),
+      createdBy: manager,
+    })
+    .execute();
+
+  const period = { report: 'staff', from: '2026-11-01', to: '2026-11-30' };
+  const [staff] = (await report(owner, period)).body.tables;
+  const figures = ['discounts', 'discountCount', 'salesCancelled', 'salesReturned'] as const;
+  const at = figures.map((id) => staff!.columns.findIndex((column) => column.id === id) - 1);
+  expect(staff!.rows.map((row) => [row.key, at.map((i) => row.values[i])])).toStrictEqual([
+    [manager, [24_000, 3, 1, 2]],
+    [owner, [7_000, 1, 1, 3]],
+  ]);
+
+  // Each figure opens the records it counts, newest first.
+  const records = async (by: string, column: string, row: string) =>
+    (await report(by, { ...period, open: { table: 'staff', column, row } })).body.tables[0]!.rows;
+  const amounts = async (column: string) =>
+    (await records(owner, column, manager)).map((row) => row.values[1]);
+  expect(await amounts('discounts')).toStrictEqual([3_000, 1_000, 20_000]);
+  expect(await amounts('discountCount')).toStrictEqual([3_000, 1_000, 20_000]);
+  expect(await amounts('salesCancelled')).toStrictEqual([41_000]);
+  expect(await amounts('salesReturned')).toStrictEqual([25_000, 25_000]);
+  // A Manajer of Sorong Kota never reads the discount at Sentani.
+  expect(await records(manager, 'discounts', '')).toHaveLength(3);
 });
 
 test('Stok holds each store at its moving average, counts what went missing, and names slow parts', async () => {
@@ -3844,11 +3972,11 @@ test('Kontrol staf counts sales sold below price, cancelled or returned, and not
   };
   expect(of(manager)).toMatchObject({
     discounts: 20_000,
-    cancelledSales: 0,
+    salesCancelled: 0,
     salesReturned: 1,
     cancelled: 1,
   });
-  expect(of(p.ownerUserId)).toMatchObject({ discounts: 0, cancelledSales: 1, salesReturned: 0 });
+  expect(of(p.ownerUserId)).toMatchObject({ discounts: 0, salesCancelled: 1, salesReturned: 0 });
 
   const opened = async (column: string, row: string) =>
     (
@@ -3857,7 +3985,7 @@ test('Kontrol staf counts sales sold below price, cancelled or returned, and not
   expect(await opened('discounts', manager)).toEqual([
     [`J-${cut.slice(-4)}`, expect.stringContaining('Langganan'), 20_000],
   ]);
-  expect(await opened('cancelledSales', p.ownerUserId)).toEqual([
+  expect(await opened('salesCancelled', p.ownerUserId)).toEqual([
     [`J-${undone.slice(-4)}`, expect.stringContaining('Salah barang'), 80_000],
   ]);
   expect(await opened('salesReturned', manager)).toEqual([

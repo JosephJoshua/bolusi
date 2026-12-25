@@ -6,6 +6,7 @@
 // production modules. A warranty claim stands only with its piece swapped into Rusak.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
+import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { SALES_CONFLICT_KEY } from '@bolusi/modules/sales';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
@@ -120,6 +121,15 @@ async function store(seed: number, { detect = false }: { detect?: boolean } = {}
           specs.map((spec) => chain.append(spec)),
         )
       ).results,
+    /** The same person's phone, pushing something the PC has not pulled. */
+    pushPhone: async (specs: OpSpec[]) => {
+      const own = makeWorld(seed + 900, serverCryptoPort);
+      const phone = { ...own, tenantId: pc.tenantId, storeId: pc.storeId, userId: pc.userId };
+      const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0);
+      await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+      const ops = specs.map((spec) => phoneChain.append(spec));
+      return (await processPushBatch(deps, await provenIdentity(db, phone), ops)).results;
+    },
   };
 }
 
@@ -442,6 +452,58 @@ test('the cancel, its charge off and its pieces back are accepted together', asy
   expect(await onHand()).toBe(3);
   expect(await cancelledAt()).not.toBeNull();
 });
+
+test.each([
+  { made: 'cancel', ops: cancelled, heard: false },
+  { made: 'cancel', ops: cancelled, heard: true },
+  { made: 'return', ops: returnedOne, heard: false },
+  { made: 'return', ops: returnedOne, heard: true },
+])(
+  'a $made after the bill was lowered stands, flagged, only unheard (heard: $heard)',
+  async ({ ops, heard }) => {
+    const s = await store(7730, { detect: true });
+    await s.push(soldTwo(s.pc));
+    const label = `J-${formatTicketNumber(s.pc.deviceId, 1)}`;
+    const lowered = {
+      type: 'money.charge_reduced',
+      entityType: 'money_entry',
+      entityId: id(0x50),
+      timestamp: T0 + 12,
+      payload: {
+        document: { kind: 'sales.sale', id: SALE, label },
+        amount: 500_000,
+        reason: 'Pelanggan lama',
+      },
+    };
+    await lastSynced(s.pc, T0 + 12);
+    // It reached the server before the PC's cancel or return was made.
+    s.setNow(T0 + 13);
+    expect(await s.pushPhone([lowered])).toEqual([accepted]);
+    s.setNow(T0 + 3_600_000);
+    if (heard) {
+      const { seq } = await db
+        .selectFrom('operations')
+        .select((eb) => eb.fn.max('serverSeq').as('seq'))
+        .executeTakeFirstOrThrow();
+      await db
+        .updateTable('devices')
+        .set({ lastPullCursor: BigInt(seq ?? 0) })
+        .where('id', '=', s.pc.deviceId)
+        .execute();
+    }
+    const results = await s.push(ops(s.pc));
+    const flags = await db.selectFrom('conflicts').select(['conflictKey', 'entityType']).execute();
+    if (heard) {
+      expect(results[0]).toMatchObject({ status: 'rejected' });
+      expect(flags).toEqual([]);
+      return;
+    }
+    expect(results).toEqual([accepted, accepted, accepted]);
+    expect(flags).toEqual([
+      { conflictKey: MONEY_CONFLICT_KEY.takenOffTwice, entityType: 'money_entry' },
+    ]);
+  },
+);
 
 test('a cancel sent alone, or with its pieces but not its charge, is refused whole', async () => {
   const s = await store(7702);

@@ -178,8 +178,8 @@ export interface DemoMoneyLedger {
   }): void;
   /** What a customer has left with the store as a deposit, as `customerTerms` reads it. */
   depositLeft(customerId: string): number;
-  /** The same of these customer records alone, whoever they are joined with. */
-  depositOf(records: readonly string[]): number;
+  /** The same of these customer records alone, whoever they are joined with; `at` as it was then. */
+  depositOf(records: readonly string[], at?: number): number;
   /** Deposits owed from before Bolusi ("Mulai menggunakan Bolusi"), cancelled ones too. */
   openedDeposits(): readonly DemoOpenedDeposit[];
   /** What a document charges once it is settled (a servisan handed back). */
@@ -818,9 +818,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   /** Payments out of a deposit, by entry id: whose deposit paid. */
   const spentFrom = new Map<string, string>();
   /** What these customer records hold together, by themselves. */
-  const depositOf = (records: readonly string[]): number =>
+  const depositOf = (records: readonly string[], at = Number.POSITIVE_INFINITY): number =>
     entries
-      .filter((e) => e.voidedAt === null)
+      .filter((e) => e.createdAt <= at && (e.voidedAt === null || e.voidedAt > at))
       .reduce((left, e) => {
         if (e.documentKind === DEPOSIT_DOCUMENT_KIND && records.includes(e.documentId ?? '')) {
           if (e.kind === 'payment_received' || e.kind === 'deposit_opened') return left + e.amount;
@@ -1223,7 +1223,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         documentId: doc.id,
         documentLabel: doc.label,
       });
-      add({ kind: 'charge_reduced', amount: taken, ...on(from) });
+      if (taken > 0) {
+        add({ kind: 'charge_reduced', amount: taken, relatedEntryId: to.id, ...on(from) });
+      }
       if (moved === 0) return;
       const account = SYSTEM_ACCOUNT.exchangedSale;
       add({ kind: 'refund_paid', account, amount: moved, ...on(from) });

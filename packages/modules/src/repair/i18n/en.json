@@ -1480,6 +1480,10 @@
       "title": "Fee not taken off",
       "note": "Money was given back before the cashier knew the fee had changed. Check this repair."
     },
+    "takenOffTwice": {
+      "title": "Bill lowered twice",
+      "note": "Goods came back before the cashier knew the bill had been lowered. Check this sale."
+    },
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",

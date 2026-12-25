@@ -2,11 +2,12 @@
 // the period before. Each column is read in the stores where the person holds its permission:
 // - Selisih kas: what the owner booked short or over against the counts this person made (money),
 //   for who does not count the drawer blind.
-// - Potongan: what this person took off customers' bills after they were charged, and the discounts on
-//   the sales they made, a cancelled one left out (money).
-// - Catatan kas batal: this person's Kas records that were voided (money).
+// - Potongan and how many: what this person took off customers' bills after they were charged
+//   (money), and the discounts on the sales they rang up (sales).
+// - Kas batal: this person's Kas records that were voided (money).
 // - Keranjang dikosongkan: carts this person emptied before they were paid (sales).
-// - Penjualan batal and Retur barang: sales this person cancelled, and returns they took in (sales).
+// - Penjualan batal and Retur: sales cancelled and goods brought back, under who asked for it when
+//   someone else approved it (sales). Goods swapped for others ("Tukar barang") are no return.
 // - Batal: servisan this person cancelled, not those marked "Tidak dapat diperbaiki" (repair).
 // - Ke Rusak and Kurang saat dihitung: pieces this person put into Rusak, and pieces their stock
 //   counts found missing (inventory).
@@ -16,7 +17,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
-import { SALES_PERMISSION } from '@bolusi/modules/sales';
+import { SALES_APPROVAL_KIND, SALES_PERMISSION } from '@bolusi/modules/sales';
 import { sql } from 'kysely';
 
 import { SEES_DRAWER } from '../auth/permissions.js';
@@ -34,9 +35,10 @@ export const COUNTED_AT = sql<string>`COALESCE(c.created_at, a.created_at)`;
 type Figure =
   | 'cashDifference'
   | 'discounts'
+  | 'discountCount'
   | 'voided'
   | 'emptiedCarts'
-  | 'cancelledSales'
+  | 'salesCancelled'
   | 'salesReturned'
   | 'cancelled'
   | 'damaged'
@@ -49,6 +51,23 @@ export const openingMoney = sql<string>`COALESCE((
    WHERE l.entry_id = a.id AND l.account = ${SYSTEM_ACCOUNT.openingBalance}), 0)`;
 
 type Sums = Map<string, Map<Figure, number>>;
+
+/** Whose cancelled sale `s` is: who asked for it, else who cancelled it themselves. */
+export const saleCancelledFor = sql<string>`COALESCE(
+  (SELECT q.requested_by FROM approval_requests q
+   WHERE q.target_id = s.id AND q.tenant_id = s.tenant_id
+     AND q.kind = ${SALES_APPROVAL_KIND.cancel} AND q.status = 'approved'
+   LIMIT 1), s.cancelled_by::uuid)`;
+
+/**
+ * Whose return `r` is: an approver's return has its request's id, which names who asked. Only a
+ * request to take this sale's goods back, approved, does: the id is the returning device's word.
+ */
+export const saleReturnedFor = sql<string>`COALESCE(
+  (SELECT q.requested_by FROM approval_requests q
+   WHERE q.id = r.id AND q.tenant_id = r.tenant_id
+     AND q.kind = ${SALES_APPROVAL_KIND.return} AND q.status = 'approved'
+     AND q.target_id = r.sale_id), r.returned_by)`;
 
 async function countedBy(
   db: TenantDb,
@@ -85,7 +104,11 @@ async function countedBy(
   if (ids.money.length > 0) {
     const reduced = await db
       .selectFrom('moneyEntries')
-      .select(['createdBy', sql<string>`SUM(amount)`.as('value')])
+      .select([
+        'createdBy',
+        sql<string>`SUM(amount)`.as('value'),
+        sql<string>`COUNT(*)`.as('count'),
+      ])
       .where('storeId', 'in', [...ids.money])
       .where('kind', '=', 'charge_reduced')
       .where((eb) => eb.or([eb('account', 'is', null), eb('account', 'not in', NOT_PRICE_DROPS)]))
@@ -94,17 +117,10 @@ async function countedBy(
       .where('createdAt', '<', before)
       .groupBy('createdBy')
       .execute();
-    for (const row of reduced) add(row.createdBy, 'discounts', Number(row.value));
-    const sold = await db
-      .selectFrom('salesSales')
-      .select(['soldBy', sql<string>`SUM(discount)`.as('value')])
-      .where('storeId', 'in', [...ids.money])
-      .where('cancelledAt', 'is', null)
-      .where('soldAt', '>=', from)
-      .where('soldAt', '<', before)
-      .groupBy('soldBy')
-      .execute();
-    for (const row of sold) add(row.soldBy, 'discounts', Number(row.value));
+    for (const row of reduced) {
+      add(row.createdBy, 'discounts', Number(row.value));
+      add(row.createdBy, 'discountCount', Number(row.count));
+    }
     const voided = await db
       .selectFrom('moneyEntries')
       .select(['createdBy', sql<string>`COUNT(*)`.as('value')])
@@ -116,6 +132,40 @@ async function countedBy(
     for (const row of voided) add(row.createdBy, 'voided', Number(row.value));
   }
   if (ids.sales.length > 0) {
+    const discounted = await db
+      .selectFrom('salesSales')
+      .select(['soldBy', sql<string>`SUM(discount)`.as('value'), sql<string>`COUNT(*)`.as('count')])
+      .where('storeId', 'in', [...ids.sales])
+      .where('discount', '>', '0')
+      // A cancelled sale gave nothing away; it counts as cancelled.
+      .where('cancelledAt', 'is', null)
+      .where('soldAt', '>=', from)
+      .where('soldAt', '<', before)
+      .groupBy('soldBy')
+      .execute();
+    for (const row of discounted) {
+      add(row.soldBy, 'discounts', Number(row.value));
+      add(row.soldBy, 'discountCount', Number(row.count));
+    }
+    const salesCancelled = await db
+      .selectFrom('salesSales as s')
+      .select([saleCancelledFor.as('userId'), sql<string>`COUNT(*)`.as('value')])
+      .where('s.storeId', 'in', [...ids.sales])
+      .where('s.cancelledAt', '>=', from)
+      .where('s.cancelledAt', '<', before)
+      .groupBy(sql`1`)
+      .execute();
+    for (const row of salesCancelled) add(row.userId, 'salesCancelled', Number(row.value));
+    const salesReturned = await db
+      .selectFrom('salesReturns as r')
+      .select([saleReturnedFor.as('userId'), sql<string>`COUNT(*)`.as('value')])
+      .where('r.storeId', 'in', [...ids.sales])
+      .where('r.exchangeSaleId', 'is', null)
+      .where('r.returnedAt', '>=', from)
+      .where('r.returnedAt', '<', before)
+      .groupBy(sql`1`)
+      .execute();
+    for (const row of salesReturned) add(row.userId, 'salesReturned', Number(row.value));
     const emptied = await db
       .selectFrom('salesEmptiedCarts')
       .select(['emptiedBy', sql<string>`COUNT(*)`.as('value')])
@@ -125,24 +175,6 @@ async function countedBy(
       .groupBy('emptiedBy')
       .execute();
     for (const row of emptied) add(row.emptiedBy, 'emptiedCarts', Number(row.value));
-    const undone = await db
-      .selectFrom('salesSales')
-      .select(['cancelledBy', sql<string>`COUNT(*)`.as('value')])
-      .where('storeId', 'in', [...ids.sales])
-      .where('cancelledAt', '>=', from)
-      .where('cancelledAt', '<', before)
-      .groupBy('cancelledBy')
-      .execute();
-    for (const row of undone) add(row.cancelledBy, 'cancelledSales', Number(row.value));
-    const back = await db
-      .selectFrom('salesReturns')
-      .select(['returnedBy', sql<string>`COUNT(*)`.as('value')])
-      .where('storeId', 'in', [...ids.sales])
-      .where('returnedAt', '>=', from)
-      .where('returnedAt', '<', before)
-      .groupBy('returnedBy')
-      .execute();
-    for (const row of back) add(row.returnedBy, 'salesReturned', Number(row.value));
   }
   if (ids.repair.length > 0) {
     const cancelled = await db
@@ -223,13 +255,12 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
               .execute()
           ).map((user) => [user.id, user] as const),
         );
-  // Most to look at first: every count or rupiah figure counts once.
+  // Most to look at first: every record counts once, a Kas difference as one.
   const weight = (sums: Map<Figure, number>) =>
     [...sums.entries()]
       .filter(([figure]) => figure !== 'cashDifference' && figure !== 'discounts')
       .reduce((sum, [, value]) => sum + Math.abs(value), 0) +
-    ((sums.get('cashDifference') ?? 0) !== 0 ? 1 : 0) +
-    ((sums.get('discounts') ?? 0) !== 0 ? 1 : 0);
+    ((sums.get('cashDifference') ?? 0) !== 0 ? 1 : 0);
   const rows = userIds
     .sort(
       (a, b) =>
@@ -260,10 +291,11 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
         };
   const columns = [
     column('cashDifference', 'rupiah', 'cashDifference', ids.drawer),
-    column('discounts', 'rupiah', 'discounts', ids.money),
+    column('discounts', 'rupiah', 'discounts', [...ids.money, ...ids.sales]),
+    column('discountCount', 'count', 'discountCount', [...ids.money, ...ids.sales]),
     column('voided', 'count', 'voided', ids.money),
     column('emptiedCarts', 'count', 'emptiedCarts', ids.sales),
-    column('cancelledSales', 'count', 'cancelledSales', ids.sales),
+    column('salesCancelled', 'count', 'salesCancelled', ids.sales),
     column('salesReturned', 'count', 'salesReturned', ids.sales),
     column('cancelled', 'count', 'cancelled', ids.repair),
     column('damaged', 'count', 'damaged', ids.stock),

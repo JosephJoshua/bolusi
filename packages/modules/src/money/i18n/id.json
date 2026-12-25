@@ -425,7 +425,12 @@
     "storeCount": "{count} toko",
     "storeRequired": "Pilih minimal satu toko.",
     "thisStore": "Toko ini",
-    "nameTaken": "Sudah ada metode dengan nama ini."
+    "nameTaken": "Nama ini sudah digunakan metode lain.",
+    "xendit": "QR Xendit",
+    "addAccountTitle": "Tambah rekening",
+    "exampleEdc": "Contoh: EDC Mandiri",
+    "exampleTransfer": "Contoh: Transfer BCA",
+    "connectAndSave": "Hubungkan dan simpan"
   },
   "fee": {
     "title": "Potongan bank",
@@ -440,7 +445,7 @@
     "from": "Berlaku sejak",
     "explained": "{percent}% dari setiap pembayaran. Contoh: {amount} dipotong {fee}.",
     "explainedAbove": "Sampai {free} tidak dipotong. Di atas itu {percent}%. Contoh: {amount} dipotong {fee}.",
-    "xendit": "Pembayaran lewat Xendit dicatat dengan potongan dari Xendit, bukan persen ini.",
+    "xendit": "Potongan dicatat otomatis sesuai laporan Xendit.",
     "summary": "Potongan {percent}%",
     "summaryNone": "Tanpa potongan",
     "unset": "Potongan bank belum diatur"
@@ -469,9 +474,8 @@
     "received": "QRIS {amount} diterima.",
     "section": "Xendit (opsional)",
     "offer": "Hubungkan Xendit",
-    "connectHint": "Jumlah di QR terisi otomatis dan pembayaran langsung tercatat. Toko membayar Xendit sekitar Rp\u00a04.440 per pembayaran.",
-    "secretKey": "Secret key Xendit",
-    "connect": "Hubungkan",
+    "connectHint": "Jumlah di QR terisi otomatis dan pembayaran langsung tercatat. Toko membayar Xendit sekitar Rp 4.440 per pembayaran, di luar potongan QRIS.",
+    "secretKey": "Kunci rahasia (Secret Key)",
     "connected": "Terhubung",
     "testConnected": "Terhubung, mode uji",
     "disconnect": "Putuskan",
@@ -484,8 +488,8 @@
       "denied": "Anda tidak punya izin untuk ini.",
       "notFound": "Data belum disinkronkan. Coba lagi sebentar.",
       "notConnected": "Metode ini belum terhubung ke Xendit.",
-      "keyRefused": "Xendit menolak secret key ini. Periksa kunci dan izin QRIS-nya.",
-      "testKey": "Kunci uji coba Xendit hanya untuk usaha uji coba. Gunakan secret key live.",
+      "keyRefused": "Xendit menolak kunci rahasia ini. Periksa kunci dan izin QRIS-nya.",
+      "testKey": "Kunci uji coba Xendit hanya untuk usaha uji coba. Gunakan kunci rahasia live.",
       "amountRefused": "Xendit tidak menerima jumlah ini.",
       "unavailable": "Xendit tidak bisa dihubungi. Coba lagi nanti.",
       "refused": "Pembayaran ini tidak bisa dicatat.",
@@ -495,14 +499,20 @@
     },
     "showKey": "Tampilkan kunci",
     "hideKey": "Sembunyikan kunci",
-    "unresolved": "QR {amount} belum dibayar. Batalkan dulu untuk menerima dengan metode lain.",
+    "unresolved": "QR {amount} belum dibayar.",
     "cancelQr": "Batalkan QR",
     "cancelling": "Membatalkan QR…",
     "cancelled": "QR dibatalkan",
     "cancelledMessage": "Jika pelanggan tetap membayar QR ini, uangnya tercatat sebagai lebih bayar untuk dikembalikan.",
     "cancelFailed": "QR gagal dibatalkan karena tidak ada internet.",
     "letGo": "Abaikan QR ini di perangkat ini",
-    "blockedHint": "Batalkan dulu QR yang belum dibayar."
+    "blockedHint": "Batalkan dulu QR yang belum dibayar.",
+    "connectTurns": "Setelah terhubung, {name} hanya untuk QR Xendit. Untuk QR milik toko, tambahkan metode QRIS lain.",
+    "keyIncomplete": "Kunci rahasia belum lengkap. Salin semuanya dari Xendit.",
+    "afterIntake": "DP lewat {name} bisa dibayar setelah servisan disimpan.",
+    "notForDeposit": "{name} tidak bisa digunakan untuk titipan.",
+    "notForFix": "{name} tidak bisa digunakan untuk mengubah DP.",
+    "waiting": "Menunggu pembayaran"
   },
   "refund": {
     "limit": "Batas pengembalian Anda {amount}.",
@@ -715,7 +725,7 @@
     "pickOther": "Pilih file lain",
     "close": "Tutup",
     "accountFirst": "Pilih rekening dulu.",
-    "noAccount": "Belum ada rekening bank di toko ini.",
+    "noAccount": "Tambahkan rekening bank tempat uang transfer dan QRIS masuk.",
     "found": "{found} dari {total} transaksi cocok",
     "noneFound": "Belum ada yang cocok",
     "allFound": "Semua {total} transaksi cocok",
@@ -762,7 +772,9 @@
     "behindHere": "Dicocokkan sampai {to} karena {device} terakhir tersambung {day}. Sambungkan lalu pilih file lagi, atau blokir di Perangkat jika tidak digunakan lagi.",
     "unnamedDevice": "perangkat tanpa nama",
     "leftOut": "{count} pembayaran QRIS belum dicocokkan.",
-    "pickQris": "Pilih QRIS"
+    "pickQris": "Pilih QRIS",
+    "noAccountAsk": "Belum ada rekening bank di toko ini. Minta pemilik menambahkannya di Metode pembayaran.",
+    "addAccount": "Tambah rekening"
   },
   "receiptScan": {
     "reading": "Membaca nota…",

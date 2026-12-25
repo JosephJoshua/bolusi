@@ -459,6 +459,41 @@ export function demoTakenOff(
   document: Pick<MoneyDocument, 'kind' | 'id'>,
   change: TakenOffChange,
 ): number {
+  // Its goods' value moved between these documents by swaps ("Tukar barang").
+  const swaps = book.entries.filter(
+    (e) =>
+      e.kind === 'charge_reduced' &&
+      e.documentId !== null &&
+      book.documentMoney(e.relatedEntryId ?? '') !== null,
+  );
+  const linked = new Set([document.id]);
+  for (let size = 0; size < linked.size;) {
+    size = linked.size;
+    for (const { documentId, relatedEntryId } of swaps) {
+      if (!linked.has(documentId!) && !linked.has(relatedEntryId!)) continue;
+      linked.add(documentId!);
+      linked.add(relatedEntryId!);
+    }
+  }
+  const carried = swaps
+    .filter((e) => linked.has(e.documentId!))
+    .reduce(
+      (sum, e) => sum + Math.min(e.amount, book.documentMoney(e.relatedEntryId!)?.charged ?? 0),
+      0,
+    );
+  linked.delete(document.id);
+  return [...linked].reduce(
+    (sum, id) => sum + takenOffAlone(book, { kind: document.kind, id }, {}),
+    takenOffAlone(book, document, change) - carried,
+  );
+}
+
+/** `demoTakenOff` for the one document, whatever it was swapped with. */
+function takenOffAlone(
+  book: DemoBook,
+  document: Pick<MoneyDocument, 'kind' | 'id'>,
+  change: TakenOffChange,
+): number {
   const { reduced = 0, refund, voiding } = change;
   const mine = book.entries.filter((e) => e.documentId === document.id);
   const live = mine.filter((e) => e.voidedBy === null);

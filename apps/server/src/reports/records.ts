@@ -41,10 +41,16 @@ import { groupBy } from '../group-by.js';
 import { profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
-import { COUNTED_AT, NOT_PRICE_DROPS, openingMoney } from './staff.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
 import { lineTakenAt, takenAt, takenIn, type Stretch } from './months.js';
+import {
+  COUNTED_AT,
+  NOT_PRICE_DROPS,
+  openingMoney,
+  saleCancelledFor,
+  saleReturnedFor,
+} from './staff.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
@@ -100,10 +106,15 @@ function inPeriod<DB, TB extends keyof DB, O>(
 const rupiah = (id: ReportColumn['id']): ReportColumn => ({ id, unit: 'rupiah', compares: false });
 const count = (id: ReportColumn['id']): ReportColumn => ({ id, unit: 'count', compares: false });
 
-/** The stores of the report where the person holds `permission`, refused when none. */
-async function storesWith(scope: ReportScope, permission: string): Promise<string[]> {
+/** The stores of the report where the person holds `permission`. */
+async function readableIds(scope: ReportScope, permission: string): Promise<string[]> {
   const set = await scope.readable(permission);
-  const ids = scope.storeIds.filter((id) => set.has(id));
+  return scope.storeIds.filter((id) => set.has(id));
+}
+
+/** The same, refused when none. */
+async function storesWith(scope: ReportScope, permission: string): Promise<string[]> {
+  const ids = await readableIds(scope, permission);
   if (ids.length === 0) throw new ApiError('PERMISSION_DENIED');
   return ids;
 }
@@ -262,7 +273,7 @@ async function kasBy(
   db: TenantDb,
   scope: ReportScope,
   open: Open,
-  which: 'discounts' | 'voided',
+  which: 'reduced' | 'voided',
 ): Promise<Listed> {
   const ids = await storesWith(scope, MONEY_PERMISSION.read);
   const atColumn = which === 'voided' ? 'e.voided_at' : 'e.created_at';
@@ -280,7 +291,7 @@ async function kasBy(
     .where('e.storeId', 'in', ids);
   query = inPeriod(query, atColumn, scope.now);
   query =
-    which === 'discounts'
+    which === 'reduced'
       ? query
           .where('e.kind', '=', 'charge_reduced')
           .where((eb) =>
@@ -294,108 +305,101 @@ async function kasBy(
     .orderBy('e.id')
     .limit(LIMIT)
     .execute();
-  const sold = which === 'discounts' ? await discountedSales(db, scope, ids, open) : [];
   return {
-    figures: [rupiah(which === 'discounts' ? 'discounts' : 'amount')],
-    found: [
-      ...rows.map((row) => ({
-        key: row.id,
-        at: Number(row.at),
-        label: row.documentLabel ?? '',
-        ...(row.documentLabel === null ? { term: 'record.kas' as const } : {}),
-        store: scope.stores.get(row.storeId) ?? '',
-        person: row.person,
-        values: [Number(row.amount)],
-      })),
-      ...sold,
-    ].sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1)),
+    figures: [rupiah(which === 'reduced' ? 'discounts' : 'amount')],
+    found: rows.map((row) => ({
+      key: row.id,
+      at: Number(row.at),
+      label: row.documentLabel ?? '',
+      ...(row.documentLabel === null ? { term: 'record.kas' as const } : {}),
+      store: scope.stores.get(row.storeId) ?? '',
+      person: row.person,
+      values: [Number(row.amount)],
+    })),
   };
 }
 
-/** Sales a person rang up below their price, a cancelled one left out: what each took off, and why. */
-async function discountedSales(
+/** Price drops one person gave: bills reduced after they were charged, and discounts on their sales. */
+async function discounts(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const kas = await readableIds(scope, MONEY_PERMISSION.read);
+  const ids = await readableIds(scope, SALES_PERMISSION.read);
+  if (kas.length + ids.length === 0) throw new ApiError('PERMISSION_DENIED');
+  const reduced = kas.length === 0 ? [] : (await kasBy(db, scope, open, 'reduced')).found;
+  const sold = ids.length === 0 ? [] : (await salesBy(db, ids, scope, open, 'discounts')).found;
+  return {
+    figures: [rupiah('discounts')],
+    found: [...reduced, ...sold]
+      .sort((a, b) => (b.at ?? 0) - (a.at ?? 0) || (a.key < b.key ? -1 : 1))
+      .slice(0, LIMIT),
+  };
+}
+
+/** One person's sales discounted, cancelled or brought back, with what each came to. */
+async function salesBy(
   db: TenantDb,
-  scope: ReportScope,
   ids: readonly string[],
-  open: Open,
-) {
-  let query = db
-    .selectFrom('salesSales as s')
-    .leftJoin('users as u', 'u.id', 's.soldBy')
-    .select([
-      's.id',
-      's.storeId',
-      's.saleNumber',
-      's.soldAt as at',
-      's.discount',
-      's.discountReason',
-      'u.name as person',
-    ])
-    .where('s.storeId', 'in', [...ids])
-    .where('s.cancelledAt', 'is', null)
-    .where('s.discount', '!=', '0');
-  query = inPeriod(query, 's.sold_at', scope.now);
-  if (open.row !== '') query = query.where('s.soldBy', '=', open.row);
-  const rows = await query.orderBy('s.soldAt', 'desc').orderBy('s.id').limit(LIMIT).execute();
-  return rows.map((row) => ({
-    key: row.id,
-    at: Number(row.at),
-    label: row.saleNumber,
-    store: scope.stores.get(row.storeId) ?? '',
-    person: row.person,
-    what: row.discountReason,
-    values: [Number(row.discount)],
-  }));
-}
-
-/** Sales one person cancelled whole, or returns they took in: what each came to, and why. */
-async function salesUndone(
-  db: TenantDb,
   scope: ReportScope,
   open: Open,
-  which: 'cancelledSales' | 'salesReturned',
+  which: 'discounts' | 'salesCancelled' | 'salesReturned',
 ): Promise<Listed> {
-  const ids = await storesWith(scope, SALES_PERMISSION.read);
-  const own = open.row;
-  const cancelled = async () => {
-    let query = db
-      .selectFrom('salesSales as s')
-      // This column holds the id as text.
-      .leftJoin('users as u', (join) => join.on(sql`u.id::text`, '=', sql.ref('s.cancelledBy')))
-      .select([
-        's.id',
-        's.storeId',
-        's.saleNumber',
-        's.cancelledAt as at',
-        's.total as amount',
-        's.cancelReason as reason',
-        'u.name as person',
-      ])
-      .where('s.storeId', 'in', ids);
-    query = inPeriod(query, 's.cancelled_at', scope.now);
-    if (own !== '') query = query.where('s.cancelledBy', '=', own);
-    return query.orderBy('s.cancelledAt', 'desc').orderBy('s.id').limit(LIMIT).execute();
-  };
-  const returned = async () => {
-    let query = db
-      .selectFrom('salesReturns as r')
-      .innerJoin('salesSales as s', 's.id', 'r.saleId')
-      .leftJoin('users as u', 'u.id', 'r.returnedBy')
-      .select([
-        'r.id',
-        'r.storeId',
-        's.saleNumber',
-        'r.returnedAt as at',
-        'r.amount',
-        'r.reason',
-        'u.name as person',
-      ])
-      .where('r.storeId', 'in', ids);
-    query = inPeriod(query, 'r.returned_at', scope.now);
-    if (own !== '') query = query.where('r.returnedBy', '=', own);
-    return query.orderBy('r.returnedAt', 'desc').orderBy('r.id').limit(LIMIT).execute();
-  };
-  const rows = which === 'cancelledSales' ? await cancelled() : await returned();
+  const person =
+    which === 'discounts'
+      ? sql<string>`s.sold_by`
+      : which === 'salesCancelled'
+        ? saleCancelledFor
+        : saleReturnedFor;
+  const atColumn = { discounts: 's.sold_at', salesCancelled: 's.cancelled_at' };
+  const rows =
+    which === 'salesReturned'
+      ? await inPeriod(
+          db
+            .selectFrom('salesReturns as r')
+            .innerJoin('salesSales as s', 's.id', 'r.saleId')
+            .leftJoin('users as u', (join) => join.on(sql<boolean>`u.id = ${person}`))
+            .select([
+              'r.id',
+              's.storeId',
+              's.saleNumber',
+              'r.returnedAt as at',
+              'r.amount',
+              'r.reason',
+              'u.name as person',
+            ])
+            .where('s.storeId', 'in', [...ids])
+            .where('r.exchangeSaleId', 'is', null)
+            .$if(open.row !== '', (query) => query.where(person, '=', open.row)),
+          'r.returned_at',
+          scope.now,
+        )
+          .orderBy('r.returnedAt', 'desc')
+          .orderBy('r.id')
+          .limit(LIMIT)
+          .execute()
+      : await inPeriod(
+          db
+            .selectFrom('salesSales as s')
+            .leftJoin('users as u', (join) => join.on(sql<boolean>`u.id = ${person}`))
+            .select([
+              's.id',
+              's.storeId',
+              's.saleNumber',
+              sql<string>`${sql.ref(atColumn[which])}`.as('at'),
+              which === 'discounts' ? 's.discount as amount' : 's.total as amount',
+              which === 'discounts' ? 's.discountReason as reason' : 's.cancelReason as reason',
+              'u.name as person',
+            ])
+            .where('s.storeId', 'in', [...ids])
+            .$if(which === 'discounts', (query) =>
+              query.where('s.discount', '>', '0').where('s.cancelledAt', 'is', null),
+            )
+            .$if(open.row !== '', (query) => query.where(person, '=', open.row)),
+          atColumn[which],
+          scope.now,
+        )
+          .orderBy(sql.ref(atColumn[which]), 'desc')
+          .orderBy('s.id')
+          .limit(LIMIT)
+          .execute();
   return {
     figures: [rupiah('amount')],
     found: rows.map((row) => ({
@@ -1345,7 +1349,12 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
   'stockCard',
 ]);
 
-function listOf(db: TenantDb, scope: ReportScope, open: Open, books: ProfitBooks): Promise<Listed> {
+async function listOf(
+  db: TenantDb,
+  scope: ReportScope,
+  open: Open,
+  books: ProfitBooks,
+): Promise<Listed> {
   if (RETURNS.has(open.table)) return returned(db, scope, open);
   if (
     KEYED_BY_ID.has(open.table) &&
@@ -1371,14 +1380,15 @@ function listOf(db: TenantDb, scope: ReportScope, open: Open, books: ProfitBooks
     case 'cashDifference':
       return cashCounts(db, scope, open);
     case 'discounts':
-      return kasBy(db, scope, open, 'discounts');
+    case 'discountCount':
+      return discounts(db, scope, open);
+    case 'salesCancelled':
+    case 'salesReturned':
+      return salesBy(db, await storesWith(scope, SALES_PERMISSION.read), scope, open, open.column);
     case 'voided':
       return kasBy(db, scope, open, 'voided');
     case 'emptiedCarts':
       return emptiedCarts(db, scope, open);
-    case 'cancelledSales':
-    case 'salesReturned':
-      return salesUndone(db, scope, open, open.column);
     case 'sold':
       return saleLines(db, scope, open);
     case 'income':

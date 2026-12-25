@@ -4,10 +4,19 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import type { DomainError } from '@bolusi/core';
 import { refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 
 import { depositDocument } from '../src/money/constants.js';
-import { customersShown, customersShownOptions } from '../src/sales/customer-page.js';
+import {
+  customerSaleLine,
+  customersShown,
+  customersShownOptions,
+} from '../src/sales/customer-page.js';
 import type { CustomerListRow, CustomerRow, CustomerSaleRow } from '../src/sales/customers.js';
+import type { DayReturnRow } from '../src/sales/queries.js';
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
+import { registerSalesCatalog } from '../src/sales/i18n.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
@@ -78,6 +87,70 @@ describe('Pelanggan', () => {
       [240_000, 2, ['Charger Samsung 25W']],
       [120_000, 1, ['Charger Samsung 25W']],
     ]);
+  });
+
+  test('goods brought back leave a purchase at what was kept, on the day they came back', async () => {
+    initI18n({ locale: 'id' });
+    registerSalesCatalog({ id: idCatalog, en: enCatalog });
+    const h = await harness(44);
+    const itemId = await charger(h);
+    const { customerId } = (await h.run(
+      'registerCustomer',
+      { name: 'Konter Maju', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    const sell = async (qty: number) => {
+      const { saleId } = (await h.sales(
+        'recordSale',
+        {
+          customerId,
+          lines: [{ itemId, qty }],
+          payments: [{ account: 'cash', amount: qty * 120_000 }],
+        },
+        h.cashierId,
+      )) as { saleId: string };
+      return saleId;
+    };
+    const back = (saleId: string, qty: number) =>
+      h.sales(
+        'returnSale',
+        { saleId, reason: 'Salah tipe', lines: [{ itemId, qty, damaged: false }] },
+        h.storeOwnerId,
+      );
+    const start = h.now();
+    const kept = await sell(1);
+    const partly = await sell(3);
+    const whole = await sell(2);
+    const nextDay = start + 24 * 60 * 60 * 1000;
+    h.advance(nextDay - h.now());
+    await back(partly, 1);
+    await back(whole, 2);
+    // Cancelled after a return: neither the sale nor its return counts.
+    const cancelled = await sell(2);
+    await back(cancelled, 1);
+    await h.sales('cancelSale', { saleId: cancelled, reason: 'Batal' }, h.storeOwnerId);
+
+    const returnedIn = async (from: number, to: number) =>
+      ((await h.salesQuery('dayReturns', { from, to }, h.cashierId)).rows as DayReturnRow[])
+        .map((row) => [row.id, row.back.amount, row.pieces, row.itemNames.length])
+        .sort((a, b) => Number(a[1]) - Number(b[1]));
+    expect(await returnedIn(start, nextDay)).toEqual([]);
+    // Each names its sale, and the pieces that came back rather than all that was sold.
+    expect(await returnedIn(nextDay, nextDay + 60 * 60 * 1000)).toEqual([
+      [partly, 120_000, 1, 1],
+      [whole, 240_000, 2, 1],
+    ]);
+
+    const rows = (await h.salesQuery('customerSales', { customerId }, h.cashierId))
+      .rows as CustomerSaleRow[];
+    const line = (saleId: string) => {
+      const { amount, flag, now } = customerSaleLine(rows.find((row) => row.id === saleId)!);
+      return [amount, ...[flag?.text, now].map((said) => said?.replace(/\s/g, ' ') ?? null)];
+    };
+    expect(rows).toHaveLength(3);
+    expect(line(kept)).toEqual([120_000, null, null]);
+    expect(line(partly)).toEqual([360_000, 'Retur Rp 120.000', 'Total sekarang Rp 240.000']);
+    expect(line(whole)).toEqual([240_000, 'Retur Rp 240.000', 'Total sekarang Rp 0']);
   });
 
   test('the list carries what each customer left as a deposit, and narrows to them', async () => {

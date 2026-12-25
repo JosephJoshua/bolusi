@@ -268,9 +268,54 @@ describe('sums under the lines', () => {
 
   test('a last line without its date is not one', () => {
     for (const text of ['DEBIT CARD 0112 TOKO', 'Dana masuk dari Budi', 'KREDIT 1512']) {
-      expect(read(APART, ...lines, ['', text, '', '7.000', '']), text).toEqual(['dateNotRead', 4]);
+      const file = [lines[0]!, lines[0]!, ['', text, '', '7.000', '']];
+      expect(read(APART, ...file), text).toEqual(['dateNotRead', 4]);
     }
     expect(read(APART, ...lines, ['46376', '', '', '7.000', ''])).toEqual(['dateNotRead', 4]);
+  });
+});
+
+describe('a line that cannot be read refuses the file, with its row', () => {
+  const HEAD = ['Tanggal', 'Keterangan', 'Debet', 'Kredit'];
+  const read = (...rows: string[][]) => {
+    const result = readStatementRows([['Mutasi rekening'], HEAD, ...rows], TODAY);
+    if (result.ok) return result.statement.lines.map((l) => [l.day - TODAY, l.amount]);
+    return result.row ?? result.problem;
+  };
+  const first = ['16/12/2026', 'TRF ANI', '0,00', '50.000,00'];
+
+  test('a figure in either column, or a date', () => {
+    expect(read(first, ['16/12/2026', 'TRF YOHANIS', '', '220.000,-'])).toEqual([
+      [-8, 50_000],
+      [-8, 220_000],
+    ]);
+    expect(read(first, ['16/12/2026', 'TRF YOHANIS', '', '220 000,00'])).toBe(4);
+    expect(read(first, ['16/12/2026', 'BIAYA', '5.000-', ''])).toBe(4);
+    expect(read(first, ['12/24/2026', 'TRF YOHANIS', '', '220.000'])).toBe(4);
+    // No money in either column: a balance carried over, or words.
+    expect(read(first, ['17/12/2026', 'SALDO', '-', '.00'], ['Dicetak 24/12'])).toHaveLength(1);
+    // A credit the bank took back is money out.
+    expect(read(first, ['17/12/2026', 'REVERSAL', '', '-50.000,00'])).toEqual([
+      [-8, 50_000],
+      [-7, -50_000],
+    ]);
+  });
+
+  test('a line without a date takes the one above only where each day is written once', () => {
+    const undated = ['', 'TRF YOHANIS', '', '220.000,00'];
+    const next = ['17/12/2026', 'TRF BUDI', '', '10.000,00'];
+    expect(read(first, undated, next)).toEqual([
+      [-8, 50_000],
+      [-8, 220_000],
+      [-7, 10_000],
+    ]);
+    // The day is written on every line, or there is only one day to go by.
+    expect(read(first, first, undated, next)).toBe(5);
+    expect(read(first, undated)).toBe(4);
+    expect(read(undated, first, next)).toBe(3);
+    expect(read(first, ['', '', '', '220.000,00'], next)).toBe(4);
+    // Nor is one of them left out because its figure cannot be read.
+    expect(read(first, undated, ['', 'TRF ANI', '', '5.O00'], next)).toBe(5);
   });
 });
 

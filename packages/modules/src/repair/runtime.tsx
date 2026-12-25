@@ -37,6 +37,7 @@ import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/draw
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
 import { DEPOSIT_METHOD, NO_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
+import { methodsByHand, useXenditMethods, type MethodsByHand } from '../money/qris-hooks.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { HandoverQris } from './handover-payment.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -557,6 +558,11 @@ export function usePaymentAccounts(): readonly PaymentAccountRow[] | null {
   return accounts.status === 'error' ? NO_ACCOUNTS : null;
 }
 
+/** The same methods for a DP taken before its servisan is saved, which no QR can be shown for. */
+export function useMethodsByHand(accounts: readonly PaymentAccountRow[] | null): MethodsByHand {
+  return methodsByHand(accounts ?? NO_ACCOUNTS, useXenditMethods(useRepairRuntime().money.qris));
+}
+
 /**
  * QRIS at a servisan's handover: the port, the servisan as the ledger names it (null until its
  * number is known), and the ids of the payments the ledger already holds for it, so a QR payment
@@ -629,7 +635,12 @@ export interface PaymentMethodChoice {
 export function useDownPaymentMethod(
   ticketId: string,
   mode: 'record' | 'correct',
-): readonly [PaymentMethodChoice, (method: PaymentMethodChoice) => void] {
+): readonly [
+  PaymentMethodChoice,
+  (method: PaymentMethodChoice) => void,
+  /** The account the DP came in by; null while recording one. */
+  string | null,
+] {
   const [picked, setPicked] = useState<PaymentMethodChoice | null>(null);
   const original = useRepairQuery(async (rt): Promise<PaymentMethodChoice | null> => {
     if (mode === 'record') return null;
@@ -644,7 +655,11 @@ export function useDownPaymentMethod(
       : { account: first.account, reference: first.reference ?? '' };
   }, `downPaymentMethod:${ticketId}:${mode}`);
   const fallback = original.status === 'ready' ? original.data : null;
-  return [picked ?? fallback ?? { account: NO_METHOD, reference: '' }, setPicked];
+  return [
+    picked ?? fallback ?? { account: NO_METHOD, reference: '' },
+    setPicked,
+    fallback?.account ?? null,
+  ];
 }
 
 /** A model photo's uri once loaded; null while loading or when there is none to show. */

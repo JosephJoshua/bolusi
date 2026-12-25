@@ -1,9 +1,9 @@
 // "Cocokkan dengan file" (2026-12-24): what each store that uses a bank account recorded into it, and
 // until when all its devices have reported, so a line that is another device's or store's money is
 // never lent to a payment here. Amounts and times (and which of the asking store's own devices is
-// late) only, and only for someone who may tick payments
-// and read Kas at every one of those stores: with one left out, its lines would look like somebody
-// else's. Of an account only the asking store uses, ticking payments is enough, as on the device.
+// late) only, and only for someone who may tick payments, see bank account money and read Kas at
+// every one of those stores: with one left out, its lines would look like somebody else's. An
+// account only the asking store uses needs no right to read Kas, as on the device.
 import type { TenantDb } from '@bolusi/db-server';
 import { moneyModule } from '@bolusi/modules';
 import {
@@ -105,13 +105,13 @@ export async function statementElsewhere(
     held.set(permission, new Set(await scope.readable(permission)));
   }
   const may = (permission: string, storeId: string) => held.get(permission)?.has(storeId) === true;
-  const ownOnly = ids.every((id) => id === asking.storeId);
-  if (
-    !ids.every(
-      (id) =>
-        may(MONEY_PERMISSION.checkPayments, id) && (ownOnly || may(MONEY_PERMISSION.read, id)),
-    )
-  ) {
+  // Bank account money they may not see could be any line of the statement.
+  const needed = [
+    MONEY_PERMISSION.checkPayments,
+    MONEY_PERMISSION.recordAccountMoney,
+    ...(ids.every((id) => id === asking.storeId) ? [] : [MONEY_PERMISSION.read]),
+  ];
+  if (!ids.every((id) => needed.every((permission) => may(permission, id)))) {
     throw new ApiError('PERMISSION_DENIED');
   }
   const stores = await db

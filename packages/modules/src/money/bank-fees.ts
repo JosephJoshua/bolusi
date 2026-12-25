@@ -40,7 +40,7 @@ import {
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
-/** The days before today whose fees the server keeps right, and the earliest a fee may start. */
+/** How far back a fee may start; the nightly count reaches one day further (`feeWindow`). */
 export const FEE_DAYS_BACK = 31;
 /** The highest fee a method takes: 10%, in hundredths of a percent. */
 export const MAX_FEE_PERCENT = 1000;
@@ -62,6 +62,10 @@ export const QRIS_FEES = {
   micro: { percent: 30, freeUpTo: 500_000 },
   regular: { percent: 70, freeUpTo: 100_000 },
 } as const satisfies Readonly<Record<string, Fee>>;
+
+/** Whether two fees keep the same; how much is free means nothing where nothing is kept. */
+export const sameFee = (a: Fee, b: Fee): boolean =>
+  a.percent === b.percent && (a.percent === 0 || a.freeUpTo === b.freeUpTo);
 
 /** What is kept of one payment, in whole rupiah. */
 export function feeOn(fee: Fee, amount: number): number {
@@ -281,9 +285,6 @@ export interface Rate extends Fee {
   readonly fromDay: string;
 }
 
-export const sameFee = (a: Fee, b: Fee): boolean =>
-  a.percent === b.percent && (a.percent === 0 || a.freeUpTo === b.freeUpTo);
-
 /**
  * A method's fees, in the order they were set, with one more. The same fee set again right after
  * itself is its first day put right, earlier or later, so it takes the place of the one before.
@@ -332,10 +333,13 @@ async function ratesByAccount(
   return rates;
 }
 
-/** The days counted at `now`: the `FEE_DAYS_BACK` whole store days before today. */
+/**
+ * The days counted at `now`: the whole store days before today, back to the earliest a fee set
+ * yesterday may start, since a fee's first count is the night after it was set.
+ */
 export function feeWindow(now: number): { readonly from: number; readonly before: number } {
   const before = storeDayBounds(now).start;
-  return { from: storeDayBounds(before - FEE_DAYS_BACK * 86_400_000).start, before };
+  return { from: storeDayBounds(before - (FEE_DAYS_BACK + 1) * 86_400_000).start, before };
 }
 
 /** A day's fee to record: under the record it stands as, or a new one. */

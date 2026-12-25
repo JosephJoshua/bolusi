@@ -425,7 +425,12 @@
     "storeCount": "{count} stores",
     "storeRequired": "Pick at least one store.",
     "thisStore": "This store",
-    "nameTaken": "There is already a method with this name."
+    "nameTaken": "Another method already has this name.",
+    "xendit": "Xendit QR",
+    "addAccountTitle": "Add account",
+    "exampleEdc": "E.g. EDC Mandiri",
+    "exampleTransfer": "E.g. Transfer BCA",
+    "connectAndSave": "Connect and save"
   },
   "fee": {
     "title": "Bank fee",
@@ -440,7 +445,7 @@
     "from": "Counts from",
     "explained": "{percent}% of every payment. Example: {fee} is kept of {amount}.",
     "explainedAbove": "No fee up to {free}. Above it {percent}%. Example: {fee} is kept of {amount}.",
-    "xendit": "Payments through Xendit are recorded with Xendit’s own fee, not this percentage.",
+    "xendit": "The fee is recorded from what Xendit reports.",
     "summary": "Fee {percent}%",
     "summaryNone": "No fee",
     "unset": "Bank fee not set"
@@ -469,9 +474,8 @@
     "received": "QRIS {amount} received.",
     "section": "Xendit (optional)",
     "offer": "Connect Xendit",
-    "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp\u00a04,440 per payment.",
-    "secretKey": "Xendit secret key",
-    "connect": "Connect",
+    "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp 4,440 per payment, on top of the QRIS fee.",
+    "secretKey": "Secret key",
     "connected": "Connected",
     "testConnected": "Connected, test mode",
     "disconnect": "Disconnect",
@@ -495,14 +499,20 @@
     },
     "showKey": "Show key",
     "hideKey": "Hide key",
-    "unresolved": "The {amount} QR is not paid yet. Cancel it first to take another method.",
+    "unresolved": "The {amount} QR is not paid yet.",
     "cancelQr": "Cancel QR",
     "cancelling": "Cancelling the QR…",
     "cancelled": "QR cancelled",
     "cancelledMessage": "If the customer still pays this QR, the money is recorded as an overpayment to give back.",
     "cancelFailed": "The QR could not be cancelled: no connection.",
     "letGo": "Let it go on this device",
-    "blockedHint": "Cancel the unpaid QR first."
+    "blockedHint": "Cancel the unpaid QR first.",
+    "connectTurns": "Once connected, {name} is only for Xendit’s QR. For the store’s own QR, add another QRIS method.",
+    "keyIncomplete": "The secret key is not complete. Copy all of it from Xendit.",
+    "afterIntake": "A down payment through {name} can be paid once the repair is saved.",
+    "notForDeposit": "{name} cannot be used for a deposit.",
+    "notForFix": "{name} cannot be used to correct a down payment.",
+    "waiting": "Waiting for payment"
   },
   "refund": {
     "limit": "Your refund limit is {amount}.",
@@ -715,7 +725,7 @@
     "pickOther": "Choose another file",
     "close": "Close",
     "accountFirst": "Choose the account first.",
-    "noAccount": "This store has no bank account yet.",
+    "noAccount": "Add the bank account that transfers and QRIS are paid into.",
     "found": "{found} of {total} transactions match",
     "noneFound": "Nothing else matches",
     "allFound": "All {total} transactions match",
@@ -762,7 +772,9 @@
     "behindHere": "Matched up to {to} because {device} was last connected {day}. Connect it and pick the file again, or block it in Devices if it is no longer used.",
     "unnamedDevice": "an unnamed device",
     "leftOut": "{count} QRIS payments are not matched yet.",
-    "pickQris": "Choose QRIS"
+    "pickQris": "Choose QRIS",
+    "noAccountAsk": "This store has no bank account yet. Ask the owner to add it in Payment methods.",
+    "addAccount": "Add account"
   },
   "receiptScan": {
     "reading": "Reading the receipt…",

@@ -53,7 +53,7 @@ export interface DemoApprovalFacts {
     readonly rungUp: (saleId: string) => boolean;
     readonly standing: (
       saleId: string,
-    ) => { readonly total: number; readonly returned: number } | null;
+    ) => { readonly left: number; readonly returned: number } | null;
     readonly returnable: (input: Input) => number | null;
     readonly subject: (input: Input) => ApprovalSubject | null;
     readonly handoverBon: (
@@ -172,7 +172,7 @@ export function demoApprovalKinds(
   const standing = (input: Input) => facts.sales().standing(String(input['saleId']));
   const leftOf = (input: Input): number | null => {
     const sale = standing(input);
-    return sale === null ? null : sale.total - sale.returned;
+    return sale === null ? null : sale.left;
   };
   const offSale = (input: Input, amount: number | null): number =>
     amount === null

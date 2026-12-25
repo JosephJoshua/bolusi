@@ -37,12 +37,12 @@ export function useNewItem(sale: Pick<Sale, 'add'>): NewItem {
         .catch(() => undefined)
         .then((row) => {
           const named = row?.name ?? name;
-          sale.add({
+          const added = sale.add({
             itemId,
             name: named,
             onHand: row === undefined ? 0 : row.service ? null : row.onHand,
           });
-          done.say(tsales('sales.sell.newItemAdded', { name: named }));
+          if (added) done.say(tsales('sales.sell.newItemAdded', { name: named }));
         });
     },
   };

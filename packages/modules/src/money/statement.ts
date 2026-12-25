@@ -267,6 +267,13 @@ export function readStatementRows(
   const marked = { in: false, out: false, none: false };
   /** The first row taken for a sum under the lines: it is one unless more lines follow it. */
   let sum: number | null = null;
+  // A bank that groups by date writes each day once, over all of its lines. Only where that is plain
+  // (several days, none written twice in a row) does a line without a date take the one above.
+  let lastDay: number | null = null;
+  let namedDays = 0;
+  let repeated = false;
+  let undated: number | null = null;
+  let undatedUnread: number | null = null;
   /** Whether the row above names sums in every cell, their figures under them (BRI). */
   let titled = false;
   for (const [index, row] of rows.entries()) {
@@ -282,21 +289,30 @@ export function readStatementRows(
       sum ??= place;
       continue;
     }
-    const day = statementDay(date, today);
+    const dated = statementDay(date, today);
+    let day = dated;
     const [into, out] = apart
       ? [figureOf(cellOf(row, 'credit')), figureOf(cellOf(row, 'debit'))]
       : [figureOf(cellOf(row, 'amount')), 'blank' as const];
     if (day === null) {
       if (LIKE_A_DAY.test(date)) return { ok: false, problem: 'dateNotRead', row: place };
-      if (!isFigure(into) && !isFigure(out)) continue;
+      const grouped = date === '' && text !== '' && lastDay !== null;
+      if (!isFigure(into) && !isFigure(out)) {
+        if (grouped && (into === 'unread' || out === 'unread')) undatedUnread ??= place;
+        continue;
+      }
       const first = written[0]!.trim();
       if (date === '' ? [first, text].some((at) => SUM_NOTE.test(at)) : NOTE.test(date)) {
         continue;
       }
       const named = date === '' ? [first, text].some(isSummary) || text === '' : isSummary(date);
-      if (!named) return { ok: false, problem: 'dateNotRead', row: place };
-      sum ??= place;
-      continue;
+      if (named) {
+        sum ??= place;
+        continue;
+      }
+      if (!grouped) return { ok: false, problem: 'dateNotRead', row: place };
+      undated ??= place;
+      day = lastDay!;
     }
     const unread = { ok: false, problem: 'amountNotRead', row: place } as const;
     if (into === 'unread' || out === 'unread' || (isFigure(into) && isFigure(out))) return unread;
@@ -307,8 +323,11 @@ export function readStatementRows(
     }
     if (sum !== null) return { ok: false, problem: 'dateNotRead', row: sum };
     let amount: number;
-    if (apart) amount = isFigure(into) ? into.amount : isFigure(out) ? -out.amount : 0;
-    else {
+    if (apart) {
+      // Money in with a minus is a credit the bank took back.
+      if (isFigure(into)) amount = into.side === 'out' ? -into.amount : into.amount;
+      else amount = isFigure(out) ? -out.amount : 0;
+    } else {
       const read = into as Figure;
       if (/^(saldo (awal|akhir)|(opening|closing|beginning|ending) balance)$/i.test(text)) continue;
       // KlikBCA writes "CR" or "DB" in a column of its own, untitled, beside the amount.
@@ -317,6 +336,11 @@ export function readStatementRows(
       marked[side ?? 'none'] = true;
       amount = side === 'out' ? -read.amount : read.amount;
     }
+    if (dated !== null) {
+      if (dated === lastDay) repeated = true;
+      else namedDays += 1;
+      lastDay = dated;
+    }
     const balance = statementAmount(cellOf(row, 'balance'));
     raw.push({
       day,
@@ -324,6 +348,10 @@ export function readStatementRows(
       amount,
       balance: balance === null ? null : balance.side === 'out' ? -balance.amount : balance.amount,
     });
+  }
+  if (undated !== null) {
+    if (repeated || namedDays < 2) return { ok: false, problem: 'dateNotRead', row: undated };
+    if (undatedUnread !== null) return { ok: false, problem: 'amountNotRead', row: undatedUnread };
   }
   if (raw.length === 0) return { ok: false, problem: 'noLines' };
   // One unmarked is money in, where the file marks money out ("DB", a minus) on the others.

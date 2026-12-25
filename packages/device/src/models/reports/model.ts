@@ -174,7 +174,7 @@ export interface ReportCell {
   readonly value: number | null;
   /** "Rp 1.200.000", "12,5%", "3": "–" where it cannot be read. */
   readonly text: string;
-  /** "naik 25%", "turun Rp 50.000", "dari 0", or null when not compared or unchanged. */
+  /** "naik 25%", "turun Rp 50.000", "Sebelumnya 0", or null when not compared or unchanged. */
   readonly change: string | null;
   /** The same for a narrow table column, its arrow saying the direction: "↑ 25%". */
   readonly changeShort: string | null;
@@ -392,7 +392,8 @@ const OFF_TERMS: ReadonlySet<string> = new Set(['line.cash', 'flow.cash']);
  * size, so a cost that grows "naik" though it is drawn below zero; a `result` (a profit, what the
  * owner holds) moves by its sign, so a loss that grows "turun", as does a figure that crossed zero.
  * A share moves by points; an amount that crossed or started from zero, or a result below it,
- * moves by rupiah, as a percent of it says nothing. A Selisih kas (`off`) only says what it was.
+ * moves by rupiah, as a percent of it says nothing. A Selisih kas (`off`) has no up or down to read
+ * as good or bad: it is larger or smaller, or, once it changed sides, what it was.
  */
 function changeOf(
   column: ReportColumn,
@@ -401,10 +402,6 @@ function changeOf(
   { result, off }: { readonly result: boolean; readonly off: boolean },
 ): { readonly full: string; readonly short: string } | null {
   if (!column.compares || now === null || before === null || now === before) return null;
-  if (off) {
-    const was = t('auth.reports.from', { before: money(before) });
-    return { full: was, short: was };
-  }
   const crossed = (now < 0 && before > 0) || (now > 0 && before < 0);
   const signed = crossed || (result && (now < 0 || before < 0));
   const up = signed ? now > before : Math.abs(now) > Math.abs(before);
@@ -412,7 +409,21 @@ function changeOf(
     full: t(up ? 'auth.reports.up' : 'auth.reports.down', { change }),
     short: `${up ? '↑' : '↓'}\u00a0${change}`,
   });
-  const started = () => ({ full: t('auth.reports.new'), short: t('auth.reports.new') });
+  const started = () => ({ full: t('auth.reports.new'), short: t('auth.reports.newShort') });
+  if (off) {
+    if (before === 0) return started();
+    if (now === 0 || crossed) {
+      const was = t('auth.reports.before', { before: money(before) });
+      return { full: was, short: was };
+    }
+    const apart = Math.abs(Math.abs(now) - Math.abs(before));
+    const percentApart = Math.round((apart * 100) / Math.abs(before));
+    if (percentApart === 0) return null;
+    const sized = t(up ? 'auth.reports.larger' : 'auth.reports.smaller', {
+      change: `${formatNumber(percentApart)}%`,
+    });
+    return { full: sized, short: sized };
+  }
   if (column.unit === 'permille') {
     // The share it was, as people read it ("turun dari 30%" under 25,6%), not a difference in points.
     return said(t('auth.reports.from', { before: percent(before) }));

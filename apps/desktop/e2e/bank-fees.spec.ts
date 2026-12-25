@@ -91,7 +91,7 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.methodForm.qris.offer').scrollIntoViewIfNeeded();
     await check(`qris-own-end-${size}`);
     await page.getByTestId('money.desk.methodForm.qris.offer').click();
-    await page.getByTestId('money.desk.methodForm.qris.connect').scrollIntoViewIfNeeded();
+    await page.getByTestId('money.desk.methodForm.qris.key').scrollIntoViewIfNeeded();
     await check(`qris-xendit-key-${size}`);
     await fee.getByText('Usaha mikro').click();
     await page.getByTestId('money.desk.methodForm.submit').click();

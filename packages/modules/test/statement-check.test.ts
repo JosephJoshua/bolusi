@@ -169,6 +169,18 @@ describe('a statement against the book', () => {
     expect(ids((await checkStatement(owner(), file, only(bri))).found)).toEqual([flagged, own]);
   });
 
+  test('without the right to see all bank money, an equal amount proves nothing', async () => {
+    h = await openRepairHarness(9738);
+    await float();
+    const bri = await bank('BRI toko');
+    await deposit(bri, 300_000);
+    const rt = {
+      ...owner(),
+      hasPermission: (id: string) => id !== MONEY_PERMISSION.recordAccountMoney,
+    };
+    expect((await checkStatement(rt, await listing([300_000]), only(bri))).found).toEqual([]);
+  });
+
   test("on a shared account another store's line proves no payment here", async () => {
     h = await openRepairHarness(9735);
     await float();
@@ -254,7 +266,7 @@ describe('a statement against the book', () => {
   });
 
   test('a payment from just before the file is listed when the file proves it, else not', async () => {
-    h = await openRepairHarness(9738);
+    h = await openRepairHarness(9742);
     await float();
     const bri = await bank('BRI toko');
     const friday = await deposit(bri, 300_000);

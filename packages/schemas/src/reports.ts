@@ -59,8 +59,10 @@ export const REPORT_COLUMNS = [
   'countedShort',
   /** Carts emptied before they were paid. */
   'emptiedCarts',
-  /** Sales cancelled whole, and returns taken in ("Retur barang"). */
-  'cancelledSales',
+  /** How many discounts and price drops `discounts` adds up. */
+  'discountCount',
+  /** Sales cancelled, and goods brought back for money (a swap is neither). */
+  'salesCancelled',
   'salesReturned',
   'refused',
   'pieces',
@@ -356,9 +358,10 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   staff: [
     'cashDifference',
     'discounts',
+    'discountCount',
     'voided',
     'emptiedCarts',
-    'cancelledSales',
+    'salesCancelled',
     'salesReturned',
     'cancelled',
     'damaged',
@@ -391,6 +394,7 @@ const SALES_TABLES: ReadonlySet<ReportTableId> = new Set([
  */
 export function drillList(table: ReportTableId, column: ReportColumnId): string {
   if (SALES_TABLES.has(table)) return 'sales';
+  if (column === 'discountCount') return 'discounts';
   return column === 'records' ? 'unpaid' : column;
 }
 

@@ -1,7 +1,7 @@
 // "Potongan bank" on a QRIS or card machine's form ("Metode pembayaran"), shared by the phone and the
 // PC: a QRIS takes one of the official fees by the size of the business, or one typed; a card
-// machine's is typed. Changed, it asks from which day it counts. Only for whoever keeps the fees:
-// the server counts them every night (bank-fees.ts).
+// machine's is typed. The day it counts from is always shown and may be corrected on its own. Only for
+// whoever keeps the fees: the server counts them every night (bank-fees.ts).
 import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
@@ -14,7 +14,7 @@ import {
   QRIS_FEES,
   feeOn,
   feeStartDays,
-  sameFee as same,
+  sameFee,
   type Fee,
   type MethodFee,
 } from './bank-fees.js';
@@ -35,8 +35,8 @@ export function feeChoiceLabel(choice: FeeChoice): string {
 function choiceOf(kind: PaymentAccountKind, fee: Fee): FeeChoice {
   if (fee.percent === 0) return 'none';
   if (kind !== 'qris') return 'own';
-  if (same(fee, QRIS_FEES.micro)) return 'micro';
-  return same(fee, QRIS_FEES.regular) ? 'regular' : 'own';
+  if (sameFee(fee, QRIS_FEES.micro)) return 'micro';
+  return sameFee(fee, QRIS_FEES.regular) ? 'regular' : 'own';
 }
 
 /** The fees that count now, by method; empty for whoever does not keep them. */
@@ -139,7 +139,7 @@ export function useFeeForm(
           : typedPercent === null || typedPercent === 0
             ? null
             : { percent: typedPercent, freeUpTo: asksFreeUpTo ? Number(freeUpTo || '0') : 0 };
-  const kept = saved !== undefined && fee !== null && same(fee, saved);
+  const kept = saved !== undefined && fee !== null && sameFee(fee, saved);
   const from = fromPicked ?? (kept ? saved.fromDay : today);
   const dirty = shown && choice !== null && !(kept && from === saved.fromDay);
   const valid = !shown || !dirty || fee !== null;

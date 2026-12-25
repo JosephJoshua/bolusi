@@ -103,6 +103,10 @@ export const behindWords = ({
         to: formatDayInText(to),
       });
 
+/** Whether they may match by file: they must see all money into the account, or a line may be it. */
+export const matchesByFile = (hasPermission: (permission: string) => boolean): boolean =>
+  hasPermission(MONEY_PERMISSION.recordAccountMoney);
+
 /** The days whose records a statement may hold money of, as instants. */
 export const claimWindow = (statement: Statement) => ({
   from: bankDayStart(statement.from - MATCH_DAYS.after),
@@ -138,7 +142,7 @@ export async function checkStatement(
     ...claimWindow(file),
   });
   // Fees are the owners' to read; for anyone else a batch is matched on its whole amount only.
-  const owner = rt.hasPermission(MONEY_PERMISSION.recordAccountMoney);
+  const owner = matchesByFile(rt.hasPermission);
   const fees = new Map(
     owner
       ? (await rt.query('methodFees', {})).rows.map((row) => [row.accountId, row.rates] as const)
@@ -162,7 +166,7 @@ export async function checkStatement(
           },
         ];
   const elsewhere = [...sent, ...stores];
-  const { found, absent } = matchStatement(
+  const { found: proved, absent } = matchStatement(
     statement,
     [...through(account.id).map(claimOf), ...others, ...elsewhere.flatMap(({ bank }) => bank)],
     qris.map(({ id }) => ({
@@ -180,6 +184,9 @@ export async function checkStatement(
       ],
     })),
   );
+  // Money into the account this person is not shown (an owner's income, a loan) may be the line.
+  const unsure = new Set(owner ? [] : through(account.id).map(({ id }) => id));
+  const found = new Set([...proved].filter((id) => !unsure.has(id)));
   const inFile = (row: MoneyEntryRow): boolean => {
     const day = bankDayOf(row.createdAt);
     return day >= statement.from && day <= statement.to;

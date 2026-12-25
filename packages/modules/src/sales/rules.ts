@@ -15,9 +15,12 @@
 //   device's own, used once. It is settled only once charged its total and paid in full.
 // - Stock leaves for a sale only as the sale lists it, by whoever sold it.
 // - A cart paid by QR is opened first, under the sale number it will carry: the QR takes no more
-//   than its total, its total never drops below what was paid, and the sale rung up for it keeps
-//   that number. A QR paid twice leaves more paid than the cart: its sale is rung up as opened, and
-//   the extra is money to give back.
+//   than its total, no goods come off it below what was paid, and the sale rung up for it keeps
+//   that number. Once a payment its provider confirmed came in, it is rung up on the terms it was
+//   opened on: a price, a paket, the customer's category or a quote's last day may have changed
+//   since. Paid in part, only to the end of the next store day; then it is at the list again. A QR
+//   paid twice, or prices lower by then, leave more paid than the cart: the extra is money to give
+//   back. How much may stay on bon is always judged as it is now.
 // - A discount takes an amount off the whole sale, with a reason. It is the seller's within their
 //   price drop limit, else an approved request for that sale ("Minta persetujuan").
 import type { Kysely } from 'kysely';
@@ -68,7 +71,16 @@ import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, withinReturnDays } from './returns.js';
+import { returnDaysFrom, saleStandings, stillBilled } from './sale-ledger.js';
 import { pricesSince, sellPrice } from './pricing.js';
+import {
+  openedTerms,
+  quoteTerms,
+  sameAsOpened,
+  termsHeld,
+  termsHoldAt,
+  type OpenedCart,
+} from './checkout-opened.js';
 
 import type {
   CheckoutOpenedPayload,
@@ -89,7 +101,7 @@ import type {
 } from './operations.js';
 import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
-import { bonLimitSince, categoriesSince, termRecords } from './bon-limit.js';
+import { categoriesSince, customerBonLimit, termRecords } from './bon-limit.js';
 import { isNik } from './ktp.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
@@ -99,7 +111,9 @@ import {
   paketSaving,
   paketVersionsSince,
   paketsSaving,
+  quotedPakets,
   salePaketsWithItems,
+  type Paket,
   type PaketSetPayload,
   type SalePaket,
 } from './paket.js';
@@ -593,7 +607,7 @@ async function requireNotRecorded(db: Db, op: SignedOperation): Promise<void> {
 async function checkoutOf(db: Db, op: SignedOperation) {
   const checkout = await db
     .selectFrom('salesCheckouts')
-    .select(['storeId', 'saleNumber', 'total'])
+    .select(['storeId', 'saleNumber', 'total', 'customerId', 'cartJson', 'openedAt'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
@@ -694,7 +708,15 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
-  const since = await soldFrom(op, ctx, payload);
+  const knownSince = await soldFrom(op, ctx, payload);
+  // A cart its customer paid for by QR is rung up as it was opened: its terms are judged from then.
+  const same = checkout !== undefined && sameCart(checkout, payload);
+  const paidCart = same ? await paidCartTerms(db, op, checkout) : null;
+  const openedAt =
+    paidCart?.holds === true && Number(checkout?.total) === payload.total
+      ? paidCart.openedAt
+      : null;
+  const since = Math.min(knownSince, openedAt ?? knownSince);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
   let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
@@ -707,7 +729,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   const quote =
     payload.quoteId == null
       ? null
-      : await quoteHeld(db, op, payload.quoteId, payload.customerId, since);
+      : await quoteHeld(db, op, payload.quoteId, payload.customerId, since, openedAt);
   await requireListedLines(
     ctx,
     op,
@@ -715,10 +737,11 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     payload.categoryId,
     since,
     quote?.prices ?? null,
+    paidCart,
   );
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
-  await requirePaketsHeld(db, op, payload.lines, pakets, since);
+  await requirePaketsHeld(db, op, payload.lines, pakets, since, quote?.pakets);
   const beforeRounding =
     payload.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
     paketsSaving(pakets) -
@@ -763,19 +786,10 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
       beforeRounding + payload.discount.amount,
     );
   }
-  if (payload.bon > 0)
-    await requireBonAllowed(
-      db,
-      op,
-      ctx,
-      payload.customerId,
-      payload.categoryId,
-      payload.bon,
-      since,
-    );
-  // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
-  // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
-  if (checkout !== undefined && total !== Number(checkout.total)) {
+  if (payload.bon > 0) await requireBonAllowed(op, ctx, payload.customerId, payload.bon);
+  // A QR paid twice (one cancelled but still paid), or prices lowered since, leave more paid than
+  // the cart, kept as money to give back. Taking goods off it after paying is refused.
+  if (checkout !== undefined && !same) {
     const paid = -(await documentBalance(
       db as unknown as Parameters<typeof documentBalance>[0],
       op.storeId ?? '',
@@ -789,6 +803,59 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     }
   }
 };
+
+type Checkout = NonNullable<Awaited<ReturnType<typeof checkoutOf>>>;
+
+/** Whether a sale is the very cart that was opened: its goods, its customer and its discount. */
+function sameCart(
+  checkout: Checkout,
+  sale: Pick<SaleRecordedPayload, 'customerId' | 'lines' | 'discount'>,
+): boolean {
+  if (checkout.cartJson === null) return false;
+  const cart = JSON.parse(checkout.cartJson) as OpenedCart;
+  const asked = { customerId: sale.customerId, lines: sale.lines, discount: sale.discount ?? null };
+  return sameAsOpened({ customerId: checkout.customerId, cart }, asked);
+}
+
+/** A cart a provider confirmed a payment for, as the rules judge it. */
+interface PaidCart {
+  readonly openedAt: number;
+  /** Whether that payment still holds the terms it was opened on. */
+  readonly holds: boolean;
+  /**
+   * What its items cost when it was opened. Once its terms lapsed they count only for an item the
+   * list has no price for any more, so a cart already paid for can always be rung up.
+   */
+  readonly prices: ReadonlyMap<string, number>;
+}
+
+/** Null when no payment its provider confirmed stands on it: it is then judged as any cart. */
+async function paidCartTerms(
+  db: Db,
+  op: SignedOperation,
+  checkout: Checkout,
+): Promise<PaidCart | null> {
+  const storeId = op.storeId ?? '';
+  const cart = {
+    id: op.entityId,
+    customerId: checkout.customerId,
+    cart: JSON.parse(checkout.cartJson ?? 'null') as OpenedCart | null,
+    total: Number(checkout.total),
+    openedAt: Number(checkout.openedAt),
+  };
+  const held = await termsHeld(db, storeId, cart);
+  if (held === null) return null;
+  const terms = await openedTerms(
+    db as unknown as Kysely<SalesDatabase>,
+    { tenantId: op.tenantId, storeId },
+    cart,
+  );
+  return {
+    openedAt: cart.openedAt,
+    holds: termsHoldAt(held, op.timestamp),
+    prices: new Map((terms?.prices ?? []).map((one) => [one.itemId, one.unitPrice])),
+  };
+}
 
 /**
  * Every item on the business's list (one taken off it after the op still sold), each at its
@@ -804,6 +871,8 @@ async function requireListedLines(
   categoryId: string,
   since: number,
   held: ReadonlyMap<string, number> | null,
+  /** The cart as it was opened, for one paid by QR: an item taken off the list since still sells. */
+  paidCart: PaidCart | null = null,
 ): Promise<void> {
   const { db } = ctx;
   const itemIds = lines.map((line) => line.itemId);
@@ -825,7 +894,7 @@ async function requireListedLines(
         details: { field: 'lines', entityId: itemId },
       });
     }
-    if (await takenOffList(ctx, op, item)) {
+    if (await takenOffList(ctx, { ...op, timestamp: paidCart?.openedAt ?? op.timestamp }, item)) {
       throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
     }
   }
@@ -842,6 +911,8 @@ async function requireListedLines(
     );
     const quoted = held?.get(line.itemId);
     if (quoted !== undefined) known.push(quoted);
+    const opened = paidCart?.prices.get(line.itemId);
+    if (known.length === 0 && opened !== undefined) known.push(opened);
     if (known.length === 0) {
       throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
     }
@@ -854,9 +925,10 @@ async function requireListedLines(
   }
 }
 
-/** What a quote still lends a sale made from it: its prices and its discount. */
+/** What a quote still lends a sale made from it: its prices, its pakets and its discount. */
 interface QuoteHeld {
   readonly prices: ReadonlyMap<string, number>;
+  readonly pakets: readonly Paket[];
   readonly discount: number;
   /** Its lines less pakets: the cart its discount was weighed against. */
   readonly gross: number;
@@ -873,10 +945,20 @@ async function quoteHeld(
   quoteId: string,
   customerId: string | null,
   since: number,
+  /** When the cart was opened, for one paid by QR: the quote held then. */
+  openedAt: number | null,
 ): Promise<QuoteHeld | null> {
   const quote = await db
     .selectFrom('salesQuotes')
-    .select(['customerId', 'total', 'discount', 'validUntil', 'cancelledAt'])
+    .select([
+      'customerId',
+      'total',
+      'discount',
+      'validUntil',
+      'cancelledAt',
+      'writtenAt',
+      'paketsJson',
+    ])
     .where('id', '=', quoteId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -887,7 +969,7 @@ async function quoteHeld(
       details: { field: 'quoteId', entityId: quoteId },
     });
   }
-  if (op.timestamp > Number(quote.validUntil)) return null;
+  if ((openedAt ?? op.timestamp) > Number(quote.validUntil)) return null;
   if (quote.cancelledAt !== null && since >= Number(quote.cancelledAt)) return null;
   // One sale per quote: a second would take its prices, and any discount, twice.
   const sold = await db
@@ -899,15 +981,16 @@ async function quoteHeld(
     .where('id', '!=', op.entityId)
     .executeTakeFirst();
   if (sold !== undefined) return null;
-  const lines = await db
-    .selectFrom('salesQuoteLines')
-    .select(['itemId', 'unitPrice'])
-    .where('quoteId', '=', quoteId)
-    .where('tenantId', '=', op.tenantId)
-    .execute();
+  const terms = await quoteTerms(
+    db as unknown as Kysely<SalesDatabase>,
+    op.tenantId,
+    quoteId,
+    quote,
+  );
   const discount = Number(quote.discount);
   return {
-    prices: new Map(lines.map((line) => [line.itemId, Number(line.unitPrice)])),
+    prices: new Map(terms.lines.map((line) => [line.itemId, line.unitPrice])),
+    pakets: quotedPakets(terms),
     discount,
     gross: Number(quote.total) + discount,
   };
@@ -1154,7 +1237,7 @@ export const quoteCancelledRule: Rule = async (op, { db }) => {
 /**
  * "Paket": each one the sale names stood on the list when it was made, under that name, its items
  * are in the sale as many times as it was applied, and it saved what its items came to at the
- * sale's prices less its price then.
+ * sale's prices less its price then. One a quote holds (`quoted`) is as it was quoted.
  */
 async function requirePaketsHeld(
   db: Db,
@@ -1162,6 +1245,7 @@ async function requirePaketsHeld(
   lines: readonly { readonly itemId: string; readonly qty: number; readonly unitPrice: number }[],
   pakets: readonly SalePaket[],
   since: number,
+  quoted: readonly Paket[] = [],
 ): Promise<void> {
   if (pakets.length === 0) return;
   const wrong = (issue: string): never => {
@@ -1178,7 +1262,10 @@ async function requirePaketsHeld(
   const priceOf = (itemId: string): number | null =>
     lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
   const held = pakets.map((one) => {
-    const standing = (versions.get(one.paketId) ?? []).filter((paket) => !paket.archived);
+    const standing = [
+      ...quoted.filter((paket) => paket.id === one.paketId),
+      ...(versions.get(one.paketId) ?? []).filter((paket) => !paket.archived),
+    ];
     if (standing.length === 0) return wrong(`${one.paketId} not on the list`);
     const fits = standing.find(
       (paket) =>
@@ -1210,19 +1297,15 @@ export const paketSetRule: Rule = async (op, { db }) => {
 
 /**
  * Bon is for a named customer with a phone number, up to their bon limit as the phone knew it
- * (`bonLimitSince`): their own limit, else their category's. What they already owe is not judged here: two
+ * (`customerBonLimit`): their own limit, else their category's. What they already owe is not judged here: two
  * phones may each sell within the limit offline, so a customer over it is counted on read and shown
  * in Perlu dicek instead of refusing a sale whose goods have already gone.
  */
 async function requireBonAllowed(
-  db: Db,
   op: SignedOperation,
   ctx: Parameters<Rule>[1],
   customerId: string | null,
-  categoryId: string,
   bon: number,
-  /** When the selling phone last synced, or the sale's own time. */
-  knownFrom: number,
 ): Promise<void> {
   if (customerId === null) {
     throw refuse('bonNeedsCustomer', {
@@ -1230,8 +1313,8 @@ async function requireBonAllowed(
       details: { field: 'bon', issue: 'bon needs a named customer' },
     });
   }
-  await requirePhone(db, op, await requireCustomer(db, op, customerId), 'bon');
-  const limit = await bonLimitSince(db, op, ctx, customerId, knownFrom, categoryId);
+  await requirePhone(ctx.db, op, await requireCustomer(ctx.db, op, customerId), 'bon');
+  const limit = await customerBonLimit(op, ctx, ctx.db, customerId);
   if (bon > limit) {
     throw refuse('bonOverLimit', {
       code: 'VALIDATION_FAILED',
@@ -1636,7 +1719,7 @@ export const saleCancelledRule: Rule = async (op, ctx) => {
       details: { entityType: SALES_SALE_ENTITY, entityId: op.entityId },
     });
   }
-  const left = sale.total - (await returnedFrom(db, op, op.entityId)).amount;
+  const left = await stillBilled(db, store, op.entityId);
   if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, left))) {
     throw refuse('cancelOverLimit', {
       code: 'PERMISSION_DENIED',
@@ -1673,7 +1756,9 @@ export async function returnedFrom(
 /**
  * Pieces brought back, whether for money or for other goods: of a settled, standing sale, no more
  * of an item than it sold less what already came back, within the return days unless an owner takes
- * them, for exactly their share of the sale, which it returns.
+ * them, for exactly their share of what is still billed, which it returns: as the phone knew the
+ * sale, since the goods are already over the counter (money then flags what it took too much off).
+ * Goods that replaced others keep the return days those were bought with.
  */
 async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]): Promise<number> {
   const { db } = ctx;
@@ -1704,7 +1789,9 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
     qty: Number(line.qty),
     unitPrice: Number(line.unitPrice),
   }));
-  const before = await returnedFrom(db, op, payload.saleId);
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  const standings = await saleStandings(db, ctx, scope, payload.saleId);
+  const before = standings[0]!;
   const seen = new Set<string>();
   for (const line of payload.lines) {
     const sold = lines.find((one) => one.itemId === line.itemId);
@@ -1720,8 +1807,9 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
     }
     seen.add(line.itemId);
   }
+  const daysFrom = await returnDaysFrom(db, scope, { id: payload.saleId, soldAt: sale.soldAt });
   if (
-    !withinReturnDays(sale.soldAt, op.timestamp, RETURN_DAYS) &&
+    !withinReturnDays(daysFrom, op.timestamp, RETURN_DAYS) &&
     !(await ctx.holdsPermission(op.userId, SALES_PERMISSION.returnLate))
   ) {
     throw refuse('pastReturnDays', {
@@ -1738,13 +1826,9 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
     op.timestamp,
   );
   const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);
-  const amounts = steps.map((step) =>
-    returnAmount(
-      { total: sale.total, lines, pakets },
-      before.pieces,
-      payload.lines,
-      step,
-      before.amount,
+  const amounts = standings.flatMap(({ left, pieces, amount }) =>
+    steps.map((step) =>
+      returnAmount({ total: sale.total, left, lines, pakets }, pieces, payload.lines, step, amount),
     ),
   );
   const amount = amounts.includes(payload.amount) ? payload.amount : amounts[0]!;
