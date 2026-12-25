@@ -249,6 +249,11 @@ async function register<DB>(
       if (!renewed && params.controlSession !== '' && ALREADY_REGISTERED.includes(code)) {
         // Not while only collecting an approved browser (no session): a new draft asks from scratch.
         renewed = true;
+        // An owner still asked about the spent draft would see this browser twice. Not taken back
+        // (no internet, say), it waits on Perangkat until an owner refuses it.
+        await deps.transport
+          .withdraw?.(draft.idempotencyKey, draft.deviceId)
+          .catch(() => undefined);
         // The spent draft goes first: it must never be resumed with the new draft's key.
         await deleteMeta(deps.db, ENROLLMENT_DRAFT_KEY);
         draft = await createDraft(deps, draft.deviceId);

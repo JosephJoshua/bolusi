@@ -1374,15 +1374,19 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   // claim, and the rest of enrolment (key, genesis, bundle) is the same either way.
   const ownerEnroll = createEnrollTransport({ baseUrl: deps.apiBaseUrl, ...fetchOptions });
   let askingTenant: string | null = null;
+  const enrollTransport = (): EnrollTransportPort =>
+    askingTenant === null
+      ? ownerEnroll
+      : createDeviceRequestTransport({
+          baseUrl: deps.apiBaseUrl,
+          tenantId: askingTenant,
+          ...fetchOptions,
+        });
   const enrollOrAsk: EnrollTransportPort = {
     enroll: (controlSession, idempotencyKey, body) =>
-      askingTenant === null
-        ? ownerEnroll.enroll(controlSession, idempotencyKey, body)
-        : createDeviceRequestTransport({
-            baseUrl: deps.apiBaseUrl,
-            tenantId: askingTenant,
-            ...fetchOptions,
-          }).enroll(controlSession, idempotencyKey, body),
+      enrollTransport().enroll(controlSession, idempotencyKey, body),
+    withdraw: async (idempotencyKey, deviceId) =>
+      enrollTransport().withdraw?.(idempotencyKey, deviceId),
   };
 
   /**

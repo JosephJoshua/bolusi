@@ -458,6 +458,27 @@ describe('an earlier registration whose answer was lost', () => {
     },
   );
 
+  it.each([true, false])(
+    'takes back what it asked an owner with the spent draft (answered: %s)',
+    async (answered) => {
+      fx = await fixture(8);
+      const server = serverThatRegistered(fx, 'IDEMPOTENCY_CONFLICT');
+      const takenBack: string[][] = [];
+      fx.deps.transport.withdraw = (key, deviceId) => {
+        takenBack.push([key, deviceId]);
+        return answered ? Promise.resolve() : Promise.reject(new TypeError('the line dropped'));
+      };
+      await expect(runEnrollment(fx.deps, fx.params)).rejects.toThrow('dropped');
+      expect(takenBack).toEqual([]);
+      server.answer();
+
+      const result = await runEnrollment(fx.deps, { ...fx.params, deviceName: 'Kasir Depan' });
+      const [lost, made] = fx.transport.calls;
+      expect(takenBack).toEqual([[lost!.idempotencyKey, lost!.body.deviceId]]);
+      expect(result.deviceId).toBe(made!.body.deviceId);
+    },
+  );
+
   it('registers all the same when it may not end the lost one', async () => {
     fx = await fixture(6);
     const server = serverThatRegistered(fx, 'IDEMPOTENCY_CONFLICT');

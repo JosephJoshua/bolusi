@@ -235,6 +235,8 @@ export function createDeviceRequestTransport(
       if (claimed.registration !== undefined) return claimed.registration;
       throw new DeviceRequestWaiting(claimed.waiting.status === 'refused' ? 'refused' : 'pending');
     },
+    withdraw: (key, deviceId) =>
+      withdrawDeviceRequest(config, { tenantId: config.tenantId, deviceId, key }),
   };
 }
 
