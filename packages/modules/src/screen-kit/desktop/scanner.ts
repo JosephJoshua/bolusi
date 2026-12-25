@@ -12,6 +12,8 @@ export const SCAN_GAP_MS = 50;
 export const SCAN_MIN_KEYS = 4;
 /** A scan under way may stall this long on a busy PC; cut there, its tail would pass for a code. */
 export const SCAN_STALL_MS = 300;
+/** Longer than this between two keys in the search, and what stood there is not part of the scan. */
+export const SEARCH_PAUSE_MS = 1_000;
 
 export interface Scanner {
   /** The page a scan is for: a field outside it (a chat beside the page) keeps what is typed there. */
@@ -38,6 +40,9 @@ export function useScanner(scanner: Scanner): void {
   latest.current = scanner;
   useEffect(() => {
     let burst: Burst | null = null;
+    // What the search took without a pause: all of a code, however its keys stalled on their way.
+    // The fast keys alone may be only its tail, which can be another item's code.
+    let searched = { text: '', at: 0 };
     const start = (event: KeyboardEvent): Burst | null => {
       const { page, search, mark } = latest.current;
       const field = typingInField(event.target);
@@ -55,6 +60,8 @@ export function useScanner(scanner: Scanner): void {
       const gap = (burst?.code.length ?? 0) < SCAN_MIN_KEYS ? SCAN_GAP_MS : SCAN_STALL_MS;
       const running = burst !== null && event.timeStamp - burst.at <= gap ? burst : null;
       burst = null;
+      const inSearch = event.target === latest.current.search.current;
+      const before = event.timeStamp - searched.at <= SEARCH_PAUSE_MS ? searched.text : '';
       if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.repeat) {
         return;
       }
@@ -64,10 +71,18 @@ export function useScanner(scanner: Scanner): void {
         event.preventDefault();
         event.stopPropagation();
         running.putBack?.();
-        latest.current.onScan(running.code);
+        latest.current.onScan(inSearch ? before : running.code);
+        searched = { text: '', at: 0 };
         return;
       }
-      if (event.key.length !== 1) return;
+      if (event.key.length !== 1) {
+        searched = { text: '', at: 0 };
+        return;
+      }
+      searched = {
+        text: inSearch ? before + event.key : '',
+        at: event.timeStamp,
+      };
       if (running === null) {
         burst = start(event);
         return;
