@@ -40,6 +40,7 @@ import {
   quoteFlag,
   quoteRowDetail,
   quoteShort,
+  quoteShortItems,
   quoteStatusLabel,
   useQuotes,
   useQuoteView,
@@ -236,6 +237,7 @@ function QuoteDetailStep({
   const quote = view.quote;
   /** The sale it became, which its line opens. */
   const soldAs = quote?.status === 'sold' ? quote.saleId : null;
+  const shortItems = quote === null ? null : quoteShortItems(quote);
   if (cancelling && quote !== null && view.canCancel) {
     return (
       <QuoteCancelStep
@@ -285,6 +287,11 @@ function QuoteDetailStep({
                   ...quoteBuyerLines(quote),
                 ].join('\n')}
               </Text>
+              {shortItems === null ? null : (
+                <Text style={styles.short} testID={`${testID}.short`}>
+                  {shortItems}
+                </Text>
+              )}
               {soldAs === null ? null : (
                 <RecordName
                   record={{ kind: SALES_DOCUMENT_KIND, id: soldAs }}
@@ -473,6 +480,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'center',
   },
+  short: { ...type.bodySm, fontWeight: '600', color: color.warning, marginTop: space.xs },
   cancelled: {
     marginTop: space.md,
     padding: space.md,

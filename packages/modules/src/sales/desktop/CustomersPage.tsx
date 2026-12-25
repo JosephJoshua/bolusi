@@ -655,6 +655,45 @@ function CustomerPane({
                       dismissLabel={t('core.action.close')}
                     />
                   )}
+                  {quotes.length === 0 ? null : (
+                    <Section title={tsales('sales.quotes.title')} testId={`${pane}.quotes`}>
+                      <ul className="divide-y divide-border">
+                        {quotes.map((quote) => {
+                          const body = (
+                            <>
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="break-words text-body text-text">
+                                  {quote.quoteNumber}
+                                </span>
+                                <span className="text-small text-text-muted">
+                                  {quoteRowDetail(quote)}
+                                </span>
+                              </span>
+                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                                {formatMoney(quote.total)}
+                              </span>
+                            </>
+                          );
+                          const opens = pressRecord({
+                            kind: QUOTE_RECORD_KIND,
+                            id: quote.id,
+                            at: quote.writtenAt,
+                          });
+                          return (
+                            <li key={quote.id} data-testid={`${pane}.quotes.row.${quote.id}`}>
+                              {opens === undefined ? (
+                                <div className="flex items-start gap-4 py-2">{body}</div>
+                              ) : (
+                                <button type="button" onClick={opens} className={ROW_BUTTON}>
+                                  {body}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </Section>
+                  )}
                   <FactGrid>
                     {row.joined.map((record) => (
                       <Fact
@@ -891,45 +930,6 @@ function CustomerPane({
                           data-testid={`${pane}.pay`}
                         />
                       ) : null}
-                    </Section>
-                  )}
-                  {quotes.length === 0 ? null : (
-                    <Section title={tsales('sales.quotes.title')} testId={`${pane}.quotes`}>
-                      <ul className="divide-y divide-border">
-                        {quotes.map((quote) => {
-                          const body = (
-                            <>
-                              <span className="flex min-w-0 flex-1 flex-col">
-                                <span className="break-words text-body text-text">
-                                  {quote.quoteNumber}
-                                </span>
-                                <span className="text-small text-text-muted">
-                                  {quoteRowDetail(quote)}
-                                </span>
-                              </span>
-                              <span className="tabular whitespace-nowrap text-body font-semibold text-text">
-                                {formatMoney(quote.total)}
-                              </span>
-                            </>
-                          );
-                          const opens = pressRecord({
-                            kind: QUOTE_RECORD_KIND,
-                            id: quote.id,
-                            at: quote.writtenAt,
-                          });
-                          return (
-                            <li key={quote.id} data-testid={`${pane}.quotes.row.${quote.id}`}>
-                              {opens === undefined ? (
-                                <div className="flex items-start gap-4 py-2">{body}</div>
-                              ) : (
-                                <button type="button" onClick={opens} className={ROW_BUTTON}>
-                                  {body}
-                                </button>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
                     </Section>
                   )}
                   <PastRepairs

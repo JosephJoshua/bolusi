@@ -79,7 +79,7 @@ test('a quote short of stock opens the item, and an item says which servisan wai
     .first()
     .click();
   const short = page.getByTestId('sales.quotes.quote.line.1.flag').first();
-  await expect(short).toHaveText(/^Stok (tinggal \d+|habis)$/);
+  await expect(short).toHaveText('Stok tinggal 3, kurang 17');
   await short.scrollIntoViewIfNeeded();
   await shoot(page, 'quote-short');
   await short.click();

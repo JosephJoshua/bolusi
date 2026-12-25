@@ -59,6 +59,7 @@ import {
   useQuoteView,
   type QuoteView,
   quoteShort,
+  quoteShortItems,
 } from '../quote-list.js';
 import type { QuoteDetail, QuoteRow } from '../quotes.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
@@ -311,6 +312,7 @@ function QuotePane({
   const view = useQuoteView(quoteId, now, printer, documents);
   const [cancelling, setCancelling] = useState(false);
   const quote = view.quote;
+  const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
   const more: MenuItem[] = view.canCancel
     ? [
@@ -403,6 +405,11 @@ function QuotePane({
                     }
                   />
                 ) : null}
+                {shortItems === null ? null : (
+                  <p className="text-body font-semibold text-warning" data-testid={`${pane}.short`}>
+                    {shortItems}
+                  </p>
+                )}
                 {onSell !== undefined && view.canSell ? (
                   <Button
                     label={tsales('sales.quote.sell')}

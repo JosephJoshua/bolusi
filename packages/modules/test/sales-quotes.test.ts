@@ -11,7 +11,7 @@ import { DAY_MS } from '../src/sales/constants.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
-import { quoteShort } from '../src/sales/quote-list.js';
+import { quoteShort, quoteShortItems } from '../src/sales/quote-list.js';
 import {
   quoteStatus,
   type QuoteDetail,
@@ -198,7 +198,15 @@ describe('quoteShort', () => {
     ];
     const says = (status: QuoteStatus) => lines.map((one) => quoteShort({ status, lines }, one));
     // Six and five of the same glass are more than the ten there are.
-    expect(says('open')).toEqual([null, 'Stok tinggal 10', 'Stok tinggal 10', 'Stok habis', null]);
+    expect(says('open')).toEqual([
+      null,
+      'Stok tinggal 10, kurang 1',
+      'Stok tinggal 10, kurang 1',
+      'Stok habis',
+      null,
+    ]);
+    expect(quoteShortItems({ status: 'open', lines })).toBe('2 barang kurang stok');
+    expect(quoteShortItems({ status: 'sold', lines })).toBeNull();
     // Sold, its goods have already left the stock.
     expect(says('sold')).toEqual([null, null, null, null, null]);
   });

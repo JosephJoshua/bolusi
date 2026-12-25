@@ -980,6 +980,27 @@ function CustomerBody({
           )}
         </ButtonRow>
       )}
+      {quotes.length === 0 || onOpenQuote === undefined ? null : (
+        <Section
+          title={tsales('sales.quotes.title')}
+          count={quotes.length}
+          testID={`${testID}.quotes`}
+        >
+          <Rows>
+            {quotes.map((quote) => (
+              <AmountRow
+                key={quote.id}
+                label={quote.quoteNumber}
+                detail={quoteRowDetail(quote)}
+                detailWide
+                value={quote.total}
+                onPress={() => onOpenQuote(quote.id)}
+                testID={`${testID}.quotes.row.${quote.id}`}
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
       <FactGrid>
         {row.joined.map((record) => (
           <Fact
@@ -1115,27 +1136,6 @@ function CustomerBody({
               {tsales('sales.receipt.sendFailed')}
             </Text>
           ) : null}
-        </Section>
-      )}
-      {quotes.length === 0 || onOpenQuote === undefined ? null : (
-        <Section
-          title={tsales('sales.quotes.title')}
-          count={quotes.length}
-          testID={`${testID}.quotes`}
-        >
-          <Rows>
-            {quotes.map((quote) => (
-              <AmountRow
-                key={quote.id}
-                label={quote.quoteNumber}
-                detail={quoteRowDetail(quote)}
-                detailWide
-                value={quote.total}
-                onPress={() => onOpenQuote(quote.id)}
-                testID={`${testID}.quotes.row.${quote.id}`}
-              />
-            ))}
-          </Rows>
         </Section>
       )}
       <PastRepairs

@@ -852,8 +852,9 @@
     "depositNamed": "Deposit of {name}"
   },
   "quote": {
-    "short": "Only {stock} in stock",
+    "short": "Only {stock} in stock, {missing} short",
     "shortNone": "Out of stock",
+    "shortItems": "{count} items short of stock",
     "save": "Save quote",
     "validFor": "Prices hold",
     "days": "{count} days",

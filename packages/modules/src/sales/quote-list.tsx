@@ -179,7 +179,7 @@ export function quoteRowDetail(row: QuoteRow): string {
 }
 
 /**
- * What a quote still waiting asks for and this store cannot give now ("Stok tinggal 5"); null while
+ * What a quote still waiting asks for and this store cannot give now ("Stok tinggal 5, kurang 7"); null while
  * there is enough, for a Jasa, and once the quote is sold or closed.
  */
 export function quoteShort(
@@ -195,7 +195,18 @@ export function quoteShort(
   if (line.onHand >= wanted) return null;
   return line.onHand <= 0
     ? tsales('sales.quote.shortNone')
-    : tsales('sales.quote.short', { stock: stockText(line.onHand) });
+    : tsales('sales.quote.short', {
+        stock: stockText(line.onHand),
+        missing: wanted - line.onHand,
+      });
+}
+
+/** "1 barang kurang stok" beside the step that sells it; null when the store has it all. */
+export function quoteShortItems(quote: Pick<QuoteDetail, 'status' | 'lines'>): string | null {
+  const short = new Set(
+    quote.lines.filter((line) => quoteShort(quote, line) !== null).map((line) => line.itemId),
+  );
+  return short.size === 0 ? null : tsales('sales.quote.shortItems', { count: short.size });
 }
 
 /** The validity choices the save step offers, in days. */

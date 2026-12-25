@@ -852,8 +852,9 @@
     "depositNamed": "Titipan {name}"
   },
   "quote": {
-    "short": "Stok tinggal {stock}",
+    "short": "Stok tinggal {stock}, kurang {missing}",
     "shortNone": "Stok habis",
+    "shortItems": "{count} barang kurang stok",
     "save": "Simpan penawaran",
     "validFor": "Harga berlaku",
     "days": "{count} hari",
