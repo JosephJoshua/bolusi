@@ -157,7 +157,7 @@ describe('Kiriman on the PC', () => {
     fireEvent.keyDown(search, { key: 'Enter' });
     await screen.findByLabelText('Baterai Xiaomi Redmi 9/Note 9 Original');
     expect(byTestId('inventory.desk.send.hint').textContent).toBe(
-      'Stok toko ini langsung berkurang.',
+      'Dikirim ke Toko Jayapura. Stok toko ini langsung berkurang.',
     );
     fireEvent.click(byTestId('inventory.desk.send.submit'));
 
