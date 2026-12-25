@@ -213,4 +213,16 @@ describe('the page reports open dialogs', () => {
     view.rerender(<Probe open={false} updates={updates} />);
     await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(false));
   });
+
+  it('says busy while a page holds unsaved changes', async () => {
+    vi.useRealTimers();
+    const updates = fakeUpdates();
+    render(<Probe open={false} updates={updates} />);
+    const page = document.createElement('div');
+    document.body.append(page);
+    page.dataset['unsaved'] = 'true';
+    await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(true));
+    page.remove();
+    await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(false));
+  });
 });

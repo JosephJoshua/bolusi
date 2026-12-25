@@ -540,8 +540,86 @@ describe('the PC over the offline core', () => {
     await screen.findByTestId('desktop.shell');
     core.session({ active: null, locked: true, lockReason: 'manual_lock', permissions: [] });
     expect(screen.getByTestId('switcher').textContent).toContain('Pilih karyawan');
+    // They locked it themselves: nothing about a screen left alone.
+    expect(screen.getByTestId('switcher').textContent).not.toContain('lama tidak digunakan');
     expect(screen.queryByTestId('switcher.back')).toBeNull();
     expect(screen.queryByTestId('desktop.shell')).toBeNull();
+  });
+
+  /** Pengaturan › Biaya pembatalan with an amount typed and not saved. */
+  async function typeCancelFee(): Promise<HTMLInputElement> {
+    await screen.findByTestId('desktop.shell');
+    fireEvent.pointerDown(screen.getByTestId('desktop.person'), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByText('Pengaturan'));
+    fireEvent.click(await screen.findByTestId('desktop.settings.nav.fees'));
+    await waitFor(() => expect(feeBoxes().length).toBeGreaterThan(0));
+    const box = feeBoxes()[0]!;
+    fireEvent.change(box, { target: { value: '25.000' } });
+    return box;
+  }
+  /** Whether an element, or something it is in, is not displayed at all. */
+  const hidden = (element: HTMLElement | null): boolean =>
+    element !== null && (element.style.display === 'none' || hidden(element.parentElement));
+  const feeBoxes = (): HTMLInputElement[] => [
+    ...screen.getByTestId('desktop.settings.page').querySelectorAll<HTMLInputElement>('input'),
+  ];
+
+  it('gives the same person their page back after an idle lock, hidden until their PIN', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    expect(screen.getByTestId('desktop.settings').getAttribute('data-unsaved')).toBe('true');
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    expect(screen.getByTestId('switcher').textContent).toContain('lama tidak digunakan');
+    // Out of sight, of the keyboard and of a screen reader.
+    expect(hidden(screen.getByTestId('desktop.shell'))).toBe(true);
+    fireEvent.keyDown(window, { key: '1', altKey: true });
+    // Closing the app or a quiet-time update still know there is something unsaved.
+    await waitFor(() => expect(document.querySelector('[data-unsaved="true"]')).toBeTruthy());
+
+    // Signed in again, their rights read a moment later.
+    core.session({ ...signedIn(OWNER, []), locked: false, lockReason: null, rightsRead: false });
+    expect(screen.getByTestId('boot')).toBeTruthy();
+    expect(hidden(screen.getByTestId('desktop.shell'))).toBe(true);
+    core.session({ ...signedIn(OWNER, ALL), rightsRead: true });
+    expect(screen.queryByTestId('boot')).toBeNull();
+    expect(hidden(screen.getByTestId('desktop.shell'))).toBe(false);
+    expect(feeBoxes()[0]!.value).toContain('25.000');
+  });
+
+  it("hides an open dialog at the idle lock, and never gives anyone else the first person's page", async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    fireEvent.click(navButton('Servisan'));
+    const asking = await screen.findByTestId('desktop.settings.discard');
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    expect(hidden(asking)).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    core.session({ ...signedIn(TECH, ALL), locked: false, lockReason: null });
+    expect(screen.queryByTestId('desktop.settings')).toBeNull();
+    // Nor is it there when the first person comes back after them.
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    core.session({ ...signedIn(OWNER, ALL), locked: false, lockReason: null });
+    expect(screen.queryByTestId('desktop.settings')).toBeNull();
+  });
+
+  it('asks about unsaved changes before "Kunci layar" locks', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    await typeCancelFee();
+    fireEvent.pointerDown(screen.getByTestId('desktop.person'), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByText('Kunci layar'));
+    await screen.findByTestId('desktop.settings.discard');
+    expect(core.methods()).not.toContain('session.lock');
   });
 
   it('switches person from the menu and goes back without a PIN', async () => {

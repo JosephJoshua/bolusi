@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
 import { useDialogFocus } from './dialog-focus.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface DialogProps {
   readonly open: boolean;
@@ -53,6 +54,7 @@ export function Dialog({
   children,
   testId,
 }: DialogProps): React.JSX.Element {
+  const portalHost = usePortalHost();
   const focus = useDialogFocus(open);
   // A dialog that only asks (a confirm) has no body: its question ends at the footer.
   const hasBody = children !== undefined && children !== null;
@@ -63,7 +65,7 @@ export function Dialog({
         if (!next) onRequestClose();
       }}
     >
-      <RadixDialog.Portal>
+      <RadixDialog.Portal container={portalHost}>
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-overlay/40 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
         {/* Overlay and content share a layer, so a dialog opened from another one dims it. */}
         <RadixDialog.Content

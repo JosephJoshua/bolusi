@@ -365,6 +365,18 @@ export default tseslint.config(
           message:
             'A list-and-pane layout uses `listPaneGrid` and `LIST_PANE` from @bolusi/ui-web, not its own classes.',
         },
+        {
+          // An overlay under the body itself would stay on screen over the PC's lock.
+          selector:
+            "JSXOpeningElement[name.property.name='Portal']:not(:has(JSXAttribute[name.name='container']))",
+          message: 'A portal passes `container={usePortalHost()}`, so the lock screen hides it.',
+        },
+        {
+          selector:
+            "CallExpression[callee.name='createPortal'] > MemberExpression[property.name='body']",
+          message:
+            'A portal goes in `usePortalHost() ?? document.body`, so the lock screen hides it.',
+        },
       ],
     },
   },

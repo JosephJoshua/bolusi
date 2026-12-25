@@ -1038,11 +1038,13 @@ function CounterPages({
         return;
     }
   };
-  // Settings opens from the person menu too, as on the phone. Switching person leaves Settings
-  // as well; locking keeps everything as it is.
+  // Settings opens from the person menu too, as on the phone. Switching person and locking leave
+  // the page, so they ask about unsaved changes first.
   // A destructive item (the web app's "Keluar") goes last, apart from the rest.
-  const leaving = (item: MenuItem): MenuItem =>
-    item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) };
+  const leaving = (item: MenuItem): MenuItem => ({
+    ...item,
+    onSelect: () => leave(item.onSelect),
+  });
   // Offered to everyone: whoever has no Mulai learns their jobs from here.
   const practiceStart: PracticeStart = {
     tasks: jobsOf(placesShown, repair),

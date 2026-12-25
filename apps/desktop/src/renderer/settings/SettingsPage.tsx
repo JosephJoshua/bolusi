@@ -348,13 +348,10 @@ export function SettingsPage({
     initialPage ?? (scope === 'staff' ? (groups[0]?.items[0]?.value ?? 'staff') : 'account'),
   );
   const [pending, setPending] = useState<(() => void) | null>(null);
-  const dirty = useRef(false);
-  const onDirtyChange = (next: boolean): void => {
-    dirty.current = next;
-  };
+  const [dirty, setDirty] = useState(false);
 
   const guard: LeaveGuard = (proceed) => {
-    if (!dirty.current) proceed();
+    if (!dirty) proceed();
     else setPending(() => proceed);
   };
   const latestGuard = useRef(guard);
@@ -388,7 +385,12 @@ export function SettingsPage({
         trail={trail}
         trailLabel={trail === undefined ? undefined : t('core.nav.trail')}
       />
-      <div className="flex min-h-0 flex-1 border-t border-border" data-testid="desktop.settings">
+      <div
+        className="flex min-h-0 flex-1 border-t border-border"
+        data-testid="desktop.settings"
+        // The window's close guard asks before typed changes are lost.
+        data-unsaved={dirty || undefined}
+      >
         <div className="w-56 shrink-0 overflow-y-auto border-r border-border px-3 py-4 xl:w-64">
           <SectionNav
             groups={groups}
@@ -407,7 +409,7 @@ export function SettingsPage({
               person={person}
               access={access}
               sales={sales}
-              onDirtyChange={onDirtyChange}
+              onDirtyChange={setDirty}
               // The setup guide sets up a counter PC: its printer, camera and start with Windows.
               onOpenSetup={inBrowser ? undefined : onOpenSetup}
               thisDevice={thisDevice}
@@ -425,7 +427,7 @@ export function SettingsPage({
         onDiscard={() => {
           const proceed = pending;
           setPending(null);
-          dirty.current = false;
+          setDirty(false);
           proceed?.();
         }}
         onKeep={() => setPending(null)}

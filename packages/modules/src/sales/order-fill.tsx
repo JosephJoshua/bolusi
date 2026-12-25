@@ -82,12 +82,12 @@ export function useOrderFill(sale: Pick<Sale, 'customer' | 'addLines'>): OrderFi
   const [matching, setMatching] = useState(0);
   const nextKey = useRef(0);
   const live = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    live.current = true;
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   const customerId = sale.customer?.id ?? null;
 
   const readShot = useCallback(

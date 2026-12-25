@@ -10,9 +10,10 @@ import type { WindowBridge } from '../main/bridge.js';
 
 /**
  * Whether something being filled in is open: a dialog, which the page has nowhere else to keep, or
- * a page that marks itself unsaved (a sheet of items being entered).
+ * a page that marks itself unsaved (a sheet of items being entered). A page waiting behind the idle
+ * lock for its person counts too.
  */
-function fillingIn(): boolean {
+export function fillingIn(): boolean {
   return (
     document.querySelector('[role="dialog"], [role="alertdialog"], [data-unsaved="true"]') !== null
   );

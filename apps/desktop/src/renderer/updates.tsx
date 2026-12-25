@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 
 import type { UpdateCheck, UpdatesBridge, UpdateState } from '../main/bridge.js';
 
+import { fillingIn } from './close-guard.js';
 import { BAR_CONTROL } from './TitleBar.js';
 
 export function updatesBridge(): UpdatesBridge | undefined {
@@ -172,26 +173,27 @@ export function useAppVersion(updates: UpdatesBridge | undefined = updatesBridge
   return version;
 }
 
-/** What counts as someone in the middle of something: any open dialog (camera, phone, print, confirm). */
-const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"]';
-
 /**
- * Tells the main process whenever a dialog opens or closes, so a quiet-time update never restarts
- * the app under a phone handoff or a print. Dialogs mount in portals straight under `body`, so
- * watching its children is enough and costs nothing while the counter is idle.
+ * Tells the main process whenever something being filled in opens or closes (a dialog, a page with
+ * unsaved changes), so a quiet-time update never restarts the app under a phone handoff, a print or
+ * typed work. Watching the page costs nothing while the counter is idle.
  */
 export function useReportBusy(updates: UpdatesBridge | undefined = updatesBridge()): void {
   useEffect(() => {
     if (updates === undefined) return;
     let busy = false;
     const report = (): void => {
-      const now = document.querySelector(OPEN_DIALOG) !== null;
+      const now = fillingIn();
       if (now === busy) return;
       busy = now;
       updates.busy(now);
     };
     const observer = new MutationObserver(report);
-    observer.observe(document.body, { childList: true });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-unsaved'],
+    });
     report();
     return () => {
       observer.disconnect();

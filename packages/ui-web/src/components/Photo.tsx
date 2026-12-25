@@ -18,6 +18,7 @@ import { OverflowText } from './OverflowText.js';
 import { Skeleton } from './States.js';
 import { Tooltip } from './Tooltip.js';
 import { useDialogFocus } from './dialog-focus.js';
+import { usePortalHost } from './PortalHost.js';
 
 /** A photo's load state, the same four states the phone shows. */
 export type PhotoState =
@@ -221,6 +222,7 @@ export function PhotoViewer({
   readonly notice?: string | null | undefined;
   readonly labels: PhotoViewerLabels;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const photo = index === null ? undefined : photos[index];
   const { onCloseAutoFocus } = useDialogFocus(photo !== undefined);
@@ -245,7 +247,7 @@ export function PhotoViewer({
         if (!open) onClose();
       }}
     >
-      <RadixDialog.Portal>
+      <RadixDialog.Portal container={portalHost}>
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-neutral-950 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
         <RadixDialog.Content
           aria-describedby={undefined}

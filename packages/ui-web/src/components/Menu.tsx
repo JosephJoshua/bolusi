@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Tooltip } from './Tooltip.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface MenuItem {
   readonly key: string;
@@ -35,6 +36,7 @@ export function Menu({
   readonly header?: ReactNode;
   readonly align?: 'start' | 'end';
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   return (
     <RadixMenu.Root>
       {tooltip === undefined ? (
@@ -44,7 +46,7 @@ export function Menu({
           <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
         </Tooltip>
       )}
-      <RadixMenu.Portal>
+      <RadixMenu.Portal container={portalHost}>
         <RadixMenu.Content
           align={align}
           sideOffset={6}

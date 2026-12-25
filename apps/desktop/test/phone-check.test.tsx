@@ -70,6 +70,9 @@ it('ticks by click and by typed number, then flags the rest as not found', async
     'true',
   );
 
+  // Closing the window asks before the ticks are lost.
+  expect(byTestId('repair.desk.check').getAttribute('data-unsaved')).toBe('true');
+
   // The digits of the second phone's number leave only it; Enter ticks it and clears the box.
   const search = screen.getByRole('searchbox') as HTMLInputElement;
   fireEvent.change(search, { target: { value: phones[1]!.ticketNumber } });

@@ -60,7 +60,7 @@ import type { DeviceList } from '@bolusi/device/models/devices/model';
 import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import type { LoginResult } from '@bolusi/device/models/enrollment/model';
 import { tapTarget, type SwitcherUser } from '@bolusi/device/models/switcher/model';
-import { resolveZone } from '@bolusi/device/navigation/zone';
+import { resolveZone, type Zone } from '@bolusi/device/navigation/zone';
 import { withDraft, type UserWorkspace } from '@bolusi/device/state/user-workspaces';
 import { getLocale, setLocale, t, translateRoleKey } from '@bolusi/i18n';
 import { REPAIR_MODULE_ID, parseIntakeDraft } from '@bolusi/modules/repair';
@@ -77,9 +77,24 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
-import { Button, createDomVoiceDeck, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
+import {
+  Button,
+  createDomVoiceDeck,
+  PortalHost,
+  setDataArriving,
+  Spinner,
+  StatePanel,
+} from '@bolusi/ui-web';
 import { CircleAlert, Lock, LogOut, RefreshCw, Users } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   CORE_EVENTS,
@@ -98,7 +113,7 @@ import { AuthLayout } from './auth/AuthLayout.js';
 import { FirstPinScreen, PinScreen, type PinSubmitResult } from './auth/PinScreen.js';
 import { SwitcherScreen } from './auth/SwitcherScreen.js';
 import { createCaptureDialogs, type CaptureDialogs } from './capture-dialogs.js';
-import { CloseGuard } from './close-guard.js';
+import { CloseGuard, fillingIn } from './close-guard.js';
 import { windowHandoff } from './phone-handoff.js';
 import type { PcCapture } from './capture.js';
 import { useDecisionPrompt, type ApprovalPinPort, type ConfirmingOwner } from './approval-pin.js';
@@ -262,6 +277,35 @@ function roleOf(user: SwitcherUser | undefined): string {
   return names.filter((name) => name !== null).join(', ');
 }
 
+/** The counter a person has open, with the core's state it is drawn from. */
+interface OpenCounter {
+  readonly userId: string;
+  readonly state: CoreState;
+  /** Off while the screen is idle-locked: the page waits, hidden, for the same person. */
+  readonly shown: boolean;
+}
+
+/**
+ * The counter to keep mounted. An idle lock keeps the page as it was, with what was half filled in
+ * and the rights it was drawn with, until the same person's PIN brings it back. "Kunci layar", a
+ * switch, anyone else signing in and a blocked PC let it go.
+ */
+function openCounter(held: OpenCounter | null, zone: Zone, state: CoreState): OpenCounter | null {
+  const session = state.session;
+  if (session === null || zone.kind === 'enrollment') return null;
+  const userId = session.active?.userId ?? null;
+  const same = held !== null && held.userId === userId;
+  if (zone.kind === 'shell' && userId !== null) {
+    // Their rights are read again just after the PIN; the page returns with them, not without.
+    if (same && !held.shown && !session.rightsRead) return held;
+    return same && held.shown && held.state === state ? held : { userId, state, shown: true };
+  }
+  if (held === null) return null;
+  const waits = userId === null ? session.lockReason === 'idle_lock' : same && !held.shown;
+  if (!waits) return null;
+  return held.shown ? { ...held, shown: false } : held;
+}
+
 function LiveApp({
   client,
   state,
@@ -286,6 +330,14 @@ function LiveApp({
     switching,
     route: 'home',
   });
+  const [held, setHeld] = useState<OpenCounter | null>(null);
+  const counter = openCounter(held, zone, state);
+  if (counter !== held) setHeld(counter);
+  // Whether the page waiting behind the lock holds something unsaved, asked as it is hidden: the
+  // close guard and a quiet-time update leave it be.
+  const waiting = counter !== null && !counter.shown;
+  const [unsaved, setUnsaved] = useState(false);
+  useLayoutEffect(() => setUnsaved(waiting && fillingIn()), [waiting]);
 
   // Asked once this browser is registered: it may otherwise clear unsent work when space runs low.
   const keepData = state.platform === 'web' && state.device === 'active';
@@ -343,84 +395,97 @@ function LiveApp({
   const storeName = state.deviceInfo?.storeName ?? null;
   const users = session?.users ?? null;
 
-  switch (zone.kind) {
-    case 'enrollment':
-      if (state.request !== null) {
+  const gate = ((): React.JSX.Element | null => {
+    switch (zone.kind) {
+      case 'enrollment':
+        if (state.request !== null) {
+          return (
+            <RequestWaitingScreen
+              request={state.request}
+              onCheck={() => client.call<void>('enrollment.checkRequest')}
+              onCancel={() => client.call<void>('enrollment.cancelRequest')}
+            />
+          );
+        }
         return (
-          <RequestWaitingScreen
-            request={state.request}
-            onCheck={() => client.call<void>('enrollment.checkRequest')}
-            onCancel={() => client.call<void>('enrollment.cancelRequest')}
+          <EnrolScreen
+            key={zone.revoked ? 'revoked' : 'enrol'}
+            revoked={zone.revoked}
+            web={state.platform === 'web'}
+            onCancel={zone.voluntary ? () => setReenrolling(false) : undefined}
+            calls={{
+              login: (request) => client.call<LoginResult>('enrollment.login', request),
+              enroll: (request) => client.call<void>('enrollment.enroll', request),
+              request: (request) => client.call<void>('enrollment.request', request),
+              heldPhone: () => client.call<HeldPhone | null>('enrollment.heldPhone'),
+              leave: () => client.call<SignOutOutcome>('enrollment.leave'),
+              finish() {
+                setReenrolling(false);
+                client.call('enrollment.finish').catch(() => undefined);
+              },
+            }}
+          />
+        );
+      case 'switcher': {
+        const current = users?.find((user) => user.id === activeUserId);
+        return (
+          <SwitcherScreen
+            storeName={storeName}
+            users={users}
+            usersError={session?.usersError ?? null}
+            pinRows={session?.pinRows ?? {}}
+            lockReason={zone.mode === 'lock' ? (session?.lockReason ?? 'idle_lock') : null}
+            current={current === undefined ? null : { id: current.id, name: current.name }}
+            onPick={(user) => setPinFor(user.id)}
+            onBack={() => setSwitching(false)}
+            onReenrol={() => setReenrolling(true)}
           />
         );
       }
-      return (
-        <EnrolScreen
-          key={zone.revoked ? 'revoked' : 'enrol'}
-          revoked={zone.revoked}
-          web={state.platform === 'web'}
-          onCancel={zone.voluntary ? () => setReenrolling(false) : undefined}
-          calls={{
-            login: (request) => client.call<LoginResult>('enrollment.login', request),
-            enroll: (request) => client.call<void>('enrollment.enroll', request),
-            request: (request) => client.call<void>('enrollment.request', request),
-            heldPhone: () => client.call<HeldPhone | null>('enrollment.heldPhone'),
-            leave: () => client.call<SignOutOutcome>('enrollment.leave'),
-            finish() {
-              setReenrolling(false);
-              client.call('enrollment.finish').catch(() => undefined);
-            },
-          }}
-        />
-      );
-    case 'switcher': {
-      const current = users?.find((user) => user.id === activeUserId);
-      return (
-        <SwitcherScreen
-          storeName={storeName}
-          users={users}
-          usersError={session?.usersError ?? null}
-          pinRows={session?.pinRows ?? {}}
-          lockReason={zone.mode === 'lock' ? (session?.lockReason ?? 'idle_lock') : null}
-          current={current === undefined ? null : { id: current.id, name: current.name }}
-          onPick={(user) => setPinFor(user.id)}
-          onBack={() => setSwitching(false)}
-          onReenrol={() => setReenrolling(true)}
-        />
-      );
+      case 'pin':
+        return (
+          <PinGate
+            client={client}
+            storeName={storeName}
+            user={users?.find((user) => user.id === zone.userId)}
+            session={session}
+            onOpened={() => {
+              // Absen masuk is asked of whoever opens the PC with their PIN.
+              noteSignIn(zone.userId);
+              setPinFor(null);
+              setSwitching(false);
+            }}
+            onBack={() => setPinFor(null)}
+          />
+        );
+      case 'shell':
+        return counter?.shown === true ? null : <BootScreen failed={false} />;
     }
-    case 'pin':
-      return (
-        <PinGate
-          client={client}
-          storeName={storeName}
-          user={users?.find((user) => user.id === zone.userId)}
-          session={session}
-          onOpened={() => {
-            // Absen masuk is asked of whoever opens the PC with their PIN.
-            noteSignIn(zone.userId);
-            setPinFor(null);
-            setSwitching(false);
-          }}
-          onBack={() => setPinFor(null)}
-        />
-      );
-    case 'shell':
-      if (session === null || active === null) return <BootScreen failed={false} />;
-      return (
-        <LiveCounter
-          key={active.userId}
-          client={client}
-          state={state}
-          session={session}
-          userId={active.userId}
-          user={users?.find((user) => user.id === active.userId)}
-          capture={capture}
-          onSwitch={() => setSwitching(true)}
-          onReenrol={() => setReenrolling(true)}
-        />
-      );
-  }
+  })();
+  const drawn = counter?.state.session ?? null;
+  return (
+    <>
+      {gate}
+      {waiting && unsaved ? <div hidden data-unsaved="true" /> : null}
+      {counter === null || drawn === null ? null : (
+        // Hidden is out of sight, the keyboard and screen readers, dialogs included, and does no work.
+        <PortalHost key={counter.userId} hidden={!counter.shown}>
+          <Activity mode={counter.shown ? 'visible' : 'hidden'}>
+            <LiveCounter
+              client={client}
+              state={counter.state}
+              session={drawn}
+              userId={counter.userId}
+              user={drawn.users?.find((user) => user.id === counter.userId)}
+              capture={capture}
+              onSwitch={() => setSwitching(true)}
+              onReenrol={() => setReenrolling(true)}
+            />
+          </Activity>
+        </PortalHost>
+      )}
+    </>
+  );
 }
 
 function PinGate({
