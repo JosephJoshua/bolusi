@@ -48,7 +48,7 @@ export interface AheadModel {
   readonly headline: AheadHeadline;
   /** The money at the end of each day; null before there is an estimate. */
   readonly chart:
-    | (Pick<AssistantDays, 'points' | 'kind' | 'resting'> & {
+    | (Pick<AssistantDays, 'points' | 'kind' | 'whole' | 'resting'> & {
         readonly legend: { readonly value: string; readonly compare: string } | null;
         readonly label: string;
         /** "Ini perkiraan …": said wherever the estimate is. */
@@ -360,6 +360,7 @@ function chartOf(res: AheadRes, day: (of: string) => string): NonNullable<AheadM
     left < 0 ? t('auth.ahead.lacking', { amount: atMost(-left) }) : atLeast(left);
   return {
     kind: 'area',
+    whole: false,
     points: res.days.map((one) => ({
       key: one.day,
       value: one.left,

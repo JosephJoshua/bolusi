@@ -33,7 +33,7 @@ import {
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
 import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
 import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
-import { drawerChoiceStorage, statementQrisStorage } from '@bolusi/device/bootstrap/drawer-choice';
+import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createDeviceRequestTransport,
   createEnrollTransport,
@@ -85,6 +85,7 @@ import {
   createFetchOrderReader,
   type KtpImage,
   createFetchNotaReader,
+  type AskSent,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -166,7 +167,6 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type AiFindingVerdict,
-  type AskPhoto,
   type ChartSpec,
   type ChatSearchAsk,
   type ChatSyncRequest,
@@ -187,7 +187,7 @@ import {
   type ReportOpen,
 } from '@bolusi/schemas';
 
-import { plainReplies, type Handlers } from '../main/rpc.js';
+import type { Handlers, PlainAnswers } from '../main/rpc.js';
 import {
   actingDeviceAdmin,
   actingDeviceBlocker,
@@ -1420,7 +1420,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     emit();
   }
 
-  const handlers = plainReplies({
+  const handlers = {
     // ── Enrolment ───────────────────────────────────────────────────────────────────────────────
     async 'enrollment.login'(request: { loginIdentifier: string; password: string }) {
       const login = await requireEnrollment().controller.login(request);
@@ -1757,8 +1757,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       question: string,
       conversationId?: string,
       askId?: string,
-      offered = false,
-      photos: readonly AskPhoto[] = [],
+      sent: AskSent = {},
     ) => {
       if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
       const abort = new AbortController();
@@ -1768,8 +1767,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       };
       try {
         return await assistantFor(userId).ask(question, conversationId, {
-          offered,
-          photos,
+          ...sent,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),
@@ -1926,7 +1924,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       repairFor(userId).money.checkSpend?.(asked) ?? Promise.resolve(null),
     'money.statementElsewhere': (userId: string, ask: StatementElsewhereReq) =>
       repairFor(userId).money.statementElsewhere?.(ask) ??
-      Promise.resolve({ kind: 'unavailable' as const, alone: false }),
+      Promise.resolve({ kind: 'unavailable' as const }),
     // The drawer this PC takes cash into: the PC's own setting, whoever is signed in.
     'money.drawer.read': async (userId: string) => {
       repairFor(userId);
@@ -1935,14 +1933,6 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'money.drawer.write': async (userId: string, drawer: string) => {
       repairFor(userId);
       if (app !== null) await drawerChoiceStorage(app.db.db).write(drawer);
-    },
-    'money.statementQris.read': async (userId: string) => {
-      repairFor(userId);
-      return app === null ? null : statementQrisStorage(app.db.db).read();
-    },
-    'money.statementQris.write': async (userId: string, paidInto: string) => {
-      repairFor(userId);
-      if (app !== null) await statementQrisStorage(app.db.db).write(paidInto);
     },
     // QRIS through Xendit: server calls as the same person, made from here like the staff calls.
     'money.qris.connections': (userId: string) => qrisOf(userId).connections(),
@@ -2160,7 +2150,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'handoff.ask': (id: string, ask: HandoffAsk) => handoff.ask(id, ask),
     'handoff.withdraw': (id: string, seq: number) => handoff.withdraw(id, seq),
     'handoff.unpair': (id: string) => handoff.unpair(id),
-  });
+  } satisfies Handlers;
+  handlers satisfies PlainAnswers<typeof handlers>;
 
   return {
     handlers,

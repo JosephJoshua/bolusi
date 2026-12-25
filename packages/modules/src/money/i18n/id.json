@@ -564,8 +564,8 @@
     "cashOutLimitHint": "Berlaku untuk setor ke pemilik dan biaya toko.",
     "limitRequired": "Isi batas uang keluar.",
     "nameTaken": "Sudah ada laci dengan nama ini.",
-    "holdsCash": "Laci ini masih berisi {amount}. Pindahkan uangnya terlebih dahulu.",
-    "holdsCashBlind": "Laci ini masih berisi uang. Pindahkan uangnya terlebih dahulu."
+    "holdsCash": "Laci ini masih berisi {amount}. Pindahkan uangnya dulu.",
+    "holdsCashBlind": "Laci ini masih berisi uang. Pindahkan uangnya dulu."
   },
   "category": {
     "other": "Lainnya",
@@ -722,7 +722,7 @@
     "saved": "{count} transaksi ditandai cocok.",
     "problem": {
       "notRead": "File ini tidak terbaca. Unduh mutasi sebagai CSV atau Excel, bukan PDF.",
-      "pdf": "File PDF tidak dapat digunakan. Unduh mutasi sebagai CSV atau Excel.",
+      "pdf": "File PDF tidak bisa digunakan. Unduh mutasi sebagai CSV atau Excel.",
       "empty": "File ini kosong. Unduh ulang mutasi dari internet banking.",
       "locked": "File Excel ini dikunci dengan kata sandi. Simpan ulang tanpa kata sandi, lalu pilih lagi.",
       "dateNotRead": "Tanggal di baris {row} tidak terbaca. Unduh ulang mutasi dengan tanggal berurutan hari, bulan, tahun.",
@@ -890,7 +890,7 @@
       "payment": "Batalkan pembayaran",
       "bank": "Batalkan saldo awal"
     },
-    "allBanks": "Semua rekening bank sudah memiliki saldo awal."
+    "allBanks": "Semua rekening bank sudah punya saldo awal."
   },
   "recurring": {
     "title": "Biaya rutin",

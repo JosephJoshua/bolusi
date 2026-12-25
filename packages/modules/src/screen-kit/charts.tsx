@@ -99,9 +99,8 @@ export interface Overview<O, P extends string, F extends string> {
 }
 
 /**
- * Beranda's cards for a period and a store, counted again on each change. While loading, the last
- * cards stay as they were (`last`) rather than blanking the page. When a count fails they stay only
- * if they answer the same question: never another period's or store's under the one now picked.
+ * Beranda's cards for a period and a store, counted again on each change. While loading, or when
+ * a reload fails, the last cards stay as they were (`last`) rather than blanking the page.
  */
 export function useOverview<O, P extends string, F extends string>(
   load: (
@@ -117,22 +116,17 @@ export function useOverview<O, P extends string, F extends string>(
   const [state, setState] = useState<OverviewState<O, F>>({ kind: 'loading', last: null });
   const live = useLive();
   const asked = useRef(0);
-  // The question the cards on the page answer.
-  const answered = useRef<readonly unknown[]>([]);
   const reload = useCallback(() => {
     const ask = (asked.current += 1);
-    const question = [load, period, storeId];
     setState((now) => ({ kind: 'loading', last: lastOf(now) }));
     void load(period, storeId).then((outcome) => {
       // Only the latest question fills the page: a slow answer for an old switch is dropped.
       if (!live.current || ask !== asked.current) return;
-      if ('overview' in outcome) answered.current = question;
-      const same = question.every((part, at) => part === answered.current[at]);
       setState((now): OverviewState<O, F> => {
         if ('overview' in outcome) return outcome;
         const failed: { readonly kind: F; readonly last: O | null } = {
           kind: outcome.kind,
-          last: same ? lastOf(now) : null,
+          last: lastOf(now),
         };
         return failed;
       });

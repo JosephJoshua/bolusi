@@ -14,46 +14,26 @@ export interface Channel {
 
 export type Handlers = Readonly<Record<string, (...args: never[]) => unknown>>;
 
-/** Values with no fields of their own to look into: they cross as they are. */
-type Leaf =
-  | string
-  | number
-  | bigint
-  | boolean
-  | symbol
-  | null
-  | undefined
-  | void
-  | Date
-  | ArrayBuffer
-  | ArrayBufferView;
-
-/** Whether a value of `T` holds a function anywhere a caller could reach (eight levels down). */
-type HoldsFunction<T, Depth extends readonly 0[] = []> = Depth['length'] extends 8
-  ? false
-  : unknown extends T
-    ? false
-    : T extends (...args: never[]) => unknown
-      ? true
-      : T extends Leaf
-        ? false
-        : T extends readonly (infer Item)[]
-          ? HoldsFunction<Item, [...Depth, 0]>
-          : { [K in keyof T]-?: HoldsFunction<T[K], [...Depth, 0]> }[keyof T];
-
-type PlainReplies<H extends Handlers> = {
-  readonly [K in keyof H]: true extends HoldsFunction<Awaited<ReturnType<H[K]>>>
-    ? 'a reply holds a function, which cannot cross a port: send plain data'
-    : H[K];
-};
-
 /**
- * `handlers` as `serve` takes them, checked while their types are known: a reply is copied to the
- * other end, and a function in one makes the whole reply fail (`DataCloneError`).
+ * Whether a value of type `T` holds a function somewhere. A port cannot carry one: sending it throws,
+ * and the caller sees a failed call.
  */
-export function plainReplies<const H extends Handlers>(handlers: H & PlainReplies<H>): H {
-  return handlers;
-}
+type HoldsFunction<T> = T extends (...args: never[]) => unknown
+  ? true
+  : T extends object
+    ? T extends ArrayBufferView | ArrayBuffer | Date
+      ? false
+      : T extends readonly (infer Item)[]
+        ? HoldsFunction<Item>
+        : true extends { [K in keyof T]-?: HoldsFunction<T[K]> }[keyof T]
+          ? true
+          : false
+    : false;
+
+/** `H` when every answer is plain data; a call whose answer holds a function has type `never`. */
+export type PlainAnswers<H extends Handlers> = {
+  [K in keyof H]: true extends HoldsFunction<Awaited<ReturnType<H[K]>>> ? never : H[K];
+};
 
 /** What a thrown value becomes on the wire: every own enumerable field plus name and message. */
 export interface WireError {

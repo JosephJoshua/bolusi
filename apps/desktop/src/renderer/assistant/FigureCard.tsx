@@ -1,7 +1,7 @@
 // One Tanya AI figure as a card on the PC (docs/ai.md): what it counts, over which days and
 // stores, its total, and its breakdown drawn as a ranking or a day chart. Tanya AI and Beranda show it.
 import { clsx } from 'clsx';
-import { axisAmount, type AssistantFigure } from '@bolusi/device/models/assistant/figure';
+import { axisTick, type AssistantFigure } from '@bolusi/device/models/assistant/figure';
 import { t } from '@bolusi/i18n';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react';
 import { RankChart, TrendChart } from '@bolusi/ui-web';
@@ -98,8 +98,8 @@ export function FigureCard({
             resting={figure.days.resting}
             kind={figure.days.kind}
             points={figure.days.points}
-            formatTick={axisAmount(figure.days.unit)}
-            whole={figure.days.unit !== 'rupiah'}
+            formatTick={axisTick(figure.days.whole)}
+            whole={figure.days.whole}
             legend={legend}
             label={`${figure.title}, ${figure.days.peak}`}
             testId={`${TEST_ID}.days`}

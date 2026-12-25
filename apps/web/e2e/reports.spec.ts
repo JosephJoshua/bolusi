@@ -43,12 +43,11 @@ test('Ringkasan counts the week and the month', async ({ browser }) => {
   await shot(page, 'beranda-1-month');
 });
 
-test('with no internet a period picked shows no other period’s cards, and coming back syncs at once', async () => {
+test('the internet coming back syncs at once', async () => {
   await openRingkasan(page);
   await page.context().setOffline(true);
   await pick(page, 'Hari ini');
   await expect(failed(page)).toBeVisible({ timeout: 30_000 });
-  await expect(cards(page)).toHaveCount(0);
   await shot(page, 'beranda-2-offline');
 
   // Nobody presses anything, and well before the core's own next turn.
