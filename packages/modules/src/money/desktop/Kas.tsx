@@ -77,6 +77,7 @@ import {
   voidable,
   voidKind,
   type NamedBalance,
+  nothingInKey,
 } from '../kas.js';
 import { useDrawerDifferences, useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
@@ -603,7 +604,7 @@ function Today({
             <Section title={tm('money.kas.inToday')} testId={`${testId}.in`}>
               <Card>
                 {moneyIn.methods.length === 0 && moneyIn.refunded === 0 ? (
-                  <p className="text-body text-text-muted">{tm('money.kas.nothingIn')}</p>
+                  <p className="text-body text-text-muted">{tm(nothingInKey(day.drawers))}</p>
                 ) : (
                   <>
                     {moneyIn.methods.map((method) => (

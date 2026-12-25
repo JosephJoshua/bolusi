@@ -62,6 +62,22 @@ test('between accounts: only the owners’ book has it, and a cancel takes both 
   ).rejects.toBeInstanceOf(DomainError);
 });
 
+test('money left in an account since switched off can still be moved out, never in', async () => {
+  const w = await world(8405);
+  await w.move({ from: w.bca, to: w.bri, amount: 300_000 });
+  await w.harness.money(
+    'saveAccount',
+    { accountId: w.bri.slice('account:'.length), kind: 'transfer', name: 'BRI', active: false },
+    w.harness.ownerId,
+  );
+  await w.move({ from: w.bri, to: w.bca, amount: 200_000 });
+  await w.move({ from: w.bri, to: 'cash', amount: 100_000 });
+  expect(await w.held('cash', w.bca, w.bri)).toStrictEqual([100_000, -100_000, 0]);
+  await expect(w.move({ from: w.bca, to: w.bri, amount: 1_000 })).rejects.toBeInstanceOf(
+    DomainError,
+  );
+});
+
 test('a charge alone taken back leaves the move', async () => {
   const w = await world(8403);
   await w.move({ from: w.bca, to: w.bri, amount: 100_000, fee: 6_500 });

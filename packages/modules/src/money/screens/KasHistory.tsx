@@ -4,7 +4,7 @@
  * with its reason; the books reverse it (money/applier.ts).
  */
 import { useVoidPayment } from '../void-ask.js';
-import { formatDay, formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, formatTime, t } from '@bolusi/i18n';
 import {
   Amount,
   AmountRow,
@@ -51,10 +51,8 @@ import {
   WHOLE_DAY,
 } from '../day-records.js';
 import {
-  accountLabel,
   dayStart,
   factsLine,
-  bankRoute,
   historyLine,
   recordTitle,
   historyPlaceOptions,
@@ -64,7 +62,9 @@ import {
   voidable,
   type DocumentOpener,
   type HistoryLine,
+  recordFacts,
 } from '../kas.js';
+import { useMoneyCategories } from '../category-settings.js';
 import type { MoneyEntryRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 import { useOnVoidDecided, useVoidRequests } from '../void-ask.js';
@@ -458,13 +458,13 @@ export function VoidPaymentStep({
   // A tap on a record opens it to read; cancelling it is a choice made here, never the landing.
   const [cancelling, setCancelling] = useState(startCancelling);
   const named = accounts.status === 'ready' ? accounts.data : [];
-  const method =
-    bankRoute(entry, named, drawers) ?? accountLabel(entry.account ?? '', named, drawers);
+  const categories = useMoneyCategories();
+  const title = cancelling ? kind.title : recordTitle(entry);
 
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm(cancelling ? kind.title : recordTitle(entry))}
+      title={tm(title)}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       {...(cancelling
@@ -483,15 +483,13 @@ export function VoidPaymentStep({
     >
       <Amount value={entry.amount} size="title" testID={`${testID}.amount`} />
       <Text style={styles.muted}>
-        {[
-          customer,
-          method,
+        {recordFacts(
+          entry,
+          { accounts: named, drawers, categories, customer },
+          title,
           // The servisan or sale has its own line below when it opens from here.
-          opensDocument(entry, openDocument) ? null : entry.documentLabel,
-          formatDayTime(entry.createdAt),
-        ]
-          .filter((part) => part !== null && part !== '')
-          .join(' · ')}
+          !opensDocument(entry, openDocument),
+        )}
       </Text>
       {!opensDocument(entry, openDocument) ? null : (
         <View style={styles.gap}>

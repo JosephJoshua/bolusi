@@ -3103,13 +3103,16 @@ export const bookRecordedRule: Rule = async (op, { db }) => {
   }
 };
 
-/** Money leaves a bank account, or what a QRIS or card machine holds: never a drawer (Setor ke bank). */
+/**
+ * Money leaves a bank account, or what a QRIS or card machine holds: never a drawer (Setor ke bank).
+ * One switched off still holds what it took, so its money may leave it; none goes into it.
+ */
 async function requireBankSource(
-  ctx: Pick<DrawerCtx, 'db' | 'unheard' | 'stands'>,
+  { db }: Pick<DrawerCtx, 'db'>,
   op: SignedOperation,
   account: string,
 ): Promise<void> {
-  if (isDrawerKind(await requireAccountUsed(ctx, op, account))) {
+  if (isDrawerKind(await requireAccount(db, op, account, { includeInactive: true }))) {
     throw refuse('accountNotUsable', {
       code: 'VALIDATION_FAILED',
       details: { field: 'account', issue: 'not a bank account', account },
