@@ -8,6 +8,7 @@ import { refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { readTakenBackStoreJobs } from '../src/repair/below-list-flags.js';
 import { REPAIR_OP } from '../src/repair/constants.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -303,6 +304,23 @@ describe('a phone repaired by another store', () => {
     // Their store hears of it only once its own work is on the server.
     await sync(second, true);
     expect(flags).toEqual(['repair.refusal.storeJobTakenBack']);
+    // Their owner reads it in Perlu dicek as the servisan opened there, by the job it is flagged on.
+    const [{ id: jobId }] = (await second.db
+      .selectFrom('repairStoreJobs')
+      .select('id')
+      .execute()) as [{ id: string }];
+    const port = (query: unknown) => ({ userId: second.ownerId, hasPermission: () => true, query });
+    const conflicts = port(() =>
+      Promise.resolve({
+        rows: [{ id: 'c-1', entityId: jobId, authors: [second.cashierId], detectedAt: 1 }],
+      }),
+    );
+    const rt = port((name: 'listTickets', input: unknown) =>
+      second.query(name, input as never, second.ownerId),
+    );
+    expect(await readTakenBackStoreJobs(rt as never, conflicts as never)).toMatchObject([
+      { conflictId: 'c-1', ticket: { id: theirs }, closedAt: expect.any(Number) },
+    ]);
     for (const h of [first, server]) {
       expect((await ticketOf(h, ticketId)).outsideJobs).toMatchObject([
         { price: PRICE, theirBill: true },

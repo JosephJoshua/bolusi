@@ -2237,6 +2237,7 @@ export function demoRepairRuntime(
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
     storeJobs: () => page(incoming),
+    takenStoreJobs: () => page([]),
     outsideTechnicians: () =>
       page(
         outsideNames(

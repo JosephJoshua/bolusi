@@ -1506,6 +1506,12 @@
       "notFinished": "Servisan ini dibuka lagi",
       "changed": "Alasan sudah diubah: {reason}"
     },
+    "storeJobBack": {
+      "title": "HP toko lain perlu dipastikan",
+      "note": "{name} sudah mencatat HP ini kembali atau hilang. Pastikan HP dan biayanya dengan toko itu.",
+      "takenIn": "Diterima",
+      "closed": "Dicatat {name}"
+    },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"
     },

@@ -1025,6 +1025,12 @@ describe('another store’s phone taken in after its own store closed the job', 
       .execute();
     await seedRepairTicket(db, { ...s.phone, storeId: OTHER_STORE }, THERE);
     await seedRepairTicket(db, s.pc, HERE);
+    // Opened in the intake that takes the phone in.
+    await db
+      .updateTable('repairTickets')
+      .set({ createdBy: s.pc.userId, createdAt: BigInt(T0 + 5 * MINUTE) })
+      .where('id', '=', HERE)
+      .execute();
     await db
       .insertInto('repairStoreJobs')
       .values({

@@ -1506,6 +1506,12 @@
       "notFinished": "This servisan was opened again",
       "changed": "Reason changed to: {reason}"
     },
+    "storeJobBack": {
+      "title": "Another store’s phone to confirm",
+      "note": "{name} had recorded this phone as back or lost. Check the phone and its bill with that store.",
+      "takenIn": "Taken in",
+      "closed": "Recorded by {name}"
+    },
     "accessoryRemoved": {
       "title": "Accessories removed"
     },

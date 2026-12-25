@@ -466,6 +466,52 @@ export const storeJobsQuery = {
   },
 } as const;
 
+/** The servisan opened here for another store's phone, by the job it was taken in for. */
+export interface TakenStoreJob {
+  readonly id: string;
+  readonly ticketId: string;
+  /** When its own store recorded the phone back or lost; null while it has not. */
+  readonly closedAt: number | null;
+}
+
+export const takenStoreJobsInput = z.object({ ids: z.array(z.string().min(1)).max(200) }).strict();
+
+/** The servisan of the jobs named, for the flags an owner reads by job. */
+export const takenStoreJobsQuery = {
+  name: 'takenStoreJobs',
+  permission: REPAIR_PERMISSION.read,
+  input: takenStoreJobsInput,
+  handler: async (
+    { ids }: z.output<typeof takenStoreJobsInput>,
+    qctx: QueryContext<RepairDatabase>,
+  ): Promise<QueryPage<TakenStoreJob>> => {
+    const rows =
+      ids.length === 0
+        ? []
+        : await qctx.db
+            .selectFrom('repairStoreJobs')
+            .select(['id', 'takenTicketId', 'closedAt'])
+            .where('tenantId', '=', qctx.tenantId)
+            .where('toStoreId', '=', qctx.storeId ?? '')
+            .where('id', 'in', ids)
+            .execute();
+    return {
+      rows: rows.flatMap((row) =>
+        row.takenTicketId === null
+          ? []
+          : [
+              {
+                id: row.id,
+                ticketId: row.takenTicketId,
+                closedAt: row.closedAt === null ? null : Number(row.closedAt),
+              },
+            ],
+      ),
+      nextCursor: null,
+    };
+  },
+} as const;
+
 /**
  * This store's own finished repairs that phones on their way here come back from: the first store's
  * claim names its earlier servisan, whose repair this store did. Only one with a warranty that no

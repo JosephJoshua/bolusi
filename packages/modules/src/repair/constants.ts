@@ -523,6 +523,8 @@ export const REPAIR_CONFLICT_KEY = {
   claimPartMissing: 'repair_ticket.claim_part_missing',
   /** Not two devices: a part taken offline for a servisan another device had cancelled meanwhile. */
   partAfterCancel: 'repair_ticket.part_after_cancel',
+  /** Another store's phone taken in offline after that store recorded it back or lost: its refusal's key. */
+  storeJobTakenBack: 'repair.refusal.storeJobTakenBack',
   /** Not two devices: the server's look at the handover photo saw another phone than intake's. */
   handoverOtherPhone: 'repair_ticket.handover_other_phone',
   /** Not two devices: the handover photo shows damage the intake photo does not. */
