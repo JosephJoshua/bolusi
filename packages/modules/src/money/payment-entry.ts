@@ -4,7 +4,7 @@
 // approval code (`referenceRequired`). A QRIS line on a method connected to Xendit is paid by
 // showing the customer a QR (qris-hooks.tsx): it is never recorded from here, since the server
 // records the payment once Xendit confirms it, unless the counter falls back to taking it by hand.
-import { formatMoney, formatNumber } from '@bolusi/i18n';
+import { amountDigits, formatMoney, formatNumber } from '@bolusi/i18n';
 import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 
 import {
@@ -131,7 +131,7 @@ export function changeToCheck(payments: readonly PaymentInput[]): ChangeToCheck 
 
 /** The digits of what was typed into an amount field, or null when it is too long to be money. */
 export function digitsOf(text: string): string | null {
-  const digits = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const digits = amountDigits(text).replace(/^0+(?=\d)/, '');
   return digits.length > MAX_DIGITS ? null : digits;
 }
 
@@ -142,7 +142,7 @@ export function digitsText(digits: string): string {
 
 /** Whole rupiah from typed digits; null when empty. */
 export function rupiah(text: string): number | null {
-  const digits = text.replace(/\D/g, '');
+  const digits = amountDigits(text);
   return digits === '' ? null : Number(digits);
 }
 

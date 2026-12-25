@@ -1,5 +1,6 @@
 // One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), moving
 // damaged parts to Rusak and back, archiving or restoring the item, and its Modal awal. The screens only draw them.
+import { amountDigits } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -202,7 +203,7 @@ export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostF
     text: groupedRupiah(digits),
     setText: (next) => {
       if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-      setDigits(next.replace(/\D/g, ''));
+      setDigits(amountDigits(next));
       setMissing(false);
     },
     unitCost,

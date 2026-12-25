@@ -1,5 +1,5 @@
 /** PriceStep — a delivered part's buy price, for people who may see them ("Lihat harga beli"). */
-import { formatMoney } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import { TextInput, border, color, numeric, space, type, Text } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -55,7 +55,7 @@ export function PriceStep({
           value={rupiahFieldText(digits, MAX_UNIT_COST)}
           onChangeText={(next) => {
             if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-            setDigits(next.replace(/\D/g, ''));
+            setDigits(amountDigits(next));
           }}
           keyboardType="number-pad"
           selectTextOnFocus

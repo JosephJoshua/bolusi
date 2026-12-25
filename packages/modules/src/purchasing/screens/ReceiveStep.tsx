@@ -9,7 +9,7 @@
  * sits beside the lines with the line picked banded on it; on a phone each marked line shows its own
  * strip of the page, and the pages open full screen. A line's part is changed on a pick step.
  */
-import { formatMoney, t } from '@bolusi/i18n';
+import { amountDigits, formatMoney, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -1035,7 +1035,7 @@ function PriceInput({
       value={rupiahFieldText(form.prices[itemId] ?? '', MAX_UNIT_COST)}
       onChangeText={(next) => {
         if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-        form.setPrice(itemId, next.replace(/\D/g, ''));
+        form.setPrice(itemId, amountDigits(next));
       }}
       keyboardType="number-pad"
       selectTextOnFocus

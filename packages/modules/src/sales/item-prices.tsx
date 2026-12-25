@@ -4,7 +4,7 @@
 //
 // A category left empty on the list buys at Umum's price, less its rule for the item's category; a store price left empty follows the
 // list again. Nothing is ever saved as Rp 0.
-import { formatMoney } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import { useMemo, useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
@@ -266,7 +266,7 @@ export function usePriceForm(
     set: (categoryId, digits) =>
       setRows((current) =>
         current.map((row) =>
-          row.categoryId === categoryId ? { ...row, digits: digits.replace(/\D/g, '') } : row,
+          row.categoryId === categoryId ? { ...row, digits: amountDigits(digits) } : row,
         ),
       ),
     save,

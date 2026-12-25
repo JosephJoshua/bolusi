@@ -3,7 +3,14 @@
 // price category they buy at, their bon limit and the bon they still owe. Each app only draws it.
 import { useState } from 'react';
 
-import { formatDay, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import {
+  amountDigits,
+  formatDay,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepCodeWhole,
+} from '@bolusi/i18n';
 
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { normalizePhone, phoneInvalid } from '../repair/contact.js';
@@ -363,7 +370,7 @@ export function useCustomerTermsForm(customerId: string): CustomerTermsForm {
     bonMode,
     setBonMode,
     bonDigits,
-    setBonDigits: (digits) => setBon(digits.replace(/\D/g, '')),
+    setBonDigits: (digits) => setBon(amountDigits(digits)),
     startBon: (row) => {
       const mode = bonModeOf(row.ownBonLimit);
       const digits = mode === 'own' ? String(row.ownBonLimit) : '';

@@ -3,7 +3,14 @@
  * draft through `update` and shows the problems the wizard hands it.
  */
 import type { PaymentDeposit } from '../../money/payment-entry.js';
-import { formatMoney, formatNumber, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
+import {
+  amountDigits,
+  formatMoney,
+  formatNumber,
+  formatPhone,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   Card,
   CoachedView,
@@ -1102,7 +1109,7 @@ export function PriceStep({
           prefix={tn('repair.desk.currency')}
           value={amountText(intakeDownPayment(draft))}
           onChangeText={(text) => {
-            if (acceptsRupiahText(text)) update({ downPayment: text.replace(/\D/g, '') });
+            if (acceptsRupiahText(text)) update({ downPayment: amountDigits(text) });
           }}
           keyboardType="number-pad"
           selectTextOnFocus

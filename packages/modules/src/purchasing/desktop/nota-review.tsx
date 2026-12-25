@@ -5,7 +5,7 @@
 // listed alone; the ordered parts the nota does not list follow them. The nota's total and what is
 // being received sit under the table. The rules and the state are the receive form's
 // (`receive-form.tsx`), the same as on the phone.
-import { formatMoney } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -747,7 +747,7 @@ function PriceCell({
       placeholder={none ? tp('purchasing.receive.nota.colPrice') : tp('purchasing.desk.currency')}
       onChange={(event) => {
         const text = event.target.value;
-        if (acceptsRupiahText(text, MAX_UNIT_COST)) form.setPrice(itemId, text.replace(/\D/g, ''));
+        if (acceptsRupiahText(text, MAX_UNIT_COST)) form.setPrice(itemId, amountDigits(text));
       }}
       onFocus={(event) => event.currentTarget.select()}
       className={cellClass(boxed)}
