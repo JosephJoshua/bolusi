@@ -8,6 +8,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import type { AttendanceKind } from './attendance.js';
 import { PAY_APPROVAL_KIND } from './constants.js';
 import { tpay } from './i18n.js';
+import { besideClock, type ShiftClock } from './shifts.js';
 
 export function isPayApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
   return row.kind === PAY_APPROVAL_KIND.advance || isClockApproval(row);
@@ -17,7 +18,18 @@ export function isClockApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
   return row.kind === PAY_APPROVAL_KIND.clockCorrection;
 }
 
-export function describePayApproval(row: ApprovalRow): ApprovalDescription {
+/** What a kasbon request reads beside itself where it is answered. */
+export interface KasbonAsked {
+  /** Where its money comes from, as a line ("Dari laci kas"): approving fails while that is short. */
+  readonly from: string;
+  /** What would come off pay each month with it, together with what they owe already. */
+  readonly cut: number;
+}
+
+export function describePayApproval(
+  row: ApprovalRow,
+  asked: KasbonAsked | null = null,
+): ApprovalDescription {
   const input = row.input;
   if (isClockApproval(row)) {
     const at = Number(input['at'] ?? 0);
@@ -28,7 +40,10 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
       }),
       // What is decided on: the time, where a request for money says how much.
       amount: formatTime(at),
-      notes: [tpay('pay.correction.approvalAfter')],
+      notes: [
+        ...(row.subject === null ? [] : [row.subject.label]),
+        tpay('pay.correction.approvalAfter'),
+      ],
     };
   }
   return {
@@ -40,12 +55,32 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
         ? [tpay('pay.approval.balanceAfter', { amount: formatMoney(row.counted) })]
         : []),
       tpay('pay.approval.installment', { amount: formatMoney(Number(input['installment'] ?? 0)) }),
+      ...(row.counted > row.amount && asked !== null
+        ? [tpay('pay.approval.cutAll', { amount: formatMoney(asked.cut) })]
+        : []),
+      ...(asked === null ? [] : [asked.from]),
       // Asked from the kasbon form the two are the same words, which the request shows itself.
       ...(input['reason'] === row.reason
         ? []
         : [tpay('pay.approval.reason', { reason: String(input['reason'] ?? '') })]),
     ],
   };
+}
+
+/** "Sudah tercatat hari itu: Masuk 08.40.": the clocks beside the one asked for, or that there are none. */
+export function clocksBeside(clocks: readonly ShiftClock[], asked: ShiftClock): string {
+  const beside = besideClock(clocks, asked);
+  return beside.length === 0
+    ? tpay('pay.correction.besideNone')
+    : tpay('pay.correction.beside', {
+        clocks: beside
+          .map((clock) =>
+            tpay(clock.kind === 'in' ? 'pay.clock.inAt' : 'pay.clock.outAt', {
+              time: formatTime(clock.at),
+            }),
+          )
+          .join(' · '),
+      });
 }
 
 /** "Pulang 23/12/2026 jam 17.05": a clock asked for or added, by its day and time. */

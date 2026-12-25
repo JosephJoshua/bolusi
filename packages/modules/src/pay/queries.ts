@@ -39,6 +39,7 @@ import { MONTH_PATTERN, PAY_PERMISSION } from './constants.js';
 import { holidayOf, openExtras, settledExtras, thrDueAt, thrTermsAt } from './extras-records.js';
 import { lastPayRecord } from './leavers.js';
 import {
+  dueMonth,
   NO_PAY_HISTORY,
   payMonthDue,
   unpaidMonths,
@@ -688,7 +689,7 @@ async function payPersonHandler(
 /**
  * Someone's own statement, read on the server for "Gaji saya" (server routes/pay.ts): a device
  * holds nobody's pay unless its people may read everyone's, so each person asks for theirs live.
- * The same figures as `payPerson`, with their kasbon always on it.
+ * The same figures as `payPerson` for the month Gaji pays them for, their kasbon always on it.
  */
 export async function ownStatement(
   db: unknown,
@@ -703,7 +704,9 @@ export async function ownStatement(
     hasPermission: (permission) => permission === PAY_PERMISSION.advances,
     rolesHeld: () => [],
   };
-  return (await payPersonHandler({ userId: scope.userId, at }, qctx)).rows[0]!;
+  const history = (await historiesOf(qctx, [scope.userId])).get(scope.userId) ?? NO_PAY_HISTORY;
+  const month = dueMonth(storeDayOf(at), history);
+  return (await payPersonHandler({ userId: scope.userId, at, month }, qctx)).rows[0]!;
 }
 
 /** The own statement, or why it could not be read: no connection, or anything else. */

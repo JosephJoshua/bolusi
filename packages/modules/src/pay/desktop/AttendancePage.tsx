@@ -63,6 +63,7 @@ import {
   filterOptions,
   flagNotes,
   leaveDaysText,
+  leaveRemoveText,
   lackingKind,
   leaveText,
   placeText,
@@ -85,6 +86,7 @@ import {
   type LeaveStartWith,
 } from '../leave-form.js';
 import {
+  CORRECTION_FOR_ANYONE,
   useCorrectionRemove,
   useOwnCorrections,
   type CorrectionStart,
@@ -137,11 +139,9 @@ function ClockToday({
 }): React.JSX.Element {
   const runtime = usePayRuntime();
   const clock = useClock(now);
-  const { today, mine, dayOff, people, next, phase, runner } = clock;
+  const { today, mine, status, start, people, next, phase, runner } = clock;
   const forgotten = useOwnCorrections(now);
   const { withdraw } = forgotten;
-  const setting = today.status === 'ready' ? today.data.setting : null;
-  const start = setting === null ? null : startLine(setting);
   const testId = 'pay.desk.clock';
   return (
     <TaskDialog
@@ -190,18 +190,14 @@ function ClockToday({
                   className="text-heading font-semibold text-text"
                   data-testid={`${testId}.status`}
                 >
-                  {mine === null || clockTimes(mine) === ''
-                    ? tpay(dayOff ? 'pay.schedule.todayOff' : 'pay.clock.notYet')
-                    : clockTimes(mine)}
+                  {status}
                 </p>
                 {mine !== null && mine.late > 0 ? (
                   <p className="text-body text-warning" data-testid={`${testId}.late`}>
                     {lateText(mine.late)}
                   </p>
                 ) : null}
-                {start === null || mine !== null ? null : (
-                  <p className="text-body text-text-muted">{start}</p>
-                )}
+                {start === null ? null : <p className="text-body text-text-muted">{start}</p>}
               </div>
               {forgotten.offered ? (
                 <Button
@@ -341,6 +337,14 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 icon={CalendarPlus}
                 onClick={() => setLeaveFor({ userId: null, day: null })}
                 data-testid={`${testId}.leave`}
+              />
+            ) : null}
+            {recordsLeave ? (
+              <Button
+                label={tpay('pay.correction.add')}
+                icon={Clock}
+                onClick={() => setCorrecting(CORRECTION_FOR_ANYONE)}
+                data-testid={`${testId}.addClock`}
               />
             ) : null}
             {recordsLeave && setting !== null ? (
@@ -499,7 +503,6 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                     name: person.name,
                     kind: lackingKind(person),
                     day: day.day,
-                    inAt: person.firstIn?.at ?? null,
                   });
                 }
               : null
@@ -533,6 +536,7 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
         <CorrectionDialog
           now={now}
           start={correcting}
+          people={attendance.leavePeople}
           onClose={() => setCorrecting(null)}
           onDone={(done) => {
             setCorrecting(null);
@@ -875,7 +879,7 @@ function PersonDayDialog({
         <ConfirmDialog
           open={confirming}
           title={tpay('pay.leave.removeTitle', { kind: leaveKindText(leave.kind) })}
-          message={tpay('pay.leave.removeMessage')}
+          message={leaveRemoveText(leave)}
           confirmLabel={tpay('pay.leave.removeConfirm')}
           cancelLabel={tpay('pay.leave.removeKeep')}
           closeLabel={t('core.action.close')}

@@ -3096,6 +3096,28 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   await sold(storeA, Date.UTC(2026, 0, 15, 2), 300_000_000);
   await sold(storeB, Date.UTC(2026, 1, 10, 2), 250_000_000);
   await sold(storeA, Date.UTC(2026, 1, 20, 2), 50_000_000);
+  // Sentani repaired a phone of Sorong Kota's: what it bills Sorong Kota is not the business's omzet.
+  const theirs = uuidv7(Date.UTC(2026, 1, 12, 2));
+  await h.idb.db
+    .insertInto('repairStoreJobs')
+    .values({
+      id: uuidv7(Date.UTC(2026, 1, 11, 2)),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      toStoreId: storeB,
+      ticketId: uuidv7(Date.UTC(2026, 1, 11, 3)),
+      ticketNumber: 'K-1',
+      deviceBrand: 'Samsung',
+      deviceModel: 'A55',
+      deviceColor: 'Hitam',
+      note: '',
+      sentAt: String(Date.UTC(2026, 1, 11, 2)),
+      sentBy: p.ownerUserId,
+      takenTicketId: theirs,
+    } as never)
+    .execute();
+  await line(storeB, 'receivable', Date.UTC(2026, 1, 13, 2), 900_000, 0, theirs);
+  await line(storeB, 'service_revenue', Date.UTC(2026, 1, 13, 2), 0, 900_000, theirs);
   const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
   /** Changed from the shared store device, proven with the approval PIN (a decision session). */
   const set = async (userId: string, settings: unknown, decides = true) =>

@@ -29,6 +29,7 @@ import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
 import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
@@ -687,6 +688,8 @@ export function moneyRuntimeOf(
       new Map([...(await documentCustomers(repair, documents))].map(([id, one]) => [id, one.name])),
     partiesOf: (entries) => moneyParties(repair, entries),
     kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
+    takesKasbon: (userId) =>
+      repair.pay?.colleagueHasPermission(userId, PAY_PERMISSION.manage) !== true,
   };
 }
 

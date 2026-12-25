@@ -184,7 +184,7 @@ export function AttentionList({
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
   const arriving = useDataArriving();
-  const setupSteps = useStoreSetup(setup?.port, now);
+  const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
   const waiting = useWaitingBrowsers(browsers);
@@ -645,7 +645,12 @@ export function AttentionList({
           const asked = leading !== undefined;
           const setupSection = !setupShown ? null : (
             <Section first={!asked} title={tn('repair.setup.title')} testID={`${testID}.setup`}>
-              <StoreSetupRows steps={setupRows} onOpen={setup.onOpen} testID={`${testID}.setup`} />
+              <StoreSetupRows
+                steps={setupRows}
+                limitRoles={limitRoles}
+                onOpen={setup.onOpen}
+                testID={`${testID}.setup`}
+              />
               {setupRows.length === setupSteps.length ? null : (
                 <View style={styles.sectionActions}>
                   <TextButton

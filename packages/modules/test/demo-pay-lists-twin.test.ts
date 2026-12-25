@@ -372,6 +372,11 @@ const WATCHED: Readonly<Record<string, Read>> = {
     },
   },
   schedules: { of, query: 'schedules' },
+  leaveUntil: {
+    of,
+    query: 'leaveUntil',
+    input: (w) => ({ after: storeDayOf(w.now()) }),
+  },
   unclosedDay: {
     of,
     query: 'unclosedDay',

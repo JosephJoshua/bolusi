@@ -64,6 +64,8 @@ import {
   nameWhole,
   payoutParts,
   taxYearLines,
+  refusedText,
+  taxYearNote,
   taxYearSettled,
   rateText,
   showsExtras,
@@ -95,10 +97,10 @@ export interface PersonPayProps {
   readonly onKasbon: () => void;
   readonly onRepay: (balance: number) => void;
   readonly onTerms: (statement: PayStatement) => void;
-  readonly onAdjust: () => void;
+  readonly onAdjust: (statement: PayStatement) => void;
   readonly onThrTerms: (terms: ThrTerms | null) => void;
-  readonly onThr: (due: ThrDue, taxOn: boolean) => void;
-  readonly onBonus: (taxOn: boolean) => void;
+  readonly onThr: (due: ThrDue, statement: PayStatement) => void;
+  readonly onBonus: (statement: PayStatement) => void;
   readonly onUndo: (undo: PayUndo) => void;
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -124,8 +126,18 @@ export function PersonPay({
   onClearNotice,
   testID = 'pay.person',
 }: PersonPayProps): React.JSX.Element {
-  const { pay, can, name, former, setsTerms, waiting, offersKasbon, withdraw, askWithdraw } =
-    usePersonPay(userId, now);
+  const {
+    pay,
+    can,
+    name,
+    former,
+    setsTerms,
+    waiting,
+    refused,
+    offersKasbon,
+    withdraw,
+    askWithdraw,
+  } = usePersonPay(userId, now);
   const askedText = useAskedText();
   const [, setReload] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -150,7 +162,14 @@ export function PersonPay({
         ]
       : []),
     ...(statement !== null && can.manage
-      ? [{ key: 'adjust', label: tpay('pay.person.adjust'), danger: false, onPress: onAdjust }]
+      ? [
+          {
+            key: 'adjust',
+            label: tpay('pay.person.adjust'),
+            danger: false,
+            onPress: () => onAdjust(statement),
+          },
+        ]
       : []),
     // Near its deadline the THR has a button of its own on the page.
     ...(statement !== null &&
@@ -162,7 +181,7 @@ export function PersonPay({
             key: 'thr',
             label: tpay('pay.thr.pay'),
             danger: false,
-            onPress: () => onThr(statement.thrDue!, statement.taxOn),
+            onPress: () => onThr(statement.thrDue!, statement),
           },
         ]
       : []),
@@ -243,7 +262,11 @@ export function PersonPay({
   const banner =
     notice !== null && notice !== undefined ? (
       <Banner variant="info" message={notice} onPress={onClearNotice} testID={`${testID}.notice`} />
-    ) : asked === undefined ? undefined : (
+    ) : asked === undefined ? (
+      refused === null ? undefined : (
+        <Banner variant="danger" message={refusedText(refused)} testID={`${testID}.refused`} />
+      )
+    ) : (
       <Banner
         variant="warning"
         icon="clock"
@@ -366,10 +389,10 @@ export function PersonPay({
                 onSet={setsTerms ? () => onThrTerms(null) : undefined}
                 onThr={
                   can.manage && thrPayable(statement.thrDue, now())
-                    ? () => onThr(statement.thrDue!, statement.taxOn)
+                    ? () => onThr(statement.thrDue!, statement)
                     : undefined
                 }
-                onBonus={can.manage ? () => onBonus(statement.taxOn) : undefined}
+                onBonus={can.manage ? () => onBonus(statement) : undefined}
                 testID={`${testID}.extras`}
               />
             )}
@@ -950,9 +973,7 @@ function TaxYearSection({
       title={tpay('pay.taxYear.title', { year: statement.month.slice(0, 4) })}
       testID={testID}
     >
-      <Text style={styles.sectionHint}>
-        {tpay(settled ? 'pay.taxYear.final' : 'pay.taxYear.hint')}
-      </Text>
+      <Text style={styles.sectionHint}>{taxYearNote(statement)}</Text>
       <Rows testID={`${testID}.lines`}>
         {taxYearLines(statement.taxYear, statement.ptkp, settled).map((line) => (
           <AmountRow

@@ -94,6 +94,8 @@ export interface MoneyRuntime extends MoneyPort, LiveSource {
    * (its `kasbonFromDeposit`). Absent on a build with no pay, where only the loss is offered.
    */
   readonly kasbonFromDeposit?: ((input: KasbonFromDeposit) => Promise<unknown>) | undefined;
+  /** Whether a deposit may become that person's kasbon: never an owner's, whom Gaji does not pay. */
+  readonly takesKasbon?: ((userId: string) => boolean) | undefined;
   /**
    * The customer each document is for, by document id, from the module that owns it (a servisan's
    * customer). Documents it cannot name are left out, and the lists show only their label.

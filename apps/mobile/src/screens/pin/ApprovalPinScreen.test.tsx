@@ -139,7 +139,37 @@ describe('asked by a decision', () => {
   });
 });
 
+const WRONG_OWNER = 'PIN persetujuan pemilik ini salah atau belum diatur.';
+
 describe('from Settings', () => {
+  test('of several owners the refused one stays, and another starts without the refusal', async () => {
+    const set = vi.fn(() => Promise.reject(new ApprovalPinError('wrongProof')));
+    const screen = render(
+      <ApprovalPinScreen
+        mode="setup"
+        person={{ id: 'mgr-1', name: 'Lina Kogoya' }}
+        port={port([], set)}
+        proofKinds={['owner']}
+        owners={[
+          { userId: 'owner-1', name: 'Andi' },
+          { userId: 'owner-2', name: 'Yosua' },
+        ]}
+        onDone={vi.fn()}
+      />,
+    );
+    fire(screen.get('approval-setup-owner-owner-2'), 'onPress');
+    enterPin(screen, 'approval-setup-owner', '111999');
+    enterPin(screen, 'approval-setup', '418273');
+    enterPin(screen, 'approval-setup', '418273');
+    await flush();
+    expect(screen.query('approval-setup-owners')).toBeNull();
+    expect(textsIn(screen.get('approval-setup-owner-pad.message'))).toContain(WRONG_OWNER);
+
+    fire(screen.get('approval-setup-other-owner'), 'onPress');
+    fire(screen.get('approval-setup-owner-owner-1'), 'onPress');
+    expect(textsIn(screen.get('approval-setup-owner-pad.message'))).not.toContain(WRONG_OWNER);
+  });
+
   test('on the person’s own phone there is no proof step', async () => {
     const p = port([]);
     const screen = render(
@@ -181,9 +211,7 @@ describe('from Settings', () => {
     enterPin(screen, 'approval-setup', '418273');
     enterPin(screen, 'approval-setup', '418273');
     await flush();
-    expect(textsIn(screen.get('approval-setup-owner-pad.message'))).toContain(
-      'PIN persetujuan pemilik salah.',
-    );
+    expect(textsIn(screen.get('approval-setup-owner-pad.message'))).toContain(WRONG_OWNER);
     enterPin(screen, 'approval-setup-owner', '222888');
     enterPin(screen, 'approval-setup', '418273');
     enterPin(screen, 'approval-setup', '418273');
