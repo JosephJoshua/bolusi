@@ -8,7 +8,13 @@ import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
 import { MAX_COUNTED_QTY, MAX_TYPED_COUNT, TAG_FACET } from '../constants.js';
 import { RusakCausePicker } from './RusakCausePicker.js';
-import { useCountStock, useMoveRusak, useOpeningCost, type RusakMove } from '../item-actions.js';
+import {
+  openingNote,
+  useCountStock,
+  useMoveRusak,
+  useOpeningCost,
+  type RusakMove,
+} from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { useItemForm } from '../item-form.js';
 import { useInventoryCatalog } from '../model-options.js';
@@ -638,23 +644,26 @@ export function ItemPackDialog({
   );
 }
 
-/** Modal awal: what the part's counted stock cost a piece, while it has no buy price here. */
+/** Modal awal: what the part's counted stock cost a piece, or a mistyped one corrected. */
 export function OpeningCostDialog({
   part,
+  saved,
   onClose,
   onDone,
 }: {
   readonly part: Pick<ItemRow, 'id'>;
+  /** The one typed before, to correct; null for the first. */
+  readonly saved: number | null;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useOpeningCost(part.id, onDone);
+  const form = useOpeningCost(part.id, saved, onDone);
   const testId = 'inventory.desk.opening';
   return (
     <TaskDialog
       title={ti('inventory.opening.title')}
       runner={form.runner}
-      dirty={form.text !== ''}
+      dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.opening.save')}
@@ -664,7 +673,7 @@ export function OpeningCostDialog({
     >
       <TextField
         label={ti('inventory.opening.field')}
-        hint={ti('inventory.opening.note')}
+        hint={openingNote(saved)}
         prefix={ti('inventory.cost.currency')}
         inputClassName="tabular text-right"
         value={form.text}

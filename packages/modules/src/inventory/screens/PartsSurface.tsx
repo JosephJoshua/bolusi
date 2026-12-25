@@ -64,7 +64,7 @@ type View =
   | { readonly kind: 'edit'; readonly part: ItemDetailRow }
   | { readonly kind: 'count'; readonly part: ItemRow }
   | { readonly kind: 'rusak'; readonly part: ItemRow; readonly move: RusakMove }
-  | { readonly kind: 'opening'; readonly part: ItemDetailRow }
+  | { readonly kind: 'opening'; readonly part: ItemDetailRow; readonly saved: number | null }
   | {
       readonly kind: 'prices';
       readonly part: ItemDetailRow;
@@ -324,7 +324,7 @@ function PartsViews({
         onEdit={(part) => setView({ kind: 'edit', part })}
         onCount={(part) => setView({ kind: 'count', part })}
         onRusak={(part, move) => setView({ kind: 'rusak', part, move })}
-        onSetOpening={(part) => setView({ kind: 'opening', part })}
+        onSetOpening={(part, saved) => setView({ kind: 'opening', part, saved })}
         onEditPrices={(part, list, cost) => setView({ kind: 'prices', part, list, cost })}
         onOpenPart={(itemId) => openPart(itemId)}
         onAddOption={(part) => setView({ kind: 'addOption', part })}
@@ -468,6 +468,7 @@ function PartsViews({
           <OpeningCostStep
             chrome={chrome}
             part={view.part}
+            saved={view.saved}
             onDone={() => openPart(view.part.id, 'inventory.opening.done')}
             onCancel={() => openPart(view.part.id)}
             onRegisterDiscardGuard={registerGuard}

@@ -75,7 +75,8 @@ type Task =
   | 'reorder'
   | 'pack'
   | 'consignment'
-  | 'opening'
+  /** Modal awal, over the one typed before; null for the first. */
+  | { readonly opening: number | null }
   | 'labels'
   | { readonly ask: StockAsk }
   | { readonly warranty: number | null }
@@ -429,9 +430,9 @@ export function PartPane({
         {seesCosts && !row.service ? (
           <PartCostSection
             itemId={row.id}
-            onSetOpening={() => {
+            onSetOpening={(opening) => {
               say(null);
-              setTask('opening');
+              setTask({ opening });
             }}
           />
         ) : null}
@@ -546,6 +547,19 @@ export function PartPane({
   }
 
   function renderTask(row: ItemDetailRow): React.JSX.Element | null {
+    if (typeof task === 'object' && 'opening' in task) {
+      return (
+        <OpeningCostDialog
+          part={row}
+          saved={task.opening}
+          onClose={() => setTask('none')}
+          onDone={() => {
+            setTask('none');
+            setDone(ti('inventory.opening.done'));
+          }}
+        />
+      );
+    }
     if (typeof task === 'object' && 'warranty' in task) {
       return (
         <SupplierWarrantyDialog
@@ -586,17 +600,6 @@ export function PartPane({
             onDone={() => {
               setTask('none');
               setDone(ti(`inventory.rusak.${task}.done`));
-            }}
-          />
-        );
-      case 'opening':
-        return (
-          <OpeningCostDialog
-            part={row}
-            onClose={() => setTask('none')}
-            onDone={() => {
-              setTask('none');
-              setDone(ti('inventory.opening.done'));
             }}
           />
         );

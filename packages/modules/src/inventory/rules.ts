@@ -798,9 +798,10 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
 
 /**
  * Modal awal: a price on a count's movement, for stock that was counted rather than bought
- * (a new item with shelf stock, a correction). Only while the part has no cost in this store, so it
- * starts the average and never moves one that came from what the stock really cost. The permission
- * is reading costs (owners by default), checked as the type's own.
+ * (a new item with shelf stock, a correction). First set only while the part has no cost in this
+ * store, so it starts the average; once set, a mistyped one is corrected on the same count at any
+ * time, whatever was bought since. The permission is reading costs (owners by default), checked as
+ * the type's own.
  */
 export const openingCostSetRule: Rule = async (op, { db }) => {
   const payload = payloadOf<{ readonly itemId: string }>(op);
@@ -824,6 +825,13 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
       details: { entityType: INVENTORY_MOVEMENT_ENTITY, entityId: op.entityId },
     });
   }
+  const already = await db
+    .selectFrom('inventoryCosts')
+    .select('movementId')
+    .where('tenantId', '=', op.tenantId)
+    .where('movementId', '=', op.entityId)
+    .executeTakeFirst();
+  if (already !== undefined) return;
   // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost).
   const priced = await db
     .selectFrom('inventoryCosts as c')
@@ -834,7 +842,6 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
     .where('c.tenantId', '=', op.tenantId)
     .where('c.storeId', '=', op.storeId ?? '')
     .where('c.itemId', '=', payload.itemId)
-    .where('c.movementId', '<>', op.entityId)
     .where((eb) =>
       eb.not(
         eb.exists(

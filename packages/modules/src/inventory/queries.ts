@@ -43,7 +43,7 @@ import {
   type StockSinkKind,
   type StockSourceKind,
 } from './constants.js';
-import { costOnUse, openingCount } from './cost.js';
+import { costOnUse, openingCount, openingPriced } from './cost.js';
 import { loadTransferStates } from './transfers/state.js';
 import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
@@ -2016,6 +2016,8 @@ export interface ItemCostRow {
    * a cost yet. Null once there is one, or with no counted stock.
    */
   readonly openingFrom: string | null;
+  /** The Modal awal typed for it, and the count it stands on, to correct a mistyped one. */
+  readonly opening: { readonly movementId: string; readonly unitCost: number } | null;
   /**
    * Titip jual: the supplier whose goods it is and what a piece pays them now ("harga setor"),
    * since when. Null for the business's own; `average` is then its buy cost.
@@ -2058,6 +2060,7 @@ export async function itemCostHandler(
       label: row.label,
     }));
   const firstCount = openingCount(rows, fold);
+  const opened = openingPriced(rows);
   const current = [...terms].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).at(-1);
   const consignment =
     current === undefined || current.supplierId === null || current.payout === null
@@ -2071,6 +2074,10 @@ export async function itemCostHandler(
         // Titip jual has no deliveries with a buy price.
         receipts: consignment === null ? receipts : [],
         openingFrom: consignment === null ? (firstCount?.id ?? null) : null,
+        opening:
+          consignment !== null || opened === undefined || opened.unitCost === null
+            ? null
+            : { movementId: opened.id, unitCost: opened.unitCost },
         consignment,
       },
     ],

@@ -692,7 +692,7 @@ export function inventoryOperations(
     [INVENTORY_OP.openingCostSet]: {
       schemaVersion: 1,
       payload: stockCostedPayloadV1,
-      reversal: 'Final: the average then moves with each priced delivery after it.',
+      reversal: 'Corrected by another inventory.opening_cost_set for the same count.',
       // Kept beside a count's movement as a delivery's price is, so the average folds both alike.
       apply: stockCostedApplier,
       rule: openingCostSetRule,

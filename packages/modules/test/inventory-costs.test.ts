@@ -729,7 +729,7 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
     });
   });
 
-  test('only someone who reads costs, only once, and only on a count', async () => {
+  test('only someone who reads costs, and only on a count of a part with no other cost', async () => {
     const h = await harness(7331);
     const itemId = await counted(h);
     await expectRefused(
@@ -737,11 +737,6 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
       'PERMISSION_DENIED',
     );
     await h.runInventory('setOpeningCost', { itemId, unitCost: 150_000 }, h.ownerId);
-    // Once a cost exists, the command finds nothing to set and the rule refuses a forged one.
-    await expectRefused(
-      h.runInventory('setOpeningCost', { itemId, unitCost: 1 }, h.ownerId),
-      'VALIDATION_FAILED',
-    );
     const op = (await h.ownOps()).find((o) => o.type === 'inventory.opening_cost_set')!;
     const { lcd, orderId } = await placed(h);
     await h.purchasing(
@@ -760,6 +755,41 @@ describe('Harga modal awal: the opening cost of stock that was counted, not boug
       h.checkRule({ ...op, entityId: received, payload: { itemId: lcd, unitCost: 5 } }),
       'ENTITY_NOT_FOUND',
       'inventory.refusal.notCounted',
+    );
+  });
+
+  test('a mistyped one is corrected on its count, also after a priced delivery', async () => {
+    const h = await harness(7332);
+    const { lcd, orderId } = await placed(h);
+    await h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 1_500_000 }, h.ownerId);
+    const { opening } = await cost(h, lcd);
+    expect(opening).toMatchObject({ unitCost: 1_500_000 });
+    await h.purchasing(
+      'receiveOrder',
+      { orderId, lines: [{ itemId: lcd, qty: 3, unitCost: 190_000 }] },
+      h.storeOwnerId,
+    );
+    await expectRefused(
+      h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 150_000 }, h.managerId),
+      'PERMISSION_DENIED',
+    );
+    await h.runInventory('setOpeningCost', { itemId: lcd, unitCost: 150_000 }, h.ownerId);
+    // (1 × 150.000 + 3 × 190.000) ÷ 4.
+    expect(await cost(h, lcd)).toMatchObject({
+      average: 180_000,
+      openingFrom: null,
+      opening: { movementId: opening!.movementId, unitCost: 150_000 },
+    });
+    // The server takes the correction, and still no first price on a later count.
+    const ops = await h.ownOps();
+    const fixed = ops.filter((o) => o.type === 'inventory.opening_cost_set').at(-1)!;
+    await expect(h.checkRule(fixed)).resolves.toBeUndefined();
+    await h.runInventory('countStock', { counts: [{ itemId: lcd, counted: 5 }] }, h.ownerId);
+    const later = (await h.ownOps()).filter((o) => o.type === 'inventory.stock_counted').at(-1)!;
+    await expectRefused(
+      h.checkRule({ ...fixed, entityId: later.entityId }),
+      'VALIDATION_FAILED',
+      'inventory.refusal.openingCostTaken',
     );
   });
 

@@ -446,6 +446,7 @@
     "receiptNoLabel": "{qty} pcs",
     "missing": "Not filled in",
     "setOpening": "Set opening cost",
+    "fixOpening": "Change opening cost",
     "currency": "Rp",
     "payout": "Payout",
     "payoutSince": "In force since {date}"
@@ -1014,6 +1015,7 @@
     "title": "Opening cost",
     "field": "Cost per piece",
     "note": "Used as the average cost in this store.",
+    "was": "Was {amount}. The average cost is worked out again.",
     "save": "Save cost",
     "empty": "Enter the cost per piece first.",
     "done": "Opening cost saved."

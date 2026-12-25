@@ -949,14 +949,15 @@ export const setOpeningCostInput = z
 
 /**
  * Modal awal: what counted stock with no cost yet cost a piece, set on the part's first count
- * that found stock, so the average starts there and the parts taken since carry it.
+ * that found stock, so the average starts there and the parts taken since carry it. Set again, it
+ * corrects the one typed before, on the same count.
  */
 export async function setOpeningCostHandler(
   input: z.output<typeof setOpeningCostInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ movementId: string }>> {
   const cost = (await ctx.query(itemCostQuery, { itemId: input.itemId })).rows[0];
-  const movementId = cost?.openingFrom ?? null;
+  const movementId = cost?.openingFrom ?? cost?.opening?.movementId ?? null;
   if (movementId === null) {
     throw new DomainError('VALIDATION_FAILED', {
       field: 'itemId',

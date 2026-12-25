@@ -72,7 +72,7 @@ export interface PartDetailProps {
   /** Damaged parts into Rusak, or back into stock. */
   readonly onRusak: (part: ItemRow, move: RusakMove) => void;
   /** Modal awal: what counted stock cost a piece, while the part has no cost here. */
-  readonly onSetOpening: (part: ItemDetailRow) => void;
+  readonly onSetOpening: (part: ItemDetailRow, saved: number | null) => void;
   /** Changes one of the item's sell price lists, where the app wires selling. */
   readonly onEditPrices?:
     ((part: ItemDetailRow, list: PriceEdit, cost: number | null) => void) | undefined;
@@ -488,7 +488,7 @@ export function PartDetail({
                 <PartCost
                   itemId={row.id}
                   onBack={onBack}
-                  onSetOpening={() => onSetOpening(row)}
+                  onSetOpening={(saved) => onSetOpening(row, saved)}
                   testID={testID}
                 />
               ) : null}

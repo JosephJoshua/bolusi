@@ -676,8 +676,6 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     w.inventory('owner').run('editItem', { itemId: NOBODY, name: 'P', fits: [], archived: false }),
   'a minimum for an item that is not there': (w) =>
     w.inventory('owner').run('setMinimum', { itemId: NOBODY, minimum: 2 }),
-  'a first cost twice': (w) =>
-    twice(() => w.inventory('owner').run('setOpeningCost', { itemId: w.glass, unitCost: 10_000 })),
   'a first cost before any count': async (w) => {
     const { itemId } = await w.inventory('owner').run('addItem', { name: 'P', fits: [] });
     return w.inventory('owner').run('setOpeningCost', { itemId, unitCost: 10_000 });

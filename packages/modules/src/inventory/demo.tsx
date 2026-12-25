@@ -35,7 +35,14 @@ import {
 } from './constants.js';
 import { compactModel } from '../shared/model-key.js';
 import { fitsLine } from './applier.js';
-import { costOnUse, foldCost, openingCount, OWN_ITEM, type ConsignmentTerm } from './cost.js';
+import {
+  costOnUse,
+  foldCost,
+  openingCount,
+  openingPriced,
+  OWN_ITEM,
+  type ConsignmentTerm,
+} from './cost.js';
 import type { ConsignorRow } from './consignment.js';
 import {
   causeOf as queryCauseOf,
@@ -1242,6 +1249,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         term === undefined || term.supplierId === null || term.payout === null
           ? null
           : { supplierId: term.supplierId, payout: term.payout, since: term.at };
+      const opened = openingPriced(own);
       const cost: ItemCostRow = {
         average: fold.average,
         unpriced: consigned === null ? fold.unpriced : 0,
@@ -1262,6 +1270,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
             label: m.useLabel,
           })),
         openingFrom: consigned === null ? (openingCount(own, fold)?.id ?? null) : null,
+        opening:
+          consigned !== null || opened === undefined || opened.unitCost === null
+            ? null
+            : { movementId: opened.id, unitCost: opened.unitCost },
       };
       return page([cost]);
     },
@@ -1846,7 +1858,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     setOpeningCost: (input) => {
       require(I.readCost);
       const { own, fold } = costed(String(input['itemId']));
-      const from = openingCount(own, fold);
+      const from = openingCount(own, fold) ?? openingPriced(own);
       if (from === undefined) throw new DomainError('VALIDATION_FAILED', { field: 'itemId' });
       setCost(from.id, Number(input['unitCost']));
       return { movementId: from.id };

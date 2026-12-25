@@ -57,7 +57,10 @@ const STEPS: Steps<World> = {
   'battery minimum': (w, s) =>
     owner(w).run('setMinimum', { itemId: s['battery'].itemId, minimum: 9 }),
   'black never ordered': (w) => owner(w).run('setMinimum', { itemId: w.black, minimum: 0 }),
-  'screen cost': (w) => owner(w).run('setOpeningCost', { itemId: w.screen, unitCost: 300_000 }),
+  'screen cost': async (w) => {
+    await owner(w).run('setOpeningCost', { itemId: w.screen, unitCost: 3_000_000 });
+    return owner(w).run('setOpeningCost', { itemId: w.screen, unitCost: 300_000 });
+  },
   order: (w, s) =>
     w.purchasing('owner').run('draftOrder', {
       supplierId: s['supplier'].supplierId,

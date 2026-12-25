@@ -244,7 +244,7 @@ step stay with whoever buys.
   kept on the cost row and flagged `purchasing.bill_repriced`.
 - **Modal awal:** counted stock with no cost in its store gets one price
   from whoever reads costs, on its first count (`inventory.opening_cost_set`);
-  refused once the part has any cost there.
+  refused once the part has any cost there, except to correct the one typed before.
 - **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids any
   standing delivery whose parts are all still in stock, with a reason: one `inventory.receipt_reversed` per
   part first, then `purchasing.receipt_voided`, whose rule requires every

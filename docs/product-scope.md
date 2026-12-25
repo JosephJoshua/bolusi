@@ -2202,6 +2202,9 @@ The owner chose these six from the audit's list of what was missing.
   buy, and "Isi harga" fills them in. The business's list is the main owner's; a store owner sets
   the store's own. Options of one product share a row, except one priced apart. A price under cost
   is warned about, never refused.
+- **A mistyped Modal awal can be corrected** by whoever reads costs, at any time, also after later
+  deliveries: the average is worked out again from that count on, as when a delivery's price is
+  fixed.
 
 ## Open product choices
 

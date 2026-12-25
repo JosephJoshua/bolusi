@@ -446,6 +446,7 @@
     "receiptNoLabel": "{qty} pcs",
     "missing": "Belum diisi",
     "setOpening": "Isi modal awal",
+    "fixOpening": "Ubah modal awal",
     "currency": "Rp",
     "payout": "Harga setor",
     "payoutSince": "Berlaku sejak {date}"
@@ -1014,6 +1015,7 @@
     "title": "Modal awal",
     "field": "Modal per pcs",
     "note": "Digunakan sebagai modal rata-rata di toko ini.",
+    "was": "Sebelumnya {amount}. Modal rata-rata dihitung ulang.",
     "save": "Simpan modal",
     "empty": "Isi modal per pcs dulu.",
     "done": "Modal awal disimpan."
