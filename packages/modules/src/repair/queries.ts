@@ -396,7 +396,7 @@ function summaryQuery(qctx: Qctx) {
  * A check of the same phone after check `i`, or one at the same moment that found it: either way
  * `i` is not the latest word on whether the phone is on the shelf.
  */
-function laterWord(
+export function laterWord(
   eb: ExpressionBuilder<RepairDatabase & { i: RepairDatabase['repairPhoneCheckItems'] }, 'i'>,
 ) {
   return eb
@@ -410,6 +410,19 @@ function laterWord(
         later.and([later('j.checkedAt', '=', later.ref('i.checkedAt')), later('j.found', '=', 1)]),
       ]),
     );
+}
+
+/** Whether the phone of servisan row `t` came back under its warranty since. */
+export function claimedOn(
+  eb: ExpressionBuilder<RepairDatabase & { t: RepairDatabase['repairTickets'] }, 't'>,
+) {
+  return eb.exists(
+    eb
+      .selectFrom('repairTickets as k')
+      .select('k.id')
+      .whereRef('k.claimOfTicketId', '=', 't.id')
+      .whereRef('k.storeId', '=', 't.storeId'),
+  );
 }
 
 /** The latest pickup reminder since the phone was last ready, per servisan row `t`. */
@@ -574,7 +587,7 @@ const ticketFilter = z
       .optional(),
     /**
      * Due a review ask today: went home repaired `days` store days ago or more, within the review
-     * window, not a warranty claim, and the customer was never asked on any servisan.
+     * window, no warranty claim nor claimed on, and the customer was never asked on any servisan.
      */
     reviewDue: z
       .object({ days: z.number().int().min(1).max(MAX_REVIEW_DAYS), ...zDayClock })
@@ -763,6 +776,7 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
       .where('t.location', '=', 'returned')
       .where('t.outcome', '=', 'repaired')
       .where('t.claimOfTicketId', 'is', null)
+      .where((eb) => eb.not(claimedOn(eb)))
       .where('c.phone', 'is not', null)
       .where(sql<boolean>`${returned} + ${reviewDue.days} <= ${reviewDue.today}`)
       .where(

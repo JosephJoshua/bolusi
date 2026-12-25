@@ -127,6 +127,24 @@ describe('follow-ups after pickup', () => {
     ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
   });
 
+  test('a phone that came back under its warranty is left to its claim', async () => {
+    const h = await harness(7609);
+    const ticketId = await wentHome(h, 1);
+    h.advance(27 * DAY);
+    const [row] = await due(h);
+    expect(row?.ticketId).toBe(ticketId);
+    await h.run(
+      'openTicket',
+      intake(h, {
+        customer: { customerId: row!.customerId },
+        claimOf: ticketId,
+        quoteLines: [{ kind: 'labour', description: 'Klaim garansi', amount: 0 }],
+      }),
+      h.ownerId,
+    );
+    expect(await kinds(h)).toEqual([]);
+  });
+
   test('a technician has no list: following up is the counter’s', async () => {
     const h = await harness(7605);
     await wentHome(h, 1);

@@ -4,7 +4,7 @@
 // dihubungi"); nothing is sent by the app: the counter opens WhatsApp and presses send, and that tap
 // is recorded, so the servisan leaves the list.
 //
-// Only repaired phones that went home, never a warranty claim, and only for a customer with a
+// Only repaired phones that went home, never a warranty claim nor one claimed on since, and only for a customer with a
 // number WhatsApp takes. One not sent within REVIEW_WINDOW_DAYS of falling due is let go.
 import { z } from 'zod';
 
@@ -19,6 +19,7 @@ import {
 } from './constants.js';
 import { tn } from './i18n.js';
 import { MAX_WARRANTY_DAYS, warrantyUntil, type RecordedRepairType } from './intake-options.js';
+import { claimedOn } from './queries.js';
 import { dayClock, storeDay } from './reminders.js';
 import type { RepairDatabase } from './schema.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
@@ -95,6 +96,7 @@ export async function listFollowUpsHandler(
     .where('t.location', '=', 'returned')
     .where('t.outcome', '=', 'repaired')
     .where('t.claimOfTicketId', 'is', null)
+    .where((eb) => eb.not(claimedOn(eb)))
     .where('t.returnedAt', '>=', since)
     .where('c.phone', 'is not', null)
     .orderBy('t.returnedAt')
