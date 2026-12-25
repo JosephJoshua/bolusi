@@ -18,7 +18,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT, type ProfitLine } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION, keptCustomerSql } from '@bolusi/modules/repair';
+import { REPAIR_OP, REPAIR_PERMISSION, keptCustomerSql } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
 import { MOVED_MONEY, measureRows, standingBills } from '../ai/catalog.js';
@@ -229,23 +229,69 @@ export function ageOf(sinceMs: number, atMs: number): (typeof AGES)[number]['ter
   return (AGES.find((age) => days <= age.upTo) ?? AGES[AGES.length - 1]!).term;
 }
 
+export interface Owing {
+  readonly storeId: string;
+  /** The servisan or sale owed on, else the record that charged it. */
+  readonly key: string;
+  readonly firstAt: number;
+  readonly owed: number;
+}
+
 /**
- * What customers still owed at the end of the period (Bayar nanti), each servisan or sale apart:
- * what was charged to them less what they paid, aged from when it was first charged.
+ * What customers must pay by then (Bayar nanti), as each store's own debt list has it (repair
+ * money-document.ts `owedSince`): a servisan whose handover was taken back is no debt while its
+ * phone is in the store, and one handed over again is owed from then.
+ */
+export async function customersInDebt(
+  db: TenantDb,
+  storeIds: readonly string[],
+  beforeMs: number,
+): Promise<Owing[]> {
+  const owing = await customersOwing(db, storeIds, beforeMs);
+  if (owing.length === 0) return [];
+  const tickets = await db
+    .selectFrom('repairTickets as t')
+    .leftJoin('repairTicketEvents as e', (join) =>
+      join
+        .onRef('e.ticketId', '=', 't.id')
+        .on('e.kind', 'in', [REPAIR_OP.deviceReturned, REPAIR_OP.handoverReversed])
+        .on('e.at', '<', String(beforeMs)),
+    )
+    .select([
+      't.id',
+      't.location',
+      sql<string | null>`MAX(CASE WHEN e.kind = ${REPAIR_OP.deviceReturned} THEN e.at END)`.as(
+        'handedAt',
+      ),
+      sql<string | null>`MAX(CASE WHEN e.kind = ${REPAIR_OP.handoverReversed} THEN e.at END)`.as(
+        'takenBackAt',
+      ),
+    ])
+    .where('t.storeId', 'in', [...storeIds])
+    .where(sql<boolean>`t.id::text IN (${sql.join(owing.map((one) => one.key))})`)
+    .groupBy(['t.id', 't.location'])
+    .execute();
+  const byId = new Map(tickets.map((row) => [row.id, row]));
+  return owing.flatMap((one) => {
+    const ticket = byId.get(one.key);
+    if (ticket === undefined) return [one];
+    if (ticket.handedAt === null) return ticket.location === 'in_store' ? [] : [one];
+    const handedAt = Number(ticket.handedAt);
+    if (Number(ticket.takenBackAt ?? 0) > handedAt) return [];
+    return [{ ...one, firstAt: handedAt }];
+  });
+}
+
+/**
+ * What the ledger holds as owed by customers at the end of the period, each servisan or sale apart:
+ * what was charged to them less what they paid, from when it was first charged. A servisan whose
+ * handover was taken back is still in it: `customersInDebt` is what must be paid.
  */
 export async function customersOwing(
   db: TenantDb,
   storeIds: readonly string[],
   beforeMs: number,
-): Promise<
-  {
-    readonly storeId: string;
-    /** The servisan or sale owed on, else the record that charged it. */
-    readonly key: string;
-    readonly firstAt: number;
-    readonly owed: number;
-  }[]
-> {
+): Promise<Owing[]> {
   if (storeIds.length === 0) return [];
   const rows = await db
     .selectFrom('moneyLines')
@@ -310,7 +356,7 @@ async function moneyReport(db: TenantDb, scope: ReportScope): Promise<ReportTabl
       }),
     );
 
-    const owing = await customersOwing(db, moneyIds, scope.now.beforeMs);
+    const owing = await customersInDebt(db, moneyIds, scope.now.beforeMs);
     const amounts = new Map<string, number>(AGES.map((age) => [age.term, 0]));
     const counts = new Map<string, number>(AGES.map((age) => [age.term, 0]));
     for (const one of owing) {

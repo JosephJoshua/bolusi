@@ -14,7 +14,7 @@ import {
 } from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
-import { bonDueAt } from './customer-owed.js';
+import { bonDueAt } from './bon-due.js';
 import { tsales } from './i18n.js';
 import { invoiceDocument, type InvoiceSale } from './invoice.js';
 import type { SaleRow } from './queries.js';

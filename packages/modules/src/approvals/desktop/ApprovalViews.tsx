@@ -1,7 +1,7 @@
 // The PC's approval pieces: the requests on a record (a servisan's pane), and the dialog that
 // answers one (approve or reject, with a note) or takes it back. What a request is about reads in
 // its own module's words, handed in as an `ApprovalDescription`.
-import { formatDayTime, formatMoney, t } from '@bolusi/i18n';
+import { formatDayTime, t } from '@bolusi/i18n';
 import { Button, Chip, ConfirmDialog, Dialog, Section, TextField } from '@bolusi/ui-web';
 import { CircleCheck, CircleX, Clock, Undo2, type LucideIcon } from 'lucide-react';
 
@@ -118,7 +118,7 @@ export function ApprovalDialog({
     confirmWithdraw,
     setConfirmWithdraw,
     decides,
-    beyond,
+    held,
     withdraws,
     withdrawCopy,
     act,
@@ -141,7 +141,7 @@ export function ApprovalDialog({
         note={
           !decides
             ? null
-            : beyond === null
+            : held === null
               ? {
                   id: `${testId}.question`,
                   text: ta('approvals.step.question'),
@@ -149,8 +149,8 @@ export function ApprovalDialog({
                 }
               : {
                   id: `${testId}.question`,
-                  text: ta('approvals.step.beyondLimit', { amount: formatMoney(beyond) }),
-                  testId: `${testId}.beyondLimit`,
+                  text: held,
+                  testId: `${testId}.held`,
                 }
         }
         aside={
@@ -181,7 +181,7 @@ export function ApprovalDialog({
                 variant="primary"
                 onClick={() => act('approveRequest', 'approvals.done.approved')}
                 aria-describedby={`${testId}.question`}
-                disabled={beyond !== null}
+                disabled={held !== null}
                 busy={runner.busy}
                 className="min-w-24"
                 data-testid={`${testId}.approve`}

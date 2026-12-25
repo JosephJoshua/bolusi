@@ -34,7 +34,10 @@ export { checkOpType, type OpTypeRejection } from './op-type.js';
 export {
   entityUnit,
   findUnits,
+  ledSpan,
   sameCommand,
+  type Led,
+  type LedSpan,
   type OperationUnit,
   type UnitSpan,
 } from './op-units.js';

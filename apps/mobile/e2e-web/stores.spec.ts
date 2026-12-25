@@ -108,8 +108,12 @@ test('an owner reads every place of another store, and does its work only on its
   await shoot(page, 'phone-visiting-repair');
   await page.locator('[data-testid^="repair.board.row."]').first().click();
   await expect(page.getByTestId('repair.ticket').first()).toBeVisible();
+  // The one step taken from here is the answer to its request, so that leads.
+  await expect(page.getByTestId('repair.ticket.action.answer')).toBeVisible();
   // Its record to read: what changes it is done at that store.
   await expect(page.getByTestId('repair.ticket.action.handover')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.action.changePrice')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.action.cancel')).toHaveCount(0);
   await shoot(page, 'phone-visiting-ticket');
   await page.getByLabel('Kembali').first().click();
 

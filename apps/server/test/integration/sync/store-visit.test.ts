@@ -6,6 +6,7 @@
 // registry lets a visit write it), and one test checks the real registry refuses it.
 import { buildPinVerifier, FLOOR_KDF_PARAMS, utf8ToBytes } from '@bolusi/core';
 import { buildPinVerifierRow } from '@bolusi/db-server';
+import { formatTicketNumber } from '@bolusi/modules/repair';
 import {
   PERSON_SESSION_HEADER,
   type HeldWorkDecided,
@@ -14,6 +15,7 @@ import {
   type PullResponse,
   type SignedOperation,
 } from '@bolusi/schemas';
+import type { OpSpec } from '@bolusi/test-support';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
 import { storeApprovalPin } from '../../../src/auth/approval-pins.js';
@@ -584,6 +586,268 @@ describe('with the production registry', () => {
     expect(rows.map((row) => [row.storeId, row.voidedAt === null])).toEqual([
       [w.storeB, false],
       [w.storeB, true],
+    ]);
+  });
+
+  /**
+   * A servisan at store B its counter asks an owner to cancel, and another owner of the business
+   * with their own phone at B. `answer` is a phone's ops for one decision, all of one command.
+   */
+  async function askedAtB() {
+    const w = await world();
+    const phone = await ownerPhone(w);
+    const other = await h.seedDeviceIn(w.tenantId, w.storeB, 9507);
+    await h.db
+      .updateTable('devices')
+      .set({ personalUserId: other.world.userId })
+      .where('id', '=', other.world.deviceId)
+      .execute();
+    const id = (n: number) => `0198f400-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
+    const [customer, ticket, request] = [id(1), id(2), id(3)];
+    const at = h.clock.now() - 60_000;
+    const staff = w.counterB.world.userId;
+    const op = (
+      dev: SeededDevice,
+      userId: string,
+      timestamp: number,
+      spec: Omit<OpSpec, 'userId' | 'storeId' | 'timestamp'>,
+    ) => dev.builder.append({ ...spec, storeId: w.storeB, userId, timestamp });
+    const photo = (n: number) => ({
+      mediaId: id(0x100 + n),
+      sha256: 'd'.repeat(64),
+      mime: 'image/jpeg',
+      type: 'image',
+      sizeBytes: 50_000,
+      capturedAt: at,
+      location: null,
+      userId: staff,
+      deviceId: w.counterB.world.deviceId,
+    });
+    const setup = [
+      op(w.counterB, staff, at, {
+        type: 'repair.customer_registered',
+        entityType: 'repair_customer',
+        entityId: customer,
+        payload: { name: 'Yohanis Wenda', phone: null },
+      }),
+      op(w.counterB, staff, at, {
+        type: 'repair.ticket_opened',
+        entityType: 'repair_ticket',
+        entityId: ticket,
+        schemaVersion: 5,
+        payload: {
+          repairTypes: [],
+          claimOf: null,
+          ownershipVideo: null,
+          ticketNumber: formatTicketNumber(w.counterB.world.deviceId, 1),
+          customerId: customer,
+          device: { brand: 'Samsung', model: 'A14', color: 'Hitam', imei: null, passcode: null },
+          complaint: 'Layar retak',
+          intakeNotes: '',
+          checklist: [{ item: 'screen', label: null, state: 'issue', note: '' }],
+          peripherals: [{ item: 'charger', label: null }],
+          estimatedReadyAt: null,
+          quoteLines: [{ lineId: id(4), kind: 'part', description: 'LCD', amount: 650_000 }],
+          photos: ['front', 'back', 'left', 'right', 'top', 'bottom'].map((slot, n) => ({
+            slot,
+            label: null,
+            ref: photo(n),
+          })),
+        },
+      }),
+      op(w.counterB, staff, at + 1_000, {
+        type: 'approvals.request_made',
+        entityType: 'approval_request',
+        entityId: request,
+        payload: {
+          kind: 'repair.cancel',
+          target: { entityType: 'repair_ticket', entityId: ticket },
+          input: { ticketId: ticket, reason: 'Batal', fee: 0 },
+          amount: 0,
+          reason: 'Batal',
+          basis: `received|in_store|650000|1|${customer}`,
+        },
+      }),
+    ];
+    expect((await push(w.counterB, setup)).map((r) => [r.status, r.reason])).toEqual(
+      setup.map(() => ['accepted', undefined]),
+    );
+    for (const [dev, userId] of [
+      [phone, w.owner],
+      [other, other.world.userId],
+    ] as const) {
+      const [first] = await push(dev, [dev.builder.genesis({ userId })]);
+      expect(first?.status).toBe('accepted');
+    }
+    const approve = (dev: SeededDevice, userId: string, timestamp = at + 5_000) =>
+      op(dev, userId, timestamp, {
+        type: 'approvals.request_approved',
+        entityType: 'approval_request',
+        entityId: request,
+        payload: { note: null },
+      });
+    const reject = (dev: SeededDevice, userId: string) =>
+      op(dev, userId, at + 6_000, {
+        type: 'approvals.request_rejected',
+        entityType: 'approval_request',
+        entityId: request,
+        payload: { note: null },
+      });
+    const cancel = (dev: SeededDevice, userId: string, fee = 0, timestamp = at + 5_000) =>
+      op(dev, userId, timestamp, {
+        type: 'repair.ticket_cancelled',
+        entityType: 'repair_ticket',
+        entityId: ticket,
+        schemaVersion: 2,
+        payload: { reason: 'Batal', fee, standardFee: 0 },
+      });
+    const standing = async () => {
+      const { outcome } = await h.db
+        .selectFrom('repairTickets')
+        .select('outcome')
+        .where('id', '=', ticket)
+        .executeTakeFirstOrThrow();
+      const { status } = await h.db
+        .selectFrom('approvalRequests')
+        .select('status')
+        .where('id', '=', request)
+        .executeTakeFirstOrThrow();
+      return { outcome, status };
+    };
+    return { ...w, phone, other, approve, reject, cancel, standing };
+  }
+  const asWaiting = { outcome: 'received', status: 'waiting' };
+
+  test('an owner approves store B’s cancel from their phone at A, the cancel with it', async () => {
+    const w = await askedAtB();
+    const ops = [w.approve(w.phone, w.owner), w.cancel(w.phone, w.owner)];
+    expect((await push(w.phone, ops)).map((r) => r.status)).toEqual(['accepted', 'accepted']);
+    expect(await w.standing()).toEqual({ outcome: 'cancelled', status: 'approved' });
+  });
+
+  test('a cancel sent from A with no approval, or not the one asked for, is refused', async () => {
+    const w = await askedAtB();
+    expect(await push(w.phone, [w.cancel(w.phone, w.owner)])).toMatchObject([
+      { status: 'rejected', code: 'SCOPE_VIOLATION' },
+    ]);
+    expect(await w.standing()).toEqual(asWaiting);
+  });
+
+  test.each([
+    ['at another fee', 20_000, 5_000],
+    ['in another command', 0, 5_001],
+  ])('an approval from A with a cancel %s is refused with it', async (_what, fee, later) => {
+    const w = await askedAtB();
+    const approval = w.approve(w.phone, w.owner);
+    const cancel = w.cancel(w.phone, w.owner, fee, approval.timestamp - 5_000 + later);
+    const results = await push(w.phone, [approval, cancel]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(results[1]).toMatchObject({ code: 'SCOPE_VIOLATION' });
+    expect(await w.standing()).toEqual(asWaiting);
+  });
+
+  test('a second change behind an approval is not taken with it', async () => {
+    const w = await askedAtB();
+    const approval = w.approve(w.phone, w.owner);
+    const cancel = w.cancel(w.phone, w.owner);
+    const more = w.phone.builder.append({
+      type: 'notes.note_created',
+      entityType: 'note',
+      schemaVersion: 3,
+      payload: { title: 'smuggled', body: 'b', mediaRef: null },
+      storeId: w.storeB,
+      userId: w.owner,
+      timestamp: approval.timestamp,
+    });
+    expect((await push(w.phone, [approval, cancel, more])).map((r) => r.status)).toEqual([
+      'accepted',
+      'accepted',
+      'rejected',
+    ]);
+  });
+
+  test('one owner says no and another yes offline: whichever arrives first stands whole', async () => {
+    const w = await askedAtB();
+    const them = w.other.world.userId;
+    const no = [w.reject(w.phone, w.owner)];
+    const yes = [w.approve(w.other, them), w.cancel(w.other, them)];
+    expect((await push(w.phone, no)).map((r) => r.status)).toEqual(['accepted']);
+    expect((await push(w.other, yes)).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(await w.standing()).toEqual({ outcome: 'received', status: 'rejected' });
+  });
+
+  test('and the other way round, the yes stands with its cancel', async () => {
+    const w = await askedAtB();
+    const them = w.other.world.userId;
+    const no = [w.reject(w.phone, w.owner)];
+    const yes = [w.approve(w.other, them), w.cancel(w.other, them)];
+    expect((await push(w.other, yes)).map((r) => r.status)).toEqual(['accepted', 'accepted']);
+    expect((await push(w.phone, no)).map((r) => r.status)).toEqual(['rejected']);
+    expect(await w.standing()).toEqual({ outcome: 'cancelled', status: 'approved' });
+  });
+
+  test('an approval the server has already led nothing: its id is no way into another store', async () => {
+    const w = await askedAtB();
+    const no = w.reject(w.phone, w.owner);
+    expect((await push(w.phone, [no])).map((r) => r.status)).toEqual(['accepted']);
+    // The rejection's own id on an approval of the request, with the cancel behind it.
+    const forged = w.phone.builder.append({
+      id: no.id,
+      type: 'approvals.request_approved',
+      entityType: 'approval_request',
+      entityId: no.entityId,
+      payload: { note: null },
+      storeId: w.storeB,
+      userId: w.owner,
+      timestamp: no.timestamp + 1_000,
+    });
+    const cancel = w.cancel(w.phone, w.owner, 0, forged.timestamp);
+    expect((await push(w.phone, [forged, cancel])).map((r) => r.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+    expect(await w.standing()).toEqual({ outcome: 'received', status: 'rejected' });
+    // Said again, it gets the same answer, and the phone's later changes still come in.
+    expect((await push(w.phone, [forged, cancel])).map((r) => r.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+  });
+
+  test('an approval sent again whole, its answer lost, is all duplicates, and the phone goes on', async () => {
+    const w = await askedAtB();
+    const ops = [w.approve(w.phone, w.owner), w.cancel(w.phone, w.owner)];
+    await push(w.phone, ops);
+    const next = w.phone.builder.append({
+      type: 'auth.user_switched',
+      entityType: 'auth_session',
+      payload: { userId: w.owner },
+      storeId: w.storeA,
+      userId: w.owner,
+    });
+    expect((await push(w.phone, [...ops, next])).slice(0, 2).map((r) => r.status)).toEqual([
+      'duplicate',
+      'duplicate',
+    ]);
+    expect((await push(w.phone, ops.slice(1)))[0]?.status).toBe('duplicate');
+    expect(await w.standing()).toEqual({ outcome: 'cancelled', status: 'approved' });
+  });
+
+  test('an approval sent again under its id takes no second decision along', async () => {
+    const w = await askedAtB();
+    const approval = w.approve(w.phone, w.owner);
+    const cancel = w.cancel(w.phone, w.owner);
+    await push(w.phone, [approval, cancel]);
+    const { id, type, entityType, entityId, payload, timestamp } = approval;
+    const again = w.phone.builder.append({
+      ...{ id, type, entityType, entityId, payload, timestamp },
+      storeId: w.storeB,
+      userId: w.owner,
+    });
+    const second = w.cancel(w.phone, w.owner, 0, timestamp);
+    expect(await push(w.phone, [again, second])).toMatchObject([
+      { status: 'duplicate' },
+      { status: 'rejected', code: 'SCOPE_VIOLATION' },
     ]);
   });
 });

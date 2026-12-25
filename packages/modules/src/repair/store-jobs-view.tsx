@@ -1,6 +1,7 @@
 // A repair by another of the business's stores ("Servis di luar"), the same on the phone and the PC:
 // the stores a phone can go to, the phones on their way here and the intake each starts, and what
 // either store reads of where the phone and its bill stand.
+import { FuzzyIndex, NO_SYNONYMS } from '@bolusi/core';
 import { formatDayTimeInText, keepCodeWhole } from '@bolusi/i18n';
 import { useEffect, useState } from 'react';
 
@@ -96,16 +97,50 @@ export interface IncomingPhone {
 /** How many phones on their way here the board shows before "Lihat semua". */
 const SHOWN = 2;
 
-/** The phones other stores sent here that nobody took in yet. */
-export function useIncomingPhones() {
+/** The jobs a search finds, best first: by that store's number, the phone, its problem or the store. */
+function jobsFound(
+  jobs: readonly StoreJobRow[],
+  nameOf: (job: StoreJobRow) => string,
+  search: string,
+): readonly StoreJobRow[] {
+  const index = new FuzzyIndex(
+    jobs.map((job) => ({
+      id: job.id,
+      text: [nameOf(job), job.deviceBrand, job.deviceModel, job.complaint],
+      phones: [],
+      numbers: [job.deviceImei],
+      codes: [job.ticketNumber],
+      rank: -job.sentAt,
+    })),
+  );
+  return index
+    .search(search, jobs.length, NO_SYNONYMS)
+    .map((hit) => jobs.find((job) => job.id === hit.id)!);
+}
+
+/** Phones other stores sent here that nobody took in yet, and how to open the rest of them. */
+export interface IncomingPhonesShown {
+  readonly phones: readonly IncomingPhone[];
+  /** Opens the rest; null when all of them show. */
+  readonly more: { readonly label: string; readonly show: () => void } | null;
+}
+
+/** The phones other stores sent here; with `search`, those it finds. Null shows none. */
+export function useIncomingPhones(search: string | null): IncomingPhonesShown {
   const shops = useOtherShops();
   const [all, setAll] = useState(false);
-  const query = useRepairQuery(async (rt) => (await rt.query('storeJobs', {})).rows, 'storeJobs');
+  const off = search === null;
+  const query = useRepairQuery(
+    async (rt) => (off ? [] : (await rt.query('storeJobs', {})).rows),
+    `storeJobs:${String(off)}`,
+  );
+  const nameOf = (job: StoreJobRow): string =>
+    shops.find((store) => store.id === job.fromStoreId)?.name ?? tn('repair.storeJob.otherStore');
   const now = Date.now();
-  const jobs = query.status === 'ready' ? query.data : [];
+  const waiting = query.status === 'ready' ? query.data : [];
+  const jobs = search === null || search === '' ? waiting : jobsFound(waiting, nameOf, search);
   const phones = jobs.map((job): IncomingPhone => {
-    const name =
-      shops.find((store) => store.id === job.fromStoreId)?.name ?? tn('repair.storeJob.otherStore');
+    const name = nameOf(job);
     const claim = claimed(job, now);
     return {
       id: job.id,
@@ -125,7 +160,6 @@ export function useIncomingPhones() {
   });
   return {
     phones: all ? phones : phones.slice(0, SHOWN),
-    /** Opens the rest; null when all of them show. */
     more:
       all || phones.length <= SHOWN
         ? null

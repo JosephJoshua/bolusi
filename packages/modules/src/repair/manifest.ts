@@ -132,6 +132,7 @@ import {
   bookingStepInput,
   answerBookingInput,
   cancelBookingHandler,
+  cancelBookingInput,
   confirmBookingHandler,
   proposeBookingTimeHandler,
   setBookingLinkHandler,
@@ -155,7 +156,7 @@ import {
 import { storeHoursQuery } from './store-hours.queries.js';
 import { bookingLinkQuery, getBookingQuery, listBookingsQuery } from './bookings.queries.js';
 import { outsideJobsQuery } from './outside-jobs.js';
-import { repairStoreJobsTable, storeJobsQuery } from './store-jobs.js';
+import { repairStoreJobsTable, storeJobsQuery, takenStoreJobsQuery } from './store-jobs.js';
 import { REPAIR_MODULE_ID, REPAIR_PERMISSION, REPAIR_TABLE } from './constants.js';
 import { findDeviceModelQuery, searchDeviceModelsQuery } from './device-models.js';
 import {
@@ -685,7 +686,7 @@ export const repairModuleManifest = {
     },
     cancelBooking: {
       permission: REPAIR_PERMISSION.intake,
-      input: bookingStepInput,
+      input: cancelBookingInput,
       handler: cancelBookingHandler,
     },
     recordBookingReminder: {
@@ -734,6 +735,7 @@ export const repairModuleManifest = {
     outsideTechnicians: outsideTechniciansQuery,
     outsideJobs: outsideJobsQuery,
     storeJobs: storeJobsQuery,
+    takenStoreJobs: takenStoreJobsQuery,
     printSettings: printSettingsQuery,
     uncollectedDays: uncollectedDaysQuery,
     priceList: priceListQuery,

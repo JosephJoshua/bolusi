@@ -152,6 +152,8 @@ function takenCareOf(due: DueMessage, claims: readonly EarlierClaim[]): boolean 
 }
 
 interface Claim {
+  /** The message as it is due now: the customer's number may have been put right meanwhile. */
+  readonly current: DueMessage;
   readonly sendId: string;
   readonly attempt: number;
   readonly lineIds: readonly string[];
@@ -196,7 +198,7 @@ async function claim(
     // Claimed but never handed to WhatsApp: a restart came in between.
     if (last.status === null) {
       const { sendId, attempt, lineIds } = last;
-      return { sendId, attempt, lineIds, overLimit };
+      return { current, sendId, attempt, lineIds, overLimit };
     }
     const again =
       last.status === 'failed' &&
@@ -227,7 +229,7 @@ async function claim(
       createdAt: now,
     })
     .execute();
-  return { sendId, attempt, lineIds, overLimit };
+  return { current, sendId, attempt, lineIds, overLimit };
 }
 
 /** The rule refused the record: the servisan moved on, so there is nothing to say on it. */
@@ -470,11 +472,11 @@ async function sendDue(deps: AutomaticDeps, store: Store): Promise<void> {
       return claimed === null ? null : { claimed, status: read.status };
     });
     if (work === null) continue;
-    const { sendId, attempt, lineIds, overLimit } = work.claimed;
+    const { current, sendId, attempt, lineIds, overLimit } = work.claimed;
     const result =
       overLimit !== null
         ? ({ outcome: 'failed', reason: 'limit' } as const)
-        : await sendOne(deps, store, message, sendId, attempt, work.status);
+        : await sendOne(deps, store, current, sendId, attempt, work.status);
     if (result !== null) await settle(deps, store, { sendId, ticketId, about, lineIds }, result);
     if (overLimit !== null) await tellLimit(deps, store, 100, overLimit);
   }

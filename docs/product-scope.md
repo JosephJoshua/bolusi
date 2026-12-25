@@ -156,7 +156,9 @@ repair cancelled, so cancelling is an owner decision, as in the old system.
 - **Discounts are owners' too:** any line that lowers a price (a discount, or a
   negative adjustment) needs an owner, at intake or later. Counter staff and
   technicians can still raise a price or propose a part or labour; the counter
-  can decline an owner's proposed discount but not apply it.
+  can decline an owner's proposed discount but not apply it. A discount approved
+  through a request needs the owner once (2026-12-25): whoever may change prices
+  records the customer's yes on exactly that line and amount.
 - **Any drop in what a customer owes is an owner's** (2026-10-27): a lower
   price, a lower or removed down payment, a lower cancellation fee. Every later
   module follows this rule (for example a POS discount or a refund).
@@ -323,8 +325,8 @@ Agreed with the owner after reviewing what the repair release still lacks.
   store fee are checked the same way.
   The warranty counts from pickup (owner decision) and is
   printed per type on the handover slip.
-- **Warranty claims:** a claim opens a new servisan linked to the old one, at Rp 0.
-  Charging for a claim, or a claim after the warranty ended, needs an owner. The
+- **Warranty claims:** a claim opens a new servisan linked to the old one, at Rp 0,
+  with no DP while it is free. Charging for a claim, or a claim after the warranty ended, needs an owner. The
   counter starts it from the servisan that went home ("Klaim garansi"), with the same
   customer and phone. A claim always names the first servisan, never another claim,
   and has no repair types of its own, so its warranty is that servisan's and a claim
@@ -400,12 +402,13 @@ for it ("WhatsApp that sends itself").
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
   sets the review link. Each customer is asked once, and an ask not sent within
-  two weeks of falling due is dropped ("Minta ulasan").
+  two weeks of falling due is dropped ("Minta ulasan"). A phone that came back under
+  its warranty is not asked about.
 - **Follow-ups after pickup (2026-12-16):** Pelanggan's "Perlu dihubungi" lists
   repaired phones whose warranty ends within 3 days, and phones that went home
   3 months ago ("how is the phone"). Each is sent once per servisan from the
   same tap-to-WhatsApp, and a follow-up not sent within two weeks drops off.
-  Warranty claims are never followed up.
+  Neither goes to a warranty claim, nor to a servisan that came back as one.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
@@ -454,7 +457,8 @@ book for repairs and starts the store's money ledger.
 - **Paid in full at pickup:** the phone goes back once what is left (Sisa) is
   paid. Only an owner can let it go unpaid ("Bayar nanti", with a reason), or the
   counter within a konter's bon limit ("Servisan for konter", 2026-12-24). It
-  then stays as a debt on the owners' unpaid list until the customer pays.
+  then stays as a debt on the owners' unpaid list until the customer pays, in Kas or
+  from the servisan itself, which says "Belum lunas".
 - **Free repairs are owners'** (2026-10-28): a repaired servisan that totals
   Rp 0 and is not a warranty claim goes home only with an owner (the
   warranty-exception permission). A Rp 0 intake ("cek dulu") stays open to the
@@ -955,7 +959,9 @@ governance notes in "Decision" where they differ.
   rejects it with a note, never the person who asked (not even through a second
   role), and without changing the amount. An approved request applies itself
   and never expires. A waiting request closes if the servisan changes so it no
-  longer fits (paid, picked up, repriced), and the asker can withdraw it. An
+  longer fits (paid, picked up, repriced), and the asker can withdraw it. While
+  something passing stands in the way (the phone is sent out), it waits and says
+  why instead of offering Setujui (2026-12-25). An
   approved price drop still waits for the customer's yes; a refund request names
   how the money goes back and is recorded when approved.
 - **Offline:** a request reaches the approver when both phones sync. Role and
@@ -979,7 +985,9 @@ governance notes in "Decision" where they differ.
   waiting request of a kind blocks a second one on the same servisan, and any
   change to the servisan (even one that leaves the total as it was) closes it.
   Two approvers answering one request while offline cannot apply it twice: the
-  decision is named after the request, so the second is refused at sync.
+  answer that arrives first stands, and the other is refused with its decision.
+  A discount bigger than the bill is refused at asking, and a second one waits
+  until the customer answered an approved one (2026-12-25).
 - **Approvals as built (second part):** Bayar nanti and DP fixes. At handover,
   "Bayar nanti" beyond someone (or past their limit, shown up front) asks with
   the reason typed; once approved, anyone at the counter may leave that
@@ -1170,9 +1178,12 @@ Agreed with Joseph for customers who bring phones often, such as other shops (ko
   for any "Bayar nanti".
   As built: the server refuses one phone above the limit (or without a phone number); several
   handovers offline that add up past it are listed in Perlu dicek, as for goods. A servisan on bon
-  falls due after the category's bon days. The approver reads the limit and what is owed already.
-  A customer without a bon limit is unchanged: an unpaid servisan there is an owner's one-off word,
-  not bon.
+  falls due after the category's bon days, at the end of that day (WIT), as every bon does. The
+  approver reads the limit and what is owed already. A customer without a bon limit is unchanged: an
+  unpaid servisan there is an owner's one-off word, not bon. Which of the two it is stays as it was
+  at the handover, whatever their limit becomes later. A handover taken back is no debt until the
+  phone goes home again, and is then due from that day; what was paid stays on the servisan. Laporan
+  and Tanya AI count it the same way; Neraca keeps the ledger's.
 
 ## POS: selling goods (2026-12-01)
 
@@ -1556,7 +1567,8 @@ Agreed with the owner on 2026-12-16.
   which weekdays it is closed, its hours, the same or per day, and dates it is closed (up to 31 days
   each, with an optional reason only staff see). Until then it is open every day from 08.00 to
   22.00. No booking is made, moved or agreed to for a time it is closed, on the store's page too. One
-  already made for then reads "Toko tutup": staff write to the customer, then change the time. On
+  already made for then reads "Toko tutup", also once the day is over: staff write to the customer,
+  whom no message blames, then change the time. On
   a day it was closed nobody is "Tidak masuk" or late. A new week counts from the day it is set;
   closed dates may be added for a day that is over.
 - **"Link janji":** one page per store, shared as a link or a QR code by anyone who takes phones
@@ -1564,7 +1576,9 @@ Agreed with the owner on 2026-12-16.
   address and number, never how busy an hour is, and offers the open hours of the
   next 14 days. Requests come first
   under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
-  "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
+  "Tolak", each opening WhatsApp with the answer written; so does cancelling a booking still to
+  come, and moving one offers it. A "Tolak" made without having seen that a colleague agreed is refused, so the
+  customer keeps the time they were told. After another time is proposed, staff
   tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
 - **The part a booking needs:** staff pick it from Barang on the booking. It then counts in
   Belanja and Minta barang until the customer comes, cancels or does not come. The booking and
@@ -1824,10 +1838,12 @@ the switch cannot be turned on.
 - **What is sent:** a price change right away, with the status link where the customer answers it;
   "HP siap diambil" two hours after the phone is ready; reminders on the store's reminder days
   (3, 14 and 30). Only while staff have not told the customer themselves and the phone is in the
-  store, and only between 08.00 and 20.00 WIT. The intake link, review asks and follow-ups stay
+  store, and only between 08.00 and 20.00 WIT. A phone the latest Cek HP did not find is not
+  announced as ready until it is found. The intake link, review asks and follow-ups stay
   taps by staff.
 - **Consent:** intake asks "Boleh kami kabari lewat WhatsApp?", Ya or Tidak, and the slip prints
-  the answer. Without a Ya nothing is sent. A reply of "BERHENTI" ends the messages.
+  the answer. Without a Ya nothing is sent. A reply of "BERHENTI" ends the messages,
+  courtesies around it included ("tolong berhenti kak"); in any other sentence it does not.
 - **Limit:** each store has a monthly limit, Rp 500.000 to start (about 1,400 messages at Rp 357).
   Those who set it are told at 80%. When it is used up the messages stop until the next month and
   staff tell customers by hand. The partner's own fee comes on top.
@@ -2018,13 +2034,14 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
   30 days as an ordinary new servisan counts too, shown apart, as it may be a claim nobody made.
 - **Why it came back:** whoever finishes a claim picks one reason: faulty part (and which one, from
   the parts recorded on the earlier repair), poor workmanship, new damage by the customer, or
-  nothing wrong. Only the first two count against a part, supplier or technician. An owner or
+  nothing wrong. One closed as Tidak bisa diperbaiki counts with no reason; a cancelled one does
+  not. Only the first two count against a part, supplier or technician. An owner or
   Manajer can put the reason right later. A claim blamed on a part with nothing put into Rusak goes
   to Perlu dicek.
 - **Laporan › Kembali garansi:** claims that came in over the days, beside the work done in the same
   days: by reason (with what their new parts cost), by repair type, by part, by supplier, and by
   technician and repair type. Every count opens its servisan. A Manajer sees their own stores,
-  without costs. Technicians are for owners only, counted against whoever did the first repair and
+  without costs. Technicians are for owners only, counted against whoever first finished the earlier repair and
   always beside how many of that repair they did.
 - **Suppliers only when certain:** stock keeps no batches, so a part counts for a supplier only if
   they alone brought it since the store last had none (a Kiriman carries this to the other store).
@@ -2040,7 +2057,7 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
 
 Agreed with the owner, so a technician no longer leaves such a phone open or waits for an owner.
 
-- **Tidak dapat diperbaiki:** once work has started, whoever repairs the phone closes it with a
+- **Tidak bisa diperbaiki:** once work has started, whoever repairs the phone closes it with a
   reason (mesin rusak, rusak karena air, sparepart tidak ada, akun terkunci, or another in words)
   and at least one photo of the damage. It ends the servisan as a cancel does and is then ready to
   collect. A customer who changes their mind is still a cancel, by an owner or Manajer only.
@@ -2128,10 +2145,13 @@ earns and pays the other.
   limit, the owner's approval, the receipt photo and an owner's bank account work as for any cost. It
   can be paid the same day, later, or in parts. Cancelling
   the cost in Kas makes it owed again.
+- Two devices recording the same return while offline make one repair (2026-12-25): the later price
+  counts, and what was paid on either stands.
 - Perlu dicek lists repairs not priced, not paid in full or paid too much, for whoever records store
   costs. Perkiraan uang counts what is owed as due today.
 - The price comes off the technician's commission, which waits until it is known. Laporan Servisan
   shows it as "Servis di luar" from the day the phone came back; Laba rugi counts it when it is paid.
+  A total left open because a price is missing says how many are.
 
 **Repaired by another store of the business** (2026-12-24)
 
@@ -2146,7 +2166,14 @@ earns and pays the other.
   has not synced yet, the first store may fill in a price, which the bill later replaces.
 - The first store pays as for any outside repair, and the other records the money it gets as a payment
   on its servisan. Neither store records for the other.
-- A phone taken back before it was taken in leaves the other store's list. It works offline at both.
+- A phone taken back before it was taken in leaves the other store's list and costs nothing. It works
+  offline at both: work the other store did before the phone was recorded back, or before it was
+  recorded lost, stands when it syncs, flagged for an owner, and its bill replaces what the first
+  store put down (2026-12-25). A device that had already heard the phone was back or lost cannot
+  take it in, whatever time it says.
+- Recorded as HP hilang while another store holds it, the first store is told which store has it and
+  how far it got. A phone still in that store says the first store recorded it back or lost.
+- The other store finds these phones by the first store's servisan number too.
 - What the other store changes after handing it back reaches the first store by itself: a reduced
   bill, a handover taken back (nothing is owed until it is handed back again) and a lost phone
   (2026-12-25). The other store is told when the first one says it already has the phone.

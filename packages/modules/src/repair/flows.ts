@@ -34,7 +34,7 @@ import type { VideoMediaRef } from '../screen-kit/media.js';
 import type { CorrectTicketDetailsInput, OpenTicketInput } from './commands.js';
 import { imeiInvalid, phoneInvalid } from './contact.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
-import type { RepairKey } from './i18n.js';
+import { tn, type RepairKey } from './i18n.js';
 import {
   CHECKLIST_STATES,
   IN_PROGRESS_OUTCOMES,
@@ -208,7 +208,7 @@ export function pointsToUnassigned(
  */
 export function boardViews(can: RepairAbilities, asksReviews = false): readonly BoardView[] {
   return BOARD_VIEWS.filter((view) => {
-    if (view === 'cancelled') return can.cancel;
+    if (view === 'cancelled') return can.follows;
     if (view === 'uncollected' || view === 'remind') return flagsUncollected(can);
     if (view === 'missing') return flagsMissing(can);
     // Whoever takes in phones messages customers; the list shows once the store has a review link.
@@ -280,16 +280,16 @@ export function landsOnBeranda(reader: { hasPermission(permissionId: string): bo
 }
 
 /** Phones nobody collected are flagged to the counter and owners, who call the customer. */
-export function flagsUncollected(can: Pick<RepairAbilities, 'intake' | 'cancel'>): boolean {
-  return can.intake || can.cancel;
+export function flagsUncollected(can: Pick<RepairAbilities, 'intake' | 'follows'>): boolean {
+  return can.intake || can.follows;
 }
 
 /**
  * Whoever hands phones back checks the shelves and answers for what is not there; owners are told
  * too. A technician is neither, so a phone they hold never waits on their own check.
  */
-export function flagsMissing(can: Pick<RepairAbilities, 'handover' | 'cancel'>): boolean {
-  return can.handover || can.cancel;
+export function flagsMissing(can: Pick<RepairAbilities, 'handover' | 'follows'>): boolean {
+  return can.handover || can.follows;
 }
 
 /** Whole days a phone has been out for repair elsewhere; null while it is in the store or gone. */
@@ -578,6 +578,8 @@ export interface RepairAbilities {
   readonly assign: boolean;
   readonly quoteChange: boolean;
   readonly cancel: boolean;
+  /** Sees every cancel, and phones not collected or missing, also on a visit that takes no step. */
+  readonly follows: boolean;
   /** Lower a price (owners). */
   readonly discount: boolean;
   readonly handover: boolean;
@@ -607,11 +609,13 @@ export interface RepairAbilities {
 
 /**
  * `limitOf` is `ModulePort.limitOf` (null when not limited, 0 when not held); without it, nothing
- * that is the owners' alone by their missing limit is offered.
+ * that is the owners' alone by their missing limit is offered. `holds` is what the person may do
+ * whatever a store visit hides (`readerAbilities`).
  */
 export function repairAbilities(
   hasPermission: (id: string) => boolean,
   limitOf: (id: string) => number | null = () => 0,
+  holds: (id: string) => boolean = hasPermission,
 ): RepairAbilities {
   const P = REPAIR_PERMISSION;
   return {
@@ -621,6 +625,7 @@ export function repairAbilities(
     assign: hasPermission(P.assign),
     quoteChange: hasPermission(P.quoteChange),
     cancel: hasPermission(P.cancel),
+    follows: holds(P.cancel),
     discount: hasPermission(P.discount),
     handover: hasPermission(P.handover),
     manageIntakeOptions: hasPermission(P.manageIntakeOptions),
@@ -635,6 +640,18 @@ export function repairAbilities(
     setSkills: hasPermission(P.setSkills),
     linkWhatsApp: hasPermission(AUTH_PERMISSION.roleManage),
   };
+}
+
+/** The abilities of whoever is at the runtime: on a store visit its steps go, its lists stay. */
+export function readerAbilities(rt: {
+  readonly userId: string;
+  readonly hasPermission: (id: string) => boolean;
+  readonly limitOf: (id: string) => number | null;
+  readonly colleagueHasPermission: (userId: string, id: string) => boolean;
+}): RepairAbilities {
+  return repairAbilities(rt.hasPermission, rt.limitOf, (id) =>
+    rt.colleagueHasPermission(rt.userId, id),
+  );
 }
 
 /**
@@ -695,7 +712,7 @@ export function canUseParts(
   return ticket.technicianId === userId || hasPermission(REPAIR_PERMISSION.assign);
 }
 
-/** Whether this user may take a new part for the ticket now: never before work or once cancelled. */
+/** Whether this user may take a new part for the ticket now: never before work, once cancelled or lost. */
 export function canTakeParts(
   ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'technicianId'>,
   userId: string,
@@ -704,6 +721,7 @@ export function canTakeParts(
   return (
     ticket.outcome !== 'cancelled' &&
     ticket.outcome !== 'received' &&
+    ticket.location !== 'lost' &&
     canUseParts(ticket, userId, hasPermission)
   );
 }
@@ -1009,7 +1027,8 @@ export function arrangeTicketActions(
  * asks one to.
  */
 export function downPaymentAction(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment'>,
+  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment' | 'quoteTotal'> &
+    Partial<Pick<TicketDetailRow, 'claimOfTicketId'>>,
   can: RepairAbilities,
 ): 'record' | 'correct' | null {
   // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit;
@@ -1017,6 +1036,8 @@ export function downPaymentAction(
   if (ticket.location !== 'in_store') return null;
   // The counter asks an owner to fix it (repair approval-kinds.ts).
   if (ticket.downPayment !== null) return can.correctDownPayment || can.intake ? 'correct' : null;
+  // Nothing to pay ahead for on a free warranty claim.
+  if (ticket.claimOfTicketId != null && ticket.quoteTotal <= 0) return null;
   return can.intake && stepAllowed('downPayment', ticket) ? 'record' : null;
 }
 
@@ -1036,8 +1057,8 @@ export function ticketMoneyTarget(
  * give back an overpayment (the counter) or any of what was paid (an owner), and an owner lowers
  * what is still owed.
  *
- * `refund` says where giving money back is offered: `due` beside the money when the customer paid
- * too much (it is what happens next), `correction` under "Lainnya" when an owner may give back a
+ * `refund` says where giving money back is offered: `due` as the page's main step when the customer
+ * paid too much (`ticketMainStep`), `correction` under "Lainnya" when an owner may give back a
  * bill that was settled (rare, so it never reads as the next step).
  */
 export function ticketMoneyActions(
@@ -1046,18 +1067,31 @@ export function ticketMoneyActions(
     'location' | 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
   >,
   hasPermission: (permission: string) => boolean,
-): { readonly refund: 'due' | 'correction' | null; readonly reduce: boolean } {
+): {
+  readonly refund: 'due' | 'correction' | null;
+  readonly reduce: boolean;
+  /** Whoever takes payments in Kas takes what is still owed from the servisan too. */
+  readonly receive: boolean;
+} {
   const lost = ticket.location === 'lost';
-  if (ticket.location !== 'returned' && !lost) return { refund: null, reduce: false };
+  if (ticket.location !== 'returned' && !lost) {
+    return { refund: null, reduce: false, receive: false };
+  }
   const owner = hasPermission(MONEY_PERMISSION.refund);
   const paid = ticket.downPayment ?? 0;
-  // A lost phone (HP hilang) is charged nothing: everything paid on it goes back.
-  const owed = (lost ? 0 : amountOwed(ticket)) - paid;
+  const balance = ticketBalance(ticket);
+  const owes = owedAfterPickup(ticket) > 0;
   // Money going back is the counter's command, so even an owner needs `receive` (manifest.ts).
-  const mayRefund = hasPermission(MONEY_PERMISSION.receive);
+  const mayReceive = hasPermission(MONEY_PERMISSION.receive);
   return {
-    refund: mayRefund && owed < 0 ? 'due' : mayRefund && owner && paid > 0 ? 'correction' : null,
-    reduce: owner && owed > 0,
+    refund:
+      mayReceive && balance?.kind === 'refund'
+        ? 'due'
+        : mayReceive && owner && paid > 0
+          ? 'correction'
+          : null,
+    reduce: owner && owes,
+    receive: mayReceive && owes,
   };
 }
 
@@ -1116,6 +1150,7 @@ export function warrantyClaimAction(
  * since the phone comes back in whatever state it is in now.
  */
 export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: string): IntakeDraft {
+  const lock = recordedLock(ticket);
   return {
     ...emptyIntakeDraft(),
     customer: {
@@ -1129,8 +1164,8 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
       model: ticket.deviceModel,
       color: ticket.deviceColor,
       imei: ticket.deviceImei ?? '',
-      lockKind: 'none',
-      passcode: '',
+      // The lock it had then, shown to be asked about again: the customer may have changed it.
+      ...lock,
     },
     lines: [{ kind: 'labour', description: lineDescription, amount: 0 }],
     claimOf: {
@@ -1138,7 +1173,34 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
       ticketNumber: ticket.ticketNumber,
       warrantyUntil: warrantyUntil(ticket.repairTypes, ticket.returnedAt),
       imei: (ticket.deviceImei ?? '').trim(),
+      ...(lock.lockKind === 'none' ? {} : { lockAsked: false }),
     },
+  };
+}
+
+/** A servisan's screen lock as the form holds it; one saved before lock kinds shows as a password. */
+function recordedLock(
+  ticket: Pick<TicketDetailRow, 'devicePasscode'>,
+): Pick<IntakeDraft['device'], 'lockKind' | 'passcode'> {
+  if (ticket.devicePasscode === null) return { lockKind: 'none', passcode: '' };
+  const lock = decodeScreenLock(ticket.devicePasscode);
+  return { lockKind: lock.kind === 'unknown' ? 'password' : lock.kind, passcode: lock.value };
+}
+
+/** The number a claim's lock was filled in from, until the counter answers it anew; else null. */
+export function lockFilledFrom(draft: Pick<IntakeDraft, 'claimOf'>): string | null {
+  return draft.claimOf?.lockAsked === false ? draft.claimOf.ticketNumber : null;
+}
+
+/** The draft with the screen lock the counter gave. */
+export function withLock(
+  draft: Pick<IntakeDraft, 'claimOf' | 'device'>,
+  lockKind: IntakeDraft['device']['lockKind'],
+  passcode: string,
+): Pick<IntakeDraft, 'claimOf' | 'device'> {
+  return {
+    device: { ...draft.device, lockKind, passcode },
+    claimOf: draft.claimOf === null ? null : { ...draft.claimOf, lockAsked: true },
   };
 }
 
@@ -1229,7 +1291,6 @@ export function replacesIntakeText(draft: IntakeDraft): {
 
 /** The correction form, filled with the servisan as saved: intake's own fields, edited in place. */
 export function correctionDraft(ticket: TicketDetailRow): IntakeDraft {
-  const lock = ticket.devicePasscode === null ? null : decodeScreenLock(ticket.devicePasscode);
   return {
     ...emptyIntakeDraft(),
     customer: { kind: 'new', name: ticket.customerName, phone: ticket.customerPhone ?? '' },
@@ -1238,9 +1299,7 @@ export function correctionDraft(ticket: TicketDetailRow): IntakeDraft {
       model: ticket.deviceModel,
       color: ticket.deviceColor,
       imei: ticket.deviceImei ?? '',
-      // A lock saved before lock kinds is plain text: shown as a password, so it stays readable.
-      lockKind: lock === null ? 'none' : lock.kind === 'unknown' ? 'password' : lock.kind,
-      passcode: lock?.value ?? '',
+      ...recordedLock(ticket),
     },
     complaint: ticket.complaint,
     peripherals: ticket.peripherals.map((option) => option.item),
@@ -1364,14 +1423,71 @@ export function amountOwed(
   return (ticketCharge(row)?.amount ?? row.quoteTotal) - row.reduced;
 }
 
-/** What is left to pay on the bill, or what goes back, given what was paid so far. */
-export function ticketBalance(
-  ticket: Pick<
-    TicketSummaryRow,
-    'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
-  >,
-): { readonly kind: 'due' | 'refund'; readonly amount: number } {
-  return balanceAfterDownPayment(amountOwed(ticket), ticket.downPayment ?? 0);
+/** What is left to pay (`due`), or what goes back to the customer (`refund`). */
+export interface Balance {
+  readonly kind: 'due' | 'refund';
+  readonly amount: number;
+}
+
+/** What a servisan's balance is read from. */
+export type BalancedTicket = Pick<
+  TicketSummaryRow,
+  'outcome' | 'location' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
+>;
+
+/**
+ * What is left to pay on the bill, or what goes back, given what was paid so far. Null while there
+ * is none to say: the work is open and not priced yet, so a DP is only held; or an owner let the
+ * phone go (Lepas HP), so nothing is owed and the DP stays. A lost phone is charged nothing: all
+ * that was paid on it goes back.
+ */
+export function ticketBalance(ticket: BalancedTicket): Balance | null {
+  const paid = ticket.downPayment ?? 0;
+  if (ticket.location === 'released') return null;
+  if (ticket.location === 'lost') return paid > 0 ? { kind: 'refund', amount: paid } : null;
+  const owed = amountOwed(ticket);
+  return ticketCharge(ticket) === null
+    ? quoteBalance(owed, paid)
+    : balanceAfterDownPayment(owed, paid);
+}
+
+/** The balance under a price still being agreed: null until it has one ("cek dulu"). */
+export function quoteBalance(total: number, paid: number): Balance | null {
+  return total <= 0 ? null : balanceAfterDownPayment(total, paid);
+}
+
+/** What the customer still owes on a phone they took home (Bayar nanti, bon); 0 for any other. */
+export function owedAfterPickup(ticket: BalancedTicket): number {
+  const balance = ticket.location === 'returned' ? ticketBalance(ticket) : null;
+  return balance?.kind === 'due' ? balance.amount : 0;
+}
+
+/**
+ * What a list says of a servisan's money beside its total: still owed after pickup, or what is left
+ * to collect on a finished phone whose DP covered part of it. Null when the total says it all.
+ */
+export function rowBalance(
+  ticket: BalancedTicket,
+): { readonly kind: 'owed' | 'collect'; readonly amount: number } | null {
+  const owed = owedAfterPickup(ticket);
+  if (owed > 0) return { kind: 'owed', amount: owed };
+  if (ticket.location !== 'in_store' || ticketCharge(ticket) === null) return null;
+  const balance = ticketBalance(ticket);
+  return balance?.kind === 'due' && (ticket.downPayment ?? 0) > 0
+    ? { kind: 'collect', amount: balance.amount }
+    : null;
+}
+
+/** Whether a proposed price can still be agreed to: not once the servisan was cancelled or the phone left. */
+export function pricesOpen(ticket: Pick<TicketSummaryRow, 'outcome' | 'location'>): boolean {
+  return ticket.outcome !== 'cancelled' && ticket.location === 'in_store';
+}
+
+/** Whether the repair's price is not charged: cancelled (its fee is), let go of, or lost. */
+export function repairNotCharged(ticket: Pick<TicketSummaryRow, 'outcome' | 'location'>): boolean {
+  return (
+    ticket.outcome === 'cancelled' || ticket.location === 'released' || ticket.location === 'lost'
+  );
 }
 
 /**
@@ -1412,7 +1528,8 @@ export function paidLabelKey(
 
 /** Why an open down payment step can no longer finish: what it would do is no longer offered. */
 export function downPaymentStale(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment'>,
+  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment' | 'quoteTotal'> &
+    Partial<Pick<TicketDetailRow, 'claimOfTicketId'>>,
   can: RepairAbilities,
   mode: 'record' | 'correct',
 ): StaleStep | null {
@@ -1732,6 +1849,33 @@ export function handoverSubjectOf(
   };
 }
 
+/** What the approver of a discount reads besides it: the servisan's price now. */
+export function discountSubjectOf(ticket: {
+  readonly ticketNumber: string;
+  readonly quoteTotal: number;
+}): ApprovalSubject {
+  return { label: ticket.ticketNumber, lines: [], total: Number(ticket.quoteTotal) };
+}
+
+/**
+ * What the approver of a cancel reads, as the asker saw it: the fee it charges and what of the
+ * down payment goes back. `downPayment` null when this reader may not read money.
+ */
+export function cancelSubjectOf(
+  ticketNumber: string,
+  fee: number,
+  downPayment: number | null,
+): ApprovalSubject {
+  return {
+    label: ticketNumber,
+    lines: [],
+    cancel: {
+      fee,
+      ...(downPayment === null ? {} : { refund: cancelRefund(downPayment, fee) }),
+    },
+  };
+}
+
 /**
  * Whether the counter may let the phone go unpaid now ("Bayar nanti"), and if not, where asking
  * stands. `requests` are the servisan's Bayar nanti requests, newest first.
@@ -1906,6 +2050,8 @@ const zIntakeDraft = z.strictObject({
       warrantyUntil: z.number().int().nullable(),
       /** The IMEI that servisan wrote down, fixed on the claim; '' when it had none. */
       imei: z.string().default(''),
+      /** False while the lock is the one that servisan wrote down, not asked about again yet. */
+      lockAsked: z.boolean().optional(),
     })
     .nullable()
     .default(null),
@@ -2214,7 +2360,7 @@ export function stepProblems(
       if (draft.lines.some((line) => line.description.trim() === '' && line.amount !== 0)) {
         problems.push('incompleteLine');
       }
-      if (validLines(draft.lines).length === 0) problems.push('quoteLines');
+      if (quotedLines(draft).length === 0) problems.push('quoteLines');
       // Mirrors `openTicket`: discounts can bring the price to nothing, never below it.
       else if (intakeTotal(draft.lines) < 0) problems.push('negativeTotal');
       // Mirrors `openTicket`: a price comes down from the list only by a discount.
@@ -2256,6 +2402,14 @@ export function stepProblems(
 
 function validLines(lines: readonly QuoteLineDraft[]): QuoteLineDraft[] {
   return lines.filter((line) => line.description.trim() !== '');
+}
+
+/** The lines a servisan opens with: a warranty claim whose lines were cleared stays its free repair. */
+function quotedLines(draft: Pick<IntakeDraft, 'claimOf' | 'lines'>): QuoteLineDraft[] {
+  const lines = validLines(draft.lines);
+  return lines.length > 0 || draft.claimOf === null
+    ? lines
+    : [{ kind: 'labour', description: tn('repair.warrantyClaim.line'), amount: 0 }];
 }
 
 /** The first intake photo still missing, in the order the counter walks round the phone. */
@@ -2378,15 +2532,36 @@ export function intakeTotal(lines: readonly QuoteLineDraft[]): number {
 }
 
 /**
+ * Whether the intake asks for a DP: not on a free warranty claim, whose customer has nothing to pay
+ * ahead for. A charge an owner puts on the claim brings it back.
+ */
+export function asksDownPayment(draft: Pick<IntakeDraft, 'claimOf' | 'lines'>): boolean {
+  return draft.claimOf === null || intakeTotal(draft.lines) > 0;
+}
+
+/** The down payment typed at intake, 0 when none. */
+export function intakeDownPayment(
+  draft: Pick<IntakeDraft, 'claimOf' | 'lines' | 'downPayment'>,
+): number {
+  return asksDownPayment(draft) ? (parseRupiah(draft.downPayment) ?? 0) : 0;
+}
+
+/**
+ * What is left to pay after the DP typed at intake; null while there is no price, or when the DP is
+ * above it (refused beside the field, so nothing goes back).
+ */
+export function intakeBalance(
+  draft: Pick<IntakeDraft, 'claimOf' | 'lines' | 'downPayment'>,
+): Balance | null {
+  const balance = quoteBalance(intakeTotal(draft.lines), intakeDownPayment(draft));
+  return balance?.kind === 'due' ? balance : null;
+}
+
+/**
  * The `openTicket` input for a complete draft, against the lists the counter was shown. Each
  * check, accessory and photo carries its label as shown, so the ticket keeps it. Call only when
  * `review` has no problems.
  */
-/** The down payment typed at intake, 0 when none. */
-export function intakeDownPayment(draft: Pick<IntakeDraft, 'downPayment'>): number {
-  return parseRupiah(draft.downPayment) ?? 0;
-}
-
 export function toOpenTicketInput(
   draft: IntakeDraft,
   options: IntakeOptionLists,
@@ -2449,7 +2624,7 @@ export function toOpenTicketInput(
       label,
     })),
     estimatedReadyAt: readyAtFor(chosenReady(draft, options.readyBy), now),
-    quoteLines: validLines(draft.lines).map((line) => ({
+    quoteLines: quotedLines(draft).map((line) => ({
       kind: line.kind,
       description: line.description.trim(),
       amount: signedAmount(line.kind, line.amount),

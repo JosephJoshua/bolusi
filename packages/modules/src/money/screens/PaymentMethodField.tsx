@@ -3,7 +3,7 @@
  * as chips, and the reference the picked one takes (an EDC's approval code). Shows nothing while
  * the store takes cash only.
  */
-import { SegmentedControl, TextInput, space } from '@bolusi/ui';
+import { SegmentedControl, Text, TextInput, color, space, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { referenceRequired } from '../constants.js';
@@ -18,6 +18,8 @@ export interface PaymentMethodFieldProps {
   readonly account: string;
   readonly reference: string;
   readonly onChange: (method: { readonly account: string; readonly reference: string }) => void;
+  /** Said under the methods, such as none being picked yet. */
+  readonly error?: string | undefined;
   readonly referenceError?: string | undefined;
   readonly testID: string;
 }
@@ -28,6 +30,7 @@ export function PaymentMethodField({
   account,
   reference,
   onChange,
+  error,
   referenceError,
   testID,
 }: PaymentMethodFieldProps): React.JSX.Element | null {
@@ -47,6 +50,11 @@ export function PaymentMethodField({
         onChange={(picked) => onChange({ account: picked, reference: '' })}
         testID={`${testID}.method`}
       />
+      {error === undefined ? null : (
+        <Text style={styles.error} testID={`${testID}.error`}>
+          {error}
+        </Text>
+      )}
       {kind === 'cash' || kind === 'deposit' ? null : (
         <TextInput
           label={tm(referenceRequired(kind) ? 'money.pay.approvalCode' : 'money.pay.reference')}
@@ -64,4 +72,5 @@ export function PaymentMethodField({
 
 const styles = StyleSheet.create({
   field: { gap: space.md },
+  error: { ...type.bodySm, color: color.danger },
 });

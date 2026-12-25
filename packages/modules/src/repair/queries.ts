@@ -1,7 +1,7 @@
 // The `repair` queries. Every read is scoped to the runtime-minted tenant and store, never to
 // anything in the input or cursor. They run on the device, where customer names and phones are
 // decrypted transparently by the connection; search goes through the shared fuzzy index (search.ts).
-import { sql, type Expression, type ExpressionBuilder, type Kysely } from 'kysely';
+import { sql, type Expression, type ExpressionBuilder, type Kysely, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -40,6 +40,7 @@ import {
   type RepairOutcome,
   type SlipKind,
   type UnrepairableReason,
+  REPAIR_APPROVAL_KIND,
   WORK_START_KINDS,
 } from './constants.js';
 import {
@@ -52,6 +53,7 @@ import {
   type IntakeOptionSettings,
   type RecordedRepairType,
 } from './intake-options.js';
+import { approvedRequestIds } from '../approvals/permits.js';
 import { customerRecords, phoneOf, sameCustomerSql } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
@@ -62,7 +64,7 @@ import {
   SYSTEM_ACCOUNT,
 } from '../money/constants.js';
 import { depositLeft, refundSplit } from '../money/rules.js';
-import { amountOwed } from './flows.js';
+import { amountOwed, pricesOpen } from './flows.js';
 import { readyToCollect, standingOf, stepAllowed } from './machine.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -175,6 +177,8 @@ export interface QuoteLineRow {
   readonly decidedBy: string | null;
   readonly decidedAt: number | null;
   readonly decisionNote: string | null;
+  /** An approved request put it there, so whoever changes prices records the customer's yes to it. */
+  readonly approved: boolean;
 }
 
 export interface TicketPhotoRow {
@@ -396,7 +400,7 @@ function summaryQuery(qctx: Qctx) {
  * A check of the same phone after check `i`, or one at the same moment that found it: either way
  * `i` is not the latest word on whether the phone is on the shelf.
  */
-function laterWord(
+export function laterWord(
   eb: ExpressionBuilder<RepairDatabase & { i: RepairDatabase['repairPhoneCheckItems'] }, 'i'>,
 ) {
   return eb
@@ -410,6 +414,19 @@ function laterWord(
         later.and([later('j.checkedAt', '=', later.ref('i.checkedAt')), later('j.found', '=', 1)]),
       ]),
     );
+}
+
+/** Whether the phone of servisan row `t` came back under its warranty since. */
+export function claimedOn(
+  eb: ExpressionBuilder<RepairDatabase & { t: RepairDatabase['repairTickets'] }, 't'>,
+) {
+  return eb.exists(
+    eb
+      .selectFrom('repairTickets as k')
+      .select('k.id')
+      .whereRef('k.claimOfTicketId', '=', 't.id')
+      .whereRef('k.storeId', '=', 't.storeId'),
+  );
 }
 
 /** The latest pickup reminder since the phone was last ready, per servisan row `t`. */
@@ -457,7 +474,7 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     quoteTotal: Number(row.quoteTotal),
     estimatedReadyAt: row.estimatedReadyAt === null ? null : Number(row.estimatedReadyAt),
     // A closed servisan's price waits for nobody.
-    pendingProposals: row.outcome === 'cancelled' ? 0 : Number(row.pendingProposals ?? 0),
+    pendingProposals: pricesOpen(standingOf(row)) ? Number(row.pendingProposals ?? 0) : 0,
     createdAt: Number(row.createdAt),
     updatedAt: Number(row.updatedAt),
     cancelFee: row.cancelFee === null ? null : Number(row.cancelFee),
@@ -574,7 +591,7 @@ const ticketFilter = z
       .optional(),
     /**
      * Due a review ask today: went home repaired `days` store days ago or more, within the review
-     * window, not a warranty claim, and the customer was never asked on any servisan.
+     * window, no warranty claim nor claimed on, and the customer was never asked on any servisan.
      */
     reviewDue: z
       .object({ days: z.number().int().min(1).max(MAX_REVIEW_DAYS), ...zDayClock })
@@ -676,7 +693,7 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   }
   if (filter.ids !== undefined) query = query.where('t.id', 'in', filter.ids);
   if (filter.hasPendingProposals === true) {
-    query = query.where('t.outcome', '!=', 'cancelled');
+    query = query.where('t.outcome', '!=', 'cancelled').where('t.location', '=', 'in_store');
     query = query.where((eb) =>
       eb.exists(
         eb
@@ -763,6 +780,7 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
       .where('t.location', '=', 'returned')
       .where('t.outcome', '=', 'repaired')
       .where('t.claimOfTicketId', 'is', null)
+      .where((eb) => eb.not(claimedOn(eb)))
       .where('c.phone', 'is not', null)
       .where(sql<boolean>`${returned} + ${reviewDue.days} <= ${reviewDue.today}`)
       .where(
@@ -793,8 +811,12 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
 /** Since when a phone waits to be collected; one still open, by its intake. */
 const READY_SINCE = sql<number>`coalesce(${sql.ref('t.readyAt')}, ${sql.ref('t.createdAt')})`;
 
-/** The ORDER BY column behind each column sort, with the ticket id as the tie-breaker. */
-const SORT_COLUMN = {
+/** What a sort orders by: "outAt" of `outAt.asc`. The work queue has an order of its own. */
+type SortKey =
+  Exclude<TicketSort, 'queue.asc'> extends `${infer Key}.${'asc' | 'desc'}` ? Key : never;
+
+/** The ORDER BY column behind each sort a table pages by offset, with the ticket id as tie-breaker. */
+const SORT_COLUMN: Readonly<Record<SortKey, RawBuilder<unknown>>> = {
   number: sql.ref('t.ticketNumber'),
   // What the customer owes: a cancelled servisan's fee, never its repair price, less what an owner
   // took off it.
@@ -804,7 +826,8 @@ const SORT_COLUMN = {
   createdAt: sql.ref('t.createdAt'),
   cancelledAt: sql.ref('t.cancelledAt'),
   readyAt: sql.ref('t.readyAt'),
-} as const;
+  outAt: sql.ref('t.outAt'),
+};
 
 /**
  * The order technicians take work in: servisan whose customer waits in the store first, longest
@@ -848,11 +871,11 @@ export async function listTicketsHandler(
     return { rows: await toSummaries(qctx, rows), nextCursor: null };
   }
   if (!(CURSOR_SORTS as readonly string[]).includes(input.sort) || input.offset !== undefined) {
-    const [key, direction] = input.sort.split('.') as [string, 'asc' | 'desc'];
+    const [key, direction] = input.sort.split('.') as [SortKey, 'asc' | 'desc'];
     const column =
       key === 'total' && qctx.hasPermission(MONEY_PERMISSION.read)
         ? sql`${SORT_COLUMN.total} - coalesce(${reducedOnDocumentSql(REPAIR_DOCUMENT_KIND, 't.id', 't.storeId')}, 0)`
-        : SORT_COLUMN[key as keyof typeof SORT_COLUMN];
+        : SORT_COLUMN[key];
     const rows = await query
       .orderBy(sql`${column} ${sql.raw(direction)}`)
       .orderBy('t.createdAt', 'desc')
@@ -1306,6 +1329,12 @@ export async function getTicketHandler(
   const { refunds, givenBack, deposit } = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await ticketMoney(qctx, toSummary(summary, names))
     : { refunds: [], givenBack: [], deposit: null };
+  const approved = await approvedRequestIds(qctx.db as unknown as Kysely<never>, {
+    tenantId: qctx.tenantId,
+    storeId: qctx.storeId ?? '',
+    kind: REPAIR_APPROVAL_KIND.discount,
+    targetId: summary.id,
+  });
   const undone = new Set(
     events
       .filter((event) => event.kind === REPAIR_OP.changeReverted)
@@ -1372,6 +1401,7 @@ export async function getTicketHandler(
           decidedBy: line.decidedBy,
           decidedAt: line.decidedAt === null ? null : Number(line.decidedAt),
           decisionNote: line.decisionNote,
+          approved: approved.has(line.id),
         })),
         photos: photos.map((photo) => ({ ...photo, capturedAt: Number(photo.capturedAt) })),
         events: events.map((event) => ({

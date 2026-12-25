@@ -9,7 +9,7 @@ import { standsKey } from '@bolusi/modules/pay';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
-import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
@@ -1195,4 +1195,159 @@ test('a bon both devices took the payment of is flagged the same way', async () 
   await s.pushPhone(10, [pay(0x741)]);
   await s.pushPc(20, [pay(0x742)]);
   expect(await flags()).toEqual([{ key: PAID_TWICE, entityId: id(0x742) }]);
+});
+
+test('two devices record one phone back from outside: one repair, and the cash paid for it stands', async () => {
+  const s = await store(7544);
+  await seedRepairTicket(db, s.pc, TICKET);
+  const photo = {
+    mediaId: id(0x540),
+    sha256: 'd'.repeat(64),
+    mime: 'image/jpeg',
+    type: 'image',
+    sizeBytes: 50_000,
+    capturedAt: T0,
+    location: null,
+    userId: s.pc.userId,
+    deviceId: s.pc.deviceId,
+  };
+  const trip = id(0x541);
+  const sent = await s.pushPc(1, [
+    cashIn(0x542, 200_000),
+    {
+      ...onTicket('repair.device_sent_out', { to: 'Pak Budi', phone: null, note: '', photo }),
+      id: trip,
+    },
+  ]);
+  expect(sent).toEqual(ACCEPTED);
+  const back = (opId: string, price: number | null): OpSpec => ({
+    ...onTicket('repair.device_came_back', {
+      note: '',
+      from: 'Pak Budi',
+      price,
+      storeJobId: null,
+      trip,
+    }),
+    id: opId,
+    schemaVersion: 4,
+  });
+  await s.pcHears(2);
+  expect(await s.pushPhone(10, [back(id(0x543), null)])).toEqual(['accepted']);
+  // The PC had not heard of it: its own return comes with the price and the cash handed over.
+  const paid: OpSpec = {
+    type: 'money.cash_moved',
+    entityType: 'money_entry',
+    entityId: id(0x545),
+    schemaVersion: 5,
+    payload: {
+      kind: 'expense',
+      amount: 90_000,
+      reason: 'Servis di luar',
+      account: null,
+      category: null,
+      receipt: { ...photo, mediaId: id(0x547) },
+      shippingOfReturn: null,
+      outsideJob: id(0x544),
+    },
+  };
+  expect(await s.pushPc(30, [back(id(0x544), 90_000), paid])).toEqual(ACCEPTED);
+  const jobs = await db.selectFrom('repairOutsideJobs').select(['id', 'price']).execute();
+  expect(jobs.map((job) => Number(job.price))).toEqual([90_000]);
+  // Once it has heard, a second return of a phone already here is refused as before.
+  await s.pcHears(40);
+  expect(await s.pushPc(50, [back(id(0x546), 90_000)])).toEqual(['repair.refusal.notOutside']);
+});
+
+test('a kasbon’s record under an id the log holds for something else leaves no money out alone', async () => {
+  const s = await store(7516);
+  const [money, record] = kasbon(0x30, 100_000);
+  const known = id(0x5f0);
+  expect(await s.pushPc(1, [{ ...bank(true), id: known }])).toEqual(['accepted']);
+  const results = await s.pushPc(2, [money!, { ...record!, id: known }]);
+  expect(results[0]).toContain('platform.refusal.idTaken');
+  expect(results[1]).toContain('platform.refusal.idTaken');
+  const out = await db.selectFrom('moneyEntries').select('id').execute();
+  expect(out).toEqual([]);
+  // The PC is not stuck behind it.
+  expect(await s.pushPc(3, kasbon(0x31, 100_000))).toEqual(ACCEPTED);
+});
+
+describe('another store’s phone taken in after its own store closed the job', () => {
+  const JOB = id(0x60);
+  const OTHER_STORE = id(0x61);
+  // Apart before their last group: each seeded customer takes its ticket's id up to there.
+  const THERE = '01920000-0000-7000-8000-0000001e0001';
+  const HERE = '01920000-0000-7000-8000-0000002e0001';
+  const onJob = (type: string, payload: Record<string, unknown>, storeId: string): OpSpec => ({
+    type,
+    entityType: 'repair_store_job',
+    entityId: JOB,
+    payload,
+    storeId,
+  });
+
+  /** The job sent here at T0, which the other store's phone closes at minute 10. */
+  async function closed(seed: number) {
+    const s = await store(seed);
+    const { tenantId, storeId } = s.pc;
+    await db
+      .insertInto('stores')
+      .values({ id: OTHER_STORE, tenantId, name: 'Toko B', createdAt: BigInt(T0) })
+      .execute();
+    await db
+      .insertInto('userStores')
+      .values({ tenantId, userId: s.phone.userId, storeId: OTHER_STORE })
+      .execute();
+    await db
+      .updateTable('devices')
+      .set({ storeId: OTHER_STORE })
+      .where('id', '=', s.phone.deviceId)
+      .execute();
+    await seedRepairTicket(db, { ...s.phone, storeId: OTHER_STORE }, THERE);
+    await seedRepairTicket(db, s.pc, HERE);
+    // Opened in the intake that takes the phone in.
+    await db
+      .updateTable('repairTickets')
+      .set({ createdBy: s.pc.userId, createdAt: BigInt(T0 + 5 * MINUTE) })
+      .where('id', '=', HERE)
+      .execute();
+    await db
+      .insertInto('repairStoreJobs')
+      .values({
+        id: JOB,
+        tenantId,
+        storeId: OTHER_STORE,
+        toStoreId: storeId,
+        ticketId: THERE,
+        ticketNumber: 'B0B-0001',
+        complaint: 'Mati total',
+        sentBy: s.phone.userId,
+        sentAt: BigInt(T0),
+      })
+      .execute();
+    expect(
+      await s.pushPhone(10, [
+        onJob('repair.store_job_closed', { toStoreId: storeId }, OTHER_STORE),
+      ]),
+    ).toEqual(['accepted']);
+    // Taken in at minute 5, by the time the PC says.
+    const taken: OpSpec = {
+      ...onJob('repair.store_job_taken', { fromStoreId: OTHER_STORE, ticketId: HERE }, storeId),
+      timestamp: T0 + 5 * MINUTE,
+    };
+    return { s, taken };
+  }
+
+  test('offline all along it stands, and an owner is told', async () => {
+    const { s, taken } = await closed(7520);
+    expect(await s.pushPc(30, [taken])).toEqual(['accepted']);
+    expect(await flags()).toEqual([{ key: 'repair.refusal.storeJobTakenBack', entityId: JOB }]);
+  });
+
+  test('by a PC that had pulled the close it is refused, whatever time it says', async () => {
+    const { s, taken } = await closed(7521);
+    await s.pcHears(20);
+    expect(await s.pushPc(30, [taken])).toEqual(['repair.refusal.storeJobTakenBack']);
+    expect(await flags()).toEqual([]);
+  });
 });

@@ -195,7 +195,8 @@ export interface OperationDeclaration<DB> {
    * May be written into another store the author works at, from a device of their own store (a
    * store visit, owner decision 2026-12-09): the decisions an owner makes from one phone for all
    * their stores. Everything else belongs to the store's own devices (numbers, drawers, printers),
-   * so the server refuses it from any other store's device and a visiting runtime never appends it.
+   * so the server refuses it from any other store's device and a visiting runtime never appends it,
+   * but for the decision such a type leads (`unit`, an approval's).
    */
   readonly anyStore?: true;
   /**
@@ -330,11 +331,6 @@ export interface ModuleManifest<DB> {
    * store-scoped op of this module written in any other kind of store; every kind when absent.
    */
   readonly places?: readonly StoreKind[];
-  /**
-   * Permissions a store visit still offers though their own ops are the store's (the decisions an
-   * approval makes on another's behalf): a visiting owner answers those requests in place.
-   */
-  readonly decides?: readonly string[];
 }
 
 /**

@@ -633,6 +633,16 @@ describe('when parts may move', () => {
     expect(await out(h, s, lcd)).toBe(0);
   });
 
+  test('a lost phone is offered no new part, only putting back what is out', async () => {
+    const h = await harness(6403);
+    const s = await inWork(h);
+    await h.run('markDeviceLost', { ticketId: s.ticketId, reason: 'Dicuri' }, h.storeOwnerId);
+    const row = (await h.query('getTicket', { ticketId: s.ticketId }, h.ownerId)).rows[0];
+    const owner = (id: string) => h.hasPermission(h.storeOwnerId, id);
+    expect(canUseParts(row, h.storeOwnerId, owner)).toBe(true);
+    expect(canTakeParts(row, h.storeOwnerId, owner)).toBe(false);
+  });
+
   test('nobody, not even an owner, draws parts for a servisan before work starts', async () => {
     const h = await harness(6402);
     const lcd = await addItem(h, 'LCD', 2);
@@ -690,6 +700,44 @@ describe('the phones a part fits', () => {
     );
     const found = await h.queryInventory('itemsFitting', { brand, model }, h.technicianId);
     expect(found.rows.map((row) => row['name'])).toStrictEqual(['LCD']);
+  });
+
+  test('a part for the S10 is not one for the S10+, and one part may fit both', async () => {
+    const h = await harness(6604);
+    const fit = (model: string) => ({ brand: 'Samsung', model });
+    for (const [name, fits] of [
+      ['LCD S10', [fit('Galaxy S10')]],
+      ['LCD S10 Plus', [fit('Galaxy S10+')]],
+      ['Tempered S10', [fit('Galaxy S10'), fit('Galaxy S10+')]],
+    ] as const) {
+      await h.runInventory('addItem', { name, code: null, fits: [...fits] }, h.storeOwnerId);
+    }
+    const names = async (model: string) =>
+      (await h.queryInventory('itemsFitting', fit(model), h.technicianId)).rows.map(
+        (row) => row['name'],
+      );
+    expect(await names('Galaxy S10')).toStrictEqual(['LCD S10', 'Tempered S10']);
+    expect(await names('Galaxy S10 Plus')).toStrictEqual(['LCD S10 Plus', 'Tempered S10']);
+  });
+
+  test('a part for a phone of OnePlus is found, with a plus of its own or without', async () => {
+    const h = await harness(6605);
+    const fit = (model: string, brand = 'OnePlus') => ({ brand, model });
+    for (const model of ['Pad+', 'Pad', '12']) {
+      await h.runInventory(
+        'addItem',
+        { name: `LCD ${model}`, code: null, fits: [fit(model)] },
+        h.storeOwnerId,
+      );
+    }
+    const names = async (model: string) =>
+      (await h.queryInventory('itemsFitting', fit(model), h.technicianId)).rows.map(
+        (row) => row['name'],
+      );
+    expect(await names('Pad+')).toStrictEqual(['LCD Pad+']);
+    expect(await names('Pad Plus')).toStrictEqual(['LCD Pad+']);
+    expect(await names('Pad')).toStrictEqual(['LCD Pad']);
+    expect(await names('12')).toStrictEqual(['LCD 12']);
   });
 
   test('models are kept in order, once each, and an edit replaces them', async () => {

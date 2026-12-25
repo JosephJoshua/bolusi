@@ -32,10 +32,12 @@ interface Work {
   parts: number | null;
   /** What outside technicians asked, null once one of them has no price yet. */
   outside: number | null;
+  /** How many of them have no price yet. */
+  unpriced: number;
 }
 
 function empty(): Work {
-  return { returned: 0, cancelled: 0, revenue: 0, parts: 0, outside: 0 };
+  return { returned: 0, cancelled: 0, revenue: 0, parts: 0, outside: 0, unpriced: 0 };
 }
 
 async function workBy(
@@ -132,6 +134,7 @@ async function workBy(
       .execute();
     for (const job of outside) {
       const work = at(job.technicianId);
+      if (job.price === null) work.unpriced += 1;
       work.outside =
         work.outside === null || job.price === null ? null : work.outside + Number(job.price);
     }
@@ -306,14 +309,18 @@ export async function repairsReport(db: TenantDb, scope: ReportScope): Promise<R
   const shares = (counts: Map<string, number>, whole: number) =>
     new Map([...counts].map(([key, count]) => [key, permille(count, whole)] as const));
 
+  const unpriced = [...now.values()].reduce((sum, work) => sum + work.unpriced, 0);
   return [
-    tableOf({
-      id: 'technicians',
-      label: { id: 'technician', unit: 'text', compares: false },
-      rows,
-      total: rows.length > 1,
-      columns,
-    }),
+    {
+      ...tableOf({
+        id: 'technicians',
+        label: { id: 'technician', unit: 'text', compares: false },
+        rows,
+        total: rows.length > 1,
+        columns,
+      }),
+      ...(unpriced === 0 ? {} : { outsideUnpriced: unpriced }),
+    },
     // A servisan may do several repairs, so the types add up to more than the servisan: no total.
     tableOf({
       id: 'repairTypes',

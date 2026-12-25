@@ -97,8 +97,6 @@ export function useCancelTicket(
     runner,
     fees,
     retry: () => setReloadNonce((n) => n + 1),
-    /** Parts to put back first; null when none are out. */
-    partsOut,
     /** The store's fee, once read. */
     standard,
     /** What the customer is billed: the owner's change, or the store's fee. */
@@ -110,6 +108,8 @@ export function useCancelTicket(
     room: cancelRoom(limit, basis, facts.discounted),
     title: tn(holds ? 'repair.cancel.title' : 'repair.approval.askCancel'),
     submitLabel: asking ? ta('approvals.action.ask') : tn('repair.action.cancel'),
+    /** The parts taken for it and not put back, named first; null when there are none. */
+    partsOut,
     /** What cancelling does to the customer's money. */
     consequence:
       refund > 0

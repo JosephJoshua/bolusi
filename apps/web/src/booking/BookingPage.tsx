@@ -76,12 +76,23 @@ export function BookingPage({
   readonly fetcher?: typeof fetch | undefined;
 }): React.JSX.Element {
   const [result, setResult] = useState<PageResult | null>(null);
+  /** When that answer came, on this phone's running clock. */
+  const [loadedAt, setLoadedAt] = useState(0);
   const [reloading, setReloading] = useState(false);
+  const take = useCallback((read: PageResult) => {
+    setLoadedAt(performance.now());
+    setResult(read);
+  }, []);
   const load = useCallback(async () => {
     setReloading(true);
-    setResult(await fetchBookingPage(code, fetcher));
+    take(await fetchBookingPage(code, fetcher));
     setReloading(false);
-  }, [code, fetcher]);
+  }, [code, fetcher, take]);
+  /** The hours again, under what the customer filled in; as they were when they cannot be read. */
+  const reread = useCallback(async () => {
+    const read = await fetchBookingPage(code, fetcher);
+    if (read.kind !== 'failed') take(read);
+  }, [code, fetcher, take]);
   useEffect(() => {
     document.title = tn('repair.bookingPage.title');
     void load();
@@ -105,7 +116,9 @@ export function BookingPage({
         <Asking
           code={code}
           page={result.page}
+          loadedAt={loadedAt}
           fetcher={fetcher}
+          onStale={reread}
           onGone={() => setResult({ kind: 'notFound' })}
         />
       );
@@ -161,16 +174,20 @@ interface Sending {
 function Asking({
   code,
   page,
+  loadedAt,
   fetcher,
+  onStale,
   onGone,
 }: {
   readonly code: string;
   readonly page: PublicBookingPage;
+  readonly loadedAt: number;
   readonly fetcher: typeof fetch | undefined;
+  /** The store refused an hour this page offered, so its hours are read again. */
+  readonly onStale: () => Promise<void>;
   readonly onGone: () => void;
 }): React.JSX.Element {
   // The server's clock moved on by the time since, whatever this phone's own clock says.
-  const [loadedAt] = useState(() => performance.now());
   const now = (): number => page.now + Math.round(performance.now() - loadedAt);
   const [draft, setDraft] = useState<BookingPageDraft>(EMPTY_BOOKING_PAGE);
   const [stepIndex, setStepIndex] = useState(0);
@@ -237,6 +254,7 @@ function Asking({
     setNotice(null);
     setFull(false);
     const result = await sendBookingRequest(code, full, fetcher);
+    if (result.kind === 'refused' && result.reason === 'timePassed') await onStale();
     setBusy(false);
     switch (result.kind) {
       case 'sent':

@@ -9,6 +9,7 @@ import {
   INTAKE_PHOTO_SLOTS,
   REPAIR_OP,
   formatTicketNumber,
+  readCustomerStatus,
   statusCodeFor,
 } from '@bolusi/modules/repair';
 import { storeTime, type MediaRef } from '@bolusi/schemas';
@@ -27,6 +28,7 @@ import {
   stopIfAsked,
   type AutomaticDeps,
 } from '../../src/whatsapp/automatic.js';
+import { automaticMessage } from '../../src/whatsapp/templates.js';
 import { WhatsAppRefusal } from '../../src/whatsapp/port.js';
 import { checkLinks, unlink } from '../../src/whatsapp/linking.js';
 import { takeIncoming, webhookSecretContext } from '../../src/whatsapp/incoming.js';
@@ -448,6 +450,81 @@ describe('a phone that is ready', () => {
     clock += 2 * HOUR;
     await s.look();
     expect(whatsapp.sent).toEqual([]);
+  });
+
+  test('waits while the latest Cek HP did not find the phone, and goes out once it is found', async () => {
+    const s = await shop();
+    const checked = (found: string[], missing: string[], n: number) =>
+      s.counter({
+        type: REPAIR_OP.phonesChecked,
+        entityType: 'repair_phone_check',
+        entityId: `01920000-0000-7000-8000-00000000c00${String(n)}`,
+        payload: { found, missing, shelf: missing.length > 0 },
+      });
+    await repaired(s);
+    clock += HOUR;
+    await checked([], [s.ticketId], 1);
+    clock += 2 * HOUR;
+    await s.look();
+    expect(whatsapp.sent).toEqual([]);
+
+    await checked([s.ticketId], [], 2);
+    clock += MINUTE;
+    await s.look();
+    expect(templates()).toEqual(['servisan_siap_diambil']);
+  });
+
+  test('says what the customer gets back when the deposit is above the bill', async () => {
+    const s = await shop();
+    await s.counter({
+      ...s.onTicket('repair.ticket_cancelled', { reason: 'Batal', fee: 0, standardFee: 0 }),
+      schemaVersion: 2,
+    });
+    const due = {
+      ticketId: s.ticketId,
+      about: 'pickup',
+      occasion: 'ready:1',
+      to: '6281234567890',
+      customerName: 'Yohanis Wenda',
+      statusCode: s.code,
+      reminder: false,
+      cancelled: true,
+      lineIds: [],
+    } as const;
+    const read = await s.deps.forTenant(s.world.tenantId, (tdb) =>
+      readCustomerStatus(
+        tdb as unknown as Parameters<typeof readCustomerStatus>[0],
+        { tenantId: s.world.tenantId, storeId: s.world.storeId, ticketId: s.ticketId },
+        'Toko',
+        clock,
+      ),
+    );
+    if (read.kind !== 'found') throw new Error('no status');
+    const left = (paid: number) =>
+      automaticMessage(due, { ...read.status, money: { total: 50_000, paid } }, SITE).values[3];
+    expect(left(0)).toBe('Rp 50.000');
+    expect(left(50_000)).toBe('Rp 0');
+    expect(left(200_000)).toBe('Rp 0 (dikembalikan ke Anda Rp 150.000)');
+  });
+
+  test('goes to the number as it stands when it is sent', async () => {
+    const s = await shop();
+    await repaired(s);
+    clock += 3 * HOUR;
+    let corrected = false;
+    const forTenant: ForTenant = async (tenantId, fn) => {
+      const answer = await s.deps.forTenant(tenantId, fn);
+      // The messages due were read; the counter puts the number right before this one goes out.
+      const due = (answer as { due?: readonly unknown[] } | null | undefined)?.due;
+      if (!corrected && due !== undefined && due.length > 0) {
+        corrected = true;
+        await db.updateTable('repairCustomers').set({ phone: '0813-1111-2222' }).execute();
+      }
+      return answer;
+    };
+    await sendAutomaticMessages({ ...s.deps, forTenant });
+    expect(corrected).toBe(true);
+    expect(whatsapp.sent.map((message) => message.to)).toEqual(['6281311112222']);
   });
 
   test('a cancelled servisan is taken back, in its own words', async () => {

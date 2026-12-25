@@ -104,7 +104,7 @@ import {
   flagsMissing,
   flagsUncollected,
   photoThumbnailRef,
-  repairAbilities,
+  readerAbilities,
   uncollectedBefore,
 } from './flows.js';
 import {
@@ -115,9 +115,11 @@ import {
   readNoRepairType,
   readClaimPartsMissing,
   readPartsAfterCancel,
+  readTakenBackStoreJobs,
   readUnrepairable,
   type ClaimPartMissing,
   type AccessoryRemoval,
+  type TakenBackStoreJob,
   type BelowListTicket,
   type CancelFeeLow,
   type HandoverPhotoFlag,
@@ -158,10 +160,11 @@ import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.
  */
 export async function readApprovals(
   runtime: RepairRuntime,
+  now: number,
   targetId?: string,
 ): Promise<readonly ApprovalRow[]> {
   if (!runtime.approvals.hasPermission(APPROVAL_PERMISSION.use)) return [];
-  const input = targetId === undefined ? {} : { targetId };
+  const input = targetId === undefined ? { now } : { now, targetId };
   return (await runtime.approvals.query('approvalRequests', input)).rows;
 }
 
@@ -175,7 +178,9 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
   const state = useLiveQuery<LiveSource, number>(
     runtime ?? NO_SOURCE,
     async () =>
-      runtime === null ? 0 : (await readApprovals(runtime)).filter((row) => row.canDecide).length,
+      runtime === null
+        ? 0
+        : (await readApprovals(runtime, Date.now())).filter((row) => row.canDecide).length,
     'requestsWaiting',
   );
   return state.status === 'ready' ? state.data : 0;
@@ -217,7 +222,7 @@ async function cashOutPlaces(
   const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
     ? (await rt.money.query('drawers', { includeInactive: true })).rows
     : [];
-  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+  const accounts = rt.money.colleagueHasPermission(rt.money.userId, MONEY_PERMISSION.receive)
     ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
     : [];
   const several = drawers.filter((row) => row.active).length > 1;
@@ -427,6 +432,7 @@ export const FLAGGED_KINDS = [
   'claimPart',
   'oftenFaulty',
   'accessory',
+  'storeJobBack',
   'unrepairable',
   'handoverPhoto',
   'order',
@@ -1316,6 +1322,48 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
 }
 
 /**
+ * Another store's phone taken in here after that store recorded it back or lost: the phone and what
+ * the repair is billed at, the servisan, then when that store closed it and who took it in.
+ */
+function storeJobBackRow(
+  { conflictId, ticket, closedAt }: TakenBackStoreJob,
+  readAt: number,
+): FlaggedRow {
+  const device = `${ticket.deviceBrand} ${ticket.deviceModel}`.trim();
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, device].filter((part) => part !== '').join(' · '),
+    at: ticket.createdAt,
+    stake: null,
+    ticketId: ticket.id,
+    line: {
+      what: device,
+      value: ticket.quoteTotal === 0 ? null : formatMoney(ticket.quoteTotal),
+      on: ticketLine(ticket),
+      note: tn('repair.attention.storeJobBack.note', { name: ticket.customerName }),
+      meta: metaLine(null, ticket.createdAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      {
+        label: tn('repair.attention.storeJobBack.takenIn'),
+        value: factDateTime(ticket.createdAt),
+      },
+      ...(closedAt === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.storeJobBack.closed', { name: ticket.customerName }),
+              value: factDateTime(closedAt),
+            },
+          ]),
+    ],
+  };
+}
+
+/**
  * A handover whose photo does not look like the intake photo: what the look saw, the servisan,
  * then who handed it back and when. The opened record shows the two photos side by side.
  */
@@ -1856,6 +1904,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     claimPart,
     oftenFaulty,
     accessory,
+    storeJobBack,
     unrepairable,
     handoverPhoto,
     order,
@@ -1887,6 +1936,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readClaimPartsMissing(rt, rt.conflicts),
     readOftenFaulty(rt.inventory, rt.purchasing, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
+    readTakenBackStoreJobs(rt, rt.conflicts),
     readUnrepairable(rt, rt.conflicts, now),
     readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
@@ -1994,6 +2044,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
     },
     {
+      kind: 'storeJobBack',
+      rows: byTime((storeJobBack ?? []).map((job) => storeJobBackRow(job, now))),
+    },
+    {
       kind: 'unrepairable',
       rows: byTime((unrepairable ?? []).map((flag) => unrepairableRow(flag, now))),
     },
@@ -2044,7 +2098,7 @@ const ORDER_PAGES_MAX = 5;
  * a store's device that comes down only after the owner signs in, and nothing else waits for it.
  */
 export async function readAttention(rt: RepairRuntime, now: number): Promise<Attention> {
-  const waiting = (await readApprovals(rt)).filter((row) => row.canDecide);
+  const waiting = (await readApprovals(rt, now)).filter((row) => row.canDecide);
   // Every servisan a request is on, read a page of ids at a time.
   const ids = [...new Set(waiting.map((row) => row.targetId))];
   const tickets: TicketSummaryRow[] = [];
@@ -2069,7 +2123,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       kasbon: kasbonOf.get(request.id),
     }));
 
-  const can = repairAbilities(rt.hasPermission);
+  const can = readerAbilities(rt);
   let uncollected: number | null = null;
   if (flagsUncollected(can)) {
     const days = (await rt.query('uncollectedDays', {})).rows[0]!.days;
@@ -2676,6 +2730,7 @@ export const ATTENTION_SECTIONS = [
   'oftenFaulty',
   'margins',
   'accessory',
+  'storeJobBack',
   'unrepairable',
   'handoverPhoto',
   'order',
@@ -2722,6 +2777,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   claimPart: { title: 'repair.attention.claimPart.title', id: 'claimPart' },
   oftenFaulty: { title: 'repair.attention.oftenFaulty.title', id: 'oftenFaulty' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
+  storeJobBack: { title: 'repair.attention.storeJobBack.title', id: 'storeJobBack' },
   unrepairable: { title: 'repair.attention.unrepairable.title', id: 'unrepairable' },
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },

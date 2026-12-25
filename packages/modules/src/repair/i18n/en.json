@@ -75,8 +75,8 @@
     "storeJobSent": "Phone sent to another store",
     "storeJobTaken": "Phone from another store taken in",
     "storeJobReturned": "Phone handed back to its store",
-    "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there",
-    "storeJobClosed": "Repair at another store closed"
+    "storeJobClosed": "Repair at another store closed",
+    "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there"
   },
   "action": {
     "assign": "Assign technician",
@@ -128,6 +128,7 @@
   "board": {
     "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
+    "noOtherMatches": "No other repairs",
     "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
     "priceChangeShort": "Price check",
@@ -180,7 +181,10 @@
     "remindNth1": "First reminder",
     "remindNth2": "Second reminder",
     "remindNth3": "Third reminder",
-    "waiting": "Waited on in store"
+    "waiting": "Waited on in store",
+    "unpaid": "Not paid yet",
+    "collect": "{amount} left",
+    "owed": "{amount} not paid yet"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -952,6 +956,7 @@
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
     "feeChangedElsewhere": "This repair was already changed on another device. Change the fee again.",
     "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
+    "discountWaitsCustomer": "This discount is already approved and waits for the customer’s answer.",
     "notCancelled": "This repair isn’t cancelled.",
     "beforeCancel": "This change is dated before the servisan was cancelled. Check the phone’s date and time, then try again.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
@@ -985,7 +990,7 @@
     "bookingClosed": "The store is closed then. Pick another day or hour.",
     "closureNotFound": "These closed dates are not this store’s.",
     "closureCancelled": "These closed dates were already removed.",
-    "outside": "This phone is still out for repair. Record that it is back first.",
+    "outside": "The phone is still being repaired elsewhere. Record it back first.",
     "notOutside": "This phone is already in the store.",
     "outsideNotYours": "Only the counter or the technician holding this repair can send the phone out.",
     "outsideOther": "The phone is somewhere else for repair now. Open the repair again.",
@@ -1044,7 +1049,8 @@
     "unrepairable": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone.",
     "unrepairableAt": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone at {store}.",
     "unrepairableReason": "Reason: {reason}",
-    "checkFee": "Check fee: {amount}"
+    "checkFee": "Check fee: {amount}",
+    "status": "Status: {status}"
   },
   "testPage": {
     "job": "Test page",
@@ -1124,7 +1130,8 @@
     "replaceTitle": "Start a warranty claim?",
     "replaceMessage": "The other servisan you have not finished will be discarded.",
     "replaceConfirm": "Start claim",
-    "sameDevice": "A claim is only for this phone."
+    "sameDevice": "A claim is only for this phone.",
+    "lockKept": "Screen lock from {number}. Ask if it is still the same."
   },
   "pastRepairs": {
     "title": "This customer’s other servisan",
@@ -1146,7 +1153,8 @@
       "returned": "Collected",
       "released": "Not collected",
       "lost": "Phone lost",
-      "unrepairable": "Can’t be repaired"
+      "unrepairable": "Can’t be repaired",
+      "finished": "Repair finished"
     },
     "hint": {
       "estimate": "Expected by {date}",
@@ -1155,7 +1163,9 @@
       "returned": "Collected {date}",
       "released": "The phone was not collected in time. Please contact the store.",
       "lost": "We are sorry, your phone cannot be found at the store. Please contact the store to settle this.",
-      "readyDue": "Bring the slip and {amount} when you collect it."
+      "readyDue": "Bring the slip and {amount} when you collect it.",
+      "priceFirst": "You can collect the phone once the price change below is settled.",
+      "estimatePast": "The estimate, {date}, has passed. Contact the store for news."
     },
     "pending": {
       "title": "Needs your approval",
@@ -1173,7 +1183,8 @@
       "failed": "Your answer was not sent. Check your internet connection, then try again.",
       "newTotal": "New total",
       "storeTitle": "Price changes",
-      "storeHint": "Contact the store if you have questions about this change."
+      "storeHint": "Contact the store if you have questions about this change.",
+      "allAgreed": "Total if you agree to all"
     },
     "money": {
       "title": "Cost",
@@ -1200,7 +1211,7 @@
     },
     "ended": {
       "title": "Status tracking has ended",
-      "hint": "The warranty is over. Contact the store if you have questions."
+      "hint": "Contact the store if you have questions."
     },
     "error": {
       "title": "Could not load",
@@ -1215,7 +1226,8 @@
       "submit": "Check",
       "invalid": "The code is 12 letters and numbers. Please check it."
     },
-    "explanation": "From the technician"
+    "explanation": "From the technician",
+    "claim": "Warranty claim"
   },
   "video": {
     "title": "Ownership video",
@@ -1231,6 +1243,7 @@
     "expired": "The ownership video was deleted. Record it again."
   },
   "approval": {
+    "discountTotal": "The repair’s total goes from {total} to {after}.",
     "discountAfter": "Once approved, the customer still has to confirm this discount.",
     "cancelBelow": "{amount} below the store’s usual fee.",
     "cancelBillDown": "The bill comes down by {amount}.",
@@ -1499,6 +1512,12 @@
       "inRusak": "The part is in Rusak now",
       "notFinished": "This servisan was opened again",
       "changed": "Reason changed to: {reason}"
+    },
+    "storeJobBack": {
+      "title": "Another store’s phone to confirm",
+      "note": "{name} had recorded this phone as back or lost. Check the phone and its bill with that store.",
+      "takenIn": "Taken in",
+      "closed": "Recorded by {name}"
     },
     "accessoryRemoved": {
       "title": "Accessories removed"
@@ -1906,13 +1925,17 @@
   "lost": {
     "title": "Customer’s phone lost",
     "submit": "Mark lost",
-    "explain": "The servisan is closed because the phone is lost. Nothing is charged, and this cannot be undone.",
+    "explain": "The servisan closes with no charge and cannot be reopened.",
     "reason": "Reason",
     "reasonHint": "For example: stolen, or handed to the wrong person",
     "settlement": "How the customer was settled (optional)",
     "settlementHint": "For example: replaced with a similar phone, down payment returned",
-    "downPayment": "A down payment of {amount} was paid. Give the customer money back through Kas.",
-    "done": "Servisan closed: phone lost."
+    "downPayment": "There is a down payment of {amount}. Give it back once the phone is marked lost.",
+    "done": "Servisan closed: phone lost.",
+    "outside": "The phone is with {name}. Contact them first.",
+    "otherStore": "The phone is at {name}. Contact that store first.",
+    "notTaken": "The phone was sent to {name} and not received there yet. Contact that store first.",
+    "returning": "The phone is on its way back from {name}. Contact that store first."
   },
   "reopen": {
     "title": "Reopen servisan?",
@@ -2173,7 +2196,7 @@
     "contactLong": "Contact on WhatsApp",
     "cancel": "Cancel booking",
     "cancelTitle": "Cancel {name}’s booking?",
-    "cancelMessage": "The booking for {time} is cancelled. Tell the customer on WhatsApp.",
+    "cancelMessage": "The booking for {time} is cancelled. WhatsApp opens to tell the customer.",
     "cancelled": "{name}’s booking was cancelled.",
     "saved": "{name} is booked: {time}.",
     "when": "When they come",
@@ -2220,7 +2243,9 @@
       "replyAsk": "Reply \"yes\", or write another day and time that suits you.",
       "declined": "Sorry, we cannot take your repair request for {device} on {day} at {time}.",
       "closed": "We are sorry, our store is closed on {day} at {time}, so the booking to repair your {device} has to move.",
-      "closedAsk": "Which day and time suit you?"
+      "closedAsk": "Which day and time suit you?",
+      "moved": "Your booking to repair your {device} is now on {day} at {time}.",
+      "cancelled": "Your booking to repair your {device} on {day} at {time} is cancelled."
     },
     "noPhone": "No number",
     "cancelledBy": "Cancelled by {name}, {time}",
@@ -2301,7 +2326,9 @@
     },
     "closed": "Store closed",
     "closedDay": "{day}: the store is closed. Pick another day.",
-    "changeShort": "Change"
+    "changeShort": "Change",
+    "cancelMessageOnly": "The booking for {time} is cancelled.",
+    "movedDone": "The booking moved to {time}."
   },
   "bookingPage": {
     "title": "Book a repair",
@@ -3102,7 +3129,7 @@
     "noteNeeded": "Details",
     "fee": "Check fee",
     "charges": "The customer pays a check fee of {amount} when collecting the phone.",
-    "partsOut": "Still taken out: {parts}. If not used, put them back in stock first.",
+    "partsOut": "Return to stock first: {parts}. After this only an owner can.",
     "submit": "Mark as beyond repair",
     "needsReason": "Choose a reason first.",
     "needsNote": "Write the details first.",
@@ -3141,7 +3168,7 @@
     "noDate": "Pick the first closed day.",
     "addSave": "Save closed dates",
     "added": "Closed dates saved: {days}.",
-    "affected": "{count} bookings are already made on these dates. After saving, contact the customers in Bookings.",
+    "affected": "{count, plural, one {# booking is} other {# bookings are}} on these dates. Contact the customers from Bookings.",
     "booked": "{count} bookings fall when the store is closed. Contact the customers in Bookings.",
     "remove": "Remove",
     "removeTitle": "Remove closed dates {days}?",
@@ -3214,9 +3241,6 @@
     "taken": "Taken in there",
     "repaired": "Repaired",
     "unrepaired": "Not repaired",
-    "lost": "Reported lost there",
-    "claimOf": "Warranty claim on repair {number}",
-    "back": "This phone is back at {name}. Tap “Hand back to customer” to record it.",
     "bill": "Bill from {name}",
     "returning": "Phone sent back from",
     "billLater": "Filled in by itself once that store records handing the phone over.",
@@ -3224,6 +3248,11 @@
     "debt": "The {amount} left is recorded as owed by {name}.",
     "number": "Number at {name}",
     "replaceTitle": "Take in the phone from the other store?",
-    "replaceConfirm": "Take in phone"
+    "replaceConfirm": "Take in phone",
+    "neverTaken": "If {name} sends a bill, the cost is filled in by itself.",
+    "closedThere": "{name} recorded this phone as back or lost. Check first, then tap “Hand back to customer” if they have it.",
+    "noBill": "No cost yet",
+    "lost": "Reported lost there",
+    "claimOf": "Warranty claim on repair {number}"
   }
 }

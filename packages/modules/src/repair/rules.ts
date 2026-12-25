@@ -11,10 +11,16 @@
 import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 
-import { defineRefusals, type DomainError, type OpRule } from '@bolusi/core';
+import {
+  defineRefusals,
+  isUnheard,
+  refuseUnlessUnheard,
+  type DomainError,
+  type OpRule,
+} from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { approvedPermit } from '../approvals/permits.js';
+import { approvedInput, approvedPermit } from '../approvals/permits.js';
 import { INVENTORY_ITEM_ENTITY } from '../inventory/constants.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import {
@@ -79,6 +85,7 @@ import {
 } from './booking-machine.js';
 import type {
   bookingArrivedPayload,
+  bookingCancelledPayload,
   bookingDetailsPayload,
   bookingLinkSetPayload,
   bookingPartSetPayload,
@@ -110,13 +117,13 @@ import type {
 import {
   readyToCollect,
   servisanOpen,
-  stepAllowed,
   stepRefusal,
   type TicketStepFacts,
   type TicketStepName,
 } from './machine.js';
 import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
+import { openTrip, sameOutsideJobs, type TripEvent } from './outside-jobs.js';
 import { openStoreJob, storeJobHere, storeJobPrice } from './store-jobs.js';
 import { statusCodeFor } from './status-link.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -193,6 +200,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'feeBelowCharged',
     'feeChangedElsewhere',
     'priceBelowCharged',
+    'discountWaitsCustomer',
     'takenElsewhere',
     'handoverHasClaim',
     'claimSamePhone',
@@ -671,9 +679,10 @@ export function checkTotal(current: number, change: number): void {
  */
 async function requireNotBelowCharged(
   db: Db,
-  op: SignedOperation,
+  op: TicketRef,
   ticket: TicketState,
   change: number,
+  event: string,
 ): Promise<void> {
   if (change >= 0) return;
   const money = db as unknown as Kysely<never>;
@@ -682,7 +691,7 @@ async function requireNotBelowCharged(
   if (charged === 0) return;
   const billed = charged - (await documentTotal(money, storeOf(op), document, 'charge_reduced'));
   if (ticket.quoteTotal + change < billed) {
-    throw invalidTransition(ticket, op.type, 'priceBelowCharged', 'the bill is already charged');
+    throw invalidTransition(ticket, event, 'priceBelowCharged', 'the bill is already charged');
   }
 }
 
@@ -791,7 +800,7 @@ function alreadyRecorded(field: string, id: string): DomainError {
   });
 }
 
-async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefined> {
+export async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefined> {
   const row = await db
     .selectFrom('repairTickets')
     .select([
@@ -1642,6 +1651,13 @@ export function bookingStepRule(step: BookingStep): Rule {
   };
 }
 
+/** v2 says whether it turns down a request, which a colleague may have agreed to meanwhile. */
+export const bookingCancelledRule: Rule = async (op, { db }) => {
+  const declines =
+    op.schemaVersion >= 2 && payloadOf<Payload<typeof bookingCancelledPayload>>(op).declines;
+  await requireBookingStep(db, op, declines ? 'decline' : 'cancel');
+};
+
 /** "Setujui" and "Usulkan jam lain" on a customer's request, each for a time still ahead. */
 export function bookingAnsweredRule(step: 'confirm' | 'propose'): Rule {
   return async (op, { db }) => {
@@ -1892,10 +1908,11 @@ export const ticketCancelledRule: Rule = async (op, ctx) => {
     NO_CANCEL_FEES,
     ...(await pastPayloads<CancelFees>(ctx.db, REPAIR_OP.storeCancelFeesChanged, storeOf(op))),
   ];
-  // Capped at the repair price as it stands here, or not at all: a phone from before the cap.
+  // Capped at a repair price it has had, or not at all: a phone from before the cap.
+  const prices = await pricesHad(ctx.db, op, ticket);
   const known = versions.some((version) =>
     [false, true].some((workStarted) =>
-      [0, ticket.quoteTotal].some(
+      prices.some(
         (quoteTotal) =>
           standardCancelFee(
             { workStarted, claimOfTicketId: ticket.claimOfTicketId, quoteTotal },
@@ -1939,9 +1956,10 @@ export const unrepairableMarkedRule: Rule = async (op, { db }) => {
     NO_CANCEL_FEES,
     ...(await pastPayloads<Partial<CancelFees>>(db, REPAIR_OP.storeCancelFeesChanged, storeOf(op))),
   ];
+  const prices = await pricesHad(db, op, ticket);
   const known = versions.some(({ unrepairable = 0 }) =>
-    // Capped at the price as it stands here, or not at all: a price another device added since.
-    [ticket.quoteTotal, 0].some(
+    // Capped at a price it has had: another device may have changed it since the technician's knew.
+    prices.some(
       (quoteTotal) =>
         unrepairableFee(
           { claimOfTicketId: ticket.claimOfTicketId, quoteTotal },
@@ -1956,6 +1974,32 @@ export const unrepairableMarkedRule: Rule = async (op, { db }) => {
     });
   }
 };
+
+/**
+ * Every repair price a servisan has had, now's and none at all with it: each line counts from when
+ * it was agreed, and lines are only ever added.
+ */
+async function pricesHad(db: Db, ref: TicketRef, ticket: TicketState): Promise<readonly number[]> {
+  const lines = await db
+    .selectFrom('repairQuoteLines')
+    .select(['amount', 'createdAt', 'decidedAt'])
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('status', 'in', ['intake', 'applied'])
+    .execute();
+  const prices = new Set([0, ticket.quoteTotal]);
+  let total = 0;
+  let from: number | null = null;
+  for (const { amount, at } of lines
+    .map((line) => ({ amount: Number(line.amount), at: Number(line.decidedAt ?? line.createdAt) }))
+    .sort((a, b) => a.at - b.at)) {
+    // Lines of one moment (an intake's) were one price.
+    if (from !== null && at !== from) prices.add(total);
+    from = at;
+    total += amount;
+  }
+  return [...prices];
+}
 
 /** Whether the ticket was finished (`finishedRepair`), read from its history. */
 async function finishedOf(db: Db, ref: TicketRef, ticket: TicketState): Promise<boolean> {
@@ -2036,7 +2080,7 @@ export async function ticketDiscounts(db: Db, ref: TicketRef): Promise<number> {
 /** What a cancel of this open servisan is measured from now, or null when it cannot be cancelled. */
 export async function cancelBasisOf(db: Db, ref: TicketRef): Promise<CancelBasis | null> {
   const ticket = await findTicket(db, ref);
-  // Whether it can still be cancelled is the ask's `open` (ticketStepOpen); this is only its amount.
+  // Whether it can still be cancelled is the ask's `blocked` (requireTicketStepAt); this is only its amount.
   if (ticket === undefined || !servisanOpen(ticket)) return null;
   return cancelBasis(db, ref, ticket);
 }
@@ -2100,7 +2144,7 @@ export const quoteChangeProposedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
-  await requireNotBelowCharged(db, op, ticket, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
   await requireFreshLine(db, ticket, line.lineId, op.type);
 };
 
@@ -2114,7 +2158,11 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   const { db, holdsPermission } = ctx;
   const line = payloadOf<Payload<typeof quoteChangedPayload>>(op);
   checkLineSign(line.kind, line.amount);
-  await requireDiscountPermission(op, ctx, [line.amount], line.lineId);
+  // Recording the customer's yes to a discount an approval already allowed takes no right to give
+  // one: the request behind the line is for this very amount.
+  if (!line.fromProposal || !(await approvedDiscountLine(db, op, line))) {
+    await requireDiscountPermission(op, ctx, [line.amount], line.lineId);
+  }
   const waits = op.schemaVersion >= 2 && line.waitsForCustomer;
   const agreementMismatch = line.fromProposal
     ? !line.customerAgreed
@@ -2128,7 +2176,7 @@ export const quoteChangedRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'price', ticket, op.type);
   checkTotal(ticket.quoteTotal, line.amount);
-  await requireNotBelowCharged(db, op, ticket, line.amount);
+  await requireNotBelowCharged(db, op, ticket, line.amount, op.type);
   await requireClaimChargePermission(op, holdsPermission, ticket, line.amount);
   if (!line.fromProposal) {
     await requireFreshLine(db, ticket, line.lineId, op.type);
@@ -2225,33 +2273,102 @@ export const deviceSentOutRule: Rule = async (op, { db, holdsPermission }) => {
   await requireCounterOrHolder(op, holdsPermission, ticket);
 };
 
-/** Whoever is in the store when the phone comes back takes it in: the counter or any technician. */
-export const deviceCameBackRule: Rule = async (op, { db, holdsPermission }) => {
+/**
+ * Whoever is in the store when the phone comes back takes it in: the counter or any technician. Two
+ * devices that did not hear each other may both say it of one trip: the second stands, whatever the
+ * servisan went on to, because the cash paid with it names it.
+ */
+export const deviceCameBackRule: Rule = async (op, ctx) => {
+  const { db, holdsPermission } = ctx;
   const ticket = await loadTicket(db, op);
-  requireStep(ticket, 'takeBack', ticket, op.type);
+  const { from, storeJobId, trip } = op.payload as {
+    readonly from?: string;
+    readonly storeJobId?: string | null;
+    readonly trip?: string;
+  };
+  const again = trip === undefined ? undefined : await tripEndedUnheard(ctx, op, trip);
+  if (again === undefined) requireStep(ticket, 'takeBack', ticket, op.type);
   if (
     !(await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) &&
     !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
   ) {
     throw outsideNotYours(op);
   }
-  const { from, storeJobId } = op.payload as {
-    readonly from?: string;
-    readonly storeJobId?: string | null;
-  };
   // Back from another store it says which job of theirs, so their bill is what it costs.
-  const job = await openStoreJob(db, {
-    tenantId: op.tenantId,
-    storeId: storeOf(op),
-    ticketId: op.entityId,
-  });
-  if ((from !== undefined && from !== ticket.outTo) || (storeJobId ?? null) !== (job?.id ?? null)) {
+  const out = again ?? {
+    trip: openTrip(await tripsOf(db, op))?.id,
+    from: ticket.outTo,
+    storeJobId:
+      (
+        await openStoreJob(db, {
+          tenantId: op.tenantId,
+          storeId: storeOf(op),
+          ticketId: op.entityId,
+        })
+      )?.id ?? null,
+  };
+  if (
+    (from !== undefined && from !== out.from) ||
+    (storeJobId ?? null) !== out.storeJobId ||
+    (trip !== undefined && trip !== out.trip)
+  ) {
     throw refuse('outsideOther', {
       code: 'VALIDATION_FAILED',
       details: { field: 'from', issue: 'the phone is not with them' },
     });
   }
 };
+
+/** A servisan's trips out and back, oldest first. */
+async function tripsOf(db: Db, ref: TicketRef): Promise<readonly TripEvent[]> {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['id', 'kind', 'detailJson'])
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('kind', 'in', [REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack])
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  return events.map(({ id, kind, detailJson }) => ({
+    id,
+    kind,
+    detail: JSON.parse(detailJson) as Record<string, unknown>,
+  }));
+}
+
+/**
+ * The trip a return names, when another device already recorded that return and this one had not
+ * heard: who had the phone, and which other store's job it was. Undefined otherwise.
+ */
+async function tripEndedUnheard(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  trip: string,
+): Promise<{ trip: string; from: unknown; storeJobId: string | null } | undefined> {
+  const trips = await tripsOf(ctx.db, op);
+  const sent = trips.find((one) => one.id === trip && one.kind === REPAIR_OP.deviceSentOut);
+  const back = trips.find((one) => one.detail['trip'] === trip);
+  if (sent === undefined || back === undefined || !(await isUnheard(ctx, [op.entityId]))) {
+    return undefined;
+  }
+  const said = await ctx.db
+    .selectFrom('repairOutsideJobs')
+    .select('storeJobId')
+    .where('id', 'in', [...((await returnsOf(ctx.db, op, back.id)) ?? [back.id])])
+    .executeTakeFirst();
+  return { trip, from: sent.detail['sentTo'], storeJobId: said?.storeJobId ?? null };
+}
+
+/** Every return that says what return `id` of this servisan says (`sameOutsideJobs`). */
+async function returnsOf(
+  db: Db,
+  op: TicketRef,
+  id: string,
+): Promise<readonly string[] | undefined> {
+  const scope = { tenantId: op.tenantId, storeId: storeOf(op) };
+  return (await sameOutsideJobs(db, scope, [op.entityId])).get(id);
+}
 
 /**
  * What an outside technician asks: said or put right by the counter, or by whoever holds the
@@ -2264,7 +2381,7 @@ export const outsidePricedRule: Rule = async (op, { db, holdsPermission }) => {
   const job = await db
     .selectFrom('repairOutsideJobs')
     .select(['id', 'storeJobId'])
-    .where('id', '=', jobId)
+    .where('id', 'in', [...((await returnsOf(db, op, jobId)) ?? [jobId])])
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
     .executeTakeFirst();
@@ -2307,7 +2424,7 @@ function storeJobNotFound(op: Pick<SignedOperation, 'entityId'>): DomainError {
 async function jobSentHere(db: Db, op: SignedOperation, fromStoreId: string) {
   const job = await db
     .selectFrom('repairStoreJobs')
-    .select(['takenTicketId', 'closedAt'])
+    .select(['takenTicketId', 'closedAt', 'ticketId'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', fromStoreId)
@@ -2350,13 +2467,28 @@ export const storeJobSentRule: Rule = async (op, ctx) => {
   await requireCounterOrHolder(op, ctx.holdsPermission, ticket);
 };
 
-/** The other store takes the phone in, once, while the first has not taken it back. */
-export const storeJobTakenRule: Rule = async (op, { db }) => {
+/**
+ * The other store takes the phone in, once, while the first has not taken it back. One that worked
+ * offline while the phone came and went stands, flagged for an owner, so its bill reaches the first
+ * store, unless the phone was back there before it says it took it in. Of a lost phone the time says
+ * nothing: it turned up.
+ */
+export const storeJobTakenRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const { fromStoreId, ticketId } = payloadOf<Payload<typeof storeJobTakenPayload>>(op);
   const job = await jobSentHere(db, op, fromStoreId);
   if (job.takenTicketId !== null) throw alreadyRecorded('storeJobId', op.entityId);
   if (job.closedAt !== null) {
-    throw refuse('storeJobTakenBack', { details: { entityId: op.entityId } });
+    const takenBack = refuse('storeJobTakenBack', { details: { entityId: op.entityId } });
+    // Its time is the device's word, and a phone set back some days would make a closed job look
+    // unheard of. So one that had pulled the close is refused: it sends its take-ins before it
+    // pulls. The price is an honest one made in the seconds a long pull was running, entered again
+    // as an ordinary servisan; one that never pulled the close stands, for an owner to look at.
+    const mayBeTrue =
+      (op.timestamp <= Number(job.closedAt) || (await sentPhoneLost(db, op, job.ticketId))) &&
+      (await ctx.pulled?.([op.entityId])) !== true;
+    if (!mayBeTrue) throw takenBack;
+    await refuseUnlessUnheard(ctx, takenBack, [op.entityId]);
   }
   const at = { tenantId: op.tenantId, storeId: storeOf(op), ticketId };
   // The servisan opened for it in that same intake: never one of the store's own customers' put on
@@ -2373,6 +2505,21 @@ export const storeJobTakenRule: Rule = async (op, { db }) => {
   if (opened === undefined) throw notFound(REPAIR_TICKET_ENTITY, ticketId);
   if ((await storeJobHere(db, at)) !== null) throw alreadyRecorded('ticketId', ticketId);
 };
+
+/** Whether the store that sent a phone recorded it as lost (HP hilang), by the server's records. */
+async function sentPhoneLost(
+  db: Db,
+  op: SignedOperation,
+  ticketId: string | null,
+): Promise<boolean> {
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select('location')
+    .where('id', '=', ticketId ?? '')
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  return ticket?.location === 'lost';
+}
 
 /** The other store gives the phone back: handed over, at what its servisan was charged. */
 export const storeJobReturnedRule: Rule = async (op, { db }) => {
@@ -2404,7 +2551,8 @@ export const storeJobWithdrawnRule: Rule = async (op, { db, bySystem }) => {
 };
 
 /** The first store has the phone again, or closed its servisan: said once, by whoever may do it. */
-export const storeJobClosedRule: Rule = async (op, { db, holdsPermission }) => {
+export const storeJobClosedRule: Rule = async (op, ctx) => {
+  const { db, holdsPermission } = ctx;
   const { toStoreId } = payloadOf<Payload<typeof storeJobClosedPayload>>(op);
   const job = await db
     .selectFrom('repairStoreJobs')
@@ -2415,7 +2563,11 @@ export const storeJobClosedRule: Rule = async (op, { db, holdsPermission }) => {
     .where('toStoreId', '=', toStoreId)
     .executeTakeFirst();
   if (job === undefined || job.ticketId === null) throw storeJobNotFound(op);
-  if (job.closedAt !== null) throw alreadyRecorded('storeJobId', op.entityId);
+  // Two devices recorded the phone back: the second return stands (`deviceCameBackRule`), and so
+  // does this beside it.
+  if (job.closedAt !== null && !(await isUnheard(ctx, [op.entityId]))) {
+    throw alreadyRecorded('storeJobId', op.entityId);
+  }
   const ticket = await loadTicket(db, { ...op, entityId: job.ticketId });
   if (ticket.outAt !== null && ticket.location === 'in_store') {
     throw invalidTransition(ticket, op.type, 'outside', 'the phone is still there');
@@ -2550,27 +2702,91 @@ async function hasClaim(db: Db, ref: TicketRef): Promise<boolean> {
 }
 
 /**
- * Whether a servisan's step an approval asks for can still be taken at `at`, as the step's own
- * rule holds it (limits aside: whoever approves is judged by theirs then).
+ * Refuses a servisan's step an approval asks for that cannot be taken at `at`, as the step's own
+ * rule does (limits aside: whoever approves is judged by theirs then).
  */
-export async function ticketStepOpen(
+export async function requireTicketStepAt(
   db: Db,
   ref: TicketRef,
   step: 'cancel' | 'cancelFee' | 'undoHandover',
   at: number,
-): Promise<boolean> {
-  const ticket = await findTicket(db, ref);
-  if (ticket === undefined) return false;
+): Promise<void> {
+  const ticket = await loadTicket(db, ref);
   switch (step) {
     case 'cancel':
-      return stepAllowed('cancel', ticket);
+      requireStep(ticket, 'cancel', ticket, REPAIR_OP.ticketCancelled);
+      return;
     case 'cancelFee':
-      return (
-        stepAllowed('cancelFee', ticket) && (ticket.cancelledAt === null || at > ticket.cancelledAt)
-      );
+      requireStep(ticket, 'cancelFee', ticket, REPAIR_OP.cancelFeeChanged);
+      requireSignedAfterCancel(ticket, { type: REPAIR_OP.cancelFeeChanged, timestamp: at });
+      return;
     case 'undoHandover':
-      return stepAllowed('undoHandover', { ...ticket, at, claimed: await hasClaim(db, ref) });
+      requireStep(
+        ticket,
+        'undoHandover',
+        { ...ticket, at, claimed: await hasClaim(db, ref) },
+        REPAIR_OP.handoverReversed,
+      );
   }
+}
+
+/**
+ * Refuses a discount asked for that approving could not record, as the price change's own rule
+ * would, or that was already approved and only waits for the customer's answer.
+ */
+export async function requireDiscountAskable(
+  db: Db,
+  ref: TicketRef,
+  asked: Pick<Payload<typeof quoteChangedPayload>, 'kind' | 'description' | 'amount'>,
+): Promise<void> {
+  const ticket = await loadTicket(db, ref);
+  requireStep(ticket, 'price', ticket, REPAIR_OP.quoteChanged);
+  const waiting = await db
+    .selectFrom('repairQuoteLines')
+    .select('id')
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('status', '=', 'proposed')
+    .where('kind', '=', asked.kind)
+    .where('description', '=', asked.description)
+    .where('amount', '=', asked.amount)
+    .execute();
+  for (const line of waiting) {
+    if (await approvedDiscountLine(db, ref, { ...asked, lineId: line.id })) {
+      throw invalidTransition(
+        ticket,
+        REPAIR_OP.quoteChanged,
+        'discountWaitsCustomer',
+        `the approved discount ${line.id} waits for the customer`,
+      );
+    }
+  }
+  checkTotal(ticket.quoteTotal, asked.amount);
+  await requireNotBelowCharged(db, ref, ticket, asked.amount, REPAIR_OP.quoteChanged);
+}
+
+/**
+ * Whether the waiting line is one an approved request put there, for this very discount: approving
+ * writes its line under the request's id. A discount an owner only suggested has no such request.
+ */
+async function approvedDiscountLine(
+  db: Db,
+  ref: TicketRef,
+  line: Pick<Payload<typeof quoteChangedPayload>, 'lineId' | 'kind' | 'description' | 'amount'>,
+): Promise<boolean> {
+  const approved = (await approvedInput(db as unknown as Kysely<never>, {
+    tenantId: ref.tenantId,
+    storeId: storeOf(ref),
+    kind: REPAIR_APPROVAL_KIND.discount,
+    targetId: ref.entityId,
+    requestId: line.lineId,
+  })) as Partial<typeof line> | null;
+  return (
+    approved !== null &&
+    approved.kind === line.kind &&
+    approved.description === line.description &&
+    approved.amount === line.amount
+  );
 }
 
 /**

@@ -121,6 +121,8 @@ export interface DemoMoneyOptions {
   readonly depositorsWith: DemoBook['depositorsWith'];
   /** Every record of the customer this one belongs to, the kept one first; itself by default. */
   readonly recordsOf?: ((customerId: string) => readonly string[]) | undefined;
+  /** Since when a charged document's customer owes; null while they do not have what it is for. */
+  readonly owedSince?: ((documentId: string, chargedAt: number) => number | null) | undefined;
   /** The store itself, which a shared account may leave out. */
   readonly storeId: string;
   readonly isOwner: DemoBook['isOwner'];
@@ -786,7 +788,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         awaiting: null,
       });
     }
-    return [...byDocument.values()].filter((row) => !Number.isNaN(row.since) && row.balance !== 0);
+    return [...byDocument.values()]
+      .flatMap((row) => {
+        if (Number.isNaN(row.since) || row.balance === 0) return [];
+        if (row.balance < 0 || options.owedSince === undefined) return [row];
+        const since = options.owedSince(row.documentId, row.since);
+        return since === null ? [] : [{ ...row, since }];
+      })
+      .sort((a, b) => a.since - b.since);
   };
 
   /** As `otherPaymentsOf`. */

@@ -1655,7 +1655,7 @@ export interface OpenBalanceRow {
   readonly documentLabel: string;
   /** Above zero the customer owes it ("Belum lunas"); below, the store owes it back. */
   readonly balance: number;
-  /** When the charge was recorded (the phone went home unpaid), or the first money on it. */
+  /** When the phone last went home, the charge was recorded, or the first money came on it. */
   readonly since: number;
   /** Owed back, but a payment on it waits for an owner first (`paymentAwaitsOwner`); else null. */
   readonly awaiting: PaymentAwaiting | null;
@@ -1687,6 +1687,10 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
         const documentKind = group.documentKind ?? '';
         let documentId = group.documentId ?? '';
         let balance = Number(group.balance);
+        let since = Number(group.chargedAt ?? group.firstAt);
+        const lookup = { tenantId: qctx.tenantId, storeId: store, documentId };
+        const db = qctx.db as unknown as Kysely<never>;
+        const source = sources[documentKind];
         if (documentKind === DEPOSIT_DOCUMENT_KIND) {
           // A deposit is the store's to hold; only one spent past what was in it (two phones
           // offline) is listed, as the customer owes it: once, over all their records.
@@ -1697,11 +1701,12 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
         } else if (group.chargedAt === null) {
           // Uncharged: a DP on an unfinished repair is money paid ahead, not a debt. Only a
           // delivered document counts, against the charge it should have had.
-          const source = sources[documentKind];
-          const lookup = { tenantId: qctx.tenantId, storeId: store, documentId };
-          const db = qctx.db as unknown as Kysely<never>;
           if (source === undefined || !(await source.delivered(db, lookup))) continue;
           balance += (await source.charge(db, lookup))?.amount ?? 0;
+        } else if (balance > 0 && source?.owedSince !== undefined) {
+          const owedSince = await source.owedSince(db, lookup, since);
+          if (owedSince === null) continue;
+          since = owedSince;
         }
         if (balance === 0) continue;
         rows.push({
@@ -1709,7 +1714,7 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
           documentId,
           documentLabel: group.documentLabel,
           balance,
-          since: Number(group.chargedAt ?? group.firstAt),
+          since,
           awaiting:
             balance < 0
               ? await paymentAwaitsOwner(qctx.db, store, { kind: documentKind, id: documentId })

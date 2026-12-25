@@ -1,11 +1,12 @@
 // Pieces every desktop repair screen shares: the status chip, a verified photo's state, the
 // banner for a step overtaken by a change from elsewhere, and money entry.
-import { formatNumber, t } from '@bolusi/i18n';
+import { formatNumber, formatPhone, t } from '@bolusi/i18n';
 import {
   Banner,
   Chip,
   Fact,
   FactGrid,
+  IconButton,
   OverflowText,
   Section,
   type PhotoLabels,
@@ -13,11 +14,14 @@ import {
 } from '@bolusi/ui-web';
 import {
   Ban,
+  Check,
   CircleCheck,
   CircleOff,
+  Copy,
   Hourglass,
   Inbox,
   PackageCheck,
+  Phone,
   Smartphone,
   Wrench,
   type LucideIcon,
@@ -32,7 +36,7 @@ import {
 } from '../../screen-kit/desktop/money-field.js';
 import { MAX_LINE_AMOUNT } from '../constants.js';
 import { statusTone, type StaleStep, type TicketStatus } from '../flows.js';
-import { tn } from '../i18n.js';
+import { tn, type RepairKey } from '../i18n.js';
 import { SPEC_FACT_KEY, staleStepMessage, statusLabel } from '../labels.js';
 import { specFacts } from '../device-specs.js';
 import type { DeviceModelPhoto } from '../device-models.js';
@@ -235,6 +239,41 @@ export function TwoLines({
         className={`text-body ${strong ? 'font-semibold' : ''} text-text`}
       />
       {second === '' ? null : <OverflowText text={second} className="text-small text-text-muted" />}
+    </span>
+  );
+}
+
+const COPY_LABEL = {
+  idle: 'repair.desk.copyPhone',
+  copied: 'repair.desk.copied',
+  failed: 'repair.desk.copyFailed',
+} as const satisfies Record<string, RepairKey>;
+
+/** A customer's number on the PC, which cannot ring them: one press copies it. */
+export function CopyablePhone({
+  phone,
+  testId,
+}: {
+  readonly phone: string;
+  readonly testId: string;
+}): React.JSX.Element {
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
+  return (
+    <span className="inline-flex items-center gap-1" data-testid={testId}>
+      <Phone size={14} aria-hidden />
+      <span className="tabular whitespace-nowrap text-text">{formatPhone(phone)}</span>
+      <IconButton
+        icon={copy === 'copied' ? Check : Copy}
+        label={tn(COPY_LABEL[copy])}
+        size="sm"
+        onClick={() => {
+          navigator.clipboard.writeText(phone).then(
+            () => setCopy('copied'),
+            () => setCopy('failed'),
+          );
+        }}
+        onBlur={() => setCopy('idle')}
+      />
     </span>
   );
 }
