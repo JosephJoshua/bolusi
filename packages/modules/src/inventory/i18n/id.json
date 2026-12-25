@@ -1347,5 +1347,10 @@
     "removed": "Barang ini kembali menjadi milik toko.",
     "pickSupplier": "Pilih supplier",
     "searchSupplier": "Cari nama supplier"
+  },
+  "refused": {
+    "transfer": "Kiriman {number}",
+    "opname": "Stok opname {number}",
+    "items": "{name} + {count} lainnya"
   }
 }

@@ -1347,5 +1347,10 @@
     "removed": "This item is the store’s own again.",
     "pickSupplier": "Pick a supplier",
     "searchSupplier": "Search supplier name"
+  },
+  "refused": {
+    "transfer": "Transfer {number}",
+    "opname": "Stock opname {number}",
+    "items": "{name} + {count} more"
   }
 }

@@ -856,5 +856,10 @@
     "itemTimes": "Often faulty: {faulty} times in {days} days",
     "supplier": "Its parts are often faulty: {faulty} of {used} in {days} days",
     "supplierTimes": "Its parts are often faulty: {faulty} times in {days} days"
+  },
+  "refused": {
+    "order": "Order {number}",
+    "bill": "Bill {number}",
+    "return": "Return {number}"
   }
 }

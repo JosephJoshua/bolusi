@@ -856,5 +856,10 @@
     "itemTimes": "Sering rusak: {faulty} kali dalam {days} hari",
     "supplier": "Sparepartnya sering rusak: {faulty} dari {used} dalam {days} hari",
     "supplierTimes": "Sparepartnya sering rusak: {faulty} kali dalam {days} hari"
+  },
+  "refused": {
+    "order": "Pesanan {number}",
+    "bill": "Tagihan {number}",
+    "return": "Retur {number}"
   }
 }
