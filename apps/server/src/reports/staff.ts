@@ -1,10 +1,12 @@
 // Laporan › Kontrol staf: what each person did over the days that an owner looks at twice, beside
 // the period before. Each column is read in the stores where the person holds its permission:
 // - Selisih kas: what the owner booked short or over against the counts this person made (money).
-// - Potongan: what this person took off customers' bills after they were charged (money).
+// - Potongan: what this person took off customers' bills after they were charged, and the discounts on
+//   the sales they made, a cancelled one left out (money).
 // - Kas dibatalkan: this person's Kas records that were voided (money).
 // - Keranjang dikosongkan: carts this person emptied before they were paid (sales).
-// - Batal: servisan this person cancelled (repair).
+// - Penjualan batal and Retur barang: sales this person cancelled, and returns they took in (sales).
+// - Batal: servisan this person cancelled, not those marked "Tidak dapat diperbaiki" (repair).
 // - Ke Rusak and Kurang saat dihitung: pieces this person put into Rusak, and pieces their stock
 //   counts found missing (inventory).
 // - Ditolak: changes from this person's devices that the server refused (any report reader).
@@ -23,6 +25,8 @@ type Figure =
   | 'discounts'
   | 'voided'
   | 'emptiedCarts'
+  | 'cancelledSales'
+  | 'salesReturned'
   | 'cancelled'
   | 'damaged'
   | 'countedShort'
@@ -76,6 +80,16 @@ async function countedBy(
       .groupBy('createdBy')
       .execute();
     for (const row of reduced) add(row.createdBy, 'discounts', Number(row.value));
+    const sold = await db
+      .selectFrom('salesSales')
+      .select(['soldBy', sql<string>`SUM(discount)`.as('value')])
+      .where('storeId', 'in', [...ids.money])
+      .where('cancelledAt', 'is', null)
+      .where('soldAt', '>=', from)
+      .where('soldAt', '<', before)
+      .groupBy('soldBy')
+      .execute();
+    for (const row of sold) add(row.soldBy, 'discounts', Number(row.value));
     const voided = await db
       .selectFrom('moneyEntries')
       .select(['createdBy', sql<string>`COUNT(*)`.as('value')])
@@ -96,6 +110,24 @@ async function countedBy(
       .groupBy('emptiedBy')
       .execute();
     for (const row of emptied) add(row.emptiedBy, 'emptiedCarts', Number(row.value));
+    const undone = await db
+      .selectFrom('salesSales')
+      .select(['cancelledBy', sql<string>`COUNT(*)`.as('value')])
+      .where('storeId', 'in', [...ids.sales])
+      .where('cancelledAt', '>=', from)
+      .where('cancelledAt', '<', before)
+      .groupBy('cancelledBy')
+      .execute();
+    for (const row of undone) add(row.cancelledBy, 'cancelledSales', Number(row.value));
+    const back = await db
+      .selectFrom('salesReturns')
+      .select(['returnedBy', sql<string>`COUNT(*)`.as('value')])
+      .where('storeId', 'in', [...ids.sales])
+      .where('returnedAt', '>=', from)
+      .where('returnedAt', '<', before)
+      .groupBy('returnedBy')
+      .execute();
+    for (const row of back) add(row.returnedBy, 'salesReturned', Number(row.value));
   }
   if (ids.repair.length > 0) {
     const cancelled = await db
@@ -104,6 +136,8 @@ async function countedBy(
       .where('storeId', 'in', [...ids.repair])
       .where('cancelledAt', '>=', from)
       .where('cancelledAt', '<', before)
+      // A phone nobody could repair is the work's end, not a servisan taken back.
+      .where('unrepairableReason', 'is', null)
       .groupBy('cancelledBy')
       .execute();
     for (const row of cancelled) add(row.cancelledBy, 'cancelled', Number(row.value));
@@ -163,11 +197,15 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
   const userIds = [...now.keys()];
   const names =
     userIds.length === 0
-      ? new Map<string, string>()
+      ? new Map<string, { readonly name: string; readonly isSystem: boolean }>()
       : new Map(
           (
-            await db.selectFrom('users').select(['id', 'name']).where('id', 'in', userIds).execute()
-          ).map((user) => [user.id, user.name] as const),
+            await db
+              .selectFrom('users')
+              .select(['id', 'name', 'isSystem'])
+              .where('id', 'in', userIds)
+              .execute()
+          ).map((user) => [user.id, user] as const),
         );
   // Most to look at first: every count or rupiah figure counts once.
   const weight = (sums: Map<Figure, number>) =>
@@ -180,9 +218,13 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
     .sort(
       (a, b) =>
         weight(now.get(b)!) - weight(now.get(a)!) ||
-        (names.get(a) ?? '').localeCompare(names.get(b) ?? ''),
+        (names.get(a)?.name ?? '').localeCompare(names.get(b)?.name ?? ''),
     )
-    .map((id) => ({ key: id, label: names.get(id) ?? '' }));
+    .map((id) => ({
+      key: id,
+      label: names.get(id)?.name ?? '',
+      ...(names.get(id)?.isSystem === true ? { term: 'automatic' as const } : {}),
+    }));
   const column = (
     id: ReportColumnId,
     unit: ReportColumn['unit'],
@@ -194,13 +236,19 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
       : {
           column: { id, unit, compares: true },
           now: new Map(userIds.map((key) => [key, now.get(key)?.get(figure) ?? 0] as const)),
-          before: new Map(userIds.map((key) => [key, before.get(key)?.get(figure) ?? 0] as const)),
+          before: new Map(
+            [...new Set([...userIds, ...before.keys()])].map(
+              (key) => [key, before.get(key)?.get(figure) ?? 0] as const,
+            ),
+          ),
         };
   const columns = [
     column('cashDifference', 'rupiah', 'cashDifference', ids.money),
     column('discounts', 'rupiah', 'discounts', ids.money),
     column('voided', 'count', 'voided', ids.money),
     column('emptiedCarts', 'count', 'emptiedCarts', ids.sales),
+    column('cancelledSales', 'count', 'cancelledSales', ids.sales),
+    column('salesReturned', 'count', 'salesReturned', ids.sales),
     column('cancelled', 'count', 'cancelled', ids.repair),
     column('damaged', 'count', 'damaged', ids.stock),
     column('countedShort', 'count', 'countedShort', ids.stock),

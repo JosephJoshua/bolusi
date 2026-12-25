@@ -1141,14 +1141,21 @@ const PEOPLE: Record<
   string,
   readonly (readonly [string, string, boolean, readonly number[], readonly number[]])[]
 > = {
-  // Potongan harga, Kas dibatalkan, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang dikosongkan.
+  // Potongan harga, Kas dibatalkan, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang dikosongkan,
+  // Penjualan batal, Retur barang.
   [STORES[0].id]: [
-    ['s1', 'Maria Kaisiepo', true, [150_000, 3, 0, 2, 1, 4], [100_000, 1, 0, 0, 0, 1]],
-    ['t2', 'Ferdinand Rumbiak', false, [250_000, 0, 3, 0, 0, 0], [300_000, 0, 1, 0, 2, 0]],
+    ['s1', 'Maria Kaisiepo', true, [150_000, 3, 0, 2, 1, 4, 2, 1], [100_000, 1, 0, 0, 0, 1, 0, 2]],
+    [
+      't2',
+      'Ferdinand Rumbiak',
+      false,
+      [250_000, 0, 3, 0, 0, 0, 0, 0],
+      [300_000, 0, 1, 0, 2, 0, 0, 0],
+    ],
   ],
   [STORES[1].id]: [
-    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0, 1], [0, 0, 0, 0, 1, 2]],
-    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0, 0], [0, 0, 1, 0, 0, 0]],
+    ['t3', 'Agustina Mansawan', true, [0, 1, 0, 0, 0, 1, 1, 3], [0, 0, 0, 0, 1, 2, 1, 1]],
+    ['t1', 'Yohanis Wenda', false, [50_000, 0, 2, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0]],
   ],
 };
 
@@ -1164,6 +1171,8 @@ function staffTables(counted: Counted): ReportTable[] {
         k(slips[0]! * scale),
         slips[1]!,
         slips[5]!,
+        slips[6]!,
+        slips[7]!,
         cancelledOf(key, pick),
         slips[2]!,
         slips[3]!,
@@ -1181,6 +1190,8 @@ function staffTables(counted: Counted): ReportTable[] {
         { id: 'discounts', unit: 'rupiah', compares: true },
         { id: 'voided', unit: 'count', compares: true },
         { id: 'emptiedCarts', unit: 'count', compares: true },
+        { id: 'cancelledSales', unit: 'count', compares: true },
+        { id: 'salesReturned', unit: 'count', compares: true },
         { id: 'cancelled', unit: 'count', compares: true },
         { id: 'damaged', unit: 'count', compares: true },
         { id: 'countedShort', unit: 'count', compares: true },
@@ -1529,7 +1540,11 @@ export function demoRecords(
   open: ReportOpen,
   today: string,
 ): ReportRes {
-  const base = countedReport(report, range, storeId, today);
+  const base = {
+    ...countedReport(report, range, storeId, today),
+    // With Koreksi bulan lalu, which opens too.
+    tables: demoReport(report, range, storeId, today).tables,
+  };
   const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
   const several =
     storeId === null &&
@@ -1620,6 +1635,18 @@ export function demoRecords(
       });
       break;
     }
+    case 'cancelledSales':
+    case 'salesReturned':
+      columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+      rows = Array.from({ length: counted(cell) }, (_, i) =>
+        record(
+          i,
+          `J-${String(4398 - i * 11)}`,
+          [k(65_000 + ((i * 83_000) % 300_000))],
+          ['Salah barang', 'Pelanggan batal beli'][i % 2]!,
+        ),
+      );
+      break;
     case 'voided':
       columns.push({ id: 'amount', unit: 'rupiah', compares: false });
       rows = Array.from({ length: counted(cell) }, (_, i) =>
@@ -1759,6 +1786,13 @@ export function demoRecords(
             (['record.count', 'record.repriced', 'record.credit'] as const)[i],
           ),
         );
+        break;
+      }
+      if (open.table === 'profit' && open.row === 'correction') {
+        // The late bill of the month before, on its own day.
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        const late = record(0, '', [cell], 'Listrik', 'record.kas');
+        rows = [{ ...late, values: [start - 3 * 86_400_000, cell] }];
         break;
       }
       if (open.table === 'profit') {

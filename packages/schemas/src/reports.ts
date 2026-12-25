@@ -59,6 +59,9 @@ export const REPORT_COLUMNS = [
   'countedShort',
   /** Carts emptied before they were paid. */
   'emptiedCarts',
+  /** Sales cancelled whole, and returns taken in ("Retur barang"). */
+  'cancelledSales',
+  'salesReturned',
   'refused',
   'pieces',
   'stockValue',
@@ -79,7 +82,7 @@ export const REPORT_COLUMNS = [
   'hour',
   /** Sales made, a cancelled one left out. */
   'sales',
-  /** Kartu stok: usable pieces before the days, in, out, corrected by counts, and left after them. */
+  /** Kartu stok: usable pieces before the days (or first counted in them), in, out, corrected by counts, and left after them. */
   'opening',
   'cameIn',
   'wentOut',
@@ -148,6 +151,8 @@ export const REPORT_TERMS = [
   'age.over90',
   'others',
   'otherCustomers',
+  /** Done by Bolusi itself, by nobody of the business. */
+  'automatic',
   /** Sales with no customer named. */
   'noCustomer',
   'noTechnician',
@@ -185,6 +190,17 @@ export const REPORT_TERMS = [
   'record.consignmentOut',
   'record.toRusak',
   'record.fromRusak',
+  /** What a payout paid a person, or a kasbon installment held back from it. */
+  'record.salary',
+  'record.commission',
+  'record.salaryCommission',
+  'record.salaryBonus',
+  'record.salaryCommissionBonus',
+  'record.bonus',
+  'record.thr',
+  'record.payKasbon',
+  /** What a closed month's records come to now beyond what it closed with, with no record of its own. */
+  'record.sinceClose',
   'line.revenue',
   'line.sales',
   'line.otherIncome',
@@ -342,6 +358,8 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
     'discounts',
     'voided',
     'emptiedCarts',
+    'cancelledSales',
+    'salesReturned',
     'cancelled',
     'damaged',
     'countedShort',
@@ -499,6 +517,8 @@ export const ReportRow = z.object({
    * the repair type of a technician's row. Absent on other rows.
    */
   detail: z.string().optional(),
+  /** A record Bolusi made itself: the app says so where another names its person. */
+  automatic: z.boolean().optional(),
   /** The period before, one per column; null where the column does not compare. */
   before: z.array(zCell),
 });
