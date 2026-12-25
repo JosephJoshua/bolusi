@@ -7,6 +7,7 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
+import { useDialogFocus } from './dialog-focus.js';
 
 export interface DialogProps {
   readonly open: boolean;
@@ -52,6 +53,7 @@ export function Dialog({
   children,
   testId,
 }: DialogProps): React.JSX.Element {
+  const focus = useDialogFocus(open);
   // A dialog that only asks (a confirm) has no body: its question ends at the footer.
   const hasBody = children !== undefined && children !== null;
   return (
@@ -65,6 +67,7 @@ export function Dialog({
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-overlay/40 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
         {/* Overlay and content share a layer, so a dialog opened from another one dims it. */}
         <RadixDialog.Content
+          {...focus}
           data-testid={testId}
           // A stray click beside a dialog must not throw away what was typed in it; it closes
           // through its own buttons or Escape (which a dialog with input can intercept).
