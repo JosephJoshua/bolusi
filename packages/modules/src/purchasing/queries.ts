@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import {
   normalizeText,
+  ReadNotHereError,
   type QueryContext,
   type QueryPage,
   shopSynonyms,
@@ -247,6 +248,22 @@ function storeOrders(qctx: Qctx) {
     .where('o.storeId', '=', qctx.storeId);
 }
 
+/**
+ * Pieces sent back per order. Whoever receives goods but does not buy holds no returns on their
+ * device: their orders still open and take a delivery, with nothing known to have gone back.
+ */
+async function sentBackHere(
+  qctx: Qctx,
+  orderIds: readonly string[],
+): Promise<Awaited<ReturnType<typeof sentBackOf>>> {
+  try {
+    return await sentBackOf(qctx.db, qctx.tenantId, orderIds);
+  } catch (cause) {
+    if (cause instanceof ReadNotHereError) return new Map();
+    throw cause;
+  }
+}
+
 /** Each order's lines with what has arrived on each, by order id. */
 export async function linesOf(
   qctx: Qctx,
@@ -275,7 +292,7 @@ export async function linesOf(
   const arrived = new Map(
     received.map((row) => [`${row.orderId}:${row.itemId}`, Number(row.received)]),
   );
-  const sentBack = await sentBackOf(qctx.db, qctx.tenantId, orderIds);
+  const sentBack = await sentBackHere(qctx, orderIds);
   // In chunks: SQLite caps how many values one statement binds.
   const itemIds = [...new Set(lines.map((line) => line.itemId))];
   const itemPacks = new Map<string, ItemPack | null>();
@@ -349,7 +366,7 @@ async function orderTotalsOf(
       });
     }
     // The few orders with pieces sent back count those too, from their lines.
-    const returned = [...(await sentBackOf(qctx.db, qctx.tenantId, ids)).keys()];
+    const returned = [...(await sentBackHere(qctx, ids)).keys()];
     for (const [orderId, lines] of await linesOf(qctx, returned)) {
       totals.set(orderId, totalsOf(lines));
     }

@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   readStores,
+  ReadNotHereError,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
@@ -1227,6 +1228,25 @@ export const sameItemsQuery = {
 /** The reorder sources wired into the module (purchasing's supplier orders); Kiriman are its own. */
 export type ReorderSupplies = readonly ReorderSupplySource[];
 
+/**
+ * What servisan here wait for. Nothing for someone who may not read servisan, or on a device that
+ * does not hold them: the parts are then planned by their use alone.
+ */
+async function waitingHere(
+  qctx: Qctx,
+  storeId: string,
+  now: number,
+): Promise<{ readonly waiting?: Awaited<ReturnType<typeof waitingPieces>> }> {
+  if (!qctx.hasPermission(REPAIR_PERMISSION.read)) return {};
+  try {
+    const db = qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>;
+    return { waiting: await waitingPieces(db, { tenantId: qctx.tenantId, storeId }, now) };
+  } catch (cause) {
+    if (cause instanceof ReadNotHereError) return {};
+    throw cause;
+  }
+}
+
 /** This store's reorder plan (reorder-plan.ts), for every part that may need ordering or `itemIds`. */
 async function planHere(
   qctx: Qctx,
@@ -1245,16 +1265,7 @@ async function planHere(
     },
     {
       now,
-      // Someone who may not read servisan does not hold them on this device: nothing is counted waiting.
-      ...(qctx.hasPermission(REPAIR_PERMISSION.read)
-        ? {
-            waiting: await waitingPieces(
-              qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>,
-              { tenantId: qctx.tenantId, storeId: qctx.storeId },
-              now,
-            ),
-          }
-        : {}),
+      ...(await waitingHere(qctx, qctx.storeId, now)),
       ...(itemIds === undefined ? {} : { itemIds }),
       supplies: [transferSupplies, ...supplies],
     },
