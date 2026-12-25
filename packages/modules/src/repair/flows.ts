@@ -1051,8 +1051,7 @@ export function ticketMoneyActions(
   if (ticket.location !== 'returned' && !lost) return { refund: null, reduce: false };
   const owner = hasPermission(MONEY_PERMISSION.refund);
   const paid = ticket.downPayment ?? 0;
-  // A lost phone (HP hilang) is charged nothing: everything paid on it goes back.
-  const owed = (lost ? 0 : amountOwed(ticket)) - paid;
+  const owed = amountOwed(ticket) - paid;
   // Money going back is the counter's command, so even an owner needs `receive` (manifest.ts).
   const mayRefund = hasPermission(MONEY_PERMISSION.receive);
   return {
@@ -1358,8 +1357,10 @@ export function repairTypesStale(
  * what an owner took off it once charged.
  */
 export function amountOwed(
-  row: Pick<TicketSummaryRow, 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced'>,
+  row: Pick<TicketSummaryRow, 'location' | 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced'>,
 ): number {
+  // A lost phone (HP hilang) is charged nothing: everything paid on it goes back.
+  if (row.location === 'lost') return 0;
   // What the money ledger charges once the outcome is settled; the agreed price while it is open.
   return (ticketCharge(row)?.amount ?? row.quoteTotal) - row.reduced;
 }
@@ -1368,7 +1369,7 @@ export function amountOwed(
 export function ticketBalance(
   ticket: Pick<
     TicketSummaryRow,
-    'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
+    'location' | 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
   >,
 ): { readonly kind: 'due' | 'refund'; readonly amount: number } {
   return balanceAfterDownPayment(amountOwed(ticket), ticket.downPayment ?? 0);

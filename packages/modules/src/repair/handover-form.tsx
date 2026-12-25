@@ -25,6 +25,7 @@ import {
 /** What the handover reads off the servisan: its bill, what was paid, and what the checks cover. */
 export type HandoverTicket = Pick<
   TicketDetailRow,
+  | 'location'
   | 'customerId'
   | 'customerPhone'
   | 'outcome'
