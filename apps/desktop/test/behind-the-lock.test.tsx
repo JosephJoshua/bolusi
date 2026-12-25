@@ -16,6 +16,10 @@ import { Activity, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDecisionPrompt, type ApprovalPinPort } from '../src/renderer/approval-pin.js';
+import {
+  InventoryRuntimeProvider,
+  type InventoryRuntime,
+} from '../../../packages/modules/src/inventory/runtime.js';
 import type { OrderDetailRow } from '../../../packages/modules/src/purchasing/queries.js';
 import { useReceiveForm } from '../../../packages/modules/src/purchasing/receive-form.js';
 import {
@@ -168,6 +172,11 @@ describe('a photo of paper being read', () => {
       hasPermission: () => true,
       run: () => Promise.resolve({}),
     } as unknown as PurchasingRuntime;
+    // Someone who sees no buy prices, so none is compared with the last one.
+    const inventory = {
+      hasPermission: () => false,
+      subscribe: () => () => undefined,
+    } as unknown as InventoryRuntime;
     const order = {
       id: 'o-1',
       lines: [
@@ -186,7 +195,11 @@ describe('a photo of paper being read', () => {
     } as unknown as OrderDetailRow;
     const page = await onPage(
       () => useReceiveForm(order, () => undefined),
-      (form) => <PurchasingRuntimeProvider runtime={runtime}>{form}</PurchasingRuntimeProvider>,
+      (form) => (
+        <InventoryRuntimeProvider runtime={inventory}>
+          <PurchasingRuntimeProvider runtime={runtime}>{form}</PurchasingRuntimeProvider>
+        </InventoryRuntimeProvider>
+      ),
     );
     expect(page.now().nota?.pages[0]?.stage).toBe('reading');
     await page.lock();
