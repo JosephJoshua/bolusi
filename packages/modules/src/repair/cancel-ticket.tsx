@@ -13,6 +13,7 @@ import { tn } from './i18n.js';
 import { cancelConsequenceKey } from './labels.js';
 import { cancelDrop, cancelRoom, standardCancelFee, type CancelBasis } from './queries.js';
 import { useCancelFees, useRepairRuntime } from './runtime.js';
+import { usePartsOut } from './work-steps.js';
 
 export interface CancelTicketFacts {
   readonly ticketId: string;
@@ -42,6 +43,7 @@ export function useCancelTicket(
   const runner = useActionRunner();
   const [reloadNonce, setReloadNonce] = useState(0);
   const fees = useCancelFees(reloadNonce);
+  const partsOut = usePartsOut(facts.ticketId);
   const { fee, reason } = form;
   const changing = fee !== undefined;
   const standard =
@@ -95,6 +97,8 @@ export function useCancelTicket(
     runner,
     fees,
     retry: () => setReloadNonce((n) => n + 1),
+    /** Parts to put back first; null when none are out. */
+    partsOut,
     /** The store's fee, once read. */
     standard,
     /** What the customer is billed: the owner's change, or the store's fee. */

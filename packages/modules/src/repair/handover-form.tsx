@@ -97,9 +97,7 @@ export function useHandoverForm(
     useCustomerDeposit(ticket?.customerId ?? null),
     restored?.payment,
     ticket === undefined || ticket.forStore === null ? null : ticket.customerName,
-    ticket === undefined
-      ? null
-      : { id: ticket.customerId, phone: ticket.customerPhone, now: form.now },
+    ticket === undefined ? null : { id: ticket.customerId, now: form.now },
   );
   const checks = useHandoverChecks(ticket, restored?.ticked);
   const free = useFreeHandover(ticketId);

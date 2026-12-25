@@ -105,7 +105,10 @@ fills only its own columns, so the order they arrive in does not matter: sent (`
 with the trip out), taken (`repair.store_job_taken`, with the other store's intake), returned
 (`repair.store_job_returned`, with that servisan's handover, at what it came to) and closed
 (`repair.store_job_closed`, when the first store has the phone again or records it lost). A returned
-bill stands over any `repair.outside_priced`.
+bill stands over any `repair.outside_priced`. After the handover the server alone keeps the row true
+(`storeJobFollowUp`, `system-writes.ts`): it writes `returned` again when the bill changes, and
+`repair.store_job_withdrawn` when that handover is taken back or the phone is lost, which clears the
+bill.
 
 | Step                    | Server rule demands                                                                                | Screen offers it when                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |

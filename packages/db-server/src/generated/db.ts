@@ -1795,6 +1795,7 @@ export interface RepairCustomers {
   joinedInto: string | null;
   name: string;
   phone: string | null;
+  separatedFrom: string | null;
   storeId: string;
   tenantId: string;
   updatedAt: Int8;
@@ -1947,6 +1948,7 @@ export interface RepairStoreIntakeOptions {
 }
 
 export interface RepairStoreJobs {
+  claimOf: string | null;
   closedAt: Int8 | null;
   closedBy: string | null;
   complaint: string | null;
@@ -1956,6 +1958,7 @@ export interface RepairStoreJobs {
   deviceModel: string | null;
   devicePasscode: string | null;
   id: string;
+  lostAt: Int8 | null;
   note: string | null;
   price: Int8 | null;
   repaired: number | null;

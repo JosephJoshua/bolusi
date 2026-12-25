@@ -210,7 +210,7 @@ import type {
   WebPushSubscription,
 } from './api.js';
 import { createHandoffClient } from './handoff.js';
-import { heldPermissions } from './permissions.js';
+import { colleaguePermissions, heldPermissions } from './permissions.js';
 import { initCoreI18n, loadDeviceLocale, saveDeviceLocale, selectableLocale } from './i18n.js';
 
 /** The repair runtime the core builds for whoever is signed in. */
@@ -637,17 +637,6 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       repairRuntime === null
         ? []
         : heldPermissions((permission) => repairRuntime.hasPermission(permission));
-    const colleaguePermissions =
-      repairRuntime === null
-        ? {}
-        : Object.fromEntries(
-            users.map((user) => [
-              user.id,
-              heldPermissions((permission) =>
-                repairRuntime.colleagueHasPermission(user.id, permission),
-              ),
-            ]),
-          );
     const limits =
       repairRuntime === null
         ? {}
@@ -677,7 +666,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       stores: storesView(),
       rightsRead: repairRuntime !== null,
       permissions,
-      colleaguePermissions,
+      colleaguePermissions:
+        repairRuntime === null
+          ? {}
+          : colleaguePermissions(snapshot.names, (id, permission) =>
+              repairRuntime.colleagueHasPermission(id, permission),
+            ),
       limits,
     };
   }

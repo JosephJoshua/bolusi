@@ -1671,6 +1671,8 @@ export function demoRepairRuntime(
               id: 'job-0',
               fromStoreId: DEMO_OTHER_STORES[0].id,
               ticketNumber: 'M2K-0031',
+              // Fetched by its store before the handover was recorded.
+              closedAt: now - 2 * HOUR,
             },
           }
         : t,
@@ -1745,7 +1747,35 @@ export function demoRepairRuntime(
           note: 'Pelanggan minta data tidak dihapus',
           sentAt: now - 5 * HOUR,
           customerId: null,
+          claimOf: null,
         },
+        // One repaired here before, back while its warranty runs.
+        ...tickets
+          .flatMap((t) => {
+            const until = warrantyUntil(t.repairTypes, t.returnedAt);
+            return t.outcome === 'repaired' && until !== null && until > now ? [{ t, until }] : [];
+          })
+          .slice(0, 1)
+          .map(({ t, until }) => ({
+            id: 'job-2',
+            fromStoreId: DEMO_OTHER_STORES[0].id,
+            ticketNumber: 'M2K-0044',
+            deviceBrand: t.deviceBrand,
+            deviceModel: t.deviceModel,
+            deviceColor: t.deviceColor,
+            deviceImei: t.deviceImei,
+            devicePasscode: null,
+            complaint: 'Layar kembali bergaris',
+            note: '',
+            sentAt: now - 2 * HOUR,
+            customerId: t.customerId,
+            claimOf: {
+              ticketId: t.id,
+              customerId: t.customerId,
+              ticketNumber: t.ticketNumber,
+              warrantyUntil: until,
+            },
+          })),
       ]
     : [];
   const storeHours = demoStoreHours({ now: () => now, notify });
@@ -2221,7 +2251,7 @@ export function demoRepairRuntime(
         tickets
           .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
           .flatMap((t) =>
-            t.outsideJobs.map(({ id, technician, backAt, price }) => {
+            t.outsideJobs.map(({ id, technician, backAt, price, theirBill }) => {
               const money = { price, paid: ledger.paidOnOutsideJob(id) };
               return {
                 id,
@@ -2233,6 +2263,7 @@ export function demoRepairRuntime(
                 deviceBrand: t.deviceBrand,
                 deviceModel: t.deviceModel,
                 stage: outsideJobStage(money),
+                theirBill,
               };
             }),
           )
@@ -2512,6 +2543,7 @@ export function demoRepairRuntime(
                 id: sentHere.id,
                 fromStoreId: sentHere.fromStoreId,
                 ticketNumber: sentHere.ticketNumber,
+                closedAt: null,
               },
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
@@ -3088,8 +3120,7 @@ export function demoRepairRuntime(
       const payments = (input['payments'] as DemoPayment[] | undefined) ?? [];
       ledger.judgePayments(payments, t.customerId);
       const money = ledger.documentMoney(t.id);
-      const bonLimit =
-        t.customerPhone === null ? 0 : (salesDemo?.handoverBon(t.customerId, t.id).bonLimit ?? 0);
+      const bonLimit = salesDemo?.handoverBon(t.customerId, t.id).bonLimit ?? 0;
       const permit = (kind: string) =>
         asked.rows.find((row) => row.kind === kind && row.openPermit)?.amount;
       judgeHandover(who, t, {
@@ -3201,10 +3232,17 @@ export function demoRepairRuntime(
                     ? {
                         takenAt: clock.tick(),
                         returnedAt: clock.tick(),
+                        lostAt: null,
                         price: 350_000,
                         repaired: true,
                       }
-                    : { takenAt: null, returnedAt: null, price: null, repaired: null }),
+                    : {
+                        takenAt: null,
+                        returnedAt: null,
+                        lostAt: null,
+                        price: null,
+                        repaired: null,
+                      }),
                 },
           photos: [...t.photos, photoRow(sentOutPhotoSlot(photo.mediaId), photo)],
         },
@@ -4050,7 +4088,8 @@ export function demoRepairRuntime(
       sales: () => salesDemo!,
       kasbon: (userId) => pay!.owed(userId),
       // The requests the store starts with are asked before its pay is made: none is added yet.
-      clocksAdded: (userId, kind, at) => pay?.clocksAdded(userId, kind, at) ?? 0,
+      clocksAdded: (userId, kind) => pay?.clocksAdded(userId, kind) ?? [],
+      clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,
@@ -4116,17 +4155,27 @@ export function demoRepairRuntime(
     },
     notify,
   });
-  // What a bill came to and when it was paid, as commission reads it.
+  // What a bill came to and when it was paid off, as commission reads it.
   const settlementOf = (documentId: string): DocumentSettlement | undefined => {
     const recorded = ledger.documentMoney(documentId);
     if (recorded === null) return undefined;
-    const paid = recorded.entries.filter(
-      (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
-    );
+    let owed = 0;
+    let settledAt: number | null = null;
+    // The entries that stand, in the order made: the last one that brought the debt to nothing.
+    for (const entry of recorded.entries
+      .filter((one) => one.voidedAt === null)
+      .sort((a, b) => a.createdAt - b.createdAt)) {
+      const before = owed;
+      owed +=
+        entry.kind === 'charge_recorded' || entry.kind === 'refund_paid'
+          ? entry.amount
+          : -entry.amount;
+      if (before > 0 && owed <= 0) settledAt = entry.createdAt;
+    }
     return {
       balance: recorded.balance,
       revenue: recorded.charged - recorded.reduced,
-      lastPaidAt: paid.length === 0 ? null : Math.max(...paid.map((entry) => entry.createdAt)),
+      settledAt,
     };
   };
   /** What a repair cost: its parts and its outside technicians; null while one of them is unknown. */

@@ -78,7 +78,13 @@ export async function writeAsServer<T>(
         const { op } = await appendSystemOp(
           db,
           { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
-          { tenantId, ...identity, ...write, timestamp: timestamp ?? deps.now() },
+          {
+            tenantId,
+            ...identity,
+            ...write,
+            otherStoreId: deps.opRegistry.otherStoreOf(write.type, write.payload),
+            timestamp: timestamp ?? deps.now(),
+          },
         );
         if (refused !== 'unjudged') {
           try {
@@ -100,9 +106,10 @@ export async function writeAsServer<T>(
             category: 'conflict',
           });
         }
-        surfaced.push(
-          ...(await afterAccepted(deps, db, tenantId, [op], (next) => engine.applyPulledOp(next))),
+        const after = await afterAccepted(deps, db, tenantId, [op], (next) =>
+          engine.applyPulledOp(next),
         );
+        surfaced.push(...after.surfaced);
         return op;
       };
       const result = await run(db, record);

@@ -36,6 +36,8 @@ export interface AppendSystemOpInput {
   readonly sign: SystemSigner;
   /** Signed-core content of the op to emit (envelope facts are computed here). */
   readonly storeId: string | null;
+  /** The second store that also pulls this op (`OpRegistry.otherStoreOf`); null when none does. */
+  readonly otherStoreId: string | null;
   readonly type: string;
   readonly entityType: string;
   readonly entityId: string;
@@ -123,6 +125,7 @@ export async function appendSystemOp(
     receivedAt: deps.now(),
     jcs: digest.jcs,
     clockSkewFlagged: false,
+    otherStoreId: input.otherStoreId,
   });
 
   await db

@@ -452,6 +452,15 @@ describe('PIN flows (api/02-auth §6.6) — verifier-free payloads, asOf, fresh 
     expect((await s.pinOps()).filter((o) => o.type === 'auth.pin_changed')).toHaveLength(0);
   });
 
+  it('change: the PIN being replaced is refused as the new one', async () => {
+    const s = await setup(8, { staff: '482915' });
+    await expectDomain(
+      changePin(s.flowDeps(), { userId: s.h.staffId, currentPin: '482915', newPin: '482915' }),
+      'VALIDATION_FAILED',
+    );
+    expect((await s.pinOps()).filter((o) => o.type === 'auth.pin_changed')).toHaveLength(0);
+  });
+
   it('change: the current PIN is verified before execution; a wrong current PIN is refused', async () => {
     const s = await setup(8, { staff: '482915' });
     // Wrong current PIN → NOT_AUTHENTICATED, no new verifier, no op.

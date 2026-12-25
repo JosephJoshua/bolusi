@@ -146,3 +146,4 @@ export {
   type FollowUpRow,
 } from './follow-ups.js';
 export { keptCustomerSql } from '../shared/same-customer.js';
+export { wasClosed } from './store-hours.js';

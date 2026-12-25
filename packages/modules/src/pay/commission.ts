@@ -104,7 +104,7 @@ export function earningOf(
   until: number,
 ): Earning | null {
   if (settled === undefined || settled.balance > 0 || settled.revenue <= 0) return null;
-  const earnedAt = Math.max(doneAt, settled.lastPaidAt ?? doneAt);
+  const earnedAt = Math.max(doneAt, settled.settledAt ?? doneAt);
   if (earnedAt > until) return null;
   const percent = percentAt(earnedAt);
   return percent === null ? null : { earnedAt, revenue: settled.revenue, percent };

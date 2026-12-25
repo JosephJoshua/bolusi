@@ -30,11 +30,12 @@ import {
 } from '@bolusi/modules/money';
 import {
   monthPaidOn,
-  monthsById,
   openExtras,
   PAYDAY_MONTH_END,
   payoutFigures,
   paydaysToCome,
+  taxContextAt,
+  taxMethodOf,
 } from '@bolusi/modules/pay';
 import { AHEAD_PERMISSIONS, outsideJobsMoney } from '@bolusi/modules/repair';
 import { storeDayOf } from '@bolusi/schemas';
@@ -224,19 +225,9 @@ async function payToCome(
       hasPermission: () => true,
       rolesHeld: () => [],
     };
-    const { payMonthDue, payPeople } = payModule.queries;
+    const { payPeople } = payModule.queries;
     const asked = { userIds: staff, at: now };
     const { people } = (await readQuery(db, payPeople, asked, reader)).rows[0]!;
-    // Last month's pay may still be to come: its tax is that month's, as Bayar gaji holds it back.
-    const months = monthsById(
-      (await readQuery(db, payMonthDue, { ...asked, former: [] }, reader)).rows[0]!,
-    );
-    const due = new Map(
-      (await readQuery(db, payPeople, { ...asked, months }, reader)).rows[0]!.people.map((one) => [
-        one.userId,
-        one,
-      ]),
-    );
     // The newest first: a month may be paid up to two months late.
     const payouts = await db
       .selectFrom('payPayouts')
@@ -279,10 +270,9 @@ async function payToCome(
       const usualCommission = Math.max(0, Number(paid[0]?.commission ?? 0));
       let kasbon = person.kasbon?.balance ?? 0;
       let owed = person.commissionOwed;
-      const next = due.get(userId);
       // The THR and bonus the paydays before took with them.
       const taken = { bonus: 0, handed: 0 };
-      for (const [index, day] of days.entries()) {
+      for (const day of days) {
         const month = monthPaidOn(day);
         const open = await openExtras(db as never, { tenantId, storeId }, userId, now, month);
         const extras = {
@@ -298,7 +288,15 @@ async function payToCome(
           deduction: person.kasbon?.installment ?? 0,
           kasbon,
           bpjs: person.bpjs,
-          tax: index === 0 && next?.paidThisMonth === false ? next.tax : person.tax,
+          // The payday's own month's: December settles its year, whenever it is looked at.
+          tax: await taxContextAt(
+            db as never,
+            { tenantId, storeId },
+            userId,
+            now,
+            month,
+            taxMethodOf(month, false),
+          ),
           extras:
             // The tax on a THR to come is held back from its month's pay.
             thr !== null && monthOfDay(thr.deadline > today ? thr.deadline : today) === month
@@ -347,12 +345,33 @@ async function recurringToCome(
   return coming;
 }
 
-/** What outside technicians are still owed for repairs that came back: due now. */
-async function outsideToPay(db: TenantDb, { tenantId, storeIds, now }: Scope): Promise<Coming[]> {
+/**
+ * Repairs these stores did for each other: what one owes another stays in the business. The
+ * `outside` jobs it is owed on, and the `servisan` it is owed for.
+ */
+async function betweenStores(db: TenantDb, { tenantId, storeIds }: Scope) {
+  const rows = await db
+    .selectFrom('repairStoreJobs as j')
+    .leftJoin('repairOutsideJobs as o', 'o.storeJobId', 'j.id')
+    .select(['j.takenTicketId', 'o.id as outsideId'])
+    .where('j.tenantId', '=', tenantId)
+    .where('j.storeId', 'in', [...storeIds])
+    .where('j.toStoreId', 'in', [...storeIds])
+    .execute();
+  return {
+    outside: new Set(rows.map((row) => row.outsideId)),
+    servisan: new Set(rows.map((row) => row.takenTicketId)),
+  };
+}
+
+/** What others are still owed for repairs that came back: due now. */
+async function outsideToPay(db: TenantDb, scope: Scope): Promise<Coming[]> {
+  const { tenantId, storeIds, now } = scope;
+  const { outside } = await betweenStores(db, scope);
   const coming: Coming[] = [];
   for (const storeId of storeIds) {
     for (const job of await outsideJobsMoney(db as never, { tenantId, storeId })) {
-      if (job.stage !== 'owed' || job.price === null) continue;
+      if (job.stage !== 'owed' || job.price === null || outside.has(job.id)) continue;
       coming.push({
         id: job.id,
         kind: 'outside',
@@ -384,8 +403,12 @@ function lyingOf(parts: readonly { readonly storeId: string; readonly amount: nu
 }
 
 /** What could become money: phones to collect, what customers owe, and parts lying still. */
-async function lyingStill(db: TenantDb, { tenantId, storeIds, now }: Scope) {
-  const owing = await customersOwing(db, storeIds, now + 1);
+async function lyingStill(db: TenantDb, scope: Scope) {
+  const { tenantId, storeIds, now } = scope;
+  const { servisan } = await betweenStores(db, scope);
+  const owing = (await customersOwing(db, storeIds, now + 1)).filter(
+    (one) => !servisan.has(one.key),
+  );
   const inStore = new Map(
     owing.length === 0
       ? []

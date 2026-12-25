@@ -996,7 +996,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   it; marking Selesai on someone else's servisan takes it over, 2026-12-01;
   reopening a finished one and finishing it again leaves it with whoever first
   finished it, 2026-12-09), and is earned once the phone has gone home fully paid; with "Bayar nanti",
-  once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
+  once the debt is paid. The rate is the one of the day it was last paid off: a later
+  refund or price cut lowers the amount, never the rate. Cancel fees and warranty claims earn nothing. A refund,
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
   or deduct by hand with a reason (work that came back under warranty).
@@ -1005,7 +1006,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   one balance per person. The person may repay into Kas any time; only an
   owner records a repayment into a bank account or cancels a repayment. A
   Manajer's kasbon limit (2026-12-08) is on what the person would owe with the
-  new kasbon, not the kasbon alone; above it an owner approves.
+  new kasbon, not the kasbon alone; above it an owner approves. Owners are not paid
+  through Gaji, so they are given no kasbon there.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.
@@ -1433,6 +1435,8 @@ Agreed with the owner on 2026-12-09.
   one kept, its bon, Titipan, servisan and purchases add up there, and its name and number still
   find it. "Pisahkan" undoes it, except once Titipan of the two was spent together. The price
   category, bon limit and order link are those of the record kept; the other's order link stops.
+  A number on either record is enough for bon. A phone that had not heard of a join, or of the two
+  being separated, may still sell at the terms it knew.
 - **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
   prices instead; points would let staff put sales on their own number.
 - **Sales commission** is an optional store setting, off by default, with the
@@ -1477,7 +1481,7 @@ Agreed with the owner on 2026-12-10.
   toko"; the spot is pasted from a map or taken from the phone at the store). A first
   clock in more than 10 minutes after the start time is late, counted from the start time.
 - **Absensi** sits beside Gaji under Kas for owners and Manajer (its own role switch,
-  "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
+  "Lihat dan atur absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
 - **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
@@ -1498,6 +1502,13 @@ Agreed with the owner on 2026-12-10.
   or Manajer approves; or whoever keeps Absensi adds the clock from that day themselves. Nobody adds
   their own. It says who added it and why, stands beside the clocks made with a photo, which are
   never changed, reaches 62 days back at most, and can be taken away again.
+- **How a day is read (2026-12-25):** a shift that runs past midnight stays on the day it began: a
+  "Pulang" before 04.00, within 16 hours of the "Masuk", closes the evening before. Only a "Masuk"
+  says the store was open. Leave counts for days already begun that the person would have worked, and
+  nobody is late on a day they have leave. Two leaves of one person never cover the same day. A clock
+  added by hand is refused when it puts "Pulang" before "Masuk" or repeats one at the same minute.
+  "Tambah absen" also takes someone with no clock that day. On the PC the clock's photo comes from
+  the webcam or a phone, never a file; without either, staff use "Lupa absen".
 
 ## Bookings and the technician queue (2026-12-16)
 
@@ -2117,6 +2128,13 @@ earns and pays the other.
 - The first store pays as for any outside repair, and the other records the money it gets as a payment
   on its servisan. Neither store records for the other.
 - A phone taken back before it was taken in leaves the other store's list. It works offline at both.
+- What the other store changes after handing it back reaches the first store by itself: a reduced
+  bill, a handover taken back (nothing is owed until it is handed back again) and a lost phone
+  (2026-12-25). The other store is told when the first one says it already has the phone.
+- A phone the customer brings back under warranty, sent to the same store again, is offered there as
+  a warranty claim on its own earlier servisan while that warranty runs: free.
+- Only the servisan opened when that phone is taken in goes on the first store's bill; one the store
+  already had for a customer of its own cannot be put there.
 - Both stores count the repair as revenue, so adding stores together counts it twice; profit does not,
   once it is paid.
 

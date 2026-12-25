@@ -300,7 +300,7 @@ export function UnrepairableStep({
       testID={testID}
     >
       {form.partsOut === null ? null : (
-        <View style={repairStyles.gap}>
+        <View style={styles.known}>
           <Banner variant="warning" message={form.partsOut} testID={`${testID}.partsOut`} />
         </View>
       )}
@@ -559,6 +559,11 @@ export function CancelStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {cancel.partsOut === null ? null : (
+        <View style={styles.known}>
+          <Banner variant="warning" message={cancel.partsOut} testID={`${testID}.partsOut`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.consequence`}>
         {cancel.consequence}
       </Text>

@@ -2,7 +2,7 @@
 import { AI_REST_ROW_KEY, type MeasureRes } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { axisTick, assistantFigure, periodName } from './figure.js';
+import { assistantFigure, axisTick, periodName } from './figure.js';
 
 const STORE = '01920000-0000-7000-8000-0000000000a1';
 

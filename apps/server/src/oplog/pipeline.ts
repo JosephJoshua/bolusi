@@ -340,6 +340,7 @@ async function judgeBatch(
           code: 'DEVICE_REVOKED',
           reason: 'device is revoked',
         })),
+        systemOps: [],
       };
     }
 
@@ -882,16 +883,15 @@ async function judgeBatch(
     if (nextServerSeq !== firstServerSeq) {
       await storeTenantCounter(db, identity.tenantId, nextServerSeq);
     }
-    surfaced.push(
-      ...(await afterAccepted(
-        deps,
-        db,
-        identity.tenantId,
-        accepted,
-        (op) => projectionEngine.applyPulledOp(op),
-        stands,
-      )),
+    const after = await afterAccepted(
+      deps,
+      db,
+      identity.tenantId,
+      accepted,
+      (op) => projectionEngine.applyPulledOp(op),
+      stands,
     );
+    surfaced.push(...after.surfaced);
     // The tenant's serverSeq has no gaps and this transaction holds its counter lock, so every op
     // below the counter is in the log: the watermarks move there without walking the log.
     await projectionEngine.advancePulledWatermarks(
@@ -916,7 +916,7 @@ async function judgeBatch(
 
     surfacedOut.push(...surfaced);
     for (const id of anomalyDevices) anomalyDevicesOut.add(id);
-    return { results };
+    return { results, systemOps: after.written };
   };
 
   let result: ProcessPushResult;

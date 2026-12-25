@@ -15,6 +15,9 @@
 //   as income instead of standing forever as money paid ahead.
 // - A servisan whose phone was lost (HP hilang) is charged nothing: a charge a handover signed before
 //   it is taken off, so the customer owes nothing and its DP is owed back.
+// - A servisan done for another store of the business (Servis di luar) says there what it came to: the
+//   bill is told again when it changes after the handover, and taken back when the phone is in the
+//   store again or lost.
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
@@ -35,8 +38,11 @@ import {
 import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from './money/constants.js';
 import { PURCHASING_OP } from './purchasing/constants.js';
 import { billDeliveries } from './purchasing/stock-source.js';
-import { REPAIR_OP } from './repair/constants.js';
+import { REPAIR_OP, REPAIR_STORE_JOB_ENTITY } from './repair/constants.js';
 import { REPAIR_DOCUMENT_KIND, closedChargeWrite } from './repair/money-document.js';
+import { ticketBilled } from './repair/rules.js';
+import type { RepairDatabase } from './repair/schema.js';
+import { storeJobSaid } from './repair/store-jobs.js';
 
 /** The signed-core content of a record the server writes; a null entity id takes a new one. */
 export interface SystemWrite {
@@ -173,13 +179,16 @@ const DOCUMENT_MONEY_OPS: ReadonlySet<string> = new Set([
   MONEY_OP.refundPaid,
 ]);
 
+/** The servisan a money op names, or null when it is about anything else. */
+function servisanOf(op: SignedOperation): string | null {
+  const document = (op.payload as { document?: { kind?: string; id?: string } }).document;
+  return document?.kind === REPAIR_DOCUMENT_KIND ? (document.id ?? null) : null;
+}
+
 /** The servisan an accepted op may change the closed charge of (Lepas HP, HP hilang), or null. */
 async function closedChargeSubject(db: Kysely<never>, op: SignedOperation): Promise<string | null> {
   if (op.type === REPAIR_OP.deviceReleased || op.type === REPAIR_OP.deviceLost) return op.entityId;
-  if (DOCUMENT_MONEY_OPS.has(op.type)) {
-    const document = (op.payload as { document?: { kind?: string; id?: string } }).document;
-    return document?.kind === REPAIR_DOCUMENT_KIND ? (document.id ?? null) : null;
-  }
+  if (DOCUMENT_MONEY_OPS.has(op.type)) return servisanOf(op);
   if (op.type === MONEY_OP.paymentVoided) {
     const entry = await (
       db as unknown as Kysely<{
@@ -235,3 +244,63 @@ export const REDUCTION_REASON = {
   keptDepositReturned: 'DP dikembalikan setelah HP dilepas',
   deviceLost: 'Tagihan dibatalkan karena HP hilang',
 } as const;
+
+/** The ops that change whether a servisan's phone is handed over. */
+const HANDOVER_OPS: ReadonlySet<string> = new Set([
+  REPAIR_OP.deviceReturned,
+  REPAIR_OP.handoverReversed,
+  REPAIR_OP.deviceReleased,
+  REPAIR_OP.deviceLost,
+]);
+/** The ops that change what a servisan bills. */
+const BILLING_OPS: ReadonlySet<string> = new Set([MONEY_OP.chargeRecorded, MONEY_OP.chargeReduced]);
+
+/**
+ * What a servisan done for another of the business's stores tells that store, which owes what it
+ * came to: whatever changed it (Kurangi tagihan, a new cancel fee, a handover taken back, a lost
+ * phone), and whoever did it, the store that owes hears of it.
+ */
+export const storeJobFollowUp: SystemFollowUp = {
+  name: 'store-job',
+  subjectsOf(_db, op) {
+    const subject = HANDOVER_OPS.has(op.type)
+      ? op.entityId
+      : BILLING_OPS.has(op.type)
+        ? servisanOf(op)
+        : null;
+    return Promise.resolve(
+      subject === null || op.storeId === null ? [] : [{ storeId: op.storeId, subject }],
+    );
+  },
+  async write(db, scope, ticketId) {
+    const read = db as unknown as Kysely<RepairDatabase>;
+    const said = await storeJobSaid(read, { ...scope, ticketId });
+    if (said === null) return null;
+    const ticket = await read
+      .selectFrom('repairTickets')
+      .select(['outcome', 'location'])
+      .where('id', '=', ticketId)
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .executeTakeFirst();
+    if (ticket === undefined) return null;
+    const job = { entityType: REPAIR_STORE_JOB_ENTITY, entityId: said.id, schemaVersion: 1 };
+    if (ticket.location === 'returned') {
+      const price = await ticketBilled(read, { ...scope, entityId: ticketId });
+      const repaired = ticket.outcome === 'repaired';
+      if (said.returned && said.price === price && said.repaired === repaired) return null;
+      return {
+        ...job,
+        type: REPAIR_OP.storeJobReturned,
+        payload: { fromStoreId: said.fromStoreId, price, repaired },
+      };
+    }
+    const lost = ticket.location === 'lost';
+    if (!said.returned && said.lost === lost) return null;
+    return {
+      ...job,
+      type: REPAIR_OP.storeJobWithdrawn,
+      payload: { fromStoreId: said.fromStoreId, lost },
+    };
+  },
+};

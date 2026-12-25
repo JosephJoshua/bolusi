@@ -13,7 +13,7 @@ export type AfterAcceptedDeps = Pick<OplogPipelineDeps, 'detectConflicts' | 'sys
 /**
  * Runs in the transaction that took `accepted`, all of them already in the log and folded. `fold`
  * applies each op written here through the caller's projection engine. Returns the conflicts to
- * tell people about once the transaction has committed.
+ * tell people about once the transaction has committed, and the ops the server wrote.
  */
 export async function afterAccepted(
   deps: AfterAcceptedDeps,
@@ -23,9 +23,13 @@ export async function afterAccepted(
   fold: (op: SignedOperation) => Promise<unknown>,
   /** By op id: the refusal an accepted op stands despite (core `refuseUnlessUnheard`). */
   stands?: ReadonlyMap<string, string>,
-): Promise<readonly SurfacedConflict[]> {
-  if (accepted.length === 0) return [];
+): Promise<{
+  readonly surfaced: readonly SurfacedConflict[];
+  readonly written: readonly SignedOperation[];
+}> {
   const surfaced: SurfacedConflict[] = [];
+  const written: SignedOperation[] = [];
+  if (accepted.length === 0) return { surfaced, written };
   const detect = async (ops: readonly SignedOperation[]): Promise<void> => {
     if (deps.detectConflicts === undefined || ops.length === 0) return;
     const detection = await deps.detectConflicts(
@@ -40,7 +44,6 @@ export async function afterAccepted(
   };
   await detect(accepted);
   if (deps.systemWrites !== undefined) {
-    const written: SignedOperation[] = [];
     await deps.systemWrites(db, tenantId, accepted, async (op) => {
       await fold(op);
       written.push(op);
@@ -48,5 +51,5 @@ export async function afterAccepted(
     // The server's own writes are checked like a device's (a delivery repriced to its bill).
     await detect(written);
   }
-  return surfaced;
+  return { surfaced, written };
 }

@@ -28,7 +28,7 @@ import {
   translateErrorCode,
   type Locale,
 } from '@bolusi/i18n';
-import type { PinAttemptRow } from '@bolusi/core';
+import { ApprovalPinError, type PinAttemptRow } from '@bolusi/core';
 import {
   ErrorState,
   OutcomeState,
@@ -657,6 +657,29 @@ function approvalPinScreen(
   );
 }
 
+/** A Manajer sets theirs with an owner confirming, and that owner's PIN is refused. */
+function approvalPinOwnerRefused(): React.JSX.Element {
+  return (
+    <ApproxFrame screen="approvalPin" state="setupOwnerRefused">
+      <ApprovalPinScreen
+        mode="setup"
+        person={{ id: 'u-maria', name: 'Maria Kogoya', roleKeys: ['manager'] }}
+        port={{
+          open: () => Promise.resolve('wrong'),
+          set: () => Promise.reject(new ApprovalPinError('wrongProof')),
+          isSet: () => Promise.resolve({ set: false }),
+        }}
+        proofKinds={['owner']}
+        owners={[
+          { userId: 'u-andi', name: 'Andi Pratama' },
+          { userId: 'u-yosua', name: 'Yosua Wonda' },
+        ]}
+        onDone={noop}
+      />
+    </ApproxFrame>
+  );
+}
+
 function pinScreen(
   state: string,
   row: PinAttemptRow | null,
@@ -965,6 +988,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   { screen: 'approvalPin', state: 'ask', render: () => approvalPinScreen('ask') },
   { screen: 'approvalPin', state: 'setup', render: () => approvalPinScreen('setup') },
+  { screen: 'approvalPin', state: 'setupOwnerRefused', render: approvalPinOwnerRefused },
   {
     screen: 'approvalPin',
     state: 'askAbout',

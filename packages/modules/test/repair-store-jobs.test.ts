@@ -2,16 +2,25 @@
 // store sends the phone and keeps its customer, the other takes it in as a servisan of its own, and
 // what that servisan comes to is what the first owes. Each step is judged and folded as the server
 // would, then reaches the other store.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
+import { sql } from 'kysely';
 
+import { monthOf } from '../src/pay/index.js';
 import { REPAIR_OP } from '../src/repair/constants.js';
 import type { OutsideJobMoney } from '../src/repair/outside-jobs.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { repairOperations } from '../src/repair/operations.js';
 import type { StoreJobRow } from '../src/repair/store-jobs.js';
+import { storeJobIntakeDraft } from '../src/repair/store-jobs-view.js';
+import { warrantyUntil } from '../src/repair/intake-options.js';
+import { storeJobFollowUp } from '../src/system-writes.js';
 import {
   intake,
   openRepairHarness,
@@ -21,6 +30,11 @@ import {
 
 const PRICE = 350_000;
 const THIRD_STORE = '01920000-0000-7000-8000-00000000c0c0';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerRepairCatalog({ id: idCatalog, en: enCatalog });
+});
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -72,7 +86,31 @@ async function stores(seed: number) {
     }
     return ops;
   };
-  return { first, second, server, unsent, sync };
+  /** What the server writes of the second store's servisan by itself, sent to both stores. */
+  const followUp = async (ticketId: string): Promise<string | null> => {
+    const write = await storeJobFollowUp.write(
+      server.db as never,
+      { tenantId: first.tenantId, storeId: second.storeId },
+      ticketId,
+    );
+    if (write === null) return null;
+    const last = (await second.ownOps()).at(-1)!;
+    arrived += 1;
+    const op = {
+      ...last,
+      ...write,
+      id: `01920000-0000-7000-8000-0000000d${arrived.toString(16).padStart(4, '0')}`,
+      timestamp: last.timestamp + 1,
+      // The system device's own chain.
+      deviceId: '01920000-0000-7000-8000-00000000d0d0',
+      seq: arrived,
+      source: 'system',
+    } as unknown as SignedOperation;
+    await server.checkRule(op, undefined, { bySystem: true });
+    for (const h of [server, first, second]) await h.deliverPulled(op, arrived);
+    return op.type;
+  };
+  return { first, second, server, unsent, sync, followUp };
 }
 
 const ticketOf = async (h: RepairHarness, ticketId: string): Promise<TicketDetailRow> =>
@@ -82,8 +120,12 @@ const incoming = async (h: RepairHarness): Promise<readonly StoreJobRow[]> =>
 const owed = async (h: RepairHarness, ticketId: string) =>
   (await h.query('outsideJobs', { ticketId }, h.cashierId)).rows as unknown as OutsideJobMoney[];
 
-async function sent(first: RepairHarness, toStoreId: string): Promise<string> {
-  const { ticketId } = (await first.run('openTicket', intake(first), first.cashierId)) as {
+async function sent(
+  first: RepairHarness,
+  toStoreId: string,
+  over: Record<string, unknown> = {},
+): Promise<string> {
+  const { ticketId } = (await first.run('openTicket', intake(first, over), first.cashierId)) as {
     ticketId: string;
   };
   await first.run(
@@ -109,7 +151,11 @@ async function taken(second: RepairHarness, over: Record<string, unknown> = {}):
   return ticketId;
 }
 
-async function repaired(second: RepairHarness, ticketId: string): Promise<void> {
+async function repaired(
+  second: RepairHarness,
+  ticketId: string,
+  over: Record<string, unknown> = {},
+): Promise<void> {
   await second.run(
     'startWork',
     { ticketId, beforePhotos: [second.photo(21)] },
@@ -117,7 +163,7 @@ async function repaired(second: RepairHarness, ticketId: string): Promise<void> 
   );
   await second.run(
     'markRepaired',
-    { ticketId, afterPhotos: [second.photo(22)] },
+    { ticketId, afterPhotos: [second.photo(22)], ...over },
     second.technicianId,
   );
 }
@@ -223,6 +269,76 @@ describe('a phone repaired by another store', () => {
     await sync(first);
     await sync(second);
     expect(await owed(first, ticketId)).toMatchObject([{ price: PRICE }]);
+  });
+
+  test('pay worked out before that bill was heard stands, and one that had heard it does not', async () => {
+    const { first, second, server, unsent, sync } = await stores(7031);
+    await sql`ALTER TABLE operations ADD COLUMN received_at INTEGER AS (arrival_seq)`.execute(
+      server.db,
+    );
+    await first.money(
+      'moveCash',
+      { kind: 'float', amount: 5_000_000, reason: 'Modal' },
+      first.ownerId,
+    );
+    await first.pay('setStoreCommission', { commissionPercent: 40 }, first.ownerId);
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await sync(second);
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    // Back at the first store with a price filled in, finished and paid for, before the bill.
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    const [trip] = (await ticketOf(first, ticketId)).outsideJobs;
+    await first.run(
+      'priceOutsideJob',
+      { ticketId, jobId: trip!.id, price: 100_000 },
+      first.cashierId,
+    );
+    await first.run('claimTicket', { ticketId }, first.technicianId);
+    await first.run(
+      'markRepaired',
+      { ticketId, afterPhotos: [first.photo(23)] },
+      first.technicianId,
+    );
+    await first.run(
+      'returnDevice',
+      (await paidHandover(first, ticketId)) as never,
+      first.cashierId,
+    );
+    await sync(first);
+    const heard = (
+      await server.db
+        .selectFrom('operations')
+        .select((eb) => eb.fn.max<number>('arrivalSeq' as never).as('at'))
+        .executeTakeFirstOrThrow()
+    ).at;
+    first.advance(3_600_000);
+    const at = first.now();
+    await first.pay(
+      'payMonth',
+      {
+        userId: first.technicianId,
+        month: monthOf(at),
+        salary: 0,
+        deduction: 0,
+        account: 'cash',
+        note: null,
+        at,
+      },
+      first.ownerId,
+    );
+    const paying = await unsent(first);
+    // The bill reaches the server first, and with it a smaller commission.
+    await sync(second);
+    const judge = async (deviceSyncedAt: number) => {
+      for (const op of paying.filter((one) => one.type === 'pay.salary_paid')) {
+        await server.checkRule(op, undefined, { deviceSyncedAt });
+      }
+    };
+    expect(await refusal(judge(Number(heard)))).toBe('accepted');
+    expect(await refusal(judge(Number(heard) + 1_000))).toBe('pay.refusal.commissionAboveOwed');
   });
 
   test('ends the same in whatever order the two stores are heard', async () => {
@@ -343,6 +459,209 @@ describe('a phone repaired by another store', () => {
   });
 });
 
+describe('who may record it', () => {
+  test('the bill a handover sends back asks the same right as the handover itself', () => {
+    // Recorded together in one command: a role that hands phones over but takes none in must not
+    // have half of it refused.
+    expect(repairOperations[REPAIR_OP.storeJobReturned]?.permission).toBe(
+      repairOperations[REPAIR_OP.deviceReturned]?.permission,
+    );
+  });
+});
+
+describe('what the other store hears after the phone is handed back', () => {
+  /** Sent, repaired and handed over unpaid, both stores and the server up to date. */
+  async function handedBack(seed: number) {
+    const world = await stores(seed);
+    const { first, second, sync } = world;
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    await sync(second);
+    return { ...world, ticketId, theirs };
+  }
+
+  test('a bill cut after the handover is what the first store owes', async () => {
+    const { first, second, server, sync, followUp, ticketId, theirs } = await handedBack(7201);
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    await sync(first);
+    expect(await followUp(theirs)).toBeNull();
+    const { ticketNumber } = await ticketOf(second, theirs);
+    await second.money(
+      'reduceCharge',
+      {
+        document: { kind: 'repair.ticket', id: theirs, label: ticketNumber },
+        amount: 100_000,
+        reason: 'Kesepakatan',
+      },
+      second.ownerId,
+    );
+    await sync(second);
+    expect(await followUp(theirs)).toBe(REPAIR_OP.storeJobReturned);
+    for (const h of [first, server]) {
+      expect(await owed(h, ticketId)).toMatchObject([{ price: PRICE - 100_000, stage: 'owed' }]);
+    }
+    expect(await followUp(theirs)).toBeNull();
+  });
+
+  test('a handover taken back is no longer owed for, until the next one', async () => {
+    const { first, second, sync, followUp, ticketId, theirs } = await handedBack(7211);
+    await second.run('undoHandover', { ticketId: theirs, reason: 'Salah' }, second.ownerId);
+    await sync(second);
+    expect(await followUp(theirs)).toBe(REPAIR_OP.storeJobWithdrawn);
+    expect((await ticketOf(first, ticketId)).storeJob).toMatchObject({
+      returnedAt: null,
+      price: null,
+      repaired: null,
+      lostAt: null,
+    });
+    expect(await followUp(theirs)).toBeNull();
+    await handedLater(second, theirs);
+    await sync(second);
+    expect((await ticketOf(first, ticketId)).storeJob).toMatchObject({ price: PRICE });
+  });
+
+  test('a price typed while its bill was withdrawn stands again when a later bill is', async () => {
+    const { first, second, sync, followUp, ticketId, theirs } = await handedBack(7241);
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    await sync(first);
+    const undo = async () => {
+      await second.run('undoHandover', { ticketId: theirs, reason: 'Salah' }, second.ownerId);
+      await sync(second);
+      expect(await followUp(theirs)).toBe(REPAIR_OP.storeJobWithdrawn);
+    };
+    await undo();
+    const [trip] = await owed(first, ticketId);
+    expect(trip).toMatchObject({ price: null });
+    const { outsideJobs } = await ticketOf(first, ticketId);
+    await first.run(
+      'priceOutsideJob',
+      { ticketId, jobId: outsideJobs[0]!.id, price: 90_000 },
+      first.cashierId,
+    );
+    await handedLater(second, theirs);
+    await sync(second);
+    expect(await owed(first, ticketId)).toMatchObject([{ price: PRICE }]);
+    await undo();
+    expect(await owed(first, ticketId)).toMatchObject([{ price: 90_000 }]);
+  });
+
+  test('a phone lost there is said to the first store', async () => {
+    const { first, second, sync, followUp } = await stores(7221);
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await second.run('markDeviceLost', { ticketId: theirs, reason: 'Dicuri' }, second.ownerId);
+    await sync(second);
+    expect(await followUp(theirs)).toBe(REPAIR_OP.storeJobWithdrawn);
+    const { storeJob } = await ticketOf(first, ticketId);
+    expect(storeJob).toMatchObject({ price: null });
+    expect(storeJob!.lostAt).not.toBeNull();
+    expect(await followUp(theirs)).toBeNull();
+  });
+
+  test('a phone fetched before its handover was recorded is said to the store that repairs it', async () => {
+    const { first, second, sync } = await stores(7231);
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await sync(second);
+    expect((await ticketOf(second, theirs)).forStore).toMatchObject({ closedAt: null });
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    await sync(first);
+    expect((await ticketOf(second, theirs)).forStore!.closedAt).not.toBeNull();
+  });
+});
+
+describe('a repair of theirs that comes back', () => {
+  test('is offered to the other store as a claim on its own servisan, free, and billed at nothing', async () => {
+    const { first, second, server, sync } = await stores(7301);
+    const ticketId = await sent(first, second.storeId, { repairTypes: ['screen'] });
+    await sync(first);
+    const theirs = await taken(second, { repairTypes: ['screen'] });
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    await sync(second);
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    // Sending it out started the work.
+    await first.run(
+      'markRepaired',
+      { ticketId, afterPhotos: [first.photo(23)] },
+      first.technicianId,
+    );
+    await first.run(
+      'returnDevice',
+      (await paidHandover(first, ticketId)) as never,
+      first.cashierId,
+    );
+    const original = await ticketOf(first, ticketId);
+
+    // Days later the customer brings it back, and it goes to the other store again.
+    first.advance(3 * 86_400_000);
+    second.advance(3 * 86_400_000);
+    const { ticketId: claim } = (await first.run(
+      'openTicket',
+      intake(first, {
+        customer: { customerId: original.customerId },
+        repairTypes: [],
+        quoteLines: [{ kind: 'labour', description: 'Garansi', amount: 0 }],
+        claimOf: ticketId,
+      }),
+      first.cashierId,
+    )) as { ticketId: string };
+    await first.run(
+      'sendDeviceOut',
+      {
+        ticketId: claim,
+        to: 'Toko B',
+        phone: null,
+        note: '',
+        photo: first.photo(30),
+        toStoreId: second.storeId,
+      },
+      first.cashierId,
+    );
+    await sync(first);
+    const [job] = await incoming(second);
+    const before = await ticketOf(second, theirs);
+    expect(job!.claimOf).toEqual({
+      ticketId: theirs,
+      customerId: before.customerId,
+      ticketNumber: before.ticketNumber,
+      warrantyUntil: warrantyUntil(before.repairTypes, before.returnedAt),
+    });
+    const draft = storeJobIntakeDraft(job!, 'Toko A', second.now());
+    expect(draft).toMatchObject({
+      storeJob: { id: job!.id },
+      claimOf: { ticketId: theirs },
+      lines: [{ amount: 0 }],
+    });
+    // Under the record that repair was done for, also when the store was written down twice.
+    expect(
+      storeJobIntakeDraft({ ...job!, customerId: first.ownerId }, 'Toko A', second.now()).customer,
+    ).toMatchObject({ kind: 'existing', customerId: before.customerId });
+    // After the warranty it comes in as an ordinary repair, priced as any.
+    expect(storeJobIntakeDraft(job!, 'Toko A', job!.claimOf!.warrantyUntil + 1).claimOf).toBeNull();
+
+    const again = await taken(second, {
+      customer: { customerId: job!.customerId! },
+      repairTypes: [],
+      quoteLines: [{ kind: 'labour', description: 'Garansi', amount: 0 }],
+      claimOf: theirs,
+    });
+    await repaired(second, again, { claimReason: { reason: 'work', part: null } });
+    await second.run(
+      'returnDevice',
+      (await paidHandover(second, again)) as never,
+      second.cashierId,
+    );
+    await sync(second);
+    expect((await ticketOf(server, claim)).storeJob).toMatchObject({ price: 0, repaired: true });
+  });
+});
+
 describe('what the server refuses', () => {
   /** The phone sent and synced; `forge` changes the next op of a type before the server sees it. */
   async function forged(
@@ -399,6 +718,38 @@ describe('what the server refuses', () => {
     expect(await forged(7151, type, payload({ fromStoreId: THIRD_STORE }))).toBe(
       'repair.refusal.storeJobNotFound',
     );
+  });
+
+  test("a customer's own servisan put on the first store's bill", async () => {
+    const { first, second, server, sync, unsent } = await stores(7191);
+    await sent(first, second.storeId);
+    await sync(first);
+    const { ticketId: customers } = (await second.run(
+      'openTicket',
+      intake(second),
+      second.cashierId,
+    )) as { ticketId: string };
+    await sync(second);
+    await taken(second);
+    const ops = await unsent(second);
+    for (const [n, op] of ops.entries()) {
+      if (op.type !== REPAIR_OP.storeJobTaken) {
+        await server.deliverPulled(op, 200 + n);
+        continue;
+      }
+      const theirs = { ...op, payload: { ...op.payload, ticketId: customers } };
+      expect(await refusal(server.checkRule(theirs))).not.toBe('accepted');
+      expect(await refusal(server.checkRule(op))).toBe('accepted');
+    }
+  });
+
+  test('a handover a device says was taken back', async () => {
+    const type = REPAIR_OP.storeJobReturned;
+    const withdrawn = await forged(7181, type, (op) => ({
+      type: REPAIR_OP.storeJobWithdrawn,
+      payload: { fromStoreId: op.payload['fromStoreId'], lost: false },
+    }));
+    expect(withdrawn).toBe('repair.refusal.storeJobNotFound');
   });
 
   test('a bill other than what the servisan came to', async () => {

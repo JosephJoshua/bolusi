@@ -21,7 +21,11 @@ import { sql } from 'kysely';
 
 import { ALL_STORES, standingCloses } from './months.js';
 import { summed } from './profit.js';
-import { periodsOf, type Period, type ReportScope } from './tables.js';
+import { periodsOf, type ReportScope } from './tables.js';
+
+const REVENUE_ACCOUNTS = [...PROFIT_ACCOUNTS].flatMap(([account, line]) =>
+  line === 'revenue' ? [account] : [],
+);
 
 /** The business's tax settings, or null while tax is off. */
 export async function taxSettings(db: TenantDb): Promise<TaxSettings | null> {
@@ -82,39 +86,38 @@ export async function saveTaxSettings(
     .execute();
 }
 
-/** The income Laba rugi counts that is omzet: servisan, sales and other income. */
-const OMZET_LINES = ['revenue', 'sales', 'otherIncome'] as const;
-const OMZET_ACCOUNTS = [...PROFIT_ACCOUNTS]
-  .filter(([, line]) => (OMZET_LINES as readonly string[]).includes(line))
-  .map(([account]) => account);
-
 /**
- * What one of the stores charged another for a repair done for it: the business is one taxpayer, and
- * the customer's own servisan counts the income once already.
+ * What came in over the days, as the tax counts it: servisan, sales and other income. A phone one
+ * of the business's stores repaired for another is billed between the two, which is no omzet: the
+ * customer's own servisan is counted at the store that took it in.
  */
-async function chargedBetweenStores(db: TenantDb, { fromMs, beforeMs }: Period): Promise<number> {
-  const row = await db
-    .selectFrom('moneyLines')
-    .select(sql<string>`COALESCE(SUM(credit - debit), 0)`.as('charged'))
-    .where('account', 'in', OMZET_ACCOUNTS)
-    .where(
-      sql<boolean>`document_id IN (SELECT taken_ticket_id FROM repair_store_jobs WHERE taken_ticket_id IS NOT NULL)`,
-    )
-    .where('at', '>=', String(fromMs))
-    .where('at', '<', String(beforeMs))
-    .executeTakeFirst();
-  return Number(row?.charged ?? 0);
-}
-
-/** What came in over the days from outside the business, as the tax counts it. */
 async function omzetOf(
   db: TenantDb,
   allStores: readonly string[],
-  period: Period,
+  period: ReturnType<typeof periodsOf>['now'],
 ): Promise<number> {
   const { lines } = await summed(db, allStores, allStores.length > 1, period);
-  const earned = OMZET_LINES.reduce((sum, line) => sum + (lines.get(line) ?? 0), 0);
-  return earned - (await chargedBetweenStores(db, period));
+  const between = await db
+    .selectFrom('moneyLines')
+    .select(sql<string>`COALESCE(SUM(credit - debit), 0)`.as('amount'))
+    .where('storeId', 'in', [...allStores])
+    .where('account', 'in', REVENUE_ACCOUNTS)
+    .where('at', '>=', String(period.fromMs))
+    .where('at', '<', String(period.beforeMs))
+    .where('documentId', 'in', (eb) =>
+      eb
+        .selectFrom('repairStoreJobs')
+        .select('takenTicketId')
+        .where('takenTicketId', 'is not', null)
+        .$castTo<{ takenTicketId: string }>(),
+    )
+    .executeTakeFirstOrThrow();
+  return (
+    (lines.get('revenue') ?? 0) -
+    Number(between.amount) +
+    (lines.get('sales') ?? 0) +
+    (lines.get('otherIncome') ?? 0)
+  );
 }
 
 /**
