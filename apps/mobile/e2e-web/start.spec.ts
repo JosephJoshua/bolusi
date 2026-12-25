@@ -74,6 +74,9 @@ test('a Teknisi sees the servisan to repair now, and takes the next one', async 
 
   await tap(page, 'repair.start.take');
   await expect(page.getByTestId('repair.ticket').filter({ visible: true }).first()).toBeVisible();
+  // Taken from Mulai, its page says so and takes it back.
+  await expect(page.getByTestId('toast.action').filter({ visible: true })).toBeVisible();
+  await shoot(page, 'teknisi-taken');
   await back(page);
   // More than one servisan is theirs now, so the whole list is one press away.
   await expect(page.getByTestId('repair.start.mine')).toContainText('2 HP');
