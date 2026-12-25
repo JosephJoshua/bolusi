@@ -103,7 +103,7 @@ function inForceSince<T extends { readonly setAt: number | string }>(
  * heard of a limit lowered meanwhile, as for prices (Joseph 2026-12-10); a sale stamped earlier only
  * finds the limits of that time.
  */
-export async function bonLimitAt(
+async function bonLimitAt(
   db: Db,
   op: SignedOperation,
   customerId: string,
@@ -144,7 +144,8 @@ export async function bonLimitAt(
 }
 
 /**
- * The most the customer of a repaired phone could owe on bon by what the counter's phone knew. Zero
+ * The most a customer could owe on bon by what the counter's phone knew, for a sale or a repaired
+ * phone; the highest of the categories they may have been in by then, whatever the prices were. Zero
  * without a phone number, as for a sale's bon. A record joined into another goes by the terms of the
  * one kept, or its own while the counter had not heard of the join.
  */

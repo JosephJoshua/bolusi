@@ -4400,7 +4400,13 @@ export function demoRepairRuntime(
           const money = ledger.documentMoney(id);
           return money === null
             ? null
-            : { amount: -money.balance, since: Math.min(...money.entries.map((e) => e.createdAt)) };
+            : {
+                amount: -money.balance,
+                confirmed: money.entries
+                  .filter((e) => e.kind === 'payment_received' && e.provider !== null)
+                  .reduce((sum, e) => sum + (e.voidedBy === null ? e.amount : 0), 0),
+                since: Math.min(...money.entries.map((e) => e.createdAt)),
+              };
         },
         depositOf: ledger.depositOf,
         bonLimits: konterBon === null ? [] : [[find('t-4').customerId, konterBon]],

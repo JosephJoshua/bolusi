@@ -424,6 +424,12 @@ const zSaleLines = z
   .min(1)
   .max(MAX_SALE_LINES);
 
+/**
+ * The terms a paid cart was opened on ran out (`termsHoldAt`), by the screen's clock: it is priced
+ * at the list again. The sale's rule judges it by its own time.
+ */
+const zLapsed = z.boolean().default(false);
+
 export const recordSaleInput = z
   .object({
     /** The customer; null for an anonymous sale at Umum. */
@@ -457,6 +463,7 @@ export const recordSaleInput = z
     pakets: zCartPakets,
     /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
     quoteId: zUuid.nullable().default(null),
+    lapsed: zLapsed,
   })
   .strict();
 
@@ -493,6 +500,7 @@ async function priceSale(
     /** The sale's id where already known (a QR's checkout, a minted cart). */
     readonly saleId?: string | null;
     readonly checkoutId?: string | null;
+    readonly lapsed?: boolean;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -504,8 +512,9 @@ async function priceSale(
     input.checkoutId == null
       ? undefined
       : (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
-  if (opened !== undefined && opened.terms !== null && sameAsOpened(opened, input)) {
-    return pricedAsOpened(opened.terms, input, qtyOf, ctx);
+  const openedOn = opened !== undefined && sameAsOpened(opened, input) ? opened.terms : null;
+  if (openedOn !== null && input.lapsed !== true) {
+    return pricedAsOpened(openedOn, input, qtyOf, ctx);
   }
 
   const categoryId =
@@ -534,6 +543,10 @@ async function priceSale(
       }
       quoted = quotedPakets(quote);
     }
+  }
+  // An item off the list by now keeps the price a paid cart was opened at, so it can be rung up.
+  for (const line of openedOn?.prices ?? []) {
+    if (prices.get(line.itemId) == null) prices.set(line.itemId, line.unitPrice);
   }
   const { lines, services } = await pricedLines(qtyOf, prices, ctx);
   const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
@@ -661,6 +674,7 @@ export const openCheckoutInput = z
     discount: zSaleDiscount.nullable().default(null),
     pakets: zCartPakets,
     quoteId: zUuid.nullable().default(null),
+    lapsed: zLapsed,
   })
   .strict();
 
@@ -758,9 +772,10 @@ async function ringUp(
   const given = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
   const swapped = Math.min(exchange?.amount ?? 0, Math.max(0, total - before));
   if (before > total) {
-    // A QR paid twice: the cart as it was opened is rung up, and the extra is given back from Kas.
+    // A QR paid twice, or prices lower now: the cart as it was opened is rung up, and the extra is
+    // given back from Kas.
     if (given > 0) throw invalid('payments', 'already paid in full');
-    if (checkout!.total !== total) throw invalid('lines', `at least ${String(before)}`);
+    if (!sameAsOpened(checkout!, input)) throw invalid('lines', `at least ${String(before)}`);
   } else if (before + given + swapped + input.bon !== total) {
     throw invalid('payments', `expected ${String(total - before - swapped - input.bon)}`);
   }

@@ -616,6 +616,16 @@ describe('a cart paid by QR before it is rung up', () => {
 
   /** What the server records when the customer pays the QR, as a payment on the cart. */
   async function payQr(h: RepairHarness, checkoutId: string, label: string, amount: number) {
+    await payByHand(h, checkoutId, label, amount);
+    await h.db
+      .updateTable('moneyEntries')
+      .set({ provider: 'xendit' })
+      .where('documentId', '=', checkoutId)
+      .execute();
+  }
+
+  /** A payment the counter itself recorded on the cart: nobody else's word for it. */
+  async function payByHand(h: RepairHarness, checkoutId: string, label: string, amount: number) {
     await h.money(
       'receivePayments',
       {
@@ -781,8 +791,8 @@ describe('a cart paid by QR before it is rung up', () => {
       1_000,
     );
     const lines = [{ itemId: softcase, qty: 2 }];
-    expect(paidUpByQr(70_000, 140_000, 70_000)).toBe(true);
-    expect(paidUpByQr(35_000, 140_000, 70_000)).toBe(false);
+    expect(paidUpByQr(70_000, 140_000, true)).toBe(true);
+    expect(paidUpByQr(35_000, 140_000, false)).toBe(false);
 
     // The server refuses the cart rung up smaller than what was paid, and takes it as opened.
     const asOpened = (qty: number) =>
@@ -895,6 +905,157 @@ describe('a cart paid by QR before it is rung up', () => {
     h.advance(60 * 60 * 1000);
     const sale = await h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
     expect(sale).toMatchObject({ total: 35_000 });
+  });
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const setUmum = (h: RepairHarness, itemId: string, price: number | null) =>
+    h.sales('setPrices', { itemId, prices: [{ categoryId: h.tenantId, price }] }, h.ownerId);
+
+  test('a reopened cart does not bring back a bon limit the owner took away', async () => {
+    const h = await harness(60);
+    const s = await shopOnce(h);
+    const { customerId } = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Ibu Ros', phone: '081234567891' },
+      h.cashierId,
+    )) as { customerId: string };
+    await h.sales('setCustomerCategory', { customerId, categoryId: s.reseller }, h.ownerId);
+    h.advance(60_000);
+    const checkoutId = ids();
+    const cart = { customerId, lines: [{ itemId: s.softcase, qty: 2 }], checkoutId };
+    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as { saleNumber: string };
+    await payQr(h, checkoutId, opened.saleNumber, 20_000);
+    const onBon = { ...cart, payments: [], bon: 30_000 };
+    // While the reseller limit stands, the rest may stay on bon.
+    const [allowed] = await h.attempt(async () => {
+      await h.sales('recordSale', onBon, h.cashierId);
+      return ops(h, 'sales.sale_recorded');
+    });
+    h.advance(60 * 60 * 1000);
+    await h.sales('setCustomerCategory', { customerId, categoryId: null }, h.ownerId);
+    h.advance(60_000);
+    await expectRefused(
+      h.sales('recordSale', onBon, h.cashierId),
+      'VALIDATION_FAILED',
+      'sales.refusal.bonOverLimit',
+    );
+    // The server says the same to a phone that had heard, whatever category the sale names; one
+    // that had not may still go by the limit it knew.
+    const now = { ...allowed!, timestamp: h.now() } as SignedOperation;
+    const judged = (deviceSyncedAt: number) =>
+      h.checkRule(now, undefined, { deviceSyncedAt }).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e),
+      );
+    expect(await judged(h.now())).toBe('sales.refusal.bonOverLimit');
+    expect(await judged(h.now() - 30 * 60_000)).toBeNull();
+    // Its prices are still the ones it was opened at.
+    const sale = await h.sales(
+      'recordSale',
+      { ...cart, payments: [{ account: 'cash', amount: 30_000 }] },
+      h.cashierId,
+    );
+    expect(sale).toMatchObject({ total: 50_000 });
+  });
+
+  test('only a payment its provider confirmed holds the prices a cart was opened at', async () => {
+    const h = await harness(61);
+    const { softcase } = await shopOnce(h);
+    const checkoutId = ids();
+    const opened = await openCart(h, checkoutId, 2);
+    await payByHand(h, checkoutId, opened.saleNumber, 10_000);
+    h.advance(60_000);
+    await setUmum(h, softcase, 45_000);
+    h.advance(60_000);
+    const ring = (amount: number, lapsed = false) =>
+      h.sales(
+        'recordSale',
+        {
+          customerId: null,
+          lines: [{ itemId: softcase, qty: 2 }],
+          checkoutId,
+          payments: [{ account: 'cash', amount }],
+          lapsed,
+        },
+        h.cashierId,
+      );
+    await expectRefused(ring(60_000), 'VALIDATION_FAILED');
+    expect(await ring(80_000)).toMatchObject({ total: 90_000 });
+  });
+
+  test('a part payment holds the prices to the end of the next store day, a whole one for good', async () => {
+    for (const [seed, paid, holds] of [
+      [62, 10_000, false],
+      [63, 70_000, true],
+    ] as const) {
+      const h = await harness(seed);
+      const { softcase } = await shopOnce(h);
+      const checkoutId = ids();
+      const opened = await openCart(h, checkoutId, 2);
+      const openedAt = h.now();
+      await payQr(h, checkoutId, opened.saleNumber, paid);
+      h.advance(60_000);
+      await setUmum(h, softcase, 45_000);
+      const until = storeDayBounds(openedAt + DAY).end - 1;
+      const [row] = (await h.salesQuery('saleCheckout', { checkoutId }, h.cashierId)).rows;
+      expect(row).toMatchObject({ terms: { until: holds ? null : until } });
+      const ring = (total: number, lapsed: boolean) =>
+        h.sales(
+          'recordSale',
+          {
+            customerId: null,
+            lines: [{ itemId: softcase, qty: 2 }],
+            checkoutId,
+            payments: total === paid ? [] : [{ account: 'cash', amount: total - paid }],
+            lapsed,
+          },
+          h.cashierId,
+        );
+      h.advance(until - h.now() - 60_000);
+      await h.attempt(async () => {
+        expect(await ring(70_000, false)).toMatchObject({ total: 70_000 });
+      });
+      h.advance(120_000);
+      if (holds) {
+        h.advance(300 * DAY);
+        expect(await ring(70_000, false)).toMatchObject({ total: 70_000 });
+      } else {
+        await expectRefused(ring(70_000, false), 'VALIDATION_FAILED', 'sales.refusal.wrongPrice');
+        expect(await ring(90_000, true)).toMatchObject({ total: 90_000 });
+      }
+    }
+  });
+
+  test('a cart paid in part is rung up after its prices lapsed, whatever became of them', async () => {
+    for (const [seed, price, balance] of [
+      // Lower than what was paid already: the rest is money to give back.
+      [64, 20_000, -10_000],
+      // Off the list: what its customer was told still sells it.
+      [65, null, 0],
+    ] as const) {
+      const h = await harness(seed);
+      const { softcase } = await shopOnce(h);
+      const checkoutId = ids();
+      const opened = await openCart(h, checkoutId, 2);
+      await payQr(h, checkoutId, opened.saleNumber, 50_000);
+      h.advance(3 * DAY);
+      await setUmum(h, softcase, price);
+      h.advance(60_000);
+      const ring = (qty: number) => ({
+        customerId: null,
+        lines: [{ itemId: softcase, qty }],
+        checkoutId,
+        payments: price === null ? [{ account: 'cash', amount: 20_000 }] : [],
+        lapsed: true,
+      });
+      // Goods taken off a cart after it was paid still do not leave with the money.
+      await expectRefused(h.sales('recordSale', ring(1), h.cashierId), 'VALIDATION_FAILED');
+      await h.sales('recordSale', ring(2), h.cashierId);
+      const [money] = (
+        await h.moneyQuery('documentMoney', { kind: 'sales.sale', id: checkoutId }, h.cashierId)
+      ).rows;
+      expect(money).toMatchObject({ balance });
+    }
   });
 
   test('the counter is told to give back what a QR paid twice', () => {

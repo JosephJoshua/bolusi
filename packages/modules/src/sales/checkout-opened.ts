@@ -1,11 +1,17 @@
 // A cart opened for a QR payment and paid, priced as it stood when it was opened: what its customer
 // paid for is what is rung up, whatever a price, a paket, the customer's category or a quote's last
 // day did since (product-scope.md, "POS: selling goods"). Only for that very cart: other goods,
-// another customer or another discount are at the list as it is now.
+// another customer or another discount are at the list as it is now. Only a payment its provider
+// confirmed counts, since any other is the counter's own word: one for the whole cart holds its
+// terms for good, a part of it to the end of the next store day.
+import { storeDayBounds } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
+import { documentBalance } from '../money/rules.js';
+import type { MoneyDatabase } from '../money/schema.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { customerCategoryAt } from './bon-limit.js';
+import { DAY_MS, SALES_DOCUMENT_KIND } from './constants.js';
 import type { SaleDiscount } from './operations.js';
 import {
   applyPakets,
@@ -33,6 +39,53 @@ export interface OpenedTerms {
   readonly prices: readonly { readonly itemId: string; readonly unitPrice: number }[];
   readonly pakets: readonly SalePaket[];
   readonly quoteId: string | null;
+}
+
+/** How long a cart's payments hold the terms it was opened on. */
+export interface TermsHeld {
+  /** The last moment they hold; null when they hold for good. */
+  readonly until: number | null;
+}
+
+/** Whether the terms a cart was opened on still hold at `at`; past it, it is at the list again. */
+export function termsHoldAt(held: TermsHeld, at: number): boolean {
+  return held.until === null || at <= held.until;
+}
+
+/** What payments hold: `confirmed` by a provider, of which no more than is `left` on the cart. */
+export function heldBy(
+  checkout: { readonly total: number; readonly openedAt: number },
+  { confirmed, left }: { readonly confirmed: number; readonly left: number },
+): TermsHeld | null {
+  const paid = Math.min(confirmed, left);
+  if (paid <= 0) return null;
+  return {
+    until: paid >= checkout.total ? null : storeDayBounds(checkout.openedAt + DAY_MS).end - 1,
+  };
+}
+
+/** What a cart's provider-confirmed payments, less money given back, hold; null when none stands. */
+export async function termsHeld(
+  db: object,
+  storeId: string,
+  checkout: { readonly id: string; readonly total: number; readonly openedAt: number },
+): Promise<TermsHeld | null> {
+  const confirmed = await (db as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('amount'), eb.lit(0)).as('paid'))
+    .where('storeId', '=', storeId)
+    .where('documentKind', '=', SALES_DOCUMENT_KIND)
+    .where('documentId', '=', checkout.id)
+    .where('kind', '=', 'payment_received')
+    .where('provider', 'is not', null)
+    .where('voidedAt', 'is', null)
+    .executeTakeFirst();
+  // Nothing is charged before the sale is rung up: what was paid is what the balance is below 0.
+  const balance = await documentBalance(db as Parameters<typeof documentBalance>[0], storeId, {
+    kind: SALES_DOCUMENT_KIND,
+    id: checkout.id,
+  });
+  return heldBy(checkout, { confirmed: Number(confirmed?.paid ?? 0), left: -balance });
 }
 
 /** Whether a cart is still the one that was opened: its goods, its customer and its discount. */

@@ -61,8 +61,7 @@ import type { SalesDatabase } from './schema.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { returnDaysFrom, stillBilled } from './sale-ledger.js';
-import { openedTerms, type OpenedTerms } from './checkout-opened.js';
-import { documentBalance } from '../money/rules.js';
+import { openedTerms, termsHeld, type OpenedTerms, type TermsHeld } from './checkout-opened.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { claimDeadline, returnDeadline } from './arrived-late.js';
 import {
@@ -1034,10 +1033,10 @@ export interface SaleCheckoutRow {
   /** The cart as it was last opened; null when an app before carts were kept opened it. */
   readonly cart: CheckoutCart | null;
   /**
-   * The prices and pakets it was opened on, kept once a payment for it came in (`openedTerms`);
-   * null for a cart nothing was paid for.
+   * The prices and pakets it was opened on (`openedTerms`), and how long a payment its provider
+   * confirmed holds them (`termsHeld`); null for a cart no such payment came in for.
    */
-  readonly terms: OpenedTerms | null;
+  readonly terms: (OpenedTerms & TermsHeld) | null;
 }
 
 function checkoutCart(json: string | null): CheckoutCart | null {
@@ -1065,19 +1064,13 @@ async function saleCheckoutHandler(
     cart: checkoutCart(row.cartJson),
   };
   const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
-  // Nothing is charged before the sale is rung up: what was paid is what the balance is below 0.
-  const paid = -(await documentBalance(
-    qctx.db as unknown as Parameters<typeof documentBalance>[0],
-    scope.storeId,
-    { kind: SALES_DOCUMENT_KIND, id: row.id },
-  ));
-  const terms =
-    paid > 0
-      ? await openedTerms(qctx.db as unknown as Kysely<SalesDatabase>, scope, {
-          ...checkout,
-          openedAt: Number(row.openedAt),
-        })
-      : null;
+  const cart = { ...checkout, openedAt: Number(row.openedAt) };
+  const held = await termsHeld(qctx.db, scope.storeId, cart);
+  const opened =
+    held === null
+      ? null
+      : await openedTerms(qctx.db as unknown as Kysely<SalesDatabase>, scope, cart);
+  const terms = held === null || opened === null ? null : { ...opened, ...held };
   return { rows: [{ ...checkout, terms }], nextCursor: null };
 }
 

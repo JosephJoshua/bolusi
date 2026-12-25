@@ -15,11 +15,12 @@
 //   device's own, used once. It is settled only once charged its total and paid in full.
 // - Stock leaves for a sale only as the sale lists it, by whoever sold it.
 // - A cart paid by QR is opened first, under the sale number it will carry: the QR takes no more
-//   than its total, its total never drops below what was paid, and the sale rung up for it keeps
-//   that number. Once a payment for it came in, it is rung up on the terms it was opened on: a
-//   price, a paket, the customer's category or a quote's last day may have changed since. A QR
-//   paid twice leaves more paid than the cart: its sale is rung up as opened, and
-//   the extra is money to give back.
+//   than its total, no goods come off it below what was paid, and the sale rung up for it keeps
+//   that number. Once a payment its provider confirmed came in, it is rung up on the terms it was
+//   opened on: a price, a paket, the customer's category or a quote's last day may have changed
+//   since. Paid in part, only to the end of the next store day; then it is at the list again. A QR
+//   paid twice, or prices lower by then, leave more paid than the cart: the extra is money to give
+//   back. How much may stay on bon is always judged as it is now.
 // - A discount takes an amount off the whole sale, with a reason. It is the seller's within their
 //   price drop limit, else an approved request for that sale ("Minta persetujuan").
 import type { Kysely } from 'kysely';
@@ -71,7 +72,14 @@ import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, withinReturnDays } from './returns.js';
 import { returnDaysFrom, saleStandings, stillBilled } from './sale-ledger.js';
 import { pricesSince, sellPrice } from './pricing.js';
-import { quoteTerms, sameAsOpened, type OpenedCart } from './checkout-opened.js';
+import {
+  openedTerms,
+  quoteTerms,
+  sameAsOpened,
+  termsHeld,
+  termsHoldAt,
+  type OpenedCart,
+} from './checkout-opened.js';
 
 import type {
   CheckoutOpenedPayload,
@@ -92,7 +100,7 @@ import type {
 } from './operations.js';
 import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
-import { bonLimitAt, categoriesSince } from './bon-limit.js';
+import { categoriesSince, customerBonLimit } from './bon-limit.js';
 import { isNik } from './ktp.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
@@ -696,8 +704,12 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
 
   const knownSince = await soldFrom(op, ctx, payload);
   // A cart its customer paid for by QR is rung up as it was opened: its terms are judged from then.
+  const same = checkout !== undefined && sameCart(checkout, payload);
+  const paidCart = same ? await paidCartTerms(db, op, checkout) : null;
   const openedAt =
-    checkout === undefined ? null : await paidCartOpenedAt(db, op, checkout, payload);
+    paidCart?.holds === true && Number(checkout?.total) === payload.total
+      ? paidCart.openedAt
+      : null;
   const since = Math.min(knownSince, openedAt ?? knownSince);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
   let categories: readonly string[] = [op.tenantId];
@@ -719,7 +731,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     payload.categoryId,
     since,
     quote?.prices ?? null,
-    openedAt,
+    paidCart,
   );
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
@@ -768,18 +780,10 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
       beforeRounding + payload.discount.amount,
     );
   }
-  if (payload.bon > 0)
-    await requireBonAllowed(
-      db,
-      op,
-      payload.customerId,
-      payload.categoryId,
-      payload.bon,
-      knownSince,
-    );
-  // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
-  // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
-  if (checkout !== undefined && total !== Number(checkout.total)) {
+  if (payload.bon > 0) await requireBonAllowed(op, ctx, payload.customerId, payload.bon);
+  // A QR paid twice (one cancelled but still paid), or prices lowered since, leave more paid than
+  // the cart, kept as money to give back. Taking goods off it after paying is refused.
+  if (checkout !== undefined && !same) {
     const paid = -(await documentBalance(
       db as unknown as Parameters<typeof documentBalance>[0],
       op.storeId ?? '',
@@ -794,26 +798,57 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   }
 };
 
-/**
- * When a cart its customer already paid something for was opened, if this sale is that very cart at
- * the total it was opened at; null otherwise, and the sale is judged at the list as any other.
- */
-async function paidCartOpenedAt(
-  db: Db,
-  op: SignedOperation,
-  checkout: NonNullable<Awaited<ReturnType<typeof checkoutOf>>>,
-  sale: Pick<SaleRecordedPayload, 'customerId' | 'lines' | 'discount' | 'total'>,
-): Promise<number | null> {
-  if (Number(checkout.total) !== sale.total || checkout.cartJson === null) return null;
+type Checkout = NonNullable<Awaited<ReturnType<typeof checkoutOf>>>;
+
+/** Whether a sale is the very cart that was opened: its goods, its customer and its discount. */
+function sameCart(
+  checkout: Checkout,
+  sale: Pick<SaleRecordedPayload, 'customerId' | 'lines' | 'discount'>,
+): boolean {
+  if (checkout.cartJson === null) return false;
   const cart = JSON.parse(checkout.cartJson) as OpenedCart;
   const asked = { customerId: sale.customerId, lines: sale.lines, discount: sale.discount ?? null };
-  if (!sameAsOpened({ customerId: checkout.customerId, cart }, asked)) return null;
-  const balance = await documentBalance(
-    db as unknown as Parameters<typeof documentBalance>[0],
-    op.storeId ?? '',
-    { kind: SALES_DOCUMENT_KIND, id: op.entityId },
+  return sameAsOpened({ customerId: checkout.customerId, cart }, asked);
+}
+
+/** A cart a provider confirmed a payment for, as the rules judge it. */
+interface PaidCart {
+  readonly openedAt: number;
+  /** Whether that payment still holds the terms it was opened on. */
+  readonly holds: boolean;
+  /**
+   * What its items cost when it was opened. Once its terms lapsed they count only for an item the
+   * list has no price for any more, so a cart already paid for can always be rung up.
+   */
+  readonly prices: ReadonlyMap<string, number>;
+}
+
+/** Null when no payment its provider confirmed stands on it: it is then judged as any cart. */
+async function paidCartTerms(
+  db: Db,
+  op: SignedOperation,
+  checkout: Checkout,
+): Promise<PaidCart | null> {
+  const storeId = op.storeId ?? '';
+  const cart = {
+    id: op.entityId,
+    customerId: checkout.customerId,
+    cart: JSON.parse(checkout.cartJson ?? 'null') as OpenedCart | null,
+    total: Number(checkout.total),
+    openedAt: Number(checkout.openedAt),
+  };
+  const held = await termsHeld(db, storeId, cart);
+  if (held === null) return null;
+  const terms = await openedTerms(
+    db as unknown as Kysely<SalesDatabase>,
+    { tenantId: op.tenantId, storeId },
+    cart,
   );
-  return balance < 0 ? Number(checkout.openedAt) : null;
+  return {
+    openedAt: cart.openedAt,
+    holds: termsHoldAt(held, op.timestamp),
+    prices: new Map((terms?.prices ?? []).map((one) => [one.itemId, one.unitPrice])),
+  };
 }
 
 /**
@@ -830,8 +865,8 @@ async function requireListedLines(
   categoryId: string,
   since: number,
   held: ReadonlyMap<string, number> | null,
-  /** When the cart was opened, for one paid by QR: an item taken off the list since still sells. */
-  openedAt: number | null = null,
+  /** The cart as it was opened, for one paid by QR: an item taken off the list since still sells. */
+  paidCart: PaidCart | null = null,
 ): Promise<void> {
   const { db } = ctx;
   const itemIds = lines.map((line) => line.itemId);
@@ -853,7 +888,7 @@ async function requireListedLines(
         details: { field: 'lines', entityId: itemId },
       });
     }
-    if (await takenOffList(ctx, { ...op, timestamp: openedAt ?? op.timestamp }, item)) {
+    if (await takenOffList(ctx, { ...op, timestamp: paidCart?.openedAt ?? op.timestamp }, item)) {
       throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
     }
   }
@@ -870,6 +905,8 @@ async function requireListedLines(
     );
     const quoted = held?.get(line.itemId);
     if (quoted !== undefined) known.push(quoted);
+    const opened = paidCart?.prices.get(line.itemId);
+    if (known.length === 0 && opened !== undefined) known.push(opened);
     if (known.length === 0) {
       throw refuse('noPrice', { details: { field: 'lines', entityId: line.itemId } });
     }
@@ -1254,18 +1291,15 @@ export const paketSetRule: Rule = async (op, { db }) => {
 
 /**
  * Bon is for a named customer with a phone number, up to their bon limit as the phone knew it
- * (`bonLimitAt`): their own limit, else their category's. What they already owe is not judged here: two
+ * (`customerBonLimit`): their own limit, else their category's. What they already owe is not judged here: two
  * phones may each sell within the limit offline, so a customer over it is counted on read and shown
  * in Perlu dicek instead of refusing a sale whose goods have already gone.
  */
 async function requireBonAllowed(
-  db: Db,
   op: SignedOperation,
+  ctx: Parameters<Rule>[1],
   customerId: string | null,
-  categoryId: string,
   bon: number,
-  /** When the selling phone last synced, or the sale's own time. */
-  knownFrom: number,
 ): Promise<void> {
   if (customerId === null) {
     throw refuse('bonNeedsCustomer', {
@@ -1273,8 +1307,8 @@ async function requireBonAllowed(
       details: { field: 'bon', issue: 'bon needs a named customer' },
     });
   }
-  requirePhone(await requireCustomer(db, { ...op, entityId: customerId }), 'bon');
-  const limit = await bonLimitAt(db, op, customerId, categoryId, knownFrom);
+  requirePhone(await requireCustomer(ctx.db, { ...op, entityId: customerId }), 'bon');
+  const limit = await customerBonLimit(op, ctx, ctx.db, customerId);
   if (bon > limit) {
     throw refuse('bonOverLimit', {
       code: 'VALIDATION_FAILED',

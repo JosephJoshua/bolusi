@@ -45,7 +45,13 @@ import {
   type PaketItem,
   type SalePaket,
 } from './paket.js';
-import { sameAsOpened, type OpenedTerms } from './checkout-opened.js';
+import {
+  heldBy,
+  sameAsOpened,
+  termsHoldAt,
+  type OpenedTerms,
+  type TermsHeld,
+} from './checkout-opened.js';
 import { quoteHolds } from './quotes.js';
 import {
   priceCategoriesBasisOf,
@@ -231,9 +237,17 @@ export interface DemoSalesDeps {
         readonly paidAt: number;
       }) => void)
     | undefined;
-  /** What was paid under a cart's id and when the first of it came in; null for nothing. */
+  /**
+   * What was paid under a cart's id, how much of it a provider confirmed, and when the first of it
+   * came in; null for nothing.
+   */
   readonly paidOn?:
-    ((id: string) => { readonly amount: number; readonly since: number } | null) | undefined;
+    | ((id: string) => {
+        readonly amount: number;
+        readonly confirmed: number;
+        readonly since: number;
+      } | null)
+    | undefined;
   /** An item's category, for its warranty. */
   readonly categoryOf?: ((itemId: string) => string | null) | undefined;
   /** Whether an item is Jasa, sold with no stock. */
@@ -383,9 +397,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       readonly cart: CheckoutCart;
       /** What it was opened on, for one its customer paid. */
       readonly terms: OpenedTerms;
+      readonly openedAt: number;
       readonly openedByName: string | null;
     }
   >();
+  /** The terms a cart was opened on, for one its QR brought money in for (`termsHeld`). */
+  const paidTerms = (id: string): (OpenedTerms & TermsHeld) | null => {
+    const opened = checkouts.get(id);
+    const paid = deps.paidOn?.(id) ?? null;
+    if (opened === undefined || paid === null) return null;
+    const held = heldBy(opened, { confirmed: paid.confirmed, left: paid.amount });
+    return held === null ? null : { ...opened.terms, ...held };
+  };
   // Sales rung up, as the `sale` query reads them.
   const recorded = new Map<string, SaleRow>();
   // Warranty days by item category: glass a week, chargers a month, cases none.
@@ -707,6 +730,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         pakets: [],
         quoteId: null,
       },
+      openedAt: bonNow - 26 * 60_000,
       openedByName: 'Rina',
     });
     deps.paidCart?.({ ...cart, paidAt: bonNow - 25 * 60_000 });
@@ -1543,7 +1567,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     total: opened.total,
                     customerId: opened.customerId,
                     cart: opened.cart,
-                    terms: (deps.paidOn?.(id)?.amount ?? 0) > 0 ? opened.terms : null,
+                    terms: paidTerms(id),
                   },
                 ],
           nextCursor: null,
@@ -1693,19 +1717,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ customerId: customer.id });
       }
-      /** The terms of the cart asked for, when it was opened for a QR that brought money in. */
-      const openedOn = (): OpenedTerms | null => {
+      /** The terms of the cart asked for, when it is the one a QR brought money in for. */
+      const openedSame = (): (OpenedTerms & TermsHeld) | null => {
         const id = String(input['checkoutId'] ?? '');
         const opened = checkouts.get(id);
         return opened !== undefined &&
-          (deps.paidOn?.(id)?.amount ?? 0) > 0 &&
           sameAsOpened(opened, {
             customerId: input['customerId'] as string | null,
             lines: input['lines'] as readonly PaketItem[],
             discount: discountOf(),
           })
-          ? opened.terms
+          ? paidTerms(id)
           : null;
+      };
+      const openedOn = (): OpenedTerms | null => {
+        const terms = openedSame();
+        return terms !== null && termsHoldAt(terms, clock.now()) ? terms : null;
       };
       const heldQuote = (): DemoQuote | null => {
         const saleId = input['saleId'] ?? input['checkoutId'];
@@ -1723,6 +1750,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         (openedOn()?.prices ?? heldQuote()?.lines ?? []).find((line) => line.itemId === itemId)
           ?.unitPrice ??
         pricesOf(itemId).find((price) => price.categoryId === buyerCategory())?.price ??
+        openedSame()?.prices.find((line) => line.itemId === itemId)?.unitPrice ??
         null;
       const grossOf = (): number => {
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
@@ -1860,6 +1888,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           total,
           customerId,
           cart,
+          openedAt: same && opened !== undefined ? opened.openedAt : clock.now(),
           openedByName: opened === undefined ? (deps.sellerName?.() ?? null) : opened.openedByName,
           terms: {
             categoryId: buyerCategory(),
