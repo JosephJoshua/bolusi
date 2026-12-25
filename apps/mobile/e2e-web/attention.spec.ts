@@ -606,6 +606,19 @@ test('an owner sees a return that reached the server after its days ran out, and
   await expect(page.getByTestId('attention.arrivedLates')).toHaveCount(0);
 });
 
+test('an owner sees a servisan two devices changed at once, and opens it', async ({ page }) => {
+  await open(page, 'owner');
+  await readKind(page, 'twoDevices', 'Diubah bersamaan');
+  const row = page.getByTestId('attention.twoDevice.t-6');
+  await expect(row).toContainText('Mulai dikerjakan');
+  await shoot(page, 'phone-two-devices');
+  await row.click();
+  await sheetUp(page, 'attention.twoDevices.open');
+  await shoot(page, 'phone-two-devices-open');
+  await page.getByTestId('attention.twoDevices.open').getByText('Buka servisan').click();
+  await expect(page.getByTestId('repair.ticket.device').filter({ visible: true })).toBeVisible();
+});
+
 test('an owner sees a customer whose bon is overdue and opens their page', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');

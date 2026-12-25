@@ -714,6 +714,7 @@ function demoRepairTypes(
 export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
 export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
 export const DEMO_CANCEL_FEE_LOW_EVENT = 'ev-t-6-cancelled';
+export const DEMO_STARTED_UNHEARD_EVENT = 'ev-t-6-started';
 export const DEMO_UNREPAIRABLE_EVENT = 'ev-t-14-unrepairable';
 
 /**
@@ -736,6 +737,16 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             technicianName: null,
             at: t.cancelledAt,
             detail: { reason: t.outcomeNote ?? '', fee: t.cancelFee ?? 0 },
+          },
+          // Its technician's phone, offline, had not heard of the cancel.
+          {
+            id: DEMO_STARTED_UNHEARD_EVENT,
+            kind: 'repair.work_started',
+            actorId: 'u-budi',
+            actorName: DEMO_NAMES.get('u-budi') ?? null,
+            technicianName: null,
+            at: t.cancelledAt + HOUR / 4,
+            detail: {},
           },
         ],
       };
@@ -4090,6 +4101,16 @@ export function demoRepairRuntime(
         conflictKey: REPAIR_CONFLICT_KEY.cancelFeeLow,
         entityType: REPAIR_TICKET_ENTITY,
         authors: ['u-yosua'],
+      },
+      // The same servisan started on its technician's phone, offline, after that cancel.
+      {
+        entryId: 't-6',
+        opAId: DEMO_CANCEL_FEE_LOW_EVENT,
+        opBId: DEMO_STARTED_UNHEARD_EVENT,
+        detectedAt: now - 99 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.outcome,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-yosua', 'u-budi'],
       },
       // A phone its technician gave back unrepaired.
       {

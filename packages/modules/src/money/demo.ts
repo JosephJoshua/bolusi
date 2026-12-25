@@ -1935,6 +1935,8 @@ interface DemoFlag {
   readonly entityType?: string;
   /** The flagged op, where the screen reads its history entry; else a made-up id. */
   readonly opAId?: string;
+  /** The other device's op, for two changes made at once. */
+  readonly opBId?: string;
   /** Who made the flagged change; nobody but the main owner checks their own. */
   readonly authors?: readonly string[];
   /** What the nota says, for a store cost flagged by the nota check. */
@@ -1967,7 +1969,7 @@ export function demoCountConflicts(options: {
     severity: 'significant',
     status: 'surfaced',
     opAId: flag.opAId ?? `op-count-${String(n + 1)}`,
-    opBId: `op-entry-${String(n + 1)}`,
+    opBId: flag.opBId ?? `op-entry-${String(n + 1)}`,
     detectedAt: flag.detectedAt,
     acknowledgedBy: null,
     acknowledgedAt: null,

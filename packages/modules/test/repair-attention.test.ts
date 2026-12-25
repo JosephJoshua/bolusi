@@ -28,6 +28,11 @@ import {
   readAttention,
 } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
+import { TWO_DEVICE_KEYS } from '../src/repair/below-list-flags.js';
+import { repairModule } from '../src/repair/manifest.js';
+import { payModule } from '../src/pay/manifest.js';
+import { purchasingModule } from '../src/purchasing/manifest.js';
+import { salesModule } from '../src/sales/manifest.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 import salesEnCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import salesIdCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
@@ -205,6 +210,34 @@ describe('a priced servisan finished with no repair type', () => {
       const attention = await readAttention(demoRepairRuntime(role), DEMO_NOW);
       expect(attention.flagged.find((row) => row.kind === 'noRepairType')).toBeUndefined();
     }
+  });
+});
+
+describe('a servisan two devices changed at once', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('every kind the server flags for an owner is listed', () => {
+    const flagged = [repairModule, salesModule, purchasingModule, payModule]
+      .flatMap((module) => Object.values(module.operations))
+      .flatMap(({ conflict }) => (conflict?.severity === 'significant' ? [conflict.key] : []));
+    expect([...new Set(flagged)].sort()).toEqual([...TWO_DEVICE_KEYS].sort());
+  });
+
+  test('names both changes, who made them, and where it ended up', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const [row, ...rest] = attention.flagged.find((group) => group.kind === 'twoDevices')!.rows;
+    expect(rest).toEqual([]);
+    expect(row!.ticketId).toBe('t-6');
+    expect(row!.line.what).toBe('Servisan dibatalkan + Mulai dikerjakan');
+    expect(row!.line.note).toBe(
+      'Dua perangkat mengubahnya tanpa saling tahu. Sekarang: Sudah diambil.',
+    );
+    expect(row!.line.meta).toMatch(/^Yosua .*, Budi Santoso · /);
+    expect(row!.facts.map((fact) => fact.label)).toEqual(['Yosua Wonda', 'Budi Santoso']);
+    expect(row!.facts[1]!.value.replace(/\u00A0/g, ' ')).toMatch(/^Mulai dikerjakan · /);
   });
 });
 

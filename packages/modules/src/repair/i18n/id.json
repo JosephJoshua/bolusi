@@ -1568,6 +1568,10 @@
       "receivedBy": "Diterima oleh",
       "cancelledBy": "Dibatalkan oleh"
     },
+    "twoDevices": {
+      "title": "Diubah bersamaan",
+      "now": "Dua perangkat mengubahnya tanpa saling tahu. Sekarang: {status}."
+    },
     "arrivedLate": {
       "title": "Sampai setelah batas waktu",
       "return": "Retur",
