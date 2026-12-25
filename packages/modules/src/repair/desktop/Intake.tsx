@@ -92,11 +92,13 @@ import { whatsAppNumber } from '../../shared/whatsapp.js';
 import {
   useIntakeOptionSettings,
   useSendsMessages,
+  useMethodsByHand,
   usePaymentAccounts,
   useRepairQuery,
   useRepairRuntime,
 } from '../runtime.js';
 import type { PaymentAccountRow } from '../../money/queries.js';
+import { tm } from '../../money/i18n.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { useOwnershipVideo } from '../ownership-video.js';
@@ -205,7 +207,7 @@ export function IntakePage({
   const dirty = intakeDirty(draft) && (!prefilled || draft !== startedAs);
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
-  const accounts = loadedAccounts ?? [];
+  const { accounts, leftOut } = useMethodsByHand(loadedAccounts);
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
@@ -487,6 +489,7 @@ export function IntakePage({
                   downPaymentError={intakeDownPaymentError(problems, deposit)}
                   deposit={deposit}
                   accounts={accounts}
+                  leftOut={leftOut}
                   referenceError={problemText('downPaymentReference')}
                 />
               </IntakeSection>
@@ -1489,6 +1492,7 @@ function PriceFields({
   downPaymentError,
   deposit,
   accounts,
+  leftOut,
   referenceError,
   listed,
   lastPaid,
@@ -1510,6 +1514,8 @@ function PriceFields({
   /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
   readonly deposit: PaymentDeposit | null;
   readonly accounts: readonly PaymentAccountRow[];
+  /** The method through Xendit a DP cannot use yet, when there is no other but cash. */
+  readonly leftOut: string | null;
   readonly referenceError: string | undefined;
 }): React.JSX.Element {
   const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
@@ -1681,6 +1687,7 @@ function PriceFields({
                 update({ downPaymentAccount: account, downPaymentReference: reference })
               }
               referenceError={referenceError}
+              note={leftOut === null ? null : tm('money.qris.afterIntake', { name: leftOut })}
               align="end"
               testId="repair.desk.intake.downPaymentMethod"
             />

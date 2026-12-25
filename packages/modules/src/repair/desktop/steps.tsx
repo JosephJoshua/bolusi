@@ -43,7 +43,8 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
+import { ChangeCheckDialog, PaymentLines, QrisNotes } from '../../money/desktop/PaymentLines.js';
+import { tm } from '../../money/i18n.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { canSimulateQris } from '../../money/qris.js';
 import { PaymentMethodField } from '../../money/desktop/PaymentMethodField.js';
@@ -2432,6 +2433,7 @@ export function HandoverDialog({
  */
 export function DownPaymentDialog({
   ticketId,
+  ticketNumber,
   stale,
   customerId,
   mode,
@@ -2441,6 +2443,7 @@ export function DownPaymentDialog({
   onAsked,
   onClose,
 }: StepDialogProps & {
+  readonly ticketNumber: string;
   readonly customerId: string | null;
   readonly mode: 'record' | 'correct';
   /** The down payment recorded now; null when none is. */
@@ -2452,19 +2455,24 @@ export function DownPaymentDialog({
   const [typed, setTyped] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, customerId, mode, current, total },
+    { ticketId, ticketNumber, customerId, mode, current, total },
     { typed, reason },
     { onDone, onAsked },
   );
-  const { correcting } = form;
+  const { correcting, qris } = form;
+  // A DP just paid by QR closes the form by itself; it is not out of date.
+  const outdated = form.paid ? null : stale;
   const testId = `repair.desk.downPayment.${mode}`;
-  const leave = useLeaveGuard(stale === null && (typed !== null || reason.trim() !== ''), onClose);
+  const leave = useLeaveGuard(
+    outdated === null && (typed !== null || reason.trim() !== ''),
+    onClose,
+  );
   return (
     <>
       <StepDialog
         title={form.title}
         runner={form.runner}
-        stale={stale}
+        stale={outdated}
         onRequestClose={leave.requestClose}
         size="sm"
         testId={testId}
@@ -2480,7 +2488,7 @@ export function DownPaymentDialog({
               variant="primary"
               onClick={form.submit}
               busy={form.runner.busy}
-              disabled={!form.complete || stale !== null}
+              disabled={!form.complete || outdated !== null}
               data-testid={`${testId}.submit`}
             />
           </>
@@ -2519,6 +2527,7 @@ export function DownPaymentDialog({
             autoFocus
             data-testid={`${testId}.amount`}
           />
+          <QrisNotes qris={qris} testId={testId} />
           {form.asksMethod ? (
             <PaymentMethodField
               accounts={form.accounts}
@@ -2526,9 +2535,22 @@ export function DownPaymentDialog({
               account={form.method.account}
               reference={form.method.reference}
               onChange={form.setMethod}
+              byQr={form.byQr}
+              note={form.methodNote}
               testId={`${testId}.method`}
             />
           ) : null}
+          {form.useQr === null ? null : (
+            <Button
+              label={tm('money.qris.useQr')}
+              variant="text"
+              size="sm"
+              edge="start"
+              className="self-start"
+              onClick={form.useQr}
+              data-testid={`${testId}.useQr`}
+            />
+          )}
           {form.changeLine === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${testId}.change`}>
               {form.changeLine}
@@ -2560,6 +2582,19 @@ export function DownPaymentDialog({
           )}
         </form>
       </StepDialog>
+      {qris.open !== null && form.qrisPort !== undefined ? (
+        <QrisDialog
+          open={qris.open}
+          port={form.qrisPort}
+          canSimulate={form.canSimulate}
+          onPaid={qris.paid}
+          onRenew={qris.renew}
+          onTakeByHand={qris.takeByHand}
+          onCancel={qris.cancelOpen}
+          onClose={qris.close}
+          testId={`${testId}.qris`}
+        />
+      ) : null}
       {leave.confirm}
     </>
   );

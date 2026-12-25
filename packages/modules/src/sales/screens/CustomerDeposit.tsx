@@ -85,6 +85,11 @@ function TakeStep({ chrome, customerId, onDone, testID }: DepositStepProps): Rea
           newKey={form.newKey}
           testID={`${testID}.pay`}
         />
+        {form.methodNote === null ? null : (
+          <Text style={styles.note} testID={`${testID}.methodNote`}>
+            {form.methodNote}
+          </Text>
+        )}
       </View>
       <View style={styles.gap}>
         <KtpLine
@@ -136,4 +141,5 @@ function BackStep({ chrome, customerId, onDone, testID }: DepositStepProps): Rea
 const styles = StyleSheet.create({
   heading: { ...type.title, color: color.text },
   gap: { marginTop: space.lg },
+  note: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
 });

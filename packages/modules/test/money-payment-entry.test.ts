@@ -20,6 +20,7 @@ import {
   offeredAccount,
   paymentEntry,
 } from '../src/money/payment-entry.js';
+import { methodsByHand } from '../src/money/qris-hooks.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 
 const QRIS: PaymentAccountRow = {
@@ -183,5 +184,16 @@ describe('change that looks wrong', () => {
       amount: 125_000,
     });
     expect(changeToCheck([])).toBeNull();
+  });
+});
+
+describe('money no QR can be shown for (a DP at intake, a deposit)', () => {
+  test('leaves out a method through Xendit, and names it when only cash is left', () => {
+    const edc: PaymentAccountRow = { ...QRIS, id: 'edc', kind: 'edc', name: 'EDC' };
+    const xendit = new Set([QRIS.id]);
+    expect(methodsByHand([QRIS, edc], xendit)).toEqual({ accounts: [edc], leftOut: null });
+    expect(methodsByHand([QRIS], xendit)).toEqual({ accounts: [], leftOut: 'QRIS toko' });
+    expect(methodsByHand([QRIS], new Set())).toEqual({ accounts: [QRIS], leftOut: null });
+    expect(methodsByHand([], xendit).leftOut).toBeNull();
   });
 });

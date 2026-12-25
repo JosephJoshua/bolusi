@@ -31,6 +31,7 @@ import type { MoneyDocument } from './documents.js';
 import { tm } from './i18n.js';
 import { rupiah, type PaymentLine } from './payment-entry.js';
 import { qrisFailure, type QrisFailure, type QrisPort } from './qris.js';
+import type { PaymentAccountRow } from './queries.js';
 
 /** How often an open QR asks whether it is paid; the server reads Xendit at most every 4 s. */
 export const QRIS_POLL_MS = 3_000;
@@ -550,13 +551,35 @@ export type QrisConnectionsState =
  * The ids of the methods whose payments are QRs through Xendit, for the list of methods; empty until
  * known and without internet. `nonce` asks again.
  */
-export function useXenditMethods(port: QrisPort | undefined, nonce: number): ReadonlySet<string> {
+export function useXenditMethods(port: QrisPort | undefined, nonce = 0): ReadonlySet<string> {
   const state = useQrisConnections(port, nonce);
   return useMemo(
     () =>
       new Set(state.status === 'ready' ? state.connections.map(({ accountId }) => accountId) : []),
     [state],
   );
+}
+
+export interface MethodsByHand {
+  readonly accounts: readonly PaymentAccountRow[];
+  /** The method through Xendit left out, when that leaves cash alone: the screen says why. */
+  readonly leftOut: string | null;
+}
+
+/**
+ * The methods where no QR can be shown for the money (a servisan not saved yet, a deposit): one
+ * whose payments are QRs through Xendit is left out, as money typed on it would be nobody's word
+ * but the counter's.
+ */
+export function methodsByHand(
+  accounts: readonly PaymentAccountRow[],
+  xendit: ReadonlySet<string>,
+): MethodsByHand {
+  const kept = accounts.filter(({ id }) => !xendit.has(id));
+  return {
+    accounts: kept.length === accounts.length ? accounts : kept,
+    leftOut: kept.length === 0 ? (accounts[0]?.name ?? null) : null,
+  };
 }
 
 /** The methods connected to Xendit, as the server says; none without a port. */

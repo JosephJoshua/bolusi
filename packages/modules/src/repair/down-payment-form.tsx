@@ -2,6 +2,8 @@
 // the phone and the PC: what the typed amount means, which method it went through, what is still
 // missing, and whether a fix goes to an owner instead. Each app only draws the form.
 import { formatMoney } from '@bolusi/i18n';
+import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
+import { useEffect, useRef, useState } from 'react';
 
 import { ta } from '../approvals/i18n.js';
 import { tm } from '../money/i18n.js';
@@ -11,10 +13,14 @@ import {
   depositExceeded,
   methodMissing,
   offeredAccount,
+  paidByQr,
   type PaymentDeposit,
+  type PaymentLine,
   referenceMissing,
   DEPOSIT_METHOD,
 } from '../money/payment-entry.js';
+import { methodsByHand, useQrisCheckout } from '../money/qris-hooks.js';
+import { canSimulateQris } from '../money/qris.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
@@ -30,10 +36,13 @@ import {
   useRepairCashDrawer,
   useRepairDrawerHere,
   useRepairRuntime,
+  useTicketQris,
 } from './runtime.js';
 
 export interface DownPaymentFacts {
   readonly ticketId: string;
+  /** Its number, which a QR payment names it by; null while the servisan loads. */
+  readonly ticketNumber: string | null;
   /** Whose servisan it is: their deposit ("Titipan") may pay it. */
   readonly customerId: string | null;
   readonly mode: 'record' | 'correct';
@@ -53,10 +62,10 @@ export function useDownPaymentForm(
   const runner = useActionRunner();
   const { ticketId, mode, current, total } = facts;
   const { typed, reason } = form;
-  const [method, setMethod] = useDownPaymentMethod(ticketId, mode);
+  const [method, pickMethod, original] = useDownPaymentMethod(ticketId, mode);
   // Until the store's methods load, a method picked earlier would read as cash.
   const loadedAccounts = usePaymentAccounts();
-  const accounts = loadedAccounts ?? [];
+  const allAccounts = loadedAccounts ?? [];
   const left = useCustomerDeposit(facts.customerId)?.left ?? 0;
   const paidFromDeposit = usePaidFromDeposit(ticketId);
   // More is taken on top of what was recorded; less puts what was recorded back first.
@@ -69,6 +78,56 @@ export function useDownPaymentForm(
       ? null
       : { customerId: facts.customerId, left: raising ? left : left + paidFromDeposit };
   const correcting = mode === 'correct';
+
+  // On a method through Xendit a new DP is paid like a bill: the customer scans its QR and the
+  // server records it. A fix takes no money, so it shows no QR and cannot add through that method.
+  const [shownQr, setShownQr] = useState<Pick<PaymentLine, 'qr' | 'manual'>>({});
+  const ticketQris = useTicketQris(ticketId, facts.ticketNumber);
+  const line: PaymentLine = {
+    key: 'dp',
+    account: method.account,
+    amount: typed === null ? '' : String(typed),
+    tendered: '',
+    reference: method.reference,
+    ...shownQr,
+  };
+  const qris = useQrisCheckout({
+    ...ticketQris,
+    lines: correcting ? [] : [line],
+    setLines: ([next]) => {
+      if (next === undefined) return;
+      setShownQr({ qr: next.qr, manual: next.manual });
+      if (next.reference !== method.reference) {
+        pickMethod({ account: next.account, reference: next.reference });
+      }
+    },
+  });
+  const viaXendit = (id: string): boolean => qris.qrAccounts.has(`account:${id}`);
+  const byHand = methodsByHand(
+    allAccounts,
+    new Set(
+      allAccounts
+        .map(({ id }) => id)
+        // Lowering it records what is left through the method it came in by, Xendit's too.
+        .filter((id) => viaXendit(id) && (raising || `account:${id}` !== original)),
+    ),
+  );
+  const accounts = correcting ? byHand.accounts : allAccounts;
+  const byQr = !correcting && paidByQr(line, qris.qrAccounts);
+  const setMethod: typeof pickMethod = (next) => {
+    // Its QR, if one is open, stays open until it is cancelled (`QrisNotes`).
+    if (next.account !== method.account) setShownQr({});
+    pickMethod(next);
+  };
+  // One way at a time, and never a second DP beside one the customer just paid.
+  const blocked = qris.unresolved.length > 0 || (!byQr && qris.blocking > 0) || qris.pending > 0;
+  const paid = !correcting && qris.received > 0;
+  const finished = paid && qris.open === null;
+  const onDone = useRef(done.onDone);
+  onDone.current = done.onDone;
+  useEffect(() => {
+    if (finished) onDone.current();
+  }, [finished]);
   const { amount, aboveTotal, gap } = downPaymentEntry({
     mode,
     typed,
@@ -85,7 +144,7 @@ export function useDownPaymentForm(
     : gap === 'deposit' && deposit !== null
       ? tm('money.pay.problem.deposit', { amount: formatMoney(deposit.left) })
       : undefined;
-  const complete = gap === null && loadedAccounts !== null;
+  const complete = gap === null && loadedAccounts !== null && !blocked;
   const cash = useRepairCashDrawer();
   const drawer = useRepairDrawerHere();
   const drawers = cash.drawers;
@@ -102,6 +161,10 @@ export function useDownPaymentForm(
 
   const submit = (): void => {
     if (!complete || amount === null) return;
+    if (byQr) {
+      qris.show(line.key);
+      return;
+    }
     void runner
       .run<unknown>(() =>
         fix === null
@@ -139,8 +202,41 @@ export function useDownPaymentForm(
     title: tn(
       downPaymentTitleKey(mode, runtime.hasPermission(REPAIR_PERMISSION.correctDownPayment)),
     ),
-    submitLabel: asking ? ta('approvals.action.ask') : tn('repair.downPayment.save'),
-    gapHint: gap === null ? null : tn(DOWN_PAYMENT_GAP_KEY[gap]),
+    /** The picked method is paid by showing a QR. */
+    byQr,
+    /** Under the method: why it is not a QR, or why the one through Xendit is missing. */
+    methodNote:
+      correcting && byHand.leftOut !== null
+        ? tm('money.qris.notForFix', { name: byHand.leftOut })
+        : !correcting &&
+            !byQr &&
+            shownQr.manual !== true &&
+            typed !== null &&
+            qris.qrAccounts.has(method.account)
+          ? tm('money.qris.minimum', { amount: formatMoney(QRIS_MIN_AMOUNT) })
+          : null,
+    /** Back to the QR, for one taken by hand; null where there is nothing to go back to. */
+    useQr:
+      !correcting && shownQr.manual === true && qris.qrAccounts.has(method.account)
+        ? () => qris.useQr(line.key)
+        : null,
+    /** The QR, for the step or dialog over the form. */
+    qris,
+    qrisPort: ticketQris.port,
+    canSimulate: canSimulateQris(runtime.hasPermission),
+    /** The DP came in by QR: the form is done, not out of date. */
+    paid,
+    submitLabel: byQr
+      ? tm('money.qris.show')
+      : asking
+        ? ta('approvals.action.ask')
+        : tn('repair.downPayment.save'),
+    gapHint:
+      gap !== null
+        ? tn(DOWN_PAYMENT_GAP_KEY[gap])
+        : blocked && qris.blocking > 0
+          ? tm('money.qris.blockedHint')
+          : null,
     /** What a fix changes, through which method, once one is picked. */
     changeLine:
       !correcting || methodMissing(method.account, accounts, deposit)

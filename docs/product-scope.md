@@ -475,7 +475,10 @@ book for repairs and starts the store's money ledger.
   else is taken until the counter cancels it (agreed 2026-11-25). It is an option,
   not the default (Joseph 2026-12-25): it costs about Rp 4.440 a payment on top of
   the QRIS fee. The normal QRIS is the store's own, recorded by hand: the bank's QR
-  on its card machine, or a fixed printed code. No method is picked in advance.
+  on its card machine, or a fixed printed code. No method is picked in advance. A DP on
+  a saved servisan is paid by the same QR; at intake (no servisan yet), for Titipan and
+  when raising a DP, a method through Xendit is not offered. A QR still unpaid can be
+  shown again from the payment.
 - **Cocokkan mutasi:** transfer, manual QRIS and EDC payments are a staff claim
   until an owner (or whom they give it to) ticks each off against the bank
   statement: "Cocok", or "Tidak ada di mutasi", which keeps it listed, flagged
