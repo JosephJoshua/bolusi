@@ -1638,24 +1638,25 @@
       "open": "See report"
     },
     "cardAfterMatch": {
-      "title": "Card machine changed after the match",
+      "title": "Card changed after match",
       "note": "This machine’s settlement was matched without seeing this change. Check the statement again."
     },
     "voidedAfterMatch": {
-      "title": "Cancelled after it was matched",
+      "title": "Cancelled after match",
       "note": "This payment was marked as matched before it was cancelled. Check the statement again.",
       "by": "Cancelled by"
     },
     "recurringTwice": {
       "title": "Monthly cost recorded again",
-      "paid": "{name} already recorded {amount} for this month. Cancel one if it was paid only once.",
+      "paid": "{name} already recorded this cost. If it was paid only once, cancel one.",
       "skipped": "{name} already skipped this month. Cancel it if it was not paid after all.",
       "other": "Other record",
       "someone": "Another staff member"
     },
     "cashOutBackdated": {
-      "title": "Cash out dated back",
-      "note": "The date on this device went back, and the total is above the limit for one day. Check the cash in the drawer."
+      "title": "Wrong date",
+      "note": "The date on {name}’s device was wrong, and the cash taken out is above the daily limit. Check the cash in the drawer.",
+      "someone": "an employee"
     },
     "unrepairable": {
       "title": "Can’t be repaired",

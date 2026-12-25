@@ -453,16 +453,14 @@ function TaxCard({
                 fill
                 testID="reports-tax-save"
               />
-              {tax.settings === null ? null : (
-                <Button
-                  label={t('core.action.back')}
-                  variant="secondary"
-                  disabled={form.busy}
-                  onPress={form.cancel}
-                  fill
-                  testID="reports-tax-back"
-                />
-              )}
+              <Button
+                label={t('core.action.back')}
+                variant="secondary"
+                disabled={form.busy}
+                onPress={form.cancel}
+                fill
+                testID="reports-tax-back"
+              />
             </View>
           )}
         </>

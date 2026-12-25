@@ -146,6 +146,11 @@ export function StatementCheckStep({
           >
             <Text style={styles.muted}>{check.period}</Text>
           </InlineAction>
+          {check.othersNote === null ? null : (
+            <Text style={styles.scope} testID={`${testID}.othersNote`}>
+              {check.othersNote}
+            </Text>
+          )}
           {check.behind === null ? null : (
             <View style={[styles.state, styles.behind]}>
               <Icon name="warning" size={16} color={color.warning} />
@@ -153,9 +158,24 @@ export function StatementCheckStep({
             </View>
           )}
           {check.leftOut === null ? null : (
-            <Text style={styles.muted} testID={`${testID}.leftOut`}>
-              {check.leftOut}
-            </Text>
+            <InlineAction
+              action={
+                <TextButton
+                  label={tm('money.statement.pickQris')}
+                  edge="end"
+                  onPress={check.again}
+                  disabled={runner.busy}
+                  testID={`${testID}.pickQris`}
+                />
+              }
+            >
+              <View style={styles.state}>
+                <Icon name="warning" size={16} color={color.warning} />
+                <Text style={styles.hint} testID={`${testID}.leftOut`}>
+                  {check.leftOut}
+                </Text>
+              </View>
+            </InlineAction>
           )}
           {check.matched === null ? null : (
             <View testID={`${testID}.found`}>
@@ -190,9 +210,6 @@ export function StatementCheckStep({
             rows={result.rest}
             testID={`${testID}.rest`}
           />
-          {check.othersNote === null ? null : (
-            <Text style={[styles.muted, styles.last]}>{check.othersNote}</Text>
-          )}
         </View>
       )}
     </FlowScreen>
@@ -254,7 +271,7 @@ function Payments({
 const styles = StyleSheet.create({
   body: { ...type.body, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  last: { marginTop: space.xl },
+  scope: { ...type.bodySm, color: color.text, marginTop: space.xs, marginBottom: space.sm },
   behind: { marginTop: space.xs, marginBottom: space.sm },
   problem: { ...type.body, fontWeight: '600', color: color.danger, marginBottom: space.lg },
   label: { ...type.bodySm, color: color.textMuted, marginTop: space.lg, marginBottom: space.sm },

@@ -452,9 +452,12 @@ function TaxCard({
           {/* Nothing saved and the switch off: nothing to save yet. */}
           {tax.settings === null && !form.on ? null : (
             <div className="flex justify-end gap-3">
-              {tax.settings === null ? null : (
-                <Button label={t('core.action.back')} onClick={form.cancel} disabled={form.busy} />
-              )}
+              <Button
+                label={t('core.action.back')}
+                onClick={form.cancel}
+                disabled={form.busy}
+                data-testid={`${TEST_ID}.tax.back`}
+              />
               <Button
                 variant="primary"
                 label={t('auth.reports.tax.save')}

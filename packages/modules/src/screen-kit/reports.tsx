@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOverview, type Overview } from './charts.js';
 import { listDownload, type ListDownload, type SheetColumn } from './sheet.js';
 import { useShopSynonyms } from './shop-words.js';
-import { useDoneNote } from './toast.js';
+import { useDoneNote, useToastScope } from './toast.js';
 
 export interface Report<O, R extends string, F extends string> extends Overview<O, string, F> {
   readonly report: R;
@@ -337,6 +337,8 @@ export function useMonthForm(
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const done = useDoneNote();
+  // The question is a step of its own: opening it drops the toast the report showed.
+  useToastScope(asking === null ? null : `month:${asking.month}`, { over: true });
   const kind = asking?.action?.kind ?? 'close';
   const ask = useCallback((month: MonthOfReport) => {
     setAsking(month);

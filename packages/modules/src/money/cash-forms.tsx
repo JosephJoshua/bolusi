@@ -190,11 +190,11 @@ export function useCashCount(onDone: () => void, now: () => number) {
     view,
     amount,
     noteMissing,
-    /** Which drawer is counted ("Laci: Laci utama"), where the store keeps more than one. */
+    /** Which drawer is counted ("Laci utama"), where the store keeps more than one. */
     drawerLine:
       cash.current === null || storeDrawers.filter((row) => row.active).length < 2
         ? null
-        : tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) }),
+        : drawerLabel(cash.current),
     /** Said when someone else counted the drawer in between; null otherwise. */
     overtaken:
       overtaken === null
@@ -448,7 +448,7 @@ export function useCashMove(
   // picked on the board behind it.
   const fromDrawer =
     kind !== FROM_BANK && via === null && cash.several && cash.current !== null
-      ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
+      ? drawerLabel(cash.current)
       : null;
   const target =
     kind === 'transfer'
@@ -558,7 +558,7 @@ export function useCashMove(
     setCategory: (id: string | null) => setPicked((current) => ({ ...current, [kind]: id })),
     cash,
     drawer,
-    /** The line naming the drawer ("Laci: Laci utama") where the store keeps several; else null. */
+    /** The line naming the drawer ("Laci utama") where the store keeps several; else null. */
     fromDrawer,
     /**
      * Where a cost is paid from or other income goes: this drawer (`DRAWER_CHOICE`) or an

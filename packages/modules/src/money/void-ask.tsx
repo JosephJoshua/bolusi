@@ -11,6 +11,7 @@ import { useActionRunner } from '../screen-kit/index.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { FROM_BANK, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
 import type { MatchedAs } from './card-windows.js';
+import { useStoreDrawers } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { voidKind } from './kas.js';
 import type { MoneyEntryRow } from './queries.js';
@@ -268,7 +269,7 @@ export function useVoidPayment(
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const [reason, setReason] = useState('');
-  const kind = voidKind(entry);
+  const kind = voidKind(entry, useStoreDrawers());
   const ask = useVoidAsk(entry);
   const customer = useEntryCustomer(entry);
   // What the bank took for this move, cancelled with it.

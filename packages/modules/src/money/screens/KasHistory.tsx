@@ -12,6 +12,8 @@ import {
   color,
   EmptyState,
   Fact,
+  Icon,
+  size,
   space,
   Text,
   TextButton,
@@ -459,6 +461,15 @@ export function VoidPaymentStep({
   const [cancelling, setCancelling] = useState(startCancelling);
   const named = accounts.status === 'ready' ? accounts.data : [];
   const categories = useMoneyCategories();
+  const runtime = useMoneyRuntime();
+  const mayCancel = voidable(
+    entry,
+    voidAbilities(
+      (id) => runtime.hasPermission(id),
+      (id) => runtime.limitOf(id),
+      runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
+    ),
+  );
   const title = cancelling ? kind.title : recordTitle(entry);
 
   return (
@@ -481,7 +492,12 @@ export function VoidPaymentStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Amount value={entry.amount} size="title" testID={`${testID}.amount`} />
+      <Amount
+        value={entry.amount}
+        size="title"
+        tone={entry.voidedAt === null ? 'text' : 'struck'}
+        testID={`${testID}.amount`}
+      />
       <Text style={styles.muted}>
         {recordFacts(
           entry,
@@ -518,7 +534,7 @@ export function VoidPaymentStep({
           />
         </View>
       )}
-      {!cancelling ? (
+      {!cancelling && !mayCancel ? null : !cancelling ? (
         <View style={styles.gap}>
           <TextButton
             label={tm(kind.save)}
@@ -557,9 +573,14 @@ function CancelFields({
   return (
     <>
       {ask.warning === null ? null : (
-        <Text style={styles.warning} accessibilityRole="alert" testID={`${testID}.matched`}>
-          {ask.warning}
-        </Text>
+        <View style={styles.warning}>
+          <View style={styles.warningIcon}>
+            <Icon name="warning" size={size.iconChip} color={color.warning} />
+          </View>
+          <Text style={styles.warningText} accessibilityRole="alert" testID={`${testID}.matched`}>
+            {ask.warning}
+          </Text>
+        </View>
       )}
       <Text style={styles.body}>{explain}</Text>
       {ask.limit === null ? null : (
@@ -604,7 +625,10 @@ const styles = StyleSheet.create({
   receipt: { height: 360, marginBottom: space.md },
   more: { marginTop: space.lg },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  warning: { ...type.body, fontWeight: '600', color: color.warning, marginTop: space.lg },
+  warning: { flexDirection: 'row', gap: space.sm, marginTop: space.lg },
+  // Level with the first line of text.
+  warningIcon: { paddingTop: space.xs },
+  warningText: { ...type.body, fontWeight: '600', color: color.warning, flex: 1 },
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });

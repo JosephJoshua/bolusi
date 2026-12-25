@@ -174,7 +174,7 @@ export interface ReportCell {
   readonly value: number | null;
   /** "Rp 1.200.000", "12,5%", "3": "–" where it cannot be read. */
   readonly text: string;
-  /** "naik 25%", "turun Rp 50.000", "Dari 0", or null when not compared or unchanged. */
+  /** "naik 25%", "turun Rp 50.000", "dari 0", or null when not compared or unchanged. */
   readonly change: string | null;
   /** The same for a narrow table column, its arrow saying the direction: "↑ 25%". */
   readonly changeShort: string | null;
@@ -383,21 +383,28 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
 /** Columns and totals that are a result, better when higher whatever side of zero it is on. */
 const RESULT_COLUMNS: ReadonlySet<ReportColumnId> = new Set(['profit', 'margin']);
 const RESULT_TERMS: ReadonlySet<string> = new Set(['netProfit', 'flow.closing', 'equity.owner']);
+/** How far a drawer was off: neither up nor down is better, whichever side of zero it is on. */
+const OFF_COLUMNS: ReadonlySet<ReportColumnId> = new Set(['cashDifference']);
+const OFF_TERMS: ReadonlySet<string> = new Set(['line.cash', 'flow.cash']);
 
 /**
  * How a figure moved, in the owner's words: "naik 10%", "turun Rp 35.000". A figure moves by its
  * size, so a cost that grows "naik" though it is drawn below zero; a `result` (a profit, what the
  * owner holds) moves by its sign, so a loss that grows "turun", as does a figure that crossed zero.
  * A share moves by points; an amount that crossed or started from zero, or a result below it,
- * moves by rupiah, as a percent of it says nothing.
+ * moves by rupiah, as a percent of it says nothing. A Selisih kas (`off`) only says what it was.
  */
 function changeOf(
   column: ReportColumn,
   now: number | null,
   before: number | null,
-  result: boolean,
+  { result, off }: { readonly result: boolean; readonly off: boolean },
 ): { readonly full: string; readonly short: string } | null {
   if (!column.compares || now === null || before === null || now === before) return null;
+  if (off) {
+    const was = t('auth.reports.from', { before: money(before) });
+    return { full: was, short: was };
+  }
   const crossed = (now < 0 && before > 0) || (now > 0 && before < 0);
   const signed = crossed || (result && (now < 0 || before < 0));
   const up = signed ? now > before : Math.abs(now) > Math.abs(before);
@@ -476,12 +483,10 @@ function rowModel(
         row.term === 'line.correction' ||
         row.term === 'flow.correction'
           ? null
-          : changeOf(
-              column,
-              value,
-              before,
-              RESULT_COLUMNS.has(column.id) || RESULT_TERMS.has(row.term ?? ''),
-            );
+          : changeOf(column, value, before, {
+              result: RESULT_COLUMNS.has(column.id) || RESULT_TERMS.has(row.term ?? ''),
+              off: OFF_COLUMNS.has(column.id) || OFF_TERMS.has(row.term ?? ''),
+            });
       return {
         value,
         // An account sits on one side: the other is left blank, as an accountant writes it.

@@ -279,7 +279,6 @@
     "hintTo": "Pick the drawer to move the cash to.",
     "category": "Category",
     "hintCategory": "Choose a category.",
-    "inDrawer": "Drawer: {drawer}",
     "ask": "Ask for approval",
     "askHint": "Cash out today {total}, above the limit of {amount}. An owner must approve it.",
     "askBlocked": "Cash out today {total}, above the limit of {amount}. Ask a store owner to record it.",
@@ -374,8 +373,8 @@
     "hint": "Enter the reason first.",
     "explain": "The record stays, marked as cancelled. The customer’s balance goes back up by this amount.",
     "reason": "Reason",
-    "matched": "This payment already matched the statement, so the money did come in.",
-    "matchedSettlement": "The card settlement for this payment is already marked as matched. Cancelling puts that settlement {amount} off.",
+    "matched": "This payment already matched the statement, so the money did come in. Cancel it only if it was recorded wrongly.",
+    "matchedSettlement": "The card settlement for this payment is already marked as matched. Cancelling puts that settlement {amount} off. Cancel it only if it was recorded wrongly.",
     "limit": "Your cancel limit is {amount} per repair.",
     "waiting": "Waiting for approval",
     "rejected": "{name} turned down cancelling the {amount} payment.",
@@ -759,10 +758,11 @@
     "shared": "Other stores use this account too. Internet is needed to get their data.",
     "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
-    "behind": "Matched up to {to} because {store} was last connected {day}.",
+    "behind": "Matched up to {to} because {store} was last connected {day}. Connect that store, then pick the file again.",
     "behindHere": "Matched up to {to} because {device} was last connected {day}. Connect it and pick the file again, or block it in Devices if it is no longer used.",
     "unnamedDevice": "an unnamed device",
-    "leftOut": "{count} QRIS payments were not matched because their QRIS is not chosen for this account."
+    "leftOut": "{count} QRIS payments are not matched yet.",
+    "pickQris": "Choose QRIS"
   },
   "receiptScan": {
     "reading": "Reading the receipt…",

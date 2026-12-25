@@ -75,7 +75,9 @@ test('a QRIS switched off is said to be left out, and stays off on this device',
   await page.getByRole('button', { name: 'Pilih file' }).click();
   await expect(page.getByTestId('money.checks.statement.leftOut')).toContainText('QRIS');
   await shoot(page, 'qris-left-out');
-  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  // The way to say which QRIS are paid into this account.
+  await page.getByTestId('money.checks.statement.pickQris').click();
+  await expect(page.getByRole('switch').first()).toBeVisible();
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await page.getByTestId('money.checks.file').click();
   await expect(page.getByRole('switch').first()).not.toBeChecked();

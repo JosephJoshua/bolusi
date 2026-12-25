@@ -459,7 +459,10 @@ export interface AttentionLine {
   readonly noteChip?: 'warning' | 'danger' | undefined;
   /** Who and when, muted: "Siti Rahayu · 20 menit lalu". */
   readonly meta: string;
-  /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
+  /**
+   * `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record, whose
+   * value alone is struck through: its words still say what it was.
+   */
   readonly tone: 'text' | 'warning' | 'struck';
 }
 
@@ -519,8 +522,10 @@ export interface FlaggedRow {
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
-  /** A cash record that may be cancelled in Kas, which the opened record offers to open there. */
+  /** A cash record, which the opened record offers to open in Kas. */
   readonly kasEntry?: MoneyEntryRow | undefined;
+  /** What Kas opens `kasEntry` for: to cancel it, or only to read it. */
+  readonly kasFor?: 'cancel' | 'read' | undefined;
   /** The person whose pay the record is on, which the opened record offers to open in Gaji. */
   readonly payUserId?: string | undefined;
   /**
@@ -652,6 +657,7 @@ function paidTwiceRow({ change, others }: PaidTwiceChange, readAt: number): Flag
   return {
     ...row,
     kasEntry: change.cancellable ? change.entry : undefined,
+    kasFor: 'cancel',
     line: {
       ...row.line,
       note: tn('repair.attention.paidTwice.note', {
@@ -694,6 +700,8 @@ function voidedAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
   if (voidedAt === null) return row;
   return {
     ...row,
+    kasEntry: change.entry,
+    kasFor: 'read',
     line: {
       ...row.line,
       note: tn('repair.attention.voidedAfterMatch.note'),
@@ -728,15 +736,13 @@ function recurringTwiceRow(
   return {
     ...onMonth,
     kasEntry: change.cancellable ? change.entry : undefined,
+    kasFor: 'cancel',
     line: {
       ...onMonth.line,
       note:
         other === null
           ? tn('repair.attention.recurringTwice.skipped', { name: skipped?.byName ?? someone })
-          : tn('repair.attention.recurringTwice.paid', {
-              amount: formatMoney(other.amount),
-              name: other.createdByName ?? someone,
-            }),
+          : tn('repair.attention.recurringTwice.paid', { name: other.createdByName ?? someone }),
       noteWarns: true,
     },
     facts: [
@@ -746,7 +752,7 @@ function recurringTwiceRow(
         : [
             {
               label: tn('repair.attention.recurringTwice.other'),
-              value: factDateTime(other.createdAt),
+              value: `${formatMoney(other.amount)} · ${factDateTime(other.createdAt)}`,
             },
           ]),
     ],
@@ -760,7 +766,15 @@ function cashOutBackdatedRow(change: CountChange, readAt: number): FlaggedRow {
   if (change.line.voided) return row;
   return {
     ...row,
-    line: { ...row.line, note: tn('repair.attention.cashOutBackdated.note'), noteWarns: true },
+    kasEntry: change.entry,
+    kasFor: 'read',
+    line: {
+      ...row.line,
+      note: tn('repair.attention.cashOutBackdated.note', {
+        name: change.entry.createdByName ?? tn('repair.attention.cashOutBackdated.someone'),
+      }),
+      noteWarns: true,
+    },
   };
 }
 

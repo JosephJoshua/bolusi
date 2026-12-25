@@ -198,6 +198,14 @@ describe('supplier bills on the PC', () => {
     expect(byTestId('purchasing.desk.pay.reference')).toBeTruthy();
     fireEvent.click(within(byTestId('purchasing.desk.pay.source')).getByText('Laci kas'));
     expect(screen.queryByTestId('purchasing.desk.pay.reference')).toBeNull();
+    // More than the drawer holds: said under the source with what to do, and not saved.
+    fireEvent.change(amount, { target: { value: '99000000' } });
+    expect(byTestId('purchasing.desk.pay.short').textContent).toContain(
+      'Pilih sumber lain atau kurangi jumlah.',
+    );
+    expect(byTestId('purchasing.desk.pay.submit')).toHaveProperty('disabled', true);
+    fireEvent.change(amount, { target: { value: '540000' } });
+    expect(screen.queryByTestId('purchasing.desk.pay.short')).toBeNull();
     fireEvent.click(byTestId('purchasing.desk.pay.submit'));
     await waitFor(() => expect(screen.queryByTestId('purchasing.desk.pay')).toBeNull());
 

@@ -279,7 +279,6 @@
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
     "hintCategory": "Pilih kategori.",
-    "inDrawer": "Laci: {drawer}",
     "ask": "Minta persetujuan",
     "askHint": "Uang keluar hari ini {total}, melebihi batas {amount}. Perlu persetujuan pemilik.",
     "askBlocked": "Uang keluar hari ini {total}, melebihi batas {amount}. Minta pemilik toko mencatatnya.",
@@ -374,8 +373,8 @@
     "hint": "Tulis alasan dulu.",
     "explain": "Catatan tetap ada dan ditandai batal. Sisa tagihan pelanggan bertambah sebesar jumlah ini.",
     "reason": "Alasan",
-    "matched": "Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk.",
-    "matchedSettlement": "Settlement EDC untuk pembayaran ini sudah ditandai cocok. Jika dibatalkan, settlement itu selisih {amount}.",
+    "matched": "Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.",
+    "matchedSettlement": "Settlement EDC untuk pembayaran ini sudah ditandai cocok. Jika dibatalkan, settlement itu selisih {amount}. Batalkan hanya jika salah catat.",
     "limit": "Batas pembatalan Anda {amount} per servisan.",
     "waiting": "Menunggu persetujuan",
     "rejected": "{name} menolak membatalkan pembayaran {amount}.",
@@ -759,10 +758,11 @@
     "shared": "Rekening ini juga digunakan toko lain. Perlu internet untuk mengambil data toko itu.",
     "sharedResult": "Hasil ini hanya untuk toko ini. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
     "savedShared": "{count} transaksi ditandai cocok. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
-    "behind": "Dicocokkan sampai {to} karena {store} terakhir tersambung {day}.",
+    "behind": "Dicocokkan sampai {to} karena {store} terakhir tersambung {day}. Sambungkan toko itu, lalu pilih file lagi.",
     "behindHere": "Dicocokkan sampai {to} karena {device} terakhir tersambung {day}. Sambungkan lalu pilih file lagi, atau blokir di Perangkat jika tidak digunakan lagi.",
     "unnamedDevice": "perangkat tanpa nama",
-    "leftOut": "{count} pembayaran QRIS tidak dicocokkan karena QRIS-nya belum dipilih untuk rekening ini."
+    "leftOut": "{count} pembayaran QRIS belum dicocokkan.",
+    "pickQris": "Pilih QRIS"
   },
   "receiptScan": {
     "reading": "Membaca nota…",

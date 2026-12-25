@@ -113,7 +113,8 @@ test('a drawer keeps its own name, and is not switched off while money is in it'
 
   // With two drawers, the count says which one it is of.
   await tap(page, 'money.kas.count');
-  await expect(page.getByTestId('money.count')).toContainText('Laci: Laci utama');
+  await expect(page.getByTestId('money.count')).toContainText('Laci utama');
+  await expect(page.getByTestId('money.count')).not.toContainText('Laci: ');
   await shoot(page, 'count-names-drawer');
   await page.getByRole('button', { name: 'Kembali' }).first().click();
 
@@ -138,19 +139,20 @@ test('a drawer keeps its own name, and is not switched off while money is in it'
   await tap(page, 'settings-payment-methods');
   await page.getByTestId('money.methods').getByText('Laci aksesoris').first().click();
   await tap(page, 'money.drawerForm.active');
-  await expect(page.getByTestId('money.drawerForm.holdsCash')).toContainText('50.000');
+  await expect(page.getByTestId('money.drawerForm.primaryHint')).toContainText('50.000');
   await shoot(page, 'drawer-holds-cash');
-  await tap(page, 'money.drawerForm.primary');
-  await expect(page.getByTestId('money.drawerForm')).toBeVisible();
+  await expect(page.getByTestId('money.drawerForm.primary')).toBeDisabled();
+  // Switched on again it saves as usual.
+  await tap(page, 'money.drawerForm.active');
+  await expect(page.getByTestId('money.drawerForm.primary')).toBeEnabled();
 });
 
 test('a starting balance is asked for once a bank', async ({ page }) => {
   await kas(page, 'owner');
   await page.getByTestId('money.kas.books').filter({ visible: true }).first().click();
-  await tap(page, 'money.books.banks.add');
-  await expect(page.getByTestId('money.bookForm')).toContainText(
-    'Semua rekening bank sudah memiliki saldo awal.',
-  );
+  // The one bank has its balance: there is nothing to add.
+  await expect(page.getByTestId('money.books.loans.add')).toBeVisible();
+  await expect(page.getByTestId('money.books.banks.add')).toHaveCount(0);
   await shoot(page, 'all-banks-done');
 });
 

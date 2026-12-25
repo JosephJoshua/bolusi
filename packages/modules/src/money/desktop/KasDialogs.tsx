@@ -10,6 +10,7 @@ import { cashMoveHint } from '../cash-out.js';
 import { formatMoney, formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Banner, Button, CaptureTile, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import {
@@ -969,13 +970,16 @@ export function VoidPaymentDialog({
         </span>
       </div>
       {ask.warning === null ? null : (
-        <p
-          className="text-body font-semibold text-warning"
-          role="alert"
-          data-testid={`${testId}.matched`}
-        >
-          {ask.warning}
-        </p>
+        <div className="flex gap-2">
+          <TriangleAlert size={16} aria-hidden className="mt-1 shrink-0 text-warning" />
+          <p
+            className="text-body font-semibold text-warning"
+            role="alert"
+            data-testid={`${testId}.matched`}
+          >
+            {ask.warning}
+          </p>
+        </div>
       )}
       <p className="text-body text-text">{explain}</p>
       {ask.limit === null ? null : (

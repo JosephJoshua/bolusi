@@ -129,14 +129,13 @@ export function KasHome({
   }, []);
   const toBoard = (): void => setView({ kind: 'board' });
   usePlaceOpen(open, (target) => {
-    if (target.kind === 'void') setHistoryDay(storeDayBounds(target.entry.createdAt).start);
-    setView(
-      target.kind === 'count'
-        ? { kind: 'count', returns: true }
-        : target.kind === 'void'
-          ? { ...target, cancelling: false }
-          : target,
-    );
+    // A record opens to be read; whether it is cancelled is chosen on it.
+    if (target.kind === 'void' || target.kind === 'record') {
+      setHistoryDay(storeDayBounds(target.entry.createdAt).start);
+      setView({ kind: 'void', entry: target.entry, cancelling: false });
+      return;
+    }
+    setView(target.kind === 'count' ? { kind: 'count', returns: true } : target);
   });
   const returnRef = useRef(onReturn);
   returnRef.current = onReturn;

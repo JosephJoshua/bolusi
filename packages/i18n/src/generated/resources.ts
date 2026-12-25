@@ -1885,7 +1885,7 @@ const source = {
             'Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya.',
         },
         from: 'dari {before}',
-        new: 'Dari 0',
+        new: 'dari 0',
         column: {
           account: 'Akun',
           debit: 'Debit',

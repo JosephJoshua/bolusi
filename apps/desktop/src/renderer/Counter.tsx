@@ -2150,8 +2150,14 @@ function CounterPages({
           onOpenEntry={
             visiting
               ? undefined
-              : (entry) =>
-                  go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'void', entry } } })
+              : (entry, opensTo) =>
+                  go({
+                    kind: 'kas',
+                    open: {
+                      nonce: Date.now(),
+                      target: { kind: opensTo === 'read' ? 'record' : 'void', entry },
+                    },
+                  })
           }
           onOpenReport={
             visiting || overview === undefined
