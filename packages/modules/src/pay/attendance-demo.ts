@@ -82,6 +82,8 @@ export function demoAttendance(options: {
   readonly nameOf?: ((userId: string) => string | null) | undefined;
   /** Whoever has not clocked in today. */
   readonly notInYet?: readonly string[] | undefined;
+  /** Latihan: Siti clocked out yesterday, so no lesson opens on a clock out to add. */
+  readonly practising?: boolean | undefined;
 }) {
   const { now, actor, notify, storeHours, worksHere, notInYet = ['u-siti', 'u-yosua'] } = options;
   let photos = 0;
@@ -172,7 +174,7 @@ export function demoAttendance(options: {
       const left = day + habit.left * MINUTE + (n % 9) * MINUTE;
       // Yesterday Yosua clocked out from home (below).
       // Siti went home yesterday without clocking out, so her Absen asks when.
-      const forgot = day === lastOpen && habit.userId === 'u-siti';
+      const forgot = options.practising !== true && day === lastOpen && habit.userId === 'u-siti';
       if (isToday || left > now || forgot || (day === lastOpen && habit.userId === 'u-yosua')) {
         continue;
       }

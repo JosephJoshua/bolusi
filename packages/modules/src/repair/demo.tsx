@@ -4171,6 +4171,7 @@ export function demoRepairRuntime(
   const opened = HARNESS_NOW;
   pay = demoPayRuntime({
     storeHours: storeHours.record,
+    practising: practising !== undefined,
     now: HARNESS_NOW,
     clock,
     paysOnSales: busyAttention,
