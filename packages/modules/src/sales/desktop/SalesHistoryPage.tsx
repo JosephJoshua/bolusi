@@ -56,6 +56,7 @@ import {
 import {
   SALE_ROWS,
   saleFlag,
+  returnedLine,
   saleWhoLines,
   useSalesDay,
   useSalesSearch,
@@ -534,6 +535,14 @@ function SalePane({
                   data-testid={`${pane}.unpaid`}
                 >
                   {tsales('sales.history.detail.unpaid', { amount: formatMoney(receipt.bonLeft) })}
+                </span>
+              )}
+              {cancel.cancelled !== null || giveBackGoods.done.length === 0 ? null : (
+                <span
+                  className="block text-small font-semibold text-warning"
+                  data-testid={`${pane}.returned`}
+                >
+                  {returnedLine(giveBackGoods.done)}
                 </span>
               )}
             </p>

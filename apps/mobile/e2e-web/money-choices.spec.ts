@@ -57,7 +57,7 @@ test('the owner sees each part put into Rusak in Perlu dicek and marks it checke
 }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
-  await readKind(page, 'rusak', 'Masuk rusak');
+  await readKind(page, 'rusak', 'Barang rusak');
   const section = page.getByTestId('attention.intoRusaks');
   const row = section.locator('[data-testid^="attention.intoRusak."]').first();
   await expect(row).toContainText('1 rusak');

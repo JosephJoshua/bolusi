@@ -274,7 +274,7 @@ test('each report leads with the one figure it answers', () => {
   const lead = (report: 'profit' | 'cashflow' | 'balance' | 'stores' | 'money' | 'staff') =>
     reportModel(demoReport(report, range, null, '2026-11-30')).headline?.label ?? null;
   expect(lead('profit')).toBe('Laba bersih');
-  expect(lead('cashflow')).toBe('Uang di akhir');
+  expect(lead('cashflow')).toBe('Saldo akhir');
   expect(lead('balance')).toBe('Harta dikurangi utang');
   // Elsewhere it is a column's total, under the column's name; Kontrol staf adds nothing up.
   expect(lead('stores')).toBe('Pendapatan');

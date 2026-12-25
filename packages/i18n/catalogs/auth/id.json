@@ -1582,7 +1582,7 @@
     "table": {
       "trial": "Neraca saldo",
       "stores": "Per toko",
-      "methods": "Metode pembayaran",
+      "methods": "Rincian",
       "owed": "Bayar nanti belum lunas",
       "suppliers": "Utang ke supplier",
       "items": "Per barang",
@@ -1639,7 +1639,7 @@
         "loans": "Pinjaman"
       },
       "flow": {
-        "opening": "Uang di awal",
+        "opening": "Saldo awal",
         "customers": "Dari pelanggan",
         "otherIncome": "Masuk lainnya",
         "ownerIn": "Setoran pemilik",
@@ -1651,7 +1651,7 @@
         "gudang": "Ke Gudang",
         "cash": "Selisih kas",
         "other": "Lainnya",
-        "closing": "Uang di akhir",
+        "closing": "Saldo akhir",
         "equipment": "Beli peralatan",
         "loans": "Pinjaman dan bunga",
         "started": "Saldo awal rekening",

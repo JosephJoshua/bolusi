@@ -167,7 +167,7 @@ test('the owner changes why a part broke in Perlu dicek, and may take it back', 
 }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
-  await readKind(page, 'rusak', 'Masuk rusak');
+  await readKind(page, 'rusak', 'Barang rusak');
   const section = page.getByTestId('attention.intoRusaks');
   await section.locator('[data-testid^="attention.intoRusak."]').first().click();
   const open = page.getByTestId('attention.intoRusaks.open');

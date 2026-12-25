@@ -1582,7 +1582,7 @@
     "table": {
       "trial": "Trial balance",
       "stores": "By store",
-      "methods": "How customers paid",
+      "methods": "Details",
       "owed": "Unpaid pay-later",
       "suppliers": "Owed to suppliers",
       "items": "By item",
@@ -1639,7 +1639,7 @@
         "loans": "Loans"
       },
       "flow": {
-        "opening": "Money at the start",
+        "opening": "Opening balance",
         "customers": "From customers",
         "otherIncome": "Other money in",
         "ownerIn": "Owner put in",
@@ -1651,7 +1651,7 @@
         "gudang": "To the Gudang",
         "cash": "Cash differences",
         "other": "Other",
-        "closing": "Money at the end",
+        "closing": "Closing balance",
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
         "started": "Starting bank balances entered",

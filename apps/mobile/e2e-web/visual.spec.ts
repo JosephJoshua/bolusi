@@ -161,7 +161,7 @@ const MATRIX: readonly Row[] = [
     testId: 'reports-table-equity',
     text: 'Harta dikurangi utang',
   },
-  { screen: 'reports', state: 'cashflow', testId: 'reports-table-cashflow', text: 'Uang di akhir' },
+  { screen: 'reports', state: 'cashflow', testId: 'reports-table-cashflow', text: 'Saldo akhir' },
   { screen: 'reports', state: 'accountant', testId: 'reports-table-trial', text: 'Neraca saldo' },
   {
     screen: 'reports',
@@ -1234,7 +1234,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
 
   // Arus kas: the money there was, what came in and went out, and what was left.
   await page.getByTestId('beranda-sections').getByText('Uang masuk & keluar').click();
-  await expect(page.getByTestId('reports-table-cashflow')).toContainText('Uang di akhir');
+  await expect(page.getByTestId('reports-table-cashflow')).toContainText('Saldo akhir');
   await check(page, 'screens', 'reports-cashflow');
 
   // Untuk akuntan: every account with its debit or credit, both adding up the same.

@@ -120,7 +120,7 @@
     "recurringSkipOwners": "Hanya pemilik yang bisa melewati bulan ini.",
     "recurringSettled": "Bulan ini sudah dicatat atau dilewati.",
     "recurringNotDue": "Bulan ini belum jatuh tempo, atau biayanya sudah dihentikan.",
-    "notExchanged": "Nilai tukar tidak sesuai dengan barang yang dikembalikan.",
+    "notExchanged": "Nilai barang lama tidak sesuai dengan barang yang dikembalikan.",
     "paidByExchange": "Pembayaran dari tukar barang tidak bisa dibatalkan terpisah. Batalkan penjualannya.",
     "notCardMachine": "Pilih mesin EDC.",
     "settlementNotFound": "Settlement ini tidak ditemukan.",

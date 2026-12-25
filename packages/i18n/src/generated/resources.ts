@@ -1890,7 +1890,7 @@ const source = {
         table: {
           trial: 'Neraca saldo',
           stores: 'Per toko',
-          methods: 'Metode pembayaran',
+          methods: 'Rincian',
           owed: 'Bayar nanti belum lunas',
           suppliers: 'Utang ke supplier',
           items: 'Per barang',
@@ -1947,7 +1947,7 @@ const source = {
             loans: 'Pinjaman',
           },
           flow: {
-            opening: 'Uang di awal',
+            opening: 'Saldo awal',
             customers: 'Dari pelanggan',
             otherIncome: 'Masuk lainnya',
             ownerIn: 'Setoran pemilik',
@@ -1959,7 +1959,7 @@ const source = {
             gudang: 'Ke Gudang',
             cash: 'Selisih kas',
             other: 'Lainnya',
-            closing: 'Uang di akhir',
+            closing: 'Saldo akhir',
             equipment: 'Beli peralatan',
             loans: 'Pinjaman dan bunga',
             started: 'Saldo awal rekening',
@@ -4808,7 +4808,7 @@ export const resources = {
           table: {
             trial: 'Trial balance',
             stores: 'By store',
-            methods: 'How customers paid',
+            methods: 'Details',
             owed: 'Unpaid pay-later',
             suppliers: 'Owed to suppliers',
             items: 'By item',
@@ -4865,7 +4865,7 @@ export const resources = {
               loans: 'Loans',
             },
             flow: {
-              opening: 'Money at the start',
+              opening: 'Opening balance',
               customers: 'From customers',
               otherIncome: 'Other money in',
               ownerIn: 'Owner put in',
@@ -4877,7 +4877,7 @@ export const resources = {
               gudang: 'To the Gudang',
               cash: 'Cash differences',
               other: 'Other',
-              closing: 'Money at the end',
+              closing: 'Closing balance',
               equipment: 'Equipment bought',
               loans: 'Loans and interest',
               started: 'Starting bank balances entered',

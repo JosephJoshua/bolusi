@@ -892,10 +892,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-stock-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // Masuk rusak: each part put into Rusak, with what was wrong, for the owner to check.
-    await page.getByRole('tab', { name: /Masuk rusak/ }).click();
+    await page.getByRole('tab', { name: /Barang rusak/ }).click();
     await page.getByTestId('repair.desk.attention.intoRusaks').waitFor();
     // The chosen tab stays in sight, though its table is drawn anew.
-    await expect(page.getByRole('tab', { name: /Masuk rusak/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('tab', { name: /Barang rusak/ })).toBeInViewport({ ratio: 1 });
     await check(`perlu-dicek-rusak-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.intoRusaks.row."]').first().click();
     await page.getByTestId('repair.desk.attention.flagged').waitFor();

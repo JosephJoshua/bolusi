@@ -53,6 +53,7 @@ import {
   saleItemsLine,
   saleFlag,
   saleRowDetail,
+  returnedLine,
   saleWhoLines,
   useSalesDay,
   useSalesSearch,
@@ -431,6 +432,11 @@ export function SaleDetailStep({
                 .join('\n')}
             </Text>
           )}
+          {cancel.cancelled !== null || giveBackGoods.done.length === 0 ? null : (
+            <Text style={styles.leadOwed} testID={`${testID}.returned`}>
+              {returnedLine(giveBackGoods.done)}
+            </Text>
+          )}
           {receipt.customerId === null || onOpenCustomer === undefined ? (
             <Text style={styles.facts} testID={`${testID}.facts`}>
               {[formatDayTime(sale.soldAt, now()), ...saleWhoLines(sale)].join('\n')}
@@ -595,7 +601,6 @@ export function SaleDetailStep({
               {receipt.bonPaid.length > 0 && receipt.bonLeft > 0 ? (
                 <AmountRow
                   label={tsales('sales.history.detail.bonLeft')}
-                  detail={dueText}
                   value={receipt.bonLeft}
                   strong
                   testID={`${testID}.bonLeft`}

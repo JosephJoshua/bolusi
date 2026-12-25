@@ -77,7 +77,9 @@ test('a Kasir swaps a sold piece for a dearer one and takes only the difference'
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
   await shoot(page, 'checkout');
   await tap(page, 'sales.sell.checkout.primary');
-  await expect(page.getByTestId('sales.sell.done.exchange').first()).toContainText('Nilai tukar');
+  await expect(page.getByTestId('sales.sell.done.exchange').first()).toContainText(
+    'Nilai barang lama',
+  );
   await page.waitForTimeout(800);
   await shoot(page, 'done');
   await tap(page, 'sales.sell.done.primary');

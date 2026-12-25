@@ -1409,7 +1409,7 @@
       "closedAt": "Marked"
     },
     "intoRusak": {
-      "title": "Into Rusak",
+      "title": "Damaged items",
       "value": "{count} damaged",
       "putBack": "Put back from {use}",
       "setAside": "Set aside from stock",
@@ -1468,9 +1468,9 @@
       "title": "Price with no repair type"
     },
     "cancelFeeLow": {
-      "title": "Cancellation fee lower",
+      "title": "Cancellation fee below normal",
       "price": "Repair price {amount}",
-      "storeFee": "Store fee {amount}"
+      "storeFee": "Usual fee {amount}"
     },
     "partAfterCancel": {
       "title": "Part taken after cancel",

@@ -196,12 +196,12 @@ test('an owner sees a cancel that charged less than the store fee, by whom and w
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'cancelFee', 'Biaya pembatalan lebih rendah');
+  await readKind(page, 'cancelFee', 'Biaya pembatalan di bawah normal');
   await expect(page.getByTestId('attention.cancelFeeLows')).toBeVisible();
   const row = page.getByTestId('attention.cancelFeeLow.t-6');
   await expect(row).toContainText('Rp\u00A00');
   await expect(row).toContainText('Tombol power macet');
-  await expect(row).toContainText('Biaya toko Rp\u00A050.000');
+  await expect(row).toContainText('Biaya normal Rp\u00A050.000');
   await expect(row).toContainText('Sparepart tidak tersedia');
   await expect(row).toContainText('Yosua Wonda');
   await shoot(page, 'phone-cancel-fee-low');

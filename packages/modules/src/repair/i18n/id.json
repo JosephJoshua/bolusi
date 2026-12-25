@@ -1409,7 +1409,7 @@
       "closedAt": "Ditandai"
     },
     "intoRusak": {
-      "title": "Masuk rusak",
+      "title": "Barang rusak",
       "value": "{count} rusak",
       "putBack": "Dikembalikan dari {use}",
       "setAside": "Disisihkan dari stok",
@@ -1468,9 +1468,9 @@
       "title": "Harga tanpa jenis perbaikan"
     },
     "cancelFeeLow": {
-      "title": "Biaya pembatalan lebih rendah",
+      "title": "Biaya pembatalan di bawah normal",
       "price": "Harga servis {amount}",
-      "storeFee": "Biaya toko {amount}"
+      "storeFee": "Biaya normal {amount}"
     },
     "partAfterCancel": {
       "title": "Sparepart diambil setelah batal",
