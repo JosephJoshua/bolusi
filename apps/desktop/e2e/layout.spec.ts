@@ -329,8 +329,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`jual-discount-waiting-${size}`);
     await page.getByTestId('sales.desk.sell.cart.discount.remove').click();
     await expect(page.getByTestId('sales.desk.sell.cart.discount')).toHaveCount(0);
-    // QRIS through Xendit is connected, so the payment starts on its QR; the customer pays cash
-    // instead, so the QR is cancelled first.
+    // A QR through Xendit is shown, then the customer pays cash instead, so it is cancelled first.
+    await page
+      .getByTestId('sales.desk.sell.cart.pay')
+      .getByText('QRIS Xendit', { exact: true })
+      .click();
     await page.getByTestId('sales.desk.sell.cart.pay.line0.showQr').click();
     await expect(page.getByTestId('sales.desk.sell.cart.qris.amount')).toBeVisible();
     await check(`jual-qris-${size}`);

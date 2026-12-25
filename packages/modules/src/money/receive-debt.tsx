@@ -91,7 +91,6 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     setLines,
     recorded,
     newId: () => runtime.newId(),
-    untouched: typed === null,
   });
   const accountRows: readonly PaymentAccountRow[] =
     accounts.status === 'ready' ? accounts.data : [];

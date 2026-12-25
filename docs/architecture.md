@@ -344,8 +344,8 @@ mark; a QR paid after it is still recorded and shows as an overpayment to give
 back. The server also sweeps every unpaid QR with Xendit every 30 seconds (a
 definer lookup across tenants, like token auth), so a payment is recorded even
 with no webhook and no device asking. One it could not ask about in time (an outage)
-is still asked about for three days. Where a connected QRIS method exists it is
-the default on a new payment line. `test/integration/xendit-live.test.ts` runs
+is still asked about for three days. Connecting a method is
+optional, and no payment line starts on it by itself. `test/integration/xendit-live.test.ts` runs
 the flow against Xendit's test mode when `XENDIT_TEST_SECRET_KEY` holds a test
 key.
 

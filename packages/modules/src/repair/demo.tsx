@@ -372,7 +372,7 @@ const DEMO_ORDER: OrderReading = {
   ],
 };
 
-/** The demo store's payment methods besides cash. */
+/** The demo store's payment methods besides cash. Its own QRIS is recorded by hand. */
 const DEMO_ACCOUNTS = [
   {
     id: '01920000-0000-7000-8000-00000000a001',
@@ -407,6 +407,17 @@ const DEMO_ACCOUNTS = [
     storeIds: [],
   },
 ] as const;
+
+/** The option of a QRIS through Xendit: in previews and tests, not in Latihan (few stores have it). */
+const DEMO_XENDIT_ACCOUNT = {
+  id: '01920000-0000-7000-8000-00000000a005',
+  kind: 'qris',
+  name: 'QRIS Xendit',
+  active: true,
+  central: false,
+  storeIds: [],
+} as const;
+
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
 /** Someone of the made-up store, with what they may do there and up to how much. */
@@ -1624,6 +1635,7 @@ export function demoRepairRuntime(
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   const clock = demoClock(now);
+  const withXendit = practising === undefined;
   let actor: DemoPerson = { ...DEMO_REPAIR_ROLES[role], ...practising };
   /** What anyone here may do: whoever acts by their own permissions, a colleague by their role's. */
   const may = (userId: string, permission: string): boolean =>
@@ -3647,7 +3659,7 @@ export function demoRepairRuntime(
     {
       now,
       clock,
-      accounts: DEMO_ACCOUNTS,
+      accounts: withXendit ? [...DEMO_ACCOUNTS, DEMO_XENDIT_ACCOUNT] : DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),
@@ -3689,11 +3701,11 @@ export function demoRepairRuntime(
     },
     notify,
   );
-  // The QRIS method is connected to a Xendit test account; a paid QR lands as the server would
+  // Its "QRIS Xendit" is connected to a Xendit test account; a paid QR lands as the server would
   // record it, lowering what the servisan or the debt still owes.
   const qris = demoQris({
     now: () => Date.now(),
-    connectedAccounts: DEMO_ACCOUNTS.filter((row) => row.kind === 'qris').map((row) => row.id),
+    connectedAccounts: withXendit ? [DEMO_XENDIT_ACCOUNT.id] : [],
     onPaid: (body) => {
       ledger.recordPayment({
         id: body.id,
@@ -4343,7 +4355,7 @@ export function demoRepairRuntime(
           ledger.recordPayment({
             id: `m-${cart.id}`,
             document: { kind: SALES_DOCUMENT_KIND, id: cart.id, label: cart.saleNumber },
-            account: ledger.qrisAccount(),
+            account: withXendit ? `account:${DEMO_XENDIT_ACCOUNT.id}` : ledger.qrisAccount(),
             amount: cart.total,
             at: cart.paidAt,
             provider: 'xendit',

@@ -70,7 +70,7 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
 
   // "Tahan" keeps its place and size whatever the primary says ("Tampilkan QR", "Simpan penjualan").
   const hold = page.getByTestId('sales.sell.checkout.hold').first();
-  await page.getByText('QRIS BCA', { exact: true }).first().click();
+  await page.getByText('QRIS Xendit', { exact: true }).first().click();
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText('QR');
   const underQris = (await hold.boundingBox())!;
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
@@ -184,7 +184,9 @@ test('a sale paid by QRIS opens on the server first and is saved once the QR is 
     .first()
     .click();
   await tap(page, 'sales.sell.cart.pay');
-  // QRIS through Xendit is connected: the payment starts on it.
+  // Nothing is picked for the counter, also with a method connected to Xendit.
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.showQr')).toHaveCount(0);
+  await page.getByText('QRIS Xendit', { exact: true }).first().click();
   await expect(page.getByTestId('sales.sell.checkout.pay.line0.showQr').first()).toBeVisible();
   await shoot(page, 'checkout-qris');
   await tap(page, 'sales.sell.checkout.pay.line0.showQr');

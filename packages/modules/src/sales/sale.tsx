@@ -535,7 +535,6 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setLines,
     recorded,
     newId: () => money.newId(),
-    untouched: typedLines === null,
   });
   // Paid all in cash, here and now: never with a QR or bon in it.
   const allCash =

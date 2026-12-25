@@ -471,9 +471,11 @@ book for repairs and starts the store's money ledger.
   DP is settled at pickup.
 - **Integrated QRIS:** Xendit (Bolusi shows a QR for the exact amount and Xendit
   confirms it). Built after manual payments; each settlement owner (a store or
-  the franchise) opens its own Xendit account. Manual QRIS stays available.
-  Connected QRIS is the default method; while its QR is unpaid nothing else is
-  taken until the counter cancels it (agreed 2026-11-25).
+  the franchise) opens its own Xendit account. While its QR is unpaid nothing
+  else is taken until the counter cancels it (agreed 2026-11-25). It is an option,
+  not the default (Joseph 2026-12-25): it costs about Rp 4.440 a payment on top of
+  the QRIS fee. The normal QRIS is the store's own, recorded by hand: the bank's QR
+  on its card machine, or a fixed printed code. No method is picked in advance.
 - **Cocokkan mutasi:** transfer, manual QRIS and EDC payments are a staff claim
   until an owner (or whom they give it to) ticks each off against the bank
   statement: "Cocok", or "Tidak ada di mutasi", which keeps it listed, flagged

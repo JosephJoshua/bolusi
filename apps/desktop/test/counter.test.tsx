@@ -845,7 +845,9 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
     await screen.findByTestId('repair.desk.handover');
     expect(byTestId('repair.desk.handover.balance').textContent).toContain('15.000');
-    // The rest is filled in as cash; a counter leaves it unpaid only once an owner approves.
+    // The rest is filled in once the method is picked; a counter leaves it unpaid only once an
+    // owner approves.
+    pick('repair.desk.handover.pay.line0');
     expect(byTestId('repair.desk.handover.pay.line0.amount')).toHaveProperty('value', '15.000');
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
     expect(byTestId('repair.desk.handover.asks').textContent).toBe(
@@ -854,7 +856,6 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.handover.askPayLater')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
     await captureHandover();
-    pick('repair.desk.handover.pay.line0');
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '10000' },
     });
@@ -917,7 +918,7 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.handover'));
     await screen.findByTestId('repair.desk.handover');
     const methods = within(byTestId('repair.desk.handover.pay.line0.methods'));
-    fireEvent.click(methods.getByRole('radio', { name: 'QRIS BCA' }));
+    fireEvent.click(methods.getByRole('radio', { name: 'QRIS Xendit' }));
     // A connected QRIS takes no reference: the customer scans the QR.
     expect(screen.queryByTestId('repair.desk.handover.pay.line0.reference')).toBeNull();
     fireEvent.click(await screen.findByTestId('repair.desk.handover.pay.line0.showQr'));
