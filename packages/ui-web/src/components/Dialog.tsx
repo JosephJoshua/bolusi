@@ -4,7 +4,7 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, SyntheticEvent } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
 import { useDialogFocus } from './dialog-focus.js';
@@ -27,6 +27,8 @@ export interface DialogProps {
   readonly note?: ActionRowProps['note'];
   /** At the start of the buttons' line: a total, or a quiet move such as Arsipkan. */
   readonly aside?: ActionRowProps['aside'];
+  /** It holds something typed or taken, for whatever must know before it is lost. */
+  readonly unsaved?: boolean | undefined;
   readonly children?: ReactNode;
   readonly testId?: string | undefined;
 }
@@ -40,6 +42,10 @@ const WIDTH = {
   xl: 'top-1/2 h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
 };
 
+function markTouched(event: SyntheticEvent<HTMLElement>): void {
+  event.currentTarget.dataset['touched'] = 'true';
+}
+
 export function Dialog({
   open,
   onRequestClose,
@@ -51,6 +57,7 @@ export function Dialog({
   footer,
   note,
   aside,
+  unsaved = false,
   children,
   testId,
 }: DialogProps): React.JSX.Element {
@@ -71,6 +78,10 @@ export function Dialog({
         <RadixDialog.Content
           {...focus}
           data-testid={testId}
+          data-unsaved={unsaved || undefined}
+          // Not every dialog says what it holds, so one the person used counts as holding something.
+          onInputCapture={markTouched}
+          onClickCapture={markTouched}
           // A stray click beside a dialog must not throw away what was typed in it; it closes
           // through its own buttons or Escape (which a dialog with input can intercept).
           onPointerDownOutside={(event) => event.preventDefault()}

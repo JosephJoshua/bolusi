@@ -212,6 +212,7 @@ export function TaskDialog({
           )
         }
         size={size}
+        unsaved={dirty}
         testId={testId}
         note={hint == null ? undefined : { text: hint, testId: `${testId}.hint` }}
         aside={

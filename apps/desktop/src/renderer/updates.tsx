@@ -192,7 +192,7 @@ export function useReportBusy(updates: UpdatesBridge | undefined = updatesBridge
     observer.observe(document.body, {
       childList: true,
       subtree: true,
-      attributeFilter: ['data-unsaved'],
+      attributeFilter: ['data-unsaved', 'data-touched', 'hidden'],
     });
     report();
     return () => {

@@ -28,3 +28,4 @@ export function PortalHost({
   }, [host, hidden]);
   return <HostContext.Provider value={host}>{children}</HostContext.Provider>;
 }
+host.hidden = hidden;

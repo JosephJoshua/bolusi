@@ -113,7 +113,7 @@ import { AuthLayout } from './auth/AuthLayout.js';
 import { FirstPinScreen, PinScreen, type PinSubmitResult } from './auth/PinScreen.js';
 import { SwitcherScreen } from './auth/SwitcherScreen.js';
 import { createCaptureDialogs, type CaptureDialogs } from './capture-dialogs.js';
-import { CloseGuard, fillingIn } from './close-guard.js';
+import { CloseGuard, holdsUnsaved } from './close-guard.js';
 import { windowHandoff } from './phone-handoff.js';
 import type { PcCapture } from './capture.js';
 import { useDecisionPrompt, type ApprovalPinPort, type ConfirmingOwner } from './approval-pin.js';
@@ -337,7 +337,7 @@ function LiveApp({
   // close guard and a quiet-time update leave it be.
   const waiting = counter !== null && !counter.shown;
   const [unsaved, setUnsaved] = useState(false);
-  useLayoutEffect(() => setUnsaved(waiting && fillingIn()), [waiting]);
+  useLayoutEffect(() => setUnsaved(waiting && holdsUnsaved()), [waiting]);
 
   // Asked once this browser is registered: it may otherwise clear unsent work when space runs low.
   const keepData = state.platform === 'web' && state.device === 'active';

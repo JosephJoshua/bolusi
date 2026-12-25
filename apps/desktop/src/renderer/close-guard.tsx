@@ -9,14 +9,21 @@ import { useEffect, useRef, useState } from 'react';
 import type { WindowBridge } from '../main/bridge.js';
 
 /**
+ * Whether something is typed or taken and not saved: a page or dialog that says so, or a dialog the
+ * person used. A page waiting behind the idle lock for its person counts too.
+ */
+export function holdsUnsaved(): boolean {
+  return document.querySelector('[data-unsaved="true"], [data-touched="true"]') !== null;
+}
+
+/**
  * Whether something being filled in is open: a dialog, which the page has nowhere else to keep, or
- * a page that marks itself unsaved (a sheet of items being entered). A page waiting behind the idle
- * lock for its person counts too.
+ * unsaved work. A dialog behind the idle lock with nothing typed in it holds nothing back.
  */
 export function fillingIn(): boolean {
-  return (
-    document.querySelector('[role="dialog"], [role="alertdialog"], [data-unsaved="true"]') !== null
-  );
+  if (holdsUnsaved()) return true;
+  const dialogs = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+  return [...dialogs].some((dialog) => dialog.closest('[hidden]') === null);
 }
 
 /** The desktop app's own window, which the page can close; not a browser's tab. */
