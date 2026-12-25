@@ -104,6 +104,20 @@ it('opens on the flagged record a clicked notification is about', async () => {
   expect(screen.queryByTestId('repair.desk.attention.flagged')).toBeNull();
 });
 
+it('an arrow key moves on from tab to tab, and the keyboard stays on the tabs', async () => {
+  renderAttention(demoRepairRuntime('owner', { now: Date.now() }));
+  const [first] = await screen.findAllByRole('tab');
+  first!.focus();
+  for (const nth of [1, 2]) {
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    await waitFor(() => {
+      const tab = screen.getAllByRole('tab')[nth]!;
+      expect(tab.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(tab);
+    });
+  }
+});
+
 it('leaves the section out for someone who cannot check it', async () => {
   const runtime = demoRepairRuntime('counter', { now: Date.now() });
   renderAttention(runtime);

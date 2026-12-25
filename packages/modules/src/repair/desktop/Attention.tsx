@@ -582,7 +582,7 @@ export function AttentionPage({
                     </div>
                     <section className="flex min-h-0 flex-1 flex-col">
                       <TableFrame
-                        key={current?.section ?? 'all'}
+                        listKey={current?.section ?? 'all'}
                         view={view}
                         onViewChange={setView}
                         rows={shown.rows}

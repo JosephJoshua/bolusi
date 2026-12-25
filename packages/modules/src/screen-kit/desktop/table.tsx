@@ -214,6 +214,8 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly label: string;
   readonly testId: string;
   readonly bodyRef?: RefObject<HTMLDivElement | null> | undefined;
+  /** Which list the `lead` has open: another starts at its top, with nothing carried over. */
+  readonly listKey?: string | undefined;
 }
 
 export function TableFrame<T, V extends TableView<unknown>>({
@@ -246,6 +248,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
   label,
   testId,
   bodyRef,
+  listKey,
 }: TableFrameProps<T, V>): React.JSX.Element {
   const searching = view.text.trim() !== '';
   const downloader = useListDownload(download, filtered || searching || narrowed);
@@ -335,6 +338,7 @@ export function TableFrame<T, V extends TableView<unknown>>({
         </div>
       </div>
       <DataTable
+        key={listKey}
         rows={rows}
         columns={columns}
         getRowId={getRowId}
