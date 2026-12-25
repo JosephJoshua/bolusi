@@ -47,7 +47,6 @@ import {
   ARRIVED_MS,
   useStaffChat,
   useStaffChatRoom,
-  CHAT_SEARCH_PAGE,
   useStaffChatSearch,
   useStaffChatTask,
   useVoiceLevel,
@@ -597,14 +596,6 @@ export function ChatPage({
                       data-testid={`${TEST_ID}.findNote`}
                     >
                       {t('auth.chat.find.failed')}
-                    </li>
-                  ) : // The end is said only of a list long enough to have been fetched in pages.
-                  !search.hasMore && finds.length > CHAT_SEARCH_PAGE ? (
-                    <li
-                      className="px-2 py-3 text-center text-small text-text-muted"
-                      data-testid={`${TEST_ID}.findNote`}
-                    >
-                      {t('auth.chat.find.all', { count: finds.length })}
                     </li>
                   ) : null}
                 </>

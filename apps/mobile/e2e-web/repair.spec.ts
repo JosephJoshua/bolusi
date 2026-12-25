@@ -414,7 +414,7 @@ test('a Manajer taking back a handover past their cancel limit asks the owner', 
   await tap(page, 'repair.ticket.action.undoHandover');
   // A Rp 115.000 bill is past Maria's Rp 50.000 cancel limit: the step asks instead.
   await expect(page.getByTestId('repair.undoHandover.asks')).toHaveText(
-    'Melebihi batas Anda, jadi perlu persetujuan.',
+    'Melebihi batas Anda. Perlu persetujuan.',
   );
   await fill(page, 'repair.undoHandover.reason', 'Salah servisan');
   await expect(page.getByTestId('repair.undoHandover.primary')).toHaveText('Minta persetujuan');

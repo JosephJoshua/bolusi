@@ -350,7 +350,6 @@
     "serviceCaption": "Dijual tanpa stok, misalnya Pasang tempered glass atau Ongkir. Tidak bisa diubah setelah disimpan.",
     "serviceFixedCaption": "Kategori Jasa: dijual tanpa stok. Tidak bisa diubah.",
     "fields": "Kolom",
-    "fieldsHint": "Diisi untuk setiap barang di kategori ini.",
     "addField": "Tambah kolom",
     "fieldLabel": "Nama kolom",
     "fieldLabelPlaceholder": "Contoh: Kualitas",
@@ -993,7 +992,6 @@
     },
     "categories": {
       "title": "Kategori",
-      "hint": "Kategori Olsera dan tujuannya di Barang.",
       "products": "{count} produk",
       "new": "{name} (baru)",
       "none": "Tanpa kategori",

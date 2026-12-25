@@ -621,13 +621,7 @@ export function AttentionList({
                 </QueryView>
               );
             }
-            return (
-              <EmptyState
-                title={tn('repair.attention.empty')}
-                hint={tn('repair.attention.emptyHint')}
-                testID={`${testID}.empty`}
-              />
-            );
+            return <EmptyState title={tn('repair.attention.empty')} testID={`${testID}.empty`} />;
           }
           const groups = rankedKinds(attentionGroups(attention, readAt));
           const lists = attentionLists(attention, refused);
@@ -1351,7 +1345,6 @@ function RecurringSheet({
         <Fact label={tm('money.recurring.amount')} value={copy.amount} />
         <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
       </FactGrid>
-      <Text style={styles.recurringHint}>{tm('money.recurring.recordHint')}</Text>
     </Sheet>
   );
 }
@@ -1364,7 +1357,6 @@ const styles = StyleSheet.create({
   kinds: { marginBottom: space.md },
   kindsUnder: { marginTop: space.lg },
   kind: { paddingTop: space.sm },
-  recurringHint: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   placeSections: { paddingTop: space.md, paddingBottom: space.md },
   row: {
     minHeight: touch.rowMin,

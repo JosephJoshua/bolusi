@@ -15,7 +15,6 @@ import { useCashDrawer, useDrawerHere } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import { cashRounding } from './cash-rounding.js';
 import {
-  DEPOSIT_METHOD,
   newPaymentLine,
   paymentEntry,
   pickedAccount,
@@ -1198,19 +1197,12 @@ export function checkoutLine(sale: Sale): string | undefined {
  * What saving does, in words that hold for how it is paid: money into Kas only when some comes in
  * (a sale paid from the customer's Titipan or on bon takes none), and the bon when there is one.
  */
-function readyHintKey(sale: Pick<Sale, 'payment' | 'bon' | 'exchange'>): SalesKey {
-  let intoKas = sale.payment.paidByQr;
-  let fromDeposit = 0;
-  for (const payment of sale.payment.entry.payments) {
-    if (payment.account === DEPOSIT_METHOD) fromDeposit += payment.amount;
-    else intoKas += payment.amount;
-  }
-  const onBon = sale.bon.status === 'ok';
-  if (intoKas > 0 && !onBon && sale.exchange !== null) return 'sales.exchange.paidHint';
-  if (intoKas > 0) return onBon ? 'sales.hint.readyBon' : 'sales.hint.ready';
-  if (fromDeposit > 0) return onBon ? 'sales.hint.readyDepositBon' : 'sales.hint.readyDeposit';
-  if (onBon && (sale.exchange?.pays ?? 0) > 0) return 'sales.exchange.restBon';
-  return onBon ? 'sales.hint.readyAllBon' : 'sales.hint.ready';
+/** What saving does, where the cart does not show it: an exchange whose rest goes on bon. */
+function readyHintKey(sale: Pick<Sale, 'payment' | 'bon' | 'exchange'>): SalesKey | null {
+  const nothingPaid = sale.payment.entry.payments.length === 0 && sale.payment.paidByQr === 0;
+  return nothingPaid && sale.bon.status === 'ok' && (sale.exchange?.pays ?? 0) > 0
+    ? 'sales.exchange.restBon'
+    : null;
 }
 
 export function saleHintKey(
@@ -1218,7 +1210,7 @@ export function saleHintKey(
     Sale,
     'lines' | 'total' | 'unpriced' | 'payment' | 'ready' | 'discount' | 'bon' | 'exchange'
   >,
-): SalesKey {
+): SalesKey | null {
   if (sale.lines.length === 0) return 'sales.hint.empty';
   if (sale.unpriced.length > 0) return 'sales.hint.noPrice';
   if (sale.total === null) return 'sales.hint.loading';
@@ -1248,17 +1240,10 @@ export function saleHintKey(
   }
   if (sale.exchange?.blocked === true) return 'sales.exchange.cheaper';
   if (sale.ready) {
-    if (
-      sale.exchange !== null &&
-      sale.payment.entry.payments.length === 0 &&
-      sale.bon.applied === 0 &&
-      sale.payment.paidByQr === 0
-    ) {
-      return 'sales.exchange.coveredHint';
-    }
     if (sale.payment.paidByQr > sale.total) return 'sales.hint.paidTwice';
     // Paid in full by QR already (a cart carried on, or paid here): nothing more is taken.
-    if (sale.payment.paidByQr === sale.total) return 'sales.hint.paidByQr';
+    if (sale.payment.paidByQr > 0 && sale.payment.paidByQr === sale.total)
+      return 'sales.hint.paidByQr';
     return readyHintKey(sale);
   }
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.
@@ -1277,8 +1262,8 @@ export function saleHintKey(
 }
 
 /**
- * What the footer says under the cart: what still stands in the way of saving, or what saving does.
- * Null where the button says it already ("Tampilkan QR").
+ * What the footer says under the cart: what still stands in the way of saving, or what it does that the cart
+ * does not show. Null where the button says it already.
  */
 export function saleHint(
   sale: Pick<
@@ -1287,7 +1272,7 @@ export function saleHint(
   >,
 ): string | null {
   const key = saleHintKey(sale);
-  if (key === 'sales.hint.showQr') return null;
+  if (key === null || key === 'sales.hint.showQr') return null;
   const { entry } = sale.payment;
   // Something is in, not all of it: say how much is missing.
   if (key === 'sales.hint.payment' && entry.remaining > 0 && entry.payments.length > 0) {

@@ -91,6 +91,9 @@ function renderApp(): void {
 
 const RETAKE = 'Foto ulang';
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
+/** The slip the print dialog has chosen. */
+const chosenSlip = (): string | null | undefined =>
+  byTestId('repair.desk.print.slip').querySelector('[aria-checked="true"]')?.textContent;
 /** Where the store takes more than cash, the counter picks each payment's method itself. */
 function pick(line: string, method = 'Tunai'): void {
   fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('radio', { name: method }));
@@ -900,11 +903,7 @@ describe('counter app over demo data', () => {
       expect(printReceipt.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]),
     );
     // Then the bill the customer takes home is offered, as it stands after the handover.
-    await waitFor(() =>
-      expect(byTestId('repair.desk.print.about').textContent).toContain(
-        'Tagihan sekaligus bukti HP sudah diambil.',
-      ),
-    );
+    await waitFor(() => expect(chosenSlip()).toBe('Nota servisan'));
   });
 
   it('takes the rest by QRIS: the same QR again after closing, then paid and handed back', async () => {
@@ -1056,7 +1055,7 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
     await screen.findByTestId('repair.desk.print');
     // Repaired, so the bill is the slip offered first.
-    expect(byTestId('repair.desk.print.about').textContent).toContain('Tagihan');
+    expect(chosenSlip()).toBe('Nota servisan');
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await screen.findByTestId('repair.desk.print.ask');
     expect(print).toHaveBeenCalledTimes(1);
@@ -1065,7 +1064,7 @@ describe('counter app over demo data', () => {
     await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
 
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
-    expect((await screen.findByTestId('repair.desk.print.about')).textContent).toContain(
+    expect((await screen.findByTestId('repair.desk.print.reprint')).textContent).toContain(
       'Sudah dicetak 1 kali.',
     );
     spy.mockRestore();
@@ -1252,7 +1251,7 @@ describe('money after pickup on the servisan', () => {
     await openMore('Kembalikan uang');
     await screen.findByTestId('money.desk.refund');
     fireEvent.change(byTestId('money.desk.refund.amount'), { target: { value: '40000' } });
-    expect(text('money.desk.refund.limit')).toBe('MelebihibatasAnda,jadiperlupersetujuan.');
+    expect(text('money.desk.refund.limit')).toBe('MelebihibatasAnda.Perlupersetujuan.');
     expect(byTestId('money.desk.refund.lowersBill').textContent).toContain('40.000');
     fireEvent.change(byTestId('money.desk.refund.reason'), { target: { value: 'Garansi kaca' } });
     expect(byTestId('money.desk.refund.submit').textContent).toBe('Minta persetujuan');

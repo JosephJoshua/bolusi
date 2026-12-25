@@ -314,7 +314,6 @@
     "close": "Close order",
     "copied": "Message copied. Paste it into the supplier’s chat.",
     "copyFailed": "The message couldn’t be copied.",
-    "emptyHint": "Orders to suppliers show up here.",
     "currency": "Rp",
     "searchHint": "Search supplier or number",
     "filter": {

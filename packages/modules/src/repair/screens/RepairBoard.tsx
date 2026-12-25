@@ -468,9 +468,7 @@ export function RepairBoard({
                   }
                 : searching
                   ? { hint: tn('repair.board.noMatchesHint') }
-                  : view === 'active'
-                    ? { hint: tn('repair.board.emptyHint') }
-                    : {}),
+                  : {}),
           },
         };
       }

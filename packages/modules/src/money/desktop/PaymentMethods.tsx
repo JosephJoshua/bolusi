@@ -347,7 +347,6 @@ function MethodDialog({
       {form.choosesCentral ? (
         <Switch
           label={tm('money.methods.allStores')}
-          caption={tm('money.methods.allStoresCaption')}
           checked={form.central}
           onChange={form.setCentral}
           testId={`${testId}.central`}

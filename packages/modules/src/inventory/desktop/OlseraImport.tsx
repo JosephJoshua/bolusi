@@ -424,7 +424,6 @@ function CategoryChoices({
         open={open}
         onRequestClose={() => setOpen(false)}
         title={ti('inventory.olsera.categories.title')}
-        description={ti('inventory.olsera.categories.hint')}
         closeLabel={t('core.action.close')}
         size="lg"
         footer={

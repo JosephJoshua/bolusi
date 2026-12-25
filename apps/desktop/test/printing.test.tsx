@@ -110,7 +110,7 @@ describe('printing on the counter PC', () => {
     );
 
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
-    expect((await screen.findByTestId('repair.desk.print.about')).textContent).toContain(
+    expect((await screen.findByTestId('repair.desk.print.reprint')).textContent).toContain(
       'Sudah dicetak 1 kali.',
     );
   });
@@ -207,7 +207,7 @@ describe('printing on the counter PC', () => {
     fireEvent.click(byTestId('repair.desk.print.submit'));
     expect((await screen.findByRole('alert')).textContent).toContain('Printer tidak ditemukan');
     // Still open, and the next try is not a reprint.
-    expect(byTestId('repair.desk.print.about').textContent).not.toContain('Sudah dicetak');
+    expect(screen.queryByTestId('repair.desk.print.reprint')).toBeNull();
   });
 
   it('warns when the chosen printer was removed from Windows', async () => {

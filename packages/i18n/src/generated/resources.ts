@@ -81,7 +81,6 @@ const source = {
         notifications: 'Notifikasi',
         device: 'HP ini',
         language: 'Bahasa',
-        changePinSummary: 'PIN untuk masuk ke HP ini',
         staffPinsSummary: 'Buka kunci atau buat PIN baru',
         staffPinsLocked: '{count} PIN terkunci',
         notificationsSummary: 'Atur di pengaturan HP',
@@ -369,7 +368,6 @@ const source = {
           enterCurrent: 'Masukkan PIN lama',
           wrongCurrent: 'PIN lama salah. Coba lagi.',
           done: 'PIN berhasil diganti',
-          doneBody: 'Gunakan PIN baru mulai sekarang.',
         },
         reset: {
           noUsers: 'Belum ada karyawan lain di HP ini.',
@@ -438,8 +436,6 @@ const source = {
         notOwner: 'Akun ini bukan akun pemilik.',
         success: 'Pendaftaran selesai',
         successStore: 'Terdaftar di',
-        successNext: 'Berikutnya, pilih siapa yang menggunakan.',
-        successNextPersonal: 'Berikutnya, masuk dengan PIN.',
         finish: 'Lanjut',
         discardTitle: 'Batalkan pendaftaran?',
         discardMessage: 'Data yang sudah diisi akan hilang.',
@@ -480,9 +476,7 @@ const source = {
         addTitle: 'Karyawan baru',
         editTitle: 'Ubah karyawan',
         name: 'Nama',
-        nameHint: 'Muncul saat memilih nama di perangkat toko.',
         roles: 'Jabatan',
-        rolesHint: 'Bisa memilih lebih dari satu.',
         roleHint: {
           cashier: 'Menerima dan menyerahkan HP, menjual barang, dan memegang kas',
           technician: 'Mengerjakan servisan, termasuk foto sebelum dan sesudah',
@@ -591,7 +585,6 @@ const source = {
         settings: {
           account: 'Akun',
           pinTitle: 'PIN',
-          pinSummary: 'Untuk masuk di HP dan komputer toko.',
           thisPc: 'Komputer ini',
           staffOffline: 'Tidak ada internet. Coba lagi setelah terhubung.',
           handOverTitle: 'Giliran {name}',
@@ -632,11 +625,7 @@ const source = {
           printerGone: 'Printer tidak ditemukan',
           printerReminderHint: 'Nota belum bisa dicetak dari komputer ini.',
         },
-        startup: {
-          label: 'Buka saat Windows menyala',
-          caption: 'Bolusi terbuka otomatis saat komputer dinyalakan.',
-        },
-        language: { caption: 'Berlaku untuk semua orang di perangkat ini.' },
+        startup: { label: 'Buka saat Windows menyala' },
         media: {
           title: 'Kamera dan mikrofon',
           caption: 'Untuk foto nota, foto HP, dan video kepemilikan.',
@@ -709,7 +698,6 @@ const source = {
       rename: {
         titlePhone: 'Ganti nama HP',
         titlePc: 'Ganti nama komputer',
-        hint: 'Gunakan nama yang mudah dikenali di toko.',
         problem: { nameMissing: 'Isi nama dulu.', nameTooLong: 'Maksimal 64 karakter.' },
         failure: {
           offline: 'Tidak ada internet. Coba lagi nanti.',
@@ -722,7 +710,6 @@ const source = {
       password: {
         title: 'Ganti kata sandi',
         cardTitle: 'Kata sandi akun',
-        summary: 'Untuk mendaftarkan HP atau komputer baru.',
         current: 'Kata sandi saat ini',
         new: 'Kata sandi baru',
         repeat: 'Ulangi kata sandi baru',
@@ -741,15 +728,12 @@ const source = {
           unexpected: 'Kata sandi gagal diganti. Coba lagi.',
         },
         done: 'Kata sandi sudah diganti',
-        doneBody: 'Gunakan kata sandi baru saat mendaftarkan perangkat.',
       },
       roles: {
         loadFailed: 'Daftar jabatan gagal dimuat.',
         offlineTitle: 'Tidak ada internet',
         offlineHint: 'Muncul saat ada internet.',
         title: 'Jabatan karyawan',
-        settingsSummary: 'Atur hak setiap jabatan',
-        intro: 'Pilih apa saja yang boleh dilakukan jabatan ini.',
         ownersFixed: 'Jabatan pemilik tidak bisa diubah.',
         fixed: 'Tetap',
         add: 'Tambah jabatan',
@@ -845,7 +829,6 @@ const source = {
           stockCount: 'Hitung stok',
           stockCountHint: 'Mencatat jumlah di rak',
           stockCorrect: 'Koreksi pemakaian sparepart',
-          stockCorrectHint: 'Mengubah sparepart yang sudah terpakai',
           stockManage: 'Atur daftar barang',
           stockManageHint: 'Menambah dan mengubah barang',
           stockReceive: 'Terima barang masuk',
@@ -966,7 +949,6 @@ const source = {
         blockConfirm: 'Blokir',
         blocked: '{name} sudah diblokir.',
         empty: 'Belum ada perangkat lain',
-        emptyBody: 'Perangkat yang didaftarkan ke toko ini akan muncul di sini.',
         offlineTitle: 'Tidak ada internet',
         offlineHint: 'Daftar perangkat muncul saat ada internet.',
         failure: {
@@ -1032,8 +1014,6 @@ const source = {
           rateLimited: 'Terlalu sering salah. Coba lagi nanti.',
           failed: 'PIN persetujuan gagal disimpan. Coba lagi.',
           done: 'PIN persetujuan disimpan',
-          doneBody:
-            'Digunakan saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.',
           doneNotApproved: 'Tindakan tadi belum disetujui. Masukkan PIN baru Anda.',
           showPassword: 'Tampilkan kata sandi',
           hidePassword: 'Sembunyikan kata sandi',
@@ -2177,7 +2157,6 @@ const source = {
         signOutFailed: 'Gagal keluar. Coba lagi.',
         stay: 'Tetap masuk',
         requestTitle: 'Minta persetujuan pemilik',
-        requestLead: 'Browser ini bisa digunakan setelah disetujui pemilik.',
         requestSubmit: 'Minta persetujuan',
         waitingTitle: 'Menunggu persetujuan pemilik',
         waitingBody:
@@ -2412,7 +2391,6 @@ const source = {
           searching: 'Mencari…',
           none: 'Tidak ditemukan',
           noneHint: 'Coba kata lain.',
-          all: 'Semua pesan yang cocok sudah ditampilkan ({count}).',
           held: 'Tidak ada internet. Hanya menampilkan pesan di perangkat ini.',
           failed: 'Pencarian gagal. Coba lagi.',
           recent: 'Pencarian terakhir',
@@ -2673,7 +2651,6 @@ const source = {
       rejected: {
         banner: '{count} perubahan ditolak. Ketuk untuk melihat.',
         title: 'Ditolak ({count})',
-        explain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
         opMeta: '{opType} · {time}',
         opMetaSubject: '{opType} · {subject} · {time}',
         technicalDetails: 'Lihat detail untuk laporan',
@@ -2712,7 +2689,6 @@ const source = {
         savedHere: 'Disimpan di komputer ini dan disinkronkan otomatis.',
         offline: 'Disimpan di komputer ini. Akan disinkronkan saat ada internet.',
         mediaFailed: '{count} foto gagal dikirim. Foto tetap aman di komputer ini.',
-        rejectedExplain: 'Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.',
         rejectedBanner: '{count} perubahan ditolak.',
         firstSyncInstalling: 'Langkah 2/2 · Mengunduh ke komputer ini',
         firstSyncExplain: 'Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti.',
@@ -2983,7 +2959,6 @@ export const resources = {
           notifications: 'Notifications',
           device: 'This phone',
           language: 'Language',
-          changePinSummary: 'Your PIN for signing in on this phone',
           staffPinsSummary: 'Unlock or make a new PIN',
           staffPinsLocked: '{count, plural, one {# PIN locked} other {# PINs locked}}',
           notificationsSummary: 'Set in the phone’s settings',
@@ -3289,7 +3264,6 @@ export const resources = {
             enterCurrent: 'Enter your current PIN',
             wrongCurrent: 'That’s not your current PIN. Try again.',
             done: 'Your PIN is changed',
-            doneBody: 'Use the new PIN from now on.',
           },
           reset: {
             noUsers: 'There’s no other staff on this phone yet.',
@@ -3358,8 +3332,6 @@ export const resources = {
           notOwner: 'This isn’t an owner account.',
           success: 'All set',
           successStore: 'Enrolled in',
-          successNext: 'Next, choose who’s using it.',
-          successNextPersonal: 'Next, sign in with the PIN.',
           finish: 'Continue',
           discardTitle: 'Cancel enrollment?',
           discardMessage: 'What you entered will be lost.',
@@ -3402,9 +3374,7 @@ export const resources = {
           addTitle: 'New staff member',
           editTitle: 'Edit staff member',
           name: 'Name',
-          nameHint: 'Shown when picking an account on the store’s devices.',
           roles: 'Role',
-          rolesHint: 'You can pick more than one.',
           roleHint: {
             cashier: 'Take in and hand back devices, sell items and run the cash drawer',
             technician: 'Work on repairs, including before and after photos',
@@ -3516,7 +3486,6 @@ export const resources = {
           settings: {
             account: 'Account',
             pinTitle: 'PIN',
-            pinSummary: 'For signing in on the store’s phones and computers.',
             thisPc: 'This computer',
             staffOffline: 'This computer is offline. Connect it, then try again.',
             handOverTitle: '{name}’s turn',
@@ -3559,11 +3528,7 @@ export const resources = {
             printerGone: 'Printer not found',
             printerReminderHint: 'Slips cannot be printed from this computer yet.',
           },
-          startup: {
-            label: 'Open when Windows starts',
-            caption: 'Bolusi opens as soon as the computer is switched on.',
-          },
-          language: { caption: 'Applies to everyone on this device.' },
+          startup: { label: 'Open when Windows starts' },
           media: {
             title: 'Camera and microphone',
             caption: 'For receipt photos, phone photos and ownership videos.',
@@ -3638,7 +3603,6 @@ export const resources = {
         rename: {
           titlePhone: 'Rename this phone',
           titlePc: 'Rename this computer',
-          hint: 'Use a name people in the store will recognise.',
           problem: { nameMissing: 'Enter a name first.', nameTooLong: '64 characters at most.' },
           failure: {
             offline: 'Renaming needs internet. Connect this phone, then try again.',
@@ -3651,7 +3615,6 @@ export const resources = {
         password: {
           title: 'Change password',
           cardTitle: 'Account password',
-          summary: 'For registering a new phone or computer.',
           current: 'Current password',
           new: 'New password',
           repeat: 'Repeat the new password',
@@ -3670,15 +3633,12 @@ export const resources = {
             unexpected: 'The password has not changed. Try again in a moment.',
           },
           done: 'Password changed',
-          doneBody: 'Use the new password the next time a device is registered.',
         },
         roles: {
           loadFailed: 'The roles could not be loaded.',
           offlineTitle: 'Not connected to the internet',
           offlineHint: 'The roles show once this phone is online.',
           title: 'Staff roles',
-          settingsSummary: 'Choose what each role can do',
-          intro: 'Choose what this role can do.',
           ownersFixed: 'Owner roles can’t be changed.',
           fixed: 'Fixed',
           add: 'Add role',
@@ -3774,7 +3734,6 @@ export const resources = {
             stockCount: 'Count stock',
             stockCountHint: 'Record what is on the shelf',
             stockCorrect: 'Correct part use',
-            stockCorrectHint: 'Change parts already used',
             stockManage: 'Manage items',
             stockManageHint: 'Add and edit items',
             stockReceive: 'Receive incoming parts',
@@ -3895,7 +3854,6 @@ export const resources = {
           blockConfirm: 'Block',
           blocked: '{name} is blocked.',
           empty: 'No other devices yet',
-          emptyBody: 'Devices registered to this store will appear here.',
           offlineTitle: 'Not connected to the internet',
           offlineHint: 'The device list opens once this phone is online.',
           failure: {
@@ -3962,8 +3920,6 @@ export const resources = {
             rateLimited: 'Too many wrong tries. Try again later.',
             failed: 'The approval PIN was not saved. Try again.',
             done: 'Approval PIN saved',
-            doneBody:
-              'Used when you approve cancellations, discounts and other decisions on shared devices.',
             doneNotApproved:
               'The decision was not approved yet. Try it again with the new approval PIN.',
             showPassword: 'Show password',
@@ -5118,7 +5074,6 @@ export const resources = {
           signOutFailed: 'Could not sign out. Try again.',
           stay: 'Stay signed in',
           requestTitle: 'Ask the owner to approve',
-          requestLead: 'You can use this browser once an owner approves it.',
           requestSubmit: 'Ask for approval',
           waitingTitle: 'Waiting for the owner’s approval',
           waitingBody:
@@ -5342,7 +5297,6 @@ export const resources = {
             searching: 'Searching…',
             none: 'Nothing found',
             noneHint: 'Try another word.',
-            all: 'Every matching message is shown ({count}).',
             held: 'No internet yet. Only messages kept on this device are shown.',
             failed: 'The search did not work. Try again.',
             recent: 'Recent searches',
@@ -5604,7 +5558,6 @@ export const resources = {
           banner:
             '{count, plural, one {# change was rejected by the server. Tap to view.} other {# changes were rejected by the server. Tap to view.}}',
           title: 'Refused by the server ({count})',
-          explain: 'These changes didn’t count. Each one says why.',
           opMeta: '{opType} · {time}',
           opMetaSubject: '{opType} · {subject} · {time}',
           technicalDetails: 'Show details for support',
@@ -5646,7 +5599,6 @@ export const resources = {
           offline: 'Changes are saved on this computer and synced when it is online.',
           mediaFailed:
             '{count, plural, one {# photo couldn’t be sent. It’s safe on this computer.} other {# photos couldn’t be sent. They’re safe on this computer.}}',
-          rejectedExplain: 'These changes didn’t count. Each one says why.',
           rejectedBanner:
             '{count, plural, one {# change was rejected by the server.} other {# changes were rejected by the server.}}',
           firstSyncInstalling: 'Step 2 of 2 · Downloading and installing on this computer',

@@ -491,7 +491,6 @@ export function AttentionPage({
                 <StatePanel
                   icon={ClipboardCheck}
                   title={tn('repair.attention.empty')}
-                  hint={tn('repair.attention.emptyHint')}
                   testId={`${TEST_ID}.empty`}
                 />
               )
@@ -873,9 +872,6 @@ function RecurringPane({
           <Fact label={tm('money.recurring.amount')} value={copy.amount} />
           <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
         </FactGrid>
-        {onRecord === null ? null : (
-          <p className="text-body text-text-muted">{tm('money.recurring.recordHint')}</p>
-        )}
       </div>
       {onRecord === null && onSkip === null ? null : (
         <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">

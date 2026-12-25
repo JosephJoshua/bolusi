@@ -894,7 +894,6 @@ function HeldStep({
   const paid =
     sale.paidCarts.length === 0 ? null : (
       <>
-        <Text style={[styles.details, styles.paidAbout]}>{tsales('sales.paid.about')}</Text>
         {/* The amount beside the first line, the facts under it the row's whole width (§4). */}
         <Rows>
           {sale.paidCarts.map((one) => {
@@ -1747,7 +1746,6 @@ const styles = StyleSheet.create({
   pickList: { marginHorizontal: -space.lg, marginTop: space.sm },
   // A list under a section's text, its rows' own padding lining their text up with it.
   bleed: { marginHorizontal: -space.lg },
-  paidAbout: { marginBottom: space.sm },
   add: { marginTop: space.sm },
   fields: { gap: space.lg },
   rowCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },

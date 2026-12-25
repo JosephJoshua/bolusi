@@ -125,7 +125,6 @@
     "away": "Belum absen"
   },
   "board": {
-    "emptyHint": "Servisan yang masuk akan muncul di sini.",
     "noMatches": "Servisan tidak ditemukan.",
     "noMatchesHint": "Coba kata lain.",
     "priceChangeWaiting": "Harga perlu dikonfirmasi",
@@ -681,7 +680,6 @@
   "fees": {
     "title": "Biaya pembatalan",
     "summary": "Saat dibatalkan atau tidak bisa diperbaiki",
-    "intro": "Dibayar pelanggan jika servisan dibatalkan atau HP tidak bisa diperbaiki.",
     "beforeWork": "Belum mulai dikerjakan",
     "afterWork": "Sudah mulai dikerjakan",
     "save": "Simpan",
@@ -759,8 +757,6 @@
     "slip": "Nota",
     "intake": "Tanda terima",
     "handover": "Nota servisan",
-    "intakeAbout": "Bukti HP diterima toko.",
-    "handoverAbout": "Tagihan sekaligus bukti HP sudah diambil.",
     "reprint": "Sudah dicetak {count} kali.",
     "paper": "Kertas",
     "paperHalf": "Continuous ½",
@@ -867,8 +863,7 @@
       "brand": "Merek"
     },
     "settings": {
-      "discard": "Batalkan perubahan",
-      "slipLead": "Nama toko, logo, dan ketentuan yang tercetak di nota toko ini."
+      "discard": "Batalkan perubahan"
     },
     "options": {
       "dragHandle": "Geser atau gunakan panah untuk ubah urutan",
@@ -997,8 +992,7 @@
   },
   "paper": {
     "title": "Kertas nota",
-    "phoneSummary": "Ukuran kertas di HP ini",
-    "phoneHint": "Semua nota dari HP ini dicetak di kertas ini."
+    "phoneSummary": "Ukuran kertas di HP ini"
   },
   "uncollected": {
     "title": "Batas waktu",
@@ -1055,7 +1049,6 @@
   },
   "printer": {
     "title": "Printer dan kertas",
-    "hint": "Berlaku untuk semua nota dari komputer ini.",
     "hintBrowser": "Nota dicetak lewat jendela cetak browser. Untuk file PDF, pilih “Simpan sebagai PDF”.",
     "printer": "Printer",
     "refresh": "Cari printer kembali",
@@ -1171,8 +1164,7 @@
       "decided": "Perubahan harga ini sudah dijawab.",
       "failed": "Jawaban gagal dikirim. Periksa internet Anda, lalu coba lagi.",
       "newTotal": "Total baru",
-      "storeTitle": "Perubahan harga",
-      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini."
+      "storeTitle": "Perubahan harga"
     },
     "money": {
       "title": "Biaya",
@@ -1281,7 +1273,6 @@
   },
   "correct": {
     "title": "Ubah data servisan",
-    "about": "Perubahan dan data lama tersimpan di riwayat.",
     "reason": "Alasan perubahan (opsional)",
     "save": "Simpan perubahan",
     "claimDevice": "Ini klaim garansi, HP harus sama dengan servisan asal.",
@@ -1373,7 +1364,6 @@
       "failed": "Gagal dikirim. Cek internet, lalu coba lagi."
     },
     "empty": "Tidak ada yang perlu dicek.",
-    "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
     "col": {
       "what": "Apa",
       "on": "Terkait",
@@ -2059,8 +2049,7 @@
     "openTicket": "Buka servisan",
     "mine": "Semua servisan saya",
     "mineCount": "{count} HP",
-    "noWork": "Belum ada servisan untuk Anda",
-    "noWorkHint": "Servisan baru akan muncul di sini."
+    "noWork": "Belum ada servisan untuk Anda"
   },
   "practice": {
     "title": "Latihan",
@@ -2212,7 +2201,6 @@
     "askLate": "Jam sudah lewat",
     "unanswered": "Perlu dijawab",
     "waitsReply": "Menunggu balasan",
-    "replyHint": "Jika pelanggan setuju dengan jam ini, tekan \"Pelanggan setuju\".",
     "resend": "Kirim ulang jawaban",
     "agree": "Setujui",
     "customerAgreed": "Pelanggan setuju",
@@ -2258,7 +2246,6 @@
       "copy": "Salin link",
       "copied": "Link disalin.",
       "qr": "Kode QR link janji",
-      "qrHint": "Pelanggan bisa memindai kode ini.",
       "replace": "Ganti link",
       "replaceTitle": "Ganti link janji?",
       "replaceHint": "Link lama tidak bisa digunakan lagi. Bagikan link baru ke pelanggan.",

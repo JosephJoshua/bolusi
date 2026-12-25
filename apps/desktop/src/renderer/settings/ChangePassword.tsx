@@ -105,7 +105,6 @@ export function ChangePasswordDialog({
         >
           <CircleCheck size={40} strokeWidth={1.5} aria-hidden className="text-success" />
           <p className="text-heading font-semibold text-text">{t('auth.password.done')}</p>
-          <p className="text-body text-text-muted">{t('auth.password.doneBody')}</p>
         </div>
       ) : (
         <form

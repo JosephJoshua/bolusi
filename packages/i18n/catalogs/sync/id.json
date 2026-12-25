@@ -32,7 +32,6 @@
   "rejected": {
     "banner": "{count} perubahan ditolak. Ketuk untuk melihat.",
     "title": "Ditolak ({count})",
-    "explain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
     "opMeta": "{opType} · {time}",
     "opMetaSubject": "{opType} · {subject} · {time}",
     "technicalDetails": "Lihat detail untuk laporan",
@@ -72,7 +71,6 @@
     "savedHere": "Disimpan di komputer ini dan disinkronkan otomatis.",
     "offline": "Disimpan di komputer ini. Akan disinkronkan saat ada internet.",
     "mediaFailed": "{count} foto gagal dikirim. Foto tetap aman di komputer ini.",
-    "rejectedExplain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
     "rejectedBanner": "{count} perubahan ditolak.",
     "firstSyncInstalling": "Langkah 2/2 · Mengunduh ke komputer ini",
     "firstSyncExplain": "Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti."

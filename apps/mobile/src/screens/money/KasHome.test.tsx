@@ -682,7 +682,7 @@ describe('money back and lowered bills', () => {
     type(screen, 'money.reduce.amount', '40000');
     type(screen, 'money.reduce.reason', 'Pelanggan lama');
     await settle();
-    expect(text(screen, 'money.reduce.limit')).toBe('Melebihi batas Anda, jadi perlu persetujuan.');
+    expect(text(screen, 'money.reduce.limit')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(screen, 'money.reduce.primary')).toContain('Minta persetujuan');
     await press(screen, 'money.reduce.primary');
     expect(text(screen, 'money.kas.notice')).toContain('Permintaan dikirim');
@@ -808,7 +808,7 @@ describe('Riwayat', () => {
     );
     // Rp\u00A0200.000 is beyond it: said before any reason is typed, and it goes to an owner.
     await settle();
-    expect(text(screen, 'money.void.asks')).toBe('Melebihi batas Anda, jadi perlu persetujuan.');
+    expect(text(screen, 'money.void.asks')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(screen, 'money.void.primary')).toBe('Minta persetujuan');
     type(screen, 'money.void.reason', 'Salah metode');
     await settle();

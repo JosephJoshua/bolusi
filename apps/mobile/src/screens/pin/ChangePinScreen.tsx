@@ -98,7 +98,6 @@ export function ChangePinScreen({
           tone="success"
           icon="success"
           title={t('auth.pin.change.done')}
-          message={t('auth.pin.change.doneBody')}
           testID="change-pin-done"
         />
       ) : (

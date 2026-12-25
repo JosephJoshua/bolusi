@@ -587,7 +587,7 @@ describe('Kas on the PC', () => {
     );
     // Every payment today is beyond it: said up front, and the cancel goes to an owner.
     expect((await screen.findByTestId('money.desk.void.asks')).textContent).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
+      'Melebihi batas Anda. Perlu persetujuan.',
     );
     expect(byTestId('money.desk.void.submit').textContent).toBe('Minta persetujuan');
     fireEvent.change(byTestId('money.desk.void.reason'), { target: { value: 'Salah metode' } });

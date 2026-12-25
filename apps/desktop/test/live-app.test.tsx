@@ -295,7 +295,6 @@ describe('the PC over the offline core', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Periksa status sinkronisasi' }));
     const panel = await screen.findByTestId('desktop.sync.dialog');
     expect(panel.textContent).toContain('Ditolak (2)');
-    expect(panel.textContent).toContain('Perubahan ini tidak berlaku.');
   });
 
   it('lists a former staff member’s changes in Perlu dicek and takes them in for the owner', async () => {

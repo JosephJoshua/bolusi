@@ -361,7 +361,6 @@ export function CategoryDialog({
             <h3 id={`${testId}.fieldsTitle`} className="text-body font-semibold text-text">
               {ti('inventory.category.fields')}
             </h3>
-            <p className="text-small text-text-muted">{ti('inventory.category.fieldsHint')}</p>
           </div>
           {draft.fields.length === 0 ? null : (
             <div className="rounded-md border border-border" data-testid={`${testId}.fields`}>

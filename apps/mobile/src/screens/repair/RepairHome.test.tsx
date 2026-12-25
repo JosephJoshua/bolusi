@@ -616,7 +616,7 @@ describe('price changes and handover', () => {
     // Nothing in the store: the plain empty board.
     const before = await mount(h, h.cashierId);
     expect(before.query('ui.emptyState.cta')).toBeNull();
-    expect(text(before, 'ui.emptyState.hint')).toBe(tn('repair.board.emptyHint'));
+    expect(before.query('ui.emptyState.hint')).toBeNull();
     expect(text(before, 'repair.board.views.pickup')).toBe('Siap diambil');
     before.unmount();
 

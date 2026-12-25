@@ -81,7 +81,6 @@ it('counts the phones waiting for pickup on their tab, and an empty Aktif points
     ),
   );
   expect(screen.getByText('Belum ada servisan aktif.')).toBeTruthy();
-  expect(screen.queryByText('Servisan yang masuk akan muncul di sini.')).toBeNull();
   // An outlined button: "Servisan baru" stays the one filled action.
   const toPickup = byTestId('repair.desk.board.toPickup');
   expect(toPickup.textContent).toBe(`${String(waiting)} HP siap diambil`);

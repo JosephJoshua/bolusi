@@ -268,7 +268,6 @@ describe('a price change waiting for the customer', () => {
 
     const store = await screen.findByTestId('store-prices');
     expect(squashed(store)).toContain('Baterai−Rp50.000');
-    expect(store.textContent).toContain('Hubungi toko jika ada pertanyaan tentang perubahan ini.');
     expect(screen.queryByTestId('pending-prices')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Setuju' })).toBeNull();
   });

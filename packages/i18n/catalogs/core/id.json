@@ -76,7 +76,6 @@
     "notifications": "Notifikasi",
     "device": "HP ini",
     "language": "Bahasa",
-    "changePinSummary": "PIN untuk masuk ke HP ini",
     "staffPinsSummary": "Buka kunci atau buat PIN baru",
     "staffPinsLocked": "{count} PIN terkunci",
     "notificationsSummary": "Atur di pengaturan HP",

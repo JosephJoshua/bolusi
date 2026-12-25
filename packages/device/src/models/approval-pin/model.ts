@@ -213,11 +213,11 @@ export function setupFailureKey(
   return 'auth.approval.setup.failed';
 }
 
-/** What the finished step says: saved, and whether the decision that asked went ahead. */
+/** What the finished step adds to "saved": only that the decision that asked did not go ahead. */
 export function setupDoneKey(
   phase: Extract<SetupPhase, { kind: 'done' }>,
-): 'auth.approval.setup.doneBody' | 'auth.approval.setup.doneNotApproved' {
-  return phase.approved ? 'auth.approval.setup.doneBody' : 'auth.approval.setup.doneNotApproved';
+): 'auth.approval.setup.doneNotApproved' | null {
+  return phase.approved ? null : 'auth.approval.setup.doneNotApproved';
 }
 
 /** The new PIN step's question and tip, in the approval PIN's own words. */

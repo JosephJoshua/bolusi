@@ -894,7 +894,6 @@ function CartPane({
           <StatePanel
             icon={ShoppingCart}
             title={tsales(sale.exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')}
-            hint={tsales('sales.sell.cartEmptyHint')}
           />
         ) : (
           <>
@@ -1303,7 +1302,6 @@ function HeldDialog({
       {sale.paidCarts.length === 0 ? null : (
         <section className="flex flex-col gap-1" data-testid={`${dialog}.paid`}>
           <h3 className="text-body font-semibold text-text">{tsales('sales.paid.title')}</h3>
-          <p className="mb-1 text-small text-text-muted">{tsales('sales.paid.about')}</p>
           <ul className="-mx-2 flex flex-col">
             {sale.paidCarts.map((paid) => {
               const lines = paidLines(paid);

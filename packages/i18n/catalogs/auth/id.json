@@ -32,8 +32,7 @@
       "title": "Ganti PIN",
       "enterCurrent": "Masukkan PIN lama",
       "wrongCurrent": "PIN lama salah. Coba lagi.",
-      "done": "PIN berhasil diganti",
-      "doneBody": "Gunakan PIN baru mulai sekarang."
+      "done": "PIN berhasil diganti"
     },
     "reset": {
       "noUsers": "Belum ada karyawan lain di HP ini.",
@@ -101,8 +100,6 @@
     "notOwner": "Akun ini bukan akun pemilik.",
     "success": "Pendaftaran selesai",
     "successStore": "Terdaftar di",
-    "successNext": "Berikutnya, pilih siapa yang menggunakan.",
-    "successNextPersonal": "Berikutnya, masuk dengan PIN.",
     "finish": "Lanjut",
     "discardTitle": "Batalkan pendaftaran?",
     "discardMessage": "Data yang sudah diisi akan hilang.",
@@ -143,9 +140,7 @@
     "addTitle": "Karyawan baru",
     "editTitle": "Ubah karyawan",
     "name": "Nama",
-    "nameHint": "Muncul saat memilih nama di perangkat toko.",
     "roles": "Jabatan",
-    "rolesHint": "Bisa memilih lebih dari satu.",
     "roleHint": {
       "cashier": "Menerima dan menyerahkan HP, menjual barang, dan memegang kas",
       "technician": "Mengerjakan servisan, termasuk foto sebelum dan sesudah",
@@ -246,7 +241,6 @@
     "settings": {
       "account": "Akun",
       "pinTitle": "PIN",
-      "pinSummary": "Untuk masuk di HP dan komputer toko.",
       "thisPc": "Komputer ini",
       "staffOffline": "Tidak ada internet. Coba lagi setelah terhubung.",
       "handOverTitle": "Giliran {name}",
@@ -288,11 +282,7 @@
       "printerReminderHint": "Nota belum bisa dicetak dari komputer ini."
     },
     "startup": {
-      "label": "Buka saat Windows menyala",
-      "caption": "Bolusi terbuka otomatis saat komputer dinyalakan."
-    },
-    "language": {
-      "caption": "Berlaku untuk semua orang di perangkat ini."
+      "label": "Buka saat Windows menyala"
     },
     "media": {
       "title": "Kamera dan mikrofon",
@@ -366,7 +356,6 @@
   "rename": {
     "titlePhone": "Ganti nama HP",
     "titlePc": "Ganti nama komputer",
-    "hint": "Gunakan nama yang mudah dikenali di toko.",
     "problem": {
       "nameMissing": "Isi nama dulu.",
       "nameTooLong": "Maksimal 64 karakter."
@@ -382,7 +371,6 @@
   "password": {
     "title": "Ganti kata sandi",
     "cardTitle": "Kata sandi akun",
-    "summary": "Untuk mendaftarkan HP atau komputer baru.",
     "current": "Kata sandi saat ini",
     "new": "Kata sandi baru",
     "repeat": "Ulangi kata sandi baru",
@@ -400,16 +388,13 @@
       "rateLimited": "Terlalu banyak percobaan. Coba lagi nanti.",
       "unexpected": "Kata sandi gagal diganti. Coba lagi."
     },
-    "done": "Kata sandi sudah diganti",
-    "doneBody": "Gunakan kata sandi baru saat mendaftarkan perangkat."
+    "done": "Kata sandi sudah diganti"
   },
   "roles": {
     "loadFailed": "Daftar jabatan gagal dimuat.",
     "offlineTitle": "Tidak ada internet",
     "offlineHint": "Muncul saat ada internet.",
     "title": "Jabatan karyawan",
-    "settingsSummary": "Atur hak setiap jabatan",
-    "intro": "Pilih apa saja yang boleh dilakukan jabatan ini.",
     "ownersFixed": "Jabatan pemilik tidak bisa diubah.",
     "fixed": "Tetap",
     "add": "Tambah jabatan",
@@ -505,7 +490,6 @@
       "stockCount": "Hitung stok",
       "stockCountHint": "Mencatat jumlah di rak",
       "stockCorrect": "Koreksi pemakaian sparepart",
-      "stockCorrectHint": "Mengubah sparepart yang sudah terpakai",
       "stockManage": "Atur daftar barang",
       "stockManageHint": "Menambah dan mengubah barang",
       "stockReceive": "Terima barang masuk",
@@ -629,7 +613,6 @@
     "blockConfirm": "Blokir",
     "blocked": "{name} sudah diblokir.",
     "empty": "Belum ada perangkat lain",
-    "emptyBody": "Perangkat yang didaftarkan ke toko ini akan muncul di sini.",
     "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar perangkat muncul saat ada internet.",
     "failure": {
@@ -695,7 +678,6 @@
       "rateLimited": "Terlalu sering salah. Coba lagi nanti.",
       "failed": "PIN persetujuan gagal disimpan. Coba lagi.",
       "done": "PIN persetujuan disimpan",
-      "doneBody": "Digunakan saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.",
       "doneNotApproved": "Tindakan tadi belum disetujui. Masukkan PIN baru Anda.",
       "showPassword": "Tampilkan kata sandi",
       "hidePassword": "Sembunyikan kata sandi"
@@ -1870,7 +1852,6 @@
     "signOutFailed": "Gagal keluar. Coba lagi.",
     "stay": "Tetap masuk",
     "requestTitle": "Minta persetujuan pemilik",
-    "requestLead": "Browser ini bisa digunakan setelah disetujui pemilik.",
     "requestSubmit": "Minta persetujuan",
     "waitingTitle": "Menunggu persetujuan pemilik",
     "waitingBody": "Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini terbuka otomatis setelah disetujui.",
@@ -2116,7 +2097,6 @@
       "searching": "Mencari…",
       "none": "Tidak ditemukan",
       "noneHint": "Coba kata lain.",
-      "all": "Semua pesan yang cocok sudah ditampilkan ({count}).",
       "held": "Tidak ada internet. Hanya menampilkan pesan di perangkat ini.",
       "failed": "Pencarian gagal. Coba lagi.",
       "recent": "Pencarian terakhir",

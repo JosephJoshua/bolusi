@@ -350,7 +350,6 @@
     "serviceCaption": "Sold with no stock, such as Pasang tempered glass or Ongkir. Cannot be changed once saved.",
     "serviceFixedCaption": "A Jasa category: sold with no stock. Cannot be changed.",
     "fields": "Fields",
-    "fieldsHint": "What every item in this category fills in.",
     "addField": "Add field",
     "fieldLabel": "Field name",
     "fieldLabelPlaceholder": "For example: Quality",
@@ -993,7 +992,6 @@
     },
     "categories": {
       "title": "Categories",
-      "hint": "Olsera’s categories and where they go in Barang.",
       "products": "{count} products",
       "new": "{name} (new)",
       "none": "No category",

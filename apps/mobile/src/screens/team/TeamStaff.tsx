@@ -85,7 +85,6 @@ function StaffRows({
         <ListRow
           leading={<RowIcon name="roles" />}
           primaryText={t('auth.roles.title')}
-          secondaryText={t('auth.roles.settingsSummary')}
           onPress={onOpenRoles}
           testID="team.staff.roles"
         />

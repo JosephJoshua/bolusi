@@ -486,9 +486,7 @@ export function RepairBoardPage({
                 />
               ),
             }
-          : view === 'active'
-            ? { hint: tn('repair.board.emptyHint') }
-            : {})}
+          : {})}
     />
   );
 

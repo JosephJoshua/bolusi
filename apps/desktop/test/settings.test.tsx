@@ -573,9 +573,7 @@ describe('Settings on the PC', () => {
     expect(options[0]!.getAttribute('aria-checked')).toBe('true');
 
     fireEvent.click(within(choice).getByText('English'));
-    await waitFor(() =>
-      expect(byTestId('desktop.settings').textContent).toContain('Applies to everyone'),
-    );
+    await waitFor(() => expect(byTestId('desktop.settings').textContent).toContain('Language'));
     expect(callsTo('device.setLocale')).toEqual([[TECH.id, 'en']]);
     // Still on "This computer", with the side menu in English too.
     expect(byTestId('desktop.settings.computer')).toBeTruthy();

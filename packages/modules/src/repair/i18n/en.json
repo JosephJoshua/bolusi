@@ -125,7 +125,6 @@
     "away": "Not clocked in"
   },
   "board": {
-    "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
     "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
@@ -681,7 +680,6 @@
   "fees": {
     "title": "Cancellation fees",
     "summary": "When cancelled or beyond repair",
-    "intro": "What the customer pays when a repair is cancelled or the phone can’t be repaired.",
     "beforeWork": "Work hasn’t started",
     "afterWork": "Work has started",
     "save": "Save",
@@ -759,8 +757,6 @@
     "slip": "Slip",
     "intake": "Receipt",
     "handover": "Repair bill",
-    "intakeAbout": "Proof the store received the phone.",
-    "handoverAbout": "The bill and proof of pickup.",
     "reprint": "{count, plural, one {Printed once already.} other {Printed # times already.}}",
     "paper": "Paper",
     "paperHalf": "Half form",
@@ -867,8 +863,7 @@
       "brand": "Brand"
     },
     "settings": {
-      "discard": "Discard changes",
-      "slipLead": "The store name, logo and terms printed on this store’s slips."
+      "discard": "Discard changes"
     },
     "options": {
       "dragHandle": "Drag to reorder, or use the up and down arrows",
@@ -997,8 +992,7 @@
   },
   "paper": {
     "title": "Slip paper",
-    "phoneSummary": "Paper size on this phone",
-    "phoneHint": "Every slip from this phone prints on this paper."
+    "phoneSummary": "Paper size on this phone"
   },
   "uncollected": {
     "title": "Time limits",
@@ -1055,7 +1049,6 @@
   },
   "printer": {
     "title": "Printer and paper",
-    "hint": "Used for every slip from this computer.",
     "hintBrowser": "Slips print through the browser’s print window. For a PDF file, choose “Save as PDF”.",
     "printer": "Printer",
     "refresh": "Look for printers again",
@@ -1171,8 +1164,7 @@
       "decided": "This price change was already answered.",
       "failed": "Your answer was not sent. Check your internet connection, then try again.",
       "newTotal": "New total",
-      "storeTitle": "Price changes",
-      "storeHint": "Contact the store if you have questions about this change."
+      "storeTitle": "Price changes"
     },
     "money": {
       "title": "Cost",
@@ -1281,7 +1273,6 @@
   },
   "correct": {
     "title": "Edit servisan details",
-    "about": "The change is kept in the history, with what it was before.",
     "reason": "Why the change? (optional)",
     "save": "Save changes",
     "claimDevice": "This is a warranty claim, so the phone stays the one from the original servisan.",
@@ -1373,7 +1364,6 @@
       "failed": "Could not be sent. Check the internet and try again."
     },
     "empty": "Nothing to check.",
-    "emptyHint": "Requests for approval and anything else you need to handle show up here.",
     "col": {
       "what": "What",
       "on": "On",
@@ -2059,8 +2049,7 @@
     "openTicket": "Open repair",
     "mine": "All my repairs",
     "mineCount": "{count} phones",
-    "noWork": "No repairs for you yet",
-    "noWorkHint": "New repairs will show up here."
+    "noWork": "No repairs for you yet"
   },
   "practice": {
     "title": "Practice",
@@ -2212,7 +2201,6 @@
     "askLate": "Its hour passed",
     "unanswered": "Needs an answer",
     "waitsReply": "Waiting for a reply",
-    "replyHint": "If this time suits the customer, tap \"Customer agreed\".",
     "resend": "Send the answer again",
     "agree": "Agree",
     "customerAgreed": "Customer agreed",
@@ -2258,7 +2246,6 @@
       "copy": "Copy link",
       "copied": "Link copied.",
       "qr": "QR code of the booking link",
-      "qrHint": "Customers can scan this code.",
       "replace": "Replace link",
       "replaceTitle": "Replace the booking link?",
       "replaceHint": "The old link stops working. Share the new one with customers.",

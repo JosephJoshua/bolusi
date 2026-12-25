@@ -298,7 +298,6 @@ function SyncStatusDialog({
             <h3 className="text-heading font-semibold text-text">
               {t('sync.rejected.title', { count: refused.length })}
             </h3>
-            <p className="text-small text-text-muted">{t('sync.pc.rejectedExplain')}</p>
             <OpList rows={refused.slice(0, rejectedShown)} now={input.now} held={false} />
             {refused.length > rejectedShown ? (
               <Button
