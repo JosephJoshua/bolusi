@@ -116,11 +116,17 @@ async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTab
         Object.values(one.lines).reduce((sum, value) => sum + value, 0),
       );
     }
+    // Read as one business, so what the stores asked each other (a Gudang's harga kirim) is no profit.
+    let together = 0;
+    for (const one of (await storeProfits(db, ids(cost), period, { combined: true })).values()) {
+      together += Object.values(one.lines).reduce((sum, value) => sum + value, 0);
+    }
     const asRows = (map: Map<string, number>) => [...map].map(([key, value]) => ({ key, value }));
     return {
       payments: byStore(scope, money, await measureRows(db, 'money.payments', args(money))),
       income: byStore(scope, cost, asRows(income)),
       profit: byStore(scope, cost, asRows(profit)),
+      together: profits.size < scope.storeIds.length ? null : together,
       returned: byStore(scope, repair, await measureRows(db, 'repair.returned', args(repair))),
       cash: byStore(scope, money, await cashDifferences(db, ids(money), period)),
     };
@@ -133,8 +139,7 @@ async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTab
         (id) => [id, permille(of.profit.get(id) ?? null, of.income.get(id) ?? null)] as const,
       ),
     );
-  const totalMargin = (of: typeof now) =>
-    permille(sumOf(of.profit.values()), sumOf(of.income.values()));
+  const totalMargin = (of: typeof now) => permille(of.together, sumOf(of.income.values()));
   const rupiah = (id: ReportColumnId): ReportColumn => ({ id, unit: 'rupiah', compares: true });
   return [
     tableOf({
@@ -145,7 +150,13 @@ async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTab
       columns: [
         { column: rupiah('payments'), now: now.payments, before: before.payments },
         { column: rupiah('income'), now: now.income, before: before.income },
-        { column: rupiah('profit'), now: now.profit, before: before.profit },
+        {
+          column: rupiah('profit'),
+          now: now.profit,
+          before: before.profit,
+          total: now.together,
+          totalBefore: before.together,
+        },
         {
           column: { id: 'margin', unit: 'permille', compares: true },
           now: margin(now),

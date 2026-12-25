@@ -27,10 +27,12 @@ import {
   stockJournal,
   type Lot,
   type LotEvent,
+  RESTOCK_SOURCE_KINDS,
   type SettlementOutcome,
   type StockEntry,
   type StockEntryKind,
   type StockJournal,
+  type StockSourceKind,
 } from '@bolusi/modules/inventory';
 import { landedTotals, type LandedLine, type ReturnOutcome } from '@bolusi/modules/purchasing';
 import {
@@ -161,7 +163,8 @@ function need(map: Map<string, Set<string>>, storeId: string, itemId: string): v
 
 /**
  * Refolds each store's parts with what came from another of `stores` at the sender's average when
- * it left, in place of the price the sender asked (a Gudang's harga kirim).
+ * it left, in place of the price the sender asked (a Gudang's harga kirim), however many of the
+ * stores the goods went through.
  */
 async function atSenderCost(
   db: TenantDb,
@@ -201,19 +204,41 @@ async function atSenderCost(
     (folds.get(storeId)?.get(itemId) ?? senders.get(storeId)?.get(itemId))?.fold.at.get(
       movementId,
     ) ?? null;
-  // Every sender's average first, from its own receipts, before any receiver is refolded.
-  const prices = new Map(
-    mine.map((row) => [row.id, senderAverage(row.senderId, row.itemId, row.sentId)] as const),
-  );
-  for (const row of mine) {
-    const items = folds.get(row.storeId)!;
-    const { rows, terms } = items.get(row.itemId)!;
-    if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) continue;
-    const repriced = rows.map((one) =>
-      prices.has(one.id) ? { ...one, unitCost: prices.get(one.id)! } : one,
+  // Goods sent on carry what they came in at, so each store refolded may change what the next one
+  // got: again until nothing changes, which takes as many rounds as the longest way goods went.
+  for (let round = 0; round <= mine.length; round += 1) {
+    const prices = new Map(
+      mine.map((row) => [row.id, senderAverage(row.senderId, row.itemId, row.sentId)] as const),
     );
-    items.set(row.itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
+    let changed = false;
+    for (const row of mine) {
+      const items = folds.get(row.storeId)!;
+      const { rows, terms } = items.get(row.itemId)!;
+      if (!rows.some((one) => prices.has(one.id) && one.unitCost !== prices.get(one.id))) continue;
+      changed = true;
+      const repriced = rows.map((one) =>
+        prices.has(one.id)
+          ? { ...one, unitCost: prices.get(one.id)!, totalCost: null }
+          : carriesOwnAverage(one)
+            ? { ...one, unitCost: null, totalCost: null }
+            : one,
+      );
+      items.set(row.itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
+    }
+    if (!changed) return;
   }
+}
+
+/**
+ * Whether the server froze a movement at the store's own average (a send, and its parts back),
+ * which holds the harga kirim: read as one business it goes at the average without it.
+ */
+function carriesOwnAverage(movement: StockMovement): boolean {
+  return (
+    movement.kind === 'sent' ||
+    (movement.kind === 'received' &&
+      RESTOCK_SOURCE_KINDS.includes(movement.useKind as StockSourceKind))
+  );
 }
 
 /**
