@@ -26,21 +26,6 @@ test('a bank account another store uses too is matched up to the day that store 
   await shoot(page, 'shared-result');
 });
 
-test('QRIS payments left out are picked from the result', async ({ page }) => {
-  await page.goto('/?screen=repair&state=owner');
-  await toServisan(page);
-  await page.getByTestId('shell-tabs.kas').click();
-  await page.getByTestId('money.kas.checks.open').click();
-  await page.getByTestId('money.checks.file').click();
-  const qris = page.getByTestId('money.checks.statement').getByRole('switch').first();
-  await qris.click();
-  await page.getByRole('button', { name: 'Pilih file' }).click();
-  await expect(page.getByTestId('money.checks.statement.leftOut')).toBeVisible();
-  await shoot(page, 'left-out');
-  await page.getByTestId('money.checks.statement.pickQris').click();
-  await expect(qris).toBeVisible();
-});
-
 test('an owner ticks payments off with a statement file', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);
@@ -90,7 +75,9 @@ test('a QRIS switched off is said to be left out, and stays off on this device',
   await page.getByRole('button', { name: 'Pilih file' }).click();
   await expect(page.getByTestId('money.checks.statement.leftOut')).toContainText('QRIS');
   await shoot(page, 'qris-left-out');
-  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  // The way to say which QRIS are paid into this account.
+  await page.getByTestId('money.checks.statement.pickQris').click();
+  await expect(page.getByRole('switch').first()).toBeVisible();
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await page.getByTestId('money.checks.file').click();
   await expect(page.getByRole('switch').first()).not.toBeChecked();

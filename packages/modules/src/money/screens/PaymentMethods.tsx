@@ -15,7 +15,6 @@ import {
   SegmentedControl,
   SwitchRow,
   TextInput,
-  Banner,
   color,
   size,
   space,
@@ -494,8 +493,8 @@ export function DrawerForm({
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}
       onPrimary={() => form.save(onDone, onCancel)}
-      // The banner beside the switch says what to do first.
       primaryDisabled={form.holdsCash !== null}
+      primaryHint={form.holdsCash ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -566,9 +565,6 @@ export function DrawerForm({
             onValueChange={form.setActive}
             testID={`${testID}.active`}
           />
-        )}
-        {form.holdsCash === null ? null : (
-          <Banner variant="warning" message={form.holdsCash} testID={`${testID}.holdsCash`} />
         )}
       </View>
     </FlowScreen>

@@ -164,7 +164,7 @@ function PaymentFormStep({
           : tp('purchasing.pay.save', { amount: formatMoney(form.amount) })
       }
       onPrimary={form.save}
-      primaryDisabled={!form.ready}
+      primaryDisabled={form.gap !== null}
       primaryHint={form.gap ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}

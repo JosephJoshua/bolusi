@@ -174,7 +174,7 @@ export interface ReportCell {
   readonly value: number | null;
   /** "Rp 1.200.000", "12,5%", "3": "–" where it cannot be read. */
   readonly text: string;
-  /** "naik 25%", "turun Rp 50.000", "Dari 0", or null when not compared or unchanged. */
+  /** "naik 25%", "turun Rp 50.000", "dari 0", or null when not compared or unchanged. */
   readonly change: string | null;
   /** The same for a narrow table column, its arrow saying the direction: "↑ 25%". */
   readonly changeShort: string | null;

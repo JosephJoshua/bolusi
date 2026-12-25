@@ -759,7 +759,7 @@
     "savedShared": "{count} transaksi ditandai cocok. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
     "behind": "Dicocokkan sampai {to} karena {store} terakhir tersambung {day}. Sambungkan toko itu, lalu pilih file lagi.",
     "behindHere": "Dicocokkan sampai {to} karena ada perangkat toko ini yang terakhir tersambung {day}. Sambungkan perangkat itu, lalu pilih file lagi.",
-    "leftOut": "{count} pembayaran QRIS belum dicocokkan. Pilih dulu QRIS yang masuk ke rekening ini.",
+    "leftOut": "{count} pembayaran QRIS belum dicocokkan.",
     "pickQris": "Pilih QRIS"
   },
   "receiptScan": {

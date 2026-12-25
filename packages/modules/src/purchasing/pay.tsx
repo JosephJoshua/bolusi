@@ -28,10 +28,8 @@ export interface PayForm {
   readonly dirty: boolean;
   readonly sources: QueryState<readonly PaymentSourceRow[]>;
   readonly retrySources: () => void;
-  /** What still has to be filled in, as the screen says it over the button. */
+  /** What still keeps it from being saved, in a few words beside the button. */
   readonly gap: string | null;
-  /** Nothing stands in the way of saving it. */
-  readonly ready: boolean;
   /** The drawer paid from holds less than the amount, and what to do: said under the source. */
   readonly short: string | null;
   /** The amount typed, or null while there is none. */
@@ -145,8 +143,8 @@ function usePaymentForm(
           },
         )
       : null;
-  const gap = missing === null ? null : tp(missing);
-  const ready = gap === null && short === null;
+  const gap =
+    missing !== null ? tp(missing) : short !== null ? tp('purchasing.pay.drawerShort') : null;
   return {
     draft,
     setDraft: (next) => {
@@ -157,14 +155,13 @@ function usePaymentForm(
     sources,
     retrySources: () => setNonce((n) => n + 1),
     gap,
-    ready,
     short,
     amount,
     above: payAboveBalance(draft, owed),
     bank,
     runner,
     save: () => {
-      if (!ready) return;
+      if (gap !== null) return;
       void runner
         .run(() => submit(draft, bank))
         .then((result) => {

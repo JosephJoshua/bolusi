@@ -159,6 +159,9 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.drawerForm.name').fill('Laci utama');
     await drawerForm.getByText('Aktif', { exact: true }).click();
     await expect(drawerForm).toContainText('Laci ini masih berisi');
+    await expect(page.getByTestId('money.desk.drawerForm.submit')).toBeDisabled();
+    await check(`drawer-holds-cash-${size}`);
+    await drawerForm.getByText('Aktif', { exact: true }).click();
     await page.getByTestId('money.desk.drawerForm.submit').click();
     await expect(drawerForm).toContainText('Sudah ada laci dengan nama ini.');
     await check(`drawer-refused-${size}`);

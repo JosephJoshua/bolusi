@@ -759,7 +759,7 @@
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
     "behind": "Matched up to {to} because {store} was last connected {day}. Connect that store, then pick the file again.",
     "behindHere": "Matched up to {to} because a device of this store was last connected {day}. Connect it, then pick the file again.",
-    "leftOut": "{count} QRIS payments are not matched yet. First choose the QRIS paid into this account.",
+    "leftOut": "{count} QRIS payments are not matched yet.",
     "pickQris": "Choose QRIS"
   },
   "receiptScan": {

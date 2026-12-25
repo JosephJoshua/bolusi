@@ -130,7 +130,7 @@ function PaymentDialog({
           : tp('purchasing.pay.save', { amount: formatMoney(form.amount) })
       }
       onSubmit={form.save}
-      submitDisabled={!form.ready}
+      submitDisabled={form.gap !== null}
       hint={form.gap}
       size="sm"
       testId={testId}

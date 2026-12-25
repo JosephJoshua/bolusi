@@ -136,7 +136,7 @@ test('a drawer keeps its own name, and is not switched off while money is in it'
   await tap(page, 'settings-payment-methods');
   await page.getByTestId('money.methods').getByText('Laci aksesoris').first().click();
   await tap(page, 'money.drawerForm.active');
-  await expect(page.getByTestId('money.drawerForm.holdsCash')).toContainText('50.000');
+  await expect(page.getByTestId('money.drawerForm.primaryHint')).toContainText('50.000');
   await shoot(page, 'drawer-holds-cash');
   await expect(page.getByTestId('money.drawerForm.primary')).toBeDisabled();
   // Switched on again it saves as usual.

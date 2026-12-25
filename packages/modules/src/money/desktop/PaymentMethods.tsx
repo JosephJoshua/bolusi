@@ -425,8 +425,8 @@ function DrawerDialog({
       onClose={onClose}
       submitLabel={tm('money.methods.save')}
       onSubmit={() => form.save(onDone, onClose)}
-      // The banner beside the switch says what to do first.
       submitDisabled={form.holdsCash !== null}
+      hint={form.holdsCash}
       size="md"
       testId={testId}
     >
@@ -493,7 +493,6 @@ function DrawerDialog({
           testId={`${testId}.active`}
         />
       )}
-      {form.holdsCash === null ? null : <Banner tone="warning" message={form.holdsCash} />}
     </MoneyDialog>
   );
 }
