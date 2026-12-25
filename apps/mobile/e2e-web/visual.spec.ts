@@ -1137,7 +1137,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   page,
 }) => {
   await open(page, 'reports', 'stores');
-  await expect(page.getByTestId('reports-range')).toContainText('Dibandingkan dengan');
+  await expect(page.getByTestId('reports-range')).toContainText('Dibanding');
   await expect(page.getByTestId('reports-table-stores-total-payments')).toContainText('Rp');
   await check(page, 'screens', 'reports-stores');
   await page.getByTestId('reports-table-stores-total').scrollIntoViewIfNeeded();
@@ -1393,7 +1393,7 @@ test('Tanya AI: a corrected store cost takes the place of the first, so one is s
   // Corrected once more: the saved one is cancelled in Kas first.
   await ask('Jadi 450 ribu');
   await expect(drafts).toHaveCount(3);
-  await expect(drafts.last()).toContainText('sudah ada di Kas');
+  await expect(drafts.last()).toContainText('sudah di Kas');
   await check(page, 'screens', 'assistant-draft-earlier');
 });
 

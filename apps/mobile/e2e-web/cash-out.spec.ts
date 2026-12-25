@@ -167,7 +167,7 @@ test('an owner photographs a receipt first and the cost is filled from it', asyn
   await shoot(page, 'scan-empty');
   await tap(page, 'money.move.receipt.press');
   // The reading fills only what is empty, and says so beside the photo.
-  await expect(page.getByTestId('money.move.receiptNote')).toContainText('Diisi dari nota');
+  await expect(page.getByTestId('money.move.receiptNote')).toContainText('Terisi dari nota');
   await expect(page.getByTestId('money.move.amount.field')).toHaveValue(/50/);
   await expect(page.getByTestId('money.move.reason.field')).toHaveValue('Bensin motor');
   await shoot(page, 'scan-filled');
@@ -191,8 +191,8 @@ test('an owner is told when taking money would leave too little, and may still t
   await fill(page, 'money.move.amount', '3000000');
   await fill(page, 'money.move.reason', 'Setor');
   const note = page.getByTestId('money.move.spend');
-  await expect(note).toContainText('Setelah ini, uang diperkirakan tinggal');
-  await expect(note).toContainText('keluarkan paling banyak');
+  await expect(note).toContainText('Setelah ini, sisa uang diperkirakan');
+  await expect(note).toContainText('agar tetap aman');
   await shoot(page, 'spend-warning');
   // An amount that leaves enough says nothing.
   await fill(page, 'money.move.amount', '500000');

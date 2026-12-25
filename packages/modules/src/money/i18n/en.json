@@ -370,7 +370,7 @@
     "chargeToo": "The bank fee of {amount} is cancelled too.",
     "chargeExplain": "The record stays, marked as cancelled. The money moved does not change.",
     "cashExplain": "The record stays, marked cancelled. The drawer is counted as if it was never recorded, including later counts.",
-    "withEarlier": "With earlier reductions on this servisan, the total is {amount}.",
+    "withEarlier": "With earlier reductions on this repair, the total is {amount}.",
     "cardTitle": "Cancel the settlement",
     "cardSave": "Cancel settlement",
     "cardExplain": "The record stays, marked cancelled. Its payments move to the next settlement."

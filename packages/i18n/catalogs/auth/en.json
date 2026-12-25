@@ -308,11 +308,11 @@
     "formTitle": "{role} limits",
     "intro": "Above these limits, a store owner must approve.",
     "priceDrop": "Discount",
-    "priceDropHint": "Per servisan, including price drops and cancel-fee cuts",
+    "priceDropHint": "Per repair, including price drops and cancel-fee cuts",
     "refund": "Refund",
-    "refundHint": "Per servisan, including voided payments and deposits",
+    "refundHint": "Per repair, including voided payments and deposits",
     "credit": "Pay later",
-    "creditHint": "Per servisan: what is still owed when the phone goes home",
+    "creditHint": "Per repair: what is still owed when the phone goes home",
     "stockLoss": "Stock loss",
     "stockLossHint": "Per stock count: value of missing items, at cost",
     "advance": "Kasbon",
@@ -639,7 +639,7 @@
       "notSetTitle": "No approval PIN yet",
       "notSetBody": "Make your approval PIN first. It is different from your sign-in PIN.",
       "create": "Make approval PIN",
-      "about": "To record: {action}",
+      "about": "Action: {action}",
       "aboutDecision": "Approving: {decision}",
       "forgot": "Forgot your approval PIN?",
       "offlineNotice": "No internet yet. You can enter the PIN once connected.",
@@ -656,7 +656,7 @@
       "proofHint": {
         "current": "To change your PIN.",
         "password": "If you have none yet or forgot it.",
-        "owner": "The owner enters their approval PIN on this phone."
+        "owner": "The owner enters their approval PIN here"
       },
       "currentPrompt": "Enter your current approval PIN",
       "passwordLabel": "Account password",
@@ -966,10 +966,10 @@
       "openCard": "Open summary",
       "look": {
         "repair": {
-          "received": "Only {value} servisan in",
-          "returned": "{value} servisan collected",
-          "cancelled": "{value} servisan cancelled",
-          "late": "{value} servisan late"
+          "received": "Only {value} repairs in",
+          "returned": "{value} repairs collected",
+          "cancelled": "{value} repairs cancelled",
+          "late": "{value} repairs late"
         },
         "money": {
           "payments": "Only {value} paid in",
@@ -1259,7 +1259,7 @@
     "open": {
       "kas": "Open Kas",
       "kasAt": "Open Kas at {store}",
-      "board": "Open Servisan",
+      "board": "Open Repairs",
       "late": "See the late ones",
       "parts": "Open Barang",
       "low": "See what to order",
@@ -1499,7 +1499,7 @@
     "up": "↑ up {change}",
     "down": "↓ down {change}",
     "explain": {
-      "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
+      "profit": "Income counts when a repair is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds.",
       "stockCard": "Damaged stock is not counted.",
@@ -2248,15 +2248,15 @@
       "failed": "The photo or video could not be added. Try again."
     },
     "card": {
-      "ticket": "Servisan",
+      "ticket": "Repairs",
       "item": "Item",
       "customer": "Customer",
       "sale": "Sale",
       "bill": "Supplier bill",
       "transfer": "Transfer",
       "pick": "Choose a store record",
-      "search": "Search a servisan, a customer, an item or a receipt number",
-      "hint": "Type a servisan number, a customer name, an item name or a receipt number.",
+      "search": "Search a repair, a customer, an item or a receipt number",
+      "hint": "Type a repair number, a customer name, an item name or a receipt number.",
       "open": "Open",
       "closed": "Cannot be opened",
       "remove": "Remove the card"

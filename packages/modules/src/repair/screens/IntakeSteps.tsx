@@ -205,7 +205,7 @@ export function CustomerStep({
       />
       <View style={repairStyles.gap}>
         <TextInput
-          label={tn('repair.customer.phone')}
+          label={tn('repair.customer.phoneOptional')}
           placeholder={tn('repair.customer.phoneHint')}
           value={customer.phone}
           onChangeText={(phone) => update({ customer: { ...customer, phone: phoneText(phone) } })}

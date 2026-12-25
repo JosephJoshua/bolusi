@@ -1268,7 +1268,7 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'offered.png') });
   await lost.click();
   const dialog = page.getByTestId('repair.desk.lost');
-  await expect(dialog).toContainText('Tidak ada biaya yang ditagih');
+  await expect(dialog).toContainText('tanpa biaya');
   // The DP it holds goes back through Kas.
   await expect(page.getByTestId('repair.desk.lost.downPayment')).toContainText(
     /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat Kas\./,

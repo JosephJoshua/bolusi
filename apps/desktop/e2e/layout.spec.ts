@@ -133,7 +133,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await proofCamera.getByTestId('desktop.camera.use').click();
     await expect(proofCamera).toBeHidden();
     await expect(page.getByTestId('repair.desk.handover.photoWarning')).toContainText(
-      'tampak menunjukkan kerusakan baru',
+      'Tampak ada kerusakan baru',
     );
     await page.getByTestId('repair.desk.handover.photoWarning').scrollIntoViewIfNeeded();
     await check(`handover-photo-warning-${size}`);
@@ -1051,7 +1051,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await camera.getByTestId('desktop.camera.shoot').click();
     await camera.getByTestId('desktop.camera.use').click();
     await expect(camera).toBeHidden();
-    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('Diisi dari nota');
+    await expect(page.getByTestId('money.desk.move.receiptNote')).toContainText('Terisi dari nota');
     await expect(page.getByTestId('money.desk.move.reason')).toHaveValue('Bensin motor');
     await check(`kas-receipt-read-${size}`);
     await page.getByTestId('money.desk.move.amount').fill('45000');
@@ -2065,9 +2065,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await field.locator('textarea').or(field).first().fill('Jadi 400 ribu');
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(page.getByTestId('desktop.assistant.draft')).toHaveCount(2);
-    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText(
-      'sudah ada di Kas',
-    );
+    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText('sudah di Kas');
     await check(`assistant-draft-earlier-${size}`);
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.beranda').click();
@@ -2081,7 +2079,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .first()
       .fill('Pesan 5 LCD A14, 2 LCD iPhone 11 dan 3 baterai Vivo Y12 ke Sumber Jaya');
     await page.getByTestId('desktop.assistant.composer.send').click();
-    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Tidak ikut dipesan');
+    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('tidak ikut dipesan');
     await check(`assistant-draft-order-${size}`);
     await page.getByTestId('purchasing.desk.draft.edit').click();
     await check(`assistant-draft-order-edit-${size}`);

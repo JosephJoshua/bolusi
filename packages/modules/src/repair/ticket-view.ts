@@ -187,16 +187,22 @@ export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
           },
         ];
   });
-  const work = (['before', 'after'] as const).flatMap((stage) =>
-    workPhotos(row, stage).map((photo, index) => ({
+  // Nothing was repaired: the photos after the work show what is broken.
+  const broken = row.unrepairableReason !== null;
+  const work = (['before', 'after'] as const).flatMap((stage) => {
+    const [group, numbered] =
+      stage === 'before'
+        ? (['repair.photo.before', 'repair.photo.beforeN'] as const)
+        : broken
+          ? (['repair.photo.damage', 'repair.photo.damageN'] as const)
+          : (['repair.photo.after', 'repair.photo.afterN'] as const);
+    return workPhotos(row, stage).map((photo, index) => ({
       key: photo.slot,
-      label: tn(stage === 'before' ? 'repair.photo.beforeN' : 'repair.photo.afterN', {
-        n: index + 1,
-      }),
-      group: tn(stage === 'before' ? 'repair.photo.before' : 'repair.photo.after'),
+      label: tn(numbered, { n: index + 1 }),
+      group: tn(group),
       photo,
-    })),
-  );
+    }));
+  });
   const sentOut = row.photos
     .filter((photo) => photo.slot.startsWith(`${SENT_OUT_PHOTO_PREFIX}:`))
     .map((photo) => ({

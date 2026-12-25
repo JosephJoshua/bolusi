@@ -25,7 +25,7 @@ test('a bank account another store uses too is matched up to the day that store 
   await expect(step).toContainText(
     /Data\sBolusi\sJayapura\sbaru\sada\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
   );
-  await expect(step).toContainText('Hasil ini hanya untuk toko ini');
+  await expect(step).toContainText('Ini hasil untuk toko ini saja');
   await shoot(page, 'shared-result');
 });
 

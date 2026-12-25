@@ -43,7 +43,7 @@ export function pastRepairLine(row: TicketSummaryRow): PastRepairLine {
         keepCodeWhole(row.ticketNumber),
         // A cancelled phone that went home says it was cancelled, not only "Sudah diambil".
         ...(row.location === 'returned' && row.outcome === 'cancelled'
-          ? [statusLabel('cancelled')]
+          ? [statusLabel(row.unrepairableReason === null ? 'cancelled' : 'unrepairable')]
           : []),
         statusLabel(ticketStatus(row)),
       ]),

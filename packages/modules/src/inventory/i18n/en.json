@@ -344,7 +344,7 @@
     "namePlaceholder": "For example: LCD",
     "nameRequired": "Write the category’s name first.",
     "isPart": "Sparepart",
-    "isPartCaption": "Can be taken for a servisan.",
+    "isPartCaption": "Can be taken for a repair.",
     "service": "Jasa",
     "serviceSwitch": "Service category",
     "serviceCaption": "Sold with no stock, such as Pasang tempered glass or Ongkir. Cannot be changed once saved.",
@@ -1246,7 +1246,7 @@
   },
   "pack": {
     "label": "Buying unit",
-    "none": "Bought by the piece",
+    "none": "Per piece",
     "value": "{name} of {size}",
     "edit": "Change",
     "defaultName": "Box",

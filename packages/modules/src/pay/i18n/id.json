@@ -142,7 +142,7 @@
     "payMonth": "Bayar gaji {month}",
     "repay": "Terima cicilan",
     "writeOff": "Hapus sisa kasbon",
-    "adjust": "Koreksi komisi",
+    "adjust": "Sesuaikan komisi",
     "more": "Lainnya",
     "servisan": "Komisi servisan belum dibayar",
     "waitingCost": "Menunggu modal barang",
@@ -286,7 +286,7 @@
     "salesHint": "Laba dari harga jual dikurangi modal barang, dihitung saat lunas."
   },
   "adjust": {
-    "title": "Koreksi komisi",
+    "title": "Sesuaikan komisi",
     "add": "Tambah",
     "deduct": "Kurangi",
     "amount": "Jumlah",

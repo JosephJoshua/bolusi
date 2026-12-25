@@ -428,7 +428,7 @@ test('the owner blocks a lost PC from Perangkat; it erases itself and asks to be
   await expect(devices.locator('li', { hasText: 'PC Tanpa Kamera' })).toContainText('diblokir');
 
   // The blocked PC hears it at once, erases everything and starts over at registration.
-  await expect(pc.getByText('Pemilik toko memblokir perangkat ini')).toBeVisible({
+  await expect(pc.getByText('Perangkat ini diblokir pemilik')).toBeVisible({
     timeout: 60_000,
   });
   await expect(pc.getByTestId('enrol.identifier')).toBeVisible();

@@ -450,7 +450,7 @@ test('a part bought in packs is ordered in packs, and the order says so', async 
   const at = ((await unit.first().getAttribute('data-testid')) ?? '').replace(/\.unit$/, '');
   await tap(page, `${at}.qty.increase`);
   await tap(page, `${at}.qty.increase`);
-  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 pcs');
   await shoot(page, '20-order-packs');
   await page.getByText('Pesan', { exact: true }).last().click();
 

@@ -680,7 +680,7 @@ export function CustomerFields({
           data-testid="repair.desk.intake.name"
         />
         <TextField
-          label={tn('repair.customer.phone')}
+          label={tn('repair.customer.phoneOptional')}
           placeholder={tn('repair.customer.phoneHint')}
           value={customer.phone}
           onChange={(event) =>

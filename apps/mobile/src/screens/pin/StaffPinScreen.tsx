@@ -340,6 +340,7 @@ export function StaffPinScreen({
               title={t('auth.pin.staff.unlockConfirmTitle', { name: selected.name })}
               message={t('auth.pin.unlock.confirm')}
               confirmLabel={t('auth.pin.staff.unlock')}
+              tone="primary"
               onConfirm={() => dispatchUnlock({ kind: 'confirm' })}
               cancelLabel={t('core.action.back')}
               onCancel={() => dispatchUnlock({ kind: 'cancel' })}

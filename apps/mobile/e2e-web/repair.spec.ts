@@ -333,7 +333,7 @@ test('a handover photo that shows new damage warns the counter before the phone 
   await expect(page.getByTestId('repair.handover.photoWarning')).toHaveCount(0);
   await tap(page, 'repair.handover.photo.press');
   await expect(page.getByTestId('repair.handover.photoWarning')).toContainText(
-    'tampak menunjukkan kerusakan baru',
+    'Tampak ada kerusakan baru',
   );
   await page.getByTestId('repair.handover.photoWarning').scrollIntoViewIfNeeded();
   await shoot(page, 'handover-photo-warning');
@@ -1727,7 +1727,7 @@ test('an owner closes a servisan whose phone is lost (HP hilang), with why and h
   await page.waitForTimeout(600);
   await shoot(page, 'lost-offered');
   await tap(page, 'repair.ticket.more.markLost');
-  await expect(page.getByTestId('repair.lost.explain')).toContainText('Tidak ada biaya');
+  await expect(page.getByTestId('repair.lost.explain')).toContainText('tanpa biaya');
   await expect(page.getByTestId('repair.lost.downPayment')).toHaveCount(0);
   await fill(page, 'repair.lost.reason', 'Diserahkan ke orang yang salah');
   await fill(page, 'repair.lost.settlement', 'Diganti HP bekas setara');

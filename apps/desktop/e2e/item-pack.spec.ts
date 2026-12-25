@@ -116,7 +116,7 @@ for (const [width, height] of [
     );
     const orderLine = ((await orderUnit.getAttribute('data-testid')) ?? '').replace(/\.unit$/, '');
     await fill(`${orderLine}.qty`, '3');
-    await expect(page.getByTestId(`${orderLine}.pieces`)).toHaveText('3 Pak = 30 satuan');
+    await expect(page.getByTestId(`${orderLine}.pieces`)).toHaveText('3 Pak = 30 pcs');
     await check(`order-packs-${size}`);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Keluar', exact: true }).click();
@@ -139,7 +139,7 @@ for (const [width, height] of [
     const at = `purchasing.desk.billForm.line.${itemId}`;
     await fill(`${at}.qty`, '3');
     await fill(`${at}.price`, '50000');
-    await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+    await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 pcs');
     await page.getByTestId(`${at}.price`).scrollIntoViewIfNeeded();
     await check(`bill-packs-${size}`);
 

@@ -122,7 +122,7 @@ test('a store with no number yet is told why it cannot be turned on', async ({ p
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-automatic-messages');
-  await expect(page.getByTestId('repair.messages.blocked')).toContainText('tidak wajib');
+  await expect(page.getByTestId('repair.messages.blocked')).toContainText('Tidak wajib');
   await expect(page.getByTestId('repair.messages.link')).toBeHidden();
   await shoot('settings-no-number');
 });
@@ -154,7 +154,7 @@ test('an owner links their own WhatsApp, leaves it to another store, and takes i
   await expect(at('.optional')).toContainText('Tidak wajib');
   await shoot('number-whose');
   await tap(page, 'repair.number.whose.mine');
-  await expect(at('.before')).toContainText('Masih menggunakan WhatsApp biasa?');
+  await expect(at('.before')).toContainText('Masih WhatsApp biasa?');
   await shoot('own-begin');
   await at('.changes').scrollIntoViewIfNeeded();
   await shoot('own-changes');

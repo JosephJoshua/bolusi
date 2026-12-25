@@ -33,7 +33,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await tap(page, 'money.methodForm.fee.choice.own');
   await page.getByTestId('money.methodForm.fee.percent.field').fill('');
   await tap(page, 'money.methodForm.primary');
-  await expect(page.getByText('Isi persennya', { exact: false })).toBeVisible();
+  await expect(page.getByText('Isi angka persen', { exact: false })).toBeVisible();
   await shoot(page, 'qris-own-empty');
   await page.getByTestId('money.methodForm.fee.percent.field').fill('0,65');
   await page.getByTestId('money.methodForm.fee.from').scrollIntoViewIfNeeded();

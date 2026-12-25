@@ -76,7 +76,7 @@ test('each question is answered before the next, and what was asked is sent', as
   await screen.findByTestId('booking-step-device');
   next();
   expect(screen.getByText('Pilih merek HP.')).toBeTruthy();
-  expect(screen.getByText('Tulis tipe HP.')).toBeTruthy();
+  expect(screen.getByText('Tulis tipe HP semampunya.')).toBeTruthy();
 
   await fillAll();
   next();

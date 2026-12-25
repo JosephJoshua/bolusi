@@ -165,7 +165,7 @@
       "returned": "Belum ada HP yang diambil.",
       "cancelled": "Tidak ada servisan yang dibatalkan.",
       "inStore": "Tidak ada HP pelanggan di toko.",
-      "missing": "Semua HP ditemukan saat cek terakhir.",
+      "missing": "Tidak ada HP yang hilang dari rak.",
       "remind": "Belum ada pelanggan yang perlu dikabari.",
       "review": "Belum ada pelanggan untuk dimintai ulasan.",
       "outside": "Tidak ada HP yang diservis di luar."
@@ -257,7 +257,8 @@
     "existing": "Pelanggan terdaftar",
     "name": "Nama pelanggan",
     "phone": "No. HP",
-    "phoneHint": "0812…"
+    "phoneHint": "0812…",
+    "phoneOptional": "No. HP (opsional)"
   },
   "device": {
     "brand": "Merek",
@@ -333,7 +334,7 @@
     "waiting": "Pelanggan menunggu di toko",
     "waitingHint": "Didahulukan",
     "technicianLater": "Pilih nanti",
-    "suggested": "Disarankan: {name} · {facts}"
+    "suggested": "{name}: {facts}"
   },
   "peripheral": {
     "box": "Dus",
@@ -372,7 +373,9 @@
     "beforeN": "Sebelum {n}",
     "afterN": "Sesudah {n}",
     "released": "Foto saat dilepas",
-    "sentOut": "Foto saat dikirim"
+    "sentOut": "Foto saat dikirim",
+    "damage": "Foto kerusakan",
+    "damageN": "Foto kerusakan {n}"
   },
   "price": {
     "amount": "Harga",
@@ -570,7 +573,7 @@
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
-    "message": "Foto yang belum disimpan akan hilang.",
+    "message": "Data yang belum disimpan akan hilang.",
     "confirm": "Keluar",
     "keep": "Tetap di sini"
   },
@@ -2305,7 +2308,7 @@
     "missing": {
       "brand": "Pilih merek HP.",
       "otherBrand": "Tulis nama merek.",
-      "model": "Tulis tipe HP.",
+      "model": "Tulis tipe HP semampunya.",
       "problems": "Pilih masalahnya.",
       "note": "Tulis masalahnya.",
       "at": "Pilih jam datang.",

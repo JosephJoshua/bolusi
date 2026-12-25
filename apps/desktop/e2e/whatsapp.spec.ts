@@ -229,7 +229,7 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.settings').click();
     await page.getByTestId('desktop.settings.nav.messages').click();
-    await expect(page.getByTestId('repair.desk.messages.blocked')).toContainText('tidak wajib');
+    await expect(page.getByTestId('repair.desk.messages.blocked')).toContainText('Tidak wajib');
     await check(`${size}-messages-no-number`);
     await page.getByTestId('repair.desk.messages.link').click();
     await expect(at('.whose')).toBeVisible();

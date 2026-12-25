@@ -29,7 +29,7 @@ test('an owner gives a web sign-in, then takes it away', async ({ page }) => {
   await shoot(page, 'given');
 
   await page.getByTestId('staff-member-u-maria').click();
-  await expect(row).toContainText('Nama akun web:');
+  await expect(row).toContainText('Akun web:');
   await row.click();
   await shoot(page, 'change');
   await page.getByTestId('staff-web-clear').click();
