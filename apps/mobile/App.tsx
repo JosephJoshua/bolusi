@@ -4243,7 +4243,8 @@ export default function App(props: AppProps): React.JSX.Element {
                   setAccountMenu(false);
                   // An intake carries on for whoever signs in next, so handing the phone over asks
                   // nothing; anything else asks before it is dropped.
-                  if (surfaceNavRef.current?.keepsWorkOnSwitch === true) setSwitching(true);
+                  if ((surfaceNavRef.current ?? homeNavRef.current)?.keepsWorkOnSwitch === true)
+                    setSwitching(true);
                   else leaveHome(() => setSwitching(true));
                 }}
                 testID="account-menu-switch-user"

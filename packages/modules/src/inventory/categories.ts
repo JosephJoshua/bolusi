@@ -311,9 +311,8 @@ interface OptionItem {
 
 /**
  * Which product each item added to a category belongs to: the one whose options share its name
- * (`optionBase`), or a new one. Null for an item that is no option, and for one whose value that
- * product already has: they differ in something the name leaves out (Ori and KW), so it stays an
- * item of its own.
+ * (`optionBase`) and every other value, also one the name leaves out (Ori and KW), or a new one.
+ * Null for an item that is no option, and for one whose value that product already has.
  */
 export function productJoiner(
   category: Pick<CategoryShape, 'fields' | 'nameFormat'>,
@@ -330,18 +329,27 @@ export function productJoiner(
   /** The values each product has, by its id, also of an option named otherwise since. */
   const taken = new Map<string, Set<string>>();
   const valueOf = (item: OptionItem): string => valueKey(item.values[field?.id ?? '']?.[0] ?? '');
+  /** The name options share, with every other value they must have alike (Ori or KW). */
+  const productKey = (item: OptionItem, base: string): string =>
+    JSON.stringify([
+      base,
+      ...category.fields
+        .filter((one) => one.id !== field?.id && one.kind !== 'phones')
+        .map((one) => (item.values[one.id] ?? []).map(valueKey).filter(Boolean).sort()),
+    ]);
   for (const item of listed) {
     if (item.archived || item.productId === null) continue;
     const values = taken.get(item.productId) ?? new Set<string>();
     taken.set(item.productId, values.add(valueOf(item)));
     const base = optionBase(category, item, item.models);
-    if (base !== null && base !== '') products.set(base, item.productId);
+    if (base !== null && base !== '') products.set(productKey(item, base), item.productId);
   }
   return (item, fits) => {
     const base = optionBase(category, item, fits);
     if (base === null || base === '') return null;
-    const productId = products.get(base) ?? newId();
-    products.set(base, productId);
+    const key = productKey(item, base);
+    const productId = products.get(key) ?? newId();
+    products.set(key, productId);
     const values = taken.get(productId) ?? new Set<string>();
     if (values.has(valueOf(item))) return null;
     taken.set(productId, values.add(valueOf(item)));

@@ -240,13 +240,47 @@ async function atSenderCost(
     );
     folds.get(storeId)!.set(itemId, { rows: repriced, fold: foldCost(repriced, terms), terms });
   };
-  const inOrder = [...mine].sort(
+  /** What came into each store's part from another of them, in the order the part moved. */
+  const cameIn = new Map<string, { row: (typeof mine)[number]; place: number }[]>();
+  const places = new Map<string, ReadonlyMap<string, number>>();
+  for (const [key, into] of groupBy(mine, (row) => `${row.storeId}:${row.itemId}`)) {
+    const { storeId, itemId } = into[0]!;
+    const order = new Map(
+      folds
+        .get(storeId)!
+        .get(itemId)!
+        .rows.map((one, place) => [one.id, place] as const),
+    );
+    places.set(key, order);
+    cameIn.set(
+      key,
+      into
+        .flatMap((row) => {
+          const place = order.get(row.id);
+          return place === undefined ? [] : [{ row, place }];
+        })
+        .sort((a, b) => a.place - b.place),
+    );
+  }
+  const begun = new Set<string>();
+  // What stood in the sender's stock before the send comes first, whatever the stores' clocks
+  // said; two stores that each seem to wait for the other go by the date sent.
+  const priceArrival = (row: (typeof mine)[number]): void => {
+    if (begun.has(row.id)) return;
+    begun.add(row.id);
+    const sender = `${row.senderId}:${row.itemId}`;
+    const left = places.get(sender)?.get(row.sentId) ?? 0;
+    for (const earlier of cameIn.get(sender) ?? []) {
+      if (earlier.place >= left) break;
+      priceArrival(earlier.row);
+    }
+    refold(sender);
+    setPrice(row, foldIn(row.senderId, row.itemId)?.fold.at.get(row.sentId) ?? null);
+  };
+  const byDateSent = [...mine].sort(
     (a, b) => Number(a.sentAt) - Number(b.sentAt) || (a.sentId < b.sentId ? -1 : 1),
   );
-  for (const row of inOrder) {
-    refold(`${row.senderId}:${row.itemId}`);
-    setPrice(row, foldIn(row.senderId, row.itemId)?.fold.at.get(row.sentId) ?? null);
-  }
+  for (const row of byDateSent) priceArrival(row);
   for (const key of [...came.keys()]) refold(key);
 }
 

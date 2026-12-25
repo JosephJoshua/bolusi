@@ -186,7 +186,7 @@ describe('addItems in a category with stock per option', () => {
     });
     const { itemIds } = (await h.runInventory(
       'addItems',
-      { items: [row('Ori', 'Hitam'), row('KW', 'Hitam'), row('KW', 'Biru')] },
+      { items: [row('Ori', 'Hitam'), row('KW', 'Hitam'), row('KW', 'Biru'), row('Ori', 'Biru')] },
       h.storeOwnerId,
     )) as { itemIds: string[] };
     const products = await Promise.all(
@@ -195,7 +195,8 @@ describe('addItems in a category with stock per option', () => {
           (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0]!['productId'],
       ),
     );
-    expect(products).toEqual([expect.any(String), null, products[0]]);
+    expect(products).toEqual([expect.any(String), expect.any(String), products[1], products[0]]);
+    expect(products[1]).not.toBe(products[0]);
   });
 
   test('typed names join by what is left without the option', async () => {

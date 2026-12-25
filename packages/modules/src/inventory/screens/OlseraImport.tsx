@@ -130,6 +130,7 @@ export function OlseraImportStep({
         const close = () => setSettingCategories(false);
         return (
           <FlowScreen
+            key="categories"
             {...shared}
             title={ti('inventory.olsera.categories.title')}
             dirty={false}
@@ -158,6 +159,7 @@ export function OlseraImportStep({
       const progress = flow.progress;
       return (
         <FlowScreen
+          key="preview"
           {...shared}
           dirty="asks"
           onBack={() => discard.requestLeave(onBack)}

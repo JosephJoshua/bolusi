@@ -2037,6 +2037,39 @@ test('parts sent between two stores and back settle at one cost, whatever the ph
   expect(assets!.rows.find((row) => row.term === 'asset.stock')!.values[0]).toBe(1_000_000);
 });
 
+test('parts sent on through a third store keep their cost when the middle store’s clock is behind', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, storeB, report } = await setup();
+  const by = p.ownerUserId;
+  const last = uuidv7(OCT15 + 9);
+  await h.idb.db
+    .insertInto('stores')
+    .values({
+      id: last,
+      tenantId: p.tenantId,
+      name: 'Gudang',
+      kind: 'warehouse_only',
+      createdAt: String(OCT15),
+    })
+    .execute();
+  const part = await stockedPart(p.tenantId, storeA, by, 'LCD Oppo A5s');
+  await kiriman(p.tenantId, by, part, storeA, storeB, 4, NOV15, {
+    came: 4,
+    at: NOV15 - 3 * DAY,
+    price: 160_000,
+  });
+  // The middle store sent them on a day before the first store sent them, by its own clock.
+  await kiriman(p.tenantId, by, part, storeB, last, 4, NOV15 - DAY, {
+    came: 4,
+    at: NOV15 + DAY,
+    price: 190_000,
+  });
+
+  const november = { from: '2026-11-01', to: '2026-11-30' } as const;
+  const [assets] = (await report(by, { report: 'balance', ...november })).body.tables;
+  expect(assets!.rows.find((row) => row.term === 'asset.stock')!.values[0]).toBe(1_000_000);
+});
+
 test('a Gudang alone counts what another Gudang owes it for a Kiriman once', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, report } = await setup();
