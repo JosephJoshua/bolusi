@@ -148,6 +148,10 @@
   }
 }
 
+/* A window too short for a sign-in card in one column (a small laptop, a browser's own bars) but
+ * wide enough for two. */
+@custom-variant short (@media (max-height: 760px) and (min-width: 640px));
+
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
