@@ -1059,7 +1059,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'itemPrices') {
         const itemIds = input['itemIds'] as readonly string[];
         return Promise.resolve({
-          rows: itemIds.map((itemId) => ({ itemId, prices: pricesOf(itemId) })),
+          rows: itemIds.map((itemId) => ({
+            itemId,
+            prices: pricesOf(itemId),
+            onHand: onHandOf(itemId),
+          })),
           nextCursor: null,
         });
       }

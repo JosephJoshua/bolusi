@@ -652,6 +652,8 @@ export interface ItemPricesRow {
   readonly itemId: string;
   /** Every category on the list, in its order, Umum first. */
   readonly prices: readonly CategoryPrice[];
+  /** This store's stock of it now; null for Jasa, which keeps none. */
+  readonly onHand: number | null;
 }
 
 export const itemPricesInput = z.object({ itemIds: z.array(zUuid).max(500) }).strict();
@@ -663,7 +665,11 @@ async function itemPricesHandler(
   if (input.itemIds.length === 0) return { rows: [], nextCursor: null };
   const categories = await listCategories(qctx);
   const key = priceKey;
-  const prices = await loadPrices(qctx.db, qctx, input.itemIds);
+  const [prices, stock, services] = await Promise.all([
+    loadPrices(qctx.db, qctx, input.itemIds),
+    stockHere(qctx, input.itemIds),
+    serviceItemIds(qctx.db, qctx.tenantId, input.itemIds),
+  ]);
   const { productOf, list, store } = prices;
   const rows = input.itemIds.map((itemId) => {
     const product = productOf.get(itemId);
@@ -681,6 +687,7 @@ async function itemPricesHandler(
     const productUmum = ofProduct(qctx.tenantId);
     return {
       itemId,
+      onHand: services.has(itemId) ? null : (stock.get(itemId) ?? 0),
       prices: categories.map((category) => {
         const price = own(category.id);
         const percent = rulePercent(prices, itemId, category.id);
