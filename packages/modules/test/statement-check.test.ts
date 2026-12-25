@@ -4,8 +4,8 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
 
-import enMoney from '../src/money/i18n/en.json';
-import idMoney from '../src/money/i18n/id.json';
+import enMoney from '../src/money/i18n/en.json' with { type: 'json' };
+import idMoney from '../src/money/i18n/id.json' with { type: 'json' };
 import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { MONEY_PERMISSION } from '../src/money/constants.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
