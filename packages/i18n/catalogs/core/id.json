@@ -229,7 +229,8 @@
     "qrLabel": "Kode QR untuk HP",
     "orOpen": "Atau buka di HP:",
     "waiting": "Menunggu HP…",
-    "offline": "Komputer ini tidak terhubung internet. Coba lagi setelah terhubung.",
+    "offline": "Tidak ada internet.",
+    "cut": "Tidak ada internet. Kiriman dari HP masuk setelah terhubung lagi.",
     "failed": "HP gagal dihubungkan. Coba lagi.",
     "expired": "Sambungan ke HP sudah berakhir. Buat kode baru.",
     "page": {

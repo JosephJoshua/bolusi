@@ -170,7 +170,10 @@ describe('the PC side of the phone handoff', () => {
     expect(naps).toEqual([1_000, 2_000]);
     push('ended');
     await settled();
+    // The drop is told once, and that the line is back.
     expect(events).toEqual([
+      { id: 'p1', type: 'cut' },
+      { id: 'p1', type: 'back' },
       { id: 'p1', type: 'paired' },
       { id: 'p1', type: 'expired' },
     ]);
