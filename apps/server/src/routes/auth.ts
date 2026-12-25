@@ -31,6 +31,14 @@ import { ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { createWithTenant } from '../tenant.js';
 
+/**
+ * An account name with its capitals made small, exactly as `auth_find_login_credential` does (A to Z
+ * only, migration 0204): any wider folding here would give one account several counts of failures.
+ */
+function foldLoginName(name: string): string {
+  return name.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+}
+
 export function createAuthRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
 
@@ -54,7 +62,7 @@ export function createAuthRouter(deps: ServerDeps) {
           // (one atomic count) BEFORE the password is checked, and a success hands it back. Checking first and
           // counting the failure after the KDF let concurrent wrong guesses all pass the check.
           // An account answers to its name in any capitals, so those share one count.
-          const failKey = `login-fail:${body.loginIdentifier.toLowerCase()}`;
+          const failKey = `login-fail:${foldLoginName(body.loginIdentifier)}`;
           enforce(
             await deps.identityRateStore.hit(
               failKey,

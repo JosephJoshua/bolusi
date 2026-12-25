@@ -40,6 +40,10 @@ test('finds the account in any capitals and refuses a second one', async () => {
   expect(await found('Lane-Manajer')).toEqual([manager]);
   expect(await found('lane-manajer')).toEqual([manager]);
   expect(await found('lane-manaje')).toEqual([]);
+  // A Turkish dotted capital I is not one of its capitals, whatever the database's locale says.
+  await account('rina');
+  expect(await found('RINA')).toHaveLength(1);
+  expect(await found('R\u0130NA')).toEqual([]);
   await expect(account('LANE-MANAJER')).rejects.toThrow(/uq_users_login_identifier_lower/);
 });
 
