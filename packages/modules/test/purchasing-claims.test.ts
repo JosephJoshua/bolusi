@@ -270,6 +270,73 @@ describe('what can be claimed', () => {
     expect(await claimable(h)).toEqual([]);
   });
 
+  test('pieces a customer brought back say which sale and why, and so does their move', async () => {
+    const h = await harness(7331);
+    const supplierId = await supplier(h, 'Sumber Jaya');
+    const { categoryId } = (await h.runInventory(
+      'addCategory',
+      { name: 'Charger', isPart: false, fields: [], nameFormat: 'Charger' },
+      h.ownerId,
+    )) as { categoryId: string };
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'Charger Oppo 33W', code: null, fits: [], categoryId },
+      h.ownerId,
+    )) as { itemId: string };
+    await h.sales(
+      'setPrices',
+      { itemId, prices: [{ categoryId: h.tenantId, price: 90_000 }] },
+      h.ownerId,
+    );
+    await h.sales('setWarranties', { warranties: [{ categoryId, days: 30 }] }, h.ownerId);
+    await deliver(h, supplierId, itemId, 5);
+    const sell = async (qty: number) =>
+      (await h.sales(
+        'recordSale',
+        {
+          customerId: null,
+          lines: [{ itemId, qty }],
+          payments: [{ account: 'cash', amount: qty * 90_000, tendered: qty * 90_000 }],
+        },
+        h.cashierId,
+      )) as { saleId: string; saleNumber: string };
+    const swapped = await sell(1);
+    await h.sales(
+      'claimWarranty',
+      { saleId: swapped.saleId, itemId, qty: 1, reason: 'Tidak mengisi', cause: 'supplier' },
+      h.cashierId,
+    );
+    const returned = await sell(2);
+    const giveBack = (reason: string, damaged: boolean) =>
+      h.sales(
+        'returnSale',
+        {
+          saleId: returned.saleId,
+          reason,
+          lines: [{ itemId, qty: 1, damaged, ...(damaged ? { cause: 'supplier' } : {}) }],
+        },
+        h.ownerId,
+      );
+    await giveBack('Kabelnya longgar', true);
+    h.advance(DAY / 24);
+    await giveBack('Tidak jadi', false);
+
+    const lots = await claimable(h);
+    const said = lots.map((lot) => [lot.source?.kind, lot.source?.label, lot.note]);
+    expect(said).toHaveLength(2);
+    expect(said).toContainEqual(['sale', swapped.saleNumber, 'Tidak mengisi']);
+    expect(said).toContainEqual(['sale', returned.saleNumber, 'Kabelnya longgar']);
+    const { rows } = await h.queryInventory(
+      'movementsById',
+      { ids: lots.map((lot) => lot.movementId) },
+      h.ownerId,
+    );
+    expect((rows as { note: string | null }[]).map((row) => row.note).sort()).toEqual([
+      'Kabelnya longgar',
+      'Tidak mengisi',
+    ]);
+  });
+
   test('store damage left in Rusak is not claimable once the supplier-fault pieces left it', async () => {
     const h = await harness(7717);
     const { itemId } = await setUp(h);

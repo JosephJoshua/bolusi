@@ -580,6 +580,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
       readonly label: string;
       readonly saleId: string;
       readonly cause: RusakCause | null;
+      readonly reason: string;
     },
   ) => void;
   /** Pieces a returned or cancelled sale brings back: to stock, or to Rusak when damaged. */
@@ -591,6 +592,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
       readonly cause: RusakCause | null;
     },
     sale: { readonly id: string; readonly label: string },
+    reason: string,
   ) => void;
   /** An item as a sale reads it; null for one the store does not have. */
   readonly demoItem: (itemId: string) => {
@@ -2123,6 +2125,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     takeBackDemoStock: (
       line: { itemId: string; qty: number; damaged: boolean; cause: RusakCause | null },
       sale: { id: string; label: string },
+      reason: string,
     ) => {
       // As the return: Jasa brings nothing back.
       const item = items.find((p) => p.id === line.itemId);
@@ -2133,6 +2136,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         useLabel: sale.label,
         place: line.damaged ? 'rusak' : 'stock',
         rusakCause: line.cause,
+        note: reason,
       });
       if (line.damaged) intoRusak.push(id);
     },
@@ -2231,7 +2235,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     swapDemoStock: (
       itemId: string,
       qty: number,
-      claim: { id: string; label: string; saleId: string; cause: RusakCause | null },
+      claim: {
+        id: string;
+        label: string;
+        saleId: string;
+        cause: RusakCause | null;
+        reason: string;
+      },
     ) => {
       salesOfClaims.set(claim.id, claim.saleId);
       intoRusak.push(
@@ -2242,6 +2252,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           place: 'rusak',
           fromPlace: 'stock',
           rusakCause: claim.cause,
+          note: claim.reason,
         }),
       );
     },
