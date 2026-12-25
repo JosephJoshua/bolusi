@@ -49,6 +49,7 @@ export {
   refusalKeyOf,
   isUnheard,
   knownFrom,
+  refuseUnlessHappened,
   refuseUnlessUnheard,
   RuleRefusal,
   type OpRule,

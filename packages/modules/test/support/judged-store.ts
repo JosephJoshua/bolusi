@@ -48,7 +48,7 @@ export async function judgedStore(seed: number, open: RepairHarness[]) {
       try {
         await server.checkRule(op, undefined, {
           unheard: (ids) => Promise.resolve(new Set(offline ? ids : [])),
-          unheardFrom: () => Promise.resolve(offline ? 0 : null),
+          pulled: () => Promise.resolve(!offline),
         });
       } catch (error) {
         refused.push(`${op.type}:${refusalKeyOf(error) ?? String(error)}`);

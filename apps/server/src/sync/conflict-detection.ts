@@ -31,6 +31,7 @@ import { PLATFORM_ENTITY, PLATFORM_OP } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { appendSystemOp, type AppendSystemOpDeps, type SystemSigner } from '../oplog/system-op.js';
+import type { Standing } from '../oplog/types.js';
 
 /**
  * Op type → its declared conflict rule (01 §8.1), and the reverse index Rule 1 needs.
@@ -226,7 +227,7 @@ export async function detectConflicts(
   deps: ConflictDetectionDeps,
   tenantId: string,
   accepted: readonly SignedOperation[],
-  stands: ReadonlyMap<string, string> = new Map(),
+  stands: ReadonlyMap<string, Standing> = new Map(),
 ): Promise<DetectConflictsResult> {
   const pairs = await collectPairs(db, deps, accepted, stands);
   if (pairs.length === 0) return { ops: [], surfaced: [] };
@@ -316,7 +317,7 @@ async function collectPairs(
   db: TenantDb,
   deps: ConflictDetectionDeps,
   accepted: readonly SignedOperation[],
-  stands: ReadonlyMap<string, string>,
+  stands: ReadonlyMap<string, Standing>,
 ): Promise<DetectedPair[]> {
   const pairs: DetectedPair[] = [];
   const seen = new Set<string>();
@@ -365,19 +366,17 @@ async function collectPairs(
     }
 
     // ── An op its rule let stand, its device not having heard of what makes it wrong ────────────
-    // Before the invariant checks: one op carries one flag, and why it is wrong says more than what
-    // it broke (a month paid twice also pays its commission twice).
+    // One op carries one flag. Why it is wrong says more than what it broke (a month paid twice
+    // also pays its commission twice), so that comes before the invariant checks; that a record it
+    // names is not here says less than any of them, so that comes after.
     const standing = stands.get(op.id);
-    if (
-      standing !== undefined &&
-      !(await locksUntilChecked(db, deps.invariantChecks, op)) &&
-      !(await alreadyRecorded(db, op.id, op.id))
-    ) {
+    const flagStanding = async (refusal: string): Promise<void> => {
+      if (await alreadyRecorded(db, op.id, op.id)) return;
       seen.add(pairKey(op.id, op.id));
       pairs.push({
         opAId: op.id,
         opBId: op.id,
-        conflictKey: standing,
+        conflictKey: refusal,
         severity: 'significant',
         entityType: op.entityType,
         entityId: op.entityId,
@@ -385,6 +384,9 @@ async function collectPairs(
         authors: [op.userId],
         deviceSyncedAt: await deviceSyncedBefore(db, op.deviceId),
       });
+    };
+    if (standing?.lacks === false && !(await locksUntilChecked(db, deps.invariantChecks, op))) {
+      await flagStanding(standing.refusal);
     }
 
     // ── Rule 2 — registered invariant checks (bespoke) ────────────────────────────────────────
@@ -417,6 +419,10 @@ async function collectPairs(
         authors: [op.userId],
         deviceSyncedAt: check.late === true ? await deviceSyncedBefore(db, op.deviceId) : null,
       });
+    }
+
+    if (standing?.lacks === true && !seen.has(pairKey(op.id, op.id))) {
+      await flagStanding(standing.refusal);
     }
   }
 

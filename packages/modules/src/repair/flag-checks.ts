@@ -18,7 +18,7 @@ import { opensAttention } from './flows.js';
 
 type ValueOf<T> = T[keyof T];
 
-/** The repair changes two devices made at once: Perlu dicek lists none of them. */
+/** The repair changes two devices made at once: Perlu dicek lists some, and tells nobody. */
 type SameTimeRepairKey = (typeof REPAIR_CONFLICT_KEY)[
   'outcome' | 'location' | 'technician' | 'customer' | 'downPayment' | 'repairTypes' | 'details'];
 

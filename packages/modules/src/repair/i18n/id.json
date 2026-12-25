@@ -1480,8 +1480,8 @@
       "note": "Barang kembali sebelum kasir tahu tagihannya sudah dipotong. Periksa penjualan ini."
     },
     "outsideJobMissing": {
-      "title": "Servis luar tidak tercatat",
-      "note": "Uang sudah keluar, tetapi HP tidak tercatat kembali. Pastikan biaya ini benar."
+      "title": "Bayar servis luar tidak cocok",
+      "note": "Uang sudah keluar, tetapi tidak tercatat di servisannya. Cek servisan ini sebelum membayar lagi."
     },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",

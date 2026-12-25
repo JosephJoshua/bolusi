@@ -163,6 +163,30 @@ async function store(seed: number) {
     answerPhone: (specs: OpSpec[]) => answer(phone, phoneChain, specs),
     /** Signs the phone's next ops without pushing them, to push in batches of the test's own. */
     signPhone: (specs: OpSpec[]) => specs.map((spec) => phoneChain.append(spec)),
+    /** A store cost from the phone, paying an outside repair the server has no record of. */
+    unmatchedCost: (n: number, at: number): OpSpec => ({
+      ...money('money.cash_moved', n, at, {
+        kind: 'expense',
+        amount: 40_000,
+        reason: 'Servis luar',
+        account: null,
+        category: null,
+        receipt: {
+          mediaId: id(n + 1),
+          sha256: n.toString(16).padStart(64, 'c'),
+          mime: 'image/jpeg',
+          type: 'image',
+          sizeBytes: 7,
+          capturedAt: at,
+          location: null,
+          userId: phone.userId,
+          deviceId: phone.deviceId,
+        },
+        shippingOfReturn: null,
+        outsideJob: id(n + 2),
+      }),
+      schemaVersion: 5,
+    }),
     pushSigned: async (ops: SignedOperation[]) =>
       (await processPushBatch(deps, await provenIdentity(db, phone), ops)).results,
   };
@@ -219,6 +243,19 @@ test('a cash out dated before a count it reached the server after is flagged for
   // The phone's clock says it happened ten minutes before the count; it arrives after it.
   await s.pushPhone([cashOut(0x11, T0 + 1_000)]);
   expect(await flagged()).toEqual([id(0x11)]);
+});
+
+test('the count it changed is what its flag says, though it also pays an unknown outside repair', async () => {
+  const s = await store(7105);
+  await s.pushPc([count(0x50, T0 + 600_000)]);
+  await s.pushPhone([s.unmatchedCost(0x51, T0 + 1_000), s.unmatchedCost(0x61, T0 + 700_000)]);
+  const rows = await db.selectFrom('conflicts').select(['entityId', 'conflictKey']).execute();
+  expect(new Map(rows.map((row) => [row.entityId, row.conflictKey]))).toEqual(
+    new Map([
+      [id(0x51), MONEY_CONFLICT_KEY.beforeCount],
+      [id(0x61), MONEY_CONFLICT_KEY.outsideJobMissing],
+    ]),
+  );
 });
 
 test('one made after the count, or one that came in before it, is not', async () => {

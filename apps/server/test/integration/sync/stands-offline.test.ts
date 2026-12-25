@@ -1225,7 +1225,10 @@ describe('a phone out for repair, taken back and paid for on one device, recorde
     expect(await s.pushPhone(25, [onTicket('repair.slip_printed', { slip: 'intake' })])).toEqual([
       'accepted',
     ]);
-    expect(await s.pushPc(30, [back])).toEqual(['repair.refusal.lost']);
+    // Nor does an earlier time on it help.
+    for (const timestamp of [T0 + 5 * MINUTE, T0 + 29 * MINUTE]) {
+      expect(await s.pushPc(30, [{ ...back, timestamp }])).toEqual(['repair.refusal.lost']);
+    }
   });
 
   const missing = [{ key: MONEY_CONFLICT_KEY.outsideJobMissing, entityId: id(0x73) }];

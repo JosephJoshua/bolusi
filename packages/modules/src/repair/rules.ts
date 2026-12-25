@@ -2375,13 +2375,11 @@ async function tripEndedUnheard(
 }
 
 /**
- * Whether the op's device had not heard its phone was recorded lost. Asked of the loss itself: a
- * later change it had not heard says nothing of that. One that had pulled everything knew of it,
- * whatever time it says.
+ * Whether the op's device had not pulled that its phone was recorded lost, whatever time the op
+ * says. Asked of the loss itself: another change it had not pulled says nothing of that.
  */
 async function lossUnheard(ctx: Parameters<Rule>[1], op: SignedOperation): Promise<boolean> {
-  const lost = await ctx.unheardFrom?.([REPAIR_OP.deviceLost], [op.entityId]);
-  return lost != null && (await ctx.pulled?.([op.entityId])) !== true;
+  return (await ctx.pulled?.([op.entityId], [REPAIR_OP.deviceLost])) === false;
 }
 
 /** The other store's job a trip out opened, closed since or not: both are recorded at one time. */

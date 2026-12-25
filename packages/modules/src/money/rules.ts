@@ -17,6 +17,7 @@ import { sql, type Kysely } from 'kysely';
 import {
   defineRefusals,
   OWNER_POWER_PERMISSIONS,
+  refuseUnlessHappened,
   refuseUnlessUnheard,
   type OpRule,
   type RuleRefusal,
@@ -2341,14 +2342,15 @@ export function createMoneyRules(
         jobId: outsideJob,
       }))
     ) {
-      const missing = refuse('outsideJobNotFound', {
-        code: 'ENTITY_NOT_FOUND',
-        details: { field: 'outsideJob', issue: 'no such repair by an outside technician here' },
-      });
-      // A device offers only repairs it holds. When the server lacks one, its return was refused,
-      // but the cash is gone: refusing the cost too would leave the drawer reading too high.
-      if (ctx.stands === undefined) throw missing;
-      ctx.stands(missing.refusal);
+      // The phone's return was refused, but the cash is gone: refusing the cost too would leave the
+      // drawer reading too high.
+      refuseUnlessHappened(
+        ctx,
+        refuse('outsideJobNotFound', {
+          code: 'ENTITY_NOT_FOUND',
+          details: { field: 'outsideJob', issue: 'no such repair by an outside technician here' },
+        }),
+      );
     }
     if (kind === 'deposit') {
       // Into a bank account: QRIS and card machines only take customers' payments.
