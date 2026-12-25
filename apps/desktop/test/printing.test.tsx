@@ -164,6 +164,35 @@ describe('printing on the counter PC', () => {
     await waitFor(() => expect(printers.printRaw).toHaveBeenCalledTimes(1));
   });
 
+  it('says an emptied size is not one a printer takes, instead of keeping quiet', async () => {
+    setBridge(fakePrinters({ chosen: 'EPSON LX-310' }));
+    renderApp();
+    await openSettings();
+    fireEvent.click(await screen.findByTestId('repair.desk.printing.paper.custom'));
+    const width = await screen.findByTestId('repair.desk.printing.size.width');
+    await waitFor(() => expect((width as HTMLInputElement).value).toBe('241'));
+    fireEvent.change(width, { target: { value: '' } });
+    // Not while it is still being typed.
+    expect(byTestId('repair.desk.printing.size.range').className).not.toContain('text-danger');
+    fireEvent.blur(width);
+    await waitFor(() =>
+      expect(byTestId('repair.desk.printing.size.range').className).toContain('text-danger'),
+    );
+  });
+
+  it('finds a printer plugged in since for the receipts as well as the slips', async () => {
+    const installed = ['EPSON LX-310'];
+    setBridge(fakePrinters({ installed }));
+    renderApp();
+    await openSettings();
+    const receipts = await screen.findByTestId('sales.desk.receiptPrinter');
+    await within(receipts).findByText('EPSON LX-310');
+    installed.push('Xprinter XP-Q80A');
+    fireEvent.click(byTestId('repair.desk.printing.refresh'));
+    await within(receipts).findByText('Xprinter XP-Q80A');
+    await within(byTestId('repair.desk.printing')).findByText('Xprinter XP-Q80A');
+  });
+
   it('says to pick a printer first instead of printing nowhere', async () => {
     setBridge(fakePrinters());
     renderApp();

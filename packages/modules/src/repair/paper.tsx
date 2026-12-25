@@ -187,8 +187,8 @@ export function paperRangeHint(): string {
 /**
  * The typed size's fields, shared by the phone and the PC: what is typed, saved as it is typed
  * whenever it is a size a printer takes, so leaving the screen straight after the last digit keeps
- * it. A size out of range is not saved; the range turns red once a field is left with it, or at once
- * when a number is already too big to fix by typing on.
+ * it. A size out of range, or an emptied field, is not saved; the range turns red once a field is left
+ * with it, or at once when a number is already too big to fix by typing on.
  */
 export function useCustomPaperForm(device: DevicePaper): {
   readonly width: string;
@@ -229,8 +229,8 @@ export function useCustomPaperForm(device: DevicePaper): {
     setHeight(h);
     if (customPaper(size(w, h, continuous)) !== null) void saveCustom(size(w, h, continuous));
   };
-  const outOfRange =
-    width !== '' && height !== '' && customPaper(size(width, height, continuous)) === null;
+  // Both fields are empty only until the saved size is read.
+  const outOfRange = custom !== null && customPaper(size(width, height, continuous)) === null;
   const tooBig = Number(width) > MAX_PAPER_WIDTH_MM || Number(height) > MAX_PAPER_HEIGHT_MM;
   return {
     width,
@@ -260,6 +260,11 @@ export type DevicePrintersState =
 
 /** Every screen showing a PC's printers, so a choice made in one is read again by the others. */
 const printerReaders = new WeakMap<DevicePrinters, Set<() => void>>();
+/**
+ * Every list of printers on screen, whichever printer it picks: the PC's slip and receipt printers
+ * come from the same Windows list, so looking again in one looks again in all.
+ */
+const printerLists = new Set<() => void>();
 
 /**
  * The device's printers for its settings screen: the list as the system has it now, the one chosen,
@@ -289,7 +294,10 @@ export function useDevicePrinters(printers: DevicePrinters | undefined): {
       live = false;
     };
   }, [printers, attempt]);
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const read = useCallback(() => setAttempt((n) => n + 1), []);
+  const reload = useCallback(() => {
+    for (const again of printerLists) again();
+  }, []);
   const choose = useCallback(
     async (name: string): Promise<void> => {
       if (printers === undefined || state.kind !== 'ready') return;
@@ -302,18 +310,20 @@ export function useDevicePrinters(printers: DevicePrinters | undefined): {
         setState(before);
         return;
       }
-      for (const read of printerReaders.get(printers) ?? []) if (read !== reload) read();
+      for (const again of printerReaders.get(printers) ?? []) if (again !== read) again();
     },
-    [printers, state, reload],
+    [printers, state, read],
   );
   useEffect(() => {
     if (printers === undefined) return;
     const readers = printerReaders.get(printers) ?? new Set();
     printerReaders.set(printers, readers);
-    readers.add(reload);
+    readers.add(read);
+    printerLists.add(read);
     return () => {
-      readers.delete(reload);
+      readers.delete(read);
+      printerLists.delete(read);
     };
-  }, [printers, reload]);
+  }, [printers, read]);
   return { state, choose, reload };
 }
