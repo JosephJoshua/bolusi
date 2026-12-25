@@ -1,8 +1,16 @@
 // The opname's review on the counter PC: each part's count beside what the store should have, the
 // difference, and what it is worth for whoever may see costs. Paper counts of parts that moved while
 // counting are flagged, and picked lines can go back for a recount by someone else.
-import { formatNumber, formatSignedMoney } from '@bolusi/i18n';
-import { Button, Chip, OverflowText, SearchField, Tabs, type ColumnDef } from '@bolusi/ui-web';
+import { formatNumber, formatSignedMoney, t } from '@bolusi/i18n';
+import {
+  BulkBar,
+  Button,
+  Chip,
+  OverflowText,
+  SearchField,
+  Tabs,
+  type ColumnDef,
+} from '@bolusi/ui-web';
 import { Check, CircleDashed, PackageX, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -119,22 +127,6 @@ export function OpnameReview({
               label={ti('inventory.opname.tab.review')}
               testId={`${testId}.filter`}
             />
-            {canRecount && chosen.length > 0 ? (
-              <div className="ml-auto flex items-center gap-3" data-testid={`${testId}.picked`}>
-                <span className="whitespace-nowrap text-body text-text">
-                  {ti('inventory.opname.review.selected', { count: chosen.length })}
-                </span>
-                <Button
-                  label={ti('inventory.opname.review.recount')}
-                  icon={RotateCcw}
-                  onClick={() => {
-                    onRecount(chosen);
-                    setPicked(new Set());
-                  }}
-                  data-testid={`${testId}.recount`}
-                />
-              </div>
-            ) : null}
           </>
         }
         rows={shown.rows}
@@ -162,6 +154,27 @@ export function OpnameReview({
         label={ti('inventory.opname.tab.review')}
         testId={`${testId}.table`}
       />
+      {canRecount ? (
+        <BulkBar
+          count={chosen.length}
+          countLabel={t('core.bulk.selected', { count: chosen.length })}
+          actions={
+            <Button
+              label={ti('inventory.opname.review.recount')}
+              icon={RotateCcw}
+              size="sm"
+              onClick={() => {
+                onRecount(chosen);
+                setPicked(new Set());
+              }}
+              data-testid={`${testId}.recount`}
+            />
+          }
+          clearLabel={t('core.bulk.clear')}
+          onClear={() => setPicked(new Set())}
+          testId={`${testId}.picked`}
+        />
+      ) : null}
     </div>
   );
 }

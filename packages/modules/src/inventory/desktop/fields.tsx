@@ -237,7 +237,8 @@ export function QtyField({
   /** Null while what is typed is no usable number (`onInvalid`). */
   readonly value: number | null;
   readonly onChange: (value: number) => void;
-  readonly onInvalid?: (() => void) | undefined;
+  /** Told what the field holds instead. */
+  readonly onInvalid?: ((typed: string) => void) | undefined;
   readonly min?: number | undefined;
   readonly max: number;
   readonly hint?: string | undefined;
@@ -269,7 +270,7 @@ export function QtyField({
       onChange(next);
     } else if (digits === '' || digits !== text.trim() || Number(digits) > max) {
       setUnusable(text);
-      onInvalid();
+      onInvalid(text);
     } else {
       onChange(Math.max(min, Number(digits)));
     }

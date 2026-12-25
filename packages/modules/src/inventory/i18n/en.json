@@ -227,7 +227,8 @@
     "less": "{count} fewer",
     "same": "Matches",
     "notNumber": "Enter a number, at most {max}.",
-    "farAbove": "This is far above the recorded stock. Press Save correction again if it is right."
+    "farAbove": "This is far above the recorded stock. Press Save correction again if it is right.",
+    "isBarcode": "That is a barcode, not a count. Clear it, then type how many."
   },
   "detail": {
     "stockHere": "Stock in this store",
@@ -691,7 +692,8 @@
       "counting": "Counting",
       "submitted": "Waiting for approval",
       "approved": "Approved",
-      "rejected": "Cancelled"
+      "rejected": "Cancelled",
+      "unchecked": "Waiting for a check"
     },
     "list": {
       "start": "Start stock take",
@@ -807,7 +809,7 @@
       "title": "Approve stock take",
       "missingAsZero": "Set uncounted stock to 0",
       "missingAsZeroCaption": "{count} items were not counted but still have stock. When on, their stock becomes 0.",
-      "adjust": "{count} items are set to what was counted.",
+      "adjust": "{count} items will be set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
       "note": "Note (optional)",
       "submit": "Approve",
@@ -820,7 +822,9 @@
         "nothingCounted": "Nothing has been counted."
       },
       "serverJudges": "The value short cannot be seen here. The server checks it against your limit, {amount}. Above it, a store owner needs to approve.",
-      "unpriced": "Some missing items have no buy price yet, so their value is not included."
+      "unpriced": "Some missing items have no buy price yet, so their value is not included.",
+      "refused": "The approval was refused. {reason}",
+      "zeroed": "{count} items nobody counted become 0."
     },
     "reject": {
       "action": "Cancel stock take",

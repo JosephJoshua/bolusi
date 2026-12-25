@@ -388,6 +388,8 @@ export function CountDialog({ part, onClose, onDone }: CountDialogProps): React.
     runner,
     counted,
     setCounted,
+    setInvalid,
+    invalid,
     note,
     setNote,
     caption,
@@ -414,11 +416,12 @@ export function CountDialog({ part, onClose, onDone }: CountDialogProps): React.
         label={ti('inventory.count.counted')}
         value={counted}
         onChange={setCounted}
-        onInvalid={() => setCounted(null)}
+        onInvalid={setInvalid}
         max={MAX_TYPED_COUNT}
         autoFocus
-        hint={caption}
-        error={counted === null ? caption : farAbove ? ti('inventory.count.farAbove') : undefined}
+        hint={farAbove ? ti('inventory.count.farAbove') : caption}
+        hintTone={farAbove ? 'warning' : 'muted'}
+        error={invalid ?? undefined}
         testId="inventory.desk.count.counted"
       />
       <TextArea

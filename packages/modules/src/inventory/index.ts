@@ -15,6 +15,7 @@ export {
 export type * from './schema.js';
 export type { PartUseCheck, PartUseTarget, PartUseTargets } from './part-use.js';
 export type { CountSheetReadOutcome } from './opname/sheet-scan.js';
+export type { OpnameApproval, OpnameApprovals } from './opname/approval-state.js';
 export { otherStoresStock, type StockElsewhereOutcome, type StoreStock } from './elsewhere.js';
 export type {
   StockSinkTargets,

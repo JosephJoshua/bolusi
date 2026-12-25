@@ -6,6 +6,7 @@ import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { ti } from '../i18n.js';
 import {
+  approveText,
   useApproveOpname,
   useAskOpnameRecount,
   usePrintOpnameSheet,
@@ -274,6 +275,7 @@ export function ApproveOpnameDialog({
         ? ti(`inventory.opname.approve.${form.blocked}`)
         : ti(`inventory.opname.approve.problem.${form.blocked}`);
   const uncounted = ready?.review?.uncountedWithStock ?? 0;
+  const says = approveText(form);
   return (
     <TaskDialog
       title={ti('inventory.opname.approve.title')}
@@ -293,13 +295,11 @@ export function ApproveOpnameDialog({
       size="md"
       testId={testId}
     >
-      <p className="text-body text-text" data-testid={`${testId}.adjust`}>
-        {ready === null
-          ? ' '
-          : ready.adjusted === 0
-            ? ti('inventory.opname.approve.adjustNone')
-            : ti('inventory.opname.approve.adjust', { count: ready.adjusted })}
-      </p>
+      {says.adjust === null ? null : (
+        <p className="text-body text-text" data-testid={`${testId}.adjust`}>
+          {says.adjust}
+        </p>
+      )}
       {ready?.review === null || ready === null ? null : (
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-body">
           <dt className="text-text-muted">
@@ -320,14 +320,9 @@ export function ApproveOpnameDialog({
           </dd>
         </dl>
       )}
-      {form.caution === null ? null : (
+      {says.warning === null ? null : (
         <div data-testid={`${testId}.caution`}>
-          <Banner
-            tone="warning"
-            message={ti(`inventory.opname.approve.${form.caution}`, {
-              amount: formatMoney(limit ?? 0),
-            })}
-          />
+          <Banner tone="warning" message={says.warning} />
         </div>
       )}
       {uncounted === 0 && !missingAsZero ? null : (

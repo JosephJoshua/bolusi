@@ -25,6 +25,7 @@ import { useDiscardConfirm, type DiscardCopy } from '../../../screen-kit/screens
 import { FlowScreen, Section, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti } from '../../i18n.js';
 import {
+  approveText,
   useApproveOpname,
   useAskOpnameRecount,
   usePrintOpnameSheet,
@@ -362,6 +363,7 @@ export function ApproveStep({
         : ti(`inventory.opname.approve.problem.${form.blocked}`);
   const uncounted = ready?.review?.uncountedWithStock ?? 0;
   const review = ready?.review ?? null;
+  const says = approveText(form);
   return (
     <FlowScreen
       chrome={chrome}
@@ -378,13 +380,11 @@ export function ApproveStep({
       overlay={discard.overlay}
       testID={testID}
     >
-      <Text style={styles.body} testID={`${testID}.adjust`}>
-        {ready === null
-          ? ''
-          : ready.adjusted === 0
-            ? ti('inventory.opname.approve.adjustNone')
-            : ti('inventory.opname.approve.adjust', { count: ready.adjusted })}
-      </Text>
+      {says.adjust === null ? null : (
+        <Text style={styles.body} testID={`${testID}.adjust`}>
+          {says.adjust}
+        </Text>
+      )}
       {review === null ? null : (
         // Label and value rows, as on the PC: the Rp each side moves, and what the switch below adds.
         <View style={styles.block} testID={`${testID}.totals`}>
@@ -402,15 +402,9 @@ export function ApproveStep({
           </Rows>
         </View>
       )}
-      {form.caution === null ? null : (
+      {says.warning === null ? null : (
         <View style={styles.block}>
-          <Banner
-            variant="warning"
-            message={ti(`inventory.opname.approve.${form.caution}`, {
-              amount: formatMoney(limit ?? 0),
-            })}
-            testID={`${testID}.caution`}
-          />
+          <Banner variant="warning" message={says.warning} testID={`${testID}.caution`} />
         </View>
       )}
       {limit === null || form.caution === 'serverJudges' ? null : (

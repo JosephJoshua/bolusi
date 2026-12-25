@@ -227,7 +227,8 @@
     "less": "Kurang {count}",
     "same": "Sesuai",
     "notNumber": "Isi dengan angka, paling banyak {max}.",
-    "farAbove": "Jumlah ini jauh di atas stok tercatat. Tekan Simpan koreksi lagi jika sudah benar."
+    "farAbove": "Jumlah ini jauh di atas stok tercatat. Tekan Simpan koreksi lagi jika sudah benar.",
+    "isBarcode": "Ini barcode, bukan jumlah. Hapus, lalu isi jumlah barang."
   },
   "detail": {
     "stockHere": "Stok di toko ini",
@@ -691,7 +692,8 @@
       "counting": "Sedang dihitung",
       "submitted": "Menunggu persetujuan",
       "approved": "Disetujui",
-      "rejected": "Dibatalkan"
+      "rejected": "Dibatalkan",
+      "unchecked": "Menunggu pemeriksaan"
     },
     "list": {
       "start": "Mulai stok opname",
@@ -807,7 +809,7 @@
       "title": "Setujui opname",
       "missingAsZero": "Jadikan 0 stok yang belum dihitung",
       "missingAsZeroCaption": "{count} barang belum dihitung tetapi masih punya stok. Jika aktif, stoknya menjadi 0.",
-      "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
+      "adjust": "{count} barang disesuaikan ke hasil hitung.",
       "adjustNone": "Tidak ada selisih. Stok tetap.",
       "note": "Catatan (opsional)",
       "submit": "Setujui",
@@ -820,7 +822,9 @@
         "nothingCounted": "Belum ada barang yang dihitung."
       },
       "serverJudges": "Nilai barang yang kurang tidak bisa dilihat di sini. Server memeriksanya dengan batas Anda, {amount}. Jika lebih, pemilik toko perlu menyetujui.",
-      "unpriced": "Sebagian barang yang kurang belum punya harga beli, jadi nilainya belum termasuk."
+      "unpriced": "Sebagian barang yang kurang belum punya harga beli, jadi nilainya belum termasuk.",
+      "refused": "Persetujuan ditolak. {reason}",
+      "zeroed": "{count} barang yang belum dihitung menjadi 0."
     },
     "reject": {
       "action": "Batalkan opname",

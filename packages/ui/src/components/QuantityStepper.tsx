@@ -38,8 +38,11 @@ export interface QuantityStepperProps {
   readonly limitLabel: (limit: number, kind: 'most' | 'least') => string;
   /** Already-localized, under the control (what is in stock). */
   readonly caption?: string | undefined;
-  /** `warning`: the caption is something to act on ("Kurang 2" needs a reason). */
-  readonly captionTone?: 'muted' | 'warning' | undefined;
+  /**
+   * `warning`: the caption is something to act on ("Kurang 2" needs a reason); `danger`: what is
+   * typed cannot be used.
+   */
+  readonly captionTone?: 'muted' | 'warning' | 'danger' | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -74,6 +77,7 @@ const styles = StyleSheet.create({
   },
   caption: { ...type.caption, color: color.textMuted, marginTop: space.xs },
   captionWarning: { color: color.warning, fontWeight: '600' },
+  captionDanger: { color: color.danger, fontWeight: '600' },
 });
 
 export function QuantityStepper({
@@ -199,7 +203,15 @@ export function QuantityStepper({
       )}
       {caption === undefined ? null : (
         <Text
-          style={[styles.caption, captionTone === 'warning' ? styles.captionWarning : null]}
+          style={[
+            styles.caption,
+            captionTone === 'danger'
+              ? styles.captionDanger
+              : captionTone === 'warning'
+                ? styles.captionWarning
+                : null,
+          ]}
+          accessibilityLiveRegion={captionTone === 'danger' ? 'polite' : 'none'}
           testID={`${testID}.caption`}
         >
           {caption}

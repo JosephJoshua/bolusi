@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { translateFailure } from '@bolusi/i18n';
 import { MAX_TYPED_COUNT } from '../constants.js';
 import { ti } from '../i18n.js';
+import { isBarcodeText } from '../typed-count.js';
 import { countBoxKey, useCountSaver, type CountSaveState } from '../opname/count-saver.js';
 import type { OpnameSheetLine, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
@@ -100,10 +101,10 @@ export function CountSheet({
   );
 
   // A box off screen is not drawn: scroll to it, then focus it once it is.
-  const focusBox = (itemId: string): void => {
+  const focusBox = (itemId: string, align: 'auto' | 'center' = 'auto'): void => {
     const index = entries.findIndex((e) => e.kind === 'line' && e.line.itemId === itemId);
     if (index < 0) return;
-    listRef.current?.scrollToIndex(index);
+    listRef.current?.scrollToIndex(index, align);
     let tries = 0;
     const attempt = (): void => {
       const box = frameRef.current?.querySelector<HTMLInputElement>(
@@ -137,7 +138,8 @@ export function CountSheet({
   useEffect(() => {
     if (jumpTo === null) return;
     setJumpTo(null);
-    focusBox(jumpTo);
+    // The part scanned lands mid-list, with its column titles above it.
+    focusBox(jumpTo, 'center');
   }, [jumpTo]);
 
   return (
@@ -183,10 +185,14 @@ export function CountSheet({
         <div className="px-6 pt-3" data-testid={`${testId}.notCount`}>
           <Banner
             tone="danger"
-            message={ti('inventory.opname.sheet.notCount', {
-              text: notCount.trim().slice(0, 20),
-              max: MAX_TYPED_COUNT,
-            })}
+            message={
+              isBarcodeText(notCount)
+                ? ti('inventory.count.isBarcode')
+                : ti('inventory.opname.sheet.notCount', {
+                    text: notCount.trim().slice(0, 20),
+                    max: MAX_TYPED_COUNT,
+                  })
+            }
             onDismiss={() => setNotCount(null)}
             dismissLabel={t('core.action.close')}
           />
@@ -217,11 +223,9 @@ export function CountSheet({
           className="px-6 pb-6"
           stickyTop={(first) => {
             const entry = entries[first];
-            // Over a part, its category's title stays in sight; a title row shows itself, and
-            // the next one takes over as it arrives.
-            return entry?.kind === 'line' &&
-              entry.group !== '' &&
-              entries[first + 1]?.kind !== 'group' ? (
+            // Over a part, its category's title and the box titles stay in sight; a title row
+            // shows itself.
+            return entry?.kind === 'line' && entry.group !== '' ? (
               <GroupTitle title={entry.group} numbered={numbers !== null} pinned />
             ) : null;
           }}
