@@ -90,7 +90,7 @@ test('at handover, while the payment, the checks, then the photo and signature a
   await check(dialog, 'handover-checks');
   const checks = page.getByTestId('repair.desk.handover.checks').getByRole('button');
   for (const line of await checks.all()) await line.click();
-  await expect(dialog).toContainText(/Ambil foto dan tanda tangan dulu\./);
+  await expect(dialog).toContainText(/Ambil foto dan tanda tangan\sdulu\./);
   await check(dialog, 'handover-photo-signature');
 });
 
