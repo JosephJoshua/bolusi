@@ -78,6 +78,7 @@ export function useRepairTypesPick(
     questions,
     grades,
     pickGrade,
+    changed,
     gradeError: showGradeError && missing,
     submit,
   };

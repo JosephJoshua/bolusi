@@ -842,6 +842,7 @@ function PaketStep({
       chrome={chrome}
       title={tsales('sales.paket.pickTitle')}
       help={tsales('sales.paket.pickHint')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={null}
@@ -952,6 +953,7 @@ function HeldStep({
     <FlowScreen
       chrome={chrome}
       title={tsales(sale.paidCarts.length > 0 ? 'sales.held.both' : 'sales.held.title')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={null}
@@ -994,6 +996,7 @@ function CustomerStep({
       <FlowScreen
         chrome={chrome}
         title={tsales('sales.customers.newTitle')}
+        dirty={form.name.trim() !== '' || form.phone.trim() !== ''}
         onBack={() => {
           form.reset();
           setAdding(false);
@@ -1034,6 +1037,7 @@ function CustomerStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.customers.title')}
+      dirty={false}
       onBack={onDone}
       busy={false}
       errorCode={customers.status === 'error' ? customers.code : null}
@@ -1185,6 +1189,7 @@ function CheckoutStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.checkout.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={next.label}
       onPrimary={next.run}
@@ -1487,6 +1492,7 @@ function DoneStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.sell.title')}
+      dirty={false}
       onBack={onNew}
       primaryLabel={tsales('sales.done.new')}
       onPrimary={onNew}
@@ -1574,6 +1580,7 @@ function QuoteSaveStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.quote.save')}
+      dirty={note.trim() !== '' || days !== 7}
       onBack={onBack}
       primaryLabel={tsales('sales.quote.save')}
       onPrimary={() => sale.saveQuote(validUntil, note)}
@@ -1642,6 +1649,7 @@ function QuoteSavedStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.sell.title')}
+      dirty={false}
       onBack={onNew}
       primaryLabel={tsales('sales.quote.new')}
       onPrimary={onNew}

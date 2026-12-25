@@ -259,6 +259,7 @@ export function usePutBack(
   readonly setCause: (cause: RusakCause) => void;
   /** A damaged part with no cause, or neither note nor photo, yet: what stops the save, said under it. */
   readonly missing: string | null;
+  readonly dirty: boolean;
   readonly putBack: () => void;
   readonly runner: ActionRunner;
 } {
@@ -279,6 +280,8 @@ export function usePutBack(
         ? ti('inventory.use.rusakProofHint')
         : null;
   return {
+    dirty:
+      qty !== 1 || condition !== 'good' || note.trim() !== '' || photo !== null || cause !== null,
     qty,
     setQty,
     condition,

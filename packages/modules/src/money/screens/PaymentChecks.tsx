@@ -142,6 +142,7 @@ export function PaymentChecksStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.checks.title')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       overlay={
@@ -407,6 +408,7 @@ function SettleDepositStep({
     <FlowScreen
       chrome={chrome}
       title={tm('money.checks.settle.title')}
+      dirty={form.reason.trim() !== ''}
       onBack={onBack}
       primaryLabel={form.confirm.label}
       primaryVariant="destructive"

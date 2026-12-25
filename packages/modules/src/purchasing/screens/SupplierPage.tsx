@@ -78,6 +78,7 @@ export function SupplierPage({
       chrome={chrome}
       account
       title={standing?.supplier.name ?? tp('purchasing.supplier.listTitle')}
+      dirty={false}
       onBack={onBack}
       hideBack={hideBack}
       // A bill past its due date comes before ordering more from the same supplier.

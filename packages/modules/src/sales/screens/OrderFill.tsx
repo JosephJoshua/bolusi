@@ -71,6 +71,7 @@ export function OrderFillStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.order.title')}
+      dirty={false}
       onBack={onDone}
       primaryLabel={readFirst ? tsales('sales.order.read') : orderApplyLabel(fill)}
       onPrimary={
@@ -289,6 +290,7 @@ function PickItemStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.order.pick')}
+      dirty={false}
       onBack={onBack}
       busy={false}
       errorCode={null}

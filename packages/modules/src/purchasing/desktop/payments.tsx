@@ -22,7 +22,7 @@ import type { SupplierRow } from '../queries.js';
 import { useSupplierRefund } from '../refund.js';
 import { paymentLine, severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import { type PaymentRow } from '../payments/queries.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { PriceField } from './bills.js';
 
 /** Bayar: what is left on the bill to start with, and where the money comes from. */

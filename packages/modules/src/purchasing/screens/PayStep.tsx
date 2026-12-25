@@ -29,7 +29,7 @@ import {
 import { gudangPaymentLine, gudangStandingText, gudangVoidHint } from '../gudang/account.js';
 import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
 import type { GudangChoice } from '../runtime.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { severalDrawers, sourceLabel, voidPaymentHint } from '../payments/pay-form.js';
 import type { PaymentRow } from '../payments/queries.js';
 
@@ -152,6 +152,7 @@ function PaymentFormStep({
     <FlowScreen
       chrome={chrome}
       title={title}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         form.asksAbove === null ? (
@@ -332,6 +333,7 @@ function VoidFormStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.pay.voidTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.pay.voidConfirm')}

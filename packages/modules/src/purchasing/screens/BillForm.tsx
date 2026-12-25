@@ -38,7 +38,7 @@ import {
   MAX_SUPPLIER_REF,
   MAX_UNIT_PRICE,
 } from '../constants.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { tp } from '../i18n.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
@@ -114,6 +114,7 @@ export function BillForm({
     <FlowScreen
       chrome={chrome}
       title={tp(billId === undefined ? 'purchasing.bill.newTitle' : 'purchasing.bill.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={tp('purchasing.bill.save')}

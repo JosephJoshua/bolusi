@@ -99,6 +99,7 @@ export function SheetScanStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.opname.scan.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.opname.scan.save', { count: summary.saved })}
       onPrimary={form.save}

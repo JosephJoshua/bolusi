@@ -383,6 +383,7 @@ export function SaleDetailStep({
       chrome={chrome}
       // The number alone: a long title would split it at a large font.
       title={sale === null ? tsales('sales.history.title') : sale.saleNumber}
+      dirty={false}
       onBack={onBack}
       primaryLabel={
         cashBack
@@ -709,6 +710,7 @@ function CancelSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.cancel.title')}
+      dirty={false}
       onBack={onBack}
       // The step is the confirm: one red press, as with a servisan's cancel. While an owner or
       // Manajer is asked, nothing more is pressed here.
@@ -768,6 +770,7 @@ function ReturnSaleStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.return.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={held ? undefined : returnActionLabel(sale)}
       onPrimary={held ? undefined : () => sale.run(onBack)}
@@ -971,6 +974,7 @@ function ExchangeStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.exchange.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={tsales('sales.exchange.next')}
       onPrimary={() => {
@@ -1076,6 +1080,7 @@ function ClaimStep({
     <FlowScreen
       chrome={chrome}
       title={tsales('sales.claim.title')}
+      dirty={false}
       onBack={onBack}
       primaryLabel={tsales('sales.claim.primary')}
       onPrimary={() => claim.run(onBack)}

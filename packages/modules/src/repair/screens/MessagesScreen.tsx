@@ -117,6 +117,7 @@ function MessagesForm({
     <FlowScreen
       chrome={chrome}
       title={tn('repair.messages.title')}
+      dirty="asks"
       onBack={() => (dirty ? setPendingLeave(() => onClose) : onClose())}
       primaryLabel={offered ? tn('repair.messages.save') : undefined}
       onPrimary={offered ? () => form.save(onClose) : undefined}

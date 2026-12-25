@@ -51,6 +51,7 @@ export function RestockStep({
       chrome={chrome}
       title={tp('purchasing.restock.title')}
       help={tp('purchasing.restock.lead')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={restockSaveLabel(plan)}
       onPrimary={() => plan !== null && make(plan)}

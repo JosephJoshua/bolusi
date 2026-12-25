@@ -58,7 +58,7 @@ import {
   supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useOftenFaulty } from '../often-faulty.js';
 import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
 import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';

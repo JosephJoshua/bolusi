@@ -50,7 +50,7 @@ import {
   visitGroups,
   type ConsignmentDirection,
 } from '../consignment-page.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { tp } from '../i18n.js';
 import type { SupplierRow } from '../queries.js';
 import type { PaymentRow } from '../payments/queries.js';
@@ -232,6 +232,7 @@ export function ConsignmentVisitStep({
           ? 'purchasing.consignment.receiveTitle'
           : 'purchasing.consignment.takeBackTitle',
       )}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={form.primaryLabel}
@@ -336,6 +337,7 @@ export function ConsignmentReportStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.consignment.reportTitle')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={tp(reachable ? 'purchasing.consignment.send' : 'purchasing.consignment.share')}
       onPrimary={send}

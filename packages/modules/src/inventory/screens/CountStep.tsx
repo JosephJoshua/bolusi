@@ -59,6 +59,7 @@ export function CountStep({
     <FlowScreen
       chrome={chrome}
       title={ti('inventory.count.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.count.save')}
       onPrimary={save}

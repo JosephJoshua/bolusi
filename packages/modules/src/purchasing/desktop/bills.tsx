@@ -54,7 +54,7 @@ import {
 import type { BillDetailRow, BillRow } from '../bills/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { dayStart } from '../../money/kas.js';
 import { billStanding } from '../payments/pay-form.js';
 

@@ -129,6 +129,7 @@ export function PriceCategoriesSurface({
       chrome={chrome}
       title={tsales('sales.categories.title')}
       help={tsales('sales.categories.intro')}
+      dirty={false}
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
@@ -251,6 +252,7 @@ function CategoryStep({
     <FlowScreen
       chrome={chrome}
       title={tsales(row === null ? 'sales.categories.addTitle' : 'sales.categories.editTitle')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         removing ? (

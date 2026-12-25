@@ -73,6 +73,7 @@ export function OlseraImportStep({
       return (
         <FlowScreen
           {...shared}
+          dirty={false}
           onBack={onBack}
           primaryLabel={ti('inventory.olsera.pick.action')}
           onPrimary={() => void pick()}
@@ -95,6 +96,7 @@ export function OlseraImportStep({
       return (
         <FlowScreen
           {...shared}
+          dirty={false}
           onBack={onBack}
           primaryLabel={ti('inventory.olsera.result.done')}
           onPrimary={onBack}
@@ -118,6 +120,7 @@ export function OlseraImportStep({
           <FlowScreen
             {...shared}
             title={ti('inventory.olsera.categories.title')}
+            dirty={false}
             onBack={close}
             primaryLabel={ti('inventory.olsera.result.done')}
             onPrimary={close}
@@ -143,6 +146,7 @@ export function OlseraImportStep({
       return (
         <FlowScreen
           {...shared}
+          dirty={false}
           onBack={saving ? () => undefined : onBack}
           primaryLabel={
             saving && progress !== null

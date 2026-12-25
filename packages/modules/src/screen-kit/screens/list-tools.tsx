@@ -380,6 +380,7 @@ export function ListFilterStep<S extends string>({
     <FlowScreen
       chrome={chrome}
       title={t('core.list.filterTitle')}
+      dirty={false}
       onBack={onCancel}
       primaryLabel={t('core.list.show')}
       onPrimary={() => onApply(draft, order)}

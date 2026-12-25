@@ -11,7 +11,7 @@ import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, groupedRupiah, rupiahFieldText } from '../../shared/rupiah.js';
 import { MAX_PAYMENT, MAX_PAYMENT_REFERENCE } from '../constants.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { tp } from '../i18n.js';
 import { severalDrawers, sourceLabel } from '../payments/pay-form.js';
 import type { SupplierRow } from '../queries.js';
@@ -48,6 +48,7 @@ export function SupplierRefundStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.refund.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={

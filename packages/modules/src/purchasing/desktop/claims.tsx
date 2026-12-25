@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { recordPress } from '../../screen-kit/record-opener.js';
 import type { RecordOpener } from '../../screen-kit/index.js';
 import { TaskDialog } from '../../screen-kit/desktop/index.js';

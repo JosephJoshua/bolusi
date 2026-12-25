@@ -120,6 +120,7 @@ export function ReceiveStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.receive.title')}
+      dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={tp('purchasing.receive.save')}
       onPrimary={form.save}

@@ -7,7 +7,7 @@ import { SpendWarningNote } from '../../money/desktop/SpendWarningNote.js';
 import { useOrderSpendWarning } from '../order-spend.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tp } from '../i18n.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 import { useOftenFaulty } from '../often-faulty.js';
 import { FaultyNote } from './FaultyNote.js';
 import {

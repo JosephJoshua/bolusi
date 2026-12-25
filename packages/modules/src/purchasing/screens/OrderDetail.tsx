@@ -173,6 +173,7 @@ export function VoidReceiptStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.receiptVoid.title')}
+      dirty={form.reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={tp('purchasing.receiptVoid.confirm')}
       primaryVariant="destructive"

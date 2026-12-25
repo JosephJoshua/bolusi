@@ -107,6 +107,7 @@ export function VoidBillStep({
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.bill.voidTitle')}
+      dirty={reason.trim() !== ''}
       onBack={onCancel}
       primaryLabel={tp('purchasing.bill.voidConfirm')}
       primaryVariant="destructive"

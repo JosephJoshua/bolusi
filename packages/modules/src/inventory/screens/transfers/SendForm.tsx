@@ -93,6 +93,7 @@ export function SendForm({
     <FlowScreen
       chrome={chrome}
       title={ti(asking ? 'inventory.request.form.title' : 'inventory.transfer.form.title')}
+      dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
       primaryLabel={ti(asking ? 'inventory.request.form.send' : 'inventory.transfer.form.send')}

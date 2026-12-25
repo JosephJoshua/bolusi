@@ -35,7 +35,7 @@ import type { SupplierRow } from '../queries.js';
 import type { PaymentRow } from '../payments/queries.js';
 import { useOrderStoreName } from '../runtime.js';
 import { PaymentLines } from './PaymentLines.js';
-import { entryDiscardCopy } from '../discard-copy.js';
+import { entryDiscardCopy } from '../../screen-kit/discard-copy.js';
 
 /** What the block asks the supplier's page to open. */
 export type ConsignmentTask =
