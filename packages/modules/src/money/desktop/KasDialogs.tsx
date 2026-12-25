@@ -24,6 +24,7 @@ import {
   differenceTone,
   settleSum,
   type NamedBalance,
+  reasonText,
   receiveLabel,
 } from '../kas.js';
 import { rupiah } from '../payment-entry.js';
@@ -932,8 +933,9 @@ export function VoidPaymentDialog({
           {[
             customer,
             bankRoute(entry, accounts, drawers) ??
-              accountLabel(entry.account ?? '', accounts, drawers),
+              accountLabel(entry.account ?? entry.drawer ?? CASH_ACCOUNT, accounts, drawers),
             entry.documentLabel,
+            reasonText(entry.reason),
             formatDayTime(entry.createdAt),
           ]
             .filter((part) => part !== null && part !== '')

@@ -1642,7 +1642,7 @@
       "title": "Biaya rutin tercatat lagi",
       "paid": "{name} sudah mencatat {amount} untuk bulan ini. Batalkan salah satu jika hanya dibayar sekali.",
       "skipped": "{name} sudah melewati bulan ini. Batalkan jika tidak jadi dibayar.",
-      "other": "Catatan sebelumnya",
+      "other": "Catatan lain",
       "someone": "Karyawan lain"
     },
     "cashOutBackdated": {

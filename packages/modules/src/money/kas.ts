@@ -478,7 +478,7 @@ const HANDOVER_REFUND_WORDS = new Set([
   'Rest of the DP returned at handover',
 ]);
 
-function reasonText(reason: string | null): string | null {
+export function reasonText(reason: string | null): string | null {
   return reason !== null && HANDOVER_REFUND_WORDS.has(reason)
     ? tm('money.history.handoverRefund')
     : reason;

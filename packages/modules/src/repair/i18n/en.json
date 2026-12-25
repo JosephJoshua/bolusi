@@ -1642,7 +1642,7 @@
       "title": "Monthly cost recorded again",
       "paid": "{name} already recorded {amount} for this month. Cancel one if it was paid only once.",
       "skipped": "{name} already skipped this month. Cancel it if it was not paid after all.",
-      "other": "Earlier record",
+      "other": "Other record",
       "someone": "Another staff member"
     },
     "cashOutBackdated": {
