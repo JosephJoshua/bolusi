@@ -267,6 +267,7 @@ export function PhoneHandoffDialog({
   title,
   backLabel,
   onBack,
+  instead,
   onNewCode,
   onClose,
 }: {
@@ -277,6 +278,8 @@ export function PhoneHandoffDialog({
   /** Back to the webcam or the on-screen pad, when this PC has one. */
   readonly backLabel: string | null;
   readonly onBack: () => void;
+  /** Another way to do the step, where this PC cannot do it itself. */
+  readonly instead?: React.ReactNode;
   readonly onNewCode: () => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
@@ -291,7 +294,9 @@ export function PhoneHandoffDialog({
       closeLabel={t('core.action.close')}
       testId="desktop.handoff"
       aside={
-        backLabel === null ? undefined : (
+        backLabel === null ? (
+          instead
+        ) : (
           <Button
             label={backLabel}
             variant="text"

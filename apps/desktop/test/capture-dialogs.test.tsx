@@ -1,6 +1,6 @@
 import { initI18n } from '@bolusi/i18n';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { HandoffAsk } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -471,6 +471,68 @@ describe('phone handoff', () => {
     );
     fireEvent.keyDown(screen.getByTestId('desktop.handoff'), { key: 'Escape' });
     await waitFor(() => expect(photo.value).toBeNull());
+  });
+
+  it('opens the pad at once for a signature while offline; asked for by hand, the phone says why', async () => {
+    const handoff = fakeHandoff({ ok: false, problem: 'offline' });
+    const dialogs = mount(handoff);
+    let signature!: { value: unknown };
+    await act(async () => {
+      signature = track(dialogs.capture.signature({ title: 'Tanda tangan' }, asIs));
+      await Promise.resolve();
+    });
+    expect(await screen.findByTestId('desktop.signature.pad')).toBeTruthy();
+    expect(screen.queryByTestId('desktop.handoff')).toBeNull();
+    expect(signature.value).toBe('pending');
+
+    fireEvent.click(screen.getByTestId('desktop.usePhone'));
+    expect(await screen.findByTestId('desktop.handoff.problem')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('desktop.handoff.back'));
+    expect(await screen.findByTestId('desktop.signature.pad')).toBeTruthy();
+  });
+
+  it('offers a saved picture beside the phone when the PC has no webcam, also offline', async () => {
+    cameras([]);
+    for (const opened of [
+      { ok: false, problem: 'offline' },
+      { ok: true, id: 'h7', urls: [PHONE_PAGE] },
+    ] as const) {
+      const dialogs = mount(fakeHandoff(opened));
+      await act(async () => {
+        void dialogs.capture.photo({ title: 'Depan' }, asIs);
+        await Promise.resolve();
+      });
+      const phone = await screen.findByTestId('desktop.handoff');
+      expect(within(phone).getByRole('button', { name: 'Pilih berkas foto' })).toBeTruthy();
+      dialogs.unmount();
+    }
+  });
+
+  it('never takes a photo of the person themselves (Absen) from a file', async () => {
+    cameras([]);
+    const handoff = fakeHandoff({ ok: false, problem: 'offline' });
+    const absen = { title: 'Foto absen masuk', facing: 'front' } as const;
+    const withPhone = mount(handoff);
+    await act(async () => {
+      void withPhone.capture.photo(absen, asIs);
+      await Promise.resolve();
+    });
+    await screen.findByTestId('desktop.handoff.problem');
+    expect(screen.queryByTestId('desktop.camera.file')).toBeNull();
+    withPhone.unmount();
+
+    const web = createCaptureDialogs(undefined, { filesAlways: true });
+    render(
+      <TooltipProvider>
+        <web.Host />
+      </TooltipProvider>,
+    );
+    await act(async () => {
+      void web.capture.photo(absen, asIs);
+      await Promise.resolve();
+    });
+    await screen.findByTestId('desktop.camera.problem');
+    expect(screen.queryByTestId('desktop.camera.file')).toBeNull();
   });
 
   it('uses the webcam when there is one, with the phone a click away', async () => {

@@ -3,8 +3,9 @@
 // and recorder do: a JPEG from the webcam, the drawn strokes, or the recorded clip, and null when
 // the person backs out. A PC without a webcam, or without a touch screen for signing, hands the
 // step to a paired store phone instead (`phone-handoff.tsx`), which answers the same way; one scan
-// covers every step after it. Storing and signing what was taken
-// is the runtime's job.
+// covers every step after it. Without a webcam a photo may also come from a file, except one of the
+// person themselves (Absen), which must be taken now. Storing and signing what was taken is the
+// runtime's job.
 import { t } from '@bolusi/i18n';
 import {
   Button,
@@ -18,7 +19,7 @@ import {
 } from '@bolusi/ui-web';
 import { VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
 import { FileImage, Smartphone } from 'lucide-react';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 
 import {
   pickPhotoFile,
@@ -37,7 +38,12 @@ import {
 
 /** What a capture asks for, with the step that stores what was taken and ends it. */
 type Asked = (
-  | { readonly kind: 'photo'; readonly store: (photo: PcPhoto) => Promise<() => void> }
+  | {
+      readonly kind: 'photo';
+      /** Whether a saved picture may stand in for the camera. */
+      readonly fromFile: boolean;
+      readonly store: (photo: PcPhoto) => Promise<() => void>;
+    }
   | {
       readonly kind: 'signature';
       readonly store: (signature: DrawnSignature) => Promise<() => void>;
@@ -54,6 +60,8 @@ type Pending = Asked & {
   readonly fail: (error: unknown) => void;
   /** This PC's webcam or pad, or the paired phone. */
   readonly via: 'pc' | 'phone';
+  /** The person chose the phone themselves, so a phone out of reach is told, not worked around. */
+  readonly chosePhone?: boolean;
 };
 
 export interface CaptureDialogs {
@@ -205,7 +213,7 @@ export function createCaptureDialogs(
   const switchTo = (via: Pending['via']): void => {
     if (pending === null || pending.via === via) return;
     phone?.withdraw();
-    pending = { ...pending, via };
+    pending = { ...pending, via, chosePhone: via === 'phone' };
     emit();
     if (via === 'phone') onPhone(pending);
   };
@@ -275,15 +283,16 @@ export function createCaptureDialogs(
         data-testid="desktop.usePhone"
       />
     );
-  const fromFile = (): React.JSX.Element => (
-    <Button
-      label={t('core.camera.fromFile')}
-      icon={FileImage}
-      variant="text"
-      onClick={() => void pickPhotoFile().then(keepPicture, () => undefined)}
-      data-testid="desktop.camera.file"
-    />
-  );
+  const fromFile = (): React.JSX.Element | null =>
+    pending?.kind !== 'photo' || !pending.fromFile ? null : (
+      <Button
+        label={t('core.camera.fromFile')}
+        icon={FileImage}
+        variant="text"
+        onClick={() => void pickPhotoFile().then(keepPicture, () => undefined)}
+        data-testid="desktop.camera.file"
+      />
+    );
   // No webcam, or Windows refused it: a store phone, or a photo saved on this PC.
   const photoFallback = (): React.JSX.Element => (
     <>
@@ -303,6 +312,17 @@ export function createCaptureDialogs(
     const link = useSyncExternalStore(phone?.subscribe ?? noSubscribe, () =>
       phone === null ? noLink : phone.snapshot(),
     );
+    // Without internet the phone cannot take the signature: the pad opens at once, before the
+    // customer is shown a problem.
+    const signHere =
+      current?.kind === 'signature' &&
+      current.via === 'phone' &&
+      current.chosePhone !== true &&
+      link.state === 'problem' &&
+      link.problem === 'offline';
+    useLayoutEffect(() => {
+      if (signHere) switchTo('pc');
+    }, [signHere]);
     // A capture still open when the app goes away is backed out of, and the phone let go.
     useEffect(
       () => () => {
@@ -327,13 +347,14 @@ export function createCaptureDialogs(
                 : null
           }
           onBack={() => switchTo('pc')}
+          instead={fromFile()}
           onNewCode={() => phone?.repair()}
           onClose={close}
         />
         <CameraDialog
           open={current?.via === 'pc' && current.kind === 'photo'}
           fallback={photoFallback()}
-          aside={filesAlways ? fromFile() : undefined}
+          aside={filesAlways ? (fromFile() ?? undefined) : undefined}
           title={current?.title ?? ''}
           onUse={keepPhoto}
           onClose={close}
@@ -422,6 +443,7 @@ export function createCaptureDialogs(
         ask((stored) => ({
           kind: 'photo',
           title: request?.title ?? '',
+          fromFile: request?.facing !== 'front',
           store: async (photo) => stored(await store(photo)),
         })),
       signature: (request, store) =>
