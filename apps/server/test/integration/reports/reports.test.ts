@@ -3321,7 +3321,7 @@ async function took(
 
 test('a closed month opens what it closed with, and Koreksi bulan lalu what came after', async () => {
   h.clock.set(Date.UTC(2026, 9, 1, 1));
-  const { p, storeA, line, report } = await setup();
+  const { p, storeA, manager, line, report } = await setup();
   const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
   const maker = {
     tenantId: p.tenantId,
@@ -3373,6 +3373,16 @@ test('a closed month opens what it closed with, and Koreksi bulan lalu what came
     return table;
   };
 
+  /** A Manajer who reads buy prices as well, but not Gaji. */
+  const grantCosts = async () => {
+    const roleId = await roleIdOf(h, p.tenantId, 'manager');
+    await h.idb.db
+      .insertInto('rolePermissions')
+      .values({ tenantId: p.tenantId, roleId, permissionId: 'inventory.read_cost' })
+      .execute();
+    return manager;
+  };
+
   const sale = await booked(OCT15, 300_000, OCT15);
   const cost = await booked(OCT15 + HOUR, -40_000, OCT15 + HOUR);
   await booked(NOV15, 500_000, NOV15);
@@ -3413,6 +3423,30 @@ test('a closed month opens what it closed with, and Koreksi bulan lalu what came
     ['costs', -40_000],
     ['correction', 0],
   ]);
+
+  // Pay of October that arrives late, too: someone who reads buy prices but not Gaji sees it in
+  // Biaya toko, never as what is missing from Koreksi bulan lalu's records.
+  const payEntry = uuidv7(OCT15 + 9);
+  await line(storeA, 'salaries', OCT15, 25_000, 0, null, payEntry);
+  await took(maker, payEntry, closedOct + 3 * HOUR);
+  const store = await grantCosts();
+  const theirs = (await report(store, november)).body.tables[0]!;
+  expect(theirs.rows.map((row) => [row.key, row.values[0]])).toEqual([
+    ['revenue', 500_000],
+    ['costs', -25_000],
+    ['correction', 90_000],
+  ]);
+  expect(theirs.total!.values).toEqual([565_000]);
+  for (const row of ['correction', '']) {
+    const res = await report(store, {
+      ...november,
+      open: { table: 'profit', column: 'amount', row },
+    });
+    const records = res.body.tables[0]!.rows;
+    expect(records.map((one) => one.term)).not.toContain('record.sinceClose');
+    if (row === 'correction') expect(records.map((one) => one.values[1])).toEqual([50_000, 40_000]);
+  }
+  await h.idb.db.deleteFrom('moneyLines').where('entryId', '=', payEntry).execute();
 
   // November closes with that correction; a second late October bill is December's to correct.
   h.clock.set(Date.UTC(2026, 11, 10, 1));

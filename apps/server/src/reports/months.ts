@@ -7,6 +7,7 @@
 import type { ReportId, ReportRow, ReportTable } from '@bolusi/schemas';
 import { monthAfter, monthEnd, monthStart, storeDayOf } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
+import { PROFIT_ACCOUNTS } from '@bolusi/modules/money';
 
 import { sql, type RawBuilder } from 'kysely';
 
@@ -120,6 +121,31 @@ export const lineTakenAt = sql<string | null>`(SELECT MIN(o.received_at) FROM op
 export function takenIn(taken: RawBuilder<string | null>, stretch: Stretch): RawBuilder<boolean> {
   return sql<boolean>`(COALESCE(${taken}, 0) > ${String(stretch.after ?? -1)}::bigint
     AND (${stretch.upTo === undefined}::boolean OR COALESCE(${taken}, 0) <= ${String(stretch.upTo ?? 0)}::bigint))`;
+}
+
+/** What the pay (Gaji) lines of Laba rugi come to in a stretch, below nothing for pay given. */
+export async function payIn(
+  db: TenantDb,
+  storeIds: readonly string[],
+  stretch: Stretch,
+): Promise<number> {
+  if (storeIds.length === 0) return 0;
+  const accounts = [...PROFIT_ACCOUNTS].flatMap(([id, line]) => (line === 'salaries' ? [id] : []));
+  let sum = 0;
+  for (const table of ['moneyLines', 'moneyOwnerLines'] as const) {
+    const row = await db
+      // The owners' book has the same columns.
+      .selectFrom(`${table as 'moneyLines'} as l`)
+      .select(sql<string>`COALESCE(SUM(l.credit - l.debit), 0)`.as('amount'))
+      .where('l.storeId', 'in', [...storeIds])
+      .where('l.account', 'in', accounts)
+      .where('l.at', '>=', String(stretch.fromMs))
+      .where('l.at', '<', String(stretch.beforeMs))
+      .where(takenIn(lineTakenAt, stretch))
+      .executeTakeFirstOrThrow();
+    sum += Number(row.amount);
+  }
+  return sum;
 }
 
 /** When the server first took each record, by its id. */

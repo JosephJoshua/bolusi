@@ -29,7 +29,7 @@ import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
-import { payInCosts, profitReport, profitStores, seesPay } from './profit.js';
+import { latePayInCosts, payInCosts, profitReport, profitStores, seesPay } from './profit.js';
 import { recordsOf, type ProfitBooks } from './records.js';
 import { repairsReport } from './repairs.js';
 import { returnsReport } from './returns.js';
@@ -43,6 +43,7 @@ import {
   figuresKey,
   firstOpenMonth,
   isFrozen,
+  payIn,
   standingCloses,
   withCorrection,
   type MonthClose,
@@ -475,6 +476,19 @@ function opensBooks(scope: ReportScope, firstOpen: string): boolean {
   return scope.now.from === monthStart(firstOpen) && scope.now.to <= monthEnd(firstOpen);
 }
 
+/** What Koreksi bulan lalu counts in a period; null for one that carries none. */
+function lateRecords(
+  scope: ReportScope,
+  period: Period,
+  closes: readonly MonthClose[],
+  firstOpen: string,
+): Stretch | null {
+  const month = wholeMonth(period.from, period.to);
+  const at = closes.findIndex((close) => close.month === month);
+  if (at >= 0) return correctedBy(closes.slice(0, at), closes[at]!.closedAt);
+  return period === scope.now && opensBooks(scope, firstOpen) ? correctedBy(closes) : null;
+}
+
 /**
  * The records a cell of Laba rugi counts, and what they must come to while months are closed: a
  * closed month's are those it closed with, and Koreksi bulan lalu's are the ones that came after.
@@ -497,12 +511,15 @@ async function profitBooks(
   const corrected = row === '' || row === 'correction';
   if (kept === null && !(corrected && opensBooks(scope, firstOpen))) return plain;
   const own: Stretch = kept === null ? scope.now : { ...scope.now, upTo: kept.closedAt };
-  const late =
-    kept === null ? correctedBy(closes) : correctedBy(closes.slice(0, at), kept.closedAt);
+  const late = lateRecords(scope, scope.now, closes, firstOpen);
   const [profit] = await tablesOf(db, 'profit', scope, key, closes, firstOpen);
   const figure = (term: string) => profit?.rows.find((one) => one.key === term)?.values[0] ?? 0;
   // Someone who does not see pay opens the records without it, so it is no part of what is missing.
-  const pay = row === '' && !(await seesPay(scope)) ? figure('salaries') : 0;
+  const hidden = corrected && !(await seesPay(scope));
+  const pay = hidden
+    ? (row === '' ? figure('salaries') : 0) +
+      (late === null ? 0 : await payIn(db, scope.storeIds, late))
+    : 0;
   return {
     stretches: [
       ...(row === 'correction' ? [] : [own]),
@@ -519,8 +536,19 @@ async function readsCostsEverywhere(scope: ReportScope): Promise<boolean> {
 
 /** A report's tables as the person reads them: pay counted in Biaya toko where they do not see it. */
 async function readTables(...args: Parameters<typeof tablesOf>): Promise<ReportTable[]> {
+  const [db, report, scope, key, closes, firstOpen] = args;
   const tables = await tablesOf(...args);
-  return (await seesPay(args[2])) ? tables : payInCosts(tables);
+  if (await seesPay(scope)) return tables;
+  const merged = payInCosts(tables);
+  if (report !== 'profit' || key === null || !(await readsCostsEverywhere(scope))) return merged;
+  const lateIn = async (period: Period) => {
+    const late = lateRecords(scope, period, closes, firstOpen);
+    return late === null ? 0 : payIn(db, scope.storeIds, late);
+  };
+  return latePayInCosts(merged, {
+    now: await lateIn(scope.now),
+    before: await lateIn(scope.before),
+  });
 }
 
 /**
