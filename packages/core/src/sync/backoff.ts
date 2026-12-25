@@ -25,3 +25,10 @@ export function syncBackoffDelayMs(failureCount: number): number {
   const index = Math.min(failureCount, SYNC_BACKOFF_SCHEDULE_MS.length) - 1;
   return SYNC_BACKOFF_SCHEDULE_MS[index] as number;
 }
+
+/**
+ * The longest wait after a failure in which no server answered (no line). Going to 5 minutes spares
+ * a server that is failing; a dead line has none to spare, and no signal tells the app that the
+ * internet behind a connected Wi-Fi is back, so it is tried as often as a healthy device syncs.
+ */
+export const SYNC_UNREACHED_DELAY_CAP_MS = 60_000;
