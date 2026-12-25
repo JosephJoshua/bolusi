@@ -16,6 +16,8 @@ import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
 
+export { overlayOpen, typingInField } from '@bolusi/ui-web';
+
 /** A refused action, in the dialog or pane it came from. */
 export function ActionError({
   errorCode,
@@ -118,20 +120,6 @@ export function QueryPanel<TData>({
     case 'ready':
       return <>{children(query.data)}</>;
   }
-}
-
-/** Whether a key press was meant for a field rather than for the page. */
-export function typingInField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
-
-/**
- * Whether a dialog or menu is up: it owns the keyboard, Escape included, so page shortcuts stand
- * down. (A filter's popover is a dialog too; a tooltip is not, so hovering never mutes the keys.)
- */
-export function overlayOpen(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 }
 
 /** What leaving a task with something typed asks, in the module's words. */
