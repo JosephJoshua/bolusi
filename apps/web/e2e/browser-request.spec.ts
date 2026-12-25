@@ -88,9 +88,12 @@ test('the Manajer’s browser carries on to the PIN, as theirs', async () => {
     throw error;
   });
   // One person's own browser: nobody to switch to.
-  await rinaPage.getByRole('button', { name: 'Menu akun' }).click();
   // The menu holds the whole page while it is open: seen open before it is read, gone before going on.
-  await expect(rinaPage.getByRole('menu')).toBeVisible();
+  // The offer of Latihan may arrive just as it opens, and putting that off closes the menu.
+  await expect(async () => {
+    await rinaPage.getByRole('button', { name: 'Menu akun' }).click({ timeout: 5_000 });
+    await expect(rinaPage.getByRole('menu')).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(rinaPage.getByRole('menuitem', { name: 'Ganti karyawan' })).toHaveCount(0);
   await rinaPage.keyboard.press('Escape');
   await expect(rinaPage.getByRole('menu')).toHaveCount(0);
