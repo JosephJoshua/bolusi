@@ -224,7 +224,7 @@ describe('supplier bills on the PC', () => {
     expect(await within(pane).findByTestId('purchasing.desk.bill.pay')).toBeTruthy();
   });
 
-  it('bills an order from its pane, its parts already listed', async () => {
+  it('a second bill of an order says its parts are billed already and lists none twice', async () => {
     await renderApp(OWNER);
     await openBuying();
     const table = byTestId('purchasing.desk.table');
@@ -234,16 +234,14 @@ describe('supplier bills on the PC', () => {
     expect(await within(bills).findByText(/SJ-\u2060?0912/)).toBeTruthy();
     fireEvent.click(byTestId('purchasing.desk.order.bills.new'));
     await screen.findByTestId('purchasing.desk.billForm');
-    // The order's lines load after the form opens.
     expect(
       (await screen.findByTestId('purchasing.desk.billForm.fromOrder', {}, { timeout: 5000 }))
         .textContent,
     ).toBe('Sumber Jaya Sparepart');
-    await waitFor(() =>
-      expect(
-        within(byTestId('purchasing.desk.billForm.lines')).getAllByRole('listitem'),
-      ).toHaveLength(3),
+    expect(byTestId('purchasing.desk.billForm.billedBefore').textContent).toBe(
+      'Semua barang pesanan ini sudah ada di tagihan lain.',
     );
+    expect(screen.queryByTestId('purchasing.desk.billForm.lines')).toBeNull();
   });
 
   it("opens one of an order's bills in the Tagihan list", async () => {

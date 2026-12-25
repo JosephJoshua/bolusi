@@ -253,3 +253,21 @@ describe('Belanja on the PC', () => {
     expect(await screen.findByText('Supplier diarsipkan.')).toBeTruthy();
   });
 });
+
+describe('Perlu dipesan on the PC', () => {
+  it('a line is changed or left out before the drafts are made', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    fireEvent.click(await screen.findByTestId('purchasing.desk.restock'));
+    const dialog = await screen.findByRole('dialog');
+    const lines = await within(dialog).findAllByTestId(/\.group\.[^.]+\.line\.[^.]+$/);
+    const line = lines[0]!;
+    const count = within(line).getByRole<HTMLInputElement>('textbox');
+    fireEvent.change(count, { target: { value: '7' } });
+    expect(count.value).toBe('7');
+    fireEvent.click(within(line).getByRole('button', { name: /^Keluarkan/ }));
+    expect(line.textContent).toContain('Tidak ikut dibuat');
+    fireEvent.click(within(line).getByRole('button', { name: /^Masukkan lagi/ }));
+    expect(within(line).getByRole<HTMLInputElement>('textbox').value).toBe('7');
+  });
+});

@@ -35,7 +35,12 @@ import {
   type ReorderSupply,
 } from '../src/inventory/reorder-supplies.js';
 import { SLOW_DAYS } from '../src/inventory/slow-items.js';
-import { AUTO_SOURCE, sourceOptions, stockViewFacts } from '../src/inventory/reorder-view.js';
+import {
+  AUTO_SOURCE,
+  sourceOptions,
+  stockViewFacts,
+  typedMinimum,
+} from '../src/inventory/reorder-view.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const DAY = DAY_MS;
@@ -332,6 +337,18 @@ describe('Perlu dipesan', () => {
       .rows[0] as ReorderSourcesView;
     expect(view).toMatchObject({ orderEveryDays: 30, orderEverySet: true, sources: [] });
   });
+});
+
+test('the number saved is only one that was typed', () => {
+  // Opened to change the source: Bolusi keeps counting, also for a part never sold.
+  expect(typedMinimum({ set: null }, '6', '6')).toBeUndefined();
+  expect(typedMinimum({ set: null }, '0', '0')).toBeUndefined();
+  expect(typedMinimum({ set: 8 }, '8', '8')).toBeUndefined();
+  expect(typedMinimum({ set: null }, '6', '9')).toBe(9);
+  // "Jangan dipesan lagi" taken off, with no number typed.
+  expect(typedMinimum({ set: 0 }, '4', '4')).toBeNull();
+  expect(typedMinimum({ set: null }, '6', '')).toBe('bad');
+  expect(typedMinimum({ set: null }, '6', '0')).toBe('bad');
 });
 
 describe('where a part usually comes from', () => {

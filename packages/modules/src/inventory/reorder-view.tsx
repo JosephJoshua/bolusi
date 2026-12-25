@@ -268,6 +268,21 @@ function daysOf(text: string, max: number): number | null {
   return Number.isInteger(days) && days >= 1 && days <= max ? days : Number.NaN;
 }
 
+/**
+ * What "Pesan saat sisa" saves: the number typed, null for Bolusi's (a part ordered again), nothing
+ * when the number shown was not touched, so a form opened for another setting leaves it counted by
+ * Bolusi, also for a part with no sales yet, whose number is 0.
+ */
+export function typedMinimum(
+  row: Pick<ReorderRow, 'set'>,
+  shown: string,
+  text: string,
+): number | null | undefined | 'bad' {
+  if (text === shown) return row.set === 0 ? null : undefined;
+  const typed = parseMinimum(text);
+  return typed === null || typed === 0 ? 'bad' : typed;
+}
+
 export interface ReorderForm {
   readonly runner: ActionRunner;
   readonly text: string;
@@ -329,10 +344,7 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
   const [arrivalTyped, setArrivalTyped] = useState<ReadonlyMap<string, string>>(new Map());
   const [everyTyped, setEveryTyped] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
-  const parsed = parseMinimum(text);
-  // The number shown is saved only once it is changed: opened for another setting, it stays Bolusi's.
-  const numberChanged = text !== shown;
-  const valid = !numberChanged || (parsed !== null && parsed > 0);
+  const minimum = never ? undefined : typedMinimum(row, shown, text);
 
   const { options, choices } = useMemo(
     () => sourceOptions(row, stores, suppliers, view?.sources ?? []),
@@ -362,7 +374,7 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
     everyTyped !== null &&
     (everyDays === null ? view.orderEverySet : everyDays !== view.orderEveryDays);
   const sourceChanged = source !== pinned;
-  const minimumChanged = never !== (row.set === 0) || (!never && numberChanged);
+  const minimumChanged = never !== (row.set === 0) || text !== shown;
   const targetName =
     target === null ? null : (choices.get(sourceKey(target))?.name ?? target.name ?? null);
 
@@ -399,7 +411,7 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
     setText: (typed) => setText(digits(typed, 4)),
     never,
     setNever,
-    error: attempted && !never && !valid ? ti('inventory.reorder.bad') : undefined,
+    error: attempted && minimum === 'bad' ? ti('inventory.reorder.bad') : undefined,
     offersWorked: row.set !== null,
     worked: row.worked,
     source,
@@ -445,11 +457,10 @@ export function useReorderForm(itemId: string, row: ReorderRow, onDone: () => vo
         else send(0);
         return;
       }
-      if (!valid || arrivalBad || everyBad) {
+      if (minimum === 'bad' || arrivalBad || everyBad) {
         setAttempted(true);
         return;
       }
-      const minimum = numberChanged ? parsed : row.set === 0 ? null : undefined;
       if (minimum === undefined && !sourceChanged && !arrivalChanged && !everyChanged) {
         onDone();
         return;
