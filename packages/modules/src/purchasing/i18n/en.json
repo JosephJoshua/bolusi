@@ -285,7 +285,13 @@
     "warranty": "Warranty length (days)",
     "warrantyNone": "None",
     "warrantyDays": "{count}-day warranty",
-    "warrantyTooLong": "At most {max} days."
+    "warrantyTooLong": "At most {max} days.",
+    "still": {
+      "bills": "Bills of {amount} are unpaid.",
+      "consignment": "Consignment of {amount} is unpaid.",
+      "goods": "{count} consignment pieces are still in this store.",
+      "returns": "{count} returns are still with the supplier."
+    }
   },
   "done": {
     "placed": "Order placed. Send it to the supplier on WhatsApp.",
@@ -512,7 +518,7 @@
     "historyTitle": "{outcome}: {count} pcs",
     "creditLine": "Credit {amount}",
     "creditBill": "Lowers {bill}",
-    "creditHeld": "Held as supplier credit",
+    "creditHeld": "Added to supplier credit",
     "settleAction": "Record outcome",
     "done": {
       "sent": "Return sent. Stock is lowered.",
@@ -549,10 +555,10 @@
       "refusedHint": "The items go back into stock.",
       "refusedRusakHint": "The items go back to Damaged.",
       "refusedBothHint": "The items go back where they came from, Stock or Damaged.",
-      "creditedHint": "The credit lowers a bill, or is held for the next one.",
+      "creditedHint": "The credit pays the supplier’s unpaid bills. What is left is kept for the next one.",
       "amount": "Credit amount",
       "against": "Credit goes to",
-      "held": "Hold as supplier credit",
+      "held": "Add to supplier credit",
       "billOwed": "{bill} · {amount} left",
       "reference": "Credit note no.",
       "note": "Note",
@@ -839,7 +845,9 @@
     "settled": "Paid in full",
     "neverPaid": "Never paid yet.",
     "dateField": "From",
-    "cameBack": "Returned by customers {count}"
+    "cameBack": "Returned by customers {count}",
+    "debt": "Consignment {supplier}",
+    "openDebt": "Consignment {supplier}, {amount} unpaid. Open supplier"
   },
   "aiDraft": {
     "title": "Supplier order · not placed yet",

@@ -277,3 +277,50 @@ export const supplierConsignmentQuery = {
   input: supplierConsignmentInput,
   handler: supplierConsignmentHandler,
 } as const;
+
+// ── consignmentDebts ───────────────────────────────────────────────────────────────────────────
+
+/** A supplier this store still owes for Titip jual. */
+export interface ConsignmentDebtRow {
+  readonly supplierId: string;
+  readonly supplierName: string;
+  readonly owed: number;
+}
+
+/**
+ * Whom the store still owes for Titip jual, by name: it has no bill, so Tagihan lists it beside
+ * them. Empty for whoever may not read costs, as on the supplier's page.
+ */
+export const consignmentDebtsQuery = {
+  name: 'consignmentDebts',
+  permission: PURCHASING_PERMISSION.bills,
+  input: z.object({}).strict(),
+  handler: async (
+    _input: Record<string, never>,
+    qctx: Qctx,
+  ): Promise<QueryPage<ConsignmentDebtRow>> => {
+    if (!qctx.hasPermission(INVENTORY_PERMISSION.readCost)) return { rows: [], nextCursor: null };
+    const owed = new Map(
+      [...(await consignmentBalances(qctx))].flatMap(([supplierId, balance]) =>
+        balance.owed > 0 ? [[supplierId, balance.owed] as const] : [],
+      ),
+    );
+    if (owed.size === 0) return { rows: [], nextCursor: null };
+    const suppliers = await qctx.db
+      .selectFrom('purchasingSuppliers')
+      .select(['id', 'name'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('id', 'in', [...owed.keys()])
+      .execute();
+    return {
+      rows: suppliers
+        .map((row) => ({
+          supplierId: row.id,
+          supplierName: row.name,
+          owed: owed.get(row.id) ?? 0,
+        }))
+        .sort((a, b) => a.supplierName.localeCompare(b.supplierName)),
+      nextCursor: null,
+    };
+  },
+} as const;

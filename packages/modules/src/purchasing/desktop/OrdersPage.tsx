@@ -67,7 +67,8 @@ import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from
 import { billSheet, orderSheet, returnSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type PageWindow } from '../../screen-kit/sheet.js';
 import { BillDialog, BillPane, billColumns } from './bills.js';
-import { GudangLines, GudangPane } from './gudang.js';
+import { ConsignmentDebtLines, GudangLines, GudangPane } from './gudang.js';
+import { useConsignmentDebts } from '../consignment-page.js';
 import { useGudangAccounts } from '../gudang/account.js';
 
 /** The pane's id for a Gudang's account, beside the bills' own ids. */
@@ -75,6 +76,7 @@ const GUDANG_PANE = 'gudang:';
 import { OrderDialog } from './dialogs.js';
 import {
   NO_SUPPLIER_FACETS,
+  SupplierStandingDialog,
   SuppliersPanel,
   type SupplierRecord,
   type SuppliersView,
@@ -288,6 +290,9 @@ export function OrdersPage({
 
   // A Gudang's account opens in the pane as a bill does, under its own kind of id.
   const gudangs = useGudangAccounts();
+  const debts = useConsignmentDebts();
+  /** The supplier opened from what the store owes them for Titip jual. */
+  const [owedSupplier, setOwedSupplier] = useState<string | null>(null);
   const gudangOpen =
     selectedId !== null && selectedId.startsWith(GUDANG_PANE)
       ? selectedId.slice(GUDANG_PANE.length)
@@ -304,6 +309,10 @@ export function OrdersPage({
   };
   // A record from a supplier's page: a bill on Tagihan (the unpaid ones), a return on Retur, an
   // order on Berjalan, open beside the table.
+  const orderFrom = (supplierId: string): void => {
+    setOrderStart({ ...EMPTY_ORDER, supplierId });
+    setTask('new');
+  };
   const openRecord = (record: SupplierRecord): void => {
     if (record.kind === 'bill') setBillFilter('unpaid');
     onFilterChange(
@@ -527,10 +536,7 @@ export function OrdersPage({
                 onViewChange={setSuppliersView}
                 openSupplierId={openSupplierId}
                 onOpenRecord={openRecord}
-                onNewOrder={(supplierId) => {
-                  setOrderStart({ ...EMPTY_ORDER, supplierId });
-                  setTask('new');
-                }}
+                onNewOrder={orderFrom}
                 label={tp('purchasing.supplier.listTitle')}
               />
             ) : returns ? (
@@ -576,6 +582,26 @@ export function OrdersPage({
               </>
             ) : bills ? (
               <>
+                <ConsignmentDebtLines
+                  debts={billsView.text.trim() === '' ? debts : []}
+                  onOpen={setOwedSupplier}
+                  testId={testId}
+                />
+                {owedSupplier === null ? null : (
+                  <SupplierStandingDialog
+                    supplierId={owedSupplier}
+                    onClose={() => setOwedSupplier(null)}
+                    onOpenRecord={(record) => {
+                      setOwedSupplier(null);
+                      openRecord(record);
+                    }}
+                    onNewOrder={orderFrom}
+                    onArchived={(notice) => {
+                      setOwedSupplier(null);
+                      toast?.({ message: notice });
+                    }}
+                  />
+                )}
                 <GudangLines
                   gudangs={billsView.text.trim() === '' ? gudangs : []}
                   openId={gudangOpen}

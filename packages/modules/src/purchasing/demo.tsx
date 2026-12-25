@@ -1126,6 +1126,22 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       };
       return Promise.resolve({ rows: [page], nextCursor: null });
     },
+    consignmentDebts: () => {
+      const who = actor().permissions;
+      return Promise.resolve({
+        rows: who.includes(INVENTORY_PERMISSION.readCost)
+          ? suppliers
+              .map((s) => ({
+                supplierId: s.id,
+                supplierName: s.name,
+                owed: consignmentBalance(consignmentTotal(s.id), consignmentPaid(s.id)).owed,
+              }))
+              .filter((row) => row.owed > 0)
+              .sort((a, b) => a.supplierName.localeCompare(b.supplierName))
+          : [],
+        nextCursor: null,
+      });
+    },
     supplierRefunds: (input) =>
       Promise.resolve({
         rows: refunds

@@ -915,7 +915,7 @@
     },
     "causeLabel": "Why it broke",
     "causeSupplier": "Faulty from the supplier",
-    "causeSupplierHint": "Can be claimed from the supplier",
+    "causeSupplierHint": "Can go back to the supplier",
     "causeStore": "Broke at the store",
     "causeStoreHint": "Cannot be claimed",
     "causeHint": "Choose why it broke first.",

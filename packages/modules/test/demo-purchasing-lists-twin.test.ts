@@ -488,6 +488,7 @@ const WATCHED: Readonly<Record<string, Read>> = {
   supplierCredit: one('supplierCredit', 'supplierId', 'supplier', 'supplierId'),
   'supplierCredit, the other': one('supplierCredit', 'supplierId', 'other supplier', 'supplierId'),
   supplierConsignment: one('supplierConsignment', 'supplierId', 'supplier', 'supplierId'),
+  consignmentDebts: { of, query: 'consignmentDebts' },
   supplierRefunds: one('supplierRefunds', 'supplierId', 'supplier', 'supplierId'),
   'supplierRefunds, the other': one(
     'supplierRefunds',

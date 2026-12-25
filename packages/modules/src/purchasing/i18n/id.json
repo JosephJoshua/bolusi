@@ -285,7 +285,13 @@
     "warranty": "Lama garansi (hari)",
     "warrantyNone": "Tidak ada",
     "warrantyDays": "Garansi {count} hari",
-    "warrantyTooLong": "Paling lama {max} hari."
+    "warrantyTooLong": "Paling lama {max} hari.",
+    "still": {
+      "bills": "Tagihan {amount} belum dibayar.",
+      "consignment": "Titip jual {amount} belum dibayar.",
+      "goods": "{count} barang titip jual masih di toko ini.",
+      "returns": "{count} retur masih di supplier."
+    }
   },
   "done": {
     "placed": "Pesanan dibuat. Kirim ke supplier melalui WhatsApp.",
@@ -512,7 +518,7 @@
     "historyTitle": "{outcome}: {count} pcs",
     "creditLine": "Kredit {amount}",
     "creditBill": "Mengurangi {bill}",
-    "creditHeld": "Disimpan sebagai kredit supplier",
+    "creditHeld": "Masuk kredit supplier",
     "settleAction": "Catat hasil retur",
     "done": {
       "sent": "Retur dikirim. Stok sudah dikurangi.",
@@ -549,10 +555,10 @@
       "refusedHint": "Barang kembali ke stok.",
       "refusedRusakHint": "Barang kembali ke Rusak.",
       "refusedBothHint": "Barang kembali ke tempat asalnya, Stok atau Rusak.",
-      "creditedHint": "Nilai kredit mengurangi tagihan, atau disimpan untuk tagihan berikutnya.",
+      "creditedHint": "Kredit membayar tagihan supplier yang belum lunas. Sisanya disimpan untuk tagihan berikutnya.",
       "amount": "Nilai kredit",
       "against": "Kredit untuk",
-      "held": "Simpan sebagai kredit supplier",
+      "held": "Masuk kredit supplier",
       "billOwed": "{bill} · sisa {amount}",
       "reference": "No. nota kredit",
       "note": "Catatan",
@@ -839,7 +845,9 @@
     "settled": "Lunas",
     "neverPaid": "Belum pernah dibayar.",
     "dateField": "Mulai tanggal",
-    "cameBack": "Dikembalikan pelanggan {count}"
+    "cameBack": "Dikembalikan pelanggan {count}",
+    "debt": "Titip jual {supplier}",
+    "openDebt": "Titip jual {supplier}, belum dibayar {amount}. Buka supplier"
   },
   "aiDraft": {
     "title": "Pesanan ke supplier · belum dipesan",

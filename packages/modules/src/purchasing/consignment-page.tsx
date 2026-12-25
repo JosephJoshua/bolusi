@@ -7,11 +7,12 @@ import { useState } from 'react';
 import { INVENTORY_PERMISSION, MAX_MOVEMENT_QTY, type StockPlace } from '../inventory/constants.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import type {
+  ConsignmentDebtRow,
   ConsignmentItemRow,
   ConsignmentVisitRow,
   SupplierConsignmentRow,
 } from './consignment/queries.js';
-import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION } from './constants.js';
+import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION, opensBills } from './constants.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import { usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
 
@@ -50,6 +51,16 @@ export function useSupplierConsignment(
     canMove,
     canPay: runtime.hasPermission(PURCHASING_PERMISSION.paySuppliers),
   };
+}
+
+/** Whom the store still owes for Titip jual, for whoever reads the bills; empty until read. */
+export function useConsignmentDebts(): readonly ConsignmentDebtRow[] {
+  const reads = opensBills(usePurchasingRuntime());
+  const query = usePurchasingQuery(
+    async (rt) => (reads ? (await rt.query('consignmentDebts', {})).rows : []),
+    `consignmentDebts:${String(reads)}`,
+  );
+  return query.status === 'ready' ? query.data : [];
 }
 
 const whole = (text: string): string => text.replaceAll(' ', '\u00A0');

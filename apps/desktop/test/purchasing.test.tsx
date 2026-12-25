@@ -287,6 +287,24 @@ describe('Belanja on the PC', () => {
     );
   });
 
+  it('lists Titip jual still to pay above the bills, and archiving that supplier says so', async () => {
+    await renderApp(OWNER);
+    await openBuying();
+    const tab = byTestId('purchasing.desk.views.bills');
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+    const line = await screen.findByTestId('purchasing.desk.titip.sup-4');
+    expect(line.textContent).toMatch(/Titip jual Cahaya Cell Sorong.*Rp\s156\.000/);
+    fireEvent.click(line);
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplier.edit'));
+    fireEvent.click(await screen.findByTestId('purchasing.desk.supplierForm.archive'));
+    const confirm = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
+    await waitFor(() =>
+      expect(confirm.textContent).toMatch(/Titip jual Rp\s156\.000 belum dibayar\./),
+    );
+    expect(confirm.textContent).toMatch(/\d+ barang titip jual masih di toko ini\./);
+  });
+
   it('lists money received back from a supplier on their page', async () => {
     await renderApp(OWNER);
     await openBuying();

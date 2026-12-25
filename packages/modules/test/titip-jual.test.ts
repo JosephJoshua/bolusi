@@ -1199,6 +1199,22 @@ describe('what a supplier’s page claims', () => {
     expect(after.payments).toMatchObject([{ id: paymentId, voidReason: 'Salah ketik' }]);
     expect(after.money).toMatchObject({ owed: 30_000, ahead: 0 });
   });
+
+  test('whoever is owed for Titip jual is listed beside the bills until paid, for cost readers', async () => {
+    const h = await harness(59);
+    const { supplierId, itemId } = await shop(h, 10);
+    const debts = async (userId = h.ownerId) =>
+      (await h.purchasingQuery('consignmentDebts', {}, userId)).rows;
+    expect(await debts()).toEqual([]);
+    await sell(h, itemId, 2);
+    expect(await debts()).toEqual([{ supplierId, supplierName: 'Toko Abadi', owed: 30_000 }]);
+    await h.purchasing(
+      'paySupplier',
+      { supplierId, billId: null, amount: 30_000, source: 'owner', consignment: true },
+      h.ownerId,
+    );
+    expect(await debts()).toEqual([]);
+  });
 });
 
 describe('offline orderings', () => {
