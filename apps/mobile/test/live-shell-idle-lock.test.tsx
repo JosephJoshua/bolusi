@@ -273,7 +273,7 @@ describe('SEC-AUTH-08 — the idle lock FIRES on the live shell (api/02-auth §6
     for (const digit of TEST_PIN) fire(screen.get(`pin-pad.key.${digit}`), 'onPress');
     await settle();
     const said = textsIn(screen.get('pin-screen')).join(' ');
-    expect(said).toContain('PIN belum dapat diperiksa');
+    expect(said).toContain('PIN belum bisa diperiksa');
     expect(said).not.toContain('salah');
     expect(await submitPin(screen, TEST_PIN)).toBe(true);
   });

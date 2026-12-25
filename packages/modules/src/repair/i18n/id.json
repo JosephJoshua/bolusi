@@ -1383,7 +1383,7 @@
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
     "stalled": "Data toko belum masuk",
-    "stalledHint": "Perangkat ini belum dapat mengambil data dari server. Aplikasi akan mencoba lagi.",
+    "stalledHint": "Perangkat ini belum bisa mengambil data dari server. Aplikasi akan mencoba lagi.",
     "col": {
       "what": "Apa",
       "on": "Terkait",

@@ -14,7 +14,7 @@
   },
   "pin": {
     "title": "Masukkan PIN",
-    "notChecked": "PIN belum dapat diperiksa. Coba lagi.",
+    "notChecked": "PIN belum bisa diperiksa. Coba lagi.",
     "wrong": "PIN salah.",
     "attemptsLeft": "Sisa {count} percobaan.",
     "wait": "Coba lagi dalam {duration}.",
@@ -313,7 +313,7 @@
     "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.",
     "manualLocked": "Layar dikunci. Data servisan baru tetap tersimpan.",
     "sessionEnded": "Sesi berakhir. Masukkan PIN untuk masuk kembali.",
-    "removed": "Akun ini tidak dapat lagi masuk di toko ini. Hubungi pemilik toko."
+    "removed": "Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko."
   },
   "limits": {
     "loadFailed": "Batas wewenang gagal dimuat.",

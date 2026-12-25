@@ -426,7 +426,7 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
     await seedDirectory(fixture);
     const router = fakePushRouter();
     const screen = await mountRoot(fixture, { pushRouter: router.port });
-    await tapConflict(router);
+    await tapDevice(router);
     expect(screen.query('sync-status-screen')).toBeNull();
 
     const signIn = async (): Promise<void> => {

@@ -369,7 +369,7 @@ const source = {
       },
       pin: {
         title: 'Masukkan PIN',
-        notChecked: 'PIN belum dapat diperiksa. Coba lagi.',
+        notChecked: 'PIN belum bisa diperiksa. Coba lagi.',
         wrong: 'PIN salah.',
         attemptsLeft: 'Sisa {count} percobaan.',
         wait: 'Coba lagi dalam {duration}.',
@@ -681,7 +681,7 @@ const source = {
           'Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.',
         manualLocked: 'Layar dikunci. Data servisan baru tetap tersimpan.',
         sessionEnded: 'Sesi berakhir. Masukkan PIN untuk masuk kembali.',
-        removed: 'Akun ini tidak dapat lagi masuk di toko ini. Hubungi pemilik toko.',
+        removed: 'Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.',
       },
       limits: {
         loadFailed: 'Batas wewenang gagal dimuat.',
@@ -2778,7 +2778,7 @@ const source = {
         none: 'Belum ada pembaruan untuk HP ini. Coba lagi nanti.',
         failed: 'Pembaruan tidak bisa diperiksa. Periksa internet, lalu coba lagi.',
         nonePc: 'Belum ada pembaruan untuk komputer ini. Coba lagi nanti.',
-        downloading: 'Pembaruan sedang diunduh. Anda tetap dapat bekerja.',
+        downloading: 'Pembaruan sedang diunduh. Anda tetap bisa bekerja.',
         webBody: 'Bolusi sudah diperbarui. Muat ulang halaman ini untuk menerima data terbaru.',
         reload: 'Muat ulang',
         lastArrived: 'Data baru terakhir masuk {relative}',
