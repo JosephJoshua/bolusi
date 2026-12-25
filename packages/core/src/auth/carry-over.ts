@@ -20,7 +20,7 @@ import { nextChainPosition, type ChainHead } from '../oplog/chain.js';
 import { completeDraft } from '../oplog/draft.js';
 import { insertOpLogRow } from '../oplog/row.js';
 import type { CommandRuntime } from '../runtime/execute.js';
-import { readSyncState } from '../sync/state.js';
+import { pendingMediaCount, readSyncState } from '../sync/state.js';
 import { AUTH_ENTITY, AUTH_OP } from './operations.js';
 import { DEVICE_ID_META_KEY, readMeta, STORE_ID_META_KEY, STORE_NAME_META_KEY } from './repo.js';
 
@@ -60,6 +60,8 @@ export interface HeldPhone {
   readonly replacesDeviceId: string | null;
   /** Oldest change first; empty when everything reached the server. */
   readonly unsynced: readonly UnsyncedAuthor[];
+  /** Photos and videos still to upload. */
+  readonly pendingMedia: number;
 }
 
 /**
@@ -69,10 +71,11 @@ export interface HeldPhone {
 export async function readHeldPhone<DB>(db: Kysely<DB>): Promise<HeldPhone | null> {
   const storeId = await readMeta(db, STORE_ID_META_KEY);
   if (storeId === null) return null;
-  const [storeName, deviceId, sync] = await Promise.all([
+  const [storeName, deviceId, sync, pendingMedia] = await Promise.all([
     readMeta(db, STORE_NAME_META_KEY),
     readMeta(db, DEVICE_ID_META_KEY),
     readSyncState(db),
+    pendingMediaCount(db),
   ]);
   const result = await sql<{ userId: string; name: string | null; type: string }>`
     SELECT o.user_id AS "userId", u.name, o.type
@@ -93,6 +96,7 @@ export async function readHeldPhone<DB>(db: Kysely<DB>): Promise<HeldPhone | nul
     storeName,
     replacesDeviceId: deviceId !== null && !sync.syncDisabled ? deviceId : null,
     unsynced: [...byUser].map(([userId, author]) => ({ userId, ...author })),
+    pendingMedia,
   };
 }
 

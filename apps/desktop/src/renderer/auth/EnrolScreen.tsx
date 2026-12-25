@@ -166,7 +166,10 @@ export function EnrolScreen({
   const leaveDialog = web ? (
     <SignOutDialog
       open={leaving}
-      unsent={(state.phone?.unsynced ?? []).reduce((sum, author) => sum + author.count, 0)}
+      unsent={(state.phone?.unsynced ?? []).reduce(
+        (sum, author) => sum + author.count,
+        state.phone?.pendingMedia ?? 0,
+      )}
       onSignOut={() => calls.leave()}
       onClose={() => setLeaving(false)}
     />
@@ -295,7 +298,11 @@ export function EnrolScreen({
         lead={words.enrollLead === null ? undefined : t(words.enrollLead)}
       />
       {state.revoked ? (
-        <Banner tone="danger" message={t('auth.revoked.body')} className="mb-4" />
+        <Banner
+          tone="danger"
+          message={t(web ? 'auth.web.revoked' : 'auth.revoked.body')}
+          className="mb-4"
+        />
       ) : null}
       {failure}
       <form
