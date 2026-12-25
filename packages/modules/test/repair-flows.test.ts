@@ -842,6 +842,7 @@ describe('an open step after the ticket changed elsewhere', () => {
     decidedBy: status === 'proposed' ? null : 'cashier',
     decidedAt: status === 'proposed' ? null : 2,
     decisionNote: null,
+    approved: false,
   });
   const row = (ticket: Partial<StepTicket> = {}): StepTicket => ({
     outcome: 'received',

@@ -951,6 +951,7 @@
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
     "feeChangedElsewhere": "This repair was already changed on another device. Change the fee again.",
     "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
+    "discountWaitsCustomer": "This discount is already approved and waits for the customer’s answer.",
     "notCancelled": "This repair isn’t cancelled.",
     "beforeCancel": "This change is dated before the servisan was cancelled. Check the phone’s date and time, then try again.",
     "undoChangedSince": "This servisan has changed since, so it can’t be undone.",
@@ -1230,6 +1231,7 @@
     "expired": "The ownership video was deleted. Record it again."
   },
   "approval": {
+    "discountTotal": "The repair’s total goes from {total} to {after}.",
     "discountAfter": "Once approved, the customer still has to confirm this discount.",
     "cancelBelow": "{amount} below the store’s usual fee.",
     "cancelBillDown": "The bill comes down by {amount}.",

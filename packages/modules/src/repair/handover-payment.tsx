@@ -83,7 +83,7 @@ function usePayLaterAccess(
   const runtime = useRepairRuntime();
   const requests = useRepairQuery(
     async (rt) =>
-      (await readApprovals(rt, ticketId)).filter(
+      (await readApprovals(rt, Date.now(), ticketId)).filter(
         (row) => row.kind === REPAIR_APPROVAL_KIND.payLater,
       ),
     `payLater:${ticketId}`,

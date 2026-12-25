@@ -40,11 +40,6 @@ function approvalsManifest(kinds: ApprovalKinds) {
       },
     },
 
-    // A visiting owner answers requests in place: each kind's decision, and the command it runs.
-    decides: [
-      ...new Set(Object.values(kinds).flatMap((kind) => [kind.permission, kind.commandPermission])),
-    ],
-
     commands: {
       requestApproval: {
         permission: use,

@@ -953,6 +953,7 @@
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
     "feeChangedElsewhere": "Servisan ini sudah diubah di perangkat lain. Ubah biayanya kembali.",
     "priceBelowCharged": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
+    "discountWaitsCustomer": "Diskon ini sudah disetujui dan menunggu jawaban pelanggan.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
     "undoExpired": "Perubahan ini sudah terlalu lama, jadi tidak dapat dibatalkan.",
@@ -1230,6 +1231,7 @@
     "expired": "Video kepemilikan sudah terhapus. Silakan rekam ulang."
   },
   "approval": {
+    "discountTotal": "Total servisan dari {total} menjadi {after}.",
     "discountAfter": "Setelah disetujui, diskon ini masih perlu dikonfirmasi pelanggan.",
     "cancelBelow": "{amount} di bawah biaya biasa toko.",
     "cancelBillDown": "Tagihan turun {amount}.",

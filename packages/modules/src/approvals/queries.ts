@@ -11,7 +11,7 @@ import { zUuid } from '@bolusi/schemas';
 
 import { userNames } from '../shared/user-names.js';
 import { APPROVAL_PERMISSION, type ApprovalStatus } from './constants.js';
-import { decisionLimit, decisionPermissions, requestStands } from './deciders.js';
+import { decisionLimit, decisionPermissions, requestStands, waitingBlock } from './deciders.js';
 import type { ApprovalKind, ApprovalKinds, ApprovalSubject } from './kinds.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import type { ApprovalRequestsTable, ApprovalsDatabase } from './schema.js';
@@ -48,6 +48,8 @@ export interface ApprovalRow {
   readonly openPermit: boolean;
   /** Whether the caller may approve or reject it now. */
   readonly canDecide: boolean;
+  /** Why it cannot be approved while it waits (the phone is out), as its refusal's copy; rejecting can. */
+  readonly held: string | null;
   /**
    * What approving counts against the approver's limit on `limitedBy`, as the rules count it, so a
    * limited approver sees up front that it is beyond them. Read only while the caller may decide.
@@ -82,6 +84,7 @@ async function rowsOf(
   qctx: Qctx,
   kinds: ApprovalKinds,
   rows: readonly ApprovalRequestsTable[],
+  now?: number,
 ): Promise<ApprovalRow[]> {
   const names = await userNames(
     qctx.db,
@@ -99,15 +102,16 @@ async function rowsOf(
     const parsed = kind?.input.safeParse(input);
     const permit = kind !== undefined && kind.handler === undefined;
     let openPermit = false;
-    if (status === 'waiting' || (status === 'approved' && permit)) {
-      // Closed exactly when approving would be refused as changed: another basis or amount. An
-      // approved permit whose record moved on was used.
-      const stands = await requestStands(asNever(qctx), scopeOf(qctx), kind, input, {
-        basis: row.basis,
-        amount: row.amount,
-      });
-      if (status === 'waiting' && !stands) status = 'closed';
-      if (status === 'approved') openPermit = stands;
+    let held: string | null = null;
+    if (status === 'waiting') {
+      // Closed exactly when approving would be refused as changed (rules.ts).
+      const at = now ?? Number(row.requestedAt);
+      const block = await waitingBlock(asNever(qctx), scopeOf(qctx), kind, input, row, at);
+      if (block === 'closed') status = 'closed';
+      else held = block?.refusal.refusal ?? null;
+    } else if (status === 'approved' && permit) {
+      // An approved permit whose record moved on was used.
+      openPermit = await requestStands(asNever(qctx), scopeOf(qctx), kind, input, row);
     }
     const mine = row.requestedBy === qctx.userId;
     const canDecide =
@@ -139,20 +143,27 @@ async function rowsOf(
       mine,
       openPermit,
       canDecide,
+      held,
       counted,
       limitedBy: kind === undefined ? null : decisionLimit(kind),
       aiDrafted: drafted.has(row.id),
       subject:
         kind?.subject === undefined || parsed?.success !== true
           ? null
-          : await kind.subject(asNever(qctx), scopeOf(qctx), parsed.data as never),
+          : await kind.subject(asNever(qctx), scopeOf(qctx), parsed.data as never, (id) =>
+              qctx.hasPermission(id),
+            ),
     });
   }
   return out;
 }
 
+/** The reader's clock, for a request with a deadline; without it, none has passed. */
+const zNow = z.number().int().optional();
+
 export const approvalRequestsInput = z
   .object({
+    now: zNow,
     /** One record's requests, newest first; left out, the waiting ones the caller asked or may answer. */
     targetId: zUuid.optional(),
     /** Only the caller's own requests, in any state, newest first: so an asker hears the answer. */
@@ -184,7 +195,7 @@ export function createApprovalQueries(kinds: ApprovalKinds) {
             ? query.where('status', '=', 'waiting')
             : query.where('targetId', '=', input.targetId);
       const rows = await query.orderBy('requestedAt', 'desc').limit(MAX_ROWS).execute();
-      const shown = await rowsOf(qctx, kinds, rows);
+      const shown = await rowsOf(qctx, kinds, rows, input.now);
       return {
         rows:
           input.targetId === undefined && input.mine !== true
@@ -228,7 +239,7 @@ export function createApprovalQueries(kinds: ApprovalKinds) {
     },
   } as const;
 
-  const approvalRequestInput = z.object({ requestId: zUuid }).strict();
+  const approvalRequestInput = z.object({ requestId: zUuid, now: zNow }).strict();
 
   const approvalRequestQuery = {
     name: 'approvalRequest',
@@ -251,7 +262,7 @@ export function createApprovalQueries(kinds: ApprovalKinds) {
           entityId: input.requestId,
         });
       }
-      return { rows: await rowsOf(qctx, kinds, rows), nextCursor: null };
+      return { rows: await rowsOf(qctx, kinds, rows, input.now), nextCursor: null };
     },
   } as const;
 

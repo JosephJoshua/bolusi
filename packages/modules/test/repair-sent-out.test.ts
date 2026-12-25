@@ -227,6 +227,8 @@ describe('a phone sent to someone else to repair', () => {
     const rt = {
       userId: h.cashierId,
       hasPermission: (id: string) => h.hasPermission(h.cashierId, id),
+      limitOf: () => 0,
+      colleagueHasPermission: (who: string, id: string) => h.hasPermission(who, id),
       query: (name: string, input: unknown) => h.query(name as never, input, h.cashierId),
       approvals: { hasPermission: () => false },
       money: { hasPermission: () => false },
@@ -412,6 +414,8 @@ describe('what an outside technician asks, and paying them', () => {
       const rt = {
         userId: h.cashierId,
         hasPermission: (id: string) => h.hasPermission(h.cashierId, id),
+        limitOf: () => 0,
+        colleagueHasPermission: (who: string, id: string) => h.hasPermission(who, id),
         query: (name: string, input: unknown) => h.query(name as never, input, h.cashierId),
         approvals: { hasPermission: () => false },
         money: {

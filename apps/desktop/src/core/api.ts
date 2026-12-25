@@ -62,7 +62,10 @@ export interface SessionView {
   readonly permissions: readonly string[];
   /** The same for each colleague, for pickers. */
   readonly colleaguePermissions: Readonly<Record<string, readonly string[]>>;
-  /** For each of those permissions, how far the person may use it (`ModulePort.limitOf`). */
+  /**
+   * How far the person may use each permission they hold (`ModulePort.limitOf`), one a store visit
+   * does not offer too: an approval there counts against it. Left out, they do not hold it.
+   */
   readonly limits: Readonly<Record<string, number | null>>;
 }
 

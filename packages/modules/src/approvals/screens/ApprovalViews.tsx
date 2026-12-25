@@ -1,7 +1,7 @@
 // The phone's approval pieces: the requests on a record (a servisan's page), and the full-screen
 // step that answers one (approve or reject, with a note) or takes it back. What a request is
 // about reads in its own module's words, handed in as a `ApprovalDescription`.
-import { formatMoney, formatRelative, keepNumbersWhole } from '@bolusi/i18n';
+import { formatRelative, keepNumbersWhole } from '@bolusi/i18n';
 import {
   bleedMargins,
   Chip,
@@ -150,7 +150,7 @@ export function ApprovalStep({
     confirmWithdraw,
     setConfirmWithdraw,
     decides,
-    beyond,
+    held,
     withdraws,
     withdrawCopy,
     act,
@@ -164,12 +164,8 @@ export function ApprovalStep({
       question={decides ? ta('approvals.step.question') : undefined}
       primaryLabel={decides ? ta('approvals.action.approve') : undefined}
       onPrimary={decides ? () => act('approveRequest', 'approvals.done.approved') : undefined}
-      primaryDisabled={beyond !== null}
-      primaryHint={
-        beyond === null
-          ? undefined
-          : ta('approvals.step.beyondLimit', { amount: formatMoney(beyond) })
-      }
+      primaryDisabled={held !== null}
+      primaryHint={held ?? undefined}
       secondary={
         decides
           ? {

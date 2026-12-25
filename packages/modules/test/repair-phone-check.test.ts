@@ -69,6 +69,8 @@ function attentionRuntime(h: RepairHarness, userId: string): RepairRuntime {
   return {
     userId,
     hasPermission: (id: string) => h.hasPermission(userId, id),
+    limitOf: () => 0,
+    colleagueHasPermission: (who: string, id: string) => h.hasPermission(who, id),
     query: (name: string, input: unknown) => h.query(name as never, input, userId),
     approvals: { hasPermission: () => false },
     money: { hasPermission: () => false },

@@ -652,7 +652,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       repairRuntime === null
         ? {}
         : Object.fromEntries(
-            permissions.map((permission) => [permission, repairRuntime.limitOf(permission)]),
+            // Every one held, also one a store visit does not offer: approving still counts it.
+            heldPermissions((permission) => repairRuntime.limitOf(permission) !== 0).map(
+              (permission) => [permission, repairRuntime.limitOf(permission)],
+            ),
           );
     return {
       active,

@@ -37,6 +37,7 @@ import {
   base64ToBytes,
   DomainError,
   findUnits,
+  ledSpan,
   isAheadOfServer,
   refusalKeyOf,
   sameCommand,
@@ -459,8 +460,12 @@ async function judgeBatch(
     };
 
     // Judge one op and record the verdict. `unitRefusal`, when set, refuses an op that passes every
-    // check of its own: its unit failed (below).
-    const processOp = async (op: SignedOperation, unitRefusal: string | null): Promise<void> => {
+    // check of its own: its unit failed (below). `ledFromHere`: `checkScope`.
+    const processOp = async (
+      op: SignedOperation,
+      unitRefusal: string | null,
+      ledFromHere = false,
+    ): Promise<void> => {
       // Batch remainder after a CHAIN_BROKEN: not individually validated — no anomaly, and the
       // signature is deliberately NOT verified (05 §8; asserted by the pipeline suite).
       if (halted) {
@@ -564,7 +569,7 @@ async function judgeBatch(
       }
 
       // 5. scope (05 §9): tenant/store/user membership + per-type rules.
-      const scope = await checkScope(scopeLookup, op, device, deps.registry);
+      const scope = await checkScope(scopeLookup, op, device, deps.registry, ledFromHere);
       if (scope !== null) {
         if (scope.tamper !== false) await anomaly(op, 'SCOPE_VIOLATION', scope.reason);
         await refuse(op, 'SCOPE_VIOLATION', scope.reason);
@@ -746,10 +751,11 @@ async function judgeBatch(
     // the receipt it came on. Each op of a unit is judged in order inside a savepoint; when one is
     // refused, the unit is missing its part or its close, or its close finds a part missing (`whole`:
     // a delivery without one of its lines in stock), everything the unit wrote is rolled back and its ops are judged again, each refused with why its unit failed (or its own reason).
+    // A lead (an approval) takes the decision written after it along the same way, units and all.
     const wholeRefusal = async (members: readonly SignedOperation[]): Promise<string | null> => {
       for (const op of members) {
         const unit = deps.registry.unitOf(op.type);
-        if (unit?.role !== 'close' || unit.whole === undefined) continue;
+        if (unit?.whole === undefined) continue;
         try {
           await unit.whole(op, db);
         } catch (error) {
@@ -759,18 +765,32 @@ async function judgeBatch(
       }
       return null;
     };
-    const units = new Map(
-      findUnits(ops, (type) => deps.registry.unitOf(type), sameCommand).map((unit) => [
-        unit.start,
-        unit,
-      ]),
-    );
+    const unitOf = (type: string) => deps.registry.unitOf(type);
+    /** The units from `from` on: what a lead before it took is no part of them. */
+    const unitsFrom = (from: number) =>
+      new Map(
+        findUnits(ops.slice(from), unitOf, sameCommand).map(({ start, end, complete, carried }) => [
+          from + start,
+          {
+            start: from + start,
+            end: from + end,
+            complete,
+            carried: carried.map((at) => from + at),
+            leads: false,
+          },
+        ]),
+      );
+    let units = unitsFrom(0);
     for (let index = 0; index < ops.length; index += 1) {
-      const unit = units.get(index);
+      const led = await ledSpan(ops, index, unitOf, db);
+      const unit = led === null ? units.get(index) : { ...led, carried: [], leads: true };
       if (unit === undefined) {
         await processOp(ops[index]!, null);
         continue;
       }
+      if (unit.leads) units = unitsFrom(unit.end + 1);
+      const ledFromHere =
+        unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type);
       const span = ops.slice(unit.start, unit.end + 1);
       index = unit.end;
       // A full batch can end inside a command whose unit's rest is still on the device: answered as
@@ -786,7 +806,7 @@ async function judgeBatch(
         commandEnd += 1;
       }
       const cut = commandStart > 0 && commandEnd === ops.length - 1 && ops.length >= MAX_PUSH_OPS;
-      if (!unit.complete && cut) {
+      if ((!unit.complete || (unit.leads && unit.end > unit.start)) && cut) {
         for (const op of span) reject(op, 'CHAIN_GAP', UNIT_SPLIT_REASON);
         continue;
       }
@@ -811,7 +831,7 @@ async function judgeBatch(
       // their own: one refused does not refuse the unit, and a unit refused re-judges them as ever.
       const carried = new Set(unit.carried.map((at) => ops[at]!.id));
       await sql`SAVEPOINT push_unit`.execute(db);
-      for (const op of span) await processOp(op, null);
+      for (const op of span) await processOp(op, null, ledFromHere);
       const answers = results.slice(before.results).filter((answer) => !carried.has(answer.id));
       const rejected = answers.find((answer) => answer.status === 'rejected');
       const took = answers.some((answer) => answer.status === 'accepted');
@@ -848,7 +868,9 @@ async function judgeBatch(
       if (took && (failed !== null || !unit.complete)) {
         await undo();
         const why = failed !== null ? `${UNIT_REFUSED_REASON}: ${failed}` : UNIT_INCOMPLETE_REASON;
-        for (const op of span) await processOp(op, carried.has(op.id) ? null : why);
+        for (const op of span) {
+          await processOp(op, carried.has(op.id) ? null : why, ledFromHere);
+        }
       }
       // A unit stands or falls whole for the owner too: when one of its ops is kept for them, every
       // op of the command refused with it (a sale's payment, which its author may still take) waits

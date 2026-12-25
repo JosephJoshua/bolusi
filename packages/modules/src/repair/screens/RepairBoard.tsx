@@ -66,7 +66,7 @@ import {
   countsPickup,
   defaultBoardView,
   flagsMissing,
-  repairAbilities,
+  readerAbilities,
   ticketStatus,
   UNCOLLECTED_REFRESH_MS,
   flagsUncollected,
@@ -216,7 +216,7 @@ export function RepairBoard({
   testID = 'repair.board',
 }: RepairBoardProps): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const can = useMemo(() => readerAbilities(runtime), [runtime]);
   const next = useNextTicket(onOpenTicket);
   const [teamOpen, setTeamOpen] = useState(false);
   // A kept view this user may not see (a colleague took the phone over) is not offered.
@@ -285,7 +285,7 @@ export function RepairBoard({
         reviewDays: reminders.reviewDays,
         lateBefore: lateBefore(lateLimit, readAt),
       };
-      const requests = await readApprovals(rt);
+      const requests = await readApprovals(rt, readAt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         rows = [...(await searched(rt))];

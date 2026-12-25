@@ -57,7 +57,7 @@ import {
   flagsMissing,
   flagsUncollected,
   checksPhones,
-  repairAbilities,
+  readerAbilities,
   ticketStatus,
   lateBefore,
   OVERDUE_KEY,
@@ -206,7 +206,7 @@ export function RepairBoardPage({
   now: clock = Date.now,
 }: RepairBoardPageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const can = useMemo(() => readerAbilities(runtime), [runtime]);
   const next = useNextTicket(onSelectTicket);
   const [teamOpen, setTeamOpen] = useState(false);
   const state = filters ?? boardFilters(can);
@@ -271,7 +271,7 @@ export function RepairBoardPage({
         reviewDays: reminders.reviewDays,
         lateBefore: lateBefore(lateLimit, readAt),
       };
-      const requests = await readApprovals(rt);
+      const requests = await readApprovals(rt, readAt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         const kept = await searchedRows(rt);

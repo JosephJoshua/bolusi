@@ -10,7 +10,8 @@ import type { Kysely } from 'kysely';
 
 import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
-import { approvalKind, type ApprovalKinds } from '../approvals/kinds.js';
+import { approvalKind, type ApprovalKinds, type DecisionBlock } from '../approvals/kinds.js';
+import { MONEY_OP } from '../money/constants.js';
 import { advanceBalance } from './advances.js';
 import { correctableAt, type AttendanceKind } from './attendance.js';
 import {
@@ -19,7 +20,8 @@ import {
   giveAdvanceHandler,
   giveAdvanceInput,
 } from './commands.js';
-import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from './constants.js';
+import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_OP, PAY_PERMISSION } from './constants.js';
+import { PAY_REFUSALS } from './rules.js';
 import type { PayDatabase } from './schema.js';
 
 /** What an ask for a forgotten clock stands on, with how many such clocks the day already had added. */
@@ -30,11 +32,40 @@ export function clockCorrectionBasis(
   return `${input.userId}|${storeDayOf(input.at)}|${input.kind}|${String(added)}`;
 }
 
+/** Why a clock at `at` cannot be added at `now`; null when it can. Too long ago is for good. */
+export function clockBlocked(at: number, now: number): DecisionBlock | null {
+  if (correctableAt(at, now)) return null;
+  const refusal = PAY_REFUSALS.refuse('clockTime', { code: 'VALIDATION_FAILED' });
+  return { refusal, forGood: at <= now };
+}
+
 export const payApprovalKinds: ApprovalKinds = {
   [PAY_APPROVAL_KIND.advance]: approvalKind({
     id: PAY_APPROVAL_KIND.advance,
     input: giveAdvanceInput,
     handler: giveAdvanceHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: PAY_OP.advanceGranted,
+          entityId: request.id,
+          payload: {
+            userId: input.userId,
+            amount: input.amount,
+            account: input.account,
+            reason: input.reason,
+            installment: input.installment,
+          },
+        },
+      ],
+      beside: [
+        {
+          type: MONEY_OP.kasbonGranted,
+          entityId: request.id,
+          payload: { amount: input.amount, account: input.account },
+        },
+      ],
+    }),
     commandPermission: PAY_PERMISSION.advances,
     permission: PAY_PERMISSION.advances,
     askPermission: PAY_PERMISSION.advances,
@@ -59,6 +90,15 @@ export const payApprovalKinds: ApprovalKinds = {
     id: PAY_APPROVAL_KIND.clockCorrection,
     input: correctClockInput,
     handler: correctClockHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: PAY_OP.clockCorrected,
+          entityId: request.id,
+          payload: { userId: input.userId, kind: input.kind, at: input.at },
+        },
+      ],
+    }),
     commandPermission: PAY_PERMISSION.attendance,
     permission: PAY_PERMISSION.attendance,
     askPermission: PAY_PERMISSION.clock,
@@ -83,6 +123,7 @@ export const payApprovalKinds: ApprovalKinds = {
         .execute();
       return clockCorrectionBasis(input, added.length);
     },
-    open: async (_db, _scope, input, at) => correctableAt(input.at, at),
+    // A clock is never added once it is too long ago.
+    blocked: async (_db, _scope, input, at) => clockBlocked(input.at, at),
   }),
 };

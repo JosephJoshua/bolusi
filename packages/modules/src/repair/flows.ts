@@ -208,7 +208,7 @@ export function pointsToUnassigned(
  */
 export function boardViews(can: RepairAbilities, asksReviews = false): readonly BoardView[] {
   return BOARD_VIEWS.filter((view) => {
-    if (view === 'cancelled') return can.cancel;
+    if (view === 'cancelled') return can.follows;
     if (view === 'uncollected' || view === 'remind') return flagsUncollected(can);
     if (view === 'missing') return flagsMissing(can);
     // Whoever takes in phones messages customers; the list shows once the store has a review link.
@@ -280,16 +280,16 @@ export function landsOnBeranda(reader: { hasPermission(permissionId: string): bo
 }
 
 /** Phones nobody collected are flagged to the counter and owners, who call the customer. */
-export function flagsUncollected(can: Pick<RepairAbilities, 'intake' | 'cancel'>): boolean {
-  return can.intake || can.cancel;
+export function flagsUncollected(can: Pick<RepairAbilities, 'intake' | 'follows'>): boolean {
+  return can.intake || can.follows;
 }
 
 /**
  * Whoever hands phones back checks the shelves and answers for what is not there; owners are told
  * too. A technician is neither, so a phone they hold never waits on their own check.
  */
-export function flagsMissing(can: Pick<RepairAbilities, 'handover' | 'cancel'>): boolean {
-  return can.handover || can.cancel;
+export function flagsMissing(can: Pick<RepairAbilities, 'handover' | 'follows'>): boolean {
+  return can.handover || can.follows;
 }
 
 /** Whole days a phone has been out for repair elsewhere; null while it is in the store or gone. */
@@ -578,6 +578,8 @@ export interface RepairAbilities {
   readonly assign: boolean;
   readonly quoteChange: boolean;
   readonly cancel: boolean;
+  /** Sees every cancel, and phones not collected or missing, also on a visit that takes no step. */
+  readonly follows: boolean;
   /** Lower a price (owners). */
   readonly discount: boolean;
   readonly handover: boolean;
@@ -607,11 +609,13 @@ export interface RepairAbilities {
 
 /**
  * `limitOf` is `ModulePort.limitOf` (null when not limited, 0 when not held); without it, nothing
- * that is the owners' alone by their missing limit is offered.
+ * that is the owners' alone by their missing limit is offered. `holds` is what the person may do
+ * whatever a store visit hides (`readerAbilities`).
  */
 export function repairAbilities(
   hasPermission: (id: string) => boolean,
   limitOf: (id: string) => number | null = () => 0,
+  holds: (id: string) => boolean = hasPermission,
 ): RepairAbilities {
   const P = REPAIR_PERMISSION;
   return {
@@ -621,6 +625,7 @@ export function repairAbilities(
     assign: hasPermission(P.assign),
     quoteChange: hasPermission(P.quoteChange),
     cancel: hasPermission(P.cancel),
+    follows: holds(P.cancel),
     discount: hasPermission(P.discount),
     handover: hasPermission(P.handover),
     manageIntakeOptions: hasPermission(P.manageIntakeOptions),
@@ -635,6 +640,18 @@ export function repairAbilities(
     setSkills: hasPermission(P.setSkills),
     linkWhatsApp: hasPermission(AUTH_PERMISSION.roleManage),
   };
+}
+
+/** The abilities of whoever is at the runtime: on a store visit its steps go, its lists stay. */
+export function readerAbilities(rt: {
+  readonly userId: string;
+  readonly hasPermission: (id: string) => boolean;
+  readonly limitOf: (id: string) => number | null;
+  readonly colleagueHasPermission: (userId: string, id: string) => boolean;
+}): RepairAbilities {
+  return repairAbilities(rt.hasPermission, rt.limitOf, (id) =>
+    rt.colleagueHasPermission(rt.userId, id),
+  );
 }
 
 /**
@@ -1729,6 +1746,33 @@ export function handoverSubjectOf(
       terms === undefined || terms.bonLimit <= 0
         ? null
         : { limit: terms.bonLimit, owed: terms.bonOwed },
+  };
+}
+
+/** What the approver of a discount reads besides it: the servisan's price now. */
+export function discountSubjectOf(ticket: {
+  readonly ticketNumber: string;
+  readonly quoteTotal: number;
+}): ApprovalSubject {
+  return { label: ticket.ticketNumber, lines: [], total: Number(ticket.quoteTotal) };
+}
+
+/**
+ * What the approver of a cancel reads, as the asker saw it: the fee it charges and what of the
+ * down payment goes back. `downPayment` null when this reader may not read money.
+ */
+export function cancelSubjectOf(
+  ticketNumber: string,
+  fee: number,
+  downPayment: number | null,
+): ApprovalSubject {
+  return {
+    label: ticketNumber,
+    lines: [],
+    cancel: {
+      fee,
+      ...(downPayment === null ? {} : { refund: cancelRefund(downPayment, fee) }),
+    },
   };
 }
 
