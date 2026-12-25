@@ -206,6 +206,12 @@ export const MONEY_CONFLICT_KEY = {
    * refusal's own key. An owner checks what the customer got back.
    */
   takenOffTwice: 'money.refusal.aboveCharged',
+  /**
+   * A store cost paying an outside repair the server has no record of, because the phone's return
+   * was refused: the cash left the drawer all the same, so it stands (rules.ts `cashMovedRule`),
+   * under the refusal's own key. An owner checks what it was for.
+   */
+  outsideJobMissing: 'money.refusal.outsideJobNotFound',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */

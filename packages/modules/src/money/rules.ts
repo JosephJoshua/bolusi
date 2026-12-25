@@ -2341,10 +2341,14 @@ export function createMoneyRules(
         jobId: outsideJob,
       }))
     ) {
-      throw refuse('outsideJobNotFound', {
+      const missing = refuse('outsideJobNotFound', {
         code: 'ENTITY_NOT_FOUND',
         details: { field: 'outsideJob', issue: 'no such repair by an outside technician here' },
       });
+      // A device offers only repairs it holds. When the server lacks one, its return was refused,
+      // but the cash is gone: refusing the cost too would leave the drawer reading too high.
+      if (ctx.stands === undefined) throw missing;
+      ctx.stands(missing.refusal);
     }
     if (kind === 'deposit') {
       // Into a bank account: QRIS and card machines only take customers' payments.

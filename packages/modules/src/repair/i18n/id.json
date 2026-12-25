@@ -1479,6 +1479,10 @@
       "title": "Tagihan dipotong dua kali",
       "note": "Barang kembali sebelum kasir tahu tagihannya sudah dipotong. Periksa penjualan ini."
     },
+    "outsideJobMissing": {
+      "title": "Servis luar tidak tercatat",
+      "note": "Uang sudah keluar, tetapi HP tidak tercatat kembali. Pastikan biaya ini benar."
+    },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",

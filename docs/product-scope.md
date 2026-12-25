@@ -2160,6 +2160,11 @@ earns and pays the other.
   the cost in Kas makes it owed again.
 - Two devices recording the same return while offline make one repair (2026-12-25): the later price
   counts, and what was paid on either stands.
+- One device records the phone lost while another, offline, takes it back and pays (2026-12-25): the
+  return and the payment stand, the servisan stays closed as lost, and an owner sees both changes in
+  Perlu dicek. A device that had heard of the loss cannot take it back.
+- Cash paid for a repair whose return the server refused still counts in Kas (2026-12-25), because it
+  left the drawer. Perlu dicek asks an owner to check it.
 - Perlu dicek lists repairs not priced, not paid in full or paid too much, for whoever records store
   costs. Perkiraan uang counts what is owed as due today.
 - The price comes off the technician's commission, which waits until it is known. Laporan Servisan

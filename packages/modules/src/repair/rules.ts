@@ -2276,7 +2276,8 @@ export const deviceSentOutRule: Rule = async (op, { db, holdsPermission }) => {
 /**
  * Whoever is in the store when the phone comes back takes it in: the counter or any technician. Two
  * devices that did not hear each other may both say it of one trip: the second stands, whatever the
- * servisan went on to, because the cash paid with it names it.
+ * servisan went on to, because the cash paid with it names it. So does one of a phone another device
+ * recorded lost meanwhile: the servisan stays closed, and an owner sees both changes.
  */
 export const deviceCameBackRule: Rule = async (op, ctx) => {
   const { db, holdsPermission } = ctx;
@@ -2286,7 +2287,7 @@ export const deviceCameBackRule: Rule = async (op, ctx) => {
     readonly storeJobId?: string | null;
     readonly trip?: string;
   };
-  const again = trip === undefined ? undefined : await tripEndedUnheard(ctx, op, trip);
+  const again = trip === undefined ? undefined : await tripEndedUnheard(ctx, op, ticket, trip);
   if (again === undefined) requireStep(ticket, 'takeBack', ticket, op.type);
   if (
     !(await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) &&
@@ -2320,44 +2321,80 @@ export const deviceCameBackRule: Rule = async (op, ctx) => {
 };
 
 /** A servisan's trips out and back, oldest first. */
-async function tripsOf(db: Db, ref: TicketRef): Promise<readonly TripEvent[]> {
+async function tripsOf(
+  db: Db,
+  ref: TicketRef,
+): Promise<readonly (TripEvent & { readonly at: number })[]> {
   const events = await db
     .selectFrom('repairTicketEvents')
-    .select(['id', 'kind', 'detailJson'])
+    .select(['id', 'kind', 'at', 'detailJson'])
     .where('ticketId', '=', ref.entityId)
     .where('storeId', '=', storeOf(ref))
     .where('kind', 'in', [REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack])
     .orderBy('at')
     .orderBy('id')
     .execute();
-  return events.map(({ id, kind, detailJson }) => ({
+  return events.map(({ id, kind, at, detailJson }) => ({
     id,
     kind,
+    at: Number(at),
     detail: JSON.parse(detailJson) as Record<string, unknown>,
   }));
 }
 
 /**
- * The trip a return names, when another device already recorded that return and this one had not
- * heard: who had the phone, and which other store's job it was. Undefined otherwise.
+ * The trip a return names, when another device already recorded that return, or the phone as lost,
+ * and this one had not heard: who had the phone, and which other store's job it was. Undefined
+ * otherwise.
  */
 async function tripEndedUnheard(
   ctx: Parameters<Rule>[1],
   op: SignedOperation,
+  ticket: Pick<Awaited<ReturnType<typeof loadTicket>>, 'location'>,
   trip: string,
 ): Promise<{ trip: string; from: unknown; storeJobId: string | null } | undefined> {
   const trips = await tripsOf(ctx.db, op);
   const sent = trips.find((one) => one.id === trip && one.kind === REPAIR_OP.deviceSentOut);
   const back = trips.find((one) => one.detail['trip'] === trip);
-  if (sent === undefined || back === undefined || !(await isUnheard(ctx, [op.entityId]))) {
-    return undefined;
+  if (sent === undefined) return undefined;
+  if (back === undefined) {
+    if (ticket.location !== 'lost' || !(await lossUnheard(ctx, op))) return undefined;
+    return {
+      trip,
+      from: sent.detail['sentTo'],
+      storeJobId: await storeJobSentAt(ctx.db, op, sent.at),
+    };
   }
+  if (!(await isUnheard(ctx, [op.entityId]))) return undefined;
   const said = await ctx.db
     .selectFrom('repairOutsideJobs')
     .select('storeJobId')
     .where('id', 'in', [...((await returnsOf(ctx.db, op, back.id)) ?? [back.id])])
     .executeTakeFirst();
   return { trip, from: sent.detail['sentTo'], storeJobId: said?.storeJobId ?? null };
+}
+
+/**
+ * Whether the op's device had not heard its phone was recorded lost. Asked of the loss itself: a
+ * later change it had not heard says nothing of that. One that had pulled everything knew of it,
+ * whatever time it says.
+ */
+async function lossUnheard(ctx: Parameters<Rule>[1], op: SignedOperation): Promise<boolean> {
+  const lost = await ctx.unheardFrom?.([REPAIR_OP.deviceLost], [op.entityId]);
+  return lost != null && (await ctx.pulled?.([op.entityId])) !== true;
+}
+
+/** The other store's job a trip out opened, closed since or not: both are recorded at one time. */
+async function storeJobSentAt(db: Db, op: TicketRef, at: number): Promise<string | null> {
+  const job = await db
+    .selectFrom('repairStoreJobs')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where('ticketId', '=', op.entityId)
+    .where('sentAt', '=', at)
+    .executeTakeFirst();
+  return job?.id ?? null;
 }
 
 /** Every return that says what return `id` of this servisan says (`sameOutsideJobs`). */
