@@ -323,8 +323,24 @@ describe('a cash-out asked of a store owner', () => {
   });
 
   test('a kasbon is answered in place too; a servisan request opens its servisan', () => {
-    expect(answersInPlace({ kind: 'pay.advance' })).toBe(true);
-    expect(answersInPlace({ kind: 'repair.discount' })).toBe(false);
+    expect(answersInPlace({ kind: 'pay.advance', targetType: 'user' })).toBe(true);
+    expect(answersInPlace({ kind: 'repair.discount', targetType: 'repair.ticket' })).toBe(false);
+  });
+
+  test('a payment asked to be cancelled is answered on its servisan, or in place on a sale', () => {
+    const kind = MONEY_APPROVAL_KIND.voidPayment;
+    expect(answersInPlace({ kind, targetType: 'repair.ticket' })).toBe(false);
+    expect(answersInPlace({ kind, targetType: 'sales.sale' })).toBe(true);
+    const row = {
+      kind,
+      targetType: 'sales.sale',
+      amount: 50_000,
+      counted: 50_000,
+      input: {},
+      subject: { label: 'J-K7Q-0004', lines: [] },
+    } as unknown as ApprovalRow;
+    expect(describeRepairApproval(row).notes).toEqual(['J-K7Q-0004']);
+    expect(describeRepairApproval({ ...row, targetType: 'repair.ticket' }).notes).toEqual([]);
   });
 });
 
