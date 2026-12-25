@@ -19,12 +19,14 @@ import {
   ApprovalPinError,
   PasswordChangeError,
   StaffAdminError,
+  SyncTransportError,
   WebLoginError,
   type StaffAdminFailure,
   type StaffAdminPort,
 } from '@bolusi/core';
 
 import { decisionRefusal } from './decision-refusal.js';
+import { SYNC_REQUEST_TIMEOUT_MS, withDeadline } from './transport.js';
 
 export interface StaffTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -41,6 +43,8 @@ export interface StaffTransportConfig {
   readonly newId: () => string;
   /** Injected for tests; defaults to the global. */
   readonly fetchImpl?: typeof fetch;
+  /** How long one call may take before it counts as offline; injected for tests. */
+  readonly timeoutMs?: number;
 }
 
 export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminPort {
@@ -60,24 +64,34 @@ export function createFetchStaffAdmin(config: StaffTransportConfig): StaffAdminP
     const token = await config.deviceToken();
     const proof = (await config.personSession?.(actingUserId)) ?? null;
     if (token === null) throw new StaffAdminError('unexpected');
-    let response: Response;
+    const send = async (signal: AbortSignal): Promise<unknown> => {
+      let response: Response;
+      try {
+        response = await doFetch(`${config.baseUrl}${path}`, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          signal,
+        });
+      } catch {
+        // fetch rejects only when no answer came back: no connection, DNS, a dropped socket.
+        throw new StaffAdminError('offline');
+      }
+      if (!response.ok) throw (await decisionRefusal(response)) ?? (await refused(response));
+      return response.json().catch(() => null);
+    };
     try {
-      response = await doFetch(`${config.baseUrl}${path}`, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-    } catch {
-      // fetch rejects only when no answer came back: no connection, DNS, a dropped socket.
-      throw new StaffAdminError('offline');
+      return await withDeadline(config.timeoutMs ?? SYNC_REQUEST_TIMEOUT_MS, send);
+    } catch (error) {
+      // The line took the request and never answered.
+      if (error instanceof SyncTransportError) throw new StaffAdminError('offline');
+      throw error;
     }
-    if (!response.ok) throw (await decisionRefusal(response)) ?? (await refused(response));
-    return response.json().catch(() => null);
   };
 
   return {

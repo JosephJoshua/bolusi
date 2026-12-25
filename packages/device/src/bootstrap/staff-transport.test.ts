@@ -268,6 +268,20 @@ describe('failures', () => {
   });
 });
 
+test('a line that takes the change and never answers counts as offline', async () => {
+  const hanging = createFetchStaffAdmin({
+    baseUrl: 'https://api.example.com',
+    deviceToken: () => Promise.resolve('bdt_secret'),
+    newId: ids(),
+    fetchImpl: (() => new Promise(() => undefined)) as typeof fetch,
+    timeoutMs: 20,
+  });
+  const error: unknown = await hanging
+    .update({ actingUserId: 'u-owner', userId: 'u-1', name: 'X' })
+    .catch((thrown: unknown) => thrown);
+  expect(staffAdminFailure(error)).toBe('offline');
+});
+
 describe('proving the acting owner', () => {
   test('the owner’s person session goes with the call', async () => {
     const doFetch = vi.fn(async () => jsonResponse(201, { userId: 'u-new' }));
