@@ -90,6 +90,22 @@ describe('audit lines', () => {
     ]);
   });
 
+  test('the cash forecast settings read by their own name, not as staff data', () => {
+    const entry = entryOf({
+      kind: 'admin',
+      type: 'ahead.changed',
+      changes: [
+        { field: 'safe', of: null, before: 2_000_000, after: 3_000_000 },
+        { field: 'payday', of: null, before: null, after: 25 },
+      ],
+    });
+    expect(auditTitle(entry)).toBe('Pengaturan perkiraan uang diubah');
+    expect(auditChanges(entry).map((line) => [line.label, line.after])).toEqual([
+      ['Batas aman', 'Rp\u00a03.000.000'],
+      ['Tanggal gajian', '25'],
+    ]);
+  });
+
   test('a synced change reads before and after, by category, with what an empty value means', () => {
     const changes = auditChanges(
       entryOf({

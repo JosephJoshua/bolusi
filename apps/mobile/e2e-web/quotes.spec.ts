@@ -52,7 +52,9 @@ test('the counter keeps a Reseller’s cart as a quote, then sells it from Pesan
   await expect(row).toContainText('Agustina Rumbiak');
   await shoot(page, 'list');
   await row.click();
-  await expect(page.getByTestId('sales.quotes.quote.buyer').first()).toHaveText('Agustina Rumbiak');
+  await expect(page.getByTestId('sales.quotes.quote.buyer').first()).toContainText(
+    'Agustina Rumbiak',
+  );
   await shoot(page, 'detail');
   await page.getByTestId('sales.quotes.quote.total').first().scrollIntoViewIfNeeded();
   await shoot(page, 'detail-lines');

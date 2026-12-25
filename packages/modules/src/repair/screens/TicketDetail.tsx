@@ -200,6 +200,8 @@ import {
   UnrepairableStep,
   WorkPhotosStep,
 } from './TicketSteps.js';
+import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
+import { RecordName } from '../../screen-kit/screens/record-name.js';
 
 /** The open step, if any. A proposal keeps the line as it was opened, for when no fresher read is at hand. */
 type Step =
@@ -1304,9 +1306,13 @@ export function TicketDetail({
                 </View>
                 <View style={styles.customerRow}>
                   <CoachedView style={styles.customerName} testID={`${testID}.who`}>
-                    <Text style={styles.customer} testID={`${testID}.customer`}>
-                      {row.customerName}
-                    </Text>
+                    <RecordName
+                      record={{ kind: CUSTOMER_RECORD_KIND, id: row.customerId }}
+                      name={row.customerName}
+                      style={styles.customer}
+                      heading
+                      testID={`${testID}.customer`}
+                    />
                   </CoachedView>
                   {contextual('correctDetails', 'end')}
                 </View>

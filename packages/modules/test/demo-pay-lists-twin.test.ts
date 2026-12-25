@@ -316,6 +316,26 @@ const WATCHED: Readonly<Record<string, Read>> = {
     query: 'advancesById',
     input: (_, s) => ids('advanceId', 'kasbon', 'kasbon from the bank')(s),
   },
+  kasbonPeople: {
+    of,
+    query: 'kasbonPeople',
+    input: (_, s) => ({
+      ids: [
+        ...ids('advanceId', 'kasbon', 'kasbon from the bank')(s).ids,
+        ...ids('repaymentId', 'some paid back', 'more paid back')(s).ids,
+      ],
+    }),
+  },
+  paidPeople: {
+    of,
+    query: 'paidPeople',
+    input: (_, s) => ({
+      ids: [
+        ...ids('payoutId', 'half a month paid', 'this month paid')(s).ids,
+        ...ids('extraId', 'THR', 'bonus with the pay', 'bonus taken back')(s).ids,
+      ],
+    }),
+  },
   extrasById: {
     of,
     query: 'extrasById',

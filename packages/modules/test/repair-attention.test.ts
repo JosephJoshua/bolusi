@@ -28,10 +28,16 @@ import {
   readAttention,
 } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
+import { TWO_DEVICE_KEYS } from '../src/repair/below-list-flags.js';
+import { repairModule } from '../src/repair/manifest.js';
+import { payModule } from '../src/pay/manifest.js';
+import { purchasingModule } from '../src/purchasing/manifest.js';
+import { salesModule } from '../src/sales/manifest.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 import salesEnCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import salesIdCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
-import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
+import { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND } from '../src/inventory/everywhere.js';
+import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../src/sales/constants.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 
 const COUNT = APPROVALS_VIEW_MAX * 2 + 5;
@@ -212,6 +218,49 @@ describe('a priced servisan finished with no repair type', () => {
   });
 });
 
+test('money, stock, a Kiriman and a sale flagged each name the record to open', async () => {
+  const { flagged } = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+  const kindOf = (kind: string) =>
+    flagged.find((group) => group.kind === kind)?.rows.map((row) => row.record?.kind);
+  // The made-up cash records are on made-up servisan the preview does not hold.
+  expect(kindOf('paidAfterCancel')).toEqual(['demo.ticket']);
+  expect(new Set(kindOf('stock'))).toEqual(new Set([ITEM_RECORD_KIND]));
+  expect(new Set(kindOf('rusak'))).toEqual(new Set([ITEM_RECORD_KIND]));
+  expect(new Set(kindOf('transferLost'))).toEqual(new Set([TRANSFER_RECORD_KIND]));
+  expect(new Set(kindOf('arrivalVoided'))).toEqual(new Set([TRANSFER_RECORD_KIND]));
+  const lost = flagged.find((group) => group.kind === 'arrivalVoided')!.rows[0]!;
+  expect(lost.record!.id).not.toBe(lost.entityId);
+  expect(kindOf('arrivedLate')).toEqual([SALES_DOCUMENT_KIND]);
+});
+
+describe('a servisan two devices changed at once', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('every kind the server flags for an owner is listed', () => {
+    const flagged = [repairModule, salesModule, purchasingModule, payModule]
+      .flatMap((module) => Object.values(module.operations))
+      .flatMap(({ conflict }) => (conflict?.severity === 'significant' ? [conflict.key] : []));
+    expect([...new Set(flagged)].sort()).toEqual([...TWO_DEVICE_KEYS].sort());
+  });
+
+  test('names both changes, who made them, and where it ended up', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const [row, ...rest] = attention.flagged.find((group) => group.kind === 'twoDevices')!.rows;
+    expect(rest).toEqual([]);
+    expect(row!.ticketId).toBe('t-6');
+    expect(row!.line.what).toBe('Servisan dibatalkan dan mulai dikerjakan');
+    expect(row!.line.note).toBe(
+      'Dua perangkat mengubahnya tanpa saling tahu. Sekarang: Sudah diambil.',
+    );
+    expect(row!.line.meta).toMatch(/^Yosua .*, Budi Santoso · /);
+    expect(row!.facts.map((fact) => fact.label)).toEqual(['Yosua Wonda', 'Budi Santoso']);
+    expect(row!.facts[1]!.value.replace(/\u00A0/g, ' ')).toMatch(/^Mulai dikerjakan · /);
+  });
+});
+
 describe('an accessory taken off a servisan', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
@@ -327,8 +376,24 @@ describe('a cash-out asked of a store owner', () => {
   });
 
   test('a kasbon is answered in place too; a servisan request opens its servisan', () => {
-    expect(answersInPlace({ kind: 'pay.advance' })).toBe(true);
-    expect(answersInPlace({ kind: 'repair.discount' })).toBe(false);
+    expect(answersInPlace({ kind: 'pay.advance', targetType: 'user' })).toBe(true);
+    expect(answersInPlace({ kind: 'repair.discount', targetType: 'repair.ticket' })).toBe(false);
+  });
+
+  test('a payment asked to be cancelled is answered on its servisan, or in place on a sale', () => {
+    const kind = MONEY_APPROVAL_KIND.voidPayment;
+    expect(answersInPlace({ kind, targetType: 'repair.ticket' })).toBe(false);
+    expect(answersInPlace({ kind, targetType: 'sales.sale' })).toBe(true);
+    const row = {
+      kind,
+      targetType: 'sales.sale',
+      amount: 50_000,
+      counted: 50_000,
+      input: {},
+      subject: { label: 'J-K7Q-0004', lines: [] },
+    } as unknown as ApprovalRow;
+    expect(describeRepairApproval(row).notes).toEqual(['J-K7Q-0004']);
+    expect(describeRepairApproval({ ...row, targetType: 'repair.ticket' }).notes).toEqual([]);
   });
 });
 

@@ -197,6 +197,16 @@ export function warrantyEnds(soldAt: number, days: number): number {
   return storeDayBounds(soldAt + days * DAY_MS).end - 1;
 }
 
+/** What a cancel takes back: each line's pieces less those returned before. */
+export function standingPieces(
+  sold: readonly { readonly itemId: string; readonly qty: number }[],
+  returned: (itemId: string) => number,
+): { readonly itemId: string; readonly qty: number }[] {
+  return sold
+    .map(({ itemId, qty }) => ({ itemId, qty: qty - returned(itemId) }))
+    .filter((line) => line.qty > 0);
+}
+
 /** A sale's number and the asked-for pieces by the names they sold under, for an approver. */
 export function saleSubjectOf(
   saleNumber: string,

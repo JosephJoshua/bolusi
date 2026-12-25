@@ -1519,6 +1519,9 @@
       "unchecked": "Prices with a margin below minimum not loaded yet."
     },
     "openTicket": "Open repair",
+    "openSale": "Open sale",
+    "openItem": "Open item",
+    "openTransfer": "Open transfer",
     "openPay": "Open pay",
     "orderOver": {
       "title": "Orders received over",
@@ -1584,6 +1587,11 @@
       "value": "{count} not in",
       "receivedBy": "Received by",
       "cancelledBy": "Voided by"
+    },
+    "twoDevices": {
+      "and": "and",
+      "title": "Changed at once",
+      "now": "Two devices changed it without knowing of each other. Now: {status}."
     },
     "arrivedLate": {
       "title": "Arrived after the deadline",

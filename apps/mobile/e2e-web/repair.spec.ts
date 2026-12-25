@@ -160,7 +160,7 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
   await shoot(page, 'intake-review');
   await tap(page, 'repair.intake.primary');
   await skipSlip(page);
-  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Ester Mandowen');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Ester Mandowen');
   await expect(page.getByTestId('repair.ticket.devicePhoto.image')).toBeVisible();
   // Unassigned, picking a technician is the counter's next step.
   await expect(page.getByTestId('repair.ticket.action.assign')).toBeVisible();
@@ -834,7 +834,7 @@ test('intake offers the owner’s lists and the ticket keeps their names', async
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   await skipSlip(page);
-  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Ester Mandowen');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Ester Mandowen');
   await expect(page.getByTestId('repair.ticket.photos.strip.front')).toBeVisible();
   await shoot(page, 'options-ticket');
 });
@@ -1050,7 +1050,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   await shoot(page, 'claim-ticket');
   // Each servisan links to the other.
   await tap(page, 'repair.ticket.claimLink.t-8');
-  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Yakob Tabuni');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Yakob Tabuni');
   await expect(page.getByTestId('repair.ticket.claimLink')).toBeVisible();
   await shoot(page, 'claim-original');
 });
@@ -1059,7 +1059,7 @@ test('a technician cannot start a warranty claim', async ({ page }) => {
   await open(page, 'technician');
   await fill(page, 'repair.board.search', 'K7Q-0005');
   await tap(page, 'repair.board.row.t-8');
-  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Yakob Tabuni');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Yakob Tabuni');
   await expect(page.getByTestId('repair.ticket.action.warrantyClaim')).toHaveCount(0);
 });
 
@@ -1899,13 +1899,13 @@ test('a customer with several phones is written down once, each phone its own se
   await expect(page.getByTestId('repair.intake.device.model.field')).toHaveValue('');
   await shoot(page, 'next-phone-device');
   await phone('Vivo', 'Y17', '350000');
-  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Konter Maju');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Konter Maju');
   await expect(page.getByTestId('repair.ticket.device')).toContainText('Y17');
   await expect(page.getByTestId('repair.ticket.pastRepairs')).toContainText('Oppo A58');
   // Opened again later it is an ordinary servisan.
   await tap(page, 'repair.ticket.back');
   await page.getByText('Vivo Y17').first().click();
-  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Konter Maju');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Konter Maju');
   await expect(page.getByTestId('repair.ticket.action.nextPhone')).toHaveCount(0);
 });
 

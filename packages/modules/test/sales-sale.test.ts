@@ -2124,6 +2124,19 @@ describe('Retur barang', () => {
     });
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
     expect(await onHand(h, softcase)).toBe(4);
+    // A cancel asked after it names the piece still with the customer.
+    const { requestId: cancelId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.cancel',
+        input: { saleId: sale.saleId, reason: 'Batal beli' },
+        reason: 'Batal beli',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    expect(
+      (await h.approvalsQuery('approvalRequest', { requestId: cancelId }, h.storeOwnerId)).rows[0],
+    ).toMatchObject({ subject: { lines: [{ name: 'Softcase iPhone 13', qty: 1 }] } });
     // The return names who asked as well as who took it.
     const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
       returns: { byName: string | null; askedByName: string | null }[];

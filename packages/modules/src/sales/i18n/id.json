@@ -580,6 +580,7 @@
     "byLineUnknown": "Retur",
     "line": "{qty} × {name}",
     "lineDamaged": "{qty} × {name}, rusak",
+    "moreLines": "+{count} barang lainnya",
     "approvalTitle": "Retur {count} barang",
     "badge": "Retur {amount}",
     "refundReason": "Retur barang",
@@ -862,6 +863,9 @@
     "depositNamed": "Titipan {name}"
   },
   "quote": {
+    "short": "Stok tinggal {stock}, kurang {missing}",
+    "shortNone": "Stok habis",
+    "shortItems": "{count} barang kurang stok",
     "save": "Simpan penawaran",
     "validFor": "Harga berlaku",
     "days": "{count} hari",

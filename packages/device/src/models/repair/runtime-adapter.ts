@@ -21,6 +21,7 @@ import type { ClientDatabase } from '@bolusi/db-client';
 import { approvalsModule, moneyModule, payModule, salesModule } from '@bolusi/modules';
 import type { OrderReader } from '@bolusi/modules/sales';
 import { PAY_PERMISSION, PAY_TABLE, type OwnPayResult } from '@bolusi/modules/pay';
+import { PURCHASING_TABLE } from '@bolusi/modules/purchasing';
 import { SALES_TABLE } from '@bolusi/modules/sales';
 import { APPROVALS_TABLE } from '@bolusi/modules/approvals';
 import {
@@ -119,6 +120,11 @@ const LIVE_TABLES = [
   ...Object.values(MONEY_TABLE),
   ...Object.values(PAY_TABLE),
   ...Object.values(SALES_TABLE),
+  // Whose a supplier or Gudang payment is, which Kas names.
+  PURCHASING_TABLE.payments,
+  PURCHASING_TABLE.refunds,
+  PURCHASING_TABLE.gudangPayments,
+  PURCHASING_TABLE.suppliers,
   APPROVALS_TABLE,
   // Perlu dicek's flagged cash, acknowledged or pulled in from another device.
   CONFLICTS_TABLE,

@@ -34,7 +34,7 @@ import {
 } from './constants.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { salePaketsWithItems } from './paket.js';
-import { returnAmount, saleSubjectOf } from './returns.js';
+import { returnAmount, saleSubjectOf, standingPieces } from './returns.js';
 import { salesMoneyDocument } from './money-document.js';
 import { returnedFrom } from './rules.js';
 import { stillBilled } from './sale-ledger.js';
@@ -169,7 +169,7 @@ export const salesApprovalKinds: ApprovalKinds = {
       const returned = (await returnedFrom(sales, scope, input.saleId)).amount;
       return `${input.saleId}|standing|${String(returned)}`;
     },
-    subject: (db, scope, input) => saleSubject(db, scope, input.saleId, []),
+    subject: (db, scope, input) => saleSubject(db, scope, input.saleId, null),
   }),
   /**
    * "Retur barang" asked by the counter: approving takes the pieces back, as the approver, an owner
@@ -261,14 +261,15 @@ async function returnable(
 
 /** A sale of this store not cancelled yet, with its total; null once cancelled or unknown. */
 /**
- * The sale a request is about by its number, with the asked-for pieces by name (none for a cancel,
- * which takes the whole sale).
+ * The sale a request is about by its number, with the asked-for pieces by name; null for a cancel,
+ * which takes back every piece not returned yet.
  */
 async function saleSubject(
   db: Kysely<never>,
   scope: ApprovalScope,
   saleId: string,
-  asked: readonly { readonly itemId: string; readonly qty: number; readonly damaged?: boolean }[],
+  asked:
+    readonly { readonly itemId: string; readonly qty: number; readonly damaged?: boolean }[] | null,
 ): Promise<ApprovalSubject | null> {
   const sales = db as unknown as Kysely<SalesDatabase>;
   const sale = await sales
@@ -279,13 +280,15 @@ async function saleSubject(
     .where('storeId', '=', scope.storeId)
     .executeTakeFirst();
   if (sale === undefined) return null;
-  const [lines, customer, balance] = await Promise.all([
+  const [lines, before, customer, balance] = await Promise.all([
     sales
       .selectFrom('salesSaleLines')
-      .select(['itemId', 'name'])
+      .select(['itemId', 'name', 'qty'])
       .where('saleId', '=', saleId)
       .where('tenantId', '=', scope.tenantId)
+      .orderBy('position')
       .execute(),
+    returnedFrom(sales, scope, saleId),
     sale.customerId === null
       ? Promise.resolve(undefined)
       : sales
@@ -300,7 +303,11 @@ async function saleSubject(
       id: saleId,
     }),
   ]);
-  return saleSubjectOf(sale.saleNumber, lines, asked, {
+  const standing = standingPieces(
+    lines.map((line) => ({ ...line, qty: Number(line.qty) })),
+    (itemId) => before.pieces.get(itemId) ?? 0,
+  );
+  return saleSubjectOf(sale.saleNumber, lines, asked ?? standing, {
     customer: customer?.name ?? null,
     owed: Math.max(0, balance),
   });
