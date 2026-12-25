@@ -11,7 +11,9 @@ import { useRef, useState } from 'react';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import type { BillRow } from '../purchasing/bills/queries.js';
 import type { SupplierRow } from '../purchasing/queries.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
 import type { OpeningKasbonRow } from '../pay/queries.js';
+import type { PayPerson } from '../pay/runtime.js';
 import { payCancelAllowed } from '../pay/machine.js';
 import type { OpeningCustomerRow, SaleCustomerRow } from '../sales/queries.js';
 import {
@@ -386,6 +388,15 @@ async function customerByPhone(
   return found;
 }
 
+/** Who an opening kasbon may be entered for: the store's people, without its owners. */
+async function kasbonStaff(rt: RepairRuntime): Promise<readonly PayPerson[]> {
+  const { pay } = rt;
+  if (pay === undefined) return [];
+  return (await pay.staff()).filter(
+    (person) => !pay.colleagueHasPermission(person.id, PAY_PERMISSION.manage),
+  );
+}
+
 async function lookupsFor(rt: RepairRuntime, rows: readonly OpeningRow[]): Promise<OpeningLookups> {
   const [suppliers, staff, openings, customers] = await Promise.all([
     rt.purchasing === undefined
@@ -393,7 +404,7 @@ async function lookupsFor(rt: RepairRuntime, rows: readonly OpeningRow[]): Promi
       : rt.purchasing
           .query('listSuppliers', { text: '', includeArchived: true })
           .then((page) => page.rows as readonly SupplierRow[]),
-    rt.pay === undefined ? [] : rt.pay.staff(),
+    kasbonStaff(rt),
     readOpenings(rt),
     customerByPhone(
       rt,
@@ -683,7 +694,7 @@ export function useOpeningImport(): OpeningImport {
     if (adding.length === 0 || phase === 'saving') return;
     setPhase('saving');
     setProgress({ done: 0, total: adding.length });
-    const staff = repair.pay === undefined ? [] : await repair.pay.staff();
+    const staff = await kasbonStaff(repair);
     const made = { suppliers: new Map<string, string>(), customers: new Map<string, string>() };
     // Customers already known are entered under their own record.
     for (const [phone, customer] of (

@@ -21,6 +21,7 @@ import {
   newPinPromptKey,
   type NewPinEntry,
 } from './new-pin.js';
+import { pinHelpKeys, type LockedOutKey } from './model.js';
 
 /** Why the current-PIN step is unhappy. `none` is the clean first render. */
 export type ChangeFeedback = 'none' | 'wrongCurrent' | 'locked' | 'rateLimited' | 'error';
@@ -71,7 +72,7 @@ export function changePinReducer(phase: ChangePinPhase, event: ChangePinEvent): 
       return phase;
     case 'new': {
       if (event.kind !== 'enteredNew') return phase;
-      const entry = advanceNewPin(phase.entry, event.pin);
+      const entry = advanceNewPin(phase.entry, event.pin, phase.currentPin);
       if (entry.kind === 'matched') {
         return { kind: 'submitting', currentPin: phase.currentPin, newPin: entry.pin };
       }
@@ -136,14 +137,18 @@ export function changePromptKey(
 /** Why the last attempt failed, or a tip, under the dots; null when there is nothing to say. */
 export type ChangeFeedbackKey =
   | 'auth.pin.change.wrongCurrent'
-  | 'auth.pin.lockedOut'
+  | LockedOutKey
   | 'core.errors.PIN_RATE_LIMITED'
   | 'core.errors.UNEXPECTED'
   | 'auth.pin.setup.mismatch'
   | 'auth.pin.setup.weak'
+  | 'auth.pin.setup.same'
   | 'auth.pin.setup.hint';
 
-export function changeFeedbackKey(phase: ChangePinPhase): ChangeFeedbackKey | null {
+export function changeFeedbackKey(
+  phase: ChangePinPhase,
+  roleKeys: readonly string[] = [],
+): ChangeFeedbackKey | null {
   switch (phase.kind) {
     case 'current':
       switch (phase.feedback) {
@@ -152,7 +157,7 @@ export function changeFeedbackKey(phase: ChangePinPhase): ChangeFeedbackKey | nu
         case 'wrongCurrent':
           return 'auth.pin.change.wrongCurrent';
         case 'locked':
-          return 'auth.pin.lockedOut';
+          return pinHelpKeys(roleKeys).lockedOut;
         case 'rateLimited':
           return 'core.errors.PIN_RATE_LIMITED';
         case 'error':

@@ -2,7 +2,7 @@
 import { AI_REST_ROW_KEY, type MeasureRes } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { assistantFigure, periodName } from './figure.js';
+import { assistantFigure, axisTick, periodName } from './figure.js';
 
 const STORE = '01920000-0000-7000-8000-0000000000a1';
 
@@ -146,7 +146,7 @@ test('a breakdown by day becomes a column for every day, a day with none at 0', 
     compare: null,
     change: null,
   });
-  expect(days?.tick(1_500_000)).toBe('1,5\u00A0jt');
+  expect(axisTick(days?.whole ?? true)(1_500_000)).toBe('1,5\u00A0jt');
   // Every day is a row too, the one with none quieter.
   expect(figure?.rows).toEqual([
     { key: '2026-11-29', label: '29 Nov', value: 'Rp\u00A0200.000', quiet: false, share: 1 },

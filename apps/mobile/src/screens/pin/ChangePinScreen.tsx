@@ -70,7 +70,7 @@ export function ChangePinScreen({
   }, [phase, changePin]);
 
   const prompt = changePromptKey(phase);
-  const feedback = changeFeedbackKey(phase);
+  const feedback = changeFeedbackKey(phase, person?.roleKeys);
 
   return (
     <AppShell

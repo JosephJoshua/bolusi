@@ -391,7 +391,7 @@ export function createUsersRouter(deps: ServerDeps) {
             const acting = await resolveActingUser(c, db, deps.now());
             const target = await db
               .selectFrom('users')
-              .select(['id', 'status'])
+              .select(['id', 'status', 'name'])
               .where('id', '=', targetUserId)
               .executeTakeFirst();
             if (target === undefined) throw new ApiError('NOT_FOUND');
@@ -414,6 +414,14 @@ export function createUsersRouter(deps: ServerDeps) {
               await requireTenantAdmin(db, acting, TENANT_ADMIN_PERMISSION);
             }
             await enforceUsersQuota(deps, tenantId, t);
+            const roleIdsBefore = (
+              await db
+                .selectFrom('userRoles')
+                .select('roleId')
+                .distinct()
+                .where('userId', '=', targetUserId)
+                .execute()
+            ).map((grant) => grant.roleId);
 
             const patch: { name?: string; photoMediaId?: string | null } = {};
             if (body.name !== undefined) patch.name = body.name;
@@ -518,6 +526,12 @@ export function createUsersRouter(deps: ServerDeps) {
               action: 'user.updated',
               entityType: 'user',
               entityId: targetUserId,
+              // Only what was asked to change, so a field left alone never reads as changed.
+              before: {
+                name: body.name === undefined ? undefined : target.name,
+                storeIds: body.storeIds === undefined ? undefined : currentStores,
+                roleIds: body.roleIds === undefined ? undefined : roleIdsBefore,
+              },
               after: {
                 name: body.name,
                 storeIds: body.storeIds,

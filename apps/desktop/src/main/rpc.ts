@@ -14,6 +14,27 @@ export interface Channel {
 
 export type Handlers = Readonly<Record<string, (...args: never[]) => unknown>>;
 
+/**
+ * Whether a value of type `T` holds a function somewhere. A port cannot carry one: sending it throws,
+ * and the caller sees a failed call.
+ */
+type HoldsFunction<T> = T extends (...args: never[]) => unknown
+  ? true
+  : T extends object
+    ? T extends ArrayBufferView | ArrayBuffer | Date
+      ? false
+      : T extends readonly (infer Item)[]
+        ? HoldsFunction<Item>
+        : true extends { [K in keyof T]-?: HoldsFunction<T[K]> }[keyof T]
+          ? true
+          : false
+    : false;
+
+/** `H` when every answer is plain data; a call whose answer holds a function has type `never`. */
+export type PlainAnswers<H extends Handlers> = {
+  [K in keyof H]: true extends HoldsFunction<Awaited<ReturnType<H[K]>>> ? never : H[K];
+};
+
 /** What a thrown value becomes on the wire: every own enumerable field plus name and message. */
 export interface WireError {
   readonly name: string;

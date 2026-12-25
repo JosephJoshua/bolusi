@@ -312,6 +312,18 @@ export interface AskFollow {
   readonly onText?: (soFar: string) => void;
 }
 
+/** What goes with a question besides its words: plain data, so it can be handed to another process. */
+export type AskSent = Omit<AskFollow, 'signal' | 'onStep' | 'onText'>;
+
+/** What `follow` sends with the question, without what only listens to the answer. */
+export function askSent(follow: AskFollow = {}): AskSent {
+  const sent = { ...follow };
+  delete sent.signal;
+  delete sent.onStep;
+  delete sent.onText;
+  return sent;
+}
+
 /** "Tanya AI": a question answered from the business's figures, asked as the signed-in person. */
 export type AssistantPort = (
   input: {

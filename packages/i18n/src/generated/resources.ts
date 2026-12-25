@@ -378,6 +378,7 @@ const source = {
           screenTitle: 'Buat PIN',
           hint: '6 angka. Jangan gunakan tanggal lahir atau 123456.',
           failed: 'PIN gagal dibuat. Coba lagi.',
+          same: 'PIN ini sama dengan PIN lama. Pilih angka lain.',
         },
         change: {
           title: 'Ganti PIN',
@@ -421,6 +422,11 @@ const source = {
         noPinTitle: 'Belum ada PIN',
         noPinBody: 'Minta pemilik toko membuatkan PIN untuk Anda.',
         saving: 'Menyimpan PIN…',
+        lockedOutOwner: 'Minta pemilik utama membuka kunci PIN.',
+        lockedOutMainOwner:
+          'Masuk dengan PIN yang sama di perangkat lain, atau minta pemilik utama lain membuka kunci PIN di sini.',
+        forgotOwner: 'Minta pemilik utama membuatkan PIN baru. Bisa dilakukan tanpa internet.',
+        forgotMainOwner: 'Hanya pemilik utama lain yang bisa membuatkan PIN baru untuk Anda.',
       },
       enroll: {
         title: 'Daftarkan HP ini',
@@ -689,7 +695,7 @@ const source = {
         stockLoss: 'Selisih stok',
         stockLossHint: 'Per stok opname: nilai barang yang hilang, dengan harga modal',
         advance: 'Kasbon',
-        advanceHint: 'Per kasbon yang diberikan kepada satu karyawan',
+        advanceHint: 'Per karyawan: total kasbon yang belum lunas, termasuk yang baru',
         checkAmount: 'Jumlah ini sangat besar untuk satu servisan. Periksa kembali.',
         save: 'Simpan',
         saved: 'Batas {role} disimpan.',
@@ -896,8 +902,9 @@ const source = {
           payKasbonHint: 'Memberi kasbon dan menerima pembayarannya',
           payView: 'Lihat gaji',
           payViewHint: 'Gaji, komisi, dan pembayaran gaji semua karyawan',
-          payAttendance: 'Lihat absensi',
-          payAttendanceHint: 'Jam masuk, keterlambatan, dan absen jauh dari toko',
+          payAttendance: 'Lihat dan atur absensi',
+          payAttendanceHint:
+            'Melihat jam masuk dan keterlambatan, mencatat cuti dan absen tambahan, mengatur jadwal kerja',
           payPay: 'Bayar gaji',
           payPayHint: 'Membayar gaji dan komisi bulanan',
           notes: 'Catatan',
@@ -1033,7 +1040,7 @@ const source = {
           proofHint: {
             current: 'Jika ingin mengganti PIN.',
             password: 'Jika belum punya atau lupa PIN.',
-            owner: 'Pemilik memasukkan PIN persetujuan di HP ini.',
+            owner: 'Pemilik memasukkan PIN persetujuan di perangkat ini.',
           },
           currentPrompt: 'Masukkan PIN persetujuan lama',
           passwordLabel: 'Kata sandi akun',
@@ -1050,7 +1057,7 @@ const source = {
           saving: 'Menyimpan…',
           wrongCurrent: 'PIN persetujuan lama salah.',
           wrongPassword: 'Kata sandi salah.',
-          wrongOwner: 'PIN persetujuan pemilik salah.',
+          wrongOwner: 'PIN persetujuan pemilik ini salah atau belum diatur.',
           offline: 'Perlu internet untuk menyimpan PIN persetujuan.',
           denied: 'Cara ini tidak bisa digunakan untuk akun Anda.',
           rateLimited: 'Terlalu sering salah. Coba lagi nanti.',
@@ -1061,6 +1068,7 @@ const source = {
           doneNotApproved: 'Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.',
           showPassword: 'Tampilkan kata sandi',
           hidePassword: 'Sembunyikan kata sandi',
+          otherOwner: 'Pilih pemilik lain',
         },
       },
       aiLimits: {
@@ -2331,6 +2339,10 @@ const source = {
           authLogin: 'Masuk dengan sandi',
           permissionDenied: 'Akses ditolak',
           unknown: 'Perubahan data karyawan',
+          deviceRequestApproved: 'Perangkat pribadi diizinkan',
+          deviceRequestRefused: 'Perangkat pribadi ditolak',
+          heldWorkAccepted: 'Catatan tertahan diterima',
+          heldWorkDeclined: 'Catatan tertahan ditolak',
         },
         field: {
           status: 'Status',
@@ -2362,6 +2374,9 @@ const source = {
           bonLimit: 'Batas bon',
           salary: 'Gaji',
           commissionPercent: 'Komisi',
+          heldAccepted: 'Catatan diterima',
+          heldRefused: 'Catatan tidak bisa diterima',
+          heldDeclined: 'Catatan ditolak',
         },
         value: {
           active: 'Aktif',
@@ -2379,6 +2394,23 @@ const source = {
         },
         all: 'Lihat semua',
         lead: { all: 'Perubahan terbaru di atas' },
+        variant: {
+          payAdvanceSettled: {
+            forgiven: 'Sisa kasbon dihapus',
+            fromPay: 'Kasbon dipotong dari gaji',
+          },
+          moneyKasbonSettled: {
+            forgiven: 'Sisa kasbon dihapus',
+            fromPay: 'Kasbon dipotong dari gaji',
+          },
+          payExtraRecorded: { thr: 'THR dicatat', bonus: 'Bonus dicatat' },
+          payLeaveRecorded: {
+            cuti: 'Cuti dicatat',
+            izin: 'Izin dicatat',
+            sakit: 'Sakit dicatat',
+            libur: 'Libur dicatat',
+          },
+        },
       },
       chat: {
         title: 'Chat',
@@ -3348,6 +3380,7 @@ export const resources = {
             screenTitle: 'Create PIN',
             hint: '6 digits. Avoid your birthday or 123456.',
             failed: 'The PIN couldn’t be saved. Try again.',
+            same: 'This is your old PIN. Choose other digits.',
           },
           change: {
             title: 'Change PIN',
@@ -3391,6 +3424,11 @@ export const resources = {
           noPinTitle: 'No PIN yet',
           noPinBody: 'Ask the store owner to make you a PIN.',
           saving: 'Saving the PIN…',
+          lockedOutOwner: 'Ask the main owner to unlock it.',
+          lockedOutMainOwner:
+            'Sign in with the same PIN on another device, or ask another main owner to unlock it here.',
+          forgotOwner: 'Ask the main owner to make you a new PIN. Works offline.',
+          forgotMainOwner: 'Only another main owner can make you a new PIN.',
         },
         enroll: {
           title: 'Enroll this phone',
@@ -3662,7 +3700,7 @@ export const resources = {
           stockLoss: 'Stock loss',
           stockLossHint: 'Per stock count: value of missing items, at cost',
           advance: 'Kasbon',
-          advanceHint: 'Per kasbon given to one employee',
+          advanceHint: 'Per employee: all kasbon still owed, the new one included',
           checkAmount: 'That is a lot for one repair. Check the amount.',
           save: 'Save',
           saved: '{role} limits saved.',
@@ -3868,8 +3906,9 @@ export const resources = {
             payKasbonHint: 'Give kasbon and take repayments',
             payView: 'See pay',
             payViewHint: 'Everyone’s salary, commission and payouts',
-            payAttendance: 'See attendance',
-            payAttendanceHint: 'Everyone’s clock-ins, late list and clocks far from the store',
+            payAttendance: 'See and keep attendance',
+            payAttendanceHint:
+              'See clock-ins and who is late, record leave and missed clock-ins, set work schedules',
             payPay: 'Pay salaries',
             payPayHint: 'Pay the monthly salary and commission',
             notes: 'Notes',
@@ -4021,7 +4060,7 @@ export const resources = {
             saving: 'Saving…',
             wrongCurrent: 'Wrong current approval PIN.',
             wrongPassword: 'Wrong password.',
-            wrongOwner: 'Wrong owner’s approval PIN.',
+            wrongOwner: 'This owner’s approval PIN is wrong or not set yet.',
             offline: 'Saving the approval PIN needs internet.',
             denied: 'This way is not available for your account.',
             rateLimited: 'Too many wrong tries. Try again later.',
@@ -4033,6 +4072,7 @@ export const resources = {
               'The decision was not approved yet. Try it again with the new approval PIN.',
             showPassword: 'Show password',
             hidePassword: 'Hide password',
+            otherOwner: 'Choose another owner',
           },
         },
         aiLimits: {
@@ -5298,6 +5338,10 @@ export const resources = {
             authLogin: 'Signed in with password',
             permissionDenied: 'Access refused',
             unknown: 'Staff record changed',
+            deviceRequestApproved: 'Personal device approved',
+            deviceRequestRefused: 'Personal device refused',
+            heldWorkAccepted: 'Held records taken in',
+            heldWorkDeclined: 'Held records turned down',
           },
           field: {
             status: 'Status',
@@ -5329,6 +5373,9 @@ export const resources = {
             bonLimit: 'Bon limit',
             salary: 'Pay',
             commissionPercent: 'Commission',
+            heldAccepted: 'Records taken in',
+            heldRefused: 'Records that could not be taken in',
+            heldDeclined: 'Records turned down',
           },
           value: {
             active: 'Active',
@@ -5346,6 +5393,23 @@ export const resources = {
           },
           all: 'See all',
           lead: { all: 'Newest changes first' },
+          variant: {
+            payAdvanceSettled: {
+              forgiven: 'Rest of the kasbon written off',
+              fromPay: 'Kasbon taken from pay',
+            },
+            moneyKasbonSettled: {
+              forgiven: 'Rest of the kasbon written off',
+              fromPay: 'Kasbon taken from pay',
+            },
+            payExtraRecorded: { thr: 'THR recorded', bonus: 'Bonus recorded' },
+            payLeaveRecorded: {
+              cuti: 'Annual leave recorded',
+              izin: 'Permitted leave recorded',
+              sakit: 'Sick day recorded',
+              libur: 'Day off recorded',
+            },
+          },
         },
         chat: {
           title: 'Chat',

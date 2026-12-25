@@ -19,6 +19,7 @@ import {
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
+import { PAY_CONFLICT_KEY } from '@bolusi/modules/pay';
 import { setDataArriving, TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -85,6 +86,33 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   const [conflict] = (await runtime.conflicts!.query('listConflicts', { status: 'acknowledged' }))
     .rows;
   expect(conflict).toMatchObject({ entityId: 'm-1', acknowledgedBy: 'u-andi' });
+});
+
+it('checks off a clock both far and late to arrive once, with both its flags', async () => {
+  const demo = demoRepairRuntime('owner', { now: Date.now() });
+  const conflicts = demo.conflicts!;
+  // The demo flags two clocks; here both flags are the far one's.
+  const query = (async (name: 'listConflicts', input: { conflictKey?: string }) => {
+    const page = await conflicts.query(name, input as never);
+    if (input.conflictKey !== PAY_CONFLICT_KEY.clockTimeOff) return page;
+    const [far] = (
+      await conflicts.query(name, { ...input, conflictKey: PAY_CONFLICT_KEY.clockFar } as never)
+    ).rows;
+    return { ...page, rows: page.rows.map((row) => ({ ...row, entityId: far!.entityId })) };
+  }) as typeof conflicts.query;
+  renderAttention({ ...demo, conflicts: { ...conflicts, query } });
+  const CLOCKS = 'repair.desk.attention.clockFars';
+  const section = await openSection(/Absen perlu dicek/, CLOCKS);
+  const rows = within(section).getAllByTestId(/clockFars\.row\./);
+  expect(rows).toHaveLength(1);
+  fireEvent.click(rows[0]!);
+  const pane = await screen.findByTestId('repair.desk.attention.flagged');
+  fireEvent.click(within(pane).getByTestId('repair.desk.attention.flagged.check'));
+  await waitFor(() => expect(screen.queryByTestId(CLOCKS)).toBeNull());
+  const checked = (await conflicts.query('listConflicts', { status: 'acknowledged' })).rows;
+  expect(new Set(checked.map((row) => row.conflictKey))).toEqual(
+    new Set([PAY_CONFLICT_KEY.clockFar, PAY_CONFLICT_KEY.clockTimeOff]),
+  );
 });
 
 it('leaves the section out for someone who cannot check it', async () => {
