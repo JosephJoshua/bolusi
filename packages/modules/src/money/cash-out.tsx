@@ -3,7 +3,7 @@
 // that cash-out from Kas, under the id the owner approved (rules.ts `requireCashOutAllowed`). The
 // screens ask exactly when saving would be refused, by the same limit the rule reads.
 import { formatDayTime, formatMoney, formatTime, keepNumbersWhole } from '@bolusi/i18n';
-import type { MediaRef } from '@bolusi/schemas';
+import { storeDayOf, type MediaRef } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
@@ -308,7 +308,7 @@ function wholeFact(fact: string): string {
   return keepNumbersWhole(fact).replace(/ /g, '\u00A0');
 }
 
-/** Whether two moments fall on the same day on this device's calendar. */
+/** Whether two moments fall on the same day in the store. */
 function sameDay(a: number, b: number): boolean {
-  return new Date(a).toDateString() === new Date(b).toDateString();
+  return storeDayOf(a) === storeDayOf(b);
 }

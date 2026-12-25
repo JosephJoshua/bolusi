@@ -37,6 +37,8 @@ export interface CashOutPlaces {
    * this request; null when the device can't read it.
    */
   readonly dayOut?: number | null;
+  /** The cash in that drawer now, for a reader who sees it; null otherwise. */
+  readonly holds?: number | null;
 }
 
 /** A cash-out's category as it reads ("Lainnya" for none); null when it has none to name. */
@@ -124,6 +126,16 @@ export function describeRepairApproval(
               places.dayOut === 0
                 ? tm('money.cashOut.dayOutNone')
                 : tm('money.cashOut.dayOut', { amount: formatMoney(places.dayOut) }),
+            ]),
+        ...(places?.holds == null
+          ? []
+          : [
+              tm(
+                Number(input['amount'] ?? 0) > places.holds
+                  ? 'money.cashOut.aboveDrawer'
+                  : 'money.cashOut.drawerNow',
+                { amount: formatMoney(places.holds) },
+              ),
             ]),
         ...(places?.to == null ? [] : [tm('money.cashOut.toAccount', { account: places.to })]),
       ],

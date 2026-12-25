@@ -76,11 +76,16 @@ import {
   type PaymentCheckOutcome,
   type PaymentProvider,
 } from './constants.js';
-import { BUILT_IN_CATEGORY_LISTS, dayStart } from './kas.js';
+import { asReaderMaySee, BUILT_IN_CATEGORY_LISTS, dayStart, seesExpected } from './kas.js';
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
-import { addMonths, recurringMonthStage, type RecurringSettled } from './recurring-machine.js';
+import {
+  addMonths,
+  recurringMonthStage,
+  restartsRecurring,
+  type RecurringSettled,
+} from './recurring-machine.js';
 import { PAYOUT_BOOK_OPS } from './payout-book.js';
 import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
@@ -843,6 +848,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   // Monthly costs: rent waits this month, the internet bill from last month is late, water stopped.
+  const stoppedCosts = new Map<string, number>([['rc-3', now - MONTH]]);
   const recurring: RecurringCost[] = [
     {
       id: 'rc-1',
@@ -1343,7 +1349,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             return way === undefined ? 0 : way === 'in' ? e.amount : -e.amount;
           };
           return page([
-            ...drawerRows
+            // As the query: no drawer's figures for who counts before seeing them.
+            ...(seesExpected(options.holds, options.limitOf) ? drawerRows : [])
               .filter((row) => (row.active || cashNow(row.ref) !== 0) && uses(row))
               .map((row) => ({
                 ref: row.ref,
@@ -1435,25 +1442,26 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const from = Number(input['from']);
           const to = Number(input['to']);
           const ids = Array.isArray(input['ids']) ? new Set(input['ids'] as string[]) : null;
-          // As the query: a count's difference only for who sees the drawer's figure.
-          const seesDrawer =
-            options.holds(MONEY_PERMISSION.adjustCash) ||
-            options.holds(MONEY_PERMISSION.voidPayment);
+          // As the query: what tells a drawer's figure only for who sees it.
+          const seesDrawer = seesExpected(options.holds, options.limitOf);
           return page(
-            readable()
-              .filter((e) => e.createdAt >= from && e.createdAt < to)
-              .filter((e) => ids === null || ids.has(e.id))
-              // Of one moment, the last made first.
-              .reverse()
-              .sort((a, b) => b.createdAt - a.createdAt)
-              .map((e) => {
-                if (e.kind === 'cash_counted' && seesDrawer) {
-                  return { ...rowOf(e), countDifference: e.amount - countExpected(e) };
-                }
-                return e.kind === 'salary_paid' && options.seesPay?.() !== true
-                  ? { ...rowOf(e), amount: 0, amountHidden: true }
-                  : rowOf(e);
-              }),
+            asReaderMaySee(
+              readable()
+                .filter((e) => e.createdAt >= from && e.createdAt < to)
+                .filter((e) => ids === null || ids.has(e.id))
+                // Of one moment, the last made first.
+                .reverse()
+                .sort((a, b) => b.createdAt - a.createdAt)
+                .map((e) => {
+                  if (e.kind === 'cash_counted' && seesDrawer) {
+                    return { ...rowOf(e), countDifference: e.amount - countExpected(e) };
+                  }
+                  return e.kind === 'salary_paid' && options.seesPay?.() !== true
+                    ? { ...rowOf(e), amount: 0, amountHidden: true }
+                    : rowOf(e);
+                }),
+              seesDrawer,
+            ),
           );
         }
         case 'paymentChecks': {
@@ -1606,7 +1614,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'saveRecurringCost': {
           const id = (input['id'] as string | undefined) ?? `rc-${String((ids += 1))}`;
           const before = recurring.findIndex((row) => row.id === id);
-          const saved: RecurringCost = {
+          const saved: { -readonly [K in keyof RecurringCost]: RecurringCost[K] } = {
             id,
             name: String(input['name']),
             category: (input['category'] as string | null) ?? null,
@@ -1615,6 +1623,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             active: input['active'] !== false,
             createdAt: before === -1 ? clock.tick() : recurring[before]!.createdAt,
           };
+          const at = clock.tick();
+          const stopped = stoppedCosts.get(id);
+          if (stopped !== undefined) {
+            if (restartsRecurring({ active: false, updatedAt: stopped }, { ...saved, at })) {
+              saved.createdAt = at;
+            }
+            if (saved.active) stoppedCosts.delete(id);
+          } else if (!saved.active) stoppedCosts.set(id, at);
           if (before === -1) recurring.push(saved);
           else recurring[before] = saved;
           notify();

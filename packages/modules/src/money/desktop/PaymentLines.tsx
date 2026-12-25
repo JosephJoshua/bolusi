@@ -14,8 +14,6 @@ import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
 import {
   changeLooksWrong,
-  digitsOf,
-  digitsText,
   lineKind,
   methodOffered,
   newPaymentLine,
@@ -32,6 +30,8 @@ import {
 import type { PaymentAccountRow } from '../queries.js';
 import { qrAmountOk, unresolvedText, type QrisCheckout } from '../qris-hooks.js';
 import { focusSoon } from '../../screen-kit/desktop/index.js';
+
+import { AmountField } from './parts.js';
 
 export interface PaymentLinesProps {
   readonly lines: readonly PaymentLine[];
@@ -64,10 +64,6 @@ export function PaymentLines({
   const overDeposit = Object.values(entry.problems).includes('deposit');
   const set = (key: string, patch: Partial<PaymentLine>) =>
     onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
-  const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
-    const typed = digitsOf(text);
-    if (typed !== null) set(key, { [field]: typed });
-  };
 
   return (
     <div className="flex flex-col gap-4" data-testid={testId}>
@@ -171,15 +167,11 @@ export function PaymentLines({
             {/* Until a method is picked there is nothing to fill in; the footer asks for it. */}
             {unpicked ? null : (
               <div className="grid grid-cols-2 gap-3">
-                <TextField
+                <AmountField
                   label={tm('money.pay.amount')}
-                  prefix={tm('money.pay.currency')}
-                  inputMode="numeric"
-                  selectOnFocus
-                  inputClassName="tabular text-right"
-                  value={digitsText(line.amount)}
-                  onChange={(event) => digits(line.key, 'amount')(event.target.value)}
-                  data-testid={`${id}.amount`}
+                  digits={line.amount}
+                  onChange={(amount) => set(line.key, { amount })}
+                  testId={`${id}.amount`}
                 />
                 {!offered ? (
                   <p className="self-end text-small text-danger" data-testid={`${id}.methodGone`}>
@@ -200,20 +192,16 @@ export function PaymentLines({
                     )}
                   </p>
                 ) : kind === 'deposit' ? null : kind === 'cash' ? (
-                  <TextField
+                  <AmountField
                     label={tm('money.pay.tendered')}
-                    prefix={tm('money.pay.currency')}
-                    inputMode="numeric"
-                    selectOnFocus
-                    inputClassName="tabular text-right"
-                    value={digitsText(line.tendered)}
-                    onChange={(event) => digits(line.key, 'tendered')(event.target.value)}
+                    digits={line.tendered}
+                    onChange={(typed) => set(line.key, { tendered: typed })}
                     error={
                       entry.problems[line.key] === 'tendered'
                         ? tm('money.pay.problem.tendered')
                         : undefined
                     }
-                    data-testid={`${id}.tendered`}
+                    testId={`${id}.tendered`}
                   />
                 ) : byQr ? (
                   <div className="flex flex-col justify-end gap-1">

@@ -185,7 +185,7 @@
     "move": "Cash out/in",
     "waitingOwner": "Waiting for an owner",
     "inToday": "In today",
-    "nothingIn": "No money in yet today.",
+    "nothingIn": "No customer payments yet today.",
     "refunded": "Given back to customers",
     "total": "Total",
     "movesToday": "Drawer moves today",
@@ -200,7 +200,7 @@
     "adjusted": "Cash difference settled",
     "receive": "Take payment",
     "settle": "Settle",
-    "nothingOwed": "Every customer has paid.",
+    "nothingOwed": "No unpaid bills.",
     "supplierPaid": "Supplier payment",
     "supplierRefunded": "Money from supplier",
     "kasbonGranted": "Kasbon",
@@ -209,7 +209,8 @@
     "moveHint": "Costs, deposits, drawer moves",
     "gudangPaid": "Payment to Gudang",
     "depositLoss": "Missing deposit",
-    "depositOpened": "Deposit from before Bolusi"
+    "depositOpened": "Deposit from before Bolusi",
+    "nothingInDrawer": "No customer payments into this drawer yet today."
   },
   "moveKind": {
     "withdrawal": "To the owner",
@@ -242,7 +243,9 @@
     "reasonHint": "Enter the reason first.",
     "keptAt": "Counted {time} · cannot be changed",
     "keptAtOpen": "Counted {time}",
-    "recountOrReason": "Count again, or write the reason."
+    "recountOrReason": "Count again, or write the reason.",
+    "overtaken": "This drawer was just counted. Count again; your reason is kept.",
+    "overtakenBy": "{name} just counted this drawer. Count again; your reason is kept."
   },
   "move": {
     "fromAccount": "From account",
@@ -282,7 +285,8 @@
     "photoUnavailable": "Not on this device yet",
     "photoMismatch": "Photo damaged",
     "receiptHintOutside": "Photograph their receipt. Without one, photograph the repaired phone.",
-    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
+    "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought.",
+    "hintAccount": "Choose the account it goes to."
   },
   "settle": {
     "note": "Note: {note}",
@@ -412,7 +416,8 @@
     "someStores": "Pick stores",
     "storeCount": "{count} stores",
     "storeRequired": "Pick at least one store.",
-    "thisStore": "This store"
+    "thisStore": "This store",
+    "nameTaken": "There is already a method with this name."
   },
   "fee": {
     "title": "Bank fee",
@@ -456,7 +461,7 @@
     "received": "QRIS {amount} received.",
     "section": "Xendit (optional)",
     "offer": "Connect Xendit",
-    "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp 4,440 per payment.",
+    "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp\u00a04,440 per payment.",
     "secretKey": "Xendit secret key",
     "connect": "Connect",
     "connected": "Connected",
@@ -557,7 +562,10 @@
     "activeCaption": "When switched off, the drawer can’t be picked. Past records stay.",
     "cashOutLimit": "Limit without approval",
     "cashOutLimitHint": "Applies to payouts to the owner and store costs.",
-    "limitRequired": "Enter the cash-out limit."
+    "limitRequired": "Enter the cash-out limit.",
+    "nameTaken": "There is already a drawer with this name.",
+    "holdsCash": "This drawer still holds {amount}. Move the money out first.",
+    "holdsCashBlind": "This drawer still holds money. Move the money out first."
   },
   "category": {
     "other": "Other",
@@ -569,7 +577,8 @@
     "upkeep": "Shop upkeep",
     "fees": "Dues & local fees",
     "scrap": "Scrap sold",
-    "cashback": "Cashback & bonuses"
+    "cashback": "Cashback & bonuses",
+    "rent": "Store rent"
   },
   "categories": {
     "title": "Kas categories",
@@ -603,7 +612,9 @@
     "toAccount": "Into {account}",
     "category": "Category: {category}",
     "dayOut": "Already out today: {amount}",
-    "dayOutNone": "Nothing out yet today."
+    "dayOutNone": "Nothing out yet today.",
+    "drawerNow": "In the drawer now: {amount}",
+    "aboveDrawer": "The drawer holds only {amount}, not enough for this request."
   },
   "positions": {
     "title": "Money position",
@@ -623,7 +634,8 @@
     "deposits": "Customer deposits",
     "depositsHeld": "{count} customers",
     "depositsHint": "Already inside the money in the drawers and accounts.",
-    "depositUses": "Deposits used"
+    "depositUses": "Deposits used",
+    "openHintBlind": "QRIS, EDC and transfer"
   },
   "checks": {
     "title": "Check statement",
@@ -877,7 +889,8 @@
       "loan": "Cancel loan",
       "payment": "Cancel payment",
       "bank": "Cancel starting balance"
-    }
+    },
+    "allBanks": "Every bank account already has an opening balance."
   },
   "recurring": {
     "title": "Monthly costs",

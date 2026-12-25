@@ -1,7 +1,7 @@
 // The Kas arithmetic the phone and the PC share: money in by method, counts left to settle, today's
 // count and what customers owe or are owed.
 import { formatDayTime, formatMoney, initI18n, joinFactsWhole } from '@bolusi/i18n';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 
 import enCatalog from '../src/money/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/money/i18n/id.json' with { type: 'json' };
@@ -13,8 +13,13 @@ import { turnedDownLines } from '../src/money/void-ask.js';
 import { reduceStartDigits, refundLimitText } from '../src/money/refund.js';
 import { paymentVoidLock } from '../src/money/rules.js';
 import {
+  asReaderMaySee,
   drawerSourceLine,
   factsLine,
+  nothingInKey,
+  overtakenBy,
+  pickedOrOnly,
+  recordFacts,
   recordsCosts,
   settleSum,
   WHOLE_FACT_MAX,
@@ -469,6 +474,11 @@ describe('history', () => {
     expect(historyPlaces(entry({ kind: 'cash_counted', account: null, drawer: 'cash' }))).toEqual([
       'cash',
     ]);
+    // Between two bank accounts: found under either.
+    expect(historyPlaces({ account: 'account:q', drawer: null, toAccount: 'account:b' })).toEqual([
+      'account:q',
+      'account:b',
+    ]);
     expect(historyPlaces(entry({ kind: 'charge_reduced', account: 'service_revenue' }))).toEqual(
       [],
     );
@@ -680,6 +690,59 @@ describe('history', () => {
     expect(line.details).toEqual(['Yulianus Wenda', 'B7B-0001', 'QRIS BCA', 'Salah metode']);
     // Its title says it was cancelled, so the reason stands alone.
     expect(line.label).toBe('money.opType.paymentVoided');
+  });
+
+  test('a cancelled cost keeps what it was for beside why it was cancelled', () => {
+    const line = historyLine(
+      entry({
+        kind: 'cash_moved',
+        subKind: 'expense',
+        account: null,
+        documentLabel: null,
+        amount: 20_000,
+        reason: 'Beli galon',
+        category: 'meals',
+        voidedAt: 5,
+        voidReason: 'Salah catat',
+      }),
+      [],
+      [],
+      C,
+    );
+    expect(line.details).toEqual(['Makan & minum', 'Beli galon', 'Dibatalkan: Salah catat']);
+  });
+
+  test('the cancel screen names the kind, both drawers and the note of a move', () => {
+    const box = (ref: string, name: string | null): DrawerRow => ({
+      ref,
+      name,
+      main: name === null,
+      roleIds: [],
+      active: true,
+      usable: true,
+      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+      cashOutLimitSet: false,
+    });
+    const moved = entry({
+      kind: 'cash_moved',
+      subKind: 'transfer',
+      account: 'account:acc',
+      drawer: 'cash',
+      documentLabel: null,
+      amount: 20_000,
+      reason: 'Uang kecil',
+    });
+    const read = {
+      accounts: [],
+      drawers: [box('cash', null), box('account:acc', 'Laci aksesoris')],
+      categories: C,
+      customer: null,
+    };
+    const facts = recordFacts(moved, read, 'money.kas.adjusted').replace(/\u00A0/g, ' ');
+    expect(facts).toMatch(/^Pindah ke laci · /);
+    expect(facts).toContain('Laci utama ke Laci aksesoris');
+    expect(facts).toContain('Uang kecil');
+    expect(facts).not.toContain('Akun lain');
   });
 
   test("the day before and after start at the store's midnight (WIT)", () => {
@@ -1256,7 +1319,91 @@ describe('who records a store cost', () => {
   });
 });
 
+describe('Setor ke bank', () => {
+  const bank = (id: string, name: string): PaymentAccountRow => ({
+    id,
+    kind: 'transfer',
+    name,
+    active: true,
+    central: false,
+    storeIds: [],
+  });
+  const move = { kind: 'deposit' as const, amount: 50_000, reason: 'x', drawer: 900_000 };
+
+  test('asks which of several banks, and takes the only one', () => {
+    const [bca, bri] = [bank('a', 'BCA'), bank('b', 'BRI')];
+    const asked = cashMoveCheck({ ...move, account: null, accounts: [bca, bri] });
+    expect(asked.missing).toBe('money.move.hintAccount');
+    expect(
+      cashMoveCheck({ ...move, account: 'account:b', accounts: [bca, bri] }).depositAccount,
+    ).toEqual(bri);
+    const only = cashMoveCheck({ ...move, account: null, accounts: [bca] });
+    expect(only.missing).toBeNull();
+    expect(only.depositAccount).toEqual(bca);
+  });
+
+  test('names the bank on the Kas row', () => {
+    const row = entry({ kind: 'cash_moved', subKind: 'deposit', account: 'account:b' });
+    expect(drawerMoves([row], 'cash', C, [], [bank('b', 'BRI')])[0]?.about).toBe('BRI');
+  });
+
+  test('a choice no longer offered is no choice', () => {
+    const [a, b] = [{ value: 'a' }, { value: 'b' }];
+    expect(pickedOrOnly([a, b], 'b')).toBe('b');
+    expect(pickedOrOnly([a, b], 'c')).toBeNull();
+    expect(pickedOrOnly([a, b], null)).toBeNull();
+    expect(pickedOrOnly([a], null)).toBe('a');
+    expect(pickedOrOnly([], null)).toBeNull();
+  });
+});
+
+describe('what Tutup kas and the board say', () => {
+  test('a count made after this form’s check overtakes it; its own check and none do not', () => {
+    const form = {
+      ...NEW_CASH_COUNT,
+      checked: true,
+      check: { id: 'mine', counted: 95_000, at: 1 },
+    };
+    const mine = count({ id: 'mine' });
+    const theirs = count({ id: 'theirs', countedBy: 'other' });
+    expect(overtakenBy(form, [theirs, mine])).toBe(theirs);
+    expect(overtakenBy(form, [mine])).toBeNull();
+    // The check has not arrived in the drawer's list yet.
+    expect(overtakenBy(form, [])).toBeNull();
+    expect(overtakenBy(NEW_CASH_COUNT, [theirs])).toBeNull();
+  });
+
+  test('no customer payment is said of the drawer where the store keeps several', () => {
+    const one = {} as DrawerRow;
+    expect(nothingInKey([one])).toBe('money.kas.nothingIn');
+    expect(nothingInKey([one, one])).toBe('money.kas.nothingInDrawer');
+  });
+
+  test('a settled difference shows on a blind board without its amount', () => {
+    const settled = entry({ kind: 'cash_adjusted', account: null, amount: -10_000 });
+    expect(drawerMoves(asReaderMaySee([settled], false), 'cash', C)[0]?.delta).toBeNull();
+    expect(drawerMoves(asReaderMaySee([settled], true), 'cash', C)[0]?.delta).toBe(-10_000);
+  });
+});
+
 describe('a cash-out request as a line', () => {
+  const waitingRequest = {
+    id: 'r',
+    entryId: 'e',
+    kind: 'expense',
+    status: 'waiting',
+    amount: 800_000,
+    reason: 'Servis AC toko',
+    drawer: 'cash',
+    account: null,
+    category: null,
+    recurring: null,
+    outsideJob: null,
+    decidedByName: null,
+    requestedAt: 0,
+    aiDrafted: false,
+  } as const;
+
   beforeAll(() => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idCatalog, en: enCatalog });
@@ -1266,6 +1413,21 @@ describe('a cash-out request as a line', () => {
     expect(drawerSourceLine({ name: null, main: true }, false)).toBe('Dari laci kas');
     expect(drawerSourceLine({ name: null, main: true }, true)).toBe('Dari laci utama');
     expect(drawerSourceLine({ name: 'Laci Depan', main: false }, true)).toBe('Laci: Laci Depan');
+  });
+
+  test('asked today is read by the store’s day (WIT), whatever the PC’s own calendar', () => {
+    const asked = { ...waitingRequest, requestedAt: Date.UTC(2026, 6, 21, 14, 30) };
+    // 23.30 in the store, then half an hour past its midnight: the same day everywhere west of it.
+    vi.useFakeTimers({ now: Date.UTC(2026, 6, 21, 15, 0) });
+    try {
+      const day = formatDayTime(asked.requestedAt).replace(/\u00A0/g, ' ');
+      const said = cashOutLine(asked)
+        .detail.replace(/\u2060/g, '')
+        .replace(/\u00A0/g, ' ');
+      expect(said).toBe(`Servis AC toko · ${day}`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('each fact stays whole and no line starts on the separator', () => {

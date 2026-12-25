@@ -1067,9 +1067,10 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     snapshot: true,
     run: lateWork,
   },
-  // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their stores.
+  // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their
+  // stores; a cashier counts a drawer before being told what it should hold (kas.ts `seesExpected`).
   'money.cash': {
-    permission: MONEY_PERMISSION.read,
+    permission: MONEY_PERMISSION.voidPayment,
     breakdowns: CASH_BREAKDOWNS,
     filters: [],
     snapshot: true,

@@ -340,7 +340,7 @@ function MethodDialog({
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}
         maxLength={MAX_ACCOUNT_NAME}
-        error={form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined}
+        error={form.nameError ?? undefined}
         autoComplete="off"
         data-testid={`${testId}.name`}
       />
@@ -434,7 +434,7 @@ function DrawerDialog({
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}
         maxLength={MAX_ACCOUNT_NAME}
-        error={form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined}
+        error={form.nameError ?? undefined}
         autoComplete="off"
         data-testid={`${testId}.name`}
       />
@@ -491,6 +491,7 @@ function DrawerDialog({
           testId={`${testId}.active`}
         />
       )}
+      {form.holdsCash === null ? null : <Banner tone="warning" message={form.holdsCash} />}
     </MoneyDialog>
   );
 }

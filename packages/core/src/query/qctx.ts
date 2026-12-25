@@ -130,6 +130,11 @@ export interface QueryContext<DB> {
    * handler must OMIT the field (§9.2: absent, never `null`, never `"***"`) or filter the row.
    */
   hasPermission(permissionId: string): boolean;
+  /**
+   * How far the caller may use a permission: 0 when not held, null when not limited. Absent where
+   * the reader's limits are not known (a server-side read), which counts as not limited.
+   */
+  limitOf?(permissionId: string): number | null;
   /** The roles the caller holds in this store (authz `rolesHeld`), for rows limited to roles. */
   rolesHeld(): readonly string[];
   /**

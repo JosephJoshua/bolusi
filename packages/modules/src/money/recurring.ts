@@ -23,6 +23,7 @@ import {
   addMonths,
   RECURRING_MONTHS_BACK,
   recurringDueOn,
+  restartsRecurring,
   recurringMonthStage,
   recurringMonthStepRefusal,
   recurringNextMonth,
@@ -105,6 +106,19 @@ export const recurringCostSavedApplier: Applier = async (db, op) => {
     updatedBy: op.userId,
     updatedAt: op.timestamp,
   };
+  // Switched on again, it is listed anew: the months it was off are not asked for (`createdAt`,
+  // recurring-machine.ts). On again the same store day it was only a slip, and nothing changes.
+  const before = await db
+    .selectFrom('moneyRecurringCosts')
+    .select(['active', 'updatedAt'])
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  const restarted =
+    before !== undefined &&
+    restartsRecurring(
+      { active: Number(before.active) === 1, updatedAt: Number(before.updatedAt) },
+      { active: payload.active, at: op.timestamp },
+    );
   await db
     .insertInto('moneyRecurringCosts')
     .values({
@@ -114,7 +128,9 @@ export const recurringCostSavedApplier: Applier = async (db, op) => {
       createdAt: op.timestamp,
       ...values,
     })
-    .onConflict((oc) => oc.column('id').doUpdateSet(values))
+    .onConflict((oc) =>
+      oc.column('id').doUpdateSet({ ...values, ...(restarted ? { createdAt: op.timestamp } : {}) }),
+    )
     .execute();
 };
 
@@ -255,6 +271,7 @@ export interface RecurringCost {
   readonly amount: number;
   readonly dueDay: number;
   readonly active: boolean;
+  /** Since when it is asked for: when it was listed, or last switched on again. */
   readonly createdAt: number;
 }
 

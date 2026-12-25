@@ -556,7 +556,8 @@ book for repairs and starts the store's money ledger.
   account, with one history filterable by source and method. Staff see only
   their own drawer, blind.
   As built: "Posisi kas" shows each drawer's cash now and each account's money in
-  and out over a period. A cost paid from, or other income received into, a bank
+  and out over a period. Whoever counts blind (no difference to settle, no payment to cancel) is
+  given only the accounts, and reads a settled difference in Riwayat without its amount. A cost paid from, or other income received into, a bank
   account is recorded in "Uang keluar/masuk" by owners only
   (`money.record_account_money`, a decision): no count checks an account, and
   staff do not see those records. QRIS and card machines only take payments.

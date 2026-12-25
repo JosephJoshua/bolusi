@@ -4603,6 +4603,7 @@ export function demoRepairRuntime(
       storeId: DEMO_STORE_ID,
       deviceId: 'd-demo',
       userId: actor.userId,
+      limitOf: (permission) => demoLimitOf(actor, new Set(actor.permissions), permission),
     }),
     holds: may,
     permissionOf: (opType) =>

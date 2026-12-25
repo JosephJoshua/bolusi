@@ -60,7 +60,7 @@ import {
   type NamedBalance,
   receiveLabel,
 } from '../kas.js';
-import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
+import { rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
 import type { CashCountRow, DrawerRow } from '../queries.js';
 import {
@@ -76,8 +76,11 @@ import {
 import { debtsHeading, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
+import { AmountField } from './AmountField.js';
 import { ChangeCheckSheet, PaymentLines } from './PaymentLines.js';
 import { QrisStep, useQrStepBack } from './QrisStep.js';
+
+export { AmountField };
 
 export interface StepProps {
   readonly chrome: ScreenChrome;
@@ -105,36 +108,6 @@ export function useStepLeave(
     testID,
   });
   return { onBack: () => discard.requestLeave(onCancel), overlay: discard.overlay };
-}
-
-export function AmountField({
-  label,
-  digits,
-  onChange,
-  errorMessage,
-  testID,
-}: {
-  readonly label: string;
-  readonly digits: string;
-  readonly onChange: (digits: string) => void;
-  readonly errorMessage?: string | undefined;
-  readonly testID: string;
-}): React.JSX.Element {
-  return (
-    <TextInput
-      label={label}
-      value={digitsText(digits)}
-      onChangeText={(text) => {
-        const typed = digitsOf(text);
-        if (typed !== null) onChange(typed);
-      }}
-      keyboardType="number-pad"
-      selectTextOnFocus
-      prefix={tm('money.pay.currency')}
-      errorMessage={errorMessage}
-      testID={testID}
-    />
-  );
 }
 
 /** A label and its amount on one line. */
@@ -218,6 +191,8 @@ export function CountCashStep({
     submit,
     dirty,
     recount,
+    drawerLine,
+    overtaken,
   } = useCashCount(onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
   const cards = cardsWaiting(useCardMachines());
@@ -244,6 +219,16 @@ export function CountCashStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {drawerLine === null ? null : (
+        <Text style={styles.fromDrawer} testID={`${testID}.drawer`}>
+          {drawerLine}
+        </Text>
+      )}
+      {overtaken === null ? null : (
+        <View style={styles.cartsLeft}>
+          <Banner variant="info" message={overtaken} testID={`${testID}.overtaken`} />
+        </View>
+      )}
       {cartsLeft > 0 ? (
         <View style={styles.cartsLeft}>
           <Banner
@@ -560,15 +545,22 @@ export function MoveCashStep({
           {note}
         </View>
       )}
-      {kind === 'deposit' && banks.length > 1 ? (
+      {kind === 'deposit' && banks.length > 0 ? (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.account')}</Text>
-          <SegmentedControl
-            options={banks.map((row) => ({ value: row.id, label: row.name }))}
-            value={depositAccount?.id ?? ''}
-            onChange={(id) => setAccount(`account:${id}`)}
-            testID={`${testID}.account`}
-          />
+          {/* The only bank account is a fact, not a choice. */}
+          {banks.length === 1 ? (
+            <Text style={styles.fact} testID={`${testID}.account`}>
+              {banks[0]!.name}
+            </Text>
+          ) : (
+            <SegmentedControl
+              options={banks.map((row) => ({ value: row.id, label: row.name }))}
+              value={depositAccount?.id ?? ''}
+              onChange={(id) => setAccount(`account:${id}`)}
+              testID={`${testID}.account`}
+            />
+          )}
         </View>
       ) : null}
       {kind === 'transfer' ? (

@@ -525,7 +525,10 @@ export async function moveCashHandler(
 ): Promise<CommandHandlerResult<{ entryId: string }>> {
   const kind: CashMoveKind = input.kind;
   // Not for someone counting blind: the refusal would give the drawer away a try at a time.
-  const blind = !seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission));
+  const blind = !seesExpected(
+    (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+    (permission) => ctx.limitOf(permission),
+  );
   // A cost paid from a QRIS, EDC or bank account takes nothing out of a drawer.
   const throughAccount =
     hasCategory(kind) &&

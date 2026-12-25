@@ -381,8 +381,8 @@ function BookFormStep({
       overlay={discard.overlay}
       primaryLabel={form.saveLabel}
       onPrimary={() => form.save(onDone)}
-      primaryDisabled={noBank}
-      primaryHint={tm('money.book.noBank')}
+      primaryDisabled={noBank !== null}
+      primaryHint={noBank ?? undefined}
       question={form.summary}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}

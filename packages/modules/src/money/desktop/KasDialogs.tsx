@@ -7,26 +7,31 @@ import { useVoidPayment } from '../void-ask.js';
 import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
-import { formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
+import { formatMoney, formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { Banner, Button, CaptureTile, ConfirmDialog, Segmented, TextField } from '@bolusi/ui-web';
 import { useState } from 'react';
 
-import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
+import {
+  CASH_ACCOUNT,
+  FROM_BANK,
+  MAX_REASON,
+  MAX_REFERENCE,
+  MONEY_PERMISSION,
+} from '../constants.js';
 import { drawerLabel, useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
   CASH_MOVE_LABEL,
-  bankRoute,
-  accountLabel,
   differenceText,
   differenceTone,
   settleSum,
   type NamedBalance,
-  reasonText,
   receiveLabel,
+  recordFacts,
 } from '../kas.js';
+import { useMoneyCategories } from '../category-settings.js';
 import { rupiah } from '../payment-entry.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { canSimulateQris } from '../qris.js';
@@ -112,6 +117,8 @@ export function CountCashDialog({
     submit,
     dirty,
     recount,
+    drawerLine,
+    overtaken,
   } = useCashCount(onDone, now);
   const testId = 'money.desk.count';
   const cards = cardsWaiting(useCardMachines());
@@ -120,7 +127,11 @@ export function CountCashDialog({
     <MoneyDialog
       title={tm('money.kas.count')}
       // A count taken up again shows its difference in the Selisih row; nothing above repeats it.
-      description={view.mayRecount ? undefined : tm('money.count.hint')}
+      description={
+        [drawerLine, view.mayRecount ? null : tm('money.count.hint')]
+          .filter((part) => part !== null)
+          .join(' · ') || undefined
+      }
       runner={runner}
       // A check saved at Cek is on record: leaving loses only what was typed after it.
       dirty={dirty}
@@ -146,6 +157,7 @@ export function CountCashDialog({
       }
       testId={testId}
     >
+      {overtaken === null ? null : <Banner tone="info" message={overtaken} className="mb-1" />}
       {cartsLeft > 0 ? (
         <Banner
           tone="warning"
@@ -346,7 +358,7 @@ export function MoveCashDialog({
       size="md"
       testId={testId}
     >
-      {checked}
+      {kind === FROM_BANK ? null : checked}
       {move.spendWarning === null ? null : (
         <SpendWarningNote warning={move.spendWarning} testId={`${testId}.spend`} />
       )}
@@ -416,6 +428,8 @@ export function MoveCashDialog({
               testId={`${testId}.bankTo`}
             />
           </div>
+          {/* Beside where it goes, so the amount and what is still missing are in view together. */}
+          {checked}
           <AmountField
             label={tm('money.move.bankFee')}
             digits={move.bank.feeDigits}
@@ -424,16 +438,23 @@ export function MoveCashDialog({
           />
         </>
       )}
-      {kind === 'deposit' && banks.length > 1 ? (
+      {kind === 'deposit' && banks.length > 0 ? (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.account')}</span>
-          <Segmented
-            label={tm('money.move.account')}
-            options={banks.map((row) => ({ value: row.id, label: row.name }))}
-            value={depositAccount?.id ?? null}
-            onChange={(id) => setAccount(`account:${id}`)}
-            testId={`${testId}.account`}
-          />
+          {/* The only bank account is a fact, not a choice. */}
+          {banks.length === 1 ? (
+            <span className="text-body text-text" data-testid={`${testId}.account`}>
+              {banks[0]!.name}
+            </span>
+          ) : (
+            <Segmented
+              label={tm('money.move.account')}
+              options={banks.map((row) => ({ value: row.id, label: row.name }))}
+              value={depositAccount?.id ?? null}
+              onChange={(id) => setAccount(`account:${id}`)}
+              testId={`${testId}.account`}
+            />
+          )}
         </div>
       ) : null}
       {kind === 'transfer' ? (
@@ -910,6 +931,7 @@ export function VoidPaymentDialog({
   const { runner, reason, setReason, kind, explain, ask, customer, blocked, submit } =
     useVoidPayment(entry, { onDone, onAsked });
   const drawers = useStoreDrawers();
+  const categories = useMoneyCategories();
   const testId = 'money.desk.void';
 
   return (
@@ -930,16 +952,7 @@ export function VoidPaymentDialog({
           {formatMoney(entry.amount)}
         </span>
         <span className="text-body text-text-muted">
-          {[
-            customer,
-            bankRoute(entry, accounts, drawers) ??
-              accountLabel(entry.account ?? entry.drawer ?? CASH_ACCOUNT, accounts, drawers),
-            entry.documentLabel,
-            reasonText(entry.reason),
-            formatDayTime(entry.createdAt),
-          ]
-            .filter((part) => part !== null && part !== '')
-            .join(' · ')}
+          {recordFacts(entry, { accounts, drawers, categories, customer }, kind.title)}
         </span>
       </div>
       {ask.warning === null ? null : (
