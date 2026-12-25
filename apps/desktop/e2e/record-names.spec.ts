@@ -144,6 +144,28 @@ for (const [width, height] of [
     ).toBeChecked();
     await check(`customers-owing-${size}`);
 
+    // Part of its number finds an order from a link; its buyer's page lists it, and takes in a
+    // phone of theirs.
+    await page.getByTestId('desktop.everywhere').click();
+    await page.getByTestId('everywhere.field').fill('demo-0001');
+    await check(`search-number-${size}`);
+    await page
+      .getByTestId('everywhere.group.sales.quotes')
+      .locator('[data-testid^="everywhere.hit."]')
+      .first()
+      .click();
+    await page.getByTestId('sales.desk.quotes.quote.customer').click();
+    const waiting = page.locator('[data-testid^="sales.desk.customers.pane.quotes.row."] button');
+    await waiting.scrollIntoViewIfNeeded();
+    await check(`customer-order-${size}`);
+    await waiting.click();
+    await expect(page.getByTestId('sales.desk.quotes.quote')).toBeVisible();
+    await page.getByTestId('desktop.backTo').click();
+    await check(`customer-next-${size}`);
+    await page.getByTestId('sales.desk.customers.pane.newServisan').click();
+    await expect(page.getByTestId('repair.desk.intake')).toContainText('Yulianus Wenda');
+    await check(`customer-servisan-${size}`);
+
     // Stock another store asked for is counted on Kiriman and on its Permintaan.
     await openPlace(page, 'Barang');
     await expect(page.getByTestId('nav.transfers')).toContainText('1');

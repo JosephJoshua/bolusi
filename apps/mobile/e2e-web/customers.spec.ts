@@ -249,3 +249,46 @@ test('the counter sees whom to message about a warranty or a past repair', async
   await page.setViewportSize({ width: 320, height: 640 });
   await shoot(page, 'follow-ups-narrow');
 });
+
+test('from a customer: a servisan with them already on it, and the quote waiting for them', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  // Someone who owes is paid first, and can still be sold to or bring a phone in.
+  await page.getByTestId('sales.customers.search.field').first().fill('yohanis');
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.customers.page.next').first()).toBeVisible();
+  await shoot(page, 'next-steps');
+  await tap(page, 'sales.customers.page.newServisan');
+  await expect(page.getByText('Yohanis Wenda').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByTestId('repair.intake.primary').filter({ visible: true })).toBeVisible();
+  await shoot(page, 'next-servisan');
+});
+
+test('an order from their link is on the customer page, and back returns there', async ({
+  page,
+}) => {
+  await openList(page, 'owner');
+  await page.getByTestId('sell.sections.quotes').filter({ visible: true }).click();
+  const waiting = page.getByTestId(/^sales\.quotes\.row\./).first();
+  await waiting.click();
+  await tap(page, 'sales.quotes.quote.buyer');
+  const listed = page.getByTestId(/^sales\.customers\.page\.quotes\.row\./).first();
+  await expect(listed).toBeVisible();
+  await shoot(page, 'quotes');
+  // The customer was opened from the quote itself: back shows it again.
+  await page.getByTestId('sales.customers.page.back').first().click();
+  await expect(page.getByTestId('sales.quotes.quote.buyer').first()).toBeVisible();
+  await tap(page, 'sales.quotes.quote.buyer');
+  await listed.click();
+  await expect(page.getByTestId('sales.quotes.quote').first()).toBeVisible();
+  await page.getByTestId('sales.quotes.quote.back').first().click();
+  await expect(listed).toBeVisible();
+  // Sold from there, it goes on to Jual, not back to the customer.
+  await listed.click();
+  await tap(page, 'sales.quotes.quote.primary');
+  await expect(page.getByTestId('sales.sell.checkout.quote').first()).toBeVisible();
+});

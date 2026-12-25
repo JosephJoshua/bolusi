@@ -83,3 +83,26 @@ test('a customer opens on their page in Jual, a supplier on theirs in Belanja', 
   await expect(page.getByTestId('purchasing.supplierPage').first()).toBeVisible();
   await shoot(page, 'supplier');
 });
+
+test('part of a number finds the sale, order and Kiriman it stands for', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await search(page, '0001');
+  const group = (key: string) => page.getByTestId(`everywhere.group.${key}`);
+  await expect(group('sales.quotes')).toBeVisible();
+  await expect(group('inventory.transfers')).toBeVisible();
+  await shoot(page, 'by-number');
+  await group('sales.quotes')
+    .getByTestId(/^everywhere\.hit\./)
+    .first()
+    .click();
+  await expect(page.getByTestId('sales.quotes.quote').first()).toBeVisible();
+
+  await page.goto('/?screen=repair&state=owner');
+  await search(page, 'demo-b1');
+  await group('sales.sales')
+    .getByTestId(/^everywhere\.hit\./)
+    .first()
+    .click();
+  await expect(page.getByText('J-DEMO-B1').filter({ visible: true }).first()).toBeVisible();
+});

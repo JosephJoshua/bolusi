@@ -961,7 +961,8 @@ function CustomerBody({
         <ButtonRow testID={`${testID}.next`}>
           {onSell === undefined ? null : (
             <Button
-              label={tsales('sales.customerList.sell')}
+              label={tsales('sales.sell.title')}
+              accessibilityLabel={tsales('sales.customerList.sell')}
               variant="secondary"
               size="compact"
               onPress={() => onSell(buyerOf(row))}

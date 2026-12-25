@@ -636,7 +636,8 @@ function CustomerPane({
                     {onSell === undefined ? null : (
                       <Button
                         variant={canTake && owedRows.length > 0 ? 'secondary' : 'primary'}
-                        label={tsales('sales.customerList.sell')}
+                        label={tsales('sales.sell.title')}
+                        aria-label={tsales('sales.customerList.sell')}
                         onClick={() => onSell(buyerOf(row))}
                         data-testid={`${pane}.sell`}
                       />

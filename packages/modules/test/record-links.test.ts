@@ -1,6 +1,7 @@
 // Names and numbers that open their record: what opens where (src/repair/record-kinds.tsx), and who
 // each Kas record's money went to or came from (src/repair/money-parties.tsx).
-import { describe, expect, test, vi } from 'vitest';
+import { initI18n } from '@bolusi/i18n';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { MOVEMENT_RECORD } from '../src/inventory/constants.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../src/money/constants.js';
@@ -9,9 +10,10 @@ import { CUSTOMER_RECORD_KIND } from '../src/repair/everywhere.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/money-document.js';
 import { moneyParties } from '../src/repair/money-parties.js';
 import type { Place } from '../src/repair/place-map.js';
-import { recordOpener } from '../src/repair/record-kinds.js';
+import { everywhereSources, recordOpener } from '../src/repair/record-kinds.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from '../src/sales/constants.js';
+import { byNumber } from '../src/screen-kit/everywhere.js';
 import { PERSON_RECORD_KIND } from '../src/screen-kit/record-opener.js';
 
 type Answers = Readonly<Record<string, readonly unknown[]>>;
@@ -70,6 +72,44 @@ describe('what opens a record', () => {
         { kind: SALES_DOCUMENT_KIND, id: 's-1', at: 7 },
       ]),
     );
+  });
+});
+
+describe('the one search', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+  });
+  const keys = (places: readonly Place[]): string[] => {
+    const runtime = runtimeOf({ inventory: port({}), purchasing: port({}) });
+    return everywhereSources(places, runtime, port({}) as never).map((source) => source.key);
+  };
+
+  test('it looks in every place this person has, and in no other', () => {
+    expect(keys([{ key: 'repair', sections: ['board'] }])).toEqual(['repair.tickets']);
+    // Gudang takes in no servisan, and still finds its buyers.
+    expect(
+      keys([
+        { key: 'sell', sections: ['sale', 'quotes', 'history', 'customers'] },
+        { key: 'items', sections: ['stock', 'transfers'] },
+      ]),
+    ).toEqual([
+      'repair.customers',
+      'sales.sales',
+      'sales.quotes',
+      'inventory.items',
+      'inventory.transfers',
+    ]);
+    expect(keys(EVERYWHERE)).toContain('purchasing.bills');
+  });
+
+  test('words are never asked of the records found by number', async () => {
+    const asked: string[] = [];
+    const find = byNumber((typed) => {
+      asked.push(typed);
+      return Promise.resolve([]);
+    });
+    for (const text of ['lcd', 'Redmi 12', 'k7', '7', 'k7q-0012']) await find(text);
+    expect(asked).toEqual(['K7', 'K7Q0012']);
   });
 });
 

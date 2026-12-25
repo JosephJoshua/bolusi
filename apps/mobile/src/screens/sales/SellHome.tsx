@@ -158,6 +158,7 @@ export function SellHome({
     }));
     setSection('quotes');
   }, []);
+  const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   // A sale's buyer opened from Riwayat: Pelanggan shows them, back returning to the sale.
   const [customerOpen, setCustomerOpen] = useState<{
     readonly nonce: number;
@@ -175,11 +176,13 @@ export function SellHome({
   const [askedNonce, setAskedNonce] = useState<number | null>(null);
   if (customerAsked !== null && customerAsked.nonce !== askedNonce) {
     setAskedNonce(customerAsked.nonce);
+    // From a quote's page, back shows the quote again.
+    const opener: Section = section === 'quotes' && steps.quotes !== null ? 'quotes' : 'customers';
     setCustomerOpen((current) => ({
       nonce: (current?.nonce ?? 0) + 1,
       customerId: customerAsked.customerId,
       onBack: () => {
-        setSection('customers');
+        setSection(opener);
         onReturn?.();
       },
     }));
@@ -203,7 +206,6 @@ export function SellHome({
     setSellTo({ nonce: Date.now(), exchange });
     setSection('sale');
   }, []);
-  const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
     (step: PlaceStep | null) =>
       setSteps((current) => (current.sale === step ? current : { ...current, sale: step })),

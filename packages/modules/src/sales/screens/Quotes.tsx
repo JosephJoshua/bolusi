@@ -96,7 +96,8 @@ export function QuotesSurface({
             listBeside: false,
           },
     );
-  }, [opened, cancelling, onRegisterStep]);
+    // Asked again for the quote already open, its step is told anew: back goes to the newer asker.
+  }, [opened, openNonce, cancelling, onRegisterStep]);
 
   if (opened !== null) {
     return (
