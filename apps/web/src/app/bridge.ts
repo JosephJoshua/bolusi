@@ -46,7 +46,15 @@ function startCore(): void {
     else if (type === CORE_WORKER_FAILED)
       once((event.data as CoreWorkerFailed).storage ? 'unavailable' : 'noStorage');
     // The core erased this browser (it was blocked): start again on an empty one.
-    else if (type === CORE_WORKER_RESTART) window.location.reload();
+    else if (type === CORE_WORKER_RESTART) {
+      // Nothing is left to keep, so nothing on the page may hold the reload back to ask about it.
+      window.addEventListener(
+        'beforeunload',
+        (leaving) => leaving.stopImmediatePropagation(),
+        true,
+      );
+      window.location.reload();
+    }
   });
   worker.addEventListener('error', () => once('unavailable'));
   const init: CoreWorkerInit = {
