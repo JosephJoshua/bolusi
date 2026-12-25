@@ -77,6 +77,7 @@ export function QrisNotes({
               <Button
                 label={tm('money.qris.show')}
                 variant="text"
+                edge="start"
                 size="sm"
                 disabled={stray.cancelling}
                 onClick={() => qris.showAgain(stray.charge.id)}

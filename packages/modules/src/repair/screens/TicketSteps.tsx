@@ -1393,7 +1393,7 @@ export function DownPaymentStep({
         </Text>
       </View>
       {form.asksMethod ? (
-        <View style={repairStyles.gap}>
+        <View style={[repairStyles.gap, styles.method]}>
           <QrisNotes qris={qris} testID={testID} />
           <PaymentMethodField
             accounts={form.accounts}
@@ -1989,6 +1989,7 @@ export function ProposalStep({
 
 const styles = StyleSheet.create({
   claimReason: { marginBottom: space.lg },
+  method: { gap: space.md },
   // The text, not the hit box, lines up with the field above.
   useQr: { alignItems: 'flex-start', marginLeft: -space.sm },
   known: { marginBottom: space.md },
