@@ -6,6 +6,7 @@ import type { DB, TenantDb } from '@bolusi/db-server';
 /** An op as these readers need it: its record and its payload. */
 export interface OpForDetails {
   readonly id: string;
+  readonly type: string;
   readonly entityType: string;
   readonly entityId: string | null;
   readonly payload: Readonly<Record<string, unknown>>;
@@ -17,6 +18,8 @@ export interface OpDetails {
   readonly part: { readonly name: string; readonly qty: number } | null;
   /** Rupiah, as recorded. */
   readonly amount: number | null;
+  /** What tells two changes of one type apart, such as kasbon paid back or forgiven (`variantOf`). */
+  readonly variant: string | null;
   /** The op's own kind word where it has one, such as a cash move's `expense` or `float`. */
   readonly kind: string | null;
   /** The reason or note the person wrote. */
@@ -73,6 +76,9 @@ const RECORD_NAMES: Readonly<Record<string, NameTable>> = {
   approval_pin: { table: 'users', label: 'name' },
   pin_verifier: { table: 'users', label: 'name' },
   user_credential: { table: 'users', label: 'name' },
+  pay_schedule: { table: 'users', label: 'name' },
+  held_work: { table: 'users', label: 'name' },
+  device_request: { table: 'deviceRequests', label: 'deviceName' },
   role: { table: 'roles', label: 'name' },
   device: { table: 'devices', label: 'name' },
   store: { table: 'stores', label: 'name' },
@@ -109,6 +115,81 @@ export async function recordNames(
   return out;
 }
 
+/** The pay records money or a cancel names by id only, each kept for one person. */
+export const PAY_RECORDS = [
+  'payAdvances',
+  'payRepayments',
+  'payPayouts',
+  'payExtras',
+  'payAdjustments',
+  'payLeaves',
+  'payClockCorrections',
+] as const satisfies readonly (keyof DB)[];
+
+/** The person a pay change is for, by op id: said in its payload, or by the record it names. */
+async function payPeople(
+  db: TenantDb,
+  ops: readonly OpForDetails[],
+): Promise<ReadonlyMap<string, string>> {
+  const userOf = new Map<string, string>();
+  const byRecord = new Map<string, string[]>();
+  for (const op of ops) {
+    if (typeof op.payload['userId'] === 'string') userOf.set(op.id, op.payload['userId']);
+    else if (
+      op.entityId !== null &&
+      (op.type.startsWith('pay.') || /^money\.(kasbon|salary)_/.test(op.type))
+    ) {
+      byRecord.set(op.entityId, [...(byRecord.get(op.entityId) ?? []), op.id]);
+    }
+  }
+  if (byRecord.size > 0) {
+    for (const table of PAY_RECORDS) {
+      const rows = await db
+        .selectFrom(table as 'payAdvances')
+        .select(['id', 'userId'])
+        .where('id', 'in', [...byRecord.keys()])
+        .execute();
+      for (const row of rows)
+        for (const id of byRecord.get(row.id) ?? []) userOf.set(id, row.userId);
+    }
+  }
+  const names = await recordNames(
+    db,
+    [...new Set(userOf.values())].map((entityId) => ({ entityType: 'user', entityId })),
+  );
+  const out = new Map<string, string>();
+  for (const [opId, userId] of userOf) {
+    const name = names.get(`user:${userId}`);
+    if (name !== undefined) out.set(opId, name);
+  }
+  return out;
+}
+
+/** Rupiah a change moved: a month's pay says what was handed over as `paid`. */
+function amountOf(payload: Readonly<Record<string, unknown>>): number | null {
+  const amount = payload['amount'] ?? payload['paid'];
+  return Number.isInteger(amount) ? (amount as number) : null;
+}
+
+/** Kasbon taken off without cash: held back from a month's pay, or forgiven by an owner. */
+const KASBON_VARIANT: Readonly<Record<string, string>> = {
+  salary: 'fromPay',
+  salaries: 'fromPay',
+  written_off: 'forgiven',
+  expense: 'forgiven',
+};
+
+function variantOf({ type, payload }: OpForDetails): string | null {
+  if (type === 'pay.advance_settled' || type === 'money.kasbon_settled') {
+    const how = payload['via'] ?? payload['account'];
+    return typeof how === 'string' ? (KASBON_VARIANT[how] ?? null) : null;
+  }
+  if (type === 'pay.extra_recorded' || type === 'pay.leave_recorded') {
+    return typeof payload['kind'] === 'string' ? payload['kind'] : null;
+  }
+  return null;
+}
+
 /**
  * What each change is about: the label a money or stock line carries (a servisan number), the
  * record's own name, the part and how many, the amount, and the reason or note.
@@ -118,6 +199,7 @@ export async function opDetails(
   ops: readonly OpForDetails[],
 ): Promise<ReadonlyMap<string, OpDetails>> {
   const names = new Map(await recordNames(db, ops));
+  const people = await payPeople(db, ops);
   // A servisan opened in the same batch may not be applied yet (held work): its number is in the
   // op that opened it.
   for (const op of ops) {
@@ -157,12 +239,14 @@ export async function opDetails(
         text(payload['name']) ??
         // A stock movement is about its item: a count names the part it counted.
         itemName ??
+        people.get(op.id) ??
         null,
       part:
         itemName !== undefined && Number.isInteger(qty)
           ? { name: itemName, qty: qty as number }
           : null,
-      amount: Number.isInteger(payload['amount']) ? (payload['amount'] as number) : null,
+      amount: amountOf(payload),
+      variant: variantOf(op),
       kind: typeof payload['kind'] === 'string' ? payload['kind'] : null,
       note: text(payload['reason']) ?? text(payload['note']),
     });

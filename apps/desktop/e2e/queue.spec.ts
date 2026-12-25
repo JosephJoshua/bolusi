@@ -84,7 +84,10 @@ for (const [width, height] of [
     await check(`${size}-ticket-waiting`);
     await page.keyboard.press('Escape');
 
-    // Each technician's work.
+    // Each technician's work: an owner's or a Manajer's to see, not the Kasir's.
+    await expect(page.getByTestId('repair.desk.board.team')).toHaveCount(0);
+    await switchTo('Andi Pratama');
+    await page.getByTestId('nav.repair').click();
     await page.getByTestId('repair.desk.board.team').click();
     const team = page.getByTestId('repair.desk.team');
     await expect(team).toContainText('Budi Santoso');

@@ -849,7 +849,12 @@ function LiveCounter({
   );
 
   if (!entered) return <BootScreen failed={false} />;
-  const person: CounterPerson = { userId, name: user?.name ?? '', role: roleOf(user) };
+  const person: CounterPerson = {
+    userId,
+    name: user?.name ?? '',
+    role: roleOf(user),
+    roleKeys: user?.roleKeys,
+  };
   // A clicked notification is about the real store, so it ends a practice.
   if (practising !== null && pushOpened === null) {
     return (

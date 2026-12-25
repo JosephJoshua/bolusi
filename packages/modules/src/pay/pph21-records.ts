@@ -56,8 +56,10 @@ export async function ptkpAt(
 }
 
 /**
- * What someone's payouts at a store add up to in `year`, before `month` (`2026-12`; null: the whole
- * year). Only months paid with PPh 21 counted are in; a cancelled payout is not.
+ * What someone's payouts at a store add up to in `year`, without `month`'s (`2026-12`; null: the
+ * whole year). A later month counts too: a leaver's last months may be paid newest first, and each
+ * settles the year on what the others already held back. Only months paid with PPh 21 counted are
+ * in; a cancelled payout is not.
  */
 export async function taxYearSoFar(
   db: Db,
@@ -76,7 +78,7 @@ export async function taxYearSoFar(
     .where('month', '<=', `${year}-12`)
     .where('voidedAt', 'is', null)
     .where('taxGross', '>', 0);
-  if (month !== null) query = query.where('month', '<', month);
+  if (month !== null) query = query.where('month', '!=', month);
   const rows = await query.execute();
   return rows.reduce<TaxYearSoFar>(
     (sum, row) => ({

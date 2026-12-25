@@ -26,7 +26,8 @@
       "weak": "That PIN is too easy to guess. Choose other digits.",
       "screenTitle": "Create PIN",
       "hint": "6 digits. Avoid your birthday or 123456.",
-      "failed": "The PIN couldn’t be saved. Try again."
+      "failed": "The PIN couldn’t be saved. Try again.",
+      "same": "This is your old PIN. Choose other digits."
     },
     "change": {
       "title": "Change PIN",
@@ -69,7 +70,11 @@
     },
     "noPinTitle": "No PIN yet",
     "noPinBody": "Ask the store owner to make you a PIN.",
-    "saving": "Saving the PIN…"
+    "saving": "Saving the PIN…",
+    "lockedOutOwner": "Ask the main owner to unlock it.",
+    "lockedOutMainOwner": "Sign in with the same PIN on another device, or ask another main owner to unlock it here.",
+    "forgotOwner": "Ask the main owner to make you a new PIN. Works offline.",
+    "forgotMainOwner": "Only another main owner can make you a new PIN."
   },
   "enroll": {
     "title": "Enroll this phone",
@@ -326,7 +331,7 @@
     "stockLoss": "Stock loss",
     "stockLossHint": "Per stock count: value of missing items, at cost",
     "advance": "Kasbon",
-    "advanceHint": "Per kasbon given to one employee",
+    "advanceHint": "Per employee: all kasbon still owed, the new one included",
     "checkAmount": "That is a lot for one repair. Check the amount.",
     "save": "Save",
     "saved": "{role} limits saved.",
@@ -534,8 +539,8 @@
       "payKasbonHint": "Give kasbon and take repayments",
       "payView": "See pay",
       "payViewHint": "Everyone’s salary, commission and payouts",
-      "payAttendance": "See attendance",
-      "payAttendanceHint": "Everyone’s clock-ins, late list and clocks far from the store",
+      "payAttendance": "See and keep attendance",
+      "payAttendanceHint": "See clock-ins and who is late, record leave and missed clock-ins, set work schedules",
       "payPay": "Pay salaries",
       "payPayHint": "Pay the monthly salary and commission",
       "notes": "Notes",
@@ -689,7 +694,7 @@
       "saving": "Saving…",
       "wrongCurrent": "Wrong current approval PIN.",
       "wrongPassword": "Wrong password.",
-      "wrongOwner": "Wrong owner’s approval PIN.",
+      "wrongOwner": "This owner’s approval PIN is wrong or not set yet.",
       "offline": "Saving the approval PIN needs internet.",
       "denied": "This way is not available for your account.",
       "rateLimited": "Too many wrong tries. Try again later.",
@@ -698,7 +703,8 @@
       "doneBody": "Used when you approve cancellations, discounts and other decisions on shared devices.",
       "doneNotApproved": "The decision was not approved yet. Try it again with the new approval PIN.",
       "showPassword": "Show password",
-      "hidePassword": "Hide password"
+      "hidePassword": "Hide password",
+      "otherOwner": "Choose another owner"
     }
   },
   "aiLimits": {
@@ -1982,7 +1988,11 @@
       "webLoginCleared": "Web access removed",
       "authLogin": "Signed in with password",
       "permissionDenied": "Access refused",
-      "unknown": "Staff record changed"
+      "unknown": "Staff record changed",
+      "deviceRequestApproved": "Personal device approved",
+      "deviceRequestRefused": "Personal device refused",
+      "heldWorkAccepted": "Held records taken in",
+      "heldWorkDeclined": "Held records turned down"
     },
     "field": {
       "status": "Status",
@@ -2013,7 +2023,10 @@
       "underUmum": "Discount from the Umum price",
       "bonLimit": "Bon limit",
       "salary": "Pay",
-      "commissionPercent": "Commission"
+      "commissionPercent": "Commission",
+      "heldAccepted": "Records taken in",
+      "heldRefused": "Records that could not be taken in",
+      "heldDeclined": "Records turned down"
     },
     "value": {
       "active": "Active",
@@ -2032,6 +2045,26 @@
     "all": "See all",
     "lead": {
       "all": "Newest changes first"
+    },
+    "variant": {
+      "payAdvanceSettled": {
+        "forgiven": "Rest of the kasbon written off",
+        "fromPay": "Kasbon taken from pay"
+      },
+      "moneyKasbonSettled": {
+        "forgiven": "Rest of the kasbon written off",
+        "fromPay": "Kasbon taken from pay"
+      },
+      "payExtraRecorded": {
+        "thr": "THR recorded",
+        "bonus": "Bonus recorded"
+      },
+      "payLeaveRecorded": {
+        "cuti": "Annual leave recorded",
+        "izin": "Permitted leave recorded",
+        "sakit": "Sick day recorded",
+        "libur": "Day off recorded"
+      }
     }
   },
   "chat": {

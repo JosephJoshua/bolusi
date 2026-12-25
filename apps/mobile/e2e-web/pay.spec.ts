@@ -346,7 +346,147 @@ test('an owner asked for a kasbon reads what was asked and what it comes to', as
   const asked = page.getByTestId('approvals.step').filter({ visible: true });
   await expect(asked).toContainText(/Rp.2\.000\.000/);
   await expect(asked).toContainText(/Total kasbon jika disetujui:\sRp.3\.000\.000/);
+  // What the next pay would take in all, and which money it leaves from.
+  await expect(asked).toContainText('Potongan gaji berikutnya jika disetujui');
+  await expect(asked).toContainText('Dari laci kas');
   await shoot(page, '14-owner-decides');
+
+  // Turned down with a note: said at once here, and to the Manajer on Siti's page.
+  await fill(page, 'approvals.step.note', 'Tunggu gajian');
+  await tap(page, 'approvals.step.reject');
+  await expect(toast(page)).toContainText('ditolak');
+  await shoot(page, '14b-owner-rejected');
+  await page.getByTestId('ui.avatarButton').filter({ visible: true }).first().click();
+  await tap(page, 'account-menu-switch-user');
+  await page.getByText('Maria Kogoya').first().click();
+  for (const digit of '123456') {
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  }
+  await openTeam(page, 'pay');
+  await expect(page.getByTestId('pay.list.row.u-siti.refused')).toBeVisible();
+  await shoot(page, '14c-manager-list-refused');
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.refused')).toContainText('Tunggu gajian');
+  await shoot(page, '14d-manager-refused');
+});
+
+test('a percent with a comma is refused, and an own rate is not lost by leaving', async ({
+  page,
+}) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.setCommission');
+  await fill(page, 'pay.storeCommission.percent', '7,5');
+  await expect(page.getByTestId('pay.storeCommission.percent.field')).toHaveValue('7,5');
+  await expect(page.getByText('Tulis tanpa koma, misalnya 7.').first()).toBeVisible();
+  await shoot(page, '60-percent-comma');
+  // Off, so an own rate would do nothing.
+  await tap(page, 'pay.storeCommission.on');
+  await tap(page, 'pay.storeCommission.primary');
+  await tap(page, 'pay.list.row.u-maria');
+  await tap(page, 'pay.person.setTerms');
+  await tap(page, 'pay.terms.mode.own');
+  await fill(page, 'pay.terms.percent', '12');
+  await expect(page.getByTestId('pay.terms.ownOff')).toBeVisible();
+  await shoot(page, '61-own-rate-off');
+  await tap(page, 'pay.terms.primary');
+  await tap(page, 'pay.person.setTerms');
+  await fill(page, 'pay.terms.percent', '15');
+  await tap(page, 'pay.terms.back');
+  await expect(page.getByTestId('pay.terms.discard.sheet')).toBeVisible();
+});
+
+test('correcting commission says what it leaves before it is saved', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.row.u-budi');
+  await tap(page, 'pay.person.more.open');
+  await tap(page, 'pay.person.more.adjust');
+  await fill(page, 'pay.adjust.amount', '10000');
+  await fill(page, 'pay.adjust.reason', 'Garansi dikerjakan ulang');
+  await tap(page, 'pay.adjust.primary');
+  const confirm = page.getByTestId('pay.adjust.confirm.sheet');
+  await expect(confirm).toContainText('Kurangi komisi');
+  await expect(confirm).toContainText('menjadi');
+  await sheetUp(page, 'pay.adjust.confirm');
+  await shoot(page, '62-adjust-confirm');
+  await tap(page, 'pay.adjust.confirm.confirm');
+  await expect(toast(page)).toContainText('Komisi diubah');
+});
+
+test('a second kasbon counts what is owed, and cancelling names which one', async ({ page }) => {
+  await openPay(page, 'owner');
+  for (const reason of ['Bensin', 'Sekolah anak']) {
+    await tap(page, 'pay.list.giveKasbon');
+    await tap(page, 'pay.kasbon.person.u-siti');
+    await fill(page, 'pay.kasbon.amount', '200000');
+    await fill(page, 'pay.kasbon.installment', '100000');
+    await fill(page, 'pay.kasbon.reason', reason);
+    await expect(page.getByTestId('pay.kasbon.plan')).toContainText('Total kasbon');
+    if (reason === 'Bensin') await shoot(page, '63-kasbon-plan');
+    await tap(page, 'pay.kasbon.primary');
+    await expect(toast(page)).toContainText('Siti');
+  }
+  await tap(page, 'pay.list.row.u-siti');
+  await tap(page, 'pay.person.more.open');
+  await sheetUp(page, 'pay.person.more');
+  await expect(page.getByTestId('pay.person.more')).toContainText('Sekolah anak');
+  await shoot(page, '64-two-kasbon');
+  await page
+    .getByTestId('pay.person.more')
+    .getByText(/Batalkan kasbon.*Bensin/)
+    .click();
+  await expect(page.getByTestId('pay.undo')).toContainText('Siti Rahayu');
+  await expect(page.getByTestId('pay.undo.note')).toContainText('Bensin');
+  await shoot(page, '65-cancel-kasbon');
+  await tap(page, 'pay.undo.back');
+  await tap(page, 'pay.person.more.open');
+  await tap(page, 'pay.person.more.writeOff');
+  await expect(page.getByTestId('pay.undo')).toContainText(
+    'Penghapusan ini tidak bisa dibatalkan.',
+  );
+  await shoot(page, '66-write-off');
+});
+
+test('someone who left is named where their kasbon is settled', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.row.u-yohan');
+  await tap(page, 'pay.person.more.open');
+  await tap(page, 'pay.person.more.repay');
+  await expect(page.getByTestId('pay.repay.person')).toContainText('Yohan');
+  await fill(page, 'pay.repay.amount', '10000');
+  await shoot(page, '67-repay-former');
+  await tap(page, 'pay.repay.primary');
+  await expect(toast(page)).toContainText('Yohan');
+});
+
+test('money given after December’s pay warns about the year’s PPh 21', async ({ page }) => {
+  await openPay(page, 'owner', '&today=2026-12-29');
+  await tap(page, 'pay.list.bpjs.set');
+  await tap(page, 'pay.bpjs.taxOn');
+  await tap(page, 'pay.bpjs.primary');
+  await tap(page, 'pay.list.row.u-budi');
+  // Before December is paid the hint is the usual one.
+  await tap(page, 'pay.person.extras.giveBonus');
+  await expect(page.getByTestId('pay.bonus.yearSettled')).toHaveCount(0);
+  await tap(page, 'pay.bonus.back');
+  await tap(page, 'pay.person.pay');
+  await page.getByRole('radio', { name: 'Uang pribadi pemilik' }).click();
+  await tap(page, 'pay.payout.primary');
+  await expect(page.getByTestId('pay.person.paidOn')).toBeVisible();
+  // The demo knows one month of the year, not twelve.
+  await page.getByTestId('pay.person.taxYear').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('pay.person.taxYear')).toContainText('yang tercatat di Bolusi');
+  await shoot(page, '68-tax-year-partial');
+  await tap(page, 'pay.person.extras.giveBonus');
+  await fill(page, 'pay.bonus.amount', '250000');
+  await fill(page, 'pay.bonus.reason', 'Akhir tahun');
+  await expect(page.getByTestId('pay.bonus.yearSettled')).toBeVisible();
+  await shoot(page, '69-bonus-year-settled');
+  // With the next pay it is next year's.
+  await tap(page, 'pay.bonus.when.pay');
+  await expect(page.getByTestId('pay.bonus.yearSettled')).toHaveCount(0);
+  await tap(page, 'pay.bonus.primary');
+  await expect(toast(page)).toContainText(/Januari\s2027/);
+  await shoot(page, '70-bonus-added');
 });
 
 test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {
@@ -556,6 +696,74 @@ test('whoever keeps Absensi sets each person’s week, and adds a clock someone 
   await tap(page, 'pay.correction.primary');
   await expect(toast(page)).toContainText('ditambahkan');
   await shoot(page, '43-clock-added');
+});
+
+test('a clock added for someone picked, a leave of days taken away whole, and leave ahead opened', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await openTeam(page, 'attendance');
+  await expect(page.getByTestId('pay.attendance.addClock')).toBeVisible();
+  await shoot(page, '50-attendance-top');
+  // The list under a step keeps where it was: its month, filter and scroll.
+  await page.getByTestId('pay.attendance.filter').getByText('Tidak masuk', { exact: true }).click();
+  await tap(page, 'pay.attendance.addClock');
+  await expect(page.getByTestId('pay.correction.people')).toBeVisible();
+  await shoot(page, '51-add-clock-anyone');
+  await page.getByTestId('pay.correction.people').getByText('Budi Santoso').click();
+  await page.getByTestId('pay.correction.day').getByText('Hari ini').click();
+  await fill(page, 'pay.correction.time', '00.05');
+  await fill(page, 'pay.correction.note', 'HP mati');
+  await shoot(page, '52-add-clock-picked');
+  await tap(page, 'pay.correction.primary');
+  await expect(toast(page)).toContainText('Absen Budi Santoso ditambahkan.');
+  // Siti was never away: the filter still leaves her out.
+  const rowsOf = (person: string) =>
+    page.locator(`[data-testid^="pay.attendance.day."][data-testid$=".${person}"]`);
+  await expect(rowsOf('u-budi').first()).toBeVisible();
+  await expect(rowsOf('u-siti')).toHaveCount(0);
+
+  // Down the whole month, a day opened and its step left: the list is where it was.
+  await page.getByTestId('pay.attendance.filter').getByText('Semua').click();
+  const oldest = rowsOf('u-siti').last();
+  await oldest.scrollIntoViewIfNeeded();
+  await oldest.click();
+  await sheetUp(page, 'pay.attendance.open');
+  await tap(page, 'pay.attendance.open.addClock');
+  await expect(page.getByTestId('pay.correction.time')).toBeVisible();
+  await tap(page, 'pay.correction.back');
+  await expect(oldest).toBeInViewport();
+  await page.getByTestId('pay.attendance.filter').getByText('Tidak masuk', { exact: true }).click();
+
+  // Budi was sick for two days: taking it away says so.
+  await rowsOf('u-budi').first().click();
+  await sheetUp(page, 'pay.attendance.open');
+  await tap(page, 'pay.attendance.open.removeLeave');
+  await expect(page.getByTestId('pay.attendance.open.removeConfirm')).toContainText(
+    'Catatan 2 hari',
+  );
+  await shoot(page, '53-leave-remove-days');
+  await page
+    .getByTestId('pay.attendance.open.removeConfirm')
+    .getByRole('button', { name: 'Kembali' })
+    .click();
+  await page
+    .getByTestId('pay.attendance.open')
+    .getByRole('button', { name: 'Tutup' })
+    .last()
+    .click();
+  await expect(page.getByTestId('pay.attendance.open')).toHaveCount(0);
+
+  // Leave of 31 days from today reaches next month, which can be opened.
+  await tap(page, 'pay.attendance.leave');
+  await page.getByTestId('pay.leave.people').getByText('Siti Rahayu').click();
+  for (let day = 1; day < 31; day += 1) await tap(page, 'pay.leave.days.increase');
+  await tap(page, 'pay.leave.primary');
+  await expect(toast(page)).toContainText('dicatat');
+  await page.getByRole('button', { name: 'Bulan berikutnya' }).click();
+  await expect(rowsOf('u-siti').first()).toContainText('Izin');
+  await shoot(page, '54-leave-next-month');
 });
 
 test('THR is set once, reminded of in Perlu dicek and paid; a bonus waits for the pay', async ({

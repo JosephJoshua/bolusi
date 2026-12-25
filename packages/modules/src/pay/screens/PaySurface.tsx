@@ -16,11 +16,10 @@ import {
 } from '../../screen-kit/index.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 
-import { type PayUndo, type StoreRates } from '../forms.js';
+import { nextPayMonth, usePersonName, type PayUndo, type StoreRates } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, PayStatement } from '../queries.js';
-import { usePayRuntime } from '../runtime.js';
-import { monthText, nameWhole } from '../statement-view.js';
+import { handedTax, monthText, nameWhole } from '../statement-view.js';
 import type { ThrDue, ThrTerms } from '../thr.js';
 
 import { PayList } from './PayList.js';
@@ -53,7 +52,7 @@ type View =
   | { readonly kind: 'terms'; readonly userId: string; readonly statement: PayStatement }
   | { readonly kind: 'storeCommission'; readonly current: StoreRates }
   | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow }
-  | { readonly kind: 'adjust'; readonly userId: string }
+  | { readonly kind: 'adjust'; readonly userId: string; readonly owed: number }
   | {
       readonly kind: 'thrTerms';
       readonly userId: string;
@@ -64,9 +63,9 @@ type View =
       readonly kind: 'thr';
       readonly userId: string;
       readonly due: ThrDue;
-      readonly taxOn: boolean;
+      readonly statement: PayStatement;
     }
-  | { readonly kind: 'bonus'; readonly userId: string; readonly taxOn: boolean }
+  | { readonly kind: 'bonus'; readonly userId: string; readonly statement: PayStatement }
   | { readonly kind: 'undo'; readonly userId: string; readonly undo: PayUndo };
 
 export interface PaySurfaceProps {
@@ -96,7 +95,6 @@ export function PaySurface({
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
 }: PaySurfaceProps): React.JSX.Element {
-  const runtime = usePayRuntime();
   const [view, setView] = useState<View>(
     openUserId === undefined ? { kind: 'list' } : { kind: 'person', userId: openUserId },
   );
@@ -166,7 +164,7 @@ export function PaySurface({
     setNotice(message);
     setView(to);
   };
-  const name = (userId: string): string => runtime.nameOf(userId) ?? '';
+  const name = usePersonName();
   const paneChrome: ScreenChrome = split ? { syncChip: null, avatar: null } : chrome;
   const openId = view.kind === 'person' ? view.userId : null;
 
@@ -205,10 +203,12 @@ export function PaySurface({
         onKasbon={() => setView({ kind: 'kasbon', userId: view.userId })}
         onRepay={(balance) => setView({ kind: 'repay', userId: view.userId, balance })}
         onTerms={(statement) => setView({ kind: 'terms', userId: view.userId, statement })}
-        onAdjust={() => setView({ kind: 'adjust', userId: view.userId })}
+        onAdjust={(statement) =>
+          setView({ kind: 'adjust', userId: view.userId, owed: statement.commission.owed })
+        }
         onThrTerms={(terms) => setView({ kind: 'thrTerms', userId: view.userId, terms })}
-        onThr={(due, taxOn) => setView({ kind: 'thr', userId: view.userId, due, taxOn })}
-        onBonus={(taxOn) => setView({ kind: 'bonus', userId: view.userId, taxOn })}
+        onThr={(due, statement) => setView({ kind: 'thr', userId: view.userId, due, statement })}
+        onBonus={(statement) => setView({ kind: 'bonus', userId: view.userId, statement })}
         onUndo={(undo) => setView({ kind: 'undo', userId: view.userId, undo })}
         notice={split ? null : notice}
         onClearNotice={() => setNotice(null)}
@@ -333,6 +333,7 @@ export function PaySurface({
             chrome={chrome}
             userId={view.userId}
             name={name(view.userId)}
+            owed={view.owed}
             onDone={() => done(home(view.userId), tpay('pay.adjust.done'))}
             onCancel={cancel}
             onRegisterDiscardGuard={registerGuard}
@@ -363,7 +364,7 @@ export function PaySurface({
             userId={view.userId}
             name={name(view.userId)}
             due={view.due}
-            taxOn={view.taxOn}
+            tax={handedTax(view.statement, now())}
             onDone={() =>
               done(
                 home(view.userId),
@@ -380,12 +381,13 @@ export function PaySurface({
             chrome={chrome}
             userId={view.userId}
             name={name(view.userId)}
-            taxOn={view.taxOn}
+            tax={handedTax(view.statement, now())}
             onDone={(when) =>
               done(
                 home(view.userId),
                 tpay(when === 'now' ? 'pay.bonus.doneNow' : 'pay.bonus.doneLater', {
                   name: nameWhole(name(view.userId)),
+                  month: monthText(nextPayMonth(view.statement)),
                 }),
               )
             }
@@ -398,6 +400,7 @@ export function PaySurface({
           <UndoStep
             chrome={chrome}
             undo={view.undo}
+            name={name(view.userId)}
             onDone={() =>
               done(
                 home(view.userId),

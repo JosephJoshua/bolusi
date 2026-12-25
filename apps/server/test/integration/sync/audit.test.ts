@@ -5,6 +5,7 @@ import type { AuditPage, PushResponse, SignedOperation } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { serverOpRegistry } from '../../../src/deps.js';
+import { opDetails } from '../../../src/oplog/op-details.js';
 import { grantRole, seedUser } from '../oplog/helpers.js';
 import { makeSyncHarness, type SeededDevice, type SyncHarness } from './helpers.js';
 
@@ -283,6 +284,54 @@ describe('before and after for synced changes', () => {
   });
 });
 
+describe('a person’s own history', () => {
+  beforeEach(async () => {
+    await h.close();
+    h = await makeSyncHarness({ registry: serverOpRegistry });
+  });
+
+  test('holds the leave recorded for them, though it is a record of its own', async () => {
+    const { pc, tenantId, owner } = await storeWithNotes(9611);
+    const kasir = await staffOf(tenantId);
+    const leave = pc.builder.append({
+      type: 'pay.leave_recorded',
+      entityType: 'pay_leave',
+      entityId: '01920000-0000-7000-8000-0000000e0200',
+      payload: { userId: kasir, kind: 'sakit', fromDay: '2026-12-20', days: 1, note: null },
+    });
+    expect((await push(pc, [leave])).results.map((r) => r.status)).toEqual(['accepted']);
+    const { body } = await read(owner, { entityId: kasir });
+    expect(body.entries.find((e) => e.id === leave.id)).toMatchObject({
+      subject: 'staff',
+      variant: 'sakit',
+    });
+  });
+
+  test('pay lines name the person and the amount, and say how a kasbon came off', async () => {
+    const { tenantId } = await storeWithNotes(9612);
+    const kasir = await staffOf(tenantId);
+    const op = (id: string, type: string, payload: Record<string, unknown>) => ({
+      id,
+      type,
+      entityType: type.startsWith('pay.') ? 'pay_payout' : 'money_entry',
+      entityId: '01920000-0000-7000-8000-0000000e0300',
+      payload,
+    });
+    const details = await opDetails(h.db as unknown as Parameters<typeof opDetails>[0], [
+      op('paid', 'pay.salary_paid', { userId: kasir, paid: 2_500_000 }),
+      op('back', 'pay.advance_settled', { userId: kasir, amount: 100_000, via: 'cash' }),
+      op('cut', 'pay.advance_settled', { userId: kasir, amount: 100_000, via: 'salary' }),
+      op('gone', 'pay.advance_settled', { userId: kasir, amount: 100_000, via: 'written_off' }),
+      op('goneMoney', 'money.kasbon_settled', { amount: 100_000, account: 'expense' }),
+      op('cutMoney', 'money.kasbon_settled', { amount: 100_000, account: 'salaries' }),
+    ]);
+    expect(details.get('paid')).toMatchObject({ subject: 'staff', amount: 2_500_000 });
+    expect(
+      ['back', 'cut', 'gone', 'goneMoney', 'cutMoney'].map((id) => details.get(id)!.variant),
+    ).toEqual([null, 'fromPay', 'forgiven', 'forgiven', 'fromPay']);
+  });
+});
+
 describe('who may read it', () => {
   test('someone without the right is refused, not shown an empty log', async () => {
     const { tenantId } = await storeWithNotes(9605);
@@ -296,6 +345,104 @@ describe('who may read it', () => {
       permissionIds: ['notes.create'],
     });
     expect((await read(h.controlAuth(tenantId, clerk))).status).toBe(403);
+  });
+
+  /** Someone who may read the log of one store only. */
+  async function keeperOf(tenantId: string, storeId: string): Promise<string> {
+    const keeper = '0190a000-0000-7000-8000-0000000b0561';
+    const roleId = '0190a000-0000-7000-8000-0000000b0562';
+    await h.db
+      .insertInto('users')
+      .values({ id: keeper, tenantId, name: 'keeper', createdAt: 1_726_000_000_000n })
+      .execute();
+    await h.db.insertInto('userStores').values({ userId: keeper, storeId, tenantId }).execute();
+    await h.db
+      .insertInto('roles')
+      .values({
+        id: roleId,
+        tenantId,
+        name: 'one store',
+        scopeType: 'store',
+        isSystemDefault: false,
+        createdAt: 1_726_000_000_000n,
+      })
+      .execute();
+    await h.db
+      .insertInto('rolePermissions')
+      .values({ roleId, permissionId: 'auth.audit_view', tenantId })
+      .execute();
+    await h.db
+      .insertInto('userRoles')
+      .values({ tenantId, userId: keeper, roleId, storeId })
+      .execute();
+    return h.controlAuth(tenantId, keeper);
+  }
+
+  test('a move to another store shows at the store they left, with what changed', async () => {
+    const { pc, tenantId, owner } = await storeWithNotes(9613);
+    const kasir = await staffOf(tenantId);
+    const store2 = await h.seedStore(tenantId, 9663);
+    const patched = await h.app.request(`http://srv.test/v1/users/${kasir}`, {
+      method: 'PATCH',
+      headers: { Authorization: owner, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Rina', storeIds: [store2] }),
+    });
+    expect(patched.status).toBe(200);
+    const storeName = async (id: string) =>
+      (
+        await h.db
+          .selectFrom('stores')
+          .select('name')
+          .where('id', '=', id)
+          .executeTakeFirstOrThrow()
+      ).name;
+    const theirs = await read(await keeperOf(tenantId, pc.world.storeId), { kinds: 'admin' });
+    const line = theirs.body.entries.find((e) => e.type === 'user.updated');
+    expect(line?.changes).toEqual(
+      expect.arrayContaining([
+        { field: 'name', of: null, before: 'staff', after: 'Rina' },
+        {
+          field: 'storeIds',
+          of: null,
+          before: await storeName(pc.world.storeId),
+          after: await storeName(store2),
+        },
+      ]),
+    );
+  });
+
+  test("a store's owner reads who decided a device request or held work there, not elsewhere", async () => {
+    const { pc, tenantId } = await storeWithNotes(9614);
+    const kasir = await staffOf(tenantId);
+    const store2 = await h.seedStore(tenantId, 9664);
+    const line = (action: string, entityType: string, entityId: string, storeId: string) => ({
+      id: crypto.randomUUID(),
+      tenantId,
+      action,
+      actorUserId: pc.world.userId,
+      entityType,
+      entityId,
+      at: BigInt(Date.now()),
+      before: null,
+      after: JSON.stringify({ storeId, heldAccepted: 2 }),
+    });
+    const here = [
+      line('device.request_approved', 'device_request', crypto.randomUUID(), pc.world.storeId),
+      line('held_work.accepted', 'held_work', kasir, pc.world.storeId),
+    ];
+    const there = line('device.request_refused', 'device_request', crypto.randomUUID(), store2);
+    await h.db
+      .insertInto('identityAudit')
+      .values([...here, there])
+      .execute();
+    const theirs = await read(await keeperOf(tenantId, pc.world.storeId), { kinds: 'admin' });
+    const ids = theirs.body.entries.map((e) => e.id);
+    expect(ids).toEqual(expect.arrayContaining(here.map((one) => one.id)));
+    expect(ids).not.toContain(there.id);
+    expect(theirs.body.entries.find((e) => e.id === here[1]!.id)).toMatchObject({
+      subject: 'staff',
+      changes: [{ field: 'heldAccepted', before: null, after: 2 }],
+    });
   });
 
   test("a store's owner reads only their store, and nothing business-wide", async () => {

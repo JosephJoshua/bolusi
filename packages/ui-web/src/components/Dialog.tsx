@@ -4,7 +4,7 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
 
@@ -38,6 +38,12 @@ const WIDTH = {
   xl: 'top-1/2 h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
 };
 
+const TABBABLE =
+  'input:not(:disabled):not([type=hidden]):not([tabindex="-1"]), textarea:not(:disabled), select:not(:disabled), button:not(:disabled):not([tabindex="-1"]), a[href], [tabindex="0"]';
+/** Fields a person types in, as against a tick or a file. */
+const TYPED =
+  'textarea, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color])';
+
 export function Dialog({
   open,
   onRequestClose,
@@ -52,6 +58,7 @@ export function Dialog({
   children,
   testId,
 }: DialogProps): React.JSX.Element {
+  const body = useRef<HTMLDivElement>(null);
   // A dialog that only asks (a confirm) has no body: its question ends at the footer.
   const hasBody = children !== undefined && children !== null;
   return (
@@ -69,6 +76,13 @@ export function Dialog({
           // A stray click beside a dialog must not throw away what was typed in it; it closes
           // through its own buttons or Escape (which a dialog with input can intercept).
           onPointerDownOutside={(event) => event.preventDefault()}
+          // Open on the first thing to fill in, else on the dialog itself: never on the close button,
+          // where Enter would throw the task away. A field that asks for focus itself keeps it.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            const first = body.current?.querySelector<HTMLElement>(TABBABLE);
+            (first?.matches(TYPED) === true ? first : (event.currentTarget as HTMLElement)).focus();
+          }}
           aria-describedby={description === undefined ? undefined : `${testId ?? 'dialog'}-desc`}
           className={clsx(
             'fixed left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-md bg-surface shadow-2xl focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
@@ -102,6 +116,7 @@ export function Dialog({
           {/* A window-filling dialog lays its body out itself, each pane scrolling on its own. */}
           {hasBody ? (
             <div
+              ref={body}
               className={clsx(
                 'min-h-0 flex-1 py-4',
                 size === 'xl' ? 'flex flex-col px-6' : 'scroll-pane-6',

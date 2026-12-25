@@ -68,6 +68,9 @@
     "ownSchedule": "Jadwal Anda sendiri diatur oleh atasan.",
     "clockTime": "Jam absen harus sudah lewat dan paling lama dua bulan lalu.",
     "clockNotFound": "Absen tambahan ini tidak ditemukan.",
+    "clockAlready": "Absen pada jam ini sudah tercatat.",
+    "clockBeforeIn": "Jam pulang harus setelah jam masuk hari itu.",
+    "leaveOverlap": "Sudah ada cuti atau izin di tanggal ini. Hapus catatan lama dulu.",
     "bonusNotOpen": "Bonus ini sudah dibayar atau dibatalkan. Buka lagi Bayar gaji.",
     "thrNotSet": "Pilih dulu hari raya dan hari pertama kerja karyawan ini.",
     "thrPaid": "THR untuk hari raya ini sudah dibayar.",
@@ -75,7 +78,8 @@
     "thrChangedNote": "Tulis alasan jika jumlah THR diubah.",
     "startDayAhead": "Hari pertama kerja tidak boleh setelah hari ini.",
     "extraNotFound": "THR atau bonus ini tidak ditemukan di toko ini.",
-    "extraSettled": "Ini sudah dihitung di pembayaran gaji. Batalkan dulu gaji itu."
+    "extraSettled": "Ini sudah dihitung di pembayaran gaji. Batalkan dulu gaji itu.",
+    "owners": "Pemilik tidak menerima kasbon di Gaji. Untuk uang yang diambil pemilik, gunakan Setor ke pemilik di Kas."
   },
   "place": {
     "title": "Gaji"
@@ -126,7 +130,8 @@
     "bonus": "Bonus {amount}",
     "thrDue": "THR {amount}, paling lambat {date}",
     "thrLate": "THR {amount} terlambat, batasnya {date}",
-    "thrUnset": "THR {count} karyawan belum diatur"
+    "thrUnset": "THR {count} karyawan belum diatur",
+    "refusedChip": "Kasbon ditolak"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -181,7 +186,8 @@
     "pph21Refund": "Kelebihan PPh 21",
     "bonus": "Bonus",
     "cancelThr": "Batalkan THR {amount} ({date})",
-    "cancelBonus": "Batalkan bonus {amount} ({date})"
+    "cancelBonus": "Batalkan bonus {amount} ({date})",
+    "refused": "Kasbon {amount} tidak disetujui."
   },
   "kasbon": {
     "title": "Beri kasbon",
@@ -211,7 +217,9 @@
     "askedFor": "Permintaan kasbon dikirim ke pemilik.",
     "installmentHintEmpty": "Dipotong dari gaji setiap bulan sampai lunas.",
     "current": "Sisa kasbon sekarang {amount}.",
-    "currentOver": "Lebih bayar kasbon {amount}."
+    "currentOver": "Lebih bayar kasbon {amount}.",
+    "planAll": "Total kasbon {owed}. Potongan gaji berikutnya {cut}. Lunas dalam {months} bulan.",
+    "planCovered": "Tidak ada potongan gaji: tertutup oleh kelebihan bayar kasbon."
   },
   "repay": {
     "title": "Terima cicilan kasbon",
@@ -265,7 +273,7 @@
     "percent": "Persen dari laba",
     "save": "Simpan",
     "missingSalary": "Isi gaji per bulan.",
-    "missingPercent": "Isi persen dari 0 sampai 100.",
+    "missingPercent": "Isi persen dari 1 sampai 100.",
     "done": "Gaji {name} disimpan.",
     "ownHint": "Berlaku untuk servisan yang selesai setelah disimpan.",
     "bpjs": "Program BPJS",
@@ -273,7 +281,9 @@
     "bpjsWageHint": "Kosongkan jika sama dengan gaji.",
     "ptkp": "Status PTKP",
     "ptkpHint": "TK = tidak kawin, K = kawin, angka = jumlah tanggungan (maks. 3).",
-    "ptkpUnset": "Belum diatur: dihitung TK/0."
+    "ptkpUnset": "Belum diatur: dihitung TK/0.",
+    "percentWhole": "Tulis tanpa koma, misalnya 7.",
+    "ownOff": "Komisi teknisi toko sedang tidak aktif, jadi persen ini belum dihitung."
   },
   "storeCommission": {
     "title": "Komisi toko",
@@ -294,7 +304,12 @@
     "save": "Simpan",
     "missingAmount": "Isi jumlahnya.",
     "missingReason": "Tulis alasannya.",
-    "done": "Komisi diubah."
+    "done": "Komisi diubah.",
+    "confirmAdd": "Tambah komisi {name} {amount}?",
+    "confirmDeduct": "Kurangi komisi {name} {amount}?",
+    "confirmResult": "Komisi yang belum dibayar berubah dari {owed} menjadi {result}.",
+    "confirmNoneOwed": "{short} dipotong dari gaji, karena tidak ada komisi yang belum dibayar.",
+    "confirmBelow": "Komisi yang belum dibayar sekarang {owed}. Sisanya {short} dipotong dari gaji."
   },
   "undo": {
     "advanceTitle": "Batalkan kasbon {amount}?",
@@ -307,7 +322,7 @@
     "payoutMessage": "Gaji, komisi, dan potongan kasbon bulan itu terhitung belum dibayar lagi.",
     "payoutConfirm": "Batalkan gaji",
     "writeOffTitle": "Hapus sisa kasbon {amount}?",
-    "writeOffMessage": "Sisa kasbon ini tidak ditagih lagi.",
+    "writeOffMessage": "Sisa kasbon ini tidak ditagih lagi. Penghapusan ini tidak bisa dibatalkan.",
     "writeOffConfirm": "Hapus kasbon",
     "reason": "Alasan",
     "missingReason": "Tulis alasannya.",
@@ -318,7 +333,9 @@
     "thrConfirm": "Batalkan THR",
     "bonusTitle": "Batalkan bonus {amount}?",
     "bonusMessage": "Bonus ini dianggap tidak pernah diberikan.",
-    "bonusConfirm": "Batalkan bonus"
+    "bonusConfirm": "Batalkan bonus",
+    "at": "Dicatat",
+    "note": "Catatan"
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",
@@ -330,7 +347,9 @@
     "title": "Kasbon untuk {name}",
     "balanceAfter": "Total kasbon jika disetujui: {amount}",
     "installment": "Cicilan {amount} per bulan",
-    "reason": "Keperluan: {reason}"
+    "reason": "Keperluan: {reason}",
+    "cutAll": "Potongan gaji berikutnya jika disetujui: {amount}",
+    "from": "Dibayar dari: {place}"
   },
   "own": {
     "title": "Gaji saya",
@@ -405,7 +424,8 @@
     "final": "Final untuk bukti potong A1.",
     "short": "Kurang dipotong",
     "over": "Lebih dipotong",
-    "even": "Selisih"
+    "even": "Selisih",
+    "partial": "Hanya menghitung {months} bulan yang tercatat di Bolusi. Untuk bukti potong A1, tambahkan bulan lain di tahun ini."
   },
   "clock": {
     "title": "Absen",
@@ -419,6 +439,9 @@
     "locationDenied": "Lokasi tidak diizinkan. Absen tercatat tanpa lokasi.",
     "locationOff": "Lokasi perangkat mati. Absen tercatat tanpa lokasi.",
     "notYet": "Belum absen hari ini",
+    "noCamera": "Tanpa kamera, tutup lalu pilih Lupa absen agar jam Anda tetap tercatat.",
+    "closedToday": "Toko tutup hari ini",
+    "inAsked": "Masuk {time}, menunggu persetujuan",
     "askMessage": "Absen sekarang agar jam masuk Anda tercatat.",
     "later": "Nanti",
     "inAt": "Masuk {time}",
@@ -545,6 +568,7 @@
     "remove": "Hapus",
     "removeTitle": "Hapus catatan {kind} ini?",
     "removeMessage": "Hari tanpa absen akan dihitung tidak masuk.",
+    "removeMessageDays": "Catatan {count} hari ({dates}) dihapus seluruhnya. Hari tanpa absen akan dihitung tidak masuk.",
     "removeConfirm": "Hapus",
     "removeKeep": "Kembali",
     "removed": "Catatan {kind} dihapus.",
@@ -610,6 +634,8 @@
     "inOn": "Masuk {date}, jam {time}",
     "outOn": "Pulang {date}, jam {time}",
     "approvalAfter": "Jam ini tercatat di Absensi setelah disetujui.",
+    "beside": "Sudah tercatat hari itu: {clocks}.",
+    "besideNone": "Belum ada absen lain hari itu.",
     "addedBy": "Ditambahkan oleh {name}",
     "mine": "Permintaan Anda",
     "removeTitle": "Hapus absen jam {time}?",
@@ -654,7 +680,8 @@
     "missingStart": "Pilih hari pertama kerja.",
     "done": "Data THR {name} disimpan.",
     "byRule": "THR sesuai aturan",
-    "setShort": "Atur"
+    "setShort": "Atur",
+    "yearSettled": "THR ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
   },
   "bonus": {
     "give": "Beri bonus",
@@ -669,9 +696,10 @@
     "missingAmount": "Isi jumlah bonus.",
     "missingReason": "Tulis alasannya.",
     "doneNow": "Bonus {name} sudah dibayar.",
-    "doneLater": "Bonus {name} dibayar bersama gaji.",
+    "doneLater": "Bonus {name} ditambahkan ke gaji {month}.",
     "given": "Bonus: {reason}",
     "waiting": "Belum dibayar, ikut Bayar gaji",
-    "paidWith": "Bersama gaji {month}"
+    "paidWith": "Bersama gaji {month}",
+    "yearSettled": "Bonus ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
   }
 }
