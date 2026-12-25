@@ -12,7 +12,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { tn, type RepairKey } from './i18n.js';
-import type { DevicePrinter, DevicePrinters, RepairPrinting } from './runtime.js';
+import {
+  PrinterProblem,
+  type DevicePrinter,
+  type DevicePrinters,
+  type RepairPrinting,
+} from './runtime.js';
 
 /**
  * The sizes a slip prints on, and a size the store types for paper none of them fits. Core's
@@ -244,7 +249,8 @@ export function useCustomPaperForm(device: DevicePaper): {
 
 export type DevicePrintersState =
   | { readonly kind: 'loading' }
-  | { readonly kind: 'failed' }
+  /** `needsLocation`: a phone may not look for printers until Lokasi is on and allowed. */
+  | { readonly kind: 'failed'; readonly needsLocation: boolean }
   | {
       readonly kind: 'ready';
       readonly printers: readonly DevicePrinter[];
@@ -274,8 +280,9 @@ export function useDevicePrinters(printers: DevicePrinters | undefined): {
       ([list, chosen]) => {
         if (live) setState({ kind: 'ready', printers: list, chosen });
       },
-      () => {
-        if (live) setState({ kind: 'failed' });
+      (error: unknown) => {
+        const needsLocation = error instanceof PrinterProblem && error.reason === 'locationOff';
+        if (live) setState({ kind: 'failed', needsLocation });
       },
     );
     return () => {

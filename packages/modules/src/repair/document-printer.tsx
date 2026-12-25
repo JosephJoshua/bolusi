@@ -13,6 +13,7 @@ export const PRINTER_PROBLEM_KEY: Readonly<Record<PrinterProblemReason, RepairKe
   failed: 'repair.print.problem.failed',
   stuck: 'repair.print.problem.stuck',
   bluetoothOff: 'repair.print.problem.bluetoothOff',
+  locationOff: 'repair.print.problem.locationOff',
 };
 
 /** The counter PC's: its dot-matrix and office papers, or a browser's office paper. Null where this build cannot print. */

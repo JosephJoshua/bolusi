@@ -86,7 +86,9 @@ export type PrinterProblemReason =
   | 'failed'
   | 'stuck'
   /** A phone's Bluetooth is off, or Bolusi may not use it. */
-  | 'bluetoothOff';
+  | 'bluetoothOff'
+  /** An older Android looks for printers only with Lokasi on and allowed. */
+  | 'locationOff';
 
 /** Thrown by `RepairPrinting.output` when the job did not reach the printer. */
 export class PrinterProblem extends Error {

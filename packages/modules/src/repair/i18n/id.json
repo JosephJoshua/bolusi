@@ -776,7 +776,8 @@
       "printerMissing": "Printer tidak ditemukan. Periksa kabel dan dayanya, atau pilih printer lain.",
       "failed": "Gagal mencetak. Periksa printer, lalu coba lagi.",
       "stuck": "Nota gagal disiapkan. Coba lagi.",
-      "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan Bolusi memakainya."
+      "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan Bolusi memakainya.",
+      "locationOff": "HP ini memerlukan Lokasi untuk mencari printer. Nyalakan Lokasi dan izinkan Bolusi memakainya."
     },
     "paperCustom": "Ukuran lain",
     "paperSize": "{width} × {height} mm",
