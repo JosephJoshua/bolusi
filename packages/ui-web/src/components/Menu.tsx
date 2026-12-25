@@ -1,7 +1,7 @@
 import * as RadixMenu from '@radix-ui/react-dropdown-menu';
 import { clsx } from 'clsx';
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Tooltip } from './Tooltip.js';
 import { usePortalHost } from './PortalHost.js';
@@ -37,12 +37,14 @@ export function Menu({
   readonly align?: 'start' | 'end';
 }): React.JSX.Element {
   const portalHost = usePortalHost();
+  const [open, setOpen] = useState(false);
   return (
-    <RadixMenu.Root>
+    <RadixMenu.Root open={open} onOpenChange={setOpen}>
       {tooltip === undefined ? (
         <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
       ) : (
-        <Tooltip label={tooltip.label} side={tooltip.side}>
+        // Over an open menu it would take the menu's Escape.
+        <Tooltip label={tooltip.label} side={tooltip.side} disabled={open}>
           <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
         </Tooltip>
       )}
