@@ -568,7 +568,8 @@ export function RepairBoardPage({
         title={tn('repair.board.title')}
         actions={
           <>
-            {can.assign ? (
+            {/* Everyone's open work is for owners and Manajer, who also choose who repairs what. */}
+            {can.setSkills ? (
               <Button
                 label={tn('repair.team.title')}
                 variant="secondary"
