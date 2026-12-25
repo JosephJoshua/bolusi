@@ -155,6 +155,28 @@ describe('supplier bills on the PC', () => {
     expect(byTestId('purchasing.desk.bill.total').textContent).toContain('90.000');
   });
 
+  it('says a nota was entered before under its number, with a way to that bill', async () => {
+    await renderApp(OWNER);
+    await openBills();
+    fireEvent.keyDown(window, { key: 'F2' });
+    await screen.findByTestId('purchasing.desk.billForm');
+    fireEvent.click(await screen.findByRole('radio', { name: /Sumber Jaya Sparepart/ }));
+    const search = byTestId('purchasing.desk.billForm.part.search');
+    fireEvent.change(search, { target: { value: '6941059648208' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    fireEvent.change(await screen.findByLabelText('Harga satuan'), { target: { value: '85000' } });
+    const nota = byTestId('purchasing.desk.billForm.supplierRef');
+    fireEvent.change(nota, { target: { value: 'SJ-0912' } });
+    fireEvent.click(byTestId('purchasing.desk.billForm.submit'));
+    await waitFor(() => expect(nota.getAttribute('aria-invalid')).toBe('true'));
+    // What was typed is asked about before the other bill opens.
+    fireEvent.click(await screen.findByTestId('purchasing.desk.billForm.notaTaken.open'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keluar' }));
+    expect(
+      await within(await screen.findByTestId('purchasing.desk.bill')).findByText(/SJ-\u2060?0912/),
+    ).toBeTruthy();
+  });
+
   it('voids a bill with a reason, and it stays in the list', async () => {
     await renderApp(OWNER);
     await openBills();
