@@ -890,7 +890,10 @@ describe('repair settings on the PC', () => {
     await openSettings('slip');
     const phone = await screen.findByTestId('repair.desk.slip.phone');
     fireEvent.change(phone, { target: { value: 'abc' } });
+    phone.blur();
     fireEvent.click(byTestId('repair.desk.slip.save'));
+    // It may be out of sight above the button: the cursor goes to it.
+    await waitFor(() => expect(document.activeElement).toBe(phone));
     await screen.findByText('Nomor HP belum benar. Periksa kembali.');
     const saves = () => callsTo('repair.run').filter((args) => args[1] === 'setPrintSettings');
     expect(saves()).toEqual([]);
