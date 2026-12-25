@@ -213,24 +213,33 @@ export function ModelsPicker({
   );
 }
 
-/** A whole number with a step either side; typing works too. */
+/**
+ * A whole number with a step either side; typing works too. With `onInvalid`, anything typed that is
+ * no number up to `max` (a scanned barcode, an emptied box) stays in the box and is reported, never
+ * turned into the nearest number.
+ */
 export function QtyField({
   label,
   value,
   onChange,
+  onInvalid,
   min = 0,
   max,
   hint,
+  error,
   autoFocus,
   labelHidden,
   testId,
 }: {
   readonly label: string;
-  readonly value: number;
+  /** Null while what is typed is no usable number (`onInvalid`). */
+  readonly value: number | null;
   readonly onChange: (value: number) => void;
+  readonly onInvalid?: (() => void) | undefined;
   readonly min?: number | undefined;
   readonly max: number;
   readonly hint?: string | undefined;
+  readonly error?: string | undefined;
   readonly autoFocus?: boolean | undefined;
   /** The label read out only, where the row already shows what is counted. */
   readonly labelHidden?: boolean | undefined;
@@ -239,34 +248,44 @@ export function QtyField({
   const id = useId();
   const select = useSelectOnFocus<HTMLInputElement>({});
   const clamp = (n: number): number => Math.min(max, Math.max(min, n));
+  // What is typed while it is no usable number; the value says the rest.
+  const [unusable, setUnusable] = useState('');
+  const type = (text: string): void => {
+    const digits = text.replace(/\D/g, '');
+    if (onInvalid === undefined) {
+      onChange(clamp(digits === '' ? min : Number(digits)));
+    } else if (digits === '' || digits !== text.trim() || Number(digits) > max) {
+      setUnusable(text);
+      onInvalid();
+    } else {
+      onChange(Math.max(min, Number(digits)));
+    }
+  };
   return (
-    <FieldFrame id={id} label={label} hint={hint} labelHidden={labelHidden}>
+    <FieldFrame id={id} label={label} hint={hint} error={error} labelHidden={labelHidden}>
       <div className="flex items-center gap-2">
         <IconButton
           icon={Minus}
           label={ti('inventory.stepper.decrease')}
-          onClick={() => onChange(clamp(value - 1))}
-          disabled={value <= min}
+          onClick={() => onChange(clamp((value ?? min) - 1))}
+          disabled={value === null || value <= min}
           data-testid={`${testId}.decrease`}
         />
         <input
           id={id}
           autoFocus={autoFocus}
           inputMode="numeric"
-          value={String(value)}
-          onChange={(event) => {
-            const digits = event.target.value.replace(/\D/g, '');
-            onChange(clamp(digits === '' ? min : Number(digits)));
-          }}
+          value={value === null ? unusable : String(value)}
+          onChange={(event) => type(event.target.value)}
           {...select}
-          className={`${controlClass(false)} tabular h-9 max-w-32 text-right`}
+          className={`${controlClass(error !== undefined)} tabular h-9 max-w-32 text-right`}
           data-testid={testId}
         />
         <IconButton
           icon={Plus}
           label={ti('inventory.stepper.increase')}
-          onClick={() => onChange(clamp(value + 1))}
-          disabled={value >= max}
+          onClick={() => onChange(clamp((value ?? min) + 1))}
+          disabled={value !== null && value >= max}
           data-testid={`${testId}.increase`}
         />
       </div>

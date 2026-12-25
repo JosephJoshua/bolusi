@@ -9,7 +9,7 @@ import { StyleSheet, View } from 'react-native';
 import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { MAX_COUNTED_QTY } from '../constants.js';
+import { MAX_TYPED_COUNT } from '../constants.js';
 import { useCountStock } from '../item-actions.js';
 import { ti } from '../i18n.js';
 import { MAX_NOTE } from '../operations.js';
@@ -42,6 +42,7 @@ export function CountStep({
     dirty,
     needsReason,
     reasonMissing,
+    farAbove,
     save,
   } = useCountStock(part, onDone);
   const discard = useDiscardConfirm({
@@ -62,6 +63,7 @@ export function CountStep({
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={ti('inventory.count.save')}
       onPrimary={save}
+      primaryDisabled={counted === null}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -76,11 +78,12 @@ export function CountStep({
           label={ti('inventory.count.counted')}
           value={counted}
           onChange={setCounted}
-          max={MAX_COUNTED_QTY}
+          onInvalid={() => setCounted(null)}
+          max={MAX_TYPED_COUNT}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
-          caption={caption}
-          captionTone={needsReason ? 'warning' : 'muted'}
+          caption={farAbove ? ti('inventory.count.farAbove') : caption}
+          captionTone={needsReason || farAbove || counted === null ? 'warning' : 'muted'}
           testID={`${testID}.counted`}
         />
         <TextInput
