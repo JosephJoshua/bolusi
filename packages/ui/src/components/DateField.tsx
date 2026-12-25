@@ -47,6 +47,8 @@ export interface DateFieldProps {
   /** The earliest and latest days that may be chosen (any instant in them). */
   readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
+  /** Days between them that cannot be chosen either. */
+  readonly closed?: ((day: number) => boolean) | undefined;
   /** "Now", for today's ring: the screen's clock. */
   readonly now: number;
   /** How a day reads on its own ("Kemarin", "14 Des"). */
@@ -127,6 +129,7 @@ export function DateField({
   onChange,
   min,
   max,
+  closed,
   now,
   say,
   labels,
@@ -164,6 +167,7 @@ export function DateField({
           value={value}
           min={min}
           max={max}
+          closed={closed}
           now={now}
           say={say}
           labels={labels}
@@ -190,6 +194,7 @@ function Month({
   value,
   min,
   max,
+  closed,
   now,
   say,
   labels,
@@ -199,13 +204,14 @@ function Month({
   readonly value: number | null;
   readonly min: number | null | undefined;
   readonly max: number | null | undefined;
+  readonly closed: ((day: number) => boolean) | undefined;
   readonly now: number;
   readonly say: (at: number) => string;
   readonly labels: DateFieldLabels;
   readonly onChoose: (day: number) => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const bounds = { min, max };
+  const bounds = { min, max, closed };
   // Opens on the chosen day's month, else this month, else the nearest month that has a day.
   const [month, setMonth] = useState<CalendarMonth>(() => {
     const start = monthOf(value ?? now);
@@ -264,7 +270,7 @@ function Month({
           </Text>
         ))}
       </View>
-      {calendarWeeks(month, { value, min, max, now }).map((week, row) => (
+      {calendarWeeks(month, { ...bounds, value, now }).map((week, row) => (
         <View key={row} style={styles.week}>
           {week.map((cell, column) =>
             cell === null ? (
