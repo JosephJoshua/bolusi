@@ -31,10 +31,9 @@ import { statusExplanation } from '../ai/status-text.js';
 import { ApiError } from '../errors.js';
 import { enforceBucket, ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
 import { sendPriceAnswered } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
-import { recordPublicWrite } from '../sync/public-write.js';
+import { writeAsServer } from '../sync/server-writes.js';
 
 /**
  * Lookups per IP per minute. Generous, because many customers share one carrier address; a code has
@@ -109,33 +108,33 @@ export function createPublicStatusRouter(deps: ServerDeps) {
       const { answer } = c.req.valid('json');
       const lineId = c.req.param('lineId');
       const { tenantId, storeId, ticketId } = link;
-      const { status, tell } = await deps.tenantPushQueue(tenantId, () =>
-        deps.forTenant(tenantId, async (db) => {
-          // The push pipeline's lock order: the tenant counter, then the system chain.
-          await lockTenantCounter(db, tenantId);
-          // An ended page takes no answers: it refuses as it reads.
-          await readStatus(db, link, deps.now());
-          const write = await customerPriceAnswer(
-            db as unknown as Parameters<typeof customerPriceAnswer>[0],
-            link,
-            lineId,
-            answer,
-          );
-          if (write.kind === 'missing') throw new ApiError('NOT_FOUND');
-          if (write.kind !== 'write') throw new ApiError('CHANGE_REFUSED', { reason: write.kind });
-          // The change's own rule judges the customer's answer as it judges the store's.
-          const recorded = await recordPublicWrite(deps, db, tenantId, {
+      const { status, tell } = await writeAsServer(deps, tenantId, async (db, record) => {
+        // An ended page takes no answers: it refuses as it reads.
+        await readStatus(db, link, deps.now());
+        const write = await customerPriceAnswer(
+          db as unknown as Parameters<typeof customerPriceAnswer>[0],
+          link,
+          lineId,
+          answer,
+        );
+        if (write.kind === 'missing') throw new ApiError('NOT_FOUND');
+        if (write.kind !== 'write') throw new ApiError('CHANGE_REFUSED', { reason: write.kind });
+        // The change's own rule judges the customer's answer as it judges the store's.
+        await record(
+          {
             storeId,
             type: write.type,
             entityType: REPAIR_TICKET_ENTITY,
             entityId: ticketId,
             schemaVersion: write.schemaVersion,
             payload: write.payload,
-          });
-          if (!recorded) throw new ApiError('CHANGE_REFUSED', { reason: 'decided' });
-          return { status: await readStatus(db, link, deps.now()), tell: write.tell };
-        }),
-      );
+          },
+          () => {
+            throw new ApiError('CHANGE_REFUSED', { reason: 'decided' });
+          },
+        );
+        return { status: await readStatus(db, link, deps.now()), tell: write.tell };
+      });
       announceChange(deps, [{ tenantId, storeId }]);
       deps.deliveryDispatcher.dispatch(() =>
         sendPriceAnswered(deps.pushDelivery, { tenantId, storeId, ticketId, userIds: tell }),

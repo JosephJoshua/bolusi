@@ -406,6 +406,7 @@ describe('ctx — the §5.2 surface', () => {
       [
         'colleagueHasPermission',
         'deviceId',
+        'limitOf',
         'newId',
         'randomBytes',
         'sha256',

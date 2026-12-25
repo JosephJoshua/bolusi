@@ -19,6 +19,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { DraftLine } from '../draft.js';
+import { UnreadFields, useHasUnread } from '../unread-fields.js';
 import { ActionErrorBanner } from './views.js';
 
 export interface DraftAction {
@@ -100,7 +101,15 @@ export function Warned({
   );
 }
 
-export function DraftCard({
+export function DraftCard(props: DraftCardProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <DraftFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function DraftFrame({
   title,
   headline,
   amount = false,
@@ -118,6 +127,7 @@ export function DraftCard({
   outcome,
   testID,
 }: DraftCardProps): React.JSX.Element {
+  const unread = useHasUnread();
   const warned = typeof warning === 'string' ? { said: warning, items: [] } : warning;
   return (
     <View style={styles.card} testID={testID}>
@@ -177,7 +187,7 @@ export function DraftCard({
           )}
         </View>
       )}
-      {hint === null || primary === undefined ? null : hintWarns ? (
+      {hint === null || primary === undefined || unread ? null : hintWarns ? (
         <View testID={`${testID}.hint`}>
           <Warned said={hint} />
         </View>
@@ -190,7 +200,7 @@ export function DraftCard({
         <Button
           label={primary.label}
           onPress={primary.onPress}
-          disabled={primary.disabled}
+          disabled={primary.disabled === true || unread}
           busy={primary.busy}
           testID={`${testID}.primary`}
         />

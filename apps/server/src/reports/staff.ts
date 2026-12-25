@@ -1,13 +1,14 @@
 // Laporan › Kontrol staf: what each person did over the days that an owner looks at twice, beside
 // the period before. Each column is read in the stores where the person holds its permission:
-// - Selisih kas: what the owner booked short or over against the counts this person made (money).
+// - Selisih kas: what the owner booked short or over against the counts this person made (money),
+//   for who does not count the drawer blind.
 // - Potongan and how many: what this person took off customers' bills after they were charged
 //   (money), and the discounts on the sales they rang up (sales).
 // - Kas batal: this person's Kas records that were voided (money).
 // - Keranjang dikosongkan: carts this person emptied before they were paid (sales).
 // - Penjualan batal and Retur: sales cancelled and goods brought back, under who asked for it when
 //   someone else approved it (sales). Goods swapped for others ("Tukar barang") are no return.
-// - Batal: servisan this person cancelled (repair).
+// - Batal: servisan this person cancelled, not those marked "Tidak dapat diperbaiki" (repair).
 // - Ke Rusak and Kurang saat dihitung: pieces this person put into Rusak, and pieces their stock
 //   counts found missing (inventory).
 // - Ditolak: changes from this person's devices that the server refused (any report reader).
@@ -19,6 +20,7 @@ import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { SALES_APPROVAL_KIND, SALES_PERMISSION } from '@bolusi/modules/sales';
 import { sql } from 'kysely';
 
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { tableOf, type Counted, type Period, type ReportScope } from './tables.js';
 
 /** What a reduced charge was booked to when it is no price drop: a sale or a bon from before Bolusi cancelled. */
@@ -43,6 +45,11 @@ type Figure =
   | 'countedShort'
   | 'refused';
 
+/** What of a settled count (`a`) was in the drawer before Bolusi: nobody's difference. */
+export const openingMoney = sql<string>`COALESCE((
+  SELECT SUM(l.credit) FROM money_lines l
+   WHERE l.entry_id = a.id AND l.account = ${SYSTEM_ACCOUNT.openingBalance}), 0)`;
+
 type Sums = Map<string, Map<Figure, number>>;
 
 /** Whose cancelled sale `s` is: who asked for it, else who cancelled it themselves. */
@@ -64,7 +71,7 @@ export const saleReturnedFor = sql<string>`COALESCE(
 
 async function countedBy(
   db: TenantDb,
-  ids: Record<'money' | 'sales' | 'repair' | 'stock' | 'all', readonly string[]>,
+  ids: Record<'money' | 'drawer' | 'sales' | 'repair' | 'stock' | 'all', readonly string[]>,
   period: Period,
 ): Promise<Sums> {
   const out: Sums = new Map();
@@ -76,16 +83,16 @@ async function countedBy(
   };
   const from = String(period.fromMs);
   const before = String(period.beforeMs);
-  if (ids.money.length > 0) {
+  if (ids.drawer.length > 0) {
     // An owner's adjustment settles a count: the difference belongs to whoever counted.
     const adjusted = await db
       .selectFrom('moneyEntries as a')
       .leftJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
       .select([
         sql<string>`COALESCE(c.created_by, a.created_by)`.as('userId'),
-        sql<string>`SUM(a.amount)`.as('value'),
+        sql<string>`SUM(a.amount - ${openingMoney})`.as('value'),
       ])
-      .where('a.storeId', 'in', [...ids.money])
+      .where('a.storeId', 'in', [...ids.drawer])
       .where('a.kind', '=', 'cash_adjusted')
       .where('a.voidedAt', 'is', null)
       .where(COUNTED_AT, '>=', from)
@@ -93,6 +100,8 @@ async function countedBy(
       .groupBy(sql`1`)
       .execute();
     for (const row of adjusted) add(row.userId, 'cashDifference', Number(row.value));
+  }
+  if (ids.money.length > 0) {
     const reduced = await db
       .selectFrom('moneyEntries')
       .select([
@@ -174,6 +183,8 @@ async function countedBy(
       .where('storeId', 'in', [...ids.repair])
       .where('cancelledAt', '>=', from)
       .where('cancelledAt', '<', before)
+      // A phone nobody could repair is the work's end, not a servisan taken back.
+      .where('unrepairableReason', 'is', null)
       .groupBy('cancelledBy')
       .execute();
     for (const row of cancelled) add(row.cancelledBy, 'cancelled', Number(row.value));
@@ -223,6 +234,7 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
   };
   const ids = {
     money: await of(MONEY_PERMISSION.read),
+    drawer: await of(SEES_DRAWER),
     sales: await of(SALES_PERMISSION.read),
     repair: await of(REPAIR_PERMISSION.read),
     stock: await of(INVENTORY_PERMISSION.read),
@@ -233,11 +245,15 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
   const userIds = [...now.keys()];
   const names =
     userIds.length === 0
-      ? new Map<string, string>()
+      ? new Map<string, { readonly name: string; readonly isSystem: boolean }>()
       : new Map(
           (
-            await db.selectFrom('users').select(['id', 'name']).where('id', 'in', userIds).execute()
-          ).map((user) => [user.id, user.name] as const),
+            await db
+              .selectFrom('users')
+              .select(['id', 'name', 'isSystem'])
+              .where('id', 'in', userIds)
+              .execute()
+          ).map((user) => [user.id, user] as const),
         );
   // Most to look at first: every record counts once, a Kas difference as one.
   const weight = (sums: Map<Figure, number>) =>
@@ -249,9 +265,13 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
     .sort(
       (a, b) =>
         weight(now.get(b)!) - weight(now.get(a)!) ||
-        (names.get(a) ?? '').localeCompare(names.get(b) ?? ''),
+        (names.get(a)?.name ?? '').localeCompare(names.get(b)?.name ?? ''),
     )
-    .map((id) => ({ key: id, label: names.get(id) ?? '' }));
+    .map((id) => ({
+      key: id,
+      label: names.get(id)?.name ?? '',
+      ...(names.get(id)?.isSystem === true ? { term: 'automatic' as const } : {}),
+    }));
   const column = (
     id: ReportColumnId,
     unit: ReportColumn['unit'],
@@ -263,10 +283,14 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
       : {
           column: { id, unit, compares: true },
           now: new Map(userIds.map((key) => [key, now.get(key)?.get(figure) ?? 0] as const)),
-          before: new Map(userIds.map((key) => [key, before.get(key)?.get(figure) ?? 0] as const)),
+          before: new Map(
+            [...new Set([...userIds, ...before.keys()])].map(
+              (key) => [key, before.get(key)?.get(figure) ?? 0] as const,
+            ),
+          ),
         };
   const columns = [
-    column('cashDifference', 'rupiah', 'cashDifference', ids.money),
+    column('cashDifference', 'rupiah', 'cashDifference', ids.drawer),
     column('discounts', 'rupiah', 'discounts', [...ids.money, ...ids.sales]),
     column('discountCount', 'count', 'discountCount', [...ids.money, ...ids.sales]),
     column('voided', 'count', 'voided', ids.money),

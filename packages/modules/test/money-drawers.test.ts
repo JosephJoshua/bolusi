@@ -457,8 +457,65 @@ describe('Posisi kas: where the store’s money sits', () => {
     );
     const owner = await positions(h, h.ownerId);
     expect(owner.find((row) => row.ref === 'cash')).toMatchObject({ balance: 0, in: 0, out: 0 });
-    // The cashier reads only the drawer they use.
+    // The Manajer reads both; the owner's closed-off drawer below stays out of a cashier's.
+    expect((await positions(h, h.managerId)).map((row) => row.ref)).toContain(accessories);
     expect((await positions(h, h.cashierId)).map((row) => row.ref)).not.toContain(accessories);
+  });
+
+  test('whoever counts blind reads the accounts, never what a drawer holds or took', async () => {
+    h = await openRepairHarness(924, undefined, { managerLimits: { refund: 0 } });
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA' },
+      h.ownerId,
+    )) as { accountId: string };
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    // A Manajer whose store lets them cancel nothing counts blind too.
+    for (const blind of [h.cashierId, h.managerId]) {
+      expect((await positions(h, blind)).map((row) => row.ref)).toEqual([`account:${accountId}`]);
+    }
+    expect((await positions(h, h.ownerId)).map((row) => row.ref)).toEqual([
+      'cash',
+      `account:${accountId}`,
+    ]);
+  });
+
+  test('a settled difference reads without its amount to whoever counts blind', async () => {
+    h = await openRepairHarness(925, undefined, { managerLimits: { refund: 0 } });
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    await h.money('countCash', { counted: 80_000, note: 'Kurang' }, h.cashierId);
+    const count = (await drawer(h, 'cash', h.ownerId))!.counts[0]!;
+    await h.money(
+      'adjustCash',
+      { countId: count.id, amount: -10_000, reason: 'Hilang' },
+      h.ownerId,
+    );
+    const read = async (userId: string) => {
+      const rows = (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 1 }, userId))
+        .rows as {
+        kind: string;
+        amount: number;
+        amountHidden: boolean;
+        countDifference?: number;
+      }[];
+      const settled = rows.find((row) => row.kind === 'cash_adjusted')!;
+      const counted = rows.find((row) => row.kind === 'cash_counted')!;
+      return [settled.amount, settled.amountHidden, counted.countDifference];
+    };
+    expect(await read(h.ownerId)).toEqual([-10_000, false, -10_000]);
+    expect(await read(h.cashierId)).toEqual([0, true, undefined]);
+    expect(await read(h.managerId)).toEqual([0, true, undefined]);
+  });
+
+  test('a Manajer who counts blind is not told by a refusal what the drawer holds', async () => {
+    h = await openRepairHarness(926, undefined, { managerLimits: { refund: 0 } });
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    const take = { kind: 'withdrawal', amount: 100_000, reason: 'Setor' };
+    await h.money('moveCash', take, h.managerId);
+    await h.close();
+    h = await openRepairHarness(927);
+    await h.money('moveCash', { kind: 'float', amount: 90_000, reason: 'Modal' }, h.ownerId);
+    await expectRefused(h.money('moveCash', take, h.managerId), 'moveAboveDrawer');
   });
 
   test('money in and out is read over the period asked for', async () => {
@@ -475,7 +532,9 @@ describe('an adjustment names the drawer that was counted', () => {
   test('one naming another drawer is refused, so it cannot correct a drawer nobody counted', async () => {
     h = await openRepairHarness(911);
     const accessories = await accessoriesDrawer(h);
-    await h.money('countCash', { counted: 19_000, drawer: accessories }, h.managerId);
+    const float = { kind: 'float', amount: 1_000, reason: 'Modal', drawer: accessories };
+    await h.money('moveCash', float, h.ownerId);
+    await h.money('countCash', { counted: 20_000, drawer: accessories }, h.managerId);
     const count = (await drawer(h, accessories, h.ownerId))!.counts[0]!;
     await h.money('adjustCash', { amount: 19_000, countId: count.id, reason: 'Lebih' }, h.ownerId);
     const ops = await h.ownOps();

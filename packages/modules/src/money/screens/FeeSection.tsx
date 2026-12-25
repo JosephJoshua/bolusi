@@ -69,7 +69,7 @@ export function FeeSection({
           {form.explained}
         </Text>
       )}
-      {form.choice !== null ? (
+      {form.from === null ? null : (
         <DayField
           label={tm('money.fee.from')}
           value={form.from.value}
@@ -79,7 +79,7 @@ export function FeeSection({
           max={form.from.now}
           testID={`${testID}.from`}
         />
-      ) : null}
+      )}
     </View>
   );
 }

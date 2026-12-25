@@ -556,6 +556,15 @@ book for repairs and starts the store's money ledger.
   stores stays an owner's.
 - **Tutup kas per drawer**, daily, with the same blind count; an owner settles
   each drawer's difference on its own.
+- **Uang awal laci (2026-12-25):** what a drawer's first count finds above the
+  book is the money it started with: opening balance, never profit, and no
+  reason asked. A drawer nothing ever moved in records it with that count; after
+  earlier movements an owner confirms it. A first count that is short is an
+  ordinary difference.
+- **Paid on two devices (2026-12-25):** a payment that takes a bill above its
+  charge while another device's payment it had not heard of is on it goes to
+  Perlu dicek ("Pembayaran mungkin tercatat dua kali"). Until an owner looked or
+  one of the two is cancelled, the counter gives nothing back on that bill.
 - **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
   "Uang masuk lain" with its own categories for owners and Manajer only.
   As built: the business keeps one list of each, which the main owner edits in
@@ -568,7 +577,8 @@ book for repairs and starts the store's money ledger.
   account, with one history filterable by source and method. Staff see only
   their own drawer, blind.
   As built: "Posisi kas" shows each drawer's cash now and each account's money in
-  and out over a period. A cost paid from, or other income received into, a bank
+  and out over a period. Whoever counts blind (no difference to settle, no payment to cancel) is
+  given only the accounts, and reads a settled difference in Riwayat without its amount. A cost paid from, or other income received into, a bank
   account is recorded in "Uang keluar/masuk" by owners only
   (`money.record_account_money`, a decision): no count checks an account, and
   staff do not see those records. QRIS and card machines only take payments.
@@ -1653,6 +1663,7 @@ server from what the stores already record, never kept on a device.
   sales and other income per month; a person's first Rp 500 juta a year is free (UU HPP). PT
   perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
   20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
+  A repair one of the stores bills another is not omzet: only the customer's own bill is counted.
   A closed month keeps its row; omzet that reaches it late is added to the first open month.
 
 ## Switching over: debts from before Bolusi (2026-12-13)
@@ -2123,14 +2134,17 @@ came first. The connection needs KlikBCA Bisnis and BCA's approval.
   line of its exact amount from a day before to four days after; QRIS by batches that follow each
   other without a gap. Two payments and one line prove neither. The rest stays on the list, and
   Bolusi never flags a payment missing by itself.
-- A file whose balances do not fit its lines is refused, and so is one with a date or amount that
-  cannot be read; the message names the row.
+  A line that names a QRIS, card or Xendit payout never proves a transfer.
+- A file whose balances do not fit its lines is refused, and so is one with a row whose date or
+  amount cannot be read; the message names the row.
+- A store with more than one device needs internet for this: the server says until when the others
+  have reported, and what they recorded that this device has not received yet. While one is out of
+  reach, the file is matched only up to two days before it was last heard.
+- With several bank accounts the owner says which one each QRIS is paid into; the device remembers.
 - An account several stores share needs internet: the server says what each of those stores recorded
   into it (time and amount only), so another store's money is never lent to a payment here. Only
-  someone who may do so at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. The file
-  is matched only up to the last whole day every other device of those stores has reported.
-- For the store's own account the same is asked about its other devices. Without internet it is still
-  matched, with a note that their records could not be checked.
+  someone who may see bank account money, tick payments and see Kas at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. When a device of
+  one of those stores is out of reach, the file is matched up to two days before, as above.
 - Card settlements are still ticked by hand.
 
 ## Servis di luar: sending a phone out for repair (2026-12-24)

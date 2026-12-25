@@ -43,6 +43,7 @@ import {
   type DenialSurface,
 } from '../authz/denials.js';
 import { authOperationRegistry } from '../auth/operations.js';
+import { limitOfAllowance } from '../authz/limits.js';
 import type { PermissionEvaluator } from '../authz/memo.js';
 import { describeParseFailure } from '../errors/describe-parse-failure.js';
 import { DomainError } from '../errors/domain-error.js';
@@ -422,6 +423,8 @@ export class CommandRuntime {
           this.#requirePermission(identity, permissionId, tgt, surface, invocation),
         hasPermission: (identity, permissionId) =>
           this.#enforcement.hasPermission(identity, permissionId),
+        limitOf: (identity, permissionId) =>
+          limitOfAllowance(this.#enforcement.allowance(identity, permissionId)),
         queryExecutor: this.#queryExecutor,
         invocation,
         brand: this.#brand,

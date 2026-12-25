@@ -165,6 +165,7 @@ export {
   type DaysForm,
   type RecordsState,
   type Report,
+  type ReportFile,
   type ReportRecords,
   type ReportRows,
   type ReportSheetTable,
@@ -305,4 +306,5 @@ export {
   type HistoryRecord,
   type OpenRecordHistory,
 } from './record-history.js';
+export { UnreadFields } from './unread-fields.js';
 export type { DraftStanding } from './draft.js';

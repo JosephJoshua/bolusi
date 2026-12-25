@@ -344,8 +344,31 @@ export const cashAdjustedPayloadV2 = z.object(cashAdjustedV2Fields).strict();
  * v3 names when its count was made: the short or over is booked on the count's day, however much
  * later it is settled (Joseph 2026-12-10), the same whether or not the count is here yet.
  */
+const cashAdjustedV3Fields = { ...cashAdjustedV2Fields, countedAt: z.number().int().positive() };
+export const cashAdjustedPayloadV3 = z.object(cashAdjustedV3Fields).strict();
+/**
+ * v4 names how much of it the drawer already held when the store started on Bolusi (`opening`,
+ * rules.ts `openingParts`): that part is no profit. One that is nothing else needs no reason.
+ */
 export const cashAdjustedPayload = z
-  .object({ ...cashAdjustedV2Fields, countedAt: z.number().int().positive() })
+  .object({
+    ...cashAdjustedV3Fields,
+    opening: zMoneyIdr.min(0).max(MAX_AMOUNT),
+    reason: zReason.nullable(),
+  })
+  .strict()
+  .refine((payload) => payload.opening <= Math.max(0, payload.amount), {
+    message: 'opening money is part of what was over',
+    path: ['opening'],
+  })
+  .refine((payload) => payload.reason !== null || payload.opening === payload.amount, {
+    message: 'a difference is settled with its reason',
+    path: ['reason'],
+  });
+
+/** What a drawer held at its very first count, made in the same command, its book still empty. */
+export const drawerOpenedPayload = z
+  .object({ drawer: zAccountRef, amount: zAmount, countId: zUuid })
   .strict();
 
 /** A card machine's settlement slip: the machine, the total it prints and its photo. */
@@ -875,13 +898,26 @@ export function createMoneyOperations(
       // Settling a counted Selisih kas is the owner's decision, made visiting another store too.
       anyStore: true,
       ...entry,
-      schemaVersion: 3,
+      schemaVersion: 4,
       minPushVersion: 3,
       payload: cashAdjustedPayload,
-      payloadByVersion: { 1: cashAdjustedPayloadV1, 2: cashAdjustedPayloadV2 },
+      payloadByVersion: {
+        1: cashAdjustedPayloadV1,
+        2: cashAdjustedPayloadV2,
+        3: cashAdjustedPayloadV3,
+      },
       reversal: 'Reversed by an opposite money.cash_adjusted.',
       rule: rules.cashAdjustedRule,
       permission: MONEY_PERMISSION.adjustCash,
+      read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.drawerOpened]: {
+      ...entry,
+      schemaVersion: 1,
+      payload: drawerOpenedPayload,
+      reversal: 'Not reversible: the drawer was counted. A later count settles what it is off by.',
+      rule: rules.drawerOpenedRule,
+      permission: MONEY_PERMISSION.countCash,
       read: MONEY_PERMISSION.read,
     },
     [MONEY_OP.cardSettled]: {

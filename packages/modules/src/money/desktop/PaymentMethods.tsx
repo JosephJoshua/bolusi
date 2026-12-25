@@ -445,6 +445,8 @@ function DrawerDialog({
       onClose={onClose}
       submitLabel={tm('money.methods.save')}
       onSubmit={() => form.save(onDone, onClose)}
+      submitDisabled={form.holdsCash !== null}
+      hint={form.holdsCash}
       size="md"
       testId={testId}
     >
@@ -454,7 +456,7 @@ function DrawerDialog({
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}
         maxLength={MAX_ACCOUNT_NAME}
-        error={form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined}
+        error={form.nameError ?? undefined}
         autoComplete="off"
         data-testid={`${testId}.name`}
       />

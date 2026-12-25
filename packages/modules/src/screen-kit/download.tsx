@@ -75,14 +75,14 @@ export function useListDownload(
     setBusy(true);
     void (async () => {
       const at = new Date();
-      const title = download.title;
-      const note = t(narrowed ? 'core.table.downloadNoteNarrowed' : 'core.table.downloadNote', {
-        title,
+      const { title, about = [], remark } = download;
+      const said = t(narrowed ? 'core.table.downloadNoteNarrowed' : 'core.table.downloadNote', {
+        title: [title, ...about].join(' · '),
         at: paperDateTime(at.getTime()),
       });
-      const file = await download.write(note);
+      const file = await download.write(remark === undefined ? said : `${said} · ${remark}`);
       const result = await save({
-        name: sheetFileName(title, at.getTime()),
+        name: sheetFileName(title, at.getTime(), about),
         mime: XLSX_MIME,
         bytes: file.bytes,
       });

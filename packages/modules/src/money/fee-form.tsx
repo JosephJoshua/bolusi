@@ -54,7 +54,7 @@ export function useMethodFees(nonce = 0): ReadonlyMap<string, MethodFee> | null 
 /** A method's fee in the list: "Potongan 0,7%", or that none is set yet. Null where none applies. */
 export function feeSummary(
   account: { readonly id: string; readonly kind: PaymentAccountKind; readonly active: boolean },
-  fees: ReadonlyMap<string, MethodFee> | null,
+  fees: ReadonlyMap<string, Fee> | null,
 ): string | null {
   if (fees === null || !account.active || !FEE_KINDS.includes(account.kind)) return null;
   const fee = fees.get(account.id);
@@ -84,7 +84,8 @@ export interface FeeForm {
   /** What the fee takes, with an example in rupiah; null until there is one. */
   readonly explained: string | null;
   readonly dirty: boolean;
-  readonly from: {
+  /** The day it counts from: a saved fee's own, today for a new one. Null until a fee is picked. */
+  readonly from: null | {
     readonly value: number;
     readonly set: (at: number) => void;
     readonly now: number;
@@ -114,7 +115,7 @@ export function useFeeForm(
   const [freeTyped, setFreeUpTo] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   const today = dayOf(now);
-  const [pickedFrom, setFrom] = useState<string | null>(null);
+  const [fromPicked, setFrom] = useState<string | null>(null);
 
   const shown =
     fees !== null &&
@@ -138,10 +139,9 @@ export function useFeeForm(
           : typedPercent === null || typedPercent === 0
             ? null
             : { percent: typedPercent, freeUpTo: asksFreeUpTo ? Number(freeUpTo || '0') : 0 };
-  // The fee as saved keeps its day until another is picked; a new one counts from today.
-  const asSaved = saved !== undefined && fee !== null && sameFee(fee, saved);
-  const from = pickedFrom ?? (asSaved ? saved.from : today);
-  const dirty = shown && (fee === null ? choice !== null : !asSaved || from !== saved.from);
+  const kept = saved !== undefined && fee !== null && sameFee(fee, saved);
+  const from = fromPicked ?? (kept ? saved.fromDay : today);
+  const dirty = shown && choice !== null && !(kept && from === saved.fromDay);
   const valid = !shown || !dirty || fee !== null;
 
   let explained: string | null = null;
@@ -171,12 +171,15 @@ export function useFeeForm(
     asksFreeUpTo,
     explained,
     dirty,
-    from: {
-      value: dayStart(from),
-      set: (at) => setFrom(dayOf(at)),
-      now,
-      min: dayStart(feeStartDays(today).first),
-    },
+    from:
+      choice === null
+        ? null
+        : {
+            value: dayStart(from),
+            set: (at) => setFrom(dayOf(at)),
+            now,
+            min: dayStart(feeStartDays(today).first),
+          },
     valid,
     save: async (id) => {
       if (!dirty || fee === null) return;

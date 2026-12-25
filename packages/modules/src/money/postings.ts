@@ -30,6 +30,8 @@ export interface PostingInput {
   readonly subKind: string | null;
   /** The drawer a cash move or adjustment touches; the main drawer when absent. */
   readonly drawer?: string | null;
+  /** How much of a cash adjustment is money the drawer held before Bolusi (rules.ts `openingParts`). */
+  readonly opening?: number;
   /** The customer whose deposit a payment or refund through `customerDeposits` moves money from or to. */
   readonly depositOf?: string | null;
 }
@@ -79,6 +81,7 @@ export function postingsFor(input: PostingInput): Posting[] {
   const { amount, account } = input;
   const drawer = input.drawer ?? CASH_ACCOUNT;
   const receivable = SYSTEM_ACCOUNT.receivable;
+  const opening = input.opening ?? 0;
   switch (input.kind) {
     case 'charge_recorded':
       return [dr(receivable, amount), cr(account ?? SYSTEM_ACCOUNT.serviceRevenue, amount)];
@@ -95,7 +98,11 @@ export function postingsFor(input: PostingInput): Posting[] {
       return [];
     case 'cash_adjusted':
       return amount >= 0
-        ? [dr(drawer, amount), cr(SYSTEM_ACCOUNT.cashOverShort, amount)]
+        ? [
+            dr(drawer, amount),
+            ...(opening > 0 ? [cr(SYSTEM_ACCOUNT.openingBalance, opening)] : []),
+            ...(amount > opening ? [cr(SYSTEM_ACCOUNT.cashOverShort, amount - opening)] : []),
+          ]
         : [dr(SYSTEM_ACCOUNT.cashOverShort, -amount), cr(drawer, -amount)];
     case 'supplier_paid':
       return [dr(SYSTEM_ACCOUNT.payable, amount), cr(account ?? CASH_ACCOUNT, amount)];

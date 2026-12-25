@@ -23,13 +23,14 @@ import { sql } from 'kysely';
 
 import { MOVED_MONEY, measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
-import { payInCosts, profitReport, profitStores, seesPay } from './profit.js';
-import { recordsOf } from './records.js';
+import { latePayInCosts, payInCosts, profitReport, profitStores, seesPay } from './profit.js';
+import { recordsOf, type ProfitBooks } from './records.js';
 import { repairsReport } from './repairs.js';
 import { returnsReport } from './returns.js';
 import { salesReport } from './sales.js';
@@ -37,13 +38,17 @@ import { staffReport } from './staff.js';
 import {
   ALL_STORES,
   FROZEN_REPORTS,
+  besideKept,
+  correctedBy,
   figuresKey,
   firstOpenMonth,
   isFrozen,
+  payIn,
   standingCloses,
   withCorrection,
   type MonthClose,
   type MonthFigures,
+  type Stretch,
 } from './months.js';
 
 /** The months closed, oldest first, as the month rule takes them. */
@@ -90,6 +95,7 @@ async function cashDifferences(
 /** Perbandingan toko: each store's money in, income, profit and margin, work done and Kas differences. */
 async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const money = await scope.readable(MONEY_PERMISSION.read);
+  const drawer = await scope.readable(SEES_DRAWER);
   const cost = await scope.readable(INVENTORY_PERMISSION.readCost);
   const repair = await scope.readable(REPAIR_PERMISSION.read);
   const ids = (set: ReadonlySet<string>) => scope.storeIds.filter((id) => set.has(id));
@@ -128,7 +134,7 @@ async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTab
       profit: byStore(scope, cost, asRows(profit)),
       together: profits.size < scope.storeIds.length ? null : together,
       returned: byStore(scope, repair, await measureRows(db, 'repair.returned', args(repair))),
-      cash: byStore(scope, money, await cashDifferences(db, ids(money), period)),
+      cash: byStore(scope, drawer, await cashDifferences(db, ids(drawer), period)),
     };
   };
   const now = await measured(scope.now);
@@ -501,21 +507,83 @@ async function tablesOf(
   closes: readonly MonthClose[],
   firstOpen: string,
 ): Promise<ReportTable[]> {
-  const month = wholeMonth(scope.now.from, scope.now.to);
-  const kept =
-    month === null || key === null || !isFrozen(report)
+  const keptIn = (period: Period) => {
+    const month = wholeMonth(period.from, period.to);
+    return month === null || key === null || !isFrozen(report)
       ? undefined
       : closes.find((close) => close.month === month)?.figures[key]?.[report];
+  };
+  const kept = keptIn(scope.now);
   // Kept figures were counted with the closing owner's reads: they are served only to someone who
   // reads buy prices in every store asked, as the live report is; anyone else gets the live count,
   // which leaves out what they may not read.
-  if (kept !== undefined && (await readsCostsEverywhere(scope))) return kept;
+  const readsKept = isFrozen(report) && (await readsCostsEverywhere(scope));
+  if (kept !== undefined && readsKept) return kept;
   const tables = await REPORTS[report](db, scope);
-  const opensBooks =
-    scope.now.from === monthStart(firstOpen) && scope.now.to <= monthEnd(firstOpen);
-  return key === null || !opensBooks
-    ? tables
-    : withCorrection(db, report, tables, scope, key, closes);
+  const read =
+    key === null || !readsKept || !opensBooks(scope, firstOpen)
+      ? tables
+      : await withCorrection(db, report, tables, scope, key, closes);
+  const before = keptIn(scope.before);
+  return before === undefined || !readsKept ? read : besideKept(read, before);
+}
+
+/** Whether the period is the first open month, or its first days: it carries Koreksi bulan lalu. */
+function opensBooks(scope: ReportScope, firstOpen: string): boolean {
+  return scope.now.from === monthStart(firstOpen) && scope.now.to <= monthEnd(firstOpen);
+}
+
+/** What Koreksi bulan lalu counts in a period; null for one that carries none. */
+function lateRecords(
+  scope: ReportScope,
+  period: Period,
+  closes: readonly MonthClose[],
+  firstOpen: string,
+): Stretch | null {
+  const month = wholeMonth(period.from, period.to);
+  const at = closes.findIndex((close) => close.month === month);
+  if (at >= 0) return correctedBy(closes.slice(0, at), closes[at]!.closedAt);
+  return period === scope.now && opensBooks(scope, firstOpen) ? correctedBy(closes) : null;
+}
+
+/**
+ * The records a cell of Laba rugi counts, and what they must come to while months are closed: a
+ * closed month's are those it closed with, and Koreksi bulan lalu's are the ones that came after.
+ */
+async function profitBooks(
+  db: TenantDb,
+  scope: ReportScope,
+  row: string,
+  key: string | null,
+  closes: readonly MonthClose[],
+  firstOpen: string,
+): Promise<ProfitBooks> {
+  const plain = { stretches: [scope.now] };
+  if (key === null || closes.length === 0) return plain;
+  const month = wholeMonth(scope.now.from, scope.now.to);
+  const at = closes.findIndex((close) => close.month === month);
+  if (!(await readsCostsEverywhere(scope))) return plain;
+  const kept = closes[at] ?? null;
+  // An open month's own lines are counted from their records as they are now.
+  const corrected = row === '' || row === 'correction';
+  if (kept === null && !(corrected && opensBooks(scope, firstOpen))) return plain;
+  const own: Stretch = kept === null ? scope.now : { ...scope.now, upTo: kept.closedAt };
+  const late = lateRecords(scope, scope.now, closes, firstOpen);
+  const [profit] = await tablesOf(db, 'profit', scope, key, closes, firstOpen);
+  const figure = (term: string) => profit?.rows.find((one) => one.key === term)?.values[0] ?? 0;
+  // Someone who does not see pay opens the records without it, so it is no part of what is missing.
+  const hidden = corrected && !(await seesPay(scope));
+  const pay = hidden
+    ? (row === '' ? figure('salaries') : 0) +
+      (late === null ? 0 : await payIn(db, scope.storeIds, late))
+    : 0;
+  return {
+    stretches: [
+      ...(row === 'correction' ? [] : [own]),
+      ...(corrected && late !== null ? [late] : []),
+    ],
+    comesTo: (row === '' ? (profit?.total?.values[0] ?? 0) : figure(row)) - pay,
+  };
 }
 
 /** Whether the person reads buy prices in every store the report reads. */
@@ -525,8 +593,19 @@ async function readsCostsEverywhere(scope: ReportScope): Promise<boolean> {
 
 /** A report's tables as the person reads them: pay counted in Biaya toko where they do not see it. */
 async function readTables(...args: Parameters<typeof tablesOf>): Promise<ReportTable[]> {
+  const [db, report, scope, key, closes, firstOpen] = args;
   const tables = await tablesOf(...args);
-  return (await seesPay(args[2])) ? tables : payInCosts(tables);
+  if (await seesPay(scope)) return tables;
+  const merged = payInCosts(tables);
+  if (report !== 'profit' || key === null || !(await readsCostsEverywhere(scope))) return merged;
+  const lateIn = async (period: Period) => {
+    const late = lateRecords(scope, period, closes, firstOpen);
+    return late === null ? 0 : payIn(db, scope.storeIds, late);
+  };
+  return latePayInCosts(merged, {
+    now: await lateIn(scope.now),
+    before: await lateIn(scope.before),
+  });
 }
 
 /**
@@ -651,7 +730,14 @@ export async function runReport(
     today,
     ...(req.open === undefined
       ? { tables: await readTables(db, req.report, scope, key, closes, firstOpen) }
-      : await recordsOf(db, scope, req.open).then(({ table, cut }) => ({ tables: [table], cut }))),
+      : await recordsOf(
+          db,
+          scope,
+          req.open,
+          req.open.table === 'profit'
+            ? await profitBooks(db, scope, req.open.row, key, closes, firstOpen)
+            : { stretches: [now] },
+        ).then(({ table, cut }) => ({ tables: [table], cut }))),
     ...(req.report === 'tax'
       ? {
           tax: {

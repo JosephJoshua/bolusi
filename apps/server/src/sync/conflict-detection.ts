@@ -112,12 +112,17 @@ export interface InvariantCheck {
   readonly locks?: true;
   /**
    * The record the flag is about, when that is not the op's own entity (a part taken, flagged on
-   * its servisan). Asked only after `fires`.
+   * its servisan). Asked only after `fires`. `authors` names who may not mark it checked, when that
+   * is not the op's author: the record it is about is someone else's.
    */
   entity?(
     db: TenantDb,
     op: SignedOperation,
-  ): Promise<{ readonly entityType: string; readonly entityId: string }>;
+  ): Promise<{
+    readonly entityType: string;
+    readonly entityId: string;
+    readonly authors?: readonly string[];
+  }>;
   /**
    * The earlier change its record names beside this one, so an op that already carries a flag of its
    * own can raise this one too (one record per pair). It is a change of the same store that whoever
@@ -409,7 +414,7 @@ async function collectPairs(
       if (seen.has(key)) continue;
       seen.add(key);
       if (await alreadyRecorded(db, earlier, op.id)) continue;
-      const about =
+      const about: Awaited<ReturnType<NonNullable<InvariantCheck['entity']>>> =
         check.entity === undefined
           ? { entityType: op.entityType, entityId: op.entityId }
           : await check.entity(db, op);
@@ -422,7 +427,7 @@ async function collectPairs(
         entityType: about.entityType,
         entityId: about.entityId,
         storeId: op.storeId,
-        authors: [op.userId],
+        authors: about.authors ?? [op.userId],
         deviceSyncedAt: check.late === true ? await deviceSyncedBefore(db, op.deviceId) : null,
       });
     }

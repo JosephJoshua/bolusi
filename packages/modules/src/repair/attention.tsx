@@ -37,8 +37,10 @@ import {
   accountLabel,
   dayStart as storeDayStart,
   differenceToSettle,
+  isOpeningMoney,
   drawerSourceLine,
   recordsCosts,
+  seesExpected,
 } from '../money/kas.js';
 import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
@@ -63,7 +65,15 @@ import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders
 import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js';
 import { readOddCosts, type OddCost } from '../purchasing/odd-costs.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
-import { readCountChanges, type CountChange } from '../money/count-changes.js';
+import {
+  readCountChanges,
+  readPaidTwice,
+  readRecurringTwice,
+  type CountChange,
+  type PaidTwiceChange,
+  type RecurringTwiceChange,
+} from '../money/count-changes.js';
+import type { MoneyEntryRow } from '../money/queries.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
 import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
 import {
@@ -151,7 +161,7 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
-import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
+import { isLate, monthName, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
 import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.js';
@@ -248,6 +258,18 @@ async function cashOutPlaces(
       outBefore.set(request.id, total ?? null);
     }
   }
+  // What each drawer holds now, for a reader who sees that figure (kas.ts `seesExpected`).
+  const holds = new Map<string, number>();
+  const seesCash = seesExpected(
+    (permission) => rt.money.hasPermission(permission),
+    (permission) => rt.money.limitOf(permission),
+  );
+  if (seesCash && rt.money.hasPermission(MONEY_PERMISSION.countCash)) {
+    for (const ref of new Set(asked.map((one) => String(one.input['drawer'] ?? CASH_ACCOUNT)))) {
+      const book = (await rt.money.query('cashDrawer', { drawer: ref, counts: 0 })).rows[0];
+      if (book !== undefined) holds.set(ref, book.expected);
+    }
+  }
   return (request) => {
     if (request.kind !== MONEY_APPROVAL_KIND.cashOut) return null;
     const drawerRef = String(request.input['drawer'] ?? CASH_ACCOUNT);
@@ -259,6 +281,7 @@ async function cashOutPlaces(
       category:
         request.input['kind'] !== 'expense' || categories === null ? null : (item ?? 'other'),
       dayOut: outBefore.get(request.id) ?? null,
+      holds: holds.get(drawerRef) ?? null,
       from: drawer === null ? null : drawerSourceLine(drawer, several),
       to:
         typeof account === 'string'
@@ -379,6 +402,8 @@ export interface Attention {
   readonly kasDifference: number | null;
   /** What those counts are off by together, over or short; null with `kasDifference`. */
   readonly kasDifferenceAmount: number | null;
+  /** Drawers whose first count found money from before Bolusi, still to be confirmed as that. */
+  readonly kasOpening: number | null;
   /**
    * Claim deadlines about to pass and returns a supplier has not answered; null for whoever does
    * not buy parts. States like `bon`: each leaves once sent or settled.
@@ -402,9 +427,13 @@ export interface Attention {
  */
 export const FLAGGED_KINDS = [
   'paidAfterCancel',
+  'paidTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
+  'voidedAfterMatch',
+  'recurringTwice',
+  'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
   'takenOffTwice',
@@ -455,7 +484,10 @@ export interface AttentionLine {
   readonly noteChip?: 'warning' | 'danger' | undefined;
   /** Who and when, muted: "Siti Rahayu · 20 menit lalu". */
   readonly meta: string;
-  /** `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record. */
+  /**
+   * `warning` marks what went wrong (a part in another Kualitas); `struck` a voided record, whose
+   * value alone is struck through: its words still say what it was.
+   */
   readonly tone: 'text' | 'warning' | 'struck';
 }
 
@@ -515,6 +547,10 @@ export interface FlaggedRow {
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
+  /** A cash record, which the opened record offers to open in Kas. */
+  readonly kasEntry?: MoneyEntryRow | undefined;
+  /** What Kas opens `kasEntry` for: to cancel it, or only to read it. */
+  readonly kasFor?: 'cancel' | 'read' | undefined;
   /**
    * Any other record it is about, which the opened row offers to open: what a payment was for, the
    * item counted, the Kiriman, the sale.
@@ -554,7 +590,10 @@ export function useOpenRecord(): (
  */
 export function recordLeads(row: FlaggedRow): boolean {
   return (
-    (row.ticketId !== undefined || row.payUserId !== undefined || row.report !== undefined) &&
+    (row.ticketId !== undefined ||
+      row.payUserId !== undefined ||
+      row.report !== undefined ||
+      row.kasEntry !== undefined) &&
     row.line.noteWarns === true
   );
 }
@@ -660,6 +699,42 @@ function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
   };
 }
 
+/**
+ * A payment another device also recorded: the payment, then whose the other is, how much and when,
+ * and the way to Kas to cancel one if the customer paid once.
+ */
+function paidTwiceRow({ change, others }: PaidTwiceChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const someone = tn('repair.attention.paidTwice.someone');
+  const other = others[0]!;
+  return {
+    ...row,
+    kasEntry: change.cancellable ? change.entry : undefined,
+    kasFor: 'cancel',
+    line: {
+      ...row.line,
+      note: tn('repair.attention.paidTwice.note', {
+        name: other.createdByName ?? someone,
+        amount: formatMoney(other.amount),
+        time: factDateTime(other.createdAt),
+      }),
+      noteWarns: true,
+    },
+    facts: [
+      ...row.facts,
+      // The note names the latest; any more are listed.
+      ...others.slice(1).map((entry) => ({
+        label: tn('repair.attention.paidTwice.other'),
+        value: [
+          formatMoney(entry.amount),
+          entry.createdByName ?? someone,
+          factDateTime(entry.createdAt),
+        ].join(' · '),
+      })),
+    ],
+  };
+}
+
 /** A card payment that came in after its machine's settlement was matched without it. */
 function cardAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
@@ -668,6 +743,91 @@ function cardAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.cardAfterMatch.note'), noteWarns: true },
+  };
+}
+
+/** A payment cancelled after its money was found: why, who cancelled it, and to look again. */
+function voidedAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const { voidedAt, voidedByName } = change.entry;
+  if (voidedAt === null) return row;
+  return {
+    ...row,
+    kasEntry: change.entry,
+    kasFor: 'read',
+    line: {
+      ...row.line,
+      note: tn('repair.attention.voidedAfterMatch.note'),
+      noteWarns: true,
+      meta: metaLine(voidedByName, voidedAt, readAt),
+    },
+    facts: [
+      {
+        label: tn('repair.attention.fact.recordedAt'),
+        value: factDateTime(change.entry.createdAt),
+      },
+      { label: tn('repair.attention.fact.cancelledAt'), value: factDateTime(voidedAt) },
+      ...(voidedByName === null
+        ? []
+        : [{ label: tn('repair.attention.voidedAfterMatch.by'), value: voidedByName }]),
+    ],
+  };
+}
+
+/**
+ * A monthly cost recorded for a month already done: the cost, with whose record or skip came first,
+ * and the way to cancel it in Kas. Once only one stands, there is nothing left to warn of.
+ */
+function recurringTwiceRow(
+  { change, name, month, other, skipped }: RecurringTwiceChange,
+  readAt: number,
+): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const onMonth = { ...row, line: { ...row.line, on: `${name} · ${monthName(month)}` } };
+  if (change.line.voided || (other === null && skipped === null)) return onMonth;
+  const someone = tn('repair.attention.recurringTwice.someone');
+  return {
+    ...onMonth,
+    kasEntry: change.cancellable ? change.entry : undefined,
+    kasFor: 'cancel',
+    line: {
+      ...onMonth.line,
+      note:
+        other === null
+          ? tn('repair.attention.recurringTwice.skipped', { name: skipped?.byName ?? someone })
+          : tn('repair.attention.recurringTwice.paid', { name: other.createdByName ?? someone }),
+      noteWarns: true,
+    },
+    facts: [
+      ...row.facts,
+      ...(other === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.recurringTwice.other'),
+              value: `${formatMoney(other.amount)} · ${factDateTime(other.createdAt)}`,
+            },
+          ]),
+    ],
+  };
+}
+
+/** Cash taken out under a clock set back: the cash-out, and what to look at. */
+function cashOutBackdatedRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // Put right already: cancelled.
+  if (change.line.voided) return row;
+  return {
+    ...row,
+    kasEntry: change.entry,
+    kasFor: 'read',
+    line: {
+      ...row.line,
+      note: tn('repair.attention.cashOutBackdated.note', {
+        name: change.entry.createdByName ?? tn('repair.attention.cashOutBackdated.someone'),
+      }),
+      noteWarns: true,
+    },
   };
 }
 
@@ -682,6 +842,8 @@ function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
     ...row,
     // Its amount is all the drawer held, not what is missing from it.
     stake: null,
+    // Its own arrival says nothing: the flag may come from an earlier count that came in later.
+    facts: row.facts.filter(({ label }) => label !== tn('repair.attention.fact.arrivedAt')),
     line: {
       ...row.line,
       on: on.length === 0 ? null : on.join(' · '),
@@ -1877,9 +2039,13 @@ async function readPieceCosts(
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
   const [
     paidAfterCancel,
+    paidTwice,
     cash,
     countRedone,
     cardAfterMatch,
+    voidedAfterMatch,
+    recurringTwice,
+    cashOutBackdated,
     accountClosed,
     refundedUnheard,
     takenOffTwice,
@@ -1909,9 +2075,13 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     twoDevices,
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
+    readPaidTwice(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.voidedAfterMatch),
+    readRecurringTwice(rt.money, rt.conflicts),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cashOutBackdated),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
@@ -1961,6 +2131,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       kind: 'paidAfterCancel',
       rows: byTime((paidAfterCancel ?? []).map((change) => paidAfterCancelRow(change, now))),
     },
+    {
+      kind: 'paidTwice',
+      rows: byTime((paidTwice ?? []).map((twice) => paidTwiceRow(twice, now))),
+    },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     {
       kind: 'countRedone',
@@ -1969,6 +2143,18 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'cardAfterMatch',
       rows: byTime((cardAfterMatch ?? []).map((change) => cardAfterMatchRow(change, now))),
+    },
+    {
+      kind: 'voidedAfterMatch',
+      rows: byTime((voidedAfterMatch ?? []).map((change) => voidedAfterMatchRow(change, now))),
+    },
+    {
+      kind: 'recurringTwice',
+      rows: byTime((recurringTwice ?? []).map((twice) => recurringTwiceRow(twice, now))),
+    },
+    {
+      kind: 'cashOutBackdated',
+      rows: byTime((cashOutBackdated ?? []).map((change) => cashOutBackdatedRow(change, now))),
     },
     {
       kind: 'accountClosed',
@@ -2245,6 +2431,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     thr,
     kasDifference: kasDifference?.drawers ?? null,
     kasDifferenceAmount: kasDifference?.amount ?? null,
+    kasOpening: kasDifference?.openings ?? null,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins: null,
@@ -2304,18 +2491,23 @@ async function readBon(
 /** The store's drawers whose latest count is off and still waits to be settled, and by how much. */
 async function readKasDifferences(
   money: RepairRuntime['money'],
-): Promise<{ readonly drawers: number; readonly amount: number }> {
+): Promise<{ readonly drawers: number; readonly amount: number; readonly openings: number }> {
   const drawers = (await money.query('drawers', {})).rows.filter((row) => row.active);
   let waiting = 0;
   let amount = 0;
+  let openings = 0;
   for (const drawer of drawers) {
     const read = (await money.query('cashDrawer', { drawer: drawer.ref })).rows[0];
     const count = read === undefined ? null : differenceToSettle(read.counts);
     if (count === null) continue;
+    if (isOpeningMoney(count)) {
+      openings += 1;
+      continue;
+    }
     waiting += 1;
-    amount += Math.abs(count.difference);
+    amount += Math.abs(count.difference - count.opening);
   }
-  return { drawers: waiting, amount };
+  return { drawers: waiting, amount, openings };
 }
 
 /** 1 when the store's open opname waits on this approver, else 0. */
@@ -2389,6 +2581,7 @@ export const ATTENTION_COUNTS = [
   'opnameUnapplied',
   'lostCarts',
   'kasDifference',
+  'kasOpening',
   'refused',
 ] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
@@ -2407,6 +2600,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   lostCarts: 'repair.attention.lostCarts',
   kasDifference: 'repair.attention.kasDifference',
+  kasOpening: 'repair.attention.kasOpening',
   refused: 'repair.attention.refused',
 };
 
@@ -2425,6 +2619,7 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
   opnameUnapplied: 'repair.attention.counted.opnames',
   lostCarts: 'repair.attention.counted.carts',
   kasDifference: 'repair.attention.counted.drawers',
+  kasOpening: 'repair.attention.counted.drawers',
   refused: 'repair.attention.counted.changes',
 };
 
@@ -2435,6 +2630,7 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
  */
 export const VISIT_DECIDES: ReadonlySet<AttentionCount> = new Set<AttentionCount>([
   'kasDifference',
+  'kasOpening',
   'opnameWaiting',
   'opnameUnapplied',
   'transfersOver',
@@ -2470,6 +2666,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.lostCarts ?? 0;
     case 'kasDifference':
       return attention.kasDifference ?? 0;
+    case 'kasOpening':
+      return attention.kasOpening ?? 0;
     case 'refused':
       return refused;
   }
@@ -2697,9 +2895,13 @@ export const ATTENTION_SECTIONS = [
   'claimSoon',
   'unanswered',
   'paidAfterCancel',
+  'paidTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
+  'voidedAfterMatch',
+  'recurringTwice',
+  'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
   'takenOffTwice',
@@ -2746,9 +2948,13 @@ export const ATTENTION_SECTION_COPY: Readonly<
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
+  paidTwice: { title: 'repair.attention.paidTwice.title', id: 'paidTwice' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },
+  voidedAfterMatch: { title: 'repair.attention.voidedAfterMatch.title', id: 'voidedAfterMatch' },
+  recurringTwice: { title: 'repair.attention.recurringTwice.title', id: 'recurringTwice' },
+  cashOutBackdated: { title: 'repair.attention.cashOutBackdated.title', id: 'cashOutBackdated' },
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
   takenOffTwice: { title: 'repair.attention.takenOffTwice.title', id: 'takenOffTwice' },

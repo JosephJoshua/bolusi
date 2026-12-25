@@ -14,6 +14,7 @@ import {
   recurringMonthStage,
   type RecurringMonthStage,
 } from '../src/money/recurring-machine.js';
+import { isLate } from '../src/money/recurring-forms.js';
 import { dueMonths, type RecurringCost, type RecurringDue } from '../src/money/recurring.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -72,6 +73,47 @@ describe('which months wait', () => {
     expect(months(cost({ createdAt: Date.UTC(2026, 10, 20) }))).toEqual(['2026-12']);
     expect(months(cost({ active: false }))).toEqual([]);
     expect(dueMonths(cost(), new Map(), DEC_10)[2]?.dueOn).toBe('2026-12-05');
+  });
+});
+
+describe('late', () => {
+  test('from the day after its due day, in the same month too', () => {
+    expect(isLate({ dueOn: '2026-12-09' }, DEC_10)).toBe(true);
+    expect(isLate({ dueOn: '2026-12-10' }, DEC_10)).toBe(false);
+  });
+});
+
+describe('switched off, and on again', () => {
+  test('the months it was off are not asked for; off by mistake the same day changes nothing', async () => {
+    h = await openRepairHarness(43);
+    const harness = h;
+    const cost = { name: 'Sewa', category: null, amount: 50_000, dueDay: 1 };
+    const save = (id: string | undefined, active: boolean) =>
+      harness.money(
+        'saveRecurringCost',
+        { ...(id === undefined ? {} : { id }), ...cost, active },
+        harness.storeOwnerId,
+      ) as Promise<{ id: string }>;
+    const waiting = async () =>
+      (
+        (await harness.moneyQuery('recurringDue', { at: harness.now() }, harness.cashierId))
+          .rows as readonly RecurringDue[]
+      ).length;
+    const { id } = await save(undefined, true);
+    harness.advance(62 * DAY);
+    const before = await waiting();
+    expect(before).toBeGreaterThan(0);
+    await save(id, false);
+    expect(await waiting()).toBe(0);
+    await save(id, true);
+    expect(await waiting()).toBe(before);
+    // Off for two months.
+    await save(id, false);
+    harness.advance(62 * DAY);
+    await save(id, true);
+    expect(await waiting()).toBe(0);
+    harness.advance(32 * DAY);
+    expect(await waiting()).toBe(1);
   });
 });
 
@@ -200,6 +242,84 @@ describe('recorded, skipped, cancelled', () => {
       harness.storeOwnerId,
     );
     expect(await due()).toEqual([]);
+  });
+});
+
+describe('which cost pays a month', () => {
+  test('the one recorded for it, once, and no month after the next to pay', async () => {
+    h = await openRepairHarness(43);
+    const harness = h;
+    const list = async (name: string) =>
+      (
+        (await harness.money(
+          'saveRecurringCost',
+          { name, category: null, amount: 1_000_000, dueDay: 1 },
+          harness.storeOwnerId,
+        )) as { id: string }
+      ).id;
+    const rent = await list('Sewa ruko');
+    const internet = await list('Internet');
+    harness.advance(32 * DAY);
+    const month = storeMonth(harness.now());
+    await harness.money(
+      'moveCash',
+      { kind: 'float', amount: 200_000, reason: 'Modal', account: null },
+      harness.cashierId,
+    );
+    const pay = async (recurring: { id: string; month: string } | null) =>
+      (
+        (await harness.money(
+          'moveCash',
+          {
+            kind: 'expense',
+            amount: 1,
+            reason: 'Internet',
+            account: null,
+            receipt: harness.photo(3),
+            recurring,
+          },
+          harness.cashierId,
+        )) as { entryId: string }
+      ).entryId;
+    const first = await pay({ id: internet, month });
+    // A second counter paying the same bill is accepted too, and each names the other.
+    const second = await pay({ id: internet, month });
+    const twice = async () =>
+      (await harness.moneyQuery('recurringTwice', { entryIds: [second] }, harness.storeOwnerId))
+        .rows;
+    expect(await twice()).toEqual([
+      { entryId: second, name: 'Internet', month, others: [first], skipped: null },
+    ]);
+    const unrelated = await pay(null);
+    const settled = (await harness.ownOps()).filter(
+      (op) => op.type === 'money.recurring_cost_settled',
+    );
+    expect(settled).toHaveLength(2);
+    for (const op of settled) await harness.checkRule(op);
+
+    const again = { ...settled[0]!, id: newId() };
+    // The Rp 1 already paid Internet: it settles neither another cost nor another month.
+    await refusedAs(harness.checkRule({ ...again, entityId: rent }), 'recurringEntryMismatch');
+    await refusedAs(
+      harness.checkRule({
+        ...again,
+        payload: { month: addMonths(month, 1), entryId: first },
+      }),
+      'recurringEntryMismatch',
+    );
+    // A cost recorded for something else, before.
+    await refusedAs(
+      harness.checkRule({ ...again, payload: { month, entryId: unrelated } }),
+      'recurringEntryMismatch',
+    );
+    // The next month may be paid early, not the ones after it.
+    const own = (ahead: number) =>
+      harness.checkRule({
+        ...settled[0]!,
+        payload: { month: addMonths(month, ahead), entryId: first },
+      });
+    await own(1);
+    await refusedAs(own(2), 'recurringNotDue');
   });
 });
 

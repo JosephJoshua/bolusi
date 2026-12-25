@@ -35,10 +35,9 @@ import type { ServerDeps } from '../deps.js';
 import { ApiError } from '../errors.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { TENANT_ADMIN_PERMISSION } from '../identity/permissions.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
 import type { SecretSealer } from '../qris/seal.js';
 import { announceChange } from '../realtime/announce.js';
-import { recordPublicWrite } from '../sync/public-write.js';
+import { writeAsServer, type RecordServerOp } from '../sync/server-writes.js';
 import { uuidv7 } from '../uuidv7.js';
 
 import type { DualhookAccount } from './dualhook.js';
@@ -422,43 +421,36 @@ export async function unlink(
   storeId: string,
 ): Promise<void> {
   const { tenantId } = acting;
-  const switchedOff = await deps.tenantPushQueue(tenantId, () =>
-    deps.forTenant(tenantId, async (db) => {
-      await lockTenantCounter(db, tenantId);
-      await requireOwner(db, acting);
-      requireHere(acting, storeId);
-      const row = await db
-        .selectFrom('whatsappConnections')
-        .select(['storeId', 'userId'])
-        .where('id', '=', id)
-        // Another store may be starting to use it.
-        .forUpdate()
-        .executeTakeFirst();
-      if (row === undefined) throw new ApiError('NOT_FOUND');
-      if (row.userId === null) {
-        if (row.storeId !== storeId) throw new ApiError('NOT_FOUND');
-        await end(db, id, deps.now());
-      } else {
-        // One already given up is what was asked: its first answer was lost, or another device did it.
-        await db
-          .deleteFrom('whatsappPersonalStores')
-          .where('storeId', '=', storeId)
-          .where('connectionId', '=', id)
-          .execute();
-        if ((await forStores(db, id)).length === 0) await end(db, id, deps.now());
-      }
-      return switchOff(deps, db, { tenantId, storeId });
-    }),
-  );
+  const switchedOff = await writeAsServer(deps, tenantId, async (db, record) => {
+    await requireOwner(db, acting);
+    requireHere(acting, storeId);
+    const row = await db
+      .selectFrom('whatsappConnections')
+      .select(['storeId', 'userId'])
+      .where('id', '=', id)
+      // Another store may be starting to use it.
+      .forUpdate()
+      .executeTakeFirst();
+    if (row === undefined) throw new ApiError('NOT_FOUND');
+    if (row.userId === null) {
+      if (row.storeId !== storeId) throw new ApiError('NOT_FOUND');
+      await end(db, id, deps.now());
+    } else {
+      // One already given up is what was asked: its first answer was lost, or another device did it.
+      await db
+        .deleteFrom('whatsappPersonalStores')
+        .where('storeId', '=', storeId)
+        .where('connectionId', '=', id)
+        .execute();
+      if ((await forStores(db, id)).length === 0) await end(db, id, deps.now());
+    }
+    return switchOff(db, record, storeId);
+  });
   if (switchedOff) announceChange(deps, [{ tenantId, storeId }]);
 }
 
 /** Switches the store's automatic messages off, when they are on and no number is left to send them. */
-async function switchOff(
-  deps: ServerDeps,
-  db: TenantDb,
-  { tenantId, storeId }: { readonly tenantId: string; readonly storeId: string },
-): Promise<boolean> {
+async function switchOff(db: TenantDb, record: RecordServerOp, storeId: string): Promise<boolean> {
   const { sends, monthlyLimit } = toStoreMessages(
     await db
       .selectFrom('repairStoreMessages')
@@ -467,15 +459,19 @@ async function switchOff(
       .executeTakeFirst(),
   );
   if (!sends || (await storeConnection(db, storeId)) !== null) return false;
-  const taken = await recordPublicWrite(deps, db, tenantId, {
-    storeId,
-    type: REPAIR_OP.storeMessagesChanged,
-    entityType: REPAIR_STORE_MESSAGES_ENTITY,
-    entityId: storeId,
-    schemaVersion: 1,
-    payload: { sends: false, monthlyLimit },
-  });
-  if (!taken) throw new Error(`could not switch off the messages of ${storeId}`);
+  await record(
+    {
+      storeId,
+      type: REPAIR_OP.storeMessagesChanged,
+      entityType: REPAIR_STORE_MESSAGES_ENTITY,
+      entityId: storeId,
+      schemaVersion: 1,
+      payload: { sends: false, monthlyLimit },
+    },
+    (cause) => {
+      throw new Error(`could not switch off the messages of ${storeId}`, { cause });
+    },
+  );
   return true;
 }
 
@@ -508,22 +504,19 @@ async function endPersonal(
   tenantId: string,
   { id, userId }: { readonly id: string; readonly userId: string },
 ): Promise<void> {
-  const switchedOff = await deps.tenantPushQueue(tenantId, () =>
-    deps.forTenant(tenantId, async (db) => {
-      await lockTenantCounter(db, tenantId);
-      // Made a main owner again meanwhile.
-      if (await maySpeakForStores(db, { tenantId, userId })) return [];
-      await current(db).where('id', '=', id).forUpdate().executeTakeFirst();
-      const stores = await forStores(db, id);
-      await db.deleteFrom('whatsappPersonalStores').where('connectionId', '=', id).execute();
-      await end(db, id, deps.now());
-      const off: string[] = [];
-      for (const { storeId } of stores) {
-        if (await switchOff(deps, db, { tenantId, storeId })) off.push(storeId);
-      }
-      return off;
-    }),
-  );
+  const switchedOff = await writeAsServer(deps, tenantId, async (db, record) => {
+    // Made a main owner again meanwhile.
+    if (await maySpeakForStores(db, { tenantId, userId })) return [];
+    await current(db).where('id', '=', id).forUpdate().executeTakeFirst();
+    const stores = await forStores(db, id);
+    await db.deleteFrom('whatsappPersonalStores').where('connectionId', '=', id).execute();
+    await end(db, id, deps.now());
+    const off: string[] = [];
+    for (const { storeId } of stores) {
+      if (await switchOff(db, record, storeId)) off.push(storeId);
+    }
+    return off;
+  });
   if (switchedOff.length > 0) {
     announceChange(
       deps,

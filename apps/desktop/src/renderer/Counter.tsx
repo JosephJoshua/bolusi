@@ -58,6 +58,7 @@ import { AuditPage } from '@bolusi/modules/audit/desktop';
 import {
   keptIntakeDraft,
   placeMap,
+  readableReports,
   placesAt,
   customerIntakeDraft,
   emptyIntakeDraft,
@@ -585,9 +586,8 @@ function CounterPages({
   useEffect(() => {
     if (visitLanding !== null && (visiting || storeSwitch.problem !== null)) onVisitLanding(null);
   }, [visitLanding, visiting, storeSwitch.problem, onVisitLanding]);
-  const switchesStore =
-    stores !== undefined &&
-    (visiting || (storeSwitch.list.status === 'ready' && storeSwitch.list.stores.length > 1));
+  const otherStores = storeSwitch.list.status === 'ready' && storeSwitch.list.stores.length > 1;
+  const switchesStore = stores !== undefined && (visiting || otherStores);
   const assistant = visiting ? undefined : assistantHere;
   const overview = visiting ? undefined : overviewHere;
   // Someone who left an intake half done comes back to it, as on the phone. One a colleague left
@@ -1030,6 +1030,7 @@ function CounterPages({
         go({ kind: 'sell' });
         return;
       case 'kasDifference':
+      case 'kasOpening':
         // Kas settles the drawer's difference.
         go({ kind: 'kas' });
         return;
@@ -2081,7 +2082,13 @@ function CounterPages({
       ) : page.kind === 'ahead' && showsAhead && overview !== undefined ? (
         <AheadPage controls={overview} onOpen={(place) => openFromBeranda(place, null, null)} />
       ) : page.kind === 'reports' && overview !== undefined ? (
-        <ReportsPage key={visit} controls={overview} report={page.report} lead={page.table} />
+        <ReportsPage
+          key={visit}
+          controls={overview}
+          reports={readableReports(repair, otherStores)}
+          report={page.report}
+          lead={page.table}
+        />
       ) : page.kind === 'settings' ? (
         settingsPage
       ) : page.kind === 'parts' && showsParts ? (
@@ -2222,6 +2229,20 @@ function CounterPages({
           }}
           onOpenPay={
             visiting || !showsPay ? undefined : (userId) => jump(() => go({ kind: 'pay', userId }))
+          }
+          onOpenEntry={
+            visiting
+              ? undefined
+              : (entry, opensTo) =>
+                  jump(() =>
+                    go({
+                      kind: 'kas',
+                      open: {
+                        nonce: Date.now(),
+                        target: { kind: opensTo === 'read' ? 'record' : 'void', entry },
+                      },
+                    }),
+                  )
           }
           onOpenReport={
             visiting || overview === undefined
