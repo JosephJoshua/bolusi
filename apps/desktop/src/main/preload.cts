@@ -32,6 +32,7 @@ const bridge: DesktopBridge = {
     setOpensDrawer: (on) => electron.ipcRenderer.invoke('printers:opens-drawer', on),
     printReceipt: (bytes, jobName) =>
       electron.ipcRenderer.invoke('printers:receipt', bytes, jobName),
+    pulseDrawer: (bytes, jobName) => electron.ipcRenderer.invoke('printers:drawer', bytes, jobName),
   },
   media: {
     choices: () => electron.ipcRenderer.invoke('media:choices'),

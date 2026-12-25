@@ -94,6 +94,7 @@ const PROBLEM_KEY: Readonly<Record<LabelPrintProblem, InventoryKey>> = {
   noPrinter: 'inventory.label.problem.noPrinter',
   printerMissing: 'inventory.label.problem.printerMissing',
   failed: 'inventory.label.problem.failed',
+  waiting: 'inventory.label.problem.waiting',
 };
 
 export interface LabelForm {

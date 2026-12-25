@@ -210,6 +210,23 @@ describe('printing on the counter PC', () => {
     expect(byTestId('repair.desk.print.about').textContent).not.toContain('Sudah dicetak');
   });
 
+  it('counts a slip that waits in the queue, and says not to print it again', async () => {
+    const printers = fakePrinters({
+      chosen: 'EPSON LX-310',
+      result: { ok: false, problem: 'waiting' },
+    });
+    setBridge(printers);
+    renderApp();
+    await onBoard();
+    await openPrintFor('Ester Mandowen');
+    fireEvent.click(byTestId('repair.desk.print.submit'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/jangan\scetak\slagi/);
+    // It prints once the printer is ready, so the next one is marked as a reprint.
+    await waitFor(() =>
+      expect(byTestId('repair.desk.print.about').textContent).toContain('Sudah dicetak 1 kali.'),
+    );
+  });
+
   it('says how a print went when the dialog was closed before the printer answered', async () => {
     const printers = fakePrinters({ chosen: 'EPSON LX-310' });
     let answer!: (result: PrintResult) => void;
@@ -301,19 +318,21 @@ describe('sale receipts', () => {
     const direct = desktopPrinting(base, 'Toko Sorong Kota', printers).receipt!.printers!;
     await direct.choose('Xprinter XP-Q80A');
     await open(printers);
-    expect(printers.printReceipt).not.toHaveBeenCalled();
+    expect(printers.pulseDrawer).not.toHaveBeenCalled();
     await direct.setOpensDrawer(true);
     await open(printers);
-    expect(printers.printReceipt.mock.calls).toEqual([[DRAWER_PULSE, 'Buka laci kas']]);
+    expect(printers.pulseDrawer.mock.calls).toEqual([[DRAWER_PULSE, 'Buka laci kas']]);
     await direct.choose(null);
     await open(printers);
-    expect(printers.printReceipt).toHaveBeenCalledTimes(1);
+    expect(printers.pulseDrawer).toHaveBeenCalledTimes(1);
+    // Never as a receipt, which would wait in the queue and open the drawer later.
+    expect(printers.printReceipt).not.toHaveBeenCalled();
 
     const away = fakePrinters({ result: { ok: false, problem: 'printerMissing' } });
     await away.chooseReceipt('Xprinter XP-Q80A');
     await away.setOpensDrawer(true);
     await expect(open(away)).resolves.toBeUndefined();
-    expect(away.printReceipt).toHaveBeenCalledTimes(1);
+    expect(away.pulseDrawer).toHaveBeenCalledTimes(1);
   });
 
   it('say why a receipt did not print', async () => {

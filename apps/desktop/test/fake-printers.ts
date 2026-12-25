@@ -13,6 +13,7 @@ export interface FakePrinters extends PrintersBridge {
   readonly printPage: ReturnType<typeof vi.fn<PrintersBridge['printPage']>>;
   readonly printLabels: ReturnType<typeof vi.fn<PrintersBridge['printLabels']>>;
   readonly printReceipt: ReturnType<typeof vi.fn<PrintersBridge['printReceipt']>>;
+  readonly pulseDrawer: ReturnType<typeof vi.fn<PrintersBridge['pulseDrawer']>>;
 }
 
 export function fakePrinters(
@@ -65,6 +66,7 @@ export function fakePrinters(
       return Promise.resolve();
     },
     printReceipt: vi.fn<PrintersBridge['printReceipt']>(() => Promise.resolve(result)),
+    pulseDrawer: vi.fn<PrintersBridge['pulseDrawer']>(() => Promise.resolve(result)),
   };
 }
 

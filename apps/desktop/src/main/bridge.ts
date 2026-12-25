@@ -14,8 +14,11 @@ export interface PrinterInfo {
   readonly displayName: string;
 }
 
-/** None chosen yet, the chosen one is gone (unplugged, renamed), or Windows refused the job. */
-export type PrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
+/**
+ * None chosen yet, the chosen one is gone (unplugged, renamed), Windows refused the job, or the job
+ * still waits in the Windows queue (printer off, out of paper, slow) and prints once it can.
+ */
+export type PrintProblem = 'noPrinter' | 'printerMissing' | 'failed' | 'waiting';
 
 export type PrintResult =
   { readonly ok: true } | { readonly ok: false; readonly problem: PrintProblem };
@@ -54,6 +57,11 @@ export interface PrintersBridge {
   setOpensDrawer(on: boolean): Promise<void>;
   /** ESC/POS bytes as one RAW job on the receipt printer. */
   printReceipt(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
+  /**
+   * The cash drawer's pulse on the receipt printer. One the printer does not take at once is taken
+   * off the queue, so the drawer never opens by itself later.
+   */
+  pulseDrawer(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
 }
 
 export type UpdateState =

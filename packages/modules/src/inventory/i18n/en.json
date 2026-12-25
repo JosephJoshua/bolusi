@@ -1223,6 +1223,7 @@
       "noPrinter": "Choose the label printer first.",
       "printerMissing": "The label printer was not found. Check its cable and power, then try again.",
       "failed": "The labels did not print. Check the printer, then try again.",
+      "waiting": "The printer has not finished yet. If no paper has come out, check the printer. It prints by itself once the printer is ready, so do not print again.",
       "stuck": "The label sheet could not be prepared. Try again."
     },
     "discard": {

@@ -25,8 +25,11 @@ export interface PickedFile {
   readonly bytes: Uint8Array;
 }
 
-/** Why a label job did not print: no label printer chosen, the chosen one is gone, or it failed. */
-export type LabelPrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
+/**
+ * Why a label job did not print: no label printer chosen, the chosen one is gone, it failed, or it
+ * still waits in the PC's print queue and comes out once the printer is ready.
+ */
+export type LabelPrintProblem = 'noPrinter' | 'printerMissing' | 'failed' | 'waiting';
 
 /**
  * Where barcode labels print: the PC's label printer, a 40 × 30 mm thermal roll apart from the
