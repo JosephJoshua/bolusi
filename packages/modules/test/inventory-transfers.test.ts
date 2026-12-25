@@ -805,6 +805,18 @@ describe('cancelling', () => {
   });
 });
 
+/** Sent from this store to Toko B, from its stock. */
+const KIRIMAN = {
+  place: 'stock',
+  direction: 'out',
+  fromStoreId: 'a',
+  toStoreId: 'b',
+} as const;
+const STORES = [
+  { id: 'a', name: 'Toko A' },
+  { id: 'b', name: 'Toko B' },
+] as unknown as Parameters<typeof lineProgress>[2];
+
 describe('how a part on a transfer reads', () => {
   const line = (change: Partial<TransferDetailRow['lines'][number]>) => ({
     itemId: 'i',
@@ -818,6 +830,7 @@ describe('how a part on a transfer reads', () => {
     arrivedLate: 0,
     broken: 0,
     damaged: 0,
+    charged: 0,
     missing: 3,
     ...change,
   });
@@ -830,7 +843,7 @@ describe('how a part on a transfer reads', () => {
 
   test('a settled part says what came of it, not only what arrived', () => {
     const settled = line({ arrived: 1, back: 1, lost: 1, missing: 0 });
-    expect(lineProgress(settled, 'stock')).toBe('1 dari 3 sampai · 1 kembali ke stok');
+    expect(lineProgress(settled, KIRIMAN, STORES)).toBe('1 dari 3 sampai · 1 kembali ke stok');
     // What was lost stays the thing to look at.
     expect(lineStatus(settled, 'done')).toBe('1 hilang');
   });

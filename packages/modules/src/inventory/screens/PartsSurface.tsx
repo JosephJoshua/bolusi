@@ -44,7 +44,7 @@ import { CountStep } from './CountStep.js';
 import { OpeningCostStep } from './OpeningCostStep.js';
 import { RusakStep } from './RusakStep.js';
 import { WithPurchasing, type PurchasingRuntime } from '../../purchasing/runtime.js';
-import type { PriceEdit } from '../../sales/item-prices.js';
+import { ofOption, type PriceEdit } from '../../sales/item-prices.js';
 import { PriceStep } from '../../sales/screens/ItemPrices.js';
 import type { RusakMove } from '../item-actions.js';
 import { FilterStep } from './FilterStep.js';
@@ -439,10 +439,10 @@ function PartsViews({
           <PriceStep
             chrome={chrome}
             // An option's own price is the option's; the rest are its product's, shared by all.
-            itemId={view.list === 'option' ? view.part.id : (view.part.productId ?? view.part.id)}
+            itemId={ofOption(view.list) ? view.part.id : (view.part.productId ?? view.part.id)}
             itemName={productName(view.part)}
-            optionName={view.list === 'option' ? (optionValue(view.part) ?? undefined) : undefined}
-            forProduct={view.list !== 'option' && view.part.productId !== null}
+            optionName={ofOption(view.list) ? (optionValue(view.part) ?? undefined) : undefined}
+            forProduct={!ofOption(view.list) && view.part.productId !== null}
             list={view.list}
             cost={view.cost}
             onDone={(saved) =>

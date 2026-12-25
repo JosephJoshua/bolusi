@@ -62,7 +62,7 @@ export function useOddCostCheck(
       first === undefined || asked !== key
         ? null
         : odd.length === 1
-          ? ti('inventory.cost.oddAsk', { name: first.name, last: formatMoney(first.before) })
+          ? ti('inventory.cost.oddAsk', { name: first.name })
           : ti('inventory.cost.oddAskMany', { count: odd.length }),
     passes: () => {
       if (first === undefined || asked === key) return true;

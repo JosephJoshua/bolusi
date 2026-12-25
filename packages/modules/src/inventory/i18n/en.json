@@ -103,6 +103,7 @@
     "adjustmentMismatch": "The adjustment does not match the count.",
     "notCounted": "An opening cost is only for counted stock.",
     "openingCostTaken": "This item already has a buy price at this store.",
+    "openingCostSentOn": "This item was already sent to another store or returned at the old buy price, so its opening price can no longer be changed.",
     "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
     "notReversed": "The items from this receipt have not been taken out of stock.",
     "alreadyVoided": "This receipt has already been voided.",
@@ -459,8 +460,8 @@
     "payout": "Payout",
     "payoutSince": "In force since {date}",
     "oddLast": "Last price {last}. Check it again.",
-    "oddAsk": "The buy price of {name} is far from its last one ({last}). Press again if it is right.",
-    "oddAskMany": "{count} buy prices are far from their last ones. Press again if they are right."
+    "oddAsk": "Is the buy price of {name} right? Press again to save.",
+    "oddAskMany": "{count} buy prices are far from their last ones. Are they right? Press again to save."
   },
   "bulk": {
     "open": "Add many",
@@ -524,7 +525,11 @@
     "unmatched": "{names} not in this list, so left out.",
     "unmatchedMore": "{names} and {count} more not in this list, so left out.",
     "first": "These are the first {count} items. After saving, open again for the next ones.",
-    "none": "No items to price."
+    "none": "No items to price.",
+    "far": "Was {amount}. Check it again.",
+    "doubtful": "{count} prices to check",
+    "noCost": "None yet",
+    "repeated": "{names} came more than once with different prices, so they were skipped."
   },
   "transfer": {
     "section": "Transfers",
@@ -572,7 +577,8 @@
       "voidReason": "Reason: {reason}",
       "note": "Note: {note}",
       "brokenCount": "{count} broken, awaiting a decision",
-      "damagedCount": "{count} broken, sender pays"
+      "paidHere": "{count} broken, this store pays",
+      "paidBy": "{count} broken, {store} pays"
     },
     "outcome": {
       "back": "Back in {place}",
@@ -703,12 +709,13 @@
     "broken": {
       "chip": "Some are broken",
       "add": "Some are broken",
-      "remove": "None are broken",
+      "remove": "Remove the broken items",
       "qty": "Broken",
       "rest": "{count} go into stock",
       "all": "All broken, none go into stock",
       "photo": "Photo of the broken items",
-      "needPhoto": "Take a photo of the broken items first.",
+      "takePhoto": "Take a photo of the broken items",
+      "split": "{whole} go into stock, {broken} reported broken.",
       "note": "What is broken (optional)",
       "hint": "Broken items don’t go into stock. The owner of {store} decides who pays.",
       "report": "Report as broken",
@@ -723,9 +730,15 @@
       "decideTitle": "Who pays?",
       "open": "{count} broken",
       "here": "This store",
-      "hereHint": "Goes into Rusak here. {store} doesn’t pay.",
-      "thereHint": "Goes into Rusak there and still counts as received.",
-      "thereHintPriced": "Goes into Rusak there and is still paid at the shipping price.",
+      "hereHint": "This store takes the loss, {store} doesn’t pay. The items go into Rusak here.",
+      "hereHintAmount": "This store loses {amount}, {store} doesn’t pay. The items go into Rusak here.",
+      "thereHint": "{store} takes the loss. The items go into Rusak there.",
+      "thereHintAmount": "{store} loses {amount}. The items go into Rusak there.",
+      "thereHintPriced": "{store} still pays {amount}. The items go into Rusak there.",
+      "confirmTitle": "Save this decision?",
+      "confirmLine": "{store} pays for {lines}.",
+      "confirmFinal": "This decision can’t be changed.",
+      "confirm": "Yes, save",
       "decideNote": "Note (optional)",
       "pickFirst": "Pick who pays first.",
       "paidHere": "Broken, this store pays",
@@ -738,11 +751,14 @@
         "reported": "Broken items reported to the sending store.",
         "receivedSome": "Added to stock. The broken ones were reported to the sending store.",
         "decided": "Decision saved.",
+        "decidedHere": "Saved. This store pays.",
+        "decidedThere": "Saved. The receiving store pays.",
         "withdrawn": "Broken report taken back."
       }
     },
     "rusak": {
-      "action": "Send to the Gudang",
+      "action": "Send broken ones to the Gudang",
+      "doneSent": "Broken items sent to the Gudang.",
       "title": "Send broken items",
       "sent": "Broken items. They go into Rusak at {store}.",
       "received": "Broken items. They go into Rusak here.",
@@ -1086,11 +1102,11 @@
   },
   "opening": {
     "title": "Opening cost",
-    "field": "Cost per piece",
+    "field": "Buy price per piece",
     "note": "Used as the average cost in this store.",
     "was": "Was {amount}. The average cost is worked out again.",
     "save": "Save cost",
-    "empty": "Enter the cost per piece first.",
+    "empty": "Enter the buy price per piece first.",
     "done": "Opening cost saved."
   },
   "sheet": {

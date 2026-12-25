@@ -43,6 +43,8 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'moreThanInStock',
   // Changing why a move into Rusak broke (rules.ts rusakCauseChangedRule).
   'notIntoRusak',
+  // Correcting Modal awal (rules.ts openingCostSetRule).
+  'openingCostSentOn',
   // Transfers between stores (transfers/rules.ts).
   'transferNotFound',
   'transferMismatch',

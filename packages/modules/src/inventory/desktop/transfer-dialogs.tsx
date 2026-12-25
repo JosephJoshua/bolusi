@@ -234,7 +234,7 @@ export function ReceiveTransferDialog({
   /** Gets what the save did, to say on the transfer. */
   readonly onDone: (said: InventoryKey) => void;
 }): React.JSX.Element {
-  const { runner, counts, setCount, broken, note, setNote, problem, saveLabel, dirty, save } =
+  const { runner, counts, setCount, broken, note, setNote, primary, split, dirty } =
     useReceiveTransfer(transfer, onDone);
   const stores = useStores();
   const testId = 'inventory.desk.receiveTransfer';
@@ -246,18 +246,10 @@ export function ReceiveTransferDialog({
       dirty={dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={saveLabel}
-      onSubmit={save}
-      submitDisabled={problem !== null}
-      hint={
-        problem === null
-          ? null
-          : ti(
-              problem === 'needPhoto'
-                ? 'inventory.transfer.broken.needPhoto'
-                : 'inventory.transfer.receive.nothing',
-            )
-      }
+      submitLabel={primary.label}
+      onSubmit={primary.run}
+      submitDisabled={!primary.ready}
+      hint={primary.ready ? split : ti('inventory.transfer.receive.nothing')}
       size="md"
       testId={testId}
     >

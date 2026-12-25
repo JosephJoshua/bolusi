@@ -248,15 +248,20 @@ test('pieces that arrive broken are reported with a photo, and not counted in', 
   await tap(page, 'inventory.receiveTransfer.broken');
   const line = page.locator('[data-testid^="inventory.receiveTransfer.line."]').first();
   await line.locator('[data-testid$=".broken"] [aria-label="Tambah"]').first().click();
-  await expect(page.getByText('Foto barang yang rusak dulu.')).toBeVisible();
+  // Until there is a photo, the step's one button takes it.
+  const primary = page.getByTestId('inventory.receiveTransfer.primary').last();
+  await expect(primary).toContainText('Ambil foto barang rusak');
   await shoot(page, 'phone-15-broken-counted');
-  await tap(page, 'inventory.receiveTransfer.broken.photo');
+  await primary.click();
   await page
     .getByTestId('inventory.receiveTransfer.broken.thumb.image')
     .first()
     .scrollIntoViewIfNeeded();
   await shoot(page, 'phone-16-broken-photo');
-  await page.getByTestId('inventory.receiveTransfer.primary').last().click();
+  await expect(page.getByTestId('inventory.receiveTransfer.question')).toContainText(
+    '1 dilaporkan rusak',
+  );
+  await primary.click();
   await expect(page.getByTestId('inventory.transfer.brokenHint')).toBeVisible();
   await shoot(page, 'phone-17-broken-reported');
   await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
@@ -282,6 +287,13 @@ test('the sending owner sees the photo and says who pays', async ({ page }) => {
   await shoot(page, 'phone-22-decide-photo');
   await page.getByTestId('inventory.decideBroken.viewer').getByLabel('Tutup').first().click();
   await page.getByTestId('inventory.decideBroken.primary').last().click();
+  const confirm = page.getByTestId('inventory.decideBroken.confirm').first();
+  await expect(confirm).toContainText('Toko ini menanggung');
+  await shoot(page, 'phone-22b-decide-confirm');
+  await page.getByText('Ya, simpan', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Toko ini yang menanggung.',
+  );
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
   await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
   await shoot(page, 'phone-23-decided');

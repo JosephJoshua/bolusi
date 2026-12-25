@@ -104,6 +104,48 @@ describe('addItems', () => {
     expect(await unpriced()).toEqual(['Obeng']);
   });
 
+  test('an option added at a store price leaves the options the product already has alone', async () => {
+    const h = await harness(7621);
+    const { categoryId } = (await h.runInventory('addCategory', CASES, h.ownerId)) as {
+      categoryId: string;
+    };
+    const umum = h.tenantId;
+    const add = async (warna: string, price: number, priceList: 'list' | 'store') =>
+      (
+        (await h.runInventory(
+          'addItems',
+          {
+            items: [
+              {
+                ...colour(warna, 'iPhone 13'),
+                categoryId,
+                prices: [{ categoryId: umum, price }],
+              },
+            ],
+            priceList,
+          },
+          h.ownerId,
+        )) as { itemIds: string[] }
+      ).itemIds[0]!;
+    const umumOf = async (itemIds: string[]) =>
+      (
+        (await h.salesQuery('itemPrices', { itemIds }, h.ownerId)).rows as {
+          prices: { categoryId: string; price: number; optionStore: number | null }[];
+        }[]
+      ).map((one) => {
+        const { price, optionStore } = one.prices.find((p) => p.categoryId === umum)!;
+        return [price, optionStore];
+      });
+    const hitam = await add('Hitam', 50_000, 'list');
+    const biru = await add('Biru', 50_000, 'store');
+    const emas = await add('Emas', 65_000, 'store');
+    expect(await umumOf([hitam, biru, emas])).toEqual([
+      [50_000, null],
+      [50_000, null],
+      [65_000, 65_000],
+    ]);
+  });
+
   test('adds every item with its count in one save', async () => {
     const h = await harness(7601);
     const categoryId = await lcdCategory(h);

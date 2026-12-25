@@ -8,6 +8,8 @@ import { useActionRunner, type ActionRunner } from '../../screen-kit/index.js';
 
 import { useInventoryRuntime } from '../runtime.js';
 import type { BrokenPayer } from './damage.js';
+import { decisionText } from './damage-view.js';
+import { useStores } from './stores.js';
 import {
   brokenOf,
   canDecide,
@@ -24,7 +26,6 @@ import {
   settleCountSet,
   settleStart,
   type BrokenPayers,
-  type ReceiveProblem,
   type SendDraft,
   type SettleCounts,
   type SettleProblem,
@@ -80,12 +81,14 @@ export interface ReceiveTransferForm {
   } | null;
   readonly note: string;
   readonly setNote: (note: string) => void;
-  /** Why it cannot be saved yet, or null. */
-  readonly problem: ReceiveProblem | null;
-  /** What saving is called: into stock, or only a report when everything that came is broken. */
-  readonly saveLabel: string;
+  /**
+   * The step's one button: into stock, only a report when everything that came is broken, or the
+   * camera while the broken pieces have no photo yet.
+   */
+  readonly primary: { readonly label: string; readonly run: () => void; readonly ready: boolean };
+  /** "6 masuk ke stok, 1 dilaporkan rusak": what saving does, once some is broken; else null. */
+  readonly split: string | null;
   readonly dirty: boolean;
-  readonly save: () => void;
 }
 
 /** What arrived: each line starts at what is still awaited. */
@@ -110,6 +113,31 @@ export function useReceiveTransfer(
   );
   const camera = runtime.capturePhoto;
   const allBroken = brokenTotal > 0 && brokenTotal === total;
+  const problem = receiveProblem(counts, draft);
+  const takePhoto = (): void => {
+    if (camera === undefined) return;
+    void runner
+      .run(() => camera({ title: ti('inventory.transfer.broken.photo') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
+      });
+  };
+  const save = (): void => {
+    void runner
+      .run(() => runtime.run('receiveTransfer', receiveInput(transfer, counts, note, draft)))
+      .then((result) => {
+        if (result === undefined) return;
+        onDone(
+          allBroken
+            ? 'inventory.transfer.broken.done.reported'
+            : brokenTotal > 0
+              ? 'inventory.transfer.broken.done.receivedSome'
+              : transfer.place === 'rusak'
+                ? 'inventory.transfer.rusak.done'
+                : 'inventory.transfer.done.received',
+        );
+      });
+  };
   return {
     runner,
     broken:
@@ -123,18 +151,25 @@ export function useReceiveTransfer(
             set: (itemId, qty) => setBrokenCounts((now) => ({ ...now, [itemId]: qty })),
             total: brokenTotal,
             photo,
-            takePhoto: () => {
-              void runner
-                .run(() => camera({ title: ti('inventory.transfer.broken.photo') }))
-                .then((captured) => {
-                  if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
-                });
-            },
+            takePhoto,
           },
-    problem: receiveProblem(counts, draft),
-    saveLabel: allBroken
-      ? ti('inventory.transfer.broken.report')
-      : ti('inventory.transfer.receive.save', { place: placeWord(transfer.place) }),
+    primary:
+      problem === 'needPhoto'
+        ? { label: ti('inventory.transfer.broken.takePhoto'), run: takePhoto, ready: true }
+        : {
+            label: allBroken
+              ? ti('inventory.transfer.broken.report')
+              : ti('inventory.transfer.receive.save', { place: placeWord(transfer.place) }),
+            run: save,
+            ready: problem === null,
+          },
+    split:
+      brokenTotal === 0 || allBroken
+        ? null
+        : ti('inventory.transfer.broken.split', {
+            whole: total - brokenTotal,
+            broken: brokenTotal,
+          }),
     counts,
     setCount: (itemId, qty) => setCounts((now) => ({ ...now, [itemId]: qty })),
     note,
@@ -144,22 +179,6 @@ export function useReceiveTransfer(
       note !== '' ||
       brokenTotal > 0 ||
       draft.photo !== null,
-    save: () => {
-      void runner
-        .run(() => runtime.run('receiveTransfer', receiveInput(transfer, counts, note, draft)))
-        .then((result) => {
-          if (result === undefined) return;
-          onDone(
-            allBroken
-              ? 'inventory.transfer.broken.done.reported'
-              : brokenTotal > 0
-                ? 'inventory.transfer.broken.done.receivedSome'
-                : transfer.place === 'rusak'
-                  ? 'inventory.transfer.rusak.done'
-                  : 'inventory.transfer.done.received',
-          );
-        });
-    },
   };
 }
 
@@ -218,12 +237,22 @@ export interface DecideBrokenForm {
   /** Every part has its payer. */
   readonly ready: boolean;
   readonly dirty: boolean;
+  /** Set once saving was asked: what the decision comes to, said before it stands for good. */
+  readonly confirming: string | null;
+  readonly ask: () => void;
+  readonly back: () => void;
   readonly save: () => void;
 }
 
 /** The sending owner says, part by part, who pays for the pieces that came in broken. */
-export function useDecideBroken(transfer: TransferDetailRow, onDone: () => void): DecideBrokenForm {
+export function useDecideBroken(
+  transfer: TransferDetailRow,
+  /** Gets who pays, to say. */
+  onDone: (said: InventoryKey) => void,
+): DecideBrokenForm {
   const runtime = useInventoryRuntime();
+  const stores = useStores();
+  const [asked, setAsked] = useState(false);
   const runner = useActionRunner();
   const [payers, setPayers] = useState<BrokenPayers>({});
   const [note, setNote] = useState('');
@@ -235,11 +264,23 @@ export function useDecideBroken(transfer: TransferDetailRow, onDone: () => void)
     setNote,
     ready: canDecide(transfer, payers),
     dirty: Object.keys(payers).length > 0 || note !== '',
+    confirming: asked ? decisionText(transfer, payers, stores) : null,
+    ask: () => setAsked(true),
+    back: () => setAsked(false),
     save: () => {
+      setAsked(false);
+      const picked = new Set(Object.values(payers));
       void runner
         .run(() => runtime.run('decideBroken', decideInput(transfer, payers, note)))
         .then((result) => {
-          if (result !== undefined) onDone();
+          if (result === undefined) return;
+          onDone(
+            picked.size > 1
+              ? 'inventory.transfer.broken.done.decided'
+              : picked.has('sender')
+                ? 'inventory.transfer.broken.done.decidedHere'
+                : 'inventory.transfer.broken.done.decidedThere',
+          );
         });
     },
   };

@@ -2200,11 +2200,14 @@ The owner chose these six from the audit's list of what was missing.
   price per price category. "Ubah harga" puts ticked items on one sheet (PC) or one step (phone);
   a list pasted from Excel lands on the items it names. "Belum ada harga" lists items Umum cannot
   buy, and "Isi harga" fills them in. The business's list is the main owner's; a store owner sets
-  the store's own. Options of one product share a row, except one priced apart. A price under cost
-  is warned about, never refused.
-- **A mistyped Modal awal can be corrected** by whoever reads costs, at any time, also after later
-  deliveries: the average is worked out again from that count on, as when a delivery's price is
-  fixed.
+  the store's own, also for one option alone. Options of one product share a row, except one priced
+  apart. An option added to a product never changes the price of those it has. A price under cost, or
+  far from the one it replaces, is warned about, never refused. A name pasted more than once with
+  different prices is left out and said.
+- **A mistyped Modal awal can be corrected** by whoever reads costs, also after later deliveries:
+  the average is worked out again from that count on, as when a delivery's price is fixed. Once
+  pieces went to another store or back to a supplier it stays, since those left at a cost taken from
+  it. A correction far from the old price is flagged for the owner.
 - **"Diganti" or "Ditolak" recorded by mistake can be undone** by an owner, with a reason, while
   the pieces it brought in are still in the store: they leave again, the return waits for the
   supplier once more, and the undone answer stays in its history. A credit is still undone with
@@ -2217,15 +2220,16 @@ The owner chose these six from the audit's list of what was missing.
 - **A typed buy price far from the last one is asked about once.** At least twice, or at most half,
   the item's last price in the store: receiving, pricing a delivery and a supplier bill say the last
   price and save on a second press. The server flags it for the owner in Perlu dicek until it is
-  checked or put right, and flags a single count of 100 or more that is ten times what the store
+  checked or put right, again when a checked price is changed, and flags a single count of 100 or more that is ten times what the store
   held. Nothing is refused, and the first price or first count of an item is never asked about.
 - **Pieces that arrive broken in a Kiriman are reported, with a photo,** while receiving. They enter
   nobody's stock until the sending store's owner decides, each time and per item, who pays (owner's
   choice, 2026-12-25). The sending store: they come back into its Rusak and the receiving store
   owes nothing for them. The receiving store: they come into its Rusak at harga kirim, and that
-  arrival cannot be voided there. The report can be taken back until then. "Kiriman dengan barang
-  rusak" in Perlu dicek lists what waits.
-- **Broken parts go back to a Gudang as Rusak.** "Kirim ke Gudang" on an item with Rusak sends them
+  arrival cannot be voided there; its owner sees each one in Perlu dicek ("Rusak dari toko lain").
+  The report can be taken back until then. "Kiriman dengan barang rusak" in Perlu dicek lists what
+  waits.
+- **Broken parts go back to a Gudang as Rusak.** "Kirim yang rusak ke Gudang" on an item with Rusak sends them
   by Kiriman, never more than Rusak holds and never to a shop. They come into the Gudang's Rusak,
   what the store owes falls by what they cost the store, and the Gudang's owner sees each arrival in
   Perlu dicek.

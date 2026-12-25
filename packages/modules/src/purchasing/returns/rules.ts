@@ -337,13 +337,21 @@ export const returnAnswerVoidedRule: Rule = async (op, { db }) => {
   requireVoidReason(op);
   const answer = await db
     .selectFrom('purchasingReturnSettlements')
-    .select('outcome')
+    .select(['outcome', 'at'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .executeTakeFirst();
   const undone = await undoneAnswer(db, op);
   requireStandingAnswer(op.entityId, answer, undone?.storeId === (op.storeId ?? ''));
+  // Changes are read in the order of their clocks: an undo dated before its answer would find
+  // nothing to undo, and leave the answer standing with its parts gone.
+  if (op.timestamp <= Number(answer.at)) {
+    throw refuse('answerBackdated', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'timestamp', issue: 'before the answer it undoes' },
+    });
+  }
   const lines = await db
     .selectFrom('purchasingReturnSettlementLines')
     .select(['itemId', 'qty'])

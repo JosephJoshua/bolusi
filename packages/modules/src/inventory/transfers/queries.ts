@@ -21,6 +21,8 @@ import {
   transferActions,
   type TransferLineState,
   type TransferState,
+  cameIn,
+  unanswered,
 } from './state.js';
 
 type Qctx = QueryContext<InventoryDatabase>;
@@ -136,8 +138,8 @@ function toRow(
     brokenQty: state.lines.reduce((sum, line) => sum + Math.max(0, line.broken), 0),
     lineCount: state.lines.length,
     sentQty: state.lines.reduce((sum, line) => sum + line.sent, 0),
-    arrivedQty: state.lines.reduce((sum, line) => sum + line.arrived, 0),
-    missingQty: state.lines.reduce((sum, line) => sum + Math.max(0, line.missing), 0),
+    arrivedQty: state.lines.reduce((sum, line) => sum + cameIn(line), 0),
+    missingQty: state.lines.reduce((sum, line) => sum + unanswered(line), 0),
     sentAt,
     sentBy: state.sentBy,
     sentByName: names.get(state.sentBy) ?? null,

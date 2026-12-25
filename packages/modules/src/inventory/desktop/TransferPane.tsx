@@ -116,13 +116,7 @@ function TaskDialogFor({
     case 'receive':
       return <ReceiveTransferDialog transfer={transfer} onClose={onClose} onDone={onDone} />;
     case 'decide':
-      return (
-        <DecideBrokenDialog
-          transfer={transfer}
-          onClose={onClose}
-          onDone={() => onDone('inventory.transfer.broken.done.decided')}
-        />
-      );
+      return <DecideBrokenDialog transfer={transfer} onClose={onClose} onDone={onDone} />;
     case 'damagePhoto':
       return (
         <DamagePhotoViewer photo={task.photo} about={transfer.transferNumber} onClose={onClose} />

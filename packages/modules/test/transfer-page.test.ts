@@ -37,6 +37,7 @@ const line = (over: Partial<TransferLineState> = {}): TransferLineState => ({
   arrivedLate: 0,
   broken: 0,
   damaged: 0,
+  charged: 0,
   missing: 4,
   ...over,
 });

@@ -177,7 +177,12 @@ export function transferPage(
             },
           ]),
       {
-        ...linesBlock(row, prices?.query.status === 'ready' ? prices.query.data : [], setsPrices),
+        ...linesBlock(
+          row,
+          stores,
+          prices?.query.status === 'ready' ? prices.query.data : [],
+          setsPrices,
+        ),
         ...(settleQuietly
           ? {
               action: {
@@ -225,6 +230,7 @@ export function transferPage(
 /** Each part; for whoever sees harga kirim, what the store pays for it and for all of them. */
 function linesBlock(
   row: TransferDetailRow,
+  stores: readonly StoreChoice[],
   prices: readonly ShippingPriceRow[],
   setsPrices: boolean,
 ): RecordBlock<TransferMove> {
@@ -240,6 +246,7 @@ function linesBlock(
       lineRow(
         row,
         line,
+        stores,
         prices.find((price) => price.itemId === line.itemId),
         setsPrices,
       ),
@@ -262,6 +269,7 @@ function linesBlock(
 function lineRow(
   row: TransferDetailRow,
   line: TransferLineState,
+  stores: readonly StoreChoice[],
   price: ShippingPriceRow | undefined,
   setsPrices: boolean,
 ): RecordRow<TransferMove> {
@@ -270,7 +278,7 @@ function lineRow(
     id: `line.${line.itemId}`,
     title: line.name,
     detail: [
-      lineProgress(line, row.place),
+      lineProgress(line, row, stores),
       ...(costs === null ? [] : [costs.value, costs.source]),
     ].join('\n'),
     warning: lineStatus(line, row.stage),

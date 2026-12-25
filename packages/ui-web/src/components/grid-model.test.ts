@@ -236,6 +236,20 @@ describe('pasting into set rows by name', () => {
     expect(result.unmatched).toEqual(['Tidak ada', 'Kabel']);
   });
 
+  it('leaves out a name that came twice with different prices, and a blank changes nothing', () => {
+    const result = paste([
+      ['Nama', 'Umum', 'Agen'],
+      ['Baterai A03', '20', '15'],
+      ['LCD A03', '', '9'],
+      ['Baterai A03', '30', '15'],
+      ['LCD A03', '', '9'],
+    ]);
+    expect(result.repeated).toEqual(['Baterai A03']);
+    expect(result.rows.map((r) => r.cells['umum'])).toEqual(['1', undefined, undefined, undefined]);
+    expect(result.rows[0]!.cells['agen']).toBe('9');
+    expect(result.unmatched).toEqual([]);
+  });
+
   it('matches without headings when the block starts on the names', () => {
     const result = paste([['Baterai A03', '20']]);
     expect(result.rows.map((r) => r.cells['umum'])).toEqual(['1', '20', undefined, undefined]);

@@ -25,6 +25,17 @@ interface Moment {
 }
 
 /**
+ * Whether a movement's price is one somebody typed for goods bought: a delivery's, or Modal awal.
+ * What a Kiriman, or a supplier's replacement, comes in at is worked out by the server.
+ */
+const priceTyped = (movement: {
+  readonly kind: string;
+  readonly useKind: string | null;
+}): boolean =>
+  movement.kind === 'counted' ||
+  (movement.kind === 'received' && movement.useKind === 'purchase_receipt');
+
+/**
  * What a piece of each item cost this store at its last priced delivery (or Modal awal), before
  * `before` when given. A delivery recorded by mistake never was one.
  */
@@ -41,7 +52,7 @@ export async function lastCostsOf(
     .innerJoin('inventoryMovements as m', (join) =>
       join.onRef('m.id', '=', 'c.movementId').onRef('m.tenantId', '=', 'c.tenantId'),
     )
-    .select(['m.id', 'm.itemId', 'm.at', 'c.unitCost'])
+    .select(['m.id', 'm.itemId', 'm.at', 'm.kind', 'm.useKind', 'c.unitCost'])
     .where('m.tenantId', '=', scope.tenantId)
     .where('m.storeId', '=', scope.storeId)
     .where('m.itemId', 'in', [...itemIds])
@@ -60,7 +71,7 @@ export async function lastCostsOf(
     )
     .execute();
   const latest = new Map<string, Moment>();
-  for (const row of rows) {
+  for (const row of rows.filter(priceTyped)) {
     const moment = { at: Number(row.at), id: row.id };
     if (before !== undefined && !earlier(moment, before)) continue;
     const found = latest.get(row.itemId);
@@ -80,8 +91,10 @@ export interface OddCostRow {
   readonly itemName: string;
   readonly qty: number;
   readonly unitCost: number;
-  /** The price of the delivery before it. */
+  /** The price of the delivery before it; for a corrected Modal awal, what it said before. */
   readonly lastCost: number;
+  /** Whether this price replaced another on the same goods. */
+  readonly corrected: boolean;
   /** The delivery it came in with; null for Modal awal. */
   readonly receiptId: string | null;
   /** Who typed it: their id as `oddCostsOf` reads it, their name as `oddCosts` answers. */
@@ -103,15 +116,18 @@ export async function oddCostsOf(
     )
     .innerJoin('inventoryItems as i', 'i.id', 'm.itemId')
     .select(['m.id', 'm.itemId', 'm.at', 'm.kind', 'm.qty', 'm.counted', 'm.useKind', 'm.useId'])
-    .select(['i.name', 'c.unitCost', 'c.userId', 'c.at as typedAt'])
+    .select(['i.name', 'c.unitCost', 'c.replacedCost', 'c.userId', 'c.at as typedAt'])
     .where('m.tenantId', '=', scope.tenantId)
     .where('m.storeId', '=', scope.storeId)
     .where('m.id', 'in', [...movementIds])
     .execute();
   const out: OddCostRow[] = [];
-  for (const row of rows) {
+  for (const row of rows.filter(priceTyped)) {
     const before = { at: Number(row.at), id: row.id };
-    const last = (await lastCostsOf(db, scope, [row.itemId], before)).get(row.itemId);
+    const replaced = row.replacedCost === null ? undefined : Number(row.replacedCost);
+    const last =
+      (await lastCostsOf(db, scope, [row.itemId], before)).get(row.itemId) ??
+      (row.kind === 'counted' ? replaced : undefined);
     const unitCost = Number(row.unitCost);
     if (last === undefined || !costFar(unitCost, last)) continue;
     out.push({
@@ -120,6 +136,7 @@ export async function oddCostsOf(
       qty: Number(row.kind === 'counted' ? (row.counted ?? row.qty) : row.qty),
       unitCost,
       lastCost: last,
+      corrected: replaced !== undefined,
       receiptId: row.useKind === 'purchase_receipt' ? row.useId : null,
       typedBy: row.userId,
       typedAt: Number(row.typedAt),

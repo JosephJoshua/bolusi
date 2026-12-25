@@ -53,6 +53,7 @@ import { LabelDialog } from './LabelDialog.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { SendDialog } from './transfer-dialogs.js';
 import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
+import { sentNotice } from '../transfers/form.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -598,9 +599,7 @@ export function PartPane({
             setTask('none');
             setDone(
               ti(
-                task.ask.place === 'rusak'
-                  ? 'inventory.transfer.done.sent'
-                  : 'inventory.request.done.asked',
+                task.ask.place === 'rusak' ? sentNotice(task.ask) : 'inventory.request.done.asked',
               ),
             );
           }}

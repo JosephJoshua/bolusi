@@ -218,7 +218,8 @@ export const addItemsInput = z
 /**
  * The prices to save for items just added. An option of a product sells at its product's price, so
  * the first option's price becomes the product's, and only one that differs is the option's own.
- * `known` is what a product already charges.
+ * `known` is what a product already charges: in a store, what it pays there however that is set, so
+ * an option added there never changes the price of the options the product already has.
  */
 export function pricesOfAdded(
   added: readonly {
@@ -339,7 +340,7 @@ async function addedPriceOps(
       for (const price of row.prices) {
         known.set(
           priceKey(row.itemId, price.categoryId),
-          priceList === 'list' ? price.listPrice : price.storePrice,
+          priceList === 'list' ? price.listPrice : price.price,
         );
       }
     }

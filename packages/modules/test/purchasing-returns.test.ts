@@ -641,6 +641,42 @@ describe('undoing an answer entered wrong', () => {
     await expectRefused(undo(), 'VALIDATION_FAILED', 'inventory.refusal.stockMovedOn');
   });
 
+  test('an undo dated before its answer is refused: read in clock order it would undo nothing', async () => {
+    const h = await harness(7655);
+    const { settlementId, undo } = await answered(h, 'replaced');
+    await undo();
+    const ops = await h.ownOps();
+    const undone = ops.find((op) => op.type === 'purchasing.return_answer_voided')!;
+    const settled = ops.find((op) => op.type === 'purchasing.return_settled')!;
+    // As the server judges it: the answer stands, its parts taken back out.
+    const { at, ...answer } = await h.db
+      .selectFrom('purchasingReturnUndone')
+      .selectAll()
+      .executeTakeFirstOrThrow()
+      .then((row) => ({
+        id: row.id,
+        tenantId: row.tenantId,
+        storeId: row.storeId,
+        returnId: row.returnId,
+        outcome: row.outcome,
+        note: row.note,
+        userId: row.settledBy,
+        at: row.settledAt,
+      }));
+    await h.db.deleteFrom('purchasingReturnUndone').execute();
+    await h.db
+      .insertInto('purchasingReturnSettlements')
+      .values({ ...answer, at })
+      .execute();
+    await expectRefused(
+      h.checkRule({ ...undone, timestamp: settled.timestamp - 1 } as SignedOperation),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.answerBackdated',
+    );
+    await expect(h.checkRule(undone)).resolves.toBeUndefined();
+    expect(settlementId).toBe(answer.id);
+  });
+
   test('a device that sends the undo without its stock, or stock from the wrong place, is refused', async () => {
     const h = await harness(7654);
     const { itemId, settlementId, returnNumber } = await answered(h, 'refused');
@@ -648,6 +684,7 @@ describe('undoing an answer entered wrong', () => {
     await expectRefused(
       h.checkRule({
         ...settled,
+        timestamp: settled.timestamp + 1,
         type: 'purchasing.return_answer_voided',
         payload: { reason: 'Salah' },
       } as SignedOperation),

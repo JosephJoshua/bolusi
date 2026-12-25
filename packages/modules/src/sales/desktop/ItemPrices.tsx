@@ -16,6 +16,7 @@ import {
   fieldNote,
   PRICE_EDIT_LABEL,
   PRICE_EDIT_TITLE,
+  ofOption,
   priceEdits,
   priceNote,
   productPricesNote,
@@ -43,7 +44,6 @@ export function ItemPricesSection({
   readonly cost: number | null;
 }): React.JSX.Element {
   const runtime = useSalesRuntime();
-  const editors = priceEdits(runtime, productId !== null);
   const [retry, setRetry] = useState(0);
   const [editing, setEditing] = useState<PriceEdit | null>(null);
   const { note: notice, say: setNotice } = useDoneNote();
@@ -52,64 +52,67 @@ export function ItemPricesSection({
   return (
     <Section title={tsales('sales.prices.title')} testId={testId}>
       <QueryPanel query={prices} onRetry={() => setRetry((n) => n + 1)}>
-        {(rows) => (
-          <>
-            {notice === null ? null : (
-              <p
-                className="mb-2 text-small font-semibold text-success"
-                role="status"
-                data-testid={`${testId}.saved`}
-              >
-                {notice}
-              </p>
-            )}
-            {productId === null ? null : (
-              <p className="mb-1 text-small text-text-muted" data-testid={`${testId}.forProduct`}>
-                {productPricesNote(rows)}
-              </p>
-            )}
-            <ul>
-              {rows.map((line, index) => (
-                <PriceRow key={line.categoryId} line={line} cost={cost} first={index === 0} />
-              ))}
-            </ul>
-            {editors.length === 0 ? null : (
-              // Below the rows, as on the phone: beside the title they overflow a narrow pane.
-              <div
-                className={`-ml-2 mt-2 flex gap-x-2 ${editors.length > 2 ? 'flex-col items-start' : 'flex-wrap'}`}
-              >
-                {editors.map((list) => (
-                  <Button
-                    key={list}
-                    label={tsales(PRICE_EDIT_LABEL[list])}
-                    variant="text"
-                    size="sm"
-                    onClick={() => {
-                      setNotice(null);
-                      setEditing(list);
-                    }}
-                    data-testid={`${testId}.edit.${list}`}
-                  />
+        {(rows) => {
+          const editors = priceEdits(runtime, productId !== null, rows);
+          return (
+            <>
+              {notice === null ? null : (
+                <p
+                  className="mb-2 text-small font-semibold text-success"
+                  role="status"
+                  data-testid={`${testId}.saved`}
+                >
+                  {notice}
+                </p>
+              )}
+              {productId === null ? null : (
+                <p className="mb-1 text-small text-text-muted" data-testid={`${testId}.forProduct`}>
+                  {productPricesNote(rows)}
+                </p>
+              )}
+              <ul>
+                {rows.map((line, index) => (
+                  <PriceRow key={line.categoryId} line={line} cost={cost} first={index === 0} />
                 ))}
-              </div>
-            )}
-            {editing === null ? null : (
-              <PriceDialog
-                // An option's own price is the option's; the rest are its product's, for all.
-                itemId={editing === 'option' ? itemId : (productId ?? itemId)}
-                forProduct={editing !== 'option' && productId !== null}
-                optionName={optionName}
-                list={editing}
-                cost={cost}
-                onClose={() => setEditing(null)}
-                onDone={(saved) => {
-                  setEditing(null);
-                  setNotice(saved);
-                }}
-              />
-            )}
-          </>
-        )}
+              </ul>
+              {editors.length === 0 ? null : (
+                // Below the rows, as on the phone: beside the title they overflow a narrow pane.
+                <div
+                  className={`-ml-2 mt-2 flex gap-x-2 ${editors.length > 2 ? 'flex-col items-start' : 'flex-wrap'}`}
+                >
+                  {editors.map((list) => (
+                    <Button
+                      key={list}
+                      label={tsales(PRICE_EDIT_LABEL[list])}
+                      variant="text"
+                      size="sm"
+                      onClick={() => {
+                        setNotice(null);
+                        setEditing(list);
+                      }}
+                      data-testid={`${testId}.edit.${list}`}
+                    />
+                  ))}
+                </div>
+              )}
+              {editing === null ? null : (
+                <PriceDialog
+                  // An option's own price is the option's; the rest are its product's, for all.
+                  itemId={ofOption(editing) ? itemId : (productId ?? itemId)}
+                  forProduct={!ofOption(editing) && productId !== null}
+                  optionName={optionName}
+                  list={editing}
+                  cost={cost}
+                  onClose={() => setEditing(null)}
+                  onDone={(saved) => {
+                    setEditing(null);
+                    setNotice(saved);
+                  }}
+                />
+              )}
+            </>
+          );
+        }}
       </QueryPanel>
     </Section>
   );
@@ -199,8 +202,10 @@ function PriceForm({
       description={[
         itemName === undefined ? '' : `${itemName}.`,
         // An option's form names it; each empty field says what it falls back to.
-        list === 'option' && optionName !== null
-          ? tsales('sales.prices.optionOnly', { option: optionName })
+        ofOption(list) && optionName !== null
+          ? tsales(list === 'option' ? 'sales.prices.optionOnly' : 'sales.prices.storeOptionOnly', {
+              option: optionName,
+            })
           : tsales(PRICE_EDIT_TITLE[list].lead),
         forProduct ? tsales('sales.prices.forProduct') : '',
       ]

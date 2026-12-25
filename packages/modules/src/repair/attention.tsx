@@ -1614,9 +1614,8 @@ function kasbonOverpaidRow(
 }
 
 /**
- * A Kiriman flagged: the parts written off as lost, those a voided arrival had counted in, or broken
- * ones a store sent back, with
- * how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
+ * A Kiriman flagged: the parts written off as lost, those a voided arrival had counted in, or broken ones
+ * another store sent back or charged to this one, with how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
  */
 function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): FlaggedRow {
   const count = record.lines.reduce((sum, line) => sum + line.qty, 0);
@@ -1637,7 +1636,9 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
           ? 'repair.attention.transferLost.value'
           : voided
             ? 'repair.attention.arrivalVoided.value'
-            : 'repair.attention.rusakBack.value',
+            : record.kind === 'rusakCharged'
+              ? 'repair.attention.rusakBack.charged'
+              : 'repair.attention.rusakBack.value',
         {
           count,
         },

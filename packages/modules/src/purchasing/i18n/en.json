@@ -90,6 +90,7 @@
     "notConsignedHere": "This item is not this supplier’s Titip jual.",
     "answerNotFound": "This return result is not in this store.",
     "answerUndone": "This return result was already undone.",
+    "answerBackdated": "This device’s clock is behind. Check the clock and try again.",
     "answerIsCredit": "This return result is a credit. Void the credit instead."
   },
   "stage": {

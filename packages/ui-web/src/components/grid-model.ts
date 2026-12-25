@@ -166,6 +166,8 @@ export interface PasteResult {
   readonly ignored: readonly string[];
   /** Pasted names that are no row here, or more than one, whose lines were left out. */
   readonly unmatched: readonly string[];
+  /** Pasted names of one row that say different things, whose lines were left out. */
+  readonly repeated: readonly string[];
 }
 
 /** For a sheet whose rows are set: a pasted line goes to the row its name says. */
@@ -239,22 +241,40 @@ export function pasteBlock({
           if (name !== '') rowOf.set(name, rowOf.has(name) ? null : index);
         }
       });
-      const unmatched: string[] = [];
-      let first: number | null = null;
-      for (const line of headings === null ? block : block.slice(1)) {
+      const named = (headings === null ? block : block.slice(1)).flatMap((line) => {
         const name = (line[nameAt] ?? '').trim();
-        if (name === '') continue;
-        const at = rowOf.get(headingKey(name)) ?? null;
+        if (name === '') return [];
+        // A cell left blank says nothing of what the row holds.
+        const cells = new Map<string, string>();
+        line.forEach((value, index) => {
+          const column = columns.find((c) => c.id === places[index]);
+          if (column !== undefined && column.readOnly !== true && value.trim() !== '')
+            cells.set(column.id, value.trim());
+        });
+        return [{ name, at: rowOf.get(headingKey(name)) ?? null, cells }];
+      });
+      // Two lines of one row that say different things: neither is meant for sure.
+      const said = new Map<string, Set<string>>();
+      for (const { at, cells } of named) {
+        for (const [id, value] of cells) {
+          const key = `${String(at)}:${id}`;
+          said.set(key, (said.get(key) ?? new Set()).add(value));
+        }
+      }
+      const unmatched: string[] = [];
+      const repeated = new Set<string>();
+      let first: number | null = null;
+      for (const { name, at, cells } of named) {
         if (at === null) {
           unmatched.push(name);
           continue;
         }
+        if ([...cells.keys()].some((id) => said.get(`${String(at)}:${id}`)!.size > 1)) {
+          repeated.add(name);
+          continue;
+        }
         first = first === null ? at : Math.min(first, at);
-        line.forEach((value, index) => {
-          const column = columns.find((c) => c.id === places[index]);
-          if (column !== undefined && column.readOnly !== true)
-            setCell(at, column.id, value.trim());
-        });
+        for (const [id, value] of cells) setCell(at, id, value);
       }
       const at = { row: first ?? bounds.top, col: bounds.left };
       return {
@@ -262,6 +282,7 @@ export function pasteBlock({
         range: { anchor: at, focus: at },
         ignored: ignoredHeadings,
         unmatched,
+        repeated: [...repeated],
       };
     }
   }
@@ -281,6 +302,7 @@ export function pasteBlock({
       rows: next,
       ignored: ignoredHeadings,
       unmatched: [],
+      repeated: [],
       range: {
         anchor: { row: bounds.top, col: Math.min(...used) },
         focus: { row: bounds.top + body.length - 1, col: Math.max(...used) },
@@ -297,7 +319,7 @@ export function pasteBlock({
         if (column !== null) setCell(r, column.id, value);
       }
     }
-    return { rows: next, range: selection, ignored: [], unmatched: [] };
+    return { rows: next, range: selection, ignored: [], unmatched: [], repeated: [] };
   }
 
   const width = Math.max(...block.map((line) => line.length));
@@ -311,6 +333,7 @@ export function pasteBlock({
     rows: next,
     ignored: [],
     unmatched: [],
+    repeated: [],
     range: {
       anchor: { row: bounds.top, col: bounds.left },
       focus: {

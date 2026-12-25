@@ -12,7 +12,6 @@ import { MAX_ITEMS_PRICED } from '../sales/commands.js';
 import { MAX_PRICES_PER_SAVE, MAX_SELL_PRICE } from '../sales/constants.js';
 import { tsales } from '../sales/i18n.js';
 import {
-  ownToOption,
   priceDrafts,
   priceEditors,
   readPriceLines,
@@ -26,6 +25,7 @@ import { readAmount, type CellProblem } from './bulk-entry.js';
 import { stockedField, withoutValue } from './categories.js';
 import { INVENTORY_PERMISSION } from './constants.js';
 import { ti } from './i18n.js';
+import { costFar } from './odd-cost.js';
 import type { ItemRow, OptionRow } from './queries.js';
 import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
 
@@ -72,7 +72,9 @@ export function priceSheetRows(
   const seen = new Set<string>();
   for (const item of items) {
     const lines = read.lines.get(item.id) ?? [];
-    const apart = item.productId !== null && list === 'list' && lines.some(ownToOption);
+    // On this sheet's own list: an option's price on the other one is not changed here.
+    const own = list === 'list' ? 'optionList' : 'optionStore';
+    const apart = item.productId !== null && lines.some((line) => line[own] !== null);
     const id = item.productId === null || apart ? item.id : item.productId;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -81,18 +83,26 @@ export function priceSheetRows(
         id,
         name: item.name,
         names: item.code === null ? [item.name] : [item.name, item.code],
-        edit: apart ? 'option' : list,
+        edit: apart ? (list === 'list' ? 'option' : 'storeOption') : list,
         lines,
         cost: costOf([id]),
       });
       continue;
     }
-    const options = items.filter((other) => other.productId === id);
+    const options = items.filter(
+      (other) =>
+        other.productId === id &&
+        !(read.lines.get(other.id) ?? []).some((line) => line[own] !== null),
+    );
     const product = read.products.get(id) ?? item.name;
     rows.push({
       id,
       name: tsales('sales.prices.allOptions', { name: product }),
-      names: [product],
+      // A supplier's list names the options; their shared price is this row's.
+      names: [
+        product,
+        ...options.flatMap((one) => (one.code === null ? [one.name] : [one.name, one.code])),
+      ],
       edit: list,
       lines: read.lines.get(id) ?? [],
       cost: costOf(options.map((option) => option.id)),
@@ -132,6 +142,8 @@ export interface ReadPriceRow {
   readonly before: readonly PriceChange[];
   readonly problems: Readonly<Record<string, CellProblem>>;
   readonly emptyMeans: Readonly<Record<string, number | null>>;
+  /** A price typed now reads as a slip: under cost, or far from the one it replaces. */
+  readonly doubtful: boolean;
 }
 
 export function readPriceRow(
@@ -168,12 +180,21 @@ export function readPriceRow(
     before.push({ itemId: source.id, categoryId, price: old });
   }
   const drafts = priceDrafts(source.edit, source.lines, source.cost, typed);
+  let doubtful = false;
   for (const draft of drafts) {
     if (problems[draft.categoryId] !== undefined) continue;
     // Said only of a price typed now: one that was already so is no news.
     if (!changes.some((change) => change.categoryId === draft.categoryId)) continue;
-    const message =
+    const old = before.find((change) => change.categoryId === draft.categoryId)?.price ?? null;
+    const now = changes.find((change) => change.categoryId === draft.categoryId)?.price ?? null;
+    const slip =
       draft.belowCost ??
+      (old !== null && now !== null && costFar(now, old)
+        ? ti('inventory.priceSheet.far', { amount: formatMoney(old) })
+        : null);
+    if (slip !== null) doubtful = true;
+    const message =
+      slip ??
       (draft.storeNow === null
         ? null
         : tsales('sales.prices.storeNow', { amount: formatMoney(draft.storeNow) }));
@@ -184,6 +205,7 @@ export function readPriceRow(
     before,
     problems,
     emptyMeans: Object.fromEntries(drafts.map((d) => [d.categoryId, d.emptyMeans])),
+    doubtful,
   };
 }
 
@@ -225,6 +247,8 @@ export interface PriceSheet {
   readonly read: ReadonlyMap<string, ReadPriceRow>;
   /** Rows with a price to save. */
   readonly changed: number;
+  /** Rows with a price that reads as a slip. */
+  readonly doubtful: number;
   readonly dirty: boolean;
   readonly busy: boolean;
   /** Why the device refused a row's save, by row id. */
@@ -403,6 +427,7 @@ export function usePriceSheet(
     namesOf: (rowId) => shownSources.find((source) => source.id === rowId)?.names ?? [],
     read,
     changed: changed.length,
+    doubtful: changed.filter(([, row]) => row.doubtful).length,
     dirty: changed.length > 0 || wrong > 0,
     busy,
     refused,

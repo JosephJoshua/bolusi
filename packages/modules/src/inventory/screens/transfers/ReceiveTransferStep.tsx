@@ -46,7 +46,7 @@ export function ReceiveTransferStep({
   onCancel,
   testID = 'inventory.receiveTransfer',
 }: ReceiveTransferStepProps): React.JSX.Element {
-  const { runner, counts, setCount, broken, note, setNote, problem, saveLabel, dirty, save } =
+  const { runner, counts, setCount, broken, note, setNote, primary, split, dirty } =
     useReceiveTransfer(transfer, onDone);
   const stores = useStores();
 
@@ -56,14 +56,11 @@ export function ReceiveTransferStep({
       title={ti('inventory.transfer.receive.title')}
       dirty={dirty}
       onBack={onCancel}
-      primaryLabel={saveLabel}
-      onPrimary={save}
-      primaryDisabled={problem !== null}
-      primaryHint={ti(
-        problem === 'needPhoto'
-          ? 'inventory.transfer.broken.needPhoto'
-          : 'inventory.transfer.receive.nothing',
-      )}
+      primaryLabel={primary.label}
+      onPrimary={primary.run}
+      primaryDisabled={!primary.ready}
+      primaryHint={ti('inventory.transfer.receive.nothing')}
+      question={split ?? undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}

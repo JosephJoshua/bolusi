@@ -1595,7 +1595,8 @@
     },
     "rusakBack": {
       "title": "Rusak dari toko lain",
-      "value": "{count} rusak"
+      "value": "{count} rusak",
+      "charged": "{count} rusak, ditanggung toko ini"
     },
     "arrivedLate": {
       "title": "Sampai setelah batas waktu",

@@ -5,6 +5,7 @@
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { PURCHASING_CONFLICT_KEY, landedCosts } from '@bolusi/modules/purchasing';
+import { oddCostsOf } from '@bolusi/modules/inventory';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
@@ -641,6 +642,10 @@ test('broken pieces the receiving store pays for come into its Rusak at harga ki
     .where('settlementId', '=', DECISION)
     .execute();
   expect(arrival).toEqual([{ id: expect.any(String), storeId: id(0xb0) }]);
+  // It pays on another store's word, so its owner is told.
+  expect(await flagsOf('inventory.rusak_sent_back')).toEqual([
+    { entityId: arrival[0]!.id, storeId: id(0xb0) },
+  ]);
   // The receiving store cannot void its way out of what the sender's owner decided.
   const voided = await pushBAll([
     {
@@ -669,6 +674,15 @@ test('only the receiving store reports broken pieces, and only the sending store
   expect(await s.tryPc([decided('charged', 2)])).toEqual([refusedFor('nothingToSettle')]);
   expect(await held(id(0xb0))).toMatchObject({ stock: 3, rusak: 0 });
 });
+
+/** What is flagged for an owner under a key, and in which store. */
+function flagsOf(conflictKey: string) {
+  return db
+    .selectFrom('conflicts')
+    .select(['entityId', 'storeId'])
+    .where('conflictKey', '=', conflictKey)
+    .execute();
+}
 
 /** This store's 2 broken screens sent to store B from Rusak, and B counting them in. */
 async function rusakBack(seed: number, toGudang: boolean) {
@@ -757,6 +771,117 @@ test('Rusak goes back to a Gudang as Rusak, and its owner sees each arrival', as
     .where('conflictKey', '=', 'inventory.rusak_sent_back')
     .execute();
   expect(flags).toEqual([{ conflictKey: 'inventory.rusak_sent_back', storeId: id(0xb0) }]);
+});
+
+test('the same Rusak never leaves twice, also with the clock set back', async () => {
+  const { s, sent } = await rusakBack(7536, true);
+  expect(sent.map((r) => r.status)).toEqual(['accepted', 'accepted']);
+  const again = id(0x86);
+  const transferNumber = `TR-${formatTicketNumber(s.pc.deviceId, 3)}`;
+  // Dated before the first send, when Rusak still held both.
+  const twice = await s.tryPc([
+    {
+      type: 'inventory.transfer_sent',
+      entityType: 'inventory_transfer',
+      entityId: again,
+      timestamp: T0 + 2_500,
+      payload: {
+        transferNumber,
+        toStoreId: id(0xb0),
+        note: null,
+        place: 'rusak',
+        lines: [{ itemId: SCREEN, name: 'LCD Samsung A14', qty: 2 }],
+      },
+    },
+    {
+      type: 'inventory.stock_sent',
+      entityType: 'inventory_movement',
+      entityId: id(0x87),
+      timestamp: T0 + 2_500,
+      payload: {
+        itemId: SCREEN,
+        qty: 2,
+        place: 'rusak',
+        sink: { kind: 'transfer', id: again, label: transferNumber, toStoreId: id(0xb0) },
+      },
+    },
+  ]);
+  expect(twice.at(-1)).toEqual(refusedFor('moreThanInRusak'));
+  expect(await held(s.pc.storeId)).toMatchObject({ stock: 4, rusak: 0 });
+});
+
+const openingCost = (unitCost: number, at: number): OpSpec => ({
+  type: 'inventory.opening_cost_set',
+  entityType: 'inventory_cost',
+  entityId: id(0x60),
+  timestamp: at,
+  payload: { itemId: SCREEN, unitCost },
+});
+
+test('Modal awal is not corrected once pieces went to another store at it', async () => {
+  const { s } = await kiriman(7537);
+  expect(await s.tryPc([openingCost(12_000, T0 + 5_000)])).toEqual([
+    refusedFor('openingCostSentOn'),
+  ]);
+});
+
+test('a delivery is not measured against what a Kiriman came in at', async () => {
+  const { s } = await kiriman(7539);
+  const scope = { tenantId: s.pc.tenantId, storeId: id(0xb0) };
+  const { id: arrived, ...movement } = await db
+    .selectFrom('inventoryMovements')
+    .selectAll()
+    .where('id', '=', id(0x64))
+    .executeTakeFirstOrThrow();
+  const cost = await db
+    .selectFrom('inventoryCosts')
+    .selectAll()
+    .where('movementId', '=', arrived)
+    .executeTakeFirstOrThrow();
+  const bought = async (movementId: string, unitCost: string, later: number) => {
+    await db
+      .insertInto('inventoryMovements')
+      .values({
+        ...movement,
+        id: movementId,
+        useKind: 'purchase_receipt',
+        useId: movementId,
+        at: String(Number(movement.at) + later),
+      })
+      .execute();
+    await db
+      .insertInto('inventoryCosts')
+      .values({ ...cost, movementId, unitCost })
+      .execute();
+    return oddCostsOf(db as never, scope, [movementId]);
+  };
+  // Rp 120.000 by Kiriman says nothing of what this store's own supplier charges.
+  expect(await bought(id(0x90), '40000', 10)).toEqual([]);
+  expect(await bought(id(0x91), '400000', 20)).toMatchObject([{ lastCost: 40_000 }]);
+});
+
+test('a Modal awal corrected far from what it was is flagged, and again after the owner looked', async () => {
+  const s = await store(7538);
+  await s.pushPc([
+    part(SCREEN, 'LCD Samsung A14'),
+    {
+      type: 'inventory.stock_counted',
+      entityType: 'inventory_movement',
+      entityId: id(0x60),
+      timestamp: T0 + 1,
+      payload: { itemId: SCREEN, counted: 10, expected: 0, note: null },
+    },
+    openingCost(500_000, T0 + 2),
+  ]);
+  expect(await flagsOf('inventory.odd_cost')).toEqual([]);
+  await s.pushPc([openingCost(5_000_000, T0 + 3)]);
+  expect(await flagsOf('inventory.odd_cost')).toHaveLength(1);
+  // One waits already.
+  await s.pushPc([openingCost(50_000, T0 + 4)]);
+  expect(await flagsOf('inventory.odd_cost')).toHaveLength(1);
+  await db.updateTable('conflicts').set({ status: 'acknowledged' }).execute();
+  await s.pushPc([openingCost(5_000_000, T0 + 5)]);
+  expect(await flagsOf('inventory.odd_cost')).toHaveLength(2);
 });
 
 test('Rusak never comes in as good stock', async () => {

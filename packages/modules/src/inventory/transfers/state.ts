@@ -40,6 +40,8 @@ export interface TransferLineState {
   readonly broken: number;
   /** Came in broken and borne by the sender: in its Rusak. */
   readonly damaged: number;
+  /** Came in broken and paid for by the receiver: in its Rusak, among the arrived. */
+  readonly charged: number;
 }
 
 export interface TransferState {
@@ -112,6 +114,10 @@ export function transferActions(state: Pick<TransferState, 'stage' | 'lines' | '
   };
 }
 
+/** Of a part, how many are at the other store, whole or broken. */
+export const cameIn = (line: Pick<TransferLineState, 'arrived' | 'broken' | 'damaged'>): number =>
+  line.arrived + Math.max(0, line.broken) + line.damaged;
+
 /** Of a part, how many are missing with nothing said about them: not those reported broken. */
 export const unanswered = (line: Pick<TransferLineState, 'missing' | 'broken'>): number =>
   Math.max(0, line.missing - line.broken);
@@ -143,7 +149,7 @@ export function lineState(
   line: Pick<TransferLineState, 'itemId' | 'name' | 'listed' | 'sent'>,
   totals: Pick<
     TransferLineState,
-    'arrived' | 'back' | 'lost' | 'found' | 'arrivedLate' | 'broken' | 'damaged'
+    'arrived' | 'back' | 'lost' | 'found' | 'arrivedLate' | 'broken' | 'damaged' | 'charged'
   >,
   cancelled: boolean,
 ): TransferLineState {
@@ -289,6 +295,7 @@ export async function loadTransferStates(
           found: found.get(k) ?? 0,
           arrivedLate: late.get(k) ?? 0,
           damaged: damaged.get(k) ?? 0,
+          charged: charged.get(k) ?? 0,
           broken: (reported.get(k) ?? 0) - (damaged.get(k) ?? 0) - (charged.get(k) ?? 0),
         },
         cancelled,

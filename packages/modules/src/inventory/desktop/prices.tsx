@@ -69,6 +69,7 @@ export function PriceSheetPage({
             width: 128,
             numeric: true,
             readOnly: true,
+            placeholder: () => ti('inventory.priceSheet.noCost'),
           },
         ]
       : []),
@@ -91,15 +92,23 @@ export function PriceSheetPage({
       ),
     [read],
   );
-  const said = (unmatched: readonly string[]): string | null => {
-    if (unmatched.length === 0) return null;
-    const names = unmatched
-      .slice(0, NAMES_SAID)
-      .map((name) => `“${name}”`)
-      .join(', ');
-    return unmatched.length > NAMES_SAID
-      ? ti('inventory.priceSheet.unmatchedMore', { names, count: unmatched.length - NAMES_SAID })
-      : ti('inventory.priceSheet.unmatched', { names });
+  const said = (unmatched: readonly string[], repeated: readonly string[]): string | null => {
+    const quoted = (names: readonly string[]): string =>
+      names
+        .slice(0, NAMES_SAID)
+        .map((name) => `“${name}”`)
+        .join(', ');
+    const twice =
+      repeated.length === 0
+        ? null
+        : ti('inventory.priceSheet.repeated', { names: quoted(repeated) });
+    if (unmatched.length === 0) return twice;
+    const names = quoted(unmatched);
+    const missing =
+      unmatched.length > NAMES_SAID
+        ? ti('inventory.priceSheet.unmatchedMore', { names, count: unmatched.length - NAMES_SAID })
+        : ti('inventory.priceSheet.unmatched', { names });
+    return twice === null ? missing : `${missing} ${twice}`;
   };
 
   return (
@@ -167,7 +176,14 @@ export function PriceSheetPage({
               problems={problems}
               rowProblems={sheet.refused}
               disabled={sheet.busy}
-              onPasted={(_, unmatched) => setPasted(said(unmatched))}
+              onPasted={(_, unmatched, repeated) => setPasted(said(unmatched, repeated))}
+              aside={
+                sheet.doubtful === 0 ? undefined : (
+                  <span className="font-semibold text-warning" data-testid={`${testId}.doubtful`}>
+                    {ti('inventory.priceSheet.doubtful', { count: sheet.doubtful })}
+                  </span>
+                )
+              }
               historyKey={sheet.saves}
               labels={{
                 row: (n) => ti('inventory.bulk.row', { n }),

@@ -7,7 +7,7 @@
 import {
   INVENTORY_CONFLICT_KEY,
   INVENTORY_OP,
-  arrivesFromRusak,
+  arrivesIntoRusak,
   countLowersStock,
   countOddlyHigh,
   movesIntoRusak,
@@ -71,16 +71,17 @@ export const INVENTORY_TRANSFER_ARRIVAL_VOIDED: InvariantCheck = {
 };
 
 /**
- * `inventory:rusak_sent_back`: broken parts a store sent back to a Gudang, counted into its Rusak.
- * What the store owes the Gudang falls with them, on the store's word that they were broken when it
- * sent them, so the Gudang's owner looks at each. Never refused.
+ * `inventory:rusak_sent_back`: broken parts another store put into this one's Rusak. Sent back to a
+ * Gudang, what the store owes falls with them, on its word that they were broken when it sent them.
+ * Arrived broken and charged to this store, it pays for them on the sending owner's word. Either way
+ * the store that bears it hears of each. Never refused.
  */
 export const INVENTORY_RUSAK_SENT_BACK: InvariantCheck = {
   name: 'inventory:rusak_sent_back',
   appliesTo: [INVENTORY_OP.transferReceived],
   conflictKey: INVENTORY_CONFLICT_KEY.rusakSentBack,
   severity: 'significant',
-  fires: (db, op) => arrivesFromRusak(db as unknown as Parameters<typeof arrivesFromRusak>[0], op),
+  fires: (db, op) => arrivesIntoRusak(db as unknown as Parameters<typeof arrivesIntoRusak>[0], op),
 };
 
 /**
@@ -97,8 +98,9 @@ export const INVENTORY_ODD_COUNT: InvariantCheck = {
 
 /**
  * `inventory:odd_cost`: a buy price at least twice, or at most half, the item's last one in the
- * store. The form asked whoever typed it once already; a delivery is flagged once, however often it
- * is priced again.
+ * store, or a Modal awal corrected that far. The form asked whoever typed it once already. One flag
+ * waits per delivery, however often it is priced again; once the owner checked it, only a new price
+ * is flagged again.
  */
 export const INVENTORY_ODD_COST: InvariantCheck = {
   name: 'inventory:odd_cost',
@@ -115,10 +117,11 @@ export const INVENTORY_ODD_COST: InvariantCheck = {
     if (odd === undefined) return false;
     const flagged = await db
       .selectFrom('conflicts')
-      .select('id')
+      .select('status')
       .where('conflictKey', '=', INVENTORY_CONFLICT_KEY.oddCost)
       .where('entityId', '=', op.entityId)
-      .executeTakeFirst();
-    return flagged === undefined;
+      .execute();
+    if (flagged.some((conflict) => conflict.status === 'surfaced')) return false;
+    return flagged.length === 0 || odd.corrected;
   },
 };

@@ -17,7 +17,8 @@ import {
 import enSales from '../src/sales/i18n/en.json' with { type: 'json' };
 import idSales from '../src/sales/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '../src/sales/i18n.js';
-import type { PriceLine } from '../src/sales/item-prices.js';
+import { SALES_PERMISSION } from '../src/sales/constants.js';
+import { priceDrafts, priceEdits, type PriceLine } from '../src/sales/item-prices.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -72,11 +73,53 @@ describe('priceSheetRows', () => {
       ['gold', 'option', null],
     ]);
     expect(rows[1]!.name).toBe('Casing A03, semua pilihan');
-    expect(rows[1]!.names).toEqual(['Casing A03']);
+    // Pasted by an option's name, a price lands on the row it shares; not one priced apart.
+    expect(rows[1]!.names).toEqual(['Casing A03', 'black', 'white']);
+  });
+
+  test('an option with its own price in this store has its own row there, and only there', () => {
+    const here = {
+      ...read,
+      lines: new Map([
+        ...read.lines,
+        ['gold', [line('umum', { storePrice: 40_000, optionStore: 40_000 })]],
+      ]),
+    };
+    expect(priceSheetRows(items, 'store', here).map((row) => [row.id, row.edit])).toEqual([
+      ['lcd', 'store'],
+      ['case', 'store'],
+      ['gold', 'storeOption'],
+    ]);
+    expect(priceSheetRows(items, 'list', here).map((row) => row.id)).toEqual(['lcd', 'case']);
   });
 
   test("a store price is the whole product's", () => {
     expect(priceSheetRows(items, 'store', read).map((row) => row.id)).toEqual(['lcd', 'case']);
+  });
+});
+
+describe('priceEdits', () => {
+  const holds = (...ids: string[]) => ({
+    hasPermission: (id: string) => ids.includes(id),
+  });
+  const own = [line('umum', { storePrice: 40_000, optionStore: 40_000, price: 40_000 })];
+
+  test("a store owner sets one option's price here; the main owner too once there is one", () => {
+    const store = holds(SALES_PERMISSION.setStorePrices);
+    const both = holds(SALES_PERMISSION.setStorePrices, SALES_PERMISSION.setPrices);
+    expect(priceEdits(store, false, [])).toEqual(['store']);
+    expect(priceEdits(store, true, [line('umum')])).toEqual(['store', 'storeOption']);
+    expect(priceEdits(both, true, [line('umum')])).toEqual(['list', 'store', 'option']);
+    expect(priceEdits(both, true, own)).toEqual(['list', 'store', 'option', 'storeOption']);
+  });
+
+  test("its form holds the option's own price, and says what empty means", () => {
+    expect(priceDrafts('storeOption', own, null)[0]).toMatchObject({ digits: '40000' });
+    const follows = line('umum', { price: 50_000, listPrice: 50_000, productPrice: 50_000 });
+    expect(priceDrafts('storeOption', [follows], null)[0]).toMatchObject({
+      digits: '',
+      emptyMeans: 50_000,
+    });
   });
 });
 
@@ -100,6 +143,14 @@ describe('readPriceRow', () => {
     expect(read({}).changes).toEqual([]);
     expect(read({ umum: 'Rp 150000' }).changes).toEqual([]);
     expect(read({}).problems).toEqual({});
+  });
+
+  test('a price at least twice, or at most half, the old one says so', () => {
+    const plain = (text: string | undefined) => text?.replace(/\s+/gu, ' ');
+    const extraZero = read({ umum: '1.500.000' });
+    expect(plain(extraZero.problems['umum']?.message)).toBe('Harga lama Rp 150.000. Periksa lagi.');
+    expect(extraZero.doubtful).toBe(true);
+    expect(read({ umum: '160.000' }).doubtful).toBe(false);
   });
 
   test('a changed price is saved with the one it replaces, and an emptied one is cleared', () => {

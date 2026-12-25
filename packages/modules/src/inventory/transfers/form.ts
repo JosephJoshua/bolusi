@@ -5,7 +5,7 @@ import type { PickOption } from '../../screen-kit/pick-options.js';
 import type { MediaRef, StoreKind } from '@bolusi/schemas';
 
 import type { StockPlace, TransferStage } from '../constants.js';
-import { ti } from '../i18n.js';
+import { ti, type InventoryKey } from '../i18n.js';
 import type { ItemRow } from '../queries.js';
 import type { TransferDetailRow, TransferRow } from './queries.js';
 import type { BrokenPayer } from './damage.js';
@@ -40,6 +40,10 @@ export interface StoreChoice {
   /** A shop when left out. */
   readonly kind?: StoreKind | undefined;
 }
+
+/** What a send says once it left. */
+export const sentNotice = (draft: Pick<SendDraft, 'place'>): InventoryKey =>
+  draft.place === 'rusak' ? 'inventory.transfer.rusak.doneSent' : 'inventory.transfer.done.sent';
 
 /** A store's Gudang: where broken parts can go back to (transfers/rules.ts `rusakToGudang`). */
 export const gudangsOf = (stores: readonly StoreChoice[]): readonly StoreChoice[] =>

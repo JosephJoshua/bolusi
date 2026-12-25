@@ -13,7 +13,14 @@ import {
   type TransferStep,
 } from './form.js';
 import type { TransferArrivalRow, TransferDamageRow, TransferDetailRow } from './queries.js';
-import { excessLines, stillBack, stillLost, unanswered, type TransferLineState } from './state.js';
+import {
+  cameIn,
+  excessLines,
+  stillBack,
+  stillLost,
+  unanswered,
+  type TransferLineState,
+} from './state.js';
 import type { TransferMove } from './transfer-page.js';
 
 /**
@@ -40,13 +47,25 @@ export function lineStatus(
   return parts.length === 0 ? null : parts.join(' · ');
 }
 
-/** "3 dari 4 sampai · 1 kembali ke stok": where a part's pieces are, on one muted line. */
-export function lineProgress(line: TransferLineState, place: StockPlace): string {
+/** "4 dari 4 sampai · 1 rusak, ditanggung Toko Manokwari": where a part's pieces are, on one line. */
+export function lineProgress(
+  line: TransferLineState,
+  row: Pick<TransferDetailRow, 'place' | 'direction' | 'fromStoreId' | 'toStoreId'>,
+  stores: readonly StoreChoice[],
+): string {
+  const { place } = row;
+  const paid = (payer: 'from' | 'to', count: number): string[] => {
+    if (count === 0) return [];
+    if ((payer === 'from') === (row.direction === 'out')) {
+      return [ti('inventory.transfer.detail.paidHere', { count })];
+    }
+    const store = storeName(stores, payer === 'from' ? row.fromStoreId : row.toStoreId);
+    return [ti('inventory.transfer.detail.paidBy', { count, store })];
+  };
   return [
-    ti('inventory.transfer.detail.arrivedOf', { arrived: line.arrived, sent: line.sent }),
-    ...(line.damaged > 0
-      ? [ti('inventory.transfer.detail.damagedCount', { count: line.damaged })]
-      : []),
+    ti('inventory.transfer.detail.arrivedOf', { arrived: cameIn(line), sent: line.sent }),
+    ...paid('from', line.damaged),
+    ...paid('to', line.charged),
     ...(stillBack(line) > 0
       ? [
           ti('inventory.transfer.detail.backCount', {

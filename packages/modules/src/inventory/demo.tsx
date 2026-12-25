@@ -1303,6 +1303,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
               qty: movement.qty,
               unitCost: cost.unitCost,
               lastCost,
+              corrected: false,
               receiptId: movement.useKind === 'purchase_receipt' ? movement.useId : null,
               typedBy: movement.userName,
               typedAt: movement.at,

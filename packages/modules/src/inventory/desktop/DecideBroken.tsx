@@ -2,12 +2,19 @@
 // dialog where the sending owner sees it and says, part by part, which store pays.
 import { t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
-import { CaptureTile, IconChoice, PhotoFace, PhotoViewer, TextArea } from '@bolusi/ui-web';
-import { Store, Truck } from 'lucide-react';
+import {
+  CaptureTile,
+  ConfirmDialog,
+  IconChoice,
+  PhotoFace,
+  PhotoViewer,
+  TextArea,
+} from '@bolusi/ui-web';
+import { Store } from 'lucide-react';
 import { useState } from 'react';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
-import { ti } from '../i18n.js';
+import { ti, type InventoryKey } from '../i18n.js';
 import { useDecideBroken } from '../transfers/actions.js';
 import {
   damageBy,
@@ -19,8 +26,6 @@ import { brokenLines } from '../transfers/form.js';
 import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
 import type { TransferDamageRow, TransferDetailRow } from '../transfers/queries.js';
 import { discardCopy } from './dialogs.js';
-
-const ICON = { sender: Store, receiver: Truck } as const;
 
 const photoLabels = () => ({
   unavailable: ti('inventory.transfer.broken.photoMissing'),
@@ -137,10 +142,15 @@ export function DecideBrokenDialog({
 }: {
   readonly transfer: TransferDetailRow;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  /** Gets who pays, to say on the transfer. */
+  readonly onDone: (said: InventoryKey) => void;
 }): React.JSX.Element {
   const form = useDecideBroken(transfer, onDone);
-  const choices = usePayerChoices(transfer);
+  const choicesOf = usePayerChoices(transfer);
+  const lines = brokenLines(transfer);
+  const reports = transfer.damages.filter((damage) => damage.open);
+  // One report of one part names it, and how many, right above the question.
+  const named = lines.length === 1 && reports.length === 1;
   const [zoomed, setZoomed] = useState<MediaRef | null>(null);
   const testId = 'inventory.desk.decideBroken';
   return (
@@ -152,27 +162,29 @@ export function DecideBrokenDialog({
       discard={discardCopy()}
       onClose={onClose}
       submitLabel={ti('inventory.transfer.settle.save')}
-      onSubmit={form.save}
+      onSubmit={form.ask}
       submitDisabled={!form.ready}
       hint={form.ready ? null : ti('inventory.transfer.broken.pickFirst')}
       size="lg"
       testId={testId}
     >
-      {transfer.damages
-        .filter((damage) => damage.open)
-        .map((damage) => (
-          <Report
-            key={damage.id}
-            damage={damage}
-            onOpen={setZoomed}
-            testId={`${testId}.report.${damage.id}`}
-          />
-        ))}
-      {brokenLines(transfer).map((line) => (
+      {reports.map((damage) => (
+        <Report
+          key={damage.id}
+          damage={damage}
+          onOpen={setZoomed}
+          testId={`${testId}.report.${damage.id}`}
+        />
+      ))}
+      {lines.map((line) => (
         <IconChoice
           key={line.itemId}
-          label={`${line.name} · ${ti('inventory.transfer.broken.open', { count: line.broken })}`}
-          options={choices.map((choice) => ({ ...choice, icon: ICON[choice.value] }))}
+          label={
+            named
+              ? ti('inventory.transfer.broken.decideTitle')
+              : `${line.name} · ${ti('inventory.transfer.broken.open', { count: line.broken })}`
+          }
+          options={choicesOf(line).map((choice) => ({ ...choice, icon: Store }))}
           value={form.payers[line.itemId] ?? null}
           onChange={(payer) => form.pick(line.itemId, payer)}
           testId={`${testId}.line.${line.itemId}`}
@@ -186,6 +198,19 @@ export function DecideBrokenDialog({
         rows={2}
         data-testid={`${testId}.note`}
       />
+      {form.confirming === null ? null : (
+        <ConfirmDialog
+          open
+          title={ti('inventory.transfer.broken.confirmTitle')}
+          message={form.confirming}
+          confirmLabel={ti('inventory.transfer.broken.confirm')}
+          cancelLabel={t('core.action.back')}
+          closeLabel={t('core.action.close')}
+          onConfirm={form.save}
+          onCancel={form.back}
+          testId={`${testId}.confirm`}
+        />
+      )}
       {zoomed === null ? null : (
         <DamagePhotoViewer
           photo={zoomed}

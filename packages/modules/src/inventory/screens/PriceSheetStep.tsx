@@ -96,6 +96,11 @@ export function PriceSheetStep({
       }
       onPrimary={() => void sheet.save()}
       primaryDisabled={sheet.changed === 0}
+      question={
+        sheet.doubtful === 0
+          ? undefined
+          : ti('inventory.priceSheet.doubtful', { count: sheet.doubtful })
+      }
       busy={sheet.busy}
       // What the device refuses is said on its item.
       errorCode={null}

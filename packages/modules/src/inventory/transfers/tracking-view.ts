@@ -21,7 +21,7 @@ export function transferLate(
   return (
     transfer.expectedOn !== null &&
     // What is left only waits for the owner's word on broken pieces: nothing is on its way.
-    transfer.missingQty > transfer.brokenQty &&
+    transfer.missingQty > 0 &&
     (transfer.stage === 'sent' || transfer.stage === 'partial') &&
     storeDayBounds(now).start > transfer.expectedOn
   );

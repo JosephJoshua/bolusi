@@ -90,6 +90,7 @@
     "notConsignedHere": "Barang ini bukan titip jual dari supplier ini.",
     "answerNotFound": "Hasil retur ini tidak ada di toko ini.",
     "answerUndone": "Hasil retur ini sudah dibatalkan.",
+    "answerBackdated": "Jam perangkat ini tertinggal. Periksa jam, lalu coba lagi.",
     "answerIsCredit": "Hasil retur ini kredit. Batalkan kreditnya."
   },
   "stage": {

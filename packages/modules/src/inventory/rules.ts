@@ -190,28 +190,50 @@ export async function onHandBefore(
   place: StockPlace,
   before: { readonly at: number; readonly id: string },
 ): Promise<number> {
+  return (await heldAround(db, op, itemId, place, before)).before;
+}
+
+/**
+ * What `onHandBefore` reads, and the least the place held from that moment until it was next
+ * counted: what a movement recorded there since, on another device or by a clock set back, left.
+ */
+async function heldAround(
+  db: Db,
+  op: Pick<SignedOperation, 'tenantId' | 'storeId'>,
+  itemId: string,
+  place: StockPlace,
+  moment: { readonly at: number; readonly id: string },
+): Promise<{ readonly before: number; readonly leastSince: number }> {
   const rows = await db
     .selectFrom('inventoryMovements')
     .select(['id', 'kind', 'qty', 'place', 'fromPlace', 'counted', 'at'])
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
     .where('itemId', '=', itemId)
-    .where('id', '<>', before.id)
-    .where('at', '<=', before.at)
+    .where('id', '<>', moment.id)
     .execute();
-  const earlier = rows
+  const ordered = rows
     .map((row) => ({ ...row, at: Number(row.at), qty: Number(row.qty) }))
-    .filter((row) => row.at < before.at || (row.at === before.at && row.id < before.id))
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? -1 : 1) : a.at - b.at));
   let onHand = 0;
-  for (const row of earlier) {
+  let before: number | null = null;
+  let least = 0;
+  for (const row of ordered) {
+    if (before === null && (row.at > moment.at || (row.at === moment.at && row.id > moment.id))) {
+      before = onHand;
+      least = onHand;
+    }
     if (row.kind === 'counted') {
-      if (row.place === place) onHand = Number(row.counted ?? onHand + row.qty);
+      if (row.place !== place) continue;
+      // A count says what is there, whatever moved before it.
+      if (before !== null) break;
+      onHand = Number(row.counted ?? onHand + row.qty);
     } else {
       onHand += placeQty({ qty: row.qty, place: row.place, fromPlace: row.fromPlace }, place);
+      if (before !== null) least = Math.min(least, onHand);
     }
   }
-  return onHand;
+  return before === null ? { before: onHand, leastSince: onHand } : { before, leastSince: least };
 }
 
 /**
@@ -242,7 +264,9 @@ export async function countOddlyHigh(db: Db, op: SignedOperation): Promise<boole
 
 /**
  * Parts moved out of a place never number more than it held when they were moved: out of Rusak no
- * more than Rusak held, into Rusak no more than the stock held.
+ * more than Rusak held, into Rusak no more than the stock held. Rusak has no sales to run it below
+ * zero, so what left it since counts too: one broken part never goes out on two devices, or twice by
+ * a clock set back.
  */
 export async function requireHeld(
   db: Db,
@@ -250,7 +274,8 @@ export async function requireHeld(
   place: StockPlace,
   move: { readonly itemId: string; readonly qty: number; readonly at: number; readonly id: string },
 ): Promise<void> {
-  const held = await onHandBefore(db, op, move.itemId, place, move);
+  const { before, leastSince } = await heldAround(db, op, move.itemId, place, move);
+  const held = place === 'rusak' ? Math.min(before, leastSince) : before;
   if (move.qty > held) {
     throw refuse(place === 'rusak' ? 'moreThanInRusak' : 'moreThanInStock', {
       code: 'VALIDATION_FAILED',
@@ -813,8 +838,9 @@ export function stockCostedRule(sources: StockSourceTargets): Rule {
 /**
  * Modal awal: a price on a count's movement, for stock that was counted rather than bought
  * (a new item with shelf stock, a correction). First set only while the part has no cost in this
- * store, so it starts the average; once set, a mistyped one is corrected on the same count at any
- * time, whatever was bought since. The permission is reading costs (owners by default), checked as
+ * store, so it starts the average; once set, a mistyped one is corrected on the same count, whatever
+ * was bought since, until pieces went to another store or back to a supplier: those left at a cost
+ * frozen from it (`FROZEN_SEND_KINDS`), which a new price would no longer match. The permission is reading costs (owners by default), checked as
  * the type's own.
  */
 export const openingCostSetRule: Rule = async (op, { db }) => {
@@ -822,7 +848,7 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
   await requireOwnership(db, op, payload.itemId, 'buy');
   const movement = await db
     .selectFrom('inventoryMovements')
-    .select(['kind', 'itemId', 'counted', 'place'])
+    .select(['kind', 'itemId', 'counted', 'place', 'at'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -845,7 +871,25 @@ export const openingCostSetRule: Rule = async (op, { db }) => {
     .where('tenantId', '=', op.tenantId)
     .where('movementId', '=', op.entityId)
     .executeTakeFirst();
-  if (already !== undefined) return;
+  if (already !== undefined) {
+    const sentOn = await db
+      .selectFrom('inventoryMovements')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('itemId', '=', payload.itemId)
+      .where('kind', '=', 'sent')
+      .where('useKind', 'in', [...FROZEN_SEND_KINDS])
+      .where('at', '>=', movement.at)
+      .executeTakeFirst();
+    if (sentOn !== undefined) {
+      throw refuse('openingCostSentOn', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'unitCost', issue: 'pieces left at a cost frozen from it' },
+      });
+    }
+    return;
+  }
   // A price on a receipt an owner voided is no longer what the stock cost (cost.ts foldCost).
   const priced = await db
     .selectFrom('inventoryCosts as c')

@@ -98,6 +98,10 @@ for (const [width, height] of [
     await decide.getByRole('radio').last().click();
     await check(`decide-picked-${size}`);
     await decide.getByRole('button', { name: 'Simpan' }).click();
+    const confirm = page.getByTestId('inventory.desk.decideBroken.confirm');
+    await expect(confirm).toBeVisible();
+    await check(`decide-confirm-${size}`);
+    await confirm.getByRole('button', { name: 'Ya, simpan' }).click();
     await expect(decide).toHaveCount(0);
     await check(`decided-${size}`);
 

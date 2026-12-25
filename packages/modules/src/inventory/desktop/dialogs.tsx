@@ -651,7 +651,7 @@ export function OpeningCostDialog({
   onClose,
   onDone,
 }: {
-  readonly part: Pick<ItemRow, 'id'>;
+  readonly part: Pick<ItemRow, 'id' | 'name'>;
   /** The one typed before, to correct; null for the first. */
   readonly saved: number | null;
   readonly onClose: () => void;
@@ -662,6 +662,7 @@ export function OpeningCostDialog({
   return (
     <TaskDialog
       title={ti('inventory.opening.title')}
+      description={part.name}
       runner={form.runner}
       dirty={form.dirty}
       discard={discardCopy()}

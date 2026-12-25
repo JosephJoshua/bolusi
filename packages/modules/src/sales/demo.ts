@@ -1039,7 +1039,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
 
   const port: ReturnType<typeof demoSalesPort> = {
     takePrices,
-    priceSet: (id, categoryId, own) => (own ? store : list).get(key(id, categoryId)) ?? null,
+    priceSet: (id, categoryId, own) =>
+      own
+        ? (pricesOf(id).find((price) => price.categoryId === categoryId)?.price ?? null)
+        : (list.get(key(id, categoryId)) ?? null),
     priced: (itemId) =>
       pricesOf(itemId).some((row) => row.categoryId === deps.tenantId && row.price !== null),
     customerOf: (documentId) =>

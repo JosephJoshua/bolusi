@@ -23,6 +23,7 @@ import {
   addSendLine,
   sendChanged,
   sendStores,
+  sentNotice,
   storeOptions,
   type SendDraft,
 } from '../../transfers/form.js';
@@ -402,7 +403,7 @@ export function TransfersSurface({
             onPickStore={() => setView({ kind: 'pickStore' })}
             onDone={(transferId) => {
               setDraft(EMPTY_SEND);
-              openTransfer(transferId, 'inventory.transfer.done.sent');
+              openTransfer(transferId, sentNotice(draft));
             }}
             onCancel={closeSend}
             dirty={sendChanged(draft)}
@@ -486,7 +487,7 @@ export function TransfersSurface({
           <DecideBrokenStep
             chrome={chrome}
             transfer={view.transfer}
-            onDone={() => openTransfer(view.transfer.id, 'inventory.transfer.broken.done.decided')}
+            onDone={(said) => openTransfer(view.transfer.id, said)}
             onCancel={() => setView({ kind: 'transfer', transferId: view.transfer.id })}
           />
         );

@@ -1595,7 +1595,8 @@
     },
     "rusakBack": {
       "title": "Broken items from stores",
-      "value": "{count} broken"
+      "value": "{count} broken",
+      "charged": "{count} broken, charged to this store"
     },
     "arrivedLate": {
       "title": "Arrived after the deadline",

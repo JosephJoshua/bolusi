@@ -26,6 +26,7 @@ import {
   stillToCome,
   transferActions,
   transferStage,
+  cameIn,
   unanswered,
 } from './state.js';
 
@@ -241,6 +242,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           found: by('found', line.itemId),
           arrivedLate: by('arrived', line.itemId),
           damaged: by('damaged', line.itemId),
+          charged: by('charged', line.itemId),
           broken:
             total(
               t.damages.filter((d) => d.withdrawn === undefined).flatMap((d) => d.lines),
@@ -269,8 +271,8 @@ export function demoTransfers(options: DemoTransfersOptions) {
       brokenQty: lines.reduce((sum, line) => sum + Math.max(0, line.broken), 0),
       lineCount: lines.length,
       sentQty: lines.reduce((sum, line) => sum + line.sent, 0),
-      arrivedQty: lines.reduce((sum, line) => sum + line.arrived, 0),
-      missingQty: lines.reduce((sum, line) => sum + Math.max(0, line.missing), 0),
+      arrivedQty: lines.reduce((sum, line) => sum + cameIn(line), 0),
+      missingQty: lines.reduce((sum, line) => sum + unanswered(line), 0),
       sentAt: t.sentAt,
       sentBy: t.sentBy.userId,
       sentByName: t.sentBy.name,

@@ -22,9 +22,16 @@ export type PriceList = 'list' | 'store';
 
 /**
  * What a price form changes: one of the item's (or its product's) two lists, or an option's own
- * list price apart from its product's ("Harga khusus pilihan ini").
+ * price apart from its product's ("Harga khusus pilihan ini"), on the business's list or here.
  */
-export type PriceEdit = PriceList | 'option';
+export type PriceEdit = PriceList | 'option' | 'storeOption';
+
+/** Whether a form changes an option's own price, kept under the option's id. */
+export const ofOption = (edit: PriceEdit): boolean => edit === 'option' || edit === 'storeOption';
+
+/** The list a form's prices are kept on. */
+const listOf = (edit: PriceEdit): PriceList =>
+  edit === 'list' || edit === 'option' ? 'list' : 'store';
 
 /** Which of the two price forms this person may open. */
 export function priceEditors(runtime: Pick<SalesRuntime, 'hasPermission'>): readonly PriceList[] {
@@ -36,14 +43,25 @@ export function priceEditors(runtime: Pick<SalesRuntime, 'hasPermission'>): read
 
 /**
  * The price forms this person may open on an item: its lists, and for an option of a product its
- * own price apart from the product's, which only the business's list holder sets.
+ * own price apart from the product's. Whoever sets the business's list sets it there; the option's
+ * price in this store alone is offered to a store's owner, and to anyone who may set it once there
+ * is one (`lines`), since nothing else changes it.
  */
 export function priceEdits(
   runtime: Pick<SalesRuntime, 'hasPermission'>,
   option: boolean,
+  lines: readonly CategoryPrice[],
 ): readonly PriceEdit[] {
   const lists = priceEditors(runtime);
-  return option && lists.includes('list') ? [...lists, 'option'] : lists;
+  if (!option) return lists;
+  const list = lists.includes('list');
+  const here =
+    lists.includes('store') && (!list || lines.some((line) => line.optionStore !== null));
+  return [
+    ...lists,
+    ...(list ? (['option'] as const) : []),
+    ...(here ? (['storeOption'] as const) : []),
+  ];
 }
 
 /** The label of the action that opens a price form. */
@@ -51,6 +69,7 @@ export const PRICE_EDIT_LABEL = {
   list: 'sales.prices.editList',
   store: 'sales.prices.editStore',
   option: 'sales.prices.editOption',
+  storeOption: 'sales.prices.editStoreOption',
 } as const;
 
 /** A price form's title and the line under it. */
@@ -58,6 +77,7 @@ export const PRICE_EDIT_TITLE = {
   list: { title: 'sales.prices.listTitle', lead: 'sales.prices.listLead' },
   store: { title: 'sales.prices.storeTitle', lead: 'sales.prices.storeLead' },
   option: { title: 'sales.prices.optionTitle', lead: 'sales.prices.optionLead' },
+  storeOption: { title: 'sales.prices.storeOptionTitle', lead: 'sales.prices.storeOptionLead' },
 } as const;
 
 /** One category's line: its name with what it pays here. */
@@ -140,18 +160,35 @@ export function fieldNote(row: PriceDraft): string | null {
 const priceOf = (digits: string): number | null =>
   digits === '' ? null : parseRupiah(digits, MAX_SELL_PRICE) || null;
 
-function startOf(list: PriceList, lines: readonly PriceLine[], option: boolean): Draft[] {
+const OWN_PRICE = {
+  list: 'listPrice',
+  store: 'storePrice',
+  option: 'optionList',
+  storeOption: 'optionStore',
+} as const satisfies Record<PriceEdit, keyof PriceLine>;
+
+/**
+ * What an option pays here without a price of its own on this form's list. Unsaid (null) for one
+ * priced on both lists: the store may have a price for the whole product too, which wins.
+ */
+function withoutOwn(edit: PriceEdit, line: PriceLine): number | null {
+  if (edit !== 'storeOption') return line.productPrice;
+  if (line.optionStore === null) return line.price;
+  return line.optionList === null ? line.productPrice : null;
+}
+
+function startOf(edit: PriceEdit, lines: readonly PriceLine[]): Draft[] {
   return lines.map((line) => {
-    const own = option ? line.optionList : list === 'list' ? line.listPrice : line.storePrice;
+    const own = line[OWN_PRICE[edit]];
     return {
       categoryId: line.categoryId,
       name: line.name,
       isUmum: line.isUmum,
       digits: own === null ? '' : String(own),
       listPrice: line.listPrice,
-      productPrice: line.productPrice,
+      productPrice: withoutOwn(edit, line),
       rulePercent: line.rulePercent,
-      storeNow: list === 'list' && !option ? line.storePrice : null,
+      storeNow: edit === 'list' ? line.storePrice : edit === 'option' ? line.optionStore : null,
     };
   });
 }
@@ -207,13 +244,11 @@ export function priceDrafts(
   cost: number | null,
   typed: Readonly<Record<string, string>> = {},
 ): PriceDraft[] {
-  const option = edit === 'option';
-  const list: PriceList = option ? 'list' : edit;
-  const rows = startOf(list, lines, option).map((row) => ({
+  const rows = startOf(edit, lines).map((row) => ({
     ...row,
     digits: typed[row.categoryId] ?? row.digits,
   }));
-  return withEmptyMeans(list, rows, cost, option);
+  return withEmptyMeans(listOf(edit), rows, cost, ofOption(edit));
 }
 
 /** Each asked item's prices with its categories' names, in the categories' order. */
@@ -251,10 +286,8 @@ export function usePriceForm(
 ): PriceForm {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
-  // An option's own prices sit on the business's list under the option's id.
-  const option = edit === 'option';
-  const list: PriceList = option ? 'list' : edit;
-  const start = useMemo(() => startOf(list, lines, option), [list, lines, option]);
+  const list = listOf(edit);
+  const start = useMemo(() => startOf(edit, lines), [edit, lines]);
   const [rows, setRows] = useState<Draft[]>(start);
   // Against what is saved now, by category: a sync while the form is open moves the baseline.
   const saved = new Map(start.map((row) => [row.categoryId, priceOf(row.digits)] as const));
@@ -284,7 +317,7 @@ export function usePriceForm(
 
   return {
     runner,
-    rows: withEmptyMeans(list, rows, cost, option),
+    rows: withEmptyMeans(list, rows, cost, ofOption(edit)),
     dirty: changed.length > 0,
     set: (categoryId, digits) =>
       setRows((current) =>
