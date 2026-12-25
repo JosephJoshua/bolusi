@@ -272,7 +272,7 @@ describe('printing on the counter PC', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
     await screen.findByTestId('repair.desk.print');
     answer({ ok: false, problem: 'failed' });
-    expect((await screen.findByTestId('toast')).textContent).toContain('Belum dapat mencetak');
+    expect((await screen.findByTestId('toast')).textContent).toContain('Gagal mencetak');
     expect(screen.queryByTestId('repair.desk.print')).not.toBeNull();
   });
 

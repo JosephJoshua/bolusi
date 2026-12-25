@@ -316,7 +316,7 @@ describe('the PC over the offline core', () => {
     });
     fireEvent.click(await screen.findByRole('menuitem', { name: /Toko Aimas/ }));
     expect((await screen.findByTestId('desktop.stores.banner')).textContent).toContain(
-      'Belum terhubung ke internet',
+      'Tidak ada internet',
     );
     core.set({ sync: sync(false) });
     await waitFor(() => expect(screen.queryByTestId('desktop.stores.banner')).toBeNull());

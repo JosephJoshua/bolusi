@@ -12,7 +12,7 @@ import {
   type PasswordDraft,
 } from '@bolusi/device/models/settings/password';
 import { t } from '@bolusi/i18n';
-import { useDiscardConfirm } from '@bolusi/modules/repair/screens';
+import { useDiscardConfirm } from '@bolusi/modules/screen-kit/screens/discard';
 import {
   AppShell,
   Banner,

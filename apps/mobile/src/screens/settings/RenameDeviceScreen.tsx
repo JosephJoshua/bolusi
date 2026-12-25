@@ -11,7 +11,7 @@ import {
   RENAME_PROBLEM_KEY,
 } from '@bolusi/device/models/settings/rename';
 import { t } from '@bolusi/i18n';
-import { useDiscardConfirm } from '@bolusi/modules/repair/screens';
+import { useDiscardConfirm } from '@bolusi/modules/screen-kit/screens/discard';
 import { AppShell, Banner, Button, TextInput, color, space, type, Text } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
