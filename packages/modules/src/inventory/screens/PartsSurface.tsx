@@ -10,6 +10,7 @@ import type { RecordOpener } from '../../screen-kit/record-opener.js';
 import { EmptyState, ListDetail, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { leaveStep } from '../../screen-kit/screens/leave-step.js';
 import {
   type BulkRefusal,
   type BulkRow,
@@ -286,7 +287,8 @@ function PartsViews({
       onOpenFilters={() => setView({ kind: 'filter' })}
       place={place}
       onOpenPart={(itemId) => {
-        if (itemId !== openId) openPart(itemId);
+        // A form in the open part asks before another part replaces it.
+        if (itemId !== openId) leaveStep(() => openPart(itemId));
       }}
       onAddPart={() => setView({ kind: 'add' })}
       onImportOlsera={importOlsera}
