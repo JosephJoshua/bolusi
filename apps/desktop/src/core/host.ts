@@ -85,6 +85,7 @@ import {
   createFetchOrderReader,
   type KtpImage,
   createFetchNotaReader,
+  type AskSent,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
 import { createAiLimitControls, type AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -166,7 +167,6 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type AiFindingVerdict,
-  type AskPhoto,
   type ChartSpec,
   type ChatSearchAsk,
   type ChatSyncRequest,
@@ -187,7 +187,7 @@ import {
   type ReportOpen,
 } from '@bolusi/schemas';
 
-import type { Handlers } from '../main/rpc.js';
+import type { Handlers, PlainAnswers } from '../main/rpc.js';
 import {
   actingDeviceAdmin,
   actingDeviceBlocker,
@@ -1751,8 +1751,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       question: string,
       conversationId?: string,
       askId?: string,
-      offered = false,
-      photos: readonly AskPhoto[] = [],
+      sent: AskSent = {},
     ) => {
       if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
       const abort = new AbortController();
@@ -1762,8 +1761,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       };
       try {
         return await assistantFor(userId).ask(question, conversationId, {
-          offered,
-          photos,
+          ...sent,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),
@@ -2147,6 +2145,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'handoff.withdraw': (id: string, seq: number) => handoff.withdraw(id, seq),
     'handoff.unpair': (id: string) => handoff.unpair(id),
   } satisfies Handlers;
+  handlers satisfies PlainAnswers<typeof handlers>;
 
   return {
     handlers,
