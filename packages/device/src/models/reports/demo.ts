@@ -955,12 +955,45 @@ const RETURNS: Readonly<
   ],
 };
 
-/** Where each repair's failed parts came from: the part, pieces used of it, and its suppliers' shares. */
+/** Where each repair's failed parts came from: the part, pieces used of it, those bad from the start,
+ * and its suppliers' shares. */
 const RETURNED_PARTS = [
-  { type: 'lcd', key: 'p1', name: 'LCD Samsung A10 OLED', share: 0.6, used: [21, 19], from: 'u1' },
-  { type: 'lcd', key: 'p2', name: 'LCD Oppo A3s OEM', share: 0.4, used: [34, 30], from: 'unsure' },
-  { type: 'battery', key: 'p3', name: 'Baterai iPhone 11', share: 1, used: [26, 28], from: 'u2' },
-  { type: 'port', key: 'p4', name: 'Flexible cas Vivo Y12', share: 1, used: [18, 15], from: 'u2' },
+  {
+    type: 'lcd',
+    key: 'p1',
+    name: 'LCD Samsung A10 OLED',
+    share: 0.6,
+    used: [21, 19],
+    dead: [1, 0],
+    from: 'u1',
+  },
+  {
+    type: 'lcd',
+    key: 'p2',
+    name: 'LCD Oppo A3s OEM',
+    share: 0.4,
+    used: [34, 30],
+    dead: [0, 0],
+    from: 'unsure',
+  },
+  {
+    type: 'battery',
+    key: 'p3',
+    name: 'Baterai iPhone 11',
+    share: 1,
+    used: [26, 28],
+    dead: [2, 1],
+    from: 'u2',
+  },
+  {
+    type: 'port',
+    key: 'p4',
+    name: 'Flexible cas Vivo Y12',
+    share: 1,
+    used: [18, 15],
+    dead: [0, 1],
+    from: 'u2',
+  },
 ] as const;
 const RETURN_SUPPLIERS = [
   ['u1', 'Sinar Jaya Cell'],
@@ -998,6 +1031,7 @@ function returnTables(counted: Counted): ReportTable[] {
         // Two parts of one repair share its failures, the second taking what the first left.
         faulty: one.key === 'p2' ? failed - Math.round(failed * 0.6) : first,
         used: Math.max(failed, Math.round(one.used[when] * factor)),
+        dead: one.dead[when],
       };
     });
     return { types, parts };
@@ -1046,7 +1080,7 @@ function returnTables(counted: Counted): ReportTable[] {
   const faults = (parts: typeof now.parts) => {
     const faulty = sum(parts.map((part) => part.faulty));
     const used = sum(parts.map((part) => part.used));
-    return [faulty, used, rate(faulty, used)];
+    return [faulty, used, rate(faulty, used), sum(parts.map((part) => part.dead))];
   };
   const whole = (one: typeof now) => [
     claims(one),
@@ -1102,15 +1136,15 @@ function returnTables(counted: Counted): ReportTable[] {
     ),
     table(
       'returnParts',
-      [label('item'), ...counts('faulty', 'used'), share('faultRate')],
+      [label('item'), ...counts('faulty', 'used'), share('faultRate'), ...counts('dead')],
       now.parts
         .map((part, i) => row(part.key, part.name, faults([part]), faults([before.parts[i]!])))
-        .filter((part) => part.values[0]! > 0)
-        .sort((a, b) => b.values[0]! - a.values[0]!),
+        .filter((part) => part.values[0]! + part.values[3]! > 0)
+        .sort((a, b) => b.values[0]! - a.values[0]! || b.values[3]! - a.values[3]!),
     ),
     table(
       'returnSuppliers',
-      [label('supplier'), ...counts('faulty', 'used'), share('faultRate')],
+      [label('supplier'), ...counts('faulty', 'used'), share('faultRate'), ...counts('dead')],
       RETURN_SUPPLIERS.map(([key, name]) =>
         row(
           key,

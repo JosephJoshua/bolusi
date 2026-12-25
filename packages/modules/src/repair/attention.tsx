@@ -493,7 +493,7 @@ export interface FlaggedRow {
   readonly orderId?: string | undefined;
   /** The report that counts what the record is about, which the opened record offers to open. */
   readonly report?: ReportSpot | undefined;
-  /** What keeps coming back faulty, on a "Sering kembali rusak" row. */
+  /** What keeps coming back faulty, on a "Sering rusak" row. */
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
@@ -2343,7 +2343,7 @@ export function pricesWaitText(prices: {
     : unchecked;
 }
 
-/** Perlu dicek with how many came back beside each "Sering kembali rusak", once the server says. */
+/** Perlu dicek with how many came back beside each "Sering rusak", once the server says. */
 function useFaultyCounts(query: QueryState<Attention>): QueryState<Attention> {
   const { purchasing } = useRepairRuntime();
   const asks =

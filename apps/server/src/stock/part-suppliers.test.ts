@@ -15,7 +15,8 @@ const SOURCES = {
 let at = 0;
 function move(kind: string, qty: number, useId: string | null = null, storeId = 'a'): SourcedMove {
   at += 1;
-  return { id: `m${String(at).padStart(4, '0')}`, storeId, at, kind, useId, qty, counted: null };
+  const id = `m${String(at).padStart(4, '0')}`;
+  return { id, storeId, at, kind, useId, qty, rusak: 0, counted: null };
 }
 /** A count of the shelf, with the difference the device that counted worked out. */
 const count = (counted: number, difference: number): SourcedMove => ({
@@ -88,5 +89,26 @@ test('a Kiriman carries its supplier to the other store, and a piece put back ke
       move('put_back', 1, 't1', 'b'),
       move('taken', -1, 't2', 'b'),
     ),
+  ).toStrictEqual(['jaya', 'jaya', 'jaya']);
+});
+
+test('a piece put in Rusak and found good after all keeps its supplier', () => {
+  expect(
+    suppliers(
+      move('received', 2, 'r1'),
+      { ...move('moved', -1), rusak: 1 },
+      { ...move('moved', 1), rusak: -1 },
+      move('taken', -1, 't1'),
+    ),
   ).toStrictEqual(['jaya', 'jaya']);
+  // From two suppliers, it could be either's.
+  expect(
+    suppliers(
+      move('received', 1, 'r1'),
+      { ...move('moved', -1), rusak: 1 },
+      move('received', 1, 'r2'),
+      { ...move('moved', 1), rusak: -1 },
+      move('taken', -1, 't1'),
+    ),
+  ).toStrictEqual(['jaya', null]);
 });

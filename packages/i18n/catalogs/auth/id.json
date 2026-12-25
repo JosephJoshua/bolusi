@@ -1531,7 +1531,7 @@
       "stockCard": "Tidak termasuk stok rusak.",
       "stockCardStores": "Tidak termasuk stok rusak. Pilih satu toko untuk melihat tiap barang.",
       "returnTypes": "Kembali tanpa klaim: HP yang sama masuk lagi dalam 30 hari untuk servis yang sama.",
-      "returnParts": "Sparepart rusak dibanding yang terpakai di periode ini.",
+      "returnParts": "Rusak: kembali lewat klaim garansi, dibanding yang terpakai di periode ini. Cacat dari supplier: masuk Rusak tanpa klaim, misalnya sudah rusak saat dipasang.",
       "returnSuppliers": "Supplier hanya dihitung jika pasti. Jika stok berasal dari beberapa supplier, sparepart masuk ke Supplier tidak pasti.",
       "returnTechnicians": "Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya."
     },
@@ -1606,6 +1606,7 @@
       "used": "Terpakai",
       "faulty": "Rusak",
       "faultRate": "Persen rusak",
+      "dead": "Cacat dari supplier",
       "partsCost": "Modal sparepart"
     },
     "table": {

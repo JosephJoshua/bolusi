@@ -1646,11 +1646,11 @@
     "all": "All",
     "worth": "worth {amount}",
     "oftenFaulty": {
-      "title": "Keeps coming back faulty",
-      "item": "This part comes back faulty far more often than usual.",
-      "supplier": "Parts from this supplier come back faulty far more often than usual.",
-      "counted": "{faulty} of {used} fitted came back faulty in {days} days.",
-      "times": "Came back faulty {faulty} times in {days} days.",
+      "title": "Often faulty",
+      "item": "This part is faulty far more often than usual.",
+      "supplier": "Parts from this supplier are faulty far more often than usual.",
+      "counted": "{faulty} of {used} pcs were faulty in {days} days.",
+      "times": "Faulty {faulty} times in {days} days.",
       "open": "See report"
     },
     "cardAfterMatch": {

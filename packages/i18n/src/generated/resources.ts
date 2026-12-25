@@ -1883,7 +1883,8 @@ const source = {
           stockCardStores: 'Tidak termasuk stok rusak. Pilih satu toko untuk melihat tiap barang.',
           returnTypes:
             'Kembali tanpa klaim: HP yang sama masuk lagi dalam 30 hari untuk servis yang sama.',
-          returnParts: 'Sparepart rusak dibanding yang terpakai di periode ini.',
+          returnParts:
+            'Rusak: kembali lewat klaim garansi, dibanding yang terpakai di periode ini. Cacat dari supplier: masuk Rusak tanpa klaim, misalnya sudah rusak saat dipasang.',
           returnSuppliers:
             'Supplier hanya dihitung jika pasti. Jika stok berasal dari beberapa supplier, sparepart masuk ke Supplier tidak pasti.',
           returnTechnicians:
@@ -1960,6 +1961,7 @@ const source = {
           used: 'Terpakai',
           faulty: 'Rusak',
           faultRate: 'Persen rusak',
+          dead: 'Cacat dari supplier',
           partsCost: 'Modal sparepart',
         },
         table: {
@@ -4897,7 +4899,8 @@ export const resources = {
             stockCardStores: 'Damaged stock is not counted. Pick one store to see each item.',
             returnTypes:
               'Back without a claim: the same phone in again within 30 days for the same repair.',
-            returnParts: 'Faulty parts against parts used in this period.',
+            returnParts:
+              'Faulty: back on a warranty claim, against those used in this period. Supplier fault: put into Rusak without a claim, such as one that was broken when fitted.',
             returnSuppliers:
               'A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.',
             returnTechnicians:
@@ -4974,6 +4977,7 @@ export const resources = {
             used: 'Used',
             faulty: 'Faulty',
             faultRate: 'Fault rate',
+            dead: 'Supplier fault',
             partsCost: 'Parts cost',
           },
           table: {

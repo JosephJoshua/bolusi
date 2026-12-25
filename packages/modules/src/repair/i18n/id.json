@@ -1646,11 +1646,11 @@
     "all": "Semua",
     "worth": "nilai {amount}",
     "oftenFaulty": {
-      "title": "Sering kembali rusak",
-      "item": "Sparepart ini jauh lebih sering kembali rusak daripada biasanya.",
-      "supplier": "Sparepart dari supplier ini jauh lebih sering kembali rusak daripada biasanya.",
-      "counted": "{faulty} dari {used} yang dipasang kembali rusak dalam {days} hari.",
-      "times": "{faulty} kali kembali rusak dalam {days} hari.",
+      "title": "Sering rusak",
+      "item": "Sparepart ini jauh lebih sering rusak daripada biasanya.",
+      "supplier": "Sparepart dari supplier ini jauh lebih sering rusak daripada biasanya.",
+      "counted": "{faulty} dari {used} pcs rusak dalam {days} hari.",
+      "times": "{faulty} kali rusak dalam {days} hari.",
       "open": "Lihat laporan"
     },
     "cardAfterMatch": {

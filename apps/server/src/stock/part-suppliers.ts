@@ -14,6 +14,8 @@ export interface SourcedMove {
   readonly useId: string | null;
   /** What it changed the usable stock by. */
   readonly qty: number;
+  /** What it changed Rusak by. */
+  readonly rusak: number;
   /** For a count of the shelf, how many were there: the stock from then on. Null otherwise. */
   readonly counted: number | null;
 }
@@ -31,7 +33,7 @@ export interface StockSources {
 /** Pieces nobody can name a supplier for. */
 const UNKNOWN = '';
 
-/** The supplier of the pieces each `taken` movement took, or null where it is not certain. */
+/** The supplier of the pieces each movement took off the shelf, or null where it is not certain. */
 export function takenFrom(
   moves: readonly SourcedMove[],
   sources: StockSources,
@@ -39,6 +41,8 @@ export function takenFrom(
   const out = new Map<string, string | null>();
   /** By store: pieces on the shelf, and who they could be from since there were last none. */
   const shelves = new Map<string, { held: number; from: Set<string> }>();
+  /** The same for the pieces each store put aside in Rusak. */
+  const aside = new Map<string, { held: number; from: Set<string> }>();
   /** Who the pieces that left could be from, by what they left for (a servisan, a sale, a Kiriman). */
   const left = new Map<string, ReadonlySet<string>>();
   const ordered = [...moves].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
@@ -46,6 +50,12 @@ export function takenFrom(
     if (move.useId !== null && sources.voided.has(move.useId)) continue;
     const shelf = shelves.get(move.storeId) ?? { held: 0, from: new Set<string>() };
     shelves.set(move.storeId, shelf);
+    const rusak = aside.get(move.storeId) ?? { held: 0, from: new Set<string>() };
+    aside.set(move.storeId, rusak);
+    if (move.rusak > 0) {
+      const from = move.qty < 0 ? shelf.from : move.useId === null ? null : left.get(move.useId);
+      for (const one of from ?? [UNKNOWN]) rusak.from.add(one);
+    }
     if (move.counted !== null) {
       // A count says what is there, whatever the device that counted thought was: only what stock
       // lacked is from nobody knows where.
@@ -55,13 +65,11 @@ export function takenFrom(
       continue;
     }
     if (move.qty < 0) {
-      if (move.kind === 'taken') {
-        const [only] = shelf.from;
-        out.set(
-          move.id,
-          shelf.from.size === 1 && only !== undefined && only !== UNKNOWN ? only : null,
-        );
-      }
+      const [only] = shelf.from;
+      out.set(
+        move.id,
+        shelf.from.size === 1 && only !== undefined && only !== UNKNOWN ? only : null,
+      );
       // Two takes for one servisan may be from two lots: a piece put back could be from either.
       if (move.useId !== null) {
         const from = shelf.from.size === 0 ? [UNKNOWN] : shelf.from;
@@ -74,9 +82,13 @@ export function takenFrom(
       const from =
         supplier !== undefined
           ? [supplier]
-          : ((leftFor === undefined ? undefined : left.get(leftFor)) ?? [UNKNOWN]);
+          : move.rusak < 0
+            ? rusak.from
+            : ((leftFor === undefined ? undefined : left.get(leftFor)) ?? [UNKNOWN]);
       for (const one of from) shelf.from.add(one);
     }
+    rusak.held += move.rusak;
+    if (rusak.held <= 0) rusak.from.clear();
     shelf.held += move.qty;
     if (shelf.held <= 0) shelf.from.clear();
   }
@@ -191,6 +203,10 @@ export async function takenSuppliers(
       kind: row.kind,
       useId: row.useId,
       qty: placeQty({ qty: Number(row.qty), place: row.place, fromPlace: row.fromPlace }, 'stock'),
+      rusak: placeQty(
+        { qty: Number(row.qty), place: row.place, fromPlace: row.fromPlace },
+        'rusak',
+      ),
       counted: row.kind === 'counted' && row.place === 'stock' ? Number(row.counted ?? 0) : null,
     });
   }

@@ -407,6 +407,63 @@ test('a part that failed a third time is flagged on the part, once while its fla
   expect(await flags(INVENTORY_CONFLICT_KEY.oftenFaulty)).toEqual(once);
 });
 
+test('a third piece dead on the shelf flags the part when the supplier is to blame, not the store', async () => {
+  const s = await store(7407);
+  const cable = id(0x70);
+  await db
+    .insertInto('inventoryItems')
+    .values({
+      id: cable,
+      tenantId: s.pc.tenantId,
+      name: 'Kabel',
+      nameAuto: 0,
+      archived: 0,
+      fieldValues: '{}',
+      createdAt: String(T0),
+      updatedAt: String(T0),
+      createdBy: s.pc.userId,
+      updatedBy: s.pc.userId,
+    })
+    .execute();
+  await db
+    .insertInto('inventoryMovements')
+    .values({
+      id: id(0x80),
+      tenantId: s.pc.tenantId,
+      storeId: s.pc.storeId,
+      itemId: cable,
+      kind: 'received',
+      qty: 10,
+      at: String(T0 - 1),
+      userId: s.pc.userId,
+      place: 'stock',
+    })
+    .execute();
+  const dead = (n: number, qty: number, cause: 'supplier' | 'store') =>
+    s.pushPc([
+      {
+        type: 'inventory.stock_damaged',
+        entityType: 'inventory_movement',
+        entityId: id(0x70 + n),
+        schemaVersion: 2,
+        payload: { itemId: cable, qty, note: 'Mati', cause },
+      },
+    ]);
+  await dead(1, 2, 'supplier');
+  const [before] = await dead(2, 1, 'store');
+  expect(await flags(INVENTORY_CONFLICT_KEY.oftenFaulty)).toEqual([]);
+  // Its own "Masuk Rusak" flag stays: this one names the change before it as well.
+  await dead(3, 1, 'supplier');
+  expect(await flags(INVENTORY_CONFLICT_KEY.intoRusak)).toHaveLength(3);
+  expect(await flags(INVENTORY_CONFLICT_KEY.oftenFaulty)).toEqual([
+    expect.objectContaining({
+      entityId: cable,
+      entityType: 'inventory_item',
+      opAId: before!.id,
+    }),
+  ]);
+});
+
 test('an accessory taken off the list is flagged with who removed it; one added is not', async () => {
   const s = await store(7403);
   await s.pushPc(opened(s.pc));

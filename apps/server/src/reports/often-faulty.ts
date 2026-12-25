@@ -1,11 +1,12 @@
-// Parts and suppliers that come back faulty far more often than usual (docs/product-scope.md, "Fewer
-// repeat repairs"), counted over the whole business as Kembali garansi counts them: what the server
+// Parts and suppliers that fail far more often than usual (docs/product-scope.md, "Fewer repeat
+// repairs"), counted over the whole business as Kembali garansi counts them: what the server
 // flags in Perlu dicek (sync/often-faulty-conflicts.ts) and what an order form warns about.
 import type { TenantDb } from '@bolusi/db-server';
 import { recordedOption } from '@bolusi/modules/repair';
 
 import { takenSuppliers } from '../stock/part-suppliers.js';
-import { readClaims, readUsedPieces, type ReturnedClaim } from './returns.js';
+import { readDeadPieces, readSoldPieces } from './dead-pieces.js';
+import { readClaims, readUsedPieces } from './returns.js';
 import { DAY_MS } from './tables.js';
 
 /** How far back faults count. */
@@ -96,55 +97,113 @@ async function repairTypesOf(
   );
 }
 
+/** One piece that failed: by its claim, or dead before it served. */
+interface FailedPiece {
+  /** The claim, or the movement that put it into Rusak. */
+  readonly key: string;
+  readonly item: string;
+  readonly supplier: string | null;
+  readonly types: readonly string[];
+}
+
+/** The items these suppliers ever delivered. */
+async function deliveredBy(db: TenantDb, supplierIds: readonly string[]): Promise<string[]> {
+  if (supplierIds.length === 0) return [];
+  const rows = await db
+    .selectFrom('purchasingReceiptLines as l')
+    .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')
+    .innerJoin('purchasingOrders as o', 'o.id', 'r.orderId')
+    .select('l.itemId')
+    .distinct()
+    .where('o.supplierId', 'in', [...supplierIds])
+    .execute();
+  return rows.map((row) => row.itemId);
+}
+
 /**
- * The parts and suppliers failing far more than usual as of `nowMs`, over every store; with
- * `claimId`, only that claim's part and its supplier. What servisan used is read only once
- * something failed often enough, so most claims cost one short read.
+ * The parts and suppliers failing far more than usual as of `nowMs`, over every store: pieces a
+ * claim blamed, and pieces dead before they served, against those servisan used, those sold and the
+ * dead ones themselves. With `about` (a claim, or a movement into Rusak), only that piece's part
+ * and its supplier. What was used is read only once something failed often enough, so most checks
+ * cost two short reads.
  */
 export async function readOftenFaulty(
   db: TenantDb,
   nowMs: number,
-  claimId?: string,
+  about?: string,
 ): Promise<readonly OftenFaulty[]> {
   const stores = (await db.selectFrom('stores').select('id').execute()).map((store) => store.id);
   const everywhere = new Set(stores);
   const period = { fromMs: nowMs - FAULT_DAYS * DAY_MS, beforeMs: nowMs + 1 };
-  const claims = (await readClaims(db, stores, everywhere, period)).filter(
-    (claim): claim is ReturnedClaim & { readonly part: NonNullable<ReturnedClaim['part']> } =>
-      claim.part !== null,
-  );
-  const sourceOf = {
-    item: (part: NonNullable<ReturnedClaim['part']>) => part.itemId,
-    supplier: (part: NonNullable<ReturnedClaim['part']>) => part.supplierId,
-  } as const;
+  const claims = await readClaims(db, stores, everywhere, period);
+  const dead = await readDeadPieces(db, everywhere, period);
+  const deadFrom = await takenSuppliers(db, [...new Set(dead.map((one) => one.itemId))]);
+  const deadTypes = await repairTypesOf(db, [
+    ...new Set(dead.flatMap((one) => one.ticketId ?? [])),
+  ]);
+  const failed: FailedPiece[] = [
+    ...claims.flatMap(({ ticket, part, types }) =>
+      part === null
+        ? []
+        : [
+            {
+              key: ticket.id,
+              item: part.itemId,
+              supplier: part.supplierId,
+              types: [...types.keys()],
+            },
+          ],
+    ),
+    ...dead.flatMap((one) =>
+      Array.from({ length: one.qty }, () => ({
+        key: one.movementId,
+        item: one.itemId,
+        supplier: one.takeId === null ? null : (deadFrom.get(one.takeId) ?? null),
+        types: one.ticketId === null ? [] : (deadTypes.get(one.ticketId) ?? []),
+      })),
+    ),
+  ];
+  const its = failed.find((one) => one.key === about);
   const asked = (['item', 'supplier'] as const).flatMap((kind) => {
     const counts = new Map<string, number>();
-    for (const { part } of claims) {
-      const id = sourceOf[kind](part);
+    for (const one of failed) {
+      const id = one[kind];
       if (id !== null) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
-    const its = claims.find((claim) => claim.ticket.id === claimId)?.part;
     return [...counts]
       .filter(([, count]) => count >= FAULTS_MIN)
-      .filter(([id]) => claimId === undefined || (its !== undefined && sourceOf[kind](its) === id))
+      .filter(([id]) => about === undefined || its?.[kind] === id)
       .map(([id]) => ({ kind, id }));
   });
   if (asked.length === 0) return [];
 
-  const pieces = await readUsedPieces(db, everywhere, period);
-  const typesOf = await repairTypesOf(db, [...new Set(pieces.map((piece) => piece.ticketId))]);
-  const suppliers = asked.some((one) => one.kind === 'supplier')
-    ? await takenSuppliers(db, [...new Set(pieces.map((piece) => piece.itemId))])
-    : new Map<string, string | null>();
+  const idsOf = (kind: OftenFaulty['kind']) =>
+    asked.filter((one) => one.kind === kind).map((one) => one.id);
+  const fitted = await readUsedPieces(db, everywhere, period);
+  const sold = await readSoldPieces(db, everywhere, period, [
+    ...new Set([...idsOf('item'), ...(await deliveredBy(db, idsOf('supplier')))]),
+  ]);
+  const pieces = [
+    ...fitted,
+    // Tried and thrown out, a dead piece is one of those used: the take was undone when it went to
+    // Rusak. Off the shelf or a sale it stands alone, under no repair.
+    ...dead.map((one) => ({ ...one, ticketId: one.ticketId ?? one.movementId })),
+    ...sold.map((one) => ({ ...one, ticketId: one.takeId })),
+  ];
+  const typesOf = await repairTypesOf(db, [...new Set(fitted.map((piece) => piece.ticketId))]);
+  const suppliers =
+    idsOf('supplier').length > 0
+      ? await takenSuppliers(db, [...new Set(pieces.map((piece) => piece.itemId))])
+      : new Map<string, string | null>();
   const uses = {
     item: pieces.map((piece) => ({ ...piece, source: piece.itemId })),
-    supplier: pieces.map((piece) => ({ ...piece, source: suppliers.get(piece.takeId) ?? null })),
+    supplier: pieces.map((piece) => ({
+      ...piece,
+      source: piece.takeId === null ? null : (suppliers.get(piece.takeId) ?? null),
+    })),
   } as const;
   return asked.flatMap(({ kind, id }) => {
-    const faults = claims.map((claim) => ({
-      source: sourceOf[kind](claim.part),
-      types: [...claim.types.keys()],
-    }));
+    const faults = failed.map((one) => ({ source: one[kind], types: one.types }));
     const found = faultsOf(id, faults, uses[kind], typesOf);
     return found === null ? [] : [{ kind, id, ...found }];
   });

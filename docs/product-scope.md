@@ -2056,7 +2056,7 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
   they alone brought it since the store last had none (a Kiriman carries this to the other store).
   Everything else is "Supplier tidak pasti".
 - **The alert:** a part or supplier with at least 3 faulty returns in 90 days, and at least twice the
-  usual for the same repair types, goes to Perlu dicek as "Sering kembali rusak", which opens the
+  usual for the same repair types, goes to Perlu dicek as "Sering rusak", which opens the
   report. The usual is never taken as less than 2%. A part is flagged before its supplier, and not
   again while the flag waits or for 30 days after. Whoever orders sees "Sering rusak: 5 dari 18
   dalam 90 hari" under that part or supplier, counted over every store. It never blocks an order,
@@ -2209,6 +2209,11 @@ The owner chose these six from the audit's list of what was missing.
   the pieces it brought in are still in the store: they leave again, the return waits for the
   supplier once more, and the undone answer stays in its history. A credit is still undone with
   "Batalkan kredit".
+- **Dead pieces count in "Sering rusak".** Besides failed warranty repairs, pieces put into Rusak
+  as the supplier's fault count too: found dead on the shelf, tried on a servisan, or brought back
+  by a buyer. They are measured against everything fitted, sold or dead in 90 days. "Kembali
+  garansi" shows them as "Cacat dari supplier". When another own store did the repair, a claim's
+  failed part is the one that store fitted, if it fitted only one.
 
 ## Open product choices
 
