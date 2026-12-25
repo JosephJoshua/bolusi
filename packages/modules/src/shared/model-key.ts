@@ -23,10 +23,20 @@ export function storedModelKey(...parts: readonly string[]): string {
   return normalizeText(parts.join(' ')).replace(/ /g, '');
 }
 
-/** Every key a phone may be stored under, however its Plus was written: "S10+" or "S10 Plus". */
+/**
+ * Every key a phone may be stored under, however its Plus was written: "S10+", "S10 Plus" or
+ * "S10Plus". The plus of OnePlus is its maker's name and stays: its "Pad+" is stored "onepluspad".
+ */
 export function modelLookupKeys(...parts: readonly string[]): string[] {
   const said = plusInWords(parts.join(' '));
-  return [...new Set([storedModelKey(said), storedModelKey(said.replace(/plus\b/gi, ' '))])];
+  return [
+    ...new Set([
+      storedModelKey(...parts),
+      storedModelKey(said),
+      storedModelKey(said.replace(/\bplus\b/gi, ' ')),
+      storedModelKey(said.replace(/plus\b/gi, ' ')),
+    ]),
+  ];
 }
 
 /** A text's words; a size ("10.5") is one word, never a 10 and a 5. */

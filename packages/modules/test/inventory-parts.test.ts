@@ -710,6 +710,26 @@ describe('the phones a part fits', () => {
     expect(await names('Galaxy S10 Plus')).toStrictEqual(['LCD S10 Plus', 'Tempered S10']);
   });
 
+  test('a part for a phone of OnePlus is found, with a plus of its own or without', async () => {
+    const h = await harness(6605);
+    const fit = (model: string, brand = 'OnePlus') => ({ brand, model });
+    for (const model of ['Pad+', 'Pad', '12']) {
+      await h.runInventory(
+        'addItem',
+        { name: `LCD ${model}`, code: null, fits: [fit(model)] },
+        h.storeOwnerId,
+      );
+    }
+    const names = async (model: string) =>
+      (await h.queryInventory('itemsFitting', fit(model), h.technicianId)).rows.map(
+        (row) => row['name'],
+      );
+    expect(await names('Pad+')).toStrictEqual(['LCD Pad+']);
+    expect(await names('Pad Plus')).toStrictEqual(['LCD Pad+']);
+    expect(await names('Pad')).toStrictEqual(['LCD Pad']);
+    expect(await names('12')).toStrictEqual(['LCD 12']);
+  });
+
   test('models are kept in order, once each, and an edit replaces them', async () => {
     const h = await harness(6601);
     const { itemId } = (await h.runInventory(
