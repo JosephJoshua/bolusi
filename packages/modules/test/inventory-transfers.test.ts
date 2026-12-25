@@ -507,7 +507,7 @@ describe('settling what did not arrive', () => {
         reason: 'Satu pecah di jalan',
       },
     ]);
-    const settled = transferHistory(settledRow).filter((entry) =>
+    const settled = transferHistory(settledRow, STORES).filter((entry) =>
       entry.key.startsWith(`${settledRow.settlements[0]!.id}:`),
     );
     expect(settled.map((entry) => [entry.title, entry.detail])).toEqual(
@@ -626,7 +626,9 @@ describe('settling what did not arrive', () => {
     const row = await transfer(a, transferId);
     const last = row.settlements.find((one) => one.reason === null)!;
     expect(last.lines.map((line) => line.outcome).sort()).toEqual(['arrived', 'found']);
-    const rows = transferHistory(row).filter((entry) => entry.key.startsWith(`${last.id}:`));
+    const rows = transferHistory(row, STORES).filter((entry) =>
+      entry.key.startsWith(`${last.id}:`),
+    );
     expect(rows).toHaveLength(1);
     expect(rows[0]!.title).toMatch(/^Sampai belakangan: .*2/);
   });

@@ -4,6 +4,11 @@ import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';
 
+const DESCRIPTION =
+  "Can void a received supplier delivery or Kiriman arrival, or a supplier's answer to a return, taking its parts back out of stock.";
+const DESCRIPTION_BEFORE =
+  'Can void a received supplier delivery or Kiriman arrival, taking its parts back out of stock.';
+
 export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`
     CREATE TABLE purchasing_return_undone (
@@ -24,8 +29,14 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     db,
   );
   await secureTenantTable(db, 'purchasing_return_undone');
+  await sql`UPDATE permissions SET description = ${DESCRIPTION} WHERE id = 'inventory.void_receipt'`.execute(
+    db,
+  );
 }
 
 export async function down(db: Kysely<unknown>): Promise<void> {
+  await sql`UPDATE permissions SET description = ${DESCRIPTION_BEFORE} WHERE id = 'inventory.void_receipt'`.execute(
+    db,
+  );
   await sql`DROP TABLE purchasing_return_undone`.execute(db);
 }
