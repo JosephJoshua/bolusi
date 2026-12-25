@@ -6,6 +6,7 @@ export {
   useActionRunner,
   useCapture,
   usePlaceOpen,
+  useReturnToOpener,
   type ActionRunner,
   type DiscardGuard,
   type PlaceOpen,

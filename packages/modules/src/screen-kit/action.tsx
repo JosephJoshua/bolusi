@@ -115,3 +115,31 @@ export function usePlaceOpen<Target>(
     applyRef.current(open.target);
   }, [open]);
 }
+
+/**
+ * Back from a record another place asked for goes to that place: once the page the ask opened (the
+ * place's `step`) closes, `onReturn` runs. An ask for a list (`page` false) opens nothing to close.
+ * The host may drop its ask once taken up, so null changes nothing.
+ */
+export function useReturnToOpener(
+  open: { readonly nonce: number; readonly page: boolean } | null,
+  step: PlaceStep | null,
+  onReturn: (() => void) | undefined,
+): void {
+  const returnRef = useRef(onReturn);
+  returnRef.current = onReturn;
+  const asked = useRef<'no' | 'opening' | 'open'>('no');
+  const nonce = open?.nonce ?? null;
+  const page = open?.page === true;
+  useEffect(() => {
+    if (nonce !== null) asked.current = page ? 'opening' : 'no';
+  }, [nonce, page]);
+  useEffect(() => {
+    if (asked.current === 'no') return;
+    if (step !== null) asked.current = 'open';
+    else if (asked.current === 'open') {
+      asked.current = 'no';
+      returnRef.current?.();
+    }
+  }, [step]);
+}

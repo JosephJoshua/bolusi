@@ -1503,6 +1503,9 @@
       "unchecked": "Harga dengan persen untung di bawah batas belum dimuat."
     },
     "openTicket": "Buka servisan",
+    "openSale": "Buka penjualan",
+    "openItem": "Buka barang",
+    "openTransfer": "Buka Kiriman",
     "openPay": "Buka Gaji",
     "orderOver": {
       "title": "Belanja diterima lebih",

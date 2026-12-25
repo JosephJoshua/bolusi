@@ -4135,6 +4135,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                               onOpenSyncStatus={openSyncStatus}
                                               onRegisterSurfaceNav={registerItemsNav}
                                               open={itemsOpen}
+                                              onReturn={returnToOpener}
                                               sections={sectionsOf(placesShown, 'items')}
                                             />
                                           </ShellTabsProvider>

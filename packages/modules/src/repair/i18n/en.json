@@ -1503,6 +1503,9 @@
       "unchecked": "Prices with a margin below minimum not loaded yet."
     },
     "openTicket": "Open servisan",
+    "openSale": "Open sale",
+    "openItem": "Open item",
+    "openTransfer": "Open transfer",
     "openPay": "Open pay",
     "orderOver": {
       "title": "Orders received over",

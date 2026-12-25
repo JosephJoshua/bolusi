@@ -36,7 +36,8 @@ import { salesModule } from '../src/sales/manifest.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 import salesEnCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import salesIdCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
-import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
+import { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND } from '../src/inventory/everywhere.js';
+import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../src/sales/constants.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 
 const COUNT = APPROVALS_VIEW_MAX * 2 + 5;
@@ -211,6 +212,21 @@ describe('a priced servisan finished with no repair type', () => {
       expect(attention.flagged.find((row) => row.kind === 'noRepairType')).toBeUndefined();
     }
   });
+});
+
+test('money, stock, a Kiriman and a sale flagged each name the record to open', async () => {
+  const { flagged } = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+  const kindOf = (kind: string) =>
+    flagged.find((group) => group.kind === kind)?.rows.map((row) => row.record?.kind);
+  // The made-up cash records are on made-up servisan the preview does not hold.
+  expect(kindOf('paidAfterCancel')).toEqual(['demo.ticket']);
+  expect(new Set(kindOf('stock'))).toEqual(new Set([ITEM_RECORD_KIND]));
+  expect(new Set(kindOf('rusak'))).toEqual(new Set([ITEM_RECORD_KIND]));
+  expect(new Set(kindOf('transferLost'))).toEqual(new Set([TRANSFER_RECORD_KIND]));
+  expect(new Set(kindOf('arrivalVoided'))).toEqual(new Set([TRANSFER_RECORD_KIND]));
+  const lost = flagged.find((group) => group.kind === 'arrivalVoided')!.rows[0]!;
+  expect(lost.record!.id).not.toBe(lost.entityId);
+  expect(kindOf('arrivedLate')).toEqual([SALES_DOCUMENT_KIND]);
 });
 
 describe('a servisan two devices changed at once', () => {

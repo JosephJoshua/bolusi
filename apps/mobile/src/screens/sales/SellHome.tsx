@@ -21,6 +21,7 @@ import {
   type PlaceStep,
   type ReceiptPrinter,
   usePlaceOpen,
+  useReturnToOpener,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
@@ -59,7 +60,7 @@ export interface SellHomeProps {
   /** A customer opened on their page from another place (the search, Perlu dicek). */
   readonly openCustomer?:
     { readonly nonce: number; readonly customerId: string } | null | undefined;
-  /** Back from the page of such a customer: to the place that opened it, if one did. */
+  /** Back from such a sale's or customer's page: to the place that opened it, if one did. */
   readonly onReturn?: (() => void) | undefined;
   /** A quote to open in Pesanan, once per nonce (a tapped link-order notification). */
   readonly openQuote?: { readonly nonce: number; readonly quoteId: string } | null | undefined;
@@ -191,6 +192,11 @@ export function SellHome({
   );
   // The section shown publishes its open step to the shell, so back closes it.
   const step = steps[section];
+  useReturnToOpener(
+    openSale === null ? null : { nonce: openSale.nonce, page: true },
+    steps.history,
+    onReturn,
+  );
   useEffect(() => {
     onRegisterSurfaceNav?.(
       step === null

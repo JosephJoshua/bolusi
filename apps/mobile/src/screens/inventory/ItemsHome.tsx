@@ -26,6 +26,7 @@ import type { PartFilter } from '@bolusi/modules/inventory';
 import type { BelanjaTab, OrderDraft } from '@bolusi/modules/purchasing';
 import {
   usePlaceOpen,
+  useReturnToOpener,
   type DiscardGuard,
   type DocumentPrinter,
   type PlaceOpen,
@@ -70,6 +71,15 @@ export type ItemsOpenTarget =
       readonly requestId?: string | undefined;
     };
 
+/** Whether the ask opens one record's page; anything else shows a list, which stays. */
+const opensPage = (target: ItemsOpenTarget): boolean =>
+  'part' in target ||
+  [
+    target.section === 'orders' && (target.orderId ?? target.supplierId),
+    target.section === 'orders' && (target.returnId ?? target.billId),
+    target.section === 'transfers' && (target.transferId ?? target.requestId),
+  ].some((id) => typeof id === 'string');
+
 export interface ItemsHomeProps {
   readonly inventory: InventoryRuntime;
   /** Opens the servisan or sale a stock movement was for, in its own place. */
@@ -87,6 +97,8 @@ export interface ItemsHomeProps {
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
   /** Another place asks to show something here; a new nonce is a new ask. */
   readonly open?: PlaceOpen<ItemsOpenTarget> | null | undefined;
+  /** Back from a record such an ask opened: to the place that asked, if one did. */
+  readonly onReturn?: (() => void) | undefined;
   /** The sections the place map shows here, Stok first. */
   readonly sections: readonly Section[];
 }
@@ -101,6 +113,7 @@ export function ItemsHome({
   onOpenSyncStatus,
   onRegisterSurfaceNav,
   open = null,
+  onReturn,
   openRecord,
   sections: shown,
 }: ItemsHomeProps): React.JSX.Element {
@@ -247,6 +260,11 @@ export function ItemsHome({
   );
 
   const step = steps[section];
+  useReturnToOpener(
+    open === null ? null : { nonce: open.nonce, page: opensPage(open.target) },
+    step,
+    onReturn,
+  );
   useEffect(() => {
     if (step === null) {
       onRegisterSurfaceNav?.(null);

@@ -44,6 +44,10 @@ import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
+import { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND } from '../inventory/everywhere.js';
+import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import { useRecordPress, type NamedRecordRef } from '../screen-kit/record-links.js';
+import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { ti } from '../inventory/i18n.js';
 import { rusakCauseLabel } from '../inventory/labels.js';
 import { claimReasonLabel, historyEntry, statusLabel, unrepairableReasonLabel } from './labels.js';
@@ -494,6 +498,11 @@ export interface FlaggedRow {
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
+  /**
+   * Any other record it is about, which the opened row offers to open: what a payment was for, the
+   * item counted, the Kiriman, the sale.
+   */
+  readonly record?: NamedRecordRef | undefined;
   /** The person whose pay the record is on, which the opened record offers to open in Gaji. */
   readonly payUserId?: string | undefined;
   /**
@@ -501,6 +510,25 @@ export interface FlaggedRow {
    * asked), and whether this person may say otherwise (an owner).
    */
   readonly rusak?: { readonly cause: RusakCause | null; readonly mayChange: boolean } | undefined;
+}
+
+const OPEN_RECORD: Readonly<Record<string, RepairKey>> = {
+  [REPAIR_DOCUMENT_KIND]: 'repair.attention.openTicket',
+  [SALES_DOCUMENT_KIND]: 'repair.attention.openSale',
+  [ITEM_RECORD_KIND]: 'repair.attention.openItem',
+  [TRANSFER_RECORD_KIND]: 'repair.attention.openTransfer',
+};
+
+/** The way to a flagged row's `record`; null where the person here cannot open it. */
+export function useOpenRecord(): (
+  row: FlaggedRow,
+) => { readonly label: string; readonly open: () => void } | null {
+  const pressOf = useRecordPress();
+  return ({ record }) => {
+    const key = record === undefined ? undefined : OPEN_RECORD[record.kind];
+    const open = record === undefined ? undefined : pressOf(record);
+    return key === undefined || open === undefined ? null : { label: tn(key), open };
+  };
 }
 
 /**
@@ -573,9 +601,13 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
   const on = change.line.details.filter(
     (detail) => !normalizeText(label).includes(normalizeText(detail)) && detail !== by,
   );
+  const { documentKind, documentId } = change.entry;
   return {
     conflictId: change.conflictId,
     entityId: change.entry.id,
+    ...(documentKind === null || documentId === null
+      ? {}
+      : { record: { kind: documentKind, id: documentId, at: change.entry.createdAt } }),
     label,
     photo: null,
     at: change.entry.createdAt,
@@ -754,6 +786,7 @@ function stockRow(
   return {
     conflictId,
     entityId: movement.id,
+    record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
     label: movement.itemName,
     photo: null,
     at: movement.at,
@@ -799,6 +832,7 @@ function rusakRow(
     rusak: { cause, mayChange },
     conflictId,
     entityId: movement.id,
+    record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
     label: movement.itemName,
     photo: movement.photo,
     photoOf: 'part',
@@ -1557,6 +1591,7 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
   return {
     conflictId,
     entityId: record.id,
+    record: { kind: TRANSFER_RECORD_KIND, id: record.transferId },
     label: record.transferNumber,
     photo: null,
     at: record.at,
@@ -1651,6 +1686,7 @@ function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
   return {
     conflictId: late.conflictId,
     entityId: late.entityId,
+    record: late.record,
     label: `${what} ${late.number}`,
     photo: null,
     at: late.at,

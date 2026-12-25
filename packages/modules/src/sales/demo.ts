@@ -1292,17 +1292,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'arrivedLate') {
         const asked = (ids: unknown, id: string) => (ids as readonly string[]).includes(id);
         const now = clock.now();
+        const every = [...recorded.values()];
+        // On a sale the demo holds, so it opens from Perlu dicek.
+        const earlier = every.filter((sale) => sale.saleNumber.startsWith('J-DEMO-B')).at(-1);
         const late: ArrivedLateSaleRow = {
           id: DEMO_LATE_RETURN_ID,
           kind: 'return',
-          saleId: 's-demo-late-return',
-          saleNumber: 'J-K7Q-0019',
+          saleId: earlier?.id ?? 's-demo-late-return',
+          saleNumber: earlier?.saleNumber ?? 'J-K7Q-0019',
           itemName: null,
           at: now - 30 * HOUR,
           deadline: now - 20 * HOUR,
           byName: 'Siti Rahayu',
         };
-        const every = [...recorded.values()];
         const rows = [
           late,
           ...every.flatMap((sale) =>
