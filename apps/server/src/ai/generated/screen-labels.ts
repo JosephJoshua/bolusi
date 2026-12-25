@@ -657,7 +657,7 @@ export const SCREEN_LABELS: Readonly<
       'purchasing.pay.aboveDrawer',
       'purchasing.gudang.owed purchasing.gudang.ahead purchasing.gudang.settled purchasing.gudang.voidHintOwner purchasing.gudang.voidHint purchasing.pay.line',
       '#purchasing.discard.title #purchasing.discard.message #purchasing.discard.confirm #purchasing.discard.keep #purchasing.refund.title purchasing.refund.action purchasing.refund.save purchasing.refund.credit =purchasing.refund.amount purchasing.refund.into =purchasing.pay.reference purchasing.refund.hint',
-      'purchasing.refund.amountFirst purchasing.refund.aboveCredit',
+      'purchasing.refund.amountFirst purchasing.refund.aboveCredit purchasing.refund.noAccount',
     ],
     pc: [
       '#purchasing.bill.col.supplier #purchasing.bill.col.bill #purchasing.bill.col.due purchasing.bill.statusVoid #purchasing.bill.statusLate purchasing.bill.noDue #purchasing.bill.col.total #purchasing.bill.col.balance purchasing.bill.settled #purchasing.bill.tab purchasing.desk.close purchasing.done.billSaved purchasing.done.billVoided purchasing.done.paid purchasing.done.paymentVoided =purchasing.desk.currency purchasing.bill.today purchasing.bill.yesterday purchasing.bill.otherDay #purchasing.bill.newTitle #purchasing.bill.editTitle purchasing.bill.save purchasing.bill.supplier purchasing.form.noSuppliers purchasing.supplier.searchHint =purchasing.bill.supplierRef =purchasing.bill.billedOn =purchasing.bill.dateField =purchasing.bill.terms purchasing.bill.termNone purchasing.bill.termOther purchasing.bill.termDays =purchasing.bill.termDaysField =purchasing.bill.lines purchasing.form.addPart purchasing.form.noParts !purchasing.form.remove purchasing.form.qty =purchasing.bill.charges =purchasing.bill.discount =purchasing.bill.total purchasing.bill.note #purchasing.bill.voidTitle purchasing.bill.voidConfirm purchasing.bill.voidReasonFirst purchasing.bill.voidHint purchasing.bill.voidReason',
@@ -668,7 +668,7 @@ export const SCREEN_LABELS: Readonly<
       '#purchasing.discard.title #purchasing.discard.message #purchasing.discard.confirm #purchasing.discard.keep',
       'purchasing.pay.aboveDrawer',
       'purchasing.gudang.owed purchasing.gudang.ahead purchasing.gudang.settled purchasing.gudang.voidHintOwner purchasing.gudang.voidHint purchasing.pay.line',
-      'purchasing.refund.amountFirst purchasing.refund.aboveCredit',
+      'purchasing.refund.amountFirst purchasing.refund.aboveCredit purchasing.refund.noAccount',
     ],
   },
   supplierReturns: {

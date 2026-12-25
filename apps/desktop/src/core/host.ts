@@ -1150,6 +1150,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         await enroll.evaluator.onBundleRefresh();
         await session?.refreshSettings();
         await session?.refresh();
+        // The bundle may name a store opened since: the switch offers it at once.
+        if (visitable !== null) {
+          const { userId } = visitable;
+          const stores = await readVisitableStores(booted.db.db, userId);
+          if (visitable?.userId === userId) visitable = { userId, stores };
+        }
         emit();
       },
       onBundleChecked: async () => {
