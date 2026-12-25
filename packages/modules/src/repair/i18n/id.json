@@ -2146,7 +2146,7 @@
     "contactLong": "Hubungi pelanggan",
     "cancel": "Batalkan janji",
     "cancelTitle": "Batalkan janji {name}?",
-    "cancelMessage": "Janji {time} dibatalkan. Kabari pelanggan lewat WhatsApp.",
+    "cancelMessage": "Janji {time} dibatalkan. WhatsApp akan terbuka untuk mengabari pelanggan.",
     "cancelled": "Janji {name} dibatalkan.",
     "saved": "Janji {name} dicatat: {time}.",
     "when": "Kapan datang",
@@ -2193,7 +2193,9 @@
       "replyAsk": "Balas \"setuju\", atau tulis hari dan jam lain yang cocok.",
       "declined": "Mohon maaf, kami tidak dapat menerima permintaan servis HP {device} pada {day} jam {time}.",
       "closed": "Mohon maaf, toko kami tutup pada {day} jam {time}, jadi janji servis HP {device} perlu diganti.",
-      "closedAsk": "Hari dan jam apa yang cocok untuk Anda?"
+      "closedAsk": "Hari dan jam apa yang cocok untuk Anda?",
+      "moved": "Janji servis HP {device} diubah ke {day} jam {time}.",
+      "cancelled": "Janji servis HP {device} pada {day} jam {time} dibatalkan."
     },
     "noPhone": "Tidak ada nomor",
     "cancelledBy": "Dibatalkan {name}, {time}",
@@ -2274,7 +2276,8 @@
     },
     "closed": "Toko tutup",
     "closedDay": "{day}: toko tutup. Pilih hari lain.",
-    "changeShort": "Ubah"
+    "changeShort": "Ubah",
+    "cancelMessageOnly": "Janji {time} dibatalkan."
   },
   "bookingPage": {
     "title": "Buat janji servis",

@@ -517,12 +517,12 @@ describe('a week of their own', () => {
       };
     };
     expect(friday(NO_HOURS_SET)).toEqual({ missing: ['Ani'], late: 60 });
-    const holiday = { id: 'c', fromDay: '2026-12-11', toDay: '2026-12-12', note: null };
-    expect(friday({ weeks: [], closures: [holiday] })).toEqual({ missing: [], late: 0 });
-    expect(friday({ weeks: [closedFridays], closures: [] })).toEqual({ missing: [], late: 0 });
+    const holiday = { id: 'c', fromDay: '2026-12-11', toDay: '2026-12-12', note: null, addedAt: 0 };
+    expect(friday({ ...NO_HOURS_SET, closures: [holiday] })).toEqual({ missing: [], late: 0 });
+    expect(friday({ ...NO_HOURS_SET, weeks: [closedFridays] })).toEqual({ missing: [], late: 0 });
     // Set the week after: that Friday the store was open.
     const later = { ...closedFridays, from: at(8, 0) + 4 * day };
-    expect(friday({ weeks: [later], closures: [] })).toEqual({ missing: ['Ani'], late: 60 });
+    expect(friday({ ...NO_HOURS_SET, weeks: [later] })).toEqual({ missing: ['Ani'], late: 60 });
   });
 
   test('whoever keeps Absensi sets it for staff, never for themselves; anyone reads what they are judged by', async () => {

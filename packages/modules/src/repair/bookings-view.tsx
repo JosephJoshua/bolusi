@@ -34,6 +34,7 @@ import {
   type BookingStep,
 } from './booking-machine.js';
 import {
+  askedHour,
   bookingAnswerUrl,
   bookingDevice,
   bookingMessageUrl,
@@ -66,7 +67,7 @@ import {
   useStoreHours,
   type RepairRuntime,
 } from './runtime.js';
-import { currentHours, openForHour } from './store-hours.js';
+import { closedForHour, openOn, type StoreHoursRecord } from './store-hours.js';
 
 const DAY_MS = 24 * HOUR_MS;
 /** How far back the list reads: customers who did not come lately, and what became of the others. */
@@ -107,8 +108,13 @@ export interface ListedBooking extends BookingRow {
   readonly next: 'confirm' | 'propose' | 'arrive' | 'remind' | 'change' | null;
   /** Their hour passed: they have not come yet, or nobody answered what they asked for in time. */
   readonly late: boolean;
-  /** The store is closed at that hour now, though it was agreed to or asked for: they must be told. */
+  /**
+   * The store is closed at that hour, or was, though it was agreed to or asked for: they must be told,
+   * and never that they did not come.
+   */
   readonly closed: boolean;
+  /** The latest message to the customer said how it stands now. */
+  readonly told: boolean;
   /** Whether the part its repair needs is there; null for none needed, or none this person sees. */
   readonly partStanding: BookingPartStanding | null;
 }
@@ -165,16 +171,24 @@ function useWithParts(
 
 const NOTHING_LIVE: LiveSource = { subscribe: () => () => undefined };
 
-async function readCurrentHours(rt: Pick<RepairRuntime, 'query'>): Promise<StoreHours> {
-  return currentHours((await rt.query('storeHours', {})).rows[0]!);
+async function readHours(rt: Pick<RepairRuntime, 'query'>): Promise<StoreHoursRecord> {
+  return (await rt.query('storeHours', {})).rows[0]!;
 }
 
-export function listedBooking(booking: BookingRow, now: number, hours: StoreHours): ListedBooking {
+export function listedBooking(
+  booking: BookingRow,
+  now: number,
+  hours: StoreHoursRecord,
+): ListedBooking {
+  const { at, remindedAt } = booking;
   const status = bookingStatus(booking, now);
-  const closed =
-    (status === 'booked' || status === 'requested') &&
-    now < booking.at &&
-    !openForHour(hours, booking.at);
+  const closed = status !== 'arrived' && status !== 'cancelled' && closedForHour(hours, at);
+  // A message says the store is closed when it was sent while it was: said before that, or after the
+  // store opened again, it was about something else.
+  const told =
+    remindedAt !== null &&
+    closedForHour(hours, at, remindedAt) === closed &&
+    (closed || status !== 'missed' || remindedAt >= at);
   return {
     ...booking,
     status,
@@ -183,9 +197,10 @@ export function listedBooking(booking: BookingRow, now: number, hours: StoreHour
       booking.repairTypes.length === 0
         ? booking.problem
         : booking.repairTypes.map((type) => repairTypeLabel({ ...type, grade: null })).join(', '),
-    next: nextStep(booking, status, closed, now),
+    next: nextStep(booking, status, { closed, told }, now),
     late: (status === 'booked' || status === 'requested') && now >= booking.at + HOUR_MS,
     closed,
+    told,
     partStanding: null,
   };
 }
@@ -198,7 +213,7 @@ export function listedBooking(booking: BookingRow, now: number, hours: StoreHour
 function nextStep(
   booking: BookingRow,
   status: BookingStatus,
-  closed: boolean,
+  { closed, told }: Pick<ListedBooking, 'closed' | 'told'>,
   now: number,
 ): ListedBooking['next'] {
   const today = storeDayBounds(now);
@@ -210,14 +225,11 @@ function nextStep(
   if (status === 'booked') {
     // Whoever comes when the store is closed is told so at once, not the day before; then, or with
     // no number to write to, the time is what is left to change.
-    if (closed) return reachable && booking.remindedAt === null ? 'remind' : 'change';
+    if (closed) return reachable && !told ? 'remind' : 'change';
     if (booking.at < today.end) return 'arrive';
-    return reachable && booking.remindedAt === null && booking.at < today.end + DAY_MS
-      ? 'remind'
-      : null;
+    return reachable && !told && booking.at < today.end + DAY_MS ? 'remind' : null;
   }
-  if (status !== 'missed' || !reachable) return null;
-  return booking.remindedAt === null || booking.remindedAt < booking.at ? 'remind' : null;
+  return status === 'missed' && reachable && !told ? 'remind' : null;
 }
 
 /** The bookings of one day, as the list groups them. */
@@ -324,7 +336,7 @@ export function useBookings(now: () => number): Bookings {
     async (rt) => {
       const at = now();
       const from = storeDayBounds(at).start - HISTORY_DAYS * DAY_MS;
-      const hours = await readCurrentHours(rt);
+      const hours = await readHours(rt);
       return (await rt.query('listBookings', { from })).rows.map((row) =>
         listedBooking(row, at, hours),
       );
@@ -386,6 +398,10 @@ interface BookingMessages {
   readonly confirm: SendMessage;
   readonly propose: (at: number, ...send: Parameters<SendMessage>) => ReturnType<SendMessage>;
   readonly decline: SendMessage;
+  /** "Batalkan janji": a customer still to come is told; one who did not come is not. */
+  readonly cancel: SendMessage;
+  /** The new time of a booking that was moved. */
+  readonly tellMoved: SendMessage;
   readonly runner: ActionRunner;
 }
 
@@ -470,12 +486,61 @@ function useBookingMessages(now: () => number): BookingMessages {
       answer(
         booking,
         { kind: 'declined' },
-        () => runtime.run('cancelBooking', bookingOf(booking)),
+        () => runtime.run('cancelBooking', { ...bookingOf(booking), declines: true }),
         tn('repair.booking.declined', { name: booking.customerName }),
         open,
         link,
       ),
+    cancel: async (booking, open, link) => {
+      const record = () => runtime.run('cancelBooking', bookingOf(booking));
+      const done = tn('repair.booking.cancelled', { name: booking.customerName });
+      if (tellsCancel(booking)) {
+        return answer(booking, { kind: 'cancelled' }, record, done, open, link);
+      }
+      if ((await runner.run(record)) === undefined) return null;
+      say(done);
+      return true;
+    },
+    tellMoved: (booking, open, link) => tell(booking, { kind: 'moved' }, open, link),
   };
+}
+
+/** Whether cancelling it opens WhatsApp for the customer: one still to come, with a number. */
+function tellsCancel(booking: ListedBooking): boolean {
+  return booking.status === 'booked' && whatsAppNumber(booking.customerPhone) !== null;
+}
+
+/** What "Batalkan janji", or "Tolak" on a request, asks before it is done. */
+export function bookingCancelAsk(
+  booking: ListedBooking,
+  now: number,
+): { readonly title: string; readonly message: string; readonly confirm: string } {
+  const name = { name: booking.customerName };
+  if (booking.status === 'requested') {
+    return {
+      title: tn('repair.booking.declineTitle', name),
+      message: tn('repair.booking.declineMessage', {
+        time: bookingTimeInText(askedHour(booking), now),
+      }),
+      confirm: tn('repair.booking.decline'),
+    };
+  }
+  const time = { time: bookingTimeInText(booking.at, now) };
+  return {
+    title: tn('repair.booking.cancelTitle', name),
+    message: tellsCancel(booking)
+      ? tn('repair.booking.cancelMessage', time)
+      : tn('repair.booking.cancelMessageOnly', time),
+    confirm: tn('repair.booking.cancel'),
+  };
+}
+
+/** What "Usulkan jam lain" says over its days: what they asked for, not what was proposed since. */
+export function proposeHint(booking: BookingRow, now: number): string {
+  return tn('repair.booking.proposeHint', {
+    name: booking.customerName,
+    time: bookingTimeInText(askedHour(booking), now),
+  });
 }
 
 /** What waits in "Janji" now, for the board's line and the count on "Janji". */
@@ -494,7 +559,7 @@ export function useBookingsToday(now: () => number): BookingsToday {
     async (rt): Promise<BookingsToday> => {
       const at = now();
       const today = storeDayBounds(at);
-      const hours = await readCurrentHours(rt);
+      const hours = await readHours(rt);
       const rows = (await rt.query('listBookings', { from: today.start })).rows.map((row) =>
         listedBooking(row, at, hours),
       );
@@ -527,7 +592,15 @@ export function bookingsCount(today: BookingsToday): { count: number; label: str
 
 /** What may be done with an opened booking, besides cancelling it. */
 export type BookingMove =
-  'confirm' | 'propose' | 'arrive' | 'remind' | 'rebook' | 'change' | 'ticket' | 'resend';
+  | 'confirm'
+  | 'propose'
+  | 'arrive'
+  | 'remind'
+  | 'rebook'
+  | 'change'
+  | 'ticket'
+  | 'resend'
+  | 'tellMoved';
 
 export interface BookingMoves {
   /** The move in the bar; `next` when it is due, not only the likeliest of the others. */
@@ -550,10 +623,13 @@ export function bookingMoves(
     readonly change: boolean;
     readonly remind: boolean;
     readonly resend: boolean;
+    /** It was just given another time, which the customer is not told of yet. */
+    readonly tellMoved?: boolean;
   },
 ): BookingMoves {
   const missed = booking.status === 'missed';
   const moves: BookingMove[] = [
+    ...(may.tellMoved === true ? ['tellMoved' as const] : []),
     ...(booking.ticketId === null ? [] : ['ticket' as const]),
     // An hour that went by, or when the store is closed, cannot be agreed to.
     ...(may.answer && !booking.late && !booking.closed ? ['confirm' as const] : []),
@@ -565,7 +641,7 @@ export function bookingMoves(
     ...(may.remind ? ['remind' as const] : []),
     ...(may.resend && booking.status !== 'cancelled' ? ['resend' as const] : []),
   ];
-  const due = booking.next ?? (missed ? 'rebook' : null);
+  const due = may.tellMoved === true ? 'tellMoved' : (booking.next ?? (missed ? 'rebook' : null));
   const next = due !== null && moves.includes(due);
   const lead = next ? due : (moves[0] ?? null);
   const beside = lead === 'confirm' && booking.proposedAt === null ? 'propose' : null;
@@ -585,7 +661,13 @@ export function bookingMoveLabel(move: BookingMove, booking: ListedBooking): str
     case 'propose':
       return tn('repair.booking.propose');
     case 'resend':
-      return tn('repair.booking.resend');
+      return tn(
+        booking.status === 'cancelled' && !isRequest(booking)
+          ? 'repair.message.notify'
+          : 'repair.booking.resend',
+      );
+    case 'tellMoved':
+      return tn('repair.message.notify');
     case 'arrive':
       return tn('repair.booking.arrive');
     case 'rebook':
@@ -595,17 +677,10 @@ export function bookingMoveLabel(move: BookingMove, booking: ListedBooking): str
     case 'ticket':
       return tn('repair.booking.openTicket', { number: booking.ticketNumber ?? '' });
     case 'remind': {
-      if (booking.closed) {
-        return tn(
-          booking.remindedAt === null
-            ? 'repair.booking.contactLong'
-            : 'repair.booking.contactAgain',
-        );
+      if (booking.closed || booking.status === 'missed') {
+        return tn(booking.told ? 'repair.booking.contactAgain' : 'repair.booking.contactLong');
       }
-      const missed = booking.status === 'missed';
-      const again = booking.remindedAt !== null && (!missed || booking.remindedAt >= booking.at);
-      if (missed) return tn(again ? 'repair.booking.contactAgain' : 'repair.booking.contactLong');
-      return tn(again ? 'repair.booking.remindAgain' : 'repair.booking.remindLong');
+      return tn(booking.told ? 'repair.booking.remindAgain' : 'repair.booking.remindLong');
     }
   }
 }
@@ -621,10 +696,9 @@ export interface BookingView {
   readonly confirm: SendMessage;
   /** The last answer's message once more, for when WhatsApp did not open or was closed. */
   readonly resend: SendMessage;
-  /** "Tolak" on a request, and the message that says so. */
-  readonly decline: SendMessage;
-  /** "Batalkan janji"; true once done. */
-  readonly cancel: () => Promise<boolean>;
+  /** "Batalkan janji", or "Tolak" on a request, and the message that says so. */
+  readonly cancel: SendMessage;
+  readonly tellMoved: SendMessage;
   readonly part: BookingPartSteps;
   /** The intake filled in from the booking, for the phone the customer brought. */
   readonly intake: () => IntakeDraft | null;
@@ -738,17 +812,20 @@ export function useBookingView(
   bookingId: string,
   now: () => number,
   canArrive = true,
+  /** The hour it was just moved to, for the customer to be told. */
+  movedTo: number | null = null,
 ): BookingView {
   const runtime = useRepairRuntime();
-  const { say } = useDoneNote();
-  const { remind, resend, confirm, decline, runner } = useBookingMessages(now);
+  const messages = useBookingMessages(now);
+  const { remind, resend, confirm, runner } = messages;
+  const [toldOf, setToldOf] = useState<number | null>(null);
   const options = useOfferedOptions();
   const [nonce, setNonce] = useState(0);
   const tick = useTick(CLOCK_MS);
   const query = useRepairQuery(
     async (rt) => {
       const booking = (await rt.query('getBooking', { bookingId })).rows[0]!;
-      return [listedBooking(booking, now(), await readCurrentHours(rt))];
+      return [listedBooking(booking, now(), await readHours(rt))];
     },
     `booking:${bookingId}:${String(nonce)}:${String(tick)}`,
   );
@@ -772,19 +849,23 @@ export function useBookingView(
               canBook &&
               lastAnswer(booking) !== null &&
               whatsAppNumber(booking.customerPhone) !== null,
+            tellMoved:
+              movedTo === booking.at &&
+              toldOf !== movedTo &&
+              booking.status === 'booked' &&
+              whatsAppNumber(booking.customerPhone) !== null,
           }),
     canCancel: allows('cancel'),
     part: useBookingPart(booking, allows('part'), runner),
     remind,
     resend,
     confirm,
-    decline,
-    cancel: async () => {
-      if (booking === null) return false;
-      const done = await runner.run(() => runtime.run('cancelBooking', { bookingId }));
-      if (done === undefined) return false;
-      say(tn('repair.booking.cancelled', { name: booking.customerName }));
-      return true;
+    cancel: (row, open, link) =>
+      (row.status === 'requested' ? messages.decline : messages.cancel)(row, open, link),
+    tellMoved: async (row, open, link) => {
+      const opened = await messages.tellMoved(row, open, link);
+      if (opened === true) setToldOf(row.at);
+      return opened;
     },
     intake: () => (booking === null ? null : bookingIntakeDraft(booking, options.lists)),
     runner,
@@ -828,6 +909,8 @@ export interface BookingTimePick {
   readonly day: number | null;
   readonly setDay: (day: number) => void;
   readonly lastDay: number;
+  /** The store is closed all of that day, so the calendar does not offer it. */
+  readonly closedOn: (day: number) => boolean;
   readonly hours: readonly BookingHour[];
   readonly at: number | null;
   readonly setAt: (at: number) => void;
@@ -877,8 +960,14 @@ function useBookingTime(
       day === null
         ? []
         : (await rt.query('listBookings', { from: day })).rows
-            // A time only asked for is not booked yet.
-            .filter((row) => row.id !== booking?.id && row.cancelledAt === null && !isRequest(row))
+            // A time only asked for is not booked yet, and one who came already does not come then.
+            .filter(
+              (row) =>
+                row.id !== booking?.id &&
+                row.cancelledAt === null &&
+                row.arrivedAt === null &&
+                !isRequest(row),
+            )
             .map((row) => row.at),
     `bookedHours:${String(day)}`,
   );
@@ -918,6 +1007,7 @@ function useBookingTime(
       setDayPick(pickOf(storeDayBounds(next).start));
     },
     lastDay: today + MAX_BOOKING_DAYS * DAY_MS,
+    closedOn: (one) => openOn(storeHours, one) === null,
     hours: starts.map((hour) => ({
       at: hour,
       label: formatTime(hour),
@@ -1002,7 +1092,8 @@ export function useBookingForm(
   booking: ListedBooking | null,
   now: () => number,
   hours: StoreHours,
-  onSaved: (bookingId: string) => void,
+  /** `movedTo`: the hour it has now, when it had another before. */
+  onSaved: (bookingId: string, movedTo: number | null) => void,
 ): BookingForm {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
@@ -1066,7 +1157,7 @@ export function useBookingForm(
             time: bookingTimeInText(at, now()),
           }),
         );
-        onSaved(saved.bookingId);
+        onSaved(saved.bookingId, booking === null || booking.at === at ? null : at);
       });
   };
   return {
@@ -1094,17 +1185,11 @@ export interface BookingFlag {
 export function bookingFlag(
   row: Pick<
     ListedBooking,
-    | 'status'
-    | 'remindedAt'
-    | 'at'
-    | 'late'
-    | 'closed'
-    | 'proposedAt'
-    | 'requestedAt'
-    | 'confirmedAt'
+    'status' | 'told' | 'late' | 'closed' | 'proposedAt' | 'requestedAt' | 'confirmedAt'
   >,
 ): BookingFlag | null {
-  if (row.closed) {
+  // Once the day is over, "Sudah dihubungi" is all that is left to say.
+  if (row.closed && !(row.status === 'missed' && row.told)) {
     return { text: tn('repair.booking.closed'), tone: 'warning', icon: 'warning' };
   }
   switch (row.status) {
@@ -1122,14 +1207,14 @@ export function bookingFlag(
         icon: 'close',
       };
     case 'missed':
-      return row.remindedAt !== null && row.remindedAt >= row.at
+      return row.told
         ? { text: tn('repair.booking.contacted'), tone: 'neutral', icon: 'check' }
         : { text: tn('repair.booking.missed'), tone: 'warning', icon: 'warning' };
     case 'booked':
       if (row.late) return { text: tn('repair.booking.late'), tone: 'warning', icon: 'warning' };
-      return row.remindedAt === null
-        ? null
-        : { text: tn('repair.booking.reminded'), tone: 'success', icon: 'check' };
+      return row.told
+        ? { text: tn('repair.booking.reminded'), tone: 'success', icon: 'check' }
+        : null;
   }
 }
 
@@ -1164,7 +1249,7 @@ export function bookingLog(row: BookingRow, now: number): string[] {
       ? line('madeBy', row.madeByName, row.madeAt)
       : [
           tn('repair.booking.askedAt', {
-            slot: bookingTimeInText(row.requestedSlotAt ?? row.at, now),
+            slot: bookingTimeInText(askedHour(row), now),
             time: formatDayTimeInText(row.requestedAt, now),
           }),
         ]),

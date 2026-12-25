@@ -1517,7 +1517,8 @@ Agreed with the owner on 2026-12-16.
   which weekdays it is closed, its hours, the same or per day, and dates it is closed (up to 31 days
   each, with an optional reason only staff see). Until then it is open every day from 08.00 to
   22.00. No booking is made, moved or agreed to for a time it is closed, on the store's page too. One
-  already made for then reads "Toko tutup": staff write to the customer, then change the time. On
+  already made for then reads "Toko tutup", also once the day is over: staff write to the customer,
+  whom no message blames, then change the time. On
   a day it was closed nobody is "Tidak masuk" or late. A new week counts from the day it is set;
   closed dates may be added for a day that is over.
 - **"Link janji":** one page per store, shared as a link or a QR code by anyone who takes phones
@@ -1525,7 +1526,9 @@ Agreed with the owner on 2026-12-16.
   address and number, never how busy an hour is, and offers the open hours of the
   next 14 days. Requests come first
   under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
-  "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
+  "Tolak", each opening WhatsApp with the answer written; so does cancelling a booking still to
+  come, and moving one offers it. A "Tolak" made without having seen that a colleague agreed is refused, so the
+  customer keeps the time they were told. After another time is proposed, staff
   tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
 - **The part a booking needs:** staff pick it from Barang on the booking. It then counts in
   Belanja and Minta barang until the customer comes, cancels or does not come. The booking and

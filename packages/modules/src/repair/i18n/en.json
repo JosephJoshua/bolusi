@@ -2146,7 +2146,7 @@
     "contactLong": "Contact on WhatsApp",
     "cancel": "Cancel booking",
     "cancelTitle": "Cancel {name}’s booking?",
-    "cancelMessage": "The booking for {time} is cancelled. Tell the customer on WhatsApp.",
+    "cancelMessage": "The booking for {time} is cancelled. WhatsApp opens to tell the customer.",
     "cancelled": "{name}’s booking was cancelled.",
     "saved": "{name} is booked: {time}.",
     "when": "When they come",
@@ -2193,7 +2193,9 @@
       "replyAsk": "Reply \"yes\", or write another day and time that suits you.",
       "declined": "Sorry, we cannot take your repair request for {device} on {day} at {time}.",
       "closed": "We are sorry, our store is closed on {day} at {time}, so the booking to repair your {device} has to move.",
-      "closedAsk": "Which day and time suit you?"
+      "closedAsk": "Which day and time suit you?",
+      "moved": "Your booking to repair your {device} is now on {day} at {time}.",
+      "cancelled": "Your booking to repair your {device} on {day} at {time} is cancelled."
     },
     "noPhone": "No number",
     "cancelledBy": "Cancelled by {name}, {time}",
@@ -2274,7 +2276,8 @@
     },
     "closed": "Store closed",
     "closedDay": "{day}: the store is closed. Pick another day.",
-    "changeShort": "Change"
+    "changeShort": "Change",
+    "cancelMessageOnly": "The booking for {time} is cancelled."
   },
   "bookingPage": {
     "title": "Book a repair",

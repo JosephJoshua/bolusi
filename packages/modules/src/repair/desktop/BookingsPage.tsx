@@ -61,8 +61,9 @@ import {
   bookingPartFlag,
   bookingStepLabel,
   bookingTime,
-  bookingTimeInText,
+  bookingCancelAsk,
   bookingWaitsReply,
+  proposeHint,
   useBookingForm,
   useBookingView,
   useBookings,
@@ -111,6 +112,8 @@ export function BookingsPage({
   const bookings = useBookings(now);
   const { filter, canBook } = bookings;
   const [selected, setSelected] = useState<string | null>(bookingId ?? null);
+  /** The hour a booking was just moved to, for its customer to be told. */
+  const [movedTo, setMovedTo] = useState<number | null>(null);
   const [form, setForm] = useState<{ readonly booking: ListedBooking | null } | null>(null);
   const [proposing, setProposing] = useState<ListedBooking | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -325,6 +328,7 @@ export function BookingsPage({
         <BookingPane
           key={selected}
           bookingId={selected}
+          movedTo={movedTo}
           now={now}
           onArrive={onArrive}
           onOpenTicket={onOpenTicket}
@@ -347,7 +351,8 @@ export function BookingsPage({
           booking={form.booking}
           now={now}
           hours={bookings.hours}
-          onSaved={(bookingId) => {
+          onSaved={(bookingId, to) => {
+            setMovedTo(to);
             setForm(null);
             // A new one, and a missed one booked again, are among the days ahead.
             if (form.booking?.status !== 'booked') bookings.setFilter('upcoming');
@@ -369,6 +374,7 @@ const MOVE_ICON = {
   change: Pencil,
   ticket: Wrench,
   resend: MessageCircle,
+  tellMoved: MessageCircle,
 } as const;
 
 const FLAG_ICON = { clock: Clock, check: Check, close: X, warning: TriangleAlert } as const;
@@ -382,6 +388,7 @@ function Flag({ flag }: { readonly flag: BookingFlag | null }): React.JSX.Elemen
 /** The picked booking: when, who, which phone and why, and what may still be done with it. */
 function BookingPane({
   bookingId,
+  movedTo,
   now,
   onArrive,
   onOpenTicket,
@@ -390,6 +397,7 @@ function BookingPane({
   onClose,
 }: {
   readonly bookingId: string;
+  readonly movedTo: number | null;
   readonly now: () => number;
   readonly onArrive: ((draft: IntakeDraft) => void) | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
@@ -397,7 +405,7 @@ function BookingPane({
   readonly onPropose: (booking: ListedBooking) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const view = useBookingView(bookingId, now, onArrive !== undefined);
+  const view = useBookingView(bookingId, now, onArrive !== undefined, movedTo);
   const { booking, moves } = view;
   const [cancelling, setCancelling] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -424,13 +432,15 @@ function BookingPane({
         void view.confirm(row, openLink);
         return;
       case 'remind':
+      case 'tellMoved':
       case 'resend':
         void view[move](row, openLink);
     }
   };
   const flag = booking === null ? null : bookingFlag(booking);
   const asked = booking?.status === 'requested';
-  const cancelLabel = tn(asked ? 'repair.booking.decline' : 'repair.booking.cancel');
+  const cancelAsk = booking === null ? null : bookingCancelAsk(booking, now());
+  const cancelLabel = cancelAsk?.confirm ?? '';
   return (
     <aside
       className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
@@ -602,27 +612,16 @@ function BookingPane({
               </ul>
               <ConfirmDialog
                 open={cancelling}
-                title={tn(asked ? 'repair.booking.declineTitle' : 'repair.booking.cancelTitle', {
-                  name: row.customerName,
-                })}
-                message={tn(
-                  asked ? 'repair.booking.declineMessage' : 'repair.booking.cancelMessage',
-                  {
-                    time: bookingTimeInText(row.at, now()),
-                  },
-                )}
+                title={cancelAsk?.title ?? ''}
+                message={cancelAsk?.message ?? ''}
                 confirmLabel={cancelLabel}
                 cancelLabel={t('core.action.back')}
                 closeLabel={t('core.action.close')}
                 destructive
                 onConfirm={() => {
                   setCancelling(false);
-                  if (asked) {
-                    void view.decline(row, openLink);
-                    return;
-                  }
-                  void view.cancel().then((done) => {
-                    if (done) onClose();
+                  void view.cancel(row, openLink).then((opened) => {
+                    if (opened === true && !asked) onClose();
                   });
                 }}
                 onCancel={() => setCancelling(false)}
@@ -677,7 +676,7 @@ function BookingFormDialog({
   readonly booking: ListedBooking | null;
   readonly now: () => number;
   readonly hours: StoreHours;
-  readonly onSaved: (bookingId: string) => void;
+  readonly onSaved: (bookingId: string, movedTo: number | null) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const form = useBookingForm(booking, now, hours, onSaved);
@@ -808,6 +807,7 @@ function TimeFields({
             now={now()}
             min={now()}
             max={time.lastDay}
+            closed={time.closedOn}
             say={(at) => bookingDayLabel(at, now())}
             startOpen={time.day === null}
             error={time.day === null ? time.timeProblem : undefined}
@@ -877,12 +877,7 @@ function ProposeDialog({
       testId={id}
     >
       <div className="flex flex-col gap-4">
-        <p className="text-body text-text-muted">
-          {tn('repair.booking.proposeHint', {
-            name: booking.customerName,
-            time: bookingTimeInText(booking.at, now()),
-          })}
-        </p>
+        <p className="text-body text-text-muted">{proposeHint(booking, now())}</p>
         <TimeFields time={propose.time} now={now} testId={id} />
       </div>
     </Dialog>
