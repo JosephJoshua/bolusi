@@ -1462,6 +1462,7 @@
   "reports": {
     "title": "Reports",
     "unpriced": "Cost and profit are incomplete: some items have no buy price yet.",
+    "outsideUnpriced": "Profit is incomplete: {count, plural, one {# outside repair has} other {# outside repairs have}} no price yet.",
     "tab": {
       "accountant": "For the accountant",
       "cashflow": "Cash flow",
@@ -1856,7 +1857,8 @@
     "newShort": "New",
     "before": "Was {before}",
     "larger": "Larger by {change}",
-    "smaller": "Smaller by {change}"
+    "smaller": "Smaller by {change}",
+    "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost."
   },
   "web": {
     "push": {

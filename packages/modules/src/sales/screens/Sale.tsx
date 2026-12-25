@@ -72,6 +72,7 @@ import { exchangeLine } from '../sale-exchange.js';
 import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
 import { QuoteActions } from './QuoteActions.js';
 import { ReceiptActions } from './ReceiptActions.js';
+import { SameNumber } from './SameNumber.js';
 import { BonSection } from './BonSection.js';
 import { KtpStep } from './CustomerKtp.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
@@ -1031,16 +1032,26 @@ function CustomerStep({
             autoFocus
             testID={`${testID}.new.name`}
           />
-          <TextInput
-            label={tsales('sales.customers.phone')}
-            value={form.phone}
-            onChangeText={form.setPhone}
-            keyboardType="phone-pad"
-            maxLength={40}
-            errorMessage={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
-            testID={`${testID}.new.phone`}
-          />
-          <Text style={styles.details}>{tsales('sales.customers.phoneHint')}</Text>
+          <View style={styles.phoneField}>
+            <TextInput
+              label={tsales('sales.customers.phone')}
+              value={form.phone}
+              onChangeText={form.setPhone}
+              keyboardType="phone-pad"
+              maxLength={40}
+              errorMessage={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
+              testID={`${testID}.new.phone`}
+            />
+            <Text style={styles.details}>{tsales('sales.customers.phoneHint')}</Text>
+          </View>
+          {form.holder === null ? null : (
+            <SameNumber
+              name={form.holder.name}
+              action={tsales('sales.customers.pickHolder', { name: form.holder.name })}
+              onAct={form.pickHolder}
+              testID={`${testID}.new.sameNumber`}
+            />
+          )}
         </View>
       </FlowScreen>
     );
@@ -1714,6 +1725,7 @@ function QuoteSavedStep({
 }
 
 const styles = StyleSheet.create({
+  phoneField: { gap: space.xs },
   tools: { marginBottom: space.sm, gap: space.sm },
   quoteBanner: { marginBottom: space.md },
   quoteBuyer: { ...type.heading, color: color.text },

@@ -16,6 +16,7 @@ import {
   bytesToHex,
   createModuleRuntime,
   insertOpLogRow,
+  ledSpan,
   operationFromSignedCoreJcs,
   createProjectionEngine,
   SearchIndexCache,
@@ -33,7 +34,7 @@ import {
   type OpRuleContext,
 } from '@bolusi/core';
 
-import { APPROVAL_PERMISSION } from '../../src/approvals/index.js';
+import { APPROVAL_OP, APPROVAL_PERMISSION } from '../../src/approvals/constants.js';
 import {
   approvalsModule,
   inventoryModule,
@@ -105,6 +106,7 @@ export interface RepairHarness {
         | 'storeKind'
         | 'deviceSyncedAt'
         | 'unheard'
+        | 'pulled'
         | 'stands'
         | 'unheardFrom'
       >
@@ -299,6 +301,8 @@ export async function openRepairHarness(
     readonly decisionProven?: (userId: string) => boolean;
     /** The app's approval PIN prompt (core port.ts `retryAfterDecision`). */
     readonly askDecision?: DecisionPrompt;
+    /** The device's own store, when it is only visiting the harness's (a store visit). */
+    readonly homeStoreId?: string;
     /** Where the device is; nowhere known when left out. */
     readonly location?: Location;
   } = {},
@@ -532,6 +536,7 @@ export async function openRepairHarness(
     syncScheduler: { schedule: () => undefined },
     // The device's live search cache, fed by this engine's applies (local and pulled).
     search: new SearchIndexCache(engine.invalidation),
+    ...(options.homeStoreId === undefined ? {} : { homeStoreId: options.homeStoreId }),
     ...(options.decisionProven === undefined ? {} : { decisionProven: options.decisionProven }),
     ...(options.askDecision === undefined ? {} : { askDecision: () => options.askDecision! }),
     ...(options.readHere === undefined
@@ -570,6 +575,38 @@ export async function openRepairHarness(
       userId: cashierId!,
       deviceId,
     };
+  };
+
+  /**
+   * Whether the server takes the approval as it is about to be made, with every op of its decision
+   * and nothing left over (core `ledSpan`): so each kind's `records` names what its command writes.
+   */
+  const requireLedWhole = async (input: unknown, userId: string): Promise<void> => {
+    const made = await attempt(async () => {
+      try {
+        await runtime.commands.execute(
+          approvalsModule.commands['approveRequest'] as never,
+          input as never,
+          runtime.commands.createContext(userId),
+        );
+      } catch {
+        return [];
+      }
+      const rows = await db
+        .selectFrom('operations')
+        .select(['signedCoreJcs', 'hash', 'signature'])
+        .where('deviceId', '=', deviceId)
+        .orderBy('seq', 'asc')
+        .execute();
+      const ops = rows.map((row) => operationFromSignedCoreJcs(row.signedCoreJcs, row));
+      return ops.slice(ops.map((op) => op.type).lastIndexOf(APPROVAL_OP.approved));
+    });
+    if (made.length === 0) return;
+    const { unitFor } = runtime.registry.operations;
+    const span = await ledSpan(made, 0, (type) => unitFor(type), db);
+    if (span?.complete !== true || span.end !== made.length - 1) {
+      throw new Error(`the approval's decision is not named: ${JSON.stringify({ span, made })}`);
+    }
   };
 
   return {
@@ -691,6 +728,7 @@ export async function openRepairHarness(
       })) as { rows: readonly QueryRow[]; nextCursor: string | null };
     },
     approvals: async (command, input, userId) => {
+      if (command === 'approveRequest') await requireLedWhole(input, userId);
       const outcome = await runtime.commands.execute(
         approvalsModule.commands[command] as never,
         input as never,

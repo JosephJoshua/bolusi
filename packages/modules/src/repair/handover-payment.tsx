@@ -83,7 +83,7 @@ function usePayLaterAccess(
   const runtime = useRepairRuntime();
   const requests = useRepairQuery(
     async (rt) =>
-      (await readApprovals(rt, ticketId)).filter(
+      (await readApprovals(rt, Date.now(), ticketId)).filter(
         (row) => row.kind === REPAIR_APPROVAL_KIND.payLater,
       ),
     `payLater:${ticketId}`,
@@ -109,7 +109,7 @@ export interface HandoverCustomer {
 }
 
 /** The customer's bon terms beside this servisan; null without a bon limit or a number. */
-function useHandoverBon(
+export function useHandoverBon(
   ticketId: string,
   customer: HandoverCustomer | null,
 ): CustomerTermsRow | null {

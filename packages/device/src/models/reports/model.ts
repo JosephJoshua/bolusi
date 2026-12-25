@@ -202,7 +202,7 @@ export interface ReportTableModel {
   readonly columns: readonly ReportColumnModel[];
   readonly rows: readonly ReportRowModel[];
   readonly total: ReportRowModel | null;
-  /** Why the total has no cost: a part sold or used with no buy price yet. */
+  /** Why figures are missing (a part or an outside repair with no price yet), or what they count. */
   readonly note: string | null;
   /**
    * No figure leads the others: each row (a person's discounts, voids, Rusak) is read figure by
@@ -510,6 +510,15 @@ function unpricedTotal(table: ReportRes['tables'][number]): boolean {
   return cost >= 0 && table.total !== null && table.total.values[cost] === null;
 }
 
+/** Why a table's profit is incomplete, in one sentence: parts or outside repairs with no cost yet. */
+function unpricedNote(table: ReportRes['tables'][number]): string | null {
+  const count = table.outsideUnpriced;
+  if (count === undefined) return unpricedTotal(table) ? t('auth.reports.unpriced') : null;
+  return t(unpricedTotal(table) ? 'auth.reports.unpricedBoth' : 'auth.reports.outsideUnpriced', {
+    count,
+  });
+}
+
 export function reportModel(res: ReportRes): ReportModel {
   // Neraca is what stood on one day: its header says the day, and its tables need not repeat it.
   const standing = POSITION_REPORTS.has(res.report);
@@ -549,7 +558,7 @@ export function reportModel(res: ReportRes): ReportModel {
         total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
         note:
           [
-            unpricedTotal(table) ? t('auth.reports.unpriced') : null,
+            unpricedNote(table),
             table.id === 'tax' ? taxNote(res) : null,
             table.id === 'hours' ? busiestNote(table) : null,
             explainedOf(table),

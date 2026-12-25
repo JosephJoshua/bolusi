@@ -487,7 +487,7 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Menunggu');
     // The record says the cancel waits; only an owner gets to answer it from here.
     expect(byTestId('repair.desk.ticket.cancelWaiting').textContent).toBe('Menunggu pembatalan');
-    expect(screen.queryByTestId('repair.desk.ticket.action.answerCancel')).toBeNull();
+    expect(screen.queryByTestId('repair.desk.ticket.action.answer')).toBeNull();
   });
 
   it("opens an owner on Perlu dicek, Beranda's first section, which opens the request on its answer", async () => {

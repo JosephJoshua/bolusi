@@ -165,7 +165,7 @@ export const REPORT_TERMS = [
   'return.none',
   /** Still being worked on. */
   'return.open',
-  /** Finished with no reason given. */
+  /** Finished with no reason given, or given back unrepaired, which asks none. */
   'return.unsaid',
   'record.payment',
   'record.cashCount',
@@ -522,6 +522,11 @@ export const ReportTable = z.object({
   total: ReportRow.nullable(),
   /** What stood at the end of the period (money still owed), not what happened over it. */
   snapshot: z.boolean(),
+  /**
+   * Repairs by outside technicians whose price nobody filled in yet: why their cost, and the profit
+   * it comes off, show no figure. Absent when every price is known.
+   */
+  outsideUnpriced: z.number().int().positive().optional(),
 });
 export type ReportTable = z.infer<typeof ReportTable>;
 

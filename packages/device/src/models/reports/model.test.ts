@@ -154,6 +154,25 @@ test('a repair type built into the app is named by it; a part with no price leav
     'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
   );
   expect(reportModel(sales).tables[0]!.note).toBeNull();
+
+  const [technicians] = res.tables;
+  const outside = reportModel({ ...res, tables: [{ ...technicians!, outsideUnpriced: 2 }] });
+  expect(outside.tables[0]!.note).toBe('Laba belum lengkap: biaya 2 servis di luar belum diisi.');
+
+  // Both at once is one sentence, not "belum lengkap" twice.
+  const both = reportModel({
+    ...sales,
+    tables: [
+      {
+        ...items,
+        total: { ...items.total!, values: [1, 1, null, null, null] },
+        outsideUnpriced: 2,
+      },
+    ],
+  });
+  expect(both.tables[0]!.note).toBe(
+    'Modal dan laba belum lengkap: ada barang tanpa harga beli dan 2 servis di luar tanpa biaya.',
+  );
 });
 
 test('Per jam names each hour and says which was busiest, the first of equals', () => {

@@ -29,3 +29,8 @@ initI18n({ locale: DEFAULT_LOCALE });
  * the first one — `screens/enrollment/EnrollmentScreen.test.tsx`).
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Node has no frames: what a screen puts off to the next one runs in a moment.
+globalThis.requestAnimationFrame ??= (callback) =>
+  setTimeout(() => callback(Date.now()), 0) as unknown as number;
+globalThis.cancelAnimationFrame ??= (frame) => clearTimeout(frame);

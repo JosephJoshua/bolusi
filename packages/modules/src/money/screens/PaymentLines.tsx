@@ -60,6 +60,8 @@ export interface PaymentLinesProps {
   readonly qris?: QrisCheckout | undefined;
   /** The customer's deposit, offered as "Titipan" while something is left; absent elsewhere. */
   readonly deposit?: PaymentDeposit | null | undefined;
+  /** Paying less than what is due is fine here (a debt paid in part), so its change is final. */
+  readonly partial?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -130,6 +132,7 @@ export function PaymentLines({
   newKey,
   qris,
   deposit = null,
+  partial = false,
   testID = 'money.payment',
 }: PaymentLinesProps): React.JSX.Element {
   const methods = paymentMethods(accounts, deposit);
@@ -231,8 +234,12 @@ export function PaymentLines({
                   }
                   testID={`${id}.tendered`}
                 />
-                {/* Handed over exactly: no change to give, so nothing to say. */}
-                {line.tendered !== '' && tendered > amount && amount > 0 ? (
+                {/* Handed over exactly: no change to give, so nothing to say. Nor while the payment is short:
+                    what is over goes to the rest first. */}
+                {(partial || entry.remaining === 0) &&
+                line.tendered !== '' &&
+                tendered > amount &&
+                amount > 0 ? (
                   <View>
                     <CoachedView style={styles.changeRow} testID={`${id}.changeRow`}>
                       <Text style={[styles.changeLabel, big && styles.changeWarn]}>

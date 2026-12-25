@@ -8,15 +8,25 @@
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
 
+import type { RuleRefusal } from '@bolusi/core';
+
 import {
   approvalKind,
+  blockOf,
   type ApprovalKinds,
   type ApprovalScope,
   type ApprovalSubject,
+  type DecisionOp,
+  type DecisionBlock,
 } from '../approvals/kinds.js';
 import { documentBasis } from '../money/approval-kinds.js';
-import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
-import { takenOffByVoids, takenOffDocument } from '../money/rules.js';
+import { CASH_ACCOUNT, MONEY_OP, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import {
+  documentBalance,
+  documentTotal,
+  takenOffByVoids,
+  takenOffDocument,
+} from '../money/rules.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { handoverBonTerms } from '../sales/queries.js';
 import {
@@ -32,8 +42,13 @@ import {
   undoHandoverHandler,
   undoHandoverInput,
 } from './commands.js';
-import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from './constants.js';
-import { handoverSubjectOf } from './flows.js';
+import {
+  REPAIR_APPROVAL_KIND,
+  REPAIR_OP,
+  REPAIR_PERMISSION,
+  REPAIR_TICKET_ENTITY,
+} from './constants.js';
+import { cancelSubjectOf, discountSubjectOf, handoverSubjectOf } from './flows.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import { cancelBase, cancelDrop } from './queries.js';
 import {
@@ -41,12 +56,15 @@ import {
   cancelledFeeBilled,
   cancelBasisOf,
   cancelledFeeBasis,
+  findTicket,
   freeHandoverListPrice,
   handoverDebt,
+  requireDiscountAskable,
+  requireTicketStepAt,
   ticketApprovalBasis,
   ticketBilled,
   ticketDiscounts,
-  ticketStepOpen,
+  type RepairRefusal,
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
 
@@ -61,8 +79,53 @@ function ticketTarget(input: { readonly ticketId: string }) {
   return { entityType: REPAIR_TICKET_ENTITY, entityId: input.ticketId };
 }
 
-/** Whether the servisan's `step` can still be taken at `at`, as its own rule holds it. */
-function stepOpen(step: Parameters<typeof ticketStepOpen>[2]) {
+/** The servisan's bill, as a money entry names it. */
+function ticketDocumentRef(input: { readonly ticketId: string }) {
+  return { kind: REPAIR_DOCUMENT_KIND, id: input.ticketId };
+}
+
+/** A cancelled servisan's fee, or what it rose by, on the bill. */
+function feeCharged(input: { readonly ticketId: string }, amount: number): DecisionOp {
+  return {
+    type: MONEY_OP.chargeRecorded,
+    payload: {
+      document: ticketDocumentRef(input),
+      amount,
+      account: SYSTEM_ACCOUNT.cancelFeeRevenue,
+    },
+  };
+}
+
+/** What only waits: the phone comes back, the bill comes down. Anything else is over for good. */
+const PASSES: ReadonlySet<string> = new Set(
+  (['outside', 'priceBelowCharged', 'beforeCancel'] satisfies RepairRefusal[]).map(
+    (reason) => `repair.refusal.${reason}`,
+  ),
+);
+const overForGood = (refusal: RuleRefusal): boolean => !PASSES.has(refusal.refusal);
+
+/** Runs a servisan's own check: null when it passes, else what it refuses with. */
+async function blockedBy(check: () => Promise<void>): Promise<DecisionBlock | null> {
+  try {
+    await check();
+    return null;
+  } catch (error) {
+    return blockOf(error, overForGood);
+  }
+}
+
+/** The same over the made-up store's records, which are read at once (demo-approval-kinds.ts). */
+export function ticketBlocked(check: () => void): DecisionBlock | null {
+  try {
+    check();
+    return null;
+  } catch (error) {
+    return blockOf(error, overForGood);
+  }
+}
+
+/** What stops the servisan's `step` at `at`, as its own rule holds it. */
+function stepBlocked(step: Parameters<typeof requireTicketStepAt>[2]) {
   return (
     db: Kysely<never>,
     scope: ApprovalScope,
@@ -70,7 +133,7 @@ function stepOpen(step: Parameters<typeof ticketStepOpen>[2]) {
     at: number,
   ) => {
     const ticket = ticketRef(db, scope, input.ticketId);
-    return ticketStepOpen(ticket.db, ticket.ref, step, at);
+    return blockedBy(() => requireTicketStepAt(ticket.db, ticket.ref, step, at));
   };
 }
 
@@ -79,19 +142,24 @@ async function basisOf(db: Kysely<never>, scope: ApprovalScope, ticketId: string
   return ticketApprovalBasis(at.db, at.ref);
 }
 
+/** What an approver reads of the servisan itself. */
+function ticketRow(db: Kysely<never>, scope: ApprovalScope, ticketId: string) {
+  return (db as unknown as Kysely<RepairDatabase>)
+    .selectFrom('repairTickets')
+    .select(['ticketNumber', 'customerId', 'quoteTotal'])
+    .where('id', '=', ticketId)
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .executeTakeFirst();
+}
+
 /** What a customer with a bon limit already owes on it, for the approver of one more debt. */
 async function handoverSubject(
   db: Kysely<never>,
   scope: ApprovalScope,
   ticketId: string,
 ): Promise<ApprovalSubject | null> {
-  const ticket = await (db as unknown as Kysely<RepairDatabase>)
-    .selectFrom('repairTickets')
-    .select(['ticketNumber', 'customerId'])
-    .where('id', '=', ticketId)
-    .where('tenantId', '=', scope.tenantId)
-    .where('storeId', '=', scope.storeId)
-    .executeTakeFirst();
+  const ticket = await ticketRow(db, scope, ticketId);
   if (ticket === undefined) return null;
   const qctx = { ...scope, db } as unknown as Parameters<typeof handoverBonTerms>[0];
   const [terms] = await handoverBonTerms(qctx, ticket.customerId, ticketId);
@@ -166,6 +234,24 @@ export const repairApprovalKinds: ApprovalKinds = {
     id: REPAIR_APPROVAL_KIND.discount,
     input: changeQuoteInput,
     handler: changeQuoteHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: REPAIR_OP.quoteChanged,
+          entityId: input.ticketId,
+          payload: {
+            lineId: request.id,
+            kind: input.kind,
+            description: input.description,
+            amount: input.amount,
+            reason: input.reason,
+            customerAgreed: input.customerAgreed,
+            fromProposal: false,
+            waitsForCustomer: !input.customerAgreed,
+          },
+        },
+      ],
+    }),
     commandPermission: REPAIR_PERMISSION.quoteChange,
     permission: REPAIR_PERMISSION.discount,
     askPermission: REPAIR_PERMISSION.quoteChange,
@@ -179,12 +265,30 @@ export const repairApprovalKinds: ApprovalKinds = {
       return (await ticketDiscounts(at.db, at.ref)) - input.amount;
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+    subject: async (db, scope, input) => {
+      const ticket = await ticketRow(db, scope, input.ticketId);
+      return ticket === undefined ? null : discountSubjectOf(ticket);
+    },
+    blocked: (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      return blockedBy(() => requireDiscountAskable(at.db, at.ref, input));
+    },
   }),
   /** A cancel, at the store's fee or a lower one; what it is worth is how far below the fee. */
   [REPAIR_APPROVAL_KIND.cancel]: approvalKind({
     id: REPAIR_APPROVAL_KIND.cancel,
     input: cancelTicketInput,
     handler: cancelTicketHandler,
+    records: (_db, _scope, input) => ({
+      decision: [
+        {
+          type: REPAIR_OP.ticketCancelled,
+          entityId: input.ticketId,
+          // Asked at the store's fee, the cancel takes the fee it was signed with, which its rule holds.
+          payload: { reason: input.reason, ...(input.fee === undefined ? {} : { fee: input.fee }) },
+        },
+      ],
+    }),
     commandPermission: REPAIR_PERMISSION.cancel,
     permission: REPAIR_PERMISSION.cancel,
     askPermission: REPAIR_PERMISSION.intake,
@@ -205,7 +309,20 @@ export const repairApprovalKinds: ApprovalKinds = {
       return cancelDrop(basis, input.fee ?? basis.standard, await ticketDiscounts(at.db, at.ref));
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
-    open: stepOpen('cancel'),
+    subject: async (db, scope, input, may) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      const [ticket, basis] = [
+        await ticketRow(db, scope, input.ticketId),
+        await cancelBasisOf(at.db, at.ref),
+      ];
+      if (ticket === undefined || basis === null) return null;
+      const fee = input.fee ?? basis.standard;
+      if (!may(MONEY_PERMISSION.read)) return cancelSubjectOf(ticket.ticketNumber, fee, null);
+      const money = db as unknown as Kysely<MoneyDatabase>;
+      const balance = await documentBalance(money, scope.storeId, ticketDocumentRef(input));
+      return cancelSubjectOf(ticket.ticketNumber, fee, Math.max(0, -balance));
+    },
+    blocked: stepBlocked('cancel'),
   }),
   /**
    * A cancelled servisan's fee lowered afterwards, before anything is charged (Ubah biaya), by a
@@ -216,6 +333,21 @@ export const repairApprovalKinds: ApprovalKinds = {
     id: REPAIR_APPROVAL_KIND.cancelFee,
     input: changeCancelFeeInput,
     handler: changeCancelFeeHandler,
+    records: async (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      const home = (await findTicket(at.db, at.ref))?.location === 'returned';
+      return {
+        decision: [
+          {
+            type: REPAIR_OP.cancelFeeChanged,
+            entityId: input.ticketId,
+            payload: { fee: input.fee, reason: input.reason },
+          },
+          // The phone went home uncharged: the fee is charged with it.
+          ...(home && input.fee > 0 ? [feeCharged(input, input.fee)] : []),
+        ],
+      };
+    },
     commandPermission: REPAIR_PERMISSION.cancel,
     permission: REPAIR_PERMISSION.cancel,
     // Only someone who changes the fee asks: a manager beyond their limit.
@@ -237,7 +369,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       const at = ticketRef(db, scope, input.ticketId);
       return cancelFeeApprovalBasis(at.db, at.ref);
     },
-    open: stepOpen('cancelFee'),
+    blocked: stepBlocked('cancelFee'),
   }),
   /**
    * The same Ubah biaya once the servisan is charged: the bill comes down to the fee as a cut off
@@ -248,6 +380,38 @@ export const repairApprovalKinds: ApprovalKinds = {
     id: REPAIR_APPROVAL_KIND.cancelFeeCharged,
     input: changeCancelFeeInput,
     handler: changeCancelFeeHandler,
+    // A lower bill is a cut off the charge; a higher one is the fee raised and the rest charged.
+    records: async (db, scope, input, request) => {
+      const document = ticketDocumentRef(input);
+      if (request.amount > 0) {
+        return {
+          decision: [
+            {
+              type: MONEY_OP.chargeReduced,
+              payload: { document, amount: request.amount, reason: input.reason },
+            },
+          ],
+        };
+      }
+      const at = ticketRef(db, scope, input.ticketId);
+      const more = input.fee - ((await cancelledFeeBilled(at.db, at.ref)) ?? 0);
+      const reduced = await documentTotal(
+        db as unknown as Kysely<MoneyDatabase>,
+        scope.storeId,
+        document,
+        'charge_reduced',
+      );
+      return {
+        decision: [
+          {
+            type: REPAIR_OP.cancelFeeChanged,
+            entityId: input.ticketId,
+            payload: { fee: input.fee + reduced, reason: input.reason },
+          },
+          feeCharged(input, more),
+        ],
+      };
+    },
     commandPermission: REPAIR_PERMISSION.cancel,
     permission: REPAIR_PERMISSION.cancel,
     limitPermission: MONEY_PERMISSION.refund,
@@ -273,7 +437,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       });
       return fee === null || money === null ? null : `${fee}|${money}`;
     },
-    open: stepOpen('cancelFee'),
+    blocked: stepBlocked('cancelFee'),
   }),
   /**
    * A handover taken back by a manager: counted, like a cancel, as the bill it puts back in play
@@ -283,6 +447,15 @@ export const repairApprovalKinds: ApprovalKinds = {
     id: REPAIR_APPROVAL_KIND.undoHandover,
     input: undoHandoverInput,
     handler: undoHandoverHandler,
+    records: (_db, _scope, input) => ({
+      decision: [
+        {
+          type: REPAIR_OP.handoverReversed,
+          entityId: input.ticketId,
+          payload: { reason: input.reason },
+        },
+      ],
+    }),
     commandPermission: REPAIR_PERMISSION.cancel,
     permission: REPAIR_PERMISSION.cancel,
     // Only someone who takes handovers back asks: a manager beyond their limit.
@@ -294,7 +467,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       return ticketBilled(at.db, at.ref);
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
-    open: stepOpen('undoHandover'),
+    blocked: stepBlocked('undoHandover'),
   }),
   /**
    * Letting the phone go unpaid at handover, up to what is left to pay now: a permit the counter
@@ -341,6 +514,30 @@ export const repairApprovalKinds: ApprovalKinds = {
     id: REPAIR_APPROVAL_KIND.downPayment,
     input: correctDownPaymentInput,
     handler: correctDownPaymentHandler,
+    // More paid is the rest recorded; less is the payments voided and the right one recorded.
+    records: async (db, scope, input) => {
+      const live = await livePayments(db, scope, input.ticketId);
+      const paid = live.reduce((sum, row) => sum + Number(row.amount), 0);
+      const payment = (amount: number): DecisionOp => ({
+        type: MONEY_OP.paymentReceived,
+        payload: {
+          document: ticketDocumentRef(input),
+          amount,
+          account: input.account ?? live[0]?.account ?? CASH_ACCOUNT,
+        },
+      });
+      if (input.amount > paid) return { decision: [payment(input.amount - paid)] };
+      return {
+        decision: [
+          ...(input.amount > 0 ? [payment(input.amount)] : []),
+          ...live.map((row) => ({
+            type: MONEY_OP.paymentVoided,
+            entityId: row.id,
+            payload: { reason: input.reason },
+          })),
+        ],
+      };
+    },
     commandPermission: REPAIR_PERMISSION.correctDownPayment,
     permission: REPAIR_PERMISSION.correctDownPayment,
     limitPermission: MONEY_PERMISSION.voidPayment,

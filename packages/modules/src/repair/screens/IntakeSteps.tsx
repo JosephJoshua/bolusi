@@ -4,7 +4,14 @@
  */
 import { rupiahDigits } from '../../shared/rupiah.js';
 import type { PaymentDeposit } from '../../money/payment-entry.js';
-import { formatMoney, formatNumber, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
+import {
+  formatMoney,
+  formatNumber,
+  formatPhone,
+  keepCodeWhole,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   Card,
   CoachedView,
@@ -29,9 +36,10 @@ import {
   TileGrid,
   Rows,
 } from '@bolusi/ui';
-import { useState } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Keyboard, StyleSheet, View, useWindowDimensions } from 'react-native';
 
+import { useAlikeFacts } from '../alike-customers.js';
 import { CHECKLIST_STATES } from '../constants.js';
 import { imeiInput } from '../contact.js';
 import { useImeiScan } from '../imei-scan.js';
@@ -51,7 +59,12 @@ import {
 } from '../labels.js';
 import { useIntakeQueue } from '../intake-queue.js';
 import {
+  asksDownPayment,
   asksMessages,
+  intakeBalance,
+  lockFilledFrom,
+  withLock,
+  type IntakeProblem,
   INTAKE_STEPS,
   capturedThumbnailRef,
   checksWithIssue,
@@ -110,6 +123,35 @@ export interface StepProps {
   readonly testID: string;
 }
 
+/** The first thing a refused step still needs, with a new token each time it is refused. */
+export interface RefusedStep {
+  readonly problem: IntakeProblem;
+  readonly token: object;
+}
+
+const RefusedContext = createContext<RefusedStep | null>(null);
+
+/** Tells the step's fields which of them the bottom action was refused for. */
+export const RefusedStepProvider = RefusedContext.Provider;
+
+/** A field that comes into sight when the step was refused for want of it. */
+export function RefusedField({
+  problems,
+  children,
+}: {
+  readonly problems: readonly IntakeProblem[];
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const refused = useContext(RefusedContext);
+  return (
+    <RevealWhen
+      token={refused !== null && problems.includes(refused.problem) ? refused.token : null}
+    >
+      {children}
+    </RevealWhen>
+  );
+}
+
 /**
  * A new customer by name and phone, with existing customers whose name or phone fuzzily match
  * offered as the user types, so a returning customer is picked instead of entered twice.
@@ -132,8 +174,6 @@ export function CustomerStep({
     | {
         readonly sends: boolean;
         readonly error: string | undefined;
-        /** New each time the step was refused for want of an answer: brings the question into sight. */
-        readonly refused: object | null;
       }
     | undefined;
 }): React.JSX.Element {
@@ -153,13 +193,14 @@ export function CustomerStep({
   const offered =
     matches.status === 'ready' ? matches.data.filter((row) => row.id !== currentCustomerId) : [];
 
+  const alike = useAlikeFacts(offered);
+
   const question =
     messages !== undefined && asksMessages(draft, messages.sends) ? (
       <MessagesQuestion
         agreed={draft.messagesAgreed}
         onAnswer={(messagesAgreed) => update({ messagesAgreed })}
         error={messages.error}
-        refused={messages.refused}
         testID={`${testID}.messages`}
       />
     ) : null;
@@ -196,25 +237,29 @@ export function CustomerStep({
 
   return (
     <View>
-      <TextInput
-        label={tn('repair.customer.name')}
-        value={customer.name}
-        onChangeText={(name) => update({ customer: { ...customer, name } })}
-        errorMessage={nameError}
-        autoCorrect={false}
-        autoCapitalize="words"
-        testID={`${testID}.name`}
-      />
-      <View style={repairStyles.gap}>
+      <RefusedField problems={['customerName']}>
         <TextInput
-          label={tn('repair.customer.phone')}
-          placeholder={tn('repair.customer.phoneHint')}
-          value={customer.phone}
-          onChangeText={(phone) => update({ customer: { ...customer, phone: phoneText(phone) } })}
-          keyboardType="phone-pad"
-          errorMessage={phoneError}
-          testID={`${testID}.phone`}
+          label={tn('repair.customer.name')}
+          value={customer.name}
+          onChangeText={(name) => update({ customer: { ...customer, name } })}
+          errorMessage={nameError}
+          autoCorrect={false}
+          autoCapitalize="words"
+          testID={`${testID}.name`}
         />
+      </RefusedField>
+      <View style={repairStyles.gap}>
+        <RefusedField problems={['customerPhone']}>
+          <TextInput
+            label={tn('repair.customer.phone')}
+            placeholder={tn('repair.customer.phoneHint')}
+            value={customer.phone}
+            onChangeText={(phone) => update({ customer: { ...customer, phone: phoneText(phone) } })}
+            keyboardType="phone-pad"
+            errorMessage={phoneError}
+            testID={`${testID}.phone`}
+          />
+        </RefusedField>
       </View>
       {offered.length > 0 ? (
         <Section title={tn('repair.customer.existing')} testID={`${testID}.matches`}>
@@ -224,7 +269,10 @@ export function CustomerStep({
                 key={row.id}
                 primaryText={row.name}
                 secondaryText={
-                  row.phone === null ? undefined : keepNumbersWhole(formatPhone(row.phone))
+                  [
+                    ...(row.phone === null ? [] : [keepNumbersWhole(formatPhone(row.phone))]),
+                    ...(alike.has(row.id) ? [alike.get(row.id)!] : []),
+                  ].join('\n') || undefined
                 }
                 onPress={() =>
                   update({
@@ -254,17 +302,15 @@ function MessagesQuestion({
   agreed,
   onAnswer,
   error,
-  refused,
   testID,
 }: {
   readonly agreed: boolean | null;
   readonly onAnswer: (agreed: boolean) => void;
   readonly error: string | undefined;
-  readonly refused: object | null;
   readonly testID: string;
 }): React.JSX.Element {
   return (
-    <RevealWhen token={refused}>
+    <RefusedField problems={['messagesAgreed']}>
       <View style={styles.messages} testID={testID}>
         <Text style={styles.messagesQuestion}>{tn('repair.messages.question')}</Text>
         <SegmentedControl
@@ -282,7 +328,7 @@ function MessagesQuestion({
           <FieldError text={error} testID={`${testID}.error`} />
         )}
       </View>
-    </RevealWhen>
+    </RefusedField>
   );
 }
 
@@ -343,17 +389,19 @@ export function DeviceStep({
         </FactGrid>
       ) : (
         <>
-          <TextInput
-            label={tn('repair.device.model')}
-            placeholder={tn('repair.device.modelHint')}
-            value={device.model}
-            onChangeText={(value) => set({ model: value })}
-            onBlur={tidyModel}
-            errorMessage={modelError}
-            autoCorrect={false}
-            revealOnFocus="to-top"
-            testID={`${testID}.model`}
-          />
+          <RefusedField problems={['deviceModel']}>
+            <TextInput
+              label={tn('repair.device.model')}
+              placeholder={tn('repair.device.modelHint')}
+              value={device.model}
+              onChangeText={(value) => set({ model: value })}
+              onBlur={tidyModel}
+              errorMessage={modelError}
+              autoCorrect={false}
+              revealOnFocus="to-top"
+              testID={`${testID}.model`}
+            />
+          </RefusedField>
           {suggestions.length > 0 ? (
             <Rows style={styles.modelList} testID={`${testID}.models`}>
               {suggestions.map((row) => (
@@ -397,14 +445,16 @@ export function DeviceStep({
       ) : null}
       {claim ? null : (
         <View style={repairStyles.gap}>
-          <TextInput
-            label={tn('repair.device.brand')}
-            value={device.brand}
-            onChangeText={(value) => set({ brand: value })}
-            errorMessage={brandError}
-            autoCorrect={false}
-            testID={`${testID}.brand`}
-          />
+          <RefusedField problems={['deviceBrand']}>
+            <TextInput
+              label={tn('repair.device.brand')}
+              value={device.brand}
+              onChangeText={(value) => set({ brand: value })}
+              errorMessage={brandError}
+              autoCorrect={false}
+              testID={`${testID}.brand`}
+            />
+          </RefusedField>
           {/* Quick picks only while the brand is still open; a catalog model already gave it. */}
           {matched !== null ? null : (
             <View style={styles.suggestions}>
@@ -455,17 +505,19 @@ export function DeviceStep({
           <View style={repairStyles.gap}>
             {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
             {fixedImei === '' ? (
-              <TextInput
-                label={tn('repair.device.imeiField')}
-                value={device.imei}
-                onChangeText={(imei) => {
-                  imeiScan.clearProblem();
-                  set({ imei: imeiInput(imei) });
-                }}
-                keyboardType="number-pad"
-                errorMessage={imeiScan.problem ?? imeiError}
-                testID={`${testID}.imei`}
-              />
+              <RefusedField problems={['deviceImei']}>
+                <TextInput
+                  label={tn('repair.device.imeiField')}
+                  value={device.imei}
+                  onChangeText={(imei) => {
+                    imeiScan.clearProblem();
+                    set({ imei: imeiInput(imei) });
+                  }}
+                  keyboardType="number-pad"
+                  errorMessage={imeiScan.problem ?? imeiError}
+                  testID={`${testID}.imei`}
+                />
+              </RefusedField>
             ) : null}
             {fixedImei === '' && imeiScan.scan !== undefined ? (
               <View style={styles.inlineAction}>
@@ -478,13 +530,16 @@ export function DeviceStep({
               </View>
             ) : null}
           </View>
-          <ScreenLockField
-            kind={device.lockKind}
-            value={device.passcode}
-            onChange={(lockKind, passcode) => set({ lockKind, passcode })}
-            error={lockError}
-            testID={`${testID}.lock`}
-          />
+          <RefusedField problems={['screenLock']}>
+            <ScreenLockField
+              kind={device.lockKind}
+              value={device.passcode}
+              filledFrom={lockFilledFrom(draft)}
+              onChange={(lockKind, passcode) => update(withLock(draft, lockKind, passcode))}
+              error={lockError}
+              testID={`${testID}.lock`}
+            />
+          </RefusedField>
         </>
       )}
     </View>
@@ -499,12 +554,15 @@ export function DeviceStep({
 function ScreenLockField({
   kind,
   value,
+  filledFrom,
   onChange,
   error,
   testID,
 }: {
   readonly kind: IntakeDraft['device']['lockKind'];
   readonly value: string;
+  /** The servisan it was filled in from, to be asked about again; null once answered here. */
+  readonly filledFrom: string | null;
   readonly onChange: (kind: IntakeDraft['device']['lockKind'], value: string) => void;
   /** Set when a lock kind is chosen but nothing was entered for it. */
   readonly error: string | undefined;
@@ -515,6 +573,11 @@ function ScreenLockField({
   return (
     <View style={repairStyles.gap} testID={testID}>
       <Text style={styles.fieldLabel}>{tn('repair.device.passcode')}</Text>
+      {filledFrom === null ? null : (
+        <Text style={repairStyles.warning} testID={`${testID}.filledFrom`}>
+          {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
+        </Text>
+      )}
       <SegmentedControl
         options={(['none', ...SCREEN_LOCK_KINDS] as const).map((option) => ({
           value: option,
@@ -538,7 +601,7 @@ function ScreenLockField({
             secureTextEntry
             revealLabels={revealLabels}
             errorMessage={error}
-            autoFocus
+            autoFocus={filledFrom === null}
             testID={`${testID}.pin`}
           />
         </View>
@@ -552,7 +615,7 @@ function ScreenLockField({
             secureTextEntry
             revealLabels={revealLabels}
             errorMessage={error}
-            autoFocus
+            autoFocus={filledFrom === null}
             testID={`${testID}.password`}
           />
         </View>
@@ -620,14 +683,16 @@ export function ConditionStep({
     update({ repairTypes: toggled(draft.repairTypes, item) });
   return (
     <View>
-      <TextInput
-        label={tn('repair.condition.complaint')}
-        value={draft.complaint}
-        onChangeText={(complaint) => update({ complaint })}
-        errorMessage={complaintError}
-        multiline
-        testID={`${testID}.complaint`}
-      />
+      <RefusedField problems={['complaint']}>
+        <TextInput
+          label={tn('repair.condition.complaint')}
+          value={draft.complaint}
+          onChangeText={(complaint) => update({ complaint })}
+          errorMessage={complaintError}
+          multiline
+          testID={`${testID}.complaint`}
+        />
+      </RefusedField>
       {/* A suggestion from the store's own past servisan; a press picks that repair below. */}
       {hints === null ? null : (
         <View style={styles.hints} testID={`${testID}.hints`}>
@@ -661,13 +726,17 @@ export function ConditionStep({
               />
             ))}
           </ChipRow>
-          <GradePicker
-            questions={gradeQuestions(draft.repairTypes, options.repairTypes, options.grades)}
-            picks={draft.grades}
-            onPick={(typeId, gradeId) => update({ grades: { ...draft.grades, [typeId]: gradeId } })}
-            error={gradeError}
-            testID={`${testID}.grade`}
-          />
+          <RefusedField problems={['grade']}>
+            <GradePicker
+              questions={gradeQuestions(draft.repairTypes, options.repairTypes, options.grades)}
+              picks={draft.grades}
+              onPick={(typeId, gradeId) =>
+                update({ grades: { ...draft.grades, [typeId]: gradeId } })
+              }
+              error={gradeError}
+              testID={`${testID}.grade`}
+            />
+          </RefusedField>
         </Section>
       )}
       {brief || options.checks.length === 0 ? null : (
@@ -955,6 +1024,7 @@ export function PriceStep({
   accounts,
   leftOut,
   referenceError,
+  methodError,
   listed,
   lastPaid,
   now,
@@ -974,6 +1044,8 @@ export function PriceStep({
   readonly accounts: readonly PaymentAccountRow[];
   /** The method through Xendit a DP cannot use yet, when there is no other but cash. */
   readonly leftOut: string | null;
+  /** Said beside the methods when none is picked. */
+  readonly methodError: string | undefined;
   readonly referenceError: string | undefined;
 }): React.JSX.Element {
   const kinds = usePriceKinds();
@@ -1040,15 +1112,21 @@ export function PriceStep({
                 testID={`${testID}.kind.${index}`}
               />
               <View style={repairStyles.gap}>
-                <TextInput
-                  label={tn('repair.price.description')}
-                  value={line.description}
-                  onChangeText={(description) => setLine(index, { description })}
-                  errorMessage={
-                    line.description.trim() === '' && line.amount !== 0 ? lineError : undefined
+                <RefusedField
+                  problems={
+                    line.description.trim() === '' && line.amount !== 0 ? ['incompleteLine'] : []
                   }
-                  testID={`${testID}.description.${index}`}
-                />
+                >
+                  <TextInput
+                    label={tn('repair.price.description')}
+                    value={line.description}
+                    onChangeText={(description) => setLine(index, { description })}
+                    errorMessage={
+                      line.description.trim() === '' && line.amount !== 0 ? lineError : undefined
+                    }
+                    testID={`${testID}.description.${index}`}
+                  />
+                </RefusedField>
               </View>
               <View style={repairStyles.gap}>
                 <TextInput
@@ -1101,38 +1179,46 @@ export function PriceStep({
           {tn('repair.aiIntake.toldPrice', { amount: formatMoney(toldPrice) })}
         </Text>
       )}
-      <View style={repairStyles.gap}>
-        <TextInput
-          label={tn('repair.price.downPaymentInput')}
-          prefix={tn('repair.desk.currency')}
-          value={amountText(intakeDownPayment(draft))}
-          onChangeText={(text) => {
-            if (acceptsRupiahText(text)) update({ downPayment: rupiahDigits(text) });
-          }}
-          keyboardType="number-pad"
-          selectTextOnFocus
-          errorMessage={downPaymentError}
-          testID={`${testID}.downPaymentInput`}
-        />
-      </View>
+      {!asksDownPayment(draft) ? null : (
+        <View style={repairStyles.gap}>
+          <RefusedField problems={['downPaymentAboveTotal', 'downPaymentDeposit']}>
+            <TextInput
+              label={tn('repair.price.downPaymentInput')}
+              prefix={tn('repair.desk.currency')}
+              value={amountText(intakeDownPayment(draft))}
+              onChangeText={(text) => {
+                if (acceptsRupiahText(text)) update({ downPayment: rupiahDigits(text) });
+              }}
+              keyboardType="number-pad"
+              selectTextOnFocus
+              errorMessage={downPaymentError}
+              testID={`${testID}.downPaymentInput`}
+            />
+          </RefusedField>
+        </View>
+      )}
       {intakeDownPayment(draft) > 0 ? (
         <View style={repairStyles.gap}>
-          <PaymentMethodField
-            accounts={accounts}
-            deposit={deposit}
-            account={draft.downPaymentAccount}
-            reference={draft.downPaymentReference}
-            onChange={({ account, reference }) =>
-              update({ downPaymentAccount: account, downPaymentReference: reference })
-            }
-            referenceError={referenceError}
-            note={leftOut === null ? null : tm('money.qris.afterIntake', { name: leftOut })}
-            testID={`${testID}.downPaymentMethod`}
-          />
+          <RefusedField problems={['downPaymentMethod', 'downPaymentReference']}>
+            <PaymentMethodField
+              accounts={accounts}
+              deposit={deposit}
+              account={draft.downPaymentAccount}
+              reference={draft.downPaymentReference}
+              onChange={({ account, reference }) =>
+                update({ downPaymentAccount: account, downPaymentReference: reference })
+              }
+              error={methodError}
+              referenceError={referenceError}
+              note={leftOut === null ? null : tm('money.qris.afterIntake', { name: leftOut })}
+              testID={`${testID}.downPaymentMethod`}
+            />
+          </RefusedField>
         </View>
       ) : null}
       <DownPaymentRows
         total={intakeTotal(draft.lines)}
+        balance={intakeBalance(draft)}
         downPayment={intakeDownPayment(draft)}
         typing
         testID={testID}
@@ -1344,6 +1430,7 @@ export function ReviewStep({
           </CoachedView>
           <DownPaymentRows
             total={intakeTotal(draft.lines)}
+            balance={intakeBalance(draft)}
             downPayment={intakeDownPayment(draft)}
             testID={testID}
           />

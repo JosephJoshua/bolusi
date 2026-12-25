@@ -32,8 +32,9 @@ import {
   type Crumb,
 } from '@bolusi/ui-web';
 import { CalendarClock, MessageCircle, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { CopyablePhone } from '../../repair/desktop/parts.js';
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
 import {
   ActionError,
@@ -99,6 +100,7 @@ import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { DepositDialog } from './CustomerDeposit.js';
 import { KtpDialog, KtpFact, KtpViewDialog } from './CustomerKtp.js';
+import { SameNumber } from './SameNumber.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps } from '../../repair/follow-ups-view.js';
@@ -519,6 +521,7 @@ function CustomerPane({
   const canTake = takesPayments(useRepairRuntime().hasPermission);
   const bill = useCustomerBill(query.status === 'ready' ? query.data : null, owedRows);
   const now = Date.now();
+  const owes = canTake && owedRows.length > 0;
   const money = useCustomerMoneyRuntime();
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
   const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
@@ -538,6 +541,13 @@ function CustomerPane({
   const link = useOrderLinkForm(query.status === 'ready' ? query.data : null);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const joining = useJoinCustomers();
+  const [joinFind, setJoinFind] = useState('');
+  const openJoin = (find: string): void => {
+    joining.runner.clearError();
+    say(null);
+    setJoinFind(find);
+    setTask('join');
+  };
   // The joined record asked to stand on its own again.
   const [parting, setParting] = useState<JoinedRecord | null>(null);
   const pane = `${testId}.pane`;
@@ -573,7 +583,7 @@ function CustomerPane({
                         {tsales('sales.customerList.noPhone')}
                       </p>
                     ) : (
-                      <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
+                      <CopyablePhone phone={row.phone} testId={`${pane}.phone`} />
                     )}
                   </div>
                   {edit.canEdit ? (
@@ -601,29 +611,45 @@ function CustomerPane({
                     data-testid={`${pane}.close`}
                   />
                 </div>
-                {/* Money they owe is taken below; otherwise the likeliest next step is selling, at
+                {/* Selling to them, the likeliest next step unless they owe, which is taken first: at
                     the end of the line that says how long they have been a customer, across the
                     pane's whole width so it lines up with the pane's right edge. */}
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <p className="text-small text-text-muted">
                     {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
                   </p>
-                  {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
-                    <Button
-                      variant="primary"
-                      className="ml-auto"
-                      label={tsales('sales.customerList.sell')}
-                      onClick={() =>
-                        onSell({
-                          id: row.id,
-                          name: row.name,
-                          phone: row.phone,
-                          categoryId: row.categoryId,
-                        })
-                      }
-                      data-testid={`${pane}.sell`}
-                    />
-                  ) : null}
+                  {/* Two buttons are small, so they stay on one line in the narrow pane; a wider system
+                      font wraps them rather than widening the page. */}
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                    {owes ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        label={tsales('sales.customerList.pay')}
+                        onClick={() => {
+                          say(null);
+                          setPaying(owedRows);
+                        }}
+                        data-testid={`${pane}.pay`}
+                      />
+                    ) : null}
+                    {onSell !== undefined ? (
+                      <Button
+                        variant={owes ? 'secondary' : 'primary'}
+                        size={owes ? 'sm' : 'md'}
+                        label={tsales('sales.customerList.sell')}
+                        onClick={() =>
+                          onSell({
+                            id: row.id,
+                            name: row.name,
+                            phone: row.phone,
+                            categoryId: row.categoryId,
+                          })
+                        }
+                        data-testid={`${pane}.sell`}
+                      />
+                    ) : null}
+                  </div>
                 </div>
               </header>
               <div className="min-h-0 flex-1 scroll-pane-6">
@@ -860,18 +886,6 @@ function CustomerPane({
                           );
                         })}
                       </ul>
-                      {canTake ? (
-                        <Button
-                          label={tsales('sales.customerList.pay')}
-                          variant="primary"
-                          className="self-end"
-                          onClick={() => {
-                            say(null);
-                            setPaying(owedRows);
-                          }}
-                          data-testid={`${pane}.pay`}
-                        />
-                      ) : null}
                     </Section>
                   )}
                   <PastRepairs
@@ -935,9 +949,7 @@ function CustomerPane({
                       className="self-start"
                       label={tsales('sales.join.action')}
                       onClick={() => {
-                        joining.runner.clearError();
-                        say(null);
-                        setTask('join');
+                        openJoin('');
                       }}
                       data-testid={`${pane}.join`}
                     />
@@ -948,6 +960,7 @@ function CustomerPane({
                 <JoinDialog
                   row={row}
                   categories={categories}
+                  find={joinFind}
                   onClose={() => setTask('none')}
                   onDone={(other) => {
                     setTask('none');
@@ -1037,6 +1050,7 @@ function CustomerPane({
                 <EditDialog
                   row={row}
                   form={edit}
+                  onJoin={joining.canJoin ? openJoin : undefined}
                   onClose={() => setTask('none')}
                   onDone={() => {
                     setTask('none');
@@ -1198,18 +1212,26 @@ const discard = (): DiscardCopy => ({
 function JoinDialog({
   row,
   categories,
+  find,
   onClose,
   onDone,
 }: {
   readonly row: CustomerRow;
   readonly categories: readonly PriceCategoryRow[];
+  /** The other record's name, when a number typed already found it. */
+  readonly find: string;
   readonly onClose: () => void;
   readonly onDone: (other: string) => void;
 }): React.JSX.Element {
   const joining = useJoinCustomers();
-  const picker = useJoinPicker(row);
+  const picker = useJoinPicker(row, find);
   const [picked, setPicked] = useState<CustomerListRow | null>(null);
   const ask = picked === null || picker.mine === null ? null : joinAsk(picker.mine, picked);
+  // What joining means stands under the list: a pick brings it into sight in a small window.
+  const facts = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picked !== null) facts.current?.scrollIntoView({ block: 'nearest' });
+  }, [picked]);
   return (
     <TaskDialog
       title={tsales('sales.join.action')}
@@ -1223,14 +1245,7 @@ function JoinDialog({
         if (picked !== null) joining.join(picked.id, row.id, () => onDone(picked.name));
       }}
       submitDisabled={picked === null}
-      summary={
-        ask === null ? undefined : (
-          <div className="flex flex-col gap-1" data-testid={`${testId}.join.summary`}>
-            <p className="text-body font-semibold text-text">{ask.title}</p>
-            <p className="text-small text-text-muted">{ask.effect}</p>
-          </div>
-        )
-      }
+      size="md"
       testId={`${testId}.join`}
     >
       <div className="flex flex-col gap-3">
@@ -1265,10 +1280,21 @@ function JoinDialog({
                   }))}
                   value={picked?.id ?? null}
                   onChange={(id) => setPicked(rows.find((one) => one.id === id) ?? null)}
-                  visibleRows={6}
+                  visibleRows={4}
                   testIdPerOption
                   testId={`${testId}.join.option`}
                 />
+                {ask === null ? null : (
+                  <div
+                    ref={facts}
+                    className="flex flex-col gap-1"
+                    data-testid={`${testId}.join.summary`}
+                  >
+                    <p className="text-body font-semibold text-text">{ask.title}</p>
+                    <p className="whitespace-pre-line text-small text-text">{ask.kept}</p>
+                    <p className="whitespace-pre-line text-small text-text-muted">{ask.effect}</p>
+                  </div>
+                )}
               </>
             )
           }
@@ -1281,11 +1307,14 @@ function JoinDialog({
 function EditDialog({
   row,
   form,
+  onJoin,
   onClose,
   onDone,
 }: {
   readonly row: CustomerRow;
   readonly form: ReturnType<typeof useCustomerEditForm>;
+  /** "Gabungkan" with whoever has the number typed, by their name; absent for who may not join. */
+  readonly onJoin: ((find: string) => void) | undefined;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
@@ -1319,6 +1348,14 @@ function EditDialog({
           maxLength={40}
           data-testid={`${testId}.edit.phone`}
         />
+        {form.holder === null ? null : (
+          <SameNumber
+            name={form.holder.name}
+            action={tsales('sales.join.confirm')}
+            onAct={onJoin === undefined ? undefined : () => onJoin(form.holder!.name)}
+            testId={`${testId}.edit.sameNumber`}
+          />
+        )}
       </div>
     </TaskDialog>
   );

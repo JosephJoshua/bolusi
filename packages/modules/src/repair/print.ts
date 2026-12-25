@@ -24,6 +24,8 @@ import {
   balanceAfterDownPayment,
   photoInSlot,
   photoThumbnailRef,
+  repairNotCharged,
+  ticketBalance,
   ticketStatus,
 } from './flows.js';
 import { tn } from './i18n.js';
@@ -305,8 +307,10 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
   const lines = ticket.quoteLines.filter((line) => line.status === 'intake');
   const total = lines.reduce((sum, line) => sum + line.amount, 0);
   // What was paid counts against the estimate only while the estimate is still the bill: once the
-  // price changed or the servisan was cancelled, the balance belongs on the handover slip.
-  const estimateStands = ticket.outcome !== 'cancelled' && amountOwed(ticket) === total;
+  // price changed or the servisan was cancelled, the balance belongs on the handover slip. Before
+  // there is a price, or once nothing is charged, there is no balance to print.
+  const estimateStands =
+    ticketBalance(ticket) !== null && !repairNotCharged(ticket) && amountOwed(ticket) === total;
   const blocks: PrintBlock[] = [
     { kind: 'fields', fields },
     { kind: 'heading', text: tn('repair.slip.section.complaint') },

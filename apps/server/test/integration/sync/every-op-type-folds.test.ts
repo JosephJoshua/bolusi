@@ -136,13 +136,16 @@ function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec
   return { ...spec, payload: { ...payload, countedAt: count?.timestamp } };
 }
 
-/** What an outside technician asks names the trip back it is for, known only once that is signed. */
+/** A return names the trip it ends, and what its technician asks names that return: ids of signed ops. */
 function withTrip(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec {
-  if (spec.type !== 'repair.outside_priced') return spec;
-  const back = signed.find(
-    (op) => op.type === 'repair.device_came_back' && op.entityId === spec.entityId,
-  );
-  return { ...spec, payload: { ...(spec.payload as object), jobId: back?.id } };
+  const last = (type: string) =>
+    signed.filter((op) => op.type === type && op.entityId === spec.entityId).at(-1)?.id;
+  const payload = spec.payload as { trip?: string };
+  if (spec.type === 'repair.outside_priced') {
+    return { ...spec, payload: { ...payload, jobId: last('repair.device_came_back') } };
+  }
+  if (spec.type !== 'repair.device_came_back' || payload.trip === undefined) return spec;
+  return { ...spec, payload: { ...payload, trip: last('repair.device_sent_out') } };
 }
 
 function productionDeps(now = 1_726_010_000_000): OplogPipelineDeps {
@@ -1060,6 +1063,7 @@ function journey(world: ChainWorld): OpSpec[] {
   };
   /** Discount requests on the open second servisan: one line (650.000) until the third applies. */
   const approvals = (): OpSpec[] => {
+    const approvedAt = 1_726_004_000_000;
     const line = {
       ticketId: cancelledTicket,
       kind: 'discount',
@@ -1095,9 +1099,10 @@ function journey(world: ChainWorld): OpSpec[] {
       asked(0x501),
       answered('approvals.request_withdrawn', 0x501, ASKER),
       asked(0x502),
-      answered('approvals.request_approved', 0x502),
-      // The decision, as the approver's, on a line named after the request.
+      // The decision, as the approver's in the same command, on a line named after the request.
+      { ...answered('approvals.request_approved', 0x502), timestamp: approvedAt },
       {
+        timestamp: approvedAt,
         type: 'repair.quote_changed',
         entityType: 'repair_ticket',
         entityId: cancelledTicket,
@@ -1240,8 +1245,9 @@ function journey(world: ChainWorld): OpSpec[] {
           from: 'Toko B',
           price: null,
           storeJobId: job,
+          trip: '',
         }),
-        schemaVersion: 3,
+        schemaVersion: 4,
       },
       onJob('repair.store_job_closed', job, { toStoreId: OTHER_STORE }),
       on('repair.outside_priced', { price: 40_000 }),

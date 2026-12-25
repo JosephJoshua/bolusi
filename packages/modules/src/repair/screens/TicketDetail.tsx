@@ -9,7 +9,6 @@ import {
   formatDayTime,
   formatDayTimeInText,
   formatMoney,
-  formatPhone,
   joinFactsWhole,
   keepNumbersWhole,
   t,
@@ -25,7 +24,6 @@ import {
   Chip,
   color,
   Columns,
-  Icon,
   InlineAction,
   ListRow,
   numeric,
@@ -34,19 +32,17 @@ import {
   radius,
   RollingText,
   Sheet,
-  size,
   space,
   Text,
   TextButton,
   Timeline,
-  touch,
   type,
   Rows,
   CoachedView,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import {
   ApprovalSection,
@@ -63,6 +59,7 @@ import {
 } from '../customer-message.js';
 import { useRecordCustomerMessage } from '../customer-reminder.js';
 import { reminderSummary } from '../reminders.js';
+import { CallPhone } from './call-phone.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import { CustomerReplies } from './CustomerReplies.js';
 import { PastRepairs } from './PastRepairs.js';
@@ -88,10 +85,12 @@ import {
   messagesAnswerKey,
   remindedLine,
   claimReasonLabel,
+  repairTypeLines,
   warrantyLine,
   outcomeText,
   outcomeTextLabel,
   forStoreFact,
+  lostOutsideNote,
   outsideFact,
   outsideFrom,
 } from '../labels.js';
@@ -111,6 +110,8 @@ import {
   downPaymentAction,
   paidLabelKey,
   takePartIsCorrection,
+  repairNotCharged,
+  ticketBalance,
   ticketMoneyActions,
   ticketMoneyTarget,
   ticketStatus,
@@ -126,10 +127,18 @@ import {
   waitingFact,
   customerWaits,
 } from '../flows.js';
-import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
+import {
+  stepBesideCancel,
+  ticketMainStep,
+  type TicketMainStep,
+  useTicketPage,
+  waitingCancel,
+  waitingKinds,
+} from '../ticket-page.js';
 import { flaggedMissing } from '../phone-check.js';
 import {
   lineCaption,
+  lineWaits,
   openStepStale,
   ticketActionLabel,
   ticketMove,
@@ -157,10 +166,12 @@ import { PrintStep } from './PrintStep.js';
 import { CorrectDetailsStep } from './CorrectDetailsStep.js';
 import { tm } from '../../money/i18n.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
-import { ReduceChargeStep, RefundStep } from '../../money/screens/KasSteps.js';
+import { ReceiveDebtStep, ReduceChargeStep, RefundStep } from '../../money/screens/KasSteps.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { claimReasonOf } from '../claim-reason.js';
-import type { CostPrefill } from '../../money/kas.js';
+import type { CostPrefill, NamedBalance } from '../../money/kas.js';
+import { tsales } from '../../sales/i18n.js';
+import { useTicketDebt } from '../ticket-debt.js';
 import type { OutsideJob } from '../outside-jobs.js';
 import { useOutsideJobs } from '../outside-pay.js';
 import { ti } from '../../inventory/i18n.js';
@@ -206,7 +217,9 @@ type Step =
   | { readonly kind: 'putBackPart'; readonly part: UsedPartRow }
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
-  | { readonly kind: 'reduce'; readonly suggested?: number };
+  | { readonly kind: 'reduce'; readonly suggested?: number }
+  /** Kas's payment step, on what was owed when it was opened. */
+  | { readonly kind: 'receive'; readonly balance: NamedBalance };
 
 export interface TicketDetailProps {
   readonly ticketId: string;
@@ -283,6 +296,7 @@ export function TicketDetail({
     priceWaits,
   } = useTicketPage(ticketId, 'ticket');
   const outsideJobs = useOutsideJobs(ticket);
+  const debt = useTicketDebt(ticket, now);
   const [step, setStep] = useState<Step>(() =>
     answerRequestId !== undefined
       ? { kind: 'approval', requestId: answerRequestId }
@@ -472,7 +486,10 @@ export function TicketDetail({
       return (
         <MarkLostStep
           {...stepProps}
-          downPayment={ticket?.downPayment ?? null}
+          facts={{
+            downPayment: ticket?.downPayment ?? null,
+            outside: ticket === undefined ? null : lostOutsideNote(ticket),
+          }}
           onDone={() => {
             closeStep();
             setDone(tn('repair.lost.done'));
@@ -716,6 +733,27 @@ export function TicketDetail({
         </MoneyRuntimeProvider>
       );
     }
+    case 'receive':
+      return (
+        <MoneyRuntimeProvider runtime={money}>
+          <ReceiveDebtStep
+            chrome={chrome}
+            balances={[step.balance]}
+            onDone={() => {
+              closeStep();
+              setDone(tsales('sales.customerList.paid'));
+            }}
+            onCancel={leaveStep}
+            onRegisterDiscardGuard={registerStepGuard}
+            onReduce={
+              ticket !== undefined && ticketMoneyActions(ticket, runtime.hasPermission).reduce
+                ? () => setStep({ kind: 'reduce' })
+                : undefined
+            }
+            testID={`${testID}.receive`}
+          />
+        </MoneyRuntimeProvider>
+      );
     case 'none':
       break;
   }
@@ -747,11 +785,20 @@ export function TicketDetail({
     waitingAsks:
       query.status === 'ready' ? waitingKinds(query.data.approvals, runtime.limitOf) : [],
   });
-  // A cancel asked of an owner holds the work: no next step is pushed until it is answered, and an
-  // owner who may answer gets the answer as the bottom action.
-  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
-  const primary = cancelAsked === undefined ? (layout.next ?? undefined) : undefined;
-  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
+  const approvals = query.status === 'ready' ? query.data.approvals : [];
+  // A cancel asked of an owner holds the work: no next step is pushed until it is answered.
+  const cancelAsked = waitingCancel(approvals);
+  const primary = stepBesideCancel(cancelAsked, layout.next) ?? undefined;
+  const main =
+    ticket === undefined
+      ? null
+      : ticketMainStep(
+          approvals,
+          primary ?? null,
+          ticketMoneyActions(ticket, runtime.hasPermission),
+          runtime.limitOf,
+        );
+  const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
   // Cancelling the servisan or taking its handover back: at the end of the page and in "Lainnya";
   // HP hilang only in "Lainnya".
   const finals = finalActions(actions, 'menu');
@@ -898,25 +945,11 @@ export function TicketDetail({
         )
       }
       bottomAction={
-        ticket === undefined ||
-        (primary === undefined && answer === undefined && !hasOthers(ticket)) ? undefined : (
+        ticket === undefined || (main === null && !hasOthers(ticket)) ? undefined : (
           <BottomActions
             primary={
-              answer !== undefined ? (
-                <Button
-                  label={tn('repair.approval.answer')}
-                  onPress={() => setStep({ kind: 'approval', requestId: answer.id })}
-                  disabled={runner.busy}
-                  testID={`${testID}.action.answerCancel`}
-                />
-              ) : primary !== undefined ? (
-                <Button
-                  label={label(primary)}
-                  onPress={() => perform(primary, ticket)}
-                  busy={runner.busy}
-                  disabled={runner.busy}
-                  testID={`${testID}.action.${primary}`}
-                />
+              main !== null ? (
+                renderMain(main, ticket)
               ) : leading === undefined ? undefined : (
                 // No next step: the likeliest other move stands in the bar itself, not one
                 // "Lainnya" alone across it.
@@ -960,12 +993,64 @@ export function TicketDetail({
     return secondaryActions(row).length + moreActions(row).length + finals.length > 0;
   }
 
+  /** The step the bar leads with. */
+  function renderMain(step: TicketMainStep, row: TicketDetailRow): React.JSX.Element {
+    switch (step.kind) {
+      case 'answer':
+        return (
+          <Button
+            label={tn('repair.approval.answer')}
+            onPress={() => setStep({ kind: 'approval', requestId: step.request.id })}
+            disabled={runner.busy}
+            testID={`${testID}.action.answer`}
+          />
+        );
+      case 'action':
+        return (
+          <Button
+            label={label(step.action)}
+            // The other store closed its servisan on this phone: the warning on top comes first.
+            variant={closedThere === null ? 'primary' : 'secondary'}
+            onPress={() => perform(step.action, row)}
+            busy={runner.busy}
+            disabled={runner.busy}
+            testID={`${testID}.action.${step.action}`}
+          />
+        );
+      case 'receive':
+        return (
+          <Button
+            label={tm('money.kas.receive')}
+            onPress={() => {
+              if (debt === null) return;
+              setDone(null);
+              setStep({ kind: 'receive', balance: debt.balance });
+            }}
+            disabled={runner.busy}
+            testID={`${testID}.receive`}
+          />
+        );
+      case 'refund':
+        return (
+          <Button
+            label={tm('money.refund.title')}
+            onPress={() => {
+              setDone(null);
+              setStep({ kind: 'refund' });
+            }}
+            disabled={runner.busy}
+            testID={`${testID}.refund`}
+          />
+        );
+    }
+  }
+
   /** With no next step, the first other move takes the bar's place for one. */
   function lead(
     row: TicketDetailRow,
   ): { key: string; label: string; onPress: () => void } | undefined {
     // A correction (money back, a part taken late) never stands alone where a next step would.
-    return primary !== undefined
+    return main !== null
       ? undefined
       : [...secondaryActions(row), ...moreActions(row)].find((item) => !('correction' in item));
   }
@@ -990,6 +1075,10 @@ export function TicketDetail({
   ): readonly { key: string; label: string; onPress: () => void }[] {
     const alternative = layout.alternative;
     return [
+      // An answer leads the bar: the next step waits first behind it.
+      ...(main?.kind !== 'answer' || primary === undefined
+        ? []
+        : [{ key: primary, label: label(primary), onPress: () => perform(primary, row) }]),
       ...(claimAction === null
         ? []
         : [
@@ -1132,6 +1221,15 @@ export function TicketDetail({
           testID={`${testID}.columns`}
           start={
             <>
+              {closedThere === null ? null : (
+                <View style={styles.untold}>
+                  <Banner
+                    variant="warning"
+                    message={closedThere}
+                    testID={`${testID}.closedThere`}
+                  />
+                </View>
+              )}
               {row.failedMessage === null ? null : (
                 <View style={styles.untold}>
                   <Banner
@@ -1152,11 +1250,6 @@ export function TicketDetail({
                   />
                 </View>
               )}
-              {theirs === null || theirs.back === null ? null : (
-                <View style={styles.untold}>
-                  <Banner variant="warning" message={theirs.back} testID={`${testID}.backThere`} />
-                </View>
-              )}
               <Card freshId={row.id} testID={`${testID}.summary`}>
                 <View style={styles.statusRow}>
                   <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
@@ -1169,6 +1262,14 @@ export function TicketDetail({
                     onPressRejected={onOpenSyncStatus}
                     testID={`${testID}.sync`}
                   />
+                  {debt === null ? null : (
+                    <Chip
+                      label={tn('repair.board.owed', { amount: formatMoney(debt.balance.balance) })}
+                      icon="money"
+                      tone="warning"
+                      testID={`${testID}.unpaid`}
+                    />
+                  )}
                   {customerWaits(row) ? (
                     <Chip
                       label={tn('repair.board.waiting')}
@@ -1211,17 +1312,7 @@ export function TicketDetail({
                 </View>
                 {row.customerPhone === null ? null : (
                   // Tap to call: the counter rings the customer when the phone is ready or a price changes.
-                  <Pressable
-                    accessibilityRole="link"
-                    onPress={() => void openLink(`tel:${row.customerPhone ?? ''}`)}
-                    style={styles.phone}
-                    testID={`${testID}.phone`}
-                  >
-                    <Icon name="phone" size={size.iconChip} color={color.primary} />
-                    <Text style={styles.link}>
-                      {keepNumbersWhole(formatPhone(row.customerPhone))}
-                    </Text>
-                  </Pressable>
+                  <CallPhone phone={row.customerPhone} testID={`${testID}.phone`} />
                 )}
                 <View style={styles.deviceBox}>
                   <CatalogPhoto
@@ -1571,7 +1662,7 @@ export function TicketDetail({
     const deciding = actions.includes('decidePrice');
     // The bottom action already opens the first proposal; per-line buttons only when there are more.
     const perLine = deciding && pending.length > 1;
-    const cancelled = row.outcome === 'cancelled';
+    const notCharged = repairNotCharged(row);
     const paymentAction = downPaymentAction(row, can);
     const moneyActions = ticketMoneyActions(row, runtime.hasPermission);
     return (
@@ -1593,10 +1684,10 @@ export function TicketDetail({
               </View>
               {line.status === 'intake' ? null : (
                 <Text
-                  style={line.status === 'proposed' ? styles.lineWarning : styles.lineKind}
+                  style={lineWaits(line, row) ? styles.lineWarning : styles.lineKind}
                   testID={`${testID}.line.${line.id}.status`}
                 >
-                  {lineCaption(line)}
+                  {lineCaption(line, row)}
                 </Text>
               )}
               {line.status === 'proposed' && perLine ? (
@@ -1615,7 +1706,7 @@ export function TicketDetail({
         <View style={[repairStyles.row, stackedRows && repairStyles.rowStacked, styles.total]}>
           <Text
             style={[
-              cancelled ? styles.notCharged : styles.totalLabel,
+              notCharged ? styles.notCharged : styles.totalLabel,
               repairStyles.rowText,
               stackedRows && repairStyles.rowTextStacked,
             ]}
@@ -1625,7 +1716,7 @@ export function TicketDetail({
           <RollingText
             value={row.quoteTotal}
             style={[
-              cancelled ? styles.notCharged : styles.totalValue,
+              notCharged ? styles.notCharged : styles.totalValue,
               styles.amount,
               repairStyles.rowValue,
             ]}
@@ -1634,39 +1725,40 @@ export function TicketDetail({
             {formatMoney(row.quoteTotal)}
           </RollingText>
         </View>
-        {cancelled ? (
+        {row.outcome === 'cancelled' && row.location !== 'lost' ? (
           // The repair price stays as quiet history; the number that leads is what the customer
           // owes, the same fee the board and the handover show (Rp 0 when none was set).
-          <>
-            <View style={[repairStyles.row, stackedRows && repairStyles.rowStacked, styles.owed]}>
-              {/* Named as its link "Ubah biaya pembatalan" names it, so the row and its link say it once. */}
-              <Text
-                style={[
-                  styles.totalLabel,
-                  repairStyles.rowText,
-                  stackedRows && repairStyles.rowTextStacked,
-                ]}
-              >
-                {tn('repair.cancelFee.title')}
-              </Text>
-              <Text
-                style={[styles.totalValue, styles.amount, repairStyles.rowValue]}
-                testID={`${testID}.cancelFee`}
-              >
-                {cancelFeeText(row.cancelFee ?? 0)}
-              </Text>
-            </View>
-            <Text style={repairStyles.caption} testID={`${testID}.notCharged`}>
-              {tn('repair.price.notCharged')}
+          <View style={[repairStyles.row, stackedRows && repairStyles.rowStacked, styles.owed]}>
+            {/* Named as its link "Ubah biaya pembatalan" names it, so the row and its link say it once. */}
+            <Text
+              style={[
+                styles.totalLabel,
+                repairStyles.rowText,
+                stackedRows && repairStyles.rowTextStacked,
+              ]}
+            >
+              {tn('repair.cancelFee.title')}
             </Text>
-          </>
+            <Text
+              style={[styles.totalValue, styles.amount, repairStyles.rowValue]}
+              testID={`${testID}.cancelFee`}
+            >
+              {cancelFeeText(row.cancelFee ?? 0)}
+            </Text>
+          </View>
+        ) : null}
+        {notCharged ? (
+          <Text style={repairStyles.caption} testID={`${testID}.notCharged`}>
+            {tn('repair.price.notCharged')}
+          </Text>
         ) : null}
         <DownPaymentRows
           total={amountOwed(row)}
+          balance={ticketBalance(row)}
           reduced={row.reduced}
           downPayment={row.downPayment}
           paidLabel={paidLabelKey(row)}
-          returned={row.location === 'returned'}
+          returned={row.location !== 'in_store'}
           action={
             paymentAction === 'correct' ? (
               <TextButton
@@ -1680,6 +1772,14 @@ export function TicketDetail({
           }
           testID={testID}
         />
+        {debt === null ? null : (
+          <Text
+            style={[repairStyles.caption, debt.overdue && styles.overdue]}
+            testID={`${testID}.debt`}
+          >
+            {debt.detail}
+          </Text>
+        )}
         {paymentAction === 'record' ? (
           <View style={styles.lineAction}>
             <TextButton
@@ -1699,24 +1799,14 @@ export function TicketDetail({
             })}
           </Text>
         )}
-        {moneyActions.refund === 'due' || moneyActions.reduce ? (
+        {moneyActions.reduce ? (
           <View style={styles.moneyActions}>
-            {moneyActions.refund === 'due' ? (
-              <TextButton
-                label={tm('money.refund.title')}
-                onPress={() => setStep({ kind: 'refund' })}
-                disabled={runner.busy}
-                testID={`${testID}.refund`}
-              />
-            ) : null}
-            {moneyActions.reduce ? (
-              <TextButton
-                label={tm('money.reduce.action')}
-                onPress={() => setStep({ kind: 'reduce' })}
-                disabled={runner.busy}
-                testID={`${testID}.reduce`}
-              />
-            ) : null}
+            <TextButton
+              label={tm('money.reduce.action')}
+              onPress={() => setStep({ kind: 'reduce' })}
+              disabled={runner.busy}
+              testID={`${testID}.reduce`}
+            />
           </View>
         ) : null}
       </Section>
@@ -1757,7 +1847,7 @@ export function TicketDetail({
         value={
           row.repairTypes.length === 0
             ? tn('repair.repairTypes.none')
-            : row.repairTypes.map((type) => warrantyLine(type, row.returnedAt, true)).join('\n')
+            : repairTypeLines(row).join('\n')
         }
         wide
         action={
@@ -1923,14 +2013,6 @@ const styles = StyleSheet.create({
   },
   customerName: { flexShrink: 1, minWidth: 0, marginRight: 'auto' },
   customer: { ...type.title, color: color.text },
-  phone: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    minHeight: touch.min,
-  },
-  link: { ...type.bodySm, fontWeight: '600', color: color.primary },
   deviceBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1958,13 +2040,16 @@ const styles = StyleSheet.create({
   lineText: { ...type.bodySm, color: color.text },
   lineMuted: { ...type.bodySm, color: color.textMuted },
   lineKind: { ...type.caption, color: color.textMuted },
+  overdue: { color: color.danger },
   lineWarning: { ...type.caption, color: color.warning },
   lineAction: { alignItems: 'flex-start', marginLeft: -space.sm },
   moneyActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    // Under the amounts they act on.
+    justifyContent: 'flex-end',
     columnGap: space.md,
-    marginLeft: -space.sm,
+    marginRight: -space.sm,
     marginTop: space.xs,
   },
   total: {

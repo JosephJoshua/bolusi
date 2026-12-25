@@ -30,7 +30,7 @@ import { loadPrices, ownPrice, rulePercent, sellPrice } from '@bolusi/modules/sa
 import REPAIR_ID_CATALOG from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import { sql } from 'kysely';
 
-import { customersOwing } from '../reports/reports.js';
+import { customersInDebt } from '../reports/reports.js';
 import { stockElsewhere } from '../stock/elsewhere.js';
 import {
   cashMovesReadable,
@@ -111,7 +111,7 @@ export async function findRepairs(
 ): Promise<FoundRecords<AskRepair>> {
   if (where.storeIds.length === 0) return none();
   const owing = new Map(
-    (await customersOwing(db, where.moneyIds, where.now + 1)).map((one) => [one.key, one.owed]),
+    (await customersInDebt(db, where.moneyIds, where.now + 1)).map((one) => [one.key, one.owed]),
   );
   const isLate = sql<boolean>`(t.outcome IN (${sql.join([...LATE_OUTCOMES])}) AND t.location = 'in_store'
     AND t.returned_at IS NULL AND t.cancelled_at IS NULL
@@ -243,7 +243,7 @@ export async function findSales(
 ): Promise<FoundRecords<AskSale> & { readonly totalRp: number }> {
   if (where.storeIds.length === 0) return { ...none<AskSale>(), totalRp: 0 };
   const owing = new Map(
-    (await customersOwing(db, where.storeIds, where.now + 1)).map((one) => [one.key, one.owed]),
+    (await customersInDebt(db, where.storeIds, where.now + 1)).map((one) => [one.key, one.owed]),
   );
   const goods = sql<string>`(SELECT string_agg(g.qty || ' ' || g.name, ', ' ORDER BY g.position)
     FROM sales_sale_lines g WHERE g.sale_id = s.id)`;
@@ -301,7 +301,7 @@ export async function findOwing(
   db: TenantDb,
   where: FoundIn & { readonly words?: string },
 ): Promise<FoundRecords<AskOwing> & { readonly totalRp: number }> {
-  const owing = await customersOwing(db, where.storeIds, where.now + 1);
+  const owing = await customersInDebt(db, where.storeIds, where.now + 1);
   if (owing.length === 0) return { ...none<AskOwing>(), totalRp: 0 };
   const keys = owing.map((one) => one.key);
   const named = new Map<

@@ -1462,6 +1462,7 @@
   "reports": {
     "title": "Laporan",
     "unpriced": "Modal dan laba belum lengkap: ada barang yang belum ada harga beli.",
+    "outsideUnpriced": "Laba belum lengkap: biaya {count} servis di luar belum diisi.",
     "tab": {
       "accountant": "Untuk akuntan",
       "cashflow": "Uang masuk & keluar",
@@ -1856,7 +1857,8 @@
     "newShort": "Baru ada",
     "before": "Sebelumnya {before}",
     "larger": "Lebih besar {change}",
-    "smaller": "Lebih kecil {change}"
+    "smaller": "Lebih kecil {change}",
+    "unpricedBoth": "Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya."
   },
   "web": {
     "push": {

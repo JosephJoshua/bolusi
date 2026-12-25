@@ -281,7 +281,9 @@
     "phone": "Phone number",
     "phoneHint": "Needed for Reseller, Grosir or bon customers.",
     "phoneInvalid": "Check this phone number, for example 0812 3456 7890.",
-    "save": "Save and pick"
+    "sameNumber": "This number belongs to {name}.",
+    "save": "Save and pick",
+    "pickHolder": "Pick {name}"
   },
   "held": {
     "open": "Held carts",
@@ -384,7 +386,7 @@
     "noneLikely": "No similar name or number yet. Search by name.",
     "noneFound": "Customer not found.",
     "askTitle": "Join {other} into {name}?",
-    "askHint": "Servisan, purchases, bon and deposits of both show under {name}.",
+    "askHint": "All records move to {name}.",
     "confirm": "Join",
     "joined": "{other} joined into {name}.",
     "alsoAs": "Also recorded as",
@@ -394,7 +396,8 @@
     "separateHint": "The servisan, purchases, bon and deposit of {name} return to the page of {name}. What was recorded after joining stays with {kept}.",
     "separated": "{name} separated.",
     "likely": "May be the same person",
-    "askTerms": "The price category, bon limit and order link are those of {name}.",
+    "askLimit": "The bon limit of {name} applies: {amount}.",
+    "askNoLimit": "{name} may not take bon.",
     "askUndo": "They can be separated later."
   },
   "receipt": {

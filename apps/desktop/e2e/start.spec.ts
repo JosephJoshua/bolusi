@@ -124,6 +124,9 @@ for (const [width, height] of [
     await check(`${size}-teknisi`);
     await page.getByTestId('repair.desk.start.take').click();
     await expect(page.getByTestId('repair.desk.ticket')).toBeVisible();
+    // Its page says it was taken, with Batalkan.
+    await expect(page.getByRole('button', { name: 'Batalkan', exact: true })).toBeVisible();
+    await check(`${size}-teknisi-taken`);
     await page.getByTestId('nav.start').click();
     await expect(page.getByTestId('repair.desk.start.mine')).toBeVisible();
     await check(`${size}-teknisi-took-one`);

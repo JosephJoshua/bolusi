@@ -4,7 +4,7 @@
 import { toPrinterAscii, type PrintHeader, type ReceiptDocument } from '@bolusi/core';
 import { formatMoney, formatNumber } from '@bolusi/i18n';
 
-import { bonDueAt } from './bon-limit.js';
+import { bonDueAt } from './bon-due.js';
 import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
 import { paketsSaving, type SalePaket } from './paket.js';

@@ -10,6 +10,7 @@ import {
   downPaymentStale,
   photoInSlot,
   photoThumbnailRef,
+  pricesOpen,
   claimReasonStale,
   repairTypesStale,
   staleStep,
@@ -98,7 +99,10 @@ export type OpenTicketStep =
   | { readonly kind: 'claimReason' }
   | { readonly kind: 'outsidePrice' }
   /** Steps that do not follow the servisan's state (printing, parts, approvals, money). */
-  | { readonly kind: 'print' | 'takePart' | 'putBackPart' | 'approval' | 'refund' | 'reduce' };
+  | {
+      readonly kind:
+        'print' | 'takePart' | 'putBackPart' | 'approval' | 'refund' | 'reduce' | 'receive';
+    };
 
 /**
  * The ticket keeps reading live under an open step, so a change synced from another device while
@@ -122,6 +126,7 @@ export function openStepStale(
     case 'approval':
     case 'refund':
     case 'reduce':
+    case 'receive':
     case 'outsidePrice':
       return null;
     case 'downPayment':
@@ -146,10 +151,21 @@ export function ticketActionLabel(
     : tn(actionKey(action, technicianId));
 }
 
+/** Whether a price line still waits for the customer; on a closed servisan none does. */
+export function lineWaits(
+  line: Pick<QuoteLineRow, 'status'>,
+  ticket: Pick<TicketDetailRow, 'outcome' | 'location'>,
+): boolean {
+  return line.status === 'proposed' && pricesOpen(ticket);
+}
+
 /** What a price line's status is, and why, under its amount. */
-export function lineCaption(line: QuoteLineRow): string {
+export function lineCaption(
+  line: QuoteLineRow,
+  ticket: Pick<TicketDetailRow, 'outcome' | 'location'>,
+): string {
   const status = tn(
-    line.status === 'proposed'
+    lineWaits(line, ticket)
       ? 'repair.price.status.proposed'
       : line.status === 'declined'
         ? 'repair.price.status.declined'

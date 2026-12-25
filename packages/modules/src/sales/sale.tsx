@@ -30,7 +30,7 @@ import { canSimulateQris, type QrisPort } from '../money/qris.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
-import { phoneInvalid } from '../repair/contact.js';
+import { normalizePhone, phoneInvalid, recordedAs } from '../repair/contact.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import {
   useActionRunner,
@@ -50,6 +50,7 @@ import {
 } from './cart-draft.js';
 import { paidCartOf, type PaidCart } from './held.js';
 import { categoryName } from './category-settings.js';
+import { useNumberHolder } from './number-holder.js';
 import {
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
@@ -1497,6 +1498,10 @@ export interface NewCustomerForm {
   readonly phone: string;
   readonly setPhone: (phone: string) => void;
   readonly phoneWrong: boolean;
+  /** Another customer who has the number typed; it may still be saved. */
+  readonly holder: { readonly id: string; readonly name: string } | null;
+  /** Picks `holder` for the sale instead of making a new customer. */
+  readonly pickHolder: () => void;
   readonly ready: boolean;
   readonly runner: ActionRunner;
   /** Saves the customer (or finds the same one) and picks them for the sale. */
@@ -1517,6 +1522,10 @@ export function useNewCustomer(
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const phoneWrong = phone.trim() !== '' && phoneInvalid(phone);
+  const holder = useNumberHolder(phone, null);
+  // The same name and number is that customer again, whom saving picks.
+  const another =
+    holder !== null && !recordedAs(holder, { name, phone: normalizePhone(phone) }) ? holder : null;
   const ready = name.trim() !== '' && !phoneWrong;
   const [start, setStart] = useState({ name: '', phone: '' });
   const startFrom = (searched: string): void => {
@@ -1537,6 +1546,13 @@ export function useNewCustomer(
     phone,
     setPhone,
     phoneWrong,
+    holder: another,
+    pickHolder: () => {
+      if (another === null) return;
+      sale.setCustomer(another);
+      reset();
+      onSaved();
+    },
     ready,
     runner,
     reset,

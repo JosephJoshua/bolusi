@@ -157,6 +157,9 @@ test('one opened is changed, one who did not come is booked again, one is cancel
   await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('15.00');
   // Moved, so the reminder already sent no longer holds.
   await expect(page.getByTestId('repair.bookings.booking')).not.toContainText('Sudah diingatkan');
+  // The customer is told the new hour.
+  await expect(page.getByTestId('repair.bookings.booking.tellMoved')).toBeVisible();
+  await shoot(page, 'moved');
 
   await tap(page, 'repair.bookings.booking.cancel');
   await shoot(page, 'cancel');

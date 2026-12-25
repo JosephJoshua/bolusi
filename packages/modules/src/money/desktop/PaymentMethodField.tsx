@@ -17,6 +17,8 @@ export interface PaymentMethodFieldProps {
   readonly account: string;
   readonly reference: string;
   readonly onChange: (method: { readonly account: string; readonly reference: string }) => void;
+  /** Said under the methods, such as none being picked yet. */
+  readonly error?: string | undefined;
   readonly referenceError?: string | undefined;
   /** The picked method is paid by showing a QR: there is no reference to type. */
   readonly byQr?: boolean | undefined;
@@ -33,6 +35,7 @@ export function PaymentMethodField({
   account,
   reference,
   onChange,
+  error,
   referenceError,
   byQr = false,
   note = null,
@@ -50,16 +53,23 @@ export function PaymentMethodField({
       data-testid={testId}
     >
       {methods.length === 1 ? null : (
-        <Segmented
-          label={tm('money.pay.method')}
-          options={methods.map((method) => ({
-            value: method.account,
-            label: method.label,
-          }))}
-          value={chosen}
-          onChange={(next) => onChange({ account: next, reference: '' })}
-          testId={`${testId}.methods`}
-        />
+        <div className={align === 'end' ? 'flex w-full justify-end' : 'contents'}>
+          <Segmented
+            label={tm('money.pay.method')}
+            options={methods.map((method) => ({
+              value: method.account,
+              label: method.label,
+            }))}
+            value={chosen}
+            onChange={(next) => onChange({ account: next, reference: '' })}
+            testId={`${testId}.methods`}
+          />
+        </div>
+      )}
+      {error === undefined ? null : (
+        <p role="alert" className="text-small text-danger" data-testid={`${testId}.error`}>
+          {error}
+        </p>
       )}
       {kind === 'cash' || kind === 'deposit' || byQr ? null : (
         <TextField

@@ -18,6 +18,8 @@ export interface PaymentMethodFieldProps {
   readonly account: string;
   readonly reference: string;
   readonly onChange: (method: { readonly account: string; readonly reference: string }) => void;
+  /** Said under the methods, such as none being picked yet. */
+  readonly error?: string | undefined;
   readonly referenceError?: string | undefined;
   /** The picked method is paid by showing a QR: there is no reference to type. */
   readonly byQr?: boolean | undefined;
@@ -32,6 +34,7 @@ export function PaymentMethodField({
   account,
   reference,
   onChange,
+  error,
   referenceError,
   byQr = false,
   note = null,
@@ -54,6 +57,11 @@ export function PaymentMethodField({
           onChange={(picked) => onChange({ account: picked, reference: '' })}
           testID={`${testID}.method`}
         />
+      )}
+      {error === undefined ? null : (
+        <Text style={styles.error} testID={`${testID}.error`}>
+          {error}
+        </Text>
       )}
       {kind === 'cash' || kind === 'deposit' || byQr ? null : (
         <TextInput
@@ -78,4 +86,5 @@ export function PaymentMethodField({
 const styles = StyleSheet.create({
   field: { gap: space.md },
   note: { ...type.bodySm, color: color.textMuted },
+  error: { ...type.bodySm, color: color.danger },
 });

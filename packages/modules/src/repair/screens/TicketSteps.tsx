@@ -60,6 +60,7 @@ import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
   useMarkLost,
+  type LostFacts,
   useMarkUnrepairable,
   useReleaseDevice,
   useSendDeviceOut,
@@ -1086,18 +1087,17 @@ export function ReleaseDeviceStep({
 export function MarkLostStep({
   chrome,
   ticketId,
-  downPayment,
+  facts,
   stale,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'repair.lost',
 }: StepProps & {
-  /** The DP the servisan holds, which goes back through Kas; null when none. */
-  readonly downPayment: number | null;
+  readonly facts: LostFacts;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const lost = useMarkLost(ticketId, facts, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const discard = useDiscardConfirm({
     dirty: stale === null && lost.dirty,
@@ -1123,14 +1123,14 @@ export function MarkLostStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {lost.outside === null ? null : (
+        <View style={styles.partsOut}>
+          <Banner variant="warning" message={lost.outside} testID={`${testID}.outside`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.lost.explain')}
       </Text>
-      {lost.downPaymentNote === null ? null : (
-        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.downPayment`}>
-          {lost.downPaymentNote}
-        </Text>
-      )}
       <TextInput
         label={tn('repair.lost.reason')}
         placeholder={tn('repair.lost.reasonHint')}
@@ -1148,6 +1148,11 @@ export function MarkLostStep({
           multiline
           testID={`${testID}.settlement`}
         />
+        {lost.owed === null ? null : (
+          <Text style={repairStyles.caption} testID={`${testID}.downPayment`}>
+            {lost.owed}
+          </Text>
+        )}
       </View>
     </FlowScreen>
   );
@@ -2048,6 +2053,7 @@ const styles = StyleSheet.create({
   },
   proposalLabel: { ...type.caption, color: color.textMuted, marginTop: space.md },
   proposalReason: { ...type.bodySm, color: color.text },
+  partsOut: { marginBottom: space.md },
   consequence: { marginBottom: space.md },
   refund: { marginTop: space.sm },
   // The caption and its link share one centre line; the link's text lines up with the box's right

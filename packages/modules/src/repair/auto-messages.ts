@@ -7,7 +7,7 @@
 //   price   a rise the customer can answer on the status page, two minutes after it was asked for,
 //           so a slip taken back with Batalkan never reaches them
 //   pickup  two hours after the phone was ready, then on the store's reminder days, until the
-//           phone counts as not collected
+//           phone counts as not collected; held while the latest Cek HP did not find the phone
 //
 // `occasion` names the moment a message is for, so the server sends each one once.
 import type { Kysely } from 'kysely';
@@ -22,7 +22,7 @@ import {
 } from './constants.js';
 import { customerAnswersPrice } from './customer-status.js';
 import { readyToCollect, standingOf } from './machine.js';
-import { storeUncollectedDays } from './queries.js';
+import { laterWord, storeUncollectedDays } from './queries.js';
 import {
   DEFAULT_REMINDER_SETTINGS,
   dayClock,
@@ -77,6 +77,17 @@ export async function dueMessages(
       'c.name',
       'c.phone',
     ])
+    .select((eb) =>
+      eb
+        .selectFrom('repairPhoneCheckItems as i')
+        .select('i.checkedAt')
+        .whereRef('i.ticketId', '=', 't.id')
+        .where('i.storeId', '=', storeId)
+        .where('i.found', '=', 0)
+        .where((inner) => inner.not(inner.exists(laterWord(inner))))
+        .limit(1)
+        .as('missingSince'),
+    )
     .where('m.agreed', '=', 1)
     .where('m.tenantId', '=', tenantId)
     .where('m.storeId', '=', storeId)
@@ -154,6 +165,8 @@ export async function dueMessages(
       ];
     }
     if (!readyToCollect(standingOf(ticket)) || ticket.readyAt === null) return [];
+    // Not on its shelf at the latest check: staff look for it before the customer comes for it.
+    if (ticket.missingSince !== null) return [];
     const readyAt = Number(ticket.readyAt);
     // Not collected for this long is the owners' to decide, as in "Perlu dikabari".
     if (readyAt < now - uncollectedDays * DAY_MS) return [];
@@ -178,9 +191,34 @@ export async function dueMessages(
   });
 }
 
-/** The words a customer sends to stop the messages; anything else is an ordinary reply. */
+/**
+ * What people put around BERHENTI without changing what they ask. Any other word may make it about
+ * something else ("HP saya berhenti di logo", "jangan berhenti"), so it stays an ordinary reply.
+ */
+const AROUND_STOP = new Set(
+  (
+    'tolong mohon minta mau ingin saya sy aku ya iya dong deh saja aja ok oke halo hai maaf ' +
+    'kak ka kakak pak bapak bu ibu mas mbak bang abang min admin ' +
+    'kirim kirimi kirimkan mengirim dikirim terima menerima pesan pesannya chat wa whatsapp kabar otomatis ' +
+    'terimakasih kasih makasih trims'
+  ).split(' '),
+);
+const MAX_STOP_WORDS = 7;
+
+/** Whether a customer's reply asks to stop the messages; anything else is an ordinary reply. */
 export function asksToStop(text: string): boolean {
-  return /^(berhenti|stop)$/i.test(text.replace(/[^\p{L}\s]/gu, '').trim());
+  if (text.includes('?')) return false;
+  const words = text
+    .toLowerCase()
+    .replace(/[^\p{L}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((word) => word !== '');
+  const stops = (word: string) => word === 'berhenti' || word === 'stop';
+  return (
+    words.length <= MAX_STOP_WORDS &&
+    words.some(stops) &&
+    words.every((word) => stops(word) || AROUND_STOP.has(word))
+  );
 }
 
 /**

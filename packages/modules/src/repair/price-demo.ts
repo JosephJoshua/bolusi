@@ -7,6 +7,7 @@ import { FuzzyIndex } from '@bolusi/core';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
 import { samePhone } from './device-models.js';
+import { plusInWords } from '../shared/model-key.js';
 import type { RecordedRepairType } from './intake-options.js';
 import { listedRow } from './listed-quote.js';
 import { modelNumbersMatch } from './price-rows.js';
@@ -259,7 +260,7 @@ export function demoPrices({
           text === ''
             ? sorted(prices)
             : search()
-                .search(text, prices.length, demoSynonyms())
+                .search(plusInWords(text), prices.length, demoSynonyms())
                 .flatMap((hit) => {
                   const p = byId.get(hit.id);
                   return p !== undefined && modelNumbersMatch(p.models, text) ? [p] : [];

@@ -20,7 +20,7 @@ import {
   type RusakCause,
   type StockPlace,
 } from './constants.js';
-import { compactModel } from '../shared/model-key.js';
+import { storedModelKey } from '../shared/model-key.js';
 import type { InventoryDatabase } from './schema.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
@@ -290,7 +290,7 @@ async function writeFits(
         tenantId: op.tenantId,
         brand: fit.brand,
         model: fit.model,
-        modelKey: compactModel(fit.brand, fit.model),
+        modelKey: storedModelKey(fit.brand, fit.model),
       })),
     )
     .execute();
