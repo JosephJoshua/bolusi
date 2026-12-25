@@ -15,8 +15,9 @@ import { zMsEpoch, zUuid } from '@bolusi/schemas';
 import { stockHere } from '../inventory/queries.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { deviceCode } from '../shared/device-code.js';
+import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import { userNames } from '../shared/user-names.js';
-import { QUOTE_NUMBER_PREFIX, SALES_PERMISSION } from './constants.js';
+import { QUOTE_NUMBER_PREFIX, SALES_OP, SALES_PERMISSION } from './constants.js';
 import { zSalePakets, type SalePaket } from './paket.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -321,7 +322,13 @@ async function nextQuoteNumberHandler(
     .where('storeId', '=', qctx.storeId ?? '')
     .where(sql<string>`substr(quote_number, 1, 6)`, '=', prefix)
     .executeTakeFirst();
-  const highest = Number(row?.counter ?? 0);
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [SALES_OP.quoteWritten],
+    'quoteNumber',
+    prefix,
+  );
+  const highest = Math.max(Number(row?.counter ?? 0), refused);
   return {
     rows: [{ quoteNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,

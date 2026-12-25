@@ -53,6 +53,7 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { customerRecords, phoneOf, sameCustomerSql } from '../shared/same-customer.js';
+import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
 import {
@@ -1502,7 +1503,7 @@ export type NextTicketCounterInput = z.infer<typeof nextTicketCounterInput>;
 /**
  * The next per-device counter for this device's ticket-number code. Takes the highest counter among
  * every visible ticket that shares the code, so a code collision with another synced device also
- * avoids a duplicate.
+ * avoids a duplicate, and among this device's refused intakes, whose slips may be out.
  *
  * One index seek, not a scan: these expressions match the client index
  * `idx_repair_tickets_device_counter` (db-client migration 7) exactly, so SQLite answers the MAX from
@@ -1513,8 +1514,18 @@ export async function nextTicketCounterHandler(
   input: NextTicketCounterInput,
   qctx: Qctx,
 ): Promise<QueryPage<{ readonly counter: number }>> {
-  const row = await maxTicketCounter(qctx.db, qctx, deviceCode(input.deviceId)).executeTakeFirst();
-  return { rows: [{ counter: Number(row?.counter ?? 0) + 1 }], nextCursor: null };
+  const code = deviceCode(input.deviceId);
+  const row = await maxTicketCounter(qctx.db, qctx, code).executeTakeFirst();
+  const refused = await highestRefusedCounter(
+    qctx.db,
+    [REPAIR_OP.ticketOpened],
+    'ticketNumber',
+    `${code}-`,
+  );
+  return {
+    rows: [{ counter: Math.max(Number(row?.counter ?? 0), refused) + 1 }],
+    nextCursor: null,
+  };
 }
 
 /** The highest counter for a device code in one store. Exported so a test can check its plan. */

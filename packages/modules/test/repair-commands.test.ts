@@ -12,12 +12,14 @@ import {
 } from '../src/repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/money-document.js';
 import { maxTicketCounter } from '../src/repair/queries.js';
+import { ticketCounter } from '../src/repair/ticket-number.js';
 
 import {
   accessoriesBack,
   openRepairHarness,
   intake,
   paidHandover,
+  refuseOwnOp,
   type RepairHarness,
 } from './support/repair-harness.js';
 
@@ -112,6 +114,15 @@ describe('intake', () => {
     ]);
     expect(t.events.map((e: { kind: string }) => e.kind)).toEqual(['repair.ticket_opened']);
     expect(t.createdBy).toBe(h.cashierId);
+  });
+
+  test('the number of an intake the server refused is not given to the next one', async () => {
+    h = await openRepairHarness(6190);
+    const { ticketNumber } = await open(h);
+    const op = (await h.ownOps()).find((one) => one.type === REPAIR_OP.ticketOpened)!;
+    await refuseOwnOp(h, op);
+    const next = await open(h);
+    expect(ticketCounter(next.ticketNumber)).toBe(ticketCounter(ticketNumber)! + 1);
   });
 
   test('a ticket missing a photo angle the store asks for is refused before anything is written', async () => {
