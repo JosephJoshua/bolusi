@@ -6,13 +6,14 @@
  */
 import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
-import { storeDayBounds } from '@bolusi/schemas';
+import { keepsCounter, storeDayBounds } from '@bolusi/schemas';
 
 import { demoSpendCheck } from '../money/demo-spend.js';
 import { opensAhead } from '../repair/ahead-access.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import {
+  demoStoreKind,
   DEMO_BOOKED_PART,
   DEMO_LESSON_PART,
   DEMO_CONSIGNOR,
@@ -1041,7 +1042,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         rows: [
           ...money
             .payoutAccounts()
-            .filter((row) => row.usable)
+            .filter((row) => row.usable && (row.kind !== 'cash' || keepsCounter(demoStoreKind())))
             .map(({ ref, kind, name, balance }) => ({ source: ref, kind, name, balance })),
           { source: OWNER_FUNDS, kind: 'owner', name: null, balance: null },
         ] satisfies PaymentSourceRow[],

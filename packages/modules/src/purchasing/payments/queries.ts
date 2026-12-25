@@ -2,7 +2,8 @@
 // payment may come from. Read only with "Tagihan supplier" (the pay sources with "Bayar supplier").
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage } from '@bolusi/core';
+import { readStores, type QueryContext, type QueryPage } from '@bolusi/core';
+import { keepsCounter } from '@bolusi/schemas';
 
 import {
   CASH_ACCOUNT,
@@ -204,9 +205,15 @@ export interface PaymentSourceRow {
   readonly balance: number | null;
 }
 
+/** Whether the store asked about keeps cash drawers: a pure Gudang has no counter. */
+async function keepsDrawers(qctx: Qctx): Promise<boolean> {
+  const store = (await readStores(qctx.db)).find((one) => one.id === qctx.storeId);
+  return keepsCounter(store?.kind ?? 'store');
+}
+
 /**
  * Where this person may pay a supplier from: each active drawer of the store they use (the main
- * one first), each of its active bank (transfer) accounts, and the owner's own money. The bank
+ * one first; none at a pure Gudang), each of its active bank (transfer) accounts, and the owner's own money. The bank
  * accounts are money's; whoever may not read money sees only the drawers and the owner's money.
  */
 export const paymentSourcesQuery = {
@@ -219,9 +226,11 @@ export const paymentSourcesQuery = {
   ): Promise<QueryPage<PaymentSourceRow>> => {
     const moneyCtx = qctx as unknown as QueryContext<MoneyDatabase>;
     const seesCash = seesExpected((permission) => qctx.hasPermission(permission));
-    const drawers = (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
-      (drawer) => drawer.usable && drawer.active,
-    );
+    const drawers = (await keepsDrawers(qctx))
+      ? (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
+          (drawer) => drawer.usable && drawer.active,
+        )
+      : [];
     const banks = qctx.hasPermission(MONEY_PERMISSION.read)
       ? (
           await paymentAccountsHandler({ includeInactive: false, everyStore: false }, moneyCtx)

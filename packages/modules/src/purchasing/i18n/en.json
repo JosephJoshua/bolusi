@@ -464,6 +464,7 @@
     "into": "Into",
     "save": "Receive {amount}",
     "amountFirst": "Enter the amount received first.",
+    "noAccount": "This store has no account to receive this money yet.",
     "aboveCredit": "At most {amount}, this supplier’s credit.",
     "hint": "The supplier’s credit goes down by this amount."
   },

@@ -563,6 +563,23 @@ describe('paying from another drawer', () => {
     );
   }
 
+  test('a pure Gudang has no counter, so no drawer is offered', async () => {
+    const h = await harness(7431);
+    const kinds = async () =>
+      ((await h.purchasingQuery('paymentSources', {}, h.ownerId)).rows as PaymentSourceRow[]).map(
+        (row) => row.kind,
+      );
+    expect(await kinds()).toContain('cash');
+    await h.db
+      .insertInto('metaKv')
+      .values({
+        key: 'auth.stores',
+        value: JSON.stringify([{ id: h.storeId, name: 'Gudang', kind: 'warehouse_only' }]),
+      })
+      .execute();
+    expect(await kinds()).toEqual(['owner']);
+  });
+
   test('the cash leaves the drawer it was paid from, and the payment names that drawer', async () => {
     const h = await harness(7412);
     const ref = await accessories(h);
