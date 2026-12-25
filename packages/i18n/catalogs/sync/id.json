@@ -16,6 +16,8 @@
     "titlePending": "Ada yang belum disinkronkan",
     "titleSyncing": "Menyinkronkan",
     "titleOffline": "Tidak ada internet",
+    "titleUnreached": "Belum terhubung ke server",
+    "unreached": "Data mungkin belum terbaru. Aplikasi akan mencoba lagi.",
     "titleAttention": "Ada yang perlu diperiksa",
     "titlePhotosPending": "Foto & video belum disinkronkan",
     "titleHeldForOwner": "Menunggu keputusan pemilik",

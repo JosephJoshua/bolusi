@@ -16,6 +16,8 @@
     "titlePending": "Some changes aren’t synced yet",
     "titleSyncing": "Syncing",
     "titleOffline": "No connection",
+    "titleUnreached": "Not connected to the server",
+    "unreached": "The data may not be up to date. The app will try again.",
     "titleAttention": "Something needs a look",
     "titlePhotosPending": "Photos and videos aren’t synced yet",
     "titleHeldForOwner": "Waiting for the owner",

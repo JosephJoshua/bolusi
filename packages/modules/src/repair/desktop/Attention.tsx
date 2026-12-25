@@ -26,7 +26,7 @@ import {
   Tabs,
   type ColumnDef,
 } from '@bolusi/ui-web';
-import { useDataArriving } from '@bolusi/ui/arrival';
+import { useDataArriving, useDataStalled } from '@bolusi/ui/arrival';
 import { Check, ClipboardCheck, Clock, CloudOff, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -197,6 +197,7 @@ export function AttentionPage({
   const loaded = query.status === 'ready' ? query.data : null;
   // A new PC's first sync is still bringing the store's records: an empty worklist is not news yet.
   const arriving = useDataArriving();
+  const stalled = useDataStalled();
   const setupSteps = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
@@ -462,7 +463,14 @@ export function AttentionPage({
           <div className="flex min-h-0 min-w-0 flex-col">
             {notice}
             <HeldWorkPanel held={held} readAt={readAt} testId={TEST_ID} />
-            {query.status !== 'ready' || waitingForData ? (
+            {waitingForData && stalled ? (
+              <StatePanel
+                icon={CloudOff}
+                title={tn('repair.attention.stalled')}
+                hint={tn('repair.attention.stalledHint')}
+                testId={`${TEST_ID}.stalled`}
+              />
+            ) : query.status !== 'ready' || waitingForData ? (
               <QueryPanel query={waitingForData ? LOADING : query} onRetry={reload}>
                 {() => null}
               </QueryPanel>

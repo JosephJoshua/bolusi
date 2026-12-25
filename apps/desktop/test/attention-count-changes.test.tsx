@@ -20,7 +20,7 @@ import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { setDataArriving, TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 beforeEach(() => {
@@ -109,8 +109,12 @@ it('a new PC still bringing in the store data does not say nothing waits', async
     renderAttention(demoRepairRuntime('technician', { now: Date.now() }));
     expect(await screen.findByLabelText('Memuat…')).not.toBeNull();
     expect(screen.queryByTestId('repair.desk.attention.empty')).toBeNull();
+    // Its first syncs fail: said in words instead of a spinner.
+    act(() => setDataArriving(true, true));
+    expect(await screen.findByTestId('repair.desk.attention.stalled')).not.toBeNull();
+    expect(screen.queryByLabelText('Memuat…')).toBeNull();
   } finally {
-    setDataArriving(false);
+    act(() => setDataArriving(false));
   }
 });
 

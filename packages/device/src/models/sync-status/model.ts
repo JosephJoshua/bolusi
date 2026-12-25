@@ -164,6 +164,15 @@ export function dataArriving(input: SyncStatusInput): boolean {
 }
 
 /**
+ * That first copy of the data is not getting through: the last sync failed and no progress has come
+ * since. Perlu dicek then says so instead of spinning.
+ */
+export function dataStalled(input: SyncStatusInput): boolean {
+  const moving = input.loopState === 'pulling' && input.firstSync !== null;
+  return dataArriving(input) && input.state.lastSyncError !== null && !moving;
+}
+
+/**
  * Whole percent, capped at 99: 100 would claim a finished sync the loop has not reported. A ready
  * copy fills the bar in two halves, the server's build then the download, so it never runs back.
  */
@@ -225,6 +234,11 @@ export function isOfflineButHealthy(input: SyncStatusInput): boolean {
   return input.isOffline && syncProblems(input).length === 0;
 }
 
+/** The last sync failed and the loop waits to try again: the line may look fine, yet nothing gets through. */
+function serverUnreached(input: SyncStatusInput): boolean {
+  return input.loopState === 'backoff';
+}
+
 /**
  * The reassurance line — the answer to the only question the user actually has ("is my work safe?").
  *
@@ -239,6 +253,7 @@ export type Reassurance =
   | { readonly kind: 'photosPending' }
   | { readonly kind: 'heldForOwner' }
   | { readonly kind: 'syncing' }
+  | { readonly kind: 'unreached' }
   | { readonly kind: 'attention'; readonly problems: readonly SyncProblem[] };
 
 export function reassurance(input: SyncStatusInput): Reassurance {
@@ -250,6 +265,8 @@ export function reassurance(input: SyncStatusInput): Reassurance {
   if (input.pendingOperationCount > 0) {
     return { kind: 'savedHere', pendingOperationCount: input.pendingOperationCount };
   }
+  if (serverUnreached(input)) return { kind: 'unreached' };
+  if (dataArriving(input)) return { kind: 'syncing' };
   // Operations are all sent, but media drains on its OWN schedule (FR-1138, 06-media-pipeline §3):
   // the op loop never waits on media and vice versa, so "ops sent, photos still queued" is a
   // legitimate steady state — not a problem, and NOT "all sent". It is its own honest answer,
@@ -269,6 +286,7 @@ export const REASSURANCE_KEY = {
   photosPending: 'sync.status.photosPending',
   heldForOwner: 'sync.status.heldForOwner',
   syncing: 'sync.status.syncing',
+  unreached: 'sync.status.unreached',
   // NOT `sync.rejected.banner` (task 144 item 3): the banner already says "N rejected, tap to view",
   // so keying the tier-1 reassurance to it showed the SAME line twice, ~40px apart. This is the
   // data-safety answer ("the rejected changes are still saved here"), distinct from the count/tap prompt.
@@ -334,14 +352,19 @@ export function syncChipState(input: SyncStatusInput): SyncChipState {
   if (input.isOffline) return 'offline';
   if (input.loopState === 'pushing' || input.loopState === 'pulling') return 'syncing';
   if (input.pendingOperationCount > 0) return 'pending';
+  // Nothing waits here, but what other devices did does not arrive either, so not "all synced".
+  if (serverUnreached(input)) return 'offline';
+  // Nor before the store's data has come in once: its first sync is about to run.
+  if (dataArriving(input)) return 'syncing';
   return 'synced';
 }
 
 /**
- * The header-title state. It is the five chip states PLUS one the chip cannot carry: `photosPending`
- * — operations all sent, photos still on their own drain schedule (FR-1138). See `syncTitleState`.
+ * The header-title state. It is the five chip states PLUS those the chip cannot carry: `photosPending`
+ * — operations all sent, photos still on their own drain schedule (FR-1138); see `syncTitleState` —
+ * `heldForOwner`, and `unreached`, the chip's `offline` on a device that has a connection.
  */
-export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner';
+export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner' | 'unreached';
 
 /**
  * The state the HEADER TITLE names — the same verdict as the chip, except for the one distinction the
@@ -366,6 +389,7 @@ export type SyncTitleState = SyncChipState | 'photosPending' | 'heldForOwner';
  */
 export function syncTitleState(input: SyncStatusInput): SyncTitleState {
   const chip = syncChipState(input);
+  if (chip === 'offline' && !input.isOffline) return 'unreached';
   if (chip === 'synced' && input.pendingMediaCount > 0) return 'photosPending';
   // Synced, but held for the owner: the rest of the store does not see it yet, so not "all synced".
   if (chip === 'synced' && heldForOwner(input).length > 0) return 'heldForOwner';
@@ -399,6 +423,7 @@ export const SYNC_TITLE_KEY = {
   heldForOwner: 'sync.status.titleHeldForOwner',
   syncing: 'sync.status.titleSyncing',
   offline: 'sync.status.titleOffline',
+  unreached: 'sync.status.titleUnreached',
   attention: 'sync.status.titleAttention',
 } as const satisfies Record<SyncTitleState, string>;
 
@@ -563,6 +588,8 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
     case 'heldForOwner':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'syncing':
+      return t(REASSURANCE_KEY[answer.kind]);
+    case 'unreached':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'attention':
       // The count lives on the banner + the section header, not the reassurance (task 144 item 3).

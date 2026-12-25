@@ -548,6 +548,7 @@ const HERO: Record<SyncTitleState, { readonly icon: IconName; readonly tone: Her
   heldForOwner: { icon: 'pending', tone: 'neutral' },
   syncing: { icon: 'syncSyncing', tone: 'neutral' },
   offline: { icon: 'syncOffline', tone: 'neutral' },
+  unreached: { icon: 'syncOffline', tone: 'neutral' },
   attention: { icon: 'warning', tone: 'warning' },
 };
 

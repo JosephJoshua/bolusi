@@ -1316,6 +1316,11 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   {
     screen: 'sync-status',
+    state: 'unreached',
+    render: () => syncScreen('unreached', SYNC_STATUS_STATES.unreached()),
+  },
+  {
+    screen: 'sync-status',
     state: 'syncing',
     render: () => syncScreen('syncing', SYNC_STATUS_STATES.syncing()),
   },

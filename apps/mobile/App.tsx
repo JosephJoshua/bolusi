@@ -176,6 +176,7 @@ import { SyncStatusScreen } from './src/screens/sync-status/SyncStatusScreen.js'
 import type { UpdateCheckResult } from './src/bootstrap/app-updates.js';
 import {
   dataArriving,
+  dataStalled,
   firstSyncPercent,
   syncChipState,
   type SyncStatusInput,
@@ -862,7 +863,8 @@ export default function App(props: AppProps): React.JSX.Element {
 
   // Lists read it: while a new phone's first sync brings the store's data, empty is loading.
   const arriving = dataArriving(props.sync);
-  useEffect(() => setDataArriving(arriving), [arriving]);
+  const stalled = dataStalled(props.sync);
+  useEffect(() => setDataArriving(arriving, stalled), [arriving, stalled]);
 
   // Record where this user is, continuously (never on a lock signal — by then the shell no longer
   // knows whose route it was; `shell-session.ts`'s header states the race in full).

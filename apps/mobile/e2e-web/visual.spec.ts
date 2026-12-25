@@ -180,6 +180,7 @@ const MATRIX: readonly Row[] = [
     text: 'Foto\u00a0&\u00a0video belum disinkronkan',
   },
   { screen: 'sync-status', state: 'offline', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'unreached', testId: 'sync-reassurance' },
   // task 144 item 5: the loop actively pushing — the fifth chip state, previously never screenshotted.
   // Keyed on the syncing-specific headline ("Menyinkronkan"), so a title regression (the 126/147
   // bug class) reds this row rather than passing on a bare testID.

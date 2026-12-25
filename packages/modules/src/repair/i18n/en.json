@@ -1376,6 +1376,8 @@
     },
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
+    "stalled": "The store’s data isn’t here yet",
+    "stalledHint": "This device couldn’t get the data from the server. The app will try again.",
     "col": {
       "what": "What",
       "on": "On",

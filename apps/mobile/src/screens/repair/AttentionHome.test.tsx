@@ -174,6 +174,20 @@ describe('Perlu dicek', () => {
     }
   });
 
+  test('a new phone whose syncs fail says so in words, with the way to Status data', async () => {
+    h = await openRepairScreenHarness(7302);
+    setDataArriving(true, true);
+    try {
+      const screen = await mount(h, h.storeOwnerId);
+      expect(await waitUntil(() => screen.query('attention.stalled') !== null)).toBe(true);
+      expect(text(screen, 'attention.stalled.title')).toBe(tn('repair.attention.stalled'));
+      expect(screen.query('attention.arriving')).toBeNull();
+      expect(screen.query('attention.empty')).toBeNull();
+    } finally {
+      setDataArriving(false);
+    }
+  });
+
   test('shows a request while what parts cost still comes down, and never says nothing waits', async () => {
     h = await openRepairScreenHarness(7310);
     const arriving = (runtime: RepairRuntime): RepairRuntime => ({

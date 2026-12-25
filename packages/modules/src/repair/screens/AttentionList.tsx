@@ -37,6 +37,7 @@ import {
   type,
   useBleed,
   useDataArriving,
+  useDataStalled,
   CoachedPressable,
   Icon,
   size,
@@ -184,6 +185,7 @@ export function AttentionList({
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
   const arriving = useDataArriving();
+  const stalled = useDataStalled();
   const setupSteps = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
@@ -606,6 +608,19 @@ export function AttentionList({
             waiting.length === 0 &&
             !setupShown
           ) {
+            // Its first syncs fail: said in words, with the way to what stopped them.
+            if (arriving && stalled) {
+              return (
+                <EmptyState
+                  title={tn('repair.attention.stalled')}
+                  hint={tn('repair.attention.stalledHint')}
+                  createLabel={t('sync.status.screenTitle')}
+                  onCreate={onOpenSyncStatus}
+                  ctaVariant="secondary"
+                  testID={`${testID}.stalled`}
+                />
+              );
+            }
             // A new phone's first sync is still bringing the store's records: not news yet.
             if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
             // Nor before the prices are looked at.

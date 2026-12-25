@@ -50,6 +50,7 @@ const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
   heldForOwner: Clock,
   syncing: RefreshCw,
   offline: CloudOff,
+  unreached: CloudOff,
   attention: CircleAlert,
 };
 
@@ -61,6 +62,7 @@ const TONE: Readonly<Record<SyncTitleState, string | undefined>> = {
   heldForOwner: undefined,
   syncing: undefined,
   offline: undefined,
+  unreached: undefined,
   attention: 'text-chrome-warning',
 };
 

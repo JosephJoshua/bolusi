@@ -76,7 +76,7 @@ import {
   SALES_MODULE_ID,
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
-import { dataArriving } from '@bolusi/device/models/sync-status/model';
+import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
 import { createDomVoiceDeck, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
 import { CircleAlert, Lock, LogOut, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -280,7 +280,8 @@ function LiveApp({
 
   // Tables read it: while a new PC's first sync brings the store's data, empty is loading.
   const arriving = state.sync !== null && dataArriving(state.sync);
-  useEffect(() => setDataArriving(arriving), [arriving]);
+  const stalled = state.sync !== null && dataStalled(state.sync);
+  useEffect(() => setDataArriving(arriving, stalled), [arriving, stalled]);
 
   // A new session (or none) starts from a clean gate: no half-open switch from before.
   const activeUserId = active?.userId ?? null;
