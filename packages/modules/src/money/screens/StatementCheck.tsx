@@ -152,6 +152,11 @@ export function StatementCheckStep({
               <Text style={styles.hint}>{check.behind}</Text>
             </View>
           )}
+          {check.leftOut === null ? null : (
+            <Text style={styles.muted} testID={`${testID}.leftOut`}>
+              {check.leftOut}
+            </Text>
+          )}
           {check.matched === null ? null : (
             <View testID={`${testID}.found`}>
               <InlineAction

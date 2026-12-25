@@ -15,7 +15,7 @@ import type { PhotoCapture } from '../screen-kit/media.js';
 
 import type { ApprovalsPort } from '../approvals/runtime.js';
 
-import type { DrawerChoice } from './drawer-choice.js';
+import type { DrawerChoice, DrawerChoiceStorage } from './drawer-choice.js';
 import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
@@ -64,10 +64,15 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
    */
   readonly checkSpend?: SpendCheck | undefined;
   /**
-   * What the other stores recorded into an account they share with this one
+   * What this store's other devices and the other stores using an account recorded into it
    * (`POST /v1/ai/statement/elsewhere`); absent where the device cannot ask.
    */
   readonly statementElsewhere?: StatementElsewhere | undefined;
+  /**
+   * Where this device keeps which bank account each QRIS is paid into, for matching a statement
+   * (statement-check.tsx); absent, it is asked every time.
+   */
+  readonly statementQris?: DrawerChoiceStorage | undefined;
 }
 
 export interface MoneyRuntime extends MoneyPort, LiveSource {

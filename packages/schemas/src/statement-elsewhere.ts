@@ -1,6 +1,6 @@
-// A bank statement of an account several stores share (2026-12-24): a line on it may be another
-// store's money, which this device does not hold. The server answers with what those stores recorded
-// through the account: when and how much, never for whom or by whom. Nothing of it is kept on a
+// A bank account's statement (2026-12-24): a line on it may be the money of another device, or of
+// another store on the same account, which this device does not hold. The server answers with what
+// the stores using the account recorded through it: when and how much, never for whom or by whom. Nothing of it is kept on a
 // device, and the statement itself never leaves it.
 import { z } from 'zod';
 
@@ -34,7 +34,10 @@ export const StatementElsewhereRes = z
         .object({
           id: z.string(),
           name: z.string(),
-          /** Until when every device in use there has reported (ms); null when it has none. */
+          /**
+           * Until when every device in use there has reported, but the one asking (ms); null when
+           * all of them are in touch now, or it has none.
+           */
           reportedUntil: z.number().int().nullable(),
           /** Money it recorded into the bank account itself. */
           bank: z.array(zMoneyIn),

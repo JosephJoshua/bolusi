@@ -1,7 +1,9 @@
 // Reading a bank statement the owner downloaded ("mutasi": .csv, .xls or .xlsx) into its lines. No
 // bank's layout is assumed: the columns are found by their titles, in Indonesian or English, and the
 // running balance, where the file has one, has to agree with every line, so a figure read wrong is
-// refused rather than matched. Read on the device: nothing of the file is sent or kept.
+// refused rather than matched. A row that looks like a transaction and cannot be read refuses the
+// file, naming the row: a line left out would make its payment look like it never came. Read on the
+// device: nothing of the file is sent or kept.
 import { csvText, readCsvRows } from '../shared/csv.js';
 import { readXlsSheets } from '../shared/xls.js';
 import { readXlsxSheets, XlsxReadError, type XlsxSheet } from '../shared/xlsx.js';
@@ -23,6 +25,8 @@ export interface StatementLine {
   readonly text: string;
   /** Rupiah into the account; negative out of it. */
   readonly amount: number;
+  /** Nothing in the file says whether it came in or went out: it is shown to no payment as proof. */
+  readonly unsided?: true;
 }
 
 export interface Statement {
@@ -35,6 +39,14 @@ export interface Statement {
 export type StatementProblem =
   /** Not a file this reads. */
   | 'notRead'
+  | 'pdf'
+  /** Nothing is written in it. */
+  | 'empty'
+  /** An Excel file kept with a password. */
+  | 'locked'
+  /** A row whose date, or whose figure, cannot be read. */
+  | 'dateNotRead'
+  | 'amountNotRead'
   /** No row names a date and an amount. */
   | 'noHeader'
   | 'noLines'
@@ -45,29 +57,46 @@ export type StatementProblem =
 
 export type StatementRead =
   | { readonly ok: true; readonly statement: Statement }
-  | { readonly ok: false; readonly problem: StatementProblem };
+  | {
+      readonly ok: false;
+      readonly problem: StatementProblem;
+      /** The row it is about, counted from 1 as Excel does. */
+      readonly row?: number;
+    };
 
 type Column = 'date' | 'text' | 'debit' | 'credit' | 'amount' | 'side' | 'balance';
 
 const TITLES: readonly (readonly [Column, RegExp])[] = [
-  ['date', /^(tanggal|tgl|date|trans(action)? date|posting date)\b/],
+  ['date', /^(tanggal|tgl|date|(trans(action)?|trx|post(ing|ed)?) ?date)\b/],
   ['balance', /\b(saldo|balance)\b/],
   [
-    'debit',
-    /^(debit|debet|db|withdrawal|keluar|uang keluar|dana keluar|mutasi debet|mutasi debit)\b/,
+    'side',
+    /^(d|db|debit|debet) ?\/ ?(k|cr|c|kredit|credit)$|^cr ?\/ ?db$|^(tipe|type|jenis)( transaksi| mutasi)?$/,
   ],
-  ['credit', /^(kredit|credit|cr|deposit|masuk|uang masuk|dana masuk|mutasi kredit)\b/],
-  ['side', /^(d\/?k|db\/?cr|d\/?c|cr\/?db|tipe|type|jenis)$/],
+  [
+    'debit',
+    /^((jumlah|nominal|mutasi) )?(debit|debet|db)\b|^(withdrawal|outgoing|keluar|(uang|dana) keluar)\b/,
+  ],
+  [
+    'credit',
+    /^((jumlah|nominal|mutasi) )?(kredit|credit|cr)\b|^(deposit|incoming|masuk|(uang|dana) masuk)\b/,
+  ],
   ['amount', /^(jumlah|mutasi|nominal|amount|nilai)\b/],
-  ['text', /^(keterangan|uraian|deskripsi|description|remark|transaksi|rincian|catatan)/],
+  ['text', /^(keterangan|uraian|desk\b|deskripsi|description|remark|transaksi|rincian|catatan)/],
 ];
 
-/** A title as it is compared: lower case, one space, without its unit ("Jumlah (Rp)"). */
+/**
+ * A title as it is compared: lower case, words apart ("TGL_TRAN", "PostDate"), without its unit
+ * ("Jumlah (Rp)"), its side spelled out ("Mutasi (K)").
+ */
 const titleOf = (cell: string): string =>
   cell
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
+    .replace(/\((d|db)\)/g, ' debit')
+    .replace(/\((k|cr)\)/g, ' kredit')
     .replace(/\([^)]*\)/g, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/[\s_]+/g, ' ')
     .trim();
 
 function columnsOf(row: readonly string[]): ReadonlyMap<Column, number> | null {
@@ -77,6 +106,9 @@ function columnsOf(row: readonly string[]): ReadonlyMap<Column, number> | null {
     const column = TITLES.find(([, pattern]) => pattern.test(title))?.[0];
     if (column !== undefined && !found.has(column)) found.set(column, index);
   });
+  // A time of its own beside a date is no date; alone, "Waktu Transaksi" holds both.
+  const time = row.findIndex((cell) => /^waktu\b/.test(titleOf(cell)));
+  if (!found.has('date') && time >= 0) found.set('date', time);
   const amounts = found.has('amount') || (found.has('debit') && found.has('credit'));
   return found.has('date') && amounts ? found : null;
 }
@@ -110,33 +142,40 @@ function dayNumber(year: number, month: number, day: number): number | null {
  */
 export function statementDay(cell: string, today: number): number | null {
   const text = cell.trim().replace(/^'/, '');
-  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/.exec(text);
+  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/.exec(text);
   if (iso !== null) return dayNumber(Number(iso[1]), Number(iso[2]), Number(iso[3]));
-  const parts = /^(\d{1,2})[-/. ](\d{1,2}|[a-z]{3,})(?:[-/. ](\d{4}|\d{2})(?!\d))?/i.exec(text);
+  const parts =
+    /^(\d{1,2})([-/. ])(\d{1,2}|[a-z]{3,})(?:([-/. ])((?:19|20)\d{2}|\d{2})(?!\d))?/i.exec(text);
   if (parts === null) return null;
-  const month = /\d/.test(parts[2]!)
-    ? Number(parts[2])
-    : MONTHS[parts[2]!.slice(0, 3).toLowerCase()];
-  if (month === undefined) return null;
-  if (parts[3] !== undefined) {
-    const year = Number(parts[3]);
-    return dayNumber(year < 100 ? 2000 + year : year, month, Number(parts[1]));
+  const [read, date, apart, named, yearApart, yearText] = parts;
+  const rest = text.slice(read.length);
+  const month = /\d/.test(named!) ? Number(named) : MONTHS[named!.slice(0, 3).toLowerCase()];
+  if (month === undefined || /^\d|^[-/.]\d/.test(yearText === undefined ? rest : '')) return null;
+  // Two digits after a space are the time in "24/12 10:15" and "24 Des 10.15", the year in "24 12 26".
+  const time =
+    yearText?.length === 2 && yearApart === ' ' && (apart !== ' ' || /^[:.]\d/.test(rest));
+  if (yearText !== undefined && !time) {
+    const year = Number(yearText);
+    return dayNumber(year < 100 ? 2000 + year : year, month, Number(date));
   }
   const year = new Date(today * DAY_MS).getUTCFullYear();
-  const day = dayNumber(year, month, Number(parts[1]));
-  return day !== null && day <= today ? day : dayNumber(year - 1, month, Number(parts[1]));
+  const day = dayNumber(year, month, Number(date));
+  return day !== null && day <= today ? day : dayNumber(year - 1, month, Number(date));
 }
 
 /**
- * A cell's figure and the side it names: "1,234,567.00 CR", "1.234.567,00", "Rp 50.000", "-5000".
- * The last separator is the decimals' only before one or two last digits. Null for no figure.
+ * A cell's figure and the side it names: "1,234,567.00 CR", "1.234.567,00", "Rp 50.000,-", "-5000",
+ * "+5000". The last separator is the decimals' only before one or two last digits. Null for no figure.
  */
 export function statementAmount(
   cell: string,
 ): { readonly amount: number; readonly side: 'in' | 'out' | null } | null {
   const match =
     /^(?:rp\.?|idr)?\s*([-+(]?)\s*(?:rp\.?|idr)?\s*(\d[\d.,]*)\s*\)?\s*(cr|db|k|d|c)?\.?$/i.exec(
-      cell.trim().replace(/^'/, ''),
+      cell
+        .trim()
+        .replace(/^'/, '')
+        .replace(/[.,][-–]{1,2}(?=\s|[a-z]|$)/i, ''),
     );
   if (match === null) return null;
   const decimals = /[.,](\d{1,2})$/.exec(match[2]!);
@@ -144,14 +183,14 @@ export function statementAmount(
   const value = Number(`${whole.replace(/[.,]/g, '')}.${decimals?.[1] ?? '0'}`);
   if (!Number.isSafeInteger(Math.trunc(value))) return null;
   const said = sideOf(match[3] ?? '');
-  const minus = match[1] === '-' || match[1] === '(';
-  return { amount: value, side: said ?? (minus ? 'out' : null) };
+  const sign = match[1] === '-' || match[1] === '(' ? 'out' : match[1] === '+' ? 'in' : null;
+  return { amount: value, side: said ?? sign };
 }
 
 function sideOf(cell: string): 'in' | 'out' | null {
   const text = cell.trim().toLowerCase();
-  if (/^(cr|k|c|kredit|credit|masuk)$/.test(text)) return 'in';
-  return /^(db|d|debit|debet|keluar)$/.test(text) ? 'out' : null;
+  if (/^(cr|kr|k|c|kredit|credit|((uang|dana) )?masuk)$/.test(text)) return 'in';
+  return /^(db|d|debit|debet|((uang|dana) )?keluar)$/.test(text) ? 'out' : null;
 }
 
 interface RawLine {
@@ -176,6 +215,30 @@ function addsUp(lines: readonly RawLine[]): boolean {
   });
 }
 
+type Figure = { readonly amount: number; readonly side: 'in' | 'out' | null };
+
+/** What a money cell holds: a figure, nothing written, nothing in rupiah ("-", ".00"), or neither. */
+function figureOf(cell: string): Figure | 'blank' | 'nil' | 'unread' {
+  if (cell.trim() === '') return 'blank';
+  if (/^'?(rp\.?|idr)?\s*([-–]|[.,]0+)?$/i.test(cell.trim())) return 'nil';
+  const figure = statementAmount(cell);
+  if (figure === null) return 'unread';
+  return figure.amount === 0 ? 'nil' : figure;
+}
+
+const isFigure = (one: ReturnType<typeof figureOf>): one is Figure => typeof one === 'object';
+
+/** What a row that is no transaction starts with: a balance, a total, one not booked yet, the page. */
+const NOTE =
+  /^'?(saldo|mutasi|(sub |grand )?total|jumlah|pend(ing)?|opening|closing|beginning|ending|balance|periode?|dicetak|printed|halaman|page|catatan|note|(no\.? )?rekening|account)\b/i;
+/** The same where no date cell says it, so a transfer's own words are not taken for one. */
+const SUM_NOTE =
+  /^(saldo|(sub |grand )?total|(opening|closing|beginning|ending) balance|pend(ing)?)\b/i;
+/** A transaction row of the balance carried over, not of money. */
+const CARRIED = /\b(saldo|balance)\b/i;
+const LIKE_A_DAY =
+  /^'?\d{1,4}[-/. ](\d{1,2}\b|jan|feb|mar|apr|mei|may|jun|jul|ag[ust]|aug|sep|o[kc]t|no[vp]|de[sc])/i;
+
 /** The lines of a statement's rows. `today` is the bank's day now. */
 export function readStatementRows(
   rows: readonly (readonly string[])[],
@@ -187,55 +250,92 @@ export function readStatementRows(
   const cellOf = (row: readonly string[], column: Column): string =>
     (columns.has(column) ? row[columns.get(column)!] : undefined) ?? '';
   const amountAt = columns.get('amount');
+  const apart = columns.has('debit') && columns.has('credit');
   const raw: RawLine[] = [];
-  let sided = columns.has('debit') && columns.has('credit');
-  for (const row of rows.slice(top + 1)) {
-    const day = statementDay(cellOf(row, 'date'), today);
-    // Totals under the lines, and what the bank has not booked yet ("PEND"), carry no date.
-    if (day === null) continue;
-    let amount: number | null = null;
-    if (columns.has('debit') && columns.has('credit')) {
-      const into = statementAmount(cellOf(row, 'credit'))?.amount ?? 0;
-      const out = statementAmount(cellOf(row, 'debit'))?.amount ?? 0;
-      amount = into - out;
-    } else {
-      const read = statementAmount(cellOf(row, 'amount'));
+  const marked = { in: false, out: false, none: false };
+  /** A sum with no words beside it: a total under the lines, unless more lines follow it. */
+  let unnamed: number | null = null;
+  for (const [index, row] of rows.entries()) {
+    if (index <= top) continue;
+    const place = index + 1;
+    const date = cellOf(row, 'date').trim();
+    const text = cellOf(row, 'text').replace(/\s+/g, ' ').trim();
+    const day = statementDay(date, today);
+    const [into, out] = apart
+      ? [figureOf(cellOf(row, 'credit')), figureOf(cellOf(row, 'debit'))]
+      : [figureOf(cellOf(row, 'amount')), 'blank' as const];
+    if (day === null) {
+      if (LIKE_A_DAY.test(date)) return { ok: false, problem: 'dateNotRead', row: place };
+      if (!isFigure(into) && !isFigure(out)) continue;
+      const first = row.find((cell) => cell.trim() !== '') ?? '';
+      if (date === '' ? [first.trim(), text].some((at) => SUM_NOTE.test(at)) : NOTE.test(date)) {
+        continue;
+      }
+      if (date !== '' || text !== '') return { ok: false, problem: 'dateNotRead', row: place };
+      unnamed ??= place;
+      continue;
+    }
+    if (unnamed !== null) return { ok: false, problem: 'dateNotRead', row: unnamed };
+    const unread = { ok: false, problem: 'amountNotRead', row: place } as const;
+    if (into === 'unread' || out === 'unread' || (isFigure(into) && isFigure(out))) return unread;
+    if (!isFigure(into) && !isFigure(out)) {
+      const written = into === 'nil' || out === 'nil' || text === '' || CARRIED.test(text);
+      if (!written) return unread;
+      continue;
+    }
+    let amount: number;
+    if (apart) amount = isFigure(into) ? into.amount : isFigure(out) ? -out.amount : 0;
+    else {
+      const read = into as Figure;
+      if (/^(saldo (awal|akhir)|(opening|closing|beginning|ending) balance)$/i.test(text)) continue;
       // KlikBCA writes "CR" or "DB" in a column of its own, untitled, beside the amount.
       const side =
-        read?.side ?? sideOf(cellOf(row, 'side')) ?? sideOf(row[(amountAt ?? 0) + 1] ?? '');
-      // One unmarked is money in, where the file marks money out ("DB", a minus) on the others.
-      if (side !== null) sided = true;
-      if (read !== null) amount = side === 'out' ? -read.amount : read.amount;
-      // A dated line whose figure cannot be read is never left out in silence.
-      else if (cellOf(row, 'amount').trim() !== '') return { ok: false, problem: 'notRead' };
+        read.side ?? sideOf(cellOf(row, 'side')) ?? sideOf(row[(amountAt ?? 0) + 1] ?? '');
+      marked[side ?? 'none'] = true;
+      amount = side === 'out' ? -read.amount : read.amount;
     }
-    if (amount === null || amount === 0) continue;
     const balance = statementAmount(cellOf(row, 'balance'));
     raw.push({
       day,
-      text: cellOf(row, 'text').replace(/\s+/g, ' ').trim(),
+      text,
       amount,
       balance: balance === null ? null : balance.side === 'out' ? -balance.amount : balance.amount,
     });
   }
   if (raw.length === 0) return { ok: false, problem: 'noLines' };
-  if (!sided) return { ok: false, problem: 'noSides' };
+  // One unmarked is money in, where the file marks money out ("DB", a minus) on the others.
+  const sided = apart || marked.out || !marked.none;
   // Some banks list the newest first.
   const newestFirst = raw[0]!.day > raw.at(-1)!.day;
   const turned = [...raw].reverse();
   const inOrder = newestFirst ? turned : raw;
+  const oneDay = raw[0]!.day === raw.at(-1)!.day;
   const ordered = addsUp(inOrder)
     ? inOrder
     : // Of one day alone, the dates do not say which way it runs.
-      raw[0]!.day === raw.at(-1)!.day && addsUp(turned)
+      oneDay && addsUp(turned)
       ? turned
       : null;
+  // With no line marked, a balance that grows by each says that all of them came in. Lines of one
+  // day and amount would grow it read upwards too, so they say nothing.
+  const grows =
+    raw.length > 1 &&
+    raw.every(({ balance }) => balance !== null) &&
+    (!oneDay || raw.some(({ amount }) => amount !== raw[0]!.amount));
+  if (!sided && (ordered === null || !grows)) return { ok: false, problem: 'noSides' };
   if (ordered === null) return { ok: false, problem: 'notBalanced' };
   const days = ordered.map((line) => line.day);
   return {
     ok: true,
     statement: {
-      lines: ordered.map(({ day, text, amount }, at) => ({ at, day, text, amount })),
+      lines: ordered.map(({ day, text, amount }, at) => ({
+        at,
+        day,
+        text,
+        amount,
+        // No balance stands before the first one to show which way it went.
+        ...(sided || at > 0 ? {} : { unsided: true as const }),
+      })),
       from: Math.min(...days),
       to: Math.max(...days),
     },
@@ -245,23 +345,46 @@ export function readStatementRows(
 /** Unpacked, a month of a busy account is far below this. */
 const MAX_UNPACKED = 32 * 1024 * 1024;
 
-function rowsOf(sheets: Iterable<XlsxSheet>): string[][] {
-  for (const sheet of sheets) return [...sheet.rows].map((row) => row.cells);
-  return [];
+/** A sheet's rows in their places: row 5 of the sheet is index 4 here. */
+function rowsOf(sheet: XlsxSheet): string[][] {
+  const rows: string[][] = [];
+  for (const { at, cells } of sheet.rows) {
+    while (rows.length < at) rows.push([]);
+    rows[at] = cells;
+  }
+  return rows;
 }
+
+/** The first sheet that holds a statement: a cover may stand before it. */
+function readSheets(sheets: Iterable<XlsxSheet>, today: number): StatementRead {
+  let best: StatementRead = { ok: false, problem: 'empty' };
+  for (const sheet of sheets) {
+    const rows = rowsOf(sheet);
+    if (rows.length === 0) continue;
+    const read = readStatementRows(rows, today);
+    if (read.ok || (read.problem !== 'noHeader' && read.problem !== 'noLines')) return read;
+    if (best.ok || best.problem !== 'noLines') best = read;
+  }
+  return best;
+}
+
+const startsWith = (bytes: Uint8Array, mark: readonly number[]): boolean =>
+  mark.every((byte, at) => bytes[at] === byte);
 
 /** A statement file, whatever it is called: its first bytes say what it is. */
 export function readStatementFile(bytes: Uint8Array, now: number): StatementRead {
+  const today = bankDayOf(now);
   try {
-    const rows =
-      bytes[0] === 0x50 && bytes[1] === 0x4b
-        ? rowsOf(readXlsxSheets(bytes, MAX_UNPACKED))
-        : bytes[0] === 0xd0 && bytes[1] === 0xcf
-          ? rowsOf(readXlsSheets(bytes))
-          : readCsvRows(csvText(bytes));
-    return readStatementRows(rows, bankDayOf(now));
+    if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46])) return { ok: false, problem: 'pdf' };
+    if (startsWith(bytes, [0x50, 0x4b])) {
+      return readSheets(readXlsxSheets(bytes, MAX_UNPACKED), today);
+    }
+    if (startsWith(bytes, [0xd0, 0xcf])) return readSheets(readXlsSheets(bytes), today);
+    const text = csvText(bytes);
+    if (text.trim() === '') return { ok: false, problem: 'empty' };
+    return readStatementRows(readCsvRows(text), today);
   } catch (error) {
-    if (error instanceof XlsxReadError) return { ok: false, problem: 'notRead' };
-    throw error;
+    if (!(error instanceof XlsxReadError)) throw error;
+    return { ok: false, problem: error.reason === 'locked' ? 'locked' : 'notRead' };
   }
 }

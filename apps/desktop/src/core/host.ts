@@ -33,7 +33,7 @@ import {
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
 import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
 import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
-import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
+import { drawerChoiceStorage, statementQrisStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createDeviceRequestTransport,
   createEnrollTransport,
@@ -1926,7 +1926,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       repairFor(userId).money.checkSpend?.(asked) ?? Promise.resolve(null),
     'money.statementElsewhere': (userId: string, ask: StatementElsewhereReq) =>
       repairFor(userId).money.statementElsewhere?.(ask) ??
-      Promise.resolve({ kind: 'unavailable' as const }),
+      Promise.resolve({ kind: 'unavailable' as const, alone: false }),
     // The drawer this PC takes cash into: the PC's own setting, whoever is signed in.
     'money.drawer.read': async (userId: string) => {
       repairFor(userId);
@@ -1935,6 +1935,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'money.drawer.write': async (userId: string, drawer: string) => {
       repairFor(userId);
       if (app !== null) await drawerChoiceStorage(app.db.db).write(drawer);
+    },
+    'money.statementQris.read': async (userId: string) => {
+      repairFor(userId);
+      return app === null ? null : statementQrisStorage(app.db.db).read();
+    },
+    'money.statementQris.write': async (userId: string, paidInto: string) => {
+      repairFor(userId);
+      if (app !== null) await statementQrisStorage(app.db.db).write(paidInto);
     },
     // QRIS through Xendit: server calls as the same person, made from here like the staff calls.
     'money.qris.connections': (userId: string) => qrisOf(userId).connections(),

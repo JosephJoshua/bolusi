@@ -10,6 +10,7 @@ import {
   listSwitcherUsers,
   OP_SYNC_STATUS_TABLE,
   platformModule,
+  readDeviceRegistry,
   readStaffDirectory,
   readStores,
   SEARCH_WORDS_TABLE,
@@ -31,6 +32,7 @@ import {
   type ReceiptReader,
   type SpendCheck,
   type StatementElsewhere,
+  type StatementServerRead,
 } from '@bolusi/modules/money';
 import {
   PHONE_MODELS_TABLE,
@@ -49,7 +51,7 @@ import {
   readEntitySyncStatuses,
   readLinkedRefusals,
 } from '../../bootstrap/entity-sync-statuses.js';
-import { drawerChoiceStorage } from '../../bootstrap/drawer-choice.js';
+import { drawerChoiceStorage, statementQrisStorage } from '../../bootstrap/drawer-choice.js';
 import { roleName } from '../staff/roles.js';
 import { consoleDiagnostics } from '../../ports/diagnostics.js';
 
@@ -82,8 +84,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
   readonly readReceipt?: ReceiptReader | undefined;
-  /** Every store's money on an account they share, as this user; absent, none is read. */
-  readonly statementElsewhere?: StatementElsewhere | undefined;
+  /** What each store using an account recorded into it, as this user; absent, none is read. */
+  readonly statementElsewhere?: StatementServerRead | undefined;
   /** What spending would do to the forecast, as this user; absent, not said. */
   readonly checkSpend?: SpendCheck | undefined;
   /** The server reading the shop's own price list, as this user; absent, none is read. */
@@ -173,17 +175,32 @@ function payPort(deps: RepairRuntimeDeps) {
   };
 }
 
-/** The read with this store left out: what it recorded is read here, newer than the server has. */
-function othersOf(
-  read: StatementElsewhere | undefined,
-  storeId: string | null,
+/** The read with this store told apart; unread, whether this device is the store's only one. */
+export function othersOf(
+  read: StatementServerRead | undefined,
+  db: Kysely<ClientDatabase>,
+  { storeId, deviceId }: Pick<CommandIdentity, 'storeId' | 'deviceId'>,
 ): StatementElsewhere | undefined {
   if (read === undefined) return undefined;
   return async (ask) => {
     const outcome = await read(ask);
-    if (outcome.kind !== 'listed') return outcome;
-    const stores = outcome.res.stores.filter(({ id }) => id !== storeId);
-    return { kind: 'listed', res: { stores } };
+    if (outcome.kind === 'listed') {
+      const { stores } = outcome.res;
+      return {
+        kind: 'listed',
+        own: stores.find(({ id }) => id === storeId) ?? null,
+        others: stores.filter(({ id }) => id !== storeId),
+      };
+    }
+    const devices = [...(await readDeviceRegistry(db)).values()];
+    const alone = !devices.some(
+      (device) =>
+        device.kind === 'member' &&
+        device.status === 'active' &&
+        device.storeId === storeId &&
+        device.id !== deviceId,
+    );
+    return { kind: outcome.kind, alone };
   };
 }
 
@@ -202,7 +219,8 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
       ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
       checkSpend: deps.checkSpend,
-      statementElsewhere: othersOf(deps.statementElsewhere, deps.identity.storeId),
+      statementElsewhere: othersOf(deps.statementElsewhere, deps.db, deps.identity),
+      statementQris: statementQrisStorage(deps.db),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),

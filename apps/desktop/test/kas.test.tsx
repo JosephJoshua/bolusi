@@ -715,6 +715,25 @@ describe('payment methods in PC Settings', () => {
     expect(row.textContent).toContain('Bolusi Manokwari, Bolusi Sorong');
   });
 
+  it('shows since when a fee counts, and moves that day alone', async () => {
+    await openMethods('Andi Pratama');
+    const from = 'money.desk.methodForm.fee.from';
+    const since = async () => {
+      fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
+      return (await screen.findByTestId(`${from}.value`)).textContent;
+    };
+    const before = await since();
+    fireEvent.click(byTestId(from));
+    const days = within(byTestId(`${from}.month`)).getAllByRole<HTMLButtonElement>('button');
+    const other = days.find(
+      (day) => day.getAttribute('aria-pressed') === 'false' && !day.disabled,
+    )!;
+    fireEvent.click(other);
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    expect(await since()).not.toBe(before);
+  });
+
   it('connects a QRIS method to Xendit with its secret key, and disconnects it after asking', async () => {
     await openMethods('Yosua Wonda');
     fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));

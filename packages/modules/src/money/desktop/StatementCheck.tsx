@@ -147,6 +147,11 @@ export function StatementCheckDialog({
                 {check.behind}
               </p>
             )}
+            {check.leftOut === null ? null : (
+              <p className="mt-1 text-small text-text-muted" data-testid={`${testId}.leftOut`}>
+                {check.leftOut}
+              </p>
+            )}
             {check.matched === null ? null : (
               <div data-testid={`${testId}.found`}>
                 <div className="mt-2 flex items-center justify-between gap-4">

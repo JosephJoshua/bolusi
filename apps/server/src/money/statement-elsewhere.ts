@@ -1,7 +1,8 @@
-// "Cocokkan dengan file" of an account several stores share (2026-12-24): what each store that uses
-// it recorded into it, so a line that is another store's money is never lent to this one's payment.
-// Amounts and times only, and only for someone who may tick payments and read Kas at every one of
-// those stores: with one left out, its lines would look like somebody else's.
+// "Cocokkan dengan file" (2026-12-24): what each store that uses a bank account recorded into it, and
+// until when all its devices have reported, so a line that is another device's or store's money is
+// never lent to a payment here. Amounts and times only, and only for someone who may tick payments
+// and read Kas at every one of those stores: with one left out, its lines would look like somebody
+// else's. Of an account only the asking store uses, ticking payments is enough, as on the device.
 import type { TenantDb } from '@bolusi/db-server';
 import { moneyModule } from '@bolusi/modules';
 import {
@@ -21,6 +22,8 @@ import { ApiError } from '../errors.js';
 
 /** A device silent for longer than this is not in use any more. */
 const IN_USE_MS = 30 * 86_400_000;
+/** One heard from within this is in touch: an open app reports every minute, noted every five. */
+const IN_TOUCH_MS = 10 * 60_000;
 
 /** The stores an account is used at now, or took money at in these days. */
 async function storesUsing(
@@ -79,6 +82,8 @@ export async function statementElsewhere(
   scope: AskingScope,
   ask: StatementElsewhereReq,
   now: number,
+  /** The device asking: it knows its own records itself. */
+  asking: { readonly deviceId: string; readonly storeId: string | null },
 ): Promise<StatementElsewhereRes> {
   const ids = await storesUsing(db, ask);
   const held = new Map<string, ReadonlySet<string>>();
@@ -91,8 +96,12 @@ export async function statementElsewhere(
     held.set(permission, new Set(await scope.readable(permission)));
   }
   const may = (permission: string, storeId: string) => held.get(permission)?.has(storeId) === true;
+  const ownOnly = ids.every((id) => id === asking.storeId);
   if (
-    !ids.every((id) => may(MONEY_PERMISSION.checkPayments, id) && may(MONEY_PERMISSION.read, id))
+    !ids.every(
+      (id) =>
+        may(MONEY_PERMISSION.checkPayments, id) && (ownOnly || may(MONEY_PERMISSION.read, id)),
+    )
   ) {
     throw new ApiError('PERMISSION_DENIED');
   }
@@ -107,6 +116,7 @@ export async function statementElsewhere(
     .select(['storeId', 'lastSeenAt', 'lastSyncAt'])
     .where('storeId', 'in', ids)
     .where('status', '=', 'active')
+    .where('id', '!=', asking.deviceId)
     .execute();
   const answer: StatementElsewhereRes['stores'] = [];
   for (const { id, name } of stores) {
@@ -117,7 +127,7 @@ export async function statementElsewhere(
     const heard = devices
       .filter((device) => device.storeId === id)
       .map(({ lastSeenAt, lastSyncAt }) => Math.max(Number(lastSeenAt), Number(lastSyncAt)))
-      .filter((at) => at >= now - IN_USE_MS);
+      .filter((at) => at >= now - IN_USE_MS && at < now - IN_TOUCH_MS);
     answer.push({
       id,
       name,
