@@ -24,6 +24,7 @@ import {
   recurringDueOn,
   recurringMonthStage,
   recurringMonthStepRefusal,
+  recurringNextMonth,
   type RecurringSettled,
 } from './recurring-machine.js';
 import { MONEY_REFUSALS } from './rules.js';
@@ -163,7 +164,9 @@ export const recurringCostSavedRule: Rule = async (op, { db }) => {
 
 /**
  * A month done: by the store cost recorded for it in the same command (a cost of this store, not
- * cancelled), or skipped by whoever keeps the store's accounts.
+ * cancelled, paying no other month), or skipped by whoever keeps the store's accounts. A month after
+ * the next one to pay is not settled yet. What was paid is not compared with the usual amount: a
+ * bill differs every month.
  */
 export const recurringCostSettledRule: Rule = async (op, ctx) => {
   const saved = await recurringOf(ctx.db, op);
@@ -204,21 +207,38 @@ export const recurringCostSettledRule: Rule = async (op, ctx) => {
     });
   }
   if (entryId === null) return;
+  if (month > recurringNextMonth(Number(saved.dueDay), op.timestamp)) {
+    throw refuse('recurringNotDue', {
+      code: 'INVALID_TRANSITION',
+      details: { entityType: MONEY_RECURRING_ENTITY, entityId: op.entityId, stage },
+    });
+  }
   const entry = await ctx.db
     .selectFrom('moneyEntries')
-    .select(['storeId', 'subKind', 'voidedAt'])
+    .select(['storeId', 'subKind', 'voidedAt', 'createdBy', 'createdAt'])
     .where('id', '=', entryId)
     .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  const paidAnother = await ctx.db
+    .selectFrom('moneyRecurringSettled')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('entryId', '=', entryId)
+    .where('id', '!=', op.id)
     .executeTakeFirst();
   if (
     entry === undefined ||
     entry.storeId !== op.storeId ||
     entry.subKind !== 'expense' ||
-    entry.voidedAt !== null
+    entry.voidedAt !== null ||
+    // One command records the cost and the month it pays, by one person at one time.
+    entry.createdBy !== op.userId ||
+    Number(entry.createdAt) !== op.timestamp ||
+    paidAnother !== undefined
   ) {
     throw refuse('recurringEntryMismatch', {
       code: 'VALIDATION_FAILED',
-      details: { field: 'entryId', issue: 'not a store cost of this store' },
+      details: { field: 'entryId', issue: 'not the store cost recorded for this month' },
     });
   }
 };

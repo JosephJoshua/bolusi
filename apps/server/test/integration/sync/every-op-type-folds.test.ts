@@ -119,7 +119,7 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
       builder.append(
         follows.has(index) && previous !== undefined
           ? { ...spec, timestamp: previous.timestamp }
-          : withTrip(withCountTime(spec, ops), ops),
+          : withPaidMonth(withTrip(withCountTime(spec, ops), ops), previous),
       ),
     );
   });
@@ -132,6 +132,14 @@ function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec
   if (spec.type !== 'money.cash_adjusted' || payload?.countedAt !== 0) return spec;
   const count = signed.find((op) => op.entityId === payload.countId);
   return { ...spec, payload: { ...payload, countedAt: count?.timestamp } };
+}
+
+/** A monthly cost's month is settled in the command that recorded its cost, just before it. */
+function withPaidMonth(spec: OpSpec, previous: SignedOperation | undefined): OpSpec {
+  const entryId = (spec.payload as { entryId?: string | null } | undefined)?.entryId;
+  if (spec.type !== 'money.recurring_cost_settled' || entryId == null) return spec;
+  if (previous?.entityId !== entryId) throw new Error('the cost of a month comes just before it');
+  return { ...spec, timestamp: previous.timestamp };
 }
 
 /** What an outside technician asks names the trip back it is for, known only once that is signed. */
@@ -1988,6 +1996,12 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       schemaVersion: 3,
     },
+    {
+      type: 'money.recurring_cost_settled',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x40f),
+      payload: { month: '2024-09', entryId: id(0x40d) },
+    },
     // The return's shipping, paid from the drawer with the resi as its proof.
     {
       ...money('money.cash_moved', 0x4a0, {
@@ -2006,12 +2020,6 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'purchasing_return_shipping',
       entityId: id(0x4a0),
       payload: { returnId: id(0x630), amount: 25_000, drawer: 'cash' },
-    },
-    {
-      type: 'money.recurring_cost_settled',
-      entityType: 'money_recurring_cost',
-      entityId: id(0x40f),
-      payload: { month: '2024-09', entryId: id(0x40d) },
     },
     {
       type: 'money.recurring_cost_settled',
