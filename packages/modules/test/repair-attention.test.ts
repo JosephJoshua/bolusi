@@ -47,6 +47,8 @@ function runtime(): { readonly rt: RepairRuntime; readonly pages: number[] } {
   const rt = {
     userId: 'u-owner',
     hasPermission: () => false,
+    limitOf: () => 0,
+    colleagueHasPermission: () => false,
     money: { hasPermission: () => false },
     approvals: {
       hasPermission: (id: string) => id === APPROVAL_PERMISSION.use,
@@ -82,6 +84,8 @@ describe('transfers to settle', () => {
     const inventory = {
       userId: 'u-owner',
       hasPermission: (id: string) => settles && id === INVENTORY_PERMISSION.settleTransfer,
+      limitOf: () => 0,
+      colleagueHasPermission: () => false,
       query: async (name: string, input: unknown) => {
         expect(name).toBe('listTransfers');
         asked.push(input);

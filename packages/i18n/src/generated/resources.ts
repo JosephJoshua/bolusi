@@ -1811,6 +1811,7 @@ const source = {
       reports: {
         title: 'Laporan',
         unpriced: 'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
+        outsideUnpriced: 'Laba belum lengkap: biaya {count} servis di luar belum diisi.',
         tab: {
           accountant: 'Untuk akuntan',
           cashflow: 'Uang masuk & keluar',
@@ -2196,6 +2197,8 @@ const source = {
         search: 'Cari {what}',
         showMore: 'Tampilkan lebih banyak',
         shownOf: '{shown} dari {total}',
+        unpricedBoth:
+          'Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya.',
       },
       web: {
         push: {
@@ -4813,6 +4816,8 @@ export const resources = {
         reports: {
           title: 'Reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
+          outsideUnpriced:
+            'Profit is incomplete: {count, plural, one {# outside repair has} other {# outside repairs have}} no price yet.',
           tab: {
             accountant: 'For the accountant',
             cashflow: 'Cash flow',
@@ -5198,6 +5203,8 @@ export const resources = {
           search: 'Search {what}',
           showMore: 'Show more',
           shownOf: '{shown} of {total}',
+          unpricedBoth:
+            'Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.',
         },
         web: {
           push: {

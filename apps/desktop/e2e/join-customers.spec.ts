@@ -89,6 +89,10 @@ for (const [width, height] of [
     const dialog = page.getByRole('dialog');
     await page.getByTestId('sales.desk.customers.join.search').fill('yulianus wenda');
     await dialog.getByRole('radio').first().click();
+    // What joining does stands in view, whether the one kept may buy on bon among it.
+    const summary = page.getByTestId('sales.desk.customers.join.summary');
+    await expect(summary).toContainText('Yohanis Wenda tidak boleh bon.');
+    await expect(summary).toBeInViewport({ ratio: 1 });
     await check(`pick-${size}`);
     await dialog.getByRole('button', { name: 'Gabungkan', exact: true }).click();
     const joined = page.getByTestId(new RegExp(`^${pane}\\.joined\\.[^.]+$`));
@@ -113,5 +117,40 @@ for (const [width, height] of [
     await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(1);
     await expect(page.getByRole('dialog')).toContainText('Mungkin orang yang sama');
     await check(`pick-likely-${size}`);
+    await page.keyboard.press('Escape');
+
+    // Somebody who owes can still buy. Their number given to another customer is said, not refused.
+    await search.fill('yulianus wenda');
+    await listed.nth(1).click();
+    await expect(page.getByTestId(`${pane}.sell`)).toBeVisible();
+    await check(`pane-owes-${size}`);
+    const phone = await page.getByTestId(`${pane}.phone`).innerText();
+    await search.fill('yohanis');
+    await listed.nth(1).click();
+    await page.getByTestId(`${pane}.edit`).click();
+    await page.getByTestId(`sales.desk.customers.edit.name`).fill('Yulianus Wenda');
+    await page.getByTestId(`sales.desk.customers.edit.phone`).fill(phone);
+    await expect(page.getByTestId(`sales.desk.customers.edit.sameNumber`)).toContainText(
+      'Yulianus Wenda',
+    );
+    await check(`edit-same-number-${size}`);
+    // The same person after all: the join opens on the one who has the number.
+    await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
+    await expect(page.getByTestId('sales.desk.customers.join')).toContainText('Yulianus Wenda');
+    await check(`edit-to-join-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId(`${pane}.edit`).click();
+    await page.getByTestId(`sales.desk.customers.edit.name`).fill('Yulianus Wenda');
+    await page.getByTestId(`sales.desk.customers.edit.phone`).fill(phone);
+    await page.getByRole('dialog').getByRole('button', { name: 'Simpan', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // At intake the two are told apart by what they owe and when they last came.
+    await openPlace(page, 'Servisan');
+    await page.getByTestId('nav.repair').click();
+    await page.getByTestId('repair.desk.board.newIntake').click();
+    await page.getByTestId('repair.desk.intake.name').fill('yulianus');
+    await expect(page.getByTestId(/^repair\.desk\.intake\.match\..*\.facts$/)).toHaveCount(2);
+    await check(`intake-alike-${size}`);
   });
 }

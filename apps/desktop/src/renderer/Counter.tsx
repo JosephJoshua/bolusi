@@ -159,6 +159,7 @@ import {
   payRuntimeOf,
   salesRuntimeOf,
   deskDocumentPrinter,
+  readerAbilities,
   repairAbilities,
   canUseOpeningKit,
   type StoreSetupStep,
@@ -703,7 +704,7 @@ function CounterPages({
   // The queue and search the person was on are still there when they come back from an intake.
   const [filters, setFilters] = useTableView<BoardFilters>(
     'repair.board',
-    () => boardFilters(repairAbilities(repair.hasPermission)),
+    () => boardFilters(readerAbilities(repair)),
     { sortable: BOARD_SORTABLE },
   );
   const [collapsed, toggleSidebar] = useSidebarCollapsed();
@@ -2272,12 +2273,7 @@ function CounterPages({
           onCancel={() => setPage({ kind: 'board' })}
           onDone={(missing) => {
             // Back on the board, on the phones the check did not find, or on all of them.
-            setFilters(
-              boardFilters(
-                repairAbilities(repair.hasPermission),
-                missing > 0 ? 'missing' : 'inStore',
-              ),
-            );
+            setFilters(boardFilters(readerAbilities(repair), missing > 0 ? 'missing' : 'inStore'));
             setPage({ kind: 'board' });
           }}
           onRegisterLeaveGuard={registerLeaveGuard}
@@ -2297,6 +2293,8 @@ function CounterPages({
             setSelectedTicketId(ticketId);
             setJustOpenedTicketId(ticketId);
             setOpenedTicketId(ticketId);
+            // Out of a search or a filter it does not match, so the list shows it.
+            setFilters(onQueue(filters, filters.view));
             setPage({ kind: 'board' });
           }}
           onCancel={() => setPage(page.returns === true ? home : { kind: 'board' })}

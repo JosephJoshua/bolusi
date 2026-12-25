@@ -2,13 +2,46 @@
 // parts that fit a model: letters and digits only, lower case ("Samsung" "A-55" = "samsunga55").
 import { compactCode, normalizeText } from '@bolusi/core';
 
+/**
+ * A model name with its "+" said as a word: the S10+ is the S10 Plus, another phone than the S10.
+ * The sign between two sizes ("4GB+64GB") says nothing of the model.
+ */
+export function plusInWords(text: string): string {
+  return text.replace(/\+(?!\d)|\+(?=[45]g\b)/gi, ' plus ').replace(/ {2,}/g, ' ');
+}
+
 export function compactModel(...parts: readonly string[]): string {
+  return normalizeText(plusInWords(parts.join(' '))).replace(/ /g, '');
+}
+
+/**
+ * The key a price row's or a sparepart's phone is stored under in its projection. It leaves a "+"
+ * out, as every row already recorded was folded, so an S10 and an S10+ are stored alike: it only
+ * narrows a read (`modelLookupKeys`), and the names read decide which phone it is.
+ */
+export function storedModelKey(...parts: readonly string[]): string {
   return normalizeText(parts.join(' ')).replace(/ /g, '');
+}
+
+/**
+ * Every key a phone may be stored under, however its Plus was written: "S10+", "S10 Plus" or
+ * "S10Plus". The plus of OnePlus is its maker's name and stays: its "Pad+" is stored "onepluspad".
+ */
+export function modelLookupKeys(...parts: readonly string[]): string[] {
+  const said = plusInWords(parts.join(' '));
+  return [
+    ...new Set([
+      storedModelKey(...parts),
+      storedModelKey(said),
+      storedModelKey(said.replace(/\bplus\b/gi, ' ')),
+      storedModelKey(said.replace(/plus\b/gi, ' ')),
+    ]),
+  ];
 }
 
 /** A text's words; a size ("10.5") is one word, never a 10 and a 5. */
 const wordsOf = (text: string): string[] =>
-  text
+  plusInWords(text)
     .toLowerCase()
     .replace(/(\d)\.(?=\d)/g, '$1p')
     .split(/[^a-z0-9]+/)

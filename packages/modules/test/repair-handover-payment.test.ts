@@ -21,6 +21,8 @@ import {
   paidLabelKey,
   repairAbilities,
   ticketBalance,
+  owedAfterPickup,
+  rowBalance,
   ticketMoneyActions,
 } from '../src/repair/flows.js';
 import { readCustomerStatus } from '../src/repair/customer-status.js';
@@ -528,6 +530,7 @@ describe('the DP once the phone went home', () => {
       outAt: null;
       downPayment: number;
       deposit: null;
+      quoteTotal: number;
     };
     expect(ticket.downPayment).toBe(TOTAL);
     expect(paidLabelKey(ticket)).toBe('repair.price.paid');
@@ -650,6 +653,7 @@ describe('money after the phone went home', () => {
     expect(ticketMoneyActions(overpaid, may(h, h.cashierId))).toEqual({
       refund: 'due',
       reduce: false,
+      receive: false,
     });
     const methods = refundMethods(await documentMoney(h, ticketId), [], [], false);
     expect(methods).toMatchObject([{ account: 'cash', limit: 100_000 }]);
@@ -673,6 +677,7 @@ describe('money after the phone went home', () => {
     expect(ticketMoneyActions(settled, may(h, h.cashierId))).toEqual({
       refund: null,
       reduce: false,
+      receive: false,
     });
     expect((await h.moneyQuery('openBalances', {}, h.storeOwnerId)).rows).toEqual([]);
     await expectBalancedBooks(h);
@@ -690,11 +695,16 @@ describe('money after the phone went home', () => {
     expect(ticketMoneyActions(paid, may(h, h.ownerId))).toEqual({
       refund: 'correction',
       reduce: false,
+      receive: false,
     });
     // Money goes back through the counter's command, which an owner without it cannot run.
     const without = (permission: string) =>
       permission !== 'money.receive' && h!.hasPermission(h!.ownerId, permission);
-    expect(ticketMoneyActions(paid, without)).toEqual({ refund: null, reduce: false });
+    expect(ticketMoneyActions(paid, without)).toEqual({
+      refund: null,
+      reduce: false,
+      receive: false,
+    });
     expect(refundMethods(await documentMoney(h, ticketId), [], [], true)).toMatchObject([
       { account: 'cash', limit: TOTAL },
     ]);
@@ -716,11 +726,19 @@ describe('money after the phone went home', () => {
     const ticketId = await repaired(h);
     await h.run('returnDevice', handover(h, ticketId, { unpaidReason: 'Bayar Jumat' }), h.ownerId);
     const owing = await ticket(h, ticketId);
-    expect(ticketMoneyActions(owing, may(h, h.ownerId))).toEqual({ refund: null, reduce: true });
+    expect(ticketMoneyActions(owing, may(h, h.ownerId))).toEqual({
+      refund: null,
+      reduce: true,
+      receive: h.hasPermission(h.ownerId, 'money.receive'),
+    });
+    // The counter takes the payment from the servisan, as from Kas.
     expect(ticketMoneyActions(owing, may(h, h.cashierId))).toEqual({
       refund: null,
       reduce: false,
+      receive: true,
     });
+    expect(owedAfterPickup(owing)).toBe(TOTAL);
+    expect(rowBalance(owing)).toEqual({ kind: 'owed', amount: TOTAL });
 
     await expectRefused(
       h.money(

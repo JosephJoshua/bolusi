@@ -25,7 +25,7 @@ import {
 import { REPAIR_PERMISSION, REPAIR_TABLE, REPAIR_TICKET_ENTITY } from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
-import { compactModel } from '../shared/model-key.js';
+import { compactModel, modelLookupKeys, plusInWords, storedModelKey } from '../shared/model-key.js';
 
 export const PHONE_MODELS_TABLE = 'phone_models';
 
@@ -73,10 +73,27 @@ export function sameDeviceModel(
  * exact comparison on purpose: it decides identity, not what a search finds.
  */
 export function catalogKeys(brand: string, name: string): string[] {
+  return spellings(brand, name).map((parts) => compact(...parts));
+}
+
+/** With the brand, without it, and without the series word. */
+function spellings(brand: string, name: string): readonly (readonly string[])[] {
   const tail = name.trim().split(/\s+/).slice(1).join(' ');
-  const keys = [compact(brand, name), compact(name)];
-  if (tail !== '') keys.push(compact(brand, tail));
-  return keys;
+  return [[brand, name], [name], ...(tail === '' ? [] : [[brand, tail]])];
+}
+
+/** The keys a price row's phone is stored under (`storedModelKey`), one per `catalogKeys` way. */
+export function storedCatalogKeys(brand: string, name: string): string[] {
+  return spellings(brand, name)
+    .map((parts) => storedModelKey(...parts))
+    .filter((key) => key !== '');
+}
+
+/** The stored keys a phone's price rows may be under; `samePhone` then decides which are its. */
+export function catalogLookupKeys(brand: string, name: string): string[] {
+  return spellings(brand, name)
+    .flatMap((parts) => modelLookupKeys(...parts))
+    .filter((key) => key !== '');
 }
 
 /** The maker a series word names by itself, as staff write it with no brand ("Redmi Note 10"). */
@@ -97,7 +114,7 @@ const SILENT_SERIES: ReadonlySet<string> = new Set(['galaxy', 'iphone']);
  * the Xiaomi 12, nor a Samsung A5 the Oppo A5.
  */
 export function phoneKey(brand: string, name: string): string {
-  const words = normalizeText(`${brand} ${name}`).split(' ');
+  const words = normalizeText(plusInWords(`${brand} ${name}`)).split(' ');
   const makers = words.flatMap((word) =>
     Object.hasOwn(SERIES_MAKER, word) ? [SERIES_MAKER[word]!] : [],
   );
@@ -166,7 +183,7 @@ type CatalogRow = Awaited<ReturnType<ReturnType<typeof catalogRows>['execute']>>
 function catalogDocument(row: CatalogRow): SearchDocument {
   return {
     id: CATALOG_PREFIX + String(row.id),
-    text: [row.brand, row.name],
+    text: [row.brand, plusInWords(row.name)],
     codes: row.modelCodes === '' ? [] : row.modelCodes.split(','),
     // Newer models first among equal matches: those are the ones that come in.
     rank: row.announcedYear ?? 0,
@@ -199,7 +216,7 @@ function learnedDocuments(
   }
   return [...latest.values()].map((intake) => ({
     id: learnedKey(intake.deviceBrand, intake.deviceModel),
-    text: [intake.deviceBrand, intake.deviceModel],
+    text: [intake.deviceBrand, plusInWords(intake.deviceModel)],
     // Rank by year like the catalog does; a model the store saw lately counts as this year's.
     rank: new Date(Number(intake.createdAt)).getUTCFullYear(),
   }));
@@ -283,7 +300,7 @@ export async function searchDeviceModelsHandler(
   const index = await searchIndexFor(qctx, deviceModelSearchSource);
   // A few extra hits, since two spellings of one learned model may both be indexed.
   const keys = index
-    .search(input.text, input.limit + 4, await shopSynonyms(qctx))
+    .search(plusInWords(input.text), input.limit + 4, await shopSynonyms(qctx))
     .map((hit) => hit.id);
   const catalogIds = keys
     .filter((key) => key.startsWith(CATALOG_PREFIX))
@@ -368,7 +385,7 @@ export async function findDeviceModelHandler(
     // The search index narrows 13k models to a few, so typing is not a table scan per key press.
     const index = await searchIndexFor(qctx, deviceModelSearchSource);
     const ids = index
-      .search(input.model, BRANDLESS_CANDIDATES, await shopSynonyms(qctx))
+      .search(plusInWords(input.model), BRANDLESS_CANDIDATES, await shopSynonyms(qctx))
       .filter((hit) => hit.id.startsWith(CATALOG_PREFIX))
       .map((hit) => Number(hit.id.slice(CATALOG_PREFIX.length)));
     const candidates = ids.length === 0 ? [] : await select().where('id', 'in', ids).execute();

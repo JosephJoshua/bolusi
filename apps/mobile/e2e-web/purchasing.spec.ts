@@ -338,8 +338,9 @@ test('after Pesan the order is sent to the supplier first, and a double tap send
   // Placed just now: sending it leads, where Pesan was.
   const send = page.getByTestId('purchasing.order.sendPrimary').first();
   await expect(send).toBeVisible();
-  // The double tap's second press lands on it: nothing is sent.
-  await send.click();
+  // The double tap's second press lands on it: nothing is sent. Forced, as a finger does not wait
+  // for the button to listen the way a plain click does.
+  await send.click({ force: true });
   await expect(page.getByTestId('purchasing.order.receive')).toHaveCount(0);
   // A deliberate press a moment later writes the order to the supplier (this browser has no
   // WhatsApp, and says so).

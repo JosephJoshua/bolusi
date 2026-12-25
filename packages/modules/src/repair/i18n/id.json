@@ -75,8 +75,8 @@
     "storeJobSent": "HP dikirim ke toko lain",
     "storeJobTaken": "HP dari toko lain diterima",
     "storeJobReturned": "HP diserahkan kembali ke toko asal",
-    "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana",
-    "storeJobClosed": "Servis di toko lain ditutup"
+    "storeJobClosed": "Servis di toko lain ditutup",
+    "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -180,7 +180,11 @@
     "remindNth1": "Pengingat pertama",
     "remindNth2": "Pengingat kedua",
     "remindNth3": "Pengingat ketiga",
-    "waiting": "Ditunggu di toko"
+    "waiting": "Ditunggu di toko",
+    "unpaid": "Belum lunas",
+    "collect": "Sisa {amount}",
+    "owed": "Belum lunas {amount}",
+    "noOtherMatches": "Tidak ada servisan lain"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -985,7 +989,7 @@
     "bookingClosed": "Toko tutup di jam itu. Pilih hari atau jam lain.",
     "closureNotFound": "Tanggal tutup ini tidak ada di toko ini.",
     "closureCancelled": "Tanggal tutup ini sudah dihapus.",
-    "outside": "HP ini masih diservis di luar. Catat dulu bahwa HP sudah kembali.",
+    "outside": "HP masih diservis di luar. Catat dulu HP sudah kembali.",
     "notOutside": "HP ini sudah ada di toko.",
     "outsideNotYours": "Hanya kasir atau teknisi yang memegang servisan ini yang bisa mengirim HP ke luar.",
     "outsideOther": "HP ini sedang di tempat servis yang lain. Buka lagi servisannya.",
@@ -994,7 +998,8 @@
     "storeNotAShop": "Toko itu tidak menerima servisan. Pilih toko lain.",
     "storeJobNotFound": "Kiriman HP ini tidak ditemukan. Sinkronkan, lalu coba lagi.",
     "storeJobTakenBack": "Toko asal sudah mengambil kembali HP ini.",
-    "storeJobPrice": "Biaya yang dikirim ke toko asal tidak sama dengan tagihan servisan ini. Buka lagi servisannya."
+    "storeJobPrice": "Biaya yang dikirim ke toko asal tidak sama dengan tagihan servisan ini. Buka lagi servisannya.",
+    "discountWaitsCustomer": "Diskon ini sudah disetujui dan menunggu jawaban pelanggan."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1044,7 +1049,8 @@
     "unrepairable": "Halo {name}, mohon maaf, HP {device} tidak bisa diperbaiki. HP bisa diambil kembali.",
     "unrepairableAt": "Halo {name}, mohon maaf, HP {device} tidak bisa diperbaiki. HP bisa diambil kembali di {store}.",
     "unrepairableReason": "Alasan: {reason}",
-    "checkFee": "Biaya cek: {amount}"
+    "checkFee": "Biaya cek: {amount}",
+    "status": "Status: {status}"
   },
   "testPage": {
     "job": "Halaman uji",
@@ -1124,7 +1130,8 @@
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Servisan lain yang belum selesai diisi akan dihapus.",
     "replaceConfirm": "Mulai klaim",
-    "sameDevice": "Garansi hanya berlaku untuk HP ini."
+    "sameDevice": "Garansi hanya berlaku untuk HP ini.",
+    "lockKept": "Kunci layar dari {number}. Tanyakan apakah masih sama."
   },
   "pastRepairs": {
     "title": "Servisan lain pelanggan ini",
@@ -1146,7 +1153,8 @@
       "returned": "Sudah diambil",
       "released": "Tidak diambil",
       "lost": "HP hilang",
-      "unrepairable": "Tidak bisa diperbaiki"
+      "unrepairable": "Tidak bisa diperbaiki",
+      "finished": "Selesai diperbaiki"
     },
     "hint": {
       "estimate": "Estimasi selesai {date}",
@@ -1155,7 +1163,9 @@
       "returned": "Diambil {date}",
       "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan di toko. Hubungi toko untuk penyelesaiannya.",
-      "readyDue": "Bawa nota dan {amount} saat mengambil HP."
+      "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
+      "priceFirst": "HP bisa diambil setelah perubahan harga di bawah ini disepakati.",
+      "estimatePast": "Estimasi selesai {date} sudah lewat. Hubungi toko untuk kabar terbaru."
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
@@ -1173,7 +1183,8 @@
       "failed": "Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.",
       "newTotal": "Total baru",
       "storeTitle": "Perubahan harga",
-      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini."
+      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini.",
+      "allAgreed": "Total jika semua disetujui"
     },
     "money": {
       "title": "Biaya",
@@ -1200,7 +1211,7 @@
     },
     "ended": {
       "title": "Masa cek status sudah selesai",
-      "hint": "Masa garansi sudah berakhir. Hubungi toko jika ada pertanyaan."
+      "hint": "Hubungi toko jika ada pertanyaan."
     },
     "error": {
       "title": "Gagal dimuat",
@@ -1215,7 +1226,8 @@
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
     },
-    "explanation": "Penjelasan dari teknisi"
+    "explanation": "Penjelasan dari teknisi",
+    "claim": "Klaim garansi"
   },
   "video": {
     "title": "Video kepemilikan",
@@ -1252,7 +1264,8 @@
     "undoHandover": "Tagihan servisan",
     "undoHandoverAfter": "Penyerahan HP dibatalkan. Setelah disetujui, HP tercatat kembali di toko dan pembayaran tetap tercatat.",
     "freeHandover": "Harga daftar yang digratiskan",
-    "freeHandoverAfter": "Setelah disetujui, kasir bisa menyerahkan HP tanpa biaya."
+    "freeHandoverAfter": "Setelah disetujui, kasir bisa menyerahkan HP tanpa biaya.",
+    "discountTotal": "Total servisan dari {total} menjadi {after}."
   },
   "basics": {
     "title": "Lengkapi data toko",
@@ -1492,6 +1505,12 @@
       "inRusak": "Sparepart sudah masuk Rusak",
       "notFinished": "Servisan ini dibuka lagi",
       "changed": "Alasan sudah diubah: {reason}"
+    },
+    "storeJobBack": {
+      "title": "HP toko lain perlu dipastikan",
+      "note": "{name} sudah mencatat HP ini kembali atau hilang. Pastikan HP dan biayanya dengan toko itu.",
+      "takenIn": "Diterima",
+      "closed": "Dicatat {name}"
     },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"
@@ -1881,13 +1900,17 @@
   "lost": {
     "title": "HP pelanggan hilang",
     "submit": "Tandai hilang",
-    "explain": "Servisan ditutup karena HP hilang. Tidak ada biaya yang ditagih, dan langkah ini tidak bisa dibatalkan.",
+    "explain": "Servisan ditutup tanpa biaya dan tidak bisa dibuka lagi.",
     "reason": "Alasan",
     "reasonHint": "Contoh: dicuri, atau diserahkan ke orang yang salah",
     "settlement": "Penyelesaian dengan pelanggan (opsional)",
     "settlementHint": "Contoh: diganti HP setara, uang DP dikembalikan",
-    "downPayment": "Ada DP {amount}. Kembalikan uang pelanggan lewat Kas.",
-    "done": "Servisan ditutup: HP hilang."
+    "downPayment": "Ada DP {amount}. Kembalikan setelah HP ditandai hilang.",
+    "done": "Servisan ditutup: HP hilang.",
+    "outside": "HP ada di {name}. Hubungi mereka dulu.",
+    "otherStore": "HP ada di {name}. Hubungi toko itu dulu.",
+    "notTaken": "HP dikirim ke {name}, belum diterima di sana. Hubungi toko itu dulu.",
+    "returning": "HP dikirim kembali dari {name}. Hubungi toko itu dulu."
   },
   "reopen": {
     "title": "Buka lagi servisan?",
@@ -2148,7 +2171,7 @@
     "contactLong": "Hubungi pelanggan",
     "cancel": "Batalkan janji",
     "cancelTitle": "Batalkan janji {name}?",
-    "cancelMessage": "Janji {time} dibatalkan. Kabari pelanggan lewat WhatsApp.",
+    "cancelMessage": "Janji {time} dibatalkan. WhatsApp akan terbuka untuk mengabari pelanggan.",
     "cancelled": "Janji {name} dibatalkan.",
     "saved": "Janji {name} dicatat: {time}.",
     "when": "Kapan datang",
@@ -2195,7 +2218,9 @@
       "replyAsk": "Balas \"setuju\", atau tulis hari dan jam lain yang cocok.",
       "declined": "Mohon maaf, kami tidak bisa menerima permintaan servis HP {device} pada {day} jam {time}.",
       "closed": "Mohon maaf, toko kami tutup pada {day} jam {time}, jadi janji servis HP {device} perlu diganti.",
-      "closedAsk": "Hari dan jam apa yang cocok untuk Anda?"
+      "closedAsk": "Hari dan jam apa yang cocok untuk Anda?",
+      "moved": "Janji servis HP {device} diubah ke {day} jam {time}.",
+      "cancelled": "Janji servis HP {device} pada {day} jam {time} dibatalkan."
     },
     "noPhone": "Tidak ada nomor",
     "cancelledBy": "Dibatalkan {name}, {time}",
@@ -2276,7 +2301,9 @@
     },
     "closed": "Toko tutup",
     "closedDay": "{day}: toko tutup. Pilih hari lain.",
-    "changeShort": "Ubah"
+    "changeShort": "Ubah",
+    "cancelMessageOnly": "Janji {time} dibatalkan.",
+    "movedDone": "Janji dipindah ke {time}."
   },
   "bookingPage": {
     "title": "Buat janji servis",
@@ -3077,7 +3104,7 @@
     "noteNeeded": "Keterangan",
     "fee": "Biaya cek",
     "charges": "Pelanggan membayar biaya cek {amount} saat mengambil HP.",
-    "partsOut": "Masih diambil: {parts}. Jika tidak terpakai, kembalikan ke stok dulu.",
+    "partsOut": "Kembalikan ke stok dulu: {parts}. Setelah ini hanya pemilik yang bisa.",
     "submit": "Tandai tidak bisa diperbaiki",
     "needsReason": "Pilih alasannya dulu.",
     "needsNote": "Tulis keterangannya dulu.",
@@ -3116,7 +3143,7 @@
     "noDate": "Pilih hari pertama toko tutup.",
     "addSave": "Simpan tanggal tutup",
     "added": "Tanggal tutup disimpan: {days}.",
-    "affected": "{count} janji sudah dibuat pada tanggal ini. Setelah disimpan, hubungi pelanggannya di menu Servisan, bagian Janji.",
+    "affected": "Ada {count} janji pada tanggal ini. Hubungi pelanggannya di Janji.",
     "booked": "{count} janji jatuh saat toko tutup. Hubungi pelanggannya di menu Servisan, bagian Janji.",
     "remove": "Hapus",
     "removeTitle": "Hapus tanggal tutup {days}?",
@@ -3189,9 +3216,6 @@
     "taken": "Sudah diterima di sana",
     "repaired": "Sudah selesai diperbaiki",
     "unrepaired": "Tidak jadi diperbaiki",
-    "lost": "HP dilaporkan hilang di sana",
-    "claimOf": "Klaim garansi servisan {number}",
-    "back": "HP ini sudah kembali di {name}. Tekan Serahkan HP untuk mencatatnya.",
     "bill": "Tagihan dari {name}",
     "returning": "HP dikirim kembali dari",
     "billLater": "Terisi otomatis setelah toko itu mencatat HP diserahkan.",
@@ -3199,6 +3223,11 @@
     "debt": "Sisa {amount} dicatat sebagai utang {name}.",
     "number": "Nomor di {name}",
     "replaceTitle": "Terima HP dari toko lain?",
-    "replaceConfirm": "Terima HP"
+    "replaceConfirm": "Terima HP",
+    "neverTaken": "Jika {name} menagih, biaya diisi otomatis.",
+    "closedThere": "{name} mencatat HP ini sudah kembali atau hilang. Pastikan dulu, lalu tekan Serahkan HP jika sudah diambil.",
+    "noBill": "Belum ada biaya",
+    "lost": "HP dilaporkan hilang di sana",
+    "claimOf": "Klaim garansi servisan {number}"
   }
 }

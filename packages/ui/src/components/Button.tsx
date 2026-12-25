@@ -7,10 +7,18 @@
  * variant = a design-system change first.
  */
 import { Text } from '../text.js';
-import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  Pressable,
+  StyleSheet,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
 
 import { useCoachTarget } from '../coach.js';
 import { usePressScale } from '../motion.js';
+import { useFreshAction } from '../fresh-action.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'destructive';
@@ -103,7 +111,9 @@ export function Button({
   accessibilityLabel,
   testID,
 }: ButtonProps): React.JSX.Element {
-  const inert = disabled || busy;
+  // In the bottom bar, the second tap of a double tap must not answer for the screen it lands on.
+  const { fresh, tapped } = useFreshAction(`${testID ?? ''}|${label}`);
+  const inert = disabled || busy || fresh;
   const compact = size === 'compact';
   const press = usePressScale(!inert);
   const coached = useCoachTarget(testID, { ready: !inert });
@@ -124,7 +134,14 @@ export function Button({
         // Gate the handler here rather than leaning on Pressable's own `disabled` behaviour: an
         // unwired `onPress` is a fact a test can witness, and it is what stops a double-tap from
         // firing a second command in the frame before `busy` re-renders (§3.1).
-        onPress={inert ? undefined : onPress}
+        onPress={
+          inert
+            ? undefined
+            : (event: GestureResponderEvent | undefined) => {
+                tapped(event);
+                onPress();
+              }
+        }
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
         disabled={inert}

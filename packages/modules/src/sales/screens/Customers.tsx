@@ -5,11 +5,11 @@
  * with the PC (customer-page.tsx).
  */
 import { openLink } from '../../screen-kit/screens/open-link.js';
+import { CallPhone } from '../../repair/screens/call-phone.js';
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
   formatDayInText,
   formatMoney,
-  formatPhone,
   joinFactsWhole,
   keepNumbersWhole,
   t,
@@ -102,6 +102,7 @@ import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
 import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
+import { SameNumber } from './SameNumber.js';
 import type { ExchangeStart } from '../sale-exchange.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
@@ -153,7 +154,8 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
-  | { readonly kind: 'join'; readonly id: string }
+  /** `find`: the other record's name, when a number typed already found it. */
+  | { readonly kind: 'join'; readonly id: string; readonly find?: string }
   | { readonly kind: 'ktp'; readonly id: string }
   | { readonly kind: 'ktpView'; readonly id: string }
   | {
@@ -318,6 +320,7 @@ export function CustomersSurface({
         <EditStep
           chrome={chrome}
           customerId={shown.id}
+          onJoin={(find) => setShown({ kind: 'join', id: shown.id, find })}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.edit`}
         />
@@ -328,6 +331,7 @@ export function CustomersSurface({
           chrome={chrome}
           customerId={shown.id}
           categories={categoryRows}
+          find={shown.find}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.join`}
         />
@@ -707,6 +711,17 @@ function CustomerPage({
   const owed = useCustomerOwed(customerId, found?.name ?? '');
   const owedRows = owed.status === 'ready' ? owed.data : NO_OWED;
   const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const owing = canTake && owedRows.length > 0;
+  const sell =
+    found === null || onSell === undefined
+      ? undefined
+      : () =>
+          onSell({
+            id: found.id,
+            name: found.name,
+            phone: found.phone,
+            categoryId: found.categoryId,
+          });
   const link = useOrderLinkForm(found);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const joining = useJoinCustomers();
@@ -762,24 +777,21 @@ function CustomerPage({
       }
       // Money they owe is taken first; otherwise the likeliest next step is selling to them.
       primaryLabel={
-        canTake && owedRows.length > 0
+        owing
           ? tsales('sales.customerList.pay')
-          : found !== null && onSell !== undefined
-            ? tsales('sales.customerList.sell')
-            : undefined
+          : sell === undefined
+            ? undefined
+            : tsales('sales.customerList.sell')
       }
-      onPrimary={
-        canTake && owedRows.length > 0
-          ? onPay
-          : found !== null && onSell !== undefined
-            ? () =>
-                onSell({
-                  id: found.id,
-                  name: found.name,
-                  phone: found.phone,
-                  categoryId: found.categoryId,
-                })
-            : undefined
+      onPrimary={owing ? onPay : sell}
+      secondary={
+        owing && sell !== undefined
+          ? {
+              label: tsales('sales.customerList.sell'),
+              onPress: sell,
+              testID: `${testID}.sell`,
+            }
+          : undefined
       }
       busy={link.runner.busy || joining.runner.busy}
       errorCode={link.runner.errorCode ?? joining.runner.errorCode}
@@ -908,9 +920,13 @@ function CustomerBody({
             )
           }
         >
-          <Text style={styles.phone} testID={`${testID}.phone`}>
-            {row.phone === null ? tsales('sales.customerList.noPhone') : formatPhone(row.phone)}
-          </Text>
+          {row.phone === null ? (
+            <Text style={styles.phone} testID={`${testID}.phone`}>
+              {tsales('sales.customerList.noPhone')}
+            </Text>
+          ) : (
+            <CallPhone phone={row.phone} testID={`${testID}.phone`} />
+          )}
         </InlineAction>
         <Text style={styles.since}>
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
@@ -1211,18 +1227,20 @@ function JoinStep({
   chrome,
   customerId,
   categories,
+  find,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
+  readonly find: string | undefined;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const row = customer.status === 'ready' ? customer.data : null;
-  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null });
+  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null }, find);
   const joining = useJoinCustomers();
   const { say } = useDoneNote();
   const [other, setOther] = useState<CustomerListRow | null>(null);
@@ -1308,16 +1326,20 @@ function JoinStep({
 function EditStep({
   chrome,
   customerId,
+  onJoin,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
+  /** "Gabungkan" with whoever has the number typed, by their name. */
+  readonly onJoin: (find: string) => void;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const form = useCustomerEditForm();
+  const { canJoin } = useJoinCustomers();
   const { say } = useDoneNote();
   const row = customer.status === 'ready' ? customer.data : null;
   const started = useRef(false);
@@ -1365,6 +1387,14 @@ function EditStep({
           errorMessage={form.phoneProblem ?? undefined}
           testID={`${testID}.phone`}
         />
+        {form.holder === null ? null : (
+          <SameNumber
+            name={form.holder.name}
+            action={tsales('sales.join.confirm')}
+            onAct={canJoin ? () => onJoin(form.holder!.name) : undefined}
+            testID={`${testID}.sameNumber`}
+          />
+        )}
       </View>
     </FlowScreen>
   );

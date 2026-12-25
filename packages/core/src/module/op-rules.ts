@@ -99,6 +99,13 @@ export interface OpRuleContext<DB> {
    */
   unheard?(entityIds: readonly string[]): Promise<ReadonlySet<string>>;
   /**
+   * Whether the op's device had already pulled every change others made to these records when it
+   * sent the op, whatever time the op says. Absent on a device. For a record a wrong clock could
+   * slip past {@link unheard}: a device sends all it recorded before each pull, so what it sends
+   * after a pull it recorded after it, but for one made while a long pull was running.
+   */
+  pulled?(entityIds: readonly string[]): Promise<boolean>;
+  /**
    * When the first change of these types to these records that {@link unheard} would name was made,
    * by its own device's clock; null when there is none. Absent on a device. See {@link knownFrom}.
    */

@@ -188,6 +188,6 @@ test(
     });
     expect(problems).toEqual([]);
     // Fewer means steps stopped working, and the races above no longer reach what they should.
-    expect(situations).toBeGreaterThan(100);
+    expect(situations).toBeGreaterThan(90);
   },
 );

@@ -17,6 +17,7 @@ export function line(overrides: Partial<QuoteLineRow>): QuoteLineRow {
     decidedBy: null,
     decidedAt: null,
     decisionNote: null,
+    approved: false,
     ...overrides,
   };
 }

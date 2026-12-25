@@ -70,6 +70,9 @@ async function fillAll(): Promise<void> {
   type('booking-phone', '0813 4455 6601');
 }
 
+const refusal = (reason: string) =>
+  json(409, { error: { code: 'CHANGE_REFUSED', details: { reason } } });
+
 test('each question is answered before the next, and what was asked is sent', async () => {
   const { fetcher, sent } = server([]);
   render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
@@ -109,6 +112,28 @@ test('today offers only the hours still to begin', async () => {
   expect(screen.getByTestId('booking-hour-20.00')).toBeTruthy();
 });
 
+test('an hour the store no longer has is taken off, with everything typed kept', async () => {
+  const closures = [{ fromDay: '2026-12-15', toDay: '2026-12-15' }];
+  const closedSince = { ...PAGE, hours: { week: DEFAULT_STORE_WEEK, closures } };
+  const pages = [PAGE, closedSince];
+  const taken = [refusal('timePassed'), json(200, { sent: true })];
+  const fetcher = vi.fn<typeof fetch>((_url, init) =>
+    Promise.resolve(init?.method === 'POST' ? taken.shift()! : json(200, pages.shift())),
+  );
+  render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
+  await fillAll();
+  next();
+  await screen.findByTestId('booking-step-when');
+  expect(screen.getByText('Jam itu tidak tersedia lagi. Pilih jam lain.')).toBeTruthy();
+  expect(screen.queryByTestId('booking-day-15/12')).toBeNull();
+  tap('booking-day-16/12');
+  tap('booking-hour-10.00');
+  next();
+  expect((screen.getByTestId('booking-name') as HTMLInputElement).value).toBe('Yohana Wenda');
+  next();
+  await screen.findByTestId('booking-sent');
+});
+
 test('a store closed for weeks says so instead of asking anything', async () => {
   const hours = {
     week: DEFAULT_STORE_WEEK,
@@ -137,8 +162,6 @@ test('sent again after a failure it keeps its key; changed, it takes a new one',
 });
 
 test('an hour that went by asks for another one, and a page turned off says so', async () => {
-  const refusal = (reason: string) =>
-    json(409, { error: { code: 'CHANGE_REFUSED', details: { reason } } });
   const { fetcher } = server([refusal('timePassed'), json(404, {})]);
   render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
   await fillAll();

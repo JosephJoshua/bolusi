@@ -35,15 +35,20 @@ export async function judgedStore(seed: number, open: RepairHarness[]) {
     arrival.set(to, n);
     await to.deliverPulled(op, n);
   };
-  /** Pushes `from`'s new ops to the server, which judges each alone, in arrival order. */
-  const push = async (from: RepairHarness): Promise<void> => {
+  /**
+   * Pushes `from`'s new ops to the server, which judges each alone, in arrival order. `offline`: it
+   * had not heard of what other devices did to the records they name.
+   */
+  const push = async (from: RepairHarness, offline = false): Promise<void> => {
     const pushed = seen.get(from) ?? new Set<string>();
     seen.set(from, pushed);
     for (const op of await from.ownOps()) {
       if (pushed.has(op.id)) continue;
       pushed.add(op.id);
       try {
-        await server.checkRule(op);
+        await server.checkRule(op, undefined, {
+          unheard: (ids) => Promise.resolve(new Set(offline ? ids : [])),
+        });
       } catch (error) {
         refused.push(`${op.type}:${refusalKeyOf(error) ?? String(error)}`);
         continue;

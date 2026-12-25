@@ -27,7 +27,7 @@ import type { InventoryDatabase } from '../inventory/schema.js';
 import { itemSearchFor } from '../inventory/search.js';
 import { costedItems } from '../inventory/use-costs.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
-import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
+import { latestHandovers, REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { keptCustomers, type JoinedRecord } from '../repair/queries.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { customerSearchFor } from '../repair/search.js';
@@ -42,7 +42,6 @@ import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import {
-  DAY_MS,
   DEFAULT_BON_DAYS,
   MAX_ORDER_WORDS,
   MAX_RULE_PERCENT,
@@ -53,6 +52,8 @@ import {
   SALES_PERMISSION,
   type CashRoundingStep,
 } from './constants.js';
+import { bonDueAt } from './bon-due.js';
+import { bonLimitsThen } from './bon-history.js';
 import {
   loadPrices,
   ownPrice,
@@ -150,11 +151,11 @@ export interface CustomerTermsRow {
   /** The limit in force: their own, else their category's. */
   readonly bonLimit: number;
   /**
-   * What they still owe on bon at this store: goods, and for a customer with a bon limit also
-   * repaired phones taken home unpaid, since the limit is on both together.
+   * What they still owe on bon at this store: goods, and repaired phones taken home unpaid while
+   * they had a bon limit, since the limit is on both together.
    */
   readonly bonOwed: number;
-  /** Everything they still owe here: `bonOwed`, and servisan unpaid without a bon limit. */
+  /** Everything they still owe here: `bonOwed`, and servisan an owner let go unpaid once. */
   readonly owed: number;
   /** Days their category gives a sale's bon before it is overdue. */
   readonly bonDays: number;
@@ -308,11 +309,6 @@ export async function termsOfCustomers(
   });
 }
 
-/** Of what a customer owes, what counts as bon: all of it once they have a bon limit, else goods. */
-function onBon(bonLimit: number, open: readonly OpenBon[]): readonly OpenBon[] {
-  return bonLimit > 0 ? open : open.filter((bon) => !bon.repair);
-}
-
 /** One customer's terms from what stands: their category, own limit, open bon and signed deposit. */
 export function customerTermsRow({
   customerId,
@@ -329,10 +325,10 @@ export function customerTermsRow({
   readonly deposit: number;
   readonly now: number | undefined;
 }): CustomerTermsRow {
-  const dueAt = (bon: OpenBon): number => bon.dueOn ?? bon.soldAt + category.bonDays * DAY_MS;
+  const dueAt = (bon: OpenBon): number => bon.dueOn ?? bonDueAt(bon.soldAt, category.bonDays);
   const bonLimit = ownBonLimit ?? category.bonLimit;
-  // Without a bon limit a servisan left unpaid is an owner's one-off "Bayar nanti", not bon.
-  const bons = onBon(bonLimit, open);
+  // Goods are always bon; a servisan is what it was when it went home, not what the limit is now.
+  const bons = open.filter((one) => one.bon);
   // A deposit two phones spent offline past what was in it: the customer owes the rest.
   const overspent = Math.max(0, -deposit);
   const sum = (list: readonly OpenBon[]): number => list.reduce((all, bon) => all + bon.owed, 0);
@@ -394,8 +390,9 @@ async function depositBalancesOf(
 export interface OpenBon {
   /** The sale, the servisan taken home unpaid, or the bon from before Bolusi. */
   readonly documentId: string;
-  /** A servisan: bon only for a customer with a bon limit (`onBon`). */
-  readonly repair: boolean;
+  /** False for a servisan taken home by a customer without a bon limit then: an owner's one-off. */
+  readonly bon: boolean;
+  /** When it was sold, or a servisan last went home. */
   readonly soldAt: number;
   readonly owed: number;
   /** A bon from before Bolusi falls due when the owner said; a sale's by its category's days. */
@@ -436,7 +433,7 @@ async function bonOpenOf(
     const list = open.get(row.customerId) ?? [];
     list.push({
       documentId: row.saleId,
-      repair: false,
+      bon: true,
       soldAt: Number(row.soldAt),
       owed,
       dueOn: null,
@@ -472,13 +469,45 @@ async function bonOpenOf(
     const list = open.get(row.customerId) ?? [];
     list.push({
       documentId: row.bonId,
-      repair: false,
+      bon: true,
       soldAt: Number(row.recordedAt),
       owed,
       dueOn: Number(row.dueOn),
     });
     open.set(row.customerId, list);
   }
+  for (const row of await repairsOwed(qctx, storeId, customerIds)) {
+    const list = open.get(row.customerId) ?? [];
+    list.push({
+      documentId: row.ticketId,
+      bon: row.bon,
+      soldAt: row.since,
+      owed: row.owed,
+      dueOn: null,
+    });
+    open.set(row.customerId, list);
+  }
+  return open;
+}
+
+/**
+ * Servisan these customers took home and still owe on. One whose handover was taken back is in the
+ * store again, so what it cost is no debt until it goes home, and then it counts from that day.
+ */
+export async function repairsOwed(
+  qctx: Qctx,
+  storeId: string,
+  customerIds: readonly string[] | null,
+): Promise<
+  readonly {
+    readonly ticketId: string;
+    readonly customerId: string;
+    readonly since: number;
+    readonly owed: number;
+    readonly bon: boolean;
+  }[]
+> {
+  const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
   let repairs = db
     .selectFrom('moneyLines')
     .innerJoin('moneyEntries', 'moneyEntries.id', 'moneyLines.entryId')
@@ -498,25 +527,35 @@ async function bonOpenOf(
     .where('moneyLines.account', '=', SYSTEM_ACCOUNT.receivable)
     .where('moneyLines.documentKind', '=', REPAIR_DOCUMENT_KIND)
     .where('repairTickets.tenantId', '=', qctx.tenantId)
+    .where('repairTickets.location', '!=', 'in_store')
     .groupBy(['repairTickets.id', 'repairTickets.customerId']);
   if (customerIds !== null) {
     repairs = repairs.where('repairTickets.customerId', 'in', [...customerIds]);
   }
-  for (const row of await repairs.execute()) {
-    const owed = Number(row.owed);
-    // A DP paid ahead on a servisan still in work is money held, not a debt.
-    if (owed <= 0) continue;
-    const list = open.get(row.customerId) ?? [];
-    list.push({
-      documentId: row.ticketId,
-      repair: true,
-      soldAt: Number(row.chargedAt),
-      owed,
-      dueOn: null,
-    });
-    open.set(row.customerId, list);
-  }
-  return open;
+  // A DP paid ahead on a servisan still in work is money held, not a debt.
+  const owing = (await repairs.execute()).filter((row) => Number(row.owed) > 0);
+  if (owing.length === 0) return [];
+  const handed = await latestHandovers(
+    qctx.db,
+    storeId,
+    owing.map((row) => row.ticketId),
+  );
+  // Goes by the record it was taken in under, or the one that is joined into, as the counter's
+  // handover does (`customerBonLimit`).
+  const records = await customerRecords(qctx.db, storeId);
+  const limitThen = await bonLimitsThen(qctx, [
+    ...new Set(owing.flatMap((row) => [row.customerId, records.kept(row.customerId)])),
+  ]);
+  return owing.map((row) => {
+    const since = handed.get(row.ticketId) ?? Number(row.chargedAt);
+    return {
+      ticketId: row.ticketId,
+      customerId: row.customerId,
+      since,
+      owed: Number(row.owed),
+      bon: [row.customerId, records.kept(row.customerId)].some((id) => limitThen(id, since) > 0),
+    };
+  });
 }
 
 // ── bonOverLimit (customers of this store owing more on bon than their limit) ───────────────────

@@ -12,8 +12,10 @@ import {
   type ApprovalKinds,
   type ApprovalScope,
   type ApprovalSubject,
+  type DecisionOp,
 } from '../approvals/kinds.js';
-import { MONEY_PERMISSION } from '../money/constants.js';
+import { INVENTORY_OP } from '../inventory/constants.js';
+import { MONEY_OP, MONEY_PERMISSION } from '../money/constants.js';
 import { documentBalance, takenOffDocument } from '../money/rules.js';
 import {
   cancelSaleHandler,
@@ -24,7 +26,9 @@ import {
 import {
   MAX_SELL_PRICE,
   SALES_APPROVAL_KIND,
+  SALE_SINK_KIND,
   SALES_DOCUMENT_KIND,
+  SALES_OP,
   SALES_PERMISSION,
   SALES_SALE_ENTITY,
 } from './constants.js';
@@ -83,6 +87,29 @@ function takenOffSale(db: Kysely<never>, scope: ApprovalScope, saleId: string, a
   );
 }
 
+/** A cancel's or return's worth off the charge; one worth nothing records none. */
+function takenOffCharge(saleId: string, reason: string, amount: number): readonly DecisionOp[] {
+  return amount === 0
+    ? []
+    : [
+        {
+          type: MONEY_OP.chargeReduced,
+          payload: { document: { kind: SALES_DOCUMENT_KIND, id: saleId }, amount, reason },
+        },
+      ];
+}
+
+/** Its pieces back; the decision's own unit holds them to exactly the pieces it names. */
+function broughtBack(saleId: string): readonly DecisionOp[] {
+  return [
+    {
+      type: INVENTORY_OP.itemSaleReversed,
+      payload: { sink: { kind: SALE_SINK_KIND, id: saleId } },
+    },
+    { type: SALES_OP.serviceTakenBack, entityId: saleId },
+  ];
+}
+
 export const salesApprovalKinds: ApprovalKinds = {
   [SALES_APPROVAL_KIND.discount]: approvalKind({
     id: SALES_APPROVAL_KIND.discount,
@@ -106,6 +133,17 @@ export const salesApprovalKinds: ApprovalKinds = {
     id: SALES_APPROVAL_KIND.cancel,
     input: cancelSaleInput,
     handler: cancelSaleHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: SALES_OP.saleCancelled,
+          entityId: input.saleId,
+          payload: { reason: input.reason },
+        },
+        ...takenOffCharge(input.saleId, input.reason, request.amount),
+      ],
+      repeated: broughtBack(input.saleId),
+    }),
     commandPermission: MONEY_PERMISSION.refund,
     permission: MONEY_PERMISSION.refund,
     askPermission: SALES_PERMISSION.sell,
@@ -143,6 +181,22 @@ export const salesApprovalKinds: ApprovalKinds = {
     id: SALES_APPROVAL_KIND.return,
     input: returnSaleInput,
     handler: returnSaleHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: SALES_OP.saleReturned,
+          entityId: request.id,
+          payload: {
+            saleId: input.saleId,
+            reason: input.reason,
+            lines: input.lines.map(({ itemId, qty, damaged }) => ({ itemId, qty, damaged })),
+            amount: request.amount,
+          },
+        },
+        ...takenOffCharge(input.saleId, input.reason, request.amount),
+      ],
+      repeated: broughtBack(input.saleId),
+    }),
     commandPermission: MONEY_PERMISSION.refund,
     permission: MONEY_PERMISSION.refund,
     askPermission: SALES_PERMISSION.sell,

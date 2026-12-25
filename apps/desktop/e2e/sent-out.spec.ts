@@ -196,6 +196,11 @@ for (const [width, height] of [
       'Klaim garansi servisan',
     );
     await check(`incoming-${size}`);
+    // Searched for by the number its own store gave it, it still waits there.
+    await page.getByTestId('repair.desk.board.search').fill('M4R-0087');
+    await expect(sent).toContainText('Galaxy A54');
+    await expect(page.getByText('Tidak ada servisan lain')).toBeVisible();
+    await check(`incoming-search-${size}`);
     await sent.getByRole('button', { name: 'Terima HP' }).click();
     await expect(page.getByTestId('repair.desk.intake.name')).toHaveValue('Toko Jayapura');
     await expect(page.getByTestId('repair.desk.intake.model')).toHaveValue('Galaxy A54');
@@ -206,10 +211,10 @@ for (const [width, height] of [
     await page.getByTestId('nav.repair').click();
 
     // One repaired here for another store goes back unpaid, with no owner asked.
-    await page.getByTestId('repair.desk.board.search').fill('K7Q-0009');
+    await page.getByTestId('repair.desk.board.search').fill('M2K-0031');
     await page.getByText('Toko Manokwari').first().click();
     await expect(page.getByTestId('repair.desk.ticket.forStore')).toContainText(/M2K-.?0031/);
-    await expect(page.getByTestId('repair.desk.ticket.backThere')).toBeVisible();
+    await expect(page.getByTestId('repair.desk.ticket.closedThere')).toBeVisible();
     await check(`theirs-${size}`);
     await page.getByTestId('repair.desk.ticket.action.handover').click();
     await expect(page.getByTestId('repair.desk.handover.unpaidReason')).toHaveValue(
@@ -244,6 +249,36 @@ for (const [width, height] of [
     await expect(job).toContainText('350.000');
     await job.scrollIntoViewIfNeeded();
     await check(`store-owed-${size}`);
+  });
+
+  test(`a phone the other store never took in at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    await start(width, height);
+    const size = `${String(width)}x${String(height)}`;
+    // Only an owner records a phone as lost.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.repair').click();
+    await page.getByTestId('repair.desk.board.search').fill('K7Q-0011');
+    await page.getByText('Maria Kogoya').click();
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Servis di luar' }).click();
+    await page.getByRole('radio', { name: 'Toko lain' }).click();
+    await page.getByTestId('repair.desk.sendOut.stores').getByText('Toko Manokwari').click();
+    await page.getByTestId('repair.desk.sendOut.photo').click();
+    await snap(1);
+    await page.getByTestId('repair.desk.sendOut.submit').click();
+    // HP hilang says which store has it; taken back, it costs nothing and says why.
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Tandai HP hilang' }).click();
+    await expect(page.getByTestId('repair.desk.lost.outside')).toContainText('Toko Manokwari');
+    await check(`lost-other-store-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'HP sudah kembali' }).first().click();
+    await expect(page.getByTestId('repair.desk.takeBack.bill')).toContainText('Belum ada biaya');
+    await check(`never-taken-${size}`);
+    await page.getByTestId('repair.desk.takeBack.submit').click();
+    await expect(page.getByTestId('repair.desk.ticket.outsideJob.0')).toContainText('Gratis');
   });
 
   test(`cancelled with a part still out at ${String(width)}×${String(height)}`, async () => {

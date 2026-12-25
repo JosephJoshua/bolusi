@@ -17,6 +17,8 @@ export interface PaymentMethodFieldProps {
   readonly account: string;
   readonly reference: string;
   readonly onChange: (method: { readonly account: string; readonly reference: string }) => void;
+  /** Said under the methods, such as none being picked yet. */
+  readonly error?: string | undefined;
   readonly referenceError?: string | undefined;
   readonly testId: string;
   /** `end` lines it up under a right-aligned amount, as on the intake page. */
@@ -29,6 +31,7 @@ export function PaymentMethodField({
   account,
   reference,
   onChange,
+  error,
   referenceError,
   testId,
   align = 'start',
@@ -43,16 +46,23 @@ export function PaymentMethodField({
       className={align === 'end' ? 'flex flex-col items-end gap-3' : 'flex flex-col gap-3'}
       data-testid={testId}
     >
-      <Segmented
-        label={tm('money.pay.method')}
-        options={methods.map((method) => ({
-          value: method.account,
-          label: method.label,
-        }))}
-        value={chosen}
-        onChange={(next) => onChange({ account: next, reference: '' })}
-        testId={`${testId}.methods`}
-      />
+      <div className={align === 'end' ? 'flex w-full justify-end' : 'contents'}>
+        <Segmented
+          label={tm('money.pay.method')}
+          options={methods.map((method) => ({
+            value: method.account,
+            label: method.label,
+          }))}
+          value={chosen}
+          onChange={(next) => onChange({ account: next, reference: '' })}
+          testId={`${testId}.methods`}
+        />
+      </div>
+      {error === undefined ? null : (
+        <p role="alert" className="text-small text-danger" data-testid={`${testId}.error`}>
+          {error}
+        </p>
+      )}
       {kind === 'cash' || kind === 'deposit' ? null : (
         <TextField
           className={align === 'end' ? 'w-60' : undefined}

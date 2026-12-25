@@ -79,7 +79,6 @@ export interface AnyModuleDefinition<DB> {
   readonly permissions?: Readonly<Record<string, PermissionDeclaration>>;
   readonly refusals?: readonly string[];
   readonly places?: readonly StoreKind[];
-  readonly decides?: readonly string[];
 }
 
 /** Whether `module` works in a store of `kind` (`ModuleManifest.places`): the shell shows it there. */
@@ -274,7 +273,6 @@ export function registerModules<DB>(
       const permission = (declaration as { readonly permission?: unknown }).permission;
       if (typeof permission === 'string') writes.add(permission);
     }
-    for (const permission of module.decides ?? []) visitWrites.add(permission);
   }
 
   const operations: OperationRegistry = {

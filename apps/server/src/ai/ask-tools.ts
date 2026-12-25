@@ -163,6 +163,10 @@ function tableRead(table: ReportTable): object {
       ? { rowsNotListed: table.rows.length - REPORT_ROWS_READ }
       : {}),
     ...(table.total === null ? {} : { total: row(table.total) }),
+    // Why an outside cost and the profit read null.
+    ...(table.outsideUnpriced === undefined
+      ? {}
+      : { outsideRepairsWithoutPrice: table.outsideUnpriced }),
   };
 }
 
