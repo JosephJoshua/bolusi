@@ -71,6 +71,7 @@ import type { OutsideJob } from './outside-jobs.js';
 import { openStoreJob, storeJobHere, type StoreJobHere, type StoreJobOut } from './store-jobs.js';
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
+import { handoverBonTerms } from '../sales/queries.js';
 import { deviceCode } from './ticket-number.js';
 import { DEFAULT_REMINDER_SETTINGS, type ReminderSettings } from './reminders.js';
 
@@ -278,6 +279,11 @@ export interface TicketDetailRow extends TicketSummaryRow {
    * slip and the message to say; null when it paid nothing, or to whoever may not read money.
    */
   readonly deposit: TicketDeposit | null;
+  /**
+   * When what is still owed on a phone that went home on bon falls due (`dueAt` null: nothing is, or
+   * it is not bon). Null to whoever may not read money: what was paid is then not known either.
+   */
+  readonly bill: { readonly dueAt: number | null } | null;
   readonly quoteLines: readonly QuoteLineRow[];
   readonly photos: readonly TicketPhotoRow[];
   readonly events: readonly TicketEventRow[];
@@ -1132,12 +1138,12 @@ function intakePhotoAngles(json: string | null): readonly IntakePhotoAngle[] {
 async function ticketMoney(
   qctx: Qctx,
   ticket: TicketSummaryRow,
-): Promise<Pick<TicketDetailRow, 'refunds' | 'givenBack' | 'deposit'>> {
+): Promise<Pick<TicketDetailRow, 'refunds' | 'givenBack' | 'deposit' | 'bill'>> {
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   const entries = (
     await db
       .selectFrom('moneyEntries')
-      .select(['kind', 'account', 'amount', 'voidedBy'])
+      .select(['kind', 'account', 'amount', 'voidedBy', 'createdAt'])
       .where('storeId', '=', qctx.storeId ?? '')
       .where('documentKind', '=', REPAIR_DOCUMENT_KIND)
       .where('documentId', '=', ticket.id)
@@ -1185,7 +1191,10 @@ async function ticketMoney(
         entry.account === SYSTEM_ACCOUNT.customerDeposits,
     )
     .reduce((sum, entry) => sum + entry.amount, 0);
+  const charge = entries.find((entry) => entry.kind === 'charge_recorded');
+  const onBon = ticket.location === 'returned' && credit < 0 && charge !== undefined;
   return {
+    bill: { dueAt: onBon ? await bonDue(qctx, ticket, Number(charge.createdAt)) : null },
     refunds: split.map(named),
     givenBack: back.map(named),
     deposit:
@@ -1196,6 +1205,17 @@ async function ticketMoney(
             left: Math.max(0, await depositLeft(db, qctx.storeId ?? '', ticket.customerId)),
           },
   };
+}
+
+/** When a servisan charged at `since` falls due: by the bon days of a customer with a bon limit. */
+async function bonDue(
+  qctx: Qctx,
+  { id, customerId }: TicketSummaryRow,
+  since: number,
+): Promise<number | null> {
+  const sales = qctx as unknown as Parameters<typeof handoverBonTerms>[0];
+  const [terms] = await handoverBonTerms(sales, customerId, id);
+  return terms === undefined || terms.bonLimit <= 0 ? null : since + terms.bonDays * DAY_MS;
 }
 
 export async function getTicketHandler(
@@ -1304,9 +1324,9 @@ export async function getTicketHandler(
   ]);
   // Money records are read with money.read: a technician's servisan shows none, and a store device
   // whose people may not read them may not hold them.
-  const { refunds, givenBack, deposit } = qctx.hasPermission(MONEY_PERMISSION.read)
+  const { refunds, givenBack, deposit, bill } = qctx.hasPermission(MONEY_PERMISSION.read)
     ? await ticketMoney(qctx, toSummary(summary, names))
-    : { refunds: [], givenBack: [], deposit: null };
+    : { refunds: [], givenBack: [], deposit: null, bill: null };
   const undone = new Set(
     events
       .filter((event) => event.kind === REPAIR_OP.changeReverted)
@@ -1360,6 +1380,7 @@ export async function getTicketHandler(
         refunds,
         givenBack,
         deposit,
+        bill,
         quoteLines: lines.map((line) => ({
           id: line.id,
           kind: line.kind as QuoteLineKind,

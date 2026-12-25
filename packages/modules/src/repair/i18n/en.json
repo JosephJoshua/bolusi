@@ -731,6 +731,7 @@
     "fromDeposit": "From the deposit",
     "depositLeft": "Left in the deposit",
     "balance": "Balance due",
+    "dueAt": "Due date",
     "sign": {
       "customer": "Customer",
       "customerPickup": "Received by",

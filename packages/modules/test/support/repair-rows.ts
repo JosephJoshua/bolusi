@@ -71,6 +71,7 @@ export function sampleTicket(overrides: Partial<TicketDetailRow> = {}): TicketDe
     slipPrints: { intake: 0, handover: 0 },
     refunds: [],
     deposit: null,
+    bill: { dueAt: null },
     givenBack: [],
     outsideJobs: [],
     storeJob: null,

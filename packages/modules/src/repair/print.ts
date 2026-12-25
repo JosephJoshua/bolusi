@@ -164,7 +164,8 @@ function lineRow(line: QuoteLineRow): PrintAmountRow {
 /**
  * Total, then what was paid and what is left to pay, or what the store gives back when more was
  * paid (a cancelled servisan whose fee is below its DP). At intake that payment is the DP; on the
- * handover slip it is everything paid so far, the DP and the rest at pickup.
+ * handover slip it is everything paid so far, the DP and the rest at pickup, and what is left is
+ * said even when nothing was paid: it is the customer's receipt.
  */
 function totals(
   totalLabel: string,
@@ -180,6 +181,8 @@ function totals(
   givenBack: readonly TicketRefund[] = [],
   /** What their deposit paid of it, and what is left there (`TicketDetailRow.deposit`). */
   deposit: TicketDeposit | null = null,
+  /** On a handover slip, the bill as it stands (`TicketDetailRow.bill`); null on any other. */
+  bill: TicketDetailRow['bill'] = null,
 ): PrintAmountRow[] {
   const net = paidSoFar ?? 0;
   const back = givenBack.reduce((sum, refund) => sum + refund.amount, 0);
@@ -197,11 +200,17 @@ function totals(
     deposit === null
       ? []
       : [{ label: tn('repair.slip.depositLeft'), amount: formatMoney(deposit.left) }];
+  const saysDue = bill !== null && total > 0;
+  // By when, right under what is left to pay, as a sale's Faktur says it.
+  const dueRows: PrintAmountRow[] =
+    bill === null || bill.dueAt === null
+      ? []
+      : [{ label: tn('repair.slip.dueAt'), amount: paperDate(bill.dueAt) }];
   const rows: PrintAmountRow[] = [
     {
       label: totalLabel,
       amount: formatMoney(total),
-      strong: (paid === 0 && reduced === 0) || !withBalance,
+      strong: (paid === 0 && reduced === 0 && !saysDue) || !withBalance,
     },
   ];
   if (!withBalance) {
@@ -222,12 +231,13 @@ function totals(
     const due = total - reduced - net;
     if (due > 0) {
       rows.push({ label: tn('repair.slip.balance'), amount: formatMoney(due), strong: true });
+      rows.push(...dueRows);
     }
     return [...rows, ...leftRows];
   }
   // What an owner took off once charged, so the rest adds up to what the customer owes.
   if (reduced > 0) rows.push({ label: tn('repair.price.reduced'), amount: formatMoney(-reduced) });
-  if (paid > 0 || reduced > 0) {
+  if (paid > 0 || reduced > 0 || saysDue) {
     const balance = balanceAfterDownPayment(total - reduced, paid);
     rows.push(...paidRows);
     if (balance.kind === 'refund' && refunds.length > 0) {
@@ -245,6 +255,7 @@ function totals(
       amount: formatMoney(balance.amount),
       strong: true,
     });
+    if (balance.kind === 'due' && balance.amount > 0) rows.push(...dueRows);
   }
   return [...rows, ...leftRows];
 }
@@ -405,6 +416,7 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
           ticket.refunds,
           ticket.givenBack,
           ticket.deposit,
+          ticket.bill,
         ),
       }
     : {
@@ -423,6 +435,7 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
           ticket.refunds,
           ticket.givenBack,
           ticket.deposit,
+          ticket.bill,
         ),
       };
   const aside: PrintBlock[] = [

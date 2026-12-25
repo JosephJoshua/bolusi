@@ -731,6 +731,7 @@
     "fromDeposit": "Dari titipan",
     "depositLeft": "Sisa titipan",
     "balance": "Sisa bayar",
+    "dueAt": "Jatuh tempo",
     "sign": {
       "customer": "Pelanggan",
       "customerPickup": "Diterima pelanggan",

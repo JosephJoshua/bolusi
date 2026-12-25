@@ -305,6 +305,45 @@ describe('handover slip', () => {
     expect(html).toContain('class="sig-img"');
   });
 
+  const home = sampleTicket({ outcome: 'repaired', location: 'returned', returnedAt: AT });
+  const nota = (ticket: ReturnType<typeof sampleTicket>): string =>
+    allText(handoverSlip(ticket, { ...ctx, handedOverByName: null, signature: null }));
+
+  it('says what is still owed on a phone that went home with nothing paid', () => {
+    const text = nota(home);
+    expect(text).toMatch(/Total\s+Rp 950\.000\s+Sisa bayar\s+Rp 950\.000/);
+    expect(text).not.toContain('Sudah dibayar');
+    // An owner's one-off "Bayar nanti" has no due date.
+    expect(text).not.toContain('Jatuh tempo');
+    // A cancelled one owes its fee the same way.
+    expect(nota({ ...home, outcome: 'cancelled', cancelFee: 50_000 })).toMatch(
+      /Biaya pembatalan\s+Rp 50\.000[\s-]+Total\s+Rp 50\.000\s+Sisa bayar\s+Rp 50\.000/,
+    );
+  });
+
+  it('says when a phone on bon is to be paid, under what is left, whatever was paid before', () => {
+    const bon = { ...home, bill: { dueAt: Date.UTC(2026, 10, 25, 3) } };
+    expect(nota(bon)).toMatch(/Sisa bayar\s+Rp 950\.000\s+Jatuh tempo\s+25\/11\/2026/);
+    expect(nota({ ...bon, downPayment: 200_000 })).toMatch(
+      /Sudah dibayar\s+-Rp 200\.000\s+Sisa bayar\s+Rp 750\.000\s+Jatuh tempo\s+25\/11\/2026/,
+    );
+    expect(nota({ ...bon, downPayment: 200_000, reduced: 100_000 })).toMatch(
+      /Tagihan dikurangi\s+-Rp 100\.000[^]*Sisa bayar\s+Rp 650\.000\s+Jatuh tempo/,
+    );
+  });
+
+  it('a repair that costs nothing owes nothing', () => {
+    const free = nota({ ...home, quoteTotal: 0, quoteLines: [line({ id: 'l1', amount: 0 })] });
+    expect(free).toMatch(/Total\s+Rp 0/);
+    expect(free).not.toContain('Sisa bayar');
+  });
+
+  it('claims no balance for someone who may not read what was paid', () => {
+    const text = nota({ ...home, bill: null });
+    expect(text).toMatch(/Total\s+Rp 950\.000/);
+    expect(text).not.toContain('Sisa bayar');
+  });
+
   it('follows the language the app is in', () => {
     setLocale('en');
     try {
