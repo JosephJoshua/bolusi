@@ -161,7 +161,7 @@ for (const [width, height] of [
     await check(`${size}-number-whose`);
     await at('.whose.store').click();
     // What it changes comes before anything is asked for.
-    await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak dapat');
+    await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak bisa');
     await check(`${size}-number-begin`);
     await at('.next').click();
     await at('.phone').fill('12');

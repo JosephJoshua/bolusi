@@ -384,7 +384,7 @@ const UNREPAIRABLE_ICON: Readonly<Record<UnrepairableReason, LucideIcon>> = {
   other: Pencil,
 };
 
-/** Tidak dapat diperbaiki: why, a photo of it, and what the customer pays. */
+/** Tidak bisa diperbaiki: why, a photo of it, and what the customer pays. */
 export function UnrepairableDialog({
   ticket,
   stale,

@@ -182,7 +182,7 @@ describe('Jual: a discount waiting for its answer', () => {
     await screen.findByTestId(`${CART}.locked`);
 
     await add(OPPO);
-    const why = 'Isi keranjang tidak dapat diubah selama diskon menunggu persetujuan.';
+    const why = 'Isi keranjang tidak bisa diubah selama diskon menunggu persetujuan.';
     expect(at(`${CART}.locked`).textContent).toBe(why);
     expect(await screen.findByText('Tunggu persetujuan diskon.')).toBeTruthy();
     scan(BATTERY);

@@ -536,8 +536,12 @@ export const GLOSSARY_BANS = [
   { word: /\b(refund|tiket|isian)\b/i, use: 'pengembalian dana / servisan / kolom' },
   { word: /\b(pakai|mau|biar|aja|nggak|gak)\b/i, use: 'gunakan / ingin / agar / saja / tidak' },
   { word: /\b(dipakai|memakai)\b/i, use: 'digunakan / menggunakan' },
-  { word: /\bbisa\b/i, use: 'dapat' },
-  { word: /\bpunya\b/i, use: 'memiliki' },
+  { word: /\bdapat\b/i, use: 'bisa' },
+  { word: /\bmemiliki\b/i, use: 'punya' },
+  { word: /\b(terlebih dahulu|dahulu)\b/i, use: 'dulu (lebih dulu on printed slips)' },
+  { word: /\bmelalui\b/i, use: 'lewat' },
+  { word: /\bbuang\b/i, use: '"Keluar tanpa menyimpan?" / Keluar, or Hapus' },
+  { word: /lagi sebentar lagi/i, use: 'coba lagi nanti' },
   // "Batal" beside "Batalkan …" (which takes a record back) reads alike. Leaving a task or a
   // question says "Kembali" (core.action.back), closing a view "Tutup" (design guide §2).
   { word: /^Batal$/, use: 'Kembali (leave a task or question) or Tutup (close a view)' },

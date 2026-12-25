@@ -38,6 +38,8 @@ export class FakeCore {
     'staff.unsyncedDevices': () => [],
     // The business's Gudangs, read where Belanja lists what the store owes them: none.
     'purchasing.gudangs': () => [],
+    // No QRIS method through Xendit, as in a store that uses its own.
+    'money.qris.connections': () => [],
     // Nothing in conflict, and Latihan already put off, so its offer covers no screen.
     'conflicts.query': (_userId, name) => ({
       rows:

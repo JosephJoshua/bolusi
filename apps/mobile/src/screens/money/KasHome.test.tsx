@@ -121,7 +121,7 @@ describe('the drawer', () => {
     expect(text(screen, 'money.count.primary')).toContain('Simpan hitungan');
     // QA round F: a count that is off is saved with a reason, for the owner who settles it.
     expect(screen.all('money.count.primary')[0]!.props['disabled']).toBe(true);
-    expect(text(screen, 'money.count')).toContain('Tulis alasan terlebih dahulu.');
+    expect(text(screen, 'money.count')).toContain('Tulis alasan dulu.');
     expect(text(screen, 'money.count')).toContain('Alasan');
     type(screen, 'money.count.note', 'Uang kembalian kurang');
     await settle();
@@ -216,7 +216,7 @@ describe('the drawer', () => {
     expect(screen.query('money.move.kind.income')).toBeNull();
     await press(screen, 'money.move.category.transport');
     // A store cost waits on its receipt photo, said beside the button: the tile may be out of view.
-    expect(text(screen, 'money.move.primaryHint')).toBe('Ambil foto nota terlebih dahulu.');
+    expect(text(screen, 'money.move.primaryHint')).toBe('Ambil foto nota dulu.');
     await press(screen, 'money.move.receipt.press');
     await press(screen, 'money.move.primary');
 
@@ -458,9 +458,7 @@ describe('what customers owe', () => {
     expect(text(screen, 'money.receive.owed')).toBe('Rp\u00A0750.000');
     expect(text(screen, 'money.receive')).toContain('Yohanis Wenda');
     // The method comes first, asked once in the bottom bar: no amount, no other method before it.
-    expect(text(screen, 'money.receive.primaryHint')).toBe(
-      'Pilih metode pembayaran terlebih dahulu.',
-    );
+    expect(text(screen, 'money.receive.primaryHint')).toBe('Pilih metode pembayaran dulu.');
     expect(screen.query('money.receive.pay.line0.pick')).toBeNull();
     expect(screen.query('money.receive.pay.line0.amount')).toBeNull();
     expect(screen.query('money.receive.pay.add')).toBeNull();
@@ -564,7 +562,7 @@ describe('what customers owe', () => {
     expect(screen.all('money.receive.primary')[0]!.props['disabled']).toBe(true);
     // Said once, under the payment: not again as the button's hint (round 2 QA, F14).
     expect(text(screen, 'money.receive.pay.overpaid')).toBe(
-      'Lebih Rp\u00A050.000. Kurangi jumlah terlebih dahulu.',
+      'Lebih Rp\u00A050.000. Kurangi jumlah dulu.',
     );
     expect(screen.query('money.receive.primaryHint')).toBeNull();
   });

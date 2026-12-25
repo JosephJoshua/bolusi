@@ -144,7 +144,7 @@ test('a chat or a group starts from the list of colleagues', async ({ page }) =>
 
   await open(page, 'new-group');
   await tap(page, 'chat-people-submit');
-  await expect(page.getByText('Tulis nama grup terlebih dahulu.').first()).toBeVisible();
+  await expect(page.getByText('Tulis nama grup dulu.').first()).toBeVisible();
   await shoot(page, 'new-group-problem');
   await page.getByTestId('chat-group-name.field').first().fill('Kasir Sorong');
   await page.getByText('Ani Wijayanti').first().click();
@@ -382,7 +382,7 @@ test('a customer, a sale, a bill and a Kiriman go as cards too, each read by wha
   // Another store's customer: nobody here reads the name, only whose store's customer it is.
   await expect(page.getByRole('button', { name: /Buka Pelanggan/ })).toHaveCount(0);
   await expect(page.getByText('Bolusi Manokwari').first()).toBeVisible();
-  await expect(page.getByLabel('Tidak dapat dibuka').first()).toBeVisible();
+  await expect(page.getByLabel('Tidak bisa dibuka').first()).toBeVisible();
   await page.waitForTimeout(400);
   await shoot(page, 'card-transfer-bill');
 });
@@ -694,7 +694,7 @@ test('an owner reads every conversation, with what was deleted and what was writ
   await expect(room.getByTestId('chat-removed').first()).toContainText('Dihapus');
   await expect(room.getByTestId('chat-all-earlier').first()).toContainText('280 ribu');
   await expect(room.getByTestId('chat-all-read-only').first()).toContainText(
-    'Anda hanya dapat membaca',
+    'Anda hanya bisa membaca',
   );
   // Nothing is written from here.
   await expect(page.getByTestId('chat-composer')).toHaveCount(0);
