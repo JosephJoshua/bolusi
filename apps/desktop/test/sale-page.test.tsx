@@ -214,7 +214,7 @@ describe('Jual: paying', () => {
     scan(BATTERY);
     await screen.findByText(/masuk keranjang/);
     await sellForCash();
-    expect(screen.queryByText(/masuk keranjang/)).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/masuk keranjang/)).toBeNull());
   });
 
   it('saves a sale left wholly on bon, with no payment beside it', async () => {
