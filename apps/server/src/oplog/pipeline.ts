@@ -55,6 +55,7 @@ import { sql } from 'kysely';
 import { isUniqueViolation } from '../db-errors.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 
+import { afterAccepted } from './after-accepted.js';
 import { recordAnomaly, type AnomalyKind } from './anomalies.js';
 import { insertOperationRowUnlessIdTaken } from './persist.js';
 import { lockTenantCounter, readTenantCounter, storeTenantCounter } from './server-seq.js';
@@ -919,30 +920,15 @@ async function judgeBatch(
     if (nextServerSeq !== firstServerSeq) {
       await storeTenantCounter(db, identity.tenantId, nextServerSeq);
     }
-    if (deps.detectConflicts !== undefined && accepted.length > 0) {
-      const detection = await deps.detectConflicts(db, identity.tenantId, accepted, stands);
-      for (const op of detection.ops) {
-        // The detection op folds through the SAME apply step as any accepted op — 10-db §3's
-        // "INSERT operations → apply the conflicts projection". `appendSystemOp` already INSERTed
-        // it, so the engine reads it as present and folds it into `conflicts`.
-        await projectionEngine.applyPulledOp(op);
-      }
-      surfaced.push(...detection.surfaced);
-    }
-    const written: SignedOperation[] = [];
-    if (deps.systemWrites !== undefined && accepted.length > 0) {
-      // Folded like detection's ops (`appendSystemOp` already inserted each one), as each is written.
-      await deps.systemWrites(db, identity.tenantId, accepted, async (op) => {
-        await projectionEngine.applyPulledOp(op);
-        written.push(op);
-      });
-      // The server's own writes are checked like a device's (a delivery repriced to its bill).
-      if (deps.detectConflicts !== undefined && written.length > 0) {
-        const detection = await deps.detectConflicts(db, identity.tenantId, written);
-        for (const op of detection.ops) await projectionEngine.applyPulledOp(op);
-        surfaced.push(...detection.surfaced);
-      }
-    }
+    const after = await afterAccepted(
+      deps,
+      db,
+      identity.tenantId,
+      accepted,
+      (op) => projectionEngine.applyPulledOp(op),
+      stands,
+    );
+    surfaced.push(...after.surfaced);
     // The tenant's serverSeq has no gaps and this transaction holds its counter lock, so every op
     // below the counter is in the log: the watermarks move there without walking the log.
     await projectionEngine.advancePulledWatermarks(
@@ -967,7 +953,7 @@ async function judgeBatch(
 
     surfacedOut.push(...surfaced);
     for (const id of anomalyDevices) anomalyDevicesOut.add(id);
-    return { results, systemOps: written };
+    return { results, systemOps: after.written };
   };
 
   let result: ProcessPushResult;

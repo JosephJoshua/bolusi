@@ -900,7 +900,10 @@ describe('the drawer', () => {
         (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h!.storeOwnerId))
           .rows as MoneyEntryRow[]
       ).find((row) => row.id === move)!;
-    const owner = voidAbilities(() => true);
+    const owner = voidAbilities(
+      () => true,
+      () => null,
+    );
     expect((await moveRow()).voidLock).toBeNull();
     expect(voidable(await moveRow(), owner)).toBe(true);
     await h.money('adjustCash', { amount: -10_000, countId, reason: 'Kurang' }, h.storeOwnerId);

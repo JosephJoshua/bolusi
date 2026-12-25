@@ -213,6 +213,9 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await page.getByTestId('purchasing.pay.source').getByText('Laci aksesoris').click();
   await expect(page.getByTestId('purchasing.pay.reference')).toHaveCount(0);
   await shoot(page, '11-pay-other-drawer');
+  // More than that drawer holds: said under it with what to do, and not saved.
+  await expect(page.getByTestId('purchasing.pay.short')).toContainText('Pilih sumber lain');
+  await expect(page.getByTestId('purchasing.pay.primary')).toBeDisabled();
   await amount.fill('540000');
   await tap(page, 'purchasing.pay.source.cash');
   await expect(page.getByTestId('purchasing.pay.reference')).toHaveCount(0);

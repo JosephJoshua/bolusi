@@ -63,7 +63,7 @@ import type {
   MoneyDocumentSources,
 } from './documents.js';
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
-import { isOpenCheck, type OpenCheckFacts } from './count-checks.js';
+import { isOpenCheck, openingOfCounts, type OpenCheckFacts } from './count-checks.js';
 import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
 import { voidedOff, type VoidsJudged } from './voided-off.js';
@@ -101,6 +101,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'countSettled',
     'countSuperseded',
     'differenceChanged',
+    'openingNotFirst',
     'overLimit',
     'cashMoveNotFound',
     'laterCountSettled',
@@ -343,32 +344,86 @@ interface FlagsDatabase {
   conflicts: { conflictKey: string; entityId: string; status: string };
 }
 
-/** Whether a payment on this document is flagged and no owner has looked at it yet. */
-async function paymentAwaitsOwner(
+/**
+ * The other payments that may be the same money as payment `entryId`, latest first; none once
+ * either was cancelled or the document is no longer paid above its charge. Those of the same amount
+ * where there are any, else all the document still has. Before the bill, when nothing is above it
+ * yet, only a DP of the very same amount counts. A deposit ("Titipan") is topped up at will.
+ */
+export async function otherPaymentsOf(
+  db: Db,
+  storeId: string,
+  entryId: string,
+): Promise<readonly string[]> {
+  const payment = await db
+    .selectFrom('moneyEntries')
+    .select(['amount', 'documentKind', 'documentId'])
+    .where('id', '=', entryId)
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'payment_received')
+    .where('voidedBy', 'is', null)
+    .executeTakeFirst();
+  if (payment === undefined || payment.documentKind === null || payment.documentId === null) {
+    return [];
+  }
+  const document = { kind: payment.documentKind, id: payment.documentId };
+  if (document.kind === DEPOSIT_DOCUMENT_KIND) return [];
+  if ((await documentBalance(db, storeId, document)) >= 0) return [];
+  const others = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount'])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'payment_received')
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .where('id', '!=', entryId)
+    .where('account', '!=', SYSTEM_ACCOUNT.exchangedSale)
+    .where('voidedBy', 'is', null)
+    .orderBy('createdAt', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+  const same = others.filter((row) => Number(row.amount) === Number(payment.amount));
+  if (same.length > 0) return same.map((row) => row.id);
+  const charged = await documentTotal(db, storeId, document, 'charge_recorded');
+  return charged > 0 ? others.map((row) => row.id) : [];
+}
+
+/** Why a payment on a document waits for an owner: how its flag reads (`MONEY_CONFLICT_KEY`). */
+export type PaymentAwaiting = 'paidAfterCancel' | 'paidTwice';
+
+/**
+ * Why nothing goes back on this document yet, or null: a payment on it is flagged and no owner has
+ * looked at it. Until then the counter gives none of it back and Kas does not ask it to. One that
+ * may be recorded twice waits no longer once either was cancelled.
+ */
+export async function paymentAwaitsOwner(
   db: Db,
   storeId: string,
   document: { readonly kind: string; readonly id: string },
-): Promise<boolean> {
+): Promise<PaymentAwaiting | null> {
   const flagged = await (db as unknown as Kysely<FlagsDatabase>)
     .selectFrom('conflicts')
-    .select('entityId')
-    .where('conflictKey', '=', MONEY_CONFLICT_KEY.paidAfterCancel)
+    .select(['entityId', 'conflictKey'])
+    .where('conflictKey', 'in', [MONEY_CONFLICT_KEY.paidAfterCancel, MONEY_CONFLICT_KEY.paidTwice])
     .where('status', 'in', ['detected', 'surfaced'])
     .execute();
-  if (flagged.length === 0) return false;
-  const entry = await db
+  if (flagged.length === 0) return null;
+  const payments = await db
     .selectFrom('moneyEntries')
     .select('id')
     .where('storeId', '=', storeId)
     .where('documentKind', '=', document.kind)
     .where('documentId', '=', document.id)
-    .where(
-      'id',
-      'in',
-      flagged.map((row) => row.entityId),
-    )
-    .executeTakeFirst();
-  return entry !== undefined;
+    .execute();
+  const here = new Set(payments.map((row) => row.id));
+  const flags = flagged.filter((row) => here.has(row.entityId));
+  if (flags.some((row) => row.conflictKey === MONEY_CONFLICT_KEY.paidAfterCancel)) {
+    return 'paidAfterCancel';
+  }
+  for (const { entityId } of flags) {
+    if ((await otherPaymentsOf(db, storeId, entityId)).length > 0) return 'paidTwice';
+  }
+  return null;
 }
 
 /** What these customer records hold as a deposit ("Titipan"), summed; below zero when overspent. */
@@ -486,6 +541,91 @@ export async function countsExpected(
   });
 }
 
+/** The drawer's counts, by time then id. */
+async function countsOf(db: Db, storeId: string, drawer: string) {
+  const rows = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount', 'createdAt', 'relatedEntryId'])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'cash_counted')
+    .where((eb) =>
+      drawer === CASH_ACCOUNT
+        ? eb.or([eb('drawer', '=', CASH_ACCOUNT), eb('drawer', 'is', null)])
+        : eb('drawer', '=', drawer),
+    )
+    .orderBy('createdAt')
+    .orderBy('id')
+    .execute();
+  return rows.map((row) => ({
+    id: row.id,
+    counted: Number(row.amount),
+    createdAt: Number(row.createdAt),
+    follows: row.relatedEntryId,
+  }));
+}
+
+/**
+ * How much of each count's surplus the drawer already held when the store started on Bolusi, by
+ * count: never profit ("Uang awal laci"). Once a count of the drawer was settled, what that
+ * settlement booked, and nothing for any other; until then as `openingOfCounts` reads the counts.
+ */
+export async function openingParts(
+  db: Db,
+  storeId: string,
+  drawer: string,
+): Promise<ReadonlyMap<string, number>> {
+  const settled = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'cash_adjusted')
+    .where('drawer', '=', drawer)
+    .executeTakeFirst();
+  if (settled !== undefined) {
+    const lines = await db
+      .selectFrom('moneyEntries as e')
+      .innerJoin('moneyLines as l', 'l.entryId', 'e.id')
+      .select(['e.relatedEntryId', 'l.credit'])
+      .where('e.storeId', '=', storeId)
+      .where('e.kind', '=', 'cash_adjusted')
+      .where('e.drawer', '=', drawer)
+      .where('l.account', '=', SYSTEM_ACCOUNT.openingBalance)
+      .execute();
+    return new Map(
+      lines.flatMap((line) =>
+        line.relatedEntryId === null ? [] : [[line.relatedEntryId, Number(line.credit)]],
+      ),
+    );
+  }
+  const counts = await countsOf(db, storeId, drawer);
+  const latest = counts.at(-1);
+  if (latest === undefined) return new Map();
+  // The latest is the one to settle: not over, there is nothing to look for in the others.
+  if (latest.counted <= (await countExpected(db, storeId, drawer, latest))) return new Map();
+  const expected = await countsExpected(db, storeId, drawer, counts);
+  return openingOfCounts(
+    counts.map((count, n) => ({ ...count, difference: count.counted - expected[n]! })),
+  );
+}
+
+/** Whether a drawer was never counted and its book never held anything, but for its `first` count. */
+export async function drawerUntouched(
+  db: Db,
+  storeId: string,
+  drawer: string,
+  first?: { readonly id: string; readonly at: number },
+): Promise<boolean> {
+  if ((await countsOf(db, storeId, drawer)).some((count) => count.id !== first?.id)) return false;
+  let lines = db
+    .selectFrom('moneyLines')
+    .select('id')
+    .where('storeId', '=', storeId)
+    .where('account', '=', drawer);
+  // What moved after that count, and reached this side first, changes nothing about it.
+  if (first !== undefined) lines = lines.where('at', '<', first.at);
+  return (await lines.executeTakeFirst()) === undefined;
+}
+
 /** Everything a drawer's book holds, from an index alone (client migration 99). */
 export async function drawerTotal(db: Db, storeId: string, drawer: string): Promise<number> {
   const row = await db
@@ -567,23 +707,53 @@ async function latestCount(
  * That covers a blind check counted again in the form and a fresh count made later. Asked on the
  * server, after the count is in the records.
  */
-export async function countShrankUnsettled(db: Db, op: SignedOperation): Promise<boolean> {
-  if (op.storeId === null) return false;
+export async function countShrankUnsettled(
+  db: Db,
+  storeId: string,
+  countId: string,
+): Promise<boolean> {
   const count = await db
     .selectFrom('moneyEntries')
     .select(['id', 'amount', 'drawer', 'createdAt'])
-    .where('id', '=', op.entityId)
+    .where('id', '=', countId)
+    .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_counted')
     .executeTakeFirst();
   if (count === undefined) return false;
   const drawer = count.drawer ?? CASH_ACCOUNT;
   const createdAt = Number(count.createdAt);
-  const before = await latestCount(db, op.storeId, drawer, createdAt, count.id);
+  const before = await latestCount(db, storeId, drawer, createdAt, count.id);
   if (before === null || before.settled || before.difference === 0) return false;
   const difference =
-    Number(count.amount) -
-    (await countExpected(db, op.storeId, drawer, { id: count.id, createdAt }));
+    Number(count.amount) - (await countExpected(db, storeId, drawer, { id: count.id, createdAt }));
   return before.difference < 0 ? difference > before.difference : difference < before.difference;
+}
+
+/** The drawer's count right after this one, with who made it; null when it is the latest. */
+export async function countAfter(
+  db: Db,
+  storeId: string,
+  countId: string,
+): Promise<{ readonly id: string; readonly createdBy: string } | null> {
+  const next = await db
+    .selectFrom('moneyEntries as n')
+    .innerJoin('moneyEntries as c', (join) => join.onRef('c.storeId', '=', 'n.storeId'))
+    .select(['n.id', 'n.createdBy'])
+    .where('c.id', '=', countId)
+    .where('c.storeId', '=', storeId)
+    .where('c.kind', '=', 'cash_counted')
+    .where('n.kind', '=', 'cash_counted')
+    .where(sql<boolean>`COALESCE(n.drawer, 'cash') = COALESCE(c.drawer, 'cash')`)
+    .where((eb) =>
+      eb.or([
+        eb('n.createdAt', '>', eb.ref('c.createdAt')),
+        eb.and([eb('n.createdAt', '=', eb.ref('c.createdAt')), eb('n.id', '>', eb.ref('c.id'))]),
+      ]),
+    )
+    .orderBy('n.createdAt')
+    .orderBy('n.id')
+    .executeTakeFirst();
+  return next ?? null;
 }
 
 /**
@@ -988,6 +1158,44 @@ export async function cashedOut(
   return Number(row?.total ?? 0);
 }
 
+/** Whether an owner approved this person's request for exactly this cash-out beforehand. */
+export async function cashOutApproved(
+  db: Db,
+  out: {
+    readonly id: string;
+    readonly tenantId: string;
+    readonly storeId: string;
+    readonly userId: string;
+    readonly kind: string;
+    readonly amount: number;
+    readonly drawer: string;
+    readonly account: string | null;
+  },
+): Promise<boolean> {
+  const permits = await approvedPermitInputs(db as unknown as Kysely<never>, {
+    tenantId: out.tenantId,
+    storeId: out.storeId,
+    kind: MONEY_APPROVAL_KIND.cashOut,
+    targetId: out.id,
+    requestedBy: out.userId,
+  });
+  return permits.some((input) => {
+    const asked = input as {
+      kind?: unknown;
+      amount?: unknown;
+      drawer?: unknown;
+      account?: unknown;
+    };
+    return (
+      asked.kind === out.kind &&
+      (asked.drawer ?? CASH_ACCOUNT) === out.drawer &&
+      (asked.account ?? null) === out.account &&
+      typeof asked.amount === 'number' &&
+      out.amount <= asked.amount
+    );
+  });
+}
+
 /**
  * Cash out for the owner or a store cost is held to the drawer's limit over a store day (a bank
  * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer that day, for the
@@ -1022,29 +1230,8 @@ async function requireCashOutAllowed(
     before: storeDayBounds(Math.max(op.timestamp, received)).end,
   });
   if (earlier + move.amount <= limit) return;
-  const permits = await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
-    tenantId: op.tenantId,
-    storeId: storeOf(op),
-    kind: MONEY_APPROVAL_KIND.cashOut,
-    targetId: op.entityId,
-    requestedBy: op.userId,
-  });
-  const permitted = permits.some((input) => {
-    const asked = input as {
-      kind?: unknown;
-      amount?: unknown;
-      drawer?: unknown;
-      account?: unknown;
-    };
-    return (
-      asked.kind === move.kind &&
-      (asked.drawer ?? CASH_ACCOUNT) === move.drawer &&
-      (asked.account ?? null) === move.account &&
-      typeof asked.amount === 'number' &&
-      move.amount <= asked.amount
-    );
-  });
-  if (permitted) return;
+  const out = { ...move, id: op.entityId, tenantId: op.tenantId, storeId: storeOf(op) };
+  if (await cashOutApproved(ctx.db, { ...out, userId: op.userId })) return;
   throw refuse('cashOutNeedsApproval', {
     code: 'PERMISSION_DENIED',
     details: {
@@ -2219,8 +2406,9 @@ export function createMoneyRules(
       });
     }
     const counterRefusal = await (async () => {
-      // Money that arrived after the document was called off waits for an owner to look.
-      if (await paymentAwaitsOwner(db, store, document)) {
+      // Money that arrived after the document was called off, or that two devices may both have
+      // recorded, waits for an owner to look.
+      if ((await paymentAwaitsOwner(db, store, document)) !== null) {
         return refuse('refundAwaitsOwner', {
           code: 'PERMISSION_DENIED',
           details: {
@@ -2460,11 +2648,13 @@ export function createMoneyRules(
       countId,
       drawer: named,
       countedAt,
+      opening,
     } = payloadOf<{
       amount: number;
       countId: string | null;
       drawer?: string;
       countedAt?: number;
+      opening?: number;
     }>(op);
     await requireFreshEntry(db, op);
     if (countId === null) {
@@ -2538,6 +2728,50 @@ export function createMoneyRules(
     });
     if (amount !== counted - expected) {
       throw refuse('differenceChanged', { details: { entityId: countId } });
+    }
+    // What of it was there before Bolusi (v4) is judged here, never taken from the app's word.
+    if (
+      opening !== undefined &&
+      opening !== ((await openingParts(db, storeOf(op), drawer)).get(countId) ?? 0)
+    ) {
+      throw refuse('differenceChanged', { details: { entityId: countId } });
+    }
+  };
+
+  /**
+   * A drawer's opening money is all its very first count found, recorded in that count's own
+   * command while the book held nothing before it. A count already here from another device, or
+   * money that moved earlier, leaves the count as it stands and its difference to an owner.
+   */
+  const drawerOpenedRule: Rule = async (op, ctx) => {
+    const { db } = ctx;
+    const { drawer, amount, countId } = payloadOf<{
+      drawer: string;
+      amount: number;
+      countId: string;
+    }>(op);
+    await requireFreshEntry(db, op);
+    const store = storeOf(op);
+    const count = (await countsOf(db, store, drawer)).find((one) => one.id === countId);
+    if (count === undefined || count.counted !== amount || count.createdAt !== op.timestamp) {
+      throw refuse('countNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { entityType: MONEY_ENTRY_ENTITY, entityId: countId },
+      });
+    }
+    await requireDrawerUse(ctx, op, drawer);
+    const settled = await db
+      .selectFrom('moneyEntries')
+      .select('id')
+      .where('storeId', '=', store)
+      .where('kind', '=', 'cash_adjusted')
+      .where('drawer', '=', drawer)
+      .executeTakeFirst();
+    if (
+      settled !== undefined ||
+      !(await drawerUntouched(db, store, drawer, { id: count.id, at: count.createdAt }))
+    ) {
+      throw refuse('openingNotFirst', { details: { entityId: countId } });
     }
   };
 
@@ -2884,6 +3118,7 @@ export function createMoneyRules(
     bankCashTakenRule,
     cashCountedRule,
     cashAdjustedRule,
+    drawerOpenedRule,
     cardSettledRule,
     cardSettlementCorrectedRule,
     cardSettlementVoidedRule,
@@ -3191,13 +3426,16 @@ export const bookRecordedRule: Rule = async (op, { db }) => {
   }
 };
 
-/** Money leaves a bank account, or what a QRIS or card machine holds: never a drawer (Setor ke bank). */
+/**
+ * Money leaves a bank account, or what a QRIS or card machine holds: never a drawer (Setor ke bank).
+ * One switched off still holds what it took, so its money may leave it; none goes into it.
+ */
 async function requireBankSource(
-  ctx: Pick<DrawerCtx, 'db' | 'unheard' | 'stands'>,
+  { db }: Pick<DrawerCtx, 'db'>,
   op: SignedOperation,
   account: string,
 ): Promise<void> {
-  if (isDrawerKind(await requireAccountUsed(ctx, op, account))) {
+  if (isDrawerKind(await requireAccount(db, op, account, { includeInactive: true }))) {
     throw refuse('accountNotUsable', {
       code: 'VALIDATION_FAILED',
       details: { field: 'account', issue: 'not a bank account', account },

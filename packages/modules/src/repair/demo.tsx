@@ -3786,6 +3786,14 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
+  let qrisPaidInto: string | null = null;
+  const statementQris = {
+    read: () => Promise.resolve(qrisPaidInto),
+    write: (paidInto: string) => {
+      qrisPaidInto = paidInto;
+      return Promise.resolve();
+    },
+  };
   /** Since when a servisan is owed on, as its money document says; null while it is in the store. */
   const owedSince = (documentId: string, chargedAt: number): number | null => {
     const t = tickets.find((one) => one.id === documentId);
@@ -4435,6 +4443,7 @@ export function demoRepairRuntime(
       },
       qris,
       statementElsewhere: demoStatementElsewhere(sharedBank),
+      statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
@@ -4768,6 +4777,7 @@ export function demoRepairRuntime(
       storeId: DEMO_STORE_ID,
       deviceId: 'd-demo',
       userId: actor.userId,
+      limitOf: (permission) => demoLimitOf(actor, permission),
     }),
     holds: may,
     permissionOf: (opType) =>

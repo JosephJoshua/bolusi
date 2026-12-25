@@ -14,8 +14,8 @@ import {
   reportPeriodKey,
   reportPeriodLabel,
   reportPeriodOf,
+  reportStoreText,
   reportTakesDays,
-  taxYearOf,
   taxYears,
   type ReportFigure,
   type ReportModel,
@@ -27,6 +27,7 @@ import {
 import { formatTime, holdLastWord, t } from '@bolusi/i18n';
 import {
   reportDownload,
+  type ReportFile,
   tableFirst,
   useDaysForm,
   useListDownload,
@@ -40,7 +41,7 @@ import {
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/desktop/day-field';
-import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { REPORT_MAX_RECORDS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
   Button,
@@ -66,16 +67,19 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 const TEST_ID = 'desktop.reports';
 
 export function ReportsPage({
   controls,
+  reports,
   report: first = 'stores',
   lead,
 }: {
   readonly controls: OverviewControls;
+  /** The reports this person reads (`readableReports`). */
+  readonly reports: readonly ReportId[];
   /** The report to open on. */
   readonly report?: ReportId | undefined;
   /** The table of that report it was opened for, shown before the others. */
@@ -118,7 +122,7 @@ export function ReportsPage({
       <PageHeader title={t('auth.reports.title')} />
       <div className="px-6">
         <Tabs
-          items={REPORTS.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) }))}
+          items={reports.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) }))}
           value={report.report}
           onChange={report.setReport}
           label={t('auth.reports.title')}
@@ -150,7 +154,7 @@ export function ReportsPage({
                   value: year.key,
                   label: year.label,
                 }))}
-                value={taxYearOf(report.period, storeDayOf(Date.now()))}
+                value={report.period}
                 onChange={report.setPeriod}
                 label={t('auth.overview.periodLabel')}
                 testId={`${TEST_ID}.taxYear`}
@@ -285,7 +289,11 @@ export function ReportsPage({
                   key={`${shown.report}.${table.id}`}
                   table={table}
                   onOpen={openFigure}
-                  fileTitle={`${t(`auth.reports.file.${shown.report}`)} ${table.title} ${shown.range}`}
+                  file={{
+                    title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
+                    range: shown.range,
+                    store: reportStoreText(shown),
+                  }}
                 />
               ))}
             </div>
@@ -444,9 +452,12 @@ function TaxCard({
           {/* Nothing saved and the switch off: nothing to save yet. */}
           {tax.settings === null && !form.on ? null : (
             <div className="flex justify-end gap-3">
-              {tax.settings === null ? null : (
-                <Button label={t('core.action.back')} onClick={form.cancel} disabled={form.busy} />
-              )}
+              <Button
+                label={t('core.action.back')}
+                onClick={form.cancel}
+                disabled={form.busy}
+                data-testid={`${TEST_ID}.tax.back`}
+              />
               <Button
                 variant="primary"
                 label={t('auth.reports.tax.save')}
@@ -555,7 +566,14 @@ function RecordsDialog({
   const table = listed?.tables[0] ?? null;
   const title = reportFigureTitle(figure);
   const download = useListDownload(
-    table === null ? null : reportDownload(table, `${title} ${range}`),
+    table === null || listed === null
+      ? null
+      : reportDownload(table, {
+          title,
+          range: figure.table.asOf ?? range,
+          store: reportStoreText(listed),
+          cut: listed.cut,
+        }),
     false,
   );
   const testId = `${TEST_ID}.records`;
@@ -712,23 +730,34 @@ function RecordsDialog({
 
 function ReportTable({
   table,
-  fileTitle,
+  file,
   onOpen,
 }: {
   readonly table: ReportTableModel;
-  readonly fileTitle: string;
+  readonly file: ReportFile;
   /** Opens the records behind a figure. */
   readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
   const download = useListDownload(
-    table.rows.length === 0 ? null : reportDownload(table, fileTitle),
+    table.rows.length === 0 ? null : reportDownload(table, file),
     false,
   );
   const testId = `${TEST_ID}.table.${table.id}`;
   const narrow = table.columns.length <= 2;
   const listed = useReportRows(table.rows);
-  // Its headings stay in view: a table that always fits its column (Kartu stok's short counts too).
-  const pinned = narrow || table.leadNamed;
+  // Its headings stay in view wherever the table fits its column; a wider one scrolls sideways in
+  // its own box, which would hold the headings back.
+  const box = useRef<HTMLDivElement>(null);
+  const [pinned, setPinned] = useState(false);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element === null || typeof ResizeObserver === 'undefined') return;
+    const measure = (): void => setPinned(element.scrollWidth <= element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [listed.total, table]);
   const noteFirst = table.leadNamed && table.note !== null;
   // A narrow table keeps its figures near their names on a wide screen: a method and its amount
   // never sit a screen apart.
@@ -760,9 +789,6 @@ function ReportTable({
         {table.rows.length === 0 ? (
           <p className="text-body text-text-muted">{t('auth.reports.emptyTable')}</p>
         ) : (
-          // A narrow table (a name and two figures, as Neraca saldo) never runs wider than its
-          // column, so it scrolls with the page and its headings stay in view; a wide one scrolls
-          // sideways in its own box on a small window.
           <div className="flex flex-col gap-3">
             {listed.long ? (
               <SearchField
@@ -779,13 +805,20 @@ function ReportTable({
               <p className="text-body text-text-muted">{t('core.table.noMatches')}</p>
             ) : null}
             <div
+              ref={box}
               className={clsx(
                 'rounded-sm border border-border bg-surface',
                 listed.total === 0 && 'hidden',
                 pinned ? 'overflow-x-clip' : 'overflow-x-auto',
               )}
             >
-              <table className="w-full border-collapse text-body">
+              <table
+                className={clsx(
+                  'w-full border-collapse',
+                  // Ten figures beside a name fit a counter PC's small window only in the small size.
+                  table.columns.length > 9 ? 'text-small' : 'text-body',
+                )}
+              >
                 <thead className={pinned ? 'sticky -top-4 z-10' : undefined}>
                   <tr className="border-b border-border bg-surface-alt">
                     <th
@@ -897,8 +930,12 @@ function Row({
         scope="row"
         className={clsx(
           cellPad(table),
-          table.columns.length > 7 ? 'min-w-28' : 'min-w-40',
-          'text-left align-top text-body',
+          table.columns.length > 9
+            ? 'min-w-20'
+            : table.columns.length > 7
+              ? 'min-w-28'
+              : 'min-w-40',
+          'text-left align-top',
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
       >

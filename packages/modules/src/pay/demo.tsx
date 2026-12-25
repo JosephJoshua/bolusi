@@ -462,12 +462,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   };
   const handedOver = DEMO_PAST_SERVISAN.map(
     ([ticketId, ticketNumber, device, customer, days, revenue, cost]): DemoServisanWork => ({
-    ticketId,
-    ticketNumber,
-    device,
-    customer,
-    technicianId: 'u-budi',
-    ...paidInFull(days, revenue, cost),
+      ticketId,
+      ticketNumber,
+      device,
+      customer,
+      technicianId: 'u-budi',
+      ...paidInFull(days, revenue, cost),
     }),
   );
   /** Sales rung up and paid for before it opens, by whoever sold them. */

@@ -1458,9 +1458,16 @@
       "changes": "{count, plural, one {# change} other {# changes}}"
     },
     "kasDifference": "Cash differences to settle",
+    "kasOpening": "Drawer opening cash to confirm",
     "paidAfterCancel": {
       "title": "Paid after the cancel",
       "note": "Set the cancel fee or give the money back on the repair."
+    },
+    "paidTwice": {
+      "title": "Payment may be recorded twice",
+      "note": "A payment of {amount} was also recorded by {name} ({time}). Check whether the customer really paid twice. If not, cancel one of them in Kas.",
+      "other": "Other payment",
+      "someone": "Another employee"
     },
     "countRedone": {
       "title": "Cash difference shrank unsettled",
@@ -1536,6 +1543,7 @@
     "openItem": "Open item",
     "openTransfer": "Open transfer",
     "openPay": "Open pay",
+    "openEntry": "Open in Kas",
     "orderOver": {
       "title": "Orders received over",
       "value": "{count} over",
@@ -1668,8 +1676,25 @@
       "open": "See report"
     },
     "cardAfterMatch": {
-      "title": "Card machine changed after the match",
+      "title": "Card changed after match",
       "note": "This machine’s settlement was matched without seeing this change. Check the statement again."
+    },
+    "voidedAfterMatch": {
+      "title": "Cancelled after match",
+      "note": "This payment was marked as matched before it was cancelled. Check the statement again.",
+      "by": "Cancelled by"
+    },
+    "recurringTwice": {
+      "title": "Monthly cost recorded again",
+      "paid": "{name} already recorded this cost. If it was paid only once, cancel one.",
+      "skipped": "{name} already skipped this month. Cancel it if it was not paid after all.",
+      "other": "Other record",
+      "someone": "Another staff member"
+    },
+    "cashOutBackdated": {
+      "title": "Wrong date",
+      "note": "The date on {name}’s device was wrong, and the cash taken out is above the daily limit. Check the cash in the drawer.",
+      "someone": "an employee"
     },
     "unrepairable": {
       "title": "Can’t be repaired",

@@ -96,6 +96,7 @@ import {
   paymentAccountsQuery,
   paymentChecksQuery,
   storeStartQuery,
+  paidTwiceQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
 import {
@@ -103,6 +104,7 @@ import {
   moneyRecurringSettledTable,
   recurringCostsQuery,
   recurringDueQuery,
+  recurringTwiceQuery,
 } from './recurring.js';
 import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
@@ -368,6 +370,8 @@ function moneyManifest(
     queries: {
       recurringCosts: recurringCostsQuery,
       recurringDue: recurringDueQuery,
+      recurringTwice: recurringTwiceQuery,
+      paidTwice: paidTwiceQuery,
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,
       customerDeposit: createCustomerDepositQuery(sources),

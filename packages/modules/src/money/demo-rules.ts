@@ -801,7 +801,7 @@ function voidBookEntry(book: DemoBook, input: Input): void {
 function moveBankMoney(book: DemoBook, input: Input): void {
   const from = String(input['from']);
   const to = String(input['to']);
-  const source = kindOf(book, from);
+  const source = kindOf(book, from, true);
   if (source === null || source === DRAWER_KIND) throw refuse('accountNotUsable');
   if (book.drawers.some((row) => row.ref === to)) return requireDrawer(book, to);
   if (kindOf(book, to) !== 'transfer') throw refuse('accountNotUsable');

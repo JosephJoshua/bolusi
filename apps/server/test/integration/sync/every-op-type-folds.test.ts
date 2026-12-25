@@ -121,19 +121,33 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
       builder.append(
         (follows.has(index) || spec.type === 'repair.store_job_taken') && previous !== undefined
           ? { ...spec, timestamp: previous.timestamp }
-          : withTrip(withCountTime(spec, ops), ops),
+          : withPaidMonth(withTrip(withCountTime(spec, ops), ops), previous),
       ),
     );
   });
   return ops;
 }
 
-/** A cash adjustment names when its count was made, which is known only once the count is signed. */
+/**
+ * A cash adjustment names when its count was made, and a drawer's opening money is recorded in the
+ * count's own command: known only once the count is signed.
+ */
 function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec {
   const payload = spec.payload as { countId?: string; countedAt?: number } | undefined;
+  const count = signed.find((op) => op.entityId === payload?.countId);
+  if (spec.type === 'money.drawer_opened' && count !== undefined) {
+    return { ...spec, timestamp: count.timestamp };
+  }
   if (spec.type !== 'money.cash_adjusted' || payload?.countedAt !== 0) return spec;
-  const count = signed.find((op) => op.entityId === payload.countId);
   return { ...spec, payload: { ...payload, countedAt: count?.timestamp } };
+}
+
+/** A monthly cost's month is settled in the command that recorded its cost, just before it. */
+function withPaidMonth(spec: OpSpec, previous: SignedOperation | undefined): OpSpec {
+  const entryId = (spec.payload as { entryId?: string | null } | undefined)?.entryId;
+  if (spec.type !== 'money.recurring_cost_settled' || entryId == null) return spec;
+  if (previous?.entityId !== entryId) throw new Error('the cost of a month comes just before it');
+  return { ...spec, timestamp: previous.timestamp };
 }
 
 /** A return names the trip it ends, and what its technician asks names that return: ids of signed ops. */
@@ -1963,9 +1977,33 @@ function journey(world: ChainWorld): OpSpec[] {
         drawer: 'cash',
         // Filled in with the count's time when signed.
         countedAt: 0,
+        opening: 0,
       }),
-      schemaVersion: 3,
+      schemaVersion: 4,
     },
+    // The very first count of a second drawer, which records what it held in the same command.
+    {
+      type: 'money.account_saved',
+      entityType: 'money_account',
+      entityId: id(0x4c0),
+      payload: { kind: 'drawer', name: 'Laci aksesoris', active: true },
+    },
+    {
+      ...money('money.cash_counted', 0x4c1, {
+        counted: 250_000,
+        note: '',
+        drawer: `account:${id(0x4c0)}`,
+        firstCounted: null,
+        checkedCount: null,
+        expectedSeen: 0,
+      }),
+      schemaVersion: 4,
+    },
+    money('money.drawer_opened', 0x4c2, {
+      drawer: `account:${id(0x4c0)}`,
+      amount: 250_000,
+      countId: id(0x4c1),
+    }),
     // The owner's own category, then a cost with its receipt and other money in, filed under the
     // lists (v3).
     {
@@ -2012,6 +2050,12 @@ function journey(world: ChainWorld): OpSpec[] {
       }),
       schemaVersion: 3,
     },
+    {
+      type: 'money.recurring_cost_settled',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x40f),
+      payload: { month: '2024-09', entryId: id(0x40d) },
+    },
     // The return's shipping, paid from the drawer with the resi as its proof.
     {
       ...money('money.cash_moved', 0x4a0, {
@@ -2030,12 +2074,6 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'purchasing_return_shipping',
       entityId: id(0x4a0),
       payload: { returnId: id(0x630), amount: 25_000, drawer: 'cash' },
-    },
-    {
-      type: 'money.recurring_cost_settled',
-      entityType: 'money_recurring_cost',
-      entityId: id(0x40f),
-      payload: { month: '2024-09', entryId: id(0x40d) },
     },
     {
       type: 'money.recurring_cost_settled',

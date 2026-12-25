@@ -139,7 +139,7 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
     beforeMs: dayStart(today),
   });
   const days = new Map<string, { income: number; costs: number; stock: number; owner: number }>();
-  for (const { day, flow, amount, recurring } of flows) {
+  for (const { day, flow, amount, known } of flows) {
     const sums = days.get(day) ?? { income: 0, costs: 0, stock: 0, owner: 0 };
     days.set(day, sums);
     switch (flow) {
@@ -148,7 +148,7 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
         sums.income += amount;
         break;
       case 'flow.costs':
-        if (!recurring) sums.costs -= amount;
+        if (!known) sums.costs -= amount;
         break;
       case 'flow.advances':
         sums.costs -= amount;
@@ -165,7 +165,7 @@ async function pastDays(db: TenantDb, { storeIds, now }: Scope): Promise<PastDay
       case 'flow.ownerOut':
         sums.owner -= amount;
         break;
-      // Pay and Biaya rutin are known by their own days; the rest happens once.
+      // Pay, Biaya rutin and outside repairs are known by their own days; the rest happens once.
       default:
         break;
     }
@@ -223,6 +223,7 @@ async function payToCome(
       // The server's own reading: nobody is named by it, and its reader was checked above.
       userId: '',
       hasPermission: () => true,
+      limitOf: () => null,
       rolesHeld: () => [],
     };
     const { payPeople } = payModule.queries;

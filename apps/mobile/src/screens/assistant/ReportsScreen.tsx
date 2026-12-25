@@ -19,8 +19,8 @@ import {
   reportPeriodKey,
   reportPeriodLabel,
   reportPeriodOf,
+  reportStoreText,
   reportTakesDays,
-  taxYearOf,
   taxYears,
   type ReportFigure,
   type ReportModel,
@@ -32,6 +32,7 @@ import {
 import { formatTime, t } from '@bolusi/i18n';
 import {
   reportDownload,
+  type ReportFile,
   tableFirst,
   useDaysForm,
   useListDownload,
@@ -45,7 +46,7 @@ import {
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/screens/day-field';
-import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
+import { REPORT_MAX_RECORDS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   ActionChip,
   AmountRow,
@@ -160,12 +161,7 @@ export function ReportsScreen({
         monthForm.asking !== null ? (
           <MonthSheet form={monthForm} />
         ) : records.figure !== null && shown !== null ? (
-          <RecordsSheet
-            figure={records.figure}
-            records={records}
-            fileTitle={`${reportFigureTitle(records.figure)} ${shown.range}`}
-            range={shown.range}
-          />
+          <RecordsSheet figure={records.figure} records={records} range={shown.range} />
         ) : picking === 'period' ? (
           <Sheet
             title={t('auth.overview.periodLabel')}
@@ -224,14 +220,14 @@ export function ReportsScreen({
     >
       <View style={styles.page}>
         {sections}
-        {shown === null ? null : report.report === 'tax' ? (
+        {shown === null && stores.length === 0 ? null : report.report === 'tax' ? (
           // Pajak counts a year: this one so far, or the whole of last year.
           <SegmentedControl<string>
             options={taxYears(storeDayOf(Date.now())).map((year) => ({
               value: year.key,
               label: year.label,
             }))}
-            value={taxYearOf(report.period, storeDayOf(Date.now()))}
+            value={report.period}
             onChange={report.setPeriod}
             layout="fill"
             size="compact"
@@ -304,7 +300,11 @@ export function ReportsScreen({
                 key={`${shown.report}.${table.id}`}
                 table={table}
                 onOpen={openFigure}
-                fileTitle={`${t(`auth.reports.file.${shown.report}`)} ${table.title} ${shown.range}`}
+                file={{
+                  title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
+                  range: shown.range,
+                  store: reportStoreText(shown),
+                }}
               />
             ))}
           </View>
@@ -453,16 +453,14 @@ function TaxCard({
                 fill
                 testID="reports-tax-save"
               />
-              {tax.settings === null ? null : (
-                <Button
-                  label={t('core.action.back')}
-                  variant="secondary"
-                  disabled={form.busy}
-                  onPress={form.cancel}
-                  fill
-                  testID="reports-tax-back"
-                />
-              )}
+              <Button
+                label={t('core.action.back')}
+                variant="secondary"
+                disabled={form.busy}
+                onPress={form.cancel}
+                fill
+                testID="reports-tax-back"
+              />
             </View>
           )}
         </>
@@ -554,18 +552,26 @@ function MonthSheet({ form }: { readonly form: MonthForm }): React.JSX.Element {
 function RecordsSheet({
   figure,
   records,
-  fileTitle,
   range,
 }: {
   readonly figure: ReportFigure;
   readonly records: ReportRecords<ReportFigure, ReportModel, ChartsFailure>;
-  readonly fileTitle: string;
   readonly range: string;
 }): React.JSX.Element {
   const others = openableFigures(figure.table, figure.row);
   const listed = records.state?.kind === 'listed' ? records.state.records : null;
   const table = listed?.tables[0] ?? null;
-  const download = useListDownload(table === null ? null : reportDownload(table, fileTitle), false);
+  const download = useListDownload(
+    table === null || listed === null
+      ? null
+      : reportDownload(table, {
+          title: reportFigureTitle(figure),
+          range: figure.table.asOf ?? range,
+          store: reportStoreText(listed),
+          cut: listed.cut,
+        }),
+    false,
+  );
   return (
     <Sheet
       title={reportFigureTitle(figure)}
@@ -664,16 +670,16 @@ function RecordsSheet({
 
 function ReportTable({
   table,
-  fileTitle,
+  file,
   onOpen,
 }: {
   readonly table: ReportTableModel;
-  readonly fileTitle: string;
+  readonly file: ReportFile;
   /** Opens the records behind a figure. */
   readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
   const download = useListDownload(
-    table.rows.length === 0 ? null : reportDownload(table, fileTitle),
+    table.rows.length === 0 ? null : reportDownload(table, file),
     false,
   );
   const testID = `reports-table-${table.id}`;
@@ -907,6 +913,7 @@ export function BerandaSections({
   onChange,
   attentionLabel,
   ahead = false,
+  reports,
 }: {
   readonly value: BerandaSection;
   readonly onChange: (section: BerandaSection) => void;
@@ -914,6 +921,8 @@ export function BerandaSections({
   readonly attentionLabel?: string | undefined;
   /** Perkiraan uang is theirs to read. */
   readonly ahead?: boolean;
+  /** The reports this person reads (`readableReports`). */
+  readonly reports: readonly ReportId[];
 }): React.JSX.Element {
   const options = [
     ...(attentionLabel === undefined
@@ -921,7 +930,7 @@ export function BerandaSections({
       : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
     { value: 'summary' as BerandaSection, label: t('auth.reports.summary') },
     ...(ahead ? [{ value: 'ahead' as BerandaSection, label: t('auth.ahead.tab') }] : []),
-    ...REPORTS.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
+    ...reports.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
   ];
   return (
     <SegmentedControl<BerandaSection>

@@ -159,11 +159,34 @@ export function StatementCheckDialog({
               {check.heading}
             </p>
             <p className="text-small text-text-muted">{check.period}</p>
+            {check.othersNote === null ? null : (
+              <p className="mt-1 text-small text-text" data-testid={`${testId}.othersNote`}>
+                {check.othersNote}
+              </p>
+            )}
             {check.behind === null ? null : (
-              <p className="mt-1 flex items-center gap-2 text-small text-text-muted">
-                <TriangleAlert size={16} aria-hidden className="shrink-0 text-warning" />
+              <p className="mt-1 flex items-start gap-2 text-small text-text-muted">
+                <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
                 {check.behind}
               </p>
+            )}
+            {check.leftOut === null ? null : (
+              <div className="mt-1 flex items-start justify-between gap-4">
+                <p
+                  className="flex min-w-0 items-start gap-2 text-small text-text-muted"
+                  data-testid={`${testId}.leftOut`}
+                >
+                  <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+                  {check.leftOut}
+                </p>
+                <Button
+                  label={tm('money.statement.pickQris')}
+                  size="sm"
+                  onClick={check.again}
+                  disabled={runner.busy}
+                  data-testid={`${testId}.pickQris`}
+                />
+              </div>
             )}
             {check.matched === null ? null : (
               <div data-testid={`${testId}.found`}>
@@ -199,9 +222,6 @@ export function StatementCheckDialog({
             rows={result.rest}
             testId={`${testId}.rest`}
           />
-          {check.othersNote === null ? null : (
-            <p className="text-small text-text-muted">{check.othersNote}</p>
-          )}
         </div>
       )}
     </MoneyDialog>

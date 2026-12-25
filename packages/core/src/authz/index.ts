@@ -51,6 +51,7 @@ export {
 export {
   allowanceCovers,
   LIMIT_KINDS,
+  limitOfAllowance,
   NO_LIMIT_AMOUNTS,
   parseLimitAmounts,
   type LimitAmounts,

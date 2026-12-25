@@ -3,7 +3,7 @@
 // only draws them. Recording a month opens Kas's store-cost form filled in, because a store cost
 // is saved with its receipt photo like any other.
 import { formatMoney } from '@bolusi/i18n';
-import { storeMonth } from '@bolusi/schemas';
+import { storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
@@ -60,7 +60,7 @@ const MONTH_KEYS = [
 ] as const;
 
 /** "Desember 2026" for `2026-12`. */
-function monthName(month: string): string {
+export function monthName(month: string): string {
   const [year = 0, index = 1] = month.split('-').map(Number);
   return tm(`money.recurring.month.${MONTH_KEYS[index - 1] ?? 'jan'}`, { year });
 }
@@ -94,9 +94,9 @@ export function recurringPrefill(due: RecurringDue): CostPrefill {
   };
 }
 
-/** Whether a month is this month's or an earlier one still unpaid. */
-export function isLate(due: RecurringDue, now: number): boolean {
-  return due.month < storeMonth(now);
+/** Whether its due day has passed, this month's too. */
+export function isLate(due: Pick<RecurringDue, 'dueOn'>, now: number): boolean {
+  return due.dueOn < storeDayOf(now);
 }
 
 /**
@@ -121,7 +121,11 @@ export function useSkipRecurringMonth(
 
 /** Why the form cannot be saved yet, by key; null when it can. */
 type RecurringProblem =
-  'money.recurring.missingName' | 'money.recurring.missingAmount' | 'money.recurring.badDay' | null;
+  | 'money.recurring.missingName'
+  | 'money.recurring.missingAmount'
+  | 'money.recurring.badDay'
+  | 'money.move.hintCategory'
+  | null;
 
 /** The owner's form for a monthly cost: its name, category, amount and due day; and stopping it. */
 export function useRecurringForm(cost: RecurringCost | null, onDone: (notice: string) => void) {
@@ -130,7 +134,8 @@ export function useRecurringForm(cost: RecurringCost | null, onDone: (notice: st
   const lists = useMoneyCategories();
   const categories = categoryChoices('expense', lists);
   const [name, setName] = useState(cost?.name ?? '');
-  const [category, setCategory] = useState<string | null>(cost?.category ?? null);
+  // Undefined until one is picked for a new cost; null for "Lainnya".
+  const [category, setCategory] = useState<string | null | undefined>(cost?.category);
   const [digits, setDigits] = useState(cost === null ? '' : String(cost.amount));
   const [dayText, setDayText] = useState(cost === null ? '1' : String(cost.dueDay));
   const amount = digits === '' ? null : Number(digits);
@@ -143,17 +148,26 @@ export function useRecurringForm(cost: RecurringCost | null, onDone: (notice: st
         ? 'money.recurring.missingAmount'
         : dueDay === null
           ? 'money.recurring.badDay'
-          : null;
+          : category === undefined
+            ? 'money.move.hintCategory'
+            : null;
+  const typed =
+    problem !== null || amount === null || dueDay === null || category === undefined
+      ? null
+      : { name: name.trim(), category, amount, dueDay };
   const save = (active: boolean): void => {
-    if (problem !== null || amount === null || dueDay === null) return;
+    // Stopping needs nothing filled in: with a mistake in the form, it stops as it was saved.
+    const fields =
+      typed ??
+      (active || cost === null
+        ? null
+        : { name: cost.name, category: cost.category, amount: cost.amount, dueDay: cost.dueDay });
+    if (fields === null) return;
     void runner
       .run(() =>
         runtime.run('saveRecurringCost', {
           ...(cost === null ? {} : { id: cost.id }),
-          name: name.trim(),
-          category,
-          amount,
-          dueDay,
+          ...fields,
           active,
         }),
       )
@@ -166,7 +180,7 @@ export function useRecurringForm(cost: RecurringCost | null, onDone: (notice: st
               : cost === null
                 ? 'money.recurring.added'
                 : 'money.recurring.saved',
-            { name: name.trim() },
+            { name: fields.name },
           ),
         );
       });
@@ -189,7 +203,7 @@ export function useRecurringForm(cost: RecurringCost | null, onDone: (notice: st
     problem,
     dirty:
       name !== (cost?.name ?? '') ||
-      category !== (cost?.category ?? null) ||
+      category !== cost?.category ||
       digits !== (cost === null ? '' : String(cost.amount)) ||
       dayText !== (cost === null ? '1' : String(cost.dueDay)),
     /** Saves it reminding every month (and starts a stopped one again). */
