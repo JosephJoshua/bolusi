@@ -42,9 +42,9 @@ export function startTasks({
   return tasks.includes('work') || tasks.length > 1 ? tasks : [];
 }
 
-/** A technician's servisan the bench can move now: theirs, in the store, not waiting for a part. */
+/** A technician's servisan the bench can move now: theirs, on the bench: not sent out, not waiting for a part. */
 export function workNowFilter(userId: string): ListTicketsInput['filter'] {
-  return { ...boardFilter('mine', userId, 0), outcomes: [...LATE_OUTCOMES] };
+  return { ...boardFilter('mine', userId, 0), outcomes: [...LATE_OUTCOMES], outside: false };
 }
 
 /** What someone does in the made-up store: the jobs on their Mulai, and what their role lets them do. */

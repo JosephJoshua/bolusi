@@ -302,7 +302,11 @@ type Page =
       /** A sale opened from a customer's page, shown on its day. */
       readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
     }
-  | { readonly kind: 'customers'; readonly customerId?: string | undefined }
+  | {
+      readonly kind: 'customers';
+      readonly customerId?: string | undefined;
+      readonly list?: 'owing' | undefined;
+    }
   | { readonly kind: 'prices' }
   | {
       readonly kind: 'purchasing';
@@ -1028,7 +1032,7 @@ function CounterPages({
         openBoardOn(place === 'board' ? 'inStore' : place);
         return;
       case 'owing':
-        go({ kind: 'customers' });
+        go({ kind: 'customers', list: 'owing' });
         return;
       case 'parts':
       case 'low':
@@ -2096,6 +2100,7 @@ function CounterPages({
             key={visit}
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
             openCustomerId={page.customerId}
+            openList={page.list}
             onSell={
               showsSale
                 ? (customer) => go({ kind: 'sell', sellTo: { nonce: Date.now(), customer } })

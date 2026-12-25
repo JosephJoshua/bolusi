@@ -132,6 +132,8 @@ export interface CustomersPageProps {
   readonly onOpenSale?: ((saleId: string, soldAt: number) => void) | undefined;
   /** The customer shown as the page opens (a sale's buyer). */
   readonly openCustomerId?: string | undefined;
+  /** The list the page opens on: those who have not paid, from "Tagih bon pelanggan". */
+  readonly openList?: CustomersShown | undefined;
   /** Starts a sale to the customer at Jual; absent where this PC does not sell. */
   readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
 }
@@ -146,6 +148,7 @@ export function CustomersPage({
   onOpenTicket,
   onOpenSale,
   openCustomerId,
+  openList = 'all',
   onSell,
 }: CustomersPageProps): React.JSX.Element {
   const synonyms = useShopSynonyms();
@@ -158,7 +161,7 @@ export function CustomersPage({
   );
   const [selectedId, setSelectedId] = useState<string | null>(openCustomerId ?? null);
   const how = useMemo(() => customerSearch(), []);
-  const [which, setWhich] = useState<CustomersShown>('all');
+  const [which, setWhich] = useState<CustomersShown>(openList);
   const everyone = query.status === 'ready' ? query.data : null;
   const all = useMemo(
     () => (everyone === null ? null : customersShown(everyone, which)),

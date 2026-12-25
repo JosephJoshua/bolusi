@@ -70,7 +70,7 @@ import {
 } from '@bolusi/modules/sales/screens';
 import { cartsLeft, SALES_DOCUMENT_KIND, SALES_PERMISSION } from '@bolusi/modules/sales';
 import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/screens';
-import { SellHome } from './src/screens/sales/SellHome.js';
+import { SellHome, type SellOpenTarget } from './src/screens/sales/SellHome.js';
 import { EverywhereButton } from './src/screens/search/EverywhereButton.js';
 import { ItemsHome, type ItemsOpenTarget } from './src/screens/inventory/ItemsHome.js';
 import { AuditLogScreen } from '@bolusi/modules/audit/screens';
@@ -1673,7 +1673,7 @@ export default function App(props: AppProps): React.JSX.Element {
     selectTab('repair');
   }, [askedBooking, homeTabs, selectTab]);
   // The section of Jual, and of Tim, an answer of Tanya AI opens.
-  const [sellOpen, setSellOpen] = useState<PlaceOpen<PlaceSections['sell']> | null>(null);
+  const [sellOpen, setSellOpen] = useState<PlaceOpen<SellOpenTarget> | null>(null);
   useEffect(() => {
     if (sellOpen !== null) setSellOpen(null);
   }, [sellOpen]);
@@ -2557,7 +2557,7 @@ export default function App(props: AppProps): React.JSX.Element {
           selectTab('repair', 'beranda');
           return;
         case 'owing':
-          setSellOpen({ nonce, target: 'customers' });
+          setSellOpen({ nonce, target: 'owing' });
           selectTab('sell', 'beranda');
           return;
         case 'parts':

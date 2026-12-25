@@ -41,7 +41,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { PastRepairs } from '../../repair/screens/PastRepairs.js';
-import { useDoneNote, type PlaceStep } from '../../screen-kit/index.js';
+import {
+  useDoneNote,
+  usePlaceOpen,
+  type PlaceOpen,
+  type PlaceStep,
+} from '../../screen-kit/index.js';
 import { ListSearchBar, useRowsShown } from '../../screen-kit/screens/list-tools.js';
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import {
@@ -135,6 +140,8 @@ export interface CustomersSurfaceProps {
     | { readonly nonce: number; readonly customerId: string; readonly onBack: () => void }
     | null
     | undefined;
+  /** A list another place asks for: those who have not paid, from "Tagih bon pelanggan". */
+  readonly openList?: PlaceOpen<CustomersShown> | null | undefined;
   /** Published while a customer or one of its steps is open; null on the list. */
   readonly onRegisterStep?: ((step: PlaceStep | null) => void) | undefined;
   /** Starts a sale to the customer at Jual; absent where this device does not sell. */
@@ -175,6 +182,7 @@ export function CustomersSurface({
   receiptPrinter = null,
   documentPrinter = null,
   open = null,
+  openList = null,
   onRegisterStep,
   onSell,
   onExchange,
@@ -189,6 +197,12 @@ export function CustomersSurface({
     setShown({ kind: 'customer', id: open.customerId });
     setReturnTo(() => open.onBack);
   }
+  const [which, setWhich] = useState<CustomersShown>('all');
+  usePlaceOpen(openList, (list) => {
+    setWhich(list);
+    setShown({ kind: 'list' });
+    setReturnTo(null);
+  });
   const leavePage = useCallback((): void => {
     setShown({ kind: 'list' });
     if (returnTo !== null) {
@@ -226,6 +240,8 @@ export function CustomersSurface({
           place={place}
           categories={categoryRows}
           now={now}
+          which={which}
+          onWhich={setWhich}
           onOpen={(id) => setShown({ kind: 'customer', id })}
           testID={testID}
         />
@@ -352,11 +368,15 @@ function CustomerList({
   place,
   categories,
   now,
+  which,
+  onWhich: setWhich,
   onOpen,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
+  readonly which: CustomersShown;
+  readonly onWhich: (which: CustomersShown) => void;
   readonly categories: readonly PriceCategoryRow[];
   readonly now: () => number;
   readonly onOpen: (customerId: string) => void;
@@ -367,7 +387,6 @@ function CustomerList({
   const synonyms = useShopSynonyms();
   const [retry, setRetry] = useState(0);
   const [text, setText] = useState('');
-  const [which, setWhich] = useState<CustomersShown>('all');
   const query = useCustomers(retry);
   const { limit, more } = useRowsShown(text);
   const how = useMemo(() => customerSearch(), []);

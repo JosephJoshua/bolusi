@@ -45,6 +45,9 @@ import { StyleSheet, View } from 'react-native';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 
+/** A section, or Pelanggan on those who have not paid. */
+export type SellOpenTarget = PlaceSections['sell'] | 'owing';
+
 export interface SellHomeProps {
   readonly sales: SalesRuntime;
   readonly inventory: InventoryRuntime;
@@ -65,7 +68,7 @@ export interface SellHomeProps {
   /** A quote to open in Pesanan, once per nonce (a tapped link-order notification). */
   readonly openQuote?: { readonly nonce: number; readonly quoteId: string } | null | undefined;
   /** A section another place asks for. */
-  readonly openSection?: PlaceOpen<Section> | null | undefined;
+  readonly openSection?: PlaceOpen<SellOpenTarget> | null | undefined;
   /** Link orders and agreed quotes waiting in Pesanan, counted on its section. */
   readonly ordersWaiting?: number | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
@@ -119,7 +122,15 @@ export function SellHome({
     setSaleNonce(openSale.nonce);
     setSection('history');
   }
-  usePlaceOpen(openSection, setSection);
+  const [customersOwing, setCustomersOwing] = useState<PlaceOpen<'owing'> | null>(null);
+  usePlaceOpen(openSection, (target) => {
+    if (target !== 'owing') {
+      setSection(target);
+      return;
+    }
+    setCustomersOwing((current) => ({ nonce: (current?.nonce ?? 0) + 1, target }));
+    setSection('customers');
+  });
   const [quoteNonce, setQuoteNonce] = useState<number | null>(null);
   if (openQuote !== null && openQuote.nonce !== quoteNonce && shown.includes('quotes')) {
     setQuoteNonce(openQuote.nonce);
@@ -294,6 +305,7 @@ export function SellHome({
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}
                 open={customerOpen}
+                openList={customersOwing}
                 onRegisterStep={registerCustomersStep}
                 onSell={sells ? sellToCustomer : undefined}
                 onExchange={sells ? sellExchange : undefined}

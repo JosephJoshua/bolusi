@@ -1979,6 +1979,7 @@
       "storeCreated": "Store added",
       "storeRenamed": "Store renamed",
       "tenantSettingsChanged": "Business settings changed",
+      "aheadChanged": "Cash forecast settings changed",
       "aiLimitsChanged": "AI spending limit changed",
       "taxChanged": "Tax settings changed",
       "monthClosed": "Books month closed",
@@ -1995,6 +1996,8 @@
       "heldWorkDeclined": "Held records turned down"
     },
     "field": {
+      "safe": "Safe amount",
+      "payday": "Payday",
       "status": "Status",
       "name": "Name",
       "deviceName": "Device name",

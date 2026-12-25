@@ -118,5 +118,28 @@ for (const [width, height] of [
     // A place picked in the sidebar is not somewhere to come back from.
     await nav('Kas');
     await expect(page.getByTestId('desktop.backTo')).toHaveCount(0);
+
+    // Perlu dicek opens the record a line is about, and "Tagih bon pelanggan" those who owe.
+    for (const [kind, list, shot] of [
+      [/Sampai setelah batas waktu/, 'arrivedLates', 'attention-sale'],
+      [/Kiriman batal diterima/, 'arrivalVoideds', 'attention-kiriman'],
+    ] as const) {
+      await openPlace(page, 'Beranda');
+      await page.getByTestId('nav.attention').click();
+      await page.getByRole('tab', { name: kind }).click();
+      await page.locator(`[data-testid^="repair.desk.attention.${list}.row."]`).first().click();
+      await expect(page.getByTestId('repair.desk.attention.flagged.openRecord')).toBeVisible();
+      await check(`${shot}-${size}`);
+      await page.getByTestId('repair.desk.attention.flagged.openRecord').click();
+      await expect(page.getByTestId('repair.desk.attention.flagged')).toHaveCount(0);
+      await check(`${shot}-opened-${size}`);
+    }
+    await openPlace(page, 'Beranda');
+    await page.getByTestId('nav.ahead').click();
+    await page.getByTestId('desktop.ahead.step.owing.open').click();
+    await expect(
+      page.getByTestId('sales.desk.customers.shown').getByRole('radio', { name: 'Belum lunas' }),
+    ).toBeChecked();
+    await check(`customers-owing-${size}`);
   });
 }
