@@ -26,7 +26,8 @@ import {
 } from './constants.js';
 import { orderActions } from './order-form.js';
 import { ownershipRefusal } from '../inventory/ownership-machine.js';
-import { orderStage } from './queries.js';
+import { extraPieces, orderStage } from './queries.js';
+import { sentBackOf } from './returns/sent-back.js';
 import type { PurchasingDatabase } from './schema.js';
 
 type Rule = OpRule<PurchasingDatabase>;
@@ -41,6 +42,7 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'orderNotFound',
     'receiptNotFound',
     'receiptVoided',
+    'receiptReturned',
     'itemNotFound',
     'notDraft',
     'notOrdered',
@@ -465,8 +467,15 @@ export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promis
     .groupBy('l.itemId')
     .execute();
   const arrived = new Map(came.map((row) => [row.itemId, Number(row.qty)]));
+  const back = (await sentBackOf(db, op.tenantId, [payload.orderId])).get(payload.orderId);
   return ordered.some(
-    (line) => brought.has(line.itemId) && (arrived.get(line.itemId) ?? 0) > Number(line.qty),
+    (line) =>
+      brought.has(line.itemId) &&
+      extraPieces({
+        qty: Number(line.qty),
+        received: arrived.get(line.itemId) ?? 0,
+        returned: back?.get(line.itemId) ?? 0,
+      }) > 0,
   );
 }
 

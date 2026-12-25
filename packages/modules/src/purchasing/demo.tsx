@@ -55,6 +55,7 @@ import {
   orderKept,
   overdueFirst,
   orderStage,
+  voidCoversReturned,
   stillToCome,
   supplierMatches,
   type OrderDetailRow,
@@ -425,6 +426,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         .flatMap((receipt) => receipt.lines)
         .filter((got) => got.itemId === line.itemId)
         .reduce((sum, got) => sum + got.qty, 0),
+      returned: returns.sentBack(order.id, line.itemId),
     }));
   /** How many days each supplier takes to deliver, as Perlu dipesan counts them at `at`. */
   const arrivalsAt = async (at: number | null): Promise<ReadonlyMap<string, ArrivalDays>> => {
@@ -492,6 +494,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         // As `requireReversible`: while all its parts are still here.
         reversible:
           receipt.voidedAt === null &&
+          voidCoversReturned(receipt.lines, linesOf(order)) &&
           receipt.lines.every((line) => (inventory.demoItem(line.itemId)?.onHand ?? 0) >= line.qty),
       })),
     notaPhotos: notaPhotos
@@ -1512,6 +1515,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (receipt === undefined) throw invalid('receiptId', 'unknown');
       if (receipt.voidedAt !== null) {
         throw PURCHASING_REFUSALS.refuse('receiptVoided', { code: 'VALIDATION_FAILED' });
+      }
+      if (!voidCoversReturned(receipt.lines, linesOf(order))) {
+        throw PURCHASING_REFUSALS.refuse('receiptReturned', { code: 'VALIDATION_FAILED' });
       }
       for (const line of receipt.lines) {
         inventory.reverseDemoStock(line.itemId, line.qty, {

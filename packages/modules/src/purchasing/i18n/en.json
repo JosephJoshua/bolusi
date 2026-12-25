@@ -20,6 +20,7 @@
     "supplierRefunded": "Money from supplier received",
     "supplierWordsKept": "Supplier’s nota wording kept",
     "receiptVoided": "Delivery receipt voided",
+    "receiptReturned": "Some of this delivery was already returned to the supplier, so it cannot be voided.",
     "gudangPaid": "Payment to Gudang",
     "gudangPaymentVoided": "Payment to Gudang cancelled",
     "returnSettlementVoided": "Return result voided",

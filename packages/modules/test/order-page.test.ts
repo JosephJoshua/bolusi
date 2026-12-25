@@ -32,6 +32,7 @@ const lineOf = (qty: number, received: number) => ({
   name: 'LCD Redmi 9',
   qty,
   received,
+  returned: 0,
   inPack: null,
   itemPack: null,
 });

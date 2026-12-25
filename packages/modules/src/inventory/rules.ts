@@ -953,6 +953,14 @@ export function receiptReversedRule(sources: AllStockSourceTargets): Rule {
         details: { field: 'source.id', issue: 'already voided' },
       });
     }
+    await sources[payload.source.kind].checkVoid?.({
+      db: ctx.db,
+      tenantId: op.tenantId,
+      storeId: op.storeId ?? '',
+      sourceId: payload.source.id,
+      itemId: payload.itemId,
+      qty: payload.qty,
+    });
     await requireReversible(ctx.db, op, [payload]);
   };
 }

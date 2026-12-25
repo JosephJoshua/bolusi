@@ -20,6 +20,7 @@
     "supplierRefunded": "Uang dari supplier diterima",
     "supplierWordsKept": "Nama barang di nota supplier disimpan",
     "receiptVoided": "Penerimaan barang dibatalkan",
+    "receiptReturned": "Sebagian barang penerimaan ini sudah diretur ke supplier, jadi tidak dapat dibatalkan.",
     "gudangPaid": "Gudang dibayar",
     "gudangPaymentVoided": "Pembayaran ke Gudang dibatalkan",
     "returnSettlementVoided": "Hasil retur dibatalkan",

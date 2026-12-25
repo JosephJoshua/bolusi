@@ -33,6 +33,7 @@ import {
 } from './constants.js';
 import { MAX_NOTA_WORD } from './nota-match.js';
 import { supplierOrderSupplies } from './reorder-supplies.js';
+import { sentBackOf } from './returns/sent-back.js';
 import type { PurchasingDatabase } from './schema.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
@@ -75,6 +76,8 @@ export interface OrderLineRow {
   /** Always pieces. */
   readonly qty: number;
   readonly received: number;
+  /** Pieces sent back to the supplier from this order (returns/sent-back.ts). */
+  readonly returned: number;
   /** The pack it was ordered in (`qty` is a whole number of them); null when ordered by the piece. */
   readonly inPack: ItemPack | null;
   /** The part's "Satuan beli" now, so a draft may switch the line to packs. */
@@ -140,10 +143,22 @@ export interface ReceiptCostRow {
   readonly totalCost: number | null;
 }
 
+/**
+ * Pieces of a line this store holds above what was ordered: what came, less what already went back
+ * to the supplier. Below zero while some are still to come or were sent back.
+ */
+export function extraPieces(line: {
+  readonly qty: number;
+  readonly received: number;
+  readonly returned?: number;
+}): number {
+  return line.received - (line.returned ?? 0) - line.qty;
+}
+
 /** How an order reads, from what it is and what has arrived on each of its lines. */
 export function orderStage(
   status: OrderStatus,
-  lines: readonly { readonly qty: number; readonly received: number }[],
+  lines: readonly { readonly qty: number; readonly received: number; readonly returned?: number }[],
 ): OrderStage {
   return stageOf(status, totalsOf(lines));
 }
@@ -157,12 +172,12 @@ interface OrderTotals {
   readonly arrived: number;
   /** Lines with parts still to come. */
   readonly short: number;
-  /** Lines more arrived on than were ordered. */
+  /** Lines holding more than was ordered (`extraPieces`). */
   readonly over: number;
 }
 
 function totalsOf(
-  lines: readonly { readonly qty: number; readonly received: number }[],
+  lines: readonly { readonly qty: number; readonly received: number; readonly returned?: number }[],
 ): OrderTotals {
   return {
     lines: lines.length,
@@ -170,7 +185,7 @@ function totalsOf(
     receivedQty: lines.reduce((sum, line) => sum + line.received, 0),
     arrived: lines.filter((line) => line.received !== 0).length,
     short: lines.filter((line) => line.received < line.qty).length,
-    over: lines.filter((line) => line.received > line.qty).length,
+    over: lines.filter((line) => extraPieces(line) > 0).length,
   };
 }
 
@@ -183,8 +198,24 @@ function stageOf(status: OrderStatus, totals: OrderTotals): OrderStage {
 }
 
 /** Whether some part came in above what was ordered, even while other parts are still to come. */
-export function cameOver(lines: readonly { readonly qty: number; readonly received: number }[]) {
-  return lines.some((line) => line.received > line.qty);
+export function cameOver(
+  lines: readonly { readonly qty: number; readonly received: number; readonly returned?: number }[],
+) {
+  return lines.some((line) => extraPieces(line) > 0);
+}
+
+/**
+ * Whether the order's other deliveries still cover what went back to the supplier, so voiding this
+ * one takes out only pieces that never left (stock-source.ts refuses the rest).
+ */
+export function voidCoversReturned(
+  receiptLines: readonly { readonly itemId: string; readonly qty: number }[],
+  orderLines: readonly Pick<OrderLineRow, 'itemId' | 'received' | 'returned'>[],
+): boolean {
+  return receiptLines.every((line) => {
+    const of = orderLines.find((one) => one.itemId === line.itemId);
+    return of === undefined || of.returned <= 0 || of.received - line.qty >= of.returned;
+  });
 }
 
 /** What is still to come on each line: ordered minus arrived, never below zero. */
@@ -244,6 +275,7 @@ export async function linesOf(
   const arrived = new Map(
     received.map((row) => [`${row.orderId}:${row.itemId}`, Number(row.received)]),
   );
+  const sentBack = await sentBackOf(qctx.db, qctx.tenantId, orderIds);
   // In chunks: SQLite caps how many values one statement binds.
   const itemIds = [...new Set(lines.map((line) => line.itemId))];
   const itemPacks = new Map<string, ItemPack | null>();
@@ -258,6 +290,7 @@ export async function linesOf(
       name: line.itemName,
       qty: Number(line.qty),
       received: arrived.get(`${line.orderId}:${line.itemId}`) ?? 0,
+      returned: sentBack.get(line.orderId)?.get(line.itemId) ?? 0,
       inPack: packOf(line),
       itemPack: itemPacks.get(line.itemId) ?? null,
     });
@@ -314,6 +347,11 @@ async function orderTotalsOf(
         short: Number(row.short),
         over: Number(row.over),
       });
+    }
+    // The few orders with pieces sent back count those too, from their lines.
+    const returned = [...(await sentBackOf(qctx.db, qctx.tenantId, ids)).keys()];
+    for (const [orderId, lines] of await linesOf(qctx, returned)) {
+      totals.set(orderId, totalsOf(lines));
     }
   }
   return totals;
@@ -552,6 +590,7 @@ export async function getOrderHandler(
   const row = await storeOrders(qctx).where('o.id', '=', input.orderId).executeTakeFirst();
   if (row === undefined) return { rows: [], nextCursor: null };
   const lines = (await linesOf(qctx, [row.id])).get(row.id) ?? [];
+  const orderLines = lines;
   const [order] = await withOverdue(qctx, [toOrder(row, totalsOf(lines))], input.now);
   const names = new Map(lines.map((line) => [line.itemId, line.name]));
   const receipts = await qctx.db
@@ -632,6 +671,7 @@ export async function getOrderHandler(
               voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
               reversible:
                 receipt.voidedAt === null &&
+                voidCoversReturned(lines, orderLines) &&
                 (await isReversible(
                   qctx.db as unknown as Kysely<InventoryDatabase>,
                   { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },

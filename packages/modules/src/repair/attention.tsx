@@ -1153,7 +1153,7 @@ function handoverPhotoRow(flag: HandoverPhotoFlag, readAt: number): FlaggedRow {
  */
 function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
   const { receipt, over } = delivery;
-  const extra = over.reduce((sum, line) => sum + line.received - line.qty, 0);
+  const extra = over.reduce((sum, line) => sum + line.extra, 0);
   const parts = over.map((line) => line.name).join(', ');
   return {
     conflictId: delivery.conflictId,
@@ -1164,10 +1164,12 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
     at: receipt.at,
     stake: null,
     line: {
-      what: parts === '' ? delivery.orderNumber : parts,
-      value: extra > 0 ? tn('repair.attention.orderOver.value', { count: extra }) : null,
+      what: parts,
+      value: tn('repair.attention.orderOver.value', { count: extra }),
       on: `${delivery.orderNumber} · ${delivery.supplierName}`,
-      note: receipt.note,
+      note: delivery.cancelled
+        ? [tn('repair.attention.orderOver.cancelled'), receipt.note].filter(Boolean).join(' ')
+        : receipt.note,
       meta: metaLine(receipt.userName, receipt.at, readAt),
       tone: 'text',
     },
@@ -1175,14 +1177,14 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
       // One part over (the usual case) reads as two short facts; several name each part.
       ...(over.length === 1
         ? [
-            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.qty) },
+            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.ordered) },
             { label: tn('repair.attention.fact.arrived'), value: String(over[0]!.received) },
           ]
         : over.map((line) => ({
             label: line.name,
             value: tn('repair.attention.orderOver.arrived', {
               received: line.received,
-              ordered: line.qty,
+              ordered: line.ordered,
             }),
           }))),
       { label: tn('repair.attention.fact.receivedAt'), value: factDateTime(receipt.at) },
