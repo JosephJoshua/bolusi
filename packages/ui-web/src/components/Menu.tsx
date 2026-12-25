@@ -1,7 +1,7 @@
 import * as RadixMenu from '@radix-ui/react-dropdown-menu';
 import { clsx } from 'clsx';
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Tooltip } from './Tooltip.js';
 
@@ -35,12 +35,14 @@ export function Menu({
   readonly header?: ReactNode;
   readonly align?: 'start' | 'end';
 }): React.JSX.Element {
+  // A tooltip still on its way as the menu opens would lie over it and take the first Escape.
+  const [open, setOpen] = useState(false);
   return (
-    <RadixMenu.Root>
+    <RadixMenu.Root open={open} onOpenChange={setOpen}>
       {tooltip === undefined ? (
         <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
       ) : (
-        <Tooltip label={tooltip.label} side={tooltip.side}>
+        <Tooltip label={tooltip.label} side={tooltip.side} disabled={open}>
           <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
         </Tooltip>
       )}
