@@ -2,7 +2,7 @@
 // each priced at the customer's category with its stock, a click adding one; the cart and the
 // payment on the right, saved with Enter-free clicks only. The rules live in `useSale`, the same
 // as the phone's.
-import { formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, formatPhone, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -1675,7 +1675,7 @@ function CustomerDialog({
                             </span>
                             {row.phone === null ? null : (
                               <span className="tabular block text-small text-text-muted">
-                                {row.phone}
+                                {formatPhone(row.phone)}
                               </span>
                             )}
                           </span>

@@ -1,7 +1,12 @@
 import { initI18n, keepCodeWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import { customerBill, owedLine, type CustomerDebt } from '../src/sales/customer-owed.js';
+import {
+  customerBill,
+  owedLine,
+  theirDebts,
+  type CustomerDebt,
+} from '../src/sales/customer-owed.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
@@ -31,6 +36,26 @@ function debt(over: Partial<CustomerDebt>): CustomerDebt {
 const terms = (bonDays: number, bonLimit = 0) => ({ bonDays, bonLimit });
 
 describe('a customer debt as their page lists it', () => {
+  test('a bon from before Bolusi that fell due before a sale is paid first, though entered later', () => {
+    const sale = debt({ documentId: 'sale', since: NOW - 3 * DAY });
+    const opening = {
+      ...sale,
+      documentKind: 'sales.opening_bon',
+      documentId: 'opening',
+      since: NOW - DAY,
+    };
+    const listed = theirDebts(
+      [sale, opening].map((row) => ({ ...row, customer: null })),
+      [
+        { documentKind: sale.documentKind, documentId: 'sale', dueOn: null },
+        { documentKind: opening.documentKind, documentId: 'opening', dueOn: NOW - 9 * DAY },
+      ],
+      new Set(),
+      'Yakobus Mandowen',
+    );
+    expect(listed.map((row) => row.documentId)).toEqual(['opening', 'sale']);
+  });
+
   test('a sale on bon falls due by the category days and opens its sale', () => {
     const line = owedLine(debt({}), terms(14), NOW);
     expect(line).toMatchObject({

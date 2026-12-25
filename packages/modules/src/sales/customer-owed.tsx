@@ -48,20 +48,30 @@ export interface CustomerDebt extends NamedBalance {
   readonly dueOn: number | null;
 }
 
-/** Kas's open balances kept to the customer's own servisan and bon (`customerBons`). */
-function theirDebts(
+/**
+ * When a debt began. A bon from before Bolusi was entered long after it began, so one that fell due
+ * before then goes by its due day.
+ */
+function debtSince(debt: CustomerDebt): number {
+  return debt.dueOn === null ? debt.since : Math.min(debt.since, debt.dueOn);
+}
+
+/** Kas's open balances kept to the customer's own servisan and bon (`customerBons`), oldest first. */
+export function theirDebts(
   open: readonly NamedBalance[],
   bons: readonly CustomerBonRow[],
   tickets: ReadonlySet<string>,
   customerName: string,
 ): CustomerDebt[] {
   const due = new Map(bons.map((bon) => [`${bon.documentKind}:${bon.documentId}`, bon.dueOn]));
-  return open.flatMap((row) => {
-    const key = `${row.documentKind}:${row.documentId}`;
-    const theirs =
-      (row.documentKind === REPAIR_DOCUMENT_KIND && tickets.has(row.documentId)) || due.has(key);
-    return theirs ? [{ ...row, customer: customerName, dueOn: due.get(key) ?? null }] : [];
-  });
+  return open
+    .flatMap((row) => {
+      const key = `${row.documentKind}:${row.documentId}`;
+      const theirs =
+        (row.documentKind === REPAIR_DOCUMENT_KIND && tickets.has(row.documentId)) || due.has(key);
+      return theirs ? [{ ...row, customer: customerName, dueOn: due.get(key) ?? null }] : [];
+    })
+    .sort((a, b) => debtSince(a) - debtSince(b));
 }
 
 /**
@@ -100,7 +110,7 @@ export function useCustomerOwed(
 
 /**
  * What the customer still owes on bon here, read where Jual runs (its sales and Kas):
- * the checkout's way to settle an overdue bon before a new one. Oldest first, as Kas lists them.
+ * the checkout's way to settle an overdue bon before a new one. Oldest first.
  */
 export function useCustomerBonOwed(
   customerId: string,

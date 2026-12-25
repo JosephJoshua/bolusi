@@ -7,6 +7,7 @@
 import {
   formatDayInText,
   formatMoney,
+  formatPhone,
   joinFactsWhole,
   keepCodeWhole,
   t,
@@ -1090,7 +1091,7 @@ function CustomerStep({
           <ListRow
             key={row.id}
             primaryText={row.name}
-            secondaryText={row.phone ?? undefined}
+            secondaryText={row.phone === null ? undefined : formatPhone(row.phone)}
             secondaryAside={
               row.atUmum ? undefined : <Text style={styles.rowCategory}>{row.categoryName}</Text>
             }
