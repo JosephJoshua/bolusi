@@ -1,5 +1,7 @@
 // Laporan over HTTP: fixed reports for a period beside the one before, counted as the person, each
 // column read only in the stores where they hold its permission.
+import { readableReports } from '@bolusi/modules/repair';
+import { permissionsFor, PRESET_ROLE_ABILITIES } from '@bolusi/modules';
 import { REPORT_DRILLS, REPORTS, type ReportId, type ReportRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -183,6 +185,33 @@ async function moved(
     })
     .execute();
 }
+
+test('the tabs a Manajer is not offered are the reports with nothing for them to read', async () => {
+  const { p, storeA, manager, line, report } = await setup();
+  await line(storeA, 'income:repair', NOV15, 0, 500_000);
+  await line(storeA, 'cash', NOV15, 500_000);
+  await h.idb.db
+    .insertInto('taxSettings')
+    .values({
+      tenantId: p.tenantId,
+      form: 'person',
+      pkp: false,
+      finalUntil: null,
+      updatedAt: String(NOV15),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  const held = permissionsFor(new Set(PRESET_ROLE_ABILITIES.manager));
+  const offered = readableReports({ hasPermission: (id) => held.includes(id) }, false);
+  for (const id of REPORTS) {
+    // The whole of a past year, as Untuk akuntan and Pajak ask for it.
+    const asked = { report: id, from: '2026-01-01', to: '2026-12-31' };
+    const theirs = await report(manager, asked);
+    expect(theirs.status, id).toBe(200);
+    expect(theirs.body.tables.length > 0, id).toBe(offered.includes(id));
+    expect((await report(p.ownerUserId, asked)).body.tables.length, id).toBeGreaterThan(0);
+  }
+});
 
 test('Perbandingan toko sets each store beside the period before; a Manajer sees no profit', async () => {
   const { p, storeA, storeB, manager, line, payment, report } = await setup();

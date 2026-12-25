@@ -154,6 +154,7 @@ export {
   type DaysForm,
   type RecordsState,
   type Report,
+  type ReportFile,
   type ReportRecords,
   type ReportRows,
   type ReportSheetTable,

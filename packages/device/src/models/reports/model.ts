@@ -25,18 +25,33 @@ import type {
 
 import { aiDayName, aiMonthName } from '../ai-limits/model.js';
 
-/** The quick periods every report offers; a month of the last year is picked apart. */
-export const REPORT_PERIODS = ['thisMonth', 'lastMonth', 'last7', 'thisYear'] as const;
-export type ReportPreset = (typeof REPORT_PERIODS)[number];
+/** The quick periods; a month of the last year is picked apart. */
+const REPORT_PRESETS = ['thisMonth', 'lastMonth', 'last7', 'thisYear', 'lastYear'] as const;
+export type ReportPreset = (typeof REPORT_PRESETS)[number];
 
-/** The quick periods a report offers: Neraca saldo closes books by month or year, never by a week. */
+/**
+ * The quick periods a report offers. Neraca saldo closes books by month or year, never by a week,
+ * and Pajak by year alone; both offer the whole of last year, which is filed early in this one.
+ */
 export function reportPeriods(report: ReportId): readonly ReportPreset[] {
-  return report === 'accountant' ? REPORT_PERIODS.filter((one) => one !== 'last7') : REPORT_PERIODS;
+  if (report === 'tax') return ['thisYear', 'lastYear'];
+  if (report === 'accountant') return ['thisMonth', 'lastMonth', 'thisYear', 'lastYear'];
+  return ['thisMonth', 'lastMonth', 'last7', 'thisYear'];
 }
 
-/** The period a report opens on when picked: the one open, unless it does not offer it. */
-export function reportPeriodFor(report: ReportId, period: string): string {
+/**
+ * The period a report shows, given the one the person picked: that one, unless the report does not
+ * offer it. Pajak counts whole years, so it shows the year the picked period ends in.
+ */
+export function reportPeriodFor(
+  report: ReportId,
+  period: string,
+  today: string = storeDayOf(Date.now()),
+): string {
   const asked = reportPeriodOf(period);
+  if (report === 'tax') {
+    return reportRange(asked, today).to.slice(0, 4) === today.slice(0, 4) ? 'thisYear' : 'lastYear';
+  }
   const offered =
     asked.kind === 'preset'
       ? reportPeriods(report).includes(asked.preset)
@@ -71,28 +86,18 @@ export function reportPeriodOf(key: string): ReportPeriod {
   if (key.startsWith('month:')) return { kind: 'month', month: key.slice('month:'.length) };
   const [, from, to] = /^days:([\d-]+):([\d-]+)$/.exec(key) ?? [];
   if (from !== undefined && to !== undefined) return { kind: 'days', from, to };
-  const preset = REPORT_PERIODS.find((one) => one === key);
+  const preset = REPORT_PRESETS.find((one) => one === key);
   return { kind: 'preset', preset: preset ?? 'thisMonth' };
 }
 
-/**
- * Pajak counts a year, January up to the period's end: it offers this year so far and the whole of
- * last year, as period keys.
- */
+/** Pajak's periods by their year: this one so far, and the whole of last year. */
 export function taxYears(
   today: string,
-): readonly { readonly key: string; readonly label: string }[] {
-  const year = Number(today.slice(0, 4));
-  return [
-    { key: 'thisYear', label: String(year) },
-    { key: `month:${String(year - 1)}-12`, label: String(year - 1) },
-  ];
-}
-
-/** Which of `taxYears` a period shows: the year its last day is in. */
-export function taxYearOf(period: string, today: string): string {
-  const year = reportRange(reportPeriodOf(period), today).to.slice(0, 4);
-  return year === today.slice(0, 4) ? 'thisYear' : `month:${year}-12`;
+): readonly { readonly key: ReportPreset; readonly label: string }[] {
+  return reportPeriods('tax').map((key) => ({
+    key,
+    label: reportRange({ kind: 'preset', preset: key }, today).to.slice(0, 4),
+  }));
 }
 
 /** How many past months the month picker offers. */
@@ -136,6 +141,10 @@ export function reportRange(
       return { from: shiftDay(today, -6), to: today };
     case 'thisYear':
       return { from: `${today.slice(0, 4)}-01-01`, to: today };
+    case 'lastYear': {
+      const year = String(Number(today.slice(0, 4)) - 1);
+      return { from: `${year}-01-01`, to: `${year}-12-31` };
+    }
   }
 }
 
@@ -376,20 +385,27 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
   }
 }
 
+/** Columns and totals that are a result, better when higher whatever side of zero it is on. */
+const RESULT_COLUMNS: ReadonlySet<ReportColumnId> = new Set(['profit', 'margin']);
+const RESULT_TERMS: ReadonlySet<string> = new Set(['netProfit', 'flow.closing', 'equity.owner']);
+
 /**
  * How a figure moved, in the owner's words: "naik 10%", "turun Rp 35.000". A figure moves by its
- * size, so a cost that grows "naik" though it is drawn below zero; only a figure that crossed zero
- * (a profit turned loss) moves by its sign. A share moves by points; an amount that crossed or
- * started from zero moves by rupiah, as a percent of it says nothing.
+ * size, so a cost that grows "naik" though it is drawn below zero; a `result` (a profit, what the
+ * owner holds) moves by its sign, so a loss that grows "turun", as does a figure that crossed zero.
+ * A share moves by points; an amount that crossed or started from zero, or a result below it,
+ * moves by rupiah, as a percent of it says nothing.
  */
 function changeOf(
   column: ReportColumn,
   now: number | null,
   before: number | null,
+  result: boolean,
 ): { readonly full: string; readonly short: string } | null {
   if (!column.compares || now === null || before === null || now === before) return null;
   const crossed = (now < 0 && before > 0) || (now > 0 && before < 0);
-  const up = crossed ? now > before : Math.abs(now) > Math.abs(before);
+  const signed = crossed || (result && (now < 0 || before < 0));
+  const up = signed ? now > before : Math.abs(now) > Math.abs(before);
   const said = (change: string) => ({
     full: t(up ? 'auth.reports.up' : 'auth.reports.down', { change }),
     short: `${up ? '↑' : '↓'}\u00a0${change}`,
@@ -399,7 +415,7 @@ function changeOf(
     // The share it was, as people read it ("turun dari 30%" under 25,6%), not a difference in points.
     return said(t('auth.reports.from', { before: percent(before) }));
   }
-  if (column.unit === 'rupiah' && (crossed || before === 0)) {
+  if (column.unit === 'rupiah' && (signed || before === 0)) {
     return before === 0 && now > 0 ? started() : said(formatMoney(Math.abs(now - before)));
   }
   if (before === 0) return started();
@@ -465,7 +481,12 @@ function rowModel(
         row.term === 'line.correction' ||
         row.term === 'flow.correction'
           ? null
-          : changeOf(column, value, before);
+          : changeOf(
+              column,
+              value,
+              before,
+              RESULT_COLUMNS.has(column.id) || RESULT_TERMS.has(row.term ?? ''),
+            );
       return {
         value,
         // An account sits on one side: the other is left blank, as an accountant writes it.
@@ -662,6 +683,12 @@ export function openableFigures(
         (other) => drillList(table.id, other.id) === drillList(table.id, column.id),
       ) === index,
   );
+}
+
+/** The store a report's file is of: the one it counts, or "Semua toko". */
+export function reportStoreText(report: ReportModel): string {
+  const [only, another] = report.stores;
+  return only !== undefined && another === undefined ? only.name : t('auth.overview.allStores');
 }
 
 /** What the server is asked for a figure's records. */
