@@ -1,8 +1,10 @@
 // Laporan over HTTP: fixed reports for a period beside the one before, counted as the person, each
 // column read only in the stores where they hold its permission.
+import type { TenantDb } from '@bolusi/db-server';
 import { REPORT_DRILLS, REPORTS, type ReportId, type ReportRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import { findOwing, findRepairs } from '../../../src/ai/records.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import {
   asPerson,
@@ -511,6 +513,105 @@ test('Uang splits payments by method, ages what customers and stores still owe',
   // Supplier bills show buy prices: a Manajer gets no supplier table.
   const theirs = await report(manager, { report: 'money', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['methods', 'owed']);
+});
+
+test('a servisan whose handover was taken back is no debt until it goes home again, then from that day', async () => {
+  h.clock.set(Date.UTC(2026, 11, 9));
+  const { p, storeA, line, report } = await setup();
+  const ticket = uuidv7(OCT15);
+  const customer = uuidv7(OCT15 - 1);
+  const scope = { tenantId: p.tenantId, storeId: storeA };
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      ...scope,
+      id: customer,
+      name: 'Yohana Wenda',
+      createdBy: p.ownerUserId,
+      createdAt: String(OCT15),
+      updatedBy: p.ownerUserId,
+      updatedAt: String(OCT15),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('repairTickets')
+    .values({
+      ...scope,
+      id: ticket,
+      ticketNumber: 'K-0001',
+      customerId: customer,
+      deviceBrand: 'Samsung',
+      deviceModel: 'A55',
+      deviceColor: '',
+      complaint: 'LCD',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      location: 'in_store',
+      outcome: 'repaired',
+      quoteTotal: '300000',
+      createdAt: String(OCT15),
+      createdBy: p.ownerUserId,
+      updatedAt: String(OCT15),
+    })
+    .execute();
+  const event = (kind: string, at: number) =>
+    h.idb.db
+      .insertInto('repairTicketEvents')
+      .values({
+        ...scope,
+        id: uuidv7(at),
+        ticketId: ticket,
+        kind,
+        actorId: p.ownerUserId,
+        at: String(at),
+        detailJson: '{}',
+      })
+      .execute();
+  await line(storeA, 'receivable', OCT15, 300_000, 0, ticket);
+  await event('repair.device_returned', OCT15);
+  await event('repair.handover_reversed', NOV15);
+  const days = (from: string, to: string) => ({ report: 'money', from, to, storeId: storeA });
+  const owed = async (from: string, to: string) =>
+    (await report(p.ownerUserId, days(from, to))).body.tables[1]!.rows.flatMap((row) =>
+      row.values[0] === 0 ? [] : [[row.term, ...row.values]],
+    );
+  const asked = async () => {
+    const db = h.idb.db as unknown as TenantDb;
+    const where = {
+      storeIds: [storeA],
+      storeNames: new Map([[storeA, 'Sorong Kota']]),
+      now: h.clock.now(),
+    };
+    const repairs = await findRepairs(db, { ...where, moneyIds: [storeA] });
+    return [(await findOwing(db, where)).totalRp, repairs.rows[0]?.owed];
+  };
+  // Owed at the end of October; back in the store in November.
+  expect(await owed('2026-10-01', '2026-10-31')).toStrictEqual([['age.upTo30', 300_000, 1]]);
+  expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
+  expect(await asked()).toStrictEqual([0, 0]);
+  const listed = await report(p.ownerUserId, {
+    ...days('2026-11-01', '2026-11-30'),
+    open: { table: 'owed', column: 'unpaid', row: '' },
+  });
+  expect(listed.body.tables[0]!.rows).toStrictEqual([]);
+  // Neraca is the ledger's, which holds the charge all along.
+  const [assets] = (
+    await report(p.ownerUserId, { ...days('2026-11-01', '2026-11-30'), report: 'balance' })
+  ).body.tables;
+  expect(assets!.rows.find((row) => row.term === 'asset.receivable')!.values).toStrictEqual([
+    300_000,
+  ]);
+
+  await event('repair.device_returned', NOV15 + 20 * DAY);
+  await h.idb.db
+    .updateTable('repairTickets')
+    .set({ location: 'returned' })
+    .where('id', '=', ticket)
+    .execute();
+  expect(await owed('2026-12-01', '2026-12-09')).toStrictEqual([['age.upTo30', 300_000, 1]]);
+  expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
+  expect(await asked()).toStrictEqual([300_000, 300_000]);
 });
 
 test('a period longer than the limit, or ending before it starts, is refused', async () => {

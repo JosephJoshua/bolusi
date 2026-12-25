@@ -1156,7 +1156,8 @@ Agreed with Joseph for customers who bring phones often, such as other shops (ko
   approver reads the limit and what is owed already. A customer without a bon limit is unchanged: an
   unpaid servisan there is an owner's one-off word, not bon. Which of the two it is stays as it was
   at the handover, whatever their limit becomes later. A handover taken back is no debt until the
-  phone goes home again, and is then due from that day; what was paid stays on the servisan.
+  phone goes home again, and is then due from that day; what was paid stays on the servisan. Laporan
+  and Tanya AI count it the same way; Neraca keeps the ledger's.
 
 ## POS: selling goods (2026-12-01)
 
