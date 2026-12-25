@@ -1,6 +1,7 @@
 // "Cocokkan dengan file" (2026-12-24): what each store that uses a bank account recorded into it, and
 // until when all its devices have reported, so a line that is another device's or store's money is
-// never lent to a payment here. Amounts and times only, and only for someone who may tick payments
+// never lent to a payment here. Amounts and times (and which of the asking store's own devices is
+// late) only, and only for someone who may tick payments
 // and read Kas at every one of those stores: with one left out, its lines would look like somebody
 // else's. Of an account only the asking store uses, ticking payments is enough, as on the device.
 import type { TenantDb } from '@bolusi/db-server';
@@ -121,7 +122,7 @@ export async function statementElsewhere(
     .execute();
   const devices = await db
     .selectFrom('devices')
-    .select(['storeId', 'lastSeenAt', 'lastSyncAt'])
+    .select(['storeId', 'name', 'lastSeenAt', 'lastSyncAt'])
     .where('storeId', 'in', ids)
     .where('status', '=', 'active')
     .where('id', '!=', asking.deviceId)
@@ -132,14 +133,19 @@ export async function statementElsewhere(
       readsAt(db, scope, id, (permission) => may(permission, id)),
       ask,
     );
-    const heard = devices
+    const [late] = devices
       .filter((device) => device.storeId === id)
-      .map(({ lastSeenAt, lastSyncAt }) => Math.max(Number(lastSeenAt), Number(lastSyncAt)))
-      .filter((at) => at >= now - IN_USE_MS && at < now - IN_TOUCH_MS);
+      .map(({ name: device, lastSeenAt, lastSyncAt }) => ({
+        device,
+        at: Math.max(Number(lastSeenAt), Number(lastSyncAt)),
+      }))
+      .filter(({ at }) => at >= now - IN_USE_MS && at < now - IN_TOUCH_MS)
+      .sort((a, b) => a.at - b.at);
     answer.push({
       id,
       name,
-      reportedUntil: heard.length === 0 ? null : Math.min(...heard),
+      reportedUntil: late?.at ?? null,
+      lateDevice: id === asking.storeId ? (late?.device ?? null) : null,
       bank: [...(checks.get(ask.bankId) ?? []).map(claimOf), ...others],
       qris: ask.qrisIds.map((accountId) => ({
         accountId,

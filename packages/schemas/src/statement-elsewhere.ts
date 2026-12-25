@@ -39,6 +39,11 @@ export const StatementElsewhereRes = z
            * all of them are in touch now, or it has none.
            */
           reportedUntil: z.number().int().nullable(),
+          /**
+           * The name of the device `reportedUntil` is of, for the asking store's own devices only;
+           * null for another store's, for one without a name, and when all are in touch.
+           */
+          lateDevice: z.string().nullable(),
           /** Money it recorded into the bank account itself. */
           bank: z.array(zMoneyIn),
           /** Payments through each QRIS asked about. */

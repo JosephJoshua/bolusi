@@ -746,7 +746,7 @@
       "behind": "The other stores have not sent their data for the days in this file. Try again once they are online.",
       "offlineHere": "Internet is needed to be sure that every device of this store has sent its data. Connect, then pick the file again.",
       "unavailableHere": "The data of this store’s other devices cannot be confirmed right now. Try again later.",
-      "behindHere": "A device of this store has not sent its data for the days in this file. Connect it to the internet, then pick the file again."
+      "behindHere": "The data of {device} for the days in this file has not been sent. Connect it and pick the file again, or block it in Devices if it is no longer used."
     },
     "stepDownload": "Download the statement from internet banking (Excel or CSV).",
     "stepPick": "Choose that file here.",
@@ -760,7 +760,8 @@
     "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
     "behind": "Matched up to {to} because {store} was last connected {day}.",
-    "behindHere": "Matched up to {to} because a device of this store was last connected {day}. Connect it, then pick the file again.",
+    "behindHere": "Matched up to {to} because {device} was last connected {day}. Connect it and pick the file again, or block it in Devices if it is no longer used.",
+    "unnamedDevice": "an unnamed device",
     "leftOut": "{count} QRIS payments were not matched because their QRIS is not chosen for this account."
   },
   "receiptScan": {

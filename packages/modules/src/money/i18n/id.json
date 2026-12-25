@@ -746,7 +746,7 @@
       "behind": "Data toko lain untuk tanggal di file ini belum masuk. Coba lagi setelah toko itu tersambung internet.",
       "offlineHere": "Perlu internet untuk memastikan data dari semua perangkat toko ini sudah masuk. Sambungkan, lalu pilih file lagi.",
       "unavailableHere": "Data dari perangkat lain di toko ini gagal dipastikan. Coba lagi nanti.",
-      "behindHere": "Ada perangkat toko ini yang belum mengirim data untuk tanggal di file ini. Sambungkan perangkat itu ke internet, lalu pilih file lagi."
+      "behindHere": "Data {device} untuk tanggal di file ini belum dikirim. Sambungkan lalu pilih file lagi, atau blokir di Perangkat jika tidak digunakan lagi."
     },
     "stepDownload": "Unduh mutasi dari internet banking (Excel atau CSV).",
     "stepPick": "Pilih file itu di sini.",
@@ -760,7 +760,8 @@
     "sharedResult": "Hasil ini hanya untuk toko ini. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
     "savedShared": "{count} transaksi ditandai cocok. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
     "behind": "Dicocokkan sampai {to} karena {store} terakhir tersambung {day}.",
-    "behindHere": "Dicocokkan sampai {to} karena ada perangkat toko ini yang terakhir tersambung {day}. Sambungkan perangkat itu, lalu pilih file lagi.",
+    "behindHere": "Dicocokkan sampai {to} karena {device} terakhir tersambung {day}. Sambungkan lalu pilih file lagi, atau blokir di Perangkat jika tidak digunakan lagi.",
+    "unnamedDevice": "perangkat tanpa nama",
     "leftOut": "{count} pembayaran QRIS tidak dicocokkan karena QRIS-nya belum dipilih untuk rekening ini."
   },
   "receiptScan": {

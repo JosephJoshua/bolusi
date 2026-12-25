@@ -64,6 +64,7 @@ export const demoStatementElsewhere =
       id: 'store-jayapura',
       name: 'Bolusi Jayapura',
       reportedUntil: before - 3 * 86_400_000,
+      lateDevice: null,
       bank: [{ id: 'elsewhere-1', at, amount: 65_000 }],
       qris: [],
     };

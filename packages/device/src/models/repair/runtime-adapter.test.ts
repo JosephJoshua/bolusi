@@ -29,6 +29,7 @@ test("this store's own records are kept apart from the other stores'", async () 
     id,
     name: id,
     reportedUntil,
+    lateDevice: null,
     bank: [],
     qris: [],
   });

@@ -127,6 +127,8 @@ test('each store using the account answers with amounts and times, and nothing e
       id: storeB,
       name: 'Sentani',
       reportedUntil: now - 3 * DAY,
+      // Another store's device is not named.
+      lateDevice: null,
       bank: [{ id: there, at, amount: 250_000 }],
       qris: [{ accountId: qris, claims: [{ id: scanned, at, amount: 40_000 }] }],
     },
@@ -135,6 +137,7 @@ test('each store using the account answers with amounts and times, and nothing e
       name: 'Sorong Kota',
       // Its one device here has not reported yet.
       reportedUntil: null,
+      lateDevice: null,
       bank: [{ id: here, at, amount: 100_000 }],
       qris: [{ accountId: qris, claims: [] }],
     },
@@ -162,6 +165,18 @@ test('a device of the asking store that is out of reach counts too, but not the 
   expect(await until()).toEqual([null]);
   await heard(counter.deviceId, now - 3 * 3_600_000);
   expect(await until()).toEqual([now - 3 * 3_600_000]);
+  // The one heard from least recently is named, for someone here to connect or block.
+  const phone = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  await heard(phone.deviceId, now - 2 * DAY);
+  await h.idb.db
+    .updateTable('devices')
+    .set({ name: 'HP Rina' })
+    .where('id', '=', phone.deviceId)
+    .execute();
+  expect((await ask(p.ownerUserId, { bankId: bank })).body.stores).toMatchObject([
+    { reportedUntil: now - 2 * DAY, lateDevice: 'HP Rina' },
+  ]);
+  await heard(phone.deviceId, now - 31 * DAY);
   await heard(counter.deviceId, now - 31 * DAY);
   expect(await until()).toEqual([null]);
 });

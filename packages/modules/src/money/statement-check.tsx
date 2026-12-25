@@ -54,6 +54,8 @@ export interface StatementResult {
 interface Behind {
   /** The other store; null for a device of this one. */
   readonly store: string | null;
+  /** This store's device, by name; null for one without a name and for another store's. */
+  readonly device: string | null;
   readonly reportedUntil: number;
 }
 
@@ -67,11 +69,13 @@ function readable(
   others: readonly StoreRecorded[],
 ): { readonly behind: Behind | null; readonly known: Statement } {
   const [first] = [
-    ...(own === null ? [] : [{ store: null, reportedUntil: own.reportedUntil }]),
-    ...others.map(({ name, reportedUntil }) => ({ store: name, reportedUntil })),
+    ...(own === null
+      ? []
+      : [{ store: null, device: own.lateDevice, reportedUntil: own.reportedUntil }]),
+    ...others.map(({ name, reportedUntil }) => ({ store: name, device: null, reportedUntil })),
   ]
-    .flatMap(({ store, reportedUntil }) =>
-      reportedUntil === null ? [] : [{ store, reportedUntil }],
+    .flatMap(({ reportedUntil, ...of }) =>
+      reportedUntil === null ? [] : [{ ...of, reportedUntil }],
     )
     .sort((a, b) => a.reportedUntil - b.reportedUntil);
   if (first === undefined) return { behind: null, known: statement };
@@ -80,6 +84,24 @@ function readable(
   const lines = statement.lines.filter(({ day }) => day <= to);
   return { behind: first, known: { lines, from: statement.from, to } };
 }
+
+/** This store's late device, as a sentence names it. */
+const lateDevice = (behind: Behind | null): string =>
+  behind?.device ?? tm('money.statement.unnamedDevice');
+
+/** Why the result ends before the file does: who has not reported since when; null when it does not. */
+export const behindWords = ({
+  behind,
+  to,
+}: Pick<StatementResult, 'behind' | 'to'>): string | null =>
+  behind === null
+    ? null
+    : tm(behind.store === null ? 'money.statement.behindHere' : 'money.statement.behind', {
+        store: behind.store ?? '',
+        device: lateDevice(behind),
+        day: formatDayInText(behind.reportedUntil),
+        to: formatDayInText(to),
+      });
 
 /** The days whose records a statement may hold money of, as instants. */
 export const claimWindow = (statement: Statement) => ({
@@ -287,6 +309,8 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
   const [problem, setProblem] = useState<{
     readonly kind: StatementProblem | UnknownProblem;
     readonly row?: number | undefined;
+    /** The device `behindHere` is about. */
+    readonly device?: string | undefined;
   } | null>(null);
   const [result, setResult] = useState<StatementResult | null>(null);
   const [saved, setSaved] = useState<number | null>(null);
@@ -327,7 +351,13 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
       );
       // Not one day of the file is known of every device.
       const none = checked.to < checked.from;
-      if (none) setProblem({ kind: checked.behind?.store === null ? 'behindHere' : 'behind' });
+      if (none) {
+        setProblem(
+          checked.behind?.store === null
+            ? { kind: 'behindHere', device: lateDevice(checked.behind) }
+            : { kind: 'behind' },
+        );
+      }
       setResult(none ? null : checked);
     });
   };
@@ -387,17 +417,7 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
             to: formatDayInText(result.to),
           }),
     /** Under the period, when it ends before the file does: who has not reported since when. */
-    behind:
-      result === null || result.behind === null
-        ? null
-        : tm(
-            result.behind.store === null ? 'money.statement.behindHere' : 'money.statement.behind',
-            {
-              store: result.behind.store ?? '',
-              day: formatDayInText(result.behind.reportedUntil),
-              to: formatDayInText(result.to),
-            },
-          ),
+    behind: result === null ? null : behindWords(result),
     /** Payments the file could not be held against, for want of saying where their QRIS pays. */
     leftOut:
       result === null || result.leftOut === 0
@@ -434,7 +454,10 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
     problem:
       problem === null
         ? null
-        : tm(`money.statement.problem.${problem.kind}`, { row: problem.row ?? 0 }),
+        : tm(`money.statement.problem.${problem.kind}`, {
+            row: problem.row ?? 0,
+            device: problem.device ?? '',
+          }),
     result,
     save,
     /** How far the saving is, while it runs. */

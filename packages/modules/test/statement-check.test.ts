@@ -4,10 +4,14 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
 
+import enMoney from '../src/money/i18n/en.json';
+import idMoney from '../src/money/i18n/id.json';
+import { registerMoneyCatalog } from '../src/money/i18n.js';
 import { MONEY_PERMISSION } from '../src/money/constants.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 import type { MoneyRuntime } from '../src/money/runtime.js';
 import {
+  behindWords,
   checkStatement,
   knownOf,
   qrisOf,
@@ -19,6 +23,7 @@ import { openRepairHarness, type RepairHarness } from './support/repair-harness.
 let h: RepairHarness;
 beforeAll(() => {
   initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: idMoney, en: enMoney });
 });
 
 const as = (userId: string, permissions: readonly string[]): MoneyRuntime =>
@@ -178,6 +183,7 @@ describe('a statement against the book', () => {
       id: 'b',
       name: 'Toko Sentani',
       reportedUntil: reported,
+      lateDevice: null,
       bank: bankClaims,
       qris: [],
     });
@@ -218,7 +224,14 @@ describe('a statement against the book', () => {
       sent: { id: string; at: number; amount: number }[],
     ) =>
       checkStatement(owner(), file, only(bri), {
-        own: { id: 'a', name: 'Toko ini', reportedUntil, bank: sent, qris: [] },
+        own: {
+          id: 'a',
+          name: 'Toko ini',
+          reportedUntil,
+          lateDevice: 'HP Rina',
+          bank: sent,
+          qris: [],
+        },
         others: [],
       });
     expect((await check(null, [])).found).toHaveLength(1);
@@ -227,7 +240,17 @@ describe('a statement against the book', () => {
     expect([theirs.found, theirs.shared]).toEqual([[], false]);
     // A phone out of reach since that day may hold another one.
     const behind = await check(at, []);
-    expect([behind.found, behind.behind]).toEqual([[], { store: null, reportedUntil: at }]);
+    expect([behind.found, behind.behind]).toEqual([
+      [],
+      { store: null, device: 'HP Rina', reportedUntil: at },
+    ]);
+    // The phone is named, so someone can connect it, or block it when it is gone for good.
+    const words = behindWords(behind);
+    expect(words).toContain('karena HP Rina terakhir tersambung');
+    expect(words).toContain('blokir di Perangkat');
+    expect(behindWords({ ...behind, behind: { ...behind.behind!, device: null } })).toContain(
+      'karena perangkat tanpa nama',
+    );
   });
 
   test('a payment from just before the file is listed when the file proves it, else not', async () => {
@@ -287,6 +310,7 @@ describe('a statement against the book', () => {
       id: 'b',
       name: 'Toko Sentani',
       reportedUntil: null,
+      lateDevice: null,
       bank: [],
       qris: [{ accountId: qris.id, claims: theirs }],
     };
