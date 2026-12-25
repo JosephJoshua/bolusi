@@ -16,8 +16,10 @@ import { useActionRunner, usePaperPages, useToast } from '../screen-kit/index.js
 import {
   cashCountView,
   cashMoveCheck,
+  countStart,
   countToSave,
   drawerSourceLabel,
+  isOpeningMoney,
   CASH_MOVE_LABEL,
   NEW_CASH_COUNT,
   overtakenBy,
@@ -55,7 +57,12 @@ import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js'
 /** This device's drawer as the ledger has it: what should be in it, and its counts. */
 export function useDrawer(drawer: string) {
   return useMoneyQuery(
-    async (rt) => (await rt.query('cashDrawer', { drawer })).rows[0] ?? { expected: 0, counts: [] },
+    async (rt) =>
+      (await rt.query('cashDrawer', { drawer })).rows[0] ?? {
+        expected: 0,
+        counts: [],
+        untouched: false,
+      },
     `drawer:${drawer}`,
   );
 }
@@ -110,7 +117,9 @@ export function useCashCount(onDone: () => void, now: () => number) {
     form,
     drawer.status === 'ready' ? drawer.data.expected : null,
     countsBlind(runtime),
+    countStart(drawer.status === 'ready' ? drawer.data : null),
   );
+  const untouched = drawer.status === 'ready' && drawer.data.untouched;
   const { amount } = view;
   const noteMissing = view.noteRequired && note.trim() === '';
   const save = (count: {
@@ -132,6 +141,12 @@ export function useCashCount(onDone: () => void, now: () => number) {
     if (amount === null) return;
     setOvertaken(null);
     if (view.next === 'check') {
+      // The drawer's first count has no figure to keep from anyone: the counter sees what is about
+      // to be written down as its opening money, and may still correct it.
+      if (untouched) {
+        setForm({ ...form, checked: true });
+        return;
+      }
       // The first check is saved as the drawer's count before its difference shows; a recount's
       // check only shows it, and is saved with its note next.
       if (form.check !== null) {
@@ -162,7 +177,7 @@ export function useCashCount(onDone: () => void, now: () => number) {
       else onDone();
     });
   };
-  const recount = (): void => setForm(recountCash(form));
+  const recount = (): void => setForm(form.check === null ? NEW_CASH_COUNT : recountCash(form));
   return {
     runner,
     cash,
@@ -638,10 +653,19 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
   const [reason, setReason] = useState('');
   const { live, open } = settleState(drawer.status === 'ready' ? drawer.data.counts : null, count);
   const counter = runtime.nameOf(live.countedBy);
+  // All of it was in the drawer before Bolusi: confirmed as that, with nothing to explain.
+  const opening = isOpeningMoney(live);
+  const unexplained = !opening && reason.trim() === '';
   const submit = (): void => {
-    if (reason.trim() === '' || !open) return;
+    if (unexplained || !open) return;
     void runner
-      .run(() => runtime.run('adjustCash', { amount: live.difference, countId: live.id, reason }))
+      .run(() =>
+        runtime.run('adjustCash', {
+          amount: live.difference,
+          countId: live.id,
+          reason: opening ? null : reason,
+        }),
+      )
       .then((result) => {
         if (result !== undefined) onDone();
       });
@@ -653,6 +677,9 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
     setReason,
     live,
     open,
+    opening,
+    title: tm(opening ? 'money.kas.openingTitle' : 'money.settle.title'),
+    save: tm(opening ? 'money.settle.saveOpening' : 'money.settle.save'),
     counter,
     /** Another drawer than this device's, named on a line of its own; null for its own. */
     drawerName: other === undefined ? null : drawerLabel(other),
@@ -665,7 +692,7 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
             time: keepNumbersWhole(formatDayTimeInText(live.countedAt)),
           }),
     /** What still stops settling, said by the disabled button on the phone and the PC. */
-    hint: !open ? tm('money.settle.closed') : reason.trim() === '' ? tm('money.settle.hint') : null,
+    hint: !open ? tm('money.settle.closed') : unexplained ? tm('money.settle.hint') : null,
     submit,
   };
 }

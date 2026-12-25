@@ -43,6 +43,7 @@ import {
 } from './payment-entry.js';
 import type {
   CashCountRow,
+  CashDrawer,
   DrawerRow,
   MoneyCategoryLists,
   MoneyEntryRow,
@@ -371,8 +372,11 @@ function drawerMove(
   if (entry.kind === 'cash_adjusted' && here) {
     return {
       entry,
-      label: 'money.kas.adjusted',
-      about: null,
+      label: entry.opening?.whole === true ? 'money.kas.openingTitle' : 'money.kas.adjusted',
+      about:
+        entry.opening == null || entry.opening.whole
+          ? null
+          : tm('money.kas.opening', { amount: formatMoney(entry.opening.amount) }),
       delta: entry.amountHidden ? null : entry.amount,
     };
   }
@@ -467,6 +471,18 @@ export function debtsHeading(balances: readonly NamedBalance[]): {
 export interface MoneyTarget {
   readonly document: MoneyDocument;
   readonly customer: string | null;
+}
+
+/** Under money owed back that waits for an owner first: not to hand it out yet, and why. */
+export function owedBackNote(row: Pick<OpenBalanceRow, 'awaiting'>): string | null {
+  return row.awaiting === null
+    ? null
+    : tm(row.awaiting === 'paidTwice' ? 'money.kas.maybeTwice' : 'money.kas.checkFirst');
+}
+
+/** Whether every balance owed back may be handed out now, so the card may say to. */
+export function givesBack(rows: readonly Pick<OpenBalanceRow, 'awaiting'>[]): boolean {
+  return rows.some((row) => row.awaiting === null);
 }
 
 export function targetOf(balance: NamedBalance): MoneyTarget {
@@ -594,7 +610,11 @@ export interface HistoryLine {
    * How far a count was off, in words ("Kurang Rp 198.000"), for whoever sees that figure: a line
    * of its own in warning colour, danger when money is short. Null when it was exact or not shown.
    */
-  readonly difference: { readonly text: string; readonly tone: 'danger' | 'warning' } | null;
+  readonly difference: {
+    readonly text: string;
+    /** `text` for money the drawer already held before Bolusi: nothing is wrong with it. */
+    readonly tone: 'danger' | 'warning' | 'text';
+  } | null;
   /** A count counted again: the figure first checked, labelled, for a line of its own. */
   readonly firstCount: string | null;
   /** Signed for the drawer's moves and refunds, as the amount reads; empty where it is hidden. */
@@ -681,10 +701,14 @@ export function asReaderMaySee(
 ): MoneyEntryRow[] {
   if (seesDrawer) return [...rows];
   return rows.map((row) => {
-    if (row.kind === 'cash_adjusted') return { ...row, amount: 0, amountHidden: true };
+    if (row.kind === 'cash_adjusted') {
+      const opening = row.opening?.whole === true ? { amount: 0, whole: true } : null;
+      return { ...row, amount: 0, amountHidden: true, opening };
+    }
     if (row.countDifference === undefined) return row;
     const rest = { ...row };
     delete rest.countDifference;
+    delete rest.countOpening;
     return rest;
   });
 }
@@ -784,8 +808,13 @@ export function historyLine(
       entry.countDifference === undefined || entry.countDifference === 0
         ? null
         : {
-            text: differenceText(entry.countDifference),
-            tone: entry.countDifference < 0 ? 'danger' : 'warning',
+            text: differenceText(entry.countDifference, entry.countOpening),
+            tone:
+              entry.countDifference < 0
+                ? 'danger'
+                : entry.countDifference === entry.countOpening
+                  ? 'text'
+                  : 'warning',
           },
     // A blind count counted again keeps the figure first checked, for whoever reads Riwayat.
     firstCount:
@@ -922,9 +951,18 @@ export function settleState(
   };
 }
 
-/** "Kurang Rp 5.000" or "Lebih Rp 5.000": a count's difference as the counter says it. */
-export function differenceText(difference: number): string {
+/**
+ * "Kurang Rp 5.000" or "Lebih Rp 5.000": a count's difference as the counter says it. What the
+ * drawer already held before Bolusi (`opening`) reads as that: "Uang awal Rp 500.000".
+ */
+export function differenceText(difference: number, opening = 0): string {
   if (difference === 0) return tm('money.kas.exact');
+  if (opening > 0) {
+    const held = tm('money.kas.opening', { amount: formatMoney(opening) });
+    return opening === difference
+      ? held
+      : joinFactsWhole([held, differenceText(difference - opening)]);
+  }
   return tm(difference < 0 ? 'money.kas.short' : 'money.kas.over', {
     amount: formatMoney(Math.abs(difference)),
   });
@@ -935,12 +973,34 @@ export function differenceText(difference: number): string {
  * and only that it is off for someone counting blind, who could count it away knowing the size.
  */
 export function waitingDifference(
-  difference: number,
+  { difference, opening }: Pick<CashCountRow, 'difference' | 'opening'>,
   blind: boolean,
 ): { readonly text: string; readonly tone: 'danger' | 'text' } {
   return blind
     ? { text: tm('money.count.off'), tone: 'text' }
-    : { text: differenceText(difference), tone: differenceTone(difference) };
+    : { text: differenceText(difference, opening), tone: differenceTone(difference) };
+}
+
+/** Whether all a count was over is money the drawer already held before Bolusi: nothing is off. */
+export function isOpeningMoney(count: Pick<CashCountRow, 'difference' | 'opening'>): boolean {
+  return count.opening > 0 && count.opening === count.difference;
+}
+
+/** Over the counts that wait for an owner: "Uang awal laci" where nothing in them is off. */
+export function differencesTitle(counts: readonly CashCountRow[], blind: boolean): string {
+  return tm(
+    !blind && counts.every(isOpeningMoney) ? 'money.kas.openingTitle' : 'money.kas.difference',
+  );
+}
+
+/** A count's difference as a label and its amount, in the count form and where it is settled. */
+export function differenceLine(
+  difference: number,
+  opening: number,
+): { readonly label: string; readonly value: string } {
+  return isOpeningMoney({ difference, opening })
+    ? { label: tm('money.kas.openingTitle'), value: formatMoney(opening) }
+    : { label: tm('money.count.difference'), value: differenceText(difference, opening) };
 }
 
 /** A difference reads in danger colour when money is short, whichever app shows it. */
@@ -963,7 +1023,7 @@ export interface SumLine {
  * first figure follows apart, under a divider, so it never reads as part of the sum.
  */
 export function settleSum(
-  count: Pick<CashCountRow, 'expected' | 'counted' | 'difference' | 'firstCounted'>,
+  count: Pick<CashCountRow, 'expected' | 'counted' | 'difference' | 'firstCounted' | 'opening'>,
 ): { readonly lines: readonly SumLine[]; readonly firstCount: string | null } {
   return {
     lines: [
@@ -983,8 +1043,7 @@ export function settleSum(
       },
       {
         key: 'difference',
-        label: tm('money.count.difference'),
-        value: differenceText(count.difference),
+        ...differenceLine(count.difference, count.opening),
         strong: true,
         tone: differenceTone(count.difference),
       },
@@ -1200,11 +1259,14 @@ export interface CashCountView {
   readonly expected: number | null;
   /** Counted less what should be there, once both are known and shown. */
   readonly difference: number | null;
+  /** How much of `difference` is money the drawer already held before Bolusi. */
+  readonly opening: number;
   /**
    * Blind counts only, once checked: whether the count is what the drawer should hold. The figure
-   * and the size of a difference never show to someone counting blind.
+   * and the size of a difference never show to someone counting blind. `opening` for the first
+   * count of a drawer that never held money here: there is no figure to tell.
    */
-  readonly outcome: 'exact' | 'off' | null;
+  readonly outcome: 'exact' | 'off' | 'opening' | null;
   /** A blind count is checked before it is saved; then it is saved. */
   readonly next: 'check' | 'save';
   /** The amount stays as checked: changing it means counting again. */
@@ -1220,6 +1282,38 @@ export interface CashCountView {
   readonly keptAt: number | null;
 }
 
+/** What a blind count's check says, and how it reads. */
+export const COUNT_OUTCOME = {
+  exact: 'money.kas.exact',
+  off: 'money.count.off',
+  opening: 'money.kas.openingTitle',
+} as const satisfies Record<NonNullable<CashCountView['outcome']>, MoneyKey>;
+export const OUTCOME_TONE = { exact: 'success', off: 'danger', opening: 'text' } as const;
+
+/** What the drawer's counts so far say about the next one's surplus. */
+export interface CountStart {
+  /** Never counted and never held money here (`CashDrawer.untouched`). */
+  readonly untouched: boolean;
+  /** The most of a surplus that is money the drawer already held before Bolusi. */
+  readonly opening: number;
+}
+
+const NOT_THE_START: CountStart = { untouched: false, opening: 0 };
+
+/**
+ * All that a drawer's first count finds over is its opening money; until a count is settled, a
+ * later one's is no more than the latest already found (rules.ts `openingParts`).
+ */
+export function countStart(drawer: CashDrawer | null): CountStart {
+  if (drawer === null) return NOT_THE_START;
+  const latest = drawer.counts[0];
+  return {
+    untouched: drawer.untouched,
+    opening:
+      latest === undefined ? Number.POSITIVE_INFINITY : latest.settled === 0 ? latest.opening : 0,
+  };
+}
+
 /**
  * What a count step shows. Seen up front, the expected figure and the difference show as the
  * amount is typed. Blind, they never show: once the counter checks what they typed, it says only
@@ -1229,20 +1323,25 @@ export function cashCountView(
   form: CashCountForm,
   drawer: number | null,
   blind: boolean,
+  start: CountStart = NOT_THE_START,
 ): CashCountView {
   const amount = rupiah(form.counted);
   const judged = !blind || form.checked;
   const gap = amount === null || drawer === null || !judged ? null : amount - drawer;
-  const off = gap !== null && gap !== 0;
+  const opening = gap === null ? 0 : Math.max(0, Math.min(gap, start.opening));
+  const starts = start.untouched && gap !== null && gap > 0;
+  const off = gap !== null && gap !== 0 && !starts;
   return {
     amount,
     expected: blind ? null : drawer,
     difference: blind ? null : gap,
-    outcome: !blind || gap === null ? null : off ? 'off' : 'exact',
+    opening: blind ? 0 : opening,
+    outcome: !blind || gap === null ? null : starts ? 'opening' : off ? 'off' : 'exact',
     next: blind && !form.checked ? 'check' : 'save',
     locked: blind && form.checked,
-    mayRecount: blind && form.checked && !form.recounted && off,
-    noteRequired: off && !(blind && !form.checked),
+    mayRecount: blind && form.checked && !form.recounted && (off || starts),
+    // Someone counting blind is not told that what is over is the drawer's opening money.
+    noteRequired: off && (blind ? form.checked : gap !== opening),
     keptAt: blind && form.checked && !form.recounted ? (form.check?.at ?? null) : null,
   };
 }

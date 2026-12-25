@@ -975,6 +975,7 @@ function CounterPages({
         go({ kind: 'sell' });
         return;
       case 'kasDifference':
+      case 'kasOpening':
         // Kas settles the drawer's difference.
         go({ kind: 'kas' });
         return;

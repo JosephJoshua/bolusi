@@ -34,6 +34,7 @@ import type { ApprovalDescription } from '../approvals/copy.js';
 import {
   dayStart as storeDayStart,
   differenceToSettle,
+  isOpeningMoney,
   drawerSourceLine,
   recordsCosts,
   seesExpected,
@@ -54,8 +55,10 @@ import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js'
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import {
   readCountChanges,
+  readPaidTwice,
   readRecurringTwice,
   type CountChange,
+  type PaidTwiceChange,
   type RecurringTwiceChange,
 } from '../money/count-changes.js';
 import type { MoneyEntryRow } from '../money/queries.js';
@@ -337,6 +340,8 @@ export interface Attention {
   readonly kasDifference: number | null;
   /** What those counts are off by together, over or short; null with `kasDifference`. */
   readonly kasDifferenceAmount: number | null;
+  /** Drawers whose first count found money from before Bolusi, still to be confirmed as that. */
+  readonly kasOpening: number | null;
   /**
    * Claim deadlines about to pass and returns a supplier has not answered; null for whoever does
    * not buy parts. States like `bon`: each leaves once sent or settled.
@@ -360,6 +365,7 @@ export interface Attention {
  */
 export const FLAGGED_KINDS = [
   'paidAfterCancel',
+  'paidTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -587,6 +593,40 @@ function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.paidAfterCancel.note'), noteWarns: true },
+  };
+}
+
+/**
+ * A payment another device also recorded: the payment, then whose the other is, how much and when,
+ * and the way to Kas to cancel one if the customer paid once.
+ */
+function paidTwiceRow({ change, others }: PaidTwiceChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  const someone = tn('repair.attention.paidTwice.someone');
+  const other = others[0]!;
+  return {
+    ...row,
+    kasEntry: change.cancellable ? change.entry : undefined,
+    line: {
+      ...row.line,
+      note: tn('repair.attention.paidTwice.note', {
+        name: other.createdByName ?? someone,
+        amount: formatMoney(other.amount),
+        time: factDateTime(other.createdAt),
+      }),
+      noteWarns: true,
+    },
+    facts: [
+      ...row.facts,
+      ...others.map((entry) => ({
+        label: tn('repair.attention.paidTwice.other'),
+        value: [
+          formatMoney(entry.amount),
+          entry.createdByName ?? someone,
+          factDateTime(entry.createdAt),
+        ].join(' · '),
+      })),
+    ],
   };
 }
 
@@ -1732,6 +1772,7 @@ async function readPieceCosts(
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
   const [
     paidAfterCancel,
+    paidTwice,
     cash,
     countRedone,
     cardAfterMatch,
@@ -1762,6 +1803,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     arrivedLate,
   ] = await Promise.all([
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
+    readPaidTwice(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
@@ -1809,6 +1851,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'paidAfterCancel',
       rows: byTime((paidAfterCancel ?? []).map((change) => paidAfterCancelRow(change, now))),
+    },
+    {
+      kind: 'paidTwice',
+      rows: byTime((paidTwice ?? []).map((twice) => paidTwiceRow(twice, now))),
     },
     { kind: 'cash', rows: byTime((cash ?? []).map((change) => cashRow(change, now))) },
     {
@@ -2085,6 +2131,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     thr,
     kasDifference: kasDifference?.drawers ?? null,
     kasDifferenceAmount: kasDifference?.amount ?? null,
+    kasOpening: kasDifference?.openings ?? null,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins: null,
@@ -2144,18 +2191,23 @@ async function readBon(
 /** The store's drawers whose latest count is off and still waits to be settled, and by how much. */
 async function readKasDifferences(
   money: RepairRuntime['money'],
-): Promise<{ readonly drawers: number; readonly amount: number }> {
+): Promise<{ readonly drawers: number; readonly amount: number; readonly openings: number }> {
   const drawers = (await money.query('drawers', {})).rows.filter((row) => row.active);
   let waiting = 0;
   let amount = 0;
+  let openings = 0;
   for (const drawer of drawers) {
     const read = (await money.query('cashDrawer', { drawer: drawer.ref })).rows[0];
     const count = read === undefined ? null : differenceToSettle(read.counts);
     if (count === null) continue;
+    if (isOpeningMoney(count)) {
+      openings += 1;
+      continue;
+    }
     waiting += 1;
-    amount += Math.abs(count.difference);
+    amount += Math.abs(count.difference - count.opening);
   }
-  return { drawers: waiting, amount };
+  return { drawers: waiting, amount, openings };
 }
 
 /** 1 when the store's open opname waits on this approver, else 0. */
@@ -2228,6 +2280,7 @@ export const ATTENTION_COUNTS = [
   'opnameUnapplied',
   'lostCarts',
   'kasDifference',
+  'kasOpening',
   'refused',
 ] as const;
 export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
@@ -2245,6 +2298,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   opnameUnapplied: 'repair.attention.opnameUnapplied',
   lostCarts: 'repair.attention.lostCarts',
   kasDifference: 'repair.attention.kasDifference',
+  kasOpening: 'repair.attention.kasOpening',
   refused: 'repair.attention.refused',
 };
 
@@ -2262,6 +2316,7 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
   opnameUnapplied: 'repair.attention.counted.opnames',
   lostCarts: 'repair.attention.counted.carts',
   kasDifference: 'repair.attention.counted.drawers',
+  kasOpening: 'repair.attention.counted.drawers',
   refused: 'repair.attention.counted.changes',
 };
 
@@ -2272,6 +2327,7 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
  */
 export const VISIT_DECIDES: ReadonlySet<AttentionCount> = new Set<AttentionCount>([
   'kasDifference',
+  'kasOpening',
   'opnameWaiting',
   'opnameUnapplied',
   'transfersOver',
@@ -2304,6 +2360,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.lostCarts ?? 0;
     case 'kasDifference':
       return attention.kasDifference ?? 0;
+    case 'kasOpening':
+      return attention.kasOpening ?? 0;
     case 'refused':
       return refused;
   }
@@ -2517,6 +2575,7 @@ export const ATTENTION_SECTIONS = [
   'claimSoon',
   'unanswered',
   'paidAfterCancel',
+  'paidTwice',
   'cash',
   'countRedone',
   'cardAfterMatch',
@@ -2563,6 +2622,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
+  paidTwice: { title: 'repair.attention.paidTwice.title', id: 'paidTwice' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },

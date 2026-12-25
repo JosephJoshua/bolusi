@@ -436,6 +436,8 @@ test('a cash count that was off: not one counted again at once, and only for who
     record: 'cashDifference',
     corrects: false,
   });
+  // A drawer's first count finding more is the money it started with: no news.
+  await entry({ kind: 'cash_counted', drawer: 'new', amount: 500_000, expectedSeen: 0 });
   await entry({ kind: 'cash_counted', drawer: 'sales', amount: 90_000, expectedSeen: 100_000 });
   await entry({
     kind: 'cash_counted',

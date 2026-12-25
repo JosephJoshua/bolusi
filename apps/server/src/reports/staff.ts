@@ -32,6 +32,11 @@ type Figure =
   | 'countedShort'
   | 'refused';
 
+/** What of a settled count (`a`) was in the drawer before Bolusi: nobody's difference. */
+export const openingMoney = sql<string>`COALESCE((
+  SELECT SUM(l.credit) FROM money_lines l
+   WHERE l.entry_id = a.id AND l.account = ${SYSTEM_ACCOUNT.openingBalance}), 0)`;
+
 type Sums = Map<string, Map<Figure, number>>;
 
 async function countedBy(
@@ -55,7 +60,7 @@ async function countedBy(
       .leftJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')
       .select([
         sql<string>`COALESCE(c.created_by, a.created_by)`.as('userId'),
-        sql<string>`SUM(a.amount)`.as('value'),
+        sql<string>`SUM(a.amount - ${openingMoney})`.as('value'),
       ])
       .where('a.storeId', 'in', [...ids.money])
       .where('a.kind', '=', 'cash_adjusted')

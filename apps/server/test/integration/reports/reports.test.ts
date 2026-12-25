@@ -1121,7 +1121,7 @@ test("Servisan counts each technician's work, income and parts at cost, and each
 });
 
 test('Kontrol staf counts what each person did that an owner checks; a Manajer sees their store', async () => {
-  const { p, storeA, storeB, manager, report } = await setup();
+  const { p, storeA, storeB, manager, line, report } = await setup();
   let n = 0;
   const entry = (
     at: number,
@@ -1150,6 +1150,10 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   // The Manajer counted the drawer 50.000 short; the owner booked it.
   const count = await entry(NOV15, 'cash_counted', 950_000, manager);
   await entry(NOV15 + HOUR, 'cash_adjusted', -50_000, p.ownerUserId, { relatedEntryId: count });
+  // The first count of a second drawer found the 300.000 it started with: nobody's difference.
+  const first = await entry(NOV15, 'cash_counted', 300_000, manager);
+  const opened = await entry(NOV15, 'cash_adjusted', 300_000, manager, { relatedEntryId: first });
+  await line(storeA, 'opening_balance', NOV15, 0, 300_000, null, opened);
   // They took 20.000 off a bill, and voided one of their own records.
   await entry(NOV15, 'charge_reduced', 20_000, manager);
   await entry(NOV15 - DAY, 'cash_moved', 10_000, manager, { voidedAt: NOV15 });

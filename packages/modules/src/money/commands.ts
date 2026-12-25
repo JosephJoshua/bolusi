@@ -50,6 +50,7 @@ import {
 } from './operations.js';
 import {
   countDrawerQuery,
+  drawerUntouchedQuery,
   documentMoneyQuery,
   drawerForMoveQuery,
   drawersQuery,
@@ -693,16 +694,31 @@ export const countCashInput = z
   })
   .strict();
 
-export function countCashHandler(
+/**
+ * A drawer's count. The very first one of a drawer whose book is still empty also records what it
+ * holds as the drawer's opening money, so nobody has to settle it.
+ */
+export async function countCashHandler(
   input: z.output<typeof countCashInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ entryId: string }> {
+): Promise<CommandHandlerResult<{ entryId: string }>> {
   const { drawer, ...count } = input;
   const op = entryOp(ctx, MONEY_OP.cashCounted, {
     ...count,
     ...(drawer === CASH_ACCOUNT ? {} : { drawer }),
   });
-  return { ops: [op], result: { entryId: op.entityId } };
+  const { untouched } = (await ctx.query(drawerUntouchedQuery, { drawer })).rows[0]!;
+  const opened =
+    untouched && input.counted > 0
+      ? [
+          entryOp(ctx, MONEY_OP.drawerOpened, {
+            drawer,
+            amount: input.counted,
+            countId: op.entityId,
+          }),
+        ]
+      : [];
+  return { ops: [op, ...opened], result: { entryId: op.entityId } };
 }
 
 export const settleCardsInput = z
@@ -750,7 +766,8 @@ export const adjustCashInput = z
       .max(MAX_AMOUNT)
       .refine((n) => n !== 0),
     countId: zUuid,
-    reason: zReason,
+    /** Why the count was off; null when all of it is opening money. */
+    reason: zReason.nullable(),
   })
   .strict();
 
@@ -764,6 +781,7 @@ export async function adjustCashHandler(
     ...input,
     drawer: count?.drawer ?? CASH_ACCOUNT,
     countedAt: count?.countedAt ?? 1,
+    opening: count?.opening ?? 0,
   });
   return { ops: [op], result: { entryId: op.entityId } };
 }

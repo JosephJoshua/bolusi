@@ -76,6 +76,7 @@ import {
   type PaymentCheckOutcome,
   type PaymentProvider,
 } from './constants.js';
+import { openingOfCounts } from './count-checks.js';
 import { asReaderMaySee, BUILT_IN_CATEGORY_LISTS, dayStart, seesExpected } from './kas.js';
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
@@ -706,7 +707,26 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const earlier = (a: DemoEntry, b: DemoEntry): boolean =>
     a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.id < b.id);
 
+  /** As `openingParts`. */
+  const openingParts = (ref: string): ReadonlyMap<string, number> => {
+    const settled = entries.filter((e) => e.kind === 'cash_adjusted' && inDrawer(e) === ref);
+    if (settled.length > 0) {
+      return new Map(settled.map((e) => [e.relatedEntryId ?? '', e.opening?.amount ?? 0]));
+    }
+    return openingOfCounts(
+      entries
+        .filter((e) => e.kind === 'cash_counted' && inDrawer(e) === ref)
+        .sort((a, b) => (earlier(a, b) ? -1 : 1))
+        .map((count) => ({
+          id: count.id,
+          createdAt: count.createdAt,
+          difference: count.amount - countExpected(count),
+          follows: count.relatedEntryId,
+        })),
+    );
+  };
   const drawer = (ref: string): CashDrawer => {
+    const opening = openingParts(ref);
     const counts: CashCountRow[] = entries
       .filter((e) => e.kind === 'cash_counted' && inDrawer(e) === ref)
       .sort((a, b) => b.createdAt - a.createdAt)
@@ -726,9 +746,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           firstCounted: count.firstCounted,
           checkedCount: count.relatedEntryId,
           expectedSeen: null,
+          opening: opening.get(count.id) ?? 0,
         };
       });
-    return { expected: cashNow(ref), counts };
+    const untouched = counts.length === 0 && !entries.some((e) => cashEffect(e, ref) !== 0);
+    return { expected: cashNow(ref), counts, untouched };
   };
 
   const openBalances = (): OpenBalanceRow[] => {
@@ -753,9 +775,27 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         documentLabel: e.documentLabel ?? '',
         balance: (row?.balance ?? 0) + sign * e.amount,
         since: charged ? e.createdAt : (row?.since ?? Number.NaN),
+        awaiting: null,
       });
     }
     return [...byDocument.values()].filter((row) => !Number.isNaN(row.since) && row.balance !== 0);
+  };
+
+  /** As `otherPaymentsOf`. */
+  const otherPayments = (entryId: string): readonly string[] => {
+    const own = byId(entryId);
+    const standing = (e: DemoEntry) => e.kind === 'payment_received' && e.voidedAt === null;
+    if (own === undefined || !standing(own) || own.documentKind === DEPOSIT_DOCUMENT_KIND)
+      return [];
+    const money = own.documentId === null ? null : documentMoney(own.documentId);
+    if (money === null || money.balance >= 0) return [];
+    const others = entries
+      .filter((e) => standing(e) && e.documentId === own.documentId && e.id !== own.id)
+      .filter((e) => e.account !== SYSTEM_ACCOUNT.exchangedSale)
+      .sort((a, b) => (earlier(a, b) ? 1 : -1));
+    const same = others.filter((e) => e.amount === own.amount);
+    if (same.length > 0) return same.map((e) => e.id);
+    return money.charged > 0 ? others.map((e) => e.id) : [];
   };
 
   /** Payments out of a deposit, by entry id: whose deposit paid. */
@@ -1224,7 +1264,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'countDrawer': {
           const count = entries.find((e) => e.id === input['countId'] && e.kind === 'cash_counted');
           return page(
-            count === undefined ? [] : [{ drawer: inDrawer(count), countedAt: count.createdAt }],
+            count === undefined
+              ? []
+              : [
+                  {
+                    drawer: inDrawer(count),
+                    countedAt: count.createdAt,
+                    opening: openingParts(inDrawer(count)).get(count.id) ?? 0,
+                  },
+                ],
           );
         }
         case 'drawerForMove':
@@ -1286,6 +1334,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   skipped: null,
                 },
               ];
+            }),
+          );
+        case 'paidTwice':
+          return page(
+            (input['entryIds'] as readonly string[]).flatMap((entryId) => {
+              const others = otherPayments(entryId);
+              return others.length === 0 ? [] : [{ entryId, others }];
             }),
           );
         case 'recurringDue':
@@ -1454,7 +1509,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 .sort((a, b) => b.createdAt - a.createdAt)
                 .map((e) => {
                   if (e.kind === 'cash_counted' && seesDrawer) {
-                    return { ...rowOf(e), countDifference: e.amount - countExpected(e) };
+                    return {
+                      ...rowOf(e),
+                      countDifference: e.amount - countExpected(e),
+                      countOpening: openingParts(inDrawer(e)).get(e.id) ?? 0,
+                    };
                   }
                   return e.kind === 'salary_paid' && options.seesPay?.() !== true
                     ? { ...rowOf(e), amount: 0, amountHidden: true }
@@ -1490,6 +1549,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               .map(rowOf),
           );
         }
+        case 'drawerUntouched':
+          return page([{ untouched: drawer(String(input['drawer'])).untouched }]);
         case 'cardMachines':
           return page(demoCardMachines(entries, machines(), options.actor()));
         case 'cardSettlements':
@@ -1646,24 +1707,40 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return Promise.resolve(null);
         }
         case 'countCash': {
+          const ref = String(input['drawer'] ?? CASH_ACCOUNT);
+          const { untouched } = drawer(ref);
           const entryId = add({
             kind: 'cash_counted',
             amount: Number(input['counted']),
             reason: String(input['note'] ?? ''),
-            drawer: String(input['drawer'] ?? CASH_ACCOUNT),
+            drawer: ref,
             firstCounted: (input['firstCounted'] as number | null | undefined) ?? null,
             relatedEntryId: (input['checkedCount'] as string | null | undefined) ?? null,
           });
+          if (untouched && Number(input['counted']) > 0) {
+            const amount = Number(input['counted']);
+            add({
+              kind: 'cash_adjusted',
+              amount,
+              drawer: ref,
+              relatedEntryId: entryId,
+              opening: { amount, whole: true },
+            });
+          }
           return Promise.resolve({ entryId });
         }
         case 'adjustCash': {
           const countId = (input['countId'] as string | null) ?? null;
+          const ref = byId(countId)?.drawer ?? CASH_ACCOUNT;
+          const amount = Number(input['amount']);
+          const opening = openingParts(ref).get(countId ?? '') ?? 0;
           const entryId = add({
             kind: 'cash_adjusted',
-            amount: Number(input['amount']),
-            reason: String(input['reason']),
+            amount,
+            reason: input['reason'] === null ? null : String(input['reason']),
             relatedEntryId: countId,
-            drawer: byId(countId)?.drawer ?? CASH_ACCOUNT,
+            drawer: ref,
+            opening: opening === 0 ? null : { amount: opening, whole: opening === amount },
           });
           return Promise.resolve({ entryId });
         }

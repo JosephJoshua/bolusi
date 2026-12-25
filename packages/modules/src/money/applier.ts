@@ -176,6 +176,8 @@ function payloadOf<T>(op: ProjectionOperation): T {
 
 function entryKindOf(op: ProjectionOperation): EntryKind {
   if (op.type === MONEY_OP.bankCashTaken) return 'cash_moved';
+  // It settles the drawer's first count.
+  if (op.type === MONEY_OP.drawerOpened) return 'cash_adjusted';
   // Goods swapped take their value off a sale as any reduction does.
   if (op.type === MONEY_OP.chargeExchanged) return 'charge_reduced';
   return op.type.slice(MONEY_MODULE_ID.length + 1) as EntryKind;
@@ -236,6 +238,8 @@ interface EntryPayload {
   readonly expectedSeen?: number | null;
   /** When the count an adjustment settles was made (v3). */
   readonly countedAt?: number;
+  /** How much of an adjustment the drawer already held before Bolusi (v4). */
+  readonly opening?: number;
   /** The customer whose deposit a payment or refund through `customerDeposits` moves. */
   readonly depositOf?: string;
 }
@@ -386,6 +390,7 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       account,
       subKind,
       drawer,
+      opening: op.type === MONEY_OP.drawerOpened ? amount : (payload.opening ?? 0),
       // Given back through "Titipan": to the deposit that paid the document.
       depositOf:
         kind === 'refund_paid' && account === SYSTEM_ACCOUNT.customerDeposits && document !== null

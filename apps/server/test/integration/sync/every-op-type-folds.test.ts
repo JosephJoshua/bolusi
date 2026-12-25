@@ -126,11 +126,17 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
   return ops;
 }
 
-/** A cash adjustment names when its count was made, which is known only once the count is signed. */
+/**
+ * A cash adjustment names when its count was made, and a drawer's opening money is recorded in the
+ * count's own command: known only once the count is signed.
+ */
 function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec {
   const payload = spec.payload as { countId?: string; countedAt?: number } | undefined;
+  const count = signed.find((op) => op.entityId === payload?.countId);
+  if (spec.type === 'money.drawer_opened' && count !== undefined) {
+    return { ...spec, timestamp: count.timestamp };
+  }
   if (spec.type !== 'money.cash_adjusted' || payload?.countedAt !== 0) return spec;
-  const count = signed.find((op) => op.entityId === payload.countId);
   return { ...spec, payload: { ...payload, countedAt: count?.timestamp } };
 }
 
@@ -1947,9 +1953,33 @@ function journey(world: ChainWorld): OpSpec[] {
         drawer: 'cash',
         // Filled in with the count's time when signed.
         countedAt: 0,
+        opening: 0,
       }),
-      schemaVersion: 3,
+      schemaVersion: 4,
     },
+    // The very first count of a second drawer, which records what it held in the same command.
+    {
+      type: 'money.account_saved',
+      entityType: 'money_account',
+      entityId: id(0x4c0),
+      payload: { kind: 'drawer', name: 'Laci aksesoris', active: true },
+    },
+    {
+      ...money('money.cash_counted', 0x4c1, {
+        counted: 250_000,
+        note: '',
+        drawer: `account:${id(0x4c0)}`,
+        firstCounted: null,
+        checkedCount: null,
+        expectedSeen: 0,
+      }),
+      schemaVersion: 4,
+    },
+    money('money.drawer_opened', 0x4c2, {
+      drawer: `account:${id(0x4c0)}`,
+      amount: 250_000,
+      countId: id(0x4c1),
+    }),
     // The owner's own category, then a cost with its receipt and other money in, filed under the
     // lists (v3).
     {

@@ -118,6 +118,41 @@ export async function readCountChanges(
   });
 }
 
+/** A payment another device had also recorded: both, to look at together. */
+export interface PaidTwiceChange {
+  readonly change: CountChange;
+  /** The other payments it may repeat, latest first; never empty. */
+  readonly others: readonly MoneyEntryRow[];
+}
+
+/**
+ * The payments that may be recorded twice still to be checked, as `readCountChanges` reads them.
+ * One whose double was cancelled leaves by itself: there is nothing left to look at.
+ */
+export async function readPaidTwice(
+  money: ModulePort<MoneyModule>,
+  conflicts: ConflictsPort | undefined,
+): Promise<readonly PaidTwiceChange[] | null> {
+  const changes = await readCountChanges(money, conflicts, MONEY_CONFLICT_KEY.paidTwice);
+  if (changes === null || changes.length === 0) return changes === null ? null : [];
+  const twice = (await money.query('paidTwice', { entryIds: changes.map(({ entry }) => entry.id) }))
+    .rows;
+  if (twice.length === 0) return [];
+  const others = (
+    await money.query('moneyEntries', {
+      from: 0,
+      to: Number.MAX_SAFE_INTEGER,
+      ids: [...new Set(twice.flatMap((row) => row.others))].slice(0, SHOWN_MAX),
+      limit: SHOWN_MAX,
+    })
+  ).rows;
+  return changes.flatMap((change) => {
+    const ids = twice.find(({ entryId }) => entryId === change.entry.id)?.others ?? [];
+    const found = others.filter((entry) => ids.includes(entry.id));
+    return found.length === 0 ? [] : [{ change, others: found }];
+  });
+}
+
 /** A monthly cost recorded for a month that was already done: what it paid, and what had done it. */
 export interface RecurringTwiceChange {
   readonly change: CountChange;

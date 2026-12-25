@@ -26,6 +26,7 @@ import {
   allocatePayments,
   debtsHeading,
 } from '../src/money/kas.js';
+import { openingOfCounts } from '../src/money/count-checks.js';
 import { cashMoveHint, cashOutLine } from '../src/money/cash-out.js';
 import { checkLine, checksCount } from '../src/money/payment-checks.js';
 import { createDrawerChoice, pickDrawer } from '../src/money/drawer-choice.js';
@@ -41,6 +42,9 @@ import {
   differenceToSettle,
   drawerMoves,
   cashCountView,
+  countStart,
+  differenceLine,
+  differenceText,
   countToSave,
   historyLine,
   historyPlaceOptions,
@@ -117,6 +121,7 @@ function count(overrides: Partial<CashCountRow>): CashCountRow {
     counted: 0,
     expected: 0,
     difference: 0,
+    opening: 0,
     note: null,
     countedBy: 'u',
     countedAt: 0,
@@ -207,6 +212,7 @@ test('open balances split into what customers owe and what the store owes back',
     documentLabel: documentId,
     balance,
     since: 0,
+    awaiting: null,
   });
   const { owed, owedBack } = splitOpenBalances([row('a', 250_000), row('b', -100_000)]);
   expect(owed.map((r) => r.documentId)).toEqual(['a']);
@@ -415,6 +421,7 @@ describe('a count settled', () => {
       counted: 190_000,
       difference: -10_000,
       firstCounted: 170_000,
+      opening: 0,
     });
     expect(sum.lines.map((line) => line.label)).toEqual([
       'Seharusnya di laci',
@@ -433,6 +440,7 @@ describe('a count settled', () => {
       counted: 102_000,
       difference: 2_000,
       firstCounted: null,
+      opening: 0,
     });
     expect(over.lines[1]!.label).toBe('Uang di laci');
     expect(over.lines[2]!.tone).toBe('text');
@@ -1068,6 +1076,71 @@ describe('the blind count', () => {
     expect(cashCountView(off, null, false).noteRequired).toBe(false);
   });
 
+  test('the first count of a drawer reads what is over as its opening money, with no reason', () => {
+    const typed = { ...NEW_CASH_COUNT, counted: '500000' };
+    const start = (counts: CashCountRow[], untouched = false) =>
+      countStart({ expected: 0, counts, untouched });
+    const first = start([]);
+    expect(cashCountView(typed, 100_000, false, first)).toMatchObject({
+      difference: 400_000,
+      opening: 400_000,
+      noteRequired: false,
+    });
+    // Short, it is an ordinary difference.
+    expect(cashCountView(typed, 600_000, false, first)).toMatchObject({
+      opening: 0,
+      noteRequired: true,
+    });
+    // Blind, nothing tells that it is over, unless the drawer never held money here.
+    expect(cashCountView({ ...typed, checked: true }, 100_000, true, first)).toMatchObject({
+      outcome: 'off',
+      opening: 0,
+      noteRequired: true,
+    });
+    expect(cashCountView({ ...typed, checked: true }, 0, true, start([], true))).toMatchObject({
+      outcome: 'opening',
+      noteRequired: false,
+      mayRecount: true,
+    });
+    // Counted before: only what that count already found over, until it was settled.
+    const before = count({ difference: 300_000, opening: 300_000 });
+    expect(cashCountView(typed, 100_000, false, start([before]))).toMatchObject({
+      opening: 300_000,
+      noteRequired: true,
+    });
+    const settled = start([{ ...before, settled: 300_000 }]);
+    expect(cashCountView(typed, 100_000, false, settled).opening).toBe(0);
+    expect(differenceText(400_000, 400_000)).toBe(`Uang awal ${formatMoney(400_000)}`);
+    expect(differenceLine(400_000, 400_000)).toEqual({
+      label: 'Uang awal laci',
+      value: formatMoney(400_000),
+    });
+  });
+
+  test('opening money is what every count since the first found over', () => {
+    const DAY = 86_400_000;
+    const parts = (...counts: [number, number, string | null][]) => [
+      ...openingOfCounts(
+        counts.map(([createdAt, difference, follows], n) => ({
+          id: `c${String(n)}`,
+          createdAt,
+          difference,
+          follows,
+        })),
+      ).values(),
+    ];
+    expect(parts([1, 500, null])).toEqual([500]);
+    // Left unsettled, the next count finds it again; what is on top is an ordinary difference.
+    expect(parts([1, 500, null], [DAY, 600, null])).toEqual([500, 500]);
+    // A later surplus is none: the first count was exact, or short.
+    expect(parts([1, 0, null], [DAY, 600, null])).toEqual([0, 0]);
+    expect(parts([1, -5, null], [DAY, 600, null])).toEqual([0, 0]);
+    // A check counted again the same day stands aside; an exact count never does.
+    expect(parts([1, -5, null], [2, 600, 'c0'])).toEqual([0, 600]);
+    expect(parts([1, 0, null], [2, 600, 'c0'])).toEqual([0, 0]);
+    expect(parts([1, -5, null], [DAY, 600, 'c0'])).toEqual([0, 0]);
+  });
+
   test('someone who counts blind is never stopped at the drawer, which would give its figure away', () => {
     const move = {
       kind: 'withdrawal' as const,
@@ -1503,6 +1576,7 @@ describe('one payment for several bills', () => {
       documentLabel: id.toUpperCase(),
       balance: 10_000,
       since: 0,
+      awaiting: null,
       customer: 'Elias',
     });
     expect(debtsHeading([debt('a')])).toEqual({ title: 'Elias', detail: 'A' });

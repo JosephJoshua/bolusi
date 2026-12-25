@@ -41,6 +41,7 @@ import { groupBy } from '../group-by.js';
 import { profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
+import { openingMoney } from './staff.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
 import { lineTakenAt, takenAt, takenIn, type Stretch } from './months.js';
@@ -227,9 +228,11 @@ async function cashCounts(db: TenantDb, scope: ReportScope, open: Open): Promise
     .leftJoin('users as u', (join) =>
       join.on(sql<boolean>`u.id = COALESCE(c.created_by, a.created_by)`),
     )
-    .select(['a.id', 'a.storeId', 'a.createdAt as at', 'a.amount', 'u.name as person'])
+    .select(['a.id', 'a.storeId', 'a.createdAt as at', 'u.name as person'])
+    .select(sql<string>`a.amount - ${openingMoney}`.as('amount'))
     .where('a.storeId', 'in', ids)
     .where('a.kind', '=', 'cash_adjusted')
+    .where(sql<boolean>`a.amount <> ${openingMoney}`)
     .where('a.voidedAt', 'is', null);
   query = inPeriod(query, 'a.created_at', scope.now);
   if (open.row !== '') {

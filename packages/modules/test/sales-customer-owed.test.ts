@@ -21,6 +21,7 @@ function debt(over: Partial<CustomerDebt>): CustomerDebt {
     documentLabel: 'J-K7Q-0042',
     balance: 50_000,
     since: NOW - 3 * DAY,
+    awaiting: null,
     customer: 'Yakobus Mandowen',
     dueOn: null,
     ...over,

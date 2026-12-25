@@ -41,6 +41,7 @@ export {
   cashOutApproved,
   centralStoreIds,
   countAfter,
+  otherPaymentsOf,
   countShrankUnsettled,
   documentBalance,
   documentPaidIn,

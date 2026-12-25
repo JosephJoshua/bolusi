@@ -64,6 +64,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   lostCarts: { place: 'sell' },
   // Kas shows the count and settles it.
   kasDifference: { place: 'kas' },
+  kasOpening: { place: 'kas' },
   refused: { place: 'syncStatus' },
 };
 

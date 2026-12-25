@@ -417,6 +417,14 @@ const STEPS: Steps<TwinStore> = {
       name: 'EDC uji',
       active: false,
     }),
+  'bon paid twice': (w, s) =>
+    counter(w).run('receivePayments', {
+      document: { kind: 'sales.sale', id: s['bon'].saleId, label: s['bon'].saleNumber },
+      payments: [
+        { account: 'cash', amount: 20_000 },
+        { account: 'cash', amount: 20_000 },
+      ],
+    }),
 };
 
 /** The made-up store has a card machine of its own; the steps add this one to both. */
@@ -447,6 +455,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'voidCount',
     input: (_, s) =>
       s['bon paid off in part'] && { entryId: s['bon paid off in part'].entryIds[0] },
+  },
+  paidTwice: {
+    of,
+    query: 'paidTwice',
+    input: (_, s) => s['bon paid twice'] && { entryIds: s['bon paid twice'].entryIds },
   },
   cashDrawer: { of, query: 'cashDrawer', input: () => ({ counts: 50 }) },
   'cashDrawer, by the counter': { of, query: 'cashDrawer', by: 'counter' },

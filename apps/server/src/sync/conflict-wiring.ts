@@ -59,6 +59,7 @@ import {
   MONEY_CHANGED_AFTER_COUNT,
   MONEY_COUNT_REDONE,
   MONEY_PAID_AFTER_CANCEL,
+  MONEY_PAID_TWICE,
   MONEY_RECURRING_TWICE,
   MONEY_VOIDED_AFTER_MATCH,
 } from './money-conflicts.js';
@@ -201,6 +202,8 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       // One op carries one Rule-2 flag: money paid on a cancelled servisan is graver than a record
       // that came in after a count.
       MONEY_PAID_AFTER_CANCEL,
+      // Money that may never have come in, which the counter must not hand back.
+      MONEY_PAID_TWICE,
       // Before the count it may also move: its false date is why it does.
       MONEY_CASH_OUT_BACKDATED,
       MONEY_CHANGED_AFTER_COUNT,

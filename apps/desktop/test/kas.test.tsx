@@ -247,10 +247,14 @@ describe('Kas on the PC', () => {
         within(drawers).getByRole('radio', { name: 'Laci aksesoris' }).getAttribute('aria-checked'),
       ).toBe('true'),
     );
-    const held = Number(
-      (await screen.findByTestId('money.desk.kas.expected')).textContent!.replace(/\D/g, ''),
+    // Its first count finds what it started with: nobody's difference.
+    await countDrawer('50000');
+    await waitFor(() => expect(text('money.desk.kas.expected')).toBe('Rp50.000'));
+    expect(screen.queryByTestId('money.desk.kas.differences')?.textContent ?? '').not.toContain(
+      'Laci aksesoris',
     );
-    await countDrawer(String(held + 3_000));
+    expect(text('money.desk.kas.moves')).toContain('Uangawallaci');
+    await countDrawer('53000');
     fireEvent.click(within(drawers).getByRole('radio', { name: 'Laci utama' }));
     const differences = await screen.findByTestId('money.desk.kas.differences');
     await waitFor(() => expect(differences.textContent).toContain('Laci aksesoris'));

@@ -71,7 +71,8 @@ interface AmountRowBase {
    * The one fact the eye should land on under the label ("Kurang Rp 198.000"): its own line after
    * the detail, in bold words and the warning or danger colour, never lost among the facts.
    */
-  readonly flag?: { readonly text: string; readonly tone: 'warning' | 'danger' } | null | undefined;
+  readonly flag?:
+    { readonly text: string; readonly tone: 'warning' | 'danger' | 'text' } | null | undefined;
   /** A last muted line of its own after the flag ("Hitungan pertama Rp 0"). */
   readonly note?: string | null | undefined;
   /** The amount, or the words for one ("Kurang Rp 5.000") when a number alone would mislead. */
@@ -289,6 +290,7 @@ const styles = StyleSheet.create({
   muted: { color: color.textMuted },
   danger: { color: color.danger },
   warning: { color: color.warning },
+  text: { color: color.text },
   // A difference in words under a row's facts: bodySm 600, the colour set by its tone.
   flag: { ...type.bodySm, fontWeight: '600' },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },

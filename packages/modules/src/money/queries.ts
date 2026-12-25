@@ -49,6 +49,11 @@ import {
   cashOutLimitOf,
   centralStoreIds,
   countsExpected,
+  drawerUntouched,
+  openingParts,
+  otherPaymentsOf,
+  paymentAwaitsOwner,
+  type PaymentAwaiting,
   drawerTotal,
   documentBalance,
   drawerOpenTo,
@@ -217,6 +222,13 @@ export interface MoneyEntryRow {
    * whoever sees the drawer's figure (`seesExpected`); absent for everyone else and other records.
    */
   readonly countDifference?: number;
+  /** How much of that difference the drawer already held before Bolusi; absent with it. */
+  readonly countOpening?: number;
+  /**
+   * A settled difference that is the drawer's opening money, all of it (`whole`) or this much;
+   * null for every other record.
+   */
+  readonly opening?: { readonly amount: number; readonly whole: boolean } | null;
   readonly createdBy: string;
   /** Who recorded it, from the device's staff list; null for someone it does not know. */
   readonly createdByName: string | null;
@@ -275,7 +287,9 @@ function entryRow(
   names: ReadonlyMap<string, string>,
   drafted: ReadonlySet<string>,
   voidLocks: ReadonlyMap<string, MoneyEntryRow['voidLock']>,
+  openings: ReadonlyMap<string, number>,
 ): MoneyEntryRow {
+  const opening = openings.get(row['id'] as string);
   const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
   return {
     id: row['id'] as string,
@@ -313,6 +327,8 @@ function entryRow(
     checkedAt: num(row['checkedAt']),
     aiDrafted: drafted.has(row['id'] as string),
     voidLock: voidLocks.get(row['id'] as string) ?? null,
+    opening:
+      opening === undefined ? null : { amount: opening, whole: opening === Number(row['amount']) },
   };
 }
 
@@ -429,6 +445,18 @@ async function paymentLocks(
 }
 
 /** The records as the screens read them, each with the name of whoever recorded it. */
+/** What these settled differences booked as their drawer's opening money; none is left out. */
+async function openingOf(qctx: Qctx, ids: readonly string[]): Promise<ReadonlyMap<string, number>> {
+  if (ids.length === 0) return new Map();
+  const lines = await qctx.db
+    .selectFrom('moneyLines')
+    .select(['entryId', 'credit'])
+    .where('entryId', 'in', [...ids])
+    .where('account', '=', SYSTEM_ACCOUNT.openingBalance)
+    .execute();
+  return new Map(lines.map((line) => [line.entryId, Number(line.credit)]));
+}
+
 export async function entryRows(
   qctx: Qctx,
   rows: readonly {
@@ -449,13 +477,17 @@ export async function entryRows(
     rows.map((row) => row.id),
   );
   const records = rows as unknown as readonly Record<string, unknown>[];
-  const [moves, payments, settlements] = await Promise.all([
+  const [moves, payments, settlements, openings] = await Promise.all([
     cashMoveLocks(qctx, records),
     paymentLocks(qctx, records),
     settlementLocks(qctx, records),
+    openingOf(
+      qctx,
+      records.filter((row) => row['kind'] === 'cash_adjusted').map((row) => row['id'] as string),
+    ),
   ]);
   const locks = new Map([...moves, ...payments, ...settlements]);
-  return records.map((row) => entryRow(row, names, drafted, locks));
+  return records.map((row) => entryRow(row, names, drafted, locks, openings));
 }
 
 export const documentMoneyInput = z.object({ kind: z.string().min(1).max(40), id: zUuid }).strict();
@@ -584,6 +616,8 @@ export interface CashCountRow {
   readonly checkedCount: string | null;
   /** What the drawer should have held as the counting device knew it; null before it was kept. */
   readonly expectedSeen: number | null;
+  /** How much of what it was over the drawer already held before Bolusi (rules.ts `openingParts`). */
+  readonly opening: number;
 }
 
 export interface CashDrawer {
@@ -591,6 +625,11 @@ export interface CashDrawer {
   readonly expected: number;
   /** The latest counts, newest first. */
   readonly counts: readonly CashCountRow[];
+  /**
+   * Never counted and never held money here: what its first count finds is its opening money. False
+   * where the counts were not asked for.
+   */
+  readonly untouched: boolean;
 }
 
 /** Whether the caller sees what a drawer should hold (kas.ts `seesExpected`), or counts it blind. */
@@ -681,6 +720,10 @@ async function cashDrawerHandler(
     input.drawer,
     counts.map((count) => ({ id: count.id, createdAt: Number(count.createdAt) })),
   );
+  const opening =
+    counts.length === 0
+      ? new Map<string, number>()
+      : await openingParts(qctx.db, store, input.drawer);
   const rows: CashCountRow[] = [];
   for (const [n, count] of counts.entries()) {
     const counted = Number(count.amount);
@@ -700,10 +743,20 @@ async function cashDrawerHandler(
       firstCounted: count.firstCounted === null ? null : Number(count.firstCounted),
       checkedCount: count.relatedEntryId,
       expectedSeen: count.expectedSeen === null ? null : Number(count.expectedSeen),
+      opening: opening.get(count.id) ?? 0,
     });
   }
   return {
-    rows: [{ expected: await cashBalance(qctx, input.drawer), counts: rows }],
+    rows: [
+      {
+        expected: await cashBalance(qctx, input.drawer),
+        counts: rows,
+        untouched:
+          input.counts > 0 &&
+          rows.length === 0 &&
+          (await drawerUntouched(qctx.db, store, input.drawer)),
+      },
+    ],
     nextCursor: null,
   };
 }
@@ -805,7 +858,24 @@ export const storeStartQuery = {
   },
 } as const;
 
-/** The drawer a count of this store was of, read by an adjustment's command to name it. */
+/** Whether a drawer was never counted and never held money here, read by a count's command. */
+export const drawerUntouchedQuery = {
+  name: 'drawerUntouched',
+  permission: MONEY_PERMISSION.countCash,
+  input: z.object({ drawer: zAccountRef }).strict(),
+  handler: async (
+    input: { readonly drawer: string },
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly untouched: boolean }>> => ({
+    rows: [{ untouched: await drawerUntouched(qctx.db, storeOf(qctx), input.drawer) }],
+    nextCursor: null,
+  }),
+} as const;
+
+/**
+ * The drawer a count of this store was of, when it was made and how much of its difference is the
+ * drawer's opening money, read by an adjustment's command to name them.
+ */
 export const countDrawerQuery = {
   name: 'countDrawer',
   permission: MONEY_PERMISSION.adjustCash,
@@ -813,7 +883,9 @@ export const countDrawerQuery = {
   handler: async (
     input: { readonly countId: string },
     qctx: Qctx,
-  ): Promise<QueryPage<{ readonly drawer: string; readonly countedAt: number }>> => {
+  ): Promise<
+    QueryPage<{ readonly drawer: string; readonly countedAt: number; readonly opening: number }>
+  > => {
     const row = await qctx.db
       .selectFrom('moneyEntries')
       .select(['drawer', 'createdAt'])
@@ -821,11 +893,11 @@ export const countDrawerQuery = {
       .where('storeId', '=', storeOf(qctx))
       .where('kind', '=', 'cash_counted')
       .executeTakeFirst();
+    if (row === undefined) return { rows: [], nextCursor: null };
+    const drawer = row.drawer ?? CASH_ACCOUNT;
+    const opening = (await openingParts(qctx.db, storeOf(qctx), drawer)).get(input.countId) ?? 0;
     return {
-      rows:
-        row === undefined
-          ? []
-          : [{ drawer: row.drawer ?? CASH_ACCOUNT, countedAt: Number(row.createdAt) }],
+      rows: [{ drawer, countedAt: Number(row.createdAt), opening }],
       nextCursor: null,
     };
   },
@@ -1340,16 +1412,26 @@ async function moneyEntriesHandler(
   const counts = seesDrawer ? entries.filter((entry) => entry.kind === 'cash_counted') : [];
   // Each drawer's book read once for the counts of it on this page.
   const expected = new Map<string, number>();
+  const openings = new Map<string, number>();
   for (const drawer of new Set(counts.map((entry) => entry.drawer ?? CASH_ACCOUNT))) {
     const ofDrawer = counts.filter((entry) => (entry.drawer ?? CASH_ACCOUNT) === drawer);
     const figures = await countsExpected(qctx.db, storeOf(qctx), drawer, ofDrawer);
     ofDrawer.forEach((entry, n) => expected.set(entry.id, figures[n]!));
+    for (const [id, part] of await openingParts(qctx.db, storeOf(qctx), drawer)) {
+      openings.set(id, part);
+    }
   }
   return {
     rows: asReaderMaySee(
       entries.map((entry) => {
         const figure = expected.get(entry.id);
-        return figure === undefined ? entry : { ...entry, countDifference: entry.amount - figure };
+        return figure === undefined
+          ? entry
+          : {
+              ...entry,
+              countDifference: entry.amount - figure,
+              countOpening: openings.get(entry.id) ?? 0,
+            };
       }),
       seesDrawer,
     ),
@@ -1575,6 +1657,8 @@ export interface OpenBalanceRow {
   readonly balance: number;
   /** When the charge was recorded (the phone went home unpaid), or the first money on it. */
   readonly since: number;
+  /** Owed back, but a payment on it waits for an owner first (`paymentAwaitsOwner`); else null. */
+  readonly awaiting: PaymentAwaiting | null;
 }
 
 export const openBalancesInput = z.object({}).strict();
@@ -1626,6 +1710,10 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
           documentLabel: group.documentLabel,
           balance,
           since: Number(group.chargedAt ?? group.firstAt),
+          awaiting:
+            balance < 0
+              ? await paymentAwaitsOwner(qctx.db, store, { kind: documentKind, id: documentId })
+              : null,
         });
       }
       return {
@@ -1635,6 +1723,32 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
     },
   } as const;
 }
+
+// ── paidTwice (what a flagged payment may repeat) ─────────────────────────────────────────────
+
+/** A payment two devices may both have recorded, and the others it may be the same money as. */
+export interface PaidTwice {
+  readonly entryId: string;
+  readonly others: readonly string[];
+}
+
+/** Which of these flagged payments still may be recorded twice (rules.ts `otherPaymentsOf`). */
+export const paidTwiceQuery = {
+  name: 'paidTwice',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ entryIds: z.array(zUuid).min(1).max(100) }).strict(),
+  handler: async (
+    input: { readonly entryIds: readonly string[] },
+    qctx: Qctx,
+  ): Promise<QueryPage<PaidTwice>> => {
+    const rows: PaidTwice[] = [];
+    for (const entryId of input.entryIds) {
+      const others = await otherPaymentsOf(qctx.db, storeOf(qctx), entryId);
+      if (others.length > 0) rows.push({ entryId, others });
+    }
+    return { rows, nextCursor: null };
+  },
+} as const;
 
 // ── voidCount (what cancelling a payment counts against a limit) ─────────────────────────────
 

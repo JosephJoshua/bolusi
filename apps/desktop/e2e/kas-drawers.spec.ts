@@ -94,8 +94,17 @@ for (const [width, height] of [
     await nav('Kas');
     const drawers = page.getByTestId('money.desk.kas.drawers');
     await drawers.getByRole('radio', { name: 'Laci aksesoris' }).click();
+    // Its first count is what it started with: no reason asked, nothing to settle.
     await page.getByTestId('money.desk.kas.count').click();
-    await page.getByTestId('money.desk.count.counted').fill('25000');
+    await page.getByTestId('money.desk.count.counted').fill('500000');
+    await expect(page.getByTestId('money.desk.count')).toContainText('Uang awal laci');
+    await check(`count-opening-${size}`);
+    await page.getByTestId('money.desk.count.submit').click();
+    await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
+    await expect(page.getByTestId('money.desk.kas.moves')).toContainText('Uang awal laci');
+    await check(`kas-opening-${size}`);
+    await page.getByTestId('money.desk.kas.count').click();
+    await page.getByTestId('money.desk.count.counted').fill('525000');
     await page.getByTestId('money.desk.count.note').fill('Uang receh terselip');
     await page.getByTestId('money.desk.count.submit').click();
     await expect(page.getByTestId('money.desk.count')).toHaveCount(0);

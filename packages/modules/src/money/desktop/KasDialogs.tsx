@@ -24,7 +24,9 @@ import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
   CASH_MOVE_LABEL,
-  differenceText,
+  COUNT_OUTCOME,
+  OUTCOME_TONE,
+  differenceLine,
   differenceTone,
   settleSum,
   type NamedBalance,
@@ -221,8 +223,8 @@ export function CountCashDialog({
         <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
           <AmountLine
             label={tm('money.count.outcome')}
-            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
-            tone={view.outcome === 'exact' ? 'success' : 'danger'}
+            value={tm(COUNT_OUTCOME[view.outcome])}
+            tone={OUTCOME_TONE[view.outcome]}
             strong
             testId={`${testId}.outcome`}
           />
@@ -237,8 +239,7 @@ export function CountCashDialog({
           />
           {view.difference === null ? null : (
             <AmountLine
-              label={tm('money.count.difference')}
-              value={differenceText(view.difference)}
+              {...differenceLine(view.difference, view.opening)}
               tone={differenceTone(view.difference)}
               strong
               testId={`${testId}.difference`}
@@ -527,22 +528,30 @@ export function SettleCountDialog({
   /** Another drawer than this PC's, when the count is of one. */
   readonly drawer?: DrawerRow | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
-    count,
-    onDone,
-    drawer,
-  );
+  const {
+    runner,
+    reason,
+    setReason,
+    live,
+    drawerName,
+    countedBy,
+    hint,
+    submit,
+    opening,
+    title,
+    save,
+  } = useSettleCount(count, onDone, drawer);
   const sum = settleSum(live);
   const testId = 'money.desk.settle';
 
   return (
     <MoneyDialog
-      title={tm('money.settle.title')}
+      title={title}
       description={countedBy}
       runner={runner}
       dirty={reason.trim() !== ''}
       onClose={onClose}
-      submitLabel={tm('money.settle.save')}
+      submitLabel={save}
       onSubmit={submit}
       submitDisabled={hint !== null}
       hint={hint}
@@ -580,12 +589,16 @@ export function SettleCountDialog({
           {tm('money.settle.note', { note: live.note })}
         </p>
       )}
-      <ReasonField
-        label={tm('money.settle.reason')}
-        value={reason}
-        onChange={setReason}
-        testId={`${testId}.reason`}
-      />
+      {opening ? (
+        <p className="text-body text-text-muted">{tm('money.settle.openingHint')}</p>
+      ) : (
+        <ReasonField
+          label={tm('money.settle.reason')}
+          value={reason}
+          onChange={setReason}
+          testId={`${testId}.reason`}
+        />
+      )}
     </MoneyDialog>
   );
 }

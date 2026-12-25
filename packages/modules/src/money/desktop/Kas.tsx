@@ -66,6 +66,9 @@ import {
   accountLabel,
   countedLine,
   dayStart,
+  differencesTitle,
+  givesBack,
+  owedBackNote,
   waitingDifference,
   factsLine,
   firstCountLine,
@@ -377,7 +380,7 @@ function DifferenceLine({
   const runtime = useMoneyRuntime();
   const testId = `money.desk.kas.difference.${count.id}`;
   const counter = runtime.nameOf(count.countedBy);
-  const waiting = waitingDifference(count.difference, countsBlind(runtime));
+  const waiting = waitingDifference(count, countsBlind(runtime));
   return (
     // The label, amount and action share the first line; the facts run under the label and amount,
     // so they don't wrap in a narrow column beside the amount (as `Line` lays it out).
@@ -389,7 +392,7 @@ function DifferenceLine({
         className="col-start-1 row-start-1 break-words text-body text-text"
         data-testid={`${testId}.label`}
       >
-        {drawerName ?? counter ?? tm('money.kas.difference')}
+        {drawerName ?? counter ?? differencesTitle([count], countsBlind(runtime))}
       </span>
       <span
         className={[
@@ -441,7 +444,13 @@ function VisitDifferences({
   if (differences.length === 0) return null;
   return (
     <div className="max-w-[calc(64rem+3rem)] px-6 pt-4">
-      <Section title={tm('money.kas.difference')} testId="money.desk.kas.differences">
+      <Section
+        title={differencesTitle(
+          differences.map(({ count }) => count),
+          false,
+        )}
+        testId="money.desk.kas.differences"
+      >
         <Card>
           {differences.map(({ drawer, count }) => (
             <DifferenceLine
@@ -552,7 +561,16 @@ function Today({
           <CashOutRequests />
 
           {difference === null && day.otherDifferences.length === 0 ? null : (
-            <Section title={tm('money.kas.difference')} testId={`${testId}.differences`}>
+            <Section
+              title={differencesTitle(
+                [
+                  ...(difference === null ? [] : [difference]),
+                  ...day.otherDifferences.map(({ count }) => count),
+                ],
+                !may.seeExpected,
+              )}
+              testId={`${testId}.differences`}
+            >
               <Card>
                 {difference === null ? null : (
                   <DifferenceLine
@@ -666,15 +684,18 @@ function Today({
           {open.owedBack.length === 0 ? null : (
             <Section title={tm('money.kas.owedBack')} testId={`${testId}.owedBack`}>
               <Card>
-                <p className="pb-2 text-small text-text-muted">{tm('money.kas.owedBackHint')}</p>
+                {givesBack(open.owedBack) ? (
+                  <p className="pb-2 text-small text-text-muted">{tm('money.kas.owedBackHint')}</p>
+                ) : null}
                 {open.owedBack.map((row) => (
                   <Line
                     key={row.documentId}
                     label={row.customer ?? row.documentLabel}
                     detail={row.customer === null ? undefined : row.documentLabel}
+                    warning={owedBackNote(row)}
                     value={formatMoney(-row.balance)}
                     action={
-                      may.receive ? (
+                      may.receive && (row.awaiting === null || may.refund) ? (
                         <Button
                           label={tm('money.refund.action')}
                           size="sm"
@@ -699,6 +720,7 @@ function Today({
 function Line({
   label,
   detail,
+  warning = null,
   value,
   strong = false,
   action,
@@ -706,6 +728,8 @@ function Line({
 }: {
   readonly label: string;
   readonly detail?: string | undefined;
+  /** What to look at before acting on it, on a line of its own; null for nothing. */
+  readonly warning?: string | null | undefined;
   readonly value: string;
   readonly strong?: boolean | undefined;
   readonly action?: ReactNode;
@@ -733,6 +757,14 @@ function Line({
       {detail === undefined || detail === '' ? null : (
         <span className="col-span-3 row-start-2 break-words text-small text-text-muted">
           {detail}
+        </span>
+      )}
+      {warning === null ? null : (
+        <span
+          className="col-span-3 row-start-3 break-words text-small font-semibold text-warning"
+          data-testid={`${testId}.warning`}
+        >
+          {warning}
         </span>
       )}
       <span
@@ -904,7 +936,7 @@ function History({
                     its height and the eye lands on it. */}
                 {line.difference === null ? null : (
                   <span
-                    className={`whitespace-nowrap text-small font-semibold ${line.difference.tone === 'danger' ? 'text-danger' : 'text-warning'}`}
+                    className={`whitespace-nowrap text-small font-semibold ${{ danger: 'text-danger', warning: 'text-warning', text: 'text-text-muted' }[line.difference.tone]}`}
                     data-testid={`${testId}.difference.${entry.id}`}
                   >
                     {line.difference.text}

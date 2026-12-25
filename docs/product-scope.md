@@ -544,6 +544,15 @@ book for repairs and starts the store's money ledger.
   stores stays an owner's.
 - **Tutup kas per drawer**, daily, with the same blind count; an owner settles
   each drawer's difference on its own.
+- **Uang awal laci (2026-12-25):** what a drawer's first count finds above the
+  book is the money it started with: opening balance, never profit, and no
+  reason asked. A drawer nothing ever moved in records it with that count; after
+  earlier movements an owner confirms it. A first count that is short is an
+  ordinary difference.
+- **Paid on two devices (2026-12-25):** a payment that takes a bill above its
+  charge while another device's payment it had not heard of is on it goes to
+  Perlu dicek ("Pembayaran mungkin tercatat dua kali"). Until an owner looked or
+  one of the two is cancelled, the counter gives nothing back on that bill.
 - **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
   "Uang masuk lain" with its own categories for owners and Manajer only.
   As built: the business keeps one list of each, which the main owner edits in

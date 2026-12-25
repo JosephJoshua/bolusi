@@ -499,9 +499,10 @@ describe('cash differences to settle', () => {
     };
     return { ...rt, money } as unknown as RepairRuntime;
   }
-  const off = { id: 'c-1', difference: -10_000, settled: 0 };
-  const settled = { id: 'c-2', difference: 15_000, settled: 15_000 };
-  const exact = { id: 'c-3', difference: 0, settled: 0 };
+  const off = { id: 'c-1', difference: -10_000, opening: 0, settled: 0 };
+  const settled = { id: 'c-2', difference: 15_000, opening: 0, settled: 15_000 };
+  const exact = { id: 'c-3', difference: 0, opening: 0, settled: 0 };
+  const opening = { id: 'c-4', difference: 500_000, opening: 500_000, settled: 0 };
 
   test('counts each drawer whose last count is off and not settled, for whoever settles it', async () => {
     const rt = withDrawers(true, { cash: [off], 'drawer:2': [settled], 'drawer:3': [exact] });
@@ -509,6 +510,12 @@ describe('cash differences to settle', () => {
     expect(attention.kasDifference).toBe(1);
     expect(attentionCount('kasDifference', attention, 0)).toBe(1);
     expect(attention.kasDifferenceAmount).toBe(10_000);
+  });
+
+  test('opening money still to confirm is its own row, never a difference', async () => {
+    const attention = await readAttention(withDrawers(true, { cash: [opening] }), 0);
+    expect(attention.kasDifference).toBe(0);
+    expect(attention.kasOpening).toBe(1);
   });
 
   test('is not asked of someone who cannot settle a difference', async () => {

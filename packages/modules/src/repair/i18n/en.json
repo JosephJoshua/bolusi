@@ -1442,9 +1442,16 @@
       "changes": "{count, plural, one {# change} other {# changes}}"
     },
     "kasDifference": "Cash differences to settle",
+    "kasOpening": "Drawer opening cash to confirm",
     "paidAfterCancel": {
       "title": "Paid after the cancel",
       "note": "Set the cancel fee or give the money back on the repair."
+    },
+    "paidTwice": {
+      "title": "Payment may be recorded twice",
+      "note": "{name} also recorded {amount} on {time}. Check whether the customer really paid twice. If not, cancel one of them in Kas.",
+      "other": "Other payment",
+      "someone": "Another employee"
     },
     "countRedone": {
       "title": "Cash difference shrank unsettled",

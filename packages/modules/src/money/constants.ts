@@ -66,6 +66,11 @@ export const MONEY_OP = {
   /** An owner settles a counted difference, so the drawer's book matches the cash again. */
   cashAdjusted: 'money.cash_adjusted',
   /**
+   * The cash a drawer already held when the store started on Bolusi, recorded with the drawer's
+   * very first count while its book is still empty (rules.ts `drawerOpenedRule`).
+   */
+  drawerOpened: 'money.drawer_opened',
+  /**
    * A card machine settled at closing ("Settlement EDC"): the total its slip prints, with the slip's
    * photo. No money moves; it covers the machine's card payments since its settlement before.
    */
@@ -179,6 +184,13 @@ export const MONEY_CONFLICT_KEY = {
    * looked (owner decision 2026-12-12).
    */
   paidAfterCancel: 'money.paid_after_cancel',
+  /**
+   * A payment that took its document above its charge while a payment another device recorded,
+   * which this one had not heard of, stands on it: most likely one payment entered on both. Both
+   * stand, since the customer may have paid twice; the counter gives nothing back until an owner
+   * looked or one is cancelled (rules.ts `otherPaymentsOf`).
+   */
+  paidTwice: 'money.paid_twice',
   /**
    * A count that shows less of a difference than the count before it, which was off and unsettled:
    * a blind check counted again to the figure it showed, or a shortfall counted away later. An

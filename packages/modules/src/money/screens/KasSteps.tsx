@@ -54,7 +54,9 @@ import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
 import {
   CASH_MOVE_LABEL,
-  differenceText,
+  COUNT_OUTCOME,
+  OUTCOME_TONE,
+  differenceLine,
   differenceTone,
   settleSum,
   type NamedBalance,
@@ -213,7 +215,9 @@ export function CountCashStep({
             ? 'money.count.recountOrReason'
             : 'money.count.reasonHint',
       )}
-      question={view.mayRecount ? tm('money.count.recountHint') : undefined}
+      question={
+        view.mayRecount && view.outcome === 'off' ? tm('money.count.recountHint') : undefined
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -294,9 +298,9 @@ export function CountCashStep({
         <View style={styles.sum}>
           <Line
             label={tm('money.count.outcome')}
-            value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
+            value={tm(COUNT_OUTCOME[view.outcome])}
             strong
-            tone={view.outcome === 'exact' ? 'success' : 'danger'}
+            tone={OUTCOME_TONE[view.outcome]}
             testID={`${testID}.outcome`}
           />
         </View>
@@ -310,8 +314,7 @@ export function CountCashStep({
           />
           {view.difference === null ? null : (
             <Line
-              label={tm('money.count.difference')}
-              value={differenceText(view.difference)}
+              {...differenceLine(view.difference, view.opening)}
               strong
               tone={differenceTone(view.difference)}
               testID={`${testID}.difference`}
@@ -618,11 +621,19 @@ export function SettleCountStep({
   readonly drawer?: DrawerRow | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, reason, setReason, live, drawerName, countedBy, hint, submit } = useSettleCount(
-    count,
-    onDone,
-    drawer,
-  );
+  const {
+    runner,
+    reason,
+    setReason,
+    live,
+    drawerName,
+    countedBy,
+    hint,
+    submit,
+    opening,
+    title,
+    save,
+  } = useSettleCount(count, onDone, drawer);
   const sum = settleSum(live);
   const leave = useStepLeave(
     reason.trim() !== '',
@@ -633,10 +644,10 @@ export function SettleCountStep({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm('money.settle.title')}
+      title={title}
       onBack={leave.onBack}
       overlay={leave.overlay}
-      primaryLabel={tm('money.settle.save')}
+      primaryLabel={save}
       onPrimary={submit}
       primaryDisabled={hint !== null}
       primaryHint={hint ?? undefined}
@@ -674,15 +685,19 @@ export function SettleCountStep({
           {tm('money.settle.note', { note: live.note })}
         </Text>
       )}
-      <View style={styles.gap}>
-        <TextInput
-          label={tm('money.settle.reason')}
-          value={reason}
-          onChangeText={setReason}
-          maxLength={MAX_REASON}
-          testID={`${testID}.reason`}
-        />
-      </View>
+      {opening ? (
+        <Text style={styles.muted}>{tm('money.settle.openingHint')}</Text>
+      ) : (
+        <View style={styles.gap}>
+          <TextInput
+            label={tm('money.settle.reason')}
+            value={reason}
+            onChangeText={setReason}
+            maxLength={MAX_REASON}
+            testID={`${testID}.reason`}
+          />
+        </View>
+      )}
     </FlowScreen>
   );
 }

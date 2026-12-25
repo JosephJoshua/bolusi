@@ -149,6 +149,48 @@ it('a monthly cost paid twice names the other one and opens Kas to cancel it', a
   expect(screen.queryByTestId('repair.desk.attention.flagged.openEntry')).toBeNull();
 });
 
+it('a payment two devices both recorded shows the other one and opens Kas to cancel one', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const owed = (await runtime.money.query('openBalances', {} as never)).rows as readonly {
+    documentId: string;
+    documentKind: string;
+    documentLabel: string;
+    balance: number;
+  }[];
+  const bill = owed.find((row) => row.balance > 0)!;
+  const pay = async (): Promise<string> =>
+    (
+      (await runtime.money.run('receivePayments', {
+        document: { kind: bill.documentKind, id: bill.documentId, label: bill.documentLabel },
+        payments: [{ account: 'cash', amount: bill.balance, tendered: null }],
+      } as never)) as { entryIds: string[] }
+    ).entryIds[0]!;
+  await pay();
+  const second = await pay();
+  const opened: MoneyEntryRow[] = [];
+  const pane = await openFlag(
+    flagged(runtime, MONEY_CONFLICT_KEY.paidTwice, second),
+    /Pembayaran mungkin tercatat dua kali/,
+    (entry) => opened.push(entry),
+  );
+  expect(pane).toMatch(/\S+ juga mencatat Rp [\d.]+ pada .+\. Cek apakah pelanggan benar membayar/);
+  expect(pane).toContain('Jika tidak, batalkan salah satu di Kas.');
+  fireEvent.click(screen.getByTestId('repair.desk.attention.flagged.openEntry'));
+  expect(opened.map((entry) => entry.id)).toEqual([second]);
+  cleanup();
+  // Once one of the two is cancelled there is nothing left to look at.
+  await runtime.money.run('voidPayment', { entryId: second, reason: 'Dicatat dua kali' } as never);
+  render(
+    <TooltipProvider>
+      <RepairRuntimeProvider runtime={flagged(runtime, MONEY_CONFLICT_KEY.paidTwice, second)}>
+        <AttentionPage now={() => Date.now()} refused={0} onOpenList={() => undefined} />
+      </RepairRuntimeProvider>
+    </TooltipProvider>,
+  );
+  await screen.findAllByRole('tab');
+  expect(screen.queryByRole('tab', { name: /Pembayaran mungkin tercatat dua kali/ })).toBeNull();
+});
+
 it('cancelling a matched payment warns first, and Perlu dicek says who did it', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   const checks = await runtime.money.query('paymentChecks', {} as never);

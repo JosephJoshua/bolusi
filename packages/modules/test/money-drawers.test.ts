@@ -532,7 +532,9 @@ describe('an adjustment names the drawer that was counted', () => {
   test('one naming another drawer is refused, so it cannot correct a drawer nobody counted', async () => {
     h = await openRepairHarness(911);
     const accessories = await accessoriesDrawer(h);
-    await h.money('countCash', { counted: 19_000, drawer: accessories }, h.managerId);
+    const float = { kind: 'float', amount: 1_000, reason: 'Modal', drawer: accessories };
+    await h.money('moveCash', float, h.ownerId);
+    await h.money('countCash', { counted: 20_000, drawer: accessories }, h.managerId);
     const count = (await drawer(h, accessories, h.ownerId))!.counts[0]!;
     await h.money('adjustCash', { amount: 19_000, countId: count.id, reason: 'Lebih' }, h.ownerId);
     const ops = await h.ownOps();
