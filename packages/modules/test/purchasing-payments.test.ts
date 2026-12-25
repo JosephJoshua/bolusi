@@ -177,6 +177,13 @@ describe('paying a bill', () => {
     expect(drawerMoves([payout], 'cash', BUILT_IN_CATEGORY_LISTS)).toMatchObject([
       { label: 'money.kas.supplierPaid', delta: -300_000 },
     ]);
+    // Whoever reads supplier bills is told whose it is; the counter is refused.
+    const whose = (userId: string) =>
+      h.purchasingQuery('paymentParties', { ids: [paymentId] }, userId);
+    expect((await whose(h.ownerId)).rows).toEqual([
+      { id: paymentId, kind: 'supplier', partyId: supplierId, name: 'Sumber Jaya' },
+    ]);
+    await expect(whose(h.cashierId)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     // The rest, from a bank account: the bank is credited, the drawer untouched.
     const { accountId } = (await h.money(
       'saveAccount',

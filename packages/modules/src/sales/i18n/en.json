@@ -568,6 +568,7 @@
     "byLineUnknown": "Returned",
     "line": "{qty} × {name}",
     "lineDamaged": "{qty} × {name}, damaged",
+    "moreLines": "+{count} more items",
     "approvalTitle": "Return of {count} items",
     "badge": "Returned {amount}",
     "refundReason": "Goods returned",

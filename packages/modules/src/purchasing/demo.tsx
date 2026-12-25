@@ -339,7 +339,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     };
   };
   /** Money suppliers gave back, off their credit. */
-  const refunds: { supplierId: string; amount: number }[] = [];
+  const refunds: { id: string; supplierId: string; amount: number }[] = [];
   let billCounter = 0;
   const nextBillNumber = (): string => `TG-W4M-${String((billCounter += 1)).padStart(4, '0')}`;
 
@@ -926,6 +926,25 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         rows: gudangPayments.filter((p) => p.id === input['paymentId']),
         nextCursor: null,
       }),
+    paymentParties: (input) => {
+      const ids = input['ids'] as readonly string[];
+      return Promise.resolve({
+        rows: [
+          ...[...payments, ...refunds]
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({
+              id: row.id,
+              kind: 'supplier',
+              partyId: row.supplierId,
+              name: suppliers.find((one) => one.id === row.supplierId)?.name ?? null,
+            })),
+          ...gudangPayments
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({ id: row.id, kind: 'gudang', partyId: row.gudangId, name: null })),
+        ],
+        nextCursor: null,
+      });
+    },
     supplierPayment: (input) =>
       Promise.resolve({
         rows: payments.filter((p) => p.id === input['paymentId']).map(paymentRow),
@@ -1433,7 +1452,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         account: String(input['account']),
         own: false,
       });
-      refunds.push({ supplierId, amount });
+      refunds.push({ id: refundId, supplierId, amount });
       return Promise.resolve({ refundId });
     },
     voidSupplierPayment: (input) => {

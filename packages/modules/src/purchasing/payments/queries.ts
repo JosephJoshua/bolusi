@@ -174,6 +174,68 @@ export const supplierPaymentQuery = {
   }),
 } as const;
 
+// ── paymentParties ─────────────────────────────────────────────────────────────────────────────
+
+export const paymentPartiesInput = z.object({ ids: z.array(z.string().min(1)).max(200) }).strict();
+
+/** Who the money of a supplier or Gudang record went to or came from. */
+export interface PaymentPartyRow {
+  readonly id: string;
+  readonly kind: 'supplier' | 'gudang';
+  readonly partyId: string;
+  /** The supplier's name; null for a Gudang, a store the app names itself. */
+  readonly name: string | null;
+}
+
+/** Whose each payment to a supplier or Gudang and each supplier refund is, for Kas by its entry's id. */
+export const paymentPartiesQuery = {
+  name: 'paymentParties',
+  permission: PURCHASING_PERMISSION.bills,
+  input: paymentPartiesInput,
+  handler: async (
+    { ids }: z.output<typeof paymentPartiesInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<PaymentPartyRow>> => {
+    if (ids.length === 0) return { rows: [], nextCursor: null };
+    const { db } = qctx;
+    const suppliers = await db
+      .selectFrom(
+        db
+          .selectFrom('purchasingPayments')
+          .select(['id', 'supplierId'])
+          .where('tenantId', '=', qctx.tenantId)
+          .where('storeId', '=', qctx.storeId)
+          .where('id', 'in', ids)
+          .unionAll(
+            db
+              .selectFrom('purchasingRefunds')
+              .select(['id', 'supplierId'])
+              .where('tenantId', '=', qctx.tenantId)
+              .where('storeId', '=', qctx.storeId)
+              .where('id', 'in', ids),
+          )
+          .as('p'),
+      )
+      .innerJoin('purchasingSuppliers as s', 's.id', 'p.supplierId')
+      .select(['p.id', 's.id as partyId', 's.name'])
+      .execute();
+    const gudangs = await qctx.db
+      .selectFrom('purchasingGudangPayments')
+      .select(['id', 'gudangId as partyId'])
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId)
+      .where('id', 'in', ids)
+      .execute();
+    return {
+      rows: [
+        ...suppliers.map((row) => ({ ...row, kind: 'supplier' as const })),
+        ...gudangs.map((row) => ({ ...row, kind: 'gudang' as const, name: null })),
+      ],
+      nextCursor: null,
+    };
+  },
+} as const;
+
 // ── supplierCredit ─────────────────────────────────────────────────────────────────────────────
 
 export const supplierCreditInput = z.object({ supplierId: z.string().min(1) }).strict();

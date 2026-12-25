@@ -1601,6 +1601,32 @@ export const saleQuery = {
   handler: saleHandler,
 } as const;
 
+export const saleBuyersInput = z.object({ saleIds: z.array(zUuid).max(500) }).strict();
+
+/** Whose each sale is, for Kas, whose records hold no name; a sale to nobody named is left out. */
+export const saleBuyersQuery = {
+  name: 'saleBuyers',
+  permission: SALES_PERMISSION.read,
+  input: saleBuyersInput,
+  handler: async (
+    { saleIds }: z.output<typeof saleBuyersInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly saleId: string; readonly name: string }>> => {
+    if (saleIds.length === 0) return { rows: [], nextCursor: null };
+    const rows = await (qctx.db as unknown as Kysely<SalesDatabase & RepairDatabase>)
+      .selectFrom('salesSales as s')
+      .innerJoin('repairCustomers as c', (join) =>
+        join.on('c.id', '=', keptCustomerSql<string>('s.customerId')),
+      )
+      .select(['s.id as saleId', 'c.name'])
+      .where('s.tenantId', '=', qctx.tenantId)
+      .where('s.storeId', '=', qctx.storeId ?? '')
+      .where('s.id', 'in', saleIds)
+      .execute();
+    return { rows, nextCursor: null };
+  },
+} as const;
+
 /** A sale in Riwayat penjualan: enough to find it and see what it was. */
 export interface DaySaleRow {
   readonly id: string;
@@ -2334,14 +2360,16 @@ export const openingBonCustomersQuery = {
   handler: async (
     { bonIds }: z.output<typeof openingBonCustomersInput>,
     qctx: Qctx,
-  ): Promise<QueryPage<{ readonly bonId: string; readonly name: string }>> => {
+  ): Promise<
+    QueryPage<{ readonly bonId: string; readonly customerId: string; readonly name: string }>
+  > => {
     if (bonIds.length === 0) return { rows: [], nextCursor: null };
     const rows = await (qctx.db as unknown as Kysely<SalesDatabase & RepairDatabase>)
       .selectFrom('salesOpeningBons as b')
       .innerJoin('repairCustomers as c', (join) =>
         join.on('c.id', '=', keptCustomerSql<string>('b.customerId')),
       )
-      .select(['b.id as bonId', 'c.name'])
+      .select(['b.id as bonId', 'c.id as customerId', 'c.name'])
       .where('b.tenantId', '=', qctx.tenantId)
       .where('b.storeId', '=', qctx.storeId ?? '')
       .where('b.id', 'in', bonIds)

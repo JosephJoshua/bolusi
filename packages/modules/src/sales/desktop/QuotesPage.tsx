@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, RecordName } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import {
   useToastScope,
@@ -60,6 +60,8 @@ import {
   type QuoteView,
 } from '../quote-list.js';
 import type { QuoteDetail, QuoteRow } from '../quotes.js';
+import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
+import { SALES_DOCUMENT_KIND } from '../constants.js';
 
 const testId = 'sales.desk.quotes';
 const SORTABLE = ['written', 'total'] as const;
@@ -330,7 +332,14 @@ function QuotePane({
           </h2>
           {quote === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
-              <span className="text-body font-semibold text-text">{quote.customerName}</span>
+              <span className="text-body font-semibold text-text">
+                <RecordName
+                  record={{ kind: CUSTOMER_RECORD_KIND, id: quote.customerId }}
+                  name={quote.customerName}
+                  heading
+                  testId={`${pane}.customer`}
+                />
+              </span>
               <br />
               {quote.writtenByName === null
                 ? tsales('sales.quote.written', { date: formatDayInText(quote.writtenAt) })
@@ -341,9 +350,17 @@ function QuotePane({
               {quote.status === 'cancelled' ? null : (
                 <>
                   <br />
-                  {quote.status === 'sold' && quote.saleNumber !== null
-                    ? tsales('sales.quote.soldAs', { number: keepCodeWhole(quote.saleNumber) })
-                    : tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) })}
+                  {quote.status === 'sold' && quote.saleNumber !== null && quote.saleId !== null ? (
+                    <RecordName
+                      record={{ kind: SALES_DOCUMENT_KIND, id: quote.saleId }}
+                      name={tsales('sales.quote.soldAs', {
+                        number: keepCodeWhole(quote.saleNumber),
+                      })}
+                      testId={`${pane}.sale`}
+                    />
+                  ) : (
+                    tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) })
+                  )}
                 </>
               )}
             </p>

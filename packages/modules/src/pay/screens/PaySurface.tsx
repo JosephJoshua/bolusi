@@ -73,6 +73,8 @@ export interface PaySurfaceProps {
   /** Someone to show open, reached from another screen; back from them returns there (`onReturn`). */
   readonly openUserId?: string | undefined;
   readonly onReturn?: (() => void) | undefined;
+  /** Whose pay shows now, for a screen that opens a record out of it and returns; null on the list. */
+  readonly onPerson?: ((userId: string | null) => void) | undefined;
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly now: () => number;
@@ -90,6 +92,7 @@ function shownPerson(view: View): string | null {
 export function PaySurface({
   openUserId,
   onReturn,
+  onPerson,
   chrome,
   place,
   now,
@@ -100,7 +103,9 @@ export function PaySurface({
   const [view, setView] = useState<View>(
     openUserId === undefined ? { kind: 'list' } : { kind: 'person', userId: openUserId },
   );
-  useToastScope(shownPerson(view));
+  const person = shownPerson(view);
+  useToastScope(person);
+  useEffect(() => onPerson?.(person), [onPerson, person]);
   // Done steps are said in a toast; the note is only kept where no toast is shown.
   const { note: notice, say: setNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);

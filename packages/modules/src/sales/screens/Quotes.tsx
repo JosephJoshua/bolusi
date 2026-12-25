@@ -46,6 +46,9 @@ import {
 } from '../quote-list.js';
 import type { QuoteDetail } from '../quotes.js';
 import { QuoteActions } from './QuoteActions.js';
+import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
+import { RecordName } from '../../screen-kit/screens/record-name.js';
+import { SALES_DOCUMENT_KIND } from '../constants.js';
 
 export interface QuotesSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -227,6 +230,8 @@ function QuoteDetailStep({
 }): React.JSX.Element {
   const view = useQuoteView(quoteId, now, printer, documents);
   const quote = view.quote;
+  /** The sale it became, which its line opens. */
+  const soldAs = quote?.status === 'sold' ? quote.saleId : null;
   if (cancelling && quote !== null && view.canCancel) {
     return (
       <QuoteCancelStep
@@ -255,9 +260,13 @@ function QuoteDetailStep({
         {() =>
           quote === null ? null : (
             <>
-              <Text style={styles.buyer} testID={`${testID}.buyer`}>
-                {quote.customerName}
-              </Text>
+              <RecordName
+                record={{ kind: CUSTOMER_RECORD_KIND, id: quote.customerId }}
+                name={quote.customerName}
+                style={styles.buyer}
+                heading
+                testID={`${testID}.buyer`}
+              />
               <Text style={styles.facts} testID={`${testID}.facts`}>
                 {[
                   quote.writtenByName === null
@@ -266,10 +275,20 @@ function QuoteDetailStep({
                         name: quote.writtenByName,
                         date: formatDayInText(quote.writtenAt),
                       }),
-                  ...(quote.status === 'cancelled' ? [] : [quoteStateLine(quote)]),
+                  ...(quote.status === 'cancelled' || soldAs !== null
+                    ? []
+                    : [quoteStateLine(quote)]),
                   ...quoteBuyerLines(quote),
                 ].join('\n')}
               </Text>
+              {soldAs === null ? null : (
+                <RecordName
+                  record={{ kind: SALES_DOCUMENT_KIND, id: soldAs }}
+                  name={quoteStateLine(quote)}
+                  style={styles.facts}
+                  testID={`${testID}.sale`}
+                />
+              )}
               {quote.status === 'cancelled' ? (
                 <View style={styles.cancelled} testID={`${testID}.cancelled`}>
                   <Text style={styles.cancelledTitle}>{quoteStatusLabel('cancelled')}</Text>

@@ -297,6 +297,15 @@ describe('what an outside technician asks, and paying them', () => {
     const last = await pay(h, jobId, 50_000);
     expect(await standing(h)).toEqual([]);
     expect(await standing(h, ticketId)).toMatchObject([{ paid: 150_000, stage: 'settled' }]);
+    // Kas finds the servisan each cost was for.
+    expect((await h.query('outsidePayments', { entryIds: [last] }, h.cashierId)).rows).toEqual([
+      {
+        entryId: last,
+        technician: 'Pak Budi',
+        ticketId,
+        ticketNumber: (await ticketOf(h, ticketId)).ticketNumber,
+      },
+    ]);
     // The money left the drawer as any store cost does.
     const [drawer] = (await h.moneyQuery('cashDrawer', {}, h.cashierId)).rows;
     expect(drawer).toMatchObject({ expected: 1_850_000 });

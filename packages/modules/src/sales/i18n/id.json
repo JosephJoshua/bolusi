@@ -568,6 +568,7 @@
     "byLineUnknown": "Retur",
     "line": "{qty} × {name}",
     "lineDamaged": "{qty} × {name}, rusak",
+    "moreLines": "+{count} barang lainnya",
     "approvalTitle": "Retur {count} barang",
     "badge": "Retur {amount}",
     "refundReason": "Retur barang",

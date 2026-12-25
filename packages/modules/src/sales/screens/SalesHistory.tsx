@@ -35,7 +35,6 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
-import { dayStart } from '../../money/kas.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ta } from '../../approvals/i18n.js';
 import { ti } from '../../inventory/i18n.js';
@@ -53,7 +52,10 @@ import {
   saleFlag,
   saleRowDetail,
   saleWhoLines,
+  firstDayOf,
+  useDayOfSale,
   useSalesDay,
+  type SaleToOpen,
   useSalesSearch,
 } from '../history.js';
 import { tsales } from '../i18n.js';
@@ -100,8 +102,7 @@ export interface SalesHistorySurfaceProps {
   /** "Tukar barang": Jual picks what replaces the pieces; absent where this device does not sell. */
   readonly onExchange?: ((start: ExchangeStart) => void) | undefined;
   /** A sale to show from another place (a Kas record), on its own day. */
-  readonly open?:
-    { readonly nonce: number; readonly saleId: string; readonly soldAt: number } | null | undefined;
+  readonly open?: (SaleToOpen & { readonly nonce: number }) | null | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -119,12 +120,16 @@ export function SalesHistorySurface({
 }: SalesHistorySurfaceProps): React.JSX.Element {
   const [day, setDay] = useState<number | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  // The host drops its ask once taken up; the day may still be on its way.
+  const [asked, setAsked] = useState<SaleToOpen | null>(null);
   const [openedNonce, setOpenedNonce] = useState<number | null>(null);
   if (open !== null && open.nonce !== openedNonce) {
     setOpenedNonce(open.nonce);
-    setDay(dayStart(open.soldAt));
+    setDay(firstDayOf(open));
     setOpened(open.saleId);
+    setAsked(open);
   }
+  useDayOfSale(asked, setDay);
   // "Batalkan penjualan" or "Retur barang" open over the sale.
   const [over, setOver] = useState<SaleStep | null>(null);
   const [text, setText] = useState('');

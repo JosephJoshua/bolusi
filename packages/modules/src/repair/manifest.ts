@@ -154,7 +154,7 @@ import {
 } from './store-hours.commands.js';
 import { storeHoursQuery } from './store-hours.queries.js';
 import { bookingLinkQuery, getBookingQuery, listBookingsQuery } from './bookings.queries.js';
-import { outsideJobsQuery } from './outside-jobs.js';
+import { outsideJobsQuery, outsidePaymentsQuery } from './outside-jobs.js';
 import { repairStoreJobsTable, storeJobsQuery } from './store-jobs.js';
 import { REPAIR_MODULE_ID, REPAIR_PERMISSION, REPAIR_TABLE } from './constants.js';
 import { findDeviceModelQuery, searchDeviceModelsQuery } from './device-models.js';
@@ -733,6 +733,7 @@ export const repairModuleManifest = {
     unrepairableCounts: unrepairableCountsQuery,
     outsideTechnicians: outsideTechniciansQuery,
     outsideJobs: outsideJobsQuery,
+    outsidePayments: outsidePaymentsQuery,
     storeJobs: storeJobsQuery,
     printSettings: printSettingsQuery,
     uncollectedDays: uncollectedDaysQuery,

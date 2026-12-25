@@ -139,7 +139,7 @@ import {
 } from '../runtime.js';
 import { reminderSummary } from '../reminders.js';
 
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, RecordName } from '../../screen-kit/desktop/index.js';
 import { tm } from '../../money/i18n.js';
 import { ReduceChargeDialog, RefundDialog } from '../../money/desktop/KasDialogs.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
@@ -176,6 +176,7 @@ import {
   UnrepairableDialog,
   WorkPhotosDialog,
 } from './steps.js';
+import { CUSTOMER_RECORD_KIND } from '../everywhere.js';
 
 type Step =
   | { readonly kind: 'none' }
@@ -573,7 +574,12 @@ export function TicketPane({
               className="min-w-0 text-title font-bold text-text"
               data-testid="repair.desk.ticket.customer"
             >
-              {row.customerName}
+              <RecordName
+                record={{ kind: CUSTOMER_RECORD_KIND, id: row.customerId }}
+                name={row.customerName}
+                heading
+                testId="repair.desk.ticket.customerOpen"
+              />
             </h2>
             {contextual('correctDetails', row)}
           </div>

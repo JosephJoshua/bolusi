@@ -63,7 +63,13 @@ import { normalizePhone, sameCustomer } from '../repair/contact.js';
 import type { DemoClock } from '../shared/demo-clock.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { phoneOf } from '../shared/same-customer.js';
-import { returnAmount, returnSplit, saleSubjectOf, warrantyEnds } from './returns.js';
+import {
+  returnAmount,
+  returnSplit,
+  saleSubjectOf,
+  standingPieces,
+  warrantyEnds,
+} from './returns.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { customerDocument } from '../repair/search.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
@@ -954,7 +960,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (sale === undefined) return null;
       const asked = Array.isArray(input['lines'])
         ? (input['lines'] as { itemId: string; qty: number; damaged?: boolean }[])
-        : [];
+        : standingPieces(
+            sale.lines,
+            (itemId) => sale.lines.find((line) => line.itemId === itemId)?.returned ?? 0,
+          );
       return saleSubjectOf(sale.saleNumber, sale.lines, asked, {
         customer: sale.customerName,
         owed: sale.bon,
@@ -1066,6 +1075,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'saleBuyers') {
+        return Promise.resolve({
+          rows: ((input['saleIds'] ?? []) as readonly string[]).flatMap((saleId) => {
+            const name = recorded.get(saleId)?.customerName ?? null;
+            return name === null ? [] : [{ saleId, name }];
+          }),
+          nextCursor: null,
+        });
+      }
       if (name === 'openingBonCustomers') {
         const asked = (input['bonIds'] ?? []) as readonly string[];
         return Promise.resolve({
@@ -1073,6 +1091,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             .filter((bon) => asked.includes(bon.id))
             .map((bon) => ({
               bonId: bon.id,
+              customerId: keptOf(bon.customerId),
               name: everyone().find((row) => row.id === keptOf(bon.customerId))?.name ?? '',
             })),
           nextCursor: null,

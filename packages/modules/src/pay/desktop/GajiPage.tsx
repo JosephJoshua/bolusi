@@ -44,6 +44,7 @@ import {
   QueryPanel,
   overlayOpen,
   typingInField,
+  RecordName,
 } from '../../screen-kit/desktop/index.js';
 import { ta } from '../../approvals/i18n.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
@@ -117,6 +118,8 @@ import {
   UndoDialog,
   kasbonDone,
 } from './dialogs.js';
+import { REPAIR_DOCUMENT_KIND } from '../../repair/money-document.js';
+import { SALES_DOCUMENT_KIND } from '../../sales/constants.js';
 
 export interface GajiPageProps {
   readonly now: () => number;
@@ -1414,7 +1417,11 @@ function Sales({
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-baseline justify-between gap-4">
                 <span className="min-w-0 text-body font-semibold text-text">
-                  {keepCodeWhole(row.saleNumber)}
+                  <RecordName
+                    record={{ kind: SALES_DOCUMENT_KIND, id: row.saleId, at: row.earnedAt }}
+                    name={keepCodeWhole(row.saleNumber)}
+                    testId={`${testId}.${row.saleId}.open`}
+                  />
                 </span>
                 {row.commission === null ? (
                   <Chip label={tpay('pay.person.waitingCost')} icon={Clock} tone="warning" />
@@ -1484,7 +1491,11 @@ function Servisan({
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex items-baseline justify-between gap-4">
                   <span className="min-w-0 text-body font-semibold text-text">
-                    {deviceWhole(row.device)}
+                    <RecordName
+                      record={{ kind: REPAIR_DOCUMENT_KIND, id: row.ticketId }}
+                      name={deviceWhole(row.device)}
+                      testId={`${testId}.${row.ticketId}.open`}
+                    />
                   </span>
                   {row.commission === null ? null : (
                     <span className="tabular shrink-0 whitespace-nowrap text-body text-text">

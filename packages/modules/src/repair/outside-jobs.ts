@@ -178,6 +178,42 @@ export const outsideJobsQuery = {
   },
 } as const;
 
+export const outsidePaymentsInput = z.object({ entryIds: z.array(z.string()).max(500) }).strict();
+
+/** The outside repair a store cost paid: who did it, and the servisan it was for. */
+export interface OutsidePaymentRow {
+  readonly entryId: string;
+  readonly technician: string;
+  readonly ticketId: string;
+  readonly ticketNumber: string;
+}
+
+/** Which outside repair each store cost paid, for Kas, whose records name only the job. */
+export const outsidePaymentsQuery = {
+  name: 'outsidePayments',
+  permission: MONEY_PERMISSION.read,
+  input: outsidePaymentsInput,
+  handler: async (
+    { entryIds }: z.output<typeof outsidePaymentsInput>,
+    qctx: QueryContext<RepairDatabase>,
+  ): Promise<QueryPage<OutsidePaymentRow>> => {
+    const rows =
+      entryIds.length === 0
+        ? []
+        : await (qctx.db as unknown as Reader)
+            .selectFrom('moneyEntries as e')
+            .innerJoin('repairOutsideJobs as j', 'j.id', 'e.relatedEntryId')
+            .innerJoin('repairTickets as t', 't.id', 'j.ticketId')
+            .select(['e.id as entryId', 'j.technician', 'j.ticketId', 't.ticketNumber'])
+            .where('e.tenantId', '=', qctx.tenantId)
+            .where('e.storeId', '=', qctx.storeId ?? '')
+            .where('e.kind', '=', 'cash_moved')
+            .where('e.id', 'in', entryIds)
+            .execute();
+    return { rows, nextCursor: null };
+  },
+} as const;
+
 /** Repair's word to the money ledger on the job a store cost pays (money outside-job.ts). */
 export const repairOutsideJobSource: OutsideJobSource = {
   exists: async (db, { tenantId, storeId, jobId }) =>

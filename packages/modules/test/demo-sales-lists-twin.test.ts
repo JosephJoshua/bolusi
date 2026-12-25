@@ -396,6 +396,13 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       },
   },
   openingCustomers: { of, query: 'openingCustomers' },
+  saleBuyers: {
+    of,
+    query: 'saleBuyers',
+    input: (_, s) => ({
+      saleIds: ['sale', 'bon', 'reseller bon'].flatMap((name) => s[name]?.saleId ?? []),
+    }),
+  },
   openingBonCustomers: {
     of,
     query: 'openingBonCustomers',

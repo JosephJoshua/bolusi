@@ -235,6 +235,8 @@ export interface DemoMoneyLedger {
   };
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
+  /** The outside repair a store cost paid; null for any other record. */
+  outsideJobOf(entryId: string): string | null;
   /** What the store costs that stand paid on an outside technician's repair. */
   paidOnOutsideJob(jobId: string): number;
   /** The QRIS account's ref, where a QR payment lands. */
@@ -1020,6 +1022,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       );
     },
     documentMoney,
+    outsideJobOf: (entryId) =>
+      entries.find((e) => e.kind === 'cash_moved' && e.id === entryId)?.relatedEntryId ?? null,
     paidOnOutsideJob: (jobId) =>
       entries
         .filter((e) => e.kind === 'cash_moved' && e.voidedAt === null && e.relatedEntryId === jobId)

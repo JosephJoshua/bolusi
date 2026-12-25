@@ -46,7 +46,6 @@ export {
   moneyRuntimeOf,
   payRuntimeOf,
   salesRuntimeOf,
-  servisanCustomers,
   useRepairRuntime,
   type DevicePrinter,
   type ReceiptJob,
@@ -83,6 +82,7 @@ export {
   repairSearchSources,
   ticketCardHit,
 } from '../everywhere.js';
+export { recordOpener, type OpenedKind } from '../record-kinds.js';
 export { OpeningKitScreen, type OpeningKitScreenProps } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
 export { RepairPricesCard } from './PricesDraftCard.js';

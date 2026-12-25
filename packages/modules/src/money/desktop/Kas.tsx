@@ -84,7 +84,7 @@ import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import {
   BUILT_IN_CATEGORY_LISTS,
-  opensDocument,
+  entryLink,
   owedDetail,
   targetOf,
   type DocumentOpener,
@@ -816,7 +816,7 @@ function History({
             loaded?.accounts ?? [],
             loaded?.drawers ?? [],
             loaded?.categories ?? BUILT_IN_CATEGORY_LISTS,
-            entry.documentId === null ? null : (loaded?.customers.get(entry.documentId) ?? null),
+            loaded?.parties.get(entry.id)?.name ?? null,
           ),
         ]),
       ),
@@ -891,6 +891,7 @@ function History({
         meta: { track: 'minmax(240px, 6fr)' },
         cell: ({ row: { original: entry } }) => {
           const line = lineOf(entry);
+          const link = entryLink(entry, loaded?.parties.get(entry.id), openDocument);
           return (
             <span className="block min-w-0">
               {/* The receipt sits beside what the record is, never on a line of its own. */}
@@ -921,21 +922,15 @@ function History({
                     data-testid={`${testId}.receipt.${entry.id}`}
                   />
                 )}
-                {!opensDocument(entry, openDocument) ? null : (
+                {link === null ? null : (
                   <Button
-                    label={entry.documentLabel ?? ''}
-                    aria-label={tm('money.history.openDocument', {
-                      label: entry.documentLabel ?? '',
-                    })}
+                    label={link.label}
+                    aria-label={tm('money.history.openDocument', { label: link.label })}
                     variant="text"
                     size="sm"
                     onClick={(event) => {
                       event.stopPropagation();
-                      openDocument.open({
-                        kind: entry.documentKind!,
-                        id: entry.documentId!,
-                        at: entry.createdAt,
-                      });
+                      link.open();
                     }}
                     data-testid={`${testId}.document.${entry.id}`}
                   />
@@ -944,10 +939,8 @@ function History({
               {line.details.length === 0 ? null : (
                 <OverflowText
                   text={[
-                    // The servisan or sale is named once, on its link above.
-                    ...(opensDocument(entry, openDocument)
-                      ? line.details.filter((fact) => fact !== entry.documentLabel)
-                      : line.details),
+                    // What the link above names is said once.
+                    ...line.details.filter((fact) => fact !== link?.label),
                     ...(turnedDownOf(entry) === undefined
                       ? []
                       : [approvalByLine(turnedDownOf(entry)!)]),

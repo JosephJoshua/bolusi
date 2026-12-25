@@ -152,6 +152,7 @@ import {
   DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
+  DEMO_PAST_SERVISAN,
   DEMO_TIME_OFF_CLOCK_ID,
   demoPayRuntime,
   demoTimeOffReached,
@@ -1379,6 +1380,37 @@ function historyTickets(count: number): TicketDetailRow[] {
   });
 }
 
+/** The servisan Gaji pays past commission for: opened from there, kept out of the store's lists. */
+function pastServisan(): TicketDetailRow[] {
+  return DEMO_PAST_SERVISAN.map(([id, number, device, customer, days, charge, partCost]) => {
+    const [brand = '', ...model] = device.split(' ');
+    return withTotals(
+      ticket({
+        id,
+        number,
+        customer,
+        phone: null,
+        brand,
+        model: model.join(' '),
+        color: 'Hitam',
+        complaint: 'Layar retak',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines:
+          partCost === 0
+            ? [line('labour', 'Servis layar', charge)]
+            : [line('part', 'Layar', charge - 50_000), line('labour', 'Pasang layar', 50_000)],
+        repairTypes: ['screen'],
+        hoursAgo: (days + 1) * 24,
+        readyHoursAgo: days * 24 + 2,
+        location: 'returned',
+        returnedBy: 'u-siti',
+        returnedHoursAgo: days * 24,
+      }),
+    );
+  });
+}
+
 function withTotals(row: TicketDetailRow): TicketDetailRow {
   const counted = row.quoteLines.filter((l) => l.status === 'intake' || l.status === 'applied');
   const reminded = reminderSummary(row.events, row.readyAt);
@@ -1679,6 +1711,7 @@ export function demoRepairRuntime(
     );
   }
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
+  const past = pastServisan();
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
   let optionIds = 0;
@@ -1807,7 +1840,7 @@ export function demoRepairRuntime(
   };
 
   const find = (ticketId: string): TicketDetailRow => {
-    const found = tickets.find((t) => t.id === ticketId);
+    const found = [...tickets, ...past].find((t) => t.id === ticketId);
     if (found === undefined) throw new DomainError('ENTITY_NOT_FOUND');
     return found;
   };
@@ -2268,6 +2301,22 @@ export function demoRepairRuntime(
           )
           .filter((job) => input['ticketId'] != null || job.stage !== 'settled')
           .sort((a, b) => a.backAt - b.backAt),
+      ),
+    outsidePayments: (input) =>
+      page(
+        (input['entryIds'] as readonly string[]).flatMap((entryId) => {
+          const jobId = ledger.outsideJobOf(entryId);
+          return tickets.flatMap((t) =>
+            t.outsideJobs
+              .filter((job) => job.id === jobId)
+              .map(({ technician }) => ({
+                entryId,
+                technician,
+                ticketId: t.id,
+                ticketNumber: t.ticketNumber,
+              })),
+          );
+        }),
       ),
     unrepairableCounts: (input) => {
       const counts = new Map<string, number>();

@@ -13,7 +13,8 @@ export {
   type StepBack,
 } from './action.js';
 export { createRuntimeContext, type RuntimeContext } from './context.js';
-export { opensRecord, type RecordOpener } from './record-opener.js';
+export { RecordOpenerProvider, useRecordPress, type NamedRecordRef } from './record-links.js';
+export { opensRecord, PERSON_RECORD_KIND, type RecordOpener } from './record-opener.js';
 export {
   EVERYWHERE_MIN,
   useEverywhereSearch,
