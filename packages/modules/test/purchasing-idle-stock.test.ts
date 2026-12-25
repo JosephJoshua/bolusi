@@ -12,7 +12,9 @@ import { idleOffer } from '../src/purchasing/idle-stock.js';
 import {
   NO_EDITS,
   arrangeRestock,
+  restockChanged,
   restockNeeds,
+  withCount,
   restockWork,
 } from '../src/purchasing/restock-form.js';
 
@@ -127,6 +129,17 @@ describe('the restock plan', () => {
     expect(back.groups).toMatchObject([
       { supplierId: 's', lines: [{ qty: 12, swap: 'Minta 8 di antaranya dari Toko A' }] },
     ]);
+  });
+
+  test('a count set back to what the plan offered is no change', async () => {
+    const needs = await restockNeeds(
+      inventory(() => Promise.resolve({ kind: 'offline' })),
+      purchasing,
+    );
+    const typed = withCount(needs, NO_EDITS, 's:lcd', 5);
+    expect(arrangeRestock(needs, typed).groups).toMatchObject([{ lines: [{ qty: 5 }] }]);
+    expect(restockChanged(typed)).toBe(true);
+    expect(restockChanged(withCount(needs, typed, 's:lcd', 12))).toBe(false);
   });
 
   test('offline, or for someone who may not ask stores, the parts are simply ordered', async () => {

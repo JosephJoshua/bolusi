@@ -172,6 +172,28 @@ export const NO_EDITS: RestockEdits = {
   saved: new Set(),
 };
 
+/** Whether the plan differs from what it offered. */
+export function restockChanged({ swapped, counts, left, suppliers }: RestockEdits): boolean {
+  return swapped.size + counts.size + left.size + suppliers.size > 0;
+}
+
+/** The count typed for a line; back at what the plan offered, it is no change. */
+export function withCount(
+  needs: RestockNeeds,
+  edits: RestockEdits,
+  key: string,
+  count: number,
+): RestockEdits {
+  const counts = new Map(edits.counts);
+  counts.delete(key);
+  const offered = arrangeRestock(needs, { ...edits, counts });
+  const line = [...offered.groups, ...offered.asks, { lines: offered.unknown }]
+    .flatMap((place) => place.lines)
+    .find((one) => one.key === key);
+  if (line?.qty !== count) counts.set(key, count);
+  return { ...edits, counts };
+}
+
 const toggled = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   const next = new Set(set);
   if (!next.delete(id)) next.add(id);
@@ -210,15 +232,17 @@ export function useRestock(onDone: (done: string) => void): {
   const [edits, setEdits] = useState(NO_EDITS);
   const plan = query.status === 'ready' ? arrangeRestock(query.data, edits) : null;
   const work = plan === null ? null : restockWork(plan);
-  const { swapped, counts, left, suppliers } = edits;
   return {
     query: query.status === 'ready' ? { ...query, data: arrangeRestock(query.data, edits) } : query,
     work,
-    dirty: swapped.size + counts.size + left.size + suppliers.size > 0,
+    dirty: restockChanged(edits),
     runner,
     swap: (itemId) => setEdits((now) => ({ ...now, swapped: toggled(now.swapped, itemId) })),
     setCount: (key, count) =>
-      setEdits((now) => ({ ...now, counts: new Map(now.counts).set(key, count) })),
+      setEdits((now) => {
+        if (query.status !== 'ready') return now;
+        return withCount(query.data, now, key, count);
+      }),
     leave: (key) => setEdits((now) => ({ ...now, left: toggled(now.left, key) })),
     setSupplier: (itemId, supplierId) =>
       setEdits((now) => ({ ...now, suppliers: new Map(now.suppliers).set(itemId, supplierId) })),

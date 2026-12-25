@@ -357,6 +357,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     dirty:
       JSON.stringify(counts) !== JSON.stringify(start) ||
       note !== '' ||
+      pages.length > 0 ||
       Object.values(prices).some((digits) => digits !== ''),
     // The nota line each part was received by becomes the supplier's words for it.
     save: () =>
