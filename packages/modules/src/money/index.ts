@@ -8,6 +8,7 @@ export {
   managesPaymentMethods,
   opensKas,
   recordsCosts,
+  seesExpected,
 } from './kas.js';
 export {
   landedInMatchedSettlement,

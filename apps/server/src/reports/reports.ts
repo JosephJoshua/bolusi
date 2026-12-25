@@ -23,6 +23,7 @@ import { sql } from 'kysely';
 
 import { MOVED_MONEY, measureRows, standingBills } from '../ai/catalog.js';
 import { storeProfits } from '../ai/profit.js';
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
@@ -93,6 +94,7 @@ async function cashDifferences(
 /** Perbandingan toko: each store's money in, income, profit and margin, work done and Kas differences. */
 async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const money = await scope.readable(MONEY_PERMISSION.read);
+  const drawer = await scope.readable(SEES_DRAWER);
   const cost = await scope.readable(INVENTORY_PERMISSION.readCost);
   const repair = await scope.readable(REPAIR_PERMISSION.read);
   const ids = (set: ReadonlySet<string>) => scope.storeIds.filter((id) => set.has(id));
@@ -125,7 +127,7 @@ async function storesReport(db: TenantDb, scope: ReportScope): Promise<ReportTab
       income: byStore(scope, cost, asRows(income)),
       profit: byStore(scope, cost, asRows(profit)),
       returned: byStore(scope, repair, await measureRows(db, 'repair.returned', args(repair))),
-      cash: byStore(scope, money, await cashDifferences(db, ids(money), period)),
+      cash: byStore(scope, drawer, await cashDifferences(db, ids(drawer), period)),
     };
   };
   const now = await measured(scope.now);

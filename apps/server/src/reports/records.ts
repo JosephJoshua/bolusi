@@ -35,6 +35,7 @@ import {
   type PartFlow,
   type ProfitPart,
 } from '../ai/profit.js';
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { groupBy } from '../group-by.js';
 import { profitStores, seesPay } from './profit.js';
@@ -220,7 +221,7 @@ async function tickets(
 
 /** Kas counts an owner settled short or over: a store's, or those one person counted. */
 async function cashCounts(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
-  const ids = await storesWith(scope, MONEY_PERMISSION.read);
+  const ids = await storesWith(scope, SEES_DRAWER);
   let query = db
     .selectFrom('moneyEntries as a')
     .leftJoin('moneyEntries as c', 'c.id', 'a.relatedEntryId')

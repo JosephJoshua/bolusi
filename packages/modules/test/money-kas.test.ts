@@ -852,7 +852,7 @@ describe('history', () => {
       bankMoves: false,
     });
     expect(voidAbilities(holds, () => 0).payments).toBe(false);
-    expect(voidAbilities(holds).payments).toBe(true);
+    expect(voidAbilities(holds, () => null).payments).toBe(true);
     // Still offered to ask an owner instead, as the void step allows.
     const zero = voidAbilities(holds, () => 0, true);
     expect(zero.askPayments).toBe(true);
@@ -908,11 +908,11 @@ describe('payment methods', () => {
 describe('the blind count', () => {
   test('owners and managers see the drawer up front; the counter and technicians count blind', () => {
     const holding = (ids: string[]) => (id: string) => ids.includes(id);
-    expect(seesExpected(holding(['money.adjust_cash']))).toBe(true);
-    expect(seesExpected(holding(['money.void_payment']))).toBe(true);
+    expect(seesExpected(holding(['money.adjust_cash']), () => 0)).toBe(true);
+    expect(seesExpected(holding(['money.void_payment']), () => null)).toBe(true);
     // A void limit of 0 cancels nothing, so it is not oversight of the drawer.
     expect(seesExpected(holding(['money.void_payment']), () => 0)).toBe(false);
-    expect(seesExpected(holding(['money.count_cash', 'money.move_cash']))).toBe(false);
+    expect(seesExpected(holding(['money.count_cash', 'money.move_cash']), () => null)).toBe(false);
   });
 
   test('seen up front, the difference shows as it is typed and it saves', () => {

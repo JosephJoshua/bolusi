@@ -71,7 +71,15 @@ function readsAt(
   storeId: string,
   hasPermission: (permission: string) => boolean,
 ): StatementReads {
-  const as = { tenantId: actor.tenantId, storeId, userId, hasPermission, rolesHeld: () => [] };
+  const as = {
+    tenantId: actor.tenantId,
+    storeId,
+    userId,
+    hasPermission,
+    // Nothing these queries read has a limit.
+    limitOf: () => 0,
+    rolesHeld: () => [],
+  };
   const query = (name: keyof typeof moneyModule.queries, input: unknown) =>
     readQuery(db, moneyModule.queries[name] as never, input, as);
   return { query: query as StatementReads['query'], hasPermission };

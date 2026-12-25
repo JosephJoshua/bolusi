@@ -223,6 +223,7 @@ async function payToCome(
       // The server's own reading: nobody is named by it, and its reader was checked above.
       userId: '',
       hasPermission: () => true,
+      limitOf: () => null,
       rolesHeld: () => [],
     };
     const { payPeople } = payModule.queries;

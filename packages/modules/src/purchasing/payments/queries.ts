@@ -220,7 +220,7 @@ export const paymentSourcesQuery = {
     const moneyCtx = qctx as unknown as QueryContext<MoneyDatabase>;
     const seesCash = seesExpected(
       (permission) => qctx.hasPermission(permission),
-      (permission) => qctx.limitOf?.(permission) ?? null,
+      (permission) => qctx.limitOf(permission),
     );
     const drawers = (await drawersHandler({ includeInactive: false }, moneyCtx)).rows.filter(
       (drawer) => drawer.usable && drawer.active,

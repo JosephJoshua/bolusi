@@ -868,7 +868,7 @@ export interface VoidAbilities {
 
 export function voidAbilities(
   hasPermission: (id: string) => boolean,
-  limitOf: (id: string) => number | null = () => null,
+  limitOf: (id: string) => number | null,
   /** Approvals' own check: whether this person may ask for decisions at all. */
   mayAsk = false,
 ): VoidAbilities {
@@ -1220,7 +1220,7 @@ export function allocatePayments(
  */
 export function seesExpected(
   hasPermission: (id: string) => boolean,
-  limitOf: (id: string) => number | null = () => null,
+  limitOf: (id: string) => number | null,
 ): boolean {
   return (
     hasPermission(MONEY_PERMISSION.adjustCash) || voidAbilities(hasPermission, limitOf).payments

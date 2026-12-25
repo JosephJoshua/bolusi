@@ -13,6 +13,7 @@ import {
   roleIdOf,
   seedDevice,
   seedUser,
+  setRefundLimit,
   type IdentityHarness,
 } from '../../helpers/identity-app.js';
 
@@ -257,8 +258,30 @@ test('Perbandingan toko sets each store beside the period before; a Manajer sees
   expect(table!.rows[1]!.before).toStrictEqual([500_000, 500_000, 500_000, 1000, 0, 0]);
   expect(table!.total!.values).toStrictEqual([1_300_000, 1_300_000, 1_090_000, 838, 0, -10_000]);
 
-  // A Manajer reads only their store, and nothing that shows what parts cost.
-  const theirs = await report(manager, { report: 'stores', from: '2026-11-01', to: '2026-11-30' });
+  // A Manajer reads only their store, and nothing that shows what parts cost; while they may cancel
+  // no payment they count the drawer blind, so its differences are not shown either.
+  const storesOf = () =>
+    report(manager, { report: 'stores', from: '2026-11-01', to: '2026-11-30' });
+  const openCash = () =>
+    report(manager, {
+      report: 'stores',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      open: { table: 'stores', column: 'cashDifference', row: '' },
+    });
+  expect((await storesOf()).body.tables[0]!.columns.map((column) => column.id)).toStrictEqual([
+    'store',
+    'payments',
+    'returned',
+  ]);
+  expect((await openCash()).status).toBe(403);
+  await setRefundLimit(
+    h,
+    { tenantId: p.tenantId, storeId: storeA, roleKey: 'manager', by: p.ownerUserId },
+    100_000,
+  );
+  expect((await openCash()).status).toBe(200);
+  const theirs = await storesOf();
   expect(theirs.status).toBe(200);
   expect(theirs.body.stores.map((store) => store.name)).toStrictEqual(['Sorong Kota']);
   expect(theirs.body.tables[0]!.columns.map((column) => column.id)).toStrictEqual([
@@ -1260,6 +1283,8 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   // The Manajer reads Sorong Kota only: the owner's discount at Sentani is not theirs to see.
   const theirs = await report(manager, { report: 'staff', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.status).toBe(200);
+  // They count the drawer blind while they may cancel no payment: its differences are not shown.
+  expect(theirs.body.tables[0]!.columns.map((column) => column.id)).not.toContain('cashDifference');
   expect(theirs.body.tables[0]!.rows.map((row) => row.label)).toStrictEqual(['M']);
 
   // Opened, each emptied cart says what it held and came to, only in the stores they read.

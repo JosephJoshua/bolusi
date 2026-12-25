@@ -48,6 +48,7 @@ import { ALL_MODULES, REORDER_SUPPLIES } from '@bolusi/modules';
 import type { StoreKind } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
+import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { linesWithPayInCosts } from '../reports/profit.js';
 import { storeProfits } from './profit.js';
@@ -1067,10 +1068,9 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     snapshot: true,
     run: lateWork,
   },
-  // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their
-  // stores; a cashier counts a drawer before being told what it should hold (kas.ts `seesExpected`).
+  // Cash in the drawers by their books at the end of the last day, for who does not count it blind.
   'money.cash': {
-    permission: MONEY_PERMISSION.voidPayment,
+    permission: SEES_DRAWER,
     breakdowns: CASH_BREAKDOWNS,
     filters: [],
     snapshot: true,

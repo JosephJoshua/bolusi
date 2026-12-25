@@ -636,7 +636,7 @@ export interface CashDrawer {
 function readsDrawer(qctx: Pick<Qctx, 'hasPermission' | 'limitOf'>): boolean {
   return seesExpected(
     (permission) => qctx.hasPermission(permission),
-    (permission) => qctx.limitOf?.(permission) ?? null,
+    (permission) => qctx.limitOf(permission),
   );
 }
 
