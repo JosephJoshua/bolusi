@@ -24,12 +24,12 @@ import { weakPin } from '@bolusi/core';
 export type NewPinEntry =
   /**
    * Awaiting the new PIN. `problem` drives the one-shot message about the last try: the repeat did
-   * not match, or the PIN was too easy to guess (`weakPin`).
+   * not match, the PIN was too easy to guess (`weakPin`), or it was the one being replaced.
    */
   | {
       readonly kind: 'first';
       readonly problem: NewPinProblem | null;
-      /** Easy PINs refused in a row, so each refusal clears the pad again (`newPinPadKey`). */
+      /** PINs refused in a row, so each refusal clears the pad again (`newPinPadKey`). */
       readonly refusals?: number;
     }
   /** Awaiting the repeat of `first`. */
@@ -37,7 +37,7 @@ export type NewPinEntry =
   /** The repeat equalled `first` — the caller may now submit `pin`. Terminal. */
   | { readonly kind: 'matched'; readonly pin: string };
 
-export type NewPinProblem = 'mismatch' | 'weak';
+export type NewPinProblem = 'mismatch' | 'weak' | 'same';
 
 /** A fresh entry: awaiting the first new PIN, no mismatch yet. */
 export const NEW_PIN_START: NewPinEntry = { kind: 'first', problem: null };
@@ -48,15 +48,18 @@ export const NEW_PIN_START: NewPinEntry = { kind: 'first', problem: null };
  *
  * `first`   → a PIN easy to guess (111111, 123456) is refused at once; otherwise capture it and ask
  *             for the repeat. The flows refuse it again (`assertNewPin`), so no screen can skip this.
+ *             `current`, where the screen has it, is the PIN being replaced: typing it again is refused.
  * `repeat`  → equal ⇒ `matched`; unequal ⇒ back to `first` with the mismatch named (re-type both).
  * `matched` → terminal; a stray late completion is ignored rather than re-opening a settled entry.
  */
-export function advanceNewPin(entry: NewPinEntry, pin: string): NewPinEntry {
+export function advanceNewPin(entry: NewPinEntry, pin: string, current?: string): NewPinEntry {
   switch (entry.kind) {
-    case 'first':
-      return weakPin(pin)
-        ? { kind: 'first', problem: 'weak', refusals: (entry.refusals ?? 0) + 1 }
-        : { kind: 'repeat', first: pin };
+    case 'first': {
+      const problem = pin === current ? 'same' : weakPin(pin) ? 'weak' : null;
+      return problem === null
+        ? { kind: 'repeat', first: pin }
+        : { kind: 'first', problem, refusals: (entry.refusals ?? 0) + 1 };
+    }
     case 'repeat':
       // The ONLY producer of `matched`, and it is gated on equality. Break this and a mismatched
       // confirmation would submit — new-pin.test.ts exercises exactly the unequal case.
@@ -84,7 +87,12 @@ export function newPinPromptKey(
  */
 export function newPinFeedbackKey(
   entry: NewPinEntry,
-): 'auth.pin.setup.mismatch' | 'auth.pin.setup.weak' | 'auth.pin.setup.hint' | null {
+):
+  | 'auth.pin.setup.mismatch'
+  | 'auth.pin.setup.weak'
+  | 'auth.pin.setup.same'
+  | 'auth.pin.setup.hint'
+  | null {
   if (entry.kind !== 'first') return null;
   return entry.problem === null ? 'auth.pin.setup.hint' : `auth.pin.setup.${entry.problem}`;
 }

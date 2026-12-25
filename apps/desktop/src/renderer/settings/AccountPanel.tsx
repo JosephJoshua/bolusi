@@ -138,7 +138,7 @@ function ChangePinDialog({
   const done = phase.kind === 'done';
   const submitting = phase.kind === 'submitting';
   const prompt = changePromptKey(phase);
-  const feedback = changeFeedbackKey(phase);
+  const feedback = changeFeedbackKey(phase, person.roleKeys);
   const padState = submitting ? 'busy' : changePadState(phase);
   return (
     <Dialog
