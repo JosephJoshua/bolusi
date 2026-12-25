@@ -2,7 +2,7 @@
  * One Tanya AI figure as a card (docs/ai.md): what it counts, over which days and stores, its total,
  * and its breakdown drawn as a ranking or a day chart (`TrendChart`, `RankChart`). The answer screen and Beranda both show it.
  */
-import type { AssistantFigure } from '@bolusi/device/models/assistant/figure';
+import { axisAmount, type AssistantFigure } from '@bolusi/device/models/assistant/figure';
 import { t } from '@bolusi/i18n';
 import {
   CoachedView,
@@ -77,8 +77,8 @@ export function FigureCard({
             resting={figure.days.resting}
             kind={figure.days.kind}
             points={figure.days.points}
-            formatTick={figure.days.tick}
-            whole={figure.days.whole}
+            formatTick={axisAmount(figure.days.unit)}
+            whole={figure.days.unit !== 'rupiah'}
             legend={legend}
             accessibilityLabel={`${figure.title}, ${figure.days.peak}`}
             testID={`assistant-days-${figure.key}`}

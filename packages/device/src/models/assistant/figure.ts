@@ -63,10 +63,8 @@ export interface AssistantDays {
   readonly points: readonly DayPoint[];
   /** A line over a long period, columns over a short one. */
   readonly kind: 'area' | 'columns';
-  /** Short axis amounts: "1,2 jt", "12". */
-  readonly tick: (value: number) => string;
-  /** A count, whose axis steps stay whole. */
-  readonly whole: boolean;
+  /** What the days are measured in; the drawing words the axis from it (`axisAmount`). */
+  readonly unit: MeasureRes['unit'];
   /** "Tertinggi Rp 1.305.000 (27 Nov)", said over the chart and read out for it. */
   readonly peak: string;
   /** The same, as the phone's readout shows it until a day is touched: "Tertinggi, 27 Nov". */
@@ -135,6 +133,11 @@ function amount(unit: MeasureRes['unit'], value: number): string {
   return unit === 'rupiah' ? formatMoney(value) : formatNumber(value);
 }
 
+/** How an axis says an amount, short: "1,2 jt", "12". */
+export function axisAmount(unit: MeasureRes['unit']): (value: number) => string {
+  return unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value);
+}
+
 /** Every store day from `from` to `to`, both included. */
 function daysBetween(from: string, to: string): string[] {
   const days: string[] = [];
@@ -178,8 +181,7 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
       };
     }),
     kind: days.length > ASSISTANT_COLUMNS_MAX ? 'area' : 'columns',
-    whole: result.unit !== 'rupiah',
-    tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
+    unit: result.unit,
     peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
     resting: {
       title: t('auth.assistant.peakDay', { day: dayName(peakDay) }),

@@ -187,7 +187,7 @@ import {
   type ReportOpen,
 } from '@bolusi/schemas';
 
-import type { Handlers } from '../main/rpc.js';
+import { plainReplies, type Handlers } from '../main/rpc.js';
 import {
   actingDeviceAdmin,
   actingDeviceBlocker,
@@ -1420,7 +1420,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     emit();
   }
 
-  const handlers = {
+  const handlers = plainReplies({
     // ── Enrolment ───────────────────────────────────────────────────────────────────────────────
     async 'enrollment.login'(request: { loginIdentifier: string; password: string }) {
       const login = await requireEnrollment().controller.login(request);
@@ -2152,7 +2152,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'handoff.ask': (id: string, ask: HandoffAsk) => handoff.ask(id, ask),
     'handoff.withdraw': (id: string, seq: number) => handoff.withdraw(id, seq),
     'handoff.unpair': (id: string) => handoff.unpair(id),
-  } satisfies Handlers;
+  });
 
   return {
     handlers,
