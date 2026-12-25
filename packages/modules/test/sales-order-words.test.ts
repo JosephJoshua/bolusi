@@ -191,38 +191,64 @@ describe('an order read for the cart', () => {
       ),
   });
 
-  test('learned words come first, the colour picks the option, and the unknown is left empty', async () => {
-    const lines = await matchOrder(
-      [
-        { said: 'TG A14', qty: 2, colour: null },
-        { said: 'softcase ip13', qty: 1, colour: 'Biru' },
-        { said: 'kabel lightning', qty: 1, colour: null },
-      ],
-      sources([['tg a14', 'glass']]),
+  const match = (
+    lines: { said: string; colour?: string }[],
+    learned: [string, string][] = [],
+    stock = sources(learned),
+  ) =>
+    matchOrder(
+      lines.map(({ said, colour = null }) => ({ said, colour, qty: 1 })) as Parameters<
+        typeof matchOrder
+      >[0],
+      stock,
       (i) => `k${String(i)}`,
     );
-    expect(lines.map((line) => [line.pick?.itemId ?? null, line.found])).toEqual([
+  const outcome = (lines: readonly OrderFillLine[]) =>
+    lines.map((line) => [line.pick?.itemId ?? null, line.found]);
+
+  test('learned words come first, the colour picks the option, and the unknown is left empty', async () => {
+    const lines = await match(
+      [{ said: 'TG A14' }, { said: 'softcase ip13', colour: 'Biru' }, { said: 'kabel lightning' }],
+      [['tg a14', 'glass']],
+    );
+    expect(outcome(lines)).toEqual([
       ['glass', 'learned'],
       ['c-biru', 'search'],
       [null, 'none'],
     ]);
   });
 
-  test('only what a person matched is learned: a search kept, or a learned item changed', async () => {
-    const [kept, searched, missing] = await matchOrder(
-      [
-        { said: 'tg a14', qty: 2, colour: null },
-        { said: 'softcase ip13', qty: 1, colour: null },
-        { said: 'kabel lightning', qty: 1, colour: null },
-      ],
-      sources([['tg a14', 'glass']]),
-      (i) => `k${String(i)}`,
+  test('a line several items fit, or none plainly does, is left to pick', async () => {
+    const lcd = (itemId: string, name: string) => ({ itemId, name, onHand: 3, productId: null });
+    const found = [lcd('ip11', 'LCD iPhone 11 Incell'), lcd('y12', 'LCD Vivo Y12')];
+    const stock = { ...sources([]), search: () => Promise.resolve(found) };
+    // No Vivo Y21 on the list: neither the iPhone nor the Y12 is taken for it.
+    expect(outcome(await match([{ said: 'lcd vivo y21' }], [], stock))).toEqual([[null, 'unsure']]);
+    // No colour written, or one it does not come in.
+    expect(outcome(await match([{ said: 'softcase ip13' }]))).toEqual([[null, 'unsure']]);
+    expect(outcome(await match([{ said: 'softcase ip13', colour: 'Merah' }]))).toEqual([
+      [null, 'unsure'],
+    ]);
+    // It says less than the item does: a person says whether the 9D is what was meant.
+    expect(outcome(await match([{ said: 'tg a14' }]))).toEqual([[null, 'unsure']]);
+  });
+
+  test('words learned for another model than they name are not followed', async () => {
+    const lines = await match([{ said: 'tg samsung a15' }], [['tg samsung a15', 'glass']]);
+    expect(outcome(lines)).toEqual([[null, 'unsure']]);
+  });
+
+  test('only a line a person picked an item for is learned', async () => {
+    const [kept, searched, unsure] = await match(
+      [{ said: 'tg a14' }, { said: 'softcase ip13', colour: 'Biru' }, { said: 'softcase ip13' }],
+      [['tg a14', 'glass']],
     );
-    expect(wordsToLearn([kept!, searched!, missing!])).toEqual([
+    expect(searched!.pick?.itemId).toBe('c-biru');
+    expect(wordsToLearn([kept!, searched!, unsure!])).toEqual([]);
+    const pick = { itemId: 'c-hitam', name: 'x', onHand: 1 };
+    expect(wordsToLearn([{ ...unsure!, pick, byHand: true }])).toEqual([
       { said: 'softcase ip13', itemId: 'c-hitam' },
     ]);
-    const changed = { ...kept!, pick: { itemId: 'c-biru', name: 'x', onHand: 1 } };
-    expect(wordsToLearn([changed])).toEqual([{ said: 'tg a14', itemId: 'c-biru' }]);
   });
 });
 
@@ -234,7 +260,7 @@ describe('the lines of a read order, for the review', () => {
     qty,
     pick: picked ? { itemId: key, name: key, onHand } : null,
     found: picked ? 'search' : 'none',
-    suggested: picked ? key : null,
+    byHand: false,
   });
 
   test('lines with nothing found, then lines past stock, come first; the rest keep their order', () => {
@@ -257,18 +283,46 @@ describe('the lines of a read order, for the review', () => {
   test('lines left out and lines past stock are said over the button; Jasa never is', () => {
     const plain = (text: string | null): string | null => text?.replace(/\u00a0/g, ' ') ?? null;
     expect(
-      orderNote({ lines: [line('glass', 2, 12), line('jasa', 9, null)], ready: 2 }),
+      orderNote({ lines: [line('glass', 2, 12), line('jasa', 9, null)], ready: 2, shots: null }),
     ).toBeNull();
     expect(
-      plain(orderNote({ lines: [line('glass', 2, 12), line('cable', 2, null, false)], ready: 1 })),
+      plain(
+        orderNote({
+          lines: [line('glass', 2, 12), line('cable', 2, null, false)],
+          ready: 1,
+          shots: null,
+        }),
+      ),
     ).toBe('1 baris dilewati.');
     expect(
       plain(
         orderNote({
           lines: [line('blue', 3, 2), line('minus', 1, -1), line('cable', 2, null, false)],
           ready: 2,
+          shots: null,
         }),
       ),
     ).toBe('1 baris dilewati · 2 barang melebihi stok, tetap dimasukkan.');
+  });
+
+  test('a screenshot not read yet is said, as the lines read so far may go in without it', () => {
+    const page = (mediaId: string, stage: 'read' | 'reading') => ({
+      mediaId,
+      ref: { kind: 'legacy' as const, mediaId },
+      stage,
+      result: null,
+    });
+    expect(
+      orderNote({
+        lines: [line('glass', 2, 12)],
+        ready: 1,
+        shots: {
+          pages: [page('m1', 'read'), page('m2', 'reading')],
+          pick: () => undefined,
+          remove: () => undefined,
+          again: () => undefined,
+        },
+      }),
+    ).toBe('1 tangkapan layar belum terbaca, tidak dimasukkan.');
   });
 });

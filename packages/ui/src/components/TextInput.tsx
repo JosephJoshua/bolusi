@@ -110,6 +110,7 @@ export interface TextInputProps {
    * just into sight (default), or to the top when something opens below it as the user types.
    */
   readonly revealOnFocus?: RevealMode | undefined;
+  readonly onFocus?: (() => void) | undefined;
   readonly onBlur?: (() => void) | undefined;
   /**
    * The keyboard's enter key, for a field that adds what was typed and stays open for the next one
@@ -292,6 +293,7 @@ export function TextInput({
   prefix,
   suffix,
   revealOnFocus = 'into-view',
+  onFocus,
   onBlur,
   onSubmitEditing,
   testID = 'ui.textInput',
@@ -376,6 +378,7 @@ export function TextInput({
           onFocus={() => {
             setFocused(true);
             reveal.onFocus();
+            onFocus?.();
           }}
           onBlur={() => {
             setFocused(false);

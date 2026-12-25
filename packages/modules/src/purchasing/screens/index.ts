@@ -14,4 +14,5 @@ export {
   billCardSources,
   purchasingSearchSources,
 } from '../everywhere.js';
+export { ReceiveStep, type ReceiveStepProps } from './ReceiveStep.js';
 export { OrderDraftCard } from './OrderDraftCard.js';

@@ -36,6 +36,7 @@ import { useCoachTarget } from '../coach.js';
 import { useStamp } from '../motion.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
+import { useKeptScroll, type PageScroll } from './kept-scroll.js';
 import { ScrollLockContext } from './scroll-lock.js';
 import { useViewport } from '../viewport.js';
 import {
@@ -120,6 +121,8 @@ interface AppShellBase {
    * scrolled out of view.
    */
   readonly scrollKey?: string | number | undefined;
+  /** With `scrollable`: where the page was left, to open there again (kept-scroll.ts). */
+  readonly pageScroll?: PageScroll | undefined;
   /**
    * The content may grow past `size.contentMax`, up to `size.wideMax`, for a screen that lays its
    * halves out in `Columns`. The bottom action keeps its readable width.
@@ -307,6 +310,7 @@ export function AppShell({
   bottomAction,
   scrollable = false,
   scrollKey,
+  pageScroll,
   wide = false,
   overlay,
   help,
@@ -342,6 +346,7 @@ export function AppShell({
     [],
   );
   const reveal = useRevealingScroll();
+  const kept = useKeptScroll(pageScroll, reveal.scroll);
   const keyboard = useKeyboardLift();
   // Over an open keyboard the tabs would only squeeze the screen: they come back when it closes.
   const placeTabs = useShellTabs();
@@ -465,8 +470,17 @@ export function AppShell({
                   keyboardShouldPersistTaps="handled"
                   // A drag inside the content (reordering a list) holds the page still until it ends.
                   scrollEnabled={locks === 0}
-                  onLayout={reveal.onLayout}
-                  onScroll={reveal.onScroll}
+                  onLayout={(event) => {
+                    reveal.onLayout(event);
+                    kept.onViewport(event.nativeEvent.layout.height);
+                  }}
+                  onContentSizeChange={kept.onContentSizeChange}
+                  onScroll={(event) => {
+                    reveal.onScroll(event);
+                    kept.onScroll(event);
+                  }}
+                  onTouchStart={kept.onTouch}
+                  onScrollBeginDrag={kept.onTouch}
                   scrollEventThrottle={16}
                 >
                   {pageBanner === undefined ? null : (

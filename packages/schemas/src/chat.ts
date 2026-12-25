@@ -24,6 +24,10 @@ export type ChatKind = (typeof CHAT_KINDS)[number];
 export const CHAT_BODY_MAX = 4000;
 export const CHAT_TITLE_MAX = 60;
 export const CHAT_GROUP_MEMBERS_MAX = 256;
+/** How much of an answered message goes with the message that answers it. */
+export const CHAT_QUOTE_TEXT_MAX = 200;
+/** A sending time further back than this is a phone clock gone wrong: the server takes its own. */
+export const CHAT_SENT_LATE_MAX_MS = 60 * 24 * 60 * 60 * 1000;
 /** How long after sending its author may still change a message's text (the server's clock). */
 export const CHAT_EDIT_WINDOW_MS = 15 * 60 * 1000;
 /** How many changes one sync call sends, and how many messages one page brings. */
@@ -328,6 +332,8 @@ export const zChatMember = z.object({
   admin: z.boolean(),
   /** The newest message this person has seen (0: none). */
   readSeq: z.number().int(),
+  /** False for the other person of a one-to-one chat once their account is closed. */
+  active: z.boolean().default(true),
 });
 
 export const zChatConversation = z.object({
@@ -384,6 +390,27 @@ export const zChatTaskEntry = zChatTask.extend({
 });
 export type ChatTaskEntry = z.infer<typeof zChatTaskEntry>;
 
+/**
+ * The message another one answers, as every reader of the conversation may see it: its author, the
+ * start of its words and what it carried. A deleted one says only whose it was.
+ */
+export const zChatQuote = z.object({
+  id: zUuid,
+  authorId: zUuid,
+  /** The start of its words (CHAT_QUOTE_TEXT_MAX); empty once deleted. */
+  body: z.string(),
+  /** How many photos it carries. */
+  photos: z.number().int(),
+  voice: z.boolean(),
+  video: z.boolean(),
+  /** The name of the document it carries; null when it carries none. */
+  file: z.string().nullable(),
+  /** The record it carries as a card; null when it carries none. */
+  card: zChatCard.nullable(),
+  deleted: z.boolean(),
+});
+export type ChatQuote = z.infer<typeof zChatQuote>;
+
 export const zChatMessage = z.object({
   id: zUuid,
   conversationId: zUuid,
@@ -394,6 +421,8 @@ export const zChatMessage = z.object({
   body: z.string(),
   /** What was sent with it; none once deleted. */
   media: z.array(zChatAttachment).default([]),
+  /** Those of `media` whose file is not on the server yet: the device that sent it still uploads. */
+  arriving: z.array(zUuid).default([]),
   /** The record sent as a card; none once deleted, or once the record is no longer there. */
   card: zChatCard.nullable().default(null),
   event: zChatEvent.nullable(),
@@ -408,7 +437,12 @@ export const zChatMessage = z.object({
   /** The task this message was made into; none once deleted. */
   task: zChatTask.nullable().default(null),
   replyTo: zUuid.nullable(),
+  /** What it answers, for a device that does not hold that message; null when it answers none. */
+  quote: zChatQuote.nullable().default(null),
+  /** The phone's clock when it was written, never later than `receivedAt`. */
   sentAt: zMsEpoch,
+  /** When the server took it in, which is its place in the order; null as an older app kept it. */
+  receivedAt: zMsEpoch.nullable().default(null),
   editedAt: zMsEpoch.nullable(),
   deletedAt: zMsEpoch.nullable(),
 });
@@ -553,7 +587,18 @@ export type ChatPeopleResponse = z.infer<typeof zChatPeopleResponse>;
  */
 export const zChatCacheHead = z.object({
   cursor: z.number().int().min(0),
-  outbox: z.array(z.object({ change: zChatChange, refused: z.enum(CHAT_REFUSALS).nullable() })),
+  outbox: z.array(
+    z.object({
+      change: zChatChange,
+      refused: z.enum(CHAT_REFUSALS).nullable(),
+      /** What its conversation was called when it was done; null when the device did not know. */
+      title: z.string().nullable().default(null),
+    }),
+  ),
+  /** The words written in a conversation and not sent, one per conversation. */
+  drafts: z
+    .array(z.object({ conversationId: zUuid, text: z.string().max(CHAT_BODY_MAX) }))
+    .default([]),
   people: z.array(zChatPerson).default([]),
   stores: z.array(zChatStoreName).default([]),
   /** What the person last searched their chats for, newest first. */

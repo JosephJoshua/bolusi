@@ -1,0 +1,359 @@
+// Terima barang with the supplier's nota on the PC: what is saved is always what the person sees.
+// The ordinary lines stay until a page is read, a number typed by hand is never filled over, and a
+// page taken by mistake goes away with what was read off it.
+import { initI18n } from '@bolusi/i18n';
+import idInventoryCatalog from '@bolusi/modules/inventory/i18n/id.json';
+import enInventoryCatalog from '@bolusi/modules/inventory/i18n/en.json';
+import { registerInventoryCatalog } from '@bolusi/modules/inventory/desktop';
+import idPurchasingCatalog from '@bolusi/modules/purchasing/i18n/id.json';
+import enPurchasingCatalog from '@bolusi/modules/purchasing/i18n/en.json';
+import {
+  PurchasingRuntimeProvider,
+  ReceiveDialog,
+  registerPurchasingCatalog,
+  SLOW_READING_MS,
+  type PurchasingRuntime,
+} from '@bolusi/modules/purchasing/desktop';
+import { LeftAsProvider } from '@bolusi/modules/screen-kit';
+import type { ReadNotaRes } from '@bolusi/schemas';
+import { TooltipProvider } from '@bolusi/ui-web';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState, type ComponentProps } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+beforeEach(() => {
+  // jsdom scrolls nothing.
+  Element.prototype.scrollTo = () => undefined;
+  initI18n({ locale: 'id' });
+  registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
+  registerPurchasingCatalog({ id: idPurchasingCatalog, en: enPurchasingCatalog });
+});
+afterEach(cleanup);
+
+const NOTA = 'purchasing.desk.receive.nota';
+const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
+const valueOf = (id: string): string => (byTestId(id) as HTMLInputElement).value;
+const type = (id: string, value: string): void => {
+  fireEvent.change(byTestId(id), { target: { value } });
+};
+
+const part = (itemId: string, name: string, qty: number) => ({
+  itemId,
+  name,
+  qty,
+  received: 0,
+  inPack: null,
+  itemPack: null,
+});
+const ORDER = {
+  id: 'order-1',
+  orderNumber: 'PO-1',
+  supplierName: 'Sinar Jaya Part',
+  lines: [part('lcd', 'LCD Samsung A14', 4), part('bat', 'Baterai Oppo A5s', 3)],
+  receipts: [],
+  notaPhotos: [],
+  supplierWords: [],
+} as unknown as ComponentProps<typeof ReceiveDialog>['order'];
+
+/** Terima barang, closed and opened again by the button beside it. */
+function Reopened({ order }: { readonly order: typeof ORDER }): React.JSX.Element {
+  const [shown, setShown] = useState(true);
+  return (
+    <>
+      <button type="button" data-testid="toggle" onClick={() => setShown(!shown)} />
+      {shown ? (
+        <ReceiveDialog order={order} onClose={() => undefined} onDone={() => undefined} />
+      ) : null}
+    </>
+  );
+}
+
+/** Takes a page away, saying yes to the question it asks first. */
+const removePage = (number: number): void => {
+  fireEvent.click(byTestId(`${NOTA}.page.${String(number)}.remove`));
+  fireEvent.click(byTestId(`${NOTA}.removePage.confirm`));
+};
+
+const nota = (...lines: (readonly [string, number, number])[]): ReadNotaRes => ({
+  reading: {
+    supplier: null,
+    number: null,
+    date: null,
+    lines: lines.map(([text, qty, unitRp]) => ({
+      text,
+      qty,
+      unitRp,
+      lineRp: qty * unitRp,
+      sure: true,
+    })),
+    totalRp: null,
+  },
+  lineChecks: lines.map(() => true),
+  totalCheck: null,
+});
+
+function open(
+  readings: readonly (ReadNotaRes | 'unavailable' | 'notYet' | Promise<ReadNotaRes>)[],
+  order = ORDER,
+) {
+  const run = vi.fn((name: string, input: unknown) => {
+    void input;
+    return Promise.resolve(name === 'receiveOrder' ? { receiptId: 'r' } : {});
+  });
+  let taken = 0;
+  const runtime = {
+    userId: 'u',
+    run,
+    query: () => Promise.resolve({ rows: [], nextCursor: null }),
+    subscribe: () => () => undefined,
+    hasPermission: () => true,
+    colleagueHasPermission: () => false,
+    limitOf: () => null,
+    newId: () => 'new',
+    capturePhoto: () =>
+      Promise.resolve({
+        mediaRef: { mediaId: `m${String(taken++)}`, sha256: 'x', mimeType: 'image/jpeg' },
+      }),
+    readNota: async (mediaId: string) => {
+      const reading = await readings[Number(mediaId.slice(1))]!;
+      return typeof reading === 'string' ? { kind: reading } : { kind: 'read', result: reading };
+    },
+  } as unknown as PurchasingRuntime;
+  render(
+    <TooltipProvider>
+      <PurchasingRuntimeProvider runtime={runtime}>
+        <LeftAsProvider personId="u">
+          <Reopened order={order} />
+        </LeftAsProvider>
+      </PurchasingRuntimeProvider>
+    </TooltipProvider>,
+  );
+  return async (): Promise<unknown> => {
+    fireEvent.click(byTestId('purchasing.desk.receive.submit'));
+    await waitFor(() =>
+      expect(run.mock.calls.some(([name]) => name === 'receiveOrder')).toBe(true),
+    );
+    return run.mock.calls.find(([name]) => name === 'receiveOrder')![1];
+  };
+}
+
+it('keeps the ordinary lines in view while the nota is unread', async () => {
+  const save = open(['unavailable']);
+  type('purchasing.desk.receive.line.lcd', '2');
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.again`);
+  // Everything that would be received is on screen, the typed count too.
+  expect(valueOf(`${NOTA}.ordered.line.lcd`)).toBe('2');
+  expect(valueOf(`${NOTA}.ordered.line.bat`)).toBe('3');
+  expect(screen.queryByTestId(`${NOTA}.filter`)).toBeNull();
+  type(`${NOTA}.ordered.line.bat`, '0');
+  expect(await save()).toMatchObject({
+    lines: [
+      { itemId: 'lcd', qty: 2 },
+      { itemId: 'bat', qty: 0 },
+    ],
+    notaWords: [],
+  });
+});
+
+it('adds up two lines of one part, and never fills over what was typed', async () => {
+  const save = open([
+    nota(['lcd samsung a14', 2, 200_000], ['lcd a14 samsung', 1, 200_000]),
+    nota(['baterai oppo a5s', 3, 50_000], ['lcd samsung a15', 9, 1]),
+  ]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1.qty`);
+  expect(valueOf(`${NOTA}.row.1.qty`)).toBe('3');
+  expect(screen.queryByTestId(`${NOTA}.row.2.qty`)).toBeNull();
+  expect(byTestId(`${NOTA}.row.2`).textContent).toContain('Sudah dihitung di baris 1');
+  // Not on the nota yet: 0, and listed.
+  expect(valueOf(`${NOTA}.missing.bat.qty`)).toBe('0');
+
+  type(`${NOTA}.row.1.qty`, '1');
+  type(`${NOTA}.row.1.price`, '175000');
+  fireEvent.click(byTestId(`${NOTA}.add`));
+  await screen.findByTestId(`${NOTA}.row.3.qty`);
+  expect(valueOf(`${NOTA}.row.1.qty`)).toBe('1');
+  expect(valueOf(`${NOTA}.row.1.price`)).toBe('Rp\u00a0175.000');
+  // Another model than the one ordered is on no part.
+  expect(byTestId(`${NOTA}.row.4`).textContent).toContain('Tidak dipesan');
+  expect(await save()).toMatchObject({
+    lines: [
+      { itemId: 'lcd', qty: 1, unitCost: 175_000 },
+      { itemId: 'bat', qty: 3, unitCost: 50_000 },
+    ],
+    notaWords: [
+      { itemId: 'lcd', text: 'lcd samsung a14' },
+      { itemId: 'lcd', text: 'lcd a14 samsung' },
+      { itemId: 'bat', text: 'baterai oppo a5s' },
+    ],
+  });
+});
+
+it('a page taken by mistake is removed with what it filled', async () => {
+  open([nota(['lcd samsung a14', 1, 200_000]), nota(['baterai oppo a5s', 9, 50_000])]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1`);
+  fireEvent.click(byTestId(`${NOTA}.add`));
+  await screen.findByTestId(`${NOTA}.row.2`);
+  fireEvent.click(byTestId(`${NOTA}.page.2`));
+  // One tap takes nothing away.
+  fireEvent.click(byTestId(`${NOTA}.page.2.remove`));
+  fireEvent.click(byTestId(`${NOTA}.removePage.cancel`));
+  expect(screen.queryByTestId(`${NOTA}.row.2`)).not.toBeNull();
+  removePage(2);
+  await waitFor(() => expect(screen.queryByTestId(`${NOTA}.row.2`)).toBeNull());
+  expect(valueOf(`${NOTA}.missing.bat.qty`)).toBe('0');
+  // Without a page it is the ordinary form again, everything still to come.
+  removePage(1);
+  await screen.findByTestId('purchasing.desk.receive.line.lcd');
+  expect(valueOf('purchasing.desk.receive.line.lcd')).toBe('4');
+  expect(valueOf('purchasing.desk.receive.line.bat')).toBe('3');
+});
+
+it('waits for a page still being read before it saves, and can go on without it', async () => {
+  let finish: (read: ReadNotaRes) => void = () => undefined;
+  const slow = new Promise<ReadNotaRes>((resolve) => {
+    finish = resolve;
+  });
+  const save = open([nota(['lcd samsung a14', 4, 200_000]), slow]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1`);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    fireEvent.click(byTestId(`${NOTA}.add`));
+    await screen.findByTestId(`${NOTA}.page.2`);
+    const submit = byTestId('purchasing.desk.receive.submit') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    expect(document.body.textContent).toContain('Tunggu sampai nota selesai dibaca.');
+    expect(screen.queryByTestId(`${NOTA}.stopWaiting`)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_READING_MS));
+    fireEvent.click(byTestId(`${NOTA}.stopWaiting`));
+    expect(submit.disabled).toBe(false);
+    // Unread, and said so; what the slow reading brings later is asked for again, not dropped in.
+    expect(byTestId(`${NOTA}.status`).textContent).toContain('Halaman 2 belum terbaca');
+    finish(nota(['baterai oppo a5s', 3, 50_000]));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByTestId(`${NOTA}.row.2`)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(await save()).toMatchObject({
+    lines: [
+      { itemId: 'lcd', qty: 4 },
+      { itemId: 'bat', qty: 0 },
+    ],
+  });
+});
+
+it('asks before saving a page photographed twice, and saves a real repeat', async () => {
+  const twice = nota(['lcd samsung a14', 2, 200_000]);
+  const save = open([twice, twice]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1`);
+  fireEvent.click(byTestId(`${NOTA}.add`));
+  const notice = await screen.findByTestId(`${NOTA}.repeat`);
+  expect(notice.textContent).toContain('Halaman 2 sama dengan halaman 1.');
+  fireEvent.click(byTestId('purchasing.desk.receive.submit'));
+  fireEvent.click(byTestId(`${NOTA}.repeatAsk.cancel`));
+  expect(valueOf(`${NOTA}.row.1.qty`)).toBe('4');
+  fireEvent.click(byTestId('purchasing.desk.receive.submit'));
+  fireEvent.click(byTestId(`${NOTA}.repeatAsk.confirm`));
+  expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 4 }, { itemId: 'bat' }] });
+});
+
+it('removes the page photographed twice from the notice', async () => {
+  const twice = nota(['lcd samsung a14', 2, 200_000]);
+  const save = open([twice, twice]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1`);
+  fireEvent.click(byTestId(`${NOTA}.add`));
+  fireEvent.click(await screen.findByTestId(`${NOTA}.repeat.remove`));
+  fireEvent.click(byTestId(`${NOTA}.removePage.confirm`));
+  await waitFor(() => expect(screen.queryByTestId(`${NOTA}.repeat`)).toBeNull());
+  expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 2 }, { itemId: 'bat' }] });
+});
+
+it.each([
+  [
+    'the server was still reading',
+    new Promise<ReadNotaRes>(() => undefined),
+    'Nota belum terbaca.',
+  ],
+  ['the server never got', 'notYet' as const, 'Foto belum selesai dikirim'],
+])('gone on without, a page %s says why it is unread', async (_, reading, said) => {
+  open([reading]);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    fireEvent.click(byTestId(`${NOTA}.take`));
+    await screen.findByTestId(`${NOTA}.status`);
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_READING_MS));
+    fireEvent.click(byTestId(`${NOTA}.stopWaiting`));
+    expect(byTestId(`${NOTA}.status`).textContent).toContain(said);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps a page taken away out when Terima barang is opened again', async () => {
+  const kept = (mediaId: string, addedAt: number) => ({
+    mediaId,
+    addedAt,
+    ref: { kind: 'signed', mediaId, sha256: 'x', mime: 'image/jpeg' },
+  });
+  open([nota(['lcd samsung a14', 1, 200_000]), nota(['baterai oppo a5s', 9, 50_000])], {
+    ...ORDER,
+    notaPhotos: [kept('m1', 2), kept('m0', 1)],
+  } as unknown as typeof ORDER);
+  await screen.findByTestId(`${NOTA}.row.2`);
+  fireEvent.click(byTestId(`${NOTA}.page.2`));
+  removePage(2);
+  fireEvent.click(byTestId('toggle'));
+  fireEvent.click(byTestId('toggle'));
+  await screen.findByTestId(`${NOTA}.row.1`);
+  expect(screen.queryByTestId(`${NOTA}.page.2`)).toBeNull();
+});
+
+it('a line said to be right stays on its part when a later page is plainly that part', async () => {
+  const order = {
+    ...ORDER,
+    lines: [part('ori', 'LCD Samsung A15 Original', 4), part('oled', 'LCD Samsung A15 OLED', 3)],
+  } as unknown as typeof ORDER;
+  const save = open(
+    [nota(['lcd samsung a15', 1, 200_000]), nota(['lcd samsung a15 original', 2, 200_000])],
+    order,
+  );
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1`);
+  expect(byTestId(`${NOTA}.row.1`).textContent).toContain('A15 Original');
+  fireEvent.click(byTestId(`${NOTA}.row.1.confirm`));
+  fireEvent.click(byTestId(`${NOTA}.add`));
+  await screen.findByTestId(`${NOTA}.row.2`);
+  expect(await save()).toMatchObject({
+    lines: [
+      { itemId: 'ori', qty: 3 },
+      { itemId: 'oled', qty: 0 },
+    ],
+    notaWords: [
+      { itemId: 'ori', text: 'lcd samsung a15' },
+      { itemId: 'ori', text: 'lcd samsung a15 original' },
+    ],
+  });
+});
+
+it('a count typed over the nota’s keeps its line in the list to look at', async () => {
+  const save = open([
+    nota(['lcd samsung a14', 1, 200_000]),
+    nota(['lcd a14 samsung', 1, 200_000], ['baterai oppo a5s', 3, 50_000]),
+  ]);
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.1.qty`);
+  type(`${NOTA}.row.1.qty`, '4');
+  fireEvent.click(byTestId(`${NOTA}.add`));
+  await screen.findByTestId(`${NOTA}.row.3`);
+  // Its part has another line now, so the count typed before is asked about.
+  fireEvent.click(byTestId(`${NOTA}.filter.check`));
+  type(`${NOTA}.row.1.qty`, '1');
+  type(`${NOTA}.row.1.qty`, '12');
+  expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 12 }, { itemId: 'bat' }] });
+});

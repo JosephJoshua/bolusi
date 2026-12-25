@@ -1,7 +1,7 @@
 // Pieces of a Kiriman the receiving store reported broken, with a photo, waiting for the sending
 // owner to say who pays; the arrival the server writes when that is the receiver names the decision
 // (`settlement_id`). And whether a Kiriman carries broken parts back to a Gudang (`place`). Mirrors
-// client migration 138.
+// client migration 139.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

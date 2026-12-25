@@ -130,7 +130,7 @@ describe('goods for another store filled in by Tanya AI', () => {
   });
 
   it('once sent say so, and open the transfer', async () => {
-    const { onOpenTransfer } = show({ corrected: true }, { [FIRST]: 'sent' });
+    const { onOpenTransfer } = show({ corrected: 'corrected' }, { [FIRST]: 'sent' });
     expect(await text()).toContain('Sudah dikirim');
     expect(primary()).toBeNull();
     fireEvent.click(screen.getByTestId(`${id}.open`));
@@ -188,7 +188,7 @@ describe('goods for another store filled in by Tanya AI', () => {
     expect(await text()).toContain('Kirim dari perangkat toko itu');
     expect(primary()).toBeNull();
     cleanup();
-    show({ corrected: true });
+    show({ corrected: 'corrected' });
     expect(await text()).toContain('Sudah diganti');
     expect(primary()).toBeNull();
   });

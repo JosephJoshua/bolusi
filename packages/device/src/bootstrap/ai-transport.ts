@@ -10,7 +10,7 @@ import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modul
 import type { ReceiptReadOutcome, SpendCheck, StatementServerRead } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
 import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
-import type { AskFailure, TranscribeOutcome } from '../models/assistant/model.js';
+import type { AskFailure, AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
 
 export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
@@ -46,6 +46,7 @@ import {
   ReadNotaRes,
   ReadOrderRes,
   ReadReceiptRes,
+  readKnown,
   SummaryRes,
   TranscribeRes,
   type AiFindingVerdict,
@@ -72,6 +73,12 @@ export interface AiTransportConfig {
   readonly fetchImpl?: typeof fetch;
 }
 
+/** A reading of a photo: the server can only read one it has, and the photo may still be here. */
+export interface AiPhotoTransportConfig extends AiTransportConfig {
+  /** `MediaClient.sendForReading`: puts the photo at the head of the upload queue. */
+  readonly sendPhoto: (mediaId: string) => Promise<void>;
+}
+
 /**
  * Reading a photo is one model call; one that has not answered by then is asked again, and the
  * server returns the kept reading without paying twice.
@@ -88,14 +95,14 @@ type PaperReadOutcome<R> =
 
 /** The nota reader for one signed-in person; a switch of user binds a new one. */
 export function createFetchNotaReader(
-  config: AiTransportConfig,
+  config: AiPhotoTransportConfig,
 ): (actingUserId: string) => (mediaId: string) => Promise<NotaReadOutcome> {
   return paperReader(config, '/v1/ai/read/nota', ReadNotaRes);
 }
 
 /** The price-list reader for one signed-in person, the same as the nota's. */
 export function createFetchPriceListReader(
-  config: AiTransportConfig,
+  config: AiPhotoTransportConfig,
 ): (actingUserId: string) => (mediaId: string) => Promise<PriceListReadOutcome> {
   return paperReader(config, '/v1/ai/read/price-list', ReadPriceListRes);
 }
@@ -105,9 +112,9 @@ export function createFetchPriceListReader(
  * `notYet` while the photo has not reached it, null when there is nothing to say.
  */
 export function createFetchHandoverPhotoCheck(
-  config: AiTransportConfig,
+  config: AiPhotoTransportConfig,
 ): (actingUserId: string) => (ticketId: string, mediaId: string) => Promise<HandoverPhotoAnswer> {
-  const read = aiReader(config, '/v1/ai/check/handover-photo', CheckHandoverPhotoRes);
+  const read = photoReader(config, '/v1/ai/check/handover-photo', CheckHandoverPhotoRes);
   return (actingUserId) => async (ticketId, mediaId) => {
     const outcome = await read(actingUserId)({ ticketId, mediaId });
     if (outcome.kind === 'read') return outcome.result.verdict;
@@ -117,14 +124,14 @@ export function createFetchHandoverPhotoCheck(
 
 /** The count-sheet reader for one signed-in person, the same as the nota's. */
 export function createFetchCountSheetReader(
-  config: AiTransportConfig,
+  config: AiPhotoTransportConfig,
 ): (actingUserId: string) => (mediaId: string) => Promise<CountSheetReadOutcome> {
   return paperReader(config, '/v1/ai/read/count-sheet', ReadCountSheetRes);
 }
 
 /** The receipt reader for one signed-in person, sent the categories it may suggest. */
 export function createFetchReceiptReader(
-  config: AiTransportConfig,
+  config: AiPhotoTransportConfig,
 ): (
   actingUserId: string,
 ) => (
@@ -140,13 +147,13 @@ export function createFetchReceiptReader(
  * signed-in person. A screenshot the server does not have yet is `notYet`, as a nota's photo is.
  */
 export function createFetchOrderReader(
-  config: AiTransportConfig,
+  config: AiPhotoTransportConfig,
 ): (
   actingUserId: string,
 ) => (
   order: { readonly text: string } | { readonly mediaId: string },
 ) => Promise<OrderReadOutcome> {
-  const read = aiReader(config, '/v1/ai/read/order', ReadOrderRes);
+  const read = photoReader(config, '/v1/ai/read/order', ReadOrderRes);
   return (actingUserId) => (order) => read(actingUserId)({ ...order });
 }
 
@@ -169,16 +176,31 @@ export function createFetchKtpReader(
 }
 
 function paperReader<R>(
-  config: AiTransportConfig,
+  config: AiPhotoTransportConfig,
   path: string,
   schema: { safeParse(value: unknown): { success: true; data: R } | { success: false } },
 ): (
   actingUserId: string,
 ) => (mediaId: string, extra?: Readonly<Record<string, unknown>>) => Promise<PaperReadOutcome<R>> {
-  const read = aiReader(config, path, schema);
+  const read = photoReader(config, path, schema);
   return (actingUserId) =>
     (mediaId, extra = {}) =>
       read(actingUserId)({ ...extra, mediaId });
+}
+
+/** `aiReader` for a body that names a photo: the photo is sent up first, each time it is asked. */
+function photoReader<R>(
+  config: AiPhotoTransportConfig,
+  path: string,
+  schema: { safeParse(value: unknown): { success: true; data: R } | { success: false } },
+): ReturnType<typeof aiReader<R>> {
+  const read = aiReader(config, path, schema);
+  return (actingUserId) => async (body) => {
+    const mediaId = body['mediaId'];
+    // A queue that cannot be marked now is marked the next time the form asks.
+    if (typeof mediaId === 'string') await config.sendPhoto(mediaId).catch(() => undefined);
+    return read(actingUserId)(body);
+  };
 }
 
 /** One reading asked of the server as the person, its failures as the screens explain them. */
@@ -236,6 +258,19 @@ async function outcomeOf(
   // A gateway with no route to the server is the same as no connection.
   if (response.status === 502 || response.status === 504) return { kind: 'notYet' };
   return { kind: 'unavailable' };
+}
+
+/** The same for Tanya AI, which says apart that no AI is set up at all. */
+async function askOutcomeOf(response: Response): Promise<{ readonly kind: AssistantFailure }> {
+  const json = (await response
+    .clone()
+    .json()
+    .catch(() => null)) as {
+    readonly error?: { readonly details?: { readonly off?: unknown } };
+  } | null;
+  if (json?.error?.details?.off === true) return { kind: 'off' };
+  const outcome = await outcomeOf(response);
+  return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
 }
 
 /** "Batas biaya AI": this month's spending and the limits, read and set as the signed-in owner. */
@@ -350,7 +385,7 @@ async function* askEvents(response: Response): AsyncGenerator<AskEvent> {
     } catch {
       return null;
     }
-    const parsed = AskEvent.safeParse(json);
+    const parsed = readKnown(AskEvent, json);
     return parsed.success ? parsed.data : null;
   };
   const reader = response.body?.getReader();
@@ -377,7 +412,8 @@ async function* askEvents(response: Response): AsyncGenerator<AskEvent> {
 }
 
 /** A failure the server named, as the person is told it. */
-function askFailure(code: string): AskOutcome {
+function askFailure({ code, details }: Extract<AskEvent, { type: 'error' }>['error']): AskOutcome {
+  if (details?.['off'] === true) return { kind: 'off' };
   switch (code) {
     case 'AI_BUDGET_USED':
       return { kind: 'budget' };
@@ -457,11 +493,10 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
           const trouble = await fileTroubleOf(response);
           return { kind: trouble === null ? 'unavailable' : `file.${trouble}` };
         }
-        const outcome = await outcomeOf(response);
-        return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
+        return askOutcomeOf(response);
       }
       if (!(response.headers.get('Content-Type') ?? '').includes('text/event-stream')) {
-        const parsed = AskRes.safeParse(await response.json().catch(() => null));
+        const parsed = readKnown(AskRes, await response.json().catch(() => null));
         return parsed.success ? { kind: 'answered', res: parsed.data } : { kind: 'unavailable' };
       }
       try {
@@ -477,7 +512,7 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
             case 'done':
               return { kind: 'answered', res: event.res };
             case 'error':
-              return askFailure(event.error.code);
+              return askFailure(event.error);
           }
         }
       } catch {
@@ -538,8 +573,7 @@ function fetchTranscriber(config: AiTransportConfig): TranscriberPort {
       const text = parsed.data.text.trim();
       return text === '' ? { kind: 'unheard' } : { kind: 'written', text };
     }
-    const outcome = await outcomeOf(response);
-    return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
+    return askOutcomeOf(response);
   };
 }
 
@@ -725,7 +759,7 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       const response = await call(actingUserId, { method: 'GET' }, '');
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
-      const parsed = ChartsRes.safeParse(await response.json().catch(() => null));
+      const parsed = readKnown(ChartsRes, await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
     save: async ({ actingUserId, spec }) => {
@@ -750,7 +784,7 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       });
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
-      const parsed = OverviewRes.safeParse(await response.json().catch(() => null));
+      const parsed = readKnown(OverviewRes, await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
     report: async ({ actingUserId, req }) => {
@@ -816,7 +850,7 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
       );
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
-      const parsed = SummaryRes.safeParse(await response.json().catch(() => null));
+      const parsed = readKnown(SummaryRes, await response.json().catch(() => null));
       return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
     },
   };
@@ -853,6 +887,12 @@ export interface ConversationsPort {
     readonly turnId: string;
     readonly helpful: boolean;
   }): Promise<'rated' | ChartsFailure>;
+  /** Work an answer filled in is not wanted: its card stops offering to save it. */
+  dropDraft(input: {
+    readonly actingUserId: string;
+    readonly conversationId: string;
+    readonly turnId: string;
+  }): Promise<'dropped' | ChartsFailure>;
   /** The person's word on a nightly AI finding: worth the look, or not a problem. */
   judge(input: {
     readonly actingUserId: string;
@@ -948,7 +988,7 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (typeof response === 'string') return { kind: response };
       if (response.status === 404) return { kind: 'gone' };
       if (!response.ok) return { kind: 'unavailable' };
-      const parsed = ConversationRes.safeParse(await response.json().catch(() => null));
+      const parsed = readKnown(ConversationRes, await response.json().catch(() => null));
       return parsed.success ? { kind: 'opened', res: parsed.data } : { kind: 'unavailable' };
     },
     photo: async ({ actingUserId, conversationId, photoId }) => {
@@ -978,6 +1018,15 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (typeof response === 'string') return response;
       return response.ok ? 'rated' : 'unavailable';
     },
+    dropDraft: async ({ actingUserId, conversationId, turnId }) => {
+      const response = await call(
+        actingUserId,
+        { method: 'DELETE' },
+        `/${encodeURIComponent(conversationId)}/turns/${encodeURIComponent(turnId)}/draft`,
+      );
+      if (typeof response === 'string') return response;
+      return response.ok ? 'dropped' : 'unavailable';
+    },
     judge: async ({ actingUserId, findingId, verdict }) => {
       const response = await personCall(
         config,
@@ -995,7 +1044,7 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       });
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
-      const parsed = ConversationRes.safeParse(await response.json().catch(() => null));
+      const parsed = readKnown(ConversationRes, await response.json().catch(() => null));
       return parsed.success ? { kind: 'opened', res: parsed.data } : { kind: 'unavailable' };
     },
     memories: async ({ actingUserId }) => {

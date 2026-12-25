@@ -33,6 +33,8 @@ export interface Question {
 
 /** In a conversation: the first choice of the question asked back is tapped. */
 export const TAP = '(first choice)';
+/** In a conversation: the store cost drafted last is saved to Kas, as its card does. */
+export const SAVE = '(saved)';
 
 const WIT = 9 * 3_600_000;
 const dayStart = (day: string): number => Date.parse(`${day}T00:00:00Z`) - WIT;

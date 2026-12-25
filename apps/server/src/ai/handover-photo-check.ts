@@ -6,13 +6,14 @@
 // refused or changed: the owner looks at the two photos and decides.
 //
 // It runs after the tenant's own uploads complete and after a push brings a handover, never on a
-// timer. A pair the AI could not look at now (no key, the budget spent, every model failing) stays
-// unchecked and is tried on a later run. The calls are charged to the servisan's store and the
+// timer. A pair no model could be asked about (no key, the budget spent, an outage) stays unchecked
+// for a later run; one a model answered for without a look is tried three times, then left unread. The calls are charged to the servisan's store and the
 // business, never to a person, so no person's limit can switch the check off.
 import { PLATFORM_ENTITY, PLATFORM_OP } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import { REPAIR_CONFLICT_KEY, REPAIR_OP, REPAIR_TICKET_ENTITY } from '@bolusi/modules/repair';
 import { CheckHandoverPhotoRes, type HandoverPhotoVerdict } from '@bolusi/schemas';
+import { sql } from 'kysely';
 
 import { streamToBytes, type BlobStore } from '../media/blob-store.js';
 import { announceChange, type AnnounceDeps } from '../realtime/announce.js';
@@ -27,6 +28,10 @@ import { handoverPhotoRequest, handoverPhotoVerdict } from './handover-photo.js'
 export const HANDOVER_CHECK_WINDOW_MS = 14 * 86_400_000;
 /** At most this many handovers are looked at per run, so one run stays short. */
 const BATCH = 10;
+/** How often a pair is asked about when the answers are no look. */
+const TRIES = 3;
+/** How long such a pair waits before it is asked about again. */
+const AGAIN_AFTER_MS = 10 * 60_000;
 /** A claim older than this was dropped mid-look (a restart); the handover is looked at again. */
 const STALE_CLAIM_MS = 10 * 60_000;
 const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -132,6 +137,8 @@ interface Candidate {
   readonly storeId: string;
   readonly handover: PhotoToLookAt;
   readonly returnedBy: string | null;
+  /** Times a model answered for it and gave no look. */
+  readonly tries: number;
 }
 
 /**
@@ -153,22 +160,32 @@ export async function checkHandoverPhotos(
     try {
       await checkOne(deps, ai, keyStore, tenantId, one);
     } catch (error) {
-      // Not looked at: give the claim back so a later run tries again.
-      await deps
-        .forTenant(tenantId, (db) =>
-          db
-            .deleteFrom('handoverPhotoChecks')
-            .where('ticketId', '=', one.ticketId)
-            .where('mediaId', '=', one.handover.mediaId)
-            .where('outcome', '=', 'reading')
-            .execute(),
-        )
-        .catch(() => undefined);
+      const answered = error instanceof AiUnavailableError && error.answered;
       if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError)) {
         console.error('handover photo check failed', { tenantId, ticketId: one.ticketId, error });
       }
+      // Not looked at: a later run tries again, unless this was the last try.
+      await deps
+        .forTenant(tenantId, (db) => giveBack(db, one, answered ? deps.now() : null))
+        .catch(() => undefined);
     }
   }
+}
+
+/** The claim given back; `failedAt` counts a try that was answered and came to nothing. */
+async function giveBack(db: TenantDb, one: Candidate, failedAt: number | null): Promise<void> {
+  const tries = failedAt === null ? one.tries : one.tries + 1;
+  await db
+    .updateTable('handoverPhotoChecks')
+    .set({
+      outcome: tries >= TRIES ? 'unread' : 'again',
+      tries,
+      checkedAt: String(failedAt ?? 0),
+    })
+    .where('ticketId', '=', one.ticketId)
+    .where('mediaId', '=', one.handover.mediaId)
+    .where('outcome', '=', 'reading')
+    .execute();
 }
 
 /**
@@ -177,7 +194,8 @@ export async function checkHandoverPhotos(
  */
 async function claim(db: TenantDb, tenantId: string, now: number): Promise<readonly Candidate[]> {
   await db
-    .deleteFrom('handoverPhotoChecks')
+    .updateTable('handoverPhotoChecks')
+    .set({ outcome: 'again', checkedAt: '0' })
     .where('outcome', '=', 'reading')
     .where('checkedAt', '<', String(now - STALE_CLAIM_MS))
     .execute();
@@ -200,16 +218,27 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
     .where('p.addedAt', '>=', String(now - HANDOVER_CHECK_WINDOW_MS))
     .where('t.returnedAt', 'is not', null)
     .where('m.status', '=', 'complete')
-    .where('k.ticketId', 'is', null)
+    .where('m.storageKey', 'is not', null)
+    .where('m.mimeType', 'in', [...READABLE_MIME])
+    .where((eb) =>
+      eb.or([
+        eb('k.ticketId', 'is', null),
+        eb.and([
+          eb('k.outcome', '=', 'again'),
+          eb('k.checkedAt', '<', String(now - AGAIN_AFTER_MS)),
+        ]),
+      ]),
+    )
+    // Those tried before come last, so a pair no model can look at never holds up the rest.
+    .orderBy(sql`coalesce(k.tries, 0)`)
     .orderBy('p.addedAt')
     .limit(BATCH)
     .execute();
-  const lookable = rows.filter((row) => row.storageKey !== null && READABLE_MIME.has(row.mimeType));
-  if (lookable.length === 0) return [];
+  if (rows.length === 0) return [];
   const taken = await db
     .insertInto('handoverPhotoChecks')
     .values(
-      lookable.map((row) => ({
+      rows.map((row) => ({
         tenantId,
         ticketId: row.ticketId,
         mediaId: row.mediaId,
@@ -217,17 +246,23 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
         checkedAt: String(now),
       })),
     )
-    .onConflict((oc) => oc.columns(['tenantId', 'ticketId', 'mediaId']).doNothing())
-    .returning(['ticketId', 'mediaId'])
+    .onConflict((oc) =>
+      oc
+        .columns(['tenantId', 'ticketId', 'mediaId'])
+        .doUpdateSet({ outcome: 'reading', checkedAt: String(now) })
+        .where('handoverPhotoChecks.outcome', '=', 'again'),
+    )
+    .returning(['ticketId', 'mediaId', 'tries'])
     .execute();
-  const mine = new Set(taken.map((row) => `${row.ticketId}|${row.mediaId}`));
-  return lookable
+  const mine = new Map(taken.map((row) => [`${row.ticketId}|${row.mediaId}`, row.tries]));
+  return rows
     .filter((row) => mine.has(`${row.ticketId}|${row.mediaId}`))
     .map((row) => ({
       ticketId: row.ticketId,
       storeId: row.storeId,
       handover: { mediaId: row.mediaId, mimeType: row.mimeType, storageKey: row.storageKey! },
       returnedBy: row.returnedBy,
+      tries: mine.get(`${row.ticketId}|${row.mediaId}`)!,
     }));
 }
 

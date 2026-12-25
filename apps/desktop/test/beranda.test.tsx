@@ -1,7 +1,10 @@
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
+import { demoOverview } from '@bolusi/device/models/assistant/demo-overview';
+import { overviewModel } from '@bolusi/device/models/assistant/overview';
 import { initI18n } from '@bolusi/i18n';
+import type { OverviewPeriod } from '@bolusi/schemas';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BerandaPage } from '../src/renderer/assistant/BerandaPage.js';
@@ -21,6 +24,7 @@ function renderBeranda(withAi: boolean) {
     <TooltipProvider>
       <BerandaPage
         controls={demo}
+        live={{ changes: undefined, offline: false }}
         assistant={withAi ? { ...demo, ...ai } : undefined}
         onAsk={() => undefined}
         onOpen={() => undefined}
@@ -48,5 +52,139 @@ describe('Beranda', () => {
     expect(screen.getByTestId('desktop.beranda.ask')).toBeTruthy();
     expect(ai.charts).toHaveBeenCalled();
     expect(ai.latestSummary).toHaveBeenCalled();
+  });
+});
+
+const counted = (period: OverviewPeriod, storeId: string | null) => ({
+  kind: 'listed' as const,
+  overview: overviewModel(demoOverview(period, storeId), period),
+  at: Date.now(),
+});
+
+/** Beranda over an overview that answers with its question, or fails while `failing`. */
+function liveBeranda(failing = false) {
+  const demo = createDemoAssistantControls();
+  const state = { failing };
+  const overview = vi.fn<typeof demo.overview>((period, storeId) =>
+    Promise.resolve(state.failing ? { kind: 'offline' } : counted(period, storeId)),
+  );
+  const listeners = new Set<() => void>();
+  const changes = {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const page = (offline: boolean) => (
+    <TooltipProvider>
+      <BerandaPage
+        controls={{ ...demo, overview }}
+        live={{ changes, offline }}
+        onAsk={() => undefined}
+        onOpen={() => undefined}
+        onOpenSummary={() => undefined}
+      />
+    </TooltipProvider>
+  );
+  const view = render(page(false));
+  return {
+    state,
+    overview,
+    change: () => act(() => listeners.forEach((listener) => listener())),
+    offline: (offline: boolean) => act(async () => view.rerender(page(offline))),
+  };
+}
+const CARDS = 'desktop.beranda.cards';
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+describe('Beranda while it stays open', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-25T10:00:00+09:00') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('never shows the figures of one period under another after a failed switch', async () => {
+    const beranda = liveBeranda();
+    await pass(0);
+    expect(screen.getByTestId(CARDS)).toBeTruthy();
+    beranda.state.failing = true;
+    fireEvent.click(screen.getByText('Bulan ini'));
+    await pass(0);
+    expect(screen.queryByTestId(CARDS)).toBeNull();
+    expect(screen.getByTestId('desktop.beranda.noFigures').textContent).toBe(
+      'Angka bulan ini belum ada',
+    );
+    // Over the scrolling cards, so it stays in sight on a short screen.
+    expect(screen.getByText(/Tidak ada internet/).closest('.scroll-pane-6')).toBeNull();
+  });
+
+  it('keeps the figures of the same period after a failed reload, with when they were counted', async () => {
+    const beranda = liveBeranda();
+    await pass(0);
+    beranda.state.failing = true;
+    await pass(61_000);
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(screen.getByText(/Tidak ada internet/)).toBeTruthy();
+    expect(screen.getByTestId(CARDS).className).not.toContain('opacity-50');
+    expect(screen.getByTestId('desktop.beranda.updated').textContent).toContain('10.00');
+    // And counts by itself once the connection is back.
+    beranda.state.failing = false;
+    await beranda.offline(true);
+    await beranda.offline(false);
+    await pass(0);
+    expect(screen.queryByText(/Tidak ada internet/)).toBeNull();
+    expect(screen.getByTestId('desktop.beranda.updated').textContent).toContain('10.01');
+  });
+
+  it('counts again as synced changes arrive, once a minute at most and with no flicker', async () => {
+    const beranda = liveBeranda();
+    await pass(0);
+    expect(beranda.overview).toHaveBeenCalledTimes(1);
+    let answer = (): void => undefined;
+    beranda.overview.mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve(counted('today', null)))),
+    );
+    for (let i = 0; i < 59; i += 1) {
+      beranda.change();
+      await pass(1_000);
+    }
+    expect(beranda.overview).toHaveBeenCalledTimes(1);
+    await pass(1_000);
+    expect(beranda.overview).toHaveBeenCalledTimes(2);
+    // Still waiting for the answer: the figures stay as they are.
+    expect(screen.getByTestId(CARDS).className).not.toContain('opacity-50');
+    await act(async () => answer());
+    await pass(600_000);
+    // Nothing changed since, so nothing is asked.
+    expect(beranda.overview).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for a slow answer instead of asking over it', async () => {
+    const beranda = liveBeranda(true);
+    await pass(1_000);
+    expect(screen.getByText(/Tidak ada internet/)).toBeTruthy();
+    // On a slow line each answer takes longer than the page waits to try again.
+    beranda.overview.mockImplementation(
+      (period, storeId) =>
+        new Promise((resolve) => setTimeout(() => resolve(counted(period, storeId)), 40_000)),
+    );
+    await pass(56_000);
+    expect(beranda.overview).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId(CARDS)).toBeTruthy();
+  });
+
+  it('left open overnight, moves on to the new store day, and drops the old day if it cannot', async () => {
+    vi.setSystemTime(Date.parse('2026-12-25T23:58:30+09:00'));
+    const beranda = liveBeranda();
+    await pass(61_000);
+    expect(beranda.overview).toHaveBeenCalledTimes(1);
+    beranda.state.failing = true;
+    await pass(60_000);
+    expect(screen.queryByTestId(CARDS)).toBeNull();
+    beranda.state.failing = false;
+    await pass(60_000);
+    expect(screen.getByTestId(CARDS)).toBeTruthy();
   });
 });

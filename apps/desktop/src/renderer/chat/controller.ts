@@ -76,11 +76,14 @@ export function createWindowChat(client: Client, userId: string): ChatController
       ),
   };
   let keepsConversations = false;
+  let shared = false;
   const cache: ChatCache = {
+    shared: () => shared,
     async load(forUser) {
       const kept = await client.call<ChatKept | undefined>('chat.load', forUser);
       if (kept === undefined) return null;
       keepsConversations = kept.keepsConversations;
+      shared = !keepsConversations;
       return kept.state === null ? null : unpackChatState(kept.state);
     },
     async save(state) {

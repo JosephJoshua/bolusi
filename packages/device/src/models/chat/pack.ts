@@ -6,7 +6,8 @@ import { emptyChatState, type ChatState } from './state.js';
 
 export interface PackedChatState {
   readonly userId: string;
-  readonly head: ChatCacheHead;
+  /** `drafts` is missing from a core older than its window. */
+  readonly head: Omit<ChatCacheHead, 'drafts'> & Partial<Pick<ChatCacheHead, 'drafts'>>;
   readonly conversations: readonly ChatCacheConversation[];
 }
 
@@ -16,6 +17,7 @@ export function packChatState(state: ChatState): PackedChatState {
     head: {
       cursor: state.cursor,
       outbox: [...state.outbox],
+      drafts: [...state.drafts].map(([conversationId, text]) => ({ conversationId, text })),
       people: [...state.people.values()],
       stores: [...state.stores].map(([id, name]) => ({ id, name })),
       searches: [...state.searches],
@@ -43,6 +45,7 @@ export function unpackChatState(packed: PackedChatState): ChatState {
     searches: packed.head.searches,
     tasks: packed.head.tasks,
     outbox: packed.head.outbox,
+    drafts: new Map((packed.head.drafts ?? []).map((draft) => [draft.conversationId, draft.text])),
     people: new Map(packed.head.people.map((person) => [person.userId, person])),
     stores: new Map(packed.head.stores.map((store) => [store.id, store.name])),
     conversations: new Map(

@@ -71,6 +71,7 @@ export {
   clearBackoffForRetry,
   findMediaItem,
   markFailed,
+  markReadingAsked,
   markUploaded,
   markUploading,
   recoverInterruptedUploads,

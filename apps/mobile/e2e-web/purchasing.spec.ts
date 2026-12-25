@@ -371,10 +371,11 @@ test('a two-page nota is checked line by line beside its page', async ({ page })
   // The demo reads each page at once: the parts in a supplier's shorthand, one by the supplier's own
   // code and smudged, a line on no part, and the total on the last page.
   const filter = page.getByTestId('purchasing.receive.nota.filter').first();
-  await expect(filter).toContainText('Semua (12)');
+  // The page's 12 lines, and the 11 ordered parts not on a page yet.
+  await expect(filter).toContainText('Semua (23)');
   await tap(page, 'purchasing.receive.nota.add');
   // Two lines marked, and the part the smudged line is: on no line yet, so it may not have come.
-  await expect(filter).toContainText('Semua (23)');
+  await expect(filter).toContainText('Semua (24)');
   await expect(filter).toContainText('Perlu dicek (3)');
   await expect(page.getByTestId('purchasing.receive.nota.totals').first()).toContainText(
     'Sesuai jumlah baris',
@@ -509,6 +510,34 @@ test('a part bought in packs is ordered in packs, and the order says so', async 
   );
   await expect(page.getByText('3 Pak (30 pcs)').first()).toBeVisible();
   await shoot(page, '21-order-placed-packs');
+});
+
+test('nine nota pages stay on one row, and one taken away asks first', async ({ page }) => {
+  await openBuying(page);
+  await page
+    .locator('[data-testid^="purchasing.orders.row."]')
+    .filter({ hasText: 'Mitra Ponsel' })
+    .filter({ hasText: 'Dipesan' })
+    .first()
+    .click();
+  await tap(page, 'purchasing.order.receive');
+  await tap(page, 'purchasing.receive.nota.take');
+  for (let number = 2; number <= 9; number += 1) {
+    await tap(page, 'purchasing.receive.nota.add');
+    await expect(page.getByTestId(`purchasing.receive.nota.page.${String(number)}`)).toHaveCount(1);
+  }
+  const bar = page.getByTestId('purchasing.receive.nota.pages').first();
+  expect((await bar.boundingBox())!.height).toBeLessThan(60);
+  await shoot(page, '14-nota-nine-pages');
+  const first = page.getByTestId('purchasing.receive.nota.page.1.remove').first();
+  await first.scrollIntoViewIfNeeded();
+  await first.click();
+  await expect(page.getByTestId('purchasing.receive.nota.removePage.title')).toHaveText(
+    'Hapus halaman 1?',
+  );
+  await shoot(page, '15-nota-remove-page');
+  await tap(page, 'purchasing.receive.nota.removePage.confirm');
+  await expect(page.getByTestId('purchasing.receive.nota.page.9')).toHaveCount(0);
 });
 
 test('a nota for goods bought on the spot fills a new order and goes straight on to Terima barang', async ({

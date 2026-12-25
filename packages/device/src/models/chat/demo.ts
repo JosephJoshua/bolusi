@@ -20,6 +20,7 @@ import type { ChatController } from '../../bootstrap/chat.js';
 import {
   emptyChatState,
   withChange,
+  withDraft,
   withoutPending,
   withoutSearches,
   withRetry,
@@ -39,6 +40,8 @@ const JOSEPH = id(4);
 const DEWI = id(5);
 const EKO = id(6);
 const FITRI = id(7);
+/** Someone who worked here and whose account is closed. */
+const GITA = id(8);
 const SORONG = id(101);
 const MANOKWARI = id(102);
 const GUDANG = id(103);
@@ -127,6 +130,9 @@ export const DEMO_CHAT_CARDS = {
   },
 } as const satisfies Record<string, ChatCard>;
 
+/** The demo person's one-to-one chat with a colleague who has left: read, and no longer written in. */
+export const DEMO_CHAT_LEFT = directConversationId(DEMO_CHAT_ME, GITA);
+
 export function demoChatState(now: number, size: 'some' | 'none' = 'some'): ChatState {
   const people = [
     { userId: DEMO_CHAT_ME, name: 'Budi Santoso', storeIds: [SORONG], active: true },
@@ -136,6 +142,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     { userId: DEWI, name: 'Dewi Lestari', storeIds: [GUDANG], active: true },
     { userId: EKO, name: 'Eko Prasetyo', storeIds: [MANOKWARI], active: true },
     { userId: FITRI, name: 'Fitri Handayani', storeIds: [SORONG], active: true },
+    { userId: GITA, name: 'Gita Maharani', storeIds: [SORONG], active: false },
   ];
   const base: ChatState = {
     ...emptyChatState(DEMO_CHAT_ME),
@@ -166,6 +173,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       authorId,
       body,
       media: [],
+      arriving: [],
       card: null,
       event: null,
       reactions: [],
@@ -174,7 +182,9 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       acks: [],
       task: null,
       replyTo: null,
+      quote: null,
       sentAt: now - ago,
+      receivedAt: now - ago,
       editedAt: null,
       deletedAt: null,
       ...more,
@@ -186,6 +196,15 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   const direct2 = directConversationId(DEMO_CHAT_ME, JOSEPH);
   const direct3 = directConversationId(DEMO_CHAT_ME, DEWI);
 
+  say(DEMO_CHAT_LEFT, GITA, 56 * HOUR, 'Kunci lemari sudah saya titipkan ke Ani.');
+  // Written on a phone with no connection, and with the server only much later.
+  say(DEMO_CHAT_LEFT, GITA, 74 * HOUR, 'Hari ini hari terakhir saya di toko.', {
+    receivedAt: now - 55 * HOUR,
+  });
+  say(DEMO_CHAT_LEFT, DEMO_CHAT_ME, 54 * HOUR, '', {
+    media: [demoChatPhoto(7)],
+    arriving: [demoChatPhoto(7).mediaId],
+  });
   say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', { event: { event: 'created' } });
   say(DEMO_CHAT_GROUP, CITRA, 50 * HOUR, '', {
     event: { event: 'added', userIds: [DEMO_CHAT_ME, EKO] },
@@ -321,7 +340,12 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   say(DEMO_CHAT_DIRECT, DEMO_CHAT_ME, 6 * MIN, 'Sudah selesai, silakan diserahkan.');
   say(DEMO_CHAT_DIRECT, ANI, 2 * MIN, 'Baik, terima kasih. Pelanggan membayar dengan QRIS.');
 
-  const member = (userId: string, admin: boolean, readSeq: number) => ({ userId, admin, readSeq });
+  const member = (userId: string, admin: boolean, readSeq: number) => ({
+    userId,
+    admin,
+    readSeq,
+    active: true,
+  });
   const conversation = (
     conversationId: string,
     kind: ChatConversation['kind'],
@@ -369,6 +393,10 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       },
     ),
     conversation(direct3, 'direct', [member(DEMO_CHAT_ME, false, seq), member(DEWI, false, 0)]),
+    conversation(DEMO_CHAT_LEFT, 'direct', [
+      member(DEMO_CHAT_ME, false, seq),
+      { ...member(GITA, false, 0), active: false },
+    ]),
   ];
 
   let state: ChatState = {
@@ -377,6 +405,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversations: new Map(conversations.map((one) => [one.id, one])),
     messages,
     loaded: new Map(conversations.map((one) => [one.id, { from: 1, hasOlder: false }])),
+    drafts: new Map([[direct2, 'Laporan minggu ini saya kirim besok pagi.']]),
     tasks: [...messages.values()].flat().flatMap((message) =>
       message.task === null ||
       (message.task.assigneeId !== DEMO_CHAT_ME && message.task.createdBy !== DEMO_CHAT_ME)
@@ -424,6 +453,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
           writtenAt: now - MIN,
         },
         refused: 'editWindowClosed',
+        title: null,
       },
     ],
   };
@@ -462,6 +492,7 @@ export function demoOverseen(now: number): {
     authorId,
     body,
     media: [],
+    arriving: [],
     card: null,
     event: null,
     reactions: [],
@@ -470,7 +501,9 @@ export function demoOverseen(now: number): {
     acks: [],
     task: null,
     replyTo: null,
+    quote: null,
     sentAt: now - ago,
+    receivedAt: now - ago,
     editedAt: null,
     deletedAt: null,
     versions: [],
@@ -523,6 +556,7 @@ export function createDemoChatController(
   };
   return {
     state: () => state,
+    shared: () => false,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -572,6 +606,10 @@ export function createDemoChatController(
         }),
       );
       return messageId;
+    },
+    setDraft: (conversationId, text) => {
+      state = withDraft(state, conversationId, text);
+      for (const listener of listeners) listener();
     },
     edit: (messageId, body) =>
       set(take(state, { changeId: next(), type: 'message.edit', messageId, body })),

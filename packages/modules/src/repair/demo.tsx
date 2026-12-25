@@ -366,12 +366,15 @@ export const DEMO_REPAIR_ROLES = {
   },
 } as const;
 
-/** A reseller's WhatsApp order ("Isi dari pesan"): one line the shop does not stock. */
+/**
+ * A reseller's WhatsApp order ("Isi dari pesan"): one line that says less than the item it may be,
+ * and one the shop does not stock.
+ */
 const DEMO_ORDER: OrderReading = {
   lines: [
     { said: 'tg a14', qty: 2, colour: null },
     { said: 'softcase iphone 13', qty: 3, colour: 'biru' },
-    { said: 'cas xiaomi 33w', qty: 1, colour: null },
+    { said: 'cas xiaomi 33w type c', qty: 1, colour: null },
     { said: 'kabel lightning 1m', qty: 2, colour: null },
   ],
 };

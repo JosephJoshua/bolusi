@@ -1,5 +1,5 @@
 // A supplier's answer on a return (Diganti, Ditolak) an owner undid: what it was, and who undid it
-// and why. Its parts stay in purchasing_return_settlement_lines. Mirrors client migration 137.
+// and why. Its parts stay in purchasing_return_settlement_lines. Mirrors client migration 138.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

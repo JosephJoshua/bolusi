@@ -83,6 +83,7 @@ test('a chat message is thrown away', async () => {
         onBack={() => undefined}
         onInfo={() => undefined}
         onSearch={() => undefined}
+        copyText={() => undefined}
         voices={nothing({ useRecorder, keep } as never)}
       />
     ),

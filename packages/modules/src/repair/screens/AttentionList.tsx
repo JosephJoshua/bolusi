@@ -46,10 +46,13 @@ import {
 import {
   capturedThumbnailRef,
   refusedMessage,
+  useLeftAs,
+  useScrollLeftAs,
   useTick,
   useToastScope,
   type ThumbnailRef,
 } from '../../screen-kit/index.js';
+import { appFront } from '../../screen-kit/screens/front.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import {
   ActionErrorBanner,
@@ -87,6 +90,7 @@ import {
   attentionLists,
   rankedAttention,
   rankedKinds,
+  rankedRowId,
   type AttentionBand,
   type RankedRow,
 } from '../attention-rank.js';
@@ -175,6 +179,8 @@ export interface AttentionListProps {
   readonly testID?: string | undefined;
 }
 
+const NOTHING_OPEN: ReadonlySet<string> = new Set();
+
 export function AttentionList({
   chrome,
   now,
@@ -205,7 +211,7 @@ export function AttentionList({
   const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
-  const waiting = useWaitingBrowsers(browsers);
+  const waiting = useWaitingBrowsers(browsers, appFront);
   const heldEmpty = held.groups.length === 0 && !held.failed && held.stillRefused === 0;
   // A held person's changes open in a sheet; turning them down asks first.
   const [heldOpen, setHeldOpen] = useState<HeldWorkGroup | null>(null);
@@ -249,10 +255,13 @@ export function AttentionList({
     rows: readonly FlaggedRow[];
   } | null>(null);
   const [refusedIn, setRefusedIn] = useState<string | null>(null);
-  // The one kind being read, or null for all of them ranked.
-  const [kind, setKind] = useState<AttentionSection | null>(null);
-  // The sections opened past their first rows, so a long one does not bury the ones under it.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // How the list was left, for the way back from a row: the kind read, or null for all of them
+  // ranked, the sections opened past their first rows, and how far down.
+  const page = visiting ? 'attention.visit' : 'attention';
+  const [kind, setKind] = useLeftAs<AttentionSection | null>(`${page}.kind`, null);
+  // A long section shows its first rows, so it does not bury the ones under it.
+  const [expanded, setExpanded] = useLeftAs<ReadonlySet<string>>(`${page}.expanded`, NOTHING_OPEN);
+  const pageScroll = useScrollLeftAs(`${page}.scroll`);
 
   // A price under the margin open in its sheet, and the one whose part is being named.
   const [pricing, setPricing] = useState<MarginFlag | null>(null);
@@ -335,6 +344,7 @@ export function AttentionList({
       banner={chrome.banner}
       // Requests, flagged records and the counts can outgrow the screen at a large font.
       scrollable
+      pageScroll={pageScroll}
       overlay={
         declining !== null ? (
           // Turning them down cannot be taken back: the records never reach the store's data.
@@ -724,7 +734,7 @@ export function AttentionList({
                 <View style={styles.sectionActions}>
                   <TextButton
                     label={tn('repair.attention.seeAll', { count: setupSteps.length })}
-                    onPress={() => setExpanded((open) => new Set(open).add('setup'))}
+                    onPress={() => setExpanded(new Set(expanded).add('setup'))}
                     testID={`${testID}.setup.seeAll`}
                   />
                 </View>
@@ -855,7 +865,7 @@ export function AttentionList({
                                 />
                               ) : (
                                 <AttentionRow
-                                  key={`${row.section}.${row.id}`}
+                                  key={rankedRowId(row)}
                                   kind={tn(ATTENTION_SECTION_COPY[row.section].title)}
                                   line={row.line}
                                   freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
@@ -869,7 +879,7 @@ export function AttentionList({
                             <View style={styles.sectionActions}>
                               <TextButton
                                 label={tn('repair.attention.seeAll', { count: rows.length })}
-                                onPress={() => setExpanded((was) => new Set(was).add(section))}
+                                onPress={() => setExpanded(new Set(expanded).add(section))}
                                 testID={`${section}.seeAll`}
                               />
                             </View>
@@ -898,7 +908,7 @@ export function AttentionList({
                         <Rows style={bleedMargins(bleed)}>
                           {group.items.map((item) => (
                             <AttentionRow
-                              key={item.id}
+                              key={rankedRowId(item)}
                               line={item.line}
                               freshId={isFlagged(item) ? item.flagged.conflictId : item.id}
                               onPress={opener(item)}

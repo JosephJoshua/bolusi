@@ -12,6 +12,7 @@ import {
 } from '@bolusi/i18n';
 import {
   storeDayOf,
+  storeDaysSince,
   type AppScreen,
   type AskBill,
   type AskCashMove,
@@ -257,10 +258,6 @@ const owedNote = (owed: number | null, total: number | null): AnswerNote[] =>
         },
       ];
 
-/** Whole store days from `at` to `today`. */
-const daysSince = (at: number, today: string): number =>
-  Math.round((Date.parse(today) - Date.parse(storeDayOf(at))) / 86_400_000);
-
 function repairRow(row: AskRepair, storeOf: StoreOf, today: string): AnswerRow {
   return {
     key: row.id,
@@ -276,6 +273,12 @@ function repairRow(row: AskRepair, storeOf: StoreOf, today: string): AnswerRow {
         row.technicianName,
         storeOf(row.storeName),
       ),
+      row.outside === undefined
+        ? ''
+        : facts(
+            t('auth.assistant.list.outside', { name: keepNumbersWhole(row.outside.with) }),
+            t('auth.assistant.list.since', { day: dayOf(row.outside.since, today) }),
+          ),
     ].filter((line) => line !== ''),
     notes: [
       { text: statusLabel(row.status), tone: 'plain' },
@@ -283,7 +286,7 @@ function repairRow(row: AskRepair, storeOf: StoreOf, today: string): AnswerRow {
         ? [
             {
               text: t('auth.assistant.list.late', {
-                days: formatNumber(daysSince(row.receivedAt, today)),
+                days: formatNumber(storeDaysSince(row.receivedAt, today)),
               }),
               tone: 'danger' as const,
             },

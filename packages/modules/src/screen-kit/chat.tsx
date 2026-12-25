@@ -6,6 +6,7 @@ import { ASK_ATTACHED_MAX, type AskFile, type AskPhoto, type AskStep } from '@bo
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLive, useLoaded } from './charts.js';
+import { useLeftAs } from './left-as.js';
 import { useHeldFiles, usePlaces, type ChatFiles, type QuestionFile } from './chat-files.js';
 import {
   useChatPhotos,
@@ -71,6 +72,8 @@ export interface ChatState<O> {
   readonly files: ChatFiles;
   /** The question holds the most photos and files it can. */
   readonly full: boolean;
+  /** The question is as long as it may be: what was pasted or said past that is not in it. */
+  readonly long: boolean;
   /** Something typed, or a photo or file to ask about, and nothing being asked. */
   readonly canAsk: boolean;
   /** A question is being answered now. */
@@ -84,7 +87,10 @@ export interface ChatState<O> {
   readonly ask: (question: string) => void;
   /** Asks a question of the conversation again as it was, with its photos and files. */
   readonly again: (key: string) => void;
-  /** Stops waiting for the answer being asked; it never lands. */
+  /**
+   * Stops waiting for the answer being asked; it never lands. Nothing in the first moment after
+   * asking (`STOP_READY_MS`).
+   */
   readonly stop: () => void;
   /** Starts a new conversation. */
   readonly reset: () => void;
@@ -93,6 +99,9 @@ export interface ChatState<O> {
   /** Thumbs up or down on a kept answer; pressing the same again takes nothing back. */
   readonly rate: (key: string, helpful: boolean) => void;
 }
+
+/** How long after asking a tap on Stop is still taken for a second tap on Send. */
+export const STOP_READY_MS = 1000;
 
 export function useChat<O>({
   ask,
@@ -118,7 +127,8 @@ export function useChat<O>({
   /** And of a file. */
   readonly fileQuestion: string;
 }): ChatState<O> {
-  const [question, setText] = useState('');
+  // Half typed, it waits for the person to come back from another screen.
+  const [question, setText] = useLeftAs('assistant.question', '');
   const [turns, setTurns] = useState<readonly ChatTurn<O>[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -140,8 +150,18 @@ export function useChat<O>({
   const keys = useRef(0);
   // The question being answered, to stop on the server too.
   const pending = useRef<AbortController | null>(null);
+  // Stop takes the place of Send, so the second tap of a double tap on Send lands on it.
+  const justAsked = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleAsked = useCallback(() => {
+    if (justAsked.current !== null) clearTimeout(justAsked.current);
+    justAsked.current = null;
+  }, []);
+  useEffect(() => settleAsked, [settleAsked]);
 
-  const setQuestion = useCallback((text: string) => setText(text.slice(0, maxLength)), [maxLength]);
+  const setQuestion = useCallback(
+    (text: string) => setText(text.slice(0, maxLength)),
+    [maxLength, setText],
+  );
 
   const askNow = useCallback(
     (
@@ -174,6 +194,8 @@ export function useChat<O>({
       ]);
       setText('');
       setAsking(true);
+      settleAsked();
+      justAsked.current = setTimeout(settleAsked, STOP_READY_MS);
       const abort = new AbortController();
       pending.current = abort;
       const current = () => live.current && generation.current === asked;
@@ -201,7 +223,7 @@ export function useChat<O>({
         setAsking(false);
       });
     },
-    [ask, asking, conversationId, keptOf, live, maxLength],
+    [ask, asking, conversationId, keptOf, live, maxLength, setText, settleAsked],
   );
 
   const askOffered = useCallback((text: string) => askNow(text, true), [askNow]);
@@ -226,7 +248,7 @@ export function useChat<O>({
   };
 
   const stop = useCallback(() => {
-    if (!asking) return;
+    if (!asking || justAsked.current !== null) return;
     generation.current += 1;
     pending.current?.abort();
     pending.current = null;
@@ -246,7 +268,7 @@ export function useChat<O>({
     setText('');
     clearPhotos();
     clearFiles();
-  }, [clearFiles, clearPhotos]);
+  }, [clearFiles, clearPhotos, setText]);
 
   const opening = useCallback(() => {
     generation.current += 1;
@@ -285,6 +307,7 @@ export function useChat<O>({
     photos,
     files,
     full: photos.staged.length + files.staged.length >= ASK_ATTACHED_MAX,
+    long: question.length >= maxLength,
     canAsk,
     asking,
     turns,

@@ -1,7 +1,7 @@
 import * as RadixMenu from '@radix-ui/react-dropdown-menu';
 import { clsx } from 'clsx';
 import type { LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Tooltip } from './Tooltip.js';
 import { usePortalHost } from './PortalHost.js';
@@ -12,8 +12,12 @@ export interface MenuItem {
   /** A second, muted line under the label. */
   readonly detail?: string | undefined;
   readonly icon?: LucideIcon | undefined;
+  /** Keeps the icon's room without one, so the labels of a menu with one ticked item line up. */
+  readonly inset?: boolean | undefined;
   readonly tone?: 'plain' | 'danger';
   readonly onSelect: () => void;
+  /** The field the choice goes on in: it has the cursor once the menu is gone. */
+  readonly thenFocus?: RefObject<HTMLElement | null> | undefined;
   readonly disabled?: boolean;
   /** Draws a separator above this item. */
   readonly separated?: boolean;
@@ -38,6 +42,8 @@ export function Menu({
 }): React.JSX.Element {
   const portalHost = usePortalHost();
   const [open, setOpen] = useState(false);
+  // The open menu holds the focus, so a field chosen to go on in is focused as it closes.
+  const goesTo = useRef<RefObject<HTMLElement | null> | undefined>(undefined);
   return (
     <RadixMenu.Root open={open} onOpenChange={setOpen}>
       {tooltip === undefined ? (
@@ -52,12 +58,20 @@ export function Menu({
         <RadixMenu.Content
           align={align}
           sideOffset={6}
+          collisionPadding={8}
           onCloseAutoFocus={(event) => {
+            const field = goesTo.current?.current;
+            goesTo.current = undefined;
+            if (field !== undefined && field !== null) {
+              event.preventDefault();
+              field.focus();
+              return;
+            }
             // It fades out first: by then the choice may have put the cursor in a field, which keeps it.
             const { activeElement } = document;
             if (activeElement !== null && activeElement !== document.body) event.preventDefault();
           }}
-          className="z-50 min-w-56 origin-(--radix-dropdown-menu-content-transform-origin) rounded-sm border border-border bg-surface p-1 shadow-lg data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out"
+          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-56 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto rounded-sm border border-border bg-surface p-1 shadow-lg data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out"
         >
           {header === undefined ? null : (
             <RadixMenu.Label className="px-3 py-2">{header}</RadixMenu.Label>
@@ -69,7 +83,10 @@ export function Menu({
               ) : null}
               <RadixMenu.Item
                 disabled={item.disabled === true}
-                onSelect={item.onSelect}
+                onSelect={() => {
+                  goesTo.current = item.thenFocus;
+                  item.onSelect();
+                }}
                 data-testid={item.testId}
                 className={clsx(
                   'flex min-h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-3 text-body outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-text-disabled',
@@ -78,7 +95,11 @@ export function Menu({
                     : 'text-text data-[highlighted]:bg-surface-alt',
                 )}
               >
-                {item.icon === undefined ? null : <item.icon size={16} aria-hidden />}
+                {item.icon !== undefined ? (
+                  <item.icon size={16} aria-hidden className="shrink-0" />
+                ) : item.inset === true ? (
+                  <span className="w-4 shrink-0" />
+                ) : null}
                 {item.detail === undefined ? (
                   item.label
                 ) : (

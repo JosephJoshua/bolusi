@@ -5,7 +5,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
   CHAT_EDIT_WINDOW_MS,
@@ -24,8 +24,10 @@ import {
   type ChatSyncResponse,
 } from '@bolusi/schemas';
 
+import { READ_WAKE_MS } from '../../src/chat/read-wakes.js';
 import { syncChat } from '../../src/chat/service.js';
 import { FakePushPort } from '../../src/push/port.js';
+import { InProcessPokeHub, type PokeScope } from '../../src/realtime/poke-hub.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import {
   buildImage,
@@ -47,11 +49,24 @@ import {
 
 let h: IdentityHarness;
 let pushes: FakePushPort;
+/** What was told to devices, and what waits to be told. */
+let pokes: PokeScope[];
+let timers: { readonly delayMs: number; readonly fn: () => void }[];
 beforeEach(async () => {
+  pokes = [];
+  timers = [];
+  const pokeHub = new InProcessPokeHub();
+  pokeHub.subscribe((scope) => pokes.push(scope));
+  const realtimeScheduler = {
+    setTimer: (delayMs: number, fn: () => void) => {
+      timers.push({ delayMs, fn });
+      return { cancel: () => undefined };
+    },
+  };
   // Where the media routes keep uploaded files, read when the app is made.
   process.env['MEDIA_STORAGE_DIR'] = await mkdtemp(path.join(tmpdir(), 'bolusi-chat-test-'));
   pushes = new FakePushPort();
-  h = await makeIdentityHarness({ deps: () => ({ pushPort: pushes }) });
+  h = await makeIdentityHarness({ deps: () => ({ pushPort: pushes, pokeHub, realtimeScheduler }) });
 });
 afterEach(async () => {
   await h.close();
@@ -147,6 +162,8 @@ async function photo(
   seat: Seat,
   device: { deviceId: string; token: string },
   seed: string,
+  /** What happens while the last of it is still on its way. */
+  beforeLast: (file: ChatAttachment) => Promise<void> = () => Promise.resolve(),
 ): Promise<ChatAttachment> {
   const bytes = buildImage(900, 'image/jpeg', seed);
   const mediaId = id();
@@ -165,14 +182,16 @@ async function photo(
   };
   expect((await h.app.request(initReq(mediaId, init, auth))).status).toBe(200);
   expect((await h.app.request(chunkReq(mediaId, 0, bytes, auth))).status).toBe(200);
-  expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(200);
-  return {
+  const file: ChatAttachment = {
     kind: 'image',
     mediaId,
     sha256: init.sha256,
     mime: 'image/jpeg',
     sizeBytes: bytes.length,
   };
+  await beforeLast(file);
+  expect((await h.app.request(completeReq(mediaId, auth))).status).toBe(200);
+  return file;
 }
 
 const open = (seat: Seat, mediaId: string) =>
@@ -1804,4 +1823,146 @@ test('text the database cannot hold refuses its own change, never the ones after
     send(room, 'sesudahnya'),
   ]);
   expect(statuses(res)).toEqual(['notAllowed', 'ok', 'notAllowed', 'ok']);
+});
+
+/** The devices told of something only some may know, once what runs after a request is done. */
+async function toldDevices(): Promise<(readonly string[])[]> {
+  await h.deliveries.flush();
+  return pokes.flatMap((scope) => (scope.deviceIds === undefined ? [] : [scope.deviceIds]));
+}
+
+/** A one-to-one chat between people of two stores, and someone of a third device outside it. */
+async function pair() {
+  const all = await setup();
+  const outside = await seedDevice(h, { tenantId: all.p.tenantId, storeId: all.storeB });
+  await asPerson(
+    h,
+    outside.token,
+    await seedUser(h, {
+      tenantId: all.p.tenantId,
+      name: 'Dewi',
+      storeIds: [all.storeB],
+      roleKeys: ['technician'],
+    }),
+  );
+  const chat = directConversationId(all.budi.userId, all.citra.userId);
+  await sync(all.budi, [{ type: 'direct.open', peerId: all.citra.userId }]);
+  pokes = [];
+  return { ...all, outside, chat };
+}
+
+test('a photo that arrives after its message reaches its readers, and nobody else is told', async () => {
+  const { budi, citra, deviceA, deviceB, chat } = await pair();
+  const messageId = id();
+  let held = 0;
+  const file = await photo(budi, deviceA, 'terlambat', async (sending) => {
+    const sent = await sync(budi, [send(chat, '', messageId, [sending])]);
+    expect(sent.results[0]?.status).toBe('ok');
+    const opened = await sync(citra, [], { want: [chat] });
+    held = opened.cursor;
+    expect(opened.messages[0]?.arriving).toEqual([sending.mediaId]);
+    expect((await open(citra, sending.mediaId)).status).toBe(404);
+  });
+  expect((await toldDevices()).map((ids) => [...ids].sort())).toEqual([
+    [deviceA.deviceId, deviceB.deviceId].sort(),
+  ]);
+  const next = await sync(citra, [], { cursor: held });
+  expect(next.messages.map((message) => [message.id, message.arriving])).toEqual([[messageId, []]]);
+  expect((await open(citra, file.mediaId)).status).toBe(200);
+});
+
+test('a file is known to have arrived though the server stops right after taking it', async () => {
+  const { budi, citra, deviceA, chat } = await pair();
+  const messageId = id();
+  let held = 0;
+  await photo(budi, deviceA, 'berhenti', async (sending) => {
+    await sync(budi, [send(chat, '', messageId, [sending])]);
+    held = (await sync(citra, [], { want: [chat] })).cursor;
+    // Nothing left for after the answer is done.
+    vi.spyOn(h.deliveries, 'dispatch').mockImplementation(() => undefined);
+  });
+  const next = await sync(citra, [], { cursor: held });
+  expect(next.messages.map((message) => [message.id, message.arriving])).toEqual([[messageId, []]]);
+});
+
+test('reads are told together a moment later, to the people of that chat only', async () => {
+  const { budi, citra, deviceA, deviceB, chat } = await pair();
+  await sync(budi, [send(chat, 'satu'), send(chat, 'dua')]);
+  const opened = await sync(citra, [], { want: [chat] });
+  const [first, second] = opened.messages.map((message) => message.seq).sort((a, b) => a - b);
+  await sync(citra, [{ type: 'read', conversationId: chat, throughSeq: first! }]);
+  await sync(citra, [{ type: 'read', conversationId: chat, throughSeq: second! }]);
+  const waiting = timers.filter((timer) => timer.delayMs === READ_WAKE_MS);
+  expect(waiting).toHaveLength(1);
+  expect(await toldDevices()).toEqual([]);
+  waiting[0]?.fn();
+  // The device that read it is not told of its own reading.
+  expect(await toldDevices()).toEqual([[deviceA.deviceId]]);
+  // Someone who read on two devices: each hears of the other's.
+  timers = [];
+  await sync(budi, [send(chat, 'tiga')]);
+  const later = await sync(citra, [], { want: [chat] });
+  const throughSeq = Math.max(...later.messages.map((message) => message.seq));
+  await sync(citra, [{ type: 'read', conversationId: chat, throughSeq }]);
+  await sync(budi, [{ type: 'read', conversationId: chat, throughSeq }]);
+  timers.find((timer) => timer.delayMs === READ_WAKE_MS)?.fn();
+  expect([...((await toldDevices())[1] ?? [])].sort()).toEqual(
+    [deviceA.deviceId, deviceB.deviceId].sort(),
+  );
+});
+
+test('an answer carries the start of what it answers, as that stands now', async () => {
+  const { budi, citra, chat } = await pair();
+  const original = id();
+  const answer = id();
+  const words = `LCD ${'panjang '.repeat(60)}`;
+  await sync(budi, [send(chat, words, original)]);
+  await sync(citra, [{ ...send(chat, 'Ada.', answer), replyTo: original } as Draft]);
+  const quoteOf = async (cursor: number, want: string[] = []) => {
+    const got = await sync(citra, [], { cursor, want });
+    return {
+      cursor: got.cursor,
+      quote: got.messages.find((message) => message.id === answer)?.quote,
+    };
+  };
+  const first = await quoteOf(0, [chat]);
+  expect(first.quote).toMatchObject({ id: original, authorId: budi.userId, deleted: false });
+  expect(first.quote?.body).toBe(words.slice(0, 200));
+  // The answer comes again once what it answers changed, and says nothing of a deleted one.
+  await sync(budi, [{ type: 'message.edit', messageId: original, body: 'LCD iPhone 11' }]);
+  const edited = await quoteOf(first.cursor);
+  expect(edited.quote?.body).toBe('LCD iPhone 11');
+  await sync(budi, [{ type: 'message.delete', messageId: original }]);
+  const deleted = await quoteOf(edited.cursor);
+  expect(deleted.quote).toMatchObject({ body: '', deleted: true });
+});
+
+test('nothing more goes into a one-to-one chat with a closed account, and its history stays', async () => {
+  const { p, budi, citra, chat } = await pair();
+  await sync(budi, [send(chat, 'Halo')]);
+  const held = await sync(budi, [], { want: [chat] });
+  await staffChange(p, `${citra.userId}/deactivate`);
+  const told = await sync(budi, [], { cursor: held.cursor });
+  expect(
+    told.conversations
+      .find((one) => one.id === chat)
+      ?.members.find((member) => member.userId === citra.userId)?.active,
+  ).toBe(false);
+  expect(statuses(await sync(budi, [send(chat, 'Masih di sana?')]))).toEqual(['unknownPerson']);
+  const again = await sync(budi, [], { want: [chat] });
+  expect(again.messages.map((message) => message.body)).toEqual(['Halo']);
+});
+
+test('a phone clock that cannot be right does not date a message', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  const now = h.clock.now();
+  const hour = 60 * 60 * 1000;
+  const at = (body: string, sentAt: number) => ({ ...send(room, body), sentAt }) as Draft;
+  await sync(budi, [at('1970', 1_000), at('kemarin', now - 20 * hour), at('besok', now + hour)]);
+  const got = await sync(ani, [], { want: [room] });
+  const times = new Map(got.messages.map((m) => [m.body, [m.sentAt, m.receivedAt]]));
+  expect(times.get('1970')).toEqual([now, now]);
+  expect(times.get('kemarin')).toEqual([now - 20 * hour, now]);
+  expect(times.get('besok')).toEqual([now, now]);
 });

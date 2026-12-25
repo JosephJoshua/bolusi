@@ -91,6 +91,8 @@ test('a supplier’s warranty days, and a part’s own', async ({ page }) => {
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.stock');
   await page.getByTestId('inventory.list.search.field').first().fill('IC power');
+  // The rows move up as the search narrows, so the tap waits until only its row is left.
+  await expect(page.getByRole('button', { name: /Stok: / })).toHaveCount(1);
   await page.getByText('IC power Redmi Note 12').first().click();
   const warranty = page.getByTestId('inventory.part.supplierWarranty').first();
   await warranty.scrollIntoViewIfNeeded();

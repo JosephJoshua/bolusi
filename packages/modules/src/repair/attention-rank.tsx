@@ -120,6 +120,15 @@ export function bandOf(row: RankedRow): AttentionBand {
   return row.section === 'list' ? COUNT_BAND[row.id] : SECTION_BAND[row.section];
 }
 
+/**
+ * What names a row among all the others. A record can be flagged for more than one thing, and one
+ * servisan can wait in several kinds, so its own id does not.
+ */
+export function rankedRowId(row: RankedRow): string {
+  if ('flagged' in row) return row.flagged.conflictId;
+  return row.section === 'list' ? row.id : `${row.section}.${row.id}`;
+}
+
 /** The lists with something in them, as rows. */
 export function attentionLists(attention: Attention, refused: number): readonly AttentionListRow[] {
   return ATTENTION_COUNTS.flatMap((key) => {

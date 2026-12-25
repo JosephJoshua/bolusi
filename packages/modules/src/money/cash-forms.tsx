@@ -326,12 +326,17 @@ export function useCashMove(
     kind === 'transfer'
       ? (targets.find((row) => row.ref === account) ?? (targets.length === 1 ? targets[0]! : null))
       : null;
-  const [digits, setDigits] = useState(
-    prefill?.amountRp === undefined || prefill.amountRp === null
-      ? ''
-      : String(Math.min(prefill.amountRp, MAX_AMOUNT)),
-  );
-  const [reason, setReason] = useState(prefill?.reason ?? '');
+  // What the form opened with: leaving asks only about what was changed since.
+  const [opened] = useState({
+    digits:
+      prefill?.amountRp === undefined || prefill.amountRp === null
+        ? ''
+        : String(Math.min(prefill.amountRp, MAX_AMOUNT)),
+    reason: prefill?.reason ?? '',
+    receipt: prefill?.receipt ?? null,
+  });
+  const [digits, setDigits] = useState(opened.digits);
+  const [reason, setReason] = useState(opened.reason);
   const amount = rupiah(digits);
   const categories = hasCategory(kind) ? categoryChoices(kind, lists) : [];
   // A filled-in category the business no longer has is left to pick.
@@ -383,7 +388,7 @@ export function useCashMove(
     spends ? { kind: kind === 'withdrawal' ? 'owner' : 'costs', amount } : null,
   );
   // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
-  const [receipt, setReceipt] = useState<MediaRef | null>(prefill?.receipt ?? null);
+  const [receipt, setReceipt] = useState<MediaRef | null>(opened.receipt);
   const needsReceipt = kind === 'expense' && !ask.asking;
   const { depositAccount } = check;
   // Where the cost could go through a bank account instead, the drawer's shortfall says so.
@@ -636,7 +641,11 @@ export function useCashMove(
     /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
     ask,
     blocked,
-    dirty: digits !== '' || reason.trim() !== '' || receipt !== null || bank.feeDigits !== '',
+    dirty:
+      digits !== opened.digits ||
+      reason.trim() !== opened.reason.trim() ||
+      receipt?.mediaId !== opened.receipt?.mediaId ||
+      bank.feeDigits !== '',
     submit,
   };
 }

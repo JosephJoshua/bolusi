@@ -13,15 +13,23 @@ const line = (row: number, count: number | null, damaged: number | null = null) 
 });
 
 describe('a count-sheet reply', () => {
-  test('that is not JSON or not the shape is refused with the reason, for the model to retry', () => {
+  test('that is no reading is refused; an odd row is left out or marked, the rest kept', () => {
     expect(() => parseCountSheet('not json')).toThrow('not JSON');
-    // A row number is the printed "No.": never 0, never a fraction.
-    expect(() => parseCountSheet(JSON.stringify({ reference: null, lines: [line(0, 2)] }))).toThrow(
-      'lines.0.row',
-    );
-    expect(() =>
-      parseCountSheet(JSON.stringify({ reference: null, lines: [{ ...line(1, 2), count: 1.5 }] })),
-    ).toThrow('lines.0.count');
+    const read = (legible: string) =>
+      parseCountSheet(
+        JSON.stringify({
+          legible,
+          reference: null,
+          // A row number is the printed "No.": never 0, never a fraction.
+          lines: [line(0, 2), line(1, 1.5, 1), line(2, -3), line(3, 4)],
+        }),
+      ).lines.map((one) => [one.row, one.count, one.damaged, one.sure]);
+    expect(read('clear')).toEqual([
+      [1, null, 1, false],
+      [2, null, null, false],
+      [3, 4, null, true],
+    ]);
+    expect(read('poor').map((row) => row[3])).toEqual([false, false, false]);
   });
 
   test('a row number read twice is marked, the rest kept as read', () => {

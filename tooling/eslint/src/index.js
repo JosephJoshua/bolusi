@@ -116,6 +116,18 @@ export default tseslint.config(
     rules: { 'bolusi/no-row-divider': 'error' },
   },
   {
+    name: 'bolusi/hidden-in-place',
+    files: [
+      'packages/modules/src/**/*.tsx',
+      'packages/ui/src/**/*.tsx',
+      'apps/mobile/src/**/*.tsx',
+      'apps/mobile/App.tsx',
+    ],
+    // `Shown` itself.
+    ignores: ['packages/modules/src/**/desktop/**', 'packages/ui/src/back.tsx'],
+    rules: { 'bolusi/hidden-in-place': 'error' },
+  },
+  {
     name: 'bolusi/no-text-in-view',
     files: ['apps/mobile/**/*.tsx', 'packages/ui/src/**/*.tsx', 'packages/modules/src/**/*.tsx'],
     rules: { 'bolusi/no-text-in-view': 'error' },

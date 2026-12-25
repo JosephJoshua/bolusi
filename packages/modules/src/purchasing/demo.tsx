@@ -1347,7 +1347,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         itemId: string;
         text: string;
       }[]) {
-        if (order.lines.some((line) => line.itemId === itemId)) kept.set(notaWord(text), itemId);
+        const word = notaWord(text);
+        if (word !== '' && order.lines.some((line) => line.itemId === itemId))
+          kept.set(word, itemId);
       }
       supplierWords.set(order.supplierId, kept);
       return { orderId: id, orderNumber: order.orderNumber };
@@ -1583,7 +1585,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         itemId: string;
         text: string;
       }[]) {
-        if (lines.some((line) => line.itemId === itemId)) words.set(notaWord(text), itemId);
+        const word = notaWord(text);
+        if (word !== '' && lines.some((line) => line.itemId === itemId)) words.set(word, itemId);
       }
       supplierWords.set(order.supplierId, words);
       const receiptId = receive(order, lines, clock(), (input['note'] as string | null) ?? null);

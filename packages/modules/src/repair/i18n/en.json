@@ -1846,7 +1846,7 @@
       "more": "Photograph another page",
       "start": "Photograph the shop’s price list; handwriting works too. Each price read shows here to check before it is saved.",
       "reading": "Reading the photo…",
-      "later": "The photo has not been read because the device is not online.",
+      "later": "The photo has not finished sending, so it is not read yet.",
       "budget": "This month’s AI limit is used up. Type the prices from the paper.",
       "unavailable": "AI cannot be used right now. Try again later or type from the paper.",
       "denied": "Your role may not read paper with AI.",

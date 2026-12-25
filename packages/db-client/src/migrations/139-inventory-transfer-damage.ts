@@ -1,9 +1,9 @@
-// Client migration 138: pieces of a Kiriman that arrived broken, the arrival a decision on them
-// wrote, and Kiriman of broken parts back to a Gudang (`inventory`). Mirrors server 0206.
+// Client migration 139: pieces of a Kiriman that arrived broken, the arrival a decision on them
+// wrote, and Kiriman of broken parts back to a Gudang (`inventory`). Mirrors server 0207.
 import type { ClientMigration } from './types.js';
 
 export const inventoryTransferDamageMigration: ClientMigration = {
-  version: 138,
+  version: 139,
   name: 'inventory_transfer_damage',
   statements: [
     `ALTER TABLE inventory_transfers ADD COLUMN place TEXT NOT NULL DEFAULT 'stock'`,

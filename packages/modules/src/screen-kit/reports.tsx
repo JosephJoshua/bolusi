@@ -41,7 +41,7 @@ export function useReport<O, R extends string, F extends string>(
     (picked: string, storeId: string | null) => load(report, periodFor(report, picked), storeId),
     [load, periodFor, report],
   );
-  const overview = useOverview<O, string, F>(loadReport, initialPeriod);
+  const overview = useOverview<O, string, F>(loadReport, initialPeriod, null);
   return { ...overview, period: periodFor(report, overview.period), report, setReport };
 }
 

@@ -117,6 +117,7 @@ export function revealOffset(box: {
 /** The scrolling half, owned by `AppShell`'s ScrollView. */
 export function useRevealingScroll(): {
   readonly port: RevealPort;
+  readonly scroll: RefObject<ScrollView | null>;
   readonly scrollRef: (view: ScrollView | null) => void;
   readonly contentRef: RefObject<View | null>;
   readonly onLayout: (event: LayoutChangeEvent) => void;
@@ -178,7 +179,7 @@ export function useRevealingScroll(): {
     viewport.current.offset = event.nativeEvent.contentOffset.y;
   }, []);
 
-  return { port, scrollRef, contentRef, onLayout, onScroll };
+  return { port, scroll, scrollRef, contentRef, onLayout, onScroll };
 }
 
 /** The same for a list, which scrolls its own rows. */

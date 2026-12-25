@@ -25,6 +25,7 @@ import {
   olderBefore,
   syncRequestOf,
   withChange,
+  withDraft,
   withHistory,
   withoutPending,
   withoutSearches,
@@ -43,6 +44,8 @@ export interface ChatCache {
   /** What was kept for the person, or null for nothing readable. */
   load(userId: string): Promise<ChatState | null>;
   save(state: ChatState): Promise<void>;
+  /** Whether other people use this device too, as far as is known once `load` answered. */
+  shared?(): boolean;
 }
 
 export interface ChatControllerDeps {
@@ -76,6 +79,11 @@ export interface ChatSendMore {
 
 export interface ChatController {
   state(): ChatState;
+  /**
+   * Other people use this device too: what the person wrote goes out only while they are the one
+   * signed in here.
+   */
+  shared(): boolean;
   /** Called after every change of state; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
   /** Read what was kept, then ask the server. Never rejects. */
@@ -102,6 +110,8 @@ export interface ChatController {
     more?: ChatSendMore,
   ): string;
   edit(messageId: string, body: string): void;
+  /** The words in the conversation's field, kept for when the person comes back; blank for none. */
+  setDraft(conversationId: string, text: string): void;
   remove(messageId: string): void;
   /** "Sudah dibaca" on an announcement. */
   ack(messageId: string): void;
@@ -165,6 +175,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         set({
           ...kept,
           outbox: [...kept.outbox, ...state.outbox],
+          drafts: new Map([...kept.drafts, ...state.drafts]),
           searches: state.searches.length > 0 ? state.searches : kept.searches,
         });
       });
@@ -228,6 +239,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
 
   return {
     state: () => state,
+    shared: () => deps.cache.shared?.() ?? false,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -303,6 +315,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
         body: storableText(body),
         writtenAt: deps.now(),
       }));
+    },
+    setDraft(conversationId, text) {
+      set(withDraft(state, conversationId, storableText(text)));
     },
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));

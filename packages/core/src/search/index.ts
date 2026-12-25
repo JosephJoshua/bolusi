@@ -29,6 +29,16 @@ export {
   type Words,
 } from './fuzzy.js';
 export { FuzzyIndex, type SearchHit } from './fuzzy-index.js';
+export {
+  goodsMatcher,
+  goodsRanker,
+  likeliestGoods,
+  namesOtherGoods,
+  type GoodsAlike,
+  type GoodsCandidate,
+  type GoodsMatch,
+  type OwnGoods,
+} from './goods.js';
 export { SHOP_VOCABULARY } from './shop-vocabulary.js';
 export { DEFAULT_SYNONYMS, NO_SYNONYMS, Synonyms, type SynonymGroups } from './synonyms.js';
 export {

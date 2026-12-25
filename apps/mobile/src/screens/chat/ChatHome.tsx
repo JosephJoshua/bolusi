@@ -110,7 +110,8 @@ export interface ChatHomeProps {
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the list. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
-  readonly copyText?: ((text: string) => void) | undefined;
+  /** Puts a message's words on the clipboard. */
+  readonly copyText: (text: string) => void;
   /** The camera, the gallery and the photos themselves; absent where the device has none. */
   readonly photos?: StaffChatPhotos | undefined;
   /** The microphone, the player and the voice notes themselves; absent where the device has none. */
@@ -258,6 +259,8 @@ export function ChatHome({
           state={state}
           now={at}
           offline={offline}
+          shared={controller.shared()}
+          copyText={copyText}
           waiting={waiting(state).filter((change) => change.type === 'message.send').length}
           syncChip={syncChip}
           avatar={avatar}
@@ -278,6 +281,7 @@ export function ChatHome({
           state={state}
           now={at}
           offline={offline}
+          shared={controller.shared()}
           waiting={0}
           syncChip={null}
           avatar={null}

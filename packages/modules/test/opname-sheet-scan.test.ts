@@ -61,6 +61,8 @@ function page(
   return { reading: { reference, lines }, repeatedRows } satisfies ReadCountSheetRes;
 }
 
+const countsOf = (...of: Parameters<typeof sheetScanCounts>) => sheetScanCounts(...of).counts;
+
 describe('a photographed count sheet', () => {
   test('rows go on the part the sheet numbered so, and a clear sheet saves as read', () => {
     const scan = matchSheetScan(
@@ -74,7 +76,7 @@ describe('a photographed count sheet', () => {
       [1, 'a55', null, false],
       [2, 'ip11', null, false],
     ]);
-    expect(sheetScanCounts(scan, new Map())).toStrictEqual([
+    expect(countsOf(scan, new Map())).toStrictEqual([
       { itemId: 'a55', counted: 4, rusak: false },
       { itemId: 'ip11', counted: 2, rusak: false },
       { itemId: 'ip11', counted: 1, rusak: true },
@@ -99,7 +101,39 @@ describe('a photographed count sheet', () => {
       'u1',
     );
     expect(nowhere.rows[0]).toMatchObject({ itemId: null, issue: 'noPart' });
-    expect(sheetScanCounts(nowhere, new Map())).toStrictEqual([]);
+    expect(countsOf(nowhere, new Map())).toStrictEqual([]);
+  });
+
+  test('a name that is not plainly the part is marked for the person, whatever the number', () => {
+    // Printed before the A14 was archived and "LCD iPhone 11 Pro" added in its place.
+    const lines = [part('a15', 'LCD Samsung A15'), part('pro', 'LCD iPhone 11 Pro')];
+    const scan = matchSheetScan(
+      OPNAME,
+      lines,
+      CATEGORIES,
+      [page([line(1, 'LCD Samsung A14', 4), line(2, 'LCD iPhone 11', 2), line(2, '', 1)])],
+      'u1',
+    );
+    expect(scan.rows.map((r) => [r.itemId, r.issue])).toStrictEqual([
+      [null, 'noPart'],
+      ['pro', 'name'],
+      ['pro', 'name'],
+    ]);
+    expect(countsOf(scan, new Map())).toStrictEqual([]);
+    expect(countsOf(scan, new Map([['0.1', { count: 2, damaged: null }]]))).toStrictEqual([
+      { itemId: 'pro', counted: 2, rusak: false },
+    ]);
+  });
+
+  test('two parts of one name are told apart by the number, or else marked', () => {
+    const lines = [part('one', 'Kabel data'), part('two', 'Kabel data')];
+    const [numbered, moved] = [2, 7].map(
+      (row) =>
+        matchSheetScan(OPNAME, lines, CATEGORIES, [page([line(row, 'kabel  data', 3)])], 'u1')
+          .rows[0],
+    );
+    expect(numbered).toMatchObject({ itemId: 'two', issue: null });
+    expect(moved).toMatchObject({ issue: 'name' });
   });
 
   test('an unclear row is left to count again unless the person types what it says', () => {
@@ -111,10 +145,8 @@ describe('a photographed count sheet', () => {
       'u1',
     );
     expect(scan.rows[0]!.issue).toBe('unclear');
-    expect(sheetScanCounts(scan, new Map())).toStrictEqual([
-      { itemId: 'rn13', counted: 5, rusak: false },
-    ]);
-    expect(sheetScanCounts(scan, new Map([['0.0', { count: 1, damaged: null }]]))).toContainEqual({
+    expect(countsOf(scan, new Map())).toStrictEqual([{ itemId: 'rn13', counted: 5, rusak: false }]);
+    expect(countsOf(scan, new Map([['0.0', { count: 1, damaged: null }]]))).toContainEqual({
       itemId: 'ip11',
       counted: 1,
       rusak: false,
@@ -134,9 +166,7 @@ describe('a photographed count sheet', () => {
     );
     expect(scan.rows.map((r) => r.issue)).toStrictEqual(['repeated', 'repeated']);
     expect(scan.otherSheets).toStrictEqual([1]);
-    expect(sheetScanCounts(scan, new Map([['0.0', { count: 7, damaged: null }]]))).toStrictEqual(
-      [],
-    );
+    expect(countsOf(scan, new Map([['0.0', { count: 7, damaged: null }]]))).toStrictEqual([]);
   });
 
   test('the same page taken twice counts once; two different counts for a part are asked', () => {
@@ -156,7 +186,52 @@ describe('a photographed count sheet', () => {
       'u1',
     );
     expect(differ.rows.map((r) => r.issue)).toStrictEqual(['twice', 'twice']);
-    expect(sheetScanCounts(differ, new Map())).toStrictEqual([]);
+    expect(countsOf(differ, new Map())).toStrictEqual([]);
+  });
+
+  test('a guessed row with the sure row’s counts is shown beside it, never dropped', () => {
+    const lines = [part('pro', 'LCD iPhone 11 Pro')];
+    const at = (name: string, row: number) => line(row, name, 2);
+    for (const rows of [
+      [at('LCD iPhone 11 Pro', 1), at('LCD iPhone 11', 2)],
+      [at('LCD iPhone 11', 2), at('LCD iPhone 11 Pro', 1)],
+    ]) {
+      const scan = matchSheetScan(OPNAME, lines, CATEGORIES, [page(rows)], 'u1');
+      expect(scan.rows.map((r) => [r.readName, r.issue])).toStrictEqual(
+        rows.map((r) => [r.name, r.name === 'LCD iPhone 11' ? 'name' : null]),
+      );
+      expect(countsOf(scan, new Map())).toStrictEqual([
+        { itemId: 'pro', counted: 2, rusak: false },
+      ]);
+    }
+  });
+
+  test('rows of one part that differ are none of them sent until one is left out', () => {
+    const read = (sure: boolean) =>
+      matchSheetScan(
+        OPNAME,
+        LINES,
+        CATEGORIES,
+        [page([line(2, 'LCD iPhone 11', 2)]), page([line(2, 'LCD iPhone 11', 2, { sure })])],
+        'u1',
+      );
+    const said = (count: number | null) => ({ count, damaged: null });
+    const of = (...edits: (readonly [string, number | null])[]) => {
+      const save = sheetScanCounts(
+        read(false),
+        new Map(edits.map(([key, count]) => [key, said(count)])),
+      );
+      return [save.counts.map((one) => one.counted), [...save.saved], [...save.differ]];
+    };
+    // The sure row beside a guess nobody settled.
+    expect(of()).toStrictEqual([[2], ['0.0'], []]);
+    // The guess settled with another count, then both settled.
+    expect(of(['1.0', 5])).toStrictEqual([[], [], ['0.0', '1.0']]);
+    expect(of(['0.0', 3], ['1.0', 5])).toStrictEqual([[], [], ['0.0', '1.0']]);
+    // Either left out, or the two agreeing.
+    expect(of(['0.0', null], ['1.0', 5])).toStrictEqual([[5], ['1.0'], []]);
+    expect(of(['1.0', null])).toStrictEqual([[2], ['0.0'], []]);
+    expect(of(['0.0', 5], ['1.0', 5])).toStrictEqual([[5], ['0.0', '1.0'], []]);
   });
 
   test('a part waiting for someone else’s recount is not counted by this person', () => {
@@ -173,8 +248,6 @@ describe('a photographed count sheet', () => {
       'u1',
     );
     expect(scan.rows[0]).toMatchObject({ issue: 'blocked', before: { count: 4, damaged: null } });
-    expect(sheetScanCounts(scan, new Map([['0.0', { count: 2, damaged: null }]]))).toStrictEqual(
-      [],
-    );
+    expect(countsOf(scan, new Map([['0.0', { count: 2, damaged: null }]]))).toStrictEqual([]);
   });
 });

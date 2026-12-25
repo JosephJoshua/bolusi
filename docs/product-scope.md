@@ -1388,7 +1388,8 @@ checked by the server, and the whole sale works offline.
   return shows who asked and who approved.
 - **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
   or chat screenshot. The model only copies lines, quantities and colours; the
-  device matches them with Bolusi's search and learns each buyer's words. The cart is
+  device matches them with Bolusi's search and learns each buyer's words; a line that is
+  not plainly one item is left for the person to pick. The cart is
   filled for review and nothing is sold until Bayar. It uses the "Baca kertas dengan
   AI" switch. Only lines a person matched or changed are learned (this buyer's own
   words win over others'); pasted text is not kept on the server, a screenshot's

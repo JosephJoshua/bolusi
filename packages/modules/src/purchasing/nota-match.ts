@@ -1,9 +1,10 @@
 // Matching what AI read off a supplier's nota to the parts on the order being received (docs/ai.md).
-// The model only copies the nota; which part each line is, is decided here, by the same fuzzy match
-// the search boxes use, in both directions (the nota's shorthand against the part's name and the
-// part's name against the nota), each part taken once, best match first. Nothing is saved from it:
-// it fills the receive form, and every line it is not sure of is marked for the person to look at.
-import { compileQuery, MIN_SCORE, scoreDocument } from '@bolusi/core';
+// The model only copies the nota; which part each line is, is decided here, by the shared rule for
+// two names being the same goods (core search/goods.ts): alike as the search boxes see it, with
+// every model number and grade agreeing. Lines that are plainly one part add up on it. Nothing is
+// saved from it: it fills the receive form, and every line it is not sure of is marked for the
+// person to look at.
+import { goodsRanker, likeliestGoods, namesOtherGoods, type GoodsCandidate } from '@bolusi/core';
 import type { NotaLine, ReadNotaRes } from '@bolusi/schemas';
 
 import type { OrderLineRow } from './queries.js';
@@ -11,22 +12,166 @@ import type { OrderLineRow } from './queries.js';
 /** The longest nota line kept as a supplier's word for a part, as the reading allows. */
 export const MAX_NOTA_WORD = 200;
 
-/**
- * A nota line folded so the same words match however they were spaced or cased: the key a
- * supplier's words are kept and looked up by.
- */
-export function notaWord(text: string): string {
+/** A nota line folded so the same words match however they were spaced or cased. */
+export function foldNota(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/** Below this, a match fills the form but is marked to check. */
-export const SURE_MATCH = 0.75;
+/**
+ * The key a supplier's words are kept and looked up by; empty for a line without a letter or a
+ * digit ("?" stands for words nobody could read), which is no word for anything.
+ */
+export function notaWord(text: string): string {
+  const word = foldNota(text);
+  return /[\p{L}\p{N}]/u.test(word) ? word : '';
+}
+
+/**
+ * Whether lines from different pages say the same: a page photographed twice, or one fold over
+ * another, counts its goods twice.
+ */
+export function repeatsPage(
+  lines: readonly {
+    readonly page: number;
+    readonly text: string;
+    readonly qty: number | null;
+    readonly unitRp: number | null;
+  }[],
+): boolean {
+  const said = new Map<string, number>();
+  return lines.some((line) => {
+    const { page } = line;
+    const key = saidKey(line);
+    if (key === null) return false;
+    const first = said.get(key);
+    if (first === undefined) said.set(key, page);
+    return first !== undefined && first !== page;
+  });
+}
+
+/** What a line says, its words, count and price, to tell it said again; null when nobody could read it. */
+function saidKey({
+  text,
+  qty,
+  unitRp,
+}: {
+  readonly text: string;
+  readonly qty: number | null;
+  readonly unitRp: number | null;
+}): string | null {
+  // Two photos of one line are seldom spaced or dotted the same.
+  const words = notaWord(text).replace(/[^\p{L}\p{N}]/gu, '');
+  return words === '' ? null : `${words}|${String(qty)}|${String(unitRp)}`;
+}
+
+/** A page that says what another says; both from 0. */
+export interface RepeatedPage {
+  readonly page: number;
+  readonly of: number;
+}
+
+/**
+ * The pages most of whose lines another page says too, each with that page. Of two, the one with
+ * fewer lines read is the repeat, and the later one when they have as many.
+ */
+export function repeatedPages(pages: readonly (ReadNotaRes | null)[]): readonly RepeatedPage[] {
+  const said = pages.map((read) =>
+    (read?.reading.lines ?? []).flatMap((line) => {
+      const key = saidKey({ ...line, unitRp: unitOf(line) });
+      return key === null ? [] : [key];
+    }),
+  );
+  const found = new Map<number, number>();
+  for (let later = 1; later < said.length; later += 1) {
+    for (let first = 0; first < later; first += 1) {
+      if (found.has(first) || found.has(later)) continue;
+      const [a, b] = [said[first]!, said[later]!];
+      const left = [...a];
+      const same = b.filter((key) => {
+        const at = left.indexOf(key);
+        if (at >= 0) left.splice(at, 1);
+        return at >= 0;
+      }).length;
+      if (same * 2 <= Math.min(a.length, b.length)) continue;
+      if (a.length < b.length) found.set(first, later);
+      else found.set(later, first);
+    }
+  }
+  return [...found].map(([page, of]) => ({ page, of })).sort((a, b) => a.page - b.page);
+}
+
+/** Words for a pack of several pieces: the count beside one may not be a count of pieces. */
+const PACK_WORDS =
+  /(?<![\p{L}\d])(?:lusin|lsn|dozen|pak|pack|pck|dus|box|boks|kotak|kodi|karton|bal|renceng|isi)(?!\p{L})/giu;
+
+/** A pack and its number, as "2 lusin" or "isi 10". */
+const PACK_COUNT = new RegExp(String.raw`(?:\d+\s*)?${PACK_WORDS.source}(?:\s*\d+)?`, 'giu');
+
+/** Whether a line counts in packs, beyond what its part's own name says ("Box HP"). */
+export function countsInPacks(text: string, partName: string | null): boolean {
+  const own = (partName ?? '').toLowerCase();
+  return (text.match(PACK_WORDS) ?? []).some((word) => !own.includes(word.toLowerCase()));
+}
+
+/** One page's reading, with the photo it was read from. */
+export interface NotaPageRead extends ReadNotaRes {
+  readonly mediaId?: string;
+}
+
+/** A part a nota line may be, the likeliest first. */
+export interface PartOffer {
+  readonly id: string;
+  /** The line is plainly this part. */
+  readonly sure: boolean;
+  readonly score: number;
+}
+
+/** Ranked goods as offers: only the first can be plainly it. */
+export function partOffers(ranked: readonly GoodsCandidate[]): readonly PartOffer[] {
+  const best = likeliestGoods(ranked);
+  return ranked.map(({ id, score }) => ({
+    id,
+    sure: best?.sure === true && best.id === id,
+    score,
+  }));
+}
+
+/**
+ * Which part each line is, or null. Every line that is plainly a part is put on it, so two lines of
+ * one part add up. A part only guessed at goes to one line, or to lines written the same, and never
+ * beside a line that is plainly it.
+ */
+export function shareParts(
+  lines: readonly { readonly text: string; readonly offers: readonly PartOffer[] }[],
+): readonly (PartOffer | null)[] {
+  const taken = new Map<string, string | null>();
+  const picked: (PartOffer | null)[] = lines.map(({ offers }) => {
+    const best = offers[0];
+    if (best?.sure !== true) return null;
+    taken.set(best.id, null);
+    return best;
+  });
+  const guesses = lines
+    .flatMap(({ text, offers }, at) =>
+      picked[at] === null ? offers.map((offer) => ({ at, word: notaWord(text), offer })) : [],
+    )
+    .sort((a, b) => b.offer.score - a.offer.score || a.at - b.at);
+  for (const { at, word, offer } of guesses) {
+    if (picked[at] !== null) continue;
+    if (taken.has(offer.id) && (word === '' || taken.get(offer.id) !== word)) continue;
+    taken.set(offer.id, word);
+    picked[at] = { ...offer, sure: false };
+  }
+  return picked;
+}
 
 export interface NotaFill {
-  /** Where the line is: its page and its place on that page, as `page.line`, both from 0. */
+  /** Its photo and its place on it, so taking a page away never renames another page's lines. */
   readonly key: string;
   /** The photo it was read from, from 0 in the order the pages were taken. */
   readonly page: number;
+  /** Its place on the page, from 0. */
+  readonly line: number;
   /** The nota's line, as written. */
   readonly text: string;
   readonly qty: number | null;
@@ -34,7 +179,7 @@ export interface NotaFill {
   readonly unitRp: number | null;
   /** The line's amount as printed, or its count times its price. */
   readonly amountRp: number | null;
-  /** The model could not read it clearly. */
+  /** The model could not read it, or how many, clearly. */
   readonly unclear: boolean;
   /** Its count times its price does not make its amount. */
   readonly sumsOff: boolean;
@@ -42,11 +187,13 @@ export interface NotaFill {
   readonly top: number | null;
   /** Its part is only a loose match, not one a person or the supplier's words settled. */
   readonly loose: boolean;
+  /** It counts in packs (lusin, dus): how many pieces that is, is the person's to say. */
+  readonly packs: boolean;
 }
 
 export interface NotaMatch {
-  /** Per part on the order, the nota line taken as it. */
-  readonly fills: Readonly<Record<string, NotaFill>>;
+  /** Per part on the order, the nota lines that are it, in the nota's order; never empty. */
+  readonly fills: Readonly<Record<string, readonly NotaFill[]>>;
   /** Nota lines that are no part on this order, as read. */
   readonly extra: readonly NotaFill[];
   /** The total printed on the nota (the last page that has one), or null. */
@@ -59,28 +206,66 @@ export interface NotaMatch {
   readonly discountRp: number;
   /** An ongkir added to the nota, across its pages; 0 when none is printed. */
   readonly shippingRp: number;
+  /** The order's parts by name, for what a line's words mean on the part it is put on. */
+  readonly names: ReadonlyMap<string, string>;
 }
 
-/** Whether a line needs a person's look before saving. */
-export function doubtful(fill: NotaFill): boolean {
-  return fill.unclear || fill.sumsOff || fill.loose;
+/** What a part's lines say of it together: how many came and a piece's price. */
+export function partOfLines(lines: readonly NotaFill[]): {
+  /** Null while a line's count is unread. */
+  readonly qty: number | null;
+  /**
+   * A piece's price, the average when the lines price it apart; null while one is unread or is a
+   * pack's price.
+   */
+  readonly unitRp: number | null;
+  /** The lines price it apart. */
+  readonly pricesDiffer: boolean;
+} {
+  const qty = lines.some((line) => line.qty === null)
+    ? null
+    : lines.reduce((sum, line) => sum + line.qty!, 0);
+  const units = new Set(lines.map((line) => (line.packs ? null : line.unitRp)));
+  if (units.has(null)) return { qty, unitRp: null, pricesDiffer: false };
+  if (units.size === 1) return { qty, unitRp: lines[0]!.unitRp, pricesDiffer: false };
+  const worth = lines.reduce((sum, line) => sum + (line.qty ?? 0) * line.unitRp!, 0);
+  return {
+    qty,
+    unitRp: qty === null || qty === 0 ? null : Math.round(worth / qty),
+    pricesDiffer: true,
+  };
+}
+
+/**
+ * A piece's price of a part billed on one line by the pack, once its pieces are counted: the line's
+ * amount over them. Null unless they are whole packs, more pieces than packs, and it divides exactly.
+ */
+export function piecePriceOfPacks(lines: readonly NotaFill[], pieces: number): number | null {
+  const [line] = lines;
+  if (line === undefined || lines.length > 1 || !line.packs) return null;
+  if (line.amountRp === null || line.qty === null || line.qty === 0) return null;
+  if (pieces <= line.qty || pieces % line.qty !== 0) return null;
+  const unit = line.amountRp / pieces;
+  return Number.isInteger(unit) ? unit : null;
 }
 
 /** Each page's lines, in page order, with where they came from. */
-function pageLines(pages: readonly ReadNotaRes[]): NotaFill[] {
+function pageLines(pages: readonly NotaPageRead[]): NotaFill[] {
   return pages.flatMap((read, page) =>
     read.reading.lines.map((line, index) => ({
-      key: `${page}.${index}`,
+      key: `${read.mediaId ?? page}.${index}`,
       page,
+      line: index,
       text: line.text,
       qty: line.qty,
       unitRp: unitOf(line),
       amountRp:
         line.lineRp ?? (line.qty !== null && line.unitRp !== null ? line.qty * line.unitRp : null),
-      unclear: !line.sure,
+      unclear: !line.sure || line.qty === null,
       sumsOff: read.lineChecks[index] === false,
       top: line.top == null ? null : line.top / 1000,
       loose: false,
+      packs: countsInPacks(line.text, null),
     })),
   );
 }
@@ -101,48 +286,65 @@ function unitOf(line: NotaLine): number | null {
  */
 export function matchNota(
   lines: readonly Pick<OrderLineRow, 'itemId' | 'name'>[],
-  pages: readonly ReadNotaRes[],
+  pages: readonly NotaPageRead[],
   words: readonly { readonly word: string; readonly itemId: string }[] = [],
 ): NotaMatch {
   const read = pageLines(pages);
-  const known = new Map(words.map(({ word, itemId }) => [word, itemId]));
-  // Each text compiled once: a nota of hundreds of lines against an order of hundreds of parts.
-  const partQueries = lines.map((part) => compileQuery(part.name));
-  const pairs: { readonly part: number; readonly line: number; readonly score: number }[] = [];
-  read.forEach((line, l) => {
-    const word = known.get(notaWord(line.text));
-    const lineQuery = compileQuery(line.text);
-    lines.forEach((part, p) => {
-      let score: number;
-      if (word !== undefined) {
-        if (word !== part.itemId) return;
-        score = 1;
-      } else {
-        score = Math.max(
-          lineQuery === null ? 0 : scoreDocument(lineQuery, documentOf(part.name)),
-          partQueries[p] == null ? 0 : scoreDocument(partQueries[p]!, documentOf(line.text)),
-        );
-      }
-      if (score >= MIN_SCORE) pairs.push({ part: p, line: l, score });
-    });
+  const known = new Map(
+    words.filter(({ word }) => notaWord(word) !== '').map(({ word, itemId }) => [word, itemId]),
+  );
+  const names = new Map(lines.map((part) => [part.itemId, part.name]));
+  const rank = goodsRanker(lines.map((part) => ({ id: part.itemId, name: part.name })));
+  const picked = shareParts(
+    read.map(({ text }) => {
+      const part = known.get(notaWord(text));
+      return {
+        text,
+        offers:
+          part === undefined
+            ? partOffers(rankedParts(rank, text))
+            : offersOfWord(text, part, names.get(part), rank),
+      };
+    }),
+  );
+  const fills: Record<string, NotaFill[]> = {};
+  const extra: NotaFill[] = [];
+  read.forEach((line, at) => {
+    const part = picked[at];
+    if (part == null) extra.push(line);
+    else {
+      const packs = countsInPacks(line.text, names.get(part.id) ?? null);
+      (fills[part.id] ??= []).push({ ...line, loose: !part.sure, packs });
+    }
   });
-  pairs.sort((a, b) => b.score - a.score || a.line - b.line);
-
-  const fills: Record<string, NotaFill> = {};
-  const usedParts = new Set<number>();
-  const usedLines = new Set<number>();
-  for (const pair of pairs) {
-    if (usedParts.has(pair.part) || usedLines.has(pair.line)) continue;
-    usedParts.add(pair.part);
-    usedLines.add(pair.line);
-    fills[lines[pair.part]!.itemId] = { ...read[pair.line]!, loose: pair.score < SURE_MATCH };
-  }
-  const totals = totalsOf(pages, read);
-  return { fills, extra: read.filter((_, l) => !usedLines.has(l)), ...totals };
+  return { fills, extra, names, ...totalsOf(pages, read) };
 }
 
-function documentOf(text: string) {
-  return { id: '', text: [text], rank: 0 };
+/** The goods a line may be; a pack's own words ("1 lusin") are no part of what it is. */
+export function rankedParts(
+  rank: (name: string) => readonly GoodsCandidate[],
+  text: string,
+): readonly GoodsCandidate[] {
+  const ranked = rank(text);
+  if (ranked.length > 0) return ranked;
+  const bare = text.replace(PACK_COUNT, ' ').trim();
+  return bare === text || bare === '' ? ranked : rank(bare);
+}
+
+/**
+ * A line in words kept for a part is that part, unless it names another model: then a word was kept
+ * wrongly, and the part it does name comes first. No name: the part is not among those looked at.
+ */
+export function offersOfWord(
+  text: string,
+  id: string,
+  name: string | undefined,
+  rank: (name: string) => readonly GoodsCandidate[],
+): readonly PartOffer[] {
+  if (name === undefined) return [];
+  if (!namesOtherGoods(text, name)) return [{ id, sure: true, score: 1 }];
+  const named = partOffers(rankedParts(rank, text));
+  return named.length > 0 ? named : [{ id, sure: false, score: 1 }];
 }
 
 /** The printed total against the lines added up, across every page. */
@@ -165,36 +367,45 @@ function totalsOf(
 }
 
 /**
- * A person puts a nota line on a part, or on none (`null`): what the part had goes back among the
- * lines on no part, and the line is no loose match any more. A line read unclearly stays marked.
+ * A person puts a nota line on a part, or on none (`null`), and it is no loose match any more; a
+ * line read unclearly stays marked. Lines the part was only guessed for go back among the lines on
+ * no part; one that is plainly the part stays, and the two add up. `kept` is a line said to be right
+ * where it is: others written the same were guessed for the part along with it, and stay too.
  */
-export function reassign(match: NotaMatch, key: string, itemId: string | null): NotaMatch {
-  const fills: Record<string, NotaFill> = { ...match.fills };
-  let line: NotaFill | undefined = match.extra.find((one) => one.key === key);
-  let extra = match.extra.filter((one) => one.key !== key);
-  for (const [part, fill] of Object.entries(fills)) {
-    if (fill.key !== key) continue;
-    line = fill;
-    delete fills[part];
+export function reassign(
+  match: NotaMatch,
+  key: string,
+  itemId: string | null,
+  kept = false,
+): NotaMatch {
+  const every = [...Object.values(match.fills).flat(), ...match.extra];
+  const found = every.find((one) => one.key === key);
+  if (found === undefined) return match;
+  // Whether words such as "box" count packs depends on the name of the part the line is.
+  const on = (one: NotaFill, part: string | null): NotaFill => ({
+    ...one,
+    packs: countsInPacks(one.text, part === null ? null : (match.names.get(part) ?? null)),
+  });
+  const line = { ...on(found, itemId), loose: false };
+  const fills: Record<string, readonly NotaFill[]> = {};
+  const extra = match.extra.filter((one) => one.key !== key);
+  for (const [part, had] of Object.entries(match.fills)) {
+    const others = had.filter((one) => one.key !== key);
+    const stay =
+      part === itemId
+        ? others.filter((one) => !one.loose || (kept && notaWord(one.text) === notaWord(line.text)))
+        : others;
+    extra.push(...others.filter((one) => !stay.includes(one)).map((one) => on(one, null)));
+    if (stay.length > 0) fills[part] = stay;
   }
-  if (line === undefined) return match;
-  if (itemId === null) {
-    extra = [...extra, { ...line, loose: false }];
-  } else {
-    const before = fills[itemId];
-    if (before !== undefined) extra = [...extra, before];
-    fills[itemId] = { ...line, loose: false };
-  }
+  if (itemId === null) extra.push(line);
+  else fills[itemId] = [...(fills[itemId] ?? []), line].sort(byPlace);
   return { ...match, fills, extra: extra.sort(byPlace) };
 }
 
 /** Lines in the order they are printed: page by page, top to bottom. */
 export function byPlace(a: NotaFill, b: NotaFill): number {
-  return a.page - b.page || lineOf(a) - lineOf(b);
-}
-
-function lineOf(fill: NotaFill): number {
-  return Number(fill.key.slice(fill.key.indexOf('.') + 1));
+  return a.page - b.page || a.line - b.line;
 }
 
 /**

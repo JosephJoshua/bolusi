@@ -1048,7 +1048,7 @@ test('an owner checks a servisan whose first price came in below the list', asyn
   // The count is a badge beside the label, never "(1)" in it.
   await expect(tab).toHaveText('Harga di bawah daftar1');
   await tab.click();
-  const flagged = page.getByTestId('repair.desk.attention.belowLists.row.t-3');
+  const flagged = page.locator('[data-testid^="repair.desk.attention.belowLists.row."]');
   await expect(flagged).toContainText('K7Q-0010');
   await flagged.click();
   await expect(page.getByTestId('repair.desk.attention.flagged')).toBeVisible();
@@ -1064,7 +1064,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
   await page.getByRole('tab', { name: /Dibayar setelah batal/ }).click();
-  const row = page.getByTestId('repair.desk.attention.paidAfterCancels.row.m-paid-cancelled');
+  const row = page.locator('[data-testid^="repair.desk.attention.paidAfterCancels.row."]');
   await expect(row).toContainText(/K7Q-\u2060?0007/);
   await row.click();
   await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText(
@@ -1083,7 +1083,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   const tab = page.getByRole('tab', { name: /Persen untung di bawah batas/ });
   await expect(tab).toHaveText('Persen untung di bawah batas2');
   await tab.click();
-  const a14 = page.getByTestId('repair.desk.attention.margins.row.p-3');
+  const a14 = page.getByTestId('repair.desk.attention.margins.row.margins.p-3');
   await expect(a14).toContainText('Untung\u00a017%, batas\u00a030%');
   await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
   await a14.click();
@@ -1113,7 +1113,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await page.getByTestId('repair.desk.attention.margin.use').click();
   await expect(a14).toHaveCount(0);
   // Keep the other as it is.
-  await page.getByTestId('repair.desk.attention.margins.row.p-14').click();
+  await page.getByTestId('repair.desk.attention.margins.row.margins.p-14').click();
   await page.getByTestId('repair.desk.attention.margin.keep').click();
   await expect(tab).toHaveCount(0);
 
@@ -1157,7 +1157,7 @@ test('an owner checks a store cost against its nota', async () => {
   await page.getByTestId('nav.attention').click();
   const tab = page.getByRole('tab', { name: /Biaya tidak sesuai nota/ });
   await tab.click();
-  const flagged = page.getByTestId('repair.desk.attention.notaMismatchs.row.m-cost');
+  const flagged = page.locator('[data-testid^="repair.desk.attention.notaMismatchs.row."]');
   await expect(flagged).toContainText('Total nota');
   await page.waitForTimeout(400);
   await shoot(page, { path: 'e2e/artifacts/attention-nota-list.png' });

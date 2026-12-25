@@ -331,7 +331,9 @@ test('who may not see buying prices is told none', async () => {
     { storeId: shop.storeA, rp: 150_000, daysAgo: 4 },
   ]);
   const { result } = await askWith(shop.device.token, shop.manager, LIST, 'compare_prices', PRICES);
-  expect(result).toEqual({ error: 'This person is not allowed to read this.' });
+  expect(result).toEqual({
+    error: 'Bolusi records this, but this person is not allowed to read it.',
+  });
 
   // What it sells for, they may.
   await h.idb.db

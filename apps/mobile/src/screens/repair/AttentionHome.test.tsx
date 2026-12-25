@@ -18,6 +18,7 @@ import { setDataArriving } from '@bolusi/ui';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import { __emitAppState } from '../../../test/doubles/react-native.js';
 import {
   ensureRepairCatalog,
   intake,
@@ -411,6 +412,22 @@ describe('Browsers waiting for approval', () => {
     expect(label).toContain('Diminta oleh Rina');
     await press(screen, 'attention.browsers.r-0');
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  test('a browser that asks while Perlu dicek is open shows up as the app comes back in front', async () => {
+    h = await openRepairScreenHarness(7313);
+    let list = asked([]);
+    const screen = await mount(h, h.storeOwnerId, {
+      browsers: { load: () => Promise.resolve(list), onOpen: vi.fn() },
+    });
+    expect(screen.query('attention.browsers')).toBeNull();
+    list = asked(['Rina']);
+    __emitAppState('active');
+    expect(await waitUntil(() => screen.query('attention.browsers.r-0') !== null)).toBe(true);
+    // Answered on another device: it goes.
+    list = asked([]);
+    __emitAppState('active');
+    expect(await waitUntil(() => screen.query('attention.browsers.r-0') === null)).toBe(true);
   });
 
   test('each waiting browser is a row; none, or a list that cannot be read, shows nothing', async () => {

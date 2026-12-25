@@ -11,6 +11,7 @@ import noHardcodedStrings from './rules/no-hardcoded-strings.js';
 import noLegacyUploadApi from './rules/no-legacy-upload-api.js';
 import noMediaColumnUpdate from './rules/no-media-column-update.js';
 import noOpTableUpdate from './rules/no-op-table-update.js';
+import hiddenInPlace from './rules/hidden-in-place.js';
 import noRowDivider from './rules/no-row-divider.js';
 import noTextInView from './rules/no-text-in-view.js';
 import numericToken from './rules/numeric-token.js';
@@ -39,6 +40,7 @@ const plugin = {
     'no-legacy-upload-api': noLegacyUploadApi,
     'no-media-column-update': noMediaColumnUpdate,
     'no-op-table-update': noOpTableUpdate,
+    'hidden-in-place': hiddenInPlace,
     'no-row-divider': noRowDivider,
     'no-text-in-view': noTextInView,
     'numeric-token': numericToken,

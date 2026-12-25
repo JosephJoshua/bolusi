@@ -1,9 +1,11 @@
 // Browsers waiting for an owner's approval, in Perlu dicek (owner decision 2026-12-13: a Manajer's
 // or bookkeeper's new browser for the web back office waits for an owner). Each is a row as
 // Perangkat shows it; a row opens Perangkat, where it is approved with its confirmation. Read from
-// the server once as Perlu dicek opens: online only, nothing kept. The phone and the PC lay this
-// out; the state lives here.
+// the server as Perlu dicek opens and each minute it is looked at: online only, nothing kept. The
+// phone and the PC lay this out; the state lives here.
 import { useEffect, useRef, useState } from 'react';
+
+import { FRESH_MS, type FrontPort } from '../screen-kit/index.js';
 
 import type { AttentionLine } from './attention.js';
 
@@ -35,33 +37,47 @@ export function waitingBrowserLine(browser: WaitingBrowser): AttentionLine {
 }
 
 /**
- * The browsers waiting for this person: none while it loads, when it cannot be read (offline: the
- * phone's notification and Perangkat itself still say so), and for someone who may not decide. A new
- * port on a re-render does not read again: once per visit.
+ * The browsers waiting for this person: none while it loads, until it can be read (offline: the
+ * phone's notification and Perangkat itself still say so), and for someone who may not decide. Read
+ * again when the app comes back in front and each minute it stays there, so one that asks while
+ * Perlu dicek is open shows up, and one answered elsewhere goes. A new port on a re-render does not
+ * read again.
  */
 export function useWaitingBrowsers(
   port: WaitingBrowsersPort | undefined,
+  front: FrontPort,
 ): readonly WaitingBrowser[] {
   const portRef = useRef(port);
   portRef.current = port;
   const present = port !== undefined;
   const [waiting, setWaiting] = useState<readonly WaitingBrowser[]>([]);
   useEffect(() => {
-    const current = portRef.current;
-    if (current === undefined) return;
+    if (!present) {
+      setWaiting([]);
+      return undefined;
+    }
     let live = true;
-    void (async () => {
-      let next: readonly WaitingBrowser[] = [];
-      try {
-        next = (await current.load()).waiting;
-      } catch {
-        next = [];
-      }
-      if (live) setWaiting(next);
-    })();
+    let asked = 0;
+    const read = (): void => {
+      const ask = (asked += 1);
+      portRef.current?.load().then(
+        (list) => {
+          if (live && ask === asked) setWaiting(list.waiting);
+        },
+        // The next read fills it in.
+        () => undefined,
+      );
+    };
+    read();
+    const beat = setInterval(() => {
+      if (front.inFront()) read();
+    }, FRESH_MS);
+    const stop = front.subscribe(read);
     return () => {
       live = false;
+      clearInterval(beat);
+      stop();
     };
-  }, [present]);
+  }, [present, front]);
   return waiting;
 }

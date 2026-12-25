@@ -78,6 +78,7 @@ export function BerandaDemo({
   return (
     <BerandaScreen
       controls={controls}
+      live={{ changes: undefined, offline }}
       assistant={ai ? controls : undefined}
       syncChip={null}
       avatar={null}
@@ -104,6 +105,7 @@ export function AheadDemo({
   return (
     <AheadScreen
       controls={controls}
+      live={{ changes: undefined, offline }}
       syncChip={null}
       avatar={null}
       sections={

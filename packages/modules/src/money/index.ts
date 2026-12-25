@@ -94,7 +94,7 @@ export {
 export type { DrawerRow } from './queries.js';
 export type { ReceiptReader, ReceiptReadOutcome } from './receipt-scan.js';
 export type { CostPrefill, DocumentOpener, KasOpenTarget } from './kas.js';
-export { registerMoneyCatalog } from './i18n.js';
+export { registerMoneyCatalog, tm } from './i18n.js';
 export { recurringUntil } from './recurring.js';
 export {
   FORECAST_DAYS,

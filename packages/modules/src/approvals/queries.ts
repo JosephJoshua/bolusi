@@ -80,6 +80,41 @@ function kindOf(kinds: ApprovalKinds, id: string): ApprovalKind {
   return kind;
 }
 
+/** Whether the caller is one who decides `row` while it waits; the asker never is. */
+function decides(
+  qctx: Qctx,
+  kind: ApprovalKind | undefined,
+  row: Pick<ApprovalRequestsTable, 'requestedBy'>,
+): boolean {
+  return (
+    row.requestedBy !== qctx.userId &&
+    kind !== undefined &&
+    decisionPermissions(kind).every((permission) => qctx.hasPermission(permission))
+  );
+}
+
+/**
+ * Of the waiting `rows`, those of the caller's that still stand. A closed one stays `waiting` in the
+ * table for good, so there may be many: whether it stands is all that is read of it.
+ */
+async function openRequests(
+  qctx: Qctx,
+  kinds: ApprovalKinds,
+  rows: readonly ApprovalRequestsTable[],
+  now?: number,
+): Promise<ApprovalRequestsTable[]> {
+  const open: ApprovalRequestsTable[] = [];
+  for (const row of rows) {
+    const kind = kinds[row.kind];
+    if (row.requestedBy !== qctx.userId && !decides(qctx, kind, row)) continue;
+    const input = JSON.parse(row.inputJson) as unknown;
+    const at = now ?? Number(row.requestedAt);
+    const block = await waitingBlock(asNever(qctx), scopeOf(qctx), kind, input, row, at);
+    if (block !== 'closed') open.push(row);
+  }
+  return open;
+}
+
 async function rowsOf(
   qctx: Qctx,
   kinds: ApprovalKinds,
@@ -114,11 +149,7 @@ async function rowsOf(
       openPermit = await requestStands(asNever(qctx), scopeOf(qctx), kind, input, row);
     }
     const mine = row.requestedBy === qctx.userId;
-    const canDecide =
-      status === 'waiting' &&
-      !mine &&
-      kind !== undefined &&
-      decisionPermissions(kind).every((permission) => qctx.hasPermission(permission));
+    const canDecide = status === 'waiting' && decides(qctx, kind, row);
     const counted =
       !canDecide || kind?.counted === undefined || parsed?.success !== true
         ? Number(row.amount)
@@ -171,8 +202,8 @@ export const approvalRequestsInput = z
   })
   .strict();
 
-/** The most a list shows; a store never has this many open at once. */
-const MAX_ROWS = 200;
+/** The most of a history (one record's, or the caller's own) a list shows, the newest first. */
+const HISTORY_ROWS = 200;
 
 export function createApprovalQueries(kinds: ApprovalKinds) {
   const approvalRequestsQuery = {
@@ -194,13 +225,13 @@ export function createApprovalQueries(kinds: ApprovalKinds) {
           : input.targetId === undefined
             ? query.where('status', '=', 'waiting')
             : query.where('targetId', '=', input.targetId);
-      const rows = await query.orderBy('requestedAt', 'desc').limit(MAX_ROWS).execute();
-      const shown = await rowsOf(qctx, kinds, rows, input.now);
+      query = query.orderBy('requestedAt', 'desc');
+      // Someone waits for each open request, the oldest the longest, so none of those is cut off.
+      const waiting = input.targetId === undefined && input.mine !== true;
+      const rows = await (waiting ? query : query.limit(HISTORY_ROWS)).execute();
+      const open = waiting ? await openRequests(qctx, kinds, rows, input.now) : rows;
       return {
-        rows:
-          input.targetId === undefined && input.mine !== true
-            ? shown.filter((row) => row.status === 'waiting' && (row.mine || row.canDecide))
-            : shown,
+        rows: await rowsOf(qctx, kinds, open, input.now),
         nextCursor: null,
       };
     },

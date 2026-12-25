@@ -1087,7 +1087,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page
       .getByTestId('sales.desk.sell.order.text')
       .fill(
-        'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w 1\nkabel lightning 1m 2',
+        'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w type c 1\nkabel lightning 1m 2',
       );
     // "Baca pesan" turns on with the text: checked once its colour has settled, not mid-change.
     await expect(page.getByTestId('sales.desk.sell.order.read')).toBeEnabled();
@@ -1103,16 +1103,17 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.sell.order.read').click();
     const orderLines = page.getByTestId(/^sales\.desk\.sell\.order\.line\.[^.]+$/);
     await expect(orderLines).toHaveCount(4);
-    // The lines to look at lead: nothing found first, then more than stock, said over the button.
-    await expect(orderLines.first()).toContainText('kabel lightning');
-    await expect(orderLines.nth(1)).toContainText('tidak cukup');
+    // The lines to look at lead: which glass is not said, nothing found, then more than stock.
+    await expect(orderLines.first()).toContainText('Barang belum pasti');
+    await expect(orderLines.nth(1)).toContainText('kabel lightning');
+    await expect(orderLines.nth(2)).toContainText('tidak cukup');
     await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
-      '1 baris dilewati · 1 barang melebihi stok, tetap dimasukkan.',
+      '2 baris dilewati · 1 barang melebihi stok, tetap dimasukkan.',
     );
     await expect(page.getByTestId('sales.desk.sell.order.apply')).not.toContainText('lewati');
     await check(`jual-order-read-${size}`);
     await orderLines
-      .nth(1)
+      .nth(2)
       .getByTestId(/\.change$/)
       .click();
     await expect(page.getByTestId(/^sales\.desk\.sell\.order\.line\..+\.pick$/)).toBeVisible();
@@ -1122,7 +1123,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .filter({ hasText: 'Hitam' })
       .first()
       .click();
-    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText('1 baris dilewati.');
+    await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText('2 baris dilewati.');
     await page.getByTestId('sales.desk.sell.order.apply').click();
     await expect(page.getByTestId('sales.desk.sell.order')).toBeHidden();
     await check(`jual-order-filled-${size}`);
@@ -1266,9 +1267,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('purchasing.desk.order.receive').click();
     await page.getByTestId('purchasing.desk.receive.nota.take').click();
     const filter = page.getByTestId('purchasing.desk.receive.nota.filter');
-    await expect(filter).toContainText('Semua (12)');
-    await page.getByTestId('purchasing.desk.receive.nota.add').click();
+    // The page's 12 lines, and the 11 ordered parts not on a page yet.
     await expect(filter).toContainText('Semua (23)');
+    await page.getByTestId('purchasing.desk.receive.nota.add').click();
+    await expect(filter).toContainText('Semua (24)');
     await expect(filter).toContainText('Perlu dicek (3)');
     await expect(page.getByTestId('purchasing.desk.receive.nota.totals')).toContainText(
       'Sesuai jumlah baris',
@@ -2000,8 +2002,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`assistant-clarify-${size}`);
     // A question stopped before its answer never gets one.
     await page.getByTestId('desktop.assistant.choice').first().click();
-    await page.getByTestId('desktop.assistant.composer.stop').click();
-    await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
+    // Stop listens a second after sending, once a click on it cannot be the end of a double click.
+    await expect(async () => {
+      await page.getByTestId('desktop.assistant.composer.stop').click({ timeout: 200 });
+      await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible({
+        timeout: 100,
+      });
+    }).toPass({ intervals: [50], timeout: 5_000 });
     await page.waitForTimeout(800);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toHaveCount(0);
     // A question asked out loud: listening, then its words land in the field to check, not asked.

@@ -27,12 +27,15 @@ export function KasPositions({
   now,
   books = false,
   beforeBolusi,
+  beforeBolusiFirst = false,
 }: {
   readonly now: () => number;
   /** The owners' equipment and loans under where the money sits: what else they have and owe. */
   readonly books?: boolean | undefined;
   /** What the store owed and was owed before Bolusi, last: a section of its own. */
   readonly beforeBolusi?: ReactNode;
+  /** That section comes first, for someone who came here to fill it in ("Siapkan toko"). */
+  readonly beforeBolusiFirst?: boolean | undefined;
 }): React.JSX.Element {
   const testId = 'money.desk.positions';
   const [nonce, setNonce] = useState(0);
@@ -41,6 +44,12 @@ export function KasPositions({
   return (
     <div className="min-h-0 flex-1 scroll-pane-6 py-6" data-testid={testId}>
       <div className="flex max-w-5xl flex-col gap-6">
+        {beforeBolusiFirst && beforeBolusi !== undefined ? (
+          <>
+            {beforeBolusi}
+            <hr className="border-border" />
+          </>
+        ) : null}
         <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
           {({ rows, deposits, uses }) => {
             if (rows.length === 0) {
@@ -182,7 +191,7 @@ export function KasPositions({
             <KasBooks now={now} />
           </section>
         ) : null}
-        {beforeBolusi}
+        {beforeBolusiFirst ? null : beforeBolusi}
       </div>
     </div>
   );
