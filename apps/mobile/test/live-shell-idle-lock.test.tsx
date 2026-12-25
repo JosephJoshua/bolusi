@@ -101,7 +101,7 @@ import {
   TEST_PIN,
   type Fixture,
 } from './live-shell-support.js';
-import type { RenderResult } from '../../../packages/ui/test/render.js';
+import { fire, textsIn, type RenderResult } from '../../../packages/ui/test/render.js';
 
 /** The §6.4 FLOOR, deliberately not the 300 s default — see the header. */
 const TENANT_IDLE_SECONDS = 60;
@@ -262,6 +262,20 @@ describe('SEC-AUTH-08 — the idle lock FIRES on the live shell (api/02-auth §6
     expect(controller.snapshot().workspace).toEqual(saved);
     expect(controller.snapshot().workspace?.ownerUserId).toBe(fixture.userId);
     expect(screen.query('notes.list.title')).not.toBeNull();
+  });
+
+  test('a PIN the phone could not check is not called wrong', async () => {
+    fixture = await bootFixture();
+    const { screen, controller } = await liveShell(fixture);
+    vi.spyOn(controller, 'submitPin').mockRejectedValueOnce(new Error('disk I/O error'));
+    fireOn(screen, `switcher-user-${fixture.userId}`);
+    await settle();
+    for (const digit of TEST_PIN) fire(screen.get(`pin-pad.key.${digit}`), 'onPress');
+    await settle();
+    const said = textsIn(screen.get('pin-screen')).join(' ');
+    expect(said).toContain('PIN belum dapat diperiksa');
+    expect(said).not.toContain('salah');
+    expect(await submitPin(screen, TEST_PIN)).toBe(true);
   });
 
   test('interaction resets the deadline — a user who is working is not locked out mid-note', async () => {

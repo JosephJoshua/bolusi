@@ -420,7 +420,8 @@ export interface AppProps {
    */
   readonly stores?: StoreVisits | undefined;
   /**
-   * Submit a PIN for `userId`. Resolves TRUE when a session opened (task 119).
+   * Submit a PIN for `userId`. Resolves TRUE when a session opened (task 119), FALSE when the PIN was
+   * wrong or not taken now, and REJECTS when it could not be checked (the phone's storage failed).
    *
    * The result is load-bearing, not informational. `resolveZone` step 3 keeps rendering the pad
    * while `pinFor` is set — even once a session exists — so something has to tell the shell the
@@ -601,12 +602,14 @@ export default function App(props: AppProps): React.JSX.Element {
   const [pinFor, setPinFor] = useState<string | null>(null);
   // Wrong PINs typed for one person since their pad opened. Each one remounts the pad in its error
   // state, which clears the dots and shows "PIN salah" again, even on a second wrong PIN in a row.
-  const [wrongPins, setWrongPins] = useState<{ readonly userId: string; readonly count: number }>({
-    userId: '',
-    count: 0,
-  });
+  // `checked` is false when the last one could not be checked at all, which is no wrong PIN.
+  const [wrongPins, setWrongPins] = useState<{
+    readonly userId: string;
+    readonly count: number;
+    readonly checked: boolean;
+  }>({ userId: '', count: 0, checked: true });
   // A pad opened afresh starts clean, not with the last visit's "PIN salah".
-  useEffect(() => setWrongPins({ userId: '', count: 0 }), [pinFor]);
+  useEffect(() => setWrongPins({ userId: '', count: 0, checked: true }), [pinFor]);
   /**
    * The user asked to open the switcher while a session is open — the voluntary quick-switch
    * (task 143; api/02-auth §6.2). `resolveZone` turns this into the switcher zone only when a session
@@ -2901,6 +2904,12 @@ export default function App(props: AppProps): React.JSX.Element {
                     />
                   ),
                   pin: (pinZone) => {
+                    const again = (checked: boolean): void =>
+                      setWrongPins((prior) => ({
+                        userId: pinZone.userId,
+                        count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
+                        checked,
+                      }));
                     const signIn = (pin: string): void => {
                       // Clear the pending PIN target only on a CONFIRMED unlock. On a wrong PIN the pad
                       // stays exactly where it is (its own `state` renders the failure), which is why this
@@ -2908,29 +2917,21 @@ export default function App(props: AppProps): React.JSX.Element {
                       // would drop a failed attempt straight into the shell.
                       const submitted = props.onSubmitPin(pinZone.userId, pin);
                       if (submitted !== undefined) {
-                        void submitted.then((opened) => {
-                          if (!opened) {
-                            setWrongPins((prior) => ({
-                              userId: pinZone.userId,
-                              count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
-                            }));
-                          }
-                          if (!opened) {
-                            setWrongPins((prior) => ({
-                              userId: pinZone.userId,
-                              count: prior.userId === pinZone.userId ? prior.count + 1 : 1,
-                            }));
-                          }
-                          if (opened) {
-                            // Absen masuk is asked of whoever opens the app with their PIN.
-                            noteSignIn(pinZone.userId);
-                            // The switch completed (§6.3's ops are appended inside `onSubmitPin`). Retire both
-                            // the pending target AND the switch intent, so the gate lands on the incoming
-                            // user's shell rather than re-rendering the roster over their session (task 143).
-                            setPinFor(null);
-                            setSwitching(false);
-                          }
-                        });
+                        void submitted.then(
+                          (opened) => {
+                            if (!opened) again(true);
+                            if (opened) {
+                              // Absen masuk is asked of whoever opens the app with their PIN.
+                              noteSignIn(pinZone.userId);
+                              // The switch completed (§6.3's ops are appended inside `onSubmitPin`). Retire both
+                              // the pending target AND the switch intent, so the gate lands on the incoming
+                              // user's shell rather than re-rendering the roster over their session (task 143).
+                              setPinFor(null);
+                              setSwitching(false);
+                            }
+                          },
+                          () => again(false),
+                        );
                       }
                     };
                     const user = userOf(props.users, pinZone.userId);
@@ -2966,7 +2967,8 @@ export default function App(props: AppProps): React.JSX.Element {
                         needsFirstPin={tap?.kind === 'askOwnerForPin'}
                         row={props.pinRow(pinZone.userId)}
                         now={props.now}
-                        lastAttempt={wrong > 0 ? 'wrong' : 'none'}
+                        lastAttempt={wrong > 0 && wrongPins.checked ? 'wrong' : 'none'}
+                        notChecked={wrong > 0 && !wrongPins.checked}
                         onSubmit={signIn}
                         onSwitchUser={() => setPinFor(null)}
                         syncChip={chip}

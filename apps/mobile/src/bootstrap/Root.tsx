@@ -1610,19 +1610,19 @@ export function Root({
         // re-renders the shell, which is what moves the gate from `pin` to `shell`.
         //
         // The boolean is what lets the shell retire the pending PIN target (see `AppProps.onSubmitPin`).
-        // The `catch` reports FALSE rather than rethrowing: every EXPECTED failure is already an
-        // outcome arm (`wrong` / `gated` / `needs_first_pin`), so a throw here is an infrastructure
-        // fault — and the honest response to one is "you are not signed in", which is exactly what
-        // false renders. Rethrowing would surface as an unhandled rejection and change nothing on
-        // screen; that swallow is what hid a real wiring defect during this task's own bring-up.
-        onSubmitPin={(userId, pin) =>
-          session === null
-            ? Promise.resolve(false)
-            : session
-                .submitPin(userId, pin)
-                .then((outcome) => outcome.kind === 'opened')
-                .catch(() => false)
-        }
+        // Every EXPECTED failure is an outcome arm (`wrong` / `gated` / `needs_first_pin`). A throw is
+        // the phone failing (its storage): logged, and told apart from a wrong PIN on the pad.
+        onSubmitPin={async (userId, pin) => {
+          if (session === null) return false;
+          try {
+            return (await session.submitPin(userId, pin)).kind === 'opened';
+          } catch (error: unknown) {
+            consoleDiagnostics.warn('a PIN could not be checked', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+            throw error;
+          }
+        }}
         // First PIN (api/02-auth §6.6): the owner who enrolled this phone makes their PIN, then is signed
         // in with it. Staff get their first PIN from an owner (Settings, staff PINs).
         onSetFirstPin={(userId, pin) =>

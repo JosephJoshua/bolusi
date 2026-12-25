@@ -14,6 +14,7 @@
   },
   "pin": {
     "title": "Masukkan PIN",
+    "notChecked": "PIN belum dapat diperiksa. Coba lagi.",
     "wrong": "PIN salah.",
     "attemptsLeft": "Sisa {count} percobaan.",
     "wait": "Coba lagi dalam {duration}.",

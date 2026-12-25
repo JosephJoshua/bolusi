@@ -14,6 +14,7 @@
   },
   "pin": {
     "title": "Enter your PIN",
+    "notChecked": "The PIN could not be checked. Try again.",
     "wrong": "Wrong PIN.",
     "attemptsLeft": "{count, plural, one {# try left.} other {# tries left.}}",
     "wait": "Too many wrong tries. Try again in {duration}.",

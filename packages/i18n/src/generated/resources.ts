@@ -369,6 +369,7 @@ const source = {
       },
       pin: {
         title: 'Masukkan PIN',
+        notChecked: 'PIN belum dapat diperiksa. Coba lagi.',
         wrong: 'PIN salah.',
         attemptsLeft: 'Sisa {count} percobaan.',
         wait: 'Coba lagi dalam {duration}.',
@@ -3347,6 +3348,7 @@ export const resources = {
         },
         pin: {
           title: 'Enter your PIN',
+          notChecked: 'The PIN could not be checked. Try again.',
           wrong: 'Wrong PIN.',
           attemptsLeft: '{count, plural, one {# try left.} other {# tries left.}}',
           wait: 'Too many wrong tries. Try again in {duration}.',
