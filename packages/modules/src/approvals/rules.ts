@@ -188,7 +188,8 @@ function recordedAs(op: SignedOperation, one: DecisionOp): boolean {
  * What an approval takes along (core module/op-units.ts, a lead): the ops after it that are the
  * decision its request asks for, as its kind names them. The two stand or fall together, so a
  * request answered another way elsewhere never leaves its decision made; and what the request did
- * not ask for is no part of it.
+ * not ask for, or asked for once and finds twice, is no part of it. One no longer waiting leads
+ * nothing: its decision was made, or never will be.
  */
 export function approvedUnit(kinds: ApprovalKinds): OperationUnit {
   const led = async (
@@ -199,28 +200,32 @@ export function approvedUnit(kinds: ApprovalKinds): OperationUnit {
     const nothing = { count: rest.length, whole: false };
     const row = await db
       .selectFrom('approvalRequests')
-      .select(['kind', 'inputJson', 'amount'])
+      .select(['kind', 'inputJson', 'amount', 'status'])
       .where('id', '=', lead.entityId)
       .where('tenantId', '=', lead.tenantId)
       .where('storeId', '=', storeOf(lead))
       .executeTakeFirst();
-    if (row === undefined) return nothing;
+    if (row === undefined || row.status !== 'waiting') return nothing;
     const kind = kinds[row.kind];
     // A permit records nothing: what follows it is another command's.
     if (kind?.records === undefined) return { count: 0, whole: true };
     const input = kind.input.safeParse(JSON.parse(row.inputJson));
     if (!input.success) return nothing;
-    const { decision, beside = [] } = await kind.records(
+    const { decision, repeated = [] } = await kind.records(
       asNever(db),
       scopeOf(lead),
       input.data as never,
       { id: lead.entityId, amount: Number(row.amount) },
     );
-    const all = [...decision, ...beside];
+    const missing = [...decision];
     let count = 0;
-    while (count < rest.length && all.some((one) => recordedAs(rest[count]!, one))) count += 1;
-    const made = rest.slice(0, count).some((op) => decision.some((one) => recordedAs(op, one)));
-    return made ? { count, whole: true } : nothing;
+    for (const op of rest) {
+      const at = missing.findIndex((one) => recordedAs(op, one));
+      if (at >= 0) missing.splice(at, 1);
+      else if (!repeated.some((one) => recordedAs(op, one))) break;
+      count += 1;
+    }
+    return missing.length === 0 ? { count, whole: true } : nothing;
   };
   return { role: 'lead', key: () => null, led };
 }

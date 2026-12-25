@@ -87,16 +87,21 @@ function takenOffSale(db: Kysely<never>, scope: ApprovalScope, saleId: string, a
   );
 }
 
-/**
- * What a cancel or return records beside itself: its worth off the charge, and its pieces back. The
- * decision's own unit holds them to exactly the pieces it names.
- */
-function broughtBack(saleId: string, reason: string, amount: number): readonly DecisionOp[] {
+/** A cancel's or return's worth off the charge; one worth nothing records none. */
+function takenOffCharge(saleId: string, reason: string, amount: number): readonly DecisionOp[] {
+  return amount === 0
+    ? []
+    : [
+        {
+          type: MONEY_OP.chargeReduced,
+          payload: { document: { kind: SALES_DOCUMENT_KIND, id: saleId }, amount, reason },
+        },
+      ];
+}
+
+/** Its pieces back; the decision's own unit holds them to exactly the pieces it names. */
+function broughtBack(saleId: string): readonly DecisionOp[] {
   return [
-    {
-      type: MONEY_OP.chargeReduced,
-      payload: { document: { kind: SALES_DOCUMENT_KIND, id: saleId }, amount, reason },
-    },
     {
       type: INVENTORY_OP.itemSaleReversed,
       payload: { sink: { kind: SALE_SINK_KIND, id: saleId } },
@@ -135,8 +140,9 @@ export const salesApprovalKinds: ApprovalKinds = {
           entityId: input.saleId,
           payload: { reason: input.reason },
         },
+        ...takenOffCharge(input.saleId, input.reason, request.amount),
       ],
-      beside: broughtBack(input.saleId, input.reason, request.amount),
+      repeated: broughtBack(input.saleId),
     }),
     commandPermission: MONEY_PERMISSION.refund,
     permission: MONEY_PERMISSION.refund,
@@ -187,8 +193,9 @@ export const salesApprovalKinds: ApprovalKinds = {
             amount: request.amount,
           },
         },
+        ...takenOffCharge(input.saleId, input.reason, request.amount),
       ],
-      beside: broughtBack(input.saleId, input.reason, request.amount),
+      repeated: broughtBack(input.saleId),
     }),
     commandPermission: MONEY_PERMISSION.refund,
     permission: MONEY_PERMISSION.refund,

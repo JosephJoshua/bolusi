@@ -16,11 +16,17 @@ import {
   type ApprovalKinds,
   type ApprovalScope,
   type ApprovalSubject,
+  type DecisionOp,
   type DecisionBlock,
 } from '../approvals/kinds.js';
 import { documentBasis } from '../money/approval-kinds.js';
-import { CASH_ACCOUNT, MONEY_OP, MONEY_PERMISSION } from '../money/constants.js';
-import { documentBalance, takenOffByVoids, takenOffDocument } from '../money/rules.js';
+import { CASH_ACCOUNT, MONEY_OP, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import {
+  documentBalance,
+  documentTotal,
+  takenOffByVoids,
+  takenOffDocument,
+} from '../money/rules.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { handoverBonTerms } from '../sales/queries.js';
 import {
@@ -50,6 +56,7 @@ import {
   cancelledFeeBilled,
   cancelBasisOf,
   cancelledFeeBasis,
+  findTicket,
   freeHandoverListPrice,
   handoverDebt,
   requireDiscountAskable,
@@ -75,6 +82,18 @@ function ticketTarget(input: { readonly ticketId: string }) {
 /** The servisan's bill, as a money entry names it. */
 function ticketDocumentRef(input: { readonly ticketId: string }) {
   return { kind: REPAIR_DOCUMENT_KIND, id: input.ticketId };
+}
+
+/** A cancelled servisan's fee, or what it rose by, on the bill. */
+function feeCharged(input: { readonly ticketId: string }, amount: number): DecisionOp {
+  return {
+    type: MONEY_OP.chargeRecorded,
+    payload: {
+      document: ticketDocumentRef(input),
+      amount,
+      account: SYSTEM_ACCOUNT.cancelFeeRevenue,
+    },
+  };
 }
 
 /** What only waits: the phone comes back, the bill comes down. Anything else is over for good. */
@@ -314,22 +333,21 @@ export const repairApprovalKinds: ApprovalKinds = {
     id: REPAIR_APPROVAL_KIND.cancelFee,
     input: changeCancelFeeInput,
     handler: changeCancelFeeHandler,
-    records: (_db, _scope, input) => ({
-      decision: [
-        {
-          type: REPAIR_OP.cancelFeeChanged,
-          entityId: input.ticketId,
-          payload: { fee: input.fee, reason: input.reason },
-        },
-      ],
-      // The phone went home uncharged: the fee is charged with it.
-      beside: [
-        {
-          type: MONEY_OP.chargeRecorded,
-          payload: { document: ticketDocumentRef(input), amount: input.fee },
-        },
-      ],
-    }),
+    records: async (db, scope, input) => {
+      const at = ticketRef(db, scope, input.ticketId);
+      const home = (await findTicket(at.db, at.ref))?.location === 'returned';
+      return {
+        decision: [
+          {
+            type: REPAIR_OP.cancelFeeChanged,
+            entityId: input.ticketId,
+            payload: { fee: input.fee, reason: input.reason },
+          },
+          // The phone went home uncharged: the fee is charged with it.
+          ...(home && input.fee > 0 ? [feeCharged(input, input.fee)] : []),
+        ],
+      };
+    },
     commandPermission: REPAIR_PERMISSION.cancel,
     permission: REPAIR_PERMISSION.cancel,
     // Only someone who changes the fee asks: a manager beyond their limit.
@@ -377,14 +395,20 @@ export const repairApprovalKinds: ApprovalKinds = {
       }
       const at = ticketRef(db, scope, input.ticketId);
       const more = input.fee - ((await cancelledFeeBilled(at.db, at.ref)) ?? 0);
+      const reduced = await documentTotal(
+        db as unknown as Kysely<MoneyDatabase>,
+        scope.storeId,
+        document,
+        'charge_reduced',
+      );
       return {
-        decision: [{ type: MONEY_OP.chargeRecorded, payload: { document, amount: more } }],
-        beside: [
+        decision: [
           {
             type: REPAIR_OP.cancelFeeChanged,
             entityId: input.ticketId,
-            payload: { reason: input.reason },
+            payload: { fee: input.fee + reduced, reason: input.reason },
           },
+          feeCharged(input, more),
         ],
       };
     },
@@ -494,16 +518,18 @@ export const repairApprovalKinds: ApprovalKinds = {
     records: async (db, scope, input) => {
       const live = await livePayments(db, scope, input.ticketId);
       const paid = live.reduce((sum, row) => sum + Number(row.amount), 0);
+      const payment = (amount: number): DecisionOp => ({
+        type: MONEY_OP.paymentReceived,
+        payload: {
+          document: ticketDocumentRef(input),
+          amount,
+          account: input.account ?? live[0]?.account ?? CASH_ACCOUNT,
+        },
+      });
+      if (input.amount > paid) return { decision: [payment(input.amount - paid)] };
       return {
         decision: [
-          {
-            type: MONEY_OP.paymentReceived,
-            payload: {
-              document: ticketDocumentRef(input),
-              amount: input.amount > paid ? input.amount - paid : input.amount,
-              ...(input.account === undefined ? {} : { account: input.account }),
-            },
-          },
+          ...(input.amount > 0 ? [payment(input.amount)] : []),
           ...live.map((row) => ({
             type: MONEY_OP.paymentVoided,
             entityId: row.id,

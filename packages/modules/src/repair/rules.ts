@@ -793,7 +793,7 @@ function alreadyRecorded(field: string, id: string): DomainError {
   });
 }
 
-async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefined> {
+export async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefined> {
   const row = await db
     .selectFrom('repairTickets')
     .select([

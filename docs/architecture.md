@@ -316,7 +316,9 @@ its record form a unit (`core module/op-units.ts`): ops whose types declare
 `unit` and share its id, pushed next to each other, are accepted whole or
 refused together (`oplog/pipeline.ts`), so no money stands without its record.
 An approval leads its decision the same way: its kind's `records` names the ops
-the approving command writes after it, and a kind without them does not compile.
+the approving command writes after it, each once and with its amount and account,
+and a kind without them does not compile. Only a waiting request, approved in the
+same push, takes a decision along.
 A voided delivery or Kiriman arrival is the same: its parts leave stock only
 with the void. A device's push batch never ends inside a command that holds a unit
 (core `sync/push.ts`): a full batch leaves that trailing command for the next one,

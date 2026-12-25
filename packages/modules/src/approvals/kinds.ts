@@ -53,10 +53,13 @@ export interface DecisionOp {
 
 /** The ops approving a request records, for the server to take exactly those with the approval. */
 export interface DecisionOps {
-  /** At least one of these is there. */
+  /** Each of these is there, once, with the money it moves: what the request does not name included. */
   readonly decision: readonly DecisionOp[];
-  /** What may come with it: the money it moves, the pieces it brings back. */
-  readonly beside?: readonly DecisionOp[];
+  /**
+   * What may come with them any number of times: a list only the decision's own unit counts, such as
+   * the pieces a cancelled sale brings back. Never money.
+   */
+  readonly repeated?: readonly DecisionOp[];
 }
 
 /** Why a decision cannot be made now, though its record stands as it was asked. */

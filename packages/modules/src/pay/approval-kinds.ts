@@ -57,8 +57,6 @@ export const payApprovalKinds: ApprovalKinds = {
             installment: input.installment,
           },
         },
-      ],
-      beside: [
         {
           type: MONEY_OP.kasbonGranted,
           entityId: request.id,

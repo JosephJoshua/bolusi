@@ -4,7 +4,15 @@
 // its control: the same step by someone allowed, or before the servisan moved on.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { bindModulePort, DomainError, limitOfAllowance, refusalKeyOf } from '@bolusi/core';
+import {
+  bindModulePort,
+  DomainError,
+  ledSpan,
+  limitOfAllowance,
+  refusalKeyOf,
+  type LedSpan,
+} from '@bolusi/core';
+import type { SignedOperation } from '@bolusi/schemas';
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import approvalsEn from '../src/approvals/i18n/en.json' with { type: 'json' };
@@ -14,6 +22,7 @@ import payId from '../src/pay/i18n/id.json' with { type: 'json' };
 import { withdrawCopy } from '../src/approvals/decide.js';
 import { approvalKindKey } from '../src/approvals/i18n.js';
 import { approvalKinds } from '../src/index.js';
+import { approvedUnit } from '../src/approvals/rules.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import { registerPayCatalog } from '../src/pay/i18n.js';
@@ -1554,5 +1563,101 @@ describe('a kasbon asked on top of one', () => {
       h.approvals('approveRequest', { requestId }, h.managerId),
       'approvals.refusal.overLimit',
     );
+  });
+});
+
+describe('what an approval takes along', () => {
+  /** The ops approving would record, the approval first, with the request still waiting. */
+  const made = (harness: RepairHarness, requestId: string): Promise<SignedOperation[]> =>
+    harness.attempt(async () => {
+      const before = (await harness.ownOps()).length;
+      await harness.approvals('approveRequest', { requestId }, harness.storeOwnerId);
+      return (await harness.ownOps()).slice(before);
+    });
+  /** The same command with these ops after its approval, in the chain's order. */
+  const led = (
+    harness: RepairHarness,
+    [approval, ...decision]: readonly SignedOperation[],
+    change: (decision: readonly SignedOperation[]) => readonly SignedOperation[] = (ops) => ops,
+  ): Promise<LedSpan | null> =>
+    ledSpan(
+      [approval!, ...change(decision)].map((op, n) => ({ ...op, seq: approval!.seq + n })),
+      0,
+      (type) => (type === approval!.type ? approvedUnit(approvalKinds) : undefined),
+      harness.db,
+    );
+  const ofType = (type: string) => (op: SignedOperation) => op.type === type;
+  const over = (op: SignedOperation, payload: Record<string, unknown>): SignedOperation => ({
+    ...op,
+    payload: { ...op.payload, ...payload },
+  });
+  const downPayment = async (harness: RepairHarness, amount: number) => {
+    const ticketId = await openTicket(harness, { downPayment: 100_000 });
+    return ask(
+      harness,
+      'repair.downPayment',
+      { ticketId, amount, reason: 'Salah ketik' },
+      harness.cashierId,
+    );
+  };
+
+  test('a raised DP is one payment, by the method the request leaves to it', async () => {
+    h = await openRepairHarness(9560);
+    const ops = await made(h, await downPayment(h, 130_000));
+    expect(ops.map((op) => op.type)).toEqual([
+      'approvals.request_approved',
+      'money.payment_received',
+    ]);
+    expect(await led(h, ops)).toEqual({ start: 0, end: 1, complete: true });
+    // The same payment three times more, each under an id of its own: only the first is taken.
+    expect(await led(h, ops, ([pay]) => [pay!, pay!, pay!, pay!])).toMatchObject({ end: 1 });
+    expect(await led(h, ops, ([pay]) => [over(pay!, { account: 'account:lain' })])).toMatchObject({
+      complete: false,
+    });
+  });
+
+  test('a lowered DP is the void and the right payment, never the void alone', async () => {
+    h = await openRepairHarness(9561);
+    const ops = await made(h, await downPayment(h, 80_000));
+    expect(await led(h, ops)).toMatchObject({ end: 2, complete: true });
+    const voids = ofType('money.payment_voided');
+    expect(await led(h, ops, (all) => all.filter(voids))).toMatchObject({ complete: false });
+    expect(await led(h, ops, (all) => all.filter((op) => !voids(op)))).toMatchObject({
+      complete: false,
+    });
+  });
+
+  test('a refund takes the bill down by what it needs and no more', async () => {
+    h = await openRepairHarness(9562);
+    const ticketId = await repaired(h);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    const { ticketNumber } = (await ticket(h, ticketId))!;
+    const requestId = await ask(
+      h,
+      'money.refund',
+      {
+        document: { kind: 'repair.ticket', id: ticketId, label: ticketNumber },
+        account: 'cash',
+        amount: 50_000,
+        reason: 'LCD bergaris',
+        reference: null,
+        methodLabel: 'Tunai',
+      },
+      h.ownerId,
+    );
+    const ops = await made(h, requestId);
+    expect(await led(h, ops)).toMatchObject({ end: 2, complete: true });
+    const lower = (amount: number) => (all: readonly SignedOperation[]) =>
+      all.map((op) => (op.type === 'money.charge_reduced' ? over(op, { amount }) : op));
+    expect(await led(h, ops, lower(50_000))).toMatchObject({ complete: true });
+    expect(await led(h, ops, lower(700_000))).toMatchObject({ complete: false });
+  });
+
+  test('one already answered takes nothing along', async () => {
+    h = await openRepairHarness(9563);
+    const requestId = await downPayment(h, 130_000);
+    const ops = await made(h, requestId);
+    await h.approvals('rejectRequest', { requestId }, h.ownerId);
+    expect(await led(h, ops)).toMatchObject({ complete: false });
   });
 });

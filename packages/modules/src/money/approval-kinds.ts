@@ -32,7 +32,7 @@ import { zCategoryId } from './categories.js';
 import { zMonth } from './recurring.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { zAccountRef, zAmount, zReason } from './operations.js';
-import { documentBalance, takenOffDocument, voidCounted } from './rules.js';
+import { documentBalance, documentTotal, takenOffDocument, voidCounted } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
 export const voidPaymentRequestInput = voidPaymentInput
@@ -166,6 +166,20 @@ async function refundBasis(
   return documentBasis(db, scope, input.document);
 }
 
+/** How far the bill comes down to make room for a refund, as `refundHandler` works it out. */
+async function refundReduction(
+  db: Db,
+  scope: ApprovalScope,
+  document: Document,
+  amount: number,
+): Promise<number> {
+  const charged = await documentTotal(db, scope.storeId, document, 'charge_recorded');
+  const reduced = await documentTotal(db, scope.storeId, document, 'charge_reduced');
+  const balance = await documentBalance(db, scope.storeId, document);
+  const paid = Math.max(0, charged - reduced - balance);
+  return Math.max(0, Math.min(amount, paid) - Math.max(0, -balance));
+}
+
 const latest = (scope: ApprovalScope) => ({ ...scope, at: Number.MAX_SAFE_INTEGER });
 
 export function createMoneyApprovalKinds(sources: MoneyDocumentSources): ApprovalKinds {
@@ -211,21 +225,31 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
       input: refundRequestInput,
       handler: ({ document, account, amount, reason, reference }, ctx) =>
         refundHandler({ document, account, amount, reason, reference }, ctx),
-      records: (_db, _scope, { document, account, amount, reason }) => ({
-        decision: [
-          {
-            type: MONEY_OP.refundPaid,
-            payload: { document: documentRef(document), account, amount, reason },
-          },
-        ],
-        // Beyond the overpayment the bill comes down first, which only this refund lets it.
-        beside: [
-          {
-            type: MONEY_OP.chargeReduced,
-            payload: { document: documentRef(document), reason, forRefund: true },
-          },
-        ],
-      }),
+      records: async (db, scope, { document, account, amount, reason }) => {
+        const madeRoom = await refundReduction(db as unknown as Db, scope, document, amount);
+        return {
+          decision: [
+            {
+              type: MONEY_OP.refundPaid,
+              payload: { document: documentRef(document), account, amount, reason },
+            },
+            // Beyond the overpayment the bill comes down first, which only this refund lets it.
+            ...(madeRoom > 0
+              ? [
+                  {
+                    type: MONEY_OP.chargeReduced,
+                    payload: {
+                      document: documentRef(document),
+                      amount: madeRoom,
+                      reason,
+                      forRefund: true,
+                    },
+                  },
+                ]
+              : []),
+          ],
+        };
+      },
       commandPermission: MONEY_PERMISSION.receive,
       permission: MONEY_PERMISSION.refund,
       // Only someone who gives money back asks: a manager beyond their limit.
