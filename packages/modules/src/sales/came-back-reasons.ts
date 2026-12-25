@@ -1,6 +1,6 @@
 // Why sold pieces came back, for stock's records of them: a move filed under a sale or a warranty
 // claim keeps no note of its own, as the reason is the return's, the cancel's or the claim's.
-import type { QueryContext } from '@bolusi/core';
+import { ReadNotHereError, type QueryContext } from '@bolusi/core';
 import type { Kysely } from 'kysely';
 
 import { SALES_PERMISSION, SALE_SINK_KIND, WARRANTY_SINK_KIND } from './constants.js';
@@ -15,8 +15,23 @@ interface CameBackMove {
   readonly at: number;
 }
 
-/** The reason of each of `moves` that brought sold pieces back, for whoever reads sales. */
+/**
+ * The reason of each of `moves` that brought sold pieces back, for whoever reads sales. The moves
+ * stay readable where the sales are not on the device: they are then said without a reason.
+ */
 export async function cameBackReasons(
+  qctx: QueryContext<never>,
+  moves: readonly CameBackMove[],
+): Promise<ReadonlyMap<string, string>> {
+  try {
+    return await readReasons(qctx, moves);
+  } catch (cause) {
+    if (cause instanceof ReadNotHereError) return new Map();
+    throw cause;
+  }
+}
+
+async function readReasons(
   qctx: QueryContext<never>,
   moves: readonly CameBackMove[],
 ): Promise<ReadonlyMap<string, string>> {

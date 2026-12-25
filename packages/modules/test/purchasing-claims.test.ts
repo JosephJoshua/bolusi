@@ -23,8 +23,11 @@ afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
 
-async function harness(seed: number): Promise<RepairHarness> {
-  const h = await openRepairHarness(seed);
+async function harness(
+  seed: number,
+  readHere?: (permissionId: string) => boolean,
+): Promise<RepairHarness> {
+  const h = await openRepairHarness(seed, undefined, readHere === undefined ? {} : { readHere });
   open.push(h);
   return h;
 }
@@ -271,7 +274,8 @@ describe('what can be claimed', () => {
   });
 
   test('pieces a customer brought back say which sale and why, and so does their move', async () => {
-    const h = await harness(7331);
+    let salesHere = true;
+    const h = await harness(7331, (read) => read !== 'sales.read' || salesHere);
     const supplierId = await supplier(h, 'Sumber Jaya');
     const { categoryId } = (await h.runInventory(
       'addCategory',
@@ -334,6 +338,18 @@ describe('what can be claimed', () => {
     expect((rows as { note: string | null }[]).map((row) => row.note).sort()).toEqual([
       'Kabelnya longgar',
       'Tidak mengisi',
+    ]);
+
+    // A device whose sales have not come down still reads the stock moves, without the reasons.
+    salesHere = false;
+    const offline = await h.queryInventory(
+      'movementsById',
+      { ids: lots.map((lot) => lot.movementId) },
+      h.ownerId,
+    );
+    expect((offline.rows as { note: string | null }[]).map((row) => row.note)).toEqual([
+      null,
+      null,
     ]);
   });
 
