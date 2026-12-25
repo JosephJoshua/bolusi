@@ -350,7 +350,7 @@ describe('Kas on the PC', () => {
   });
 
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {
-    const { printReceipt } = await drawerPrinter();
+    const { pulseDrawer } = await drawerPrinter();
     await openKas('Andi Pratama');
     const owed = await screen.findByTestId('money.desk.kas.owed.t-9');
     const inBefore = Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''));
@@ -382,11 +382,11 @@ describe('Kas on the PC', () => {
     const check = await screen.findByTestId('money.desk.receive.changeCheck');
     expect(check.textContent).toMatch(/Kembalian Rp\s?1\.800\.000, sudah benar\?/);
     expect(screen.getByTestId('money.desk.receive')).toBeTruthy();
-    expect(printReceipt).not.toHaveBeenCalled();
+    expect(pulseDrawer).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Sudah benar' }));
     await waitFor(() => expect(screen.queryByTestId('money.desk.receive')).toBeNull());
     // Its cash goes into the drawer, which opens once.
-    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(pulseDrawer).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(text('money.desk.kas.owed.t-9.value')).toBe('Rp250.000'));
     expect(Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''))).toBe(
       inBefore + 200_000,
