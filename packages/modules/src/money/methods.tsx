@@ -18,6 +18,13 @@ export const KIND_KEY: Readonly<Record<PaymentAccountKind, MoneyKey>> = {
   transfer: 'money.kind.transfer',
 };
 
+/** An example of a name, for the kind picked. */
+const EXAMPLE_KEY: Readonly<Record<PaymentAccountKind, MoneyKey>> = {
+  qris: 'money.methods.namePlaceholder',
+  edc: 'money.methods.exampleEdc',
+  transfer: 'money.methods.exampleTransfer',
+};
+
 /** Which stores a head-office method is for: "Semua toko", or the stores it names. */
 export function methodStores(account: PaymentAccountRow, stores: readonly MoneyStore[]): string {
   if (account.storeIds.length === 0) return tm('money.methods.central');
@@ -79,6 +86,11 @@ export function useMoneyStores(): readonly MoneyStore[] {
 
 export interface PaymentMethodForm {
   readonly runner: ActionRunner;
+  /** "Tambah rekening" for a bank account, "Tambah metode" for the rest. */
+  readonly title: string;
+  /** What saving does: a secret key typed is connected by the same press. */
+  readonly saveLabel: string;
+  readonly example: string;
   readonly kind: PaymentAccountKind;
   readonly setKind: (kind: PaymentAccountKind) => void;
   readonly name: string;
@@ -213,6 +225,15 @@ export function usePaymentMethodForm(
 
   return {
     runner,
+    title: tm(
+      account !== undefined
+        ? 'money.methods.editTitle'
+        : kind === 'transfer'
+          ? 'money.methods.addAccountTitle'
+          : 'money.methods.addTitle',
+    ),
+    saveLabel: tm(keyTyped ? 'money.methods.connectAndSave' : 'money.methods.save'),
+    example: tm(EXAMPLE_KEY[kind]),
     kind,
     setKind,
     name,

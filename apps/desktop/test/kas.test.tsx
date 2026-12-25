@@ -754,9 +754,12 @@ describe('payment methods in PC Settings', () => {
     expect(screen.queryByTestId('money.desk.methodForm.qris.key')).toBeNull();
     fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.offer'));
     const key = byTestId('money.desk.methodForm.qris.key');
-    expect(byTestId('money.desk.methodForm.qris.connect')).toHaveProperty('disabled', true);
     fireEvent.change(key, { target: { value: 'xnd_production_0123456789abcdef' } });
-    fireEvent.click(byTestId('money.desk.methodForm.qris.connect'));
+    // One button does both, and says so once there is a key to connect.
+    expect(byTestId('money.desk.methodForm.submit').textContent).toBe('Hubungkan dan simpan');
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
     expect(
       (await screen.findByTestId('money.desk.methodForm.qris.connected')).textContent,
     ).toContain('Terhubung');
@@ -787,7 +790,7 @@ describe('payment methods in PC Settings', () => {
     // Part of a key is not dropped by Simpan.
     fireEvent.change(byTestId(`${formName}.qris.key`), { target: { value: 'xnd_prod' } });
     fireEvent.click(byTestId(`${formName}.submit`));
-    expect(await screen.findByText(/^Secret key belum lengkap/)).toBeTruthy();
+    expect(await screen.findByText(/^Kunci rahasia belum lengkap/)).toBeTruthy();
     fireEvent.change(byTestId(`${formName}.qris.key`), {
       target: { value: 'xnd_production_0123456789abcdef' },
     });
@@ -801,7 +804,13 @@ describe('payment methods in PC Settings', () => {
     await openMethods('Yosua Wonda');
     const before = byTestId('money.desk.methods.list').querySelectorAll('li').length;
     fireEvent.click(byTestId('money.desk.methods.add'));
-    await screen.findByTestId(formName);
+    const form = await screen.findByTestId(formName);
+    // The title and the example are of the kind picked.
+    expect(within(form).getByRole('heading', { name: 'Tambah metode' })).toBeTruthy();
+    fireEvent.click(within(form).getByRole('radio', { name: 'Transfer bank' }));
+    expect(within(form).getByRole('heading', { name: 'Tambah rekening' })).toBeTruthy();
+    expect(byTestId(`${formName}.name`)).toHaveProperty('placeholder', 'Contoh: Transfer BCA');
+    fireEvent.click(within(form).getByRole('radio', { name: 'EDC' }));
     fireEvent.change(byTestId(`${formName}.name`), { target: { value: ' edc  mandiri' } });
     expect(await screen.findByText('Nama ini sudah digunakan metode lain.')).toBeTruthy();
     fireEvent.click(byTestId(`${formName}.submit`));

@@ -1,6 +1,6 @@
 /**
  * The Xendit part of a QRIS method's dialog on the PC, the phone's QrisConnectSection over the same
- * `useQrisConnection`: connect it with the Xendit secret key, or disconnect it after asking.
+ * `useQrisConnection`: connect it with the Xendit secret key (the form's own button does it), or disconnect it after asking.
  */
 import { t } from '@bolusi/i18n';
 import { Button, Chip, ConfirmDialog, SecretField } from '@bolusi/ui-web';
@@ -108,13 +108,6 @@ export function QrisConnectSection({
                 error={keyError}
                 autoFocus
                 data-testid={`${testId}.key`}
-              />
-              <Button
-                label={tm('money.qris.connect')}
-                disabled={!control.keyTyped}
-                busy={control.busy}
-                onClick={() => void control.connect()}
-                data-testid={`${testId}.connect`}
               />
             </div>
           ) : null}

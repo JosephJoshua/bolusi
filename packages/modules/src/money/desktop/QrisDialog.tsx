@@ -158,20 +158,23 @@ export function QrisDialog({
                 {tm(state.kind === 'waiting' ? 'money.qris.scan' : 'money.qris.creating')}
               </p>
               {state.kind === 'waiting' ? (
-                <p
-                  role="status"
-                  className={
-                    state.reconnecting
-                      ? 'flex items-center gap-2 text-small text-warning'
-                      : 'flex items-center gap-2 text-small text-text-muted'
-                  }
-                  data-testid={`${testId}.status`}
-                >
-                  <Spinner />
-                  {state.reconnecting
-                    ? tm('money.qris.reconnecting')
-                    : tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
-                </p>
+                <div className="flex flex-col gap-1">
+                  <p
+                    role="status"
+                    className={
+                      state.reconnecting
+                        ? 'flex items-center gap-2 text-body font-semibold text-warning'
+                        : 'flex items-center gap-2 text-body font-semibold text-text'
+                    }
+                    data-testid={`${testId}.status`}
+                  >
+                    <Spinner />
+                    {tm(state.reconnecting ? 'money.qris.reconnecting' : 'money.qris.waiting')}
+                  </p>
+                  <p className="text-small text-text-muted" data-testid={`${testId}.expires`}>
+                    {tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
+                  </p>
+                </div>
               ) : null}
               {view.simulateFailure === null ? null : (
                 <p className="text-small text-danger">

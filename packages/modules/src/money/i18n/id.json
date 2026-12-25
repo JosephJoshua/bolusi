@@ -412,7 +412,11 @@
     "storeRequired": "Pilih minimal satu toko.",
     "thisStore": "Toko ini",
     "nameTaken": "Nama ini sudah digunakan metode lain.",
-    "xendit": "QR Xendit"
+    "xendit": "QR Xendit",
+    "addAccountTitle": "Tambah rekening",
+    "exampleEdc": "Contoh: EDC Mandiri",
+    "exampleTransfer": "Contoh: Transfer BCA",
+    "connectAndSave": "Hubungkan dan simpan"
   },
   "fee": {
     "title": "Potongan bank",
@@ -457,8 +461,7 @@
     "section": "Xendit (opsional)",
     "offer": "Hubungkan Xendit",
     "connectHint": "Jumlah di QR terisi otomatis dan pembayaran langsung tercatat. Toko membayar Xendit sekitar Rp 4.440 per pembayaran, di luar potongan QRIS.",
-    "secretKey": "Secret key Xendit",
-    "connect": "Hubungkan",
+    "secretKey": "Kunci rahasia (Secret Key)",
     "connected": "Terhubung",
     "testConnected": "Terhubung, mode uji",
     "disconnect": "Putuskan",
@@ -471,8 +474,8 @@
       "denied": "Anda tidak memiliki izin untuk ini.",
       "notFound": "Data belum disinkronkan. Coba lagi sebentar.",
       "notConnected": "Metode ini belum terhubung ke Xendit.",
-      "keyRefused": "Xendit menolak secret key ini. Periksa kunci dan izin QRIS-nya.",
-      "testKey": "Kunci uji coba Xendit hanya untuk usaha uji coba. Gunakan secret key live.",
+      "keyRefused": "Xendit menolak kunci rahasia ini. Periksa kunci dan izin QRIS-nya.",
+      "testKey": "Kunci uji coba Xendit hanya untuk usaha uji coba. Gunakan kunci rahasia live.",
       "amountRefused": "Xendit tidak menerima jumlah ini.",
       "unavailable": "Xendit belum dapat dihubungi. Coba lagi nanti.",
       "refused": "Pembayaran ini tidak dapat dicatat.",
@@ -482,7 +485,7 @@
     },
     "showKey": "Tampilkan kunci",
     "hideKey": "Sembunyikan kunci",
-    "unresolved": "QR {amount} belum dibayar. Batalkan terlebih dahulu untuk menerima dengan metode lain.",
+    "unresolved": "QR {amount} belum dibayar.",
     "cancelQr": "Batalkan QR",
     "cancelling": "Membatalkan QR…",
     "cancelled": "QR dibatalkan",
@@ -491,10 +494,11 @@
     "letGo": "Abaikan QR ini di perangkat ini",
     "blockedHint": "Batalkan QR yang belum dibayar terlebih dahulu.",
     "connectTurns": "Setelah terhubung, {name} hanya untuk QR Xendit. Untuk QR milik toko, tambahkan metode QRIS lain.",
-    "keyIncomplete": "Secret key belum lengkap. Salin semuanya dari Xendit.",
+    "keyIncomplete": "Kunci rahasia belum lengkap. Salin semuanya dari Xendit.",
     "afterIntake": "DP melalui {name} dapat dibayar setelah servisan disimpan.",
     "notForDeposit": "{name} tidak dapat digunakan untuk titipan.",
-    "notForFix": "{name} tidak dapat digunakan untuk mengubah DP."
+    "notForFix": "{name} tidak dapat digunakan untuk mengubah DP.",
+    "waiting": "Menunggu pembayaran"
   },
   "refund": {
     "limit": "Batas pengembalian Anda {amount}.",

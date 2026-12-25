@@ -42,7 +42,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await page.getByTestId('money.methodForm.qris.offer').scrollIntoViewIfNeeded();
   await shoot(page, 'qris-xendit-offer');
   await tap(page, 'money.methodForm.qris.offer');
-  await page.getByTestId('money.methodForm.qris.connect').scrollIntoViewIfNeeded();
+  await page.getByTestId('money.methodForm.qris.key.field').scrollIntoViewIfNeeded();
   await shoot(page, 'qris-xendit-key');
   await tap(page, 'money.methodForm.primary');
   await expect(rows).toContainText('Potongan 0,65%');

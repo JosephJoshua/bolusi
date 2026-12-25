@@ -333,7 +333,7 @@ export function PaymentMethodForm({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm(account === undefined ? 'money.methods.addTitle' : 'money.methods.editTitle')}
+      title={form.title}
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
         askDisconnect ? (
@@ -353,7 +353,7 @@ export function PaymentMethodForm({
           discard.overlay
         )
       }
-      primaryLabel={tm('money.methods.save')}
+      primaryLabel={form.saveLabel}
       onPrimary={() => form.save(onDone, onCancel)}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -384,7 +384,7 @@ export function PaymentMethodForm({
         )}
         <TextInput
           label={tm('money.methods.name')}
-          placeholder={tm('money.methods.namePlaceholder')}
+          placeholder={form.example}
           value={name}
           onChangeText={form.setName}
           maxLength={MAX_ACCOUNT_NAME}

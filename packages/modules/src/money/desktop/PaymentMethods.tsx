@@ -321,11 +321,11 @@ export function MethodDialog({
   const testId = 'money.desk.methodForm';
   return (
     <MoneyDialog
-      title={tm(account === undefined ? 'money.methods.addTitle' : 'money.methods.editTitle')}
+      title={form.title}
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}
-      submitLabel={tm('money.methods.save')}
+      submitLabel={form.saveLabel}
       onSubmit={() => form.save(onDone, onClose)}
       size="md"
       testId={testId}
@@ -348,7 +348,7 @@ export function MethodDialog({
       </div>
       <TextField
         label={tm('money.methods.name')}
-        placeholder={tm('money.methods.namePlaceholder')}
+        placeholder={form.example}
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}
         maxLength={MAX_ACCOUNT_NAME}

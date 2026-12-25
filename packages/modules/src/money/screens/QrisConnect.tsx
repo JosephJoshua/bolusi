@@ -1,7 +1,7 @@
 /**
  * The Xendit part of a QRIS method's form ("Metode pembayaran"): connect it with the Xendit
  * account's secret key, so the counter shows a QR for the exact amount and the payment records
- * itself, or disconnect it. Online only, so it says plainly when the server cannot be asked.
+ * itself (the form's own button does it, once a key is typed), or disconnect it. Online only, so it says plainly when the server cannot be asked.
  * The key goes to the server and is never kept on this phone.
  */
 import {
@@ -105,16 +105,6 @@ export function QrisConnectSection({
                 errorMessage={keyError}
                 testID={`${testID}.key`}
               />
-              <View style={styles.action}>
-                <Button
-                  label={tm('money.qris.connect')}
-                  variant="secondary"
-                  size="compact"
-                  disabled={!control.keyTyped || control.busy}
-                  onPress={() => void control.connect()}
-                  testID={`${testID}.connect`}
-                />
-              </View>
             </>
           ) : (
             <View style={styles.action}>

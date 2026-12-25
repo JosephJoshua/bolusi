@@ -412,7 +412,11 @@
     "storeRequired": "Pick at least one store.",
     "thisStore": "This store",
     "nameTaken": "Another method already has this name.",
-    "xendit": "Xendit QR"
+    "xendit": "Xendit QR",
+    "addAccountTitle": "Add account",
+    "exampleEdc": "E.g. EDC Mandiri",
+    "exampleTransfer": "E.g. Transfer BCA",
+    "connectAndSave": "Connect and save"
   },
   "fee": {
     "title": "Bank fee",
@@ -457,8 +461,7 @@
     "section": "Xendit (optional)",
     "offer": "Connect Xendit",
     "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp 4,440 per payment, on top of the QRIS fee.",
-    "secretKey": "Xendit secret key",
-    "connect": "Connect",
+    "secretKey": "Secret key",
     "connected": "Connected",
     "testConnected": "Connected, test mode",
     "disconnect": "Disconnect",
@@ -482,7 +485,7 @@
     },
     "showKey": "Show key",
     "hideKey": "Hide key",
-    "unresolved": "The {amount} QR is not paid yet. Cancel it first to take another method.",
+    "unresolved": "The {amount} QR is not paid yet.",
     "cancelQr": "Cancel QR",
     "cancelling": "Cancelling the QR…",
     "cancelled": "QR cancelled",
@@ -494,7 +497,8 @@
     "keyIncomplete": "The secret key is not complete. Copy all of it from Xendit.",
     "afterIntake": "A down payment through {name} can be paid once the repair is saved.",
     "notForDeposit": "{name} cannot be used for a deposit.",
-    "notForFix": "{name} cannot be used to correct a down payment."
+    "notForFix": "{name} cannot be used to correct a down payment.",
+    "waiting": "Waiting for payment"
   },
   "refund": {
     "limit": "Your refund limit is {amount}.",
