@@ -2194,6 +2194,43 @@ describe('printing a slip', () => {
   });
 });
 
+describe('sending a slip as PDF', () => {
+  test('asks whether it went out, and counts it only then', async () => {
+    h = await openRepairScreenHarness(5302);
+    const ticketId = await openTicket(h);
+    const printing: RepairPrinting = {
+      storeName: async () => 'Bolusi Sorong',
+      readPaper: async () => null,
+      writePaper: async () => undefined,
+      output: async () => 'unconfirmed',
+      imageDataUri: async () => null,
+    };
+    const screen = await mount(h, h.cashierId, {
+      runtime: { ...repairRuntimeFor(h, h.cashierId), printing },
+    });
+    const prints = async (): Promise<number> =>
+      (
+        (await h!.query('getTicket', { ticketId }, h!.cashierId)).rows[0] as {
+          slipPrints: { intake: number };
+        }
+      ).slipPrints.intake;
+    await press(screen, `repair.board.row.${ticketId}`);
+    if (screen.query('repair.ticket.more.open') !== null)
+      await press(screen, 'repair.ticket.more.open');
+    await press(screen, 'repair.ticket.action.print');
+
+    await press(screen, 'repair.print.share');
+    expect(await prints()).toBe(0);
+    await press(screen, 'repair.print.ask.cancel');
+    expect(await prints()).toBe(0);
+    expect(screen.query('repair.print')).not.toBeNull();
+
+    await press(screen, 'repair.print.share');
+    await press(screen, 'repair.print.ask.confirm');
+    expect(await prints()).toBe(1);
+  });
+});
+
 describe('the slip, offered while the customer is still there', () => {
   const printing: RepairPrinting = {
     storeName: async () => 'Bolusi Sorong',

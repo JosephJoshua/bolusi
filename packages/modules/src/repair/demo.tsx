@@ -3609,7 +3609,7 @@ export function demoRepairRuntime(
       link.href = url;
       link.download = `${slip.jobName}.html`;
       link.click();
-      return Promise.resolve('done');
+      return Promise.resolve('unconfirmed');
     },
     imageDataUri: (ref) => Promise.resolve(placeholderUri(ref.mediaId)),
     // A receipt opens as the page a 58 mm roll would print, like a slip; once a Bluetooth printer

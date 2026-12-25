@@ -1288,6 +1288,11 @@ test('the counter prints the handover slip, and the next print is a reprint', as
   await expect(page.getByTestId('repair.print.ask')).toBeVisible();
   await shoot(page, 'print-ask');
   await tap(page, 'repair.print.ask.cancel');
+  // The share sheet cannot say either.
+  await tap(page, 'repair.print.share');
+  await expect(page.getByTestId('repair.print.ask')).toContainText('PDF nota sudah dikirim?');
+  await shoot(page, 'print-ask-sent');
+  await tap(page, 'repair.print.ask.cancel');
   await tap(page, 'repair.print.back');
   await openPrint(page);
   await expect(page.getByTestId('repair.print.reprint')).toHaveCount(0);
