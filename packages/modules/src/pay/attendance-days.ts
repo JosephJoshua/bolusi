@@ -9,7 +9,7 @@ import type { AttendanceRead, ClockRow, LeaveRow } from './attendance-queries.js
 import { tpay } from './i18n.js';
 import { wasClosed } from '../repair/store-hours.js';
 import { isDayOff, startFor } from './schedule.js';
-import { withWorkDay } from './shifts.js';
+import { shiftRunning, withWorkDay } from './shifts.js';
 
 // ── one person's day ───────────────────────────────────────────────────────────────────────────
 
@@ -142,6 +142,8 @@ export interface AttendanceMonth {
   readonly firstDay: string;
   readonly lastDay: string;
   readonly today: string;
+  /** The moment it is read at: in the small hours whoever is still at work has not forgotten. */
+  readonly now?: number;
   readonly staff: readonly { readonly id: string; readonly name: string }[];
 }
 
@@ -206,7 +208,9 @@ export function attendanceDays(
             open,
             leaveOn(leaves, userId, day),
             leaveCounts(userId),
-            month !== null && day < month.today,
+            month !== null &&
+              day < month.today &&
+              !(month.now !== undefined && shiftRunning(clocks.at(-1)!, month.now)),
           ),
         )
         .sort((a, b) => (a.clocks[0]?.at ?? 0) - (b.clocks[0]?.at ?? 0));

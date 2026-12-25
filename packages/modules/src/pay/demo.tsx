@@ -160,7 +160,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   /** What this person owes on kasbon. */
   owed: (userId: string) => number;
   /** Clocks added for them on the store day of `at`, coming in or going home. */
-  clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
+  clocksAdded: (userId: string, kind: AttendanceKind) => readonly number[];
   clocksOf: (userId: string) => readonly ShiftClock[];
 } {
   const { now, actor, staff, owners, notify, money, settled = false } = options;

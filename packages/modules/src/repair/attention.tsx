@@ -262,7 +262,10 @@ async function kasbonsAsked(
   const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
     ? (await rt.money.query('drawers', { includeInactive: true })).rows
     : [];
-  const accounts = (await rt.money.query('paymentAccounts', { includeInactive: true })).rows;
+  // As cashOutPlaces: who gives kasbon may not take payments, and still decides the request.
+  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+    ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
+    : [];
   const several = drawers.filter((row) => row.active).length > 1;
   const out = new Map<string, KasbonAsked>();
   for (const request of asked) {

@@ -533,10 +533,12 @@ export function adjustCopy(
     }),
     message:
       result < 0
-        ? tpay('pay.adjust.confirmBelow', {
-            owed: formatMoney(owed),
-            short: formatMoney(-result),
-          })
+        ? owed <= 0
+          ? tpay('pay.adjust.confirmNoneOwed', { short: formatMoney(amount) })
+          : tpay('pay.adjust.confirmBelow', {
+              owed: formatMoney(owed),
+              short: formatMoney(-result),
+            })
         : tpay('pay.adjust.confirmResult', {
             owed: formatMoney(owed),
             result: formatMoney(result),

@@ -353,6 +353,7 @@ async function attendanceRows(
     firstDay: asked.from,
     lastDay: asked.to,
     today,
+    now: on.now,
     staff,
   }).map((of) => ({
     ...of,

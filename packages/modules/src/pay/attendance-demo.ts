@@ -458,16 +458,10 @@ export function demoAttendance(options: {
       return null;
     },
   };
-  /** The clocks of `kind` added for someone on the store day of `at`, as an ask for one counts them. */
-  const addedOn = (userId: string, kind: AttendanceKind, at: number): number => {
-    const day = storeDayBounds(at);
-    return corrections.filter(
-      (clock) =>
-        clock.userId === userId &&
-        clock.kind === kind &&
-        clock.at >= day.start &&
-        clock.at < day.end,
-    ).length;
-  };
+  /** When each clock of `kind` was added for someone, as an ask for one counts them. */
+  const addedOn = (userId: string, kind: AttendanceKind): readonly number[] =>
+    corrections
+      .filter((clock) => clock.userId === userId && clock.kind === kind)
+      .map((clock) => clock.at);
   return { queries, commands, addedOn, clocksOf };
 }

@@ -7,7 +7,11 @@ import { Hono } from 'hono';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { resolveActingUser } from '../auth/acting-user.js';
-import { mintControlSession, revokeControlSessions } from '../auth/control-sessions.js';
+import {
+  mintControlSession,
+  refuseOpenDeviceRequests,
+  revokeControlSessions,
+} from '../auth/control-sessions.js';
 import { storesGranting } from '../auth/permissions.js';
 import { appendAudit } from '../identity/audit.js';
 import { IdentityError, withIdentityErrors } from '../identity/errors.js';
@@ -294,6 +298,7 @@ export function createAuthRouter(deps: ServerDeps) {
               t,
               c.req.header('Authorization')?.replace(/^Bearer /i, ''),
             );
+            await refuseOpenDeviceRequests(db, acting.userId, acting.userId, t);
             await appendAudit(db, acting.tenantId, {
               actorUserId: acting.userId,
               action: 'password.changed',

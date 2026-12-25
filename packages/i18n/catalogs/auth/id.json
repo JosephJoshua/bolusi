@@ -680,7 +680,7 @@
       "proofHint": {
         "current": "Jika ingin mengganti PIN.",
         "password": "Jika belum memiliki atau lupa PIN.",
-        "owner": "Pemilik memasukkan PIN persetujuan di HP ini."
+        "owner": "Pemilik memasukkan PIN persetujuan di perangkat ini."
       },
       "currentPrompt": "Masukkan PIN persetujuan lama",
       "passwordLabel": "Kata sandi akun",

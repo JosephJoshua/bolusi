@@ -61,8 +61,8 @@ export interface DemoApprovalFacts {
   };
   /** What an employee owes on kasbon. */
   readonly kasbon: (userId: string) => number;
-  /** Clocks added for someone on the store day of `at`, coming in or going home. */
-  readonly clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
+  /** When each clock was added for someone, coming in or going home. */
+  readonly clocksAdded: (userId: string, kind: AttendanceKind) => readonly number[];
   /** Every clock someone made or had added. */
   readonly clocksOf: (userId: string) => readonly ShiftClock[];
   /** The modules' own commands, which an approval runs. */
@@ -331,7 +331,11 @@ export function demoApprovalKinds(
       amount: () => 0,
       basis: (input) => {
         const clock = clockOf(input);
-        return clockCorrectionBasis(clock, facts.clocksAdded(clock.userId, clock.kind, clock.at));
+        return clockCorrectionBasis(
+          clock,
+          facts.clocksOf(clock.userId),
+          facts.clocksAdded(clock.userId, clock.kind),
+        );
       },
       open: (input) => {
         const clock = clockOf(input);

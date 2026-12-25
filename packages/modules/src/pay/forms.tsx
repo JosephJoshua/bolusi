@@ -148,7 +148,9 @@ function usePayAccounts(direction: 'out' | 'in', beforeBolusi = false) {
       rt.money.hasPermission(MONEY_PERMISSION.read)
         ? rt.money.query('drawers', {}).then((page) => page.rows)
         : Promise.resolve([]),
-      rt.money.query('paymentAccounts', {}).then((page) => page.rows),
+      rt.money.hasPermission(MONEY_PERMISSION.receive)
+        ? rt.money.query('paymentAccounts', {}).then((page) => page.rows)
+        : Promise.resolve([]),
     ]);
     return { drawers, methods };
   }, 'payAccounts');

@@ -59,3 +59,27 @@ export async function revokeControlSessions(
   if (exceptToken !== undefined) query = query.where('tokenHash', '!=', sha256Hex(exceptToken));
   await query.execute();
 }
+
+/**
+ * Refuse the browsers `userId` asked for with a password that no longer holds: requests still
+ * waiting, and approved ones the browser has not collected yet (the claim reads the request locked,
+ * so it sees the refusal).
+ */
+export async function refuseOpenDeviceRequests(
+  db: TenantDb,
+  userId: string,
+  decidedBy: string,
+  now: number,
+): Promise<void> {
+  await db
+    .updateTable('deviceRequests')
+    .set({ status: 'refused', decidedBy, decidedAt: BigInt(now) })
+    .where('userId', '=', userId)
+    .where((eb) =>
+      eb.or([
+        eb('status', '=', 'pending'),
+        eb.and([eb('status', '=', 'approved'), eb('registeredAt', 'is', null)]),
+      ]),
+    )
+    .execute();
+}

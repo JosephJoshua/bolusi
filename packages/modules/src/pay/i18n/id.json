@@ -218,7 +218,7 @@
     "installmentHintEmpty": "Dipotong dari gaji setiap bulan sampai lunas.",
     "current": "Sisa kasbon sekarang {amount}.",
     "currentOver": "Lebih bayar kasbon {amount}.",
-    "planAll": "Total kasbon {owed}, dipotong {cut} dari gaji berikutnya. Lunas dalam {months} bulan.",
+    "planAll": "Total kasbon {owed}. Potongan gaji berikutnya {cut}. Lunas dalam {months} bulan.",
     "planCovered": "Tidak ada potongan gaji: tertutup oleh kelebihan bayar kasbon."
   },
   "repay": {
@@ -282,8 +282,8 @@
     "ptkp": "Status PTKP",
     "ptkpHint": "TK = tidak kawin, K = kawin, angka = jumlah tanggungan (maks. 3).",
     "ptkpUnset": "Belum diatur: dihitung TK/0.",
-    "percentWhole": "Tulis persen tanpa koma, misalnya 7 atau 8.",
-    "ownOff": "Komisi teknisi di toko ini sedang tidak aktif, jadi persen khusus ini belum dihitung. Aktifkan di Komisi toko."
+    "percentWhole": "Tulis tanpa koma, misalnya 7.",
+    "ownOff": "Komisi teknisi toko sedang tidak aktif, jadi persen ini belum dihitung."
   },
   "storeCommission": {
     "title": "Komisi toko",
@@ -308,6 +308,7 @@
     "confirmAdd": "Tambah komisi {name} {amount}?",
     "confirmDeduct": "Kurangi komisi {name} {amount}?",
     "confirmResult": "Komisi yang belum dibayar berubah dari {owed} menjadi {result}.",
+    "confirmNoneOwed": "{short} dipotong dari gaji, karena tidak ada komisi yang belum dibayar.",
     "confirmBelow": "Komisi yang belum dibayar sekarang {owed}. Sisanya {short} dipotong dari gaji."
   },
   "undo": {
@@ -567,7 +568,7 @@
     "remove": "Hapus",
     "removeTitle": "Hapus catatan {kind} ini?",
     "removeMessage": "Hari tanpa absen akan dihitung tidak masuk.",
-    "removeMessageDays": "Semua {count} hari dihapus: {dates}. Hari tanpa absen akan dihitung tidak masuk.",
+    "removeMessageDays": "Catatan {count} hari ({dates}) dihapus seluruhnya. Hari tanpa absen akan dihitung tidak masuk.",
     "removeConfirm": "Hapus",
     "removeKeep": "Kembali",
     "removed": "Catatan {kind} dihapus.",
@@ -680,7 +681,7 @@
     "done": "Data THR {name} disimpan.",
     "byRule": "THR sesuai aturan",
     "setShort": "Atur",
-    "yearSettled": "Gaji Desember sudah dibayar, jadi PPh 21 tahun ini belum menghitung THR ini. Batalkan terlebih dahulu gaji Desember, catat THR ini, lalu bayar gaji Desember lagi."
+    "yearSettled": "THR ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember terlebih dahulu."
   },
   "bonus": {
     "give": "Beri bonus",
@@ -699,6 +700,6 @@
     "given": "Bonus: {reason}",
     "waiting": "Belum dibayar, ikut Bayar gaji",
     "paidWith": "Bersama gaji {month}",
-    "yearSettled": "Gaji Desember sudah dibayar, jadi PPh 21 tahun ini belum menghitung bonus ini. Batalkan terlebih dahulu gaji Desember, catat bonus ini, lalu bayar gaji Desember lagi."
+    "yearSettled": "Bonus ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember terlebih dahulu."
   }
 }

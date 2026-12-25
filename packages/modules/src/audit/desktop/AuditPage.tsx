@@ -432,8 +432,8 @@ function AuditPane({
                   <tr className="text-small text-text-muted">
                     <th className="pb-2 font-normal" />
                     {/* One entry's changes are all counts or none (a count sets one value). */}
-                    <th className="pb-2 text-right font-normal">{changes[0]!.beforeWord}</th>
-                    <th className="pb-2 text-right font-normal">{changes[0]!.afterWord}</th>
+                    <th className="pb-2 pr-3 text-right font-normal">{changes[0]!.beforeWord}</th>
+                    <th className="pb-2 pl-3 text-right font-normal">{changes[0]!.afterWord}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">

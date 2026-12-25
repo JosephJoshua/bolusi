@@ -135,11 +135,25 @@ export function clockProblem(
   added: ShiftClock,
 ): 'clockAlready' | 'clockBeforeIn' | null {
   if (clocks.some((clock) => sameClock(clock, added))) return 'clockAlready';
-  if (added.kind === 'in') return null;
+  const day = storeDayOf(added.at);
+  if (added.kind === 'in') {
+    // Coming in after a clock out that no clock in explains, with none after it: the times are swapped.
+    const own = workDays(clocks).get(day) ?? [];
+    const out = own.find((clock) => clock.kind === 'out' && clock.at < added.at);
+    return out !== undefined &&
+      !own.some((clock) => (clock.kind === 'in' ? clock.at < out.at : clock.at > added.at))
+      ? 'clockBeforeIn'
+      : null;
+  }
   const ins = clocks.filter((clock) => clock.kind === 'in');
   if (ins.some((clock) => closesShift(clock.at, added.at))) return null;
-  const day = storeDayOf(added.at);
   return ins.some((clock) => storeDayOf(clock.at) === day) ? 'clockBeforeIn' : null;
+}
+
+/** The working day a clock is, or would be, part of beside the person's others. */
+export function workDayOf(clocks: readonly ShiftClock[], asked: ShiftClock): string {
+  const days = workDays([...clocks.filter((clock) => !sameClock(clock, asked)), asked]);
+  return [...days].find(([, of]) => of.includes(asked))?.[0] ?? storeDayOf(asked.at);
 }
 
 /** The other clocks of the working day of the one asked about, oldest first. */

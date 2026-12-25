@@ -261,9 +261,7 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
                     {storeCommissionLine(ready)}
                   </span>
                   {monthDuesLine(ready) === null ? null : (
-                    <span className="whitespace-nowrap" data-testid={`${testId}.dues`}>
-                      {monthDuesLine(ready)}
-                    </span>
+                    <span data-testid={`${testId}.dues`}>{monthDuesLine(ready)}</span>
                   )}
                   {unset === null ? null : (
                     <span

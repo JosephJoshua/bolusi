@@ -9,7 +9,7 @@
 import type { Kysely } from 'kysely';
 
 import { ReadNotHereError } from '@bolusi/core';
-import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
 import { advanceBalance } from './advances.js';
@@ -24,14 +24,18 @@ import {
 } from './commands.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from './constants.js';
 import type { PayDatabase } from './schema.js';
-import { clockProblem, type ShiftClock } from './shifts.js';
+import { clockProblem, shiftRange, workDayOf, type ShiftClock } from './shifts.js';
 
 /** What an ask for a forgotten clock stands on, with how many such clocks the day already had added. */
 export function clockCorrectionBasis(
   input: { readonly userId: string; readonly kind: AttendanceKind; readonly at: number },
-  added: number,
+  clocks: readonly ShiftClock[],
+  added: readonly number[],
 ): string {
-  return `${input.userId}|${storeDayOf(input.at)}|${input.kind}|${String(added)}`;
+  // By working day: going home after midnight and going home the evening after are two asks.
+  const day = workDayOf(clocks, input);
+  const counted = added.filter((at) => workDayOf(clocks, { kind: input.kind, at }) === day).length;
+  return `${input.userId}|${day}|${input.kind}|${String(counted)}`;
 }
 
 const clocksOf = (
@@ -81,18 +85,23 @@ export const payApprovalKinds: ApprovalKinds = {
     // One ask per day for coming in and one for going home, until such a clock was added.
     basis: async (db, scope, input) => {
       const day = storeDayBounds(input.at);
+      const { from, to } = shiftRange({ from: day.start, to: day.end });
       const added = await (db as unknown as Kysely<PayDatabase>)
         .selectFrom('payClockCorrections')
-        .select('id')
+        .select('at')
         .where('tenantId', '=', scope.tenantId)
         .where('storeId', '=', scope.storeId)
         .where('userId', '=', input.userId)
         .where('kind', '=', input.kind)
         .where('voidedAt', 'is', null)
-        .where('at', '>=', day.start)
-        .where('at', '<', day.end)
+        .where('at', '>=', from)
+        .where('at', '<', to)
         .execute();
-      return clockCorrectionBasis(input, added.length);
+      return clockCorrectionBasis(
+        input,
+        await clocksOf(db, scope, input),
+        added.map((clock) => Number(clock.at)),
+      );
     },
     open: async (db, scope, input, at) =>
       correctableAt(input.at, at) && clockProblem(await clocksOf(db, scope, input), input) === null,

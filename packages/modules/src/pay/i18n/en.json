@@ -308,6 +308,7 @@
     "confirmAdd": "Add {amount} to {name}’s commission?",
     "confirmDeduct": "Take {amount} off {name}’s commission?",
     "confirmResult": "Commission not paid yet goes from {owed} to {result}.",
+    "confirmNoneOwed": "{short} comes off the salary, as no commission is waiting to be paid.",
     "confirmBelow": "Commission not paid yet is {owed}. The other {short} comes off the salary."
   },
   "undo": {

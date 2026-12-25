@@ -2221,7 +2221,7 @@ export function demoRepairRuntime(
         tickets
           .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
           .flatMap((t) =>
-            t.outsideJobs.map(({ id, technician, backAt, price }) => {
+            t.outsideJobs.map(({ id, technician, backAt, price, theirBill }) => {
               const money = { price, paid: ledger.paidOnOutsideJob(id) };
               return {
                 id,
@@ -2233,6 +2233,7 @@ export function demoRepairRuntime(
                 deviceBrand: t.deviceBrand,
                 deviceModel: t.deviceModel,
                 stage: outsideJobStage(money),
+                theirBill,
               };
             }),
           )
@@ -4042,7 +4043,7 @@ export function demoRepairRuntime(
       sales: () => salesDemo!,
       kasbon: (userId) => pay!.owed(userId),
       // The requests the store starts with are asked before its pay is made: none is added yet.
-      clocksAdded: (userId, kind, at) => pay?.clocksAdded(userId, kind, at) ?? 0,
+      clocksAdded: (userId, kind) => pay?.clocksAdded(userId, kind) ?? [],
       clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
