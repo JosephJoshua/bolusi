@@ -695,6 +695,31 @@ test('cash taken out day by day with the clock set back is flagged once over a d
   expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([id(0x823)]);
 });
 
+test('changes a phone carries over after it is registered again are not taken for a clock set back', async () => {
+  const s = await store(7135);
+  const cashier = id(0x840);
+  await s.staff(cashier, ['money.read', 'money.move_cash']);
+  const out = (n: number, at: number, amount: number): OpSpec => ({
+    ...cashOut(n, at),
+    payload: { ...cashOut(n, at).payload, amount },
+    userId: cashier,
+  });
+  const transferred: OpSpec = {
+    type: 'auth.device_changes_transferred',
+    entityType: 'device',
+    entityId: s.pcUser.deviceId,
+    timestamp: T0 + 1_000,
+    payload: { fromDeviceIds: [id(0x841)], opCount: 2 },
+    source: 'system',
+  };
+  // Offline for days, registered again today, and only then sent, as they were made.
+  await s.pushPc([transferred, out(0x842, T0 - 2 * DAY, 400_000), out(0x843, T0 - DAY, 400_000)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([]);
+  // The clock set back afterwards still shows.
+  await s.pushPc([out(0x844, T0 + 2_000, 10_000), out(0x845, T0 - DAY, 80_000)]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.cashOutBackdated)).toEqual([id(0x845)]);
+});
+
 test('days worked offline in order are not flagged, however much they come to', async () => {
   const s = await store(7133);
   const cashier = id(0x830);
@@ -866,4 +891,23 @@ test('a payment cancelled after it was matched is flagged, by the statement or i
   expect(await flaggedIds(MONEY_CONFLICT_KEY.voidedAfterMatch)).toEqual([]);
   await s.pushPhone([voided(0x860, T0 + 750_000), voided(0x862, T0 + 760_000)]);
   expect(await flaggedIds(MONEY_CONFLICT_KEY.voidedAfterMatch)).toEqual([id(0x860), id(0x862)]);
+
+  // Taking the "Cocok" back first hides nothing, the payment's own or its settlement's.
+  const unmatched = (n: number, at: number) =>
+    money('money.payment_checked', n, at, { outcome: null });
+  await s.pushPc([paid(0x866, T0 + 1_500, bank), paid(0x867, T0 + 4_000, edc)]);
+  await s.phonePulls();
+  await s.pushPhone([
+    matched(0x866, T0 + 770_000),
+    unmatched(0x866, T0 + 780_000),
+    unmatched(0x863, T0 + 790_000),
+    voided(0x866, T0 + 800_000),
+    voided(0x867, T0 + 810_000),
+  ]);
+  expect(await flaggedIds(MONEY_CONFLICT_KEY.voidedAfterMatch)).toEqual([
+    id(0x860),
+    id(0x862),
+    id(0x866),
+    id(0x867),
+  ]);
 });

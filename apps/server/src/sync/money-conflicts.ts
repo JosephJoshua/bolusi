@@ -17,6 +17,7 @@ import {
   standingSettlements,
   countShrankUnsettled,
   matchedAs,
+  matchedOn,
   otherPaymentsOf,
   DRAWER_CHANGING_OPS,
   MONEY_CONFLICT_KEY,
@@ -24,11 +25,13 @@ import {
   MONEY_OP,
   MONEY_PERMISSION,
 } from '@bolusi/modules/money';
+import { GENESIS_OP_TYPE } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { hasPermission } from '../auth/permissions.js';
+import { AUTH_DEVICE_CHANGES_TRANSFERRED } from '../oplog/steps/scope.js';
 import type { InvariantCheck } from './conflict-detection.js';
 
 /**
@@ -245,10 +248,27 @@ export const MONEY_CARD_AFTER_MATCH: InvariantCheck = {
   }),
 };
 
+/** Whether "Cocok" was once answered for the payment `op` cancels, whatever was answered since. */
+async function onceMatched(db: TenantDb, op: SignedOperation, storeId: string): Promise<boolean> {
+  const records = await matchedOn(moneyDb(db), storeId, op.entityId);
+  if (records.length === 0) return false;
+  const row = await db
+    .selectFrom('operations as o')
+    .innerJoin('operations as me', (join) => join.on('me.id', '=', op.id))
+    .select('o.id')
+    .where('o.entityId', 'in', records)
+    .where('o.type', '=', MONEY_OP.paymentChecked)
+    .where(sql<boolean>`o.payload ->> 'outcome' = 'matched'`)
+    .whereRef('o.serverSeq', '<', 'me.serverSeq')
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 /**
  * `money:voided_after_match`: a payment cancelled after its money was found, by the statement or by
- * the matched settlement that covers it (modules money/card-windows.ts `matchedAs`). The cancel
- * stands, and someone else looks at it: a "Cocok" says the money came in.
+ * the matched settlement that covers it (modules money/card-windows.ts `matchedAs`), also when the
+ * "Cocok" was taken back before the cancel. The cancel stands, and someone else looks at it: a
+ * "Cocok" says the money came in.
  */
 export const MONEY_VOIDED_AFTER_MATCH: InvariantCheck = {
   name: 'money:voided_after_match',
@@ -256,7 +276,9 @@ export const MONEY_VOIDED_AFTER_MATCH: InvariantCheck = {
   conflictKey: MONEY_CONFLICT_KEY.voidedAfterMatch,
   severity: 'significant',
   fires: async (db, op) =>
-    op.storeId !== null && (await matchedAs(moneyDb(db), op.storeId, op.entityId)) !== null,
+    op.storeId !== null &&
+    ((await matchedAs(moneyDb(db), op.storeId, op.entityId)) !== null ||
+      (await onceMatched(db, op, op.storeId))),
 };
 
 /**
@@ -302,13 +324,21 @@ export const MONEY_RECURRING_TWICE: InvariantCheck = {
     }),
 };
 
-/** The latest time this device had stamped on anything before `op`. */
+/**
+ * What a phone signs of its own registering, dated then. The changes it carries over from its old
+ * registration follow with their own earlier times (core auth/carry-over.ts), and no clock was set
+ * back for them.
+ */
+const REGISTERING_OPS = [GENESIS_OP_TYPE, AUTH_DEVICE_CHANGES_TRANSFERRED];
+
+/** The latest time this device had stamped on anything before `op` but its own registering. */
 async function stampedBefore(db: TenantDb, op: SignedOperation): Promise<number> {
   const row = await db
     .selectFrom('operations')
     .select((eb) => eb.fn.max('timestampMs').as('at'))
     .where('deviceId', '=', op.deviceId)
     .where('seq', '<', String(op.seq))
+    .where('type', 'not in', REGISTERING_OPS)
     .executeTakeFirst();
   return Number(row?.at ?? 0);
 }

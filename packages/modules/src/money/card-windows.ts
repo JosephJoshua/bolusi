@@ -131,19 +131,19 @@ export async function landedInMatchedSettlement(
     .where('provider', 'is', null)
     .executeTakeFirst();
   if (entry === undefined) return false;
-  return settlementMatched(db, op.storeId, entry);
+  return (await coveringSettlement(db, op.storeId, entry))?.checkedOutcome === 'matched';
 }
 
-/** Whether the settlement that covers a card payment or refund made then is matched. */
-async function settlementMatched(
+/** The settlement that covers a card payment or refund made then. */
+async function coveringSettlement(
   db: Db,
   storeId: string,
   entry: { readonly account: string | null; readonly createdAt: number },
-): Promise<boolean> {
-  if (entry.account === null) return false;
-  const covering = await db
+): Promise<{ readonly id: string; readonly checkedOutcome: string | null } | undefined> {
+  if (entry.account === null) return undefined;
+  return db
     .selectFrom('moneyEntries')
-    .select('checkedOutcome')
+    .select(['id', 'checkedOutcome'])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'card_settled')
     .where('account', '=', entry.account)
@@ -152,7 +152,21 @@ async function settlementMatched(
     .orderBy('createdAt')
     .orderBy('id')
     .executeTakeFirst();
-  return covering?.checkedOutcome === 'matched';
+}
+
+/** The records whose "Cocok" says a payment's money came in: itself, and the settlement over it. */
+export async function matchedOn(db: Db, storeId: string, entryId: string): Promise<string[]> {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['account', 'createdAt'])
+    .where('id', '=', entryId)
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'payment_received')
+    .where('provider', 'is', null)
+    .executeTakeFirst();
+  if (entry === undefined) return [];
+  const settlement = await coveringSettlement(db, storeId, entry);
+  return [entryId, ...(settlement === undefined ? [] : [settlement.id])];
 }
 
 /** What found a payment's money in the bank: its card settlement, or the statement itself. */
@@ -179,7 +193,8 @@ export async function matchedAs(
   if (entry === undefined || entry.provider !== null || entry.checkedOutcome === 'missing') {
     return null;
   }
-  if (await settlementMatched(db, storeId, entry)) return 'settlement';
+  const settlement = await coveringSettlement(db, storeId, entry);
+  if (settlement?.checkedOutcome === 'matched') return 'settlement';
   return entry.checkedOutcome === 'matched' ? 'statement' : null;
 }
 

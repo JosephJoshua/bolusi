@@ -13,6 +13,7 @@ export {
 export {
   landedInMatchedSettlement,
   matchedAs,
+  matchedOn,
   settlementWindows,
   standingSettlements,
 } from './card-windows.js';
