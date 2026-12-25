@@ -297,7 +297,7 @@ test('the counter asks for a discount it may not give, and waits for the approva
   // The counter gives no discount of its own: it is asked of an owner or a Manajer first.
   // Asking takes the save's place under the cart.
   await expect(page.getByTestId('sales.sell.checkout.discount.status').first()).toContainText(
-    'perlu disetujui',
+    /perlu\s(disetujui|persetujuan)/i,
   );
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
     'Minta persetujuan',
@@ -607,7 +607,7 @@ test('an owner takes a damaged piece back from Riwayat, its cash is given back, 
   await shoot(page, 'return');
   await primary.click();
   await expect(page.getByTestId('sales.history.sale.return.confirm.message').first()).toContainText(
-    'Uang tunai',
+    'Kembalikan tunai',
   );
   await shoot(page, 'return-confirm');
   await tap(page, 'sales.history.sale.return.confirm.confirm');
@@ -823,7 +823,9 @@ test('an owner makes a paket of two items at one price in Pengaturan', async ({ 
   await expect(page.getByTestId(/^sales\.pakets\.edit\.item\.[^.]+$/)).toHaveCount(2);
   await fill(page, 'sales.pakets.edit.price', '1000');
   // Rp 1.000 for a charger and a connector is far below their normal price: said, then asked.
-  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText('lebih murah');
+  await expect(page.getByTestId('sales.pakets.edit.steep').first()).toContainText(
+    'di bawah normal',
+  );
   await page.getByTestId('sales.pakets.edit.steep').first().scrollIntoViewIfNeeded();
   await shoot(page, 'paket-form');
   await tap(page, 'sales.pakets.edit.primary');

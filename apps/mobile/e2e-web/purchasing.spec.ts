@@ -392,7 +392,7 @@ test('an owner archives a supplier after a confirm that names it', async ({ page
   await tap(page, 'purchasing.supplierForm.archive');
   const sheet = page.getByTestId('purchasing.supplierForm.archiveSheet.sheet');
   await expect(sheet).toContainText('Arsipkan Cahaya Cell Sorong?');
-  await expect(sheet).toContainText('Riwayat pesanan tetap tersimpan.');
+  await expect(sheet).toContainText('Riwayat pesanan tetap ada.');
   await sheetUp(page, 'purchasing.supplierForm.archiveSheet');
   await shoot(page, 'supplier-form-after');
   await tap(page, 'purchasing.supplierForm.archiveSheet.confirm');

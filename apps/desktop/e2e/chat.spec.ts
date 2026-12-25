@@ -73,7 +73,7 @@ for (const [width, height] of [
     await page.getByTestId('nav.chat').click();
     await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
     // A change the server turned down is said until the person has read it.
-    await expect(page.getByTestId('desktop.chat.notDone')).toContainText('tidak disimpan');
+    await expect(page.getByTestId('desktop.chat.notDone')).toContainText('gagal disimpan');
     await check(page, `not-done-${size}`);
     await page.getByTestId('desktop.chat.notDoneSeen').click();
     await expect(page.getByTestId('desktop.chat.notDone')).toHaveCount(0);

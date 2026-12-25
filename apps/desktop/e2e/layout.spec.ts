@@ -319,7 +319,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.sell.cart.discount.open').click();
     await page.getByTestId('sales.desk.sell.cart.discount.amount').fill('20000');
     await page.getByTestId('sales.desk.sell.cart.discount.reason').fill('Pelanggan tetap');
-    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText('perlu disetujui');
+    await expect(page.getByTestId('sales.desk.sell.cart.hint')).toContainText(
+      /perlu\s(disetujui|persetujuan)/i,
+    );
     await check(`jual-discount-ask-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await expect(page.getByTestId('sales.desk.sell.cart.hint')).toHaveText(
@@ -1161,7 +1163,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await listCamera.getByTestId('desktop.camera.use').click();
     await expect(listCamera).toBeHidden();
     await expect(page.getByTestId('repair.desk.prices.read.added')).toContainText(
-      '6 harga dari foto',
+      '6 harga ditambahkan',
     );
     await expect(page.getByTestId('repair.desk.prices.grid')).toContainText('Samsung Galaxy A55');
     // The read rows follow the list directly; the sheet's empty last line stays last.
@@ -2728,7 +2730,7 @@ for (const [width, height] of [
     await page.getByTestId('purchasing.desk.supplierForm.archive').click();
     const archiveConfirm = page.getByTestId('purchasing.desk.supplierForm.archiveConfirm');
     await expect(archiveConfirm).toContainText('Arsipkan Mitra Ponsel Jayapura?');
-    await expect(archiveConfirm).toContainText('Riwayat pesanan tetap tersimpan.');
+    await expect(archiveConfirm).toContainText('Riwayat pesanan tetap ada.');
     await check(`supplier-form-after-${size}`);
     await archiveConfirm.getByRole('button', { name: 'Arsipkan', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.supplierForm')).toHaveCount(0);

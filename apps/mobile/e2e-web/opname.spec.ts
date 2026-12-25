@@ -231,9 +231,7 @@ test('a paper line that changed is counted again before the counting ends', asyn
   await tap(page, 'inventory.opname.detail.submit');
   await page.getByText('Selesai hitung', { exact: true }).last().click();
   await expect(
-    page
-      .getByText('Stok beberapa barang berubah setelah lembar dicetak.', { exact: false })
-      .first(),
+    page.getByText('Stok berubah setelah dicetak.', { exact: false }).first(),
   ).toBeVisible();
   await expect(page.getByTestId('inventory.opname.detail.count')).toContainText(
     '1 barang perlu dihitung ulang',

@@ -947,7 +947,7 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'prices', 'adjust.png') });
   await page.getByTestId('repair.desk.prices.adjust.apply').click();
   await expect(amount).toContainText(rupiah(before + 10_000));
-  await expect(page.getByTestId('toast')).toContainText('harga diubah. Periksa, lalu simpan.');
+  await expect(page.getByTestId('toast')).toContainText('harga diubah. Cek, lalu simpan.');
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'prices', 'adjusted.png') });
 
   // Batalkan puts the old prices back; applied again, they save with the sheet's Simpan.

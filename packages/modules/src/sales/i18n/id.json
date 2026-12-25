@@ -129,7 +129,7 @@
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",
-    "message": "Perubahan kategori harga akan hilang.",
+    "message": "Perubahan yang belum disimpan akan hilang.",
     "confirm": "Keluar",
     "keep": "Tetap di sini",
     "saleTitle": "Kosongkan keranjang?",

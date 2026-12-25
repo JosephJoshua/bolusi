@@ -62,7 +62,7 @@ test('the limit used up asks the counter to tell the customer, which takes them 
   await tap(page, 'repair.board.views.remind');
   await tap(page, 'repair.board.row.t-2');
   const untold = page.getByTestId('repair.ticket.untold').first();
-  await expect(untold).toContainText('batas biaya WhatsApp bulan ini habis');
+  await expect(untold).toContainText('Batas biaya WhatsApp bulan ini habis');
   await shoot('limit-ticket');
   await page.evaluate(() => {
     window.open = () => null;

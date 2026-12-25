@@ -85,7 +85,7 @@ test('several ticked items move to another category, then go to the archive afte
   await page.getByTestId('inventory.list.many.move').click();
   await page.getByTestId('inventory.many.move.row.cat-bat').first().click();
   const losing = page.getByTestId('inventory.many.move.losing').first();
-  await expect(losing).toContainText('akan dihapus');
+  await expect(losing).toContainText('akan terhapus');
   await shoot(page, 'items-losing');
   await losing.getByText('Pindahkan', { exact: true }).click();
   const toast = page.getByTestId('toast').filter({ visible: true });
