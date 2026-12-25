@@ -698,6 +698,72 @@ test('whoever keeps Absensi sets each person’s week, and adds a clock someone 
   await shoot(page, '43-clock-added');
 });
 
+test('a clock added for someone picked, a leave of days taken away whole, and leave ahead opened', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await openTeam(page, 'attendance');
+  await expect(page.getByTestId('pay.attendance.addClock')).toBeVisible();
+  await shoot(page, '50-attendance-top');
+  // The list under a step keeps where it was: its month, filter and scroll.
+  await page.getByTestId('pay.attendance.filter').getByText('Tidak masuk', { exact: true }).click();
+  await tap(page, 'pay.attendance.addClock');
+  await expect(page.getByTestId('pay.correction.people')).toBeVisible();
+  await shoot(page, '51-add-clock-anyone');
+  await page.getByTestId('pay.correction.people').getByText('Budi Santoso').click();
+  await page.getByTestId('pay.correction.day').getByText('Hari ini').click();
+  await fill(page, 'pay.correction.time', '00.05');
+  await fill(page, 'pay.correction.note', 'HP mati');
+  await shoot(page, '52-add-clock-picked');
+  await tap(page, 'pay.correction.primary');
+  await expect(toast(page)).toContainText('Absen Budi Santoso ditambahkan.');
+  // Siti was never away: the filter still leaves her out.
+  const rowsOf = (person: string) =>
+    page.locator(`[data-testid^="pay.attendance.day."][data-testid$=".${person}"]`);
+  await expect(rowsOf('u-budi').first()).toBeVisible();
+  await expect(rowsOf('u-siti')).toHaveCount(0);
+
+  // Down the whole month, a day opened and its step left: the list is where it was.
+  await page.getByTestId('pay.attendance.filter').getByText('Semua').click();
+  const oldest = rowsOf('u-siti').last();
+  await oldest.scrollIntoViewIfNeeded();
+  await oldest.click();
+  await sheetUp(page, 'pay.attendance.open');
+  await tap(page, 'pay.attendance.open.addClock');
+  await expect(page.getByTestId('pay.correction.time')).toBeVisible();
+  await tap(page, 'pay.correction.back');
+  await expect(oldest).toBeInViewport();
+  await page.getByTestId('pay.attendance.filter').getByText('Tidak masuk', { exact: true }).click();
+
+  // Budi was sick for two days: taking it away says so.
+  await rowsOf('u-budi').first().click();
+  await sheetUp(page, 'pay.attendance.open');
+  await tap(page, 'pay.attendance.open.removeLeave');
+  await expect(page.getByTestId('pay.attendance.open.removeConfirm')).toContainText('Semua 2 hari');
+  await shoot(page, '53-leave-remove-days');
+  await page
+    .getByTestId('pay.attendance.open.removeConfirm')
+    .getByRole('button', { name: 'Kembali' })
+    .click();
+  await page
+    .getByTestId('pay.attendance.open')
+    .getByRole('button', { name: 'Tutup' })
+    .last()
+    .click();
+  await expect(page.getByTestId('pay.attendance.open')).toHaveCount(0);
+
+  // Leave of 31 days from today reaches next month, which can be opened.
+  await tap(page, 'pay.attendance.leave');
+  await page.getByTestId('pay.leave.people').getByText('Siti Rahayu').click();
+  for (let day = 1; day < 31; day += 1) await tap(page, 'pay.leave.days.increase');
+  await tap(page, 'pay.leave.primary');
+  await expect(toast(page)).toContainText('dicatat');
+  await page.getByRole('button', { name: 'Bulan berikutnya' }).click();
+  await expect(rowsOf('u-siti').first()).toContainText('Izin');
+  await shoot(page, '54-leave-next-month');
+});
+
 test('THR is set once, reminded of in Perlu dicek and paid; a bonus waits for the pay', async ({
   page,
 }) => {

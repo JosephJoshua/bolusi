@@ -4043,6 +4043,7 @@ export function demoRepairRuntime(
       kasbon: (userId) => pay!.owed(userId),
       // The requests the store starts with are asked before its pay is made: none is added yet.
       clocksAdded: (userId, kind, at) => pay?.clocksAdded(userId, kind, at) ?? 0,
+      clocksOf: (userId) => pay?.clocksOf(userId) ?? [],
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,

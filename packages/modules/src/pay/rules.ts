@@ -29,7 +29,15 @@ import type { Kysely } from 'kysely';
 import { defineRefusals, refuseUnlessUnheard, type OpRule } from '@bolusi/core';
 import { storeDayOf, storeMonth, type SignedOperation } from '@bolusi/schemas';
 
-import { CLOCK_PHOTO_MAX_AGE_MS, CLOCK_PHOTO_MAX_AHEAD_MS, correctableAt } from './attendance.js';
+import {
+  CLOCK_PHOTO_MAX_AGE_MS,
+  CLOCK_PHOTO_MAX_AHEAD_MS,
+  correctableAt,
+  leaveLastDay,
+  type AttendanceKind,
+} from './attendance.js';
+import { clocksAround } from './clock-records.js';
+import { clockProblem } from './shifts.js';
 
 import {
   CASH_ACCOUNT,
@@ -136,6 +144,11 @@ export const PAY_REFUSALS = defineRefusals(
     'ownSchedule',
     'clockTime',
     'clockNotFound',
+    // The same clock twice, or going home before that day's clock in.
+    'clockAlready',
+    'clockBeforeIn',
+    // Days that already have leave: it is taken away first.
+    'leaveOverlap',
   ],
   // Paid back beyond the kasbon this device knows: the server takes it (advances.ts), the form not.
   ['aboveBalance'] as const,
@@ -1014,7 +1027,8 @@ export const commissionAdjustedRule: Rule = async (op, ctx) => {
  * their own missing day. Its kind, days and note are the payload's own (operations.ts).
  */
 export const leaveRecordedRule: Rule = async (op, ctx) => {
-  const { userId } = payloadOf<{ userId: string }>(op);
+  const leave = payloadOf<{ userId: string; fromDay: string; days: number }>(op);
+  const { userId } = leave;
   const taken = await ctx.db
     .selectFrom('payLeaves')
     .select('id')
@@ -1033,6 +1047,23 @@ export const leaveRecordedRule: Rule = async (op, ctx) => {
     });
   }
   await requireStaff(ctx, userId);
+  const standing = await ctx.db
+    .selectFrom('payLeaves')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', userId)
+    .where('voidedAt', 'is', null)
+    .where('fromDay', '<=', leaveLastDay(leave))
+    .where('toDay', '>=', leave.fromDay)
+    .limit(1)
+    .executeTakeFirst();
+  if (standing !== undefined) {
+    throw refuse('leaveOverlap', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'fromDay', issue: 'has leave already' },
+    });
+  }
 };
 
 /** Leave of this store, still standing, taken away by someone other than whose it is. */
@@ -1076,10 +1107,11 @@ export const scheduleSetRule: Rule = async (op, ctx) => {
 
 /**
  * A clock added for someone who works at this store, by someone else: at a time already past, and
- * recent enough to remember. What they clocked themselves stays beside it.
+ * recent enough to remember. What they clocked themselves stays beside it, so it is neither one they
+ * have already, nor going home before that day's clock in.
  */
 export const clockCorrectedRule: Rule = async (op, ctx) => {
-  const { userId, at } = payloadOf<{ userId: string; at: number }>(op);
+  const { userId, kind, at } = payloadOf<{ userId: string; kind: AttendanceKind; at: number }>(op);
   const taken = await ctx.db
     .selectFrom('payClockCorrections')
     .select('id')
@@ -1104,6 +1136,13 @@ export const clockCorrectedRule: Rule = async (op, ctx) => {
     });
   }
   await requireStaff(ctx, userId);
+  const problem = clockProblem(await clocksAround(ctx.db, scopeOf(op), userId, at), { kind, at });
+  if (problem !== null) {
+    throw refuse(problem, {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'at', issue: 'does not fit the clocks of that day' },
+    });
+  }
 };
 
 /** An added clock of this store, still standing, taken away by someone other than whose it is. */

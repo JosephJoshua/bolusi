@@ -21,6 +21,7 @@ import {
   type BpjsTerms,
 } from './bpjs.js';
 import type { AttendanceKind } from './attendance.js';
+import type { ShiftClock } from './shifts.js';
 import type { StoreHoursRecord } from '../repair/store-hours.js';
 import { demoAttendance } from './attendance-demo.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
@@ -160,6 +161,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   owed: (userId: string) => number;
   /** Clocks added for them on the store day of `at`, coming in or going home. */
   clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
+  clocksOf: (userId: string) => readonly ShiftClock[];
 } {
   const { now, actor, staff, owners, notify, money, settled = false } = options;
   let ids = 0;
@@ -1341,6 +1343,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     subscribe: options.subscribe,
     owed: (id: string) => kasbon(id).balance,
     clocksAdded: attendance.addedOn,
+    clocksOf: attendance.clocksOf,
   };
   return port as unknown as ReturnType<typeof demoPayRuntime>;
 }

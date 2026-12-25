@@ -33,7 +33,7 @@ import {
   type PersonDay,
 } from '@bolusi/modules/pay';
 import { orderChip, PURCHASING_PERMISSION, tp } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from '@bolusi/modules/repair';
+import { REPAIR_PERMISSION, REPAIR_TICKET_ENTITY, wasClosed } from '@bolusi/modules/repair';
 import { SALES_SALE_ENTITY } from '@bolusi/modules/sales';
 import { storeDayOf, type ChatCardRef } from '@bolusi/schemas';
 import { z } from 'zod';
@@ -341,7 +341,7 @@ async function attendanceRows(
     from: dayStart(asked.from),
     to: dayStart(asked.to) + DAY_MS,
   });
-  const { schedules } = page.rows[0]!;
+  const { schedules, hours } = page.rows[0]!;
   const staff = await staffOf(on.db, storeId);
   const names = new Map([...former, ...staff].map((one) => [one.id, one.name]));
   const accounted = await accountedFor(
@@ -366,7 +366,10 @@ async function attendanceRows(
     const expected =
       asked.from === today ? others.filter((one) => !accounted(one.id, asked.from)) : [];
     const off = expected.filter((one) => isDayOff(schedules, one.id, asked.from));
-    const waited = expected.filter((one) => !off.includes(one));
+    const working = expected.filter((one) => !off.includes(one));
+    // Nobody is waited for on a day the store is closed.
+    const closed = wasClosed(hours, asked.from);
+    const waited = closed ? [] : working;
     const rows = [
       ...people.map((one): EntryOf => ({
         id: `${storeId}:${one.userId}`,
@@ -380,6 +383,12 @@ async function attendanceRows(
         storeId,
         title: one.name,
         status: { text: 'Belum absen', alert: true },
+      })),
+      ...(closed ? working : []).map((one): EntryOf => ({
+        id: `${storeId}:${one.id}`,
+        storeId,
+        title: one.name,
+        status: { text: 'Toko tutup', alert: false },
       })),
       ...off.map((one): EntryOf => ({
         id: `${storeId}:${one.id}`,
