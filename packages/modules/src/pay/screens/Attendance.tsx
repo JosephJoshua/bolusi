@@ -37,6 +37,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
+  limitText,
   capturedThumbnailRef,
   useThumbnailState,
   type ActionRunner,
@@ -1159,6 +1160,7 @@ function LeaveStep({
           max={LEAVE_MAX_DAYS}
           decreaseLabel={tpay('pay.leave.fewer')}
           increaseLabel={tpay('pay.leave.more')}
+          limitLabel={limitText}
           caption={form.until === null ? undefined : tpay('pay.leave.until', { date: form.until })}
           testID={`${testID}.days`}
         />

@@ -26,6 +26,11 @@ export interface QuantityStepperProps {
   /** Already-localized accessible names for the two buttons ("Kurangi", "Tambah"). */
   readonly decreaseLabel: string;
   readonly increaseLabel: string;
+  /**
+   * Already-localized: what to say when a typed number was changed to the most or least allowed
+   * ("Paling banyak 4."). Screens pass screen-kit's `limitText`.
+   */
+  readonly limitLabel: (limit: number, kind: 'most' | 'least') => string;
   /** Already-localized, under the control (what is in stock). */
   readonly caption?: string | undefined;
   /** `warning`: the caption is something to act on ("Kurang 2" needs a reason). */
@@ -75,6 +80,7 @@ export function QuantityStepper({
   max = Number.MAX_SAFE_INTEGER,
   decreaseLabel,
   increaseLabel,
+  limitLabel,
   caption,
   captionTone = 'muted',
   testID = 'ui.quantityStepper',
@@ -84,12 +90,17 @@ export function QuantityStepper({
   useEffect(() => {
     setText((current) => (current === '' && value === min ? current : String(value)));
   }, [value, min]);
+  // Which limit the last typed number was changed to, until the count changes again.
+  const [limited, setLimited] = useState<'most' | 'least' | null>(null);
   const shown = String(value);
   // Asked about once the pressing rests, so a lesson does not move on in the middle of it.
   const answer = { filled: useTypedAnswer(shown, true), value: shown };
   const coached = useCoachTarget(testID, { ...answer, plain: true });
   const clamp = (next: number): number => Math.min(max, Math.max(min, next));
-  const step = (by: number): void => onChange(clamp(value + by));
+  const step = (by: number): void => {
+    setLimited(null);
+    onChange(clamp(value + by));
+  };
   const canDecrease = value > min;
   const canIncrease = value < max;
   return (
@@ -120,11 +131,14 @@ export function QuantityStepper({
             const digits = typed.replace(/[^0-9]/g, '');
             if (digits === '') {
               setText('');
+              setLimited(null);
               return;
             }
             // Out of range shows the nearest allowed number at once, so the box never reads
-            // "0" while the value is 1.
-            const next = clamp(Number(digits));
+            // "0" while the value is 1. The change is said under it, never made silently.
+            const wanted = Number(digits);
+            const next = clamp(wanted);
+            setLimited(wanted > next ? 'most' : wanted < next ? 'least' : null);
             setText(String(next));
             onChange(next);
           }}
@@ -156,6 +170,15 @@ export function QuantityStepper({
           />
         </CoachedPressable>
       </View>
+      {limited === null ? null : (
+        <Text
+          style={[styles.caption, styles.captionWarning]}
+          accessibilityLiveRegion="polite"
+          testID={`${testID}.limited`}
+        >
+          {limitLabel(limited === 'most' ? max : min, limited)}
+        </Text>
+      )}
       {caption === undefined ? null : (
         <Text
           style={[styles.caption, captionTone === 'warning' ? styles.captionWarning : null]}

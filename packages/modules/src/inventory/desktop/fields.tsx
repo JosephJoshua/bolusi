@@ -4,6 +4,7 @@ import { FieldFrame, IconButton, ToggleChip, controlClass, useSelectOnFocus } fr
 import { Minus, Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
 
+import { limitText } from '../../screen-kit/index.js';
 import { MAX_FIELD_VALUE } from '../categories.js';
 import { ti } from '../i18n.js';
 import { fitKey, fitLabel, useModelOptions, type ModelCatalog } from '../model-options.js';
@@ -221,6 +222,7 @@ export function QtyField({
   min = 0,
   max,
   hint,
+  hintTone,
   autoFocus,
   labelHidden,
   testId,
@@ -231,6 +233,8 @@ export function QtyField({
   readonly min?: number | undefined;
   readonly max: number;
   readonly hint?: string | undefined;
+  /** `warning`: the hint is something to act on (more than is in stock). */
+  readonly hintTone?: 'muted' | 'warning' | undefined;
   readonly autoFocus?: boolean | undefined;
   /** The label read out only, where the row already shows what is counted. */
   readonly labelHidden?: boolean | undefined;
@@ -238,14 +242,27 @@ export function QtyField({
 }): React.JSX.Element {
   const id = useId();
   const select = useSelectOnFocus<HTMLInputElement>({});
+  // Which limit the last typed number was changed to, until the count changes again.
+  const [limited, setLimited] = useState<'most' | 'least' | null>(null);
   const clamp = (n: number): number => Math.min(max, Math.max(min, n));
+  const step = (by: number): void => {
+    setLimited(null);
+    onChange(clamp(value + by));
+  };
   return (
-    <FieldFrame id={id} label={label} hint={hint} labelHidden={labelHidden}>
+    <FieldFrame
+      id={id}
+      label={label}
+      hint={hint}
+      hintTone={hintTone}
+      warning={limited === null ? undefined : limitText(limited === 'most' ? max : min, limited)}
+      labelHidden={labelHidden}
+    >
       <div className="flex items-center gap-2">
         <IconButton
           icon={Minus}
           label={ti('inventory.stepper.decrease')}
-          onClick={() => onChange(clamp(value - 1))}
+          onClick={() => step(-1)}
           disabled={value <= min}
           data-testid={`${testId}.decrease`}
         />
@@ -256,7 +273,10 @@ export function QtyField({
           value={String(value)}
           onChange={(event) => {
             const digits = event.target.value.replace(/\D/g, '');
-            onChange(clamp(digits === '' ? min : Number(digits)));
+            const wanted = digits === '' ? min : Number(digits);
+            const next = clamp(wanted);
+            setLimited(wanted > next ? 'most' : wanted < next ? 'least' : null);
+            onChange(next);
           }}
           {...select}
           className={`${controlClass(false)} tabular h-9 max-w-32 text-right`}
@@ -265,7 +285,7 @@ export function QtyField({
         <IconButton
           icon={Plus}
           label={ti('inventory.stepper.increase')}
-          onClick={() => onChange(clamp(value + 1))}
+          onClick={() => step(1)}
           disabled={value >= max}
           data-testid={`${testId}.increase`}
         />

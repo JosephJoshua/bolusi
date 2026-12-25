@@ -20,7 +20,7 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { type DiscardGuard } from '../../screen-kit/index.js';
+import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
@@ -299,6 +299,7 @@ export function BillForm({
                     max={MAX_LINE_QTY}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
+                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                   {pieces === null ? null : (

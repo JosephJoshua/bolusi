@@ -10,6 +10,7 @@ import { Chip, QuantityStepper, SwitchRow, Text, TextButton, color, space, type 
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { MAX_COUNTED_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
@@ -98,6 +99,7 @@ export function CountStep({
           max={MAX_COUNTED_QTY}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
+          limitLabel={limitText}
           testID={`${testID}.qty`}
         />
       </View>
@@ -120,6 +122,7 @@ export function CountStep({
             max={MAX_COUNTED_QTY}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             caption={ti('inventory.opname.count.rusakHint')}
             testID={`${testID}.rusak`}
           />

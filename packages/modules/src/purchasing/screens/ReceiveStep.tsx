@@ -38,7 +38,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
-import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
+import { limitText, useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -205,6 +205,7 @@ export function ReceiveStep({
                   max={MAX_LINE_QTY}
                   decreaseLabel={tp('purchasing.form.decrease')}
                   increaseLabel={tp('purchasing.form.increase')}
+                  limitLabel={limitText}
                   caption={receiveHint(line, counts[line.itemId] ?? 0)}
                   testID={`${testID}.line.${line.itemId}.qty`}
                 />
@@ -1007,6 +1008,7 @@ function CountAndPrice({
           max={MAX_LINE_QTY}
           decreaseLabel={tp('purchasing.form.decrease')}
           increaseLabel={tp('purchasing.form.increase')}
+          limitLabel={limitText}
           caption={caption}
           testID={`${testID}.qty`}
         />

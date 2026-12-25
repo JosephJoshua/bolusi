@@ -34,6 +34,7 @@ import {
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { limitText } from '../../screen-kit/index.js';
 import type { DocumentPrinter, PlaceStep, ReceiptPrinter } from '../../screen-kit/index.js';
 import { dayStart } from '../../money/kas.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
@@ -877,6 +878,7 @@ function PieceRows({
             max={line.left}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             caption={
               line.returnedBefore > 0
                 ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
@@ -1111,6 +1113,7 @@ function ClaimStep({
             max={chosen.held}
             decreaseLabel={ti('inventory.stepper.decrease')}
             increaseLabel={ti('inventory.stepper.increase')}
+            limitLabel={limitText}
             caption={tsales('sales.claim.held', { count: chosen.held })}
             testID={`${testID}.qty`}
           />

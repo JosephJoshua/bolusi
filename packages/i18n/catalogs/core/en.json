@@ -337,5 +337,9 @@
     "previousYear": "Previous year",
     "nextYear": "Next year",
     "pickEnd": "Pick the end date"
+  },
+  "count": {
+    "most": "At most {count, number}.",
+    "least": "At least {count, number}."
   }
 }
