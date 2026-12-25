@@ -1891,10 +1891,11 @@ export const ticketCancelledRule: Rule = async (op, ctx) => {
     NO_CANCEL_FEES,
     ...(await pastPayloads<CancelFees>(ctx.db, REPAIR_OP.storeCancelFeesChanged, storeOf(op))),
   ];
-  // Capped at the repair price as it stands here, or not at all: a phone from before the cap.
+  // Capped at a repair price it has had, or not at all: a phone from before the cap.
+  const prices = await pricesHad(ctx.db, op, ticket);
   const known = versions.some((version) =>
     [false, true].some((workStarted) =>
-      [0, ticket.quoteTotal].some(
+      prices.some(
         (quoteTotal) =>
           standardCancelFee(
             { workStarted, claimOfTicketId: ticket.claimOfTicketId, quoteTotal },
@@ -1938,9 +1939,10 @@ export const unrepairableMarkedRule: Rule = async (op, { db }) => {
     NO_CANCEL_FEES,
     ...(await pastPayloads<Partial<CancelFees>>(db, REPAIR_OP.storeCancelFeesChanged, storeOf(op))),
   ];
+  const prices = await pricesHad(db, op, ticket);
   const known = versions.some(({ unrepairable = 0 }) =>
-    // Capped at the price as it stands here, or not at all: a price another device added since.
-    [ticket.quoteTotal, 0].some(
+    // Capped at a price it has had: another device may have changed it since the technician's knew.
+    prices.some(
       (quoteTotal) =>
         unrepairableFee(
           { claimOfTicketId: ticket.claimOfTicketId, quoteTotal },
@@ -1955,6 +1957,32 @@ export const unrepairableMarkedRule: Rule = async (op, { db }) => {
     });
   }
 };
+
+/**
+ * Every repair price a servisan has had, now's and none at all with it: each line counts from when
+ * it was agreed, and lines are only ever added.
+ */
+async function pricesHad(db: Db, ref: TicketRef, ticket: TicketState): Promise<readonly number[]> {
+  const lines = await db
+    .selectFrom('repairQuoteLines')
+    .select(['amount', 'createdAt', 'decidedAt'])
+    .where('ticketId', '=', ref.entityId)
+    .where('storeId', '=', storeOf(ref))
+    .where('status', 'in', ['intake', 'applied'])
+    .execute();
+  const prices = new Set([0, ticket.quoteTotal]);
+  let total = 0;
+  let from: number | null = null;
+  for (const { amount, at } of lines
+    .map((line) => ({ amount: Number(line.amount), at: Number(line.decidedAt ?? line.createdAt) }))
+    .sort((a, b) => a.at - b.at)) {
+    // Lines of one moment (an intake's) were one price.
+    if (from !== null && at !== from) prices.add(total);
+    from = at;
+    total += amount;
+  }
+  return [...prices];
+}
 
 /** Whether the ticket was finished (`finishedRepair`), read from its history. */
 async function finishedOf(db: Db, ref: TicketRef, ticket: TicketState): Promise<boolean> {

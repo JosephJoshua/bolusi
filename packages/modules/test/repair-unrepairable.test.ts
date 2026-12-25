@@ -215,6 +215,38 @@ test('the server refuses a forged fee, another person’s servisan and one witho
   expect(refused).toEqual([]);
 });
 
+test('a fee held to the price a phone knew stands after the counter raised that price', async () => {
+  const { first, second, push, pull, refused } = await judgedStore(6630, open);
+  await setFee(first, 900_000_000);
+  const [ticketId, cancelled] = [await started(first), await started(first)];
+  await push(first);
+  await pull(second);
+  for (const id of [ticketId, cancelled]) {
+    await second.run(
+      'changeQuote',
+      {
+        ticketId: id,
+        kind: 'part',
+        description: 'Baterai',
+        amount: 75_000,
+        customerAgreed: true,
+        reason: 'Baterai juga rusak',
+      },
+      second.cashierId,
+    );
+  }
+  await first.run(
+    'setCancelFees',
+    { beforeWork: 900_000_000, afterWork: 900_000_000, unrepairable: 900_000_000 },
+    first.storeOwnerId,
+  );
+  await giveUp(first, ticketId);
+  await first.run('cancelTicket', { ticketId: cancelled, reason: 'Batal' }, first.storeOwnerId);
+  await push(second);
+  await push(first);
+  expect(refused).toEqual([]);
+});
+
 test('an owner’s fee change folds the same before or after it', async () => {
   const h = await harness(6620);
   const ticketId = await started(h);
