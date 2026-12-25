@@ -1110,7 +1110,7 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   await page.getByTestId('reports-table-profit-correction').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'reports-month-correction');
   await page.getByTestId('reports-month').scrollIntoViewIfNeeded();
-  const profit = await page.getByTestId('reports-headline').textContent();
+  const profit = await page.getByTestId('reports-headline-profit').textContent();
   await page.getByTestId('reports-month-close').click();
   await expect(page.getByTestId('reports-month-sheet')).toContainText('Tutup Oktober 2026?');
   await check(page, 'screens', 'reports-month-close');
@@ -1118,7 +1118,7 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   await expect(page.getByText('Oktober 2026 ditutup.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('reports-month')).toContainText('Ditutup');
   // Closed as it was shown.
-  await expect(page.getByTestId('reports-headline')).toHaveText(profit ?? '');
+  await expect(page.getByTestId('reports-headline-profit')).toHaveText(profit ?? '');
   await check(page, 'screens', 'reports-month-closed');
   // Opening it again asks why; nothing goes without one.
   await page.getByTestId('reports-month-reopen').click();

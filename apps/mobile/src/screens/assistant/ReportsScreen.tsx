@@ -262,7 +262,7 @@ export function ReportsScreen({
           </View>
         )}
         {shown?.headline == null ? null : (
-          <CoachedView testID="reports-headline">
+          <CoachedView testID={`reports-headline-${shown.report}`}>
             <Text style={styles.compared}>{shown.headline.label}</Text>
             <Text style={styles.headline}>{shown.headline.cell.text}</Text>
             {shown.headline.cell.change === null ? null : (

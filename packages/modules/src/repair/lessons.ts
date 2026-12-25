@@ -1178,8 +1178,10 @@ const figures: Lesson = {
       ],
     },
     {
-      on: 'reports-headline',
-      steps: [{ target: 'reports-headline', look: true, say: 'repair.lesson.figures.profit' }],
+      on: 'reports-headline-profit',
+      steps: [
+        { target: 'reports-headline-profit', look: true, say: 'repair.lesson.figures.profit' },
+      ],
     },
   ],
 };

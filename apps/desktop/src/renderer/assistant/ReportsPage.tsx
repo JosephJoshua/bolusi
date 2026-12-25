@@ -216,7 +216,7 @@ export function ReportsPage({
             </div>
           )}
           {shown?.headline == null ? null : (
-            <div className="flex flex-col" data-testid={`${TEST_ID}.headline`}>
+            <div className="flex flex-col" data-testid={`${TEST_ID}.headline.${shown.report}`}>
               <span className="text-small text-text-muted">{shown.headline.label}</span>
               <span className="flex items-baseline gap-3">
                 <span className="tabular text-title font-bold text-text">

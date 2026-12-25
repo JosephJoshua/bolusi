@@ -526,9 +526,13 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     },
     press('desktop.reports.tabs.profit', 'repair.lesson.figures.report'),
     {
-      on: 'desktop.reports.headline',
+      on: 'desktop.reports.headline.profit',
       steps: [
-        { target: 'desktop.reports.headline', look: true, say: 'repair.lesson.figures.profit' },
+        {
+          target: 'desktop.reports.headline.profit',
+          look: true,
+          say: 'repair.lesson.figures.profit',
+        },
       ],
     },
   ],
