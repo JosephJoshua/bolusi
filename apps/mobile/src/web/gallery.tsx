@@ -533,6 +533,7 @@ function AppMode({
   };
   return (
     <AppWithPractice
+      keepsThroughLock
       lessonVoice={LESSON_VOICE}
       ownPhone={demoOwnPhone(window.location.search)}
       device="active"

@@ -218,6 +218,11 @@ fails a build, a boot or a test rather than waiting for review:
   `qctx.hasPermission` before selecting it, as for any gated field. Each projection table must be read with one permission, so a record with
   fields for different readers is split into separate op types and tables, one per
   reader (part costs live apart from stock moves; `projectionTableReads` throws otherwise).
+- A lock on the phone keeps the open screens mounted out of sight for their person's return
+  (`apps/mobile/src/bootstrap/HeldApp.tsx`), so a half-typed form survives it; they go when
+  anyone else signs in. Never for someone who has read more than the device holds since they
+  signed in, whose lock drops the screens with the rest; chats and what only the server
+  answers go at the lock on a shared phone, and a typed PIN or password on any.
 - A person who works at several stores can visit another one from any device (2026-12-09):
   the signed-in pull sends `store`, and the server serves everything the person reads at
   that store (`personalDeviceReadSet`) into the same in-memory store, which then holds

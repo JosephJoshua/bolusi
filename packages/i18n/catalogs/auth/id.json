@@ -5,6 +5,7 @@
     "reenroll": "Daftarkan ulang",
     "emptyUsers": "Belum ada karyawan yang bisa masuk di HP ini. Minta bantuan pemilik toko.",
     "idleLocked": "Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.",
+    "idleLockedOnly": "Terkunci karena lama tidak digunakan.",
     "search": "Cari nama",
     "noMatches": "Tidak ada nama yang cocok",
     "locked": "PIN terkunci",

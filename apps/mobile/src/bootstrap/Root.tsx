@@ -476,6 +476,9 @@ export function Root({
    * again once `App` has taken it up.
    */
   const [pushRoute, setPushRoute] = useState<PushRouteRequest | null>(null);
+  // Who has read more than this phone holds since they signed in (or another store, on a visit):
+  // that leaves its memory at a lock, and so do their screens; anyone else's stay for their return.
+  const readBeyond = useRef<string | null>(null);
   const forgetPushRoute = useCallback(() => setPushRoute(null), []);
   /**
    * The notes surface for the CURRENT session (task 119).
@@ -1286,6 +1289,18 @@ export function Root({
     scan.scanCode,
   ]);
 
+  useEffect(
+    () =>
+      app?.person.subscribe(() => {
+        const { person } = app;
+        if (person.status() !== 'open' && person.visiting() === null) return;
+        if (readBeyond.current === person.userId()) return;
+        readBeyond.current = person.userId();
+        bump();
+      }),
+    [app],
+  );
+
   /**
    * A STORE VISIT (owner decision 2026-12-09): another store the signed-in person works at, opened
    * live from the server, and the repair surface acting there. It ends when they go back, and with
@@ -1479,6 +1494,8 @@ export function Root({
 
   const shell = resolveShellInputs(app, sync, systemClock.now(), syncReads);
   const openSession = sessionSnapshot?.session ?? null;
+  if (openSession === null) readBeyond.current = null;
+  const keepsThroughLock = openSession !== null && readBeyond.current !== openSession.userId;
   /**
    * The notes runtime, IFF it belongs to the user who is signed in right now.
    *
@@ -1527,6 +1544,7 @@ export function Root({
       <AppWithPractice
         lessonVoice={lessonVoice}
         ownPhone={personalDevice}
+        keepsThroughLock={keepsThroughLock}
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}

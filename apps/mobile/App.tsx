@@ -36,7 +36,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { SafeAreaInsetsContext, type EdgeInsets } from 'react-native-safe-area-context';
-import { Linking, Platform, StatusBar as RNStatusBar, StyleSheet, View } from 'react-native';
+import {
+  Keyboard,
+  Linking,
+  Platform,
+  StatusBar as RNStatusBar,
+  StyleSheet,
+  View,
+} from 'react-native';
 
 import { ToastHost } from './src/shell/ToastHost.js';
 import { NothingHere } from './src/screens/NothingHere.js';
@@ -569,6 +576,12 @@ export interface AppProps {
   readonly onAnswerNotifications?: ((allow: boolean) => void) | null | undefined;
   /** The tapped notification was taken up (or could not be opened): it is not handed over again. */
   readonly onPushRouteTaken?: (() => void) | undefined;
+  /** Mounted out of sight behind the lock, until its person is back (`bootstrap/HeldApp.tsx`). */
+  readonly held?: boolean | undefined;
+  /** A lock now keeps what is open for this person's return. */
+  readonly keepsThroughLock?: boolean | undefined;
+  /** The lock in front dropped what was open, so it promises nothing. */
+  readonly lockDropped?: boolean | undefined;
   /** This phone's first-run setup waits for the signed-in person: it opens on their first unlock. */
   readonly setupPending?: boolean | undefined;
   /** The setup was finished or put off, so it does not open by itself again. */
@@ -669,7 +682,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const sessionUserId = props.session?.userId ?? null;
   // A read the server refused this person's PIN for offers the lock screen, where the PIN they
   // enter goes to the server afresh.
-  const { onLock } = props;
+  const { onLock, keepsThroughLock } = props;
   const signInAgain = useMemo(
     () =>
       onLock === undefined
@@ -677,9 +690,9 @@ export default function App(props: AppProps): React.JSX.Element {
         : {
             label: t('core.action.signInAgain'),
             hint: t('core.pinRefused.hint'),
-            onPress: onLock,
+            onPress: () => (keepsThroughLock === true ? onLock() : leaveHome(onLock)),
           },
-    [onLock],
+    [onLock, keepsThroughLock],
   );
   const retained = props.workspace ?? null;
   const workspace =
@@ -1021,6 +1034,24 @@ export default function App(props: AppProps): React.JSX.Element {
   const openSyncStatus = useCallback((): void => {
     if (!switching) setRoute('syncStatus');
   }, [switching]);
+
+  // Behind the lock: no PIN, password or own pay stays typed or read, and the person comes back to
+  // their page, not to a menu or the switcher they left open over it.
+  const { held } = props;
+  useEffect(() => {
+    if (held !== true) return;
+    Keyboard.dismiss();
+    setAccountMenu(false);
+    setSwitching(false);
+    setPinFor(null);
+    setRoute((from) =>
+      from === 'changePin' || from === 'changePassword' || from === 'ownPay'
+        ? 'settings'
+        : from === 'staffPins'
+          ? 'home'
+          : from,
+    );
+  }, [held]);
 
   const captureSurface = props.capture ?? null;
   const signatureSurface = props.signature ?? null;
@@ -2835,6 +2866,7 @@ export default function App(props: AppProps): React.JSX.Element {
                     <SwitcherScreen
                       state={switcherState(props.users, props.usersError)}
                       mode={switcherZone.mode}
+                      workDropped={props.lockDropped}
                       // §8.2: the LOCK has no back. `backTarget` is the single source of that rule.
                       onBack={backTarget(switcherZone) === null ? null : goBack}
                       onSelect={(user) => setPinFor(tapTarget(user).userId)}

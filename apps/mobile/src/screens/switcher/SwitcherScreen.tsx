@@ -46,6 +46,8 @@ import { UserRow } from './UserRow.js';
 export interface SwitcherScreenProps {
   readonly state: SwitcherState;
   readonly mode: SwitcherMode;
+  /** The lock dropped what was open: it does not say the work is safe. */
+  readonly workDropped?: boolean | undefined;
   /** Null when acting as the lock — §8.2: no header back (it would walk into the last session). */
   readonly onBack: (() => void) | null;
   readonly onSelect: (user: SwitcherUser) => void;
@@ -87,6 +89,7 @@ export interface SwitcherScreenProps {
 export function SwitcherScreen({
   state,
   mode,
+  workDropped = false,
   onBack,
   onSelect,
   onRetry,
@@ -178,7 +181,11 @@ export function SwitcherScreen({
       avatar={<View testID="switcher-no-avatar" />}
       banner={
         mode === 'lock' ? (
-          <Banner variant="info" message={t(SWITCHER_LOCK_KEY)} testID="switcher-lock-banner" />
+          <Banner
+            variant="info"
+            message={t(workDropped ? 'auth.switcher.idleLockedOnly' : SWITCHER_LOCK_KEY)}
+            testID="switcher-lock-banner"
+          />
         ) : undefined
       }
       testID="switcher-screen"
