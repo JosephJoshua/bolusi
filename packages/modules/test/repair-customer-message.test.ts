@@ -202,6 +202,18 @@ describe('the status link', () => {
   });
 });
 
+describe('the status link sent again', () => {
+  it('says a part is awaited, instead of that the phone just arrived', () => {
+    const waiting = customerMessage(
+      'statusLink',
+      { ...repaired, outcome: 'waiting_for_parts' as const },
+      'Bolusi Cell Sorong',
+    );
+    expect(waiting).toContain('Status: Menunggu sparepart');
+    expect(waiting).not.toContain('kami terima');
+  });
+});
+
 describe('news written in Tanya AI', () => {
   const SITE = 'https://bolusi.id';
   const inRepair = { ...repaired, outcome: 'in_repair' as const };

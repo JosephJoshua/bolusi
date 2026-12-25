@@ -28,6 +28,20 @@ export function whatsAppNumber(phone: string | null): string | null {
   return number.length >= 10 && number.length <= 15 ? number : null;
 }
 
+/**
+ * The number of a store as its owner typed it for the slips, where two may stand beside each other
+ * (`0812… / 0813…`): the first one WhatsApp takes.
+ */
+export function storeWhatsAppNumber(phone: string): string | null {
+  const whole = whatsAppNumber(phone);
+  if (whole !== null) return whole;
+  for (const part of phone.split(/[/,;|&\n]|\s(?:atau|dan)\s|\s(?=(?:\+?62|0)\s?8)/i)) {
+    const number = whatsAppNumber(part);
+    if (number !== null) return number;
+  }
+  return null;
+}
+
 /** A message as plain text for another app: the screen's non-breaking spaces become spaces. */
 function plain(text: string): string {
   return encodeURIComponent(text.replace(/\u00A0/g, ' '));

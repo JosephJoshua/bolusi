@@ -5,11 +5,12 @@
 // Written for the customer, not the counter: their phone is "HP-mu", the steps are what they wait
 // for ("Sedang diperbaiki", "Siap diambil"), and nothing names staff or internal states.
 import { formatMoney, formatSignedMoney } from '@bolusi/i18n';
-import type { PublicRepairStatus, RepairStatusStep } from '@bolusi/schemas';
+import { storeDayOf, type PublicRepairStatus, type RepairStatusStep } from '@bolusi/schemas';
 
-import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
+import { storeWhatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { tn, type RepairKey } from './i18n.js';
-import { warrantyLine } from './labels.js';
+import { UNREPAIRABLE_REASONS } from './constants.js';
+import { unrepairableReasonLabel, warrantyLine } from './labels.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 // What the web page needs besides the view, so it loads this entry and not the whole module.
@@ -49,8 +50,8 @@ export interface CustomerPagePrice extends CustomerPageRow {
     /** "Setujui biaya tambahan Rp 250.000?" */
     readonly confirmAgree: string;
     readonly confirmDecline: string;
-    /** The bill once agreed: "Rp 900.000". */
-    readonly newTotal: string;
+    /** The bill once agreed: "Rp 900.000"; null beside other rises, which each change it too. */
+    readonly newTotal: string | null;
   } | null;
 }
 
@@ -66,10 +67,14 @@ export interface CustomerPageView {
   /** "Servisan K7Q-0042". */
   readonly reference: string;
   readonly device: string;
+  /** "Klaim garansi", for a phone back under the warranty of an earlier servisan. */
+  readonly claim: string | null;
   readonly status: string;
   readonly tone: CustomerStatusTone;
   /** One line under the status: when it should be done, or what to do now. */
   readonly statusHint: string | null;
+  /** "Alasan: Mesin rusak", for a phone that could not be repaired. */
+  readonly reason: string | null;
   /** The technician's note in plain words, as the server wrote it for the customer; null for none. */
   readonly explanation: string | null;
   /** Changes of step, newest first. */
@@ -80,6 +85,8 @@ export interface CustomerPageView {
   }[];
   /** Price changes waiting for the customer's yes, signed: "+Rp 250.000". */
   readonly pendingPrices: readonly CustomerPagePrice[];
+  /** The bill once every rise the customer may answer is agreed to; null for one or none. */
+  readonly allAgreedTotal: string | null;
   /**
    * Null once the phone was let go of (Tidak diambil) or lost: the customer pays nothing more, and
    * what happens to money paid is settled with the store (the hint says to contact it).
@@ -101,15 +108,34 @@ export interface CustomerPageView {
   readonly updated: string;
 }
 
-function statusHint(status: PublicRepairStatus): string | null {
+/** Repaired, but a price is still to be settled, before which the phone does not go home. */
+function awaitsPrice(status: PublicRepairStatus): boolean {
+  return status.status === 'repaired' && status.pendingPrices.length > 0;
+}
+
+function reasonLine(status: PublicRepairStatus): string | null {
+  // A page still open from before a server update may be sent a reason it does not know.
+  const reason = UNREPAIRABLE_REASONS.find((one) => one === status.unrepairableReason);
+  return reason === undefined || endStep(status) !== 'unrepairable'
+    ? null
+    : tn('repair.message.unrepairableReason', { reason: unrepairableReasonLabel(reason) });
+}
+
+function statusHint(status: PublicRepairStatus, now: number): string | null {
   switch (status.status) {
     case 'received':
     case 'in_repair':
     case 'waiting_for_parts':
       return status.estimatedReadyAt === null
         ? null
-        : tn('repair.customerPage.hint.estimate', { date: paperDate(status.estimatedReadyAt) });
+        : tn(
+            storeDayOf(status.estimatedReadyAt) < storeDayOf(now)
+              ? 'repair.customerPage.hint.estimatePast'
+              : 'repair.customerPage.hint.estimate',
+            { date: paperDate(status.estimatedReadyAt) },
+          );
     case 'repaired': {
+      if (awaitsPrice(status)) return tn('repair.customerPage.hint.priceFirst');
       const due = status.money.total - status.money.paid;
       return due > 0
         ? tn('repair.customerPage.hint.readyDue', { amount: formatMoney(due) })
@@ -178,8 +204,12 @@ function moneyOf(status: PublicRepairStatus): CustomerPageView['money'] {
   return { rows, due };
 }
 
-export function customerPageView(status: PublicRepairStatus): CustomerPageView {
-  const number = whatsAppNumber(status.store.phone);
+export function customerPageView(
+  status: PublicRepairStatus,
+  now: number = Date.now(),
+): CustomerPageView {
+  const rises = status.pendingPrices.filter((line) => line.customerAnswers);
+  const number = storeWhatsAppNumber(status.store.phone);
   const greeting = tn('repair.customerPage.whatsApp', {
     number: status.ticketNumber,
     device: status.device,
@@ -189,9 +219,13 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
     storeLines: [status.store.address, status.store.phone].filter((line) => line.trim() !== ''),
     reference: tn('repair.customerPage.reference', { number: status.ticketNumber }),
     device: status.device,
-    status: tn(STEP_KEY[status.status]),
-    tone: STEP_TONE[status.status],
-    statusHint: statusHint(status),
+    claim: status.warrantyClaim === true ? tn('repair.customerPage.claim') : null,
+    status: awaitsPrice(status)
+      ? tn('repair.customerPage.step.finished')
+      : tn(STEP_KEY[status.status]),
+    tone: awaitsPrice(status) ? 'warning' : STEP_TONE[status.status],
+    statusHint: statusHint(status, now),
+    reason: reasonLine(status),
     explanation: status.explanation?.trim() || null,
     steps: status.steps
       .map((step, index) => ({
@@ -210,11 +244,15 @@ export function customerPageView(status: PublicRepairStatus): CustomerPageView {
           ? {
               confirmAgree: tn('repair.customerPage.pending.confirmAgree', values),
               confirmDecline: tn('repair.customerPage.pending.confirmDecline', values),
-              newTotal: formatMoney(status.money.total + line.amount),
+              newTotal: rises.length > 1 ? null : formatMoney(status.money.total + line.amount),
             }
           : null,
       };
     }),
+    allAgreedTotal:
+      rises.length > 1
+        ? formatMoney(rises.reduce((sum, line) => sum + line.amount, status.money.total))
+        : null,
     money: moneyOf(status),
     warranty: hasWarranty(status)
       ? status.repairTypes.map((type) =>

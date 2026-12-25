@@ -1043,7 +1043,8 @@
     "unrepairable": "Halo {name}, mohon maaf, HP {device} tidak dapat diperbaiki. HP dapat diambil kembali.",
     "unrepairableAt": "Halo {name}, mohon maaf, HP {device} tidak dapat diperbaiki. HP dapat diambil kembali di {store}.",
     "unrepairableReason": "Alasan: {reason}",
-    "checkFee": "Biaya cek: {amount}"
+    "checkFee": "Biaya cek: {amount}",
+    "status": "Status: {status}"
   },
   "testPage": {
     "job": "Halaman uji",
@@ -1145,7 +1146,8 @@
       "returned": "Sudah diambil",
       "released": "Tidak diambil",
       "lost": "HP hilang",
-      "unrepairable": "Tidak dapat diperbaiki"
+      "unrepairable": "Tidak dapat diperbaiki",
+      "finished": "Selesai diperbaiki"
     },
     "hint": {
       "estimate": "Estimasi selesai {date}",
@@ -1154,7 +1156,9 @@
       "returned": "Diambil {date}",
       "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan di toko. Hubungi toko untuk penyelesaiannya.",
-      "readyDue": "Bawa nota dan {amount} saat mengambil HP."
+      "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
+      "priceFirst": "HP dapat diambil setelah perubahan harga di bawah ini disepakati.",
+      "estimatePast": "Estimasi selesai {date} sudah lewat. Hubungi toko untuk kabar terbaru."
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
@@ -1172,7 +1176,8 @@
       "failed": "Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.",
       "newTotal": "Total baru",
       "storeTitle": "Perubahan harga",
-      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini."
+      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini.",
+      "allAgreed": "Total jika semua disetujui"
     },
     "money": {
       "title": "Biaya",
@@ -1199,7 +1204,7 @@
     },
     "ended": {
       "title": "Masa cek status sudah selesai",
-      "hint": "Masa garansi sudah berakhir. Hubungi toko jika ada pertanyaan."
+      "hint": "Hubungi toko jika ada pertanyaan."
     },
     "error": {
       "title": "Belum dapat dimuat",
@@ -1214,7 +1219,8 @@
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
     },
-    "explanation": "Penjelasan dari teknisi"
+    "explanation": "Penjelasan dari teknisi",
+    "claim": "Klaim garansi"
   },
   "video": {
     "title": "Video kepemilikan",
