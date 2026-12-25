@@ -1,5 +1,5 @@
 // Goods brought back, on every PC screen after: the opened sale says what is left of it, the day's
-// takings lose it, and the buyer's page counts the purchase at what was kept. Each step is checked
+// takings lose it, and the buyer's page says the total, what came back and what it is now. Each step is checked
 // against the layout rules at the counter sizes. Screenshots go to e2e/artifacts/sale-returned/.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';

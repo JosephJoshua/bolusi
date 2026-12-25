@@ -68,6 +68,8 @@ import {
   type PaketRow,
   type PriceCategoryRow,
   type DaySaleRow,
+  dayReturnRow,
+  newestReturnFirst,
   type SaleRef,
   type SaleRow,
 } from './queries.js';
@@ -1198,12 +1200,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'dayReturns') {
         const from = Number(input['from']);
         const to = Number(input['to']);
-        const amount = [...recorded.values()]
-          .filter((sale) => sale.cancelled === null)
-          .flatMap((sale) => sale.returns)
-          .filter((row) => row.at >= from && row.at < to)
-          .reduce((sum, row) => sum + row.amount, 0);
-        return Promise.resolve({ rows: [{ amount }], nextCursor: null });
+        const rows = [...recorded.values()].flatMap((sale) => {
+          const back = sale.returns.filter((row) => row.at >= from && row.at < to);
+          if (sale.cancelled !== null || back.length === 0) return [];
+          const place = (itemId: string) => sale.lines.findIndex((line) => line.itemId === itemId);
+          return [
+            dayReturnRow(
+              dayRow(sale),
+              back.map((row) => ({ ...row, exchanged: row.exchange !== null })),
+              back.flatMap((row) => row.lines).sort((a, b) => place(a.itemId) - place(b.itemId)),
+            ),
+          ];
+        });
+        return Promise.resolve({ rows: rows.sort(newestReturnFirst), nextCursor: null });
       }
       if (name === 'findSales') {
         const itemIndex = new FuzzyIndex(deps.itemDocuments?.() ?? []);

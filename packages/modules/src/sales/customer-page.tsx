@@ -16,7 +16,7 @@ import { parseRupiah } from '../shared/rupiah.js';
 import { categoryName } from './category-settings.js';
 import { MAX_BON_LIMIT, SALES_PERMISSION } from './constants.js';
 import type { CustomerListRow, CustomerRow, CustomerSaleRow } from './customers.js';
-import { saleFlag, type SaleFlag } from './history.js';
+import { returnedFlag, type SaleFlag } from './history.js';
 import { tsales, type SalesKey } from './i18n.js';
 import type { PriceCategoryRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
@@ -251,10 +251,12 @@ export interface CustomerSaleLine {
   readonly label: string;
   /** When and which sale. */
   readonly detail: string;
-  /** What they kept of it cost: the sale less what came back. */
+  /** What the sale came to, as Riwayat lists it. */
   readonly amount: number;
   /** "Retur Rp 45.000" or "Ditukar …" when some or all of it came back. */
   readonly flag: SaleFlag | null;
+  /** "Total sekarang Rp 105.000": what they kept of it, once something came back. */
+  readonly now: string | null;
 }
 
 export function customerSaleLine(row: CustomerSaleRow): CustomerSaleLine {
@@ -268,8 +270,12 @@ export function customerSaleLine(row: CustomerSaleRow): CustomerSaleLine {
           })
         : (row.items[0] ?? ''),
     detail: joinFactsWhole([formatDay(row.soldAt), keepCodeWhole(row.saleNumber)]),
-    amount: row.total - row.returned,
-    flag: saleFlag({ ...row, cancelled: false }, 0),
+    amount: row.total,
+    flag: returnedFlag(row),
+    now:
+      row.returned === 0
+        ? null
+        : tsales('sales.history.nowOf', { amount: formatMoney(row.total - row.returned) }),
   };
 }
 

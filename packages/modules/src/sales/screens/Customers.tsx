@@ -1077,6 +1077,7 @@ function CustomerBody({
                   detail={line.detail}
                   detailWide
                   flag={line.flag}
+                  note={line.now}
                   value={line.amount}
                   onPress={() => onOpenSale(line.id)}
                   testID={`${testID}.sales.row.${line.id}`}

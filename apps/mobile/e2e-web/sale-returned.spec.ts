@@ -1,6 +1,6 @@
 /**
  * Goods brought back, on every screen after: the opened sale says what is left of it, the buyer's
- * page counts the purchase at that, and Riwayat takes it off today, not off the day it was sold.
+ * page says what they kept, and Riwayat lists it and takes it off today, not off the day it was sold.
  * Screenshots go to `artifacts/sale-returned/`.
  */
 import type { Page } from '@playwright/test';
@@ -48,6 +48,8 @@ test('a return shows on its sale, on its buyer and in the day it came back', asy
 
   await page.getByTestId('sell.sections.history').filter({ visible: true }).first().click();
   await expect(page.getByTestId('sales.history.summary').first()).toHaveText(/^Retur\sRp/);
+  // The return stands in the day's list, naming the sale it came back from.
+  await expect(page.getByTestId(/^sales\.history\.row\.[^.]+$/)).toContainText('Retur, terjual');
   await shoot(page, 'day-return-only');
   // Something sold the same day: the return comes off it.
   await page.getByTestId('sell.sections.sale').filter({ visible: true }).first().click();
@@ -66,7 +68,9 @@ test('a return shows on its sale, on its buyer and in the day it came back', asy
   await expect(page.getByTestId('sales.history.summary').first()).toContainText('Setelah retur');
   await shoot(page, 'day');
   // The day it was sold keeps its figure.
-  const row = page.getByTestId(/^sales\.history\.row\./).filter({ hasText: 'J-DEMO-B' });
+  const row = page
+    .getByTestId(/^sales\.history\.row\./)
+    .filter({ hasText: 'J-DEMO-B', hasNotText: 'terjual' });
   for (let day = 0; day < 20 && (await row.count()) === 0; day += 1) {
     await page.getByTestId('sales.history.previous').filter({ visible: true }).first().click();
   }

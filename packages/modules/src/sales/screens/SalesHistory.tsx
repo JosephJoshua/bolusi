@@ -20,6 +20,7 @@ import {
   ConfirmSheet,
   EmptyState,
   ListRow,
+  numeric,
   QuantityStepper,
   Rows,
   size,
@@ -50,7 +51,8 @@ import {
 } from '../../screen-kit/screens/views.js';
 import {
   saleItemsLine,
-  saleFlag,
+  rowAmount,
+  saleFlagLine,
   saleRowDetail,
   saleWhoLines,
   useSalesDay,
@@ -82,7 +84,7 @@ import {
   type ExchangeStart,
   type SaleExchange,
 } from '../sale-exchange.js';
-import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
+import { rowTime, type DaySaleRow, type SaleClaimRow, type SaleReturnRow } from '../queries.js';
 import { claimHint, claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
@@ -140,8 +142,9 @@ export function SalesHistorySurface({
       label={saleItemsLine(row)}
       detail={`${row.saleNumber} · ${saleRowDetail(row, when)}`}
       detailWide
-      flag={saleFlag(row, history.owed.get(row.id) ?? 0)}
-      value={row.total}
+      flag={saleFlagLine(row, history.owed.get(row.id) ?? 0)}
+      value={rowAmount(row)}
+      signed={row.back !== undefined}
       tone={row.cancelled ? 'struck' : undefined}
       onPress={() => setOpened(row.id)}
       freshId={row.id}
@@ -247,7 +250,7 @@ export function SalesHistorySurface({
                 {rows.map((row) =>
                   saleRow(
                     row,
-                    search.on ? formatDayTime(row.soldAt, now()) : formatTime(row.soldAt),
+                    search.on ? formatDayTime(rowTime(row), now()) : formatTime(rowTime(row)),
                     `${testID}.row.${row.id}`,
                   ),
                 )}
@@ -1389,6 +1392,9 @@ const styles = StyleSheet.create({
   returnTotalLabel: { ...type.body, color: color.text, fontWeight: '600' },
   returnPartLabel: { ...type.body, color: color.textMuted },
   paketNote: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
+  // The one amount of a cancel: it leads, as a sum does.
+  backLabel: { ...type.bodyBold, color: color.text },
+  backAmount: { ...type.heading, color: color.text, ...numeric, marginLeft: 'auto' },
   returnPartAmount: { ...type.body, color: color.textMuted, marginLeft: 'auto' },
   returnTotalAmount: { ...type.body, color: color.text, fontWeight: '600', marginLeft: 'auto' },
   cancelled: {
@@ -1413,7 +1419,7 @@ function BackByList({
   testID,
 }: {
   readonly lines: readonly ReturnBackLine[];
-  /** Says the amount of a single way too, where no sum stands above it. */
+  /** No sum stands above it: each amount is said, even of a single way, and leads. */
   readonly amounts?: boolean;
   readonly testID: string;
 }): React.JSX.Element | null {
@@ -1435,8 +1441,11 @@ function BackByList({
       <Text style={styles.backByCaption}>{tsales('sales.return.backBy')}</Text>
       {lines.map((line) => (
         <View key={line.key} style={styles.returnTotalRow}>
-          <Text style={styles.returnPartLabel}>{line.label}</Text>
-          <Text style={styles.returnPartAmount} testID={`${testID}.${line.key}`}>
+          <Text style={amounts ? styles.backLabel : styles.returnPartLabel}>{line.label}</Text>
+          <Text
+            style={amounts ? styles.backAmount : styles.returnPartAmount}
+            testID={`${testID}.${line.key}`}
+          >
             {formatMoney(line.amount)}
           </Text>
         </View>

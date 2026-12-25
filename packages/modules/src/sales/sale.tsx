@@ -657,7 +657,14 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   /** Puts goods in the cart; a locked one says why it cannot take them. */
   const putIn = (update: (all: readonly CartLine[]) => readonly CartLine[]): boolean => {
     if (lock.current !== null) {
-      toast?.({ message: tsales(lock.current), tone: 'neutral' });
+      const why = lock.current;
+      toast?.({
+        // A toast is one line; the cart itself says it in full.
+        message: tsales(
+          why === 'sales.checkout.lockedDiscount' ? 'sales.checkout.lockedDiscountToast' : why,
+        ),
+        tone: 'neutral',
+      });
       return false;
     }
     // The next customer's first item puts away the sale or the quote just saved.

@@ -1655,7 +1655,15 @@ export interface DaySaleRow {
   readonly returned: number;
   /** All of `returned` came back for other goods ("Tukar barang"), none for money. */
   readonly exchanged: boolean;
+  /**
+   * The row is what came back of the sale on the day listed (`dayReturns`): when and worth how much.
+   * Its items, pieces and `exchanged` are then those of the return. Absent on a sale.
+   */
+  readonly back?: { readonly at: number; readonly amount: number } | undefined;
 }
+
+/** What came back of one sale on one day. */
+export type DayReturnRow = DaySaleRow & { readonly back: NonNullable<DaySaleRow['back']> };
 
 /** More than a store sells in a day; a longer day is cut and says so through `nextCursor`. */
 const DAY_SALES_LIMIT = 1000;
@@ -1795,25 +1803,103 @@ export const daySalesQuery = {
 } as const;
 
 /**
- * What goods brought back between `from` and `to` took off, whenever they were sold: a return comes
- * off the day it was, so a past day's figure stays, as Laporan counts it. A cancelled sale and its
- * returns count nowhere.
+ * What came back between `from` and `to`, a row for each sale, whenever it was sold, newest first: a
+ * return comes off the day it was, so a past day's figure stays, as Laporan counts it. A cancelled
+ * sale and its returns count nowhere.
  */
 async function dayReturnsHandler(
   input: z.output<typeof daySalesInput>,
   qctx: Qctx,
-): Promise<QueryPage<{ readonly amount: number }>> {
-  const row = await qctx.db
+): Promise<QueryPage<DayReturnRow>> {
+  const returns = await qctx.db
     .selectFrom('salesReturns')
     .innerJoin('salesSales', 'salesSales.id', 'salesReturns.saleId')
-    .select((eb) => eb.fn.sum<number | string | null>('salesReturns.amount').as('amount'))
+    .select([
+      'salesReturns.id',
+      'salesReturns.saleId',
+      'salesReturns.amount',
+      'salesReturns.returnedAt',
+      'salesReturns.exchangeSaleId',
+    ])
     .where('salesReturns.tenantId', '=', qctx.tenantId)
     .where('salesReturns.storeId', '=', qctx.storeId ?? '')
     .where('salesSales.cancelledAt', 'is', null)
     .where('salesReturns.returnedAt', '>=', input.from)
     .where('salesReturns.returnedAt', '<', input.to)
-    .executeTakeFirst();
-  return { rows: [{ amount: Number(row?.amount ?? 0) }], nextCursor: null };
+    .execute();
+  if (returns.length === 0) return { rows: [], nextCursor: null };
+  const [sales, lines] = await Promise.all([
+    qctx.db
+      .selectFrom('salesSales')
+      .select(SALE_ROW_COLUMNS)
+      .where('tenantId', '=', qctx.tenantId)
+      .where('id', 'in', [...new Set(returns.map((one) => one.saleId))])
+      .execute()
+      .then((found) => saleRows(found, qctx)),
+    qctx.db
+      .selectFrom('salesReturnLines')
+      .innerJoin('salesSaleLines', (join) =>
+        join
+          .onRef('salesSaleLines.saleId', '=', 'salesReturnLines.saleId')
+          .onRef('salesSaleLines.itemId', '=', 'salesReturnLines.itemId'),
+      )
+      .select(['salesReturnLines.saleId', 'salesReturnLines.qty', 'salesSaleLines.name'])
+      .where('salesReturnLines.tenantId', '=', qctx.tenantId)
+      .where(
+        'salesReturnLines.returnId',
+        'in',
+        returns.map((one) => one.id),
+      )
+      .orderBy('salesSaleLines.position')
+      .execute(),
+  ]);
+  const rows = sales.map((sale) =>
+    dayReturnRow(
+      sale,
+      returns
+        .filter((one) => one.saleId === sale.id)
+        .map((one) => ({
+          at: Number(one.returnedAt),
+          amount: Number(one.amount),
+          exchanged: one.exchangeSaleId !== null,
+        })),
+      lines
+        .filter((line) => line.saleId === sale.id)
+        .map((line) => ({ name: line.name, qty: Number(line.qty) })),
+    ),
+  );
+  return { rows: rows.sort(newestReturnFirst), nextCursor: null };
+}
+
+export function newestReturnFirst(a: DayReturnRow, b: DayReturnRow): number {
+  return b.back.at - a.back.at || b.id.localeCompare(a.id);
+}
+
+/** When a listed row happened: the sale, or what came back of an earlier one. */
+export function rowTime(row: DaySaleRow): number {
+  return row.back?.at ?? row.soldAt;
+}
+
+/** One sale's returns of a day as one row; `lines` in the order the sale rang them up. */
+export function dayReturnRow(
+  sale: DaySaleRow,
+  returns: readonly {
+    readonly at: number;
+    readonly amount: number;
+    readonly exchanged: boolean;
+  }[],
+  lines: readonly { readonly name: string; readonly qty: number }[],
+): DayReturnRow {
+  return {
+    ...sale,
+    itemNames: [...new Set(lines.map((line) => line.name))],
+    pieces: lines.reduce((sum, line) => sum + line.qty, 0),
+    exchanged: returns.every((one) => one.exchanged),
+    back: {
+      at: Math.max(...returns.map((one) => one.at)),
+      amount: returns.reduce((sum, one) => sum + one.amount, 0),
+    },
+  };
 }
 
 export const dayReturnsQuery = {

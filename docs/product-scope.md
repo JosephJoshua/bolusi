@@ -1221,7 +1221,8 @@ checked by the server, and the whole sale works offline.
   printer and roll in Settings, apart from the slip printer; a phone prints through the system
   dialog. Riwayat penjualan (a "Riwayat" section in Jual on the phone, a page under Jual on
   the PC) lists the store's sales one store day at a time with the day's count and takings (as Laporan
-  counts them: a return comes off the day it came back, never the day of the sale),
+  counts them: a return comes off the day it came back, never the day of the sale, and has its
+  own row there when the sale is from an earlier day, opening that sale),
   searched across every day by number, item, customer or total, and downloads for owners; a sale opens to its
   lines and payments with its receipt to print again or send. "Beri diskon" takes one amount
   off the whole sale with a reason: an owner has no limit, a Manajer is held to the store's

@@ -5,6 +5,7 @@ import {
   formatDayInText,
   formatDayTime,
   formatMoney,
+  formatSignedMoney,
   formatTime,
   keepCodeWhole,
   t,
@@ -55,7 +56,8 @@ import {
 } from '../../screen-kit/table-view.js';
 import {
   SALE_ROWS,
-  saleFlag,
+  rowAmount,
+  saleFlags,
   saleWhoLines,
   useSalesDay,
   useSalesSearch,
@@ -66,7 +68,7 @@ import { tsales } from '../i18n.js';
 import { roundingText } from '../cash-rounding.js';
 import { paketsSaving } from '../paket.js';
 import { hasAdjustments, paketLabel } from '../paket-copy.js';
-import type { DaySaleRow } from '../queries.js';
+import { rowTime, type DaySaleRow } from '../queries.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
@@ -150,13 +152,13 @@ export function SalesHistoryPage({
     (): ColumnDef<DaySaleRow, unknown>[] => [
       {
         id: 'time',
-        accessorFn: (row) => row.soldAt,
+        accessorFn: rowTime,
         header: tsales('sales.history.col.time'),
         // A search lists other days too, each named.
         meta: { track: searching ? '132px' : '72px' },
         cell: ({ row: { original } }) => (
           <span className="tabular text-body text-text-muted">
-            {searching ? formatDayTime(original.soldAt, now()) : formatTime(original.soldAt)}
+            {searching ? formatDayTime(rowTime(original), now()) : formatTime(rowTime(original))}
           </span>
         ),
       },
@@ -210,29 +212,38 @@ export function SalesHistoryPage({
       },
       {
         id: 'total',
-        accessorFn: (row) => row.total,
+        accessorFn: rowAmount,
         header: tsales('sales.history.col.total'),
         meta: { track: '136px', align: 'end' },
         cell: ({ row: { original } }) => {
           // A cancelled sale stays listed, struck through, and leaves the day's total.
-          const flag = saleFlag(original, owed.get(original.id) ?? 0);
+          const flags = saleFlags(original, owed.get(original.id) ?? 0);
           const amount = (
             <span
               className={
-                flag?.kind === 'cancelled'
+                original.cancelled
                   ? 'tabular text-body text-text-muted line-through'
                   : 'tabular text-body font-semibold text-text'
               }
             >
-              {formatMoney(original.total)}
+              {original.back === undefined
+                ? formatMoney(original.total)
+                : formatSignedMoney(rowAmount(original))}
             </span>
           );
-          return flag === null ? (
+          return flags.length === 0 ? (
             amount
           ) : (
             <span className="flex flex-col items-end gap-1">
               {amount}
-              <Chip label={flag.text} icon={FLAG_ICON[flag.kind]} tone={flag.tone} />
+              {flags.map((flag) => (
+                <Chip
+                  key={flag.kind}
+                  label={flag.text}
+                  icon={FLAG_ICON[flag.kind]}
+                  tone={flag.tone}
+                />
+              ))}
             </span>
           );
         },
@@ -316,7 +327,8 @@ export function SalesHistoryPage({
                 {/* With a sale open the table is narrow: the day's count and total wait for it to close. */}
                 {history.summary === null || selected !== null ? null : (
                   <span
-                    className="tabular ml-2 whitespace-nowrap text-body text-text-muted"
+                    // What came back stands on a line of its own, so the row never cuts it.
+                    className={`tabular ml-2 whitespace-pre text-text-muted ${history.summary.includes('\n') ? 'text-small' : 'text-body'}`}
                     data-testid={`${testId}.summary`}
                   >
                     {history.summary}

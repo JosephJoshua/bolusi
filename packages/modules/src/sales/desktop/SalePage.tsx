@@ -58,7 +58,7 @@ import { QrisDialog } from '../../money/desktop/QrisDialog.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
 import { takesPayments } from '../customer-owed.js';
 import { BonPayDialog } from './BonPayDialog.js';
-import { useJustOpened, useSettledValue } from '../../screen-kit/index.js';
+import { useJustOpened, useSettledValue, useToastScope } from '../../screen-kit/index.js';
 import {
   ActionError,
   QueryPanel,
@@ -102,6 +102,11 @@ export interface SalePageProps {
   readonly onOpenPrinterSettings?: (() => void) | undefined;
   /** A sale to start for a customer picked on their page (`useSellTo`). */
   readonly sellTo?: SellTo | null | undefined;
+}
+
+/** A dialog over the till: the till's own notes go, and one the dialog's step raises stays. */
+function useDialogScope(open: boolean): void {
+  useToastScope(open ? 'sell:dialog' : null, { over: true });
 }
 
 /** Header buttons show their words once the window leaves the search its room. */
@@ -191,6 +196,19 @@ export function SalePage({
     else buttons[Math.min(next, buttons.length - 1)]?.focus();
   };
   const [picking, setPicking] = useState(false);
+  // "… masuk keranjang" is about the cart in hand: it goes once that is saved, held or emptied, and
+  // while a dialog is open.
+  useToastScope(
+    sale.done?.saleId ?? sale.quoteSaved?.quoteId ?? `sell:cart${String(sale.cartKey)}`,
+  );
+  useDialogScope(
+    picking ||
+      viewingHeld ||
+      readingOrder ||
+      pickingPaket ||
+      addingItem !== null ||
+      pricing !== null,
+  );
   const closing = (set: (open: boolean) => void) => (): void => {
     set(false);
     backToSearch();
@@ -213,7 +231,14 @@ export function SalePage({
     otherCount === 0
       ? null
       : {
-          count: otherCount,
+          short: tsales(
+            sale.paidCarts.length > 0 && sale.held.length > 0
+              ? 'sales.held.bothShort'
+              : sale.paidCarts.length > 0
+                ? 'sales.paid.short'
+                : 'sales.held.short',
+            { count: otherCount },
+          ),
           label:
             sale.paidCarts.length > 0 && sale.held.length > 0
               ? tsales('sales.held.bothCount', { count: otherCount })
@@ -240,7 +265,7 @@ export function SalePage({
             clearLabel={t('core.action.clearSearch')}
             shortcut="/"
             autoFocus
-            className="w-full min-w-[228px] max-w-[520px]"
+            className="w-full min-w-[204px] max-w-[520px]"
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
@@ -272,17 +297,19 @@ export function SalePage({
           ) : null}
           {otherCarts === null ? null : (
             // Paid and held carts open the same list: one button, so the bar never squeezes the search.
-            // Its count tells it apart, so its words are the first to leave: below 1600 the count
-            // stays, with the words as its name and tooltip.
+            // Below 1600 it says "1 ditahan" in place of the longer words and the icon: a bare
+            // number beside a cart read as what is in the cart in hand.
             <Button
               label={otherCarts.label}
               icon={sale.paidCarts.length > 0 ? ShoppingCart : PauseCircle}
               variant="secondary"
               size="field"
               onClick={() => setViewingHeld(true)}
-              className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"
+              className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden max-[1599px]:[&>svg]:hidden"
               trailing={
-                <b className="tabular font-semibold min-[1600px]:hidden">{otherCarts.count}</b>
+                <b className="tabular whitespace-nowrap font-semibold min-[1600px]:hidden">
+                  {otherCarts.short}
+                </b>
               }
               title={otherCarts.label}
               aria-label={otherCarts.label}
@@ -835,6 +862,15 @@ function CartPane({
   const [discounting, setDiscounting] = useState(false);
   const [payingOld, setPayingOld] = useState(false);
   const [readingKtp, setReadingKtp] = useState(false);
+  useDialogScope(
+    clearing ||
+      dropping ||
+      quoting ||
+      payingOld ||
+      readingKtp ||
+      sale.changeCheck.asking !== null ||
+      sale.payment.qris.open !== null,
+  );
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const next = saleNextStep(sale);
   // An empty cart says what to do in its own panel, so the footer does not say it again.

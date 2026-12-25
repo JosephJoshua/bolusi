@@ -161,7 +161,10 @@ for (const [width, height] of [
     await search.fill('BN54');
     await search.press('Enter');
     await expect(
-      page.getByTestId('toast').filter({ visible: true, hasText: 'menunggu persetujuan' }).first(),
+      page
+        .getByTestId('toast')
+        .filter({ visible: true, hasText: 'Tunggu persetujuan diskon' })
+        .first(),
     ).toBeVisible();
     await check(`discount-waiting-${size}`);
     await page.getByTestId('sales.desk.sell.cart.hold').click();

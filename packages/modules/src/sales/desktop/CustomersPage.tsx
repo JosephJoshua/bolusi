@@ -901,6 +901,11 @@ function CustomerPane({
                                 {line.flag === null ? null : (
                                   <Chip label={line.flag.text} icon={Undo2} tone={line.flag.tone} />
                                 )}
+                                {line.now === null ? null : (
+                                  <span className="tabular whitespace-nowrap text-small text-text-muted">
+                                    {line.now}
+                                  </span>
+                                )}
                               </span>
                             </>
                           );

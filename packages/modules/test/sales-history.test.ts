@@ -11,9 +11,9 @@ import { everyRow, tableView, viewRows } from '../src/screen-kit/table-view.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { describeSalesApproval } from '../src/sales/approval-copy.js';
 import { SALES_APPROVAL_KIND } from '../src/sales/constants.js';
-import { SALE_ROWS, daySummary, saleFlag } from '../src/sales/history.js';
+import { SALE_ROWS, dayRows, daySummary, saleFlagLine, saleFlags } from '../src/sales/history.js';
 import { registerSalesCatalog } from '../src/sales/i18n.js';
-import type { DaySaleRow } from '../src/sales/queries.js';
+import type { DayReturnRow, DaySaleRow } from '../src/sales/queries.js';
 import { returnTotals, saleAfterReturns } from '../src/sales/sale-return.js';
 import { salesSheet } from '../src/sales/sheets.js';
 
@@ -66,21 +66,52 @@ describe('Riwayat penjualan', () => {
 
   test("the day's takings are its sales as sold, less what came back that day", () => {
     const of = (rows: readonly DaySaleRow[], returned: number) =>
-      daySummary({ rows, returned })?.replace(/\s+/g, ' ') ?? null;
+      daySummary({
+        rows,
+        returns: returned === 0 ? [] : [{ ...sales[1]!, back: { at: 0, amount: returned } }],
+      })?.replace(/[^\S\n]+/g, ' ') ?? null;
     expect(of(sales, 0)).toBe('2 penjualan · Rp 910.000');
     // Brought back on a later day: that day's figure moves, never this one's.
     expect(of([sales[0]!, { ...sales[1]!, returned: 380_000 }], 0)).toBe(
       '2 penjualan · Rp 910.000',
     );
     expect(of(sales, 380_000)).toBe(
-      '2 penjualan · Rp 910.000 · Retur Rp 380.000 · Setelah retur Rp 530.000',
+      '2 penjualan · Rp 910.000\nRetur Rp 380.000 · Setelah retur Rp 530.000',
     );
     // A cancelled sale counts nowhere; a day may only take goods back.
     expect(of([{ ...sales[0]!, cancelled: true }], 380_000)).toBe('Retur Rp 380.000');
     expect(of([sales[0]!], 380_000)).toBe(
-      '1 penjualan · Rp 150.000 · Retur Rp 380.000 · Setelah retur −Rp 230.000',
+      '1 penjualan · Rp 150.000\nRetur Rp 380.000 · Setelah retur −Rp 230.000',
     );
     expect(of([], 0)).toBeNull();
+  });
+
+  test('a day lists what came back of an earlier sale, and leaves its own sales as they are', () => {
+    const [today, earlier] = [sales[0]!, sales[1]!];
+    const day = Date.UTC(2026, 11, 9);
+    const back = (row: DaySaleRow, at: number, amount: number): DayReturnRow => ({
+      ...row,
+      back: { at, amount },
+    });
+    const old = { ...earlier, id: 'old', soldAt: day - 86_400_000 };
+    const rows = dayRows(
+      {
+        rows: [today],
+        returns: [back(today, today.soldAt + 1, 50_000), back(old, today.soldAt + 2, 60_000)],
+      },
+      day,
+    );
+    expect(rows.map((row) => [row.id, SALE_ROWS.value(row, 'total')])).toEqual([
+      ['old', -60_000],
+      [today.id, today.total],
+    ]);
+    expect(saleFlagLine(rows[0]!, 0)?.text).toMatch(/^Retur,\sterjual\skemarin/);
+    const sheet = salesSheet('Riwayat');
+    const cell = (row: DaySaleRow, at: number) => sheet.columns.at(at)!.value(row);
+    expect(rows.map((row) => [cell(row, -2), cell(row, -1)])).toEqual([
+      [null, 60_000],
+      [today.total, null],
+    ]);
   });
 
   test('an opened sale says what came back, what is left and what still goes to the customer', () => {
@@ -113,6 +144,7 @@ describe('Riwayat penjualan', () => {
       'Jumlah',
       'Kasir',
       'Total',
+      'Retur',
     ]);
     expect(sheet.columns.map((column) => column.value(anonymous))).toEqual([
       anonymous.soldAt,
@@ -122,6 +154,7 @@ describe('Riwayat penjualan', () => {
       2,
       'Siti Rahayu',
       760_000,
+      null,
     ]);
   });
 });
@@ -129,10 +162,15 @@ describe('Riwayat penjualan', () => {
 describe('the sign a listed sale carries', () => {
   const sale = sales[0]!;
   test('a sale still owing on bon says how much, unless it was cancelled', () => {
-    expect(saleFlag(sale, 20_000)).toMatchObject({ kind: 'bon', text: 'Bon Rp 20.000' });
-    expect(saleFlag({ ...sale, cancelled: true }, 20_000)?.kind).toBe('cancelled');
-    expect(saleFlag({ ...sale, returned: 50_000 }, 0)?.kind).toBe('returned');
-    expect(saleFlag(sale, 0)).toBeNull();
+    const kinds = (row: DaySaleRow, owed: number) => saleFlags(row, owed).map((flag) => flag.kind);
+    expect(saleFlags(sale, 20_000)).toMatchObject([{ kind: 'bon', text: 'Bon Rp 20.000' }]);
+    expect(kinds({ ...sale, cancelled: true, returned: 50_000 }, 20_000)).toEqual(['cancelled']);
+    expect(kinds({ ...sale, returned: 50_000 }, 0)).toEqual(['returned']);
+    expect(kinds(sale, 0)).toEqual([]);
+  });
+  test('a bon sale with a return says both', () => {
+    const line = saleFlagLine({ ...sale, returned: 35_000 }, 115_000);
+    expect(line?.text.replace(/\s/g, ' ')).toBe('Retur Rp 35.000 · Bon Rp 115.000');
   });
 });
 
