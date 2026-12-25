@@ -124,6 +124,29 @@ test('an owner gives a Manajer a sign-in; the Manajer may only ask for a browser
   expect(body['requestStores']).toEqual([{ id: storeId, name: 'S' }]);
 });
 
+test('a new password ends the person’s other sign-ins, keeping the one that changed it', async () => {
+  const { owner, rina } = await setup();
+  await setWebLogin(owner, rina);
+  const elsewhere = (await signedInRina()).control;
+  h.clock.advance(1);
+  const here = (await signedInRina()).control;
+  const works = async (bearer: string) =>
+    (await call('GET', '/v1/devices/requests', { bearer })).status !== 401;
+  expect([await works(elsewhere), await works(here)]).toEqual([true, true]);
+
+  const changed = await call('POST', '/v1/auth/password', {
+    bearer: here,
+    body: { currentPassword: MANAGER_PASSWORD, newPassword: 'Rina-Password-2027' },
+  });
+  expect(changed.status).toBe(200);
+  expect([await works(elsewhere), await works(here)]).toEqual([false, true]);
+
+  // An owner giving them a new sign-in ends every one made with the old.
+  expect((await setWebLogin(owner, rina)).status).toBe(200);
+  expect(await works(here)).toBe(false);
+  expect(await works(owner)).toBe(true);
+});
+
 test('giving or taking a sign-in from a shared device takes the approval PIN', async () => {
   // A password signs in where the person's decisions are proven, and sets their approval PIN: an
   // owner's sign-in PIN, seen at the counter, must not be enough to hand one out.

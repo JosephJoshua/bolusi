@@ -40,3 +40,22 @@ export async function mintControlSession(
 
   return { token, sessionId, expiresAt };
 }
+
+/**
+ * End `userId`'s open control sessions: whoever signed in with a password that no longer holds is
+ * out. `exceptToken` keeps the one the change itself was made with, which knew the old password.
+ */
+export async function revokeControlSessions(
+  db: TenantDb,
+  userId: string,
+  now: number,
+  exceptToken?: string,
+): Promise<void> {
+  let query = db
+    .updateTable('controlSessions')
+    .set({ revokedAt: BigInt(now) })
+    .where('userId', '=', userId)
+    .where('revokedAt', 'is', null);
+  if (exceptToken !== undefined) query = query.where('tokenHash', '!=', sha256Hex(exceptToken));
+  await query.execute();
+}

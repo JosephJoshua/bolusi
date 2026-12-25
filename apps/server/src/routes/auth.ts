@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { resolveActingUser } from '../auth/acting-user.js';
-import { mintControlSession } from '../auth/control-sessions.js';
+import { mintControlSession, revokeControlSessions } from '../auth/control-sessions.js';
 import { storesGranting } from '../auth/permissions.js';
 import { appendAudit } from '../identity/audit.js';
 import { IdentityError, withIdentityErrors } from '../identity/errors.js';
@@ -288,6 +288,12 @@ export function createAuthRouter(deps: ServerDeps) {
               .set({ passwordVerifier: newVerifier })
               .where('id', '=', acting.userId)
               .execute();
+            await revokeControlSessions(
+              db,
+              acting.userId,
+              t,
+              c.req.header('Authorization')?.replace(/^Bearer /i, ''),
+            );
             await appendAudit(db, acting.tenantId, {
               actorUserId: acting.userId,
               action: 'password.changed',
