@@ -88,6 +88,14 @@ for (const [width, height] of [
     await expect(page.getByTestId('sales.desk.customers')).toBeVisible();
     await expect(page.getByTestId('sales.desk.customers.pane')).toContainText(name);
     await check(`customer-${size}`);
+    // "Kembali" returns to the servisan it was opened from; so does Alt+Left.
+    await page.getByTestId('desktop.backTo').click();
+    await expect(customer).toBeVisible();
+    await expect(page.getByTestId('desktop.backTo')).toHaveCount(0);
+    await customer.click();
+    await expect(page.getByTestId('sales.desk.customers.pane')).toContainText(name);
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(customer).toBeVisible();
 
     // A kasbon in Kas names the person and opens their pay.
     await openPlace(page, 'Tim');
@@ -107,5 +115,8 @@ for (const [width, height] of [
     await person.click();
     await expect(page.getByTestId('pay.desk.person')).toContainText('Budi Santoso');
     await check(`kasbon-person-${size}`);
+    // A place picked in the sidebar is not somewhere to come back from.
+    await nav('Kas');
+    await expect(page.getByTestId('desktop.backTo')).toHaveCount(0);
   });
 }

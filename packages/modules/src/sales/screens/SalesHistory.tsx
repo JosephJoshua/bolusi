@@ -438,14 +438,11 @@ export function SaleDetailStep({
                 <Fact
                   label={tsales('sales.receipt.customer')}
                   value={sale.customerName ?? ''}
-                  action={
-                    <TextButton
-                      label={tsales('sales.history.detail.open')}
-                      accessibilityLabel={tsales('sales.history.detail.customer')}
-                      onPress={() => onOpenCustomer(receipt.customerId!)}
-                      testID={`${testID}.customer`}
-                    />
-                  }
+                  opens={{
+                    label: tsales('sales.history.detail.customer'),
+                    onPress: () => onOpenCustomer(receipt.customerId!),
+                    testID: `${testID}.customer`,
+                  }}
                   wide
                   testID={`${testID}.buyer`}
                 />
@@ -457,14 +454,11 @@ export function SaleDetailStep({
               <Fact
                 label={tsales('sales.exchange.fromLabel')}
                 value={exchange.from.saleNumber}
-                action={
-                  <TextButton
-                    label={tsales('sales.history.detail.open')}
-                    accessibilityLabel={`${tsales('sales.history.detail.open')} ${exchange.from.saleNumber}`}
-                    onPress={() => onOpenSale(exchange.from!.saleId)}
-                    testID={`${testID}.exchangedFromOpen`}
-                  />
-                }
+                opens={{
+                  label: `${tsales('sales.history.detail.open')} ${exchange.from.saleNumber}`,
+                  onPress: () => onOpenSale(exchange.from!.saleId),
+                  testID: `${testID}.exchangedFromOpen`,
+                }}
                 wide
                 testID={`${testID}.exchangedFrom`}
               />

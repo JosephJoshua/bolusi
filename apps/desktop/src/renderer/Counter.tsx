@@ -238,7 +238,7 @@ import { EverywhereControl } from './Everywhere.js';
 import { pickQuestionFile } from './assistant/QuestionFiles.js';
 import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
-import { BackToAnswer } from './assistant/BackToAnswer.js';
+import { BackBar } from './BackBar.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { TaskDraftCard } from './assistant/TaskDraftCard.js';
 import { ChatPage } from './chat/ChatPage.js';
@@ -815,13 +815,32 @@ function CounterPages({
   useEffect(() => {
     setFromAnswer((from) => (from === page.kind ? from : null));
   }, [page.kind]);
+  // Where a record another page opened goes back to: the pages come from, the latest last.
+  const [cameFrom, setCameFrom] = useState<
+    readonly { readonly from: Page; readonly to: Page['kind'] }[]
+  >([]);
+  useEffect(() => {
+    setCameFrom((steps) => (steps.length === 0 || steps.at(-1)!.to === page.kind ? steps : []));
+  }, [page.kind]);
+  const jumping = useRef(false);
+  /** Runs what opens a record, noting this page as the one its "Kembali" returns to. */
+  const jump = (open: () => void): void => {
+    jumping.current = true;
+    try {
+      open();
+    } finally {
+      jumping.current = false;
+    }
+  };
   const go = (next: Page): void => {
+    const jumped = jumping.current && next.kind !== page.kind;
     const { kind, ...at } = next;
     const aimed = Object.values(at).some((value) => value !== undefined);
     if (kind !== page.kind || aimed) {
       leave(() => {
         if (aimed) setVisit((n) => n + 1);
         setPage(next);
+        if (jumped) setCameFrom((steps) => [...steps, { from: page, to: next.kind }]);
       });
     }
   };
@@ -1375,7 +1394,7 @@ function CounterPages({
       : (prefill: CostPrefill): void =>
           go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'move', prefill } } });
   /** Every name and number on these screens that stands for a record, each opened where it lives. */
-  const openRecord = (record: {
+  const openHere = (record: {
     readonly kind: OpenedKind;
     readonly id: string;
     readonly at: number;
@@ -1420,6 +1439,7 @@ function CounterPages({
         go({ kind: 'purchasing', returnId: id });
     }
   };
+  const openRecord = (record: Parameters<typeof openHere>[0]): void => jump(() => openHere(record));
   const records = recordOpener(placesShown, repair, openRecord);
   // Cards in the chat: a record of each place this person has here, found by that place's own
   // search, read by its own read, and opened where it lives.
@@ -1657,7 +1677,24 @@ function CounterPages({
           </TitleBar>
           {practiceBar}
           {fromAnswer === page.kind ? (
-            <BackToAnswer onBack={() => go({ kind: 'assistant' })} />
+            <BackBar
+              label={t('auth.assistant.backTo')}
+              onBack={() => go({ kind: 'assistant' })}
+              testId="desktop.assistant.backTo"
+            />
+          ) : cameFrom.at(-1)?.to === page.kind ? (
+            <BackBar
+              label={t('core.action.back')}
+              onBack={() => {
+                const { from } = cameFrom.at(-1)!;
+                leave(() => {
+                  setCameFrom(cameFrom.slice(0, -1));
+                  setVisit((n) => n + 1);
+                  setPage(from);
+                });
+              }}
+              testId="desktop.backTo"
+            />
           ) : null}
         </>
       }
@@ -2043,7 +2080,7 @@ function CounterPages({
             documentPrinter={documentPrinter}
             onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
             open={page.open}
-            onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}
+            onOpenCustomer={(customerId) => jump(() => go({ kind: 'customers', customerId }))}
             onExchange={
               showsSale
                 ? (exchange) => go({ kind: 'sell', sellTo: { nonce: Date.now(), exchange } })
@@ -2062,11 +2099,10 @@ function CounterPages({
                 ? (customer) => go({ kind: 'sell', sellTo: { nonce: Date.now(), customer } })
                 : undefined
             }
-            onOpenSale={(saleId, soldAt) => go({ kind: 'salesHistory', open: { saleId, soldAt } })}
-            onOpenTicket={(ticketId) => {
-              setSelectedTicketId(ticketId);
-              go({ kind: 'board' });
-            }}
+            onOpenSale={(saleId, soldAt) =>
+              jump(() => go({ kind: 'salesHistory', open: { saleId, soldAt } }))
+            }
+            onOpenTicket={(ticketId) => jump(() => openTicket(ticketId))}
           />
         </SalesRuntimeProvider>
       ) : page.kind === 'priceCheck' &&
@@ -2128,9 +2164,11 @@ function CounterPages({
           onOpenList={openFromAttention}
           onOpenOrder={(orderId) => {
             setOrdersFilter('done');
-            go({ kind: 'purchasing', orderId });
+            jump(() => go({ kind: 'purchasing', orderId }));
           }}
-          onOpenPay={visiting || !showsPay ? undefined : (userId) => go({ kind: 'pay', userId })}
+          onOpenPay={
+            visiting || !showsPay ? undefined : (userId) => jump(() => go({ kind: 'pay', userId }))
+          }
           onOpenReport={
             visiting || overview === undefined
               ? undefined
@@ -2141,19 +2179,21 @@ function CounterPages({
               ? undefined
               : (returnId) => {
                   setOrdersFilter('returns');
-                  go({ kind: 'purchasing', returnId });
+                  jump(() => go({ kind: 'purchasing', returnId }));
                 }
           }
-          onOpenTicket={showsRepair ? openTicket : undefined}
+          onOpenTicket={showsRepair ? (ticketId) => jump(() => openTicket(ticketId)) : undefined}
           onOpenCustomer={
             showsSalesRecords && sales !== null
-              ? (customerId) => go({ kind: 'customers', customerId })
+              ? (customerId) => jump(() => go({ kind: 'customers', customerId }))
               : undefined
           }
           onRecordCost={recordCost}
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startIntakeFrom}
-          onOpenPart={openPartPage}
+          onOpenPart={
+            openPartPage === undefined ? undefined : (itemId) => jump(() => openPartPage(itemId))
+          }
           visiting={visiting}
           heldWork={settings.staff?.heldWork}
           browsers={

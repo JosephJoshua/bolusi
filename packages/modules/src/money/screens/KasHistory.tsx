@@ -495,14 +495,11 @@ export function VoidPaymentStep({
           <Fact
             label={tm(entry.documentKind === null ? 'money.history.party' : 'money.history.bill')}
             value={link.label}
-            action={
-              <TextButton
-                label={tm('money.history.openBill')}
-                accessibilityLabel={tm('money.history.openDocument', { label: link.label })}
-                onPress={link.open}
-                testID={`${testID}.document`}
-              />
-            }
+            opens={{
+              label: tm('money.history.openDocument', { label: link.label }),
+              onPress: link.open,
+              testID: `${testID}.document`,
+            }}
             wide
             testID={`${testID}.bill`}
           />
