@@ -672,6 +672,9 @@ const source = {
           micFailed: 'Mikrofon gagal dinyalakan. Tutup aplikasi lain yang menggunakan mikrofon.',
         },
         idleLocked: 'Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan.',
+        manualLocked: 'Layar dikunci. Data servisan baru tetap tersimpan.',
+        sessionEnded: 'Sesi berakhir. Masukkan PIN untuk masuk kembali.',
+        removed: 'Akun ini tidak dapat lagi masuk di toko ini. Hubungi pemilik toko.',
       },
       limits: {
         loadFailed: 'Batas wewenang gagal dimuat.',
@@ -3645,6 +3648,9 @@ export const resources = {
             micFailed: 'The microphone won’t start. Close other apps that use it.',
           },
           idleLocked: 'Locked after a while unused. Unsaved intakes are kept.',
+          manualLocked: 'The screen is locked. Unsaved intakes are kept.',
+          sessionEnded: 'The session ended. Enter your PIN to sign in again.',
+          removed: 'This account can no longer sign in at this store. Ask the store owner.',
         },
         limits: {
           loadFailed: 'The limits could not be loaded.',

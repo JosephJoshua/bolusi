@@ -390,7 +390,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
   });
   person.subscribe(() => {
     if (person.status() === 'ended' && person.userId() === manager.current?.userId) {
-      void person.end().then(() => shell.lockNow());
+      void person.end().then(() => shell.lockNow('session_ended'));
     }
   });
   const beginPerson = async (userId: string, pin: string): Promise<void> => {
@@ -531,6 +531,8 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
           readPeopleNames(db),
         ]);
         names = everyone;
+        // The screen locks even when recording it fails.
+        await shell.keepSignIns(directory.map((user) => user.id)).catch(() => undefined);
         // Someone who left the roster can never unlock again: drop their saved drafts. Best
         // effort, so a failed delete never costs the switcher its list.
         await deleteWorkExcept(

@@ -9,18 +9,26 @@ import {
   switcherState,
   type SwitcherUser,
 } from '@bolusi/device/models/switcher/model';
+import type { LockReason } from '@bolusi/device/session/shell-session';
 import { Avatar, Banner, Button, Chip, SearchField, Skeleton, StatePanel } from '@bolusi/ui-web';
 import { KeyRound, Lock, UserX } from 'lucide-react';
 import { useState } from 'react';
 
 import { AuthHeading, AuthLayout } from './AuthLayout.js';
 
+const LOCK_KEY = {
+  idle_lock: 'auth.pc.idleLocked',
+  manual_lock: 'auth.pc.manualLocked',
+  session_ended: 'auth.pc.sessionEnded',
+  removed: 'auth.pc.removed',
+} as const satisfies Record<LockReason, string>;
+
 export function SwitcherScreen({
   storeName,
   users,
   usersError,
   pinRows,
-  locked,
+  lockReason,
   current,
   onPick,
   onBack,
@@ -30,8 +38,8 @@ export function SwitcherScreen({
   readonly users: readonly SwitcherUser[] | null;
   readonly usersError: string | null;
   readonly pinRows: Readonly<Record<string, PinAttemptRow | null>>;
-  /** An idle lock or "Kunci layar" ended the session: say the work is safe. */
-  readonly locked: boolean;
+  /** Why the session ended, said over the list; null when nothing is locked. */
+  readonly lockReason: LockReason | null;
   /** Who is signed in while they choose someone else; null at the lock or before anyone. */
   readonly current: { readonly id: string; readonly name: string } | null;
   readonly onPick: (user: SwitcherUser) => void;
@@ -45,7 +53,9 @@ export function SwitcherScreen({
   return (
     <AuthLayout storeName={storeName} width="wide" testId="switcher">
       <AuthHeading title={t('auth.switcher.title')} />
-      {locked ? <Banner tone="info" message={t('auth.pc.idleLocked')} className="mb-6" /> : null}
+      {lockReason === null ? null : (
+        <Banner tone="info" message={t(LOCK_KEY[lockReason])} className="mb-6" />
+      )}
       {state.kind === 'loading' ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-busy>
           {Array.from({ length: 6 }, (_, index) => (
@@ -83,7 +93,7 @@ export function SwitcherScreen({
           onPick={onPick}
         />
       )}
-      {current === null || locked ? null : (
+      {current === null || lockReason !== null ? null : (
         <div className="mt-6 flex justify-center">
           <Button
             label={t('auth.pc.backTo', { name: current.name })}
