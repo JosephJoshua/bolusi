@@ -28,7 +28,7 @@ import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
 import { entryDiscardCopy } from '../discard-copy.js';
 import { useDiscardConfirm } from './discard.js';
-import { useStepGuard } from './leave-step.js';
+import { useStepInView } from './leave-step.js';
 
 /**
  * Render a read's loading, unauthorized and error states, and `ready` through `children`. A missing
@@ -152,6 +152,7 @@ export function FlowScreen({
   account = false,
   title,
   dirty,
+  over = false,
   onBack,
   hideBack = false,
   primaryLabel,
@@ -188,6 +189,8 @@ export function FlowScreen({
    * draft is kept. `asks`: the step asks by itself (`useDiscardConfirm`, with its own words).
    */
   readonly dirty: boolean | 'asks';
+  /** Opened over a form in place of it, and back on it after: leaving for elsewhere asks there. */
+  readonly over?: boolean | undefined;
   readonly onBack: () => void;
   /** A page beside its list on a wide screen: the list is the way back, so no back arrow. */
   readonly hideBack?: boolean | undefined;
@@ -247,9 +250,10 @@ export function FlowScreen({
     // A stale step cannot be finished, so there is nothing left to keep.
     dirty: dirty === true && staleNow === null,
     copy: entryDiscardCopy(),
-    onRegisterDiscardGuard: useStepGuard(),
     testID,
   });
+  const back = hideBack ? undefined : () => discard.requestLeave(onBack);
+  useStepInView(back === undefined ? null : { back, close: onBack, asks: dirty !== false, over });
   return (
     <AppShell
       scrollable
@@ -257,7 +261,7 @@ export function FlowScreen({
       wide={wide}
       title={title}
       titleVariant="detail"
-      onBack={hideBack ? undefined : () => discard.requestLeave(onBack)}
+      onBack={back}
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={account ? chrome.avatar : null}
