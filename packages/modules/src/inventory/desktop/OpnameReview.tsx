@@ -69,7 +69,9 @@ export function OpnameReview({
     // `how` is the same each render.
     [lines, view, synonyms],
   );
-  const pickable = new Set(recountable(review.lines).map((line) => line.itemId));
+  const sendable = recountable(review.lines, review.opname.stage);
+  const pickable = new Set(sendable.map((line) => line.itemId));
+  const boxes = new Set(sendable.map(reviewLineKey));
   // The worth column only when costs may be seen and some difference has a price.
   const costs =
     review.lossValue !== null &&
@@ -83,7 +85,7 @@ export function OpnameReview({
     else next.add(itemId);
     setPicked(next);
   };
-  const columns = reviewColumns({ costs, canRecount, picked, pickable, toggle, testId });
+  const columns = reviewColumns({ costs, canRecount, picked, boxes, toggle, testId });
   const chosen = [...picked].filter((itemId) => pickable.has(itemId));
 
   return (
@@ -195,14 +197,15 @@ function reviewColumns({
   costs,
   canRecount,
   picked,
-  pickable,
+  boxes,
   toggle,
   testId,
 }: {
   readonly costs: boolean;
   readonly canRecount: boolean;
   readonly picked: ReadonlySet<string>;
-  readonly pickable: ReadonlySet<string>;
+  /** The lines with a tick box, by `reviewLineKey`. */
+  readonly boxes: ReadonlySet<string>;
   readonly toggle: (itemId: string) => void;
   readonly testId: string;
 }): Column[] {
@@ -214,8 +217,8 @@ function reviewColumns({
       enableSorting: false,
       meta: { track: '44px' },
       cell: ({ row: { original: line } }) =>
-        // A part is sent back whole; its box sits on the lines that were counted.
-        pickable.has(line.itemId) && line.counted !== null ? (
+        // A part is sent back whole: its box sits on each of its lines that may be.
+        boxes.has(reviewLineKey(line)) ? (
           <button
             type="button"
             role="checkbox"

@@ -26,6 +26,7 @@ import {
   startableCategories,
   sheetFilterCount,
   sheetLinesShown,
+  sheetNumbers,
   type ApproveProblem,
   type SheetFilter,
   type StartDraft,
@@ -94,6 +95,26 @@ export function useSubmitOpname(
   };
 }
 
+/** The last question before counting ends: what is still uncounted, or the recounts that block it. */
+export function submitQuestion(
+  opname: Pick<OpnameRow, 'partCount' | 'countedCount' | 'recountCount'>,
+): { readonly message: string; readonly blocked: boolean } {
+  if (opname.recountCount > 0) {
+    return {
+      message: ti('inventory.opname.submit.recount', { count: opname.recountCount }),
+      blocked: true,
+    };
+  }
+  const left = opname.partCount - opname.countedCount;
+  return {
+    message:
+      left > 0
+        ? ti('inventory.opname.submit.message', { count: left })
+        : ti('inventory.opname.submit.messageAll'),
+    blocked: false,
+  };
+}
+
 /**
  * Saves one part's count, as the phone counts: a number for one part at a time, then on to the
  * next. Counts from a paper sheet carry it, so they are judged as of its printing.
@@ -103,10 +124,10 @@ export function useCountPart(
   sheetId: string | null,
 ): {
   readonly runner: ActionRunner;
-  /** Saves the part's stock count, and its Rusak count unless that is null (not counted). */
+  /** Saves the part's stock count and its Rusak count, each unless null (nothing new counted). */
   readonly save: (
     itemId: string,
-    counted: number,
+    counted: number | null,
     rusak: number | null,
     onDone: () => void,
   ) => void;
@@ -117,9 +138,13 @@ export function useCountPart(
     runner,
     save: (itemId, counted, rusak, onDone) => {
       const counts = [
-        { itemId, counted },
+        ...(counted === null ? [] : [{ itemId, counted }]),
         ...(rusak === null ? [] : [{ itemId, counted: rusak, rusak: true }]),
       ];
+      if (counts.length === 0) {
+        onDone();
+        return;
+      }
       void runner
         .run(() => runtime.run('countOpname', { opnameId, sheetId, counts }))
         .then((result) => {
@@ -191,11 +216,20 @@ export interface ApproveOpnameForm extends NotedAction {
   readonly outlook: { readonly review: OpnameReview | null; readonly adjusted: number } | null;
   /** This person's loss limit; null for no limit (the owner). */
   readonly limit: number | null;
+  /**
+   * What approving still depends on, said before it is pressed: the worth of the missing pieces is
+   * not readable here, so the server checks the limit; or some of them have no buy price.
+   */
+  readonly caution: 'serverJudges' | 'unpriced' | null;
   readonly blocked: ApproveBlock | null;
 }
 
 /** Approves the counts, adjusting stock; a Manajer within their limit and never their own count. */
-export function useApproveOpname(opname: OpnameRow, onDone: () => void): ApproveOpnameForm {
+export function useApproveOpname(
+  opname: OpnameRow,
+  /** `checked` false: the server has still to check the limit, so stock may yet stay as it was. */
+  onDone: (checked: boolean) => void,
+): ApproveOpnameForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const [missingAsZero, setMissingAsZero] = useState(false);
@@ -214,14 +248,16 @@ export function useApproveOpname(opname: OpnameRow, onDone: () => void): Approve
   const limit = runtime.limitOf(INVENTORY_PERMISSION.approveOpname);
   const countedHere = opname.counters.some((counter) => counter.userId === runtime.userId);
   const loss = outlook?.review?.lossValue ?? null;
+  // Pieces missing whose worth this person may not read: only the server can hold it to the limit.
+  const unread = limit !== null && loss === null && (outlook?.review?.missingQty ?? 0) > 0;
+  const unpriced = outlook?.review?.unpricedLoss === true;
   const problem = approveProblem(opname, missingAsZero);
   const blocked: ApproveBlock | null =
     problem !== null
       ? problem
       : limit !== null && countedHere
         ? 'ownCount'
-        : limit !== null &&
-            ((loss !== null && loss > limit) || outlook?.review?.unpricedLoss === true)
+        : limit !== null && ((loss !== null && loss > limit) || unpriced || (unread && limit === 0))
           ? 'overLimit'
           : null;
   return {
@@ -233,12 +269,13 @@ export function useApproveOpname(opname: OpnameRow, onDone: () => void): Approve
     outlook,
     limit,
     blocked,
+    caution: unpriced ? 'unpriced' : unread && blocked === null ? 'serverJudges' : null,
     dirty: note.trim() !== '' || missingAsZero,
     save: () => {
       void runner
         .run(() => runtime.run('approveOpname', { opnameId: opname.id, missingAsZero, note }))
         .then((result) => {
-          if (result !== undefined) onDone();
+          if (result !== undefined) onDone(!unread);
         });
     },
   };
@@ -329,11 +366,16 @@ export function usePrintOpnameSheet(
           const { sheetId } = await runtime.run('printOpnameSheet', { opnameId: opname.id });
           const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];
           const chosen = sheetLinesShown(lines, which, '', NO_SYNONYMS);
+          const at = sheet?.printedAt ?? Date.now();
           return printer.print((header) =>
-            opnameSheetDocument(header, opname, chosen, categories, {
-              at: sheet?.printedAt ?? Date.now(),
-              by: sheet?.printedByName ?? '',
-            }),
+            opnameSheetDocument(
+              header,
+              opname,
+              chosen,
+              categories,
+              { at, by: sheet?.printedByName ?? '' },
+              sheetNumbers(lines, at),
+            ),
           );
         })
         .then((result) => {

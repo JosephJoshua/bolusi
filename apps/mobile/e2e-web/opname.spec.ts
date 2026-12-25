@@ -66,7 +66,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await openOpnames(page);
     await shoot(page, `${size}-01-list`);
     await openCurrent(page);
-    await expect(page.getByTestId('inventory.opname.detail.totals')).toBeVisible();
+    // Blind while it is counted: how far it is off is read in Periksa.
+    await expect(page.getByTestId('inventory.opname.detail.totals')).toHaveCount(0);
     await shoot(page, `${size}-02-detail`);
     await tap(page, 'inventory.opname.detail.count');
     await expect(countRows(page).first()).toBeVisible();
@@ -85,6 +86,22 @@ test('parts are counted one after another, blind', async ({ page }) => {
   await expect(page.getByTestId('inventory.opname.countPart')).toBeVisible();
   // Blind: nothing on the step says what the store should have.
   await expect(page.getByTestId('inventory.opname.countPart.body')).not.toContainText('Stok');
+  // Nothing is counted until someone says so: an untouched part has nothing to save.
+  const amount = page.getByTestId('inventory.opname.countPart.qty.input');
+  const save = page.getByTestId('inventory.opname.countPart.primary');
+  await expect(amount).toHaveValue('');
+  await expect(save).toBeDisabled();
+  await shoot(page, 'phone-04b-count-empty');
+  // A scanned barcode is refused as it stands, never cut to the largest count.
+  await amount.fill('8991234567890');
+  await amount.blur();
+  await expect(save).toBeDisabled();
+  await expect(page.getByTestId('inventory.opname.countPart.primaryHint')).toContainText('99999');
+  await shoot(page, 'phone-04c-count-refused');
+  await amount.fill('');
+  await amount.blur();
+  await tap(page, 'inventory.opname.countPart.none');
+  await expect(amount).toHaveValue('0');
   await tap(page, 'inventory.opname.countPart.qty.increase');
   await tap(page, 'inventory.opname.countPart.qty.increase');
   await shoot(page, 'phone-04-count');
@@ -113,6 +130,7 @@ test('Rusak pieces of a part get a box of their own', async ({ page }) => {
   await first.click();
   // Kept apart: no Rusak box until someone opens it.
   await expect(page.getByTestId('inventory.opname.countPart.rusak')).toHaveCount(0);
+  await page.getByTestId('inventory.opname.countPart.qty.input').fill('3');
   await tap(page, 'inventory.opname.countPart.rusakAdd');
   await tap(page, 'inventory.opname.countPart.rusak.increase');
   await expect(page.getByTestId('inventory.opname.countPart.rusak.input')).toHaveValue('1');
@@ -183,7 +201,9 @@ test('the print step offers what to print', async ({ page }) => {
   await shoot(page, 'phone-09-print');
 });
 
-test('a count is sent back, then the counting ends and the owner approves', async ({ page }) => {
+test('a count is sent back, and the counting does not end before it is counted again', async ({
+  page,
+}) => {
   await openOpnames(page);
   await openCurrent(page);
   await tap(page, 'inventory.opname.detail.review');
@@ -206,45 +226,24 @@ test('a count is sent back, then the counting ends and the owner approves', asyn
     'Hitung ulang diminta.',
   );
 
-  // Someone else recounts it; here the owner ends the counting and approves the rest.
-  await recountChanged(page);
+  // Ended now, nobody could count it any more: the parts still to recount open instead.
   await tap(page, 'inventory.opname.detail.submit');
-  // The sheet has finished sliding up.
-  await expect(page.getByText('Kembali', { exact: true }).last()).toBeInViewport({ ratio: 1 });
-  await shoot(page, 'phone-12-submit');
-  await page.getByText('Selesai hitung', { exact: true }).last().click();
-  await expect(page.getByTestId('inventory.opname.detail.stage')).toContainText(
-    'Menunggu persetujuan',
-  );
-  await tap(page, 'inventory.opname.detail.approve');
-  await expect(page.getByTestId('inventory.opname.approve')).toBeVisible();
-  // A part waits for its recount: nothing is approved before it is counted again.
-  await expect(page.getByTestId('inventory.opname.approve.primaryHint')).toContainText(
-    'Tunggu hitung ulang selesai.',
-  );
-  await shoot(page, 'phone-13-approve-waiting');
+  await expect(page.getByText('Lihat barangnya', { exact: true }).last()).toBeInViewport({
+    ratio: 1,
+  });
+  await shoot(page, 'phone-12-submit-waiting');
+  await page.getByText('Lihat barangnya', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.opname.count')).toBeVisible();
+  await expect(countRows(page)).toHaveCount(2);
+  await shoot(page, 'phone-13-recounts');
 });
 
 test('a paper line that changed is counted again before the counting ends', async ({ page }) => {
   await openOpnames(page);
   await openCurrent(page);
-  await tap(page, 'inventory.opname.detail.submit');
-  await page.getByText('Selesai hitung', { exact: true }).last().click();
-  await expect(
-    page
-      .getByText('Stok beberapa barang berubah setelah lembar dicetak.', { exact: false })
-      .first(),
-  ).toBeVisible();
   await expect(page.getByTestId('inventory.opname.detail.count')).toContainText(
     '1 barang perlu dihitung ulang',
   );
-  await shoot(page, 'phone-11a-submit-refused');
-  await page.keyboard.press('Escape');
-  await page.goto('/?screen=repair&state=owner');
-  await toServisan(page);
-  await tap(page, 'shell-tabs.items');
-  await tap(page, 'items.sections.opname');
-  await openCurrent(page);
   await recountChanged(page, 'phone-11b-recount-changed');
   await tap(page, 'inventory.opname.detail.submit');
   await page.getByText('Selesai hitung', { exact: true }).last().click();

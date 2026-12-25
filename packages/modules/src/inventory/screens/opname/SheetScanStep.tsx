@@ -78,7 +78,7 @@ export function SheetScanStep({
     opname,
     sheet?.lines ?? [],
     sheet?.categories ?? [],
-    typing.sheetId,
+    typing,
     onDone,
   );
   // The camera opens with the step: taking the first page is why it was opened.

@@ -9,11 +9,17 @@ import {
   formatTime,
   joinFactsWhole,
 } from '@bolusi/i18n';
+import { storeDayOf } from '@bolusi/schemas';
 
-import { MAX_COUNTED_QTY, type OpnameStage } from '../constants.js';
+import { MAX_TYPED_COUNT, type OpnameStage, type StockPlace } from '../constants.js';
 import { ti } from '../i18n.js';
 import type { CategoryRow } from '../queries.js';
-import type { OpnameReviewLine, OpnameRow, OpnameSheetLine } from './queries.js';
+import type {
+  OpnameReviewLine,
+  OpnameRow,
+  OpnameSheetLine,
+  OpnameSheetPrintRow,
+} from './queries.js';
 
 export const OPNAME_STAGE_CHIP: Readonly<
   Record<
@@ -84,11 +90,15 @@ export function startableCategories<T extends Pick<CategoryRow, 'archived' | 'na
 
 // ── counting ───────────────────────────────────────────────────────────────────────────────────
 
-/** What a count box holds: digits only, so a stray letter never saves. Null for an empty box. */
-export function parseCount(text: string): number | null {
-  const digits = text.replace(/\D/g, '');
-  if (digits === '') return null;
-  return Math.min(MAX_COUNTED_QTY, Number(digits));
+/**
+ * What a count box holds: a whole number, null for an empty box, or `invalid` for anything else
+ * ("12+7", a scanned barcode). Never a number read out of it: that would save a count nobody made.
+ */
+export function parseCount(text: string): number | null | 'invalid' {
+  const typed = text.trim();
+  if (typed === '') return null;
+  const count = /^\d+$/.test(typed) ? Number(typed) : Number.POSITIVE_INFINITY;
+  return count > MAX_TYPED_COUNT ? 'invalid' : count;
 }
 
 export const SHEET_FILTERS = ['all', 'uncounted', 'recount'] as const;
@@ -141,6 +151,58 @@ export function lineByCode(
   );
 }
 
+/**
+ * The part whose code was scanned into a count box, or null when a count was typed. One to three
+ * digits are always a count.
+ */
+export function scannedLine(
+  lines: readonly OpnameSheetLine[],
+  typed: string,
+): OpnameSheetLine | null {
+  return /^\d{1,3}$/.test(typed.trim()) ? null : lineByCode(lines, typed);
+}
+
+/** The count a box shows: none while its place waits to be counted again, so the recount is fresh. */
+export function shownCount(
+  line: Pick<OpnameSheetLine, 'counted' | 'countedRusak' | 'awaits'>,
+  place: StockPlace,
+): number | null {
+  if (line.awaits[place] !== null) return null;
+  return place === 'rusak' ? line.countedRusak : line.counted;
+}
+
+/** The parts a paper sheet could have on it: those there when it was printed. */
+export function linesPrinted<T extends Pick<OpnameSheetLine, 'createdAt'>>(
+  lines: readonly T[],
+  printedAt: number,
+): readonly T[] {
+  return lines.filter((line) => line.createdAt <= printedAt);
+}
+
+/**
+ * Each part's number on a paper sheet printed then: its place in the whole list, so a sheet of only
+ * the parts still uncounted carries the same numbers as the screen it is typed into.
+ */
+export function sheetNumbers(
+  lines: readonly Pick<OpnameSheetLine, 'itemId' | 'createdAt'>[],
+  printedAt: number,
+): ReadonlyMap<string, number> {
+  return new Map(linesPrinted(lines, printedAt).map((line, index) => [line.itemId, index + 1]));
+}
+
+/**
+ * What the list shows when a paper sheet is picked to type in: the parts still uncounted when some
+ * were counted before it was printed (it then prints only those), else every part.
+ */
+export function sheetOpensOn(
+  lines: readonly Pick<OpnameSheetLine, 'countedAt'>[],
+  sheet: Pick<OpnameSheetPrintRow, 'printedAt'>,
+): SheetFilter {
+  return lines.some((line) => line.countedAt !== null && line.countedAt < sheet.printedAt)
+    ? 'uncounted'
+    : 'all';
+}
+
 /** Lines in runs under their category's name, as they print on paper. */
 export function sheetGroups<T extends Pick<OpnameSheetLine, 'categoryId'>>(
   lines: readonly T[],
@@ -188,7 +250,7 @@ export function sheetEntries(
 
 /** When a paper sheet was printed, short: its time today, else its date and time. */
 export function sheetPrintedText(printedAt: number, now: number): string {
-  return new Date(printedAt).toDateString() === new Date(now).toDateString()
+  return storeDayOf(printedAt) === storeDayOf(now)
     ? formatTime(printedAt)
     : formatDayTime(printedAt, now);
 }
@@ -268,13 +330,22 @@ export function reviewLineKey(line: Pick<OpnameReviewLine, 'itemId' | 'place'>):
 }
 
 /**
- * Lines the approver may send back: counted ones not already waiting for a recount, and a paper
- * sheet's line that changed while it was counted (a count typed in after counting ended).
+ * Lines whose part may be sent back to be counted. While it is counted: the counted ones not already
+ * waiting for a recount, and a paper sheet's line that changed. Once counting ended every line may
+ * be: sending one back opens the counting again, for a part nobody counted too.
  */
-export function recountable(lines: readonly OpnameReviewLine[]): readonly OpnameReviewLine[] {
-  return lines.filter(
-    (line) => line.counted !== null && (!line.recountPending || line.movedWhileCounted !== 0),
+export function recountable(
+  lines: readonly OpnameReviewLine[],
+  stage: OpnameStage,
+): readonly OpnameReviewLine[] {
+  if (stage === 'submitted') return lines;
+  if (stage !== 'counting') return [];
+  const waiting = new Set(
+    lines
+      .filter((line) => line.recountPending && line.movedWhileCounted === 0)
+      .map((line) => line.itemId),
   );
+  return lines.filter((line) => line.counted !== null && !waiting.has(line.itemId));
 }
 
 /**

@@ -528,6 +528,11 @@ export const MAX_TRANSFER_LINES = 200;
 export const MAX_MOVEMENT_QTY = 10_000;
 /** The most a store can count of one part. */
 export const MAX_COUNTED_QTY = 1_000_000;
+/**
+ * The most a count box takes, below the shortest barcode (8 digits): a code scanned into a count box
+ * is refused, never saved as a number of pieces.
+ */
+export const MAX_TYPED_COUNT = 99_999;
 /** The most one piece can cost to buy, in whole rupiah. Catches a mistyped run of zeros. */
 export const MAX_UNIT_COST = 1_000_000_000;
 
@@ -555,6 +560,14 @@ export function opensTransfers(reader: { hasPermission(permissionId: string): bo
  */
 export function countNeedsReason(counted: number, expected: number): boolean {
   return counted < expected;
+}
+
+/**
+ * Whether a corrected count is so far above the record that it reads as a slip (a digit twice, a
+ * number typed in the wrong box): asked about once before it is saved.
+ */
+export function countFarAbove(counted: number, recorded: number): boolean {
+  return counted >= 100 && counted >= 10 * Math.max(1, recorded);
 }
 
 /** Whether Stock opname opens for this reader: someone who counts, or who runs or approves one. */

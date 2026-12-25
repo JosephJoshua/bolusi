@@ -220,7 +220,9 @@
     "save": "Simpan koreksi",
     "more": "Lebih {count}",
     "less": "Kurang {count}",
-    "same": "Sesuai"
+    "same": "Sesuai",
+    "notNumber": "Isi dengan angka, paling banyak {max}.",
+    "farAbove": "Jumlah ini jauh di atas stok tercatat. Tekan Simpan koreksi lagi jika sudah benar."
   },
   "detail": {
     "stockHere": "Stok di toko ini",
@@ -271,7 +273,12 @@
   },
   "archive": {
     "title": "Arsipkan barang ini?",
-    "message": "Barang tidak dapat diambil lagi untuk servisan. Riwayatnya tetap ada."
+    "message": "Barang tidak dapat diambil lagi untuk servisan. Riwayatnya tetap ada.",
+    "stock": "Barang ini masih memiliki stok: {stores}.",
+    "here": "{count} di toko ini",
+    "there": "{count} di {store}",
+    "unread": "Stok di toko lain belum dapat dibaca.",
+    "many": "{count} barang di antaranya masih memiliki stok di toko ini, jumlahnya {pieces}."
   },
   "use": {
     "title": "Sparepart",
@@ -727,14 +734,19 @@
       "rusak": "Rusak",
       "countedRusak": "Rusak {count}",
       "col": {
-        "count": "Jumlah"
-      }
+        "count": "Jumlah",
+        "no": "No"
+      },
+      "notCount": "“{text}” bukan jumlah barang. Isi dengan angka, paling banyak {max}.",
+      "recountNote": "Catatan hitung ulang: {note}"
     },
     "submit": {
       "action": "Selesai hitung",
       "title": "Selesai menghitung?",
       "message": "Stok opname menunggu persetujuan. {count} barang belum dihitung.",
-      "messageAll": "Stok opname menunggu persetujuan."
+      "messageAll": "Stok opname menunggu persetujuan.",
+      "recount": "{count} barang masih perlu dihitung ulang. Selesaikan dahulu sebelum mengakhiri penghitungan.",
+      "toRecount": "Lihat barangnya"
     },
     "review": {
       "col": {
@@ -767,9 +779,10 @@
     },
     "recount": {
       "title": "Minta hitung ulang",
-      "message": "{count} barang dihitung ulang oleh orang lain sebelum dapat disetujui.",
+      "message": "{count} barang dihitung ulang sebelum dapat disetujui. Barang yang sudah dihitung harus dihitung orang lain.",
       "note": "Catatan (opsional)",
-      "submit": "Minta hitung ulang"
+      "submit": "Minta hitung ulang",
+      "reopens": "Penghitungan dibuka lagi, jadi barang lain juga dapat dihitung."
     },
     "approve": {
       "action": "Setujui",
@@ -787,7 +800,9 @@
         "counting": "Selesaikan penghitungan terlebih dahulu.",
         "recountPending": "Tunggu hitung ulang selesai.",
         "nothingCounted": "Belum ada barang yang dihitung."
-      }
+      },
+      "serverJudges": "Nilai barang yang kurang tidak dapat dilihat di sini. Server memeriksanya dengan batas Anda, {amount}. Jika lebih, pemilik toko perlu menyetujui.",
+      "unpriced": "Sebagian barang yang kurang belum memiliki harga beli, jadi nilainya belum termasuk."
     },
     "reject": {
       "action": "Batalkan opname",
@@ -807,7 +822,8 @@
       "approved": "Stok opname disetujui. Stok sudah disesuaikan.",
       "rejected": "Stok opname dibatalkan.",
       "printed": "Lembar hitung dicetak.",
-      "applied": "Perubahan stok diterapkan."
+      "applied": "Perubahan stok diterapkan.",
+      "approvedUnchecked": "Persetujuan disimpan. Stok berubah setelah server memeriksa batas Anda."
     },
     "paper": {
       "print": "Cetak lembar",
@@ -847,7 +863,11 @@
       "goOn": "Lanjut ke barang berikutnya",
       "rusak": "Jumlah rusak",
       "rusakAdd": "Hitung yang rusak",
-      "rusakHint": "Barang rusak yang disimpan terpisah."
+      "rusakHint": "Barang rusak yang disimpan terpisah.",
+      "none": "Tidak ada (0)",
+      "enterFirst": "Isi jumlahnya terlebih dahulu.",
+      "notNumber": "Isi dengan angka, paling banyak {max}.",
+      "row": "No. {number}"
     },
     "unapplied": {
       "mine": "{count} perubahan stok belum diterapkan.",

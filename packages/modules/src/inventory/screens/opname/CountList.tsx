@@ -34,10 +34,13 @@ import {
   SHEET_FILTERS,
   countBlocked,
   lineByCode,
+  linesPrinted,
   sheetEntries,
   sheetFilterCount,
   sheetLinesShown,
+  sheetNumbers,
   sheetPrintedText,
+  shownCount,
   type SheetEntry,
   type SheetFilter,
 } from '../../opname/view.js';
@@ -59,6 +62,8 @@ export interface CountListProps {
     line: OpnameSheetLine,
     lines: readonly OpnameSheetLine[],
     scanned: boolean,
+    /** Each part's row number on the paper sheet being typed in; null while counting directly. */
+    numbers: ReadonlyMap<string, number> | null,
   ) => void;
   /** Back to counting directly from typing a paper sheet. */
   readonly onLive: () => void;
@@ -96,7 +101,16 @@ export function CountList({
     `opname.count:${initial.id}:${String(reloadNonce)}`,
   );
   const loaded = query.status === 'ready' ? query.data : null;
-  const lines = useMemo(() => loaded?.sheet?.lines ?? [], [loaded]);
+  // Typing a paper sheet in: only the parts it could list, each by its number on it.
+  const printedAt = typing?.printedAt ?? null;
+  const lines = useMemo(() => {
+    const all = loaded?.sheet?.lines ?? [];
+    return printedAt === null ? all : linesPrinted(all, printedAt);
+  }, [loaded, printedAt]);
+  const numbers = useMemo(
+    () => (printedAt === null ? null : sheetNumbers(lines, printedAt)),
+    [lines, printedAt],
+  );
   const opname = loaded?.sheet?.opname ?? initial;
   const editable = opname.stage === 'counting' && runtime.hasPermission(INVENTORY_PERMISSION.count);
   const searching = text.trim() !== '';
@@ -143,8 +157,8 @@ export function CountList({
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const count = useCallback(
-    (line: OpnameSheetLine) => countRef.current(line, shownRef.current, false),
-    [],
+    (line: OpnameSheetLine) => countRef.current(line, shownRef.current, false, numbers),
+    [numbers],
   );
   const userId = runtime.userId;
   const renderRow = useCallback(
@@ -156,13 +170,14 @@ export function CountList({
       ) : (
         <CountRow
           line={entry.line}
+          number={numbers?.get(entry.line.itemId) ?? null}
           editable={editable && !countBlocked(entry.line, userId)}
           blocked={countBlocked(entry.line, userId)}
           onCount={count}
           testID={`${testID}.line.${entry.line.itemId}`}
         />
       ),
-    [editable, userId, count, testID],
+    [editable, userId, count, numbers, testID],
   );
 
   /** A code names one part on the sheet: count it. None: say so, and search for it. */
@@ -172,7 +187,7 @@ export function CountList({
     const line = lineByCode(lines, code);
     if (line !== null && !countBlocked(line, userId)) {
       setUnknownCode(null);
-      onCount(line, shown, true);
+      onCount(line, shown, true, numbers);
       return;
     }
     setUnknownCode(code.trim());
@@ -254,6 +269,14 @@ export function CountList({
           testID={`${testID}.filter`}
         />
       </View>
+      {editable &&
+      opname.recountCount > 0 &&
+      opname.closeNote !== null &&
+      opname.closeNote !== '' ? (
+        <Text style={styles.note} testID={`${testID}.note`}>
+          {ti('inventory.opname.sheet.recountNote', { note: opname.closeNote })}
+        </Text>
+      ) : null}
       <List
         key={filter}
         state={listState}
@@ -268,6 +291,8 @@ export function CountList({
 
 interface CountRowProps {
   readonly line: OpnameSheetLine;
+  /** Its row number on the paper sheet being typed in; null while counting directly. */
+  readonly number: number | null;
   readonly editable: boolean;
   /** Their count was sent back: someone else counts it. */
   readonly blocked: boolean;
@@ -277,6 +302,7 @@ interface CountRowProps {
 
 const CountRow = memo(function CountRow({
   line,
+  number,
   editable,
   blocked,
   onCount,
@@ -284,13 +310,18 @@ const CountRow = memo(function CountRow({
 }: CountRowProps): React.JSX.Element {
   const who =
     line.countedByName === null || line.recount ? null : countedByText(line.countedByName);
+  const counted = shownCount(line, 'stock');
+  const damaged = shownCount(line, 'rusak');
   const rusak =
-    line.countedRusak === null
-      ? null
-      : ti('inventory.opname.sheet.countedRusak', { count: line.countedRusak });
+    damaged === null ? null : ti('inventory.opname.sheet.countedRusak', { count: damaged });
   const details = [line.code, who, rusak].filter((part): part is string => part !== null);
   const body = (
     <>
+      {number === null ? null : (
+        <Text style={styles.number} testID={`${testID}.no`}>
+          {String(number)}
+        </Text>
+      )}
       <View style={styles.rowText}>
         <Text style={styles.name}>{line.name}</Text>
         {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
@@ -306,9 +337,9 @@ const CountRow = memo(function CountRow({
         ) : null}
       </View>
       {/* Nothing until counted: a dash would read as a minus. */}
-      {line.counted === null ? null : (
+      {counted === null ? null : (
         <Text style={styles.count} testID={`${testID}.count`}>
-          {String(line.counted)}
+          {String(counted)}
         </Text>
       )}
     </>
@@ -322,10 +353,10 @@ const CountRow = memo(function CountRow({
   }
   return (
     <CoachedPressable
-      filled={line.counted !== null}
+      filled={counted !== null}
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={`${line.name}, ${line.counted === null ? ti('inventory.opname.sheet.filter.uncounted') : String(line.counted)}`}
+      accessibilityLabel={`${line.name}, ${counted === null ? ti('inventory.opname.sheet.filter.uncounted') : String(counted)}`}
       onPress={() => onCount(line)}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
@@ -358,6 +389,14 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
   },
+  number: {
+    ...type.body,
+    color: color.textMuted,
+    ...numeric,
+    minWidth: space['2xl'],
+    textAlign: 'right',
+  },
+  note: { ...type.bodySm, color: color.text, marginTop: space.sm },
   rowText: { flex: 1, gap: space.xs },
   name: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted },
