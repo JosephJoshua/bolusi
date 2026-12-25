@@ -19,9 +19,9 @@ import {
 import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
 
 import { MAX_SELL_PRICE } from '../constants.js';
+import { costWarning } from '../cost-warning.js';
 import { tsales } from '../i18n.js';
 import {
-  costWarning,
   fieldNote,
   PRICE_EDIT_LABEL,
   PRICE_EDIT_TITLE,

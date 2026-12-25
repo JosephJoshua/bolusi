@@ -254,7 +254,7 @@ export interface DemoSalesDeps {
   readonly categoryOf?: ((itemId: string) => string | null) | undefined;
   /** Whether an item is Jasa, sold with no stock. */
   readonly isService?: ((itemId: string) => boolean) | undefined;
-  /** Whether an item was added during the preview: it starts with no prices. */
+  /** Whether an item starts with no prices: added during the preview, or never priced. */
   readonly isNew?: ((itemId: string) => boolean) | undefined;
   /** The item categories, for Garansi and the price rules. */
   readonly categories?:

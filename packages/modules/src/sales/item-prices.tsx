@@ -13,6 +13,7 @@ import { parseRupiah, rupiahDigits } from '../shared/rupiah.js';
 import { categoryName } from './category-settings.js';
 import { MAX_SELL_PRICE, SALES_PERMISSION } from './constants.js';
 import { tsales } from './i18n.js';
+import { costWarning } from './cost-warning.js';
 import { underUmum } from './pricing.js';
 import type { CategoryPrice, PriceCategoryRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
@@ -71,15 +72,6 @@ export function useItemPrices(itemId: string, retry = 0): QueryState<readonly Pr
     async (rt) => (await readPriceLines(rt, [itemId])).get(itemId) ?? [],
     `itemPrices:${itemId}:${String(retry)}`,
   );
-}
-
-/**
- * Said when a price is under what the item costs this store on average (owner decision 2026-12-01:
- * warn, still allow). `cost` is null for people who may not see buy prices, so they never see it.
- */
-export function costWarning(price: number | null, cost: number | null): string | null {
-  if (price === null || cost === null || price >= cost) return null;
-  return tsales('sales.prices.belowCost', { cost: formatMoney(cost) });
 }
 
 /** An option's line priced apart from its product, on the list or in this store. */

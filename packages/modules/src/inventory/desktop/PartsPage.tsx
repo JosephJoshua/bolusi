@@ -485,7 +485,7 @@ export function PartsPage({
           canManage || canSetUp || labels !== null || leads ? (
             <>
               {/* At a Gudang, Cetak label is the everyday step: it stays out, the setup folds. */}
-              {labels === null ? null : (
+              {labels === null || fillsPrices ? null : (
                 <Button
                   label={ti('inventory.label.action')}
                   icon={Barcode}

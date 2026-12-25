@@ -105,8 +105,6 @@ const SUGGESTIONS = 6;
 const NO_PROBLEMS: ReadonlyMap<string, Readonly<Record<string, CellProblem>>> = new Map();
 const NO_ROW_PROBLEMS: ReadonlyMap<string, string> = new Map();
 
-const START: CellRange = { anchor: { row: 0, col: 0 }, focus: { row: 0, col: 0 } };
-
 interface Editing {
   readonly row: number;
   readonly col: number;
@@ -178,7 +176,17 @@ export function EditableGrid({
   const gridId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [selection, setSelection] = useState<CellRange>(START);
+  const [selection, setSelection] = useState<CellRange>(() => {
+    // On the first cell to type in, past the ones that only say which row it is.
+    const at = {
+      row: 0,
+      col: Math.max(
+        0,
+        columns.findIndex((c) => c.readOnly !== true),
+      ),
+    };
+    return { anchor: at, focus: at };
+  });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -572,7 +580,7 @@ export function EditableGrid({
           <div
             role="row"
             className="sticky top-0 z-20 grid h-10 border-b border-border bg-surface-alt"
-            style={{ gridTemplateColumns: template }}
+            style={{ gridTemplateColumns: template, gridTemplateRows: '100%' }}
           >
             <div className="sticky left-0 z-10 bg-surface-alt" aria-hidden />
             {columns.map((column) => {

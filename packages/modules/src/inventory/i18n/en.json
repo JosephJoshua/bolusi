@@ -500,7 +500,7 @@
   "priceSheet": {
     "open": "Change prices",
     "fill": "Fill in prices",
-    "title": "Change prices of {count} items",
+    "title": "Prices of {count} items",
     "cost": "Cost",
     "costIs": "Cost {amount}",
     "category": "Price for",

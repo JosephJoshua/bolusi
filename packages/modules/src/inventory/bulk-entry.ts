@@ -24,7 +24,7 @@ import {
   TAG_FACET,
 } from './constants.js';
 import { MAX_SELL_PRICE } from '../sales/constants.js';
-import { costWarning } from '../sales/item-prices.js';
+import { costWarning } from '../sales/cost-warning.js';
 import { ti } from './i18n.js';
 import { MAX_BARCODE, MAX_PART_CODE, MAX_PART_NAME } from './operations.js';
 import type { CategoryRow, ItemFitRow } from './queries.js';

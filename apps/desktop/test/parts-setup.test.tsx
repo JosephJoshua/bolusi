@@ -229,10 +229,12 @@ describe('many items at once on the PC', () => {
     await openParts();
     fireEvent.click(byTestId('inventory.desk.bulk'));
     await screen.findByTestId('inventory.desk.bulk.grid');
-    paste('Nama\tStok\tHarga jual\r\nLem B7000 50 ml\t2\t15000\r\n');
+    paste('Nama\tStok\tHarga jual\tMinimum\r\nLem B7000 50 ml\t2\t15000\t3\r\n');
     expect(
-      await screen.findByText('Harga jual belum ikut. Isi setelah barang disimpan.'),
+      await screen.findByText('Minimum belum ikut. Isi setelah barang disimpan.'),
     ).toBeTruthy();
+    // The price has a column of its own, whatever the sheet calls it.
+    expect(byTestId('inventory.desk.bulk.grid').textContent).toContain('15000');
   });
 
   it('asks before a filled sheet is left', async () => {

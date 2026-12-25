@@ -2192,6 +2192,17 @@ earns and pays the other.
 - Both stores count the repair as revenue, so adding stores together counts it twice; profit does not,
   once it is paid.
 
+## Barang, Belanja and Gudang: prices and losses (2026-12-25)
+
+The owner chose these six from the audit's list of what was missing.
+
+- **Many prices at once.** "Tambah banyak" also takes the buy price of the counted stock and a sell
+  price per price category. "Ubah harga" puts ticked items on one sheet (PC) or one step (phone);
+  a list pasted from Excel lands on the items it names. "Belum ada harga" lists items Umum cannot
+  buy, and "Isi harga" fills them in. The business's list is the main owner's; a store owner sets
+  the store's own. Options of one product share a row, except one priced apart. A price under cost
+  is warned about, never refused.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

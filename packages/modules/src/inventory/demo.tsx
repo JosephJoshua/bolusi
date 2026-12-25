@@ -162,6 +162,12 @@ function demoLabelPrinter(): LabelPrinter {
 }
 
 /** The preview's store: a Gudang when the page is opened with `?store=warehouse`. */
+/** Parts nobody has given a sell price yet: Barang lists them under Belum ada harga. */
+const DEMO_UNPRICED: ReadonlySet<string> = new Set([
+  'Kaca kamera belakang iPhone XR',
+  'Speaker buzzer Samsung A-series',
+]);
+
 export function demoStoreKind(): StoreKind {
   const asked = StoreKindSchema.safeParse(
     new URLSearchParams(
@@ -569,7 +575,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoIsService: (itemId: string) => boolean;
   /** Titip jual on the demo shelf, for the suppliers' demo (purchasing/demo.tsx). */
   readonly demoConsignment: DemoConsignment;
-  /** Whether an item was added during the preview, so it has no made-up prices. */
+  /** Whether an item starts with no made-up prices: added during the preview, or never priced. */
   readonly demoIsNew: (itemId: string) => boolean;
   /** Whether this servisan put a part into Rusak. */
   readonly demoIntoRusakFor: (useId: string) => boolean;
@@ -2321,7 +2327,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     } satisfies DemoConsignment,
     demoIsService: (itemId: string) =>
       categoryOf(items.find((p) => p.id === itemId)?.categoryId ?? null)?.service === true,
-    demoIsNew: (itemId: string) => addedItems.has(itemId),
+    demoIsNew: (itemId: string) =>
+      addedItems.has(itemId) || DEMO_UNPRICED.has(items.find((p) => p.id === itemId)?.name ?? ''),
     demoIntoRusakFor: (useId: string) =>
       movements.some((m) => m.useId === useId && m.kind === 'put_back' && m.place === 'rusak'),
     demoTakenFor: (itemId: string, useId: string) =>

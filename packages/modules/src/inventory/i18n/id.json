@@ -476,7 +476,7 @@
       "excelNumber": "Excel memotong barcode ini. Ubah format kolomnya menjadi Teks, lalu salin lagi.",
       "amount": "Tulis jumlah rupiah, misalnya 35.000.",
       "costNeedsStock": "Isi stoknya dulu, atau kosongkan harga beli.",
-      "priceZero": "Harga tidak bisa Rp 0. Kosongkan bila belum ada."
+      "priceZero": "Harga tidak bisa Rp 0. Kosongkan jika belum ada."
     },
     "saved": "{count} barang disimpan.",
     "left": "{count} baris belum disimpan. Periksa baris {n} dulu.",
@@ -500,7 +500,7 @@
   "priceSheet": {
     "open": "Ubah harga",
     "fill": "Isi harga",
-    "title": "Ubah harga {count} barang",
+    "title": "Harga {count} barang",
     "cost": "Modal",
     "costIs": "Modal {amount}",
     "category": "Harga untuk",
