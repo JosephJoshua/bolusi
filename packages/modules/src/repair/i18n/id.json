@@ -1459,6 +1459,10 @@
       "title": "Belum dipotong biaya",
       "note": "Uang dikembalikan sebelum kasir tahu biayanya diubah. Periksa servisan ini."
     },
+    "takenOffTwice": {
+      "title": "Tagihan dipotong dua kali",
+      "note": "Barang kembali sebelum kasir tahu tagihannya sudah dipotong. Periksa penjualan ini."
+    },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",

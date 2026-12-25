@@ -69,7 +69,7 @@ import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, withinReturnDays } from './returns.js';
-import { returnDaysFrom, stillBilled } from './sale-ledger.js';
+import { returnDaysFrom, saleStandings, stillBilled } from './sale-ledger.js';
 import { pricesSince, sellPrice } from './pricing.js';
 import { quoteTerms, sameAsOpened, type OpenedCart } from './checkout-opened.js';
 
@@ -1716,8 +1716,9 @@ export async function returnedFrom(
 /**
  * Pieces brought back, whether for money or for other goods: of a settled, standing sale, no more
  * of an item than it sold less what already came back, within the return days unless an owner takes
- * them, for exactly their share of what is still billed, which it returns. Goods that replaced
- * others keep the return days those were bought with.
+ * them, for exactly their share of what is still billed, which it returns: as the phone knew the
+ * sale, since the goods are already over the counter (money then flags what it took too much off).
+ * Goods that replaced others keep the return days those were bought with.
  */
 async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]): Promise<number> {
   const { db } = ctx;
@@ -1748,7 +1749,9 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
     qty: Number(line.qty),
     unitPrice: Number(line.unitPrice),
   }));
-  const before = await returnedFrom(db, op, payload.saleId);
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  const standings = await saleStandings(db, ctx, scope, payload.saleId);
+  const before = standings[0]!;
   const seen = new Set<string>();
   for (const line of payload.lines) {
     const sold = lines.find((one) => one.itemId === line.itemId);
@@ -1764,7 +1767,6 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
     }
     seen.add(line.itemId);
   }
-  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
   const daysFrom = await returnDaysFrom(db, scope, { id: payload.saleId, soldAt: sale.soldAt });
   if (
     !withinReturnDays(daysFrom, op.timestamp, RETURN_DAYS) &&
@@ -1784,14 +1786,9 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
     op.timestamp,
   );
   const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);
-  const left = await stillBilled(db, scope.storeId, payload.saleId);
-  const amounts = steps.map((step) =>
-    returnAmount(
-      { total: sale.total, left, lines, pakets },
-      before.pieces,
-      payload.lines,
-      step,
-      before.amount,
+  const amounts = standings.flatMap(({ left, pieces, amount }) =>
+    steps.map((step) =>
+      returnAmount({ total: sale.total, left, lines, pakets }, pieces, payload.lines, step, amount),
     ),
   );
   const amount = amounts.includes(payload.amount) ? payload.amount : amounts[0]!;

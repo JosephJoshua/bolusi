@@ -81,6 +81,16 @@ export interface MoneyDocumentSource {
    */
   reducible?(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
   /**
+   * Whether goods of the document came back in the same step as this reduction (`by` this person, at
+   * this moment, for this amount), so it records what already happened at the counter. Absent for a
+   * kind whose goods never come back.
+   */
+  takenBack?(
+    db: Kysely<never>,
+    lookup: DocumentLookup,
+    step: { readonly by: string; readonly at: number; readonly amount: number },
+  ): Promise<boolean>;
+  /**
    * "Tukar barang", on the document goods were brought back from: what its exchanges take off it.
    * Absent for a kind whose goods are never swapped.
    */

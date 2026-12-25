@@ -1,8 +1,9 @@
 // What stands on a sale once owners lowered it and goods were swapped: read the same by its rules,
 // its commands and its screens, so what is offered is what the server accepts.
+import type { OpRuleContext } from '@bolusi/core';
 import type { Kysely } from 'kysely';
 
-import { documentTotal } from '../money/rules.js';
+import { documentTotal, unheardReductions } from '../money/rules.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -22,6 +23,68 @@ export async function stillBilled(db: object, storeId: string, saleId: string): 
   const document = { kind: SALES_DOCUMENT_KIND, id: saleId };
   const charged = await documentTotal(money, storeId, document, 'charge_recorded');
   return Math.max(0, charged - (await documentTotal(money, storeId, document, 'charge_reduced')));
+}
+
+/** Where a sale stood: what was still billed on it, and what its returns had brought back. */
+export interface SaleStanding {
+  readonly left: number;
+  /** Pieces back so far, by item. */
+  readonly pieces: ReadonlyMap<string, number>;
+  /** What came off the sale for them. */
+  readonly amount: number;
+}
+
+/**
+ * Where a sale stands now, first, then as the op's phone may still have known it: before each
+ * change another device made to it that the phone had not heard of (an owner's price drop, a piece
+ * taken back at the other counter). Goods already handed over go by what the phone knew.
+ */
+export async function saleStandings(
+  db: Db,
+  ctx: Pick<OpRuleContext<never>, 'unheard'>,
+  { tenantId, storeId }: SaleLookup,
+  saleId: string,
+): Promise<readonly SaleStanding[]> {
+  const document = { kind: SALES_DOCUMENT_KIND, id: saleId };
+  const money = db as unknown as Parameters<typeof documentTotal>[0];
+  const charged = await documentTotal(money, storeId, document, 'charge_recorded');
+  const reduced = await documentTotal(money, storeId, document, 'charge_reduced');
+  const drops = await unheardReductions(money, ctx, storeId, document);
+  const returns = (
+    await db
+      .selectFrom('salesReturns')
+      .select(['id', 'amount', 'returnedAt'])
+      .where('saleId', '=', saleId)
+      .where('tenantId', '=', tenantId)
+      .execute()
+  ).map((row) => ({ id: row.id, amount: Number(row.amount), at: Number(row.returnedAt) }));
+  const lines = await db
+    .selectFrom('salesReturnLines')
+    .select(['returnId', 'itemId', 'qty'])
+    .where('saleId', '=', saleId)
+    .where('tenantId', '=', tenantId)
+    .execute();
+  const unheard =
+    returns.length === 0 ? undefined : await ctx.unheard?.(returns.map((row) => row.id));
+  const unseen = returns.filter((row) => unheard?.has(row.id) === true);
+  /** Without what the phone had not heard of from `from` on. */
+  const standing = (from: number): SaleStanding => {
+    const hidden = new Set(unseen.filter((row) => row.at >= from).map((row) => row.id));
+    const known = returns.filter((row) => !hidden.has(row.id));
+    const pieces = new Map<string, number>();
+    for (const line of lines) {
+      if (hidden.has(line.returnId)) continue;
+      pieces.set(line.itemId, (pieces.get(line.itemId) ?? 0) + Number(line.qty));
+    }
+    const back = drops.filter((row) => row.at >= from).reduce((sum, row) => sum + row.amount, 0);
+    return {
+      left: Math.max(0, charged - (reduced - back)),
+      pieces,
+      amount: known.reduce((sum, row) => sum + row.amount, 0),
+    };
+  };
+  const changed = new Set([...drops, ...unseen].map((row) => row.at));
+  return [Infinity, ...[...changed].sort((a, b) => b - a)].map(standing);
 }
 
 /** One "Tukar barang": pieces of `from`, worth `amount` there, that paid for the sale `to`. */

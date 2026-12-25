@@ -365,6 +365,91 @@ describe('Tukar barang', () => {
     expect(await onHand(s.charger)).toBe(5);
   });
 
+  test('goods that came back before the counter heard their bill was lowered stand, flagged', async () => {
+    h = await openRepairHarness(7414);
+    const s = await shop();
+    const owner = {
+      refund: (document: object) =>
+        h.money(
+          'refund',
+          { document, account: 'cash', amount: 20_000, reason: 'Lecet', reference: null },
+          h.storeOwnerId,
+        ),
+      lower: (document: object) =>
+        h.money(
+          'reduceCharge',
+          { document, amount: 20_000, reason: 'Pelanggan lama' },
+          h.storeOwnerId,
+        ),
+    };
+    for (const lowered of ['refund', 'lower'] as const) {
+      for (const step of ['swap', 'return', 'cancel'] as const) {
+        const old = await sell({
+          lines: [{ itemId: s.charger, qty: 1 }],
+          payments: [cash(120_000)],
+        });
+        const document = { kind: 'sales.sale', id: old.saleId, label: old.saleNumber };
+        const held = new Set((await h.ownOps()).map((op) => op.id));
+        h.advance(60_000);
+        const offline = await h.attempt(async () => {
+          if (step === 'swap') {
+            await swap(back(old.saleId, s.charger), {
+              lines: [{ itemId: s.charger, qty: 1 }],
+              payments: [],
+            });
+          } else {
+            await h.sales(
+              step === 'return' ? 'returnSale' : 'cancelSale',
+              step === 'return'
+                ? back(old.saleId, s.charger)
+                : { saleId: old.saleId, reason: 'Salah' },
+              h.storeOwnerId,
+            );
+          }
+          return (await h.ownOps()).filter((op) => !held.has(op.id));
+        });
+        await owner[lowered](document);
+        const drops = (await h.ownOps())
+          .filter((op) => !held.has(op.id) && op.type === 'money.charge_reduced')
+          .map((op) => op.entityId);
+        const push = (heard: boolean) =>
+          h.attempt(async () => {
+            const stands: string[] = [];
+            for (const [at, made] of offline.entries()) {
+              const op = { ...made, seq: made.seq + 1_000 };
+              await h.checkRule(op, undefined, {
+                unheard: (ids) =>
+                  Promise.resolve(new Set(heard ? [] : ids.filter((id) => drops.includes(id)))),
+                stands: (refusal) => void stands.push(`${op.type} ${refusal}`),
+              });
+              await h.deliverPulled(op, 1_000 + at);
+            }
+            return { stands, returns: (await saleRow(old.saleId)).returns.length };
+          });
+        const type = step === 'swap' ? 'money.charge_exchanged' : 'money.charge_reduced';
+        expect(await push(false)).toEqual({
+          stands: [`${type} money.refusal.aboveCharged`],
+          returns: step === 'cancel' ? 0 : 1,
+        });
+        // A phone that had heard takes back only what is still billed.
+        await expectRefused(
+          push(true),
+          step === 'cancel' ? 'money.refusal.aboveCharged' : 'sales.refusal.wrongReturnAmount',
+        );
+        // Lowering the bill by hand records nothing that already happened: it is refused, heard or not.
+        const byHand = {
+          ...offline.find((op) => op.type === 'money.charge_reduced' || op.type === type)!,
+          type: 'money.charge_reduced',
+          payload: { document, amount: 120_000, reason: 'Pelanggan lama' },
+        } as SignedOperation;
+        await expectRefused(
+          h.checkRule(byHand, undefined, { unheard: (ids) => Promise.resolve(new Set(ids)) }),
+          'money.refusal.aboveCharged',
+        );
+      }
+    }
+  });
+
   test('the server takes no more off a sale for a swap than is still billed on it', async () => {
     h = await openRepairHarness(7409);
     const s = await shop();

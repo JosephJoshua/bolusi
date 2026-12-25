@@ -1471,20 +1471,57 @@ export async function exchangeEntries(
   return Number(row?.total ?? 0);
 }
 
-/** Nothing takes more off a document than is still charged on it. */
-async function requireStillCharged(
+/** What was taken off a document that the op's phone had not heard of, with when. */
+export async function unheardReductions(
   db: Db,
+  ctx: Pick<DrawerCtx, 'unheard'>,
+  storeId: string,
+  document: { readonly kind: string; readonly id: string },
+): Promise<readonly { readonly id: string; readonly amount: number; readonly at: number }[]> {
+  if (ctx.unheard === undefined) return [];
+  const rows = await db
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount', 'createdAt'])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'charge_reduced')
+    .where('documentKind', '=', document.kind)
+    .where('documentId', '=', document.id)
+    .execute();
+  if (rows.length === 0) return [];
+  const unheard = await ctx.unheard(rows.map((row) => row.id));
+  return rows
+    .filter((row) => unheard.has(row.id))
+    .map((row) => ({ id: row.id, amount: Number(row.amount), at: Number(row.createdAt) }));
+}
+
+/**
+ * Nothing takes more off a document than is still charged on it, but for goods that already came
+ * back (`goodsBack`) on a phone that had not heard of what was taken off it: that stands, up to what
+ * the phone knew was charged, and is flagged for an owner.
+ */
+async function requireStillCharged(
+  ctx: Pick<DrawerCtx, 'db' | 'unheard' | 'stands'>,
   storeId: string,
   document: { readonly kind: string; readonly id: string },
   amount: number,
+  goodsBack: boolean,
 ): Promise<void> {
+  const { db } = ctx;
   const charged = await documentTotal(db, storeId, document, 'charge_recorded');
   const reduced = await documentTotal(db, storeId, document, 'charge_reduced');
   if (reduced + amount <= charged) return;
-  throw refuse('aboveCharged', {
+  const refusal = refuse('aboveCharged', {
     code: 'VALIDATION_FAILED',
-    details: { field: 'amount', issue: `at most ${charged - reduced}` },
+    details: { field: 'amount', issue: `at most ${Math.max(0, charged - reduced)}` },
   });
+  const unheard = goodsBack ? await unheardReductions(db, ctx, storeId, document) : [];
+  const known = charged - reduced + unheard.reduce((sum, row) => sum + row.amount, 0);
+  if (amount > known) throw refusal;
+  await refuseUnlessUnheard(
+    ctx,
+    refusal,
+    unheard.map((row) => row.id),
+  );
 }
 
 async function requireNoLaterSettledCount(
@@ -1620,7 +1657,8 @@ export function createMoneyRules(
 
   /**
    * An owner takes something off a document's charges, never more than was charged; a limited role
-   * (a manager) only while everything taken off it stays within its store's limit.
+   * (a manager) only while everything taken off it stays within its store's limit, less what the
+   * phone had not heard of when goods came back.
    */
   const chargeReducedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
@@ -1637,20 +1675,30 @@ export function createMoneyRules(
       });
     }
     const store = storeOf(op);
-    await requireStillCharged(db, store, document, amount);
+    const goodsBack =
+      (await source.takenBack?.(db as unknown as Kysely<never>, lookup, {
+        by: op.userId,
+        at: op.timestamp,
+        amount,
+      })) === true;
+    await requireStillCharged(ctx, store, document, amount, goodsBack);
     // The server's own reduction follows a DP an owner gave back after Lepas HP; it judges nobody's
     // limit.
     if (ctx.bySystem === true) return;
-    const takenOff = await takenOffBy(db, op, document, { reduced: amount });
+    const unheard = goodsBack ? await unheardReductions(db, ctx, store, document) : [];
+    const takenOff =
+      (await takenOffBy(db, op, document, { reduced: amount })) -
+      unheard.reduce((sum, row) => sum + row.amount, 0);
     await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff);
   };
 
   /**
    * What an exchange takes off the sale its pieces came from: exactly what the exchange says they
-   * were worth, once, and never more than is still charged. No money leaves, so no refund limit is
+   * were worth, once, and never more than its phone knew was still charged. No money leaves, so no refund limit is
    * weighed.
    */
-  const chargeExchangedRule: Rule = async (op, { db }) => {
+  const chargeExchangedRule: Rule = async (op, ctx) => {
+    const { db } = ctx;
     const { document, amount, exchangeTo } = payloadOf<{
       document: MoneyDocument;
       amount: number;
@@ -1667,7 +1715,7 @@ export function createMoneyRules(
     if (from?.documentId !== document.id || taken > 0 || amount !== from.amount) {
       throw notExchanged(from?.documentId === document.id ? from.amount - taken : 0);
     }
-    await requireStillCharged(db, store, document, amount);
+    await requireStillCharged(ctx, store, document, amount, true);
   };
 
   /** What a sale's exchanges took off it that has not gone to the new goods. */

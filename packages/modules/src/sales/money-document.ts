@@ -61,6 +61,32 @@ export const salesMoneyDocument: MoneyDocumentSource = {
     return (await saleQuery(db, lookup)) !== undefined;
   },
 
+  async takenBack(db, { tenantId, storeId, documentId }, { by, at, amount }) {
+    const sales = db as unknown as Kysely<SalesDatabase>;
+    const cancelled = await sales
+      .selectFrom('salesSales')
+      .select('id')
+      .where('id', '=', documentId)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .where('cancelledBy', '=', by)
+      .where('cancelledAt', '=', at)
+      .executeTakeFirst();
+    if (cancelled !== undefined) return true;
+    const returned = await sales
+      .selectFrom('salesReturns')
+      .select('id')
+      .where('saleId', '=', documentId)
+      .where('tenantId', '=', tenantId)
+      .where('storeId', '=', storeId)
+      .where('returnedBy', '=', by)
+      .where('returnedAt', '=', at)
+      .where('amount', '=', amount)
+      .where('exchangeSaleId', 'is', null)
+      .executeTakeFirst();
+    return returned !== undefined;
+  },
+
   async exchangedOff(db, lookup) {
     const row = await (db as unknown as Kysely<SalesDatabase>)
       .selectFrom('salesReturns')
