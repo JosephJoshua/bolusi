@@ -177,6 +177,7 @@ import {
   storeJobReturnedRule,
   storeJobSentRule,
   storeJobTakenRule,
+  storeJobWithdrawnRule,
   bookingRequestedRule,
   bookingAnsweredRule,
   bookingPartSetRule,
@@ -217,6 +218,7 @@ import {
   storeJobReturnedApplier,
   storeJobSentApplier,
   storeJobTakenApplier,
+  storeJobWithdrawnApplier,
 } from './store-jobs.js';
 import { INVENTORY_PERMISSION, MAX_PART_FITS } from '../inventory/constants.js';
 import { MAX_PART_NAME, zPartFit } from '../inventory/operations.js';
@@ -823,8 +825,8 @@ export const deviceCameBackPayload = deviceCameBackPayloadV2
   .extend({ storeJobId: zUuid.nullable() })
   .strict();
 
-/** What the other store needs to know of a phone sent to it. Its owner stays the first store's. */
-export const storeJobSentPayload = z
+/** v1: a repair sent before claims named the servisan they come from. */
+export const storeJobSentPayloadV1 = z
   .object({
     toStoreId: zUuid,
     ticketId: zUuid,
@@ -835,12 +837,26 @@ export const storeJobSentPayload = z
   })
   .strict();
 
+/**
+ * What the other store needs to know of a phone sent to it. Its owner stays the first store's.
+ * `claimOf` is the first store's servisan whose warranty it comes back under, null for a new repair:
+ * the other store, if it did that repair, takes it in as a claim on its own.
+ */
+export const storeJobSentPayload = storeJobSentPayloadV1
+  .extend({ claimOf: zUuid.nullable() })
+  .strict();
+
 /** The other store's own servisan for it. */
 export const storeJobTakenPayload = z.object({ fromStoreId: zUuid, ticketId: zUuid }).strict();
 
 /** Integer IDR the other store's servisan came to, and whether the phone was repaired. */
 export const storeJobReturnedPayload = z
   .object({ fromStoreId: zUuid, price: zOutsidePrice, repaired: z.boolean() })
+  .strict();
+
+/** The other store has the phone again after giving it back, or lost it: nothing is billed. */
+export const storeJobWithdrawnPayload = z
+  .object({ fromStoreId: zUuid, lost: z.boolean() })
   .strict();
 
 export const storeJobClosedPayload = z.object({ toStoreId: zUuid }).strict();
@@ -1339,8 +1355,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_TICKET_ENTITY,
   },
   [REPAIR_OP.storeJobSent]: {
-    schemaVersion: 1,
+    // v2 names the first store's servisan whose warranty is claimed.
+    schemaVersion: 2,
     payload: storeJobSentPayload,
+    payloadByVersion: { 1: storeJobSentPayloadV1 },
     otherStore: storeNamed('toStoreId'),
     reversal: 'Reversed by repair.store_job_closed: the first store has the phone again.',
     apply: storeJobSentApplier,
@@ -1369,6 +1387,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     apply: storeJobReturnedApplier,
     rule: storeJobReturnedRule,
     permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_JOB_ENTITY,
+  },
+  [REPAIR_OP.storeJobWithdrawn]: {
+    schemaVersion: 1,
+    payload: storeJobWithdrawnPayload,
+    otherStore: storeNamed('fromStoreId'),
+    reversal: 'Replaced by the next handover of the same servisan (repair.store_job_returned).',
+    apply: storeJobWithdrawnApplier,
+    rule: storeJobWithdrawnRule,
+    permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_JOB_ENTITY,
   },

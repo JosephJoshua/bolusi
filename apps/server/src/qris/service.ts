@@ -1050,6 +1050,7 @@ async function recordPayment(
           tenantId,
           ...identity,
           storeId: charge.storeId,
+          otherStoreId: null,
           type: MONEY_OP.paymentReceived,
           entityType: MONEY_ENTRY_ENTITY,
           entityId: taken === undefined ? charge.id : ready.newOpLogId(),

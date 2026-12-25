@@ -1036,6 +1036,7 @@
       "unpaid": "Not paid yet",
       "noCustomer": "No customer name",
       "bon": "Tab",
+      "deposit": "Deposit",
       "repair": "Repair {number}",
       "sale": "Sale {number}",
       "since": "since {day}",

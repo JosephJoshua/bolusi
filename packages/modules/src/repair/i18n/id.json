@@ -75,6 +75,7 @@
     "storeJobSent": "HP dikirim ke toko lain",
     "storeJobTaken": "HP dari toko lain diterima",
     "storeJobReturned": "HP dikembalikan ke toko asal",
+    "storeJobWithdrawn": "HP kembali di toko yang memperbaiki, atau hilang di sana",
     "storeJobClosed": "Servis di toko lain ditutup"
   },
   "action": {
@@ -3065,7 +3066,7 @@
     "noteNeeded": "Keterangan",
     "fee": "Biaya cek",
     "charges": "Pelanggan membayar biaya cek {amount} saat mengambil HP.",
-    "partsOut": "Kembalikan ke stok dulu jika tidak digunakan: {parts}.",
+    "partsOut": "Masih diambil: {parts}. Jika tidak digunakan, kembalikan ke stok dulu.",
     "submit": "Tandai tidak bisa diperbaiki",
     "needsReason": "Pilih alasannya dulu.",
     "needsNote": "Tulis keterangannya dulu.",
@@ -3177,6 +3178,9 @@
     "taken": "Sudah diterima di sana",
     "repaired": "Selesai diperbaiki",
     "unrepaired": "Tidak jadi diperbaiki",
+    "lost": "HP dilaporkan hilang di sana",
+    "claimOf": "Klaim garansi servisan {number}",
+    "back": "HP ini sudah kembali di {name}. Tekan Serahkan HP untuk mencatatnya.",
     "bill": "Tagihan dari {name}",
     "returning": "Dikirim kembali dari",
     "billLater": "Otomatis terisi saat toko itu menyerahkan HP.",

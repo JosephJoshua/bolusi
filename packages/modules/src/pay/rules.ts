@@ -987,7 +987,7 @@ export const commissionAdjustedRule: Rule = async (op, ctx) => {
   const payload = payloadOf<{ userId: string; amount: number }>(op);
   await requireNew(ctx.db, 'payAdjustments', op);
   requireOther(op, payload.userId);
-  await requireStaff(ctx, payload.userId);
+  await requirePayee(ctx, op, payload.userId);
   if (payload.amount === 0) {
     throw refuse('zeroAdjustment', {
       code: 'VALIDATION_FAILED',

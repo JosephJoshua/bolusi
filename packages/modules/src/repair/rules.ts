@@ -100,6 +100,7 @@ import type {
   storeJobReturnedPayload,
   storeJobSentPayload,
   storeJobTakenPayload,
+  storeJobWithdrawnPayload,
   technicianAssignedPayload,
   ticketDetailsCorrectedPayload,
   ticketOpenedPayload,
@@ -2340,6 +2341,8 @@ export const storeJobSentRule: Rule = async (op, ctx) => {
   if (
     ticket.outAt === null ||
     ticket.ticketNumber !== payload.ticketNumber ||
+    // Before v2 it said nothing of a claim.
+    (op.schemaVersion >= 2 && payload.claimOf !== ticket.claimOfTicketId) ||
     (await openStoreJob(db, out)) !== null
   ) {
     throw invalidTransition(ticket, op.type, 'notOutside', 'the phone is not on its way there');
@@ -2356,9 +2359,18 @@ export const storeJobTakenRule: Rule = async (op, { db }) => {
     throw refuse('storeJobTakenBack', { details: { entityId: op.entityId } });
   }
   const at = { tenantId: op.tenantId, storeId: storeOf(op), ticketId };
-  if ((await findTicket(db, { ...op, entityId: ticketId })) === undefined) {
-    throw notFound(REPAIR_TICKET_ENTITY, ticketId);
-  }
+  // The servisan opened for it in that same intake: never one of the store's own customers' put on
+  // the first store's bill afterwards.
+  const opened = await db
+    .selectFrom('repairTickets')
+    .select('id')
+    .where('id', '=', ticketId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where('createdBy', '=', op.userId)
+    .where('createdAt', '=', op.timestamp)
+    .executeTakeFirst();
+  if (opened === undefined) throw notFound(REPAIR_TICKET_ENTITY, ticketId);
   if ((await storeJobHere(db, at)) !== null) throw alreadyRecorded('ticketId', ticketId);
 };
 
@@ -2377,6 +2389,17 @@ export const storeJobReturnedRule: Rule = async (op, { db }) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'price', issue: 'not what the servisan came to' },
     });
+  }
+};
+
+/** The server alone says it, of a servisan whose phone is not handed over any more. */
+export const storeJobWithdrawnRule: Rule = async (op, { db, bySystem }) => {
+  const payload = payloadOf<Payload<typeof storeJobWithdrawnPayload>>(op);
+  const { takenTicketId } = await jobSentHere(db, op, payload.fromStoreId);
+  if (bySystem !== true || takenTicketId === null) throw storeJobNotFound(op);
+  const ticket = await loadTicket(db, { ...op, entityId: takenTicketId });
+  if (ticket.location === 'returned' || payload.lost !== (ticket.location === 'lost')) {
+    throw invalidTransition(ticket, op.type, 'notReturned', 'its phone is not where this says');
   }
 };
 

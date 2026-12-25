@@ -1099,7 +1099,7 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
     kind: string,
     amount: number,
     by: string,
-    over: { relatedEntryId?: string; voidedAt?: number; storeId?: string } = {},
+    over: { relatedEntryId?: string; voidedAt?: number; storeId?: string; account?: string } = {},
   ) => {
     const id = uuidv7(at + (n += 1));
     return h.idb.db
@@ -1113,6 +1113,7 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
         createdAt: String(at),
         createdBy: by,
         relatedEntryId: over.relatedEntryId ?? null,
+        account: over.account ?? null,
         voidedAt: over.voidedAt === undefined ? null : String(over.voidedAt),
       })
       .execute()
@@ -1121,6 +1122,12 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   // The Manajer counted the drawer 50.000 short; the owner booked it.
   const count = await entry(NOV15, 'cash_counted', 950_000, manager);
   await entry(NOV15 + HOUR, 'cash_adjusted', -50_000, p.ownerUserId, { relatedEntryId: count });
+  // Counted on October's last evening and booked in November: October's difference, as in Laba rugi.
+  const october = await entry(NOV15 - 15 * DAY, 'cash_counted', 990_000, manager);
+  await entry(NOV15, 'cash_adjusted', -7_000, p.ownerUserId, { relatedEntryId: october });
+  // Taking back a sale, or a bon from before Bolusi entered by mistake, gives nothing away.
+  await entry(NOV15, 'charge_reduced', 600_000, manager, { account: 'sales_revenue' });
+  await entry(NOV15, 'charge_reduced', 700_000, manager, { account: 'opening_balance' });
   // They took 20.000 off a bill, and voided one of their own records.
   await entry(NOV15, 'charge_reduced', 20_000, manager);
   await entry(NOV15 - DAY, 'cash_moved', 10_000, manager, { voidedAt: NOV15 });
@@ -1196,10 +1203,24 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   ]);
   // Most to look at first.
   expect(staff!.rows.map((row) => [row.label, row.values, row.before])).toStrictEqual([
-    ['M', [-50_000, 20_000, 1, 2, 0, 1, 1, 0], [0, 5_000, 0, 0, 0, 0, 0, 0]],
+    ['M', [-50_000, 20_000, 1, 2, 0, 1, 1, 0], [-7_000, 5_000, 0, 0, 0, 0, 0, 0]],
     ['O', [0, 30_000, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]],
   ]);
   expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 3, 0, 1, 1, 0]);
+
+  // Behind each figure stand the records it counts, and no other.
+  for (const [column, values] of [
+    ['cashDifference', [[NOV15, -50_000]]],
+    ['discounts', [[NOV15, 20_000]]],
+  ] as const) {
+    const behind = await report(p.ownerUserId, {
+      report: 'staff',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      open: { table: 'staff', column, row: manager },
+    });
+    expect(behind.body.tables[0]!.rows.map((row) => row.values)).toStrictEqual(values);
+  }
 
   // The Manajer reads Sorong Kota only: the owner's discount at Sentani is not theirs to see.
   const theirs = await report(manager, { report: 'staff', from: '2026-11-01', to: '2026-11-30' });

@@ -787,6 +787,11 @@ export function CancelDialog({
           </>
         }
       >
+        {cancel.partsOut === null ? null : (
+          <div className="mb-4" data-testid="repair.desk.cancel.partsOut">
+            <Banner tone="warning" message={cancel.partsOut} />
+          </div>
+        )}
         <QueryPanel query={fees} onRetry={cancel.retry}>
           {() => (
             <div className="rounded-sm bg-surface-alt p-4" data-testid="repair.desk.cancel.fee">

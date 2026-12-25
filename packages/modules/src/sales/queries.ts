@@ -29,9 +29,15 @@ import { costedItems } from '../inventory/use-costs.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { keptCustomers, type JoinedRecord } from '../repair/queries.js';
+import type { RepairDatabase } from '../repair/schema.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode } from '../shared/device-code.js';
-import { customerRecords, underKept } from '../shared/same-customer.js';
+import {
+  customerPhone,
+  customerRecords,
+  keptCustomerSql,
+  underKept,
+} from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -179,7 +185,10 @@ export const handoverBonInput = z
   .object({ customerId: zUuid, ticketId: zUuid, now: zMsEpoch })
   .strict();
 
-/** One customer's terms under the record they are kept under, without what `ticketId` owes itself. */
+/**
+ * One customer's terms under the record they are kept under, without what `ticketId` owes itself.
+ * One the store has no number for takes nothing on bon.
+ */
 export async function handoverBonTerms(
   qctx: Qctx,
   customerId: string,
@@ -191,7 +200,13 @@ export async function handoverBonTerms(
   const others = new Map(
     [...open].map(([id, list]) => [id, list.filter((bon) => bon.documentId !== ticketId)]),
   );
-  return termsOfCustomers(qctx, [records.kept(customerId)], now, { open: others, deposits });
+  const terms = await termsOfCustomers(qctx, [records.kept(customerId)], now, {
+    open: others,
+    deposits,
+  });
+  return (await customerPhone(qctx.db, qctx.storeId ?? '', customerId)) === null
+    ? terms.map((row) => ({ ...row, bonLimit: 0 }))
+    : terms;
 }
 
 /**
@@ -244,6 +259,8 @@ export async function termsOfCustomers(
   if (customerIds.length === 0) return [];
   const storeId = qctx.storeId ?? '';
   const scope = customerIds.length > TERMS_BY_ID_MAX ? null : customerIds;
+  const records = await customerRecords(qctx.db, storeId);
+  const keptIds = scope?.map((id) => records.kept(id)) ?? null;
   const categories = new Map((await listCategories(qctx)).map((row) => [row.id, row]));
   const umum = categories.get(qctx.tenantId)!;
   // History in order: the last change per customer stands.
@@ -255,7 +272,7 @@ export async function termsOfCustomers(
     .where('storeId', '=', storeId)
     .orderBy('setAt')
     .orderBy('id');
-  if (scope !== null) categoryRows = categoryRows.where('customerId', 'in', [...scope]);
+  if (keptIds !== null) categoryRows = categoryRows.where('customerId', 'in', keptIds);
   for (const row of await categoryRows.execute()) {
     categoryOf.set(row.customerId, row.categoryId);
   }
@@ -267,13 +284,12 @@ export async function termsOfCustomers(
     .where('storeId', '=', storeId)
     .orderBy('setAt')
     .orderBy('id');
-  if (scope !== null) limitRows = limitRows.where('customerId', 'in', [...scope]);
+  if (keptIds !== null) limitRows = limitRows.where('customerId', 'in', keptIds);
   for (const row of await limitRows.execute()) {
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
-  const records = await customerRecords(qctx.db, storeId);
-  // Price category and limit are each record's own, as the server judges a sale under it; what is
-  // owed and left counts over every record of the customer.
+  // The price category and limit are those of the record the customer is kept under, as the server
+  // judges a sale to any of their records; what is owed and left counts over all of them.
   const { open, deposits } =
     ledger ??
     (await termsLedgerOf(
@@ -283,10 +299,11 @@ export async function termsOfCustomers(
   const held = underKept(deposits, records);
   return customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
-    const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
-    const ownBonLimit = limitOf.get(customerId) ?? null;
+    const kept = records.kept(customerId);
+    const category = categories.get(categoryOf.get(kept) ?? '') ?? umum;
+    const ownBonLimit = limitOf.get(kept) ?? null;
     const sales = records.all(customerId).flatMap((id) => open.get(id) ?? []);
-    const deposit = held.get(records.kept(customerId)) ?? 0;
+    const deposit = held.get(kept) ?? 0;
     return customerTermsRow({ customerId, category, ownBonLimit, open: sales, deposit, now });
   });
 }
@@ -2303,4 +2320,32 @@ export const openingCustomersQuery = {
   permission: MONEY_PERMISSION.recordAccountMoney,
   input: openingCustomersInput,
   handler: openingCustomersHandler,
+} as const;
+
+// ── openingBonCustomers ─────────────────────────────────────────────────────────────────────────
+
+export const openingBonCustomersInput = z.object({ bonIds: z.array(zUuid).max(500) }).strict();
+
+/** Whose each bon from before Bolusi is, for Kas, whose records hold no name. */
+export const openingBonCustomersQuery = {
+  name: 'openingBonCustomers',
+  permission: MONEY_PERMISSION.read,
+  input: openingBonCustomersInput,
+  handler: async (
+    { bonIds }: z.output<typeof openingBonCustomersInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly bonId: string; readonly name: string }>> => {
+    if (bonIds.length === 0) return { rows: [], nextCursor: null };
+    const rows = await (qctx.db as unknown as Kysely<SalesDatabase & RepairDatabase>)
+      .selectFrom('salesOpeningBons as b')
+      .innerJoin('repairCustomers as c', (join) =>
+        join.on('c.id', '=', keptCustomerSql<string>('b.customerId')),
+      )
+      .select(['b.id as bonId', 'c.name'])
+      .where('b.tenantId', '=', qctx.tenantId)
+      .where('b.storeId', '=', qctx.storeId ?? '')
+      .where('b.id', 'in', bonIds)
+      .execute();
+    return { rows, nextCursor: null };
+  },
 } as const;

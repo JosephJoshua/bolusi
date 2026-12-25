@@ -27,7 +27,7 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
-import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
@@ -708,6 +708,19 @@ async function depositCustomers(
   return names;
 }
 
+/** Whose each bon from before Bolusi among `documents` is. */
+async function openingBonCustomers(
+  port: SalesPort | undefined,
+  documents: readonly { readonly kind: string; readonly id: string }[],
+): Promise<ReadonlyMap<string, string>> {
+  const bonIds = [
+    ...new Set(documents.filter((d) => d.kind === OPENING_BON_DOCUMENT_KIND).map((d) => d.id)),
+  ];
+  if (port === undefined || bonIds.length === 0) return new Map();
+  const found = await port.query('openingBonCustomers', { bonIds }).catch(() => null);
+  return new Map((found?.rows ?? []).map((row) => [row.bonId, row.name]));
+}
+
 /** Opens the drawer wired to this device's receipt printer, where Settings turned that on. */
 export async function openCashDrawer(repair: Pick<RepairRuntime, 'printing'>): Promise<void> {
   const direct = repair.printing?.receipt?.printers;
@@ -750,6 +763,7 @@ export function moneyRuntimeOf(
         ...(await servisanCustomers(repair, documents)),
         ...(await saleCustomers(repair.sales, documents)),
         ...(await depositCustomers(repair.sales, documents)),
+        ...(await openingBonCustomers(repair.sales, documents)),
       ]),
     kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
   };
