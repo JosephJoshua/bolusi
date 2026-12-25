@@ -58,8 +58,10 @@ import {
   useQuotes,
   useQuoteView,
   type QuoteView,
+  quoteShort,
 } from '../quote-list.js';
 import type { QuoteDetail, QuoteRow } from '../quotes.js';
+import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
 
@@ -461,22 +463,39 @@ export function QuoteLinesList({
     <section>
       <h3 className="pb-1 text-heading font-semibold text-text">{tsales('sales.quote.items')}</h3>
       <ul className="divide-y divide-border" data-testid={`${id}.items`}>
-        {quote.lines.map((line, index) => (
-          <li key={index} className="flex items-start gap-3 py-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-body text-text">{line.name}</div>
-              <div className="tabular text-small text-text-muted">
-                {tsales('sales.receipt.lineDetail', {
-                  qty: line.qty,
-                  price: formatMoney(line.unitPrice),
-                })}
+        {quote.lines.map((line, index) => {
+          const short = quoteShort(quote, line);
+          return (
+            <li key={index} className="flex items-start gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-body text-text">
+                  {/* Short here, it opens the item's page: what other stores hold, and Minta. */}
+                  <RecordName
+                    record={short === null ? null : { kind: ITEM_RECORD_KIND, id: line.itemId }}
+                    name={line.name}
+                  />
+                </div>
+                <div className="tabular text-small text-text-muted">
+                  {tsales('sales.receipt.lineDetail', {
+                    qty: line.qty,
+                    price: formatMoney(line.unitPrice),
+                  })}
+                </div>
+                {short === null ? null : (
+                  <div
+                    className="text-small font-semibold text-warning"
+                    data-testid={`${id}.line.${String(index)}.short`}
+                  >
+                    {short}
+                  </div>
+                )}
               </div>
-            </div>
-            <span className="tabular text-body text-text">
-              {formatMoney(line.qty * line.unitPrice)}
-            </span>
-          </li>
-        ))}
+              <span className="tabular text-body text-text">
+                {formatMoney(line.qty * line.unitPrice)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {!adjusted ? null : (
         <div className="flex flex-col gap-1 border-t border-border pt-2 text-body">

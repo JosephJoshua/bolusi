@@ -4,10 +4,20 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, createUuidV7Generator, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { DAY_MS } from '../src/sales/constants.js';
-import { quoteStatus, type QuoteDetail, type QuoteRow } from '../src/sales/quotes.js';
+import { registerSalesCatalog } from '../src/sales/i18n.js';
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
+import { quoteShort } from '../src/sales/quote-list.js';
+import {
+  quoteStatus,
+  type QuoteDetail,
+  type QuoteRow,
+  type QuoteStatus,
+} from '../src/sales/quotes.js';
 import type { SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -164,6 +174,33 @@ describe('quoteStatus', () => {
     expect(quoteStatus({ ...base, cancelledAt: 600, saleNumber: 'J-AAA-0001' }, 1_001)).toBe(
       'sold',
     );
+  });
+});
+
+describe('quoteShort', () => {
+  const line = (itemId: string, qty: number, onHand: number | null) => ({
+    itemId,
+    name: itemId,
+    qty,
+    unitPrice: 1,
+    onHand,
+  });
+
+  test('a waiting quote says which goods this store is short of', () => {
+    initI18n({ locale: 'id' });
+    registerSalesCatalog({ id: idCatalog, en: enCatalog });
+    const lines = [
+      line('lcd', 2, 2),
+      line('glass', 6, 10),
+      line('glass', 5, 10),
+      line('case', 1, 0),
+      line('pasang', 4, null),
+    ];
+    const says = (status: QuoteStatus) => lines.map((one) => quoteShort({ status, lines }, one));
+    // Six and five of the same glass are more than the ten there are.
+    expect(says('open')).toEqual([null, 'Stok tinggal 10', 'Stok tinggal 10', 'Stok habis', null]);
+    // Sold, its goods have already left the stock.
+    expect(says('sold')).toEqual([null, null, null, null, null]);
   });
 });
 

@@ -51,6 +51,7 @@ import { useAverageCost } from '../average-cost.js';
 import { useLabelsHere } from '../label-form.js';
 import { LabelDialog } from './LabelDialog.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
+import { WaitedItemSection } from './WaitedItem.js';
 import { SendDialog } from './transfer-dialogs.js';
 import type { StockAsk } from '../elsewhere-view.js';
 
@@ -398,6 +399,7 @@ export function PartPane({
     const facts = itemFacts(row);
     return (
       <>
+        {row.service ? null : <WaitedItemSection itemId={row.id} />}
         {row.archived ? null : (
           <StockElsewhereSection
             part={row}

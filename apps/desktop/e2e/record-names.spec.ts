@@ -160,11 +160,32 @@ for (const [width, height] of [
     await check(`customer-order-${size}`);
     await waiting.click();
     await expect(page.getByTestId('sales.desk.quotes.quote')).toBeVisible();
+    // Goods this store is short of open their page, which says what other stores hold.
+    await expect(page.getByTestId('sales.desk.quotes.quote.line.1.short')).toBeVisible();
+    await check(`quote-short-${size}`);
+    await page.getByRole('button', { name: /^Charger Xiaomi/ }).click();
+    await expect(page.getByTestId('inventory.desk.part.elsewhere')).toBeVisible();
+    await page.getByTestId('desktop.backTo').click();
+    await expect(page.getByTestId('sales.desk.quotes.quote')).toBeVisible();
     await page.getByTestId('desktop.backTo').click();
     await check(`customer-next-${size}`);
     await page.getByTestId('sales.desk.customers.pane.newServisan').click();
     await expect(page.getByTestId('repair.desk.intake')).toContainText('Yulianus Wenda');
     await check(`customer-servisan-${size}`);
+
+    // An item says which servisan waits for it, and opens it.
+    await openPlace(page, 'Barang');
+    await page.getByTestId('desktop.everywhere').click();
+    await page.getByTestId('everywhere.field').fill('ic power redmi note 12');
+    await page
+      .getByTestId('everywhere.group.inventory.items')
+      .getByText('IC power Redmi Note 12')
+      .click();
+    const waited = page.getByTestId('inventory.desk.part.waited');
+    await waited.scrollIntoViewIfNeeded();
+    await check(`item-waited-${size}`);
+    await waited.getByRole('button').first().click();
+    await expect(page.getByTestId('repair.desk.ticket.customer')).toBeVisible();
 
     // Stock another store asked for is counted on Kiriman and on its Permintaan.
     await openPlace(page, 'Barang');

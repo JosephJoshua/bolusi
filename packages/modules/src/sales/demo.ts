@@ -740,7 +740,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         .map((item, n) => ({
           itemId: item.id,
           name: item.name,
-          qty: n === 0 ? 10 : 2,
+          // More chargers than this store has, so the order shows what it is short of.
+          qty: n === 0 ? 10 : 20,
           unitPrice:
             pricesOf(item.id).find((price) => price.categoryId === 'c-reseller')?.price ??
             pricesOf(item.id).find((price) => price.categoryId === deps.tenantId)?.price ??

@@ -1237,6 +1237,12 @@
     "stock": "Stock {count}",
     "transfers": "Transfers"
   },
+  "waited": {
+    "title": "Customers waiting for it",
+    "ticket": "Repair",
+    "booking": "Booking",
+    "onTheWay": "{count} on the way to this store"
+  },
   "elsewhere": {
     "title": "Stock at other stores",
     "loading": "Checking other stores…",

@@ -39,6 +39,7 @@ import {
   quoteBuyerLines,
   quoteFlag,
   quoteRowDetail,
+  quoteShort,
   quoteStatusLabel,
   useQuotes,
   useQuoteView,
@@ -46,7 +47,9 @@ import {
 } from '../quote-list.js';
 import type { QuoteDetail } from '../quotes.js';
 import { QuoteActions } from './QuoteActions.js';
+import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
+import { useRecordPress } from '../../screen-kit/record-links.js';
 import { RecordName } from '../../screen-kit/screens/record-name.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
 
@@ -342,21 +345,30 @@ export function QuoteLines({
   readonly quote: QuoteDetail;
   readonly testID: string;
 }): React.JSX.Element {
+  const press = useRecordPress();
   return (
     <Section title={tsales('sales.quote.items')} testID={`${testID}.items`}>
       <Rows>
-        {quote.lines.map((line, index) => (
-          <AmountRow
-            key={index}
-            label={line.name}
-            detail={tsales('sales.receipt.lineDetail', {
-              qty: line.qty,
-              price: formatMoney(line.unitPrice),
-            })}
-            value={line.qty * line.unitPrice}
-            testID={`${testID}.line.${String(index)}`}
-          />
-        ))}
+        {quote.lines.map((line, index) => {
+          const short = quoteShort(quote, line);
+          return (
+            <AmountRow
+              key={index}
+              label={line.name}
+              detail={tsales('sales.receipt.lineDetail', {
+                qty: line.qty,
+                price: formatMoney(line.unitPrice),
+              })}
+              flag={short === null ? null : { text: short, tone: 'warning' }}
+              // Short here, it opens the item's page: what other stores hold, and Minta.
+              onPress={
+                short === null ? undefined : press({ kind: ITEM_RECORD_KIND, id: line.itemId })
+              }
+              value={line.qty * line.unitPrice}
+              testID={`${testID}.line.${String(index)}`}
+            />
+          );
+        })}
         {quote.discount === 0 && quote.pakets.length === 0 ? null : (
           <AmountRow
             label={tsales('sales.receipt.subtotal')}
