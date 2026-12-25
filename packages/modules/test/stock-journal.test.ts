@@ -289,7 +289,7 @@ describe('stock in Laba rugi', () => {
       sold: 0,
       counted: 0,
       repriced: -50_000,
-      unpriced: 1,
+      unpriced: 0,
     });
   });
   test('the last piece out on a supplier return carries its frozen cost; a later bill counts the rest', () => {

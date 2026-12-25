@@ -296,6 +296,10 @@ export function foldCost(
   const pricedLater = new Map<string, number>();
   /** Pieces that left before any price, in the order they went. */
   const leftUnpriced: { readonly id: string; readonly pieces: number }[] = [];
+  const leftWithoutPrice = (movement: CostMovement, before: number): void => {
+    if (average !== null || total() >= before) return;
+    leftUnpriced.push({ id: movement.id, pieces: before - total() });
+  };
   /**
    * The worth `pieces` more (or, below zero, fewer) pieces add at the average, out of `onHand`.
    * The last pieces out take all the worth that is left, so nothing is lost to rounding.
@@ -477,6 +481,7 @@ export function foldCost(
           if (after > 0) average = roundedAverage(value, after);
         } else {
           shift(movement, after - onHand, onHand);
+          leftWithoutPrice(movement, onHand);
         }
         at.set(movement.id, movement.unitCost ?? average);
         worth.set(movement.id, value + apart());
@@ -488,9 +493,7 @@ export function foldCost(
       case 'sold':
         move(movement);
         shift(movement, total() - onHand, onHand);
-        if (average === null && total() < onHand) {
-          leftUnpriced.push({ id: movement.id, pieces: onHand - total() });
-        }
+        leftWithoutPrice(movement, onHand);
         break;
       case 'received': {
         move(movement);
