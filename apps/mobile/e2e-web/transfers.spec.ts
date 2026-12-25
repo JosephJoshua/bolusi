@@ -235,3 +235,75 @@ test('at the Gudang, the owner sees what a store pays for a Kiriman and sets one
   await expect(page.getByTestId('inventory.transfer.lines')).toContainText('75.000 / pcs');
   await shoot(page, 'gudang-04-priced');
 });
+
+/** The demo's Kiriman to Manokwari with one of two chargers reported broken. */
+const brokenRow = (page: Page) => rowWith(page, 'Ada yang rusak');
+
+test('pieces that arrive broken are reported with a photo, and not counted in', async ({
+  page,
+}) => {
+  await openTransfers(page);
+  await rowWith(page, INCOMING).click();
+  await tap(page, 'inventory.transfer.receive');
+  await tap(page, 'inventory.receiveTransfer.broken');
+  const line = page.locator('[data-testid^="inventory.receiveTransfer.line."]').first();
+  await line.locator('[data-testid$=".broken"] [aria-label="Tambah"]').first().click();
+  await expect(page.getByText('Foto barang yang rusak dulu.')).toBeVisible();
+  await shoot(page, 'phone-15-broken-counted');
+  await tap(page, 'inventory.receiveTransfer.broken.photo');
+  await page
+    .getByTestId('inventory.receiveTransfer.broken.thumb.image')
+    .first()
+    .scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-16-broken-photo');
+  await page.getByTestId('inventory.receiveTransfer.primary').last().click();
+  await expect(page.getByTestId('inventory.transfer.brokenHint')).toBeVisible();
+  await shoot(page, 'phone-17-broken-reported');
+  await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-18-broken-history');
+});
+
+test('the sending owner sees the photo and says who pays', async ({ page }) => {
+  await openTransfers(page);
+  await expect(brokenRow(page)).toBeVisible();
+  await brokenRow(page).click();
+  await shoot(page, 'phone-19-decide-asked');
+  await tap(page, 'inventory.transfer.decide');
+  await shoot(page, 'phone-20-decide');
+  const payers = page.locator(
+    '[data-testid^="inventory.decideBroken.line."][data-testid$=".payer"]',
+  );
+  await payers.getByRole('radio').first().click();
+  await shoot(page, 'phone-21-decide-picked');
+  await page
+    .locator('[data-testid^="inventory.decideBroken.report."][data-testid$=".photo"]')
+    .click();
+  await expect(page.getByTestId('inventory.decideBroken.viewer')).toBeVisible();
+  await shoot(page, 'phone-22-decide-photo');
+  await page.getByTestId('inventory.decideBroken.viewer').getByLabel('Tutup').first().click();
+  await page.getByTestId('inventory.decideBroken.primary').last().click();
+  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
+  await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-23-decided');
+});
+
+test('an item’s Rusak goes back to the Gudang', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.stock');
+  await page.locator('[data-testid^="inventory.list.row."]').first().click();
+  await tap(page, 'inventory.part.toRusak');
+  await tap(page, 'inventory.rusakStep.cause.supplier');
+  await page.getByTestId('inventory.rusakStep.note.field').first().fill('Layar bergaris');
+  await page.getByTestId('inventory.rusakStep.primary').last().click();
+  await page.getByTestId('inventory.part.sendRusak').first().scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-24-rusak-in-part');
+  await tap(page, 'inventory.part.sendRusak');
+  await expect(page.getByTestId('inventory.send.store.store-gudang')).toBeVisible();
+  await expect(page.getByTestId('inventory.send.store.store-jayapura')).toHaveCount(0);
+  await shoot(page, 'phone-25-rusak-send');
+  await page.getByText('Kirim', { exact: true }).last().click();
+  await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Dalam perjalanan');
+  await shoot(page, 'phone-26-rusak-sent');
+});

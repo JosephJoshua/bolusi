@@ -264,9 +264,10 @@ export function ReceiveTransferDialog({
       {receivableLines(transfer).map((line, index) => {
         const toCome = stillToCome(line);
         const count = counts[line.itemId] ?? 0;
+        const split = broken !== null && broken.shown;
         const came = (
           <QtyField
-            label={line.name}
+            label={split ? ti('inventory.transfer.receive.arrived') : line.name}
             value={count}
             onChange={(qty) => setCount(line.itemId, qty)}
             max={toCome}
@@ -278,7 +279,8 @@ export function ReceiveTransferDialog({
         return broken === null || !broken.shown ? (
           <Fragment key={line.itemId}>{came}</Fragment>
         ) : (
-          <div key={line.itemId} className="grid grid-cols-[2fr_1fr] items-end gap-3">
+          <div key={line.itemId} className="grid grid-cols-2 items-start gap-x-3 gap-y-1">
+            <p className="col-span-2 text-body font-semibold text-text">{line.name}</p>
             {came}
             <QtyField
               label={ti('inventory.transfer.broken.qty')}
@@ -304,18 +306,18 @@ export function ReceiveTransferDialog({
             data-testid={`${testId}.broken`}
           />
           {broken.shown ? (
-            <>
-              <p className="text-small text-text-muted">
-                {ti('inventory.transfer.broken.hint', {
-                  store: storeName(stores, transfer.fromStoreId),
-                })}
-              </p>
+            <div className="mt-2 flex items-start gap-4">
               <DamageSlot
                 photo={broken.photo}
                 onCapture={broken.takePhoto}
                 testId={`${testId}.broken.photo`}
               />
-            </>
+              <p className="min-w-0 flex-1 text-small text-text-muted">
+                {ti('inventory.transfer.broken.hint', {
+                  store: storeName(stores, transfer.fromStoreId),
+                })}
+              </p>
+            </div>
           ) : null}
         </div>
       )}
