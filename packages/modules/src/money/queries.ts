@@ -12,7 +12,12 @@ import {
 } from '@bolusi/core';
 import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
-import { lockedSettlements, standingSettlements } from './card-windows.js';
+import {
+  lockedSettlements,
+  matchedAs,
+  standingSettlements,
+  type MatchedAs,
+} from './card-windows.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
@@ -1618,6 +1623,12 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
 
 export const voidCountInput = z.object({ entryId: zUuid }).strict();
 
+/** What cancelling a payment means: what it counts, and whether its money was already found. */
+export interface VoidCount {
+  readonly counted: number;
+  readonly matched: MatchedAs | null;
+}
+
 /**
  * What cancelling this payment now would count against a limited role's limit, as its rule counts
  * it; none when it is not a payment of this store that still counts.
@@ -1630,7 +1641,7 @@ export function createVoidCountQuery(sources: MoneyDocumentSources) {
     handler: async (
       input: z.output<typeof voidCountInput>,
       qctx: Qctx,
-    ): Promise<QueryPage<{ readonly counted: number }>> => {
+    ): Promise<QueryPage<VoidCount>> => {
       const entry = await qctx.db
         .selectFrom('moneyEntries')
         .select(['id', 'amount', 'account', 'documentKind', 'documentId'])
@@ -1647,7 +1658,12 @@ export function createVoidCountQuery(sources: MoneyDocumentSources) {
         at: Number.MAX_SAFE_INTEGER,
       };
       return {
-        rows: [{ counted: await voidCounted(qctx.db, sources, scope, entry) }],
+        rows: [
+          {
+            counted: await voidCounted(qctx.db, sources, scope, entry),
+            matched: await matchedAs(qctx.db, storeOf(qctx), entry.id),
+          },
+        ],
         nextCursor: null,
       };
     },

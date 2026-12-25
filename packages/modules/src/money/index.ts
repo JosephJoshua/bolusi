@@ -11,6 +11,7 @@ export {
 } from './kas.js';
 export {
   landedInMatchedSettlement,
+  matchedAs,
   settlementWindows,
   standingSettlements,
 } from './card-windows.js';
@@ -33,11 +34,14 @@ export type { StatementElsewhere, StatementElsewhereOutcome } from './statement-
 export {
   MONEY_REFUSALS,
   accountVisibleTo,
+  cashOutApproved,
   centralStoreIds,
+  countAfter,
   countShrankUnsettled,
   documentBalance,
   documentPaidIn,
   documentTotal,
+  drawerCashOutLimit,
   drawerOpenTo,
   overpaidByAccount,
   type OverpaymentEntry,

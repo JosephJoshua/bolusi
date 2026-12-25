@@ -6,18 +6,28 @@
 // because a phone that was offline when it took a cash payment sends it late quite properly.
 import { paidAfterCancel } from '@bolusi/modules';
 import {
+  CASH_ACCOUNT,
+  CASH_OUT_KINDS,
+  cashOutApproved,
+  countAfter,
+  drawerCashOutLimit,
+  isCashOut,
   landedInMatchedSettlement,
   settlementWindows,
   standingSettlements,
   countShrankUnsettled,
+  matchedAs,
   DRAWER_CHANGING_OPS,
   MONEY_CONFLICT_KEY,
+  MONEY_ENTRY_ENTITY,
   MONEY_OP,
+  MONEY_PERMISSION,
 } from '@bolusi/modules/money';
 import type { TenantDb } from '@bolusi/db-server';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
+import { hasPermission } from '../auth/permissions.js';
 import type { InvariantCheck } from './conflict-detection.js';
 
 /**
@@ -72,19 +82,59 @@ export const MONEY_PAID_AFTER_CANCEL: InvariantCheck = {
   fires: (db, op) => paidAfterCancel(db as unknown as Parameters<typeof paidAfterCancel>[0], op),
 };
 
+/** The money module's tables are this database's own, read by the module's rules in their types. */
+const moneyDb = (db: TenantDb) => db as unknown as Parameters<typeof countAfter>[0];
+
+/** The count after `op`'s that came in first and now shows less of a difference than `op`'s did. */
+async function shrunkByLateCount(
+  db: TenantDb,
+  op: SignedOperation,
+): Promise<{ readonly id: string; readonly createdBy: string } | null> {
+  if (op.storeId === null) return null;
+  const next = await countAfter(moneyDb(db), op.storeId, op.entityId);
+  if (next === null) return null;
+  const cameFirst = await db
+    .selectFrom('operations as n')
+    .innerJoin('operations as me', (join) => join.on('me.id', '=', op.id))
+    .select('n.id')
+    .where('n.entityId', '=', next.id)
+    .where('n.type', '=', MONEY_OP.cashCounted)
+    .whereRef('n.serverSeq', '<', 'me.serverSeq')
+    .executeTakeFirst();
+  if (cameFirst === undefined) return null;
+  if (!(await countShrankUnsettled(moneyDb(db), op.storeId, next.id))) return null;
+  const flagged = await db
+    .selectFrom('conflicts')
+    .select('id')
+    .where('entityId', '=', next.id)
+    .where('conflictKey', '=', MONEY_CONFLICT_KEY.countRedone)
+    .executeTakeFirst();
+  return flagged === undefined ? next : null;
+}
+
+const ownCountShrank = async (db: TenantDb, op: SignedOperation): Promise<boolean> =>
+  op.storeId !== null && (await countShrankUnsettled(moneyDb(db), op.storeId, op.entityId));
+
 /**
  * `money:count_redone`: a count that shows less of a difference than the count before it, which was
  * off and never settled by an owner (modules money/rules.ts `countShrankUnsettled`): a blind check
  * counted again to the figure it had just shown, or a shortfall counted away later. The count
- * stands, and an owner checks the drawer.
+ * stands, and an owner checks the drawer. A count made offline that comes in after the later one is
+ * judged the same: the flag is on the later count, and whoever made that one may not check it off.
  */
 export const MONEY_COUNT_REDONE: InvariantCheck = {
   name: 'money:count_redone',
   appliesTo: [MONEY_OP.cashCounted],
   conflictKey: MONEY_CONFLICT_KEY.countRedone,
   severity: 'significant',
-  fires: (db, op) =>
-    countShrankUnsettled(db as unknown as Parameters<typeof countShrankUnsettled>[0], op),
+  fires: async (db, op) =>
+    (await ownCountShrank(db, op)) || (await shrunkByLateCount(db, op)) !== null,
+  entity: async (db, op) => {
+    const later = (await ownCountShrank(db, op)) ? null : await shrunkByLateCount(db, op);
+    return later === null
+      ? { entityType: op.entityType, entityId: op.entityId }
+      : { entityType: op.entityType, entityId: later.id, authors: [later.createdBy] };
+  },
 };
 
 /**
@@ -154,4 +204,158 @@ export const MONEY_CARD_AFTER_MATCH: InvariantCheck = {
     entityId:
       (op.type === MONEY_OP.paymentChecked ? await changedUnseen(db, op) : null) ?? op.entityId,
   }),
+};
+
+/**
+ * `money:voided_after_match`: a payment cancelled after its money was found, by the statement or by
+ * the matched settlement that covers it (modules money/card-windows.ts `matchedAs`). The cancel
+ * stands, and someone else looks at it: a "Cocok" says the money came in.
+ */
+export const MONEY_VOIDED_AFTER_MATCH: InvariantCheck = {
+  name: 'money:voided_after_match',
+  appliesTo: [MONEY_OP.paymentVoided],
+  conflictKey: MONEY_CONFLICT_KEY.voidedAfterMatch,
+  severity: 'significant',
+  fires: async (db, op) =>
+    op.storeId !== null && (await matchedAs(moneyDb(db), op.storeId, op.entityId)) !== null,
+};
+
+/**
+ * `money:recurring_twice`: a month of a monthly cost paid by a store cost, when another one that
+ * still stands had paid it before this reached the server, or someone else had skipped it. Both
+ * stand; the flag is on the cost that came in second.
+ */
+export const MONEY_RECURRING_TWICE: InvariantCheck = {
+  name: 'money:recurring_twice',
+  appliesTo: [MONEY_OP.recurringCostSettled],
+  conflictKey: MONEY_CONFLICT_KEY.recurringTwice,
+  severity: 'significant',
+  fires: async (db, op) => {
+    const row = await db
+      .selectFrom('moneyRecurringSettled as s')
+      .innerJoin('moneyEntries as paid', 'paid.id', 's.entryId')
+      .innerJoin('operations as me', 'me.id', 's.id')
+      .innerJoin('moneyRecurringSettled as other', (join) =>
+        join
+          .onRef('other.recurringId', '=', 's.recurringId')
+          .onRef('other.month', '=', 's.month')
+          .onRef('other.id', '!=', 's.id'),
+      )
+      .innerJoin('operations as earlier', 'earlier.id', 'other.id')
+      .leftJoin('moneyEntries as e', 'e.id', 'other.entryId')
+      .select('other.id')
+      .where('s.id', '=', op.id)
+      .where('paid.voidedAt', 'is', null)
+      .whereRef('earlier.serverSeq', '<', 'me.serverSeq')
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('other.entryId', 'is not', null), eb('e.voidedAt', 'is', null)]),
+          eb.and([eb('other.entryId', 'is', null), eb('other.settledBy', '!=', op.userId)]),
+        ]),
+      )
+      .executeTakeFirst();
+    return row !== undefined;
+  },
+  entity: (_db, op) =>
+    Promise.resolve({
+      entityType: MONEY_ENTRY_ENTITY,
+      entityId: String(op.payload['entryId']),
+    }),
+};
+
+/** The latest time this device had stamped on anything before `op`. */
+async function stampedBefore(db: TenantDb, op: SignedOperation): Promise<number> {
+  const row = await db
+    .selectFrom('operations')
+    .select((eb) => eb.fn.max('timestampMs').as('at'))
+    .where('deviceId', '=', op.deviceId)
+    .where('seq', '<', String(op.seq))
+    .executeTakeFirst();
+  return Number(row?.at ?? 0);
+}
+
+/**
+ * Whether this cash-out is dated on an earlier store day than its own device had already reached,
+ * and what this person took from the same drawer that came in on the same day is above the
+ * drawer's limit for a day (owners, and what an owner approved, aside). Of several in one push only
+ * the last says so.
+ */
+async function cashOutBackdated(db: TenantDb, op: SignedOperation): Promise<boolean> {
+  const { kind, drawer: named } = op.payload as { kind?: unknown; drawer?: string | null };
+  if (op.storeId === null || !isCashOut(String(kind))) return false;
+  const storeId = op.storeId;
+  const drawer = named ?? CASH_ACCOUNT;
+  const me = await db
+    .selectFrom('operations')
+    .select('receivedAt')
+    .where('id', '=', op.id)
+    .executeTakeFirstOrThrow();
+  const received = storeDayBounds(Number(me.receivedAt));
+  if (op.timestamp >= received.start) return false;
+  const reached = await stampedBefore(db, op);
+  const backdated = (at: number) => storeDayBounds(at).end <= reached;
+  if (!backdated(op.timestamp)) return false;
+  const together = await db
+    .selectFrom('moneyEntries as e')
+    .innerJoin('operations as o', (join) =>
+      join.onRef('o.entityId', '=', 'e.id').on('o.type', '=', MONEY_OP.cashMoved),
+    )
+    .select(['e.id', 'e.subKind', 'e.amount', 'e.account', 'o.deviceId', 'o.seq', 'o.timestampMs'])
+    .where('e.storeId', '=', storeId)
+    .where('e.createdBy', '=', op.userId)
+    .where('e.kind', '=', 'cash_moved')
+    .where('e.subKind', 'in', [...CASH_OUT_KINDS])
+    .where('e.voidedBy', 'is', null)
+    .where(sql<boolean>`COALESCE(e.drawer, 'cash') = ${drawer}`)
+    .where('o.receivedAt', '>=', String(received.start))
+    .where('o.receivedAt', '<', String(received.end))
+    .execute();
+  const later = together.some(
+    (row) =>
+      row.deviceId === op.deviceId &&
+      Number(row.seq) > op.seq &&
+      backdated(Number(row.timestampMs)),
+  );
+  if (later || !together.some((row) => row.id === op.entityId)) return false;
+  const limit = await drawerCashOutLimit(moneyDb(db), storeId, drawer);
+  if (together.reduce((sum, row) => sum + Number(row.amount), 0) <= limit) return false;
+  if (
+    await hasPermission(db, {
+      userId: op.userId,
+      tenantId: op.tenantId,
+      storeId,
+      permissionId: MONEY_PERMISSION.manageAccounts,
+    })
+  ) {
+    return false;
+  }
+  let unasked = 0;
+  for (const row of together) {
+    const amount = Number(row.amount);
+    const approved = await cashOutApproved(moneyDb(db), {
+      id: row.id,
+      tenantId: op.tenantId,
+      storeId,
+      userId: op.userId,
+      kind: row.subKind ?? '',
+      amount,
+      drawer,
+      account: row.account,
+    });
+    if (!approved) unasked += amount;
+  }
+  return unasked > limit;
+}
+
+/**
+ * `money:cash_out_backdated`: cash taken out on a device whose clock was set back, day by day past
+ * the drawer's daily limit. A device's own operations are signed in order, so one dated before a day
+ * the device had already reached shows it; days worked offline are in order and never flag.
+ */
+export const MONEY_CASH_OUT_BACKDATED: InvariantCheck = {
+  name: 'money:cash_out_backdated',
+  appliesTo: [MONEY_OP.cashMoved],
+  conflictKey: MONEY_CONFLICT_KEY.cashOutBackdated,
+  severity: 'significant',
+  fires: cashOutBackdated,
 };

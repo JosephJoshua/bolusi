@@ -55,9 +55,12 @@ import {
 import { INVENTORY_OFTEN_FAULTY } from './often-faulty-conflicts.js';
 import {
   MONEY_CARD_AFTER_MATCH,
+  MONEY_CASH_OUT_BACKDATED,
   MONEY_CHANGED_AFTER_COUNT,
   MONEY_COUNT_REDONE,
   MONEY_PAID_AFTER_CANCEL,
+  MONEY_RECURRING_TWICE,
+  MONEY_VOIDED_AFTER_MATCH,
 } from './money-conflicts.js';
 import {
   PAY_CLOCK_FAR,
@@ -198,9 +201,13 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       // One op carries one Rule-2 flag: money paid on a cancelled servisan is graver than a record
       // that came in after a count.
       MONEY_PAID_AFTER_CANCEL,
+      // Before the count it may also move: its false date is why it does.
+      MONEY_CASH_OUT_BACKDATED,
       MONEY_CHANGED_AFTER_COUNT,
       MONEY_COUNT_REDONE,
       MONEY_CARD_AFTER_MATCH,
+      MONEY_VOIDED_AFTER_MATCH,
+      MONEY_RECURRING_TWICE,
       INVENTORY_STOCK_LOWERED,
       INVENTORY_INTO_RUSAK,
       INVENTORY_TRANSFER_LOST,

@@ -355,6 +355,71 @@ export const recurringCostsQuery = {
   }),
 } as const;
 
+/** What else stands for the month a flagged cost paid (`MONEY_CONFLICT_KEY.recurringTwice`). */
+export interface RecurringTwice {
+  /** The flagged cost, which came in second. */
+  readonly entryId: string;
+  /** "Sewa ruko". */
+  readonly name: string;
+  /** `2026-12`. */
+  readonly month: string;
+  /** The other costs recorded for that month and not cancelled, first to come in first. */
+  readonly others: readonly string[];
+  /** Who skipped the month, when no other cost stands for it; null when nobody else did. */
+  readonly skippedBy: string | null;
+}
+
+/** For each of these costs that paid a month of a monthly cost, what else stands for that month. */
+export const recurringTwiceQuery = {
+  name: 'recurringTwice',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ entryIds: z.array(zUuid).min(1).max(RECURRING_MAX) }).strict(),
+  handler: async (
+    input: { readonly entryIds: readonly string[] },
+    qctx: Qctx,
+  ): Promise<QueryPage<RecurringTwice>> => {
+    const own = await qctx.db
+      .selectFrom('moneyRecurringSettled as s')
+      .innerJoin('moneyRecurringCosts as c', 'c.id', 's.recurringId')
+      .select(['s.entryId', 's.recurringId', 's.month', 's.settledBy', 'c.name'])
+      .where('s.tenantId', '=', qctx.tenantId)
+      .where('s.storeId', '=', qctx.storeId ?? '')
+      .where('s.entryId', 'in', input.entryIds)
+      .execute();
+    if (own.length === 0) return { rows: [], nextCursor: null };
+    const same = await qctx.db
+      .selectFrom('moneyRecurringSettled as s')
+      .leftJoin('moneyEntries as e', 'e.id', 's.entryId')
+      .select(['s.recurringId', 's.month', 's.entryId', 's.settledBy', 'e.voidedAt'])
+      .where('s.tenantId', '=', qctx.tenantId)
+      .where('s.storeId', '=', qctx.storeId ?? '')
+      .where('s.recurringId', 'in', [...new Set(own.map((row) => row.recurringId))])
+      .orderBy('s.settledAt')
+      .orderBy('s.id')
+      .execute();
+    const rows = own.flatMap(({ entryId, recurringId, month, settledBy, name }) => {
+      if (entryId === null) return [];
+      const rest = same.filter(
+        (row) => row.recurringId === recurringId && row.month === month && row.entryId !== entryId,
+      );
+      const others = rest.flatMap((row) =>
+        row.entryId !== null && row.voidedAt === null ? [row.entryId] : [],
+      );
+      const skip = rest.find((row) => row.entryId === null && row.settledBy !== settledBy);
+      return [
+        {
+          entryId,
+          name,
+          month,
+          others,
+          skippedBy: others.length > 0 ? null : (skip?.settledBy ?? null),
+        },
+      ];
+    });
+    return { rows, nextCursor: null };
+  },
+} as const;
+
 /** The months of the store's monthly costs still to pay at `at`, oldest first. */
 export const recurringDueQuery = {
   name: 'recurringDue',
