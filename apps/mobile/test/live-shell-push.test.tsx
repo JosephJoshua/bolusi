@@ -131,6 +131,7 @@ function fakePushRegistration(): {
         lastRegistered = token;
         return Promise.resolve();
       },
+      now: () => 1_726_000_000_000,
       postToken: (token) => {
         posts.push({ deviceId: app.deviceId, actingUserId, token });
         return Promise.resolve();
@@ -326,11 +327,9 @@ describe('a push tap preserves the draft and does not drift the switcher origin 
     expect(screen.get('notes.editor.body.field').props['value']).toBe('setengah tertulis');
   });
 
-  test('Leg B — a tap that lands WHILE the switcher is open does not drift its back-origin', async () => {
-    // The same tap that fixes Leg A must not fold into the switcher's `origin` (task 143/145). Open the
-    // switcher from home, tap a push: the guard drops it while `switching`, so `origin` stays `home` and
-    // a back returns THERE — not the pushed sync-status route. Remove the `!switchingRef` guard and the
-    // final assertion reds (back lands on sync-status).
+  test('Leg B — a tap that lands WHILE the switcher is open waits for whoever comes back to the shell', async () => {
+    // It must not fold into the switcher's `origin` (task 143/145): the switcher stays, over home, and
+    // the tapped place opens once the switch is over, with home behind it.
     fixture = await bootFixture();
     const router = fakePushRouter();
     const screen = await liveShellWithSession(fixture, { pushRouter: router.port });
@@ -346,11 +345,14 @@ describe('a push tap preserves the draft and does not drift the switcher origin 
     expect(screen.query('switcher-screen')).not.toBeNull();
     expect(screen.query('sync-status-screen')).toBeNull();
 
-    // Abandon the switch. It returns to where the switch was opened — home — not the pushed route.
-    const consumed = await pressHardwareBack();
-    expect(consumed).toBe(true);
-    expect(screen.query('notes.list.title')).not.toBeNull();
+    // Abandon the switch: the tapped place opens now, and back from it is home.
+    expect(await pressHardwareBack()).toBe(true);
+    await settle();
+    expect(screen.query('switcher-screen')).toBeNull();
+    expect(screen.query('sync-status-screen')).not.toBeNull();
+    expect(await pressHardwareBack()).toBe(true);
     expect(screen.query('sync-status-screen')).toBeNull();
+    expect(screen.query('notes.list.title')).not.toBeNull();
   });
 });
 
@@ -416,6 +418,35 @@ describe('the LIVE shell registers a push token and routes a tap (task 135; api/
 
     expect(screen.query('sync-status-screen')).not.toBeNull();
     expect(homeShown(screen)).toBe(false);
+  });
+
+  test('a tap on a locked phone opens its place once someone signs in, and only once', async () => {
+    fixture = await bootFixture();
+    await enrolledDevice(fixture);
+    await seedDirectory(fixture);
+    const router = fakePushRouter();
+    const screen = await mountRoot(fixture, { pushRouter: router.port });
+    await tapConflict(router);
+    expect(screen.query('sync-status-screen')).toBeNull();
+
+    const signIn = async (): Promise<void> => {
+      fireOn(screen, `switcher-user-${fixture!.userId}`);
+      await settle();
+      expect(await submitPin(screen, TEST_PIN)).toBe(true);
+      await waitUntil(() => screen.query('ui.avatarButton') !== null);
+    };
+    await signIn();
+    expect(await waitUntil(() => screen.query('sync-status-screen') !== null)).toBe(true);
+    fireOn(screen, 'sync-status-screen.back');
+    await settle();
+    expect(homeShown(screen)).toBe(true);
+
+    // It was taken up: signing in again does not open it again.
+    fireOn(screen, 'ui.avatarButton');
+    fireOn(screen, 'account-menu-switch-user');
+    await settle();
+    await signIn();
+    expect(screen.query('sync-status-screen')).toBeNull();
   });
 
   test('a `device` tap for someone who cannot open Perangkat lands on sync status', async () => {

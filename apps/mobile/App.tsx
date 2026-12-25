@@ -567,6 +567,8 @@ export interface AppProps {
    * `true` is "Nyalakan" (the OS prompt follows), `false` is "Nanti saja". Null when not asking.
    */
   readonly onAnswerNotifications?: ((allow: boolean) => void) | null | undefined;
+  /** The tapped notification was taken up (or could not be opened): it is not handed over again. */
+  readonly onPushRouteTaken?: (() => void) | undefined;
   /** This phone's first-run setup waits for the signed-in person: it opens on their first unlock. */
   readonly setupPending?: boolean | undefined;
   /** The setup was finished or put off, so it does not open by itself again. */
@@ -875,21 +877,6 @@ export default function App(props: AppProps): React.JSX.Element {
     publishWorkspace((base) => (base.route === route ? base : withRoute(base, route)));
   }, [route, sessionUserId, publishWorkspace]);
 
-  /**
-   * Apply a notification-tap deep link (api/04-push §4). `Root` hands a FRESH `pushRoute` object per
-   * tap, so a repeat tap to the same route re-navigates (object identity is the trigger); an unrelated
-   * re-render passes the SAME object and this does nothing. The gate still decides what actually shows
-   * — a tap while locked sets the route but `resolveZone` keeps the lock until a PIN unlock, then lands
-   * on the requested surface. `null`/`undefined` (every non-tap render) is a no-op.
-   */
-  // Leg B (task 159): a tap that lands mid-switch must not fold into the switcher's `origin` — the same
-  // drift `openSyncStatus` guards (task 145). Read `switching` through a ref so the effect stays keyed on
-  // the TAP alone: adding `switching` to its deps would re-run on a later switcher open/close and re-fire
-  // this stale `pushRoute` (a phantom navigation). The draft the tap would leave behind is already safe —
-  // task 155 writes it through to retention on every keystroke, so this navigates without destroying it
-  // (D23 §1: preserve-then-navigate; the "preserve" half is done by construction, no ConfirmSheet).
-  const switchingRef = useRef(switching);
-  switchingRef.current = switching;
   const pushRoute = props.pushRoute;
   // The evening summary (its notification, or Beranda's card) opens Tanya AI on its store day, and
   // a reminder's notification on what it told, once per tap.
@@ -933,39 +920,6 @@ export default function App(props: AppProps): React.JSX.Element {
   const [chatOpen, setChatOpen] = useState<ChatAsked | null>(null);
   const chatOpened = useCallback(() => setChatOpen(null), []);
   const chatTaps = useRef(0);
-  useEffect(() => {
-    if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
-      const { summaryDay, toldConversationId: toldIn } = pushRoute;
-      const opensOn = summaryDay !== undefined || toldIn !== undefined;
-      if (opensOn) assistantTaps.current += 1;
-      setAssistantOpen(opensOn ? { summaryDay, toldIn, tap: assistantTaps.current } : null);
-      const requestId = pushRoute.approvalRequestId;
-      setApprovalOpen(
-        requestId === undefined ? null : { requestId, storeId: pushRoute.approvalStoreId },
-      );
-      const ticketId = pushRoute.ticketId;
-      setPartTicket(ticketId === undefined ? null : { ticketId });
-      const bookingId = pushRoute.bookingId;
-      setAskedBooking(bookingId === undefined ? null : { bookingId });
-      const quoteId = pushRoute.quoteId;
-      setOrderQuote(quoteId === undefined ? null : { quoteId });
-      const reorderStoreId = pushRoute.reorderStoreId;
-      setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
-      setAheadTap(pushRoute.ahead === true);
-      const conversationId = pushRoute.chatConversationId;
-      if (conversationId !== undefined) chatTaps.current += 1;
-      setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
-      // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
-      if (pushRoute.route === 'devices') setDevicesBack('home');
-      setRoute(
-        pushRoute.route === 'devices' && props.devices === undefined
-          ? 'syncStatus'
-          : pushRoute.route === 'automaticMessages' && !repairSettings.messages
-            ? 'home'
-            : pushRoute.route,
-      );
-    }
-  }, [pushRoute]);
   // However Tanya AI is left (its back, Android's, a record it opens), what was tapped is done with.
   useEffect(() => {
     if (route !== 'assistant') setAssistantOpen(null);
@@ -1517,32 +1471,105 @@ export default function App(props: AppProps): React.JSX.Element {
     approvalOpen !== null && (approvalStoreId === undefined || approvalStoreId === shownStoreId);
   const storesRef = useRef(props.stores);
   storesRef.current = props.stores;
-  useEffect(() => {
+  /** Shows a store: this phone's own, or a visit to another; false when it cannot be opened. */
+  const openStore = async (storeId: string): Promise<boolean> => {
     // Read through a ref: a visit re-renders with new store visits, which must not open it twice.
     const stores = storesRef.current;
-    if (approvalStoreId === undefined || stores === undefined) return;
+    if (stores === undefined) return false;
+    try {
+      if (storeId === stores.home.id) {
+        await stores.leave();
+        return true;
+      }
+      const store = (await stores.others()).find((one) => one.id === storeId);
+      return store !== undefined && (await stores.visit(store)) === 'opened';
+    } catch {
+      return false;
+    }
+  };
+  useEffect(() => {
+    if (approvalStoreId === undefined || storesRef.current === undefined) return;
     if (approvalStoreId === shownStoreId) return;
     let live = true;
-    const opened =
-      approvalStoreId === stores.home.id
-        ? stores.leave().then(() => 'opened' as const)
-        : stores.others().then((others) => {
-            const store = others.find((one) => one.id === approvalStoreId);
-            return store === undefined ? ('failed' as const) : stores.visit(store);
-          });
-    void opened.then(
-      (outcome) => {
-        if (live && outcome !== 'opened') setApprovalOpen(null);
-      },
-      () => {
-        if (live) setApprovalOpen(null);
-      },
-    );
+    void openStore(approvalStoreId).then((opened) => {
+      if (live && !opened) setApprovalOpen(null);
+    });
     return () => {
       live = false;
     };
     // Once per tapped request: the store it is opening is shown when it lands.
   }, [approvalOpen]);
+  /**
+   * A tapped notification (api/04-push §4). `Root` hands it over once someone is signed in and their
+   * places are ready; it waits here while the switcher or a PIN pad is in front, so it opens for
+   * whoever signs in, as far as they may see it. A record opens in the store it is in, leaving or
+   * starting a store visit first; one whose store cannot be opened leaves the person at home.
+   */
+  const [tapped, setTapped] = useState<{
+    readonly request: PushRouteRequest;
+    readonly storeId: string | undefined;
+  } | null>(null);
+  const takenTap = useRef<PushRouteRequest | null>(null);
+  const inShell = zone.kind === 'shell';
+  const onPushRouteTaken = useLatestCallback(() => props.onPushRouteTaken?.());
+  useEffect(() => {
+    if (!inShell) {
+      // Never the next person's: a store still opening when the phone locked opens nothing.
+      setTapped(null);
+      return;
+    }
+    if (pushRoute === undefined || pushRoute === null || pushRoute === takenTap.current) return;
+    takenTap.current = pushRoute;
+    setTapped({ request: pushRoute, storeId: storeOfTap(pushRoute, props.stores?.home.id) });
+    onPushRouteTaken();
+  }, [inShell, pushRoute, onPushRouteTaken]);
+  useEffect(() => {
+    const storeId = tapped?.storeId;
+    if (storeId === undefined || storeId === shownStoreId) return;
+    let live = true;
+    void openStore(storeId).then((opened) => {
+      if (live && !opened) setTapped({ request: { route: 'home' }, storeId: undefined });
+    });
+    return () => {
+      live = false;
+    };
+  }, [tapped]);
+  useEffect(() => {
+    if (tapped === null) return;
+    if (tapped.storeId !== undefined && tapped.storeId !== shownStoreId) return;
+    setTapped(null);
+    const { request } = tapped;
+    const { summaryDay, toldConversationId: toldIn } = request;
+    const opensOn = summaryDay !== undefined || toldIn !== undefined;
+    if (opensOn) assistantTaps.current += 1;
+    setAssistantOpen(opensOn ? { summaryDay, toldIn, tap: assistantTaps.current } : null);
+    const requestId = request.approvalRequestId;
+    setApprovalOpen(
+      requestId === undefined ? null : { requestId, storeId: request.approvalStoreId },
+    );
+    const ticketId = request.ticketId;
+    setPartTicket(ticketId === undefined ? null : { ticketId });
+    const bookingId = request.bookingId;
+    setAskedBooking(bookingId === undefined ? null : { bookingId });
+    const quoteId = request.quoteId;
+    setOrderQuote(quoteId === undefined ? null : { quoteId });
+    const reorderStoreId = request.reorderStoreId;
+    setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
+    setAheadTap(request.ahead === true);
+    const conversationId = request.chatConversationId;
+    if (conversationId !== undefined) chatTaps.current += 1;
+    setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
+    // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
+    if (request.route === 'devices') setDevicesBack('home');
+    setRoute(
+      request.route === 'devices' && props.devices === undefined
+        ? 'syncStatus'
+        : (request.route === 'automaticMessages' && !repairSettings.messages) ||
+            (request.route === 'assistant' && props.assistant === undefined)
+          ? 'home'
+          : request.route,
+    );
+  }, [tapped, shownStoreId]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
   // starts: Mulai for whoever works the counter or the bench, Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
   // owners, else the first place where work waits (Servisan, or Barang at a Gudang).
@@ -4438,6 +4465,17 @@ function homeTabItem(
     case 'items':
       return { key, label: ti('inventory.list.title'), icon: 'parts' };
   }
+}
+
+/**
+ * The store a tapped record is in: the one it names, else this phone's own, which its notifications
+ * come from. Undefined where the store does not matter, and for a request, which finds its own.
+ */
+function storeOfTap(request: PushRouteRequest, home: string | undefined): string | undefined {
+  if (home === undefined) return undefined;
+  if (request.reorderStoreId !== undefined) return request.reorderStoreId;
+  if (request.storeId !== undefined) return request.storeId;
+  return (request.ticketId ?? request.bookingId ?? request.quoteId) ? home : undefined;
 }
 
 const subscribeToNothing = (): (() => void) => () => undefined;

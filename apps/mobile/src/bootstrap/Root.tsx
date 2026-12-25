@@ -472,10 +472,11 @@ export function Root({
   const [session, setSession] = useState<AppSession | null>(null);
   /**
    * The deep link a notification tap requested (api/04-push §4), handed to `App` to apply. A FRESH
-   * object per tap, set ONLY by the push-router effect below (never on an unrelated render), so `App`'s
-   * effect re-navigates on each tap but not on every render. `null` until the first tap.
+   * object per tap, set by the push-router effect below, kept while the phone is locked, and `null`
+   * again once `App` has taken it up.
    */
   const [pushRoute, setPushRoute] = useState<PushRouteRequest | null>(null);
+  const forgetPushRoute = useCallback(() => setPushRoute(null), []);
   /**
    * The notes surface for the CURRENT session (task 119).
    *
@@ -1754,7 +1755,15 @@ export function Root({
         enrollment={enrollment?.controller ?? UNWIRED_ENROLLMENT}
         // The notification-tap deep link (api/04-push §4), or null until a tap resolves to a reachable
         // route. `App` applies it via `setRoute`; the gate still decides what actually shows.
-        pushRoute={pushRoute}
+        // Held until the person signed in has their places, and the new phone's setup is over.
+        pushRoute={
+          openSession !== null &&
+          (createNotes === undefined || notes?.userId === openSession.userId) &&
+          setupFor !== openSession.userId
+            ? pushRoute
+            : null
+        }
+        onPushRouteTaken={forgetPushRoute}
         onAnswerNotifications={notificationAsk ? answerNotifications : null}
         setupPending={setupFor !== null && setupFor === sessionUserId}
         onSetupDone={finishSetup}

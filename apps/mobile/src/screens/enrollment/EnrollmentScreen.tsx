@@ -69,6 +69,8 @@ export interface EnrollmentScreenProps {
   readonly onCancelDiscard: () => void;
 }
 
+const NO_BACK = { onBack: undefined };
+
 /** The steps, counted "1 dari 3". Ordered so the index is the step's position. */
 const STEPS = ['credentials', 'confirm', 'done'] as const;
 
@@ -81,7 +83,7 @@ export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Elemen
       // A tenant with several stores overflows a small viewport (task 206).
       scrollable
       title={t('auth.enroll.title')}
-      onBack={onBack}
+      {...(onBack === undefined ? NO_BACK : { onBack, backLabel: t('core.action.back') })}
       syncChip={null}
       avatar={<View testID="enroll-no-avatar" />}
       banner={<EnrollBanner state={state} />}

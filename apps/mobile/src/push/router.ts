@@ -110,7 +110,7 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
       return { route: 'home', ahead: true };
     // Its limit is changed on "WhatsApp otomatis"; the shell shows home to someone who may not.
     case 'messages':
-      return { route: 'automaticMessages' };
+      return { route: 'automaticMessages', storeId: nav.params.storeId };
     case 'chat':
       return { route: 'home', chatConversationId: nav.params.conversationId };
     // A device alert (one blocked, or a new browser waiting for approval) opens Perangkat, where

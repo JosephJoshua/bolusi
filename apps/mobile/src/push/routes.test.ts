@@ -121,7 +121,10 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRequest(data)).toEqual({ route: 'home', reorderStoreId: DEVICE_ID });
     expect(resolvePushRoute({ route: 'reorder', params: {} })).toBeNull();
     const limit = { category: 'messages', route: 'messages', params: { storeId: DEVICE_ID } };
-    expect(resolvePushRequest(limit)).toEqual({ route: 'automaticMessages' });
+    expect(resolvePushRequest(limit)).toEqual({
+      route: 'automaticMessages',
+      storeId: DEVICE_ID,
+    });
     expect(resolvePushRoute({ route: 'messages', params: {} })).toBeNull();
   });
 
