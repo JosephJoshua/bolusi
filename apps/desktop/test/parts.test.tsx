@@ -161,7 +161,7 @@ describe('parts on the PC', () => {
     // Baterai has no Jenis field, so the Type-C and Micro USB details would go.
     fireEvent.click(within(dialog).getByText('Baterai'));
     const losing = await screen.findByTestId('inventory.desk.many.losing');
-    expect(losing.textContent).toMatch(/Nilai kolom pada \d+ barang tidak ada di kategori Baterai/);
+    expect(losing.textContent).toMatch(/Data kolom dari \d+ barang tidak ada di Baterai/);
     fireEvent.click(within(losing).getByRole('button', { name: 'Pindahkan' }));
     const toast = await screen.findByTestId('toast');
     expect(toast.textContent).toMatch(/\d+ barang dipindahkan ke Baterai\./);
@@ -247,15 +247,15 @@ describe('parts on the PC', () => {
       target: { value: '6941059648208' },
     });
     expect(
-      await screen.findByText(/^Barcode ini juga digunakan Baterai .*Redmi 9.*\. Saat dipindai/),
+      await screen.findByText(/^Barcode ini juga di Baterai .*Redmi 9.*\. Pilih salah satu/),
     ).toBeTruthy();
     // A barcode nobody has: no note.
     fireEvent.change(byTestId('inventory.desk.form.barcode'), { target: { value: '1234567890' } });
-    await waitFor(() => expect(screen.queryByText(/juga digunakan Baterai/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/juga di Baterai/)).toBeNull());
     fireEvent.change(byTestId('inventory.desk.form.barcode'), {
       target: { value: '6941059648208' },
     });
-    await screen.findByText(/juga digunakan Baterai/);
+    await screen.findByText(/juga di Baterai/);
     fireEvent.click(byTestId('inventory.desk.form.submit'));
     await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
     await waitFor(() =>

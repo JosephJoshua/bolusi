@@ -1185,7 +1185,7 @@ describe('taking a request back', () => {
     const amount = formatMoney(800_000);
     const waiting = withdrawCopy('money.cashOut', { status: 'waiting', amount: 800_000 });
     expect(waiting.title).toBe(`Tarik permintaan ${amount}?`);
-    expect(waiting.message).toBe('Permintaan dibatalkan dan tidak perlu diputuskan pemilik.');
+    expect(waiting.message).toBe('Permintaan ini akan dibatalkan.');
     expect(waiting.done).toBe(`Permintaan ${amount} ditarik.`);
     const kasbon = withdrawCopy('pay.advance', { status: 'waiting', amount: 2_000_000 });
     expect(kasbon.title).toBe(`Tarik permintaan kasbon ${formatMoney(2_000_000)}?`);
@@ -1194,10 +1194,10 @@ describe('taking a request back', () => {
 
   test('an approved one says what is undone with it; a request with no amount reads as before', () => {
     expect(withdrawCopy('money.cashOut', { status: 'approved', amount: 750_000 }).message).toBe(
-      'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
+      'Uang batal diambil dan persetujuan pemilik hangus.',
     );
     expect(withdrawCopy('pay.advance', { status: 'approved', amount: 1 }).message).toBe(
-      'Kasbon tidak jadi diberikan dan persetujuan pemilik tidak berlaku lagi.',
+      'Kasbon batal diberikan dan persetujuan pemilik hangus.',
     );
     const none = withdrawCopy('repair.cancel', { status: 'waiting', amount: 0 });
     expect(none.title).toBe('Tarik permintaan ini?');

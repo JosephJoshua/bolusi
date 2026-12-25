@@ -215,8 +215,8 @@ describe('printing on the counter PC', () => {
     renderApp();
     await openSettings();
     expect(
-      (await screen.findByText(/tidak lagi terpasang/)).textContent?.replaceAll('\u00a0', ' '),
-    ).toBe('EPSON LX-300 tidak lagi terpasang di komputer ini. Pilih printer lain.');
+      (await screen.findByText(/sudah tidak terpasang/)).textContent?.replaceAll('\u00a0', ' '),
+    ).toBe('EPSON LX-300 sudah tidak terpasang. Pilih printer lain.');
     expect(byTestId('repair.desk.printing.test').hasAttribute('disabled')).toBe(true);
   });
 
@@ -356,7 +356,7 @@ describe('updates', () => {
     // Installing restarts the app, so the notice opens a menu rather than installing on a click.
     fireEvent.pointerDown(notice, { button: 0, pointerType: 'mouse' });
     expect(updates.install).not.toHaveBeenCalled();
-    expect(screen.getByText('Akan dipasang otomatis saat aplikasi ditutup.')).toBeTruthy();
+    expect(screen.getByText('Dipasang otomatis saat aplikasi ditutup.')).toBeTruthy();
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Pasang sekarang' }));
     expect(updates.install).toHaveBeenCalledTimes(1);
     await openSettings();

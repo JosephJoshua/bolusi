@@ -410,7 +410,7 @@ describe('empty / error / unauthorized are three distinct components (§3.8, §5
     const r = render(
       <UnauthorizedState
         title="Tidak diizinkan"
-        hint="Kamu tidak punya akses ke catatan ini. Minta pemilik toko untuk memberi akses."
+        hint="Kamu tidak punya akses ke catatan ini. Minta akses ke pemilik toko."
         backLabel="Kembali"
         onBack={vi.fn()}
       />,

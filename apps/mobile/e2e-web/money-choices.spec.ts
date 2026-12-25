@@ -43,10 +43,10 @@ test('a part put back damaged says what was wrong before it goes to Rusak', asyn
   await page.getByTestId('inventory.putBack.condition').getByText('Rusak', { exact: true }).click();
   await page.getByTestId('inventory.putBack.cause.store').first().click();
   // Neither a note nor a photo yet: the step says what it needs.
-  await expect(page.getByText('Isi kerusakan atau ambil foto.').first()).toBeVisible();
+  await expect(page.getByText('Tulis kerusakannya atau ambil foto.').first()).toBeVisible();
   await shoot(page, 'putback-rusak-empty');
   await page.getByTestId('inventory.putBack.note.field').first().fill('Layar bergaris');
-  await expect(page.getByText('Isi kerusakan atau ambil foto.')).toHaveCount(0);
+  await expect(page.getByText('Tulis kerusakannya atau ambil foto.')).toHaveCount(0);
   await shoot(page, 'putback-rusak-note');
   await page.getByText('Kembalikan', { exact: true }).last().click();
   await expect(page.getByTestId('repair.ticket.parts')).toBeVisible();
@@ -87,7 +87,7 @@ test('the owner takes a supplier’s credit back as money into the drawer', asyn
   await expect(amount).toHaveValue('Rp\u00a0250.000');
   await amount.fill('300000');
   await expect(
-    page.getByText('Paling banyak Rp\u00a0250.000, sebesar kredit supplier ini.').first(),
+    page.getByText('Maksimal Rp\u00a0250.000, sesuai sisa kredit supplier.').first(),
   ).toBeVisible();
   await shoot(page, 'refund-above-credit');
   await amount.fill('200000');

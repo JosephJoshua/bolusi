@@ -500,7 +500,7 @@ test('a nota for goods bought on the spot fills a new order and goes straight on
   await page.locator('[data-testid^="purchasing.notaOrder.pick.item."]').first().click();
   await expect(lines.first()).not.toHaveText('kabel data type c 1m');
 
-  await page.getByText('Isi 4 barang ke pesanan', { exact: true }).last().click();
+  await page.getByText('Masukkan 4 barang ke pesanan', { exact: true }).last().click();
   // The order form, filled: the supplier the nota names, its parts, and the page kept with it.
   await expect(page.locator('[data-testid^="purchasing.form.line."]')).not.toHaveCount(0);
   await expect(page.getByTestId('purchasing.form.notaKept').first()).toContainText(

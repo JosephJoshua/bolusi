@@ -113,13 +113,13 @@ const MATRIX: readonly Row[] = [
     screen: 'beranda',
     state: 'empty',
     testId: 'beranda-empty',
-    text: 'Tanyakan angka usaha Anda di Tanya AI, lalu simpan grafiknya ke sini.',
+    text: 'Tanyakan di Tanya AI, lalu simpan grafiknya ke sini.',
   },
   {
     screen: 'beranda',
     state: 'offline',
     testId: 'beranda-screen',
-    text: 'Tidak ada internet. Angka muncul lagi setelah terhubung.',
+    text: 'Tidak ada internet.',
   },
   // Perkiraan uang: short, enough, too few records to estimate, and no connection.
   { screen: 'ahead', state: 'short', testId: 'ahead-steps', text: 'Yang bisa Anda lakukan' },
@@ -129,7 +129,7 @@ const MATRIX: readonly Row[] = [
     screen: 'ahead',
     state: 'offline',
     testId: 'ahead-failure',
-    text: 'Perlu internet untuk melihat perkiraan uang.',
+    text: 'Tidak ada internet.',
   },
   // Laporan: each store beside last month; money by method and age; with no connection it says so.
   { screen: 'reports', state: 'stores', testId: 'reports-table-stores', text: 'Toko Abepura' },
@@ -167,7 +167,7 @@ const MATRIX: readonly Row[] = [
     screen: 'reports',
     state: 'offline',
     testId: 'reports-screen',
-    text: 'Perlu internet untuk membuka Laporan.',
+    text: 'Tidak ada internet. Laporan perlu internet.',
   },
   { screen: 'sync-status', state: 'allSent', testId: 'sync-reassurance' },
   { screen: 'sync-status', state: 'savedHere', testId: 'sync-counter-ops' },
@@ -1263,9 +1263,7 @@ test('Batas biaya AI: a row opens its limit, and the saved amount is what the ro
   page,
 }) => {
   await open(page, 'ai-limits', 'ready');
-  await expect(page.getByTestId('ai-limits-row-business:')).toContainText(
-    'Menggunakan model hemat',
-  );
+  await expect(page.getByTestId('ai-limits-row-business:')).toContainText('Mode hemat aktif');
   await page.getByTestId('ai-limits-row-feature:assistant').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'ai-limits-features');
   await page.getByTestId('ai-limits-row-business:').click();
@@ -1413,7 +1411,7 @@ test('Tanya AI: a supplier order asked for is checked and placed inside the chat
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Sumber Jaya Sparepart');
-  await expect(draft).toContainText('Tidak ikut dipesan, belum ada di daftar barang:');
+  await expect(draft).toContainText('Belum ada di daftar barang, tidak ikut dipesan:');
   await expect(draft).toContainText('2 × LCD iPhone 11');
   await check(page, 'screens', 'assistant-draft-order');
   await page.getByTestId('purchasing.draft.edit').click();

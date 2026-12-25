@@ -475,7 +475,7 @@ describe('counter app over demo data', () => {
       target: { value: 'Pelanggan tidak jadi' },
     });
     fireEvent.click(byTestId('repair.desk.cancel.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Menunggu');
     // The record says the cancel waits; only an owner gets to answer it from here.
     expect(byTestId('repair.desk.ticket.cancelWaiting').textContent).toBe('Menunggu pembatalan');
@@ -548,7 +548,7 @@ describe('counter app over demo data', () => {
       target: { value: 'Salah servisan, HP masih di rak' },
     });
     fireEvent.click(byTestId('repair.desk.undoHandover.submit'));
-    await screen.findByText('Penyerahan dibatalkan. HP tercatat ada di toko.');
+    await screen.findByText('Serah terima dibatalkan. HP tercatat kembali di toko.');
     expect(byTestId('repair.desk.ticket.action.handover')).toBeTruthy();
     expect(byTestId('repair.desk.ticket.history').textContent).toContain('Penyerahan dibatalkan');
   });
@@ -626,12 +626,12 @@ describe('counter app over demo data', () => {
     // Beyond the limit the customer's answer waits: an owner decides first. One line says so,
     // naming the limit, in place of the limit line.
     expect(byTestId('repair.desk.price.change.asks').textContent).toBe(
-      'Melebihi batas diskon Anda (Rp\u00A050.000). Minta persetujuan pemilik toko.',
+      'Melebihi batas diskon (Rp\u00A050.000). Minta persetujuan pemilik.',
     );
     expect(screen.queryByTestId('repair.desk.price.change.discountLimit')).toBeNull();
     expect(screen.queryByTestId('repair.desk.price.change.agreed')).toBeNull();
     fireEvent.click(byTestId('repair.desk.price.change.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
   });
 
   it('shows a manager how far below the store fee they may cancel', async () => {
@@ -645,7 +645,7 @@ describe('counter app over demo data', () => {
     expect(screen.queryByTestId('repair.desk.cancel.limit')).toBeNull();
     fireEvent.click(await screen.findByTestId('repair.desk.cancel.changeFee'));
     expect(byTestId('repair.desk.cancel.limit').textContent).toBe(
-      'Anda bisa memotong biaya sampai Rp\u00A050.000.',
+      'Batas potongan biaya Anda Rp\u00A050.000.',
     );
   });
 
@@ -851,7 +851,7 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.handover.pay.line0.amount')).toHaveProperty('value', '15.000');
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
     expect(byTestId('repair.desk.handover.asks').textContent).toBe(
-      'Tulis alasannya, lalu minta persetujuan pemilik toko.',
+      'Tulis alasan, lalu minta persetujuan pemilik.',
     );
     expect(byTestId('repair.desk.handover.askPayLater')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
@@ -859,7 +859,7 @@ describe('counter app over demo data', () => {
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '10000' },
     });
-    expect(await screen.findByText('Uang diterima kurang dari jumlah yang dibayar.')).toBeTruthy();
+    expect(await screen.findByText('Uang yang diterima kurang dari tagihan.')).toBeTruthy();
     expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '20000' },
@@ -872,7 +872,7 @@ describe('counter app over demo data', () => {
     });
     expect(byTestId('repair.desk.handover.pay.line0.change').className).toContain('text-warning');
     expect(byTestId('repair.desk.handover.pay.line0.changeBig').textContent).toBe(
-      'Kembalian besar. Periksa kembali uang diterima.',
+      'Kembalian besar. Cek lagi uang yang diterima.',
     );
     await waitFor(() =>
       expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', false),
@@ -1257,7 +1257,7 @@ describe('money after pickup on the servisan', () => {
     fireEvent.change(byTestId('money.desk.refund.reason'), { target: { value: 'Garansi kaca' } });
     expect(byTestId('money.desk.refund.submit').textContent).toBe('Minta persetujuan');
     fireEvent.click(byTestId('money.desk.refund.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
     // Nothing came off yet: the owner decides first, and the drawer stays shut.
     expect(printReceipt).not.toHaveBeenCalled();
     expect(screen.queryByTestId('repair.desk.ticket.reduced')).toBeNull();

@@ -119,7 +119,7 @@ describe('categories on the PC', () => {
       target: { value: 'Speaker {Posisi} {Warna}' },
     });
     fireEvent.click(byTestId('inventory.desk.category.submit'));
-    expect(await screen.findByText('Format menyebut kolom yang tidak ada: Warna.')).toBeTruthy();
+    expect(await screen.findByText('Kolom Warna di format nama tidak ada.')).toBeTruthy();
     fireEvent.change(byTestId('inventory.desk.category.format'), {
       target: { value: 'Speaker {Posisi}' },
     });

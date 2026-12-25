@@ -177,7 +177,7 @@ for (const [width, height] of [
       '1970',
     );
     // The toast of the step before is gone: it never covers the dialog.
-    await expect(page.getByText('Barang yang diambil kembali sudah dicatat.')).toHaveCount(0);
+    await expect(page.getByText('Pengambilan barang dicatat.')).toHaveCount(0);
     await expect(page.getByTestId('purchasing.desk.consignment.report.back')).toHaveText('Kembali');
     await check(`statement-${size}`);
     // Another start: picked on the month, never typed.

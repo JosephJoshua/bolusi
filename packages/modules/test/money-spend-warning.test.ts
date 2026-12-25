@@ -38,12 +38,12 @@ const said = (warning: SpendWarning | null) =>
 test('says what will be missing, what is counted, and the most that is safe, rounded the careful way', () => {
   expect(said(spendWarningText({ kind: 'owner', amount: 1_234_000 }, res({}), NOW))).toEqual([
     'Setelah ini, uang diperkirakan kurang Rp 60.000 pada 31 Des.',
-    'Sudah dihitung: gaji Rp 2.500.000 hari itu.',
-    'Agar tetap aman, keluarkan paling banyak Rp 450.000.',
+    'Termasuk gaji Rp 2.500.000 hari itu.',
+    'Maksimal Rp 450.000 agar tetap aman.',
   ]);
   const under = res({ kind: 'safe', left: 359_000, spare: 0, next: null });
   expect(said(spendWarningText({ kind: 'costs', amount: 1_234_000 }, under, NOW))).toEqual([
-    'Setelah ini, uang diperkirakan tinggal Rp 350.000 pada 31 Des.',
+    'Setelah ini, sisa uang diperkirakan Rp 350.000 pada 31 Des.',
     'Batas aman Anda Rp 500.000.',
     undefined,
   ]);
@@ -53,10 +53,10 @@ test('an order says what it is counted at; nothing to warn of says nothing', () 
   const asked = { kind: 'order', orders: [] } as never;
   const bill = { kind: 'bill', dueOn: '2026-12-28', amount: 900_000, name: 'Jaya Cell' } as const;
   expect(said(spendWarningText(asked, res({ next: bill }), NOW))).toEqual([
-    'Jika ini dipesan, uang diperkirakan kurang Rp 60.000 pada 31 Des.',
-    'Harganya sekitar Rp 1.240.000 menurut harga beli terakhir.',
-    'Sudah dihitung: tagihan Jaya Cell Rp 900.000 pada 28 Des.',
-    'Agar tetap aman, pesan paling banyak Rp 450.000.',
+    'Jika dipesan, uang diperkirakan kurang Rp 60.000 pada 31 Des.',
+    'Sekitar Rp 1.240.000 dari harga beli terakhir.',
+    'Termasuk tagihan Jaya Cell Rp 900.000 pada 28 Des.',
+    'Pesan maksimal Rp 450.000 agar tetap aman.',
   ]);
   expect(spendWarningText(asked, { ...res({}), warning: null }, NOW)).toBeNull();
 });

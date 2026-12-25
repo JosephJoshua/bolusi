@@ -125,10 +125,10 @@ test('sent again after a failure it keeps its key; changed, it takes a new one',
   render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
   await fillAll();
   next();
-  await screen.findByText(/Permintaan belum terkirim/);
+  await screen.findByText(/Permintaan gagal dikirim/);
   next();
   await waitFor(() => expect(sent).toHaveLength(2));
-  await screen.findByText(/Permintaan belum terkirim/);
+  await screen.findByText(/Permintaan gagal dikirim/);
   type('booking-name', 'Yohana W');
   next();
   await screen.findByTestId('booking-sent');

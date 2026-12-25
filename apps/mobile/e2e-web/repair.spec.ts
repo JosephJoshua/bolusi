@@ -358,7 +358,7 @@ test('handover takes the rest of the bill, then the photo and the signature', as
   // QA round F: a zero too many shows in the warning colour and asks before the handover saves.
   await fill(page, 'repair.handover.pay.line0.tendered', '150000');
   await expect(page.getByTestId('repair.handover.pay.line0.changeBig')).toHaveText(
-    'Kembalian besar. Periksa kembali uang diterima.',
+    'Kembalian besar. Cek lagi uang yang diterima.',
   );
   await shoot(page, 'handover-change-big');
   await tap(page, 'repair.handover.primary');
@@ -391,7 +391,7 @@ test('the counter asks an owner to let a free repair go home, with why', async (
   await shoot(page, 'free-handover-ask');
   await tap(page, 'repair.handover.askFree');
   await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
-    'Menunggu persetujuan pemilik toko.',
+    'Menunggu persetujuan pemilik.',
   );
   await expect(page.getByTestId('repair.handover.askFree')).toHaveCount(0);
   await shoot(page, 'free-handover-waiting');
@@ -605,7 +605,7 @@ test('the counter asks to cancel: the fee in Rupiah with its reason, then the wa
   await tap(page, 'repair.ticket.more.cancel');
   await expect(page.getByTestId('repair.cancel.feeAmount')).toHaveText('Rp\u00A00');
   await expect(page.getByTestId('repair.cancel.feeBasis')).toHaveText(
-    'Biaya toko sebelum HP dikerjakan.',
+    'Biaya batal sebelum HP dikerjakan.',
   );
   await expect(page.getByTestId('repair.cancel.asks')).toHaveCount(0);
   await fill(page, 'repair.cancel.reason', 'Pelanggan tidak jadi');
@@ -1577,7 +1577,7 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await shoot(page, 'take-part-qty');
   // More than the stock records is allowed, but said.
   for (let i = 0; i < 6; i += 1) await page.getByLabel('Tambah').first().click();
-  await expect(stepper).toContainText('Lebih 1 dari stok.');
+  await expect(stepper).toContainText('Kelebihan 1 dari stok.');
   for (let i = 0; i < 6; i += 1) await page.getByLabel('Kurangi').first().click();
   await expect(stepper).not.toContainText('dari stok');
   // A search that leaves the picked part out still names it with its count, above the list.
@@ -1669,7 +1669,7 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   // Clearing the flag stands with what it clears.
   await tap(page, 'repair.ticket.missing.action');
   await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
-  await expect(page.getByText('HP ditandai sudah ditemukan.')).toBeVisible();
+  await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
 });
 
 test('an owner reopens a cancelled servisan still in the store (Buka lagi), with why', async ({

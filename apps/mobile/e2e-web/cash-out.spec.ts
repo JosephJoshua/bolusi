@@ -103,7 +103,7 @@ test('the counter records an approved cash-out, then asks for one above the limi
   const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
   // It names the request and says what taking it back means.
   await expect(confirm).toContainText(/Tarik permintaan\sRp.800\.000\?/);
-  await expect(confirm).toContainText('Permintaan dibatalkan dan tidak perlu diputuskan pemilik.');
+  await expect(confirm).toContainText('Permintaan ini akan dibatalkan.');
   await sheetUp(page, 'money.kas.cashOut.withdrawConfirm');
   await shoot(page, 'withdraw-waiting-confirm');
   await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');
@@ -118,9 +118,7 @@ test('the counter takes back an approved cash-out it no longer needs', async ({ 
   await tap(page, `money.kas.cashOut.${APPROVED}.withdraw`);
   const confirm = page.getByTestId('money.kas.cashOut.withdrawConfirm.sheet');
   await expect(confirm).toContainText(/Tarik permintaan\sRp.750\.000\?/);
-  await expect(confirm).toContainText(
-    'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
-  );
+  await expect(confirm).toContainText('Uang batal diambil dan persetujuan pemilik hangus.');
   await sheetUp(page, 'money.kas.cashOut.withdrawConfirm');
   await shoot(page, 'withdraw-approved-confirm');
   await tap(page, 'money.kas.cashOut.withdrawConfirm.confirm');

@@ -254,7 +254,7 @@ describe('Settings on the PC', () => {
     renderApp();
     await openSettings('devices');
     const error = await screen.findByTestId('desktop.settings.devices.error');
-    expect(error.textContent).toContain('Perlu internet');
+    expect(error.textContent).toContain('Tidak ada internet');
   });
 
   it('counts the locked colleagues beside "PIN karyawan"', async () => {
@@ -331,7 +331,7 @@ describe('Settings on the PC', () => {
     fireEvent.click(byTestId('desktop.changePassword.save'));
     expect(byTestId('desktop.changePassword').textContent).toContain('Minimal 10 karakter.');
     expect(byTestId('desktop.changePassword').textContent).toContain(
-      'Tidak sama. Ketik ulang kata sandi baru.',
+      'Kata sandi baru tidak cocok. Ketik ulang.',
     );
     expect(callsTo('account.changePassword')).toEqual([]);
 
@@ -384,7 +384,7 @@ describe('Settings on the PC', () => {
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.unlock.${TECH.id}`));
     fireEvent.click(await screen.findByTestId('desktop.settings.staffPins.unlockConfirm.confirm'));
-    await screen.findByText('Budi Santoso sudah bisa masuk kembali.');
+    await screen.findByText('Budi Santoso bisa masuk lagi.');
     expect(callsTo('session.clearLockout')).toEqual([[OWNER.id, TECH.id]]);
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.reset.${TECH.id}`));

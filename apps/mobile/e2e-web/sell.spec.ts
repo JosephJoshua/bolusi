@@ -940,7 +940,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await expect(lines.nth(0).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
   await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Biru');
   await shoot(page, 'order-read');
-  await expect(page.getByText('1 baris melebihi stok, tetap dimasukkan.').first()).toBeVisible();
+  await expect(page.getByText('1 barang melebihi stok, tetap dimasukkan.').first()).toBeVisible();
   await lines.nth(3).scrollIntoViewIfNeeded();
   await shoot(page, 'order-read-end');
 

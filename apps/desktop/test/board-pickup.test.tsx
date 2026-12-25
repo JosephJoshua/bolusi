@@ -121,7 +121,7 @@ it('points a technician with nothing of their own to the servisan without a tech
   await waitFor(() =>
     expect(byTestId('repair.desk.board.views.mine').getAttribute('aria-selected')).toBe('true'),
   );
-  expect(await screen.findByText('Belum ada tugas untuk Anda.')).toBeTruthy();
+  expect(await screen.findByText('Belum ada servisan untuk Anda.')).toBeTruthy();
   expect(byTestId('repair.desk.board.views.unassigned').textContent).toBe(
     `Belum ada teknisi${String(waiting)}`,
   );

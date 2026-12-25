@@ -924,7 +924,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-handover-photo-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
     // A return made while the internet was down that reached the server after its days ran out.
-    await page.getByRole('tab', { name: /Sampai setelah batas waktu/ }).click();
+    await page.getByRole('tab', { name: /Masuk lewat batas waktu/ }).click();
     await page.getByTestId('repair.desk.attention.arrivedLates').waitFor();
     await check(`perlu-dicek-arrived-late-${size}`);
     await page.locator('[data-testid^="repair.desk.attention.arrivedLates.row."]').first().click();
@@ -978,7 +978,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`perlu-dicek-pay-offline-gaji-${size}`);
     await page.getByTestId('nav.attention').click();
     // Money recorded offline through an account turned off meanwhile.
-    await page.getByRole('tab', { name: /Metode atau laci nonaktif/ }).click();
+    await page.getByRole('tab', { name: /Metode atau laci kas nonaktif/ }).click();
     await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
     await check(`perlu-dicek-account-closed-${size}`);
     // A DP given back before the counter heard of a new fee.
@@ -1089,7 +1089,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(orderLines.first()).toContainText('kabel lightning');
     await expect(orderLines.nth(1)).toContainText('tidak cukup');
     await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
-      '1 baris dilewati · 1 baris melebihi stok, tetap dimasukkan.',
+      '1 baris dilewati · 1 barang melebihi stok, tetap dimasukkan.',
     );
     await expect(page.getByTestId('sales.desk.sell.order.apply')).not.toContainText('lewati');
     await check(`jual-order-read-${size}`);
@@ -1429,7 +1429,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // A month's salary is more than the drawer holds: the dialog points to the bank or the owner's
     // own money, and the bank pays it.
     await expect(page.getByTestId('pay.desk.payout')).toContainText(
-      'Uang di laci tidak cukup. Pilih sumber lain.',
+      'Uang di laci kas tidak cukup. Pilih sumber lain.',
     );
     await expect(page.getByTestId('pay.desk.payout.accounts')).toContainText(
       'Uang pribadi pemilik',
@@ -1613,7 +1613,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`stores-${size}`);
     await page.getByTestId('desktop.settings.stores.add').click();
     await page.getByTestId('desktop.stores.edit.name').fill('Gudang Surabaya');
-    await page.getByText('Stok saja, tanpa penjualan dan kas.', { exact: true }).click();
+    await page.getByText('Stok saja, tanpa penjualan dan Kas', { exact: true }).click();
     await check(`store-add-${size}`);
     await page.getByTestId('desktop.stores.edit.save').click();
     await expect(page.getByTestId('desktop.settings.stores.list')).toContainText('Gudang Surabaya');
@@ -2622,7 +2622,7 @@ for (const [width, height] of [
     const withdrawConfirm = page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm');
     await expect(withdrawConfirm).toContainText(/Tarik permintaan Rp.750\.000\?/);
     await expect(withdrawConfirm).toContainText(
-      'Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.',
+      'Uang batal diambil dan persetujuan pemilik hangus.',
     );
     await check(`kas-cashout-withdraw-${size}`);
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.confirm').click();
@@ -2635,7 +2635,7 @@ for (const [width, height] of [
     await check(`kas-cashout-waiting-${size}`);
     await cashOuts.locator('[data-testid$=".withdraw"]').first().click();
     await expect(page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm')).toContainText(
-      'Permintaan dibatalkan dan tidak perlu diputuskan pemilik.',
+      'Permintaan ini akan dibatalkan.',
     );
     await page.getByTestId('money.desk.kas.cashOuts.withdrawConfirm.cancel').click();
     await expect(cashOuts).toContainText('Ganti kaca etalase');

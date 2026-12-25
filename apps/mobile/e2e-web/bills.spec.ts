@@ -269,6 +269,6 @@ test('a part bought in packs: its Satuan beli, and a bill written in packs', asy
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Tagihan dicatat.',
   );
-  await expect(page.getByText('3 Pak × Rp 50.000 · 30 satuan').first()).toBeVisible();
+  await expect(page.getByText('3 Pak × Rp 50.000 · 30 pcs').first()).toBeVisible();
   await shoot(page, '12-bill-recorded');
 });

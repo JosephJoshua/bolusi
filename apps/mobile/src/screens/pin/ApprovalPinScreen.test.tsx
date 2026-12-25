@@ -133,7 +133,7 @@ describe('asked by a decision', () => {
     // No success page over a decision that did not go through: back to the PIN, saying why.
     expect(screen.query('approval-setup-done')).toBeNull();
     expect(textsIn(screen.get('approval-ask-notice'))).toContain(
-      'PIN baru tersimpan, tetapi keputusan belum disetujui. Masukkan PIN baru.',
+      'PIN tersimpan. Masukkan lagi untuk menyetujui.',
     );
     expect(onDone).not.toHaveBeenCalled();
   });

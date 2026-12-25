@@ -106,13 +106,13 @@ describe('the restock plan', () => {
       { storeId: 'A', lines: [{ qty: 8, idle: true, swap: 'Pesan semua (12) ke Mitra' }] },
     ]);
     expect(plan.groups).toMatchObject([
-      { supplierId: 's', lines: [{ qty: 4, note: '8 pcs lagi akan diminta dari Toko A.' }] },
+      { supplierId: 's', lines: [{ qty: 4, note: '8 lagi diminta dari Toko A.' }] },
     ]);
 
     const back = arrangeRestock(needs, new Set(['lcd']));
     expect(back.asks).toEqual([]);
     expect(back.groups).toMatchObject([
-      { supplierId: 's', lines: [{ qty: 12, swap: 'Minta 8 di antaranya dari Toko A' }] },
+      { supplierId: 's', lines: [{ qty: 12, swap: 'Minta 8 dari Toko A' }] },
     ]);
   });
 

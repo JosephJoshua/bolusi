@@ -183,7 +183,7 @@ test('parts sitting still are no longer ordered in one step, and come back from 
   await page.waitForTimeout(700);
   await page.mouse.up();
   await page.getByTestId('inventory.list.many.again').click();
-  await expect(toast.last()).toContainText('1 barang kembali masuk hitungan Perlu dipesan.');
+  await expect(toast.last()).toContainText('1 barang masuk lagi ke Perlu dipesan.');
   await expect(rows).toHaveCount(1);
 });
 

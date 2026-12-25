@@ -75,7 +75,7 @@ describe('Minta barang', () => {
     const own = sendLineCaption(line, true)!;
     expect([own.text.replace(/\s/gu, ' '), own.warning]).toEqual(['Stok di sini 0', false]);
     const caption = sendLineCaption({ ...line, qty: 2 }, true, gudang)!;
-    expect(caption.text.replace(/\s+/gu, ' ')).toBe('Stok di sini 0 · Stok di Gudang Jakarta 2');
+    expect(caption.text.replace(/\s+/gu, ' ')).toBe('Stok di sini 0 · Stok Gudang Jakarta: 2');
     expect(caption.warning).toBe(false);
   });
 

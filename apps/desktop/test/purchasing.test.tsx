@@ -233,7 +233,7 @@ describe('Belanja on the PC', () => {
     const confirm = await screen.findByTestId('purchasing.desk.supplierForm.archiveConfirm');
     // It names the supplier and what archiving keeps.
     expect(within(confirm).getByText('Arsipkan Mitra Ponsel Jayapura?')).toBeTruthy();
-    expect(within(confirm).getByText(/Riwayat pesanan tetap tersimpan\./)).toBeTruthy();
+    expect(within(confirm).getByText(/Riwayat pesanan tetap\sada\./)).toBeTruthy();
 
     // Kept: nothing is archived and the supplier is still open to change.
     fireEvent.click(within(confirm).getByRole('button', { name: 'Kembali' }));

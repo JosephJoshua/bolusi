@@ -387,10 +387,10 @@ describe('a cash-out above the drawer limit', () => {
     const ask = { asking: true, mayAsk: true, limit: 500_000, today: 250_000 };
     const base = { kind: 'expense' as const, amount: 800_000, missing: null, ask, leaves: null };
     expect(cashMoveHint({ ...base, blocked: false })).toBe(
-      'Uang keluar hari ini Rp\u00A01.050.000, melebihi batas Rp\u00A0500.000. Perlu persetujuan pemilik.',
+      'Uang keluar hari ini Rp\u00A01.050.000, lewat batas Rp\u00A0500.000. Perlu persetujuan pemilik.',
     );
     expect(cashMoveHint({ ...base, blocked: true })).toBe(
-      'Uang keluar hari ini Rp\u00A01.050.000, melebihi batas Rp\u00A0500.000. Minta pemilik toko mencatatnya.',
+      'Uang keluar hari ini Rp\u00A01.050.000, lewat batas Rp\u00A0500.000. Minta pemilik mencatatnya.',
     );
     expect(
       cashMoveHint({ ...base, ask: { ...ask, asking: false }, blocked: false }),

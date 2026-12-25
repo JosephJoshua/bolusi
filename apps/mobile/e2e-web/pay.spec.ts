@@ -271,11 +271,11 @@ test('the main owner turns PPh 21 on: TER held back each month, and the year for
   await shoot(page, '27-payout-tax');
   // A month's salary is more than the drawer holds: the form says so before paying, and the owner
   // pays from their own money.
-  await expect(page.getByText('Uang di laci tidak cukup. Pilih sumber lain.')).toBeVisible();
+  await expect(page.getByText('Uang di laci kas tidak cukup. Pilih sumber lain.')).toBeVisible();
   await page.getByTestId('pay.payout.primary').scrollIntoViewIfNeeded();
   await shoot(page, '27b-payout-short');
   await page.getByRole('radio', { name: 'Uang pribadi pemilik' }).click();
-  await expect(page.getByText('Uang di laci tidak cukup.')).toHaveCount(0);
+  await expect(page.getByText('Uang di laci kas tidak cukup.')).toHaveCount(0);
   await tap(page, 'pay.payout.primary');
   await expect(page.getByTestId('pay.person.taxYear')).toBeVisible();
   await page.getByTestId('pay.person.taxYear').scrollIntoViewIfNeeded();

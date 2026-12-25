@@ -139,7 +139,7 @@ describe('Kas on the PC', () => {
     // make, so it does not look broken. (The demo's own count may fall on today or yesterday.)
     expect(screen.queryByTestId('money.desk.kas.blindHint')?.textContent ?? null).toBe(
       byTestId('money.desk.kas.lastCount').textContent === 'Belum tutup kas hari ini'
-        ? 'Hitung uang di laci saat tutup kas.'
+        ? 'Hitung uang di laci kas saat tutup kas.'
         : null,
     );
     fireEvent.click(byTestId('money.desk.kas.count'));
@@ -327,7 +327,9 @@ describe('Kas on the PC', () => {
     // Bank accounts only: nothing is paid out of QRIS or a card machine.
     expect(byTestId('money.desk.move.through').textContent).toBe('Laci kasTransfer BRI');
     fireEvent.click(within(byTestId('money.desk.move.through')).getByText('Transfer BRI'));
-    expect(byTestId('money.desk.move.throughNote').textContent).toBe('Uang di laci tidak berubah.');
+    expect(byTestId('money.desk.move.throughNote').textContent).toBe(
+      'Uang di laci kas tidak berubah.',
+    );
     // Another kind starts from the drawer again: the bank never carries over unseen.
     fireEvent.click(byTestId('money.desk.move.kind.income'));
     expect(screen.queryByTestId('money.desk.move.throughNote')).toBeNull();
@@ -590,7 +592,7 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.void.submit').textContent).toBe('Minta persetujuan');
     fireEvent.change(byTestId('money.desk.void.reason'), { target: { value: 'Salah metode' } });
     fireEvent.click(byTestId('money.desk.void.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
     expect(screen.queryByTestId('money.desk.void')).toBeNull();
     // The payment now says it waits, in place of its cancel button.
     const table = byTestId('money.desk.history.table');
@@ -601,7 +603,7 @@ describe('Kas on the PC', () => {
     await openKas();
     await openVoid();
     expect(screen.queryByTestId('money.desk.void.limit')).toBeNull();
-    expect(byTestId('money.desk.void.asks').textContent).toBe('Perlu persetujuan pemilik toko.');
+    expect(byTestId('money.desk.void.asks').textContent).toBe('Perlu persetujuan pemilik.');
     expect(byTestId('money.desk.void.submit').textContent).toBe('Minta persetujuan');
   });
 

@@ -88,7 +88,7 @@ test('the service worker shows a push, and its click opens the place it is about
     };
     const payload = JSON.stringify({
       title: 'Browser menunggu persetujuan',
-      body: 'Ada browser baru yang menunggu persetujuan Anda. Ketuk untuk melihat.',
+      body: 'Browser baru menunggu persetujuan Anda.',
       data: {
         category: 'device',
         route: 'devices',

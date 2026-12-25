@@ -89,7 +89,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     demoReport('stores', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30'),
   );
   expect(model.range).toBe('1\u2060–\u206030 November 2026');
-  expect(model.compared).toBe('Dibandingkan dengan 1\u2060–\u206031 Oktober 2026');
+  expect(model.compared).toBe('Dibanding 1\u2060–\u206031 Oktober 2026');
   const [table] = model.tables;
   expect(table!.title).toBe('Per toko');
   expect(table!.label.header).toBe('Toko');
@@ -150,7 +150,7 @@ test('a repair type built into the app is named by it; a part with no price leav
     tables: [{ ...items, total: { ...items.total!, values: [1, 1, null, null, null] } }],
   });
   expect(unpriced.tables[0]!.note).toBe(
-    'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
+    'Modal dan laba belum lengkap: ada barang tanpa harga beli.',
   );
   expect(reportModel(sales).tables[0]!.note).toBeNull();
 });
@@ -284,7 +284,7 @@ test('Neraca says the day it stood on once, in its header', () => {
     demoReport('balance', { from: '2026-09-01', to: '2026-09-30' }, null, '2026-11-30'),
   );
   expect(model.range).toBe('Posisi 30\u00a0September\u00a02026');
-  expect(model.compared).toBe('Dibandingkan dengan 31\u00a0Agustus\u00a02026');
+  expect(model.compared).toBe('Dibanding 31\u00a0Agustus\u00a02026');
   expect(model.tables.every((table) => table.asOf === null)).toBe(true);
 });
 

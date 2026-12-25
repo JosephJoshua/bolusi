@@ -121,7 +121,7 @@ describe('the label', () => {
       labelBlocker({ lines, fitting: lines, withPrice, installed: true });
     expect(form([line], true)).toBeNull();
     expect(form([line, unpriced], true)).toBe(
-      'Ada barang yang belum ada harga jualnya. Atur harganya, atau cetak tanpa harga.',
+      'Ada barang belum punya harga jual. Atur dulu, atau cetak tanpa harga.',
     );
     expect(form([line, unpriced], false)).toBeNull();
   });

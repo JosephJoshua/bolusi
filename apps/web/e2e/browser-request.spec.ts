@@ -106,7 +106,7 @@ test('the owner sees the web sign-in under Karyawan', async () => {
     .first()
     .click();
   const web = ownerPage.getByTestId('desktop.staff.edit.web');
-  await expect(web).toContainText(`Nama akun web: ${manager.login}`, { timeout: 30_000 });
+  await expect(web).toContainText(`Akun web: ${managerlogin}`, { timeout: 30_000 });
   await web.scrollIntoViewIfNeeded();
   await shot(ownerPage, 'request-5-staff');
   await web.getByRole('button', { name: 'Ganti kata sandi' }).click();

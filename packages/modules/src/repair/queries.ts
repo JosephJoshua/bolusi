@@ -1416,7 +1416,7 @@ export type TicketGradesInput = z.infer<typeof ticketGradesInput>;
 export interface TicketGradesRow {
   readonly id: string;
   readonly repairTypes: readonly RecordedRepairType[];
-  /** Its "Kualitas sparepart sudah dicek" events, as part-grade-check.ts reads them. */
+  /** Its "Kualitas sparepart dicek" events, as part-grade-check.ts reads them. */
   readonly events: readonly Pick<TicketEventRow, 'kind' | 'at'>[];
 }
 
