@@ -789,11 +789,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (seed.stock > 0 && opening !== undefined) setCost(counted, opening);
     }
   }
-  // Before the day's count, some parts came in lately and some long ago: the long-ago ones and those
-  // never moved since sit on the slow view (slow-items.ts). Priced, so no cost is left to fill.
+  // Before the day's count, some parts came in lately and some long ago, and the rest were
+  // only ever counted: the long-ago ones and those sit on the slow view (slow-items.ts). Priced, so
+  // no cost is left to fill.
   items.forEach((item, at) => {
     const seed = SEED[at];
-    if (seed === undefined || seed.stock <= 0 || at === 3 || at % 3 === 2) return;
+    if (seed === undefined || seed.stock <= 0 || at === 3) return;
+    if (at % 3 === 2) {
+      record(item.id, 'counted', seed.stock, { counted: seed.stock, at: now - 200 * DAY_MS });
+      return;
+    }
     const received = record(item.id, 'received', seed.stock, {
       at: now - (at % 3 === 0 ? 20 + at : 120 + at * 3) * DAY_MS,
     });
