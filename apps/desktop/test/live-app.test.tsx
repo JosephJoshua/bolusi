@@ -179,6 +179,37 @@ describe('the PC over the offline core', () => {
     expect(screen.getByTestId('enrol.unsynced.u-gone').textContent).toContain('Karyawan lama');
   });
 
+  it('lets someone who moved stores clear their browser instead of blaming the internet', async () => {
+    core = new FakeCore(ready({ platform: 'web', device: 'revoked', session: null }));
+    core.answers['enrollment.heldPhone'] = () => ({
+      storeId: 'st-1',
+      storeName: 'Toko Utama',
+      replacesDeviceId: null,
+      unsynced: [{ userId: 'u-rina', name: 'Rina', count: 2, types: ['repair.ticket_opened'] }],
+    });
+    core.answers['enrollment.login'] = () => ({
+      tenantId: 't-1',
+      tenantName: 'Bolusi',
+      user: { id: 'u-rina', name: 'Rina' },
+      stores: [],
+      requestStores: [{ id: 'st-2', name: 'Toko Kedua' }],
+      controlSession: '',
+    });
+    core.answers['enrollment.leave'] = () => 'signedOut';
+    renderApp();
+    await waitFor(() => expect(core.methods()).toContain('enrollment.heldPhone'));
+    fireEvent.change(screen.getByTestId('enrol.identifier'), { target: { value: 'rina' } });
+    fireEvent.change(screen.getByTestId('enrol.password'), { target: { value: 'rahasia-toko' } });
+    fireEvent.click(screen.getByTestId('enrol.submit'));
+    fireEvent.click(await screen.findByTestId('enrol.leave'));
+    expect(screen.getByTestId('enrol.credentials').textContent).toContain('data toko lain');
+    expect(core.methods()).not.toContain('enrollment.request');
+    // What the erase would lose is said first.
+    expect(screen.getByTestId('web.signOut').textContent).toContain('2 perubahan');
+    fireEvent.click(screen.getByTestId('web.signOut.confirm'));
+    await waitFor(() => expect(core.methods()).toContain('enrollment.leave'));
+  });
+
   it('shows a blocked PC the registration again, whatever session was open', () => {
     core = new FakeCore(ready({ device: 'revoked', session: session(signedIn(OWNER, ALL)) }));
     renderApp();

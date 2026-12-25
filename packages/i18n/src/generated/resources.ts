@@ -596,6 +596,7 @@ const source = {
           'Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).',
         otherTab: 'Bolusi sudah terbuka di tab lain',
         otherTabHint: 'Tutup tab itu, lalu muat ulang halaman ini.',
+        reload: 'Muat ulang',
         backTo: 'Kembali ke {name}',
         otherPerson: 'Bukan Anda?',
         showPassword: 'Tampilkan kata sandi',
@@ -2222,6 +2223,8 @@ const source = {
         refusedTitle: 'Permintaan ditolak',
         refusedBody: 'Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.',
         startAgain: 'Mulai lagi',
+        otherStore:
+          'Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi.',
       },
       audit: {
         title: 'Riwayat perubahan',
@@ -3561,6 +3564,7 @@ export const resources = {
             'Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).',
           otherTab: 'Bolusi is already open in another tab',
           otherTabHint: 'Close that tab, then reload this page.',
+          reload: 'Reload',
           backTo: 'Back to {name}',
           otherPerson: 'Not you?',
           showPassword: 'Show password',
@@ -5188,6 +5192,8 @@ export const resources = {
           refusedBody:
             'The owner refused this browser. Talk to the owner if needed, then ask again.',
           startAgain: 'Start again',
+          otherStore:
+            'This browser still holds another store’s data. Sign out of this browser, then sign in again.',
         },
         audit: {
           title: 'Change history',

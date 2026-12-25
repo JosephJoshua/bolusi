@@ -77,8 +77,8 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
-import { createDomVoiceDeck, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
-import { CircleAlert, Lock, LogOut, Users } from 'lucide-react';
+import { Button, createDomVoiceDeck, setDataArriving, Spinner, StatePanel } from '@bolusi/ui-web';
+import { CircleAlert, Lock, LogOut, RefreshCw, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -243,6 +243,15 @@ function OtherTabScreen(): React.JSX.Element {
         icon={CircleAlert}
         title={t('auth.pc.otherTab')}
         hint={t('auth.pc.otherTabHint')}
+        action={
+          <Button
+            label={t('auth.pc.reload')}
+            variant="primary"
+            icon={RefreshCw}
+            onClick={() => window.location.reload()}
+            data-testid="boot.otherTab.reload"
+          />
+        }
       />
     </AuthLayout>
   );
@@ -277,6 +286,12 @@ function LiveApp({
     switching,
     route: 'home',
   });
+
+  // Asked once this browser is registered: it may otherwise clear unsent work when space runs low.
+  const keepData = state.platform === 'web' && state.device === 'active';
+  useEffect(() => {
+    if (keepData) navigator.storage?.persist?.().catch(() => undefined);
+  }, [keepData]);
 
   // Tables read it: while a new PC's first sync brings the store's data, empty is loading.
   const arriving = state.sync !== null && dataArriving(state.sync);
@@ -350,6 +365,7 @@ function LiveApp({
             enroll: (request) => client.call<void>('enrollment.enroll', request),
             request: (request) => client.call<void>('enrollment.request', request),
             heldPhone: () => client.call<HeldPhone | null>('enrollment.heldPhone'),
+            leave: () => client.call<SignOutOutcome>('enrollment.leave'),
             finish() {
               setReenrolling(false);
               client.call('enrollment.finish').catch(() => undefined);

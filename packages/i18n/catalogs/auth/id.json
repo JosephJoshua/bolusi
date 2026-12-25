@@ -234,6 +234,7 @@
     "noStorageHint": "Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).",
     "otherTab": "Bolusi sudah terbuka di tab lain",
     "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
+    "reload": "Muat ulang",
     "backTo": "Kembali ke {name}",
     "otherPerson": "Bukan Anda?",
     "showPassword": "Tampilkan kata sandi",
@@ -1879,7 +1880,8 @@
     "cancelRequest": "Batalkan permintaan",
     "refusedTitle": "Permintaan ditolak",
     "refusedBody": "Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.",
-    "startAgain": "Mulai lagi"
+    "startAgain": "Mulai lagi",
+    "otherStore": "Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi."
   },
   "audit": {
     "title": "Riwayat perubahan",
