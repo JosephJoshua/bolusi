@@ -121,7 +121,7 @@ export function useDownPaymentForm(
   };
   // One way at a time, and never a second DP beside one the customer just paid.
   const blocked = qris.unresolved.length > 0 || (!byQr && qris.blocking > 0) || qris.pending > 0;
-  const paid = !correcting && qris.received > 0;
+  const paid = !correcting && qris.paidHere;
   const finished = paid && qris.open === null;
   const onDone = useRef(done.onDone);
   onDone.current = done.onDone;

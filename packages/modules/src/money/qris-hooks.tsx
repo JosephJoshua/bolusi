@@ -156,6 +156,8 @@ export interface QrisCheckout {
   readonly pending: number;
   /** Paid by QR for this document since its screen opened, synced in or not. */
   readonly received: number;
+  /** Whether one of them was paid while this screen was open, so a form that takes one is done. */
+  readonly paidHere: boolean;
   /**
    * QRs shown earlier (here or on another device of the store) that are still payable but not on a
    * line: each is cancelled on its own, never summed into one figure.
@@ -263,14 +265,26 @@ export function useQrisCheckout({
       ),
     pending,
   );
-  // In the ledger already when this screen opened (a DP): part of what is due, not news here.
+  // In the ledger already when this screen opened (a DP): part of what is due, not news here. Not
+  // known until the ledger is read.
   const before = useRef<{ readonly id: string; readonly ids: ReadonlySet<string> } | null>(null);
   if (documentId !== undefined && recorded !== null && before.current?.id !== documentId) {
     before.current = { id: documentId, ids: recorded };
   }
-  const received = shown
-    .filter((charge) => charge.status === 'paid' && before.current?.ids.has(charge.id) !== true)
-    .reduce((sum, charge) => sum + charge.amount, 0);
+  const known = before.current?.id === documentId ? before.current?.ids : undefined;
+  const news =
+    recorded === null || known === undefined
+      ? []
+      : shown.filter((charge) => charge.status === 'paid' && !known.has(charge.id));
+  const received = news.reduce((sum, charge) => sum + charge.amount, 0);
+  // Paid before this screen opened, and still on its way to the ledger: counted, but not paid here.
+  const paidAtOpen = useRef<{ readonly id: string; readonly ids: ReadonlySet<string> } | null>(
+    null,
+  );
+  if (documentId !== undefined && paidAtOpen.current?.id !== documentId) {
+    paidAtOpen.current = { id: documentId, ids: paidIds };
+  }
+  const paidHere = news.some((charge) => paidAtOpen.current?.ids.has(charge.id) !== true);
   const onLines = new Set(visible.map((line) => line.qr?.id));
   // Shown and still payable, but not on screen now: checked on while this screen is open (the open
   // one checks itself). Payable until the server says it expired, whatever this device's clock says.
@@ -357,6 +371,7 @@ export function useQrisCheckout({
     lines: visible,
     pending,
     received,
+    paidHere,
     unresolved,
     blocking: waiting.length,
     cancel: (id) => cancel(id),

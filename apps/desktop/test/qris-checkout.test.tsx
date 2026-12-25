@@ -112,7 +112,7 @@ function Checkout({
   recorded = new Set(),
 }: {
   readonly port: QrisPort;
-  readonly recorded?: ReadonlySet<string>;
+  readonly recorded?: ReadonlySet<string> | null;
 }): React.JSX.Element {
   const [lines, setLines] = useState<readonly PaymentLine[] | null>(null);
   const ids = useRef(0);
@@ -134,6 +134,7 @@ function Checkout({
   );
   return (
     <>
+      <p data-testid="paidHere">{String(qris.paidHere)}</p>
       <p data-testid="due">{DUE - qris.pending}</p>
       <p data-testid="complete">{String(entry.complete)}</p>
       <PaymentLines
@@ -300,6 +301,30 @@ describe('QRs at checkout', () => {
     render(<Checkout port={port} recorded={new Set(charges.keys())} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+  });
+
+  it('a DP paid before the form opened again is not news while the ledger is still being read', async () => {
+    const { port, charges, pay } = xendit();
+    render(<Checkout port={port} />);
+    await showQr();
+    await screen.findByTestId('qr.code');
+    pay();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    // The DP form closes on this.
+    expect(screen.getByTestId('paidHere').textContent).toBe('true');
+    cleanup();
+    // Not what the ledger may already hold, until it is read; then it counts, but not as paid here.
+    const { rerender } = render(<Checkout port={port} recorded={null} />);
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+    rerender(<Checkout port={port} recorded={new Set()} />);
+    await screen.findByTestId('pay.qrisReceived');
+    expect(screen.getByTestId('paidHere').textContent).toBe('false');
+    cleanup();
+    const held = render(<Checkout port={port} recorded={null} />);
+    held.rerender(<Checkout port={port} recorded={new Set(charges.keys())} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+    expect(screen.getByTestId('paidHere').textContent).toBe('false');
   });
 
   it('with no connection to cancel, the counter may let the QR go on this device', async () => {
