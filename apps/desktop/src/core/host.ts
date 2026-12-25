@@ -33,7 +33,11 @@ import {
 } from '@bolusi/core';
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
 import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
-import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
+import {
+  keepServerDeviceName,
+  readDeviceInfo,
+  renameDevice,
+} from '@bolusi/device/bootstrap/device-info';
 import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createDeviceRequestTransport,
@@ -929,6 +933,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       port: staffAdmin,
       session: current,
       thisDeviceId: deviceId,
+      onOwnName: async (name) => {
+        const booted = app;
+        if (booted === null || !(await keepServerDeviceName(booted, name))) return;
+        await rereadDeviceInfo(booted);
+        emit();
+      },
       now: () => clock.now(),
     });
   }
@@ -1135,6 +1145,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     emit();
   }
 
+  /** What this PC is called, and its store: set up, renamed here, or brought by a bundle. */
+  async function rereadDeviceInfo(booted: Bootstrapped): Promise<void> {
+    deviceInfo = await readDeviceInfo(booted, {
+      platform: platform.kind,
+      appVersion: deps.appVersion,
+    });
+  }
+
   async function startSync(booted: Bootstrapped, enroll: AppEnrollment): Promise<void> {
     if (sync !== null || booted.deviceId === null) return;
     const started = generation;
@@ -1155,6 +1173,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         await enroll.evaluator.onBundleRefresh();
         await session?.refreshSettings();
         await session?.refresh();
+        await rereadDeviceInfo(booted);
+        if (visitable !== null) {
+          const { userId } = visitable;
+          const stores = await readVisitableStores(booted.db.db, userId);
+          if (visitable?.userId === userId) visitable = { userId, stores };
+        }
         emit();
       },
       onBundleChecked: async () => {
@@ -1255,10 +1279,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       warn('session open failed', error);
     }
     try {
-      deviceInfo = await readDeviceInfo(booted, {
-        platform: platform.kind,
-        appVersion: deps.appVersion,
-      });
+      await rereadDeviceInfo(booted);
       setupFor = await setupWaitingFor(booted);
       emit();
       const started = generation;
@@ -1333,10 +1354,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       }),
     );
     startProjectionRebuild(booting);
-    deviceInfo = await readDeviceInfo(booting, {
-      platform: platform.kind,
-      appVersion: deps.appVersion,
-    });
+    await rereadDeviceInfo(booting);
     setupFor = await setupWaitingFor(booting);
     emit();
     await startEnrolledServices(booting, enroll);
@@ -1887,10 +1905,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const booted = app;
       if (booted === null) throw new Error('the core has not booted');
       await renameDevice(booted, staffAdmin, { actingUserId: userId, name });
-      deviceInfo = await readDeviceInfo(booted, {
-        platform: platform.kind,
-        appVersion: deps.appVersion,
-      });
+      await rereadDeviceInfo(booted);
       emit();
     },
 
