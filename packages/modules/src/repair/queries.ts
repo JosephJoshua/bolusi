@@ -1,7 +1,7 @@
 // The `repair` queries. Every read is scoped to the runtime-minted tenant and store, never to
 // anything in the input or cursor. They run on the device, where customer names and phones are
 // decrypted transparently by the connection; search goes through the shared fuzzy index (search.ts).
-import { sql, type Expression, type ExpressionBuilder, type Kysely } from 'kysely';
+import { sql, type Expression, type ExpressionBuilder, type Kysely, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -793,8 +793,12 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
 /** Since when a phone waits to be collected; one still open, by its intake. */
 const READY_SINCE = sql<number>`coalesce(${sql.ref('t.readyAt')}, ${sql.ref('t.createdAt')})`;
 
-/** The ORDER BY column behind each column sort, with the ticket id as the tie-breaker. */
-const SORT_COLUMN = {
+/** What a sort orders by: "outAt" of `outAt.asc`. The work queue has an order of its own. */
+type SortKey =
+  Exclude<TicketSort, 'queue.asc'> extends `${infer Key}.${'asc' | 'desc'}` ? Key : never;
+
+/** The ORDER BY column behind each sort a table pages by offset, with the ticket id as tie-breaker. */
+const SORT_COLUMN: Readonly<Record<SortKey, RawBuilder<unknown>>> = {
   number: sql.ref('t.ticketNumber'),
   // What the customer owes: a cancelled servisan's fee, never its repair price, less what an owner
   // took off it.
@@ -804,7 +808,8 @@ const SORT_COLUMN = {
   createdAt: sql.ref('t.createdAt'),
   cancelledAt: sql.ref('t.cancelledAt'),
   readyAt: sql.ref('t.readyAt'),
-} as const;
+  outAt: sql.ref('t.outAt'),
+};
 
 /**
  * The order technicians take work in: servisan whose customer waits in the store first, longest
@@ -848,11 +853,11 @@ export async function listTicketsHandler(
     return { rows: await toSummaries(qctx, rows), nextCursor: null };
   }
   if (!(CURSOR_SORTS as readonly string[]).includes(input.sort) || input.offset !== undefined) {
-    const [key, direction] = input.sort.split('.') as [string, 'asc' | 'desc'];
+    const [key, direction] = input.sort.split('.') as [SortKey, 'asc' | 'desc'];
     const column =
       key === 'total' && qctx.hasPermission(MONEY_PERMISSION.read)
         ? sql`${SORT_COLUMN.total} - coalesce(${reducedOnDocumentSql(REPAIR_DOCUMENT_KIND, 't.id', 't.storeId')}, 0)`
-        : SORT_COLUMN[key as keyof typeof SORT_COLUMN];
+        : SORT_COLUMN[key];
     const rows = await query
       .orderBy(sql`${column} ${sql.raw(direction)}`)
       .orderBy('t.createdAt', 'desc')
