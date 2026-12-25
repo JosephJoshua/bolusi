@@ -22,7 +22,7 @@ import { bookingMessage } from '../src/repair/booking-message.js';
 import { bookingFlag, bookingMoves, listedBooking } from '../src/repair/bookings-view.js';
 import type { BookingRow } from '../src/repair/bookings.queries.js';
 import { storeClosureAddedPayload } from '../src/repair/operations.js';
-import { openForHour, type StoreHoursRecord } from '../src/repair/store-hours.js';
+import { NO_HOURS_SET, openForHour, type StoreHoursRecord } from '../src/repair/store-hours.js';
 
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -123,7 +123,7 @@ describe('the hours', () => {
 describe('setting them', () => {
   test('the owner sets the week; everyone at the store reads it', async () => {
     const h = await harness(9701);
-    expect(await recordOf(h)).toEqual({ weeks: [], closures: [] });
+    expect(await recordOf(h)).toEqual({ weeks: [], closures: [], removed: [] });
     for (const userId of [h.cashierId, h.technicianId, h.managerId]) {
       expect(await said(h.run('setStoreHours', { week: WEEK }, userId))).toBe('PERMISSION_DENIED');
       const closure = { fromDay: '2026-12-25', toDay: '2026-12-25', note: null };
@@ -143,7 +143,9 @@ describe('setting them', () => {
     const { closureId } = (await h.run('addStoreClosure', closure, h.storeOwnerId)) as {
       closureId: string;
     };
-    expect((await recordOf(h)).closures).toEqual([{ id: closureId, ...closure }]);
+    expect((await recordOf(h)).closures).toEqual([
+      { id: closureId, ...closure, addedAt: expect.any(Number) },
+    ]);
     const cancel = (id: string, by: string) =>
       said(h.run('cancelStoreClosure', { closureId: id }, by));
     expect(await cancel(closureId, h.cashierId)).toBe('PERMISSION_DENIED');
@@ -201,9 +203,11 @@ describe('bookings', () => {
     ticketNumber: null,
     ...more,
   });
-  const closed: StoreHours = {
-    week: DEFAULT_STORE_WEEK,
-    closures: [{ fromDay: '2026-12-17', toDay: '2026-12-17' }],
+  /** The 17th was closed an hour ago. */
+  const holiday = { fromDay: '2026-12-17', toDay: '2026-12-17', addedAt: NOW - HOUR };
+  const closed: StoreHoursRecord = {
+    ...NO_HOURS_SET,
+    closures: [{ ...holiday, id: 'c-1', note: null }],
   };
   const may = { answer: true, arrive: true, change: true, remind: true, resend: false };
 
@@ -225,6 +229,49 @@ describe('bookings', () => {
     expect(listedBooking(row({ customerPhone: null }), NOW, closed).next).toBe('change');
     const other = listedBooking(row({ at: NOW + 4 * DAY }), NOW, closed);
     expect(other).toMatchObject({ closed: false, next: null });
+  });
+
+  test('a closed day is never the customer’s fault once it is over', () => {
+    const after = NOW + 4 * DAY;
+    const listed = listedBooking(row(), after, closed);
+    expect(listed).toMatchObject({ status: 'missed', closed: true, next: 'remind' });
+    expect(bookingFlag(listed)?.text).toBe('Toko tutup');
+    const text = bookingMessage(listed, 'Toko Sorong', after);
+    expect(text).toContain('toko kami tutup');
+    expect(text).not.toContain('menunggu Anda');
+    // In its hour and after it too, on the day itself.
+    expect(listedBooking(row(), NOW + 3 * DAY + 2 * HOUR, closed)).toMatchObject({
+      closed: true,
+      next: 'remind',
+    });
+    const told = listedBooking(row({ remindedAt: NOW }), after, closed);
+    expect(told.next).toBeNull();
+    expect(bookingFlag(told)?.text).toBe('Sudah dihubungi');
+  });
+
+  test('new hours never close an hour before them', () => {
+    const sundays = { from: NOW + 4 * DAY, week: WEEK.map(() => null) };
+    const record: StoreHoursRecord = { ...NO_HOURS_SET, weeks: [sundays] };
+    expect(listedBooking(row(), NOW + 5 * DAY, record).closed).toBe(false);
+    expect(listedBooking(row({ at: NOW + 6 * DAY }), NOW + 5 * DAY, record).closed).toBe(true);
+  });
+
+  test('a reminder is not the news that the store is closed, nor the reverse', () => {
+    // Reminded, and only then the store closed that day: still to be told.
+    const reminded = row({ remindedAt: NOW - 2 * HOUR });
+    expect(listedBooking(reminded, NOW, closed)).toMatchObject({ told: false, next: 'remind' });
+    // Told the store is closed, which it then was not: the reminder is still due the day before.
+    const open: StoreHoursRecord = {
+      ...NO_HOURS_SET,
+      removed: [{ ...holiday, removedAt: NOW + HOUR }],
+    };
+    const dayBefore = NOW + 2 * DAY;
+    expect(listedBooking(row({ remindedAt: NOW }), dayBefore, open)).toMatchObject({
+      closed: false,
+      told: false,
+      next: 'remind',
+    });
+    expect(listedBooking(row({ remindedAt: NOW + 2 * HOUR }), dayBefore, open).next).toBeNull();
   });
 
   test('a request for then is answered with another time, not agreed to', () => {

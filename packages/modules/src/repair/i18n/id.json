@@ -1048,7 +1048,8 @@
     "unrepairable": "Halo {name}, mohon maaf, HP {device} tidak bisa diperbaiki. HP bisa diambil kembali.",
     "unrepairableAt": "Halo {name}, mohon maaf, HP {device} tidak bisa diperbaiki. HP bisa diambil kembali di {store}.",
     "unrepairableReason": "Alasan: {reason}",
-    "checkFee": "Biaya cek: {amount}"
+    "checkFee": "Biaya cek: {amount}",
+    "status": "Status: {status}"
   },
   "testPage": {
     "job": "Halaman uji",
@@ -1151,7 +1152,8 @@
       "returned": "Sudah diambil",
       "released": "Tidak diambil",
       "lost": "HP hilang",
-      "unrepairable": "Tidak bisa diperbaiki"
+      "unrepairable": "Tidak bisa diperbaiki",
+      "finished": "Selesai diperbaiki"
     },
     "hint": {
       "estimate": "Estimasi selesai {date}",
@@ -1160,7 +1162,9 @@
       "returned": "Diambil {date}",
       "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan di toko. Hubungi toko untuk penyelesaiannya.",
-      "readyDue": "Bawa nota dan {amount} saat mengambil HP."
+      "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
+      "priceFirst": "HP dapat diambil setelah perubahan harga di bawah ini disepakati.",
+      "estimatePast": "Estimasi selesai {date} sudah lewat. Hubungi toko untuk kabar terbaru."
     },
     "pending": {
       "title": "Perlu persetujuan Anda",
@@ -1178,7 +1182,8 @@
       "failed": "Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.",
       "newTotal": "Total baru",
       "storeTitle": "Perubahan harga",
-      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini."
+      "storeHint": "Hubungi toko jika ada pertanyaan tentang perubahan ini.",
+      "allAgreed": "Total jika semua disetujui"
     },
     "money": {
       "title": "Biaya",
@@ -1205,7 +1210,7 @@
     },
     "ended": {
       "title": "Masa cek status sudah selesai",
-      "hint": "Masa garansi sudah berakhir. Hubungi toko jika ada pertanyaan."
+      "hint": "Hubungi toko jika ada pertanyaan."
     },
     "error": {
       "title": "Gagal dimuat",
@@ -1220,7 +1225,8 @@
       "submit": "Cek",
       "invalid": "Kode terdiri dari 12 huruf dan angka. Periksa kembali."
     },
-    "explanation": "Penjelasan dari teknisi"
+    "explanation": "Penjelasan dari teknisi",
+    "claim": "Klaim garansi"
   },
   "video": {
     "title": "Video kepemilikan",
@@ -2155,7 +2161,7 @@
     "contactLong": "Hubungi pelanggan",
     "cancel": "Batalkan janji",
     "cancelTitle": "Batalkan janji {name}?",
-    "cancelMessage": "Janji {time} dibatalkan. Kabari pelanggan lewat WhatsApp.",
+    "cancelMessage": "Janji {time} dibatalkan. WhatsApp akan terbuka untuk mengabari pelanggan.",
     "cancelled": "Janji {name} dibatalkan.",
     "saved": "Janji {name} dicatat: {time}.",
     "when": "Kapan datang",
@@ -2202,7 +2208,9 @@
       "replyAsk": "Balas \"setuju\", atau tulis hari dan jam lain yang cocok.",
       "declined": "Mohon maaf, kami tidak bisa menerima permintaan servis HP {device} pada {day} jam {time}.",
       "closed": "Mohon maaf, toko kami tutup pada {day} jam {time}, jadi janji servis HP {device} perlu diganti.",
-      "closedAsk": "Hari dan jam apa yang cocok untuk Anda?"
+      "closedAsk": "Hari dan jam apa yang cocok untuk Anda?",
+      "moved": "Janji servis HP {device} diubah ke {day} jam {time}.",
+      "cancelled": "Janji servis HP {device} pada {day} jam {time} dibatalkan."
     },
     "noPhone": "Tidak ada nomor",
     "cancelledBy": "Dibatalkan {name}, {time}",
@@ -2283,7 +2291,8 @@
     },
     "closed": "Toko tutup",
     "closedDay": "{day}: toko tutup. Pilih hari lain.",
-    "changeShort": "Ubah"
+    "changeShort": "Ubah",
+    "cancelMessageOnly": "Janji {time} dibatalkan."
   },
   "bookingPage": {
     "title": "Buat janji servis",

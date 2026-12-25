@@ -1048,7 +1048,8 @@
     "unrepairable": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone.",
     "unrepairableAt": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone at {store}.",
     "unrepairableReason": "Reason: {reason}",
-    "checkFee": "Check fee: {amount}"
+    "checkFee": "Check fee: {amount}",
+    "status": "Status: {status}"
   },
   "testPage": {
     "job": "Test page",
@@ -1151,7 +1152,8 @@
       "returned": "Collected",
       "released": "Not collected",
       "lost": "Phone lost",
-      "unrepairable": "Can’t be repaired"
+      "unrepairable": "Can’t be repaired",
+      "finished": "Repair finished"
     },
     "hint": {
       "estimate": "Expected by {date}",
@@ -1160,7 +1162,9 @@
       "returned": "Collected {date}",
       "released": "The phone was not collected in time. Please contact the store.",
       "lost": "We are sorry, your phone cannot be found at the store. Please contact the store to settle this.",
-      "readyDue": "Bring the slip and {amount} when you collect it."
+      "readyDue": "Bring the slip and {amount} when you collect it.",
+      "priceFirst": "You can collect the phone once the price change below is settled.",
+      "estimatePast": "The estimate, {date}, has passed. Contact the store for news."
     },
     "pending": {
       "title": "Needs your approval",
@@ -1178,7 +1182,8 @@
       "failed": "Your answer was not sent. Check your internet connection, then try again.",
       "newTotal": "New total",
       "storeTitle": "Price changes",
-      "storeHint": "Contact the store if you have questions about this change."
+      "storeHint": "Contact the store if you have questions about this change.",
+      "allAgreed": "Total if you agree to all"
     },
     "money": {
       "title": "Cost",
@@ -1205,7 +1210,7 @@
     },
     "ended": {
       "title": "Status tracking has ended",
-      "hint": "The warranty is over. Contact the store if you have questions."
+      "hint": "Contact the store if you have questions."
     },
     "error": {
       "title": "Could not load",
@@ -1220,7 +1225,8 @@
       "submit": "Check",
       "invalid": "The code is 12 letters and numbers. Please check it."
     },
-    "explanation": "From the technician"
+    "explanation": "From the technician",
+    "claim": "Warranty claim"
   },
   "video": {
     "title": "Ownership video",
@@ -2155,7 +2161,7 @@
     "contactLong": "Contact on WhatsApp",
     "cancel": "Cancel booking",
     "cancelTitle": "Cancel {name}’s booking?",
-    "cancelMessage": "The booking for {time} is cancelled. Tell the customer on WhatsApp.",
+    "cancelMessage": "The booking for {time} is cancelled. WhatsApp opens to tell the customer.",
     "cancelled": "{name}’s booking was cancelled.",
     "saved": "{name} is booked: {time}.",
     "when": "When they come",
@@ -2202,7 +2208,9 @@
       "replyAsk": "Reply \"yes\", or write another day and time that suits you.",
       "declined": "Sorry, we cannot take your repair request for {device} on {day} at {time}.",
       "closed": "We are sorry, our store is closed on {day} at {time}, so the booking to repair your {device} has to move.",
-      "closedAsk": "Which day and time suit you?"
+      "closedAsk": "Which day and time suit you?",
+      "moved": "Your booking to repair your {device} is now on {day} at {time}.",
+      "cancelled": "Your booking to repair your {device} on {day} at {time} is cancelled."
     },
     "noPhone": "No number",
     "cancelledBy": "Cancelled by {name}, {time}",
@@ -2283,7 +2291,8 @@
     },
     "closed": "Store closed",
     "closedDay": "{day}: the store is closed. Pick another day.",
-    "changeShort": "Change"
+    "changeShort": "Change",
+    "cancelMessageOnly": "The booking for {time} is cancelled."
   },
   "bookingPage": {
     "title": "Book a repair",

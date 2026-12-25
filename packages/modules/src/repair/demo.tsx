@@ -2016,6 +2016,7 @@ export function demoRepairRuntime(
       const day = storeDay(t.returnedAt, reviewDue.offsetMs) + reviewDue.days;
       return (
         t.claimOfTicketId === null &&
+        !claimed(t.id) &&
         t.customerPhone !== null &&
         !askedCustomers.has(keptOf(t.customerId)) &&
         day <= reviewDue.today &&
@@ -2304,6 +2305,7 @@ export function demoRepairRuntime(
           t.location !== 'returned' ||
           t.outcome !== 'repaired' ||
           t.claimOfTicketId !== null ||
+          claimed(t.id) ||
           t.returnedAt === null ||
           phone === null ||
           whatsAppNumber(phone) === null

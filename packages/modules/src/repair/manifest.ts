@@ -132,6 +132,7 @@ import {
   bookingStepInput,
   answerBookingInput,
   cancelBookingHandler,
+  cancelBookingInput,
   confirmBookingHandler,
   proposeBookingTimeHandler,
   setBookingLinkHandler,
@@ -685,7 +686,7 @@ export const repairModuleManifest = {
     },
     cancelBooking: {
       permission: REPAIR_PERMISSION.intake,
-      input: bookingStepInput,
+      input: cancelBookingInput,
       handler: cancelBookingHandler,
     },
     recordBookingReminder: {

@@ -63,8 +63,8 @@ export function MonthGrid({
     const at = dayStart(start);
     if (dayAllowed(at, bounds)) return at;
     return bounds.max != null && at > bounds.max
-      ? dayStart(bounds.max)
-      : dayStart(bounds.min ?? at);
+      ? stepDay(dayStart(bounds.max), 0, bounds)
+      : stepDay(bounds.min != null && at < bounds.min ? dayStart(bounds.min) : at, 0, bounds);
   });
   const [month, setMonth] = useState<CalendarMonth>(() => monthOf(focus));
   const keyboard = useRef(autoFocus);
@@ -174,55 +174,51 @@ export function MonthGrid({
             }
           }}
         >
-          {calendarWeeks(month, { value, min: bounds.min, max: bounds.max, now }).map(
-            (week, row) => (
-              <tr key={row}>
-                {week.map((cell, column) => {
-                  if (cell === null) return <td key={`empty-${String(column)}`} />;
-                  const ends = cell.at === from || cell.at === to;
-                  const inside = from !== null && to !== null && cell.at > from && cell.at < to;
-                  const chosen = cell.selected || ends;
-                  return (
-                    <td key={cell.at} className="p-0.5" aria-selected={chosen}>
-                      <button
-                        type="button"
-                        ref={(node) => {
-                          if (node === null) cells.current.delete(cell.at);
-                          else cells.current.set(cell.at, node);
-                        }}
-                        tabIndex={cell.at === focus ? 0 : -1}
-                        disabled={cell.disabled}
-                        aria-label={say(cell.at)}
-                        aria-pressed={chosen}
-                        aria-current={cell.today ? 'date' : undefined}
-                        onClick={() => onChoose(cell.at)}
-                        onFocus={() => setFocus(cell.at)}
-                        data-testid={
-                          testId === undefined ? undefined : `${testId}.day.${String(cell.day)}`
-                        }
-                        className={clsx(
-                          'flex min-h-9 w-full cursor-pointer items-center justify-center rounded-sm text-body tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
-                          cell.today && !chosen
-                            ? 'shadow-[inset_0_0_0_2px_var(--b-primary)]'
-                            : null,
-                          chosen
-                            ? 'bg-primary font-semibold text-on-primary'
-                            : inside
-                              ? 'bg-primary/10 text-text'
-                              : 'text-text hover:bg-surface-alt',
-                          cell.disabled
-                            ? 'cursor-default text-text-disabled hover:bg-transparent'
-                            : null,
-                        )}
-                      >
-                        {cell.day}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ),
-          )}
+          {calendarWeeks(month, { ...bounds, value, now }).map((week, row) => (
+            <tr key={row}>
+              {week.map((cell, column) => {
+                if (cell === null) return <td key={`empty-${String(column)}`} />;
+                const ends = cell.at === from || cell.at === to;
+                const inside = from !== null && to !== null && cell.at > from && cell.at < to;
+                const chosen = cell.selected || ends;
+                return (
+                  <td key={cell.at} className="p-0.5" aria-selected={chosen}>
+                    <button
+                      type="button"
+                      ref={(node) => {
+                        if (node === null) cells.current.delete(cell.at);
+                        else cells.current.set(cell.at, node);
+                      }}
+                      tabIndex={cell.at === focus ? 0 : -1}
+                      disabled={cell.disabled}
+                      aria-label={say(cell.at)}
+                      aria-pressed={chosen}
+                      aria-current={cell.today ? 'date' : undefined}
+                      onClick={() => onChoose(cell.at)}
+                      onFocus={() => setFocus(cell.at)}
+                      data-testid={
+                        testId === undefined ? undefined : `${testId}.day.${String(cell.day)}`
+                      }
+                      className={clsx(
+                        'flex min-h-9 w-full cursor-pointer items-center justify-center rounded-sm text-body tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
+                        cell.today && !chosen ? 'shadow-[inset_0_0_0_2px_var(--b-primary)]' : null,
+                        chosen
+                          ? 'bg-primary font-semibold text-on-primary'
+                          : inside
+                            ? 'bg-primary/10 text-text'
+                            : 'text-text hover:bg-surface-alt',
+                        cell.disabled
+                          ? 'cursor-default text-text-disabled hover:bg-transparent'
+                          : null,
+                      )}
+                    >
+                      {cell.day}
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -244,6 +240,7 @@ export function DateField({
   onChange,
   min,
   max,
+  closed,
   now,
   say,
   labels,
@@ -259,6 +256,8 @@ export function DateField({
   readonly onChange: (day: number) => void;
   readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
+  /** Days between them that cannot be picked either. */
+  readonly closed?: ((day: number) => boolean) | undefined;
   readonly now: number;
   readonly say: SayDay;
   readonly labels: DateFieldLabels;
@@ -309,7 +308,7 @@ export function DateField({
         <div className="w-full max-w-80 animate-pop-in rounded-sm border border-border bg-surface p-2">
           <MonthGrid
             value={value}
-            bounds={{ min, max }}
+            bounds={{ min, max, closed }}
             now={now}
             onChoose={(day) => {
               onChange(day);

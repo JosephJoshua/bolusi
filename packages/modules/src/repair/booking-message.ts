@@ -7,7 +7,7 @@ import { storeClock } from '@bolusi/schemas';
 
 import { paperDate } from '../screen-kit/paper-dates.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
-import { bookingStatus } from './booking-machine.js';
+import { bookingStatus, isRequest } from './booking-machine.js';
 import type { BookingRow } from './bookings.queries.js';
 import { tn } from './i18n.js';
 
@@ -81,18 +81,28 @@ export function bookingMessage(
   ].join('\n');
 }
 
-/** What the store answers a customer who asked for a booking on its page. */
+/**
+ * What the store tells a customer: its answer to a request from its page, or that their booking was
+ * moved or cancelled.
+ */
 export type BookingAnswer =
-  { readonly kind: 'agreed' | 'declined' } | { readonly kind: 'proposed'; readonly at: number };
+  | { readonly kind: 'agreed' | 'declined' | 'moved' | 'cancelled' }
+  | { readonly kind: 'proposed'; readonly at: number };
 
-/** The last answer given to a customer's request, to send again if they never got it. */
+/** The last word given to a customer, to send again if they never got it. */
 export function lastAnswer(booking: BookingRow): BookingAnswer | null {
-  if (booking.requestedAt === null || booking.arrivedAt !== null) return null;
-  if (booking.confirmedAt !== null) {
-    return booking.cancelledAt === null && booking.remindedAt === null ? { kind: 'agreed' } : null;
+  if (booking.arrivedAt !== null) return null;
+  if (isRequest(booking)) {
+    if (booking.cancelledAt !== null) return { kind: 'declined' };
+    return booking.proposedAt === null ? null : { kind: 'proposed', at: booking.at };
   }
-  if (booking.cancelledAt !== null) return { kind: 'declined' };
-  return booking.proposedAt === null ? null : { kind: 'proposed', at: booking.at };
+  if (booking.cancelledAt !== null) return { kind: 'cancelled' };
+  return booking.requestedAt !== null && booking.remindedAt === null ? { kind: 'agreed' } : null;
+}
+
+/** The hour the customer asked for, whatever was proposed since; a booking's own without one. */
+export function askedHour(booking: Pick<BookingRow, 'at' | 'requestedSlotAt'>): number {
+  return booking.requestedSlotAt ?? booking.at;
 }
 
 /** The answer's message. The hour turned down is the one they asked for, whatever came since. */
@@ -101,23 +111,29 @@ export function bookingAnswerMessage(
   answer: BookingAnswer,
   storeName: string | null,
 ): string {
+  const asked = askedHour(booking);
   const values = {
     ...words(booking, storeName),
-    ...when(answer.kind === 'agreed' ? booking.at : (booking.requestedSlotAt ?? booking.at)),
+    ...when(answer.kind === 'proposed' || answer.kind === 'declined' ? asked : booking.at),
   };
   return [
     tn(storeName === null ? 'repair.booking.message.hello' : 'repair.booking.message.helloFrom', {
       ...values,
     }),
-    tn(`repair.booking.message.${answer.kind}`, values),
+    // Proposed their own hour after all, they are only asked whether it still suits them.
+    ...(answer.kind === 'proposed' && answer.at === asked
+      ? []
+      : [tn(`repair.booking.message.${answer.kind}`, values)]),
     ...(answer.kind === 'proposed'
       ? [
           tn('repair.booking.message.proposedAsk', when(answer.at)),
           tn('repair.booking.message.replyAsk'),
         ]
-      : answer.kind === 'agreed'
+      : answer.kind === 'agreed' || answer.kind === 'moved'
         ? [tn('repair.booking.message.changeAsk')]
-        : []),
+        : answer.kind === 'cancelled'
+          ? [tn('repair.booking.message.rebookAsk')]
+          : []),
     tn('repair.message.thanks'),
   ].join('\n');
 }

@@ -79,6 +79,7 @@ import {
 } from './booking-machine.js';
 import type {
   bookingArrivedPayload,
+  bookingCancelledPayload,
   bookingDetailsPayload,
   bookingLinkSetPayload,
   bookingPartSetPayload,
@@ -1642,6 +1643,13 @@ export function bookingStepRule(step: BookingStep): Rule {
     await requireBookingStep(db, op, step);
   };
 }
+
+/** v2 says whether it turns down a request, which a colleague may have agreed to meanwhile. */
+export const bookingCancelledRule: Rule = async (op, { db }) => {
+  const declines =
+    op.schemaVersion >= 2 && payloadOf<Payload<typeof bookingCancelledPayload>>(op).declines;
+  await requireBookingStep(db, op, declines ? 'decline' : 'cancel');
+};
 
 /** "Setujui" and "Usulkan jam lain" on a customer's request, each for a time still ahead. */
 export function bookingAnsweredRule(step: 'confirm' | 'propose'): Rule {

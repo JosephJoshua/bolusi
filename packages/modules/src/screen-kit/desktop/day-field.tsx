@@ -10,6 +10,7 @@ export function DayField({
   now,
   min,
   max,
+  closed,
   say,
   startOpen,
   years = false,
@@ -25,6 +26,8 @@ export function DayField({
   readonly now: number;
   readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
+  /** Days between them that cannot be picked either. */
+  readonly closed?: ((day: number) => boolean) | undefined;
   /** How the day reads; "Kemarin", "14 Des" unless said otherwise. */
   readonly say?: ((at: number) => string) | undefined;
   /** Shows the month at once, once the person asked for another day. */
@@ -44,6 +47,7 @@ export function DayField({
       now={now}
       min={min}
       max={max}
+      closed={closed}
       say={say ?? ((at) => formatDay(at, now))}
       startOpen={startOpen}
       labels={{

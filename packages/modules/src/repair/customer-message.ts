@@ -176,11 +176,23 @@ export function customerMessage(
   const link = linkOf(ticket, site);
   const track = link === null ? [] : [tn('repair.message.track', { link })];
   if (kind === 'statusLink') {
+    const waits = ticket.outcome === 'waiting_for_parts';
+    const values = { name, device: phone };
     return [
       storeName === null
-        ? tn('repair.message.received', { name, device: phone })
-        : tn('repair.message.receivedAt', { name, device: phone, store: storeName }),
+        ? tn(waits ? 'repair.message.update' : 'repair.message.received', values)
+        : tn(waits ? 'repair.message.updateAt' : 'repair.message.receivedAt', {
+            ...values,
+            store: storeName,
+          }),
       number,
+      ...(waits
+        ? [
+            tn('repair.message.status', {
+              status: tn('repair.customerPage.step.waitingForParts'),
+            }),
+          ]
+        : []),
       ...depositLines(ticket),
       ...track,
       tn('repair.message.thanks'),

@@ -402,12 +402,13 @@ for it ("WhatsApp that sends itself").
 - **After pickup, only a review ask:** a store can ask customers for a review a
   few days after pickup, with a check that the phone works. Off until the owner
   sets the review link. Each customer is asked once, and an ask not sent within
-  two weeks of falling due is dropped ("Minta ulasan").
+  two weeks of falling due is dropped ("Minta ulasan"). A phone that came back under
+  its warranty is not asked about.
 - **Follow-ups after pickup (2026-12-16):** Pelanggan's "Perlu dihubungi" lists
   repaired phones whose warranty ends within 3 days, and phones that went home
   3 months ago ("how is the phone"). Each is sent once per servisan from the
   same tap-to-WhatsApp, and a follow-up not sent within two weeks drops off.
-  Warranty claims are never followed up.
+  Neither goes to a warranty claim, nor to a servisan that came back as one.
 - **Past repairs:** each servisan lists the customer's other servisan in the
   store (when, phone, number, status, complaint and amount), each a tap away.
   Full customer records wait for the customer module.
@@ -1526,7 +1527,8 @@ Agreed with the owner on 2026-12-16.
   which weekdays it is closed, its hours, the same or per day, and dates it is closed (up to 31 days
   each, with an optional reason only staff see). Until then it is open every day from 08.00 to
   22.00. No booking is made, moved or agreed to for a time it is closed, on the store's page too. One
-  already made for then reads "Toko tutup": staff write to the customer, then change the time. On
+  already made for then reads "Toko tutup", also once the day is over: staff write to the customer,
+  whom no message blames, then change the time. On
   a day it was closed nobody is "Tidak masuk" or late. A new week counts from the day it is set;
   closed dates may be added for a day that is over.
 - **"Link janji":** one page per store, shared as a link or a QR code by anyone who takes phones
@@ -1534,7 +1536,9 @@ Agreed with the owner on 2026-12-16.
   address and number, never how busy an hour is, and offers the open hours of the
   next 14 days. Requests come first
   under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
-  "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
+  "Tolak", each opening WhatsApp with the answer written; so does cancelling a booking still to
+  come, and moving one offers it. A "Tolak" made without having seen that a colleague agreed is refused, so the
+  customer keeps the time they were told. After another time is proposed, staff
   tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
 - **The part a booking needs:** staff pick it from Barang on the booking. It then counts in
   Belanja and Minta barang until the customer comes, cancels or does not come. The booking and
@@ -1793,10 +1797,12 @@ the switch cannot be turned on.
 - **What is sent:** a price change right away, with the status link where the customer answers it;
   "HP siap diambil" two hours after the phone is ready; reminders on the store's reminder days
   (3, 14 and 30). Only while staff have not told the customer themselves and the phone is in the
-  store, and only between 08.00 and 20.00 WIT. The intake link, review asks and follow-ups stay
+  store, and only between 08.00 and 20.00 WIT. A phone the latest Cek HP did not find is not
+  announced as ready until it is found. The intake link, review asks and follow-ups stay
   taps by staff.
 - **Consent:** intake asks "Boleh kami kabari lewat WhatsApp?", Ya or Tidak, and the slip prints
-  the answer. Without a Ya nothing is sent. A reply of "BERHENTI" ends the messages.
+  the answer. Without a Ya nothing is sent. A reply of "BERHENTI" ends the messages,
+  courtesies around it included ("tolong berhenti kak"); in any other sentence it does not.
 - **Limit:** each store has a monthly limit, Rp 500.000 to start (about 1,400 messages at Rp 357).
   Those who set it are told at 80%. When it is used up the messages stop until the next month and
   staff tell customers by hand. The partner's own fee comes on top.

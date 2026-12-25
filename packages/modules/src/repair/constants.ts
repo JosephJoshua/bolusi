@@ -2,6 +2,8 @@
 //
 // Op types are past tense and permission ids present tense, as in every other module.
 
+import { zUnrepairableReason } from '@bolusi/schemas';
+
 export const REPAIR_MODULE_ID = 'repair' as const;
 
 export const REPAIR_CUSTOMER_ENTITY = 'repair_customer' as const;
@@ -491,7 +493,7 @@ export const CANCEL_KINDS: readonly string[] = [
 ];
 
 /** Why a phone cannot be repaired. A customer who only changes their mind is a cancel instead. */
-export const UNREPAIRABLE_REASONS = ['board', 'water', 'noPart', 'accountLocked', 'other'] as const;
+export const UNREPAIRABLE_REASONS = zUnrepairableReason.options;
 export type UnrepairableReason = (typeof UNREPAIRABLE_REASONS)[number];
 
 /** Conflict keys: two devices changing a ticket's outcome or location without seeing each other. */

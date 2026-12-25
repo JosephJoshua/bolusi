@@ -273,6 +273,8 @@ export async function readCustomerStatus(
       unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
     }),
     steps,
+    unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
+    warrantyClaim: ticket.claimOfTicketId !== null,
     estimatedReadyAt: numOrNull(ticket.estimatedReadyAt),
     money: {
       total: bill,
