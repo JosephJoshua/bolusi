@@ -1,5 +1,5 @@
 // One answer out of two to five, each a tile with a picture at its left, its name and one short
-// line on what picking it means ("Cacat dari supplier", "Dapat diklaim ke supplier"). For a question
+// line on what picking it means ("Cacat dari supplier", "Bisa diklaim ke supplier"). For a question
 // whose answer has a consequence a person should see before saving. The tiles share the row in
 // equal parts where each has room for its text on one line, and stack where they do not (a narrow
 // dialog); the chosen one is tinted, outlined heavier and marked with a check, and a tile under the

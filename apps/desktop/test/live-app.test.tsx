@@ -70,7 +70,7 @@ describe('the PC over the offline core', () => {
     renderApp();
     expect(screen.getByTestId('boot')).toBeTruthy();
     core.set({ phase: 'failed', bootError: 'SQLITE_CORRUPT' });
-    expect(screen.getByTestId('boot.failed').textContent).toContain('belum dapat dibuka');
+    expect(screen.getByTestId('boot.failed').textContent).toContain('belum bisa dibuka');
     // The reason is for support, not for the counter.
     expect(screen.getByTestId('boot.failed').textContent).not.toContain('SQLITE');
   });

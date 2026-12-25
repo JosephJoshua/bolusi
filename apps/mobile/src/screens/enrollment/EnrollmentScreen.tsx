@@ -128,7 +128,6 @@ export function EnrollmentScreen(props: EnrollmentScreenProps): React.JSX.Elemen
 function CredentialsStep({ state, onChange }: EnrollmentScreenProps): React.JSX.Element {
   return (
     <View testID="enroll-step-credentials">
-      <Text style={styles.lead}>{t('auth.enroll.instruction')}</Text>
       <TextInput
         label={t('auth.enroll.identifierField')}
         value={state.loginIdentifier}

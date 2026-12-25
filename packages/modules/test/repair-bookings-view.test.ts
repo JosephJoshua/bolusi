@@ -250,9 +250,9 @@ describe('a request from the store page', () => {
     expect(say({ kind: 'agreed' }, 'Toko Sorong')).toContain('Halo Yohana, kami dari Toko Sorong.');
     expect(say({ kind: 'agreed' })).toMatch(/pada Rabu, 22.* jam 12\.00 sudah kami setujui/);
     const proposed = say({ kind: 'proposed', at: NOON + 2 * DAY });
-    expect(proposed).toMatch(/belum dapat menerima HP Samsung Galaxy A14 pada Rabu, 22/);
-    expect(proposed).toMatch(/dapat datang pada Kamis, 23.* jam 12\.00\?/);
-    expect(say({ kind: 'declined' })).toContain('tidak dapat menerima permintaan');
+    expect(proposed).toMatch(/belum bisa menerima HP Samsung Galaxy A14 pada Rabu, 22/);
+    expect(proposed).toMatch(/bisa datang pada Kamis, 23.* jam 12\.00\?/);
+    expect(say({ kind: 'declined' })).toContain('tidak bisa menerima permintaan');
   });
 
   test('an answer they never got is sent again as it was given', () => {
@@ -262,8 +262,8 @@ describe('a request from the store page', () => {
     expect(lastAnswer(proposed)).toEqual({ kind: 'proposed', at });
     // The hour turned down is still the one they asked for.
     const again = plain(bookingAnswerMessage(proposed, lastAnswer(proposed)!, null));
-    expect(again).toMatch(/belum dapat menerima HP .* pada Rabu, 22/);
-    expect(again).toMatch(/dapat datang pada Kamis, 23/);
+    expect(again).toMatch(/belum bisa menerima HP .* pada Rabu, 22/);
+    expect(again).toMatch(/bisa datang pada Kamis, 23/);
     expect(lastAnswer(booking({ ...asked, cancelledAt: NOON }))).toEqual({ kind: 'declined' });
     const agreed = { ...asked, confirmedAt: NOON };
     expect(lastAnswer(booking(agreed))).toEqual({ kind: 'agreed' });

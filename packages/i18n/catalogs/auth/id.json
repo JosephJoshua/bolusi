@@ -3,7 +3,7 @@
     "title": "Pilih karyawan",
     "addUser": "Tambah karyawan",
     "reenroll": "Daftarkan ulang",
-    "emptyUsers": "Belum ada karyawan yang dapat masuk di HP ini. Minta bantuan pemilik toko.",
+    "emptyUsers": "Belum ada karyawan yang bisa masuk di HP ini. Minta bantuan pemilik toko.",
     "idleLocked": "Terkunci karena lama tidak digunakan. Pekerjaan Anda tetap aman.",
     "search": "Cari nama",
     "noMatches": "Tidak ada nama yang cocok",
@@ -16,9 +16,9 @@
     "wrong": "PIN salah.",
     "attemptsLeft": "Sisa {count} percobaan.",
     "wait": "Coba lagi dalam {duration}.",
-    "nextWait": "Sekali lagi salah, tunggu {duration}.",
+    "nextWait": "Jika salah lagi, Anda harus menunggu {duration}.",
     "lockedOut": "Minta pemilik toko membuka kunci PIN.",
-    "forgot": "Minta pemilik toko membuatkan PIN baru. Dapat dilakukan tanpa internet.",
+    "forgot": "Minta pemilik toko membuatkan PIN baru. Bisa dilakukan tanpa internet.",
     "setup": {
       "title": "Buat PIN baru",
       "repeat": "Ulangi PIN baru",
@@ -26,7 +26,7 @@
       "weak": "PIN ini terlalu mudah ditebak. Pilih angka lain.",
       "screenTitle": "Buat PIN",
       "hint": "6 angka. Jangan gunakan tanggal lahir atau 123456.",
-      "failed": "PIN belum dapat dibuat. Coba lagi."
+      "failed": "PIN gagal dibuat. Coba lagi."
     },
     "change": {
       "title": "Ganti PIN",
@@ -38,16 +38,16 @@
     "reset": {
       "noUsers": "Belum ada karyawan lain di HP ini.",
       "done": "PIN baru berhasil dibuat",
-      "denied": "Hanya pemilik utama yang dapat membuat PIN baru untuk pemilik."
+      "denied": "Hanya pemilik utama yang bisa membuat PIN baru untuk pemilik."
     },
     "unlock": {
-      "confirm": "Karyawan dapat langsung masuk dengan PIN lama.",
+      "confirm": "Karyawan bisa langsung masuk dengan PIN lama.",
       "done": "Kunci PIN berhasil dibuka",
       "notLocked": "PIN {name} tidak terkunci"
     },
     "manage": {
       "unauthorizedTitle": "Perlu izin pemilik",
-      "unauthorizedBody": "Hanya pemilik toko yang dapat mengatur PIN karyawan."
+      "unauthorizedBody": "Hanya pemilik toko yang bisa mengatur PIN karyawan."
     },
     "signIn": "Masuk",
     "lockedOutTitle": "PIN Anda terkunci",
@@ -61,8 +61,8 @@
       "handOverTitle": "Berikan HP ke {name}",
       "handOverBody": "Biarkan {name} mengetik PIN barunya sendiri.",
       "finish": "Selesai",
-      "resetDoneBody": "{name} sudah dapat masuk dengan PIN baru.",
-      "unlockDoneBody": "{name} sudah dapat masuk kembali.",
+      "resetDoneBody": "{name} sudah bisa masuk dengan PIN baru.",
+      "unlockDoneBody": "{name} sudah bisa masuk kembali.",
       "failedTitle": "Belum berhasil",
       "unlockConfirmTitle": "Buka kunci PIN {name}?",
       "lockedBody": "Jika masih ingat PIN lama, cukup buka kuncinya."
@@ -75,13 +75,12 @@
     "title": "Daftarkan HP ini",
     "progress": "{step} dari {total}",
     "credentialsTitle": "Masuk dengan akun pemilik",
-    "instruction": "Pastikan HP terhubung internet.",
     "identifierField": "Nama akun",
     "passwordField": "Kata sandi",
     "passwordTooShort": "Kata sandi minimal {min} karakter.",
     "submit": "Masuk",
     "storeTitle": "Pilih toko",
-    "nameTitle": "Hampir selesai",
+    "nameTitle": "Lengkapi pendaftaran",
     "storeLabel": "Toko",
     "account": "Akun {tenant}",
     "deviceNameField": "Nama HP",
@@ -90,14 +89,14 @@
     "ownerShared": "Toko",
     "ownerPersonal": "Pribadi",
     "ownerSelf": "Saya",
-    "ownerSharedHint": "Semua karyawan toko dapat masuk.",
-    "ownerSelfHint": "Hanya Anda yang dapat masuk.",
-    "ownerPersonHint": "Hanya {name} yang dapat masuk, pemilik pun tidak. Untuk mengubahnya, daftarkan ulang HP ini.",
+    "ownerSharedHint": "Semua karyawan toko bisa masuk.",
+    "ownerSelfHint": "Hanya Anda yang bisa masuk.",
+    "ownerPersonHint": "Hanya {name} yang bisa masuk, pemilik pun tidak. Untuk mengubahnya, daftarkan ulang HP ini.",
     "bind": "Daftarkan ke {store}",
     "bindWithoutStore": "Daftarkan",
-    "pickStoreFirst": "Pilih toko terlebih dahulu.",
-    "nameDeviceFirst": "Beri nama HP terlebih dahulu.",
-    "needsConnection": "Belum ada internet. Hubungkan terlebih dahulu, lalu coba lagi.",
+    "pickStoreFirst": "Pilih toko dulu.",
+    "nameDeviceFirst": "Beri nama HP dulu.",
+    "needsConnection": "Tidak ada internet. Coba lagi setelah terhubung.",
     "wrongCredentials": "Nama akun atau kata sandi salah. Coba lagi.",
     "notOwner": "Akun ini bukan akun pemilik.",
     "success": "Pendaftaran selesai",
@@ -136,8 +135,8 @@
     "deviceChangesTransferred": "Perubahan dipindah ke HP baru"
   },
   "staff": {
-    "loadFailed": "Daftar karyawan belum dapat dimuat.",
-    "offlineTitle": "Belum terhubung internet",
+    "loadFailed": "Daftar karyawan gagal dimuat.",
+    "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar karyawan muncul setelah HP ini terhubung internet.",
     "title": "Karyawan",
     "add": "Tambah karyawan",
@@ -146,7 +145,7 @@
     "name": "Nama",
     "nameHint": "Ditampilkan saat memilih akun di HP atau komputer toko.",
     "roles": "Jabatan",
-    "rolesHint": "Dapat memilih lebih dari satu.",
+    "rolesHint": "Bisa memilih lebih dari satu.",
     "roleHint": {
       "cashier": "Menerima dan menyerahkan HP, menjual barang, dan memegang kas",
       "technician": "Mengerjakan servisan, termasuk foto sebelum dan sesudah",
@@ -156,17 +155,17 @@
     },
     "save": "Simpan",
     "problem": {
-      "nameMissing": "Tulis nama terlebih dahulu.",
+      "nameMissing": "Tulis nama dulu.",
       "nameTooLong": "Nama terlalu panjang. Maksimal 64 huruf.",
       "nameTaken": "Nama ini sudah digunakan karyawan lain. Tambahkan nama belakang agar berbeda.",
-      "roleMissing": "Pilih jabatan terlebih dahulu."
+      "roleMissing": "Pilih jabatan dulu."
     },
     "failure": {
-      "offline": "Perlu internet untuk mengubah karyawan. Hubungkan HP, lalu ulangi.",
-      "denied": "Anda tidak dapat mengubah karyawan ini. Minta pemilik utama.",
+      "offline": "Perlu internet untuk mengubah karyawan.",
+      "denied": "Anda tidak bisa mengubah karyawan ini. Minta pemilik utama.",
       "lastOwner": "Harus tetap ada satu pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan karyawan hari ini. Coba lagi besok.",
-      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
+      "unexpected": "Perubahan gagal disimpan. Coba lagi nanti.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
     "you": "Anda",
@@ -174,35 +173,35 @@
     "inactive": "Nonaktif",
     "inactiveSection": "Nonaktif",
     "empty": "Belum ada karyawan lain",
-    "emptyBody": "Tambahkan karyawan agar mereka dapat masuk dengan PIN sendiri.",
+    "emptyBody": "Tambahkan karyawan agar mereka bisa masuk dengan PIN sendiri.",
     "addedTitle": "{name} sudah ditambahkan",
     "addedBody": "Jika karyawan ada di sini, berikan HP agar karyawan tersebut membuat PIN sendiri.",
     "makePinNow": "Buat PIN",
     "later": "Nanti saja",
-    "notYetHere": "{name} akan muncul di HP ini setelah disinkronkan. Buat PIN nanti melalui PIN karyawan.",
+    "notYetHere": "{name} akan muncul di HP ini setelah disinkronkan. Buat PIN nanti lewat PIN karyawan.",
     "makePin": "Buat PIN",
     "deactivate": "Nonaktifkan karyawan",
     "deactivateTitle": "Nonaktifkan {name}?",
-    "deactivateBody": "Karyawan ini tidak dapat masuk lagi dan data di HP pribadinya dihapus.",
+    "deactivateBody": "Karyawan ini tidak bisa masuk lagi dan data di HP pribadinya dihapus.",
     "deactivateUnsynced": "{devices} belum disinkronkan sejak {time}. Perubahan {name} yang belum disinkronkan di sana akan masuk Perlu dicek.",
     "deactivateUnsyncedNever": "{devices} belum pernah disinkronkan. Perubahan {name} di sana akan masuk Perlu dicek.",
     "deviceList": "{first} dan {last}",
     "deactivateConfirm": "Nonaktifkan",
-    "inactiveBody": "Tidak dapat masuk sampai diaktifkan kembali.",
+    "inactiveBody": "Tidak bisa masuk sampai diaktifkan kembali.",
     "reactivate": "Aktifkan kembali",
     "saved": "Perubahan disimpan.",
     "deactivated": "{name} sudah dinonaktifkan.",
-    "reactivated": "{name} aktif kembali. Jika lupa PIN, buat PIN baru melalui PIN karyawan.",
+    "reactivated": "{name} aktif kembali. Jika lupa PIN, buat PIN baru lewat PIN karyawan.",
     "settingsSummary": "Tambah, ubah jabatan, atau nonaktifkan",
-    "discardTitle": "Buang perubahan?",
+    "discardTitle": "Keluar tanpa menyimpan?",
     "discardMessage": "Perubahan yang belum disimpan akan hilang.",
-    "discard": "Buang",
+    "discard": "Keluar",
     "keepEditing": "Lanjutkan mengubah",
-    "makePinHint": "Belum dapat masuk karena belum memiliki PIN.",
+    "makePinHint": "Belum bisa masuk karena belum punya PIN.",
     "webTitle": "Akses web",
     "webLoading": "Memeriksa…",
-    "webUnknown": "Belum dapat diperiksa. Perlu internet.",
-    "webNone": "Belum dapat masuk di web.",
+    "webUnknown": "Tidak bisa dicek tanpa internet.",
+    "webNone": "Belum bisa masuk di web.",
     "webActive": "Nama akun web: {login}.",
     "webGive": "Beri akses",
     "webNewPassword": "Ganti kata sandi",
@@ -218,21 +217,20 @@
     "webLoginTaken": "Nama akun ini sudah digunakan. Pilih nama lain.",
     "webLoginSaved": "Akses web {name} diberikan. Nama akun: {login}.",
     "webClearTitle": "Cabut akses web {name}?",
-    "webClearBody": "{name} tidak dapat masuk di web lagi; browser yang sudah disetujui langsung diblokir dan datanya dihapus.",
+    "webClearBody": "{name} tidak bisa masuk di web lagi; browser yang sudah disetujui langsung diblokir dan datanya dihapus.",
     "webCleared": "Akses web {name} sudah dicabut."
   },
   "pc": {
     "enrollTitle": "Daftarkan komputer ini",
-    "instruction": "Cukup sekali di komputer ini. Pastikan ada internet.",
     "deviceNameField": "Nama komputer",
     "deviceNamePlaceholder": "Contoh: Komputer Kasir",
-    "nameDeviceFirst": "Beri nama komputer terlebih dahulu.",
+    "nameDeviceFirst": "Beri nama komputer dulu.",
     "emptyUsers": "Belum ada karyawan di komputer ini. Minta pemilik toko menambahkannya.",
     "lock": "Kunci layar",
     "opening": "Membuka data toko…",
-    "openFailed": "Data di komputer ini belum dapat dibuka",
+    "openFailed": "Data di komputer ini belum bisa dibuka",
     "openFailedHint": "Tutup aplikasi, lalu buka kembali. Jika masih gagal, hubungi pemilik toko.",
-    "noStorage": "Browser ini tidak dapat menyimpan data Bolusi",
+    "noStorage": "Browser ini tidak bisa menyimpan data Bolusi",
     "noStorageHint": "Buka Bolusi di Chrome, Edge, Firefox, atau Safari versi terbaru, di jendela biasa (bukan jendela pribadi atau penyamaran).",
     "otherTab": "Bolusi sudah terbuka di tab lain",
     "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
@@ -250,7 +248,7 @@
       "pinTitle": "PIN",
       "pinSummary": "Untuk masuk di HP dan komputer toko.",
       "thisPc": "Komputer ini",
-      "staffOffline": "Komputer ini belum terhubung internet. Hubungkan terlebih dahulu, lalu coba lagi.",
+      "staffOffline": "Tidak ada internet. Coba lagi setelah terhubung.",
       "handOverTitle": "Giliran {name}",
       "handOverBody": "Minta {name} mengetik PIN barunya sendiri.",
       "noOtherStaff": "Belum ada karyawan lain di komputer ini.",
@@ -268,12 +266,12 @@
       "next": "Lanjut",
       "back": "Kembali",
       "later": "Nanti saja",
-      "laterHint": "Dapat dibuka kembali di Pengaturan > Komputer ini.",
+      "laterHint": "Bisa dibuka kembali di Pengaturan > Komputer ini.",
       "cameraTitle": "Foto, video dan tanda tangan",
       "cameraWebcam": "Foto dan video kepemilikan diambil dengan webcam ini.",
-      "cameraPhone": "Komputer ini tidak memiliki webcam, jadi foto dan video diambil dengan HP toko melalui kode QR.",
+      "cameraPhone": "Komputer ini tidak punya webcam, jadi foto dan video diambil dengan HP toko lewat kode QR.",
       "signatureScreen": "Pelanggan menandatangani langsung di layar sentuh ini.",
-      "signaturePhone": "Pelanggan menandatangani di HP toko melalui kode QR yang sama.",
+      "signaturePhone": "Pelanggan menandatangani di HP toko lewat kode QR yang sama.",
       "doneTitle": "Komputer ini siap",
       "donePrinter": "Printer",
       "donePaper": "Kertas",
@@ -287,7 +285,7 @@
       "reopen": "Buka panduan persiapan",
       "printerReminder": "Printer belum dipilih",
       "printerGone": "Printer tidak ditemukan",
-      "printerReminderHint": "Nota belum dapat dicetak dari komputer ini."
+      "printerReminderHint": "Nota belum bisa dicetak dari komputer ini."
     },
     "startup": {
       "label": "Buka saat Windows menyala",
@@ -307,13 +305,13 @@
       "hint": "Coba bicara; garis akan bergerak.",
       "micNone": "Mikrofon tidak ditemukan. Video kepemilikan memerlukan suara pelanggan.",
       "micDenied": "Mikrofon belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Mikrofon.",
-      "micFailed": "Mikrofon tidak dapat dinyalakan. Tutup aplikasi lain yang menggunakan mikrofon."
+      "micFailed": "Mikrofon gagal dinyalakan. Tutup aplikasi lain yang menggunakan mikrofon."
     },
     "idleLocked": "Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan."
   },
   "limits": {
-    "loadFailed": "Batas wewenang belum dapat dimuat.",
-    "offlineTitle": "Belum terhubung internet",
+    "loadFailed": "Batas wewenang gagal dimuat.",
+    "offlineTitle": "Tidak ada internet",
     "offlineHint": "Batas wewenang muncul setelah HP ini terhubung internet.",
     "title": "Batas wewenang",
     "settingsSummary": "Diskon, pengembalian dana, bayar nanti, selisih stok, dan kasbon",
@@ -336,11 +334,11 @@
     "empty": "Belum ada jabatan dengan batas",
     "emptyBody": "Batas berlaku untuk jabatan seperti Manajer. Batas jabatan Anda sendiri diatur pemilik lain.",
     "failure": {
-      "offline": "Perlu internet untuk mengubah batas. Hubungkan HP, lalu ulangi.",
-      "denied": "Anda tidak dapat mengubah batas ini. Minta pemilik utama.",
+      "offline": "Perlu internet untuk mengubah batas.",
+      "denied": "Anda tidak bisa mengubah batas ini. Minta pemilik utama.",
       "lastOwner": "Harus tetap ada satu pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
-      "unexpected": "Batas belum tersimpan. Coba lagi sebentar lagi.",
+      "unexpected": "Batas gagal disimpan. Coba lagi nanti.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     }
   },
@@ -356,7 +354,7 @@
     "allowed": "Diizinkan",
     "notAllowed": "Belum diizinkan",
     "openSettings": "Buka pengaturan",
-    "blockedHint": "Izin ditolak. Aktifkan melalui pengaturan HP.",
+    "blockedHint": "Izin ditolak. Aktifkan lewat pengaturan HP.",
     "paperTitle": "Kertas nota",
     "next": "Lanjut",
     "later": "Nanti saja",
@@ -370,14 +368,14 @@
     "titlePc": "Ganti nama komputer",
     "hint": "Gunakan nama yang mudah dikenali di toko.",
     "problem": {
-      "nameMissing": "Isi nama terlebih dahulu.",
+      "nameMissing": "Isi nama dulu.",
       "nameTooLong": "Maksimal 64 karakter."
     },
     "failure": {
-      "offline": "Perlu internet untuk mengganti nama. Hubungkan HP, lalu ulangi.",
-      "denied": "Hanya pemilik toko yang dapat mengganti nama perangkat.",
+      "offline": "Perlu internet untuk mengganti nama.",
+      "denied": "Hanya pemilik toko yang bisa mengganti nama perangkat.",
       "rateLimited": "Terlalu banyak percobaan. Coba lagi nanti.",
-      "unexpected": "Nama belum tersimpan. Coba lagi sebentar lagi.",
+      "unexpected": "Nama gagal disimpan. Coba lagi nanti.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     }
   },
@@ -398,27 +396,27 @@
     },
     "failure": {
       "wrongPassword": "Kata sandi saat ini salah.",
-      "offline": "Perlu internet untuk mengganti kata sandi. Hubungkan perangkat ini, lalu ulangi.",
+      "offline": "Perlu internet untuk mengganti kata sandi.",
       "rateLimited": "Terlalu banyak percobaan. Coba lagi nanti.",
-      "unexpected": "Kata sandi belum diganti. Coba lagi sebentar lagi."
+      "unexpected": "Kata sandi gagal diganti. Coba lagi nanti."
     },
     "done": "Kata sandi sudah diganti",
     "doneBody": "Gunakan kata sandi baru saat mendaftarkan perangkat berikutnya."
   },
   "roles": {
-    "loadFailed": "Daftar jabatan belum dapat dimuat.",
-    "offlineTitle": "Belum terhubung internet",
+    "loadFailed": "Daftar jabatan gagal dimuat.",
+    "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar jabatan muncul setelah HP ini terhubung internet.",
     "title": "Jabatan karyawan",
     "settingsSummary": "Atur hak setiap jabatan",
     "intro": "Pilih apa saja yang boleh dilakukan jabatan ini.",
-    "ownersFixed": "Jabatan pemilik tidak dapat diubah.",
+    "ownersFixed": "Jabatan pemilik tidak bisa diubah.",
     "fixed": "Tetap",
     "add": "Tambah jabatan",
     "addTitle": "Jabatan baru",
     "name": "Nama jabatan",
     "copyFrom": "Mulai dari",
-    "copyFromHint": "Hak jabatan baru disalin dari jabatan ini, lalu dapat Anda ubah.",
+    "copyFromHint": "Hak jabatan baru disalin dari jabatan ini, lalu bisa Anda ubah.",
     "create": "Buat jabatan",
     "created": "{role} dibuat.",
     "save": "Simpan",
@@ -429,7 +427,7 @@
     "deleteTitle": "Hapus {role}?",
     "deleteMessage": "Jabatan ini akan dihapus permanen.",
     "deleted": "{role} dihapus.",
-    "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut terlebih dahulu.",
+    "inUse": "Masih ada karyawan dengan jabatan ini. Lepaskan jabatan tersebut dulu.",
     "nothing": "Belum ada hak",
     "holders": "{count} karyawan",
     "problem": {
@@ -438,11 +436,11 @@
       "taken": "Nama ini sudah digunakan jabatan lain."
     },
     "failure": {
-      "offline": "Perlu internet untuk mengubah jabatan. Hubungkan HP, lalu ulangi.",
-      "denied": "Hanya pemilik utama yang dapat mengubah jabatan.",
+      "offline": "Perlu internet untuk mengubah jabatan.",
+      "denied": "Hanya pemilik utama yang bisa mengubah jabatan.",
       "lastOwner": "Harus tetap ada satu pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
-      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
+      "unexpected": "Perubahan gagal disimpan. Coba lagi nanti.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
     "group": {
@@ -556,8 +554,8 @@
     "risky": "Berisiko"
   },
   "stores": {
-    "loadFailed": "Daftar toko belum dapat dimuat.",
-    "offlineTitle": "Belum terhubung internet",
+    "loadFailed": "Daftar toko gagal dimuat.",
+    "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar toko muncul setelah HP ini terhubung internet.",
     "title": "Toko & Gudang",
     "settingsSummary": "Tambah toko atau Gudang, dan ubah namanya",
@@ -571,8 +569,8 @@
       "warehouse": "Gudang dengan penjualan",
       "warehouseOnly": "Gudang"
     },
-    "kindFixed": "Tidak dapat diubah setelah disimpan.",
-    "kindLocked": "Jenis tidak dapat diubah.",
+    "kindFixed": "Tidak bisa diubah setelah disimpan.",
+    "kindLocked": "Jenis tidak bisa diubah.",
     "create": "Tambah",
     "created": "{store} ditambahkan.",
     "renameTitle": "Ubah nama",
@@ -590,10 +588,10 @@
       "taken": "Nama ini sudah digunakan toko lain."
     },
     "failure": {
-      "offline": "Belum terhubung ke internet. Simpan lagi setelah terhubung.",
-      "denied": "Hanya pemilik utama yang dapat menambah atau mengubah toko.",
+      "offline": "Tidak ada internet. Simpan lagi setelah terhubung.",
+      "denied": "Hanya pemilik utama yang bisa menambah atau mengubah toko.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
-      "unexpected": "Perubahan belum tersimpan. Coba lagi sebentar lagi.",
+      "unexpected": "Perubahan gagal disimpan. Coba lagi nanti.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     }
   },
@@ -616,7 +614,7 @@
     "approve": "Setujui",
     "approveLabel": "Setujui {name}",
     "approveTitle": "Setujui browser {person}?",
-    "approveBody": "{person} dapat masuk di {name} dan hanya melihat data sesuai jabatannya.",
+    "approveBody": "{person} bisa masuk di {name} dan hanya melihat data sesuai jabatannya.",
     "approved": "{name} sudah disetujui.",
     "refuse": "Tolak",
     "refuseLabel": "Tolak {name}",
@@ -632,14 +630,14 @@
     "blocked": "{name} sudah diblokir.",
     "empty": "Belum ada perangkat lain",
     "emptyBody": "Perangkat yang didaftarkan ke toko ini akan muncul di sini.",
-    "offlineTitle": "Belum terhubung internet",
+    "offlineTitle": "Tidak ada internet",
     "offlineHint": "Daftar perangkat muncul setelah HP ini terhubung internet.",
     "failure": {
-      "offline": "Perlu internet untuk membuka daftar perangkat. Hubungkan perangkat ini, lalu ulangi.",
-      "denied": "Hanya pemilik toko yang dapat memblokir perangkat.",
-      "deniedDecide": "Hanya pemilik toko yang dapat menyetujui browser.",
+      "offline": "Perlu internet untuk membuka daftar perangkat.",
+      "denied": "Hanya pemilik toko yang bisa memblokir perangkat.",
+      "deniedDecide": "Hanya pemilik toko yang bisa menyetujui browser.",
       "rateLimited": "Terlalu banyak perangkat diblokir dalam satu jam. Coba lagi nanti.",
-      "unexpected": "Belum berhasil. Coba lagi sebentar lagi."
+      "unexpected": "Gagal. Coba lagi nanti."
     }
   },
   "approval": {
@@ -653,15 +651,15 @@
       "wrong": "PIN salah. Coba lagi.",
       "locked": "Terlalu sering salah. Coba lagi dalam 15 menit.",
       "offline": "Perlu internet untuk mengecek PIN persetujuan.",
-      "failed": "PIN persetujuan belum dapat dicek. Coba lagi.",
+      "failed": "PIN persetujuan gagal dicek. Coba lagi.",
       "checking": "Mengecek…",
       "notSetTitle": "Belum ada PIN persetujuan",
-      "notSetBody": "Buat PIN persetujuan terlebih dahulu. PIN ini berbeda dari PIN masuk.",
+      "notSetBody": "Buat PIN persetujuan dulu. PIN ini berbeda dari PIN masuk.",
       "create": "Buat PIN persetujuan",
       "about": "Untuk mencatat: {action}",
       "aboutDecision": "Menyetujui: {decision}",
       "forgot": "Lupa PIN persetujuan?",
-      "offlineNotice": "Belum terhubung internet. PIN dapat dimasukkan setelah terhubung.",
+      "offlineNotice": "Tidak ada internet. PIN bisa dimasukkan setelah terhubung.",
       "notApproved": "PIN baru tersimpan, tetapi keputusan belum disetujui. Masukkan PIN baru."
     },
     "setup": {
@@ -674,7 +672,7 @@
       },
       "proofHint": {
         "current": "Jika ingin mengganti PIN.",
-        "password": "Jika belum memiliki atau lupa PIN.",
+        "password": "Jika belum punya atau lupa PIN.",
         "owner": "Pemilik memasukkan PIN persetujuan di HP ini."
       },
       "currentPrompt": "Masukkan PIN persetujuan lama",
@@ -693,9 +691,9 @@
       "wrongPassword": "Kata sandi salah.",
       "wrongOwner": "PIN persetujuan pemilik salah.",
       "offline": "Perlu internet untuk menyimpan PIN persetujuan.",
-      "denied": "Cara ini tidak dapat digunakan untuk akun Anda.",
+      "denied": "Cara ini tidak bisa digunakan untuk akun Anda.",
       "rateLimited": "Terlalu sering salah. Coba lagi nanti.",
-      "failed": "PIN persetujuan belum tersimpan. Coba lagi.",
+      "failed": "PIN persetujuan gagal disimpan. Coba lagi.",
       "done": "PIN persetujuan disimpan",
       "doneBody": "Digunakan saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.",
       "doneNotApproved": "Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.",
@@ -751,14 +749,14 @@
       "dec": "Desember"
     },
     "failure": {
-      "offline": "Perlu internet untuk melihat dan mengubah batas AI. Hubungkan perangkat, lalu ulangi.",
-      "denied": "Anda tidak dapat mengubah batas ini. Minta pemilik utama.",
+      "offline": "Perlu internet untuk melihat dan mengubah batas AI.",
+      "denied": "Anda tidak bisa mengubah batas ini. Minta pemilik utama.",
       "rateLimited": "Terlalu banyak perubahan hari ini. Coba lagi besok.",
-      "unexpected": "Batas belum tersimpan. Coba lagi sebentar lagi.",
-      "lastOwner": "Batas belum tersimpan. Coba lagi sebentar lagi.",
+      "unexpected": "Batas gagal disimpan. Coba lagi nanti.",
+      "lastOwner": "Batas gagal disimpan. Coba lagi nanti.",
       "needsApprovalPin": "Belum disetujui. Perubahan ini perlu PIN persetujuan Anda."
     },
-    "offlineTitle": "Belum terhubung internet",
+    "offlineTitle": "Tidak ada internet",
     "offlineHint": "Biaya dan batas AI muncul setelah perangkat ini terhubung internet.",
     "ofLimit": "terpakai dari {limit} · {percent}%",
     "usedThisMonth": "Terpakai bulan ini: {spent}",
@@ -781,7 +779,7 @@
       "corrected": "Sudah diganti harga di bawah",
       "elsewhere": "Disiapkan untuk {store}. Simpan di perangkat toko itu.",
       "moved": "Harga sudah berubah sejak ini disiapkan. Minta lagi harga yang baru.",
-      "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini."
+      "unreadable": "Belum bisa dibaca di perangkat ini. Buka lagi percakapan ini."
     },
     "title": "Tanya AI",
     "field": "Pertanyaan",
@@ -830,7 +828,7 @@
       "offline": "Perlu internet untuk bertanya. Sambungkan ke internet, lalu coba lagi.",
       "denied": "Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.",
       "budget": "Batas biaya AI bulan ini sudah habis.",
-      "unavailable": "AI sedang tidak dapat menjawab. Coba lagi sebentar lagi."
+      "unavailable": "AI sedang tidak bisa menjawab. Coba lagi nanti."
     },
     "example": {
       "week": "Berapa servisan masuk per toko minggu ini?",
@@ -875,7 +873,7 @@
       "found": "Di dalamnya: “{question}”",
       "delete": "Hapus percakapan",
       "confirmDelete": "Hapus percakapan ini?",
-      "confirmDeleteBody": "Percakapan ini akan dihapus dan tidak dapat dibuka lagi.",
+      "confirmDeleteBody": "Percakapan ini akan dihapus dan tidak bisa dibuka lagi.",
       "gone": "Percakapan ini sudah dihapus.",
       "loading": "Memuat riwayat…"
     },
@@ -908,7 +906,7 @@
       "shareFailed": "Belum disetujui. Coba lagi.",
       "learns": "Belajar dari pertanyaan Anda",
       "learnsHint": "Setiap malam, hal penting dari pertanyaan Anda dicatat.",
-      "learnsFailed": "Pengaturan belum tersimpan. Coba lagi.",
+      "learnsFailed": "Pengaturan gagal disimpan. Coba lagi.",
       "habit": "Dari {count} pertanyaan Anda",
       "until": "Sampai {date}",
       "confirmBodyAll": "“{text}” tidak akan digunakan lagi saat menjawab siapa pun.",
@@ -967,7 +965,7 @@
         "offline": "Perlu internet untuk menulis ucapan. Sambungkan ke internet, lalu coba lagi.",
         "budget": "Batas biaya AI bulan ini sudah habis.",
         "denied": "Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.",
-        "unavailable": "Ucapan belum dapat ditulis. Coba lagi sebentar lagi."
+        "unavailable": "Suara gagal diubah menjadi teks. Coba lagi nanti."
       }
     },
     "summary": {
@@ -975,7 +973,7 @@
       "open": "Ringkasan hari ini",
       "looks": "Perlu perhatian",
       "found": "Temuan AI",
-      "foundNote": "Ditulis AI, periksa terlebih dahulu",
+      "foundNote": "Ditulis AI, periksa dulu",
       "useful": "Berguna",
       "notIssue": "Bukan masalah",
       "judgeFailed": "Belum tersimpan. Coba lagi.",
@@ -1195,7 +1193,7 @@
       "failure": {
         "over": "Waktunya sudah lewat. Minta waktu yang baru.",
         "full": "Pengingat Anda sudah penuh. Hapus yang tidak diperlukan lagi.",
-        "offline": "Belum terhubung internet. Coba lagi setelah terhubung.",
+        "offline": "Tidak ada internet. Coba lagi setelah terhubung.",
         "denied": "Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.",
         "unavailable": "Belum tersimpan. Coba lagi."
       },
@@ -1210,7 +1208,7 @@
       "pdf": "PDF",
       "sheet": "Excel",
       "csv": "CSV",
-      "unreadable": "Dokumen ini tidak dapat dibaca. Kirim PDF, Excel, atau CSV.",
+      "unreadable": "Dokumen ini tidak bisa dibaca. Kirim PDF, Excel, atau CSV.",
       "locked": "Dokumen ini terkunci dengan kata sandi. Minta dokumen tanpa kata sandi dari pengirimnya.",
       "empty": "Dokumen ini kosong.",
       "tooLarge": "Dokumen terlalu besar. Kirim bagian yang diperlukan saja.",
@@ -1222,22 +1220,22 @@
     "save": "Simpan ke Beranda",
     "saved": "Tersimpan di Beranda",
     "saveFailed": {
-      "offline": "Belum terhubung internet. Coba simpan lagi nanti.",
-      "full": "Beranda sudah berisi 12 grafik. Hapus satu terlebih dahulu.",
-      "denied": "Anda tidak dapat menyimpan grafik ini.",
-      "unavailable": "Grafik belum dapat disimpan. Coba lagi."
+      "offline": "Tidak ada internet. Coba simpan lagi nanti.",
+      "full": "Beranda sudah berisi 12 grafik. Hapus satu dulu.",
+      "denied": "Anda tidak bisa menyimpan grafik ini.",
+      "unavailable": "Grafik gagal disimpan. Coba lagi."
     },
     "remove": "Hapus",
     "removeTitle": "Hapus grafik ini dari Beranda?",
     "removeBody": "{title} tidak lagi muncul di Beranda. Angkanya tetap ada.",
-    "gone": "Angka ini tidak dapat Anda lihat lagi.",
+    "gone": "Angka ini tidak bisa Anda lihat lagi.",
     "empty": "Belum ada grafik",
     "emptyBody": "Tanyakan angka usaha Anda di Tanya AI, lalu simpan grafiknya ke sini.",
     "openAssistant": "Buka Tanya AI",
     "failure": {
-      "offline": "Belum terhubung internet. Grafik muncul lagi setelah terhubung.",
-      "denied": "Anda tidak dapat membuka Beranda.",
-      "unavailable": "Grafik belum dapat dibuka. Coba lagi."
+      "offline": "Tidak ada internet. Grafik muncul lagi setelah terhubung.",
+      "denied": "Anda tidak bisa membuka Beranda.",
+      "unavailable": "Grafik gagal dibuka. Coba lagi."
     },
     "retry": "Coba lagi",
     "period": {
@@ -1298,11 +1296,11 @@
       "sat": "Sabtu"
     },
     "failure": {
-      "offline": "Belum terhubung internet. Angka muncul lagi setelah terhubung.",
-      "denied": "Anda tidak dapat membuka Beranda.",
-      "unavailable": "Angka belum dapat dibuka. Coba lagi."
+      "offline": "Tidak ada internet. Angka muncul lagi setelah terhubung.",
+      "denied": "Anda tidak bisa membuka Beranda.",
+      "unavailable": "Angka gagal dibuka. Coba lagi."
     },
-    "empty": "Belum ada angka yang dapat Anda lihat di sini.",
+    "empty": "Belum ada angka yang bisa Anda lihat di sini.",
     "savedCharts": "Grafik tersimpan",
     "periodLabel": "Periode",
     "storeLabel": "Toko",
@@ -1346,7 +1344,7 @@
     "causesToday": "Uang keluar terbesar hari ini: {list}.",
     "cause": "{name} {amount}",
     "and": "{first} dan {last}",
-    "spare": "Anda dapat menggunakan sampai {amount} dan uang tetap di atas batas aman.",
+    "spare": "Anda bisa menggunakan sampai {amount} dan uang tetap di atas batas aman.",
     "estimate": "Ini perkiraan dari catatan {weeks} minggu terakhir, bukan kepastian.",
     "lacking": "Kurang {amount}",
     "chart": {
@@ -1367,7 +1365,7 @@
       "costs": "biaya harian",
       "owner": "uang yang diambil pemilik"
     },
-    "steps": "Yang dapat Anda lakukan",
+    "steps": "Yang bisa Anda lakukan",
     "closes": "Cukup untuk menutup kekurangan",
     "step": {
       "pickup": "Hubungi pelanggan yang belum mengambil HP",
@@ -1440,7 +1438,7 @@
       "wholeOnly": "Batas aman berlaku untuk semua toko, bukan satu toko.",
       "save": "Simpan",
       "saved": "Pengaturan perkiraan disimpan",
-      "failed": "Pengaturan perkiraan belum tersimpan. Coba lagi.",
+      "failed": "Pengaturan perkiraan gagal disimpan. Coba lagi.",
       "offline": "Perlu internet untuk menyimpan pengaturan perkiraan."
     },
     "card": {
@@ -1448,8 +1446,8 @@
     },
     "failure": {
       "offline": "Perlu internet untuk melihat perkiraan uang.",
-      "denied": "Anda tidak memiliki akses ke perkiraan uang.",
-      "unavailable": "Perkiraan uang belum dapat dihitung. Coba lagi."
+      "denied": "Anda tidak punya akses ke perkiraan uang.",
+      "unavailable": "Perkiraan uang gagal dihitung. Coba lagi."
     },
     "closesSafe": "Cukup untuk mencapai batas aman",
     "openAt": "Lihat di {store}"
@@ -1772,12 +1770,12 @@
         "unsaid": "Alasan belum diisi"
       }
     },
-    "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
+    "empty": "Belum ada angka yang bisa Anda lihat di laporan ini.",
     "emptyTable": "Tidak ada.",
     "failure": {
       "offline": "Perlu internet untuk membuka Laporan.",
-      "denied": "Anda tidak dapat membuka Laporan.",
-      "unavailable": "Laporan belum dapat dibuka. Coba lagi."
+      "denied": "Anda tidak bisa membuka Laporan.",
+      "unavailable": "Laporan gagal dibuka. Coba lagi."
     },
     "detail": "Keterangan",
     "recordsCount": "{count} catatan",
@@ -1792,17 +1790,17 @@
         "close": "Tutup bulan",
         "reopen": "Buka lagi"
       },
-      "tooEarly": "Dapat ditutup mulai {day}",
-      "earlierOpen": "Tutup bulan sebelumnya terlebih dahulu",
+      "tooEarly": "Bisa ditutup mulai {day}",
+      "earlierOpen": "Tutup bulan sebelumnya dulu",
       "closeTitle": "Tutup {month}?",
       "closeBody": "Angka {month} tidak berubah lagi. Catatan yang masuk setelah ini dihitung di {next} sebagai Koreksi bulan lalu.",
       "reopenTitle": "Buka lagi {month}?",
-      "reopenBody": "Catatan yang masuk setelah ditutup kembali dihitung di {month}, jadi angkanya dapat berubah.",
+      "reopenBody": "Catatan yang masuk setelah ditutup kembali dihitung di {month}, jadi angkanya bisa berubah.",
       "reason": "Alasan",
       "reasonHint": "Contoh: nota supplier datang telat",
       "closedDone": "{month} ditutup.",
       "reopenedDone": "{month} dibuka lagi.",
-      "refused": "Bulan ini tidak dapat diubah sekarang. Laporan sudah dimuat ulang.",
+      "refused": "Bulan ini tidak bisa diubah sekarang. Laporan sudah dimuat ulang.",
       "offline": "Perlu internet untuk menutup atau membuka bulan.",
       "unavailable": "Belum berhasil. Coba lagi."
     },
@@ -1826,7 +1824,7 @@
       "save": "Simpan",
       "saved": "Pengaturan pajak disimpan.",
       "turnedOff": "Perhitungan pajak dimatikan",
-      "failed": "Pengaturan pajak belum tersimpan. Coba lagi.",
+      "failed": "Pengaturan pajak gagal disimpan. Coba lagi.",
       "offline": "Perlu internet untuk menyimpan pengaturan pajak.",
       "summary": "{form} · {pkp}",
       "notPkp": "Bukan PKP",
@@ -1852,28 +1850,27 @@
       "turnOn": "Nyalakan",
       "turnOff": "Matikan",
       "blocked": "Notifikasi diblokir di browser ini. Izinkan lewat ikon di samping alamat situs, lalu muat ulang halaman.",
-      "unsupported": "Browser ini tidak dapat menampilkan notifikasi.",
+      "unsupported": "Browser ini tidak bisa menampilkan notifikasi.",
       "offline": "Tidak ada internet. Coba lagi saat sudah tersambung.",
-      "failed": "Notifikasi belum dapat dinyalakan. Coba lagi.",
+      "failed": "Notifikasi gagal dinyalakan. Coba lagi.",
       "offer": "Dapatkan notifikasi di browser ini saat ada yang menunggu keputusan Anda.",
       "later": "Nanti saja"
     },
     "browserOn": "{browser} di {system}",
     "enrollTitle": "Masuk ke Bolusi",
-    "instruction": "Cukup sekali di browser ini. Data tetap tersimpan sampai Anda keluar.",
     "deviceNameField": "Nama browser",
     "deviceNamePlaceholder": "Contoh: Chrome di laptop",
-    "nameDeviceFirst": "Beri nama browser ini terlebih dahulu.",
+    "nameDeviceFirst": "Beri nama browser ini dulu.",
     "signOut": "Keluar",
     "thisBrowser": "Browser ini",
     "signOutTitle": "Keluar dari browser ini?",
     "signOutMessage": "Data Bolusi di sini akan dihapus. Untuk membukanya lagi, masuk dengan nama akun dan kata sandi.",
     "signOutUnsent": "{count} perubahan belum disinkronkan dan akan hilang.",
     "signOutOffline": "Perlu internet untuk keluar.",
-    "signOutFailed": "Belum dapat keluar. Coba lagi.",
+    "signOutFailed": "Gagal keluar. Coba lagi.",
     "stay": "Tetap masuk",
     "requestTitle": "Minta persetujuan pemilik",
-    "requestLead": "Browser ini dapat Anda gunakan setelah disetujui pemilik.",
+    "requestLead": "Browser ini bisa digunakan setelah disetujui pemilik.",
     "requestSubmit": "Minta persetujuan",
     "waitingTitle": "Menunggu persetujuan pemilik",
     "waitingBody": "Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini terbuka otomatis setelah disetujui.",
@@ -1937,7 +1934,7 @@
       "recorded": "Tercatat",
       "counted": "Dihitung",
       "difference": "Selisih",
-      "server": "Melalui akun, tanpa perangkat",
+      "server": "Lewat akun, tanpa perangkat",
       "automatic": "Otomatis oleh Bolusi",
       "part": "{name} · {qty} pcs",
       "late": "Sampai di server {duration} setelah dibuat.",
@@ -1951,9 +1948,9 @@
       "refusedLine": "Ditolak: {reason}"
     },
     "empty": "Belum ada perubahan.",
-    "offline": "Riwayat perubahan perlu internet. Hubungkan perangkat ini, lalu coba lagi.",
-    "failed": "Riwayat perubahan belum dapat dimuat.",
-    "denied": "Hanya pemilik yang dapat membuka riwayat perubahan.",
+    "offline": "Riwayat perubahan hanya bisa dibuka dengan internet.",
+    "failed": "Riwayat perubahan gagal dimuat.",
+    "denied": "Hanya pemilik yang bisa membuka riwayat perubahan.",
     "more": "Muat lebih banyak",
     "recordTitle": "Riwayat {name}",
     "action": {
@@ -2047,7 +2044,7 @@
     "empty": {
       "title": "Belum ada chat",
       "body": "Mulai chat dengan rekan kerja Anda.",
-      "none": "Belum ada pesan. Sapa terlebih dahulu."
+      "none": "Belum ada pesan. Sapa dulu."
     },
     "needsInternet": "Chat dibuka setelah perangkat terhubung internet.",
     "preview": {
@@ -2088,7 +2085,7 @@
       "deleted": "Pesan ini sudah dihapus."
     },
     "retry": "Kirim ulang",
-    "discard": "Buang",
+    "discard": "Hapus",
     "notDone": {
       "edit": "Perubahan “{text}” tidak disimpan.",
       "delete": "Pesan “{text}” tidak terhapus.",
@@ -2105,7 +2102,7 @@
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
     "discardAsk": {
-      "title": "Buang pesan ini?",
+      "title": "Hapus pesan ini?",
       "body": "Pesan yang belum terkirim ini akan hilang."
     },
     "find": {
@@ -2120,7 +2117,7 @@
       "none": "Tidak ditemukan",
       "noneHint": "Coba kata lain.",
       "all": "Semua pesan yang cocok sudah ditampilkan ({count}).",
-      "held": "Belum terhubung internet. Yang ditampilkan hanya pesan yang tersimpan di perangkat ini.",
+      "held": "Tidak ada internet. Yang ditampilkan hanya pesan yang tersimpan di perangkat ini.",
       "failed": "Pencarian belum berhasil. Coba lagi.",
       "recent": "Pencarian terakhir",
       "again": "Cari lagi: {text}",
@@ -2187,7 +2184,7 @@
     },
     "versions": {
       "title": "Sebelum diedit",
-      "failed": "Riwayat belum dapat dibuka. Coba lagi."
+      "failed": "Riwayat gagal dibuka. Coba lagi."
     },
     "pick": {
       "title": "Chat baru",
@@ -2200,7 +2197,7 @@
       "namePlaceholder": "Contoh: Teknisi Sorong",
       "people": "Anggota",
       "create": "Buat grup",
-      "needName": "Tulis nama grup terlebih dahulu.",
+      "needName": "Tulis nama grup dulu.",
       "needPeople": "Pilih minimal satu orang.",
       "info": "Info grup",
       "rename": "Ganti nama",
@@ -2215,7 +2212,7 @@
       },
       "removeConfirm": {
         "title": "Keluarkan {name}?",
-        "body": "{name} tidak lagi dapat membaca grup ini.",
+        "body": "{name} tidak lagi bisa membaca grup ini.",
         "confirm": "Keluarkan"
       }
     },
@@ -2231,7 +2228,7 @@
       "camera": "Ambil foto",
       "add": "Tambah foto",
       "remove": "Hapus foto",
-      "failed": "Foto tidak dapat ditambahkan. Coba lagi.",
+      "failed": "Foto gagal ditambahkan. Coba lagi.",
       "unavailable": "Foto belum sampai",
       "mismatch": "Foto rusak",
       "open": "Buka foto",
@@ -2246,7 +2243,7 @@
       "name": "Pesan suara",
       "record": "Rekam pesan suara",
       "recording": "Merekam",
-      "cancel": "Buang",
+      "cancel": "Hapus",
       "play": "Putar pesan suara",
       "pause": "Jeda",
       "keeping": "Menyimpan rekaman",
@@ -2254,7 +2251,7 @@
       "noMic": "Mikrofon tidak ditemukan.",
       "tooShort": "Rekaman terlalu singkat. Coba lagi.",
       "tooLong": "Rekaman terlalu panjang.",
-      "notKept": "Rekaman tidak dapat disimpan. Coba lagi.",
+      "notKept": "Rekaman gagal disimpan. Coba lagi.",
       "unavailable": "Pesan suara belum sampai",
       "mismatch": "Pesan suara rusak",
       "seconds": "{count} detik",
@@ -2268,7 +2265,7 @@
       "hint": "Rekam video untuk dikirim. Maksimal 1 menit.",
       "add": "Tambah foto atau video",
       "remove": "Hapus video",
-      "failed": "Foto atau video tidak dapat ditambahkan. Coba lagi."
+      "failed": "Foto atau video gagal ditambahkan. Coba lagi."
     },
     "card": {
       "ticket": "Servisan",
@@ -2281,7 +2278,7 @@
       "search": "Cari servisan, pelanggan, barang, nomor nota",
       "hint": "Ketik nomor servisan, nama pelanggan, nama barang, atau nomor nota.",
       "open": "Buka",
-      "closed": "Tidak dapat dibuka",
+      "closed": "Tidak bisa dibuka",
       "remove": "Hapus kartu"
     },
     "file": {
@@ -2292,9 +2289,9 @@
       "add": "Tambahkan ke pesan",
       "kind": "Dokumen PDF",
       "tooLarge": "Dokumen terlalu besar. Maksimal 16 MB.",
-      "notKept": "Dokumen tidak dapat ditambahkan. Coba lagi.",
+      "notKept": "Dokumen gagal ditambahkan. Coba lagi.",
       "unavailable": "Dokumen belum sampai. Coba lagi nanti.",
-      "failed": "Dokumen tidak dapat dibuka.",
+      "failed": "Dokumen tidak bisa dibuka.",
       "opening": "Membuka dokumen",
       "save": "Simpan dokumen",
       "saved": "Disimpan di Unduhan."
@@ -2311,13 +2308,13 @@
       "none": "Belum ada percakapan",
       "noneHint": "Percakapan karyawan tampil di sini setelah ada pesan.",
       "noMatch": "Tidak ada percakapan dengan nama itu",
-      "offlineTitle": "Belum terhubung internet",
+      "offlineTitle": "Tidak ada internet",
       "offlineHint": "Daftar ini muncul setelah perangkat ini terhubung internet.",
-      "failedTitle": "Percakapan belum dapat dimuat",
-      "failedHint": "Coba lagi sebentar lagi.",
+      "failedTitle": "Percakapan gagal dimuat",
+      "failedHint": "Coba lagi nanti.",
       "refusedTitle": "Hanya untuk pemilik",
-      "refusedHint": "Jabatan Anda tidak dapat membuka semua percakapan.",
-      "readOnly": "Anda hanya dapat membaca percakapan ini.",
+      "refusedHint": "Jabatan Anda tidak bisa membuka semua percakapan.",
+      "readOnly": "Anda hanya bisa membaca percakapan ini.",
       "back": "Kembali ke daftar",
       "toAnswer": "Kembali ke Tanya AI",
       "toChat": "Kembali ke Chat",

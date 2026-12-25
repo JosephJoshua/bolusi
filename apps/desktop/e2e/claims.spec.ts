@@ -55,7 +55,7 @@ async function check(name: string): Promise<void> {
 /** Closes the dialog on show, dropping what was typed into it. */
 async function leave(testId: string): Promise<void> {
   await page.getByTestId(testId).getByRole('button', { name: 'Kembali', exact: true }).click();
-  const discard = page.getByRole('button', { name: /^(Buang|Keluar)$/ });
+  const discard = page.getByRole('button', { name: /^Keluar$/ });
   // The question comes only when something was filled in.
   await discard.click({ timeout: 1500 }).catch(() => undefined);
   await expect(page.getByTestId(testId)).toHaveCount(0);
@@ -107,10 +107,10 @@ for (const [width, height] of [
       exact: true,
     });
     await expect(move).toBeDisabled();
-    await expect(page.getByText('Pilih penyebab rusak terlebih dahulu.')).toBeVisible();
+    await expect(page.getByText('Pilih penyebab rusak dulu.')).toBeVisible();
     await check(`to-rusak-empty-${size}`);
     await page.getByTestId('inventory.desk.toRusak.cause.supplier').click();
-    await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+    await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
     await check(`to-rusak-cause-${size}`);
     await leave('inventory.desk.toRusak');
 

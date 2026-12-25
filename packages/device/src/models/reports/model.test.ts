@@ -359,7 +359,7 @@ test('Tutup bulan says whether the month is closed, what may be done, and when i
   // November closes from 5 December.
   expect(month('2026-11-01', '2026-11-30')).toMatchObject({
     action: null,
-    hint: 'Dapat ditutup mulai 5 Desember 2026',
+    hint: 'Bisa ditutup mulai 5 Desember 2026',
   });
   // Part of a month, or a report a close does not keep, says nothing of it.
   expect(month('2026-10-01', '2026-10-15')).toBeNull();

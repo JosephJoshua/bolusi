@@ -1,4 +1,4 @@
-// Tidak dapat diperbaiki: a technician gives a phone back unrepaired, with why and a photo, at the
+// Tidak bisa diperbaiki: a technician gives a phone back unrepaired, with why and a photo, at the
 // store's own fee. It ends the servisan as a cancel does; the server flags each one for an owner.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
@@ -86,11 +86,11 @@ describe('a technician gives a phone back unrepaired', () => {
     expect(ticketStatus(ticket)).toBe('unrepairable');
     expect(outcomeText(ticket)).toBe('Mesin rusak · IC power pecah');
     const entry = historyEntry(ticket.events.at(-1)!);
-    expect(entry.title).toBe('Tidak dapat diperbaiki');
+    expect(entry.title).toBe('Tidak bisa diperbaiki');
     expect(entry.detail).toContain('Mesin rusak');
     expect(entry.detail).toContain('IC power pecah');
     const message = customerMessage('ready', ticket, null);
-    expect(message).toContain('tidak dapat diperbaiki');
+    expect(message).toContain('tidak bisa diperbaiki');
     expect(message).not.toContain('dibatalkan');
   });
 

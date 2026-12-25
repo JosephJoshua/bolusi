@@ -36,7 +36,7 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   await shoot(page, 'lists');
   await page.getByTestId('repair.opening.bon').getByText('Ester Mandowen').click();
   await tap(page, 'repair.openingCancel.primary');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('repair.openingCancel.reason.field').fill('Jumlahnya salah');
   await shoot(page, 'cancel');
   await tap(page, 'repair.openingCancel.primary');

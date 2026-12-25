@@ -68,7 +68,7 @@ test('the Tagihan list, and a bill billed ahead of its parts', async ({ page }) 
 test('an owner records a bill on its own, with terms and ongkir', async ({ page }) => {
   await openBills(page);
   await tap(page, 'purchasing.orders.newBill');
-  await expect(page.getByText('Pilih supplier terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih supplier dulu.')).toBeVisible();
   // Seven suppliers: the form shows only the pick, and the step finds one by name, typos and all.
   await shoot(page, '03a-supplier-unpicked');
   await tap(page, 'purchasing.billForm.supplier.open');
@@ -136,7 +136,7 @@ test('voiding a bill asks why, and keeps it in the history', async ({ page }) =>
   await showBills(page, 'all');
   await billWith(page, 'Toko Abadi').click();
   await tap(page, 'purchasing.bill.void');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidBill.reason.field').first().fill('Salah supplier');
   await shoot(page, '07-void');
   await page.getByText('Batalkan tagihan', { exact: true }).last().click();
@@ -190,7 +190,7 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
     .locator('[data-testid^="purchasing.bill.payment."][data-testid$=".void"]')
     .last()
     .click();
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidPayment.reason.field').first().fill('Salah tagihan');
   await shoot(page, '14-void-payment');
   await page.getByText('Batalkan pembayaran', { exact: true }).last().click();
