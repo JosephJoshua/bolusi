@@ -129,7 +129,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits').click();
     await expect(
       page.getByTestId('sales.desk.sell.cart.pay.line0.methods.customer_deposits'),
-    ).toContainText('Titipan (Rp');
+    ).toContainText('Titipan');
     await check(`checkout-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();
     await page.getByTestId('sales.desk.sell.cart.new').click();
@@ -152,7 +152,7 @@ for (const [width, height] of [
     await check(`return-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.primary').click();
     await expect(page.getByTestId('sales.desk.history.sale.return.confirm')).toContainText(
-      'masuk kembali ke titipan',
+      'kembali ke titipan',
     );
     await check(`return-confirm-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.confirm.confirm').click();

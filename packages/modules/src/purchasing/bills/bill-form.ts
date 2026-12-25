@@ -505,7 +505,7 @@ export function billLinePiecesText(
   });
 }
 
-/** A recorded line's count and price: "2 Pak × Rp 100.000 · 20 satuan", or "3 × Rp 15.000". */
+/** A recorded line's count and price: "2 Pak × Rp 100.000 · 20 pcs", or "3 × Rp 15.000". */
 export function billLineText(
   line: Pick<BillLineRow, 'qty' | 'unitPrice' | 'pack' | 'pieces'>,
 ): string {

@@ -11,7 +11,7 @@ import {
   RENAME_PROBLEM_KEY,
 } from '@bolusi/device/models/settings/rename';
 import { t } from '@bolusi/i18n';
-import { AppShell, Banner, Button, TextInput, color, space, type, Text } from '@bolusi/ui';
+import { AppShell, Banner, Button, TextInput, space } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -92,9 +92,6 @@ export function RenameDeviceScreen({
           autoFocus
           testID="rename-device-name"
         />
-        {nameProblem === undefined ? (
-          <Text style={styles.hint}>{t('auth.rename.hint')}</Text>
-        ) : null}
       </View>
     </AppShell>
   );
@@ -102,5 +99,4 @@ export function RenameDeviceScreen({
 
 const styles = StyleSheet.create({
   form: { paddingTop: space.md },
-  hint: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
 });

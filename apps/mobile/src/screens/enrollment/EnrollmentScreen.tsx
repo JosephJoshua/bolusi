@@ -315,16 +315,6 @@ function DoneStep({ state }: EnrollmentScreenProps): React.JSX.Element {
           </Text>
         </>
       )}
-      {/* §4.4: enrollment logs nobody in. Next is the switcher, where the enrolling owner makes
-          their own PIN if they have none yet; everyone else gets theirs from an owner (§6.6). A
-          personal phone has only its person to pick, so it just says to sign in. */}
-      <Text style={styles.doneNext}>
-        {t(
-          state.personalUserId === null
-            ? 'auth.enroll.successNext'
-            : 'auth.enroll.successNextPersonal',
-        )}
-      </Text>
     </View>
   );
 }
@@ -452,5 +442,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   doneStore: { ...type.bodyBold, color: color.text, textAlign: 'center' },
-  doneNext: { ...type.bodySm, color: color.textMuted, marginTop: space.lg, textAlign: 'center' },
 });

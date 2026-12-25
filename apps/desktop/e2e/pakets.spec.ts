@@ -99,7 +99,7 @@ for (const [width, height] of [
       .first()
       .click();
     await expect(page.getByTestId('sales.desk.history.sale.return.paketBroken')).toContainText(
-      'Potongan Paket HP baru Rp 10.000 tidak berlaku',
+      'Diskon Paket HP baru Rp 10.000 hangus',
     );
     await check(`return-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.close').click();
@@ -128,7 +128,7 @@ for (const [width, height] of [
       (await price.evaluate((node) => node.tagName)) === 'INPUT' ? price : price.locator('input')
     ).fill('1000');
     await expect(page.getByTestId('sales.desk.pakets.edit.items').locator('li')).toHaveCount(2);
-    await expect(page.getByTestId('sales.desk.pakets.edit.steep')).toContainText('lebih murah');
+    await expect(page.getByTestId('sales.desk.pakets.edit.steep')).toContainText('di bawah normal');
     await page.getByTestId('sales.desk.pakets.edit.steep').scrollIntoViewIfNeeded();
     await check(`form-${size}`);
     await page.getByTestId('sales.desk.pakets.edit.save').click();

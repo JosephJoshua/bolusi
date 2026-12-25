@@ -579,7 +579,7 @@ test('a free repair: the counter asks an owner, with why, at handover', async ()
   const shots = join(import.meta.dirname, 'artifacts', 'free-handover');
   await shoot(page, { path: join(shots, 'ask.png') });
   await page.getByTestId('repair.desk.handover.askFree').click();
-  await expect(dialog).toContainText('Menunggu persetujuan pemilik toko.');
+  await expect(dialog).toContainText('Menunggu persetujuan pemilik.');
   await expect(page.getByTestId('repair.desk.handover.askFree')).toHaveCount(0);
   await expect(page.getByTestId('repair.desk.handover.submit')).toBeDisabled();
   await shoot(page, { path: join(shots, 'waiting.png') });
@@ -910,7 +910,7 @@ test('the price list fills the intake price, and a Rp 0 servisan picks its first
   );
   await input('repair.desk.intake.line.0.amount').fill('400000');
   const listed = page.getByTestId('repair.desk.intake.line.0.listed');
-  await expect(listed).toContainText('Di bawah harga daftar (Rp 450.000)');
+  await expect(listed).toContainText('Di bawah daftar harga (Rp 450.000)');
   await page.getByTestId('repair.desk.intake.lines').scrollIntoViewIfNeeded();
   await shoot(page, { path: 'e2e/artifacts/intake-below-owner.png' });
   await listed.getByTestId('repair.desk.intake.line.0.listed.toDiscount').click();
@@ -963,7 +963,7 @@ test('the owner raises the prices shown on the sheet, checks them, and saves', a
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'prices', 'adjust.png') });
   await page.getByTestId('repair.desk.prices.adjust.apply').click();
   await expect(amount).toContainText(rupiah(before + 10_000));
-  await expect(page.getByTestId('toast')).toContainText('harga diubah. Periksa, lalu simpan.');
+  await expect(page.getByTestId('toast')).toContainText('harga diubah. Cek, lalu simpan.');
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'prices', 'adjusted.png') });
 
   // Batalkan puts the old prices back; applied again, they save with the sheet's Simpan.
@@ -1085,7 +1085,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
   await a14.click();
   const pane = page.getByTestId('repair.desk.attention.margin');
-  await expect(pane).toContainText('Dipelajari dari 4 servisan');
+  await expect(pane).toContainText('Dari 4 servisan');
   await expect(pane).toContainText('Rp 615.000');
   await page.waitForTimeout(400);
   await shoot(page, { path: 'e2e/artifacts/attention-margins.png' });
@@ -1142,7 +1142,7 @@ test('the owner answers a price whose part now costs too much for the margin', a
   const choosing = page.getByTestId('repair.desk.prices.parts.part');
   await choosing.getByTestId('repair.desk.prices.parts.part.learn').click();
   await expect(priced).toContainText('LCD Samsung A14 Original');
-  await expect(priced).toContainText('Dipelajari dari 4 servisan');
+  await expect(priced).toContainText('Dari 4 servisan');
   await page.keyboard.press('Escape');
   await expect(parts).toHaveCount(0);
 });

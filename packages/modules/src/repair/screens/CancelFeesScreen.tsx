@@ -4,7 +4,7 @@
  * in and may still change it, with the reason on record. Leaving with unsaved changes asks first.
  */
 import { formatMoney } from '@bolusi/i18n';
-import { ConfirmSheet, TextInput, Text } from '@bolusi/ui';
+import { ConfirmSheet, TextInput } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
@@ -121,7 +121,6 @@ function FeesForm({
       }
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn('repair.fees.intro')}</Text>
       {FIELDS.map(({ key, label }) => (
         <View key={key} style={repairStyles.gap}>
           <TextInput

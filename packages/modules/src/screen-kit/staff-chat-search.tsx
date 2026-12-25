@@ -14,8 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** The pause after the last key before the server is asked. */
 export const CHAT_SEARCH_PAUSE_MS = 300;
 /** How many finds the server is asked for at a time. */
-export const CHAT_SEARCH_PAGE = 30;
-const PAGE = CHAT_SEARCH_PAGE;
+const PAGE = 30;
 
 export type StaffChatSearchStage =
   /** Nothing asked: no words and no kind. */

@@ -43,10 +43,10 @@ test('a part put back damaged says what was wrong before it goes to Rusak', asyn
   await page.getByTestId('inventory.putBack.condition').getByText('Rusak', { exact: true }).click();
   await page.getByTestId('inventory.putBack.cause.store').first().click();
   // Neither a note nor a photo yet: the step says what it needs.
-  await expect(page.getByText('Isi kerusakan atau ambil foto.').first()).toBeVisible();
+  await expect(page.getByText('Tulis kerusakannya atau ambil foto.').first()).toBeVisible();
   await shoot(page, 'putback-rusak-empty');
   await page.getByTestId('inventory.putBack.note.field').first().fill('Layar bergaris');
-  await expect(page.getByText('Isi kerusakan atau ambil foto.')).toHaveCount(0);
+  await expect(page.getByText('Tulis kerusakannya atau ambil foto.')).toHaveCount(0);
   await shoot(page, 'putback-rusak-note');
   await page.getByText('Kembalikan', { exact: true }).last().click();
   await expect(page.getByTestId('repair.ticket.parts')).toBeVisible();
@@ -57,7 +57,7 @@ test('the owner sees each part put into Rusak in Perlu dicek and marks it checke
 }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
-  await readKind(page, 'rusak', 'Masuk rusak');
+  await readKind(page, 'rusak', 'Barang rusak');
   const section = page.getByTestId('attention.intoRusaks');
   const row = section.locator('[data-testid^="attention.intoRusak."]').first();
   await expect(row).toContainText('1 rusak');
@@ -87,7 +87,7 @@ test('the owner takes a supplier’s credit back as money into the drawer', asyn
   await expect(amount).toHaveValue('Rp\u00a0250.000');
   await amount.fill('300000');
   await expect(
-    page.getByText('Paling banyak Rp\u00a0250.000, sebesar kredit supplier ini.').first(),
+    page.getByText('Maksimal Rp\u00a0250.000, sesuai sisa kredit supplier.').first(),
   ).toBeVisible();
   await shoot(page, 'refund-above-credit');
   await amount.fill('200000');
@@ -123,13 +123,13 @@ test('a deposit missing from the statement becomes the depositor’s kasbon, aft
 
   // A kasbon for whoever deposited it, first; the reason before it can be saved.
   await expect(page.getByTestId('money.checks.settle.hint')).toContainText(
-    'Siti Rahayu berutang Rp 1.500.000 sebagai kasbon.',
+    'Dicatat sebagai kasbon Siti Rahayu Rp 1.500.000.',
   );
   await expect(page.getByText('Isi alasan dulu.').first()).toBeVisible();
   await shoot(page, 'settle-kasbon');
   await page.getByTestId('money.checks.settle.choice').getByText('Catat sebagai kerugian').click();
   await expect(page.getByTestId('money.checks.settle.hint')).toContainText(
-    'Rp 1.500.000 dicatat sebagai kerugian toko.',
+    'Rp 1.500.000 dicatat sebagai kerugian.',
   );
   await shoot(page, 'settle-loss');
   await page.getByTestId('money.checks.settle.choice').getByText('Jadikan kasbon').click();

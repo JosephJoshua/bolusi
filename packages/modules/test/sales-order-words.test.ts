@@ -269,6 +269,6 @@ describe('the lines of a read order, for the review', () => {
           ready: 2,
         }),
       ),
-    ).toBe('1 baris dilewati · 2 baris melebihi stok, tetap dimasukkan.');
+    ).toBe('1 baris dilewati · 2 barang melebihi stok, tetap dimasukkan.');
   });
 });

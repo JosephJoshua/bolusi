@@ -24,7 +24,7 @@ describe('when a reminder is told, in words', () => {
     ],
     [{ on: 'month', date: 5, at: '09:00' }, 'Setiap tanggal 5 pukul 09.00'],
     [{ on: 'month', date: 31, at: '09:00' }, 'Setiap akhir bulan pukul 09.00'],
-    [{ on: 'record', record: 'cashDifference' }, 'Setiap ada selisih uang kas'],
+    [{ on: 'record', record: 'cashDifference' }, 'Setiap ada selisih Kas'],
     [
       { on: 'record', record: 'refund', fromRp: 500_000 },
       'Setiap ada pengembalian dana Rp 500.000 atau lebih',
@@ -69,9 +69,7 @@ describe('the list', () => {
     expect(plain(listed({ on: 'day', at: '08:00' }, true).next ?? '')).toBe(
       'Berikutnya besok 08.00',
     );
-    expect(listed({ on: 'record', record: 'cost' }, true).next).toBe(
-      'Dikabari antara pukul 08.00 dan 22.00',
-    );
+    expect(listed({ on: 'record', record: 'cost' }, true).next).toBe('Dikabari pukul 08.00–22.00');
     expect(listed({ on: 'day', at: '08:00' }, false).next).toBeNull();
   });
 

@@ -343,7 +343,7 @@ export function attentionFirst(lines: readonly OrderFillLine[]): readonly OrderF
 
 /**
  * Said over the button, so a line left out or filled past stock is never applied unseen:
- * "1 baris dilewati · 2 baris melebihi stok, tetap dimasukkan."
+ * "1 baris dilewati · 2 barang melebihi stok, tetap dimasukkan."
  */
 export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready'>): string | null {
   const skipped = fill.lines.length - fill.ready;

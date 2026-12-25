@@ -16,7 +16,7 @@ test('the list shows who wrote last, what is unread and what still waits', async
   await expect(page.getByTestId('chat-inbox').first()).toContainText('Bolusi Sorong');
   await expect(page.getByTestId('chat-unread').first()).toBeVisible();
   // A change the server turned down is said until the person has read it.
-  await expect(page.getByTestId('chat-not-done').first()).toContainText('tidak disimpan');
+  await expect(page.getByTestId('chat-not-done').first()).toContainText('gagal disimpan');
   await shoot(page, 'inbox-not-done');
   await page.getByRole('button', { name: 'Mengerti' }).first().click();
   await expect(page.getByTestId('chat-not-done')).toHaveCount(0);
@@ -34,7 +34,7 @@ test('the list shows who wrote last, what is unread and what still waits', async
 
 test('a message is written, answered and waits with a clock until it is sent', async ({ page }) => {
   await open(page, 'direct');
-  await expect(page.getByTestId('chat-not-done').first()).toContainText('tidak disimpan');
+  await expect(page.getByTestId('chat-not-done').first()).toContainText('gagal disimpan');
   await shoot(page, 'direct-not-done');
   await page.getByRole('button', { name: 'Mengerti' }).first().click();
   await expect(page.getByTestId('chat-not-done')).toHaveCount(0);

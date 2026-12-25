@@ -7,17 +7,17 @@
   },
   "refusal": {
     "unknownKind": "Permintaan ini tidak dikenal. Perbarui aplikasi.",
-    "notNeeded": "Ini tidak memerlukan persetujuan.",
+    "notNeeded": "Tidak perlu persetujuan.",
     "cannotAsk": "Anda tidak bisa meminta ini.",
-    "targetNotFound": "Ini sudah tidak bisa diminta. Datanya sudah diproses atau tidak ada di toko ini.",
-    "changed": "Data sudah berubah sejak diminta. Minta kembali jika masih perlu.",
-    "alreadyAsked": "Sudah ada permintaan yang sama dan masih menunggu.",
-    "requestNotFound": "Permintaan ini tidak ada.",
+    "targetNotFound": "Data sudah diproses atau tidak ada di toko ini.",
+    "changed": "Data sudah berubah. Ajukan lagi jika masih perlu.",
+    "alreadyAsked": "Permintaan yang sama masih menunggu.",
+    "requestNotFound": "Permintaan tidak ditemukan.",
     "alreadyAnswered": "Permintaan ini sudah dijawab.",
     "ownRequest": "Permintaan Anda sendiri harus diputuskan orang lain.",
     "cannotDecide": "Anda tidak bisa memutuskan ini.",
     "notYours": "Hanya peminta yang bisa menarik permintaan ini.",
-    "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik toko.",
+    "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik.",
     "permitUsed": "Persetujuan ini sudah digunakan."
   },
   "kind": {
@@ -60,7 +60,7 @@
     "reason": "Alasan",
     "question": "Setujui permintaan ini?",
     "note": "Catatan (opsional)",
-    "beyondLimit": "Di atas batas Anda {amount}. Hanya pemilik toko yang bisa menyetujui."
+    "beyondLimit": "Melebihi batas Anda ({amount}). Hanya pemilik yang bisa menyetujui."
   },
   "action": {
     "ask": "Minta persetujuan",
@@ -74,14 +74,14 @@
     "title": "Tarik permintaan ini?",
     "titleAmount": "Tarik permintaan {amount}?",
     "titleKasbon": "Tarik permintaan kasbon {amount}?",
-    "message": "Permintaan dibatalkan dan tidak perlu diputuskan pemilik.",
-    "messageClock": "Permintaan ini tidak akan diperiksa lagi.",
-    "messageApproved": "Persetujuan pemilik batal dan tidak bisa digunakan lagi.",
-    "messageCashOutApproved": "Uang tidak jadi diambil dan persetujuan pemilik tidak berlaku lagi.",
-    "messageKasbonApproved": "Kasbon tidak jadi diberikan dan persetujuan pemilik tidak berlaku lagi."
+    "message": "Permintaan ini akan dibatalkan.",
+    "messageClock": "Permintaan ini akan dibatalkan.",
+    "messageApproved": "Persetujuan pemilik akan hangus.",
+    "messageCashOutApproved": "Uang batal diambil dan persetujuan pemilik hangus.",
+    "messageKasbonApproved": "Kasbon batal diberikan dan persetujuan pemilik hangus."
   },
   "done": {
-    "asked": "Permintaan dibuat. Pemilik toko akan memutuskan.",
+    "asked": "Permintaan dikirim ke pemilik.",
     "approved": "Disetujui dan dicatat.",
     "rejected": "Permintaan ditolak.",
     "withdrawn": "Permintaan ditarik.",

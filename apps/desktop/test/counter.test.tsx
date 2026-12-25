@@ -91,6 +91,9 @@ function renderApp(): void {
 
 const RETAKE = 'Foto ulang';
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
+/** The slip the print dialog has chosen. */
+const chosenSlip = (): string | null | undefined =>
+  byTestId('repair.desk.print.slip').querySelector('[aria-checked="true"]')?.textContent;
 /** Where the store takes more than cash, the counter picks each payment's method itself. */
 function pick(line: string, method = 'Tunai'): void {
   fireEvent.click(within(byTestId(`${line}.methods`)).getByRole('radio', { name: method }));
@@ -483,7 +486,7 @@ describe('counter app over demo data', () => {
       target: { value: 'Pelanggan tidak jadi' },
     });
     fireEvent.click(byTestId('repair.desk.cancel.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Menunggu');
     // The record says the cancel waits; only an owner gets to answer it from here.
     expect(byTestId('repair.desk.ticket.cancelWaiting').textContent).toBe('Menunggu pembatalan');
@@ -521,7 +524,7 @@ describe('counter app over demo data', () => {
     await openTicket('Yohanis Wenda');
     fireEvent.click(byTestId('repair.desk.ticket.action.correctDetails'));
     const dialog = await screen.findByTestId('repair.desk.correct');
-    const phone = within(dialog).getByLabelText('No. HP') as HTMLInputElement;
+    const phone = within(dialog).getByLabelText('No. HP (opsional)') as HTMLInputElement;
     fireEvent.change(phone, { target: { value: '0812' } });
     fireEvent.click(byTestId('repair.desk.correct.submit'));
     // A number that cannot be called is caught, as at intake.
@@ -556,7 +559,7 @@ describe('counter app over demo data', () => {
       target: { value: 'Salah servisan, HP masih di rak' },
     });
     fireEvent.click(byTestId('repair.desk.undoHandover.submit'));
-    await screen.findByText('Penyerahan dibatalkan. HP tercatat ada di toko.');
+    await screen.findByText('Serah terima dibatalkan. HP tercatat kembali di toko.');
     expect(byTestId('repair.desk.ticket.action.handover')).toBeTruthy();
     expect(byTestId('repair.desk.ticket.history').textContent).toContain('Penyerahan dibatalkan');
   });
@@ -634,12 +637,12 @@ describe('counter app over demo data', () => {
     // Beyond the limit the customer's answer waits: an owner decides first. One line says so,
     // naming the limit, in place of the limit line.
     expect(byTestId('repair.desk.price.change.asks').textContent).toBe(
-      'Melebihi batas diskon Anda (Rp\u00A050.000). Minta persetujuan pemilik toko.',
+      'Melebihi batas diskon (Rp\u00A050.000). Minta persetujuan pemilik.',
     );
     expect(screen.queryByTestId('repair.desk.price.change.discountLimit')).toBeNull();
     expect(screen.queryByTestId('repair.desk.price.change.agreed')).toBeNull();
     fireEvent.click(byTestId('repair.desk.price.change.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
   });
 
   it('shows a manager how far below the store fee they may cancel', async () => {
@@ -653,7 +656,7 @@ describe('counter app over demo data', () => {
     expect(screen.queryByTestId('repair.desk.cancel.limit')).toBeNull();
     fireEvent.click(await screen.findByTestId('repair.desk.cancel.changeFee'));
     expect(byTestId('repair.desk.cancel.limit').textContent).toBe(
-      'Anda bisa memotong biaya sampai Rp\u00A050.000.',
+      'Batas potongan biaya Anda Rp\u00A050.000.',
     );
   });
 
@@ -859,7 +862,7 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.handover.pay.line0.amount')).toHaveProperty('value', '15.000');
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
     expect(byTestId('repair.desk.handover.asks').textContent).toBe(
-      'Tulis alasannya, lalu minta persetujuan pemilik toko.',
+      'Tulis alasan, lalu minta persetujuan pemilik.',
     );
     expect(byTestId('repair.desk.handover.askPayLater')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
@@ -867,7 +870,7 @@ describe('counter app over demo data', () => {
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '10000' },
     });
-    expect(await screen.findByText('Uang diterima kurang dari jumlah yang dibayar.')).toBeTruthy();
+    expect(await screen.findByText('Uang yang diterima kurang dari tagihan.')).toBeTruthy();
     expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', true);
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '20000' },
@@ -880,7 +883,7 @@ describe('counter app over demo data', () => {
     });
     expect(byTestId('repair.desk.handover.pay.line0.change').className).toContain('text-warning');
     expect(byTestId('repair.desk.handover.pay.line0.changeBig').textContent).toBe(
-      'Kembalian besar. Periksa kembali uang diterima.',
+      'Kembalian besar. Cek lagi uang yang diterima.',
     );
     await waitFor(() =>
       expect(byTestId('repair.desk.handover.submit')).toHaveProperty('disabled', false),
@@ -908,11 +911,7 @@ describe('counter app over demo data', () => {
       expect(printReceipt.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]),
     );
     // Then the bill the customer takes home is offered, as it stands after the handover.
-    await waitFor(() =>
-      expect(byTestId('repair.desk.print.about').textContent).toContain(
-        'Tagihan sekaligus bukti HP sudah diambil.',
-      ),
-    );
+    await waitFor(() => expect(chosenSlip()).toBe('Nota servisan'));
   });
 
   it('takes the rest by QRIS: the same QR again after closing, then paid and handed back', async () => {
@@ -1102,7 +1101,7 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
     await screen.findByTestId('repair.desk.print');
     // Repaired, so the bill is the slip offered first.
-    expect(byTestId('repair.desk.print.about').textContent).toContain('Tagihan');
+    expect(chosenSlip()).toBe('Nota servisan');
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await screen.findByTestId('repair.desk.print.ask');
     expect(print).toHaveBeenCalledTimes(1);
@@ -1111,7 +1110,7 @@ describe('counter app over demo data', () => {
     await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
 
     fireEvent.click(byTestId('repair.desk.ticket.action.print'));
-    expect((await screen.findByTestId('repair.desk.print.about')).textContent).toContain(
+    expect((await screen.findByTestId('repair.desk.print.reprint')).textContent).toContain(
       'Sudah dicetak 1 kali.',
     );
     spy.mockRestore();
@@ -1298,12 +1297,12 @@ describe('money after pickup on the servisan', () => {
     await openMore('Kembalikan uang');
     await screen.findByTestId('money.desk.refund');
     fireEvent.change(byTestId('money.desk.refund.amount'), { target: { value: '40000' } });
-    expect(text('money.desk.refund.limit')).toBe('MelebihibatasAnda,jadiperlupersetujuan.');
+    expect(text('money.desk.refund.limit')).toBe('MelebihibatasAnda.Perlupersetujuan.');
     expect(byTestId('money.desk.refund.lowersBill').textContent).toContain('40.000');
     fireEvent.change(byTestId('money.desk.refund.reason'), { target: { value: 'Garansi kaca' } });
     expect(byTestId('money.desk.refund.submit').textContent).toBe('Minta persetujuan');
     fireEvent.click(byTestId('money.desk.refund.submit'));
-    await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
+    await screen.findByText('Permintaan dikirim ke pemilik.');
     // Nothing came off yet: the owner decides first, and the drawer stays shut.
     expect(printReceipt).not.toHaveBeenCalled();
     expect(screen.queryByTestId('repair.desk.ticket.reduced')).toBeNull();

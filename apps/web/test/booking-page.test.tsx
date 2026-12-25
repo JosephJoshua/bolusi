@@ -79,7 +79,7 @@ test('each question is answered before the next, and what was asked is sent', as
   await screen.findByTestId('booking-step-device');
   next();
   expect(screen.getByText('Pilih merek HP.')).toBeTruthy();
-  expect(screen.getByText('Tulis tipe HP.')).toBeTruthy();
+  expect(screen.getByText('Tulis tipe HP semampunya.')).toBeTruthy();
 
   await fillAll();
   next();
@@ -150,10 +150,10 @@ test('sent again after a failure it keeps its key; changed, it takes a new one',
   render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
   await fillAll();
   next();
-  await screen.findByText(/Permintaan belum terkirim/);
+  await screen.findByText(/Permintaan gagal dikirim/);
   next();
   await waitFor(() => expect(sent).toHaveLength(2));
-  await screen.findByText(/Permintaan belum terkirim/);
+  await screen.findByText(/Permintaan gagal dikirim/);
   type('booking-name', 'Yohana W');
   next();
   await screen.findByTestId('booking-sent');

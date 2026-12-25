@@ -77,7 +77,9 @@ test('a Kasir swaps a sold piece for a dearer one and takes only the difference'
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
   await shoot(page, 'checkout');
   await tap(page, 'sales.sell.checkout.primary');
-  await expect(page.getByTestId('sales.sell.done.exchange').first()).toContainText('Nilai tukar');
+  await expect(page.getByTestId('sales.sell.done.exchange').first()).toContainText(
+    'Nilai barang lama',
+  );
   await page.waitForTimeout(800);
   await shoot(page, 'done');
   await tap(page, 'sales.sell.done.primary');
@@ -117,7 +119,7 @@ test('a Kasir cannot save a cheaper swap, and may drop it', async ({ page }) => 
   await add(page, 'charger robot');
   await tap(page, 'sales.sell.cart.pay');
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toBeDisabled();
-  await expect(page.getByText(/Barang baru lebih\smurah/).first()).toBeVisible();
+  await expect(page.getByText(/Lebih\smurah\sRp/).first()).toBeVisible();
   await shoot(page, 'cheaper-counter');
   await page
     .getByTestId('sales.sell.checkout.exchange')

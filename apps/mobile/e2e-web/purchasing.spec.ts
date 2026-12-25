@@ -442,7 +442,7 @@ test('an owner archives a supplier after a confirm that names it', async ({ page
   await tap(page, 'purchasing.supplierForm.archive');
   const sheet = page.getByTestId('purchasing.supplierForm.archiveSheet.sheet');
   await expect(sheet).toContainText('Arsipkan Cahaya Cell Sorong?');
-  await expect(sheet).toContainText('Riwayat pesanan tetap tersimpan.');
+  await expect(sheet).toContainText('Riwayat pesanan tetap ada.');
   await sheetUp(page, 'purchasing.supplierForm.archiveSheet');
   await shoot(page, 'supplier-form-after');
   await tap(page, 'purchasing.supplierForm.archiveSheet.confirm');
@@ -500,7 +500,7 @@ test('a part bought in packs is ordered in packs, and the order says so', async 
   const at = ((await unit.first().getAttribute('data-testid')) ?? '').replace(/\.unit$/, '');
   await tap(page, `${at}.qty.increase`);
   await tap(page, `${at}.qty.increase`);
-  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 pcs');
   await shoot(page, '20-order-packs');
   await page.getByText('Pesan', { exact: true }).last().click();
 
@@ -550,7 +550,7 @@ test('a nota for goods bought on the spot fills a new order and goes straight on
   await page.locator('[data-testid^="purchasing.notaOrder.pick.item."]').first().click();
   await expect(lines.first()).not.toHaveText('kabel data type c 1m');
 
-  await page.getByText('Isi 4 barang ke pesanan', { exact: true }).last().click();
+  await page.getByText('Masukkan 4 barang ke pesanan', { exact: true }).last().click();
   // The order form, filled: the supplier the nota names, its parts, and the page kept with it.
   await expect(page.locator('[data-testid^="purchasing.form.line."]')).not.toHaveCount(0);
   await expect(page.getByTestId('purchasing.form.notaKept').first()).toContainText(

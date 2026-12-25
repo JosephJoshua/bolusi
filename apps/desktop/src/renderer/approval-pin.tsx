@@ -430,7 +430,8 @@ function SetupBody({
         />
       );
     }
-    case 'done':
+    case 'done': {
+      const note = setupDoneKey(phase);
       return (
         <div
           className="flex flex-col items-center gap-2 py-4 text-center"
@@ -438,9 +439,10 @@ function SetupBody({
         >
           <CircleCheck size={40} strokeWidth={1.5} aria-hidden className="text-success" />
           <p className="text-heading font-semibold text-text">{t('auth.approval.setup.done')}</p>
-          <p className="text-body text-text-muted">{t(setupDoneKey(phase))}</p>
+          {note === null ? null : <p className="text-body text-text-muted">{t(note)}</p>}
         </div>
       );
+    }
   }
 }
 

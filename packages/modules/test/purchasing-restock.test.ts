@@ -262,7 +262,7 @@ describe('adding to a draft already started', () => {
         lines: [planned(lcd, 2), planned(battery, 3)],
       },
     ]);
-    expect(done).toBe('1 draf pesanan disimpan. 1 barang yang sudah diarsipkan dihapus dari draf.');
+    expect(done).toBe('1 draf pesanan disimpan. 1 barang arsip dihapus dari draf.');
     const order = (await h.purchasingQuery('getOrder', { orderId }, h.storeOwnerId))
       .rows[0] as OrderDetailRow;
     expect(order.lines.map((line) => [line.itemId, line.qty])).toEqual([

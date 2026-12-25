@@ -51,7 +51,6 @@ export function CorrectDetailsStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn('repair.correct.about')}</Text>
       <QueryView
         query={settings}
         onBack={onCancel}

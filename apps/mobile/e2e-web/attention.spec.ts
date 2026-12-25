@@ -69,7 +69,7 @@ test('an owner sees a DP given back before the counter heard of a new fee', asyn
   await readKind(page, 'refundedUnheard', 'Belum dipotong biaya');
   const row = page.getByTestId('attention.refundedUnheard.m-refunded-unheard');
   await expect(row).toContainText('K7Q-0002');
-  await expect(row).toContainText('Periksa servisan ini.');
+  await expect(row).toContainText('Cek servisan ini.');
   await shoot(page, 'phone-refunded-unheard');
 });
 
@@ -196,12 +196,12 @@ test('an owner sees a cancel that charged less than the store fee, by whom and w
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'cancelFee', 'Biaya pembatalan lebih rendah');
+  await readKind(page, 'cancelFee', 'Biaya pembatalan di bawah normal');
   await expect(page.getByTestId('attention.cancelFeeLows')).toBeVisible();
   const row = page.getByTestId('attention.cancelFeeLow.t-6');
   await expect(row).toContainText('Rp\u00A00');
   await expect(row).toContainText('Tombol power macet');
-  await expect(row).toContainText('Biaya toko Rp\u00A050.000');
+  await expect(row).toContainText('Biaya normal Rp\u00A050.000');
   await expect(row).toContainText('Sparepart tidak tersedia');
   await expect(row).toContainText('Yosua Wonda');
   await shoot(page, 'phone-cancel-fee-low');
@@ -260,7 +260,7 @@ test('an owner names the right part for a price under the margin, then takes the
   await shoot(page, 'phone-margins');
   await a14.click();
   const sheet = page.getByTestId('attention.margin.open');
-  await expect(sheet).toContainText('Dipelajari dari 4 servisan');
+  await expect(sheet).toContainText('Dari 4 servisan');
   await expect(sheet).toContainText('Gunakan Rp 615.000');
   await shoot(page, 'phone-margin-sheet');
 
@@ -455,7 +455,7 @@ test('an owner sees a clock its phone stamped long before it reached the server,
   await expect(page.getByTestId('attention.clockFar.att-far')).toContainText('km');
   const row = page.getByTestId('attention.clockFar.att-time-off');
   await expect(row).toContainText('68 menit');
-  await expect(row).toContainText('Jam di HP tidak cocok dengan waktu diterima');
+  await expect(row).toContainText('Jam di HP berbeda dengan waktu diterima');
   await expect(row).toContainText('Absen masuk');
   await row.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-clock-time-off');
@@ -542,7 +542,7 @@ test('an owner sees pay and kasbon recorded offline over what another device cha
 test('an owner sees money recorded through an account turned off meanwhile', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'accountClosed', 'Metode atau laci nonaktif');
+  await readKind(page, 'accountClosed', 'Metode atau laci kas nonaktif');
   const row = page.getByTestId('attention.accountClosed.m-closed-account');
   await row.scrollIntoViewIfNeeded();
   await expect(row).toContainText('Transfer BNI');
@@ -589,7 +589,7 @@ test('an owner sees a return that reached the server after its days ran out, and
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'arrivedLate', 'Sampai setelah batas waktu');
+  await readKind(page, 'arrivedLate', 'Masuk lewat batas waktu');
   await expect(page.getByTestId('attention.arrivedLates')).toBeVisible();
   const row = page.locator('[data-testid^="attention.arrivedLate."]').first();
   await expect(row).toContainText('Retur');

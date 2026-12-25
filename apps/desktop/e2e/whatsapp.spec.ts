@@ -161,12 +161,12 @@ for (const [width, height] of [
     await check(`${size}-number-whose`);
     await at('.whose.store').click();
     // What it changes comes before anything is asked for.
-    await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak bisa');
+    await expect(at('.changes')).toContainText('WhatsApp Windows tidak bisa');
     await check(`${size}-number-begin`);
     await at('.next').click();
     await at('.phone').fill('12');
     await at('.begin').click();
-    await expect(at('')).toContainText('Nomor belum benar.');
+    await expect(at('')).toContainText('Format nomor salah.');
     await at('.begin').scrollIntoViewIfNeeded();
     await check(`${size}-number-bad`);
     await at('.phone').fill('0811 4800 1234');
@@ -229,7 +229,7 @@ for (const [width, height] of [
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.settings').click();
     await page.getByTestId('desktop.settings.nav.messages').click();
-    await expect(page.getByTestId('repair.desk.messages.blocked')).toContainText('tidak wajib');
+    await expect(page.getByTestId('repair.desk.messages.blocked')).toContainText('Tidak wajib');
     await check(`${size}-messages-no-number`);
     await page.getByTestId('repair.desk.messages.link').click();
     await expect(at('.whose')).toBeVisible();

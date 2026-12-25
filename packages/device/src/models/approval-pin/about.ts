@@ -1,6 +1,6 @@
 // The approval PIN prompt's line on what is being approved, the same on the phone and the PC:
 // "Menyetujui: Diskon Rp 50.000": the decision by its approval kind's name and the amount its limit
-// was checked for. Without a kind, the op being recorded ("Untuk mencatat: Servisan dibatalkan").
+// was checked for. Without a kind, the op being recorded ("Untuk menyetujui: Servisan dibatalkan").
 import type { DecisionAbout } from '@bolusi/core';
 import { formatMoney, hasKey, t, translateOpType, type TranslationKey } from '@bolusi/i18n';
 import { MONEY_OP } from '@bolusi/modules/money';

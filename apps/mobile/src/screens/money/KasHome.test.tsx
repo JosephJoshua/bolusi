@@ -96,7 +96,7 @@ describe('the drawer', () => {
     expect(text(screen, 'money.kas.lastCount')).toBe('Belum tutup kas hari ini');
     // A drawer with no figure says why behind the header's help, never in a row of the page.
     await press(screen, 'money.kas.help');
-    expect(text(screen, 'money.kas.helpText')).toBe('Hitung uang di laci saat tutup kas.');
+    expect(text(screen, 'money.kas.helpText')).toBe('Hitung uang di laci kas saat tutup kas.');
     expect(screen.query('money.kas.blindHint')).toBeNull();
 
     await press(screen, 'money.kas.count');
@@ -520,7 +520,7 @@ describe('what customers owe', () => {
     await settle();
     expect(text(screen, 'money.receive.pay.line0.change')).toBe('Rp\u00A04.500.000');
     expect(text(screen, 'money.receive.pay.line0.changeBig')).toBe(
-      'Kembalian besar. Periksa kembali uang diterima.',
+      'Kembalian besar. Cek lagi uang yang diterima.',
     );
     expect(text(screen, 'money.receive.primary')).toContain('Terima Rp\u00A0500.000');
     await press(screen, 'money.receive.primary');
@@ -594,7 +594,7 @@ describe('what customers owe', () => {
     expect(screen.all('money.receive.primary')[0]!.props['disabled']).toBe(true);
     // Said once, under the payment: not again as the button's hint (round 2 QA, F14).
     expect(text(screen, 'money.receive.pay.overpaid')).toBe(
-      'Lebih Rp\u00A050.000. Kurangi jumlah dulu.',
+      'Kelebihan Rp\u00A050.000. Kurangi jumlahnya dulu.',
     );
     expect(screen.query('money.receive.primaryHint')).toBeNull();
   });
@@ -714,10 +714,10 @@ describe('money back and lowered bills', () => {
     type(screen, 'money.reduce.amount', '40000');
     type(screen, 'money.reduce.reason', 'Pelanggan lama');
     await settle();
-    expect(text(screen, 'money.reduce.limit')).toBe('Melebihi batas Anda, jadi perlu persetujuan.');
+    expect(text(screen, 'money.reduce.limit')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(screen, 'money.reduce.primary')).toContain('Minta persetujuan');
     await press(screen, 'money.reduce.primary');
-    expect(text(screen, 'money.kas.notice')).toContain('Permintaan dibuat.');
+    expect(text(screen, 'money.kas.notice')).toContain('Permintaan dikirim');
     expect(text(screen, `money.kas.owed.${ticketId}.value`)).toBe('Rp\u00A0750.000');
     const [request] = (
       await h.approvalsQuery('approvalRequests', { targetId: ticketId }, h.storeOwnerId)
@@ -840,14 +840,12 @@ describe('Riwayat', () => {
     );
     // Rp\u00A0200.000 is beyond it: said before any reason is typed, and it goes to an owner.
     await settle();
-    expect(text(screen, 'money.void.asks')).toBe('Melebihi batas Anda, jadi perlu persetujuan.');
+    expect(text(screen, 'money.void.asks')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(screen, 'money.void.primary')).toBe('Minta persetujuan');
     type(screen, 'money.void.reason', 'Salah metode');
     await settle();
     await press(screen, 'money.void.primary');
-    expect(text(screen, 'money.history.notice')).toBe(
-      'Permintaan dibuat. Pemilik toko akan memutuskan.',
-    );
+    expect(text(screen, 'money.history.notice')).toBe('Permintaan dikirim ke pemilik.');
     const [request] = await waiting(h, h.storeOwnerId);
     expect(request).toMatchObject({ kind: 'money.voidPayment', amount: 200_000 });
     await h.approvals('approveRequest', { requestId: request!.id }, h.storeOwnerId);
@@ -897,7 +895,7 @@ describe('Riwayat', () => {
     await press(screen, 'money.void.start');
     await settle();
     expect(text(screen, 'money.void.withEarlier')).toMatch(
-      /^Bersama pengurangan sebelumnya di servisan ini, totalnya Rp\s?35\.000\.$/,
+      /^Ditambah pengurangan sebelumnya di servisan ini, totalnya Rp\s?35\.000\.$/,
     );
     expect(text(screen, 'money.void.primary')).toBe('Minta persetujuan');
   });
@@ -949,7 +947,7 @@ describe('Riwayat', () => {
     await press(screen, 'money.void.start');
     await settle();
     expect(screen.query('money.void.limit')).toBeNull();
-    expect(text(screen, 'money.void.asks')).toBe('Perlu persetujuan pemilik toko.');
+    expect(text(screen, 'money.void.asks')).toBe('Perlu persetujuan pemilik.');
     type(screen, 'money.void.reason', 'Tercatat dua kali');
     await settle();
     await press(screen, 'money.void.primary');

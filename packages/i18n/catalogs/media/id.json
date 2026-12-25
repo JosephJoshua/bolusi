@@ -7,16 +7,16 @@
   },
   "permission": {
     "cameraDeniedTitle": "Kamera belum diizinkan",
-    "cameraDeniedBody": "Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera.",
+    "cameraDeniedBody": "Buka pengaturan aplikasi, lalu izinkan Kamera.",
     "videoDeniedTitle": "Kamera atau mikrofon belum diizinkan",
-    "videoDeniedBody": "Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera dan Mikrofon."
+    "videoDeniedBody": "Buka pengaturan aplikasi, lalu izinkan Kamera dan Mikrofon."
   },
   "storage": {
     "lowWarning": "Penyimpanan hampir penuh. Foto lama yang sudah disinkronkan akan dihapus dari HP ini.",
-    "lowCritical": "Penyimpanan hampir habis. Foto yang sudah disinkronkan dihapus dari HP ini; foto lainnya tetap aman."
+    "lowCritical": "Penyimpanan hampir habis. Foto yang sudah disinkronkan dihapus dari HP ini. Foto lainnya aman."
   },
   "capture": {
-    "otherCamera": "Kamera ini tidak bisa dibuka. Gunakan kamera lain.",
+    "otherCamera": "Kamera gagal dibuka. Gunakan kamera lain.",
     "refusedTitle": "Penyimpanan hampir habis",
     "refusedBody": "Kosongkan ruang dulu, lalu coba lagi."
   },
@@ -25,7 +25,7 @@
     "hint": "Arahkan kamera ke barcode atau kode QR.",
     "typeLabel": "Atau ketik kodenya",
     "useTyped": "Gunakan kode",
-    "typedRefused": "Kode ini bukan yang diminta di sini."
+    "typedRefused": "Kode yang dimasukkan salah."
   },
   "video": {
     "start": "Mulai rekam",

@@ -155,7 +155,7 @@ describe('a supplier bill written in packs', () => {
       pack: PAK,
       pieces: 30,
     });
-    expect(billLineText(line!)).toBe('3 Pak × Rp 50.000 · 30 satuan');
+    expect(billLineText(line!)).toBe('3 Pak × Rp 50.000 · 30 pcs');
     // 30 pieces billed, 20 arrived: 10 still to come.
     expect(billLineCheck(line!)).toEqual({ kind: 'notArrived', count: 10 });
 
@@ -250,7 +250,7 @@ describe('the bill form in packs', () => {
     let draft = addBillLine(EMPTY_BILL, tg);
     expect(draft.lines[0]).toMatchObject({ qty: 1, inPacks: true, pack: PAK });
     draft = setBillLine(draft, 'tg', { qty: 3, price: '50.000' });
-    expect(billLinePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 satuan');
+    expect(billLinePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 pcs');
     expect(billInput(draft, BILLED_ON).lines).toEqual([
       { itemId: 'tg', qty: 3, unitPrice: 50_000, pack: PAK },
     ]);
@@ -328,7 +328,7 @@ describe('a supplier order in packs', () => {
 
     let draft = addLine(EMPTY_ORDER, { id: tg, name: 'Tempered glass A14', pack: PAK });
     draft = setQty({ ...draft, supplierId }, tg, 3);
-    expect(linePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 satuan');
+    expect(linePiecesText(draft.lines[0]!)).toBe('3 Pak = 30 pcs');
     const { orderId } = (await h.purchasing(
       'draftOrder',
       orderInput(draft, true),

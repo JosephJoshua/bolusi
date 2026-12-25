@@ -314,7 +314,6 @@ export function DevicesScreen({
             ) : item.kind === 'alone' ? (
               <View style={styles.alone} testID="devices-alone">
                 <Text style={styles.aloneTitle}>{t('auth.devices.empty')}</Text>
-                <Text style={styles.aloneHint}>{t('auth.devices.emptyBody')}</Text>
               </View>
             ) : (
               <ListRow
@@ -372,7 +371,6 @@ const styles = StyleSheet.create({
   },
   alone: { paddingHorizontal: space.lg, paddingVertical: space.lg, gap: space.xs },
   aloneTitle: { ...type.bodyBold, color: color.text },
-  aloneHint: { ...type.bodySm, color: color.textMuted },
   when: { ...type.bodySm, color: color.textMuted },
   decide: { marginTop: space.sm },
 });

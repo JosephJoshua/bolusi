@@ -202,11 +202,17 @@ function PriceForm({
       description={[
         itemName === undefined ? '' : `${itemName}.`,
         // An option's form names it; each empty field says what it falls back to.
-        ofOption(list) && optionName !== null
-          ? tsales(list === 'option' ? 'sales.prices.optionOnly' : 'sales.prices.storeOptionOnly', {
-              option: optionName,
-            })
-          : tsales(PRICE_EDIT_TITLE[list].lead),
+        // The title says which stores a price is for.
+        !ofOption(list)
+          ? ''
+          : optionName !== null
+            ? tsales(
+                list === 'option' ? 'sales.prices.optionOnly' : 'sales.prices.storeOptionOnly',
+                {
+                  option: optionName,
+                },
+              )
+            : tsales(PRICE_EDIT_TITLE[list].lead),
         forProduct ? tsales('sales.prices.forProduct') : '',
       ]
         .filter((text) => text !== '')

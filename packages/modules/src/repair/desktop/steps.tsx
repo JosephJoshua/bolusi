@@ -1518,7 +1518,6 @@ export function CorrectDetailsDialog({
     <>
       <StepDialog
         title={tn('repair.correct.title')}
-        description={tn('repair.correct.about')}
         runner={runner}
         stale={stale}
         onRequestClose={leave.requestClose}
@@ -2615,9 +2614,9 @@ export function DownPaymentDialog({
 
 // ── print ───────────────────────────────────────────────────────────────────────────────────
 
-const SLIP_KEY: Readonly<Record<SlipKind, { title: RepairKey; about: RepairKey }>> = {
-  intake: { title: 'repair.print.intake', about: 'repair.print.intakeAbout' },
-  handover: { title: 'repair.print.handover', about: 'repair.print.handoverAbout' },
+const SLIP_KEY: Readonly<Record<SlipKind, RepairKey>> = {
+  intake: 'repair.print.intake',
+  handover: 'repair.print.handover',
 };
 
 /**
@@ -2707,18 +2706,19 @@ export function PrintDialog({
             {slips.length > 1 ? (
               <Segmented
                 label={tn('repair.print.slip')}
-                options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value].title) }))}
+                options={slips.map((value) => ({ value, label: tn(SLIP_KEY[value]) }))}
                 value={slip}
                 onChange={setSlip}
                 testId={`${testId}.slip`}
               />
             ) : (
-              <p className="text-body font-semibold text-text">{tn(SLIP_KEY[slip].title)}</p>
+              <p className="text-body font-semibold text-text">{tn(SLIP_KEY[slip])}</p>
             )}
-            <p className="mt-2 text-small text-text-muted" data-testid={`${testId}.about`}>
-              {tn(SLIP_KEY[slip].about)}
-              {printed === 0 ? null : <> {tn('repair.print.reprint', { count: printed })}</>}
-            </p>
+            {printed === 0 ? null : (
+              <p className="mt-2 text-small text-text-muted" data-testid={`${testId}.reprint`}>
+                {tn('repair.print.reprint', { count: printed })}
+              </p>
+            )}
             {paper === null ? null : (
               <p className="mt-1 text-small text-text-muted" data-testid={`${testId}.paper`}>
                 {printer === null
