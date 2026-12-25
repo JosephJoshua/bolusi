@@ -149,6 +149,31 @@ test('voiding a bill asks why, and keeps it in the history', async ({ page }) =>
   await shoot(page, '08-voided');
 });
 
+test('voiding a bill that was paid says where the money goes, and leaves the payment to cancel', async ({
+  page,
+}) => {
+  await openBills(page, 'Laci aksesoris');
+  await showBills(page, 'overdue');
+  await billWith(page, /INV\/\u2060?MP\/\u2060?2611(?!-)/).click();
+  await tap(page, 'purchasing.bill.void');
+  await expect(page.getByText(/menjadi kredit supplier/)).toBeVisible();
+  const reason = page.getByTestId('purchasing.voidBill.reason.field').first();
+  await reason.fill('Salah supplier');
+  await shoot(page, '07b-void-paid');
+  // A reason written is not dropped unasked.
+  await tap(page, 'purchasing.voidBill.back');
+  await expect(page.getByTestId('purchasing.voidBill.discard.sheet')).toBeVisible();
+  await shoot(page, '07c-void-leave');
+  await tap(page, 'purchasing.voidBill.discard.cancel');
+  await expect(reason).toHaveValue('Salah supplier');
+  await page.getByText('Batalkan tagihan', { exact: true }).last().click();
+  await expect(page.getByTestId('purchasing.bill.voided')).toBeVisible();
+  const cancel = page.locator('[data-testid^="purchasing.bill.payment."][data-testid$=".void"]');
+  await cancel.first().scrollIntoViewIfNeeded();
+  await expect(cancel.first()).toBeVisible();
+  await shoot(page, '08b-voided-paid');
+});
+
 test('paying what is left on an overdue bill, then cancelling that payment', async ({ page }) => {
   await openBills(page, 'Laci aksesoris');
   await showBills(page, 'overdue');

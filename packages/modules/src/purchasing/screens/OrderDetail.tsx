@@ -191,18 +191,21 @@ export function VoidReceiptStep({
       </Text>
       <Text style={styles.meta}>{order.orderNumber}</Text>
       <Text style={styles.meta}>{form.summary}</Text>
-      <Text style={[styles.meta, styles.stepHint]}>{form.consequence}</Text>
+      {/* A delivery that cannot be voided says why over its button, and asks nothing. */}
       {form.blocked ? null : (
-        <View style={styles.stepReason}>
-          <TextInput
-            label={tp('purchasing.bill.voidReason')}
-            value={form.reason}
-            onChangeText={form.setReason}
-            multiline
-            maxLength={MAX_PURCHASING_NOTE}
-            testID={`${testID}.reason`}
-          />
-        </View>
+        <>
+          <Text style={[styles.meta, styles.stepHint]}>{form.consequence}</Text>
+          <View style={styles.stepReason}>
+            <TextInput
+              label={tp('purchasing.bill.voidReason')}
+              value={form.reason}
+              onChangeText={form.setReason}
+              multiline
+              maxLength={MAX_PURCHASING_NOTE}
+              testID={`${testID}.reason`}
+            />
+          </View>
+        </>
       )}
     </FlowScreen>
   );
