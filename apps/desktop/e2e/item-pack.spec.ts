@@ -119,7 +119,7 @@ for (const [width, height] of [
     await expect(page.getByTestId(`${orderLine}.pieces`)).toHaveText('3 Pak = 30 satuan');
     await check(`order-packs-${size}`);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.form')).toHaveCount(0);
 
     await page.getByTestId('purchasing.desk.views.bills').click();
@@ -148,7 +148,7 @@ for (const [width, height] of [
     await expect(page.getByTestId(`${at}.pieces`)).toHaveCount(0);
     await check(`bill-pieces-${size}`);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
   });
 }

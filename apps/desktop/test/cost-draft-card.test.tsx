@@ -210,7 +210,7 @@ describe('a drafted store cost', () => {
     const kas = ledger();
     kas.fail();
     show(kas.runtime);
-    expect((await card()).textContent).toContain('Belum dapat dibaca');
+    expect((await card()).textContent).toContain('Belum bisa dibaca');
     expect(primary()).toBeNull();
   });
 

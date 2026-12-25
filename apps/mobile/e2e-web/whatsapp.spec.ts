@@ -193,7 +193,7 @@ test("the owner links the store's number, corrected to the one that was scanned"
   await tap(page, 'settings-whatsapp-number');
   await tap(page, 'repair.number.whose.store');
   // What it changes comes before anything is asked for.
-  await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak dapat');
+  await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak bisa');
   await shoot('number-begin');
   await tap(page, 'repair.number.primary');
   await shoot('number-type');

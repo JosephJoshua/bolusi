@@ -323,7 +323,7 @@ describe('a cancelled servisan', () => {
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Dibatalkan' })).toBeTruthy();
-    expect(screen.getByText('HP Anda dapat diambil di toko.')).toBeTruthy();
+    expect(screen.getByText('HP Anda bisa diambil di toko.')).toBeTruthy();
     const money = squashed(screen.getByTestId('money'));
     expect(money).toContain('BiayapembatalanRp50.000');
     expect(money).toContain('DikembalikankeAndaRp50.000');

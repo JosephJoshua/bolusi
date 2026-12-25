@@ -167,7 +167,7 @@ describe('Kas on the PC', () => {
     // QA round F: a count that is off is saved with a reason, for the owner who settles it.
     expect(byTestId('money.desk.count.submit')).toHaveProperty('disabled', true);
     expect(screen.getByLabelText('Alasan')).toBeTruthy();
-    expect(byTestId('money.desk.count').textContent).toContain('Tulis alasan terlebih dahulu.');
+    expect(byTestId('money.desk.count').textContent).toContain('Tulis alasan dulu.');
     fireEvent.change(byTestId('money.desk.count.note'), { target: { value: 'Uang kembalian' } });
     fireEvent.click(byTestId('money.desk.count.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
@@ -285,7 +285,7 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.move.hint').textContent).toBe('Pilih kategori.');
     fireEvent.click(byTestId('money.desk.move.category.supplies'));
     // A store cost waits on its receipt photo, said by the button: the tile may be scrolled away.
-    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota terlebih dahulu.');
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota\u00A0dulu.');
     expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('money.desk.move.receipt'));
     await waitFor(() =>

@@ -15,7 +15,7 @@ test('an owner gives a web sign-in, then takes it away', async ({ page }) => {
   await page.goto('/?screen=staff&state=ready');
   await page.getByTestId('staff-member-u-maria').click();
   const row = page.getByTestId('staff-edit-web');
-  await expect(row).toContainText('Belum dapat masuk di web.');
+  await expect(row).toContainText('Belum bisa masuk di web.');
   await row.scrollIntoViewIfNeeded();
   await shoot(page, 'person');
   await row.click();

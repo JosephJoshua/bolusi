@@ -217,7 +217,7 @@ describe('parts on the PC', () => {
     await screen.findByTestId('inventory.desk.form');
     // Without a category the name is typed.
     fireEvent.click(byTestId('inventory.desk.form.submit'));
-    expect(await screen.findByText('Tulis nama barang terlebih dahulu.')).toBeTruthy();
+    expect(await screen.findByText('Tulis nama barang dulu.')).toBeTruthy();
     fireEvent.change(byTestId('inventory.desk.form.name'), {
       target: { value: 'Lem T7000 50 ml' },
     });
