@@ -312,7 +312,7 @@ function ClosureDialog({
       hint={form.problem}
       testId={id}
     >
-      <div className="grid grid-cols-2 gap-3">
+      <div className="flex w-72 flex-col gap-3">
         <DayField
           label={tn('repair.storeHours.from')}
           value={form.from}
