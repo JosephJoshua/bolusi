@@ -143,6 +143,38 @@ describe('the server’s count', () => {
     expect((await w.count()).map((fee) => fee.payload.amount)).toStrictEqual([7_000, 3_000]);
   });
 
+  test('the same fee set again moves its first day, earlier or later', async () => {
+    const w = await world(8307);
+    await w.pay(200_000, 6);
+    await w.pay(300_000, 3);
+    await w.setFee(QRIS_FEES.regular, 5);
+    await w.stand(await w.count());
+    const start = async () => {
+      const { rows } = await w.harness.moneyQuery('methodFees', {}, w.harness.ownerId);
+      return rows.map((row) => [row['fromDay'], (row['rates'] as unknown[]).length]);
+    };
+    await w.setFee(QRIS_FEES.regular, 8);
+    expect(await start()).toStrictEqual([[storeDayOf(w.now - 8 * DAY), 1]]);
+    let fees = await w.count();
+    expect(fees.map((fee) => fee.payload.amount)).toStrictEqual([1_400]);
+    await w.stand(fees);
+    // Later: the days it no longer covers go back to nothing.
+    await w.setFee(QRIS_FEES.regular, 2);
+    fees = await w.count();
+    expect(fees.map((fee) => fee.payload.amount)).toStrictEqual([0, 0]);
+    expect(await start()).toStrictEqual([[storeDayOf(w.now - 2 * DAY), 1]]);
+  });
+
+  test('a changed fee whose first day moves later leaves the one before in force until then', async () => {
+    const w = await world(8308);
+    await w.pay(1_000_000, 3);
+    await w.setFee(QRIS_FEES.regular, 10);
+    await w.setFee(QRIS_FEES.micro, 5);
+    expect((await w.count()).map((fee) => fee.payload.amount)).toStrictEqual([3_000]);
+    await w.setFee(QRIS_FEES.micro, 1);
+    expect((await w.count()).map((fee) => fee.payload.amount)).toStrictEqual([7_000]);
+  });
+
   test('what Xendit says it kept is used over the percentage, and without one', async () => {
     const w = await world(8304);
     const xendit = { provider: 'xendit', reference: 'qrpy_1' };

@@ -15,6 +15,7 @@ import {
 } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
+  storeDayOf,
   storeMonth,
   type MediaRef,
   type QrisCharge,
@@ -24,7 +25,7 @@ import {
 
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
-import { feeOn, QRIS_FEES, type MethodFee } from './bank-fees.js';
+import { feeOn, QRIS_FEES, withRate, type MethodFee, type Rate } from './bank-fees.js';
 import { isBankMove } from './bank-moves.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
@@ -599,11 +600,19 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   }
 
   // What the bank keeps, set for the QRIS and the card machine, and the days the server counted.
+  const demoFee = (accountId: string, rate: Rate, before: readonly Rate[] = []): MethodFee => ({
+    accountId,
+    ...rate,
+    rates: withRate(before, rate),
+  });
+  const feesFrom = storeDayOf(now - 20 * 24 * HOUR);
   const fees: MethodFee[] = [
     ...accounts
       .filter((row) => row.kind === 'qris')
-      .map((row) => ({ accountId: row.id, ...QRIS_FEES.regular })),
-    ...(edc === undefined ? [] : [{ accountId: edc.id, percent: 100, freeUpTo: 0 }]),
+      .map((row) => demoFee(row.id, { ...QRIS_FEES.regular, fromDay: feesFrom })),
+    ...(edc === undefined
+      ? []
+      : [demoFee(edc.id, { percent: 100, freeUpTo: 0, fromDay: feesFrom })]),
   ];
   const feeDays = new Map<string, DemoEntry>();
   for (const paid of entries) {
@@ -1690,12 +1699,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'setMethodFee':
         case 'setCentralMethodFee': {
-          const set = {
-            accountId: String(input['accountId']),
-            percent: Number(input['percent']),
-            freeUpTo: Number(input['freeUpTo']),
-          };
-          const at = fees.findIndex((row) => row.accountId === set.accountId);
+          const accountId = String(input['accountId']);
+          const at = fees.findIndex((row) => row.accountId === accountId);
+          const set = demoFee(
+            accountId,
+            {
+              percent: Number(input['percent']),
+              freeUpTo: Number(input['freeUpTo']),
+              fromDay: String(input['from']),
+            },
+            fees[at]?.rates,
+          );
           if (at === -1) fees.push(set);
           else fees[at] = set;
           notify();

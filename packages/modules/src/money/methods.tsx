@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
-import type { MethodFee } from './bank-fees.js';
+import type { Fee } from './bank-fees.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -31,7 +31,7 @@ export function methodStores(account: PaymentAccountRow, stores: readonly MoneyS
 export function methodSummary(
   account: PaymentAccountRow,
   stores: readonly MoneyStore[],
-  fees: ReadonlyMap<string, MethodFee> | null,
+  fees: ReadonlyMap<string, Fee> | null,
 ): string {
   return [
     tm(KIND_KEY[account.kind]),
