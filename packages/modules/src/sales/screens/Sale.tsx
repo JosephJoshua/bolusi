@@ -93,6 +93,7 @@ import { useMoneyRuntime } from '../../money/runtime.js';
 import {
   qtyInCart,
   checkoutLine,
+  paymentShown,
   saleHint,
   totalIfApproved,
   saleNextStep,
@@ -1449,7 +1450,7 @@ function CheckoutStep({
         testID={`${testID}.discount`}
       />
       <BonSection sale={sale} onPayBon={onPayBon} onReadKtp={onReadKtp} testID={`${testID}.bon`} />
-      {sale.total !== null && sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) ? (
+      {paymentShown(sale) ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines
             lines={sale.payment.lines}

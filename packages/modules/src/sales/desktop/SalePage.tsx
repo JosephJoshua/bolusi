@@ -74,6 +74,7 @@ import { tsales } from '../i18n.js';
 import {
   qtyInCart,
   checkoutLine,
+  paymentShown,
   saleHint,
   totalIfApproved,
   saleNextStep,
@@ -1169,7 +1170,7 @@ function CartPane({
                 onClose={() => setPayingOld(false)}
               />
             ) : null}
-            {sale.total !== null && sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) ? (
+            {paymentShown(sale) ? (
               <div className="pb-3">
                 <p className="mb-2 flex items-center justify-between text-small font-semibold text-text">
                   {tsales('sales.checkout.payment')}

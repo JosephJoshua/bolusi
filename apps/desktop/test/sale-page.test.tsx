@@ -214,6 +214,36 @@ describe('Jual: paying', () => {
     expect(within(done).getByTestId(`${CART}.bon`).textContent).toContain('Benny Kambu');
   });
 
+  it('cash typed before the rest goes on bon is kept, and only the rest is owed', async () => {
+    await openJual();
+    await add(OPPO);
+    await pickCustomer('Benny Kambu');
+    await payCash();
+    type(`${CART}.pay.line0.amount`, '50000');
+    await pressSoon(`${CART}.bon.toggle`);
+    await waitFor(() => expect(at(`${CART}.bon.amount`)).toHaveProperty('value', '270.000'));
+    expect(at(`${CART}.pay.line0.amount`)).toHaveProperty('value', '50.000');
+    press(`${CART}.save`);
+    const done = await screen.findByTestId(`${CART}.done`);
+    expect(within(done).getByTestId(`${CART}.bon`).textContent!.replace(/\s/g, '')).toContain(
+      '270.000',
+    );
+  });
+
+  it('goods scanned while the sale is being saved are refused aloud, never dropped', async () => {
+    await openJual();
+    await add(OPPO);
+    await payCash();
+    await waitFor(() => expect(at(`${CART}.save`)).toHaveProperty('disabled', false));
+    press(`${CART}.save`);
+    scan(BATTERY);
+    await waitFor(() =>
+      expect(screen.getAllByText(/Penjualan sedang disimpan/).length).toBeGreaterThan(0),
+    );
+    await screen.findByTestId(`${CART}.done`);
+    expect(screen.queryByText(/masuk keranjang/)).toBeNull();
+  });
+
   it('a payment follows the cart until its amount is typed', async () => {
     await openJual();
     await add(CHARGER);
@@ -305,6 +335,14 @@ describe('Jual: a USB scanner', () => {
     scan(BATTERY);
     await waitFor(() => expect(lines()).toHaveLength(1));
     expect(search.value).toBe('');
+  });
+
+  it('a stall in the search does not cut the code short', async () => {
+    await openJual();
+    at(`${SELL}.search`).focus();
+    scan(BATTERY, 2);
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    expect(lines()[0]!.textContent).toContain('Redmi');
   });
 
   it('leaves typing at a person’s pace, and an open dialog, alone', async () => {

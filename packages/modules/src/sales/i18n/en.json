@@ -223,6 +223,7 @@
     "qtyLocked": "Quantity {qty}",
     "lockedPaid": "The cart cannot change once it is paid.",
     "lockedDiscount": "The cart cannot change while the discount waits for approval.",
+    "lockedSaving": "The sale is being saved. Add goods once it is done.",
     "overStock": "Stock on record is {stock}. The sale can still be saved; the owner checks stock below zero.",
     "save": "Save sale",
     "clear": "Empty cart",
