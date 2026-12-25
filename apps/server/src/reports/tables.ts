@@ -57,8 +57,12 @@ export interface ReportScope {
 export interface Counted {
   readonly column: ReportColumn;
   readonly now: ReadonlyMap<string, number | null>;
+  /**
+   * Every key the period before counted, also one with no row now (a part no longer sold, a person
+   * with nothing this time): the total's figure adds up all of them.
+   */
   readonly before?: ReadonlyMap<string, number | null>;
-  /** The total row's cell; absent, the rows are added up (null if any row is null). */
+  /** The total row's cell; absent, the rows, or every key of `before`, are added up (null if any is null). */
   readonly total?: number | null;
   readonly totalBefore?: number | null;
 }
@@ -120,7 +124,7 @@ export function tableOf(input: {
             ? null
             : c.totalBefore !== undefined
               ? c.totalBefore
-              : sumOf(input.rows.map((r) => c.before?.get(r.key) ?? null)),
+              : sumOf(c.before.values()),
         ),
       };
   return {
