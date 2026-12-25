@@ -497,8 +497,8 @@ export function AttentionPage({
             {waitingForData && stalled ? (
               <StatePanel
                 icon={CloudOff}
-                title={tn('repair.attention.stalled')}
-                hint={tn('repair.attention.stalledHint')}
+                title={t('sync.firstSync.stalled')}
+                hint={t('sync.firstSync.stalledHint')}
                 testId={`${TEST_ID}.stalled`}
               />
             ) : query.status !== 'ready' || waitingForData ? (

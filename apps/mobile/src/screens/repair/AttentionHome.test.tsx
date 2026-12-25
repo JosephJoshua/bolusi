@@ -1,7 +1,7 @@
 // Perlu dicek over a real runtime, beside Servisan as the shell puts them: the owner sees the
 // counter's request with its servisan, a tap opens the answer itself, and backing out of the
 // servisan comes back to Perlu dicek with the request gone.
-import { DEFAULT_LOCALE, setLocale } from '@bolusi/i18n';
+import { DEFAULT_LOCALE, setLocale, t } from '@bolusi/i18n';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
@@ -181,7 +181,7 @@ describe('Perlu dicek', () => {
     try {
       const screen = await mount(h, h.storeOwnerId);
       expect(await waitUntil(() => screen.query('attention.stalled') !== null)).toBe(true);
-      expect(text(screen, 'attention.stalled.title')).toBe(tn('repair.attention.stalled'));
+      expect(text(screen, 'attention.stalled.title')).toBe(t('sync.firstSync.stalled'));
       expect(screen.query('attention.arriving')).toBeNull();
       expect(screen.query('attention.empty')).toBeNull();
     } finally {

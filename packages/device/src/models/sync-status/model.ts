@@ -262,6 +262,7 @@ export function reassurance(input: SyncStatusInput): Reassurance {
   if (input.loopState === 'pushing' || input.loopState === 'pulling') {
     return { kind: 'syncing' };
   }
+  if (dataStalled(input)) return { kind: 'unreached' };
   if (input.pendingOperationCount > 0) {
     return { kind: 'savedHere', pendingOperationCount: input.pendingOperationCount };
   }
@@ -351,6 +352,8 @@ export function syncChipState(input: SyncStatusInput): SyncChipState {
   // that moment would claim something that cannot happen, so offline wins over syncing.
   if (input.isOffline) return 'offline';
   if (input.loopState === 'pushing' || input.loopState === 'pulling') return 'syncing';
+  // A new device that never got the store's data: that leads, not what it made itself meanwhile.
+  if (dataStalled(input)) return 'offline';
   if (input.pendingOperationCount > 0) return 'pending';
   // Nothing waits here, but what other devices did does not arrive either, so not "all synced".
   if (serverUnreached(input)) return 'offline';
@@ -483,12 +486,16 @@ export function syncLead(input: SyncStatusInput, canMarkHandled: boolean): SyncL
 
 /**
  * The last "Sinkronkan sekarang" failure to show, or null: hidden while a new attempt runs, so the line
- * never says the connection failed beside "Sedang mengirim".
+ * never says the connection failed beside "Sedang mengirim", and hidden where the page says it already:
+ * the title for a connection that fails, the update notice for a newer app.
  */
 export function manualSyncErrorShown(input: SyncStatusInput): string | null {
   const sending =
     input.manualSyncBusy || input.loopState === 'pushing' || input.loopState === 'pulling';
-  return sending ? null : input.manualSyncError;
+  if (sending || input.manualSyncError === APP_UPDATE_REQUIRED_ERROR_CODE) return null;
+  const title = syncTitleState(input);
+  const saidByTitle = title === 'offline' || title === 'unreached';
+  return input.manualSyncError === 'NETWORK' && saidByTitle ? null : input.manualSyncError;
 }
 
 /** §8.4 item 4: the rejected section renders only when non-empty. */

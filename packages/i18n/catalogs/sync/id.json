@@ -63,7 +63,9 @@
     "chip": "Menyiapkan data toko {percent}%",
     "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.",
     "explainPreparing": "Jika koneksi terputus, proses dilanjutkan otomatis.",
-    "explainInstalling": "Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir."
+    "explainInstalling": "Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir.",
+    "stalled": "Data toko belum masuk",
+    "stalledHint": "Perangkat ini belum bisa mengambil data dari server. Aplikasi akan mencoba lagi."
   },
   "media": {
     "failedTitle": "Foto gagal dikirim",

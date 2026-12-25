@@ -631,8 +631,8 @@ export function AttentionList({
             if (arriving && stalled) {
               return (
                 <EmptyState
-                  title={tn('repair.attention.stalled')}
-                  hint={tn('repair.attention.stalledHint')}
+                  title={t('sync.firstSync.stalled')}
+                  hint={t('sync.firstSync.stalledHint')}
                   createLabel={t('sync.status.screenTitle')}
                   onCreate={onOpenSyncStatus}
                   ctaVariant="secondary"

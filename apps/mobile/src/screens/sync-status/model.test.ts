@@ -463,10 +463,13 @@ describe('manual sync (§8.4 item 3)', () => {
     expect(
       manualSyncErrorShown(input({ manualSyncError: 'NETWORK', manualSyncBusy: true })),
     ).toBeNull();
-    // Waiting to retry, the failure is still the news.
-    expect(manualSyncErrorShown(input({ manualSyncError: 'NETWORK', loopState: 'backoff' }))).toBe(
-      'NETWORK',
-    );
+    // Waiting to retry with work unsent, the failure is still the news; with none, the title is
+    // "Belum terhubung ke server" and says it already.
+    const waiting = { manualSyncError: 'NETWORK', loopState: 'backoff' } as const;
+    expect(manualSyncErrorShown(input({ ...waiting, pendingOperationCount: 1 }))).toBe('NETWORK');
+    expect(manualSyncErrorShown(input({ ...waiting, pendingOperationCount: 0 }))).toBeNull();
+    expect(manualSyncErrorShown(input({ manualSyncError: 'NETWORK', isOffline: true }))).toBeNull();
+    expect(manualSyncErrorShown(input({ manualSyncError: 'APP_UPDATE_REQUIRED' }))).toBeNull();
   });
 
   test('disabled WITH an explanation when the device is revoked', () => {
@@ -731,6 +734,18 @@ describe('a device that does not get through never says everything is synced', (
       loopState: 'backoff',
     });
     expect(syncTitleState(failing)).toBe('unreached');
+    // What it made itself meanwhile does not lead: the store's data never came.
+    const working = { ...failing, pendingOperationCount: 3 };
+    expect(syncTitleState(working)).toBe('unreached');
+    expect(reassurance(working)).toEqual({ kind: 'unreached' });
+    // Once it has synced, unsent work is what leads.
+    const synced = input({
+      state: state({ lastSyncError: 'NETWORK' }),
+      loopState: 'backoff',
+      pendingOperationCount: 3,
+    });
+    expect(syncTitleState(synced)).toBe('pending');
+    expect(reassurance(synced)).toEqual({ kind: 'savedHere', pendingOperationCount: 3 });
   });
 
   test('its data is stalled from the first failure until progress comes', () => {
