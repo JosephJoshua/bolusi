@@ -131,6 +131,21 @@ test('a bill for an order starts from its parts', async ({ page }) => {
   await shoot(page, '06-order-form');
 });
 
+test('a second bill for an order says its parts are billed already', async ({ page }) => {
+  await openBills(page);
+  await tap(page, 'purchasing.orders.filter.open');
+  await page
+    .locator('[data-testid^="purchasing.orders.row."]')
+    .filter({ hasText: 'Diterima sebagian' })
+    .first()
+    .click();
+  await tap(page, 'purchasing.order.bills.new');
+  const warning = page.getByTestId('purchasing.billForm.billedBefore');
+  await expect(warning).toContainText(/Semua\sbarang\spesanan\sini\ssudah/);
+  await warning.scrollIntoViewIfNeeded();
+  await shoot(page, '06b-second-bill');
+});
+
 test('voiding a bill asks why, and keeps it in the history', async ({ page }) => {
   await openBills(page);
   await showBills(page, 'all');

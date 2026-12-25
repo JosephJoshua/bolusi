@@ -152,6 +152,12 @@ function Lines({
   );
 }
 
+/** The supplier list opens under its line, which can be the dialog's last: brought in view, to type. */
+function reveal(node: HTMLDivElement | null): void {
+  node?.scrollIntoView({ block: 'nearest' });
+  node?.querySelector('input')?.focus({ preventScroll: true });
+}
+
 function Line({
   line,
   faulty,
@@ -244,17 +250,19 @@ function Line({
         )}
       </div>
       {picking ? (
-        <PickList
-          options={form.suppliers}
-          value={null}
-          onChange={(supplierId) => {
-            setPicking(false);
-            form.setSupplier(line.itemId, supplierId);
-          }}
-          label={tp('purchasing.form.supplier')}
-          searchHint={tp('purchasing.supplier.searchHint')}
-          testId={`${testId}.pick`}
-        />
+        <div ref={reveal}>
+          <PickList
+            options={form.suppliers}
+            value={null}
+            onChange={(supplierId) => {
+              setPicking(false);
+              form.setSupplier(line.itemId, supplierId);
+            }}
+            label={tp('purchasing.form.supplier')}
+            searchHint={tp('purchasing.supplier.searchHint')}
+            testId={`${testId}.pick`}
+          />
+        </div>
       ) : null}
     </li>
   );
