@@ -220,6 +220,7 @@ export function createDevicesRouter(deps: ServerDeps) {
           // run `execute`, so this stays false and the hooks do not fire twice — the first call
           // already closed the old device's sockets.
           let replacedNewly = false;
+          let replacedBlockedBy: string | null = null;
           const result = await deps.forTenant(tenantId, (db) =>
             runIdempotent(db, {
               tenantId,
@@ -289,6 +290,20 @@ export function createDevicesRouter(deps: ServerDeps) {
                       t,
                     ),
                   );
+                  // Registered by the same person, or never used since (its answer was lost), nobody
+                  // else hears of it ending; another person's registration is news to the owners.
+                  const replaced = await db
+                    .selectFrom('devices')
+                    .select(['enrolledBy', 'lastSeenAt', 'lastSyncAt'])
+                    .where('id', '=', body.replacesDeviceId)
+                    .executeTakeFirst();
+                  if (
+                    replaced !== undefined &&
+                    replaced.enrolledBy !== control.userId &&
+                    (replaced.lastSeenAt !== null || replaced.lastSyncAt !== null)
+                  ) {
+                    replacedBlockedBy = control.userId;
+                  }
                   const outcome = await revokeDevice(db, {
                     tenantId,
                     deviceId: body.replacesDeviceId,
@@ -343,7 +358,7 @@ export function createDevicesRouter(deps: ServerDeps) {
             await deps.revocationHooks.fire({
               deviceId: body.replacesDeviceId,
               tenantId,
-              blockedBy: null,
+              blockedBy: replacedBlockedBy,
             });
           }
 

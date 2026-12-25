@@ -18,7 +18,7 @@ export interface RevokeContext {
   readonly tenantId: string;
   /**
    * Who blocked it, so the others are told (push/fanout.ts `sendDeviceAlert`); null when its own
-   * person signed out of it or it was registered again, which is news to nobody.
+   * person signed out of it or registered it again, which is news to nobody.
    */
   readonly blockedBy: string | null;
 }

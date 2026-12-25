@@ -476,7 +476,8 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   A flag Perlu dicek does not list is told to nobody.
 - `device` and `summary`: devices whose current person holds `auth.device_read`, or
   asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md). A person's
-  own sign-out and a replaced registration tell nobody; a block tells everyone but
+  own sign-out tells nobody, nor does a registration replaced by whoever made it or one
+  never used; a block, and replacing a registration someone else made, tell everyone but
   whoever did it.
 - `approval` (2026-12-08): a request that waits, 30 s after the server accepts it,
   to devices of its store whose current person can decide it as Perlu dicek reads
