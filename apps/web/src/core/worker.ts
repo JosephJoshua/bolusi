@@ -14,22 +14,19 @@ import {
   CORE_WORKER_SERVING,
   type CoreWorkerFailed,
   type CoreWorkerInit,
+  type CoreWorkerOnline,
 } from './protocol.js';
 
 /** The worker's global, as far as the core needs it (the DOM typings this app builds with lack it). */
 interface WorkerScope {
   readonly navigator: {
-    readonly onLine: boolean;
     readonly storage?: { readonly getDirectory?: () => Promise<unknown> };
   };
   postMessage(message: unknown): void;
-  addEventListener(type: 'online' | 'offline', listener: () => void): void;
   addEventListener(
     type: 'message',
-    listener: (event: MessageEvent<CoreWorkerInit>) => void,
-    options: { once: boolean },
+    listener: (event: MessageEvent<CoreWorkerInit | CoreWorkerOnline>) => void,
   ): void;
-  removeEventListener(type: 'online' | 'offline', listener: () => void): void;
 }
 
 const scope = self as unknown as WorkerScope;
@@ -52,16 +49,16 @@ function warn(message: string, error: unknown): void {
   });
 }
 
+// What the page last said of the internet: a worker gets no online or offline events in Chromium.
+let online = true;
+const onlineListeners = new Set<(online: boolean) => void>();
+
 const netInfo: NetInfoPort = {
   subscribe(listener) {
-    const online = (): void => listener(true);
-    const offline = (): void => listener(false);
-    scope.addEventListener('online', online);
-    scope.addEventListener('offline', offline);
-    listener(scope.navigator.onLine);
+    onlineListeners.add(listener);
+    listener(online);
     return () => {
-      scope.removeEventListener('online', online);
-      scope.removeEventListener('offline', offline);
+      onlineListeners.delete(listener);
     };
   },
 };
@@ -117,16 +114,20 @@ async function start(init: CoreWorkerInit, port: MessagePort): Promise<void> {
   core.onHandoff((event) => server.emit(CORE_EVENTS.handoff, event));
   core.onAskProgress((progress) => server.emit(CORE_EVENTS.askProgress, progress));
   scope.postMessage({ type: CORE_WORKER_SERVING });
-  scope.addEventListener('online', () => core.requestSync());
+  onlineListeners.add((now) => {
+    if (now) core.requestSync();
+  });
   await core.start();
 }
 
-scope.addEventListener(
-  'message',
-  (event: MessageEvent<CoreWorkerInit>) => {
-    const [port] = event.ports;
-    if (port === undefined) return;
-    start(event.data, port).catch((error: unknown) => warn('core failed to start', error));
-  },
-  { once: true },
-);
+scope.addEventListener('message', ({ data, ports }) => {
+  online = data.online;
+  if ('type' in data) {
+    for (const listener of [...onlineListeners]) listener(online);
+    return;
+  }
+  // The first message starts the core.
+  const [port] = ports;
+  if (port === undefined) return;
+  start(data, port).catch((error: unknown) => warn('core failed to start', error));
+});
