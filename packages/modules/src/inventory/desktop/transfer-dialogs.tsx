@@ -23,6 +23,7 @@ import {
   sendChanged,
   setSendQty,
   settleLines,
+  settleTitle,
   stillToCome,
   storeOptions,
   type SendDraft,
@@ -270,7 +271,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
   const testId = 'inventory.desk.settle';
   return (
     <TaskDialog
-      title={ti('inventory.transfer.settle.title')}
+      title={settleTitle(over)}
       description={transfer.transferNumber}
       runner={runner}
       dirty={dirty}
@@ -293,7 +294,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
       size="md"
       testId={testId}
     >
-      {settleLines(transfer).map((line) => {
+      {settleLines(transfer).map((line, at, all) => {
         const open = over ? -line.missing : line.missing;
         const back = counts.back[line.itemId] ?? 0;
         const lost = counts.lost[line.itemId] ?? 0;
@@ -302,7 +303,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
             key={line.itemId}
             role="group"
             aria-label={line.name}
-            className="flex flex-col gap-2 border-b border-border pb-4 last:border-b-0"
+            className={`flex flex-col gap-2 ${at === all.length - 1 ? '' : 'border-b border-border pb-4'}`}
             data-testid={`${testId}.line.${line.itemId}`}
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -780,6 +780,10 @@ export function OrdersPage({
             setSelectedId(billId);
             setNotice('purchasing.done.billRecorded');
           }}
+          onOpenBill={(billId) => {
+            setTask('none');
+            setSelectedId(billId);
+          }}
         />
       ) : task === 'newReturn' ? (
         <ReturnDialog

@@ -3,6 +3,7 @@
 // typed on the PC sheet lives in `count-saver.tsx`.
 // The screens only draw them.
 import { NO_SYNONYMS } from '@bolusi/core';
+import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import {
@@ -30,6 +31,7 @@ import {
   type ApproveProblem,
   type SheetFilter,
   type StartDraft,
+  reviewLineKey,
 } from './view.js';
 
 export interface StartOpnameForm {
@@ -209,11 +211,19 @@ export function useRejectOpname(opnameId: string, onDone: () => void): NotedActi
 /** Why this person cannot approve the opname now. */
 export type ApproveBlock = ApproveProblem | 'ownCount' | 'overLimit';
 
+export interface ApproveOutlook {
+  readonly review: OpnameReview | null;
+  /** Lines whose stock follows what was counted. */
+  readonly adjusted: number;
+  /** Lines nobody counted whose stock becomes 0. */
+  readonly zeroed: number;
+}
+
 export interface ApproveOpnameForm extends NotedAction {
   readonly missingAsZero: boolean;
   readonly setMissingAsZero: (missingAsZero: boolean) => void;
   /** What approving would do, once read. */
-  readonly outlook: { readonly review: OpnameReview | null; readonly adjusted: number } | null;
+  readonly outlook: ApproveOutlook | null;
   /** This person's loss limit; null for no limit (the owner). */
   readonly limit: number | null;
   /**
@@ -222,6 +232,36 @@ export interface ApproveOpnameForm extends NotedAction {
    */
   readonly caution: 'serverJudges' | 'unpriced' | null;
   readonly blocked: ApproveBlock | null;
+}
+
+/**
+ * What approving does, in words, and what to stop at first: stock set to 0 without a count, then
+ * what is not known here.
+ */
+export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' | 'limit'>): {
+  readonly adjust: string | null;
+  readonly warning: string | null;
+} {
+  const { adjusted, zeroed } = form.outlook ?? { adjusted: 0, zeroed: 0 };
+  const warnings = [
+    ...(zeroed === 0 ? [] : [ti('inventory.opname.approve.zeroed', { count: zeroed })]),
+    ...(form.caution === null
+      ? []
+      : [
+          ti(`inventory.opname.approve.${form.caution}`, {
+            amount: formatMoney(form.limit ?? 0),
+          }),
+        ]),
+  ];
+  return {
+    adjust:
+      form.outlook === null || (adjusted === 0 && zeroed > 0)
+        ? null
+        : adjusted === 0
+          ? ti('inventory.opname.approve.adjustNone')
+          : ti('inventory.opname.approve.adjust', { count: adjusted }),
+    warning: warnings.length === 0 ? null : warnings.join(' '),
+  };
 }
 
 /** Approves the counts, adjusting stock; a Manajer within their limit and never their own count. */
@@ -240,7 +280,13 @@ export function useApproveOpname(
         rt.query('opnameReview', { opnameId: opname.id, missingAsZero }),
         rt.query('opnameApprovalPlan', { opnameId: opname.id, missingAsZero }),
       ]);
-      return { review: review.rows[0] ?? null, adjusted: plan.rows[0]?.adjustments.length ?? 0 };
+      const found = review.rows[0] ?? null;
+      const uncounted = new Set(
+        (found?.lines ?? []).filter((line) => line.counted === null).map(reviewLineKey),
+      );
+      const adjustments = plan.rows[0]?.adjustments ?? [];
+      const zeroed = adjustments.filter((line) => uncounted.has(reviewLineKey(line))).length;
+      return { review: found, adjusted: adjustments.length - zeroed, zeroed };
     },
     `opname.approve:${opname.id}:${String(missingAsZero)}`,
   );

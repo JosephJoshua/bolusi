@@ -162,6 +162,7 @@ function PaymentFormStep({
             title={tp('purchasing.pay.aboveTitle')}
             message={form.asksAbove.message}
             confirmLabel={tp('purchasing.pay.save', { amount: formatMoney(form.amount ?? 0) })}
+            tone="primary"
             onConfirm={form.save}
             cancelLabel={tp('purchasing.pay.aboveKeep')}
             onCancel={form.asksAbove.keep}

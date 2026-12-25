@@ -227,7 +227,8 @@
     "less": "{count} fewer",
     "same": "Matches",
     "notNumber": "Enter a number, at most {max}.",
-    "farAbove": "This is far above the recorded stock. Press Save correction again if it is right."
+    "farAbove": "This is far above the recorded stock. Press Save correction again if it is right.",
+    "isBarcode": "That is a barcode, not a count. Clear it, then type how many."
   },
   "detail": {
     "stockHere": "Stock in this store",
@@ -302,7 +303,7 @@
     "picked": "Selected",
     "fitsDevice": "Fits {model}",
     "otherParts": "Other parts",
-    "overStock": "{extra} more than in stock.",
+    "overStock": "{extra} more than in stock. Check the quantity.",
     "searchMore": "Search to see more parts.",
     "putBackRusakMessage": "{name} goes to Rusak and can no longer be used.",
     "rusakNote": "Damage",
@@ -471,8 +472,8 @@
       "excelNumber": "Excel cut this barcode short. Set its column to Text, then copy again."
     },
     "saved": "{count} items saved.",
-    "left": "{count} rows not saved yet; check the ones marked red.",
-    "blocked": "{count} incomplete",
+    "left": "{count} rows not saved yet. Check row {n} first.",
+    "blocked": "{count} to fix",
     "save": "Save {count} items",
     "saving": "Saving {done} of {total}…",
     "hint": {
@@ -487,7 +488,7 @@
     "switchMessage": "Rows not saved yet will be removed.",
     "switchConfirm": "Change",
     "leaveMessage": "Rows not saved yet will be lost.",
-    "ignored": "Columns left out: {headings}."
+    "ignored": "{headings} not included yet. Fill it in after saving the items."
   },
   "transfer": {
     "section": "Transfers",
@@ -581,7 +582,6 @@
       "back": "{count} taken back by the sender"
     },
     "settle": {
-      "title": "Settle transfer",
       "back": "Back to stock",
       "lost": "Lost",
       "arrived": "Arrived after all",
@@ -691,7 +691,8 @@
       "counting": "Counting",
       "submitted": "Waiting for approval",
       "approved": "Approved",
-      "rejected": "Cancelled"
+      "rejected": "Cancelled",
+      "unchecked": "Waiting for a check"
     },
     "list": {
       "start": "Start stock take",
@@ -807,7 +808,7 @@
       "title": "Approve stock take",
       "missingAsZero": "Set uncounted stock to 0",
       "missingAsZeroCaption": "{count} items were not counted but still have stock. When on, their stock becomes 0.",
-      "adjust": "{count} items are set to what was counted.",
+      "adjust": "{count} items will be set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
       "note": "Note (optional)",
       "submit": "Approve",
@@ -820,7 +821,9 @@
         "nothingCounted": "Nothing has been counted."
       },
       "serverJudges": "The value short cannot be seen here. The server checks it against your limit, {amount}. Above it, a store owner needs to approve.",
-      "unpriced": "Some missing items have no buy price yet, so their value is not included."
+      "unpriced": "Some missing items have no buy price yet, so their value is not included.",
+      "refused": "The approval was refused. {reason}",
+      "zeroed": "{count} items nobody counted become 0."
     },
     "reject": {
       "action": "Cancel stock take",
@@ -966,7 +969,7 @@
     "moveTitle": "Choose a category for {count} items",
     "moveAsk": "Move {count} items to {name}?",
     "moved": "{count} items moved to {name}.",
-    "losing": "Details of {count} items have no field in {name} and will be removed.",
+    "losing": "Fields such as colour on {count} items will be removed, because {name} does not have them.",
     "moveConfirm": "Move",
     "archiveTitle": "Archive {count} items?",
     "archived": "{count} items archived.",
@@ -1056,7 +1059,7 @@
       "noPrice": "No sell price yet",
       "cut": "Too long, shortened",
       "variantsApart": "Variant becomes its own item",
-      "twice": "Duplicate row",
+      "twice": "Already in another row, not imported again",
       "stockedHere": "Already here, stock not added",
       "storePrice": "This store’s price",
       "archived": "Archived. Make it active in Items, then import again"
@@ -1270,7 +1273,8 @@
       "title": "Discard these labels?",
       "message": "The chosen items are not kept."
     },
-    "printNone": "Print labels"
+    "printNone": "Print labels",
+    "askPrice": "Some parts have no sell price yet. Ask the owner to set it, or print without prices."
   },
   "everywhere": {
     "items": "Items",

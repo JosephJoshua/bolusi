@@ -39,7 +39,7 @@ test('the parts running low become an order draft per supplier', async ({ page }
   await shoot(page, 'restock', 'phone-03-left-out');
   await page.getByTestId(`${id}.back`).first().click();
   await page
-    .getByText(/^Buat pesanan dan\spermintaan$/)
+    .getByText(/^Buat pesanan$/)
     .last()
     .click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(

@@ -227,7 +227,8 @@
     "less": "Kurang {count}",
     "same": "Sesuai",
     "notNumber": "Isi dengan angka, paling banyak {max}.",
-    "farAbove": "Jumlah ini jauh di atas stok tercatat. Tekan Simpan koreksi lagi jika sudah benar."
+    "farAbove": "Jumlah ini jauh di atas stok tercatat. Tekan Simpan koreksi lagi jika sudah benar.",
+    "isBarcode": "Ini barcode, bukan jumlah. Hapus, lalu isi jumlah barang."
   },
   "detail": {
     "stockHere": "Stok di toko ini",
@@ -302,7 +303,7 @@
     "picked": "Dipilih",
     "fitsDevice": "Cocok untuk {model}",
     "otherParts": "Sparepart lain",
-    "overStock": "Lebih {extra} dari stok.",
+    "overStock": "Lebih {extra} dari stok. Periksa jumlahnya.",
     "searchMore": "Cari untuk melihat sparepart lain.",
     "putBackRusakMessage": "{name} masuk ke Rusak dan tidak bisa digunakan lagi.",
     "rusakNote": "Kerusakan",
@@ -471,8 +472,8 @@
       "excelNumber": "Excel memotong barcode ini. Ubah format kolomnya menjadi Teks, lalu salin lagi."
     },
     "saved": "{count} barang disimpan.",
-    "left": "{count} baris belum disimpan. Periksa yang ditandai merah.",
-    "blocked": "{count} belum lengkap",
+    "left": "{count} baris belum disimpan. Periksa baris {n} dulu.",
+    "blocked": "{count} perlu diperbaiki",
     "save": "Simpan {count} barang",
     "saving": "Menyimpan {done} dari {total}…",
     "hint": {
@@ -487,7 +488,7 @@
     "switchMessage": "Baris yang belum disimpan akan dihapus.",
     "switchConfirm": "Ganti",
     "leaveMessage": "Baris yang belum disimpan akan hilang.",
-    "ignored": "Kolom yang tidak dimasukkan: {headings}."
+    "ignored": "{headings} belum ikut. Isi setelah barang disimpan."
   },
   "transfer": {
     "section": "Kiriman",
@@ -581,7 +582,6 @@
       "back": "{count} diambil kembali pengirim"
     },
     "settle": {
-      "title": "Selesaikan kiriman",
       "back": "Kembali ke stok",
       "lost": "Hilang",
       "arrived": "Sampai belakangan",
@@ -691,7 +691,8 @@
       "counting": "Sedang dihitung",
       "submitted": "Menunggu persetujuan",
       "approved": "Disetujui",
-      "rejected": "Dibatalkan"
+      "rejected": "Dibatalkan",
+      "unchecked": "Menunggu pemeriksaan"
     },
     "list": {
       "start": "Mulai stok opname",
@@ -807,7 +808,7 @@
       "title": "Setujui opname",
       "missingAsZero": "Jadikan 0 stok yang belum dihitung",
       "missingAsZeroCaption": "{count} barang belum dihitung tetapi masih punya stok. Jika aktif, stoknya menjadi 0.",
-      "adjust": "{count} barang disesuaikan ke jumlah yang dihitung.",
+      "adjust": "{count} barang disesuaikan ke hasil hitung.",
       "adjustNone": "Tidak ada selisih. Stok tetap.",
       "note": "Catatan (opsional)",
       "submit": "Setujui",
@@ -820,7 +821,9 @@
         "nothingCounted": "Belum ada barang yang dihitung."
       },
       "serverJudges": "Nilai barang yang kurang tidak bisa dilihat di sini. Server memeriksanya dengan batas Anda, {amount}. Jika lebih, pemilik toko perlu menyetujui.",
-      "unpriced": "Sebagian barang yang kurang belum punya harga beli, jadi nilainya belum termasuk."
+      "unpriced": "Sebagian barang yang kurang belum punya harga beli, jadi nilainya belum termasuk.",
+      "refused": "Persetujuan ditolak. {reason}",
+      "zeroed": "{count} barang yang belum dihitung menjadi 0."
     },
     "reject": {
       "action": "Batalkan opname",
@@ -966,7 +969,7 @@
     "moveTitle": "Pilih kategori untuk {count} barang",
     "moveAsk": "Pindahkan {count} barang ke {name}?",
     "moved": "{count} barang dipindahkan ke {name}.",
-    "losing": "Nilai kolom pada {count} barang tidak ada di kategori {name} dan akan dihapus.",
+    "losing": "Kolom seperti warna pada {count} barang akan dihapus, karena tidak ada di kategori {name}.",
     "moveConfirm": "Pindahkan",
     "archiveTitle": "Arsipkan {count} barang?",
     "archived": "{count} barang diarsipkan.",
@@ -1056,7 +1059,7 @@
       "noPrice": "Belum ada harga jual",
       "cut": "Terlalu panjang, dipotong",
       "variantsApart": "Varian menjadi barang sendiri",
-      "twice": "Baris ganda",
+      "twice": "Sudah ada di baris lain, tidak diimpor lagi",
       "stockedHere": "Sudah ada, stok tidak ditambah",
       "storePrice": "Harga toko ini",
       "archived": "Diarsipkan. Aktifkan dulu di Barang, lalu impor lagi"
@@ -1270,7 +1273,8 @@
       "title": "Batalkan cetak label?",
       "message": "Barang yang dipilih tidak disimpan."
     },
-    "printNone": "Cetak label"
+    "printNone": "Cetak label",
+    "askPrice": "Ada barang yang belum ada harga jualnya. Minta pemilik mengaturnya, atau cetak tanpa harga."
   },
   "everywhere": {
     "items": "Barang",

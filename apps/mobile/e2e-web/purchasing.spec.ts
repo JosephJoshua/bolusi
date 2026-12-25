@@ -245,11 +245,10 @@ test('a delivery whose parts already left says why it cannot be voided', async (
   await shoot(page, 'cost-from-bill');
   // Nothing else is left to do on it, so the action stands at the end of the page.
   await tap(page, 'purchasing.order.voidReceipt');
-  await expect(
-    page.getByText(/tidak bisa dibatalkan karena sebagian barangnya sudah tidak\sada di\sstok/),
-  ).toHaveCount(1);
+  // The reason, and nothing to press: what cannot be done has no button.
+  await expect(page.getByTestId('purchasing.voidReceipt.blocked')).toBeVisible();
   await expect(page.getByTestId('purchasing.voidReceipt.reason.field')).toHaveCount(0);
-  await expect(page.getByTestId('purchasing.voidReceipt.primary').last()).toBeDisabled();
+  await expect(page.getByTestId('purchasing.voidReceipt.primary')).toHaveCount(0);
   await shoot(page, 'void-receipt-blocked');
 });
 

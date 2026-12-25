@@ -31,7 +31,8 @@ import { submitQuestion, useApplyOpname, useSubmitOpname } from '../../opname/ac
 import type { OpnameReview, OpnameRow, OpnameSheetLine } from '../../opname/queries.js';
 import { opnameProgressText, opnameScopeText } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
-import { stageChip } from './stage.js';
+import type { OpnameApproval } from '../../opname/approval-state.js';
+import { opnameStageChip, readApprovals, refusedApprovalText } from '../../opname/approval.js';
 
 export interface OpnameDetailProps {
   readonly opnameId: string;
@@ -83,11 +84,12 @@ export function OpnameDetail({
   const submit = useSubmitOpname(opnameId, () => setSubmitted(true));
   const query = useInventoryQuery(
     async (rt) => {
-      const [sheet, review, categories, papers] = await Promise.all([
+      const [sheet, review, categories, papers, approvals] = await Promise.all([
         rt.query('opnameSheet', { opnameId }),
         runs ? rt.query('opnameReview', { opnameId }) : null,
         rt.query('listCategories', { includeArchived: true }),
         rt.query('opnameSheets', { opnameId }),
+        readApprovals(rt, [opnameId]),
       ]);
       const found = sheet.rows[0];
       return found === undefined
@@ -97,12 +99,14 @@ export function OpnameDetail({
             review: review?.rows[0] ?? null,
             categories: categories.rows,
             papers: papers.rows.length,
+            approval: approvals[opnameId],
           };
     },
     `opname.detail:${opnameId}:${String(reloadNonce)}`,
   );
   const loaded = query.status === 'ready' ? query.data : undefined;
   const opname = loaded?.opname;
+  const refused = opname?.stage === 'submitted' ? refusedApprovalText(loaded?.approval) : null;
   const question = opname === undefined ? null : submitQuestion(opname);
   const counting = opname?.stage === 'counting';
   const primary: 'submit' | 'approve' | null =
@@ -136,6 +140,11 @@ export function OpnameDetail({
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
+      pageBanner={
+        refused === null ? undefined : (
+          <Banner variant="danger" message={refused} testID={`${testID}.refused`} />
+        )
+      }
       banner={
         errorCode !== null ? (
           <ActionErrorBanner
@@ -171,6 +180,7 @@ export function OpnameDetail({
                 ? 'inventory.opname.submit.action'
                 : 'inventory.opname.approve.action',
             )}
+            variant={refused === null ? 'primary' : 'secondary'}
             onPress={() => {
               if (primary === 'submit') setConfirmSubmit(true);
               else onApprove(opname);
@@ -218,7 +228,14 @@ export function OpnameDetail({
         {(data) =>
           data === undefined
             ? null
-            : renderOpname(data.opname, data.lines, data.review, data.categories, data.papers)
+            : renderOpname(
+                data.opname,
+                data.lines,
+                data.review,
+                data.categories,
+                data.papers,
+                data.approval,
+              )
         }
       </QueryView>
     </AppShell>
@@ -230,8 +247,9 @@ export function OpnameDetail({
     review: OpnameReview | null,
     categories: Parameters<typeof opnameScopeText>[1],
     papers: number,
+    approval: OpnameApproval | undefined,
   ): React.JSX.Element {
-    const chip = stageChip(row.stage);
+    const chip = opnameStageChip(runtime, row, approval);
     const open = row.stage === 'counting' || row.stage === 'submitted';
     const counters = row.counters.map((counter) => counter.name ?? '').filter(Boolean);
     const facts = [
@@ -243,7 +261,7 @@ export function OpnameDetail({
         ? []
         : [
             ti('inventory.opname.detail.closed', {
-              stage: chip.label,
+              stage: ti(`inventory.opname.stage.${row.stage}`),
               date: formatDayTimeInText(row.closedAt),
               name: row.closedByName ?? '',
             }),

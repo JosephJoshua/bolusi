@@ -149,7 +149,7 @@ describe('Kirim barang', () => {
   test('more than is in stock says the stock and how many it is over', () => {
     const caption = sendLineCaption({ itemId: 'lcd', name: 'LCD', onHand: 2, qty: 5 }, false)!;
     expect([plain(caption.text), caption.warning]).toEqual([
-      'Stok di sini 2 · Lebih 3 dari stok.',
+      'Stok di sini 2 · Lebih 3 dari stok. Periksa jumlahnya.',
       true,
     ]);
   });

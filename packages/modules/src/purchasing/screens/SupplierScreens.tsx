@@ -38,6 +38,7 @@ export function SupplierForm({
     runner,
     name,
     setName,
+    nameTaken,
     phone,
     setPhone,
     note,
@@ -89,6 +90,7 @@ export function SupplierForm({
           label={tp('purchasing.supplier.name')}
           value={name}
           onChangeText={setName}
+          errorMessage={nameTaken}
           autoCapitalize="words"
           maxLength={MAX_SUPPLIER_NAME}
           testID={`${testID}.name`}

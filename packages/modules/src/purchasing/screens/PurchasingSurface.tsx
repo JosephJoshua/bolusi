@@ -842,6 +842,10 @@ export function PurchasingSurface({
               );
             }}
             onCancel={closeBillForm}
+            onOpenBill={(billId) => {
+              setBillWriting(null);
+              openBill(billId);
+            }}
             dirty={billWriting !== null && billDraftChanged(billDraft, billWriting.from)}
             onRegisterDiscardGuard={registerGuard}
           />

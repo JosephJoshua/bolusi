@@ -106,10 +106,6 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
     return map;
   }, [rows, read]);
 
-  // Rows marked red; a row still being typed is not counted until saving is tried.
-  const blocked = read.filter(
-    (r) => r.filled && Object.values(r.problems).some((p) => p.tone === 'danger'),
-  ).length;
   const pick = (value: string): void => {
     const id = value === NONE ? null : value;
     if (dirty) setPendingCategory(id);
@@ -181,7 +177,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
       {entry.notice === null ? null : (
         <div className="px-6 pb-3">
           <Banner
-            tone={entry.left > 0 ? 'warning' : 'success'}
+            tone={entry.blocked > 0 ? 'warning' : 'success'}
             message={entry.notice}
             onDismiss={entry.clearNotice}
             dismissLabel={t('core.action.close')}
@@ -191,7 +187,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
       {ignored.length === 0 ? null : (
         <div className="px-6 pb-3">
           <Banner
-            tone="info"
+            tone="warning"
             message={ti('inventory.bulk.ignored', { headings: ignored.join(', ') })}
             onDismiss={() => setIgnored([])}
             dismissLabel={t('core.action.close')}
@@ -211,9 +207,9 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
         onPasted={setIgnored}
         historyKey={entry.saves}
         aside={
-          blocked > 0 ? (
+          entry.blocked > 0 ? (
             <span className="font-semibold text-danger" data-testid={`${testId}.blocked`}>
-              {ti('inventory.bulk.blocked', { count: formatNumber(blocked) })}
+              {ti('inventory.bulk.blocked', { count: formatNumber(entry.blocked) })}
             </span>
           ) : undefined
         }

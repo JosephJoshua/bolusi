@@ -36,6 +36,8 @@ export function CountStep({
     runner,
     counted,
     setCounted,
+    setInvalid,
+    invalid,
     note,
     setNote,
     caption,
@@ -79,13 +81,13 @@ export function CountStep({
           label={ti('inventory.count.counted')}
           value={counted}
           onChange={setCounted}
-          onInvalid={() => setCounted(null)}
+          onInvalid={setInvalid}
           max={MAX_TYPED_COUNT}
           decreaseLabel={ti('inventory.stepper.decrease')}
           increaseLabel={ti('inventory.stepper.increase')}
           limitLabel={limitText}
-          caption={farAbove ? ti('inventory.count.farAbove') : caption}
-          captionTone={needsReason || farAbove || counted === null ? 'warning' : 'muted'}
+          caption={invalid ?? (farAbove ? ti('inventory.count.farAbove') : caption)}
+          captionTone={invalid !== null ? 'danger' : needsReason || farAbove ? 'warning' : 'muted'}
           testID={`${testID}.counted`}
         />
         <TextInput

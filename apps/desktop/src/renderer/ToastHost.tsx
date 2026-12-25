@@ -34,8 +34,9 @@ function ShownToasts({ collapsed }: { readonly collapsed: boolean }): React.JSX.
   return (
     <div
       className={clsx(
-        // Above dialogs (z-50): a step done in one says so over it, never half hidden by a scrim.
-        'pointer-events-none fixed bottom-14 right-4 z-[60] flex',
+        // Above dialogs (z-50): a step done in one says so over the scrim. A dialog reaches down to
+        // the window's bottom but stays under the top bar, so the note then takes the bar's room.
+        'pointer-events-none fixed bottom-14 right-4 z-[60] flex [body:has([role=dialog])_&]:inset-x-4 [body:has([role=dialog])_&]:bottom-auto [body:has([role=dialog])_&]:top-1 [body:has([role=dialog])_&]:justify-center',
         // The page starts after the sidebar (AppShell's 64 or 232 px), with its 24 px gutter.
         collapsed ? 'left-[88px]' : 'left-[256px]',
       )}

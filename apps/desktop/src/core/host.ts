@@ -2032,6 +2032,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const load = inventoryFor(userId).loadPhoto;
       return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);
     },
+    'inventory.opnameApprovals': (userId: string, opnameIds: readonly string[]) =>
+      inventoryFor(userId).opnameApprovals?.(opnameIds) ?? Promise.resolve({}),
     // The business's other stores (where a Kiriman goes) and what kind of store this PC is in.
     'inventory.otherStores': (userId: string) =>
       inventoryFor(userId).otherStores?.() ?? Promise.resolve([]),

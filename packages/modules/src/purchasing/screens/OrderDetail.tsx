@@ -6,7 +6,7 @@
  * VoidReceiptStep — void a delivery recorded by mistake, with the reason. It stays in the history.
  */
 import { t } from '@bolusi/i18n';
-import { color, ConfirmSheet, space, Text, TextInput, type } from '@bolusi/ui';
+import { Banner, color, ConfirmSheet, space, Text, TextInput, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -175,11 +175,16 @@ export function VoidReceiptStep({
       title={tp('purchasing.receiptVoid.title')}
       dirty={form.reason.trim() !== ''}
       onBack={onCancel}
-      primaryLabel={tp('purchasing.receiptVoid.confirm')}
-      primaryVariant="destructive"
-      onPrimary={form.save}
-      primaryDisabled={!form.ready}
-      primaryHint={form.blocked ? form.consequence : tp('purchasing.bill.voidReasonFirst')}
+      // A delivery that cannot be voided says why and what to do: there is nothing to press.
+      {...(form.blocked
+        ? {}
+        : {
+            primaryLabel: tp('purchasing.receiptVoid.confirm'),
+            primaryVariant: 'destructive' as const,
+            onPrimary: form.save,
+            primaryDisabled: !form.ready,
+            primaryHint: tp('purchasing.bill.voidReasonFirst'),
+          })}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
@@ -191,8 +196,11 @@ export function VoidReceiptStep({
       </Text>
       <Text style={styles.meta}>{order.orderNumber}</Text>
       <Text style={styles.meta}>{form.summary}</Text>
-      {/* A delivery that cannot be voided says why over its button, and asks nothing. */}
-      {form.blocked ? null : (
+      {form.blocked ? (
+        <View style={styles.stepReason}>
+          <Banner variant="warning" message={form.consequence} testID={`${testID}.blocked`} />
+        </View>
+      ) : (
         <>
           <Text style={[styles.meta, styles.stepHint]}>{form.consequence}</Text>
           <View style={styles.stepReason}>

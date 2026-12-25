@@ -19,10 +19,10 @@ import type { DocumentPrinter } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useApplyOpname } from '../opname/actions.js';
+import { opnameStageChip, readApprovals, refusedApprovalText } from '../opname/approval.js';
 import { useSheetScanOffered } from '../opname/sheet-scan-form.js';
 import type { OpnameRow, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
-  OPNAME_STAGE_CHIP,
   opnameProgressText,
   opnameScopeText,
   sheetLabel,
@@ -78,22 +78,25 @@ export function OpnameWork({
   const [filter, setFilter] = useState<SheetFilter>('all');
 
   const query = useInventoryQuery(async (rt) => {
-    const [sheet, review, papers] = await Promise.all([
+    const [sheet, review, papers, approvals] = await Promise.all([
       rt.query('opnameSheet', { opnameId: initial.id }),
       runs ? rt.query('opnameReview', { opnameId: initial.id }) : null,
       rt.query('opnameSheets', { opnameId: initial.id }),
+      readApprovals(rt, [initial.id]),
     ]);
     return {
       sheet: sheet.rows[0] ?? null,
       review: review?.rows[0] ?? null,
       papers: papers.rows,
+      approval: approvals[initial.id],
     };
   }, `desk.opname.work:${initial.id}`);
   const loaded = query.status === 'ready' ? query.data : null;
   const opname = loaded?.sheet?.opname ?? initial;
   const review = loaded?.review ?? null;
   const open = opname.stage === 'counting' || opname.stage === 'submitted';
-  const chip = OPNAME_STAGE_CHIP[opname.stage];
+  const chip = opnameStageChip(runtime, opname, loaded?.approval);
+  const refused = opname.stage === 'submitted' ? refusedApprovalText(loaded?.approval) : null;
   const closed =
     opname.closedAt === null
       ? null
@@ -195,11 +198,7 @@ export function OpnameWork({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <RecordNumber value={opname.opnameNumber} size="title" />
             <span data-testid={`${testId}.stage`}>
-              <Chip
-                label={ti(`inventory.opname.stage.${opname.stage}`)}
-                icon={CHIP_ICON[chip.icon]}
-                tone={chip.tone}
-              />
+              <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
             </span>
             <span className="break-words text-body text-text">
               {opnameScopeText(opname, categories)}
@@ -276,7 +275,7 @@ export function OpnameWork({
           {opname.stage === 'submitted' && approves ? (
             <Button
               label={ti('inventory.opname.approve.action')}
-              variant="primary"
+              variant={refused === null ? 'primary' : 'secondary'}
               icon={ClipboardCheck}
               onClick={() => setTask('approve')}
               data-testid={`${testId}.approve`}
@@ -307,6 +306,11 @@ export function OpnameWork({
         </div>
       </div>
 
+      {refused === null ? null : (
+        <div className="px-6 py-3" data-testid={`${testId}.refused`}>
+          <Banner tone="danger" message={refused} />
+        </div>
+      )}
       {apply.message === null && apply.runner.errorCode === null ? null : (
         <div className="flex flex-col gap-2 px-6 pt-3">
           <ActionError errorCode={apply.runner.errorCode} onDismiss={apply.runner.clearError} />
