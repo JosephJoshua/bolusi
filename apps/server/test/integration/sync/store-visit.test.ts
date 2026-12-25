@@ -784,4 +784,69 @@ describe('with the production registry', () => {
     expect((await push(w.phone, no)).map((r) => r.status)).toEqual(['rejected']);
     expect(await w.standing()).toEqual({ outcome: 'cancelled', status: 'approved' });
   });
+
+  test('an approval the server has already led nothing: its id is no way into another store', async () => {
+    const w = await askedAtB();
+    const no = w.reject(w.phone, w.owner);
+    expect((await push(w.phone, [no])).map((r) => r.status)).toEqual(['accepted']);
+    // The rejection's own id on an approval of the request, with the cancel behind it.
+    const forged = w.phone.builder.append({
+      id: no.id,
+      type: 'approvals.request_approved',
+      entityType: 'approval_request',
+      entityId: no.entityId,
+      payload: { note: null },
+      storeId: w.storeB,
+      userId: w.owner,
+      timestamp: no.timestamp + 1_000,
+    });
+    const cancel = w.cancel(w.phone, w.owner, 0, forged.timestamp);
+    expect((await push(w.phone, [forged, cancel])).map((r) => r.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+    expect(await w.standing()).toEqual({ outcome: 'received', status: 'rejected' });
+    // Said again, it gets the same answer, and the phone's later changes still come in.
+    expect((await push(w.phone, [forged, cancel])).map((r) => r.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+  });
+
+  test('an approval sent again whole, its answer lost, is all duplicates, and the phone goes on', async () => {
+    const w = await askedAtB();
+    const ops = [w.approve(w.phone, w.owner), w.cancel(w.phone, w.owner)];
+    await push(w.phone, ops);
+    const next = w.phone.builder.append({
+      type: 'auth.user_switched',
+      entityType: 'auth_session',
+      payload: { userId: w.owner },
+      storeId: w.storeA,
+      userId: w.owner,
+    });
+    expect((await push(w.phone, [...ops, next])).slice(0, 2).map((r) => r.status)).toEqual([
+      'duplicate',
+      'duplicate',
+    ]);
+    expect((await push(w.phone, ops.slice(1)))[0]?.status).toBe('duplicate');
+    expect(await w.standing()).toEqual({ outcome: 'cancelled', status: 'approved' });
+  });
+
+  test('an approval sent again under its id takes no second decision along', async () => {
+    const w = await askedAtB();
+    const approval = w.approve(w.phone, w.owner);
+    const cancel = w.cancel(w.phone, w.owner);
+    await push(w.phone, [approval, cancel]);
+    const { id, type, entityType, entityId, payload, timestamp } = approval;
+    const again = w.phone.builder.append({
+      ...{ id, type, entityType, entityId, payload, timestamp },
+      storeId: w.storeB,
+      userId: w.owner,
+    });
+    const second = w.cancel(w.phone, w.owner, 0, timestamp);
+    expect(await push(w.phone, [again, second])).toMatchObject([
+      { status: 'duplicate' },
+      { status: 'rejected', code: 'SCOPE_VIOLATION' },
+    ]);
+  });
 });

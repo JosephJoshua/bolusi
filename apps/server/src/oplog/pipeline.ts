@@ -60,7 +60,7 @@ import { insertOperationRowUnlessIdTaken } from './persist.js';
 import { lockTenantCounter, readTenantCounter, storeTenantCounter } from './server-seq.js';
 import { isClockSkewed } from './skew.js';
 import { classifyChain, type ChainHead } from './steps/chain.js';
-import { findRefusal, loadBatchVerdicts } from './steps/dedupe.js';
+import { findRefusal, isLogged, loadBatchVerdicts } from './steps/dedupe.js';
 import {
   checkDecisionProof,
   createDecisionProofs,
@@ -474,7 +474,7 @@ async function judgeBatch(
       }
 
       // 1. dedupe (05 §5): a replay consumes nothing, and a refused op is answered as before.
-      if (verdicts.accepted.has(op.id)) {
+      if (isLogged(verdicts, op)) {
         // One exception spends a position: a re-enrolled phone re-signs the changes its old
         // registration saved under its new device (core auth/carry-over.ts), and one the server
         // already took (its answer was lost) arrives at the new device's next chain position. It is
@@ -558,6 +558,12 @@ async function judgeBatch(
 
       // From here on the op is proven to be this device's, at its next chain position, so every
       // refusal below spends that position (`refuse`) instead of stranding the device's later ops.
+
+      // Another change under an id the log already holds (`isLogged`): only a tampered client's.
+      if (verdicts.accepted.has(op.id)) {
+        await refuse(op, 'RULE_VIOLATED', ID_TAKEN_REFUSAL);
+        return;
+      }
 
       // 4a. clock: last-writer-wins orders by device timestamp, so an op stamped in the future would
       // beat every honest change until then. A clock that far ahead is worth an owner's attention.
@@ -730,7 +736,7 @@ async function judgeBatch(
       }
       if (careful) await sql`RELEASE SAVEPOINT push_op`.execute(db);
       nextServerSeq += 1;
-      verdicts.accepted.add(op.id);
+      verdicts.accepted.set(op.id, op);
 
       if (clockSkewFlagged) {
         await anomaly(
@@ -789,8 +795,6 @@ async function judgeBatch(
         continue;
       }
       if (unit.leads) units = unitsFrom(unit.end + 1);
-      const ledFromHere =
-        unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type);
       const span = ops.slice(unit.start, unit.end + 1);
       index = unit.end;
       // A full batch can end inside a command whose unit's rest is still on the device: answered as
@@ -831,7 +835,15 @@ async function judgeBatch(
       // their own: one refused does not refuse the unit, and a unit refused re-judges them as ever.
       const carried = new Set(unit.carried.map((at) => ops[at]!.id));
       await sql`SAVEPOINT push_unit`.execute(db);
-      for (const op of span) await processOp(op, null, ledFromHere);
+      // Its decision may be written from here as the lead may, when the lead is taken in this very
+      // unit (refused, it refuses them all). One the log already holds takes nothing along: its
+      // decision came with it, so an honest resend is all duplicates.
+      const leadMay = unit.leads && unit.complete && deps.registry.anyStore(ops[unit.start]!.type);
+      let ledFromHere = false;
+      for (const op of span) {
+        await processOp(op, null, ledFromHere);
+        if (op === span[0]) ledFromHere = leadMay && results.at(-1)?.status !== 'duplicate';
+      }
       const answers = results.slice(before.results).filter((answer) => !carried.has(answer.id));
       const rejected = answers.find((answer) => answer.status === 'rejected');
       const took = answers.some((answer) => answer.status === 'accepted');

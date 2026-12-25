@@ -977,3 +977,17 @@ test('two devices record one phone back from outside: one repair, and the cash p
   await s.pcHears(40);
   expect(await s.pushPc(50, [back(id(0x546), 90_000)])).toEqual(['repair.refusal.notOutside']);
 });
+
+test('a kasbon’s record under an id the log holds for something else leaves no money out alone', async () => {
+  const s = await store(7516);
+  const [money, record] = kasbon(0x30, 100_000);
+  const known = id(0x5f0);
+  expect(await s.pushPc(1, [{ ...bank(true), id: known }])).toEqual(['accepted']);
+  const results = await s.pushPc(2, [money!, { ...record!, id: known }]);
+  expect(results[0]).toContain('platform.refusal.idTaken');
+  expect(results[1]).toContain('platform.refusal.idTaken');
+  const out = await db.selectFrom('moneyEntries').select('id').execute();
+  expect(out).toEqual([]);
+  // The PC is not stuck behind it.
+  expect(await s.pushPc(3, kasbon(0x31, 100_000))).toEqual(ACCEPTED);
+});
