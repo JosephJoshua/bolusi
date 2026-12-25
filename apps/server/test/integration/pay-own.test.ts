@@ -95,6 +95,16 @@ test('a person reads their own salary and kasbon, and nobody else’s', async ()
   expect(theirs.statement.kasbon?.balance).toBe(0);
 });
 
+test('early in a month, last month’s pay is the one shown until it is paid, as the owner sees it', async () => {
+  h.clock.set(Date.parse('2026-11-20T03:00:00Z'));
+  const { budi, device } = await setup();
+  const january = Date.parse('2027-01-02T03:00:00Z');
+  h.clock.set(january);
+  const res = await own(device.token, await asPerson(h, device.token, budi), january);
+  const { statement } = (await res.json()) as { statement: PayStatement };
+  expect(statement).toMatchObject({ month: '2026-12', paidThisMonth: false });
+});
+
 test('a shared device names nobody it has not proven', async () => {
   const { budi, device } = await setup();
   // The device token alone, naming Budi without his session: refused, never his figures.

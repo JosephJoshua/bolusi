@@ -333,7 +333,7 @@
     "stockLoss": "Selisih stok",
     "stockLossHint": "Per stok opname: nilai barang yang hilang, dengan harga modal",
     "advance": "Kasbon",
-    "advanceHint": "Per kasbon yang diberikan kepada satu karyawan",
+    "advanceHint": "Per karyawan: total kasbon yang belum lunas, termasuk yang baru",
     "checkAmount": "Jumlah ini sangat besar untuk satu servisan. Periksa kembali.",
     "save": "Simpan",
     "saved": "Batas {role} disimpan.",

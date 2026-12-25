@@ -22,6 +22,7 @@ export {
   type ThrTerms,
 } from './thr.js';
 export { openExtras } from './extras-records.js';
+export { taxContextAt } from './pph21-records.js';
 export { payoutFigures, type PayoutFigures } from './commands.js';
 export {
   BPJS_DEFAULT_RATES,
@@ -35,6 +36,7 @@ export {
 } from './bpjs.js';
 export {
   NO_TAX_CONTEXT,
+  taxMethodOf,
   pasal17,
   PTKP_STATUSES,
   ptkpAmount,

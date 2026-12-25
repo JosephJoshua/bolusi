@@ -262,6 +262,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'two kasbon by a manager, above the limit together': (w) => twice(() => give(w, {}, 'manager')),
   'a kasbon by the counter': (w) => give(w, {}, 'counter'),
   'a kasbon for themselves': (w) => give(w, { userId: w.userOf('manager') }, 'manager'),
+  'a kasbon for an owner': (w) => give(w, { userId: w.userOf('owner') }, 'manager'),
   'a kasbon for someone who does not work here': (w) => give(w, { userId: NOBODY }),
   'a kasbon with an installment above it': (w) => give(w, { installment: 700_000 }),
   'a kasbon of more than the drawer holds': (w) => give(w, { amount: 90_000_000 }),

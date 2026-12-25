@@ -573,7 +573,7 @@ export function useSettleDeposit(
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const kasbon =
-    runtime.kasbonFromDeposit !== undefined && entry.createdBy !== runtime.userId
+    entry.createdBy !== runtime.userId && runtime.takesKasbon?.(entry.createdBy) !== false
       ? runtime.kasbonFromDeposit
       : undefined;
   const choices: readonly DepositSettlement[] =

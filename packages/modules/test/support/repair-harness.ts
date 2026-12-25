@@ -234,6 +234,8 @@ export interface RepairHarness {
    * test can try many next steps from one state. Search caches are not taken back.
    */
   attempt<T>(work: () => Promise<T>): Promise<T>;
+  /** Someone leaves: they hold nothing at this store any more. */
+  deactivate(userId: string): void;
   close(): Promise<void>;
 }
 
@@ -330,6 +332,17 @@ export async function openRepairHarness(
     randomBytes: (n) => prngBytes(prng, n),
   });
 
+  const users = new Map<string, { status: 'active' | 'deactivated' }>(
+    [
+      cashierId!,
+      technicianId!,
+      technician2Id!,
+      zeroUserId!,
+      ownerId!,
+      storeOwnerId!,
+      MANAGER_ID,
+    ].map((id) => [id, { status: 'active' }]),
+  );
   const evaluator = new PermissionEvaluator(
     assemblePermissionRegistry([
       repairModule as unknown as ModulePermissionManifest,
@@ -347,17 +360,7 @@ export async function openRepairHarness(
       load: () =>
         Promise.resolve({
           tenantId,
-          users: new Map(
-            [
-              cashierId!,
-              technicianId!,
-              technician2Id!,
-              zeroUserId!,
-              ownerId!,
-              storeOwnerId!,
-              MANAGER_ID,
-            ].map((id) => [id, { status: 'active' as const }]),
-          ),
+          users,
           roles: new Map<string, DirectoryRole>([
             [
               CASHIER_ROLE,
@@ -753,6 +756,9 @@ export async function openRepairHarness(
       sizeBytes: 9_000_000,
     }),
     attempt,
+    deactivate: (userId) => {
+      users.set(userId, { status: 'deactivated' });
+    },
     close: async () => {
       await db.destroy();
       await driver.close();

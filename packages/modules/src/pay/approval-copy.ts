@@ -17,7 +17,18 @@ export function isClockApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
   return row.kind === PAY_APPROVAL_KIND.clockCorrection;
 }
 
-export function describePayApproval(row: ApprovalRow): ApprovalDescription {
+/** What a kasbon request reads beside itself where it is answered. */
+export interface KasbonAsked {
+  /** Where its money comes from, as a line ("Dari laci kas"): approving fails while that is short. */
+  readonly from: string;
+  /** What would come off pay each month with it, together with what they owe already. */
+  readonly cut: number;
+}
+
+export function describePayApproval(
+  row: ApprovalRow,
+  asked: KasbonAsked | null = null,
+): ApprovalDescription {
   const input = row.input;
   if (isClockApproval(row)) {
     const at = Number(input['at'] ?? 0);
@@ -40,6 +51,10 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
         ? [tpay('pay.approval.balanceAfter', { amount: formatMoney(row.counted) })]
         : []),
       tpay('pay.approval.installment', { amount: formatMoney(Number(input['installment'] ?? 0)) }),
+      ...(row.counted > row.amount && asked !== null
+        ? [tpay('pay.approval.cutAll', { amount: formatMoney(asked.cut) })]
+        : []),
+      ...(asked === null ? [] : [asked.from]),
       // Asked from the kasbon form the two are the same words, which the request shows itself.
       ...(input['reason'] === row.reason
         ? []

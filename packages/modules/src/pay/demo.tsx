@@ -197,7 +197,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           row.voidedAt === null &&
           row.taxGross > 0 &&
           row.month.slice(0, 4) === month.slice(0, 4) &&
-          (through ? row.month <= month : row.month < month),
+          (through || row.month !== month),
       )
       .reduce<TaxYearSoFar>(
         (sum, row) => ({
@@ -436,7 +436,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   };
   const paidInFull = (days: number, revenue: number, cost: number | null): DemoPaidWork => {
     const doneAt = now - days * DAY;
-    return { doneAt, settled: { balance: 0, revenue, lastPaidAt: doneAt }, cost };
+    return { doneAt, settled: { balance: 0, revenue, settledAt: doneAt }, cost };
   };
   /** Servisan handed over and paid before the preview opens: number, charge and part cost. */
   const handedOver = (
@@ -649,6 +649,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const requireStaff = (id: string): void => {
     requireOther(id);
     if (!worksHere(id)) throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
+  };
+  const requireNotOwner = (id: string): void => {
+    if (owners.includes(id)) throw PAY_REFUSALS.refuse('owners', { code: 'VALIDATION_FAILED' });
   };
   /** Someone paid here, or gone from it with pay records here. */
   const requirePayee = (id: string): void => {
@@ -961,6 +964,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         throw MONEY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
       requireStaff(userId(input));
+      requireNotOwner(userId(input));
       if (
         account === SYSTEM_ACCOUNT.openingBalance &&
         advances.some(
@@ -998,6 +1002,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       // Its money is an owner's to settle, as checking the statement is.
       require(MONEY_PERMISSION.checkPayments);
       requireStaff(userId(input));
+      requireNotOwner(userId(input));
       const id = newId('kb');
       const amount = Number(input['amount']);
       const account = String(input['account']);

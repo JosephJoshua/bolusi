@@ -340,6 +340,83 @@ describe('commission on servisan', () => {
     expect((await statement(h, h.technicianId)).commission.owed).toBe(180_000);
   });
 
+  test('keeps the rate of the day it was paid off, whatever is given back or taken off later', async () => {
+    const h = await harness(9111);
+    await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
+    const { itemId } = await stockedLcd(h);
+    const ticketId = await repairedWithLcd(h, itemId);
+    await handedOver(h, ticketId);
+    h.advance(60_000);
+    await h.pay('setStoreCommission', { commissionPercent: 10 }, h.storeOwnerId);
+    h.advance(60_000);
+    const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
+    // The refund lowers the bill first, then the cash goes back: neither is the customer paying.
+    await h.money(
+      'refund',
+      { document, account: 'cash', amount: 50_000, reason: 'Layar tergores', reference: null },
+      h.ownerId,
+    );
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(
+      commissionOn(TOTAL - 50_000 - LCD_COST, 40),
+    );
+    h.advance(60_000);
+    await h.money('reduceCharge', { document, amount: 20_000, reason: 'Potongan' }, h.ownerId);
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(
+      commissionOn(TOTAL - 70_000 - LCD_COST, 40),
+    );
+  });
+
+  test('a debt let go by the owner is earned the day it was, and a payment put right anew', async () => {
+    const h = await harness(9112);
+    await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
+    const { itemId } = await stockedLcd(h);
+    const ticketId = await repairedWithLcd(h, itemId);
+    const document = { kind: 'repair.ticket', id: ticketId, label: 'x' };
+    // Part paid at the handover, the rest a debt.
+    await h.run(
+      'returnDevice',
+      (await paidHandover(h, ticketId, {
+        payments: [{ account: 'cash', amount: 700_000 }],
+        unpaidReason: 'Bayar Jumat',
+      })) as never,
+      h.ownerId,
+    );
+    h.advance(60_000);
+    await h.pay('setStoreCommission', { commissionPercent: 20 }, h.storeOwnerId);
+    h.advance(60_000);
+    await h.money(
+      'reduceCharge',
+      { document, amount: 50_000, reason: 'Pelanggan lama' },
+      h.ownerId,
+    );
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(
+      commissionOn(700_000 - LCD_COST, 20),
+    );
+    h.advance(60_000);
+    await h.pay('setStoreCommission', { commissionPercent: 10 }, h.storeOwnerId);
+    h.advance(60_000);
+    // The payment is cancelled and taken again: paid off when it was taken again.
+    const entries = (
+      (await h.moneyQuery('documentMoney', { kind: document.kind, id: ticketId }, h.ownerId))
+        .rows[0] as unknown as { entries: { id: string; kind: string }[] }
+    ).entries;
+    await h.money(
+      'voidPayment',
+      { entryId: entries.find((one) => one.kind === 'payment_received')!.id, reason: 'Salah' },
+      h.ownerId,
+    );
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(0);
+    h.advance(60_000);
+    await h.money(
+      'receivePayments',
+      { document, payments: [{ account: 'cash', amount: 700_000 }] },
+      h.cashierId,
+    );
+    expect((await statement(h, h.technicianId)).commission.owed).toBe(
+      commissionOn(700_000 - LCD_COST, 10),
+    );
+  });
+
   test('a part with no price waits, then counts once the price is typed', async () => {
     const h = await harness(9105);
     await h.pay('setStoreCommission', { commissionPercent: 40 }, h.storeOwnerId);
@@ -637,6 +714,7 @@ describe('PPh 21', () => {
     expect(
       taxYear('K/0', { months: 12, gross: 120_000_000, pension: 3_600_000, withheld: 0 }),
     ).toEqual({
+      months: 12,
       gross: 120_000_000,
       jabatan: 6_000_000,
       pension: 3_600_000,
@@ -645,6 +723,32 @@ describe('PPh 21', () => {
       tax: 2_595_000,
       withheld: 0,
     });
+  });
+
+  test('a leaver’s months settle the year once, whichever is paid first', async () => {
+    const settled = async (seed: number, months: readonly string[]) => {
+      const h = await harness(seed);
+      h.advance(Date.UTC(2025, 10, 28) - h.now());
+      const userId = h.technicianId;
+      await h.pay('setTerms', { userId, salary: 40_000_000, commissionPercent: null }, h.ownerId);
+      await h.pay('setTaxTerms', { userId, ptkp: 'TK/0' }, h.ownerId);
+      await h.pay('setTax', { on: true }, h.ownerId);
+      await h.money('moveCash', { kind: 'float', amount: 90_000_000, reason: 'Modal' }, h.ownerId);
+      h.deactivate(userId);
+      const input = { userId, salary: 40_000_000, deduction: 0, account: 'cash', note: null };
+      for (const month of months) {
+        await h.pay('payMonth', { ...input, month, at: h.now(), leaving: true }, h.ownerId);
+      }
+      return (
+        (await h.payQuery('payPerson', { userId, at: h.now() }, h.ownerId)).rows[0] as unknown as {
+          taxYear: { gross: number; tax: number; withheld: number };
+        }
+      ).taxYear;
+    };
+    const inOrder = await settled(9172, ['2025-10', '2025-11']);
+    expect(inOrder).toMatchObject({ gross: 80_000_000, withheld: inOrder.tax });
+    expect(inOrder.tax).toBeGreaterThan(0);
+    expect(await settled(9173, ['2025-11', '2025-10'])).toEqual(inOrder);
   });
 
   test('held back each month at TER, and December settles the year', async () => {
@@ -1456,6 +1560,10 @@ describe('in Kas', () => {
 
   test('a kasbon and a repayment are recorded only after their money, and cancelled the same way', async () => {
     const h = await harness(9404);
+    const directory = {
+      holdsPermission: async (userId: string, permission: string) =>
+        h.hasPermission(userId, permission),
+    };
     await kasbon(h, 300_000);
     const grant = await lastOp(h, 'pay.advance_granted');
     const grantMoney = await lastOp(h, 'money.kasbon_granted');
@@ -1468,7 +1576,7 @@ describe('in Kas', () => {
       `0191e000-0000-7000-8000-0000000c0d${n.toString(16).padStart(2, '0')}`;
     // Pushed alone, as a modified app could, a kasbon with no money behind it is refused.
     await expectRefused(
-      h.checkRule({ ...grant, entityId: fresh(1) }),
+      h.checkRule({ ...grant, entityId: fresh(1) }, undefined, directory),
       'VALIDATION_FAILED',
       'pay.refusal.moneyNotRecorded',
     );
