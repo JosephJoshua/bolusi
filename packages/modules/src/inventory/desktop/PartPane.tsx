@@ -52,7 +52,7 @@ import { useLabelsHere } from '../label-form.js';
 import { LabelDialog } from './LabelDialog.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
 import { SendDialog } from './transfer-dialogs.js';
-import { useArchiveMessage, type StockAsk } from '../elsewhere-view.js';
+import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
 
 export interface PartPaneProps {
   readonly itemId: string;
@@ -125,6 +125,7 @@ export function PartPane({
     reloadNonce,
   );
   const archiveMessage = useArchiveMessage(part, task === 'archive');
+  const sendRusak = useSendRusak();
   const shown = done ?? notice;
 
   const setArchived = (row: ItemDetailRow, archived: boolean): void => {
@@ -526,7 +527,8 @@ export function PartPane({
       ...(canCount && !row.archived && row.onHand > 0 ? (['toRusak'] as const) : []),
       ...(canRestore && row.rusak > 0 ? (['fromRusak'] as const) : []),
     ];
-    if (moves.length === 0) return null;
+    const back = sendRusak(row);
+    if (moves.length === 0 && back === null) return null;
     return (
       <div className="-ml-2 flex flex-wrap gap-2" data-testid="inventory.desk.part.rusakActions">
         {moves.map((move) => (
@@ -542,6 +544,18 @@ export function PartPane({
             data-testid={`inventory.desk.part.${move}`}
           />
         ))}
+        {back === null ? null : (
+          <Button
+            label={ti('inventory.transfer.rusak.action')}
+            variant="text"
+            onClick={() => {
+              say(null);
+              setTask({ ask: back });
+            }}
+            disabled={runner.busy}
+            data-testid="inventory.desk.part.sendRusak"
+          />
+        )}
       </div>
     );
   }
@@ -577,12 +591,18 @@ export function PartPane({
     if (typeof task === 'object') {
       return (
         <SendDialog
-          mode="ask"
+          mode={task.ask.place === 'rusak' ? 'send' : 'ask'}
           start={task.ask}
           onClose={() => setTask('none')}
           onDone={() => {
             setTask('none');
-            setDone(ti('inventory.request.done.asked'));
+            setDone(
+              ti(
+                task.ask.place === 'rusak'
+                  ? 'inventory.transfer.done.sent'
+                  : 'inventory.request.done.asked',
+              ),
+            );
           }}
         />
       );

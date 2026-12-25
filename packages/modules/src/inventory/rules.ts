@@ -31,6 +31,7 @@ import {
   INTO_RUSAK_KINDS,
   type RecordedWithStockSourceKind,
   RESTOCK_SOURCE_KINDS,
+  RUSAK_SOURCE_KINDS,
   STOCK_OWNERSHIP,
   type StockPlace,
   type StockSinkKind,
@@ -625,15 +626,17 @@ export function stockReceivedRule(sources: AllStockSourceTargets): Rule {
     const payload = payloadOf<ReceivedPayload>(op);
     await requireStocked(ctx.db, op, payload.itemId);
     await requireOwnership(ctx.db, op, payload.itemId, STOCK_OWNERSHIP[payload.source.kind]);
-    // Only parts a supplier refused go back to Rusak; that source checks it is where they left.
-    if (payload.place === 'rusak' && payload.source.kind !== 'return_refused') {
+    // Broken parts come into Rusak only from the sources that can bring them, each of which checks
+    // the place itself.
+    if (payload.place === 'rusak' && !RUSAK_SOURCE_KINDS.includes(payload.source.kind)) {
       throw refuse('wrongSource', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'place', issue: 'only parts refused on a return come back to Rusak' },
+        details: { field: 'place', issue: 'nothing broken comes from it' },
       });
     }
     const { label } = await sources[payload.source.kind].check({
       op,
+      bySystem: ctx.bySystem === true,
       sourceId: payload.source.id,
       itemId: payload.itemId,
       qty: payload.qty,
@@ -1137,6 +1140,7 @@ interface SentPayload {
   readonly itemId: string;
   readonly qty: number;
   readonly sink: { readonly kind: StockSinkKind; readonly id: string; readonly label: string };
+  readonly place?: 'rusak';
 }
 
 /**
@@ -1173,6 +1177,10 @@ export const stockSentRule: Rule = async (op, ctx) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'sink.id', issue: 'already sent' },
     });
+  }
+  // What a store sends back broken lowers what it owes the Gudang: never more than its Rusak held.
+  if (payload.place === 'rusak') {
+    await requireHeld(ctx.db, op, 'rusak', { ...payload, at: op.timestamp, id: op.entityId });
   }
 };
 

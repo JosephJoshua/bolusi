@@ -7,6 +7,7 @@
 import {
   INVENTORY_CONFLICT_KEY,
   INVENTORY_OP,
+  arrivesFromRusak,
   countLowersStock,
   countOddlyHigh,
   movesIntoRusak,
@@ -67,6 +68,19 @@ export const INVENTORY_TRANSFER_ARRIVAL_VOIDED: InvariantCheck = {
   conflictKey: INVENTORY_CONFLICT_KEY.transferArrivalVoided,
   severity: 'significant',
   fires: () => Promise.resolve(true),
+};
+
+/**
+ * `inventory:rusak_sent_back`: broken parts a store sent back to a Gudang, counted into its Rusak.
+ * What the store owes the Gudang falls with them, on the store's word that they were broken when it
+ * sent them, so the Gudang's owner looks at each. Never refused.
+ */
+export const INVENTORY_RUSAK_SENT_BACK: InvariantCheck = {
+  name: 'inventory:rusak_sent_back',
+  appliesTo: [INVENTORY_OP.transferReceived],
+  conflictKey: INVENTORY_CONFLICT_KEY.rusakSentBack,
+  severity: 'significant',
+  fires: (db, op) => arrivesFromRusak(db as unknown as Parameters<typeof arrivesFromRusak>[0], op),
 };
 
 /**

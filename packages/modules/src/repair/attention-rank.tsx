@@ -68,6 +68,7 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   payOffline: 'loss',
   transferLost: 'loss',
   arrivalVoided: 'other',
+  rusakBack: 'other',
   arrivedLate: 'other',
 };
 
@@ -81,6 +82,8 @@ const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
   kasDifference: 'loss',
   belowZero: 'loss',
   transfersOver: 'loss',
+  // The receiving store waits to hear who pays.
+  transfersBroken: 'waiting',
   uncollected: 'other',
   ordersOverdue: 'other',
   partlyReceived: 'other',

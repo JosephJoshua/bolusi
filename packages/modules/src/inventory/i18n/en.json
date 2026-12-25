@@ -49,7 +49,9 @@
     "consignmentPriced": "Payout set",
     "stockTakenBack": "Titip jual goods taken back",
     "stockOwned": "Goods owner recorded",
-    "itemExchanged": "Goods back in an exchange"
+    "itemExchanged": "Goods back in an exchange",
+    "transferDamageReported": "Broken items reported",
+    "transferDamageWithdrawn": "Broken report taken back"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -123,7 +125,10 @@
     "consignmentBackdated": "This device’s clock is behind. Check the clock and try again.",
     "ownerNotYours": "Only the server records whose goods a movement is.",
     "replacedStands": "The transfer it replaces is not cancelled yet.",
-    "categoryHasOptions": "Items in this category keep stock per option, so its stock field can’t be removed or changed."
+    "categoryHasOptions": "Items in this category keep stock per option, so its stock field can’t be removed or changed.",
+    "damageDecided": "The sending store’s owner already decided who pays.",
+    "damageByOwner": "The sending store’s owner decided this, so it can’t be voided here.",
+    "rusakToGudang": "Broken items can only go to a Gudang."
   },
   "list": {
     "requested": "{count} already requested",
@@ -274,7 +279,9 @@
     "warrantySwap": "Warranty swap {sale}",
     "consignmentIn": "Titip jual from {source}",
     "consignmentOut": "Taken back by {source}",
-    "returnUndone": "Return result {return} undone"
+    "returnUndone": "Return result {return} undone",
+    "transferOutRusak": "Broken items sent on {transfer}",
+    "transferInRusak": "Broken items received from {transfer}"
   },
   "stepper": {
     "decrease": "Fewer",
@@ -557,16 +564,18 @@
       "history": "History",
       "arrival": "Received",
       "line": "{name} × {qty}",
-      "backCount": "{count} back in stock",
+      "backCount": "{count} back in {place}",
       "lostCount": "{count} lost",
       "entry": "{label}: {count} pcs",
       "arrivalVoided": "Receipt voided",
       "voidedBadge": "Voided",
       "voidReason": "Reason: {reason}",
-      "note": "Note: {note}"
+      "note": "Note: {note}",
+      "brokenCount": "{count} broken, awaiting a decision",
+      "damagedCount": "{count} broken, sender pays"
     },
     "outcome": {
-      "back": "Back in stock",
+      "back": "Back in {place}",
       "lost": "Written off",
       "found": "Arrived after all",
       "arrived": "Arrived after all"
@@ -576,7 +585,8 @@
       "settle": "Record shortage",
       "settleOver": "Settle this transfer",
       "cancel": "Cancel transfer",
-      "more": "More"
+      "more": "More",
+      "decide": "Decide who pays"
     },
     "cancel": {
       "title": "Cancel this transfer?",
@@ -602,7 +612,7 @@
     "receive": {
       "title": "Receive transfer",
       "arrived": "Arrived",
-      "save": "Add to stock",
+      "save": "Add to {place}",
       "nothing": "Enter what arrived first.",
       "note": "Note (optional)",
       "sent": "Sent {count}",
@@ -611,7 +621,7 @@
       "back": "{count} taken back by the sender"
     },
     "settle": {
-      "back": "Back to stock",
+      "back": "Back to {place}",
       "lost": "Lost",
       "arrived": "Arrived after all",
       "open": "{count} not arrived",
@@ -621,9 +631,9 @@
       "nothing": "Enter a quantity first.",
       "tooMany": "More than has not arrived.",
       "needReason": "Write the reason first.",
-      "overCaption": "Taken off this store’s stock",
-      "overLost": "Already written off, so this store’s stock stays the same",
-      "overPart": "{count} taken off this store’s stock, the rest was written off"
+      "overCaption": "Taken off this store’s {place}",
+      "overLost": "Already written off, so this store’s {place} stays the same",
+      "overPart": "{count} taken off this store’s {place}, the rest was written off"
     },
     "done": {
       "sent": "Items sent.",
@@ -658,7 +668,7 @@
     "voidArrival": {
       "action": "Void last arrival",
       "title": "Void receipt",
-      "hint": "This store’s stock goes down by {count} and the transfer waits for these items again.",
+      "hint": "{count} leave this store’s {place} and the transfer waits for these items again.",
       "reason": "Reason",
       "reasonFirst": "Write a reason first.",
       "confirm": "Void arrival"
@@ -685,6 +695,65 @@
       "earlierArrived": "The earlier transfer, {number}, has arrived. Ask for a new one with what is missing.",
       "requested": "{store} already asked for {items}. Send from that request so it does not go twice.",
       "openRequest": "Open the request"
+    },
+    "place": {
+      "stock": "stock",
+      "rusak": "Rusak"
+    },
+    "broken": {
+      "chip": "Some are broken",
+      "add": "Some are broken",
+      "remove": "None are broken",
+      "qty": "Broken",
+      "rest": "{count} go into stock",
+      "all": "All broken, none go into stock",
+      "photo": "Photo of the broken items",
+      "needPhoto": "Take a photo of the broken items first.",
+      "note": "What is broken (optional)",
+      "hint": "Broken items don’t go into stock. The owner of {store} decides who pays.",
+      "report": "Report as broken",
+      "reported": "Reported broken",
+      "withdrawn": "Broken report taken back",
+      "withdraw": "Take back the broken report",
+      "withdrawTitle": "Take back the broken report?",
+      "withdrawMessage": "{lines}. These items are awaited again and can be received.",
+      "waitsOn": "{count} broken items wait for the owner of {store} to decide.",
+      "toDecide": "{count} items arrived broken. Decide who pays.",
+      "ownerDecides": "{count} items arrived broken. This store’s owner decides who pays.",
+      "decideTitle": "Who pays?",
+      "open": "{count} broken",
+      "here": "This store",
+      "hereHint": "Goes into Rusak here. {store} doesn’t pay.",
+      "thereHint": "Goes into Rusak there and still counts as received.",
+      "thereHintPriced": "Goes into Rusak there and is still paid at the shipping price.",
+      "decideNote": "Note (optional)",
+      "pickFirst": "Pick who pays first.",
+      "paidHere": "Broken, this store pays",
+      "paidBy": "Broken, {store} pays",
+      "openPhoto": "View photo",
+      "photoMissing": "The photo hasn’t reached this device yet.",
+      "photoMismatch": "This photo doesn’t match its record.",
+      "by": "{name}, {date}",
+      "done": {
+        "reported": "Broken items reported to the sending store.",
+        "receivedSome": "Added to stock. The broken ones were reported to the sending store.",
+        "decided": "Decision saved.",
+        "withdrawn": "Broken report taken back."
+      }
+    },
+    "rusak": {
+      "action": "Send to the Gudang",
+      "title": "Send broken items",
+      "sent": "Broken items. They go into Rusak at {store}.",
+      "received": "Broken items. They go into Rusak here.",
+      "here": "Rusak here {count}",
+      "over": "{name}: only {count} in Rusak.",
+      "leaves": "This store’s Rusak goes down at once.",
+      "goesTo": "Goes to {store}. This store’s Rusak goes down at once.",
+      "done": "Added to Rusak.",
+      "pick": "Nothing in Rusak yet.",
+      "cancel": "Every item goes back into Rusak here.",
+      "parts": "{count} broken items"
     }
   },
   "pick": {

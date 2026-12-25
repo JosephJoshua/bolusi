@@ -52,6 +52,7 @@ import {
   INVENTORY_ODD_COUNT,
   INVENTORY_STOCK_LOWERED,
   INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+  INVENTORY_RUSAK_SENT_BACK,
   INVENTORY_TRANSFER_LOST,
 } from './inventory-conflicts.js';
 import { INVENTORY_OFTEN_FAULTY } from './often-faulty-conflicts.js';
@@ -208,6 +209,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       INVENTORY_INTO_RUSAK,
       INVENTORY_TRANSFER_LOST,
       INVENTORY_TRANSFER_ARRIVAL_VOIDED,
+      INVENTORY_RUSAK_SENT_BACK,
       // One op carries one flag: a correction that leaves the price below the list and removes an
       // accessory is flagged below the list, the graver of the two.
       REPAIR_BELOW_LIST,

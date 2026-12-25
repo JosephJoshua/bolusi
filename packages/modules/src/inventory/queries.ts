@@ -44,7 +44,7 @@ import {
   type StockSourceKind,
 } from './constants.js';
 import { costOnUse, openingCount, openingPriced } from './cost.js';
-import { loadTransferStates } from './transfers/state.js';
+import { loadTransferStates, unanswered } from './transfers/state.js';
 import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
@@ -565,6 +565,8 @@ const itemsNarrowing = z
     partsOnly: z.boolean().default(false),
     /** Only items that keep stock, leaving Jasa out (Kiriman, Belanja, labels). */
     stockOnly: z.boolean().default(false),
+    /** Only items with pieces in Rusak here (broken parts going back to a Gudang). */
+    inRusak: z.boolean().default(false),
     /**
      * Whose goods: `own` for the business's (what an order or a bill may list), `consigned` for any
      * supplier's Titip jual, or a supplier's id for that supplier's. Null lists both.
@@ -692,8 +694,11 @@ export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>>
   const out = new Map<string, number>();
   for (const state of states.values()) {
     if (state.stage !== 'sent' && state.stage !== 'partial') continue;
+    // Broken parts sent back to a Gudang never count as coming, nor pieces that arrived broken.
+    if (state.place === 'rusak') continue;
     for (const line of state.lines) {
-      if (line.missing > 0) out.set(line.itemId, (out.get(line.itemId) ?? 0) + line.missing);
+      const coming = unanswered(line);
+      if (coming > 0) out.set(line.itemId, (out.get(line.itemId) ?? 0) + coming);
     }
   }
   return out;
@@ -839,6 +844,14 @@ function filtered(
     query = query.where('p.consignmentSupplierId', 'is not', null);
   } else if (input.owner !== null) {
     query = query.where('p.consignmentSupplierId', '=', input.owner);
+  }
+  if (input.inRusak) {
+    query = query.where('p.id', 'in', (eb) =>
+      eb
+        .selectFrom(stockByPart(qctx, 'rusak').as('d'))
+        .select('d.itemId')
+        .where('d.onHand', '>', 0),
+    );
   }
   // Jasa never runs low, out or below zero: it keeps no stock.
   if (

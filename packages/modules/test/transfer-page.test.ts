@@ -35,6 +35,8 @@ const line = (over: Partial<TransferLineState> = {}): TransferLineState => ({
   lost: 0,
   found: 0,
   arrivedLate: 0,
+  broken: 0,
+  damaged: 0,
   missing: 4,
   ...over,
 });
@@ -66,7 +68,10 @@ const row = (
     cancelledAt: null,
     cancelledByName: null,
     cancelReason: null,
+    place: 'stock',
+    brokenQty: 0,
     arrivals: [],
+    damages: [],
     settlements: [],
     can: transferActions({ stage, lines, cancelled: stage === 'cancelled' }),
     ...over,
@@ -83,6 +88,7 @@ const arrival: TransferArrivalRow = {
   voidedAt: null,
   voidedByName: null,
   voidReason: null,
+  settlementId: null,
 };
 const price = (over: Partial<ShippingPriceRow> = {}): ShippingPriceRow => ({
   itemId: 'lcd',

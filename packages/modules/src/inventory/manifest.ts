@@ -167,6 +167,8 @@ import {
 import {
   inventoryTransferArrivalLinesTable,
   inventoryTransferArrivalsTable,
+  inventoryTransferDamageLinesTable,
+  inventoryTransferDamagesTable,
   inventoryTransferLinesTable,
   inventoryTransferSettlementLinesTable,
   inventoryTransferSettlementsTable,
@@ -191,6 +193,12 @@ import {
   listTransfersQuery,
   nextTransferNumberQuery,
 } from './transfers/queries.js';
+import {
+  decideBrokenHandler,
+  decideBrokenInput,
+  withdrawTransferDamageHandler,
+  withdrawTransferDamageInput,
+} from './transfers/damage.js';
 import { flaggedTransferRecordsQuery } from './transfers/flags.js';
 
 export const INVENTORY_PERMISSIONS = {
@@ -343,6 +351,8 @@ export function inventoryModuleManifest(
         [INVENTORY_TABLE.transferArrivalLines]: inventoryTransferArrivalLinesTable,
         [INVENTORY_TABLE.transferSettlements]: inventoryTransferSettlementsTable,
         [INVENTORY_TABLE.transferSettlementLines]: inventoryTransferSettlementLinesTable,
+        [INVENTORY_TABLE.transferDamages]: inventoryTransferDamagesTable,
+        [INVENTORY_TABLE.transferDamageLines]: inventoryTransferDamageLinesTable,
         [INVENTORY_TABLE.costs]: inventoryCostsTable,
         [INVENTORY_TABLE.opnames]: inventoryOpnamesTable,
         [INVENTORY_TABLE.opnameRecounts]: inventoryOpnameRecountsTable,
@@ -474,6 +484,16 @@ export function inventoryModuleManifest(
         permission: INVENTORY_PERMISSION.settleTransfer,
         input: settleTransferInput,
         handler: settleTransferHandler,
+      },
+      decideBroken: {
+        permission: INVENTORY_PERMISSION.settleTransfer,
+        input: decideBrokenInput,
+        handler: decideBrokenHandler,
+      },
+      withdrawTransferDamage: {
+        permission: INVENTORY_PERMISSION.receive,
+        input: withdrawTransferDamageInput,
+        handler: withdrawTransferDamageHandler,
       },
       trackTransfer: {
         permission: INVENTORY_PERMISSION.transfer,

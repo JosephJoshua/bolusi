@@ -1,14 +1,21 @@
 // A store transfer's actions on the phone and the PC: sending parts, receiving what arrived,
 // settling what never came (or came over), and cancelling a transfer. The screens only draw them.
 import { formatDayTime, joinFactsWhole } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../../screen-kit/index.js';
 
 import { useInventoryRuntime } from '../runtime.js';
+import type { BrokenPayer } from './damage.js';
 import {
+  brokenOf,
+  canDecide,
   countTotal,
+  decideInput,
+  placeWord,
   receiveInput,
+  receiveProblem,
   receiveStart,
   sendInput,
   settleInput,
@@ -16,12 +23,14 @@ import {
   settleProblem,
   settleCountSet,
   settleStart,
+  type BrokenPayers,
+  type ReceiveProblem,
   type SendDraft,
   type SettleCounts,
   type SettleProblem,
 } from './form.js';
-import { ti } from '../i18n.js';
-import type { TransferArrivalRow, TransferDetailRow } from './queries.js';
+import { ti, type InventoryKey } from '../i18n.js';
+import type { TransferArrivalRow, TransferDamageRow, TransferDetailRow } from './queries.js';
 
 /** Sends a draft; `onDone` gets the new transfer's id. The draft stays with its screen. */
 export function useSendTransfer(onDone: (transferId: string) => void): {
@@ -55,10 +64,26 @@ export interface ReceiveTransferForm {
   readonly runner: ActionRunner;
   readonly counts: Readonly<Record<string, number>>;
   readonly setCount: (itemId: string, qty: number) => void;
+  /**
+   * "Ada yang rusak": how many of each part that came are broken, and the photo that shows it. Null
+   * where broken pieces cannot be reported: no camera, or broken parts sent back to a Gudang.
+   */
+  readonly broken: {
+    readonly shown: boolean;
+    readonly show: () => void;
+    readonly hide: () => void;
+    readonly of: (itemId: string) => number;
+    readonly set: (itemId: string, qty: number) => void;
+    readonly total: number;
+    readonly photo: MediaRef | null;
+    readonly takePhoto: () => void;
+  } | null;
   readonly note: string;
   readonly setNote: (note: string) => void;
-  /** How many parts in all are being received. */
-  readonly total: number;
+  /** Why it cannot be saved yet, or null. */
+  readonly problem: ReceiveProblem | null;
+  /** What saving is called: into stock, or only a report when everything that came is broken. */
+  readonly saveLabel: string;
   readonly dirty: boolean;
   readonly save: () => void;
 }
@@ -66,26 +91,73 @@ export interface ReceiveTransferForm {
 /** What arrived: each line starts at what is still awaited. */
 export function useReceiveTransfer(
   transfer: TransferDetailRow,
-  onDone: () => void,
+  /** Gets what the save did, to say. */
+  onDone: (said: InventoryKey) => void,
 ): ReceiveTransferForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const [start] = useState(() => receiveStart(transfer));
   const [counts, setCounts] = useState(start);
   const [note, setNote] = useState('');
+  const [brokenShown, setBrokenShown] = useState(false);
+  const [brokenCounts, setBrokenCounts] = useState<Readonly<Record<string, number>>>({});
+  const [photo, setPhoto] = useState<MediaRef | null>(null);
+  const draft = { counts: brokenShown ? brokenCounts : {}, photo: brokenShown ? photo : null };
+  const total = countTotal(counts);
+  const brokenTotal = Object.keys(counts).reduce(
+    (sum, itemId) => sum + brokenOf(counts, draft, itemId),
+    0,
+  );
+  const camera = runtime.capturePhoto;
+  const allBroken = brokenTotal > 0 && brokenTotal === total;
   return {
     runner,
+    broken:
+      camera === undefined || transfer.place === 'rusak'
+        ? null
+        : {
+            shown: brokenShown,
+            show: () => setBrokenShown(true),
+            hide: () => setBrokenShown(false),
+            of: (itemId) => brokenOf(counts, draft, itemId),
+            set: (itemId, qty) => setBrokenCounts((now) => ({ ...now, [itemId]: qty })),
+            total: brokenTotal,
+            photo,
+            takePhoto: () => {
+              void runner
+                .run(() => camera({ title: ti('inventory.transfer.broken.photo') }))
+                .then((captured) => {
+                  if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
+                });
+            },
+          },
+    problem: receiveProblem(counts, draft),
+    saveLabel: allBroken
+      ? ti('inventory.transfer.broken.report')
+      : ti('inventory.transfer.receive.save', { place: placeWord(transfer.place) }),
     counts,
     setCount: (itemId, qty) => setCounts((now) => ({ ...now, [itemId]: qty })),
     note,
     setNote,
-    total: countTotal(counts),
-    dirty: JSON.stringify(counts) !== JSON.stringify(start) || note !== '',
+    dirty:
+      JSON.stringify(counts) !== JSON.stringify(start) ||
+      note !== '' ||
+      brokenTotal > 0 ||
+      draft.photo !== null,
     save: () => {
       void runner
-        .run(() => runtime.run('receiveTransfer', receiveInput(transfer, counts, note)))
+        .run(() => runtime.run('receiveTransfer', receiveInput(transfer, counts, note, draft)))
         .then((result) => {
-          if (result !== undefined) onDone();
+          if (result === undefined) return;
+          onDone(
+            allBroken
+              ? 'inventory.transfer.broken.done.reported'
+              : brokenTotal > 0
+                ? 'inventory.transfer.broken.done.receivedSome'
+                : transfer.place === 'rusak'
+                  ? 'inventory.transfer.rusak.done'
+                  : 'inventory.transfer.done.received',
+          );
         });
     },
   };
@@ -130,6 +202,67 @@ export function useSettleTransfer(
     save: () => {
       void runner
         .run(() => runtime.run('settleTransfer', settleInput(transfer, counts, reason)))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+export interface DecideBrokenForm {
+  readonly runner: ActionRunner;
+  readonly payers: BrokenPayers;
+  readonly pick: (itemId: string, payer: BrokenPayer) => void;
+  readonly note: string;
+  readonly setNote: (note: string) => void;
+  /** Every part has its payer. */
+  readonly ready: boolean;
+  readonly dirty: boolean;
+  readonly save: () => void;
+}
+
+/** The sending owner says, part by part, who pays for the pieces that came in broken. */
+export function useDecideBroken(transfer: TransferDetailRow, onDone: () => void): DecideBrokenForm {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  const [payers, setPayers] = useState<BrokenPayers>({});
+  const [note, setNote] = useState('');
+  return {
+    runner,
+    payers,
+    pick: (itemId, payer) => setPayers((now) => ({ ...now, [itemId]: payer })),
+    note,
+    setNote,
+    ready: canDecide(transfer, payers),
+    dirty: Object.keys(payers).length > 0 || note !== '',
+    save: () => {
+      void runner
+        .run(() => runtime.run('decideBroken', decideInput(transfer, payers, note)))
+        .then((result) => {
+          if (result !== undefined) onDone();
+        });
+    },
+  };
+}
+
+/** Takes back a report of broken pieces the owner has not decided on: they are awaited again. */
+export function useWithdrawDamage(onDone: () => void): {
+  readonly runner: ActionRunner;
+  readonly withdraw: (row: TransferDetailRow, damage: TransferDamageRow) => void;
+} {
+  const runtime = useInventoryRuntime();
+  const runner = useActionRunner();
+  return {
+    runner,
+    withdraw: (row, damage) => {
+      void runner
+        .run(() =>
+          runtime.run('withdrawTransferDamage', {
+            transferId: row.id,
+            fromStoreId: row.fromStoreId,
+            damageId: damage.id,
+          }),
+        )
         .then((result) => {
           if (result !== undefined) onDone();
         });
@@ -187,6 +320,7 @@ export function useVoidArrival(
       .map((line) => ti('inventory.transfer.detail.line', { name: line.name, qty: line.qty }))
       .join(', '),
     consequence: ti('inventory.transfer.voidArrival.hint', {
+      place: placeWord(transfer.place),
       count: arrival.lines.reduce((sum, line) => sum + line.qty, 0),
     }),
     ready: reason.trim() !== '',

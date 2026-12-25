@@ -969,6 +969,7 @@ function CounterPages({
         go({ kind: 'purchasing' });
         return;
       case 'transfersOver':
+      case 'transfersBroken':
       case 'transfersLate':
         go({ kind: 'transfers' });
         return;

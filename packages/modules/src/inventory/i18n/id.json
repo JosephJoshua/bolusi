@@ -49,7 +49,9 @@
     "consignmentPriced": "Harga setor diatur",
     "stockTakenBack": "Barang titip jual diambil kembali",
     "stockOwned": "Pemilik barang dicatat",
-    "itemExchanged": "Barang kembali untuk ditukar"
+    "itemExchanged": "Barang kembali untuk ditukar",
+    "transferDamageReported": "Barang rusak dilaporkan",
+    "transferDamageWithdrawn": "Laporan rusak dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Data ini sudah tercatat sebelumnya.",
@@ -123,7 +125,10 @@
     "consignmentBackdated": "Jam perangkat ini tertinggal. Periksa jam, lalu coba lagi.",
     "ownerNotYours": "Catatan pemilik barang hanya dibuat oleh server.",
     "replacedStands": "Kiriman yang digantikannya belum dibatalkan.",
-    "categoryHasOptions": "Kategori ini punya barang dengan stok per pilihan, jadi kolom stoknya tidak bisa dihapus atau diganti."
+    "categoryHasOptions": "Kategori ini punya barang dengan stok per pilihan, jadi kolom stoknya tidak bisa dihapus atau diganti.",
+    "damageDecided": "Pemilik toko pengirim sudah menentukan siapa yang menanggung.",
+    "damageByOwner": "Penerimaan ini keputusan pemilik toko pengirim, jadi tidak bisa dibatalkan di sini.",
+    "rusakToGudang": "Barang rusak hanya bisa dikirim ke Gudang."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -274,7 +279,9 @@
     "warrantySwap": "Ganti garansi {sale}",
     "consignmentIn": "Titip jual dari {source}",
     "consignmentOut": "Diambil kembali oleh {source}",
-    "returnUndone": "Hasil retur {return} dibatalkan"
+    "returnUndone": "Hasil retur {return} dibatalkan",
+    "transferOutRusak": "Barang rusak dikirim lewat {transfer}",
+    "transferInRusak": "Barang rusak diterima dari {transfer}"
   },
   "stepper": {
     "decrease": "Kurangi",
@@ -557,16 +564,18 @@
       "history": "Riwayat",
       "arrival": "Diterima",
       "line": "{name} × {qty}",
-      "backCount": "{count} kembali ke stok",
+      "backCount": "{count} kembali ke {place}",
       "lostCount": "{count} hilang",
       "entry": "{label}: {count} pcs",
       "arrivalVoided": "Penerimaan dibatalkan",
       "voidedBadge": "Dibatalkan",
       "voidReason": "Alasan: {reason}",
-      "note": "Catatan: {note}"
+      "note": "Catatan: {note}",
+      "brokenCount": "{count} rusak, menunggu keputusan",
+      "damagedCount": "{count} rusak, ditanggung pengirim"
     },
     "outcome": {
-      "back": "Kembali ke stok",
+      "back": "Kembali ke {place}",
       "lost": "Dicatat hilang",
       "found": "Sampai belakangan",
       "arrived": "Sampai belakangan"
@@ -576,7 +585,8 @@
       "settle": "Catat kekurangan",
       "settleOver": "Selesaikan kiriman",
       "cancel": "Batalkan kiriman",
-      "more": "Lainnya"
+      "more": "Lainnya",
+      "decide": "Tentukan yang menanggung"
     },
     "cancel": {
       "title": "Batalkan kiriman ini?",
@@ -602,7 +612,7 @@
     "receive": {
       "title": "Terima kiriman",
       "arrived": "Sampai",
-      "save": "Masukkan ke stok",
+      "save": "Masukkan ke {place}",
       "nothing": "Isi dulu jumlah yang sampai.",
       "note": "Catatan (opsional)",
       "sent": "Dikirim {count}",
@@ -611,7 +621,7 @@
       "back": "{count} diambil kembali pengirim"
     },
     "settle": {
-      "back": "Kembali ke stok",
+      "back": "Kembali ke {place}",
       "lost": "Hilang",
       "arrived": "Sampai belakangan",
       "open": "{count} belum sampai",
@@ -621,9 +631,9 @@
       "nothing": "Isi jumlah dulu.",
       "tooMany": "Melebihi yang belum sampai.",
       "needReason": "Tulis alasan dulu.",
-      "overCaption": "Dikurangi dari stok toko ini",
-      "overLost": "Sudah dicatat hilang, jadi stok toko ini tidak berubah",
-      "overPart": "{count} dikurangi dari stok toko ini, sisanya sudah dicatat hilang"
+      "overCaption": "Dikurangi dari {place} toko ini",
+      "overLost": "Sudah dicatat hilang, jadi {place} toko ini tidak berubah",
+      "overPart": "{count} dikurangi dari {place} toko ini, sisanya sudah dicatat hilang"
     },
     "done": {
       "sent": "Barang dikirim.",
@@ -658,7 +668,7 @@
     "voidArrival": {
       "action": "Batalkan penerimaan terakhir",
       "title": "Batalkan penerimaan",
-      "hint": "Stok toko ini berkurang {count} dan kiriman kembali menunggu barang ini.",
+      "hint": "Dikurangi {count} dari {place} toko ini, dan kiriman kembali menunggu barang ini.",
       "reason": "Alasan",
       "reasonFirst": "Tulis alasan dulu.",
       "confirm": "Batalkan penerimaan"
@@ -685,6 +695,65 @@
       "earlierArrived": "Kiriman sebelumnya, {number}, sudah diterima. Minta kiriman baru untuk kekurangannya.",
       "requested": "{store} sudah meminta {items}. Kirim dari permintaannya agar tidak terkirim dua kali.",
       "openRequest": "Buka permintaan"
+    },
+    "place": {
+      "stock": "stok",
+      "rusak": "Rusak"
+    },
+    "broken": {
+      "chip": "Ada yang rusak",
+      "add": "Ada yang rusak",
+      "remove": "Tidak ada yang rusak",
+      "qty": "Rusak",
+      "rest": "{count} masuk ke stok",
+      "all": "Semua rusak, tidak masuk ke stok",
+      "photo": "Foto barang rusak",
+      "needPhoto": "Foto barang yang rusak dulu.",
+      "note": "Catatan kerusakan (opsional)",
+      "hint": "Yang rusak tidak masuk ke stok. Pemilik {store} menentukan siapa yang menanggung.",
+      "report": "Laporkan rusak",
+      "reported": "Dilaporkan rusak",
+      "withdrawn": "Laporan rusak dibatalkan",
+      "withdraw": "Batalkan laporan rusak",
+      "withdrawTitle": "Batalkan laporan rusak?",
+      "withdrawMessage": "{lines}. Barang ini kembali ditunggu dan bisa diterima lagi.",
+      "waitsOn": "{count} barang rusak menunggu keputusan pemilik {store}.",
+      "toDecide": "{count} barang sampai dalam keadaan rusak. Tentukan siapa yang menanggung.",
+      "ownerDecides": "{count} barang sampai dalam keadaan rusak. Pemilik toko ini menentukan siapa yang menanggung.",
+      "decideTitle": "Siapa yang menanggung?",
+      "open": "{count} rusak",
+      "here": "Toko ini",
+      "hereHint": "Masuk ke Rusak di toko ini. {store} tidak membayar.",
+      "thereHint": "Masuk ke Rusak di sana dan tetap dihitung sebagai barang yang diterima.",
+      "thereHintPriced": "Masuk ke Rusak di sana dan tetap dibayar dengan harga kirim.",
+      "decideNote": "Catatan (opsional)",
+      "pickFirst": "Pilih siapa yang menanggung dulu.",
+      "paidHere": "Rusak, ditanggung toko ini",
+      "paidBy": "Rusak, ditanggung {store}",
+      "openPhoto": "Lihat foto",
+      "photoMissing": "Foto belum sampai di perangkat ini.",
+      "photoMismatch": "Foto ini tidak cocok dengan catatannya.",
+      "by": "{name}, {date}",
+      "done": {
+        "reported": "Barang rusak dilaporkan ke toko pengirim.",
+        "receivedSome": "Barang masuk ke stok. Yang rusak dilaporkan ke toko pengirim.",
+        "decided": "Keputusan disimpan.",
+        "withdrawn": "Laporan rusak dibatalkan."
+      }
+    },
+    "rusak": {
+      "action": "Kirim ke Gudang",
+      "title": "Kirim barang rusak",
+      "sent": "Barang rusak. Masuk ke Rusak di {store}.",
+      "received": "Barang rusak. Masuk ke Rusak di toko ini.",
+      "here": "Rusak di sini {count}",
+      "over": "{name}: hanya {count} di Rusak.",
+      "leaves": "Rusak di toko ini langsung berkurang.",
+      "goesTo": "Dikirim ke {store}. Rusak di toko ini langsung berkurang.",
+      "done": "Barang masuk ke Rusak.",
+      "pick": "Belum ada barang di Rusak.",
+      "cancel": "Semua barang kembali ke Rusak di toko ini.",
+      "parts": "{count} barang rusak"
     }
   },
   "pick": {

@@ -971,6 +971,25 @@ function journey(world: ChainWorld): OpSpec[] {
         entityId: arrival,
         payload: { fromStoreId: OTHER_STORE, reason: 'Salah toko' },
       },
+      // It came in broken, reported to the sending store, and then taken back.
+      {
+        type: 'inventory.transfer_damage_reported',
+        entityType: 'inventory_transfer_damage',
+        entityId: id(0x724),
+        payload: {
+          transferId: INCOMING_TRANSFER,
+          fromStoreId: OTHER_STORE,
+          note: 'Dus penyok',
+          photo: photo(60),
+          lines: [{ itemId: part, qty: 1 }],
+        },
+      },
+      {
+        type: 'inventory.transfer_damage_withdrawn',
+        entityType: 'inventory_transfer_damage',
+        entityId: id(0x724),
+        payload: { transferId: INCOMING_TRANSFER, fromStoreId: OTHER_STORE },
+      },
     ];
   };
   /** The current version, with the repair types picked at intake (none when left out). */

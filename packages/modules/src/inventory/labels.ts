@@ -30,7 +30,12 @@ export function movementTitle(movement: MovementRow): string {
     case 'received':
       switch (movement.useKind) {
         case 'transfer_arrival':
-          return ti('inventory.movement.transferIn', { transfer: movement.useLabel ?? '' });
+          return ti(
+            movement.place === 'rusak'
+              ? 'inventory.movement.transferInRusak'
+              : 'inventory.movement.transferIn',
+            { transfer: movement.useLabel ?? '' },
+          );
         case 'transfer_cancel':
         case 'transfer_settlement':
           return ti('inventory.movement.transferBack', { transfer: movement.useLabel ?? '' });
@@ -54,7 +59,12 @@ export function movementTitle(movement: MovementRow): string {
       }
       return movement.useKind === 'transfer_settlement'
         ? ti('inventory.movement.transferArrivedLate', { transfer: movement.useLabel ?? '' })
-        : ti('inventory.movement.transferOut', { transfer: movement.useLabel ?? '' });
+        : ti(
+            movement.place === 'rusak'
+              ? 'inventory.movement.transferOutRusak'
+              : 'inventory.movement.transferOut',
+            { transfer: movement.useLabel ?? '' },
+          );
     case 'reversed':
       if (movement.useKind === 'return_replacement' || movement.useKind === 'return_refused') {
         return ti('inventory.movement.returnUndone', { return: movement.useLabel ?? '' });

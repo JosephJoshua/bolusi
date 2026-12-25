@@ -17,7 +17,14 @@ import type { PartSource } from '../reorder-plan.js';
 import { reordersOf } from '../reorder-view.js';
 import { overStockHint } from '../take-part.js';
 import { useInventoryQuery, useInventoryRuntime, type InventoryRuntime } from '../runtime.js';
-import { storeName, unaskedLine, type SendDraft, type SendLine, type StoreChoice } from './form.js';
+import {
+  overRusakLine,
+  storeName,
+  unaskedLine,
+  type SendDraft,
+  type SendLine,
+  type StoreChoice,
+} from './form.js';
 import type { StockRequestDetailRow, StockRequestLine, StockRequestRow } from './requests.js';
 
 /** Where a request stands: waiting for the asked store, or how it closed. */
@@ -85,6 +92,10 @@ export function sendBlocker(draft: SendDraft, asking: boolean): string | null {
     );
   }
   if (!draft.lines.some((line) => line.qty > 0)) return ti('inventory.request.form.addPartFirst');
+  const over = overRusakLine(draft);
+  if (over !== null) {
+    return ti('inventory.transfer.rusak.over', { name: over.name, count: over.onHand });
+  }
   const off = unaskedLine(draft);
   if (off === null) return null;
   return off.asked === undefined
@@ -101,8 +112,17 @@ export function sendConsequence(
   const store = storeName(stores, draft.toStoreId ?? '');
   if (asking) return ti('inventory.request.form.nothingMoves', { store });
   return draft.toStoreId === null
-    ? ti('inventory.transfer.form.stockLeaves')
-    : ti('inventory.transfer.form.goesTo', { store });
+    ? ti(
+        draft.place === 'rusak'
+          ? 'inventory.transfer.rusak.leaves'
+          : 'inventory.transfer.form.stockLeaves',
+      )
+    : ti(
+        draft.place === 'rusak'
+          ? 'inventory.transfer.rusak.goesTo'
+          : 'inventory.transfer.form.goesTo',
+        { store },
+      );
 }
 
 /** "Untuk permintaan Toko Manokwari · 20/07/2026": the request a send answers, or null. */
@@ -296,6 +316,8 @@ export function sendLineCaption(
   line: SendLine,
   asking: boolean,
   asked: AskedStoreStock | null = null,
+  /** Broken parts going back to a Gudang: the count is of Rusak. */
+  rusak = false,
 ): { readonly text: string; readonly warning: boolean } | undefined {
   if (asking) {
     const there = asked?.onHand.get(line.itemId);
@@ -309,6 +331,12 @@ export function sendLineCaption(
     // Asking for more than that store holds: said, so the asker can ask another.
     const short = there !== undefined && line.qty > there;
     return { text: joinFactsWhole(facts), warning: short };
+  }
+  if (rusak) {
+    return {
+      text: ti('inventory.transfer.rusak.here', { count: line.onHand }),
+      warning: line.qty > line.onHand,
+    };
   }
   const over = overStockHint(line, line.qty);
   if (over !== null) {

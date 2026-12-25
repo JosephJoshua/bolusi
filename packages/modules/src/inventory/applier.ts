@@ -608,12 +608,13 @@ export const stockSentApplier: Applier = async (db, op) => {
     itemId: string;
     qty: number;
     sink: { kind: string; id: string; label: string };
+    place?: 'rusak';
   }>(op);
   // Where the parts went is filed where a use is, as a receipt's source is.
   await insertMovement(db, op, {
     itemId: payload.itemId,
     kind: 'sent',
-    place: 'stock',
+    place: payload.place ?? 'stock',
     qty: -payload.qty,
     counted: null,
     use: payload.sink,

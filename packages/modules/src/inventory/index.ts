@@ -53,7 +53,7 @@ export {
 } from './stock-journal.js';
 export { oddCostsOf } from './odd-cost.js';
 export { countLowersStock, countOddlyHigh, INVENTORY_REFUSALS, movesIntoRusak } from './rules.js';
-export { settlesLost } from './transfers/flags.js';
+export { arrivesFromRusak, settlesLost } from './transfers/flags.js';
 export { itemDocument, itemSearchSource } from './search.js';
 export {
   COST_RECEIPTS_SHOWN,

@@ -41,7 +41,17 @@ beforeAll(() => {
 /** A Kiriman whose 4 LCDs never arrived. */
 const MISSING = {
   stage: 'missing',
-  lines: [{ itemId: 'lcd', name: 'LCD Redmi Note 10', sent: 4, arrived: 0, missing: 4 }],
+  lines: [
+    {
+      itemId: 'lcd',
+      name: 'LCD Redmi Note 10',
+      sent: 4,
+      arrived: 0,
+      broken: 0,
+      damaged: 0,
+      missing: 4,
+    },
+  ],
 } as unknown as TransferDetailRow;
 
 describe('Selesaikan kiriman', () => {
@@ -74,6 +84,8 @@ const part = (over: Partial<TransferLineState>): TransferLineState => ({
   lost: 0,
   found: 0,
   arrivedLate: 0,
+  broken: 0,
+  damaged: 0,
   missing: 0,
   ...over,
 });
@@ -84,8 +96,8 @@ describe('parts that turned up late', () => {
     const found = part({ arrived: 4, lost: 2, found: 2 });
     expect(lineStatus(found, 'done')).toBeNull();
     const late = part({ arrived: 4, back: 4, arrivedLate: 4 });
-    expect(plain(lineProgress(late))).toBe('4 dari 4 sampai');
-    expect(plain(lineProgress(part({ arrived: 3, back: 2, arrivedLate: 1 })))).toBe(
+    expect(plain(lineProgress(late, 'stock'))).toBe('4 dari 4 sampai');
+    expect(plain(lineProgress(part({ arrived: 3, back: 2, arrivedLate: 1 }), 'stock'))).toBe(
       '3 dari 4 sampai · 1 kembali ke stok',
     );
   });
@@ -110,13 +122,13 @@ describe('parts that turned up late', () => {
   test('settling an excess says what it takes off this stock: nothing for what was written off', () => {
     const lost = part({ arrived: 4, lost: 2, missing: -2 });
     expect(excessLines(lost, 2)).toEqual([{ outcome: 'found', qty: 2 }]);
-    expect(overSettleCaption(lost, 2)).toBe(
+    expect(overSettleCaption(lost, 2, 'stock')).toBe(
       'Sudah dicatat hilang, jadi stok toko ini tidak berubah',
     );
-    expect(overSettleCaption(part({ arrived: 4, back: 4, missing: -4 }), 4)).toBe(
+    expect(overSettleCaption(part({ arrived: 4, back: 4, missing: -4 }), 4, 'stock')).toBe(
       'Dikurangi dari stok toko ini',
     );
-    expect(overSettleCaption(part({ arrived: 4, back: 1, lost: 1, missing: -2 }), 2)).toBe(
+    expect(overSettleCaption(part({ arrived: 4, back: 1, lost: 1, missing: -2 }), 2, 'stock')).toBe(
       '1 dikurangi dari stok toko ini, sisanya sudah dicatat hilang',
     );
   });

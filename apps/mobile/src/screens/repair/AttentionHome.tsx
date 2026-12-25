@@ -51,6 +51,7 @@ const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   ordersOverdue: { place: 'items', open: { section: 'orders', orders: 'open' } },
   partlyReceived: { place: 'items', open: { section: 'orders', orders: 'open' } },
   transfersOver: { place: 'items', open: { section: 'transfers' } },
+  transfersBroken: { place: 'items', open: { section: 'transfers' } },
   transfersLate: { place: 'items', open: { section: 'transfers' } },
   opnameWaiting: { place: 'items', open: { section: 'opname', show: 'waiting' } },
   opnameUnapplied: { place: 'items', open: { section: 'opname', show: 'unapplied' } },

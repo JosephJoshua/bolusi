@@ -4,10 +4,17 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
+import type { MediaRef } from '@bolusi/schemas';
 
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
-import { INVENTORY_PERMISSION, type SettlementOutcome, type TransferStage } from '../constants.js';
+import {
+  INVENTORY_PERMISSION,
+  type SettlementOutcome,
+  type StockPlace,
+  type TransferStage,
+} from '../constants.js';
+import { damagePhoto } from './damage.js';
 import type { InventoryDatabase } from '../schema.js';
 import {
   loadTransferStates,
@@ -26,6 +33,10 @@ export interface TransferRow {
   readonly fromStoreId: string;
   readonly toStoreId: string;
   readonly stage: TransferStage;
+  /** 'rusak': broken parts sent back to a Gudang, from Rusak into its Rusak. */
+  readonly place: StockPlace;
+  /** Came in broken and waiting for the sending store's owner to say who pays. */
+  readonly brokenQty: number;
   readonly lineCount: number;
   readonly sentQty: number;
   readonly arrivedQty: number;
@@ -44,6 +55,8 @@ export interface TransferArrivalRow {
   readonly userId: string;
   readonly userName: string | null;
   readonly note: string | null;
+  /** The decision that charged broken pieces to this store; null for what it counted in. */
+  readonly settlementId: string | null;
   readonly lines: readonly {
     readonly itemId: string;
     readonly name: string;
@@ -69,6 +82,25 @@ export interface TransferSettlementRow {
   }[];
 }
 
+/** Pieces the receiving store reported broken. */
+export interface TransferDamageRow {
+  readonly id: string;
+  readonly at: number;
+  readonly userId: string;
+  readonly userName: string | null;
+  readonly note: string | null;
+  readonly photo: MediaRef | null;
+  readonly lines: readonly {
+    readonly itemId: string;
+    readonly name: string;
+    readonly qty: number;
+  }[];
+  readonly withdrawnAt: number | null;
+  readonly withdrawnByName: string | null;
+  /** Nothing of it is decided yet, so it can still be taken back. */
+  readonly open: boolean;
+}
+
 export interface TransferDetailRow extends TransferRow {
   readonly note: string | null;
   /** How it travels, as its sender noted it; each null when not noted. */
@@ -81,6 +113,7 @@ export interface TransferDetailRow extends TransferRow {
   readonly lines: readonly TransferLineState[];
   readonly arrivals: readonly TransferArrivalRow[];
   readonly settlements: readonly TransferSettlementRow[];
+  readonly damages: readonly TransferDamageRow[];
   /** What this store may do with it now (permissions aside). */
   readonly can: ReturnType<typeof transferActions>;
 }
@@ -99,6 +132,8 @@ function toRow(
     fromStoreId: state.fromStoreId,
     toStoreId: state.toStoreId,
     stage: state.stage,
+    place: state.place,
+    brokenQty: state.lines.reduce((sum, line) => sum + Math.max(0, line.broken), 0),
     lineCount: state.lines.length,
     sentQty: state.lines.reduce((sum, line) => sum + line.sent, 0),
     arrivedQty: state.lines.reduce((sum, line) => sum + line.arrived, 0),
@@ -265,6 +300,21 @@ export async function getTransferHandler(
     .where('transferId', '=', head.id)
     .orderBy('position')
     .execute();
+  const damages = await qctx.db
+    .selectFrom('inventoryTransferDamages')
+    .selectAll()
+    .where('tenantId', '=', qctx.tenantId)
+    .where('transferId', '=', head.id)
+    .orderBy('at', 'desc')
+    .execute();
+  const damageLines = await qctx.db
+    .selectFrom('inventoryTransferDamageLines')
+    .select(['damageId', 'itemId', 'qty'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('transferId', '=', head.id)
+    .orderBy('position')
+    .execute();
+  const waiting = new Map(state.lines.map((line) => [line.itemId, line.broken]));
   const itemName = new Map(state.lines.map((line) => [line.itemId, line.name]));
   const names = await userNames(qctx.db, [
     head.sentBy,
@@ -273,6 +323,7 @@ export async function getTransferHandler(
       row.voidedBy === null ? [row.userId] : [row.userId, row.voidedBy],
     ),
     ...settlements.map((row) => row.userId),
+    ...damages.flatMap((row) => [row.userId, row.withdrawnBy]),
   ]);
   const tracking = (await loadTracking(qctx, [head.id])).get(head.id);
   const row: TransferDetailRow = {
@@ -291,6 +342,7 @@ export async function getTransferHandler(
       userId: arrival.userId,
       userName: names.get(arrival.userId) ?? null,
       note: arrival.note,
+      settlementId: arrival.settlementId,
       lines: arrivalLines
         .filter((line) => line.arrivalId === arrival.id)
         .map((line) => ({
@@ -317,6 +369,30 @@ export async function getTransferHandler(
           qty: Number(line.qty),
         })),
     })),
+    damages: damages.map((damage) => {
+      const own = damageLines
+        .filter((line) => line.damageId === damage.id)
+        .map((line) => ({
+          itemId: line.itemId,
+          name: itemName.get(line.itemId) ?? '',
+          qty: Number(line.qty),
+        }));
+      return {
+        id: damage.id,
+        at: Number(damage.at),
+        userId: damage.userId,
+        userName: names.get(damage.userId) ?? null,
+        note: damage.note,
+        photo: damagePhoto(damage.photo),
+        lines: own,
+        withdrawnAt: damage.withdrawnAt === null ? null : Number(damage.withdrawnAt),
+        withdrawnByName:
+          damage.withdrawnBy === null ? null : (names.get(damage.withdrawnBy) ?? null),
+        open:
+          damage.withdrawnAt === null &&
+          own.every((line) => line.qty <= (waiting.get(line.itemId) ?? 0)),
+      };
+    }),
     can: transferActions(state),
   };
   return { rows: [row], nextCursor: null };

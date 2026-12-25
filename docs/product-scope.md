@@ -2219,6 +2219,16 @@ The owner chose these six from the audit's list of what was missing.
   price and save on a second press. The server flags it for the owner in Perlu dicek until it is
   checked or put right, and flags a single count of 100 or more that is ten times what the store
   held. Nothing is refused, and the first price or first count of an item is never asked about.
+- **Pieces that arrive broken in a Kiriman are reported, with a photo,** while receiving. They enter
+  nobody's stock until the sending store's owner decides, each time and per item, who pays (owner's
+  choice, 2026-12-25). The sending store: they come back into its Rusak and the receiving store
+  owes nothing for them. The receiving store: they come into its Rusak at harga kirim, and that
+  arrival cannot be voided there. The report can be taken back until then. "Kiriman dengan barang
+  rusak" in Perlu dicek lists what waits.
+- **Broken parts go back to a Gudang as Rusak.** "Kirim ke Gudang" on an item with Rusak sends them
+  by Kiriman, never more than Rusak holds and never to a shop. They come into the Gudang's Rusak,
+  what the store owes falls by what they cost the store, and the Gudang's owner sees each arrival in
+  Perlu dicek.
 
 ## Open product choices
 

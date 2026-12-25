@@ -53,6 +53,10 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'wrongStore',
   'notOnTransfer',
   'moreThanSent',
+  // Broken pieces of a Kiriman (transfers/damage.ts), and broken parts sent back (transfers/rules.ts).
+  'damageDecided',
+  'damageByOwner',
+  'rusakToGudang',
   'nothingToCancel',
   'nothingToSettle',
   // Kiriman tracking (transfers/tracking.ts).

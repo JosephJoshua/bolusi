@@ -800,6 +800,7 @@ export interface InventoryTransferArrivals {
   at: Int8;
   id: string;
   note: string | null;
+  settlementId: string | null;
   storeId: string;
   tenantId: string;
   transferId: string;
@@ -807,6 +808,28 @@ export interface InventoryTransferArrivals {
   voidedAt: Int8 | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface InventoryTransferDamageLines {
+  damageId: string;
+  itemId: string;
+  position: number;
+  qty: number;
+  tenantId: string;
+  transferId: string;
+}
+
+export interface InventoryTransferDamages {
+  at: Int8;
+  id: string;
+  note: string | null;
+  photo: string;
+  storeId: string;
+  tenantId: string;
+  transferId: string;
+  userId: string;
+  withdrawnAt: Int8 | null;
+  withdrawnBy: string | null;
 }
 
 export interface InventoryTransferLines {
@@ -834,6 +857,7 @@ export interface InventoryTransfers {
   cancelReason: string | null;
   id: string;
   note: string | null;
+  place: Generated<string>;
   sentAt: Int8;
   sentBy: string;
   storeId: string;
@@ -2775,6 +2799,8 @@ export interface DB {
   inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
+  inventoryTransferDamageLines: InventoryTransferDamageLines;
+  inventoryTransferDamages: InventoryTransferDamages;
   inventoryTransferLines: InventoryTransferLines;
   inventoryTransferPrices: InventoryTransferPrices;
   inventoryTransfers: InventoryTransfers;

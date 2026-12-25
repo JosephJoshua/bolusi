@@ -1355,6 +1355,7 @@
     "ordersOverdue": "Belanja belum datang",
     "partlyReceived": "Belanja diterima sebagian",
     "transfersOver": "Kiriman perlu diperiksa",
+    "transfersBroken": "Kiriman dengan barang rusak",
     "opnameWaiting": "Stok opname menunggu persetujuan",
     "refused": "Perubahan Anda ditolak",
     "heldWork": {
@@ -1591,6 +1592,10 @@
       "value": "{count} batal masuk",
       "receivedBy": "Diterima oleh",
       "cancelledBy": "Dibatalkan oleh"
+    },
+    "rusakBack": {
+      "title": "Rusak dari toko lain",
+      "value": "{count} rusak"
     },
     "arrivedLate": {
       "title": "Sampai setelah batas waktu",

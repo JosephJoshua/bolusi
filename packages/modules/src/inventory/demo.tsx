@@ -138,6 +138,8 @@ export interface DemoInventoryOptions {
   readonly searchModels?: InventoryRuntime['searchModels'];
   /** The preview's camera: a photo taken is read as the open opname's filled sheet. */
   readonly capturePhoto?: InventoryRuntime['capturePhoto'];
+  /** The stand-in picture for any photo but an opname's filled sheet. */
+  readonly photoUri?: (mediaId: string) => string;
   /** The demo's servisan waiting for a part, and its bookings that need one (`waitedItems`). */
   readonly waited?: () => {
     readonly tickets: readonly {
@@ -170,13 +172,13 @@ function demoLabelPrinter(): LabelPrinter {
   };
 }
 
-/** The preview's store: a Gudang when the page is opened with `?store=warehouse`. */
 /** Parts nobody has given a sell price yet: Barang lists them under Belum ada harga. */
 const DEMO_UNPRICED: ReadonlySet<string> = new Set([
   'Kaca kamera belakang iPhone XR',
   'Speaker buzzer Samsung A-series',
 ]);
 
+/** The preview's store: a Gudang when the page is opened with `?store=warehouse`. */
 export function demoStoreKind(): StoreKind {
   const asked = StoreKindSchema.safeParse(
     new URLSearchParams(
@@ -889,7 +891,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     supplierPlaces().find((one) => sourceKey(one) === sourceKey(source));
   const gudangs = gudangsOf([
     { id: DEMO_STORE_ID, kind: demoStoreKind() },
-    ...DEMO_OTHER_STORES.map(({ id }) => ({ id, kind: 'store' })),
+    ...DEMO_OTHER_STORES.map((store) => ({
+      id: store.id,
+      kind: 'kind' in store ? store.kind : 'store',
+    })),
   ]);
   const sourceName = (source: ReorderSource): string | null =>
     source.kind === 'store'
@@ -1179,6 +1184,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           !r.service ||
           (input['stockOnly'] !== true && (filter === 'active' || filter === 'archived')),
       )
+      .filter(({ row: r }) => input['inRusak'] !== true || r.rusak > 0)
       .filter(({ row: r }) => filter !== 'belowZero' || r.onHand < 0)
       .filter(({ row: r }) => {
         if (filter !== 'low') return true;
@@ -2000,6 +2006,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   };
 
   // Parts sent between this store and the business's others: the seeded parts by shelf position.
+  /** The photos read as the open opname's filled sheet, shown as that sheet. */
+  const sheetPhotos = new Set<string>();
   const transfers = demoTransfers({
     now,
     clock: clock.tick,
@@ -2012,6 +2020,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       voidReceipt: I.voidReceipt,
     },
     onHand,
+    inRusak: (itemId) => inPlace(itemId, 'rusak'),
     record,
     item: find,
     stocked: findStocked,
@@ -2180,11 +2189,14 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     storeKind: () => Promise.resolve(demoStoreKind()),
     labelPrinter: options.labelPrinter ?? demoLabelPrinter(),
     capturePhoto: options.capturePhoto,
-    readCountSheet: async (): Promise<CountSheetReadOutcome> => {
+    readCountSheet: async (mediaId: string): Promise<CountSheetReadOutcome> => {
+      sheetPhotos.add(mediaId);
       const read = opnames.readSheet();
       return read === null ? { kind: 'notYet' } : { kind: 'read', result: read };
     },
-    loadPhoto: async () => {
+    loadPhoto: async (ref: { readonly mediaId: string }) => {
+      if (!sheetPhotos.has(ref.mediaId) && options.photoUri !== undefined)
+        return { kind: 'ready' as const, uri: options.photoUri(ref.mediaId) };
       const read = opnames.readSheet();
       return read === null
         ? { kind: 'unavailable' as const }
@@ -2486,7 +2498,7 @@ function demoStockElsewhere(itemIds: readonly string[]): StockElsewhereOutcome {
       stores: DEMO_OTHER_STORES.map((store, index) => ({
         id: store.id,
         name: store.name,
-        kind: 'store',
+        kind: 'kind' in store ? store.kind : 'store',
         items: itemIds.map((itemId) => {
           const onHand = (seed(itemId) + index * 3) % 6;
           // About one part in three has lain still where it is.

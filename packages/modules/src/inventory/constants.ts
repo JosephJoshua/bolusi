@@ -22,6 +22,8 @@ export const INVENTORY_TRANSFER_ENTITY = 'inventory_transfer' as const;
 export const INVENTORY_TRANSFER_ARRIVAL_ENTITY = 'inventory_transfer_arrival' as const;
 /** One owner's settlement of a transfer's parts that never arrived (or arrived after all). */
 export const INVENTORY_TRANSFER_SETTLEMENT_ENTITY = 'inventory_transfer_settlement' as const;
+/** Pieces of a Kiriman the receiving store found broken, reported to its sender (transfers/damage.ts). */
+export const INVENTORY_TRANSFER_DAMAGE_ENTITY = 'inventory_transfer_damage' as const;
 /**
  * What one received movement cost to buy, keyed by that movement's id. Its own entity and table,
  * read only with `inventory.read_cost`, so a store device holds stock moves without their cost.
@@ -89,6 +91,8 @@ export const INVENTORY_TABLE = {
   transferArrivalLines: 'inventory_transfer_arrival_lines',
   transferSettlements: 'inventory_transfer_settlements',
   transferSettlementLines: 'inventory_transfer_settlement_lines',
+  transferDamages: 'inventory_transfer_damages',
+  transferDamageLines: 'inventory_transfer_damage_lines',
   costs: 'inventory_costs',
   opnames: 'inventory_opnames',
   opnameRecounts: 'inventory_opname_recounts',
@@ -160,6 +164,10 @@ export const INVENTORY_OP = {
   transferReceived: 'inventory.transfer_received',
   transferCancelled: 'inventory.transfer_cancelled',
   transferSettled: 'inventory.transfer_settled',
+  /** The receiving store reported pieces of a Kiriman that came in broken, with a photo. */
+  transferDamageReported: 'inventory.transfer_damage_reported',
+  /** Its report taken back before the sending store's owner decided. */
+  transferDamageWithdrawn: 'inventory.transfer_damage_withdrawn',
   stockCosted: 'inventory.stock_costed',
   /** Modal awal: what counted stock with no cost yet cost a piece (owners). */
   openingCostSet: 'inventory.opening_cost_set',
@@ -257,6 +265,11 @@ export const INVENTORY_CONFLICT_KEY = {
    * stock and count as still on the way again. Flagged the same way (review choice 5).
    */
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
+  /**
+   * "Rusak dari toko": broken parts a store sent back to a Gudang, counted into its Rusak. What the
+   * store owes the Gudang falls with them, so the server flags each for the Gudang's owner.
+   */
+  rusakSentBack: 'inventory.rusak_sent_back',
   /** A part, or a supplier, whose pieces come back faulty far more often than usual. */
   oftenFaulty: 'inventory.often_faulty',
   /** A buy price far from the item's last one in the store (odd-cost.ts `costFar`). */
@@ -448,6 +461,14 @@ export const RESTOCK_SOURCE_KINDS: readonly StockSourceKind[] = [
   'return_refused',
 ];
 
+/** Sources that can bring broken parts into Rusak: a supplier's refusal, and Kiriman. */
+export const RUSAK_SOURCE_KINDS: readonly StockSourceKind[] = [
+  'return_refused',
+  'transfer_arrival',
+  'transfer_cancel',
+  'transfer_settlement',
+];
+
 /**
  * Where parts leave to outside the business, checked by the module that owns it: a return to a
  * supplier (purchasing), a sale and a warranty swap (sales).
@@ -506,8 +527,19 @@ export type StockSinkKind = (typeof STOCK_SINK_KINDS)[number];
  * `lost` (written off). When more turns out accounted for than was sent (parts the receiver
  * counted in after all), a write-off is undone as `found` (no stock moves: the parts never came
  * back) and a take-back as `arrived` (they leave the sender's stock again).
+ *
+ * Pieces the receiver reported broken are `damaged` when the sending store bears them (into its
+ * Rusak) or `charged` when the receiving store does (counted in there, into its Rusak, at what it
+ * pays for them). The server writes the stock either way (transfers/damage.ts).
  */
-export const SETTLEMENT_OUTCOMES = ['back', 'lost', 'found', 'arrived'] as const;
+export const SETTLEMENT_OUTCOMES = [
+  'back',
+  'lost',
+  'found',
+  'arrived',
+  'damaged',
+  'charged',
+] as const;
 export type SettlementOutcome = (typeof SETTLEMENT_OUTCOMES)[number];
 
 /**

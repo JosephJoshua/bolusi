@@ -7,11 +7,24 @@ import { INVENTORY_PERMISSION } from './constants.js';
 import { otherStoresStock, type StoreStock } from './elsewhere.js';
 import { ti } from './i18n.js';
 import { stockText } from './labels.js';
+import type { ItemRow } from './queries.js';
 import { useInventoryRuntime } from './runtime.js';
-import { EMPTY_SEND, type SendDraft } from './transfers/form.js';
+import { EMPTY_SEND, gudangsOf, sendRusakDraft, type SendDraft } from './transfers/form.js';
+import { useStores } from './transfers/stores.js';
 
-/** A Minta barang filled from a part's page: that store asked for one of the part. */
+/**
+ * What a part's page starts: a Minta barang asking that store for one of the part, or a Kirim barang
+ * rusak sending what it has in Rusak back to a Gudang.
+ */
 export type StockAsk = SendDraft;
+
+/** Sends a part's broken pieces back to a Gudang; null with none here, no Gudang, or no right to. */
+export function useSendRusak(): (part: Pick<ItemRow, 'id' | 'name' | 'rusak'>) => StockAsk | null {
+  const runtime = useInventoryRuntime();
+  const stores = useStores();
+  const may = runtime.hasPermission(INVENTORY_PERMISSION.transfer) && gudangsOf(stores).length > 0;
+  return (part) => (may && part.rusak > 0 ? sendRusakDraft(part, stores) : null);
+}
 
 export type ElsewhereState =
   | { readonly kind: 'loading' }

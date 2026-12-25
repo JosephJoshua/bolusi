@@ -112,3 +112,16 @@ test('a piece put in Rusak and found good after all keeps its supplier', () => {
     ),
   ).toStrictEqual(['jaya', null]);
 });
+
+test('broken pieces sent back to a Gudang keep their supplier there', () => {
+  expect(
+    suppliers(
+      move('received', 1, 'r1'),
+      { ...move('moved', -1), rusak: 1 },
+      { ...move('sent', 0, 'kiriman'), rusak: -1 },
+      { ...move('received', 0, 'arrival', 'b'), rusak: 1 },
+      { ...move('moved', 1, null, 'b'), rusak: -1 },
+      move('taken', -1, 't1', 'b'),
+    ),
+  ).toStrictEqual(['jaya', 'jaya']);
+});

@@ -22,6 +22,7 @@ import {
   EMPTY_SEND,
   addSendLine,
   sendChanged,
+  sendStores,
   storeOptions,
   type SendDraft,
 } from '../../transfers/form.js';
@@ -37,6 +38,7 @@ import { useShippingPriceAccess } from '../../transfers/shipping-price-forms.js'
 import { MarkupsStep } from './MarkupsStep.js';
 import { TrackingStep } from './TrackingStep.js';
 import { PickPartStep } from '../PickPartStep.js';
+import { DecideBrokenStep } from './DecideBrokenStep.js';
 import { ReceiveTransferStep } from './ReceiveTransferStep.js';
 import { SendForm } from './SendForm.js';
 import { SettleStep } from './SettleStep.js';
@@ -59,6 +61,7 @@ type View =
   | { readonly kind: 'markups' }
   | { readonly kind: 'tracking'; readonly transfer: TransferDetailRow }
   | { readonly kind: 'receive'; readonly transfer: TransferDetailRow }
+  | { readonly kind: 'decide'; readonly transfer: TransferDetailRow }
   | { readonly kind: 'settle'; readonly transfer: TransferDetailRow }
   | {
       readonly kind: 'voidArrival';
@@ -75,7 +78,10 @@ export interface TransfersSurfaceProps {
   readonly showTransfer?: PlaceOpen<string> | null | undefined;
   /** Another place asks for one request of another store (Tanya AI). */
   readonly showRequest?: PlaceOpen<string> | null | undefined;
-  /** A part's page asks another store for it: Minta barang opens filled with that store and part. */
+  /**
+   * From a part's page: Minta barang opens filled with that store and part, or Kirim barang rusak
+   * with what the part has in Rusak.
+   */
   readonly askStock?: PlaceOpen<SendDraft> | null | undefined;
 }
 
@@ -85,6 +91,7 @@ function shownTransfer(view: View): string | null {
   if (view.kind === 'request') return view.requestId;
   if (view.kind === 'decline') return view.request.id;
   return view.kind === 'receive' ||
+    view.kind === 'decide' ||
     view.kind === 'settle' ||
     view.kind === 'voidArrival' ||
     view.kind === 'tracking'
@@ -123,6 +130,11 @@ export function TransfersSurface({
   // Asked from a part's page: a form being filled in stays, as nothing typed is thrown away unasked.
   usePlaceOpen(askStock, (ask) => {
     if (view.kind === 'list' || view.kind === 'transfer' || view.kind === 'request') {
+      if (ask.place === 'rusak') {
+        setDraft(ask);
+        setView({ kind: 'send' });
+        return;
+      }
       setAskDraft(ask);
       setView({ kind: 'ask' });
     }
@@ -198,6 +210,7 @@ export function TransfersSurface({
           return;
         }
         case 'receive':
+        case 'decide':
         case 'settle':
         case 'voidArrival':
           setView({ kind: 'transfer', transferId: view.transfer.id });
@@ -288,6 +301,7 @@ export function TransfersSurface({
         hideBack={split}
         onBack={() => setView({ kind: 'list' })}
         onReceive={(transfer) => setView({ kind: 'receive', transfer })}
+        onDecide={(transfer) => setView({ kind: 'decide', transfer })}
         onSettle={(transfer) => setView({ kind: 'settle', transfer })}
         onVoidArrival={(transfer, arrival) => setView({ kind: 'voidArrival', transfer, arrival })}
         onTrack={(transfer) => setView({ kind: 'tracking', transfer })}
@@ -428,6 +442,7 @@ export function TransfersSurface({
               setView({ kind: 'send' });
             }}
             onCancel={() => setView({ kind: 'send' })}
+            from={draft.place}
             testID="inventory.send.pick"
           />
         );
@@ -436,7 +451,7 @@ export function TransfersSurface({
           <PickStep
             chrome={chrome}
             title={ti('inventory.transfer.form.store')}
-            options={storeOptions(stores)}
+            options={storeOptions(sendStores(draft, stores))}
             value={draft.toStoreId}
             onPick={(toStoreId) => {
               setDraft((now) => ({ ...now, toStoreId }));
@@ -452,7 +467,7 @@ export function TransfersSurface({
           <ReceiveTransferStep
             chrome={chrome}
             transfer={view.transfer}
-            onDone={() => openTransfer(view.transfer.id, 'inventory.transfer.done.received')}
+            onDone={(said) => openTransfer(view.transfer.id, said)}
             onCancel={() => setView({ kind: 'transfer', transferId: view.transfer.id })}
           />
         );
@@ -463,6 +478,15 @@ export function TransfersSurface({
             transfer={view.transfer}
             arrival={view.arrival}
             onDone={() => openTransfer(view.transfer.id, 'inventory.transfer.done.arrivalVoided')}
+            onCancel={() => setView({ kind: 'transfer', transferId: view.transfer.id })}
+          />
+        );
+      case 'decide':
+        return (
+          <DecideBrokenStep
+            chrome={chrome}
+            transfer={view.transfer}
+            onDone={() => openTransfer(view.transfer.id, 'inventory.transfer.broken.done.decided')}
             onCancel={() => setView({ kind: 'transfer', transferId: view.transfer.id })}
           />
         );

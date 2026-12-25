@@ -2,12 +2,12 @@
 // and settle what a transfer left open. The forms' state and checks are the phone's (transfers/form).
 import { Button, IconButton, TextArea } from '@bolusi/ui-web';
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_MOVEMENT_QTY } from '../constants.js';
-import { ti } from '../i18n.js';
+import { ti, type InventoryKey } from '../i18n.js';
 import {
   useReceiveTransfer,
   useSendTransfer,
@@ -18,13 +18,16 @@ import {
   EMPTY_SEND,
   addSendLine,
   canSend,
+  placeWord,
   receivableLines,
   removeSendLine,
   sendChanged,
+  sendStores,
   setSendQty,
   settleLines,
+  settleOpen,
   settleTitle,
-  stillToCome,
+  storeName,
   storeOptions,
   type SendDraft,
 } from '../transfers/form.js';
@@ -39,9 +42,11 @@ import {
 } from '../transfers/request-forms.js';
 import { MAX_TRANSFER_NOTE } from '../transfers/operations.js';
 import type { TransferArrivalRow, TransferDetailRow } from '../transfers/queries.js';
+import { stillToCome } from '../transfers/state.js';
 import { useStores } from '../transfers/stores.js';
+import { DamageSlot } from './DecideBroken.js';
 import { QtyField } from './fields.js';
-import { overSettleCaption, receiveCaption } from '../transfers/view.js';
+import { brokenCaption, overSettleCaption, receiveCaption } from '../transfers/view.js';
 import { PartSearch } from './PartSearch.js';
 
 function discardCopy(asking = false): DiscardCopy {
@@ -86,12 +91,21 @@ export function SendDialog({
   const testId = asking ? 'inventory.desk.ask' : 'inventory.desk.send';
   const ready = canSend(draft);
   const answering = draft.requestId !== null;
+  const rusak = draft.place === 'rusak';
   const send = (): void => (asking ? askingStock.ask(draft) : sending.send(draft));
   return (
     <TaskDialog
-      title={ti(asking ? 'inventory.request.form.title' : 'inventory.transfer.form.title')}
+      title={ti(
+        asking
+          ? 'inventory.request.form.title'
+          : rusak
+            ? 'inventory.transfer.rusak.title'
+            : 'inventory.transfer.form.title',
+      )}
       runner={runner}
-      dirty={answering ? JSON.stringify(draft) !== JSON.stringify(start) : sendChanged(draft)}
+      dirty={
+        answering || rusak ? JSON.stringify(draft) !== JSON.stringify(start) : sendChanged(draft)
+      }
       discard={discardCopy(asking)}
       onClose={onClose}
       submitLabel={ti(asking ? 'inventory.request.form.send' : 'inventory.transfer.form.send')}
@@ -114,7 +128,7 @@ export function SendDialog({
             <p className="text-body text-text-muted">{ti('inventory.transfer.form.noStores')}</p>
           ) : (
             <PickList
-              options={storeOptions(stores)}
+              options={storeOptions(sendStores(draft, stores))}
               value={draft.toStoreId}
               onChange={(toStoreId) => setDraft({ ...draft, toStoreId })}
               label={ti(asking ? 'inventory.request.form.store' : 'inventory.transfer.form.store')}
@@ -148,6 +162,7 @@ export function SendDialog({
             label={ti('inventory.transfer.form.addPart')}
             picked={new Set(draft.lines.map((line) => line.itemId))}
             onPick={(item) => setDraft(addSendLine(draft, item))}
+            from={draft.place}
             testId={`${testId}.part`}
           />
         )}
@@ -156,7 +171,7 @@ export function SendDialog({
         ) : (
           <ul className="mt-3 flex flex-col" data-testid={`${testId}.lines`}>
             {draft.lines.map((line) => {
-              const caption = sendLineCaption(line, asking, askedStock);
+              const caption = sendLineCaption(line, asking, askedStock, rusak);
               return (
                 <li
                   key={line.itemId}
@@ -170,7 +185,7 @@ export function SendDialog({
                       value={line.qty}
                       onChange={(qty) => setDraft(setSendQty(draft, line.itemId, qty))}
                       min={1}
-                      max={MAX_MOVEMENT_QTY}
+                      max={rusak ? line.onHand : MAX_MOVEMENT_QTY}
                       hint={caption?.text}
                       hintTone={caption?.warning === true ? 'warning' : 'muted'}
                       testId={`${testId}.line.${line.itemId}.qty`}
@@ -207,16 +222,21 @@ export interface TransferTaskProps {
   readonly onDone: () => void;
 }
 
-/** Terima kiriman: how many of each part came, starting at what is still awaited. */
+/**
+ * Terima kiriman: how many of each part came, starting at what is still awaited, and with "Ada yang
+ * rusak" how many of those are broken, reported to the sending store with a photo.
+ */
 export function ReceiveTransferDialog({
   transfer,
   onClose,
   onDone,
-}: TransferTaskProps): React.JSX.Element {
-  const { runner, counts, setCount, note, setNote, total, dirty, save } = useReceiveTransfer(
-    transfer,
-    onDone,
-  );
+}: Omit<TransferTaskProps, 'onDone'> & {
+  /** Gets what the save did, to say on the transfer. */
+  readonly onDone: (said: InventoryKey) => void;
+}): React.JSX.Element {
+  const { runner, counts, setCount, broken, note, setNote, problem, saveLabel, dirty, save } =
+    useReceiveTransfer(transfer, onDone);
+  const stores = useStores();
   const testId = 'inventory.desk.receiveTransfer';
   return (
     <TaskDialog
@@ -226,19 +246,26 @@ export function ReceiveTransferDialog({
       dirty={dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={ti('inventory.transfer.receive.save')}
+      submitLabel={saveLabel}
       onSubmit={save}
-      submitDisabled={total === 0}
-      hint={total === 0 ? ti('inventory.transfer.receive.nothing') : null}
+      submitDisabled={problem !== null}
+      hint={
+        problem === null
+          ? null
+          : ti(
+              problem === 'needPhoto'
+                ? 'inventory.transfer.broken.needPhoto'
+                : 'inventory.transfer.receive.nothing',
+            )
+      }
       size="md"
       testId={testId}
     >
       {receivableLines(transfer).map((line, index) => {
         const toCome = stillToCome(line);
         const count = counts[line.itemId] ?? 0;
-        return (
+        const came = (
           <QtyField
-            key={line.itemId}
             label={line.name}
             value={count}
             onChange={(qty) => setCount(line.itemId, qty)}
@@ -248,9 +275,56 @@ export function ReceiveTransferDialog({
             testId={`${testId}.line.${line.itemId}`}
           />
         );
+        return broken === null || !broken.shown ? (
+          <Fragment key={line.itemId}>{came}</Fragment>
+        ) : (
+          <div key={line.itemId} className="grid grid-cols-[2fr_1fr] items-end gap-3">
+            {came}
+            <QtyField
+              label={ti('inventory.transfer.broken.qty')}
+              value={broken.of(line.itemId)}
+              onChange={(qty) => broken.set(line.itemId, qty)}
+              max={count}
+              hint={brokenCaption(count, broken.of(line.itemId))}
+              testId={`${testId}.line.${line.itemId}.broken`}
+            />
+          </div>
+        );
       })}
+      {broken === null ? null : (
+        <div className="flex flex-col items-start gap-3">
+          <Button
+            label={ti(
+              broken.shown ? 'inventory.transfer.broken.remove' : 'inventory.transfer.broken.add',
+            )}
+            variant="text"
+            size="sm"
+            className="-ml-2"
+            onClick={broken.shown ? broken.hide : broken.show}
+            data-testid={`${testId}.broken`}
+          />
+          {broken.shown ? (
+            <>
+              <p className="text-small text-text-muted">
+                {ti('inventory.transfer.broken.hint', {
+                  store: storeName(stores, transfer.fromStoreId),
+                })}
+              </p>
+              <DamageSlot
+                photo={broken.photo}
+                onCapture={broken.takePhoto}
+                testId={`${testId}.broken.photo`}
+              />
+            </>
+          ) : null}
+        </div>
+      )}
       <TextArea
-        label={ti('inventory.transfer.receive.note')}
+        label={ti(
+          broken !== null && broken.total > 0
+            ? 'inventory.transfer.broken.note'
+            : 'inventory.transfer.receive.note',
+        )}
         value={note}
         onChange={(event) => setNote(event.target.value)}
         maxLength={MAX_TRANSFER_NOTE}
@@ -295,7 +369,7 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
       testId={testId}
     >
       {settleLines(transfer).map((line, at, all) => {
-        const open = over ? -line.missing : line.missing;
+        const open = settleOpen(line);
         const back = counts.back[line.itemId] ?? 0;
         const lost = counts.lost[line.itemId] ?? 0;
         return (
@@ -320,13 +394,15 @@ export function SettleDialog({ transfer, onClose, onDone }: TransferTaskProps): 
                 value={counts.arrived[line.itemId] ?? 0}
                 onChange={(qty) => set('arrived', line.itemId, qty)}
                 max={open}
-                hint={overSettleCaption(line, counts.arrived[line.itemId] ?? 0)}
+                hint={overSettleCaption(line, counts.arrived[line.itemId] ?? 0, transfer.place)}
                 testId={`${testId}.line.${line.itemId}.arrived`}
               />
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <QtyField
-                  label={ti('inventory.transfer.settle.back')}
+                  label={ti('inventory.transfer.settle.back', {
+                    place: placeWord(transfer.place),
+                  })}
                   value={back}
                   onChange={(qty) => set('back', line.itemId, qty)}
                   max={open}

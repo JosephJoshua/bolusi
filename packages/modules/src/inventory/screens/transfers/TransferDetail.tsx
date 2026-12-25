@@ -3,16 +3,23 @@
  * offers), with the sheets its moves open.
  */
 import { t } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
 import { ConfirmSheet } from '@bolusi/ui';
 import { useState } from 'react';
 
 import { RecordScreen } from '../../../screen-kit/screens/record-view.js';
 import type { ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
-import type { TransferArrivalRow, TransferDetailRow } from '../../transfers/queries.js';
+import { damageLines } from '../../transfers/damage-view.js';
+import type {
+  TransferArrivalRow,
+  TransferDamageRow,
+  TransferDetailRow,
+} from '../../transfers/queries.js';
 import type { ShippingPriceRow } from '../../transfers/shipping-price-queries.js';
 import type { TransferMove } from '../../transfers/transfer-page.js';
 import { useTransferPage } from '../../transfers/use-transfer-page.js';
+import { DamagePhotoViewer } from './DamagePhoto.js';
 import { LinePriceSheet } from './ShippingPrices.js';
 
 export interface TransferDetailProps {
@@ -20,6 +27,8 @@ export interface TransferDetailProps {
   readonly chrome: ScreenChrome;
   readonly onBack: () => void;
   readonly onReceive: (transfer: TransferDetailRow) => void;
+  /** Say who pays for pieces that came in broken (the sending owner). */
+  readonly onDecide: (transfer: TransferDetailRow) => void;
   readonly onSettle: (transfer: TransferDetailRow) => void;
   /** Void the newest arrival here that still stands, recorded by mistake (owners). */
   readonly onVoidArrival: (transfer: TransferDetailRow, arrival: TransferArrivalRow) => void;
@@ -38,6 +47,7 @@ export function TransferDetail({
   chrome,
   onBack,
   onReceive,
+  onDecide,
   onSettle,
   onVoidArrival,
   onTrack,
@@ -46,18 +56,26 @@ export function TransferDetail({
   hideBack = false,
   testID = 'inventory.transfer',
 }: TransferDetailProps): React.JSX.Element {
-  const { query, transfer, page, runner, reload, shown, say, cancel } = useTransferPage({
+  const { query, transfer, page, runner, reload, shown, say, cancel, withdraw } = useTransferPage({
     transferId,
     notice,
     onClearNotice,
   });
   const [cancelling, setCancelling] = useState(false);
+  const [withdrawing, setWithdrawing] = useState<TransferDamageRow | null>(null);
+  const [photo, setPhoto] = useState<MediaRef | null>(null);
   const [pricing, setPricing] = useState<ShippingPriceRow | null>(null);
   const move = (to: TransferMove): void => {
     if (transfer === undefined) return;
     switch (to.kind) {
       case 'receive':
         return onReceive(transfer);
+      case 'decide':
+        return onDecide(transfer);
+      case 'withdrawDamage':
+        return setWithdrawing(to.damage);
+      case 'damagePhoto':
+        return setPhoto(to.photo);
       case 'settle':
         return onSettle(transfer);
       case 'track':
@@ -96,10 +114,37 @@ export function TransferDetail({
             onClose={() => setPricing(null)}
             testID={`${testID}.linePrice`}
           />
+        ) : photo !== null ? (
+          <DamagePhotoViewer
+            photo={photo}
+            about={transfer.transferNumber}
+            onClose={() => setPhoto(null)}
+            testID={`${testID}.photo`}
+          />
+        ) : withdrawing !== null ? (
+          <ConfirmSheet
+            title={ti('inventory.transfer.broken.withdrawTitle')}
+            message={ti('inventory.transfer.broken.withdrawMessage', {
+              lines: damageLines(withdrawing),
+            })}
+            confirmLabel={ti('inventory.transfer.broken.withdraw')}
+            tone="destructive"
+            onConfirm={() => {
+              setWithdrawing(null);
+              withdraw(transfer, withdrawing);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setWithdrawing(null)}
+            testID={`${testID}.withdrawConfirm`}
+          />
         ) : cancelling ? (
           <ConfirmSheet
             title={ti('inventory.transfer.cancel.title')}
-            message={ti('inventory.transfer.cancel.message')}
+            message={ti(
+              transfer.place === 'rusak'
+                ? 'inventory.transfer.rusak.cancel'
+                : 'inventory.transfer.cancel.message',
+            )}
             confirmLabel={ti('inventory.transfer.action.cancel')}
             tone="destructive"
             onConfirm={() => {

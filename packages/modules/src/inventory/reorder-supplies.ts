@@ -8,7 +8,7 @@
 import type { Kysely } from 'kysely';
 
 import type { InventoryDatabase } from './schema.js';
-import { loadTransferStates } from './transfers/state.js';
+import { loadTransferStates, unanswered } from './transfers/state.js';
 
 /** Who a supply comes from: a supplier, or the Gudang or store that sends it. */
 export const REORDER_SOURCE_KINDS = ['supplier', 'store'] as const;
@@ -134,6 +134,8 @@ export const transferSupplies: ReorderSupplySource = {
       const open = state.stage === 'sent' || state.stage === 'partial';
       // A cancelled one supplied nothing, unless parts of it have to be placed again.
       if (state.cancelled && !open) continue;
+      // Broken parts sent back to a Gudang restock nothing.
+      if (state.place === 'rusak') continue;
       const askedAt = askedFor.get(state.id) ?? state.sentAt;
       if (!open && askedAt < since) continue;
       out.push({
@@ -145,7 +147,7 @@ export const transferSupplies: ReorderSupplySource = {
         arrivedAt: firstArrival.get(state.id) ?? null,
         lines: state.lines.map((line) => ({
           itemId: line.itemId,
-          coming: open ? Math.max(0, line.missing) : 0,
+          coming: open ? unanswered(line) : 0,
           drafted: 0,
         })),
       });

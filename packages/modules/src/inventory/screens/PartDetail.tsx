@@ -39,7 +39,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION, movementRecord } from '../constants.js';
-import { useArchiveMessage, type StockAsk } from '../elsewhere-view.js';
+import { useArchiveMessage, useSendRusak, type StockAsk } from '../elsewhere-view.js';
 import { useArchiveItem, type RusakMove } from '../item-actions.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { itemFacts } from '../item-facts.js';
@@ -145,6 +145,7 @@ export function PartDetail({
   );
   const part = query.status === 'ready' ? query.data : undefined;
   const archiveMessage = useArchiveMessage(part, confirmArchive);
+  const sendRusak = useSendRusak();
   const shownNotice = done ?? notice;
   const consignment = useItemConsignment(
     part ?? { id: itemId, consignedBy: null, onHand: 0, rusak: 0, service: true },
@@ -311,6 +312,21 @@ export function PartDetail({
     );
   }
 
+  /** Broken parts a Gudang takes back, as a Kiriman from Rusak into its Rusak. */
+  function sendRusakAction(row: ItemDetailRow): React.JSX.Element | null {
+    const draft = onAskStock === undefined ? null : sendRusak(row);
+    if (draft === null || onAskStock === undefined) return null;
+    return (
+      <TextButton
+        label={ti('inventory.transfer.rusak.action')}
+        edge="start"
+        onPress={() => onAskStock(draft)}
+        disabled={runner.busy}
+        testID={`${testID}.sendRusak`}
+      />
+    );
+  }
+
   /** Whose goods it is: always said for Titip jual; for the store's own only where it can be set. */
   function consignmentRow(row: ItemDetailRow, view: ItemConsignment): React.JSX.Element | null {
     const offered = view.canSet && !row.archived;
@@ -382,6 +398,7 @@ export function PartDetail({
                       </Text>
                     </InlineAction>
                   ) : null}
+                  {sendRusakAction(row)}
                   {reorder === null ? null : (
                     <InlineAction
                       action={

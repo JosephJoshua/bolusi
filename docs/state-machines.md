@@ -277,7 +277,7 @@ step stay with whoever buys.
 
 ## Transfers between stores
 
-Folded per part: sent − arrived − back − written off + found. Parts written off or taken
+Folded per part: sent − arrived − back − written off + found − broken borne by the sender. Parts written off or taken
 back can still be counted in when they turn up. Stage:
 `sent` → `partial` → `done`, `cancelled` (only while untouched), or `over`
 (more accounted for than sent, after an offline arrival crossed a cancel or a
@@ -293,6 +293,13 @@ An owner of the receiving store can void an arrival with a reason
 longer counts as arrived, so the transfer goes back to `sent` or `partial` (a
 cancelled one too, when its arrival had already been settled), and
 its parts leave stock; refused once they moved on, as a delivery's void.
+
+Pieces that came in broken are reported instead (`transfers/damage.ts`): `open` until the store that
+reported them withdraws the report, or the sending owner decides per part with a settlement outcome
+`damaged` (the sender pays) or `charged` (the receiver pays). The Kiriman stays `partial` while any
+is open. The decision moves no stock itself: the server writes it (`brokenPiecesFollowUp`), into the
+sender's Rusak or as an arrival into the receiver's, which nobody there can void.
+A Kiriman with `place` `rusak` takes broken parts back to a Gudang, from Rusak into Rusak.
 
 ## Stock opname
 

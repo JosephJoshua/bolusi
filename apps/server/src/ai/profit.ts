@@ -858,6 +858,8 @@ export async function stockJournalOf(
   for (const row of settled) {
     const qty = Number(row.qty);
     const outcome = row.outcome as SettlementOutcome;
+    // Broken pieces the receiver pays for are an arrival of their own there, read above.
+    if (outcome === 'charged') continue;
     const event = { id: row.id, at: Number(row.at) };
     lotOf(row.transferId, row.itemId)?.events.push(
       outcome === 'lost' || outcome === 'found'
@@ -865,7 +867,7 @@ export async function stockJournalOf(
         : {
             ...event,
             kind: 'shelf',
-            pieces: outcome === 'back' ? qty : -qty,
+            pieces: outcome === 'arrived' ? -qty : qty,
             source: { kind: 'transfer_settlement', id: row.id },
           },
     );

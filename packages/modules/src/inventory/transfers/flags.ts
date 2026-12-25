@@ -1,5 +1,6 @@
 // Kiriman flagged for the owner (server sync/inventory-conflicts.ts): parts its sender wrote off as
-// lost on the way, and arrivals voided at the receiving store. Each moves stock on one person's
+// lost on the way, arrivals voided at the receiving store, and broken parts a store sent back to a
+// Gudang. Each moves stock on one person's
 // word, so the owner looks at it in Perlu dicek and marks it checked. Shared by the phone and the PC.
 import { z } from 'zod';
 
@@ -13,6 +14,7 @@ import {
   type platformModule,
 } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
+import type { Kysely } from 'kysely';
 
 import { userNames } from '../../shared/user-names.js';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_OP, INVENTORY_PERMISSION } from '../constants.js';
@@ -27,17 +29,36 @@ export function settlesLost(op: Pick<SignedOperation, 'type' | 'payload'>): bool
   return Array.isArray(lines) && lines.some((line) => line.outcome === 'lost');
 }
 
+/**
+ * Whether an arrival counts broken parts a store sent back into a Gudang's Rusak: what that store
+ * owes the Gudang falls with them. Read from the transfer, not the arrival's own word.
+ */
+export async function arrivesFromRusak(
+  db: Pick<Kysely<InventoryDatabase>, 'selectFrom'>,
+  op: Pick<SignedOperation, 'type' | 'payload' | 'tenantId'>,
+): Promise<boolean> {
+  if (op.type !== INVENTORY_OP.transferReceived) return false;
+  const { transferId } = op.payload as { readonly transferId: string };
+  const sent = await db
+    .selectFrom('inventoryTransfers')
+    .select('place')
+    .where('tenantId', '=', op.tenantId)
+    .where('id', '=', transferId)
+    .executeTakeFirst();
+  return sent?.place === 'rusak';
+}
+
 /** A flagged Kiriman record, as Perlu dicek names it. */
 export interface FlaggedTransferRecord {
   /** The settlement's or the arrival's id: what the flag is on. */
   readonly id: string;
-  readonly kind: 'lost' | 'arrivalVoided';
+  readonly kind: 'lost' | 'arrivalVoided' | 'rusakBack';
   readonly transferId: string;
   readonly transferNumber: string;
-  /** The parts written off, or the parts the voided arrival had counted in. */
+  /** The parts written off, or the parts the arrival counted in. */
   readonly lines: readonly { readonly name: string; readonly qty: number }[];
   readonly reason: string | null;
-  /** Who wrote them off or voided the arrival, and when. */
+  /** Who wrote them off, voided the arrival or counted it in, and when. */
   readonly userName: string | null;
   readonly at: number;
   /** For a voided arrival: who had counted it in, and when. */
@@ -49,7 +70,7 @@ export const flaggedTransferRecordsInput = z
   .object({ ids: z.array(z.string().min(1)).max(CONFLICTS_PAGE_MAX) })
   .strict();
 
-/** The lost write-offs and voided arrivals named, of transfers this store sent or was sent. */
+/** The lost write-offs, voided arrivals and broken parts sent back named, of transfers this store sent or was sent. */
 export async function flaggedTransferRecordsHandler(
   input: z.output<typeof flaggedTransferRecordsInput>,
   qctx: QueryContext<InventoryDatabase>,
@@ -73,6 +94,8 @@ export async function flaggedTransferRecordsHandler(
       'a.id',
       'a.transferId',
       't.transferNumber',
+      't.place',
+      'a.note',
       'a.voidReason',
       'a.voidedBy',
       'a.voidedAt',
@@ -81,7 +104,7 @@ export async function flaggedTransferRecordsHandler(
     ])
     .where('a.tenantId', '=', qctx.tenantId)
     .where('a.id', 'in', input.ids)
-    .where('a.voidedAt', 'is not', null)
+    .where((eb) => eb.or([eb('a.voidedAt', 'is not', null), eb('t.place', '=', 'rusak')]))
     .where((eb) =>
       eb.or([eb('t.storeId', '=', qctx.storeId), eb('t.toStoreId', '=', qctx.storeId)]),
     )
@@ -140,20 +163,36 @@ export async function flaggedTransferRecordsHandler(
       arrivedByName: null,
       arrivedAt: null,
     })),
-    ...arrivals.map((row) => ({
-      id: row.id,
-      kind: 'arrivalVoided' as const,
-      transferId: row.transferId,
-      transferNumber: row.transferNumber,
-      lines: arrived
-        .filter((line) => line.arrivalId === row.id)
-        .map((line) => ({ name: line.itemName, qty: Number(line.qty) })),
-      reason: row.voidReason,
-      userName: row.voidedBy === null ? null : (names.get(row.voidedBy) ?? null),
-      at: Number(row.voidedAt),
-      arrivedByName: names.get(row.userId) ?? null,
-      arrivedAt: Number(row.at),
-    })),
+    ...arrivals.map((row) => {
+      const record = {
+        id: row.id,
+        transferId: row.transferId,
+        transferNumber: row.transferNumber,
+        lines: arrived
+          .filter((line) => line.arrivalId === row.id)
+          .map((line) => ({ name: line.itemName, qty: Number(line.qty) })),
+      };
+      const receivedBy = names.get(row.userId) ?? null;
+      return row.voidedAt === null
+        ? {
+            ...record,
+            kind: 'rusakBack' as const,
+            reason: row.note,
+            userName: receivedBy,
+            at: Number(row.at),
+            arrivedByName: null,
+            arrivedAt: null,
+          }
+        : {
+            ...record,
+            kind: 'arrivalVoided' as const,
+            reason: row.voidReason,
+            userName: row.voidedBy === null ? null : (names.get(row.voidedBy) ?? null),
+            at: Number(row.voidedAt),
+            arrivedByName: receivedBy,
+            arrivedAt: Number(row.at),
+          };
+    }),
   ];
   return { rows, nextCursor: null };
 }
@@ -171,8 +210,8 @@ export interface FlaggedTransfer {
 }
 
 /**
- * The flagged Kiriman records still to be checked that this person may check, lost write-offs and
- * voided arrivals apart. Null for someone who cannot check them: their Perlu dicek leaves both out.
+ * The flagged Kiriman records still to be checked that this person may check, by kind. Null for
+ * someone who cannot check them: their Perlu dicek leaves them out.
  */
 export async function readFlaggedTransfers(
   inventory: ModulePort<InventoryModule> | undefined,
@@ -180,6 +219,7 @@ export async function readFlaggedTransfers(
 ): Promise<{
   readonly lost: readonly FlaggedTransfer[];
   readonly arrivalVoided: readonly FlaggedTransfer[];
+  readonly rusakBack: readonly FlaggedTransfer[];
 } | null> {
   if (
     inventory === undefined ||
@@ -200,8 +240,9 @@ export async function readFlaggedTransfers(
   const flagged = [
     ...(await flaggedOf(INVENTORY_CONFLICT_KEY.transferLost)),
     ...(await flaggedOf(INVENTORY_CONFLICT_KEY.transferArrivalVoided)),
+    ...(await flaggedOf(INVENTORY_CONFLICT_KEY.rusakSentBack)),
   ];
-  if (flagged.length === 0) return { lost: [], arrivalVoided: [] };
+  if (flagged.length === 0) return { lost: [], arrivalVoided: [], rusakBack: [] };
   const byRecord = new Map(flagged.map((row) => [row.entityId, row.id]));
   const records = (
     await inventory.query('flaggedTransferRecords', {
@@ -215,5 +256,6 @@ export async function readFlaggedTransfers(
   return {
     lost: found.filter((one) => one.record.kind === 'lost'),
     arrivalVoided: found.filter((one) => one.record.kind === 'arrivalVoided'),
+    rusakBack: found.filter((one) => one.record.kind === 'rusakBack'),
   };
 }

@@ -6,6 +6,7 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 
 import {
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+  INVENTORY_TRANSFER_DAMAGE_ENTITY,
   INVENTORY_TRANSFER_ENTITY,
   INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
 } from '../constants.js';
@@ -21,6 +22,7 @@ export const inventoryTransfersTable: ProjectionTableManifest = {
     to_store_id: 'text',
     transfer_number: 'text',
     note: 'text',
+    place: 'text',
     sent_by: 'text',
     sent_at: 'integer',
     cancelled_by: 'text',
@@ -55,6 +57,7 @@ export const inventoryTransferArrivalsTable: ProjectionTableManifest = {
     store_id: 'text',
     transfer_id: 'text',
     note: 'text',
+    settlement_id: 'text',
     user_id: 'text',
     at: 'integer',
     voided_by: 'text',
@@ -114,6 +117,40 @@ export const inventoryTransferSettlementLinesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const inventoryTransferDamagesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    transfer_id: 'text',
+    note: 'text',
+    photo: 'text',
+    user_id: 'text',
+    at: 'integer',
+    withdrawn_by: 'text',
+    withdrawn_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: INVENTORY_TRANSFER_DAMAGE_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+export const inventoryTransferDamageLinesTable: ProjectionTableManifest = {
+  columns: {
+    damage_id: 'text',
+    position: 'integer',
+    tenant_id: 'text',
+    transfer_id: 'text',
+    item_id: 'text',
+    qty: 'integer',
+  },
+  primaryKey: ['damage_id', 'position'],
+  entityType: INVENTORY_TRANSFER_DAMAGE_ENTITY,
+  entityIdColumn: 'damage_id',
+  projectionVersion: 1,
+};
+
 function payloadOf<T>(op: ProjectionOperation): T {
   return op.payload as unknown as T;
 }
@@ -123,6 +160,7 @@ export const transferSentApplier: Applier = async (db, op) => {
     transferNumber: string;
     toStoreId: string;
     note: string | null;
+    place?: 'rusak';
     lines: readonly { itemId: string; name: string; qty: number }[];
   }>(op);
   await db
@@ -135,6 +173,7 @@ export const transferSentApplier: Applier = async (db, op) => {
       toStoreId: payload.toStoreId,
       transferNumber: payload.transferNumber,
       note: payload.note,
+      place: payload.place ?? 'stock',
       sentBy: op.userId,
       sentAt: op.timestamp,
       cancelledBy: null,
@@ -171,6 +210,7 @@ export const transferReceivedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{
     transferId: string;
     note: string | null;
+    settlementId?: string;
     lines: readonly { itemId: string; qty: number }[];
   }>(op);
   await db
@@ -181,6 +221,7 @@ export const transferReceivedApplier: Applier = async (db, op) => {
       storeId: op.storeId ?? '',
       transferId: payload.transferId,
       note: payload.note,
+      settlementId: payload.settlementId ?? null,
       userId: op.userId,
       at: op.timestamp,
       voidedBy: null,

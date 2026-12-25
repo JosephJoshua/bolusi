@@ -342,6 +342,8 @@ export interface Attention {
    * settles them, so they wait on whoever may settle.
    */
   readonly transfersOver: number | null;
+  /** Kiriman this store sent with pieces reported broken: whoever may settle says who pays. */
+  readonly transfersBroken: number | null;
   /** Kiriman to or from this store still on their way after the day they should have arrived by. */
   readonly transfersLate: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
@@ -422,6 +424,7 @@ export const FLAGGED_KINDS = [
   'payOffline',
   'transferLost',
   'arrivalVoided',
+  'rusakBack',
   'arrivedLate',
 ] as const;
 export type FlaggedKind = (typeof FLAGGED_KINDS)[number];
@@ -1611,13 +1614,15 @@ function kasbonOverpaidRow(
 }
 
 /**
- * A Kiriman flagged: the parts written off as lost, or those a voided arrival had counted in, with
+ * A Kiriman flagged: the parts written off as lost, those a voided arrival had counted in, or broken
+ * ones a store sent back, with
  * how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
  */
 function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): FlaggedRow {
   const count = record.lines.reduce((sum, line) => sum + line.qty, 0);
   const parts = record.lines.map((line) => line.name).join(', ');
   const lost = record.kind === 'lost';
+  const voided = record.kind === 'arrivalVoided';
   return {
     conflictId,
     entityId: record.id,
@@ -1628,7 +1633,11 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
     line: {
       what: parts === '' ? record.transferNumber : parts,
       value: tn(
-        lost ? 'repair.attention.transferLost.value' : 'repair.attention.arrivalVoided.value',
+        lost
+          ? 'repair.attention.transferLost.value'
+          : voided
+            ? 'repair.attention.arrivalVoided.value'
+            : 'repair.attention.rusakBack.value',
         {
           count,
         },
@@ -1661,7 +1670,11 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
           ]),
       {
         label: tn(
-          lost ? 'repair.attention.transferLost.recordedAt' : 'repair.attention.fact.cancelledAt',
+          lost
+            ? 'repair.attention.transferLost.recordedAt'
+            : voided
+              ? 'repair.attention.fact.cancelledAt'
+              : 'repair.attention.fact.receivedAt',
         ),
         value: factDateTime(record.at),
       },
@@ -1670,7 +1683,11 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
         : [
             {
               label: tn(
-                lost ? 'repair.attention.fact.by' : 'repair.attention.arrivalVoided.cancelledBy',
+                lost
+                  ? 'repair.attention.fact.by'
+                  : voided
+                    ? 'repair.attention.arrivalVoided.cancelledBy'
+                    : 'repair.attention.arrivalVoided.receivedBy',
               ),
               value: record.userName,
             },
@@ -1963,6 +1980,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((transfers?.arrivalVoided ?? []).map((one) => transferRow(one, now))),
     },
     {
+      kind: 'rusakBack',
+      rows: byTime((transfers?.rusakBack ?? []).map((one) => transferRow(one, now))),
+    },
+    {
       kind: 'arrivedLate',
       rows: byTime((arrivedLate ?? []).map((late) => arrivedLateRow(late, now))),
     },
@@ -2059,13 +2080,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     ordersOverdue = open.filter((order) => order.overdueDays !== null).length;
   }
 
-  // Only "over" waits on the sender: what is still on its way waits on the receiving store.
-  const transfersOver =
+  // Only "over" and broken pieces wait on the sender: what is still on its way waits on the
+  // receiving store.
+  const settled =
     inventory?.hasPermission(INVENTORY_PERMISSION.settleTransfer) === true
-      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows.filter(
-          (row) => row.stage === 'over',
-        ).length
+      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows
       : null;
+  const transfersOver = settled?.filter((row) => row.stage === 'over').length ?? null;
+  const transfersBroken = settled?.filter((row) => row.brokenQty > 0).length ?? null;
 
   // Late ones wait on whoever sends or receives them: they chase the carrier or the other store.
   const transfersLate =
@@ -2124,6 +2146,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived,
     ordersOverdue,
     transfersOver,
+    transfersBroken,
     transfersLate,
     opnameWaiting,
     opnameUnapplied,
@@ -2271,6 +2294,7 @@ export const ATTENTION_COUNTS = [
   'ordersOverdue',
   'partlyReceived',
   'transfersOver',
+  'transfersBroken',
   'transfersLate',
   'opnameWaiting',
   'opnameUnapplied',
@@ -2288,6 +2312,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   ordersOverdue: 'repair.attention.ordersOverdue',
   partlyReceived: 'repair.attention.partlyReceived',
   transfersOver: 'repair.attention.transfersOver',
+  transfersBroken: 'repair.attention.transfersBroken',
   transfersLate: 'repair.attention.transfersLate',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
@@ -2305,6 +2330,7 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
   ordersOverdue: 'repair.attention.counted.orders',
   partlyReceived: 'repair.attention.counted.orders',
   transfersOver: 'repair.attention.counted.transfers',
+  transfersBroken: 'repair.attention.counted.transfers',
   transfersLate: 'repair.attention.counted.transfers',
   opnameWaiting: 'repair.attention.counted.opnames',
   opnameUnapplied: 'repair.attention.counted.opnames',
@@ -2323,6 +2349,7 @@ export const VISIT_DECIDES: ReadonlySet<AttentionCount> = new Set<AttentionCount
   'opnameWaiting',
   'opnameUnapplied',
   'transfersOver',
+  'transfersBroken',
 ]);
 
 /** How many of `key` wait; `refused` is this person's own refused changes, which the shell knows. */
@@ -2342,6 +2369,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.partlyReceived ?? 0;
     case 'transfersOver':
       return attention.transfersOver ?? 0;
+    case 'transfersBroken':
+      return attention.transfersBroken ?? 0;
     case 'transfersLate':
       return attention.transfersLate ?? 0;
     case 'opnameWaiting':
@@ -2609,6 +2638,7 @@ export const ATTENTION_SECTIONS = [
   'payOffline',
   'transferLost',
   'arrivalVoided',
+  'rusakBack',
   'arrivedLate',
 ] as const;
 export type AttentionSection = (typeof ATTENTION_SECTIONS)[number];
@@ -2659,6 +2689,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   payOffline: { title: 'repair.attention.payOffline.title', id: 'payOffline' },
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
+  rusakBack: { title: 'repair.attention.rusakBack.title', id: 'rusakBack' },
   arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },
 };
 

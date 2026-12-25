@@ -70,6 +70,8 @@ function show(
                           arrived: sent[input.transferId!] === 'done' ? 2 : 0,
                           back: sent[input.transferId!] === 'cancelled' ? 2 : 0,
                           arrivedLate: 0,
+                          broken: 0,
+                          damaged: 0,
                           lost: 0,
                           found: 0,
                         },

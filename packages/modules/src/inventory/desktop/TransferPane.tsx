@@ -6,9 +6,11 @@ import { useState } from 'react';
 
 import { RecordPane } from '../../screen-kit/desktop/record-view.js';
 import { ti, type InventoryKey } from '../i18n.js';
-import type { TransferDetailRow } from '../transfers/queries.js';
+import { damageLines } from '../transfers/damage-view.js';
+import type { TransferDamageRow, TransferDetailRow } from '../transfers/queries.js';
 import type { TransferMove } from '../transfers/transfer-page.js';
 import { useTransferPage } from '../transfers/use-transfer-page.js';
+import { DamagePhotoViewer, DecideBrokenDialog } from './DecideBroken.js';
 import { LinePriceDialog } from './ShippingPrices.js';
 import { TrackingDialog } from './TrackingDialog.js';
 import { ReceiveTransferDialog, SettleDialog, VoidArrivalDialog } from './transfer-dialogs.js';
@@ -29,7 +31,7 @@ export function TransferPane({
   notice,
   onClearNotice,
 }: TransferPaneProps): React.JSX.Element {
-  const { query, transfer, page, runner, reload, shown, say, cancel } = useTransferPage({
+  const { query, transfer, page, runner, reload, shown, say, cancel, withdraw } = useTransferPage({
     transferId,
     notice,
     onClearNotice,
@@ -62,6 +64,10 @@ export function TransferPane({
             close();
             cancel(transfer);
           }}
+          onWithdraw={(damage) => {
+            close();
+            withdraw(transfer, damage);
+          }}
           onDone={(key) => {
             close();
             // What was noted on it is read anew; the parts and its history are live.
@@ -79,12 +85,14 @@ function TaskDialogFor({
   transfer,
   onClose,
   onCancelTransfer,
+  onWithdraw,
   onDone,
 }: {
   readonly task: TransferMove;
   readonly transfer: TransferDetailRow;
   readonly onClose: () => void;
   readonly onCancelTransfer: () => void;
+  readonly onWithdraw: (damage: TransferDamageRow) => void;
   readonly onDone: (said: InventoryKey) => void;
 }): React.JSX.Element {
   switch (task.kind) {
@@ -106,11 +114,34 @@ function TaskDialogFor({
         />
       );
     case 'receive':
+      return <ReceiveTransferDialog transfer={transfer} onClose={onClose} onDone={onDone} />;
+    case 'decide':
       return (
-        <ReceiveTransferDialog
+        <DecideBrokenDialog
           transfer={transfer}
           onClose={onClose}
-          onDone={() => onDone('inventory.transfer.done.received')}
+          onDone={() => onDone('inventory.transfer.broken.done.decided')}
+        />
+      );
+    case 'damagePhoto':
+      return (
+        <DamagePhotoViewer photo={task.photo} about={transfer.transferNumber} onClose={onClose} />
+      );
+    case 'withdrawDamage':
+      return (
+        <ConfirmDialog
+          open
+          title={ti('inventory.transfer.broken.withdrawTitle')}
+          message={ti('inventory.transfer.broken.withdrawMessage', {
+            lines: damageLines(task.damage),
+          })}
+          confirmLabel={ti('inventory.transfer.broken.withdraw')}
+          cancelLabel={t('core.action.back')}
+          closeLabel={t('core.action.close')}
+          destructive
+          onConfirm={() => onWithdraw(task.damage)}
+          onCancel={onClose}
+          testId={`${TEST_ID}.withdrawConfirm`}
         />
       );
     case 'voidArrival':
@@ -135,7 +166,11 @@ function TaskDialogFor({
         <ConfirmDialog
           open
           title={ti('inventory.transfer.cancel.title')}
-          message={ti('inventory.transfer.cancel.message')}
+          message={ti(
+            transfer.place === 'rusak'
+              ? 'inventory.transfer.rusak.cancel'
+              : 'inventory.transfer.cancel.message',
+          )}
           confirmLabel={ti('inventory.transfer.action.cancel')}
           cancelLabel={t('core.action.back')}
           closeLabel={t('core.action.close')}

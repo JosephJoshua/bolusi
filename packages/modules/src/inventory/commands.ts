@@ -858,7 +858,7 @@ export function stockReceivedOp(
       readonly id: string;
       readonly label: string;
     };
-    /** Rusak, only for parts a supplier refused on a return that left from there. */
+    /** Rusak, only for broken parts (constants.ts `RUSAK_SOURCE_KINDS`). */
     readonly place?: 'rusak';
   },
 ): OpDraft {

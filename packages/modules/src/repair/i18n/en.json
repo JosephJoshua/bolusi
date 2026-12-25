@@ -1355,6 +1355,7 @@
     "ordersOverdue": "Orders overdue",
     "partlyReceived": "Orders partly received",
     "transfersOver": "Transfers to check",
+    "transfersBroken": "Transfers with broken items",
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "heldWork": {
@@ -1591,6 +1592,10 @@
       "value": "{count} not in",
       "receivedBy": "Received by",
       "cancelledBy": "Voided by"
+    },
+    "rusakBack": {
+      "title": "Broken items from stores",
+      "value": "{count} broken"
     },
     "arrivedLate": {
       "title": "Arrived after the deadline",

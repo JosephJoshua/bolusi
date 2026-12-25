@@ -29,6 +29,7 @@ import {
   transferSentApplier,
   transferSettledApplier,
 } from './applier.js';
+import { TRANSFER_DAMAGE_OPERATIONS } from './damage.js';
 import {
   transferArrivalVoidedRule,
   transferCancelledRule,
@@ -64,6 +65,8 @@ export const transferSentPayload = z
       .min(1)
       .max(MAX_TRANSFER_LINES)
       .refine(onePerPart, { message: 'a part twice' }),
+    /** Broken parts sent back to a Gudang: from Rusak into its Rusak. */
+    place: z.literal('rusak').optional(),
     /** The transfers this one was sent in place of, which must be back first (Tanya AI). */
     replaces: z.array(zUuidV7).min(1).max(AI_DRAFT_MAX_REPLACED).optional(),
   })
@@ -81,6 +84,8 @@ export const transferReceivedPayload = z
     /** The sending store, so it sees what arrived. */
     fromStoreId: zUuidV7,
     note: zOptionalPayloadText(MAX_TRANSFER_NOTE),
+    /** Written by the server: broken pieces the sending owner decided this store pays for. */
+    settlementId: zUuidV7.optional(),
     lines: zQtyLines,
   })
   .strict();
@@ -141,6 +146,7 @@ function field<K extends string>(key: K) {
 export const TRANSFER_OPERATIONS: Readonly<
   Record<string, OperationDeclaration<InventoryDatabase>>
 > = {
+  ...TRANSFER_DAMAGE_OPERATIONS,
   [INVENTORY_OP.transferSent]: {
     schemaVersion: 1,
     payload: transferSentPayload,
