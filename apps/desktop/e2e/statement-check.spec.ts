@@ -135,7 +135,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('money.desk.statement.shared')).toBeVisible();
     await check(`shared-pick-${size}`);
     await page.getByTestId('money.desk.statement.submit').click();
-    await expect(dialog).toContainText('Data Bolusi Jayapura baru ada sampai kemarin');
+    await expect(dialog).toContainText('Data Bolusi Jayapura baru lengkap sampai kemarin');
     await expect(dialog).toContainText('Hasil ini hanya untuk toko ini');
     await check(`shared-result-${size}`);
   });

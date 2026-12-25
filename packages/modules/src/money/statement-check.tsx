@@ -2,8 +2,8 @@
 // ticks off every payment it proves (statement-match.ts), and only the rest is left to look up. The
 // file is read here and forgotten. On an account other stores use too a line may be another store's
 // money, so what they recorded is asked of the server and held against the lines with this store's.
+// So is what this store's other devices recorded, when there is internet to ask with.
 import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
-import type { StatementElsewhereRes } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
@@ -22,7 +22,8 @@ import {
   type StatementProblem,
 } from './statement.js';
 import { claimOf, storeMoneyIn } from './statement-claims.js';
-import { MATCH_DAYS, matchStatement } from './statement-match.js';
+import type { StatementHeard } from './statement-elsewhere.js';
+import { MATCH_DAYS, matchStatement, type Claim } from './statement-match.js';
 
 export interface StatementRow {
   readonly entry: MoneyEntryRow;
@@ -46,11 +47,21 @@ export interface StatementResult {
   readonly shared: boolean;
 }
 
-/** The statement up to the day every other store has reported; past it a line may be theirs. */
-function readable(statement: Statement, elsewhere: StatementElsewhereRes['stores']) {
-  const behind = elsewhere
+/** Whether they may match by file: they must see all money into the account, or a line may be it. */
+export const matchesByFile = (hasPermission: (permission: string) => boolean): boolean =>
+  hasPermission(MONEY_PERMISSION.recordAccountMoney);
+
+/** What an account of this store alone is matched with when the server was not asked. */
+const NOTHING_HEARD: StatementHeard = { others: [], here: null };
+
+/**
+ * The statement up to the last whole day every device has reported: the day one last reported, it
+ * may have taken more money since, and a later line may be that money.
+ */
+function readable(statement: Statement, { others, here }: StatementHeard) {
+  const behind = [...others, ...(here === null ? [] : [here])]
     .filter(({ reportedUntil }) => reportedUntil !== null)
-    .map(({ name, reportedUntil }) => ({ name, day: bankDayOf(reportedUntil!) }))
+    .map(({ name, reportedUntil }) => ({ name, day: bankDayOf(reportedUntil!) - 1 }))
     .filter(({ day }) => day < statement.to)
     .sort((a, b) => a.day - b.day)[0];
   if (behind === undefined) return { behind: null, known: statement };
@@ -65,8 +76,8 @@ export const claimWindow = (statement: Statement) => ({
 });
 
 /**
- * What a statement of `account` says about the payments through it and its QRIS. `elsewhere` is
- * what the other stores using them recorded.
+ * What a statement of `account` says about the payments through it and its QRIS. `heard` is what the
+ * server has of the other stores using them, and of this one.
  */
 export async function checkStatement(
   rt: MoneyRuntime,
@@ -74,9 +85,9 @@ export async function checkStatement(
   account: PaymentAccountRow,
   qris: readonly PaymentAccountRow[],
   accounts: readonly PaymentAccountRow[],
-  elsewhere: StatementElsewhereRes['stores'] = [],
+  heard: StatementHeard = NOTHING_HEARD,
 ): Promise<StatementResult> {
-  const { behind, known: statement } = readable(file, elsewhere);
+  const { behind, known: statement } = readable(file, heard);
   const { checks, others } = await storeMoneyIn(rt, {
     bankId: account.id,
     qrisIds: qris.map(({ id }) => id),
@@ -90,19 +101,34 @@ export async function checkStatement(
       : [],
   );
   const through = (id: string) => checks.get(id) ?? [];
-  const { found, absent } = matchStatement(
+  /** What this device holds, with what others recorded: once each, as this device has it. */
+  const withHeard = (own: readonly Claim[], theirs: readonly Claim[]): readonly Claim[] => {
+    const held = new Set(own.map(({ id }) => id));
+    return [...own, ...theirs.filter(({ id }) => !held.has(id))];
+  };
+  const stores = [...heard.others, ...(heard.here === null ? [] : [heard.here])];
+  const match = matchStatement(
     statement,
-    [...through(account.id).map(claimOf), ...others, ...elsewhere.flatMap(({ bank }) => bank)],
+    withHeard(
+      [...through(account.id).map(claimOf), ...others],
+      stores.flatMap(({ bank }) => bank),
+    ),
     qris.map(({ id }) => ({
       fee: fees.get(id) ?? null,
-      claims: [
-        ...through(id).map(claimOf),
-        ...elsewhere.flatMap((store) =>
+      claims: withHeard(
+        through(id).map(claimOf),
+        stores.flatMap((store) =>
           store.qris.filter(({ accountId }) => accountId === id).flatMap(({ claims }) => claims),
         ),
-      ],
+      ),
     })),
   );
+  const { absent } = match;
+  // Money into the account this person is not shown (an owner's income, a loan) may be the line.
+  const unsure = new Set(
+    matchesByFile(rt.hasPermission) ? [] : through(account.id).map(({ id }) => id),
+  );
+  const found = new Set([...match.found].filter((id) => !unsure.has(id)));
   const asked = [account, ...qris]
     .flatMap(({ id }) => through(id))
     .filter((row) => {
@@ -136,7 +162,7 @@ export async function checkStatement(
     absent: asked.filter((row) => absent.has(row.id)).map(shown),
     rest: asked.filter((row) => !found.has(row.id) && !absent.has(row.id)).map(shown),
     behind,
-    shared: elsewhere.length > 0,
+    shared: heard.others.length > 0,
   };
 }
 
@@ -164,7 +190,13 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
   const qris = all.filter((row) => row.kind === 'qris');
   const [picked, setPicked] = useState<string | null>(null);
   const [into, setInto] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [problem, setProblem] = useState<StatementProblem | SharedProblem | null>(null);
+  const [problem, setProblem] = useState<
+    | { readonly kind: Exclude<StatementProblem, 'row'> | SharedProblem }
+    | { readonly kind: 'row'; readonly row: number }
+    | null
+  >(null);
+  // This store's other devices could not be asked about: what they took may be missing here.
+  const [unheard, setUnheard] = useState(false);
   const [result, setResult] = useState<StatementResult | null>(null);
   const [saved, setSaved] = useState<number | null>(null);
   const bank = banks.find((row) => row.id === picked) ?? (banks.length === 1 ? banks[0]! : null);
@@ -174,17 +206,18 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
   const through = qris.filter((row) => paidInto(row.id));
   const sharing = bank !== null && [bank, ...through].some(({ id }) => shared.includes(id));
 
-  /** What the other stores recorded into these accounts, or why it cannot be told. */
-  const others = async (
-    statement: Statement,
-  ): Promise<StatementElsewhereRes['stores'] | SharedProblem> => {
-    if (bank === null || !sharing) return [];
+  /** What every device recorded into these accounts, or why it cannot be told. */
+  const hear = async (statement: Statement): Promise<StatementHeard | SharedProblem> => {
+    if (bank === null) return NOTHING_HEARD;
     const outcome = (await runtime.statementElsewhere?.({
       bankId: bank.id,
       qrisIds: through.map(({ id }) => id),
       ...claimWindow(statement),
     })) ?? { kind: 'unavailable' as const };
-    return outcome.kind === 'listed' ? outcome.res.stores : outcome.kind;
+    setUnheard(outcome.kind !== 'listed');
+    if (outcome.kind === 'listed') return outcome;
+    // This store's own account is matched without internet too.
+    return sharing ? outcome.kind : NOTHING_HEARD;
   };
 
   const read = (file: StatementFile | null): void => {
@@ -197,18 +230,20 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
           : readStatementFile(file.bytes, now());
       if (!read.ok) {
         setResult(null);
-        setProblem(read.problem);
+        setProblem(
+          read.problem === 'row' ? { kind: 'row', row: read.row } : { kind: read.problem },
+        );
         return;
       }
-      const elsewhere = await others(read.statement);
-      if (typeof elsewhere === 'string') {
+      const heard = await hear(read.statement);
+      if (typeof heard === 'string') {
         setResult(null);
-        setProblem(elsewhere);
+        setProblem({ kind: heard });
         return;
       }
-      const checked = await checkStatement(runtime, read.statement, bank, through, all, elsewhere);
-      // Not one day of the file is known of every store.
-      if (checked.to < checked.from) setProblem('behind');
+      const checked = await checkStatement(runtime, read.statement, bank, through, all, heard);
+      // Not one day of the file is known of every device.
+      if (checked.to < checked.from) setProblem({ kind: 'behind' });
       setResult(checked.to < checked.from ? null : checked);
     });
   };
@@ -267,14 +302,19 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
             from: formatDay(result.from),
             to: formatDayInText(result.to),
           }),
-    /** Under the period, when it ends before the file does: whose reports are missing. */
+    /**
+     * Under the period: whose reports are missing when it ends before the file does, or that this
+     * store's other devices could not be asked about.
+     */
     behind:
-      result === null || result.behind === null
+      result === null || (result.behind === null && !unheard)
         ? null
-        : tm('money.statement.behind', {
-            store: result.behind,
-            day: formatDayInText(result.to),
-          }),
+        : result.behind === null
+          ? tm('money.statement.unheard')
+          : tm('money.statement.behind', {
+              store: result.behind,
+              day: formatDayInText(result.to),
+            }),
     /** After a shared account's result: whose payments these are, and how the rest are checked. */
     othersNote: result?.shared === true ? tm('money.statement.sharedResult') : null,
     /** Said before a file is picked: this one needs the server. */
@@ -300,7 +340,12 @@ export function useStatementCheck(now: () => number, onSaved: (words: string) =>
         ? undefined
         : () => void runtime.pickStatement?.().then(read),
     read,
-    problem: problem === null ? null : tm(`money.statement.problem.${problem}`),
+    problem:
+      problem === null
+        ? null
+        : problem.kind === 'row'
+          ? tm('money.statement.problem.row', { row: problem.row })
+          : tm(`money.statement.problem.${problem.kind}`),
     result,
     save,
     /** How far the saving is, while it runs. */

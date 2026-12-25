@@ -58,6 +58,9 @@ import { MAX_REASON, type PaymentCheckOutcome } from '../constants.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 
+import { useMoneyRuntime } from '../runtime.js';
+import { matchesByFile } from '../statement-check.js';
+
 import { CardPaymentsStep, liveCard } from './CardPayments.js';
 import { StatementCheckStep } from './StatementCheck.js';
 
@@ -91,6 +94,7 @@ export function PaymentChecksStep({
   // A downloaded statement being matched against the list.
   const [reading, setReading] = useState(false);
   const settled = useDoneNote();
+  const byFile = matchesByFile(useMoneyRuntime().hasPermission);
   const maySettle = useMaySettleDeposits();
 
   if (reading) {
@@ -204,7 +208,7 @@ export function PaymentChecksStep({
           return (
             <View>
               {/* The list by hand is for what the file leaves over. */}
-              {data.rows.length === 0 ? null : (
+              {!byFile || data.rows.length === 0 ? null : (
                 <View style={styles.file}>
                   <Button
                     label={tm('money.statement.action')}

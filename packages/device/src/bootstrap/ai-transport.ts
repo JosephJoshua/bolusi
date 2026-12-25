@@ -7,7 +7,7 @@
 // server has it, or while there is no connection, the answer is `notYet` and the screen asks again.
 import type { NotaReadOutcome, OftenFaultyOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
-import type { ReceiptReadOutcome, SpendCheck, StatementElsewhere } from '@bolusi/modules/money';
+import type { ReceiptReadOutcome, SpendCheck, StatementElsewhereRead } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
 import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
 import type { AskFailure, TranscribeOutcome } from '../models/assistant/model.js';
@@ -677,7 +677,7 @@ export function createFetchStockElsewhere(
 /** What every store using a bank account recorded into it, read live as the person. */
 export function createFetchStatementElsewhere(
   config: AiTransportConfig,
-): (actingUserId: string) => StatementElsewhere {
+): (actingUserId: string) => StatementElsewhereRead {
   return (actingUserId) => async (ask) => {
     const response = await personCall(config, actingUserId, '/statement/elsewhere', {
       method: 'POST',

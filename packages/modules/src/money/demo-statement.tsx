@@ -52,21 +52,25 @@ export async function demoStatement(
   return { name: 'mutasi.csv', bytes: utf8ToBytes(file) };
 }
 
-/** The other store on a shared account: one transfer of its own, and offline since yesterday. */
-export const demoStatementElsewhere: StatementElsewhere = ({ before }) => {
-  const at = before - 5 * 86_400_000;
-  return Promise.resolve({
-    kind: 'listed',
-    res: {
-      stores: [
-        {
-          id: 'store-jayapura',
-          name: 'Bolusi Jayapura',
-          reportedUntil: before - 3 * 86_400_000,
-          bank: [{ id: 'elsewhere-1', at, amount: 65_000 }],
-          qris: [],
-        },
-      ],
-    },
-  });
-};
+/**
+ * The other store on a shared account: one transfer of its own, and offline since yesterday. This
+ * store's other devices have all reported.
+ */
+export const demoStatementElsewhere =
+  (shared: boolean): StatementElsewhere =>
+  ({ before }) =>
+    Promise.resolve({
+      kind: 'listed',
+      here: null,
+      others: !shared
+        ? []
+        : [
+            {
+              id: 'store-jayapura',
+              name: 'Bolusi Jayapura',
+              reportedUntil: before - 2 * 86_400_000,
+              bank: [{ id: 'elsewhere-1', at: before - 5 * 86_400_000, amount: 65_000 }],
+              qris: [],
+            },
+          ],
+    });

@@ -34,7 +34,7 @@ export const StatementElsewhereRes = z
         .object({
           id: z.string(),
           name: z.string(),
-          /** Until when every device in use there has reported (ms); null when it has none. */
+          /** Until when every other device in use there has reported (ms); null when it has none. */
           reportedUntil: z.number().int().nullable(),
           /** Money it recorded into the bank account itself. */
           bank: z.array(zMoneyIn),

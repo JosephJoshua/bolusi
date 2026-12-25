@@ -21,7 +21,7 @@ test('a bank account another store uses too is matched up to the day that store 
   await shoot(page, 'shared-pick');
   await page.getByRole('button', { name: 'Pilih file' }).click();
   const step = page.getByTestId('money.checks.statement');
-  await expect(step).toContainText('Data Bolusi Jayapura baru ada sampai kemarin');
+  await expect(step).toContainText('Data Bolusi Jayapura baru lengkap sampai kemarin');
   await expect(step).toContainText('Hasil ini hanya untuk toko ini');
   await shoot(page, 'shared-result');
 });

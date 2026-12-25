@@ -2027,7 +2027,8 @@ Agreed with the owner, who should not have to type what a bank keeps.
 - **Set once:** whoever records bank account money sets a QRIS or card machine's fee in Metode
   pembayaran: one of the official QRIS fees (usaha mikro 0,3% above Rp 500.000, any other 0,7%
   above Rp 100.000, since 1 October 2026) or a percentage of their own. It counts from a chosen day,
-  up to 31 days back. The percentage is taken of the whole payment. Transfers have no fee.
+  up to 31 days back; the day is shown and can be corrected later. The percentage is taken of the
+  whole payment. Transfers have no fee.
 - **Every night after 01:00** the server records each method's fee of the day in the owners' book as
   "Potongan bank": out of that account, and a cost ("Biaya bank") in Laba rugi and Arus kas. Only the server may.
   Late payments, cancelled ones and a changed fee put the last 31 days right the next night.
@@ -2054,17 +2055,21 @@ Only owners record it (Joseph, 2026-12-24): whoever may record bank account mone
 Joseph asked for both a downloaded file and a BCA connection; both feed the same matching. The file
 came first. The connection needs KlikBCA Bisnis and BCA's approval.
 
-- "Cocokkan dengan file" in Cocokkan mutasi, for whoever may tick payments: they download the
-  statement (CSV or Excel) and pick it. It is read on the device and not sent or kept.
+- "Cocokkan dengan file" in Cocokkan mutasi, for whoever may tick payments and record bank account
+  money, since a line may be money others are not shown: they download the statement (CSV or Excel)
+  and pick it. It is read on the device and not sent or kept.
 - Bolusi ticks only what the file proves, after one tap to agree: a transfer or "Setor ke bank" by a
   line of its exact amount from a day before to four days after; QRIS by batches that follow each
   other without a gap. Two payments and one line prove neither. The rest stays on the list, and
   Bolusi never flags a payment missing by itself.
-- A file whose balances do not fit its lines is refused.
+- A file whose balances do not fit its lines is refused, and so is one with a date or amount that
+  cannot be read; the message names the row.
 - An account several stores share needs internet: the server says what each of those stores recorded
   into it (time and amount only), so another store's money is never lent to a payment here. Only
-  someone who may tick payments and see Kas at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. When a store's device
-  has not reported for days, the file is matched only up to that day.
+  someone who may do so at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. The file
+  is matched only up to the last whole day every other device of those stores has reported.
+- For the store's own account the same is asked about its other devices. Without internet it is still
+  matched, with a note that their records could not be checked.
 - Card settlements are still ticked by hand.
 
 ## Servis di luar: sending a phone out for repair (2026-12-24)

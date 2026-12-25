@@ -4272,7 +4272,7 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
-      statementElsewhere: demoStatementElsewhere,
+      statementElsewhere: demoStatementElsewhere(sharedBank),
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
