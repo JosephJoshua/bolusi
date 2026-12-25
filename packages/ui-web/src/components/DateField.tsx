@@ -272,6 +272,23 @@ export function DateField({
   const id = useId();
   const [open, setOpen] = useState(startOpen);
   const field = useRef<HTMLButtonElement>(null);
+  const calendar = useRef<HTMLDivElement>(null);
+  // Escape on the open month closes the month alone. A dialog around it closes on Escape from the
+  // document, so this listens before it, at the window.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      const at = event.target as Node;
+      if (calendar.current?.contains(at) !== true && field.current?.contains(at) !== true) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      field.current?.focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open]);
   const shown = value === null ? null : say(value);
   return (
     <FieldFrame id={id} label={label} hint={hint} error={error} className={className}>
@@ -305,7 +322,10 @@ export function DateField({
         />
       </button>
       {open ? (
-        <div className="w-full max-w-80 animate-pop-in rounded-sm border border-border bg-surface p-2">
+        <div
+          ref={calendar}
+          className="w-full max-w-80 animate-pop-in rounded-sm border border-border bg-surface p-2"
+        >
           <MonthGrid
             value={value}
             bounds={{ min, max, closed }}

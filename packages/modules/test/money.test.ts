@@ -318,6 +318,24 @@ describe('payments', () => {
     );
   });
 
+  test('two methods in use never share a name, whatever the case; one switched off frees it', async () => {
+    h = await openRepairHarness(5071);
+    const save = (command: 'saveAccount' | 'saveCentralAccount', input: object) =>
+      h!.money(command, input, h!.ownerId) as Promise<{ accountId: string }>;
+    const { accountId } = await save('saveAccount', { kind: 'qris', name: 'QRIS BCA' });
+    const again = { kind: 'transfer', name: ' qris bca' };
+    await expectRefused(save('saveAccount', again), 'VALIDATION_FAILED');
+    await expectRefused(save('saveCentralAccount', again), 'VALIDATION_FAILED');
+    // Saving the method itself again is fine; once it is off, its name is free, until it is on.
+    await save('saveAccount', { accountId, kind: 'qris', name: 'QRIS BCA' });
+    await save('saveAccount', { accountId, kind: 'qris', name: 'QRIS BCA', active: false });
+    await save('saveAccount', again);
+    await expectRefused(
+      save('saveAccount', { accountId, kind: 'qris', name: 'QRIS BCA' }),
+      'VALIDATION_FAILED',
+    );
+  });
+
   test('a central account is usable only in the stores it names', async () => {
     h = await openRepairHarness(505);
     const document = await openTicket(h);
@@ -882,7 +900,10 @@ describe('the drawer', () => {
         (await h!.moneyQuery('moneyEntries', { from: 0, to: Date.now() + 60_000 }, h!.storeOwnerId))
           .rows as MoneyEntryRow[]
       ).find((row) => row.id === move)!;
-    const owner = voidAbilities(() => true);
+    const owner = voidAbilities(
+      () => true,
+      () => null,
+    );
     expect((await moveRow()).voidLock).toBeNull();
     expect(voidable(await moveRow(), owner)).toBe(true);
     await h.money('adjustCash', { amount: -10_000, countId, reason: 'Kurang' }, h.storeOwnerId);

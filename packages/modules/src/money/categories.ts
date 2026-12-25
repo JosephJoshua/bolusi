@@ -35,9 +35,15 @@ export const zCategoryItems = z
 
 /** What a business starts with: the costs and income a phone-repair counter sees most. */
 export const BUILT_IN_CATEGORIES: Readonly<Record<CategoryKind, readonly string[]>> = {
-  expense: ['utilities', 'internet', 'meals', 'transport', 'supplies', 'upkeep', 'fees'],
+  expense: ['rent', 'utilities', 'internet', 'meals', 'transport', 'supplies', 'upkeep', 'fees'],
   income: ['scrap', 'cashback'],
 };
+
+/**
+ * Built-ins an app from before them does not know: a list it saves over the untouched built-ins
+ * comes without them, and loses no name anyone gave.
+ */
+const ADDED_LATER: readonly string[] = ['rent'];
 
 export function isBuiltIn(kind: CategoryKind, id: string): boolean {
   return BUILT_IN_CATEGORIES[kind].includes(id);
@@ -81,7 +87,10 @@ export function categoryListProblems(
     if (names.has(name)) problems.add('duplicateName');
     names.add(name);
   }
-  if (before.some((item) => !ids.has(item.id))) problems.add('dropped');
+  const dropped = before.filter((item) => !ids.has(item.id));
+  if (dropped.some((item) => item.name !== null || !ADDED_LATER.includes(item.id))) {
+    problems.add('dropped');
+  }
   return [...problems];
 }
 

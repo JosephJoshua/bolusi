@@ -3,10 +3,14 @@
  * screens that draw no photo do not carry the photo components.
  */
 import { t } from '@bolusi/i18n';
-import { useStaffChatPhoto, type ThumbnailLoader } from '@bolusi/modules/screen-kit';
-import { ThumbnailView } from '@bolusi/modules/repair/screens';
+import {
+  useStaffChatPhoto,
+  type StaffChatPhotos,
+  type ThumbnailLoader,
+} from '@bolusi/modules/screen-kit';
+import { ThumbnailView, tn } from '@bolusi/modules/repair/screens';
 import type { ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
-import { Text, color, radius, space, type } from '@bolusi/ui';
+import { PhotoViewer, Text, color, radius, space, type } from '@bolusi/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 /** One photo of a message, as far as this device has it. */
@@ -14,15 +18,28 @@ export function ChatPhoto({
   photo,
   load,
   full = false,
+  arriving = false,
   testID,
 }: {
   readonly photo: ChatPhotoItem;
   readonly load: ThumbnailLoader;
   /** The whole photo, uncropped, filling its parent (the viewer). */
   readonly full?: boolean;
+  /** The device that sent it is still uploading it. */
+  readonly arriving?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
-  return <ThumbnailView state={useStaffChatPhoto(load, photo)} full={full} testID={testID} />;
+  return (
+    <ThumbnailView
+      state={useStaffChatPhoto(load, photo, arriving)}
+      full={full}
+      words={{
+        unavailable: t('auth.chat.photo.unavailable'),
+        mismatch: t('auth.chat.photo.mismatch'),
+      }}
+      testID={testID}
+    />
+  );
 }
 
 /** How many photos a bubble draws; the last tile says how many more there are. */
@@ -31,12 +48,15 @@ const PHOTOS_SHOWN = 4;
 /** A message's photos in its bubble: one large, more two by two. Each opens the viewer on itself. */
 export function ChatPhotoGrid({
   photos,
+  arriving,
   load,
   onOpen,
   onLongPress,
   testID,
 }: {
   readonly photos: readonly ChatPhotoItem[];
+  /** Those the device that sent them is still uploading. */
+  readonly arriving: readonly string[];
   readonly load: ThumbnailLoader;
   readonly onOpen: (index: number) => void;
   readonly onLongPress?: (() => void) | undefined;
@@ -62,7 +82,12 @@ export function ChatPhotoGrid({
           ]}
           testID={`${testID}.${index}`}
         >
-          <ChatPhoto photo={photo} load={load} testID={`${testID}.${index}.photo`} />
+          <ChatPhoto
+            photo={photo}
+            load={load}
+            arriving={arriving.includes(photo.mediaId)}
+            testID={`${testID}.${index}.photo`}
+          />
           {more > 0 && index === shown.length - 1 ? (
             <View style={styles.more}>
               <Text style={styles.moreText}>{`+${more}`}</Text>
@@ -77,6 +102,54 @@ export function ChatPhotoGrid({
 /** The width a bubble with photos takes: wide enough to see a nota, narrow enough for any phone. */
 export const CHAT_PHOTO_WIDTH = 240;
 const TILE_GAP = space.xs;
+
+/** The photos of one message, full screen: swiped through, and handed on where the phone can. */
+export function ChatPhotoViewer({
+  photos,
+  initialIndex,
+  from,
+  kit,
+  onClose,
+}: {
+  readonly photos: readonly ChatPhotoItem[];
+  readonly initialIndex: number;
+  /** Whose message they are from. */
+  readonly from: string;
+  readonly kit: Pick<StaffChatPhotos, 'load' | 'share'>;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const { load, share } = kit;
+  return (
+    <PhotoViewer
+      photos={photos.map((photo) => ({ key: photo.mediaId, label: from }))}
+      initialIndex={initialIndex}
+      renderImage={(index) => {
+        const photo = photos[index];
+        return photo === undefined ? null : (
+          <ChatPhoto photo={photo} load={load} full testID={`chat-viewer-${index}`} />
+        );
+      }}
+      onClose={onClose}
+      onShare={
+        share === undefined
+          ? undefined
+          : (index) => {
+              const photo = photos[index];
+              if (photo === undefined) return Promise.resolve('failed');
+              const { mediaId, sha256, mime } = photo;
+              return share({ kind: 'signed', mediaId, sha256, mime });
+            }
+      }
+      labels={{
+        close: t('core.action.close'),
+        share: tn('repair.photo.share'),
+        position: (index, total) => t('auth.chat.photo.position', { index, total }),
+        shareFailed: tn('repair.photo.shareFailed'),
+      }}
+      testID="chat-viewer"
+    />
+  );
+}
 
 const styles = StyleSheet.create({
   grid: { width: CHAT_PHOTO_WIDTH, flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP },

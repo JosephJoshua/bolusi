@@ -483,6 +483,7 @@
     "history": "Riwayat",
     "lastNote": "Catatan terakhir",
     "numbered": "Servisan {number}",
+    "numberedNamed": "Servisan {number} · {name}",
     "price": "Biaya",
     "readyBy": "Estimasi selesai",
     "technician": "Teknisi",
@@ -735,6 +736,7 @@
     "fromDeposit": "Dari titipan",
     "depositLeft": "Sisa titipan",
     "balance": "Sisa bayar",
+    "dueAt": "Jatuh tempo",
     "sign": {
       "customer": "Pelanggan",
       "customerPickup": "Diterima pelanggan",
@@ -759,8 +761,13 @@
     "askMessage": "Periksa apakah kertas sudah keluar.",
     "askYes": "Sudah tercetak",
     "askNo": "Belum",
+    "askSentTitle": "PDF nota sudah dikirim?",
+    "askSentYes": "Sudah",
     "title": "Cetak nota",
     "print": "Cetak",
+    "again": "Cetak lagi",
+    "waiting": "Nota menunggu printer. Cek kertas dan daya printer, jangan cetak lagi.",
+    "waitingNote": "Nota menunggu printer, jangan cetak lagi.",
     "share": "Kirim PDF",
     "slip": "Nota",
     "intake": "Tanda terima",
@@ -778,7 +785,9 @@
       "printerMissing": "Printer tidak ditemukan. Cek kabel dan daya, atau pilih lainnya.",
       "failed": "Gagal mencetak. Cek printer, lalu coba lagi.",
       "stuck": "Nota gagal disiapkan. Coba lagi.",
-      "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan untuk Bolusi."
+      "bluetoothOff": "Bluetooth mati atau belum diizinkan. Nyalakan Bluetooth dan izinkan untuk Bolusi.",
+      "locationOff": "HP ini memerlukan Lokasi untuk mencari printer. Nyalakan Lokasi dan izinkan untuk Bolusi.",
+      "waiting": "Cetakan menunggu printer. Cek kertas dan daya printer, jangan cetak lagi."
     },
     "paperCustom": "Ukuran lain",
     "paperSize": "{width} × {height} mm",
@@ -1449,9 +1458,16 @@
       "changes": "{count} perubahan"
     },
     "kasDifference": "Selisih kas belum diselesaikan",
+    "kasOpening": "Uang awal laci belum dikonfirmasi",
     "paidAfterCancel": {
       "title": "Dibayar setelah batal",
       "note": "Atur biaya pembatalan atau kembalikan uangnya di servisan."
+    },
+    "paidTwice": {
+      "title": "Pembayaran mungkin tercatat dua kali",
+      "note": "Pembayaran {amount} juga dicatat oleh {name} ({time}). Cek apakah pelanggan benar membayar dua kali. Jika tidak, batalkan salah satu di Kas.",
+      "other": "Pembayaran lain",
+      "someone": "Karyawan lain"
     },
     "countRedone": {
       "title": "Selisih kas berkurang tanpa diselesaikan",
@@ -1469,6 +1485,10 @@
     "takenOffTwice": {
       "title": "Tagihan dipotong dua kali",
       "note": "Barang kembali sebelum kasir tahu tagihannya sudah dipotong. Periksa penjualan ini."
+    },
+    "outsideJobMissing": {
+      "title": "Bayar servis luar tidak cocok",
+      "note": "Uang sudah keluar, tetapi tidak tercatat di servisannya. Cek servisan ini sebelum membayar lagi."
     },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
@@ -1519,7 +1539,11 @@
       "unchecked": "Harga belum dimuat."
     },
     "openTicket": "Buka servisan",
+    "openSale": "Buka penjualan",
+    "openItem": "Buka barang",
+    "openTransfer": "Buka Kiriman",
     "openPay": "Buka Gaji",
+    "openEntry": "Buka di Kas",
     "orderOver": {
       "title": "Belanja diterima lebih",
       "value": "Lebih {count}",
@@ -1581,9 +1605,14 @@
     },
     "arrivalVoided": {
       "title": "Kiriman batal diterima",
-      "value": "{count} batal masuk",
+      "value": "{count} pcs batal diterima",
       "receivedBy": "Diterima oleh",
       "cancelledBy": "Dibatalkan oleh"
+    },
+    "twoDevices": {
+      "and": "dan",
+      "title": "Diubah bersamaan",
+      "now": "Dua perangkat mengubahnya tanpa saling tahu. Sekarang: {status}."
     },
     "arrivedLate": {
       "title": "Masuk lewat batas waktu",
@@ -1649,6 +1678,23 @@
     "cardAfterMatch": {
       "title": "EDC berubah setelah dicocokkan",
       "note": "Settlement EDC dicocokkan sebelum perubahan ini. Cek lagi di mutasi."
+    },
+    "voidedAfterMatch": {
+      "title": "Batal setelah cocok",
+      "note": "Pembayaran ini sudah ditandai cocok sebelum dibatalkan. Cek lagi di mutasi.",
+      "by": "Dibatalkan oleh"
+    },
+    "recurringTwice": {
+      "title": "Biaya rutin tercatat lagi",
+      "paid": "{name} sudah mencatat biaya ini. Jika hanya dibayar sekali, batalkan satu.",
+      "skipped": "{name} sudah melewati bulan ini. Batalkan jika tidak jadi dibayar.",
+      "other": "Catatan lain",
+      "someone": "Karyawan lain"
+    },
+    "cashOutBackdated": {
+      "title": "Tanggal mundur",
+      "note": "Tanggal di perangkat {name} salah, dan uang keluarnya melebihi batas harian. Cek uang di laci.",
+      "someone": "karyawan"
     },
     "unrepairable": {
       "title": "Tidak bisa diperbaiki",
@@ -1786,7 +1832,7 @@
       "more": "Foto halaman lain",
       "start": "Foto daftar harga toko, termasuk tulisan tangan. Cek hasilnya di sini sebelum disimpan.",
       "reading": "Membaca foto…",
-      "later": "Tidak ada internet. Foto belum bisa dibaca.",
+      "later": "Foto belum selesai dikirim, jadi belum bisa dibaca.",
       "budget": "Kuota AI bulan ini habis. Ketik harganya dari kertas.",
       "unavailable": "AI sedang gangguan. Coba lagi nanti atau ketik manual.",
       "denied": "Jabatan Anda tidak bisa baca foto dengan AI.",
@@ -3135,6 +3181,7 @@
     "note": "Alasan (boleh kosong)",
     "notePlaceholder": "Contoh: Hari raya",
     "noDate": "Pilih tanggal mulai tutup.",
+    "closedAlready": "Toko sudah dicatat tutup pada {days}. Pilih tanggal lain.",
     "addSave": "Simpan tanggal tutup",
     "added": "Tanggal tutup disimpan: {days}.",
     "affected": "Ada {count} janji pada tanggal ini. Hubungi pelanggannya di Janji.",

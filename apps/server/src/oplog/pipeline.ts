@@ -55,6 +55,7 @@ import { sql } from 'kysely';
 import { isUniqueViolation } from '../db-errors.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 
+import { afterAccepted } from './after-accepted.js';
 import { recordAnomaly, type AnomalyKind } from './anomalies.js';
 import { insertOperationRowUnlessIdTaken } from './persist.js';
 import { lockTenantCounter, readTenantCounter, storeTenantCounter } from './server-seq.js';
@@ -88,6 +89,7 @@ import type {
   PushBatch,
   PushIdentity,
   PushOpResult,
+  Standing,
 } from './types.js';
 
 /** Load the pushing device's directory row (pubkey, status, chain head) once inside the tx. */
@@ -376,7 +378,7 @@ async function judgeBatch(
     /** The ops this batch accepted, in acceptance order — conflict detection's input (01 §8.2). */
     const accepted: SignedOperation[] = [];
     // By op id: the refusal it stands despite, for its flag (core `refuseUnlessUnheard`).
-    const stands = new Map<string, string>();
+    const stands = new Map<string, Standing>();
     /** Significant conflicts, for the POST-COMMIT hook (03 §7). Collected, never fired, in here. */
     const surfaced: SurfacedConflict[] = [];
     /** Devices with an anomaly this batch, for the POST-COMMIT `device` alert (api/04-push §3). */
@@ -643,7 +645,7 @@ async function judgeBatch(
         deps.now(),
         () => (usedDecision = true),
       );
-      if (rules.refused !== null) {
+      if (rules.refused !== null || rules.lacks) {
         // Behind its author's work kept for the owner, it may build on that work: it waits too.
         if (held === null && (await waitsBehindHeld(db, op, device, heldGroups))) {
           await refuse(op, 'RULE_VIOLATED', HELD_FOR_OWNER_REASON);
@@ -655,6 +657,8 @@ async function judgeBatch(
           reject(op, 'CHAIN_GAP', RESTORED_WAIT_REASON);
           return;
         }
+      }
+      if (rules.refused !== null) {
         await refuse(op, 'RULE_VIOLATED', rules.refused);
         return;
       }
@@ -916,30 +920,15 @@ async function judgeBatch(
     if (nextServerSeq !== firstServerSeq) {
       await storeTenantCounter(db, identity.tenantId, nextServerSeq);
     }
-    if (deps.detectConflicts !== undefined && accepted.length > 0) {
-      const detection = await deps.detectConflicts(db, identity.tenantId, accepted, stands);
-      for (const op of detection.ops) {
-        // The detection op folds through the SAME apply step as any accepted op — 10-db §3's
-        // "INSERT operations → apply the conflicts projection". `appendSystemOp` already INSERTed
-        // it, so the engine reads it as present and folds it into `conflicts`.
-        await projectionEngine.applyPulledOp(op);
-      }
-      surfaced.push(...detection.surfaced);
-    }
-    const written: SignedOperation[] = [];
-    if (deps.systemWrites !== undefined && accepted.length > 0) {
-      // Folded like detection's ops (`appendSystemOp` already inserted each one), as each is written.
-      await deps.systemWrites(db, identity.tenantId, accepted, async (op) => {
-        await projectionEngine.applyPulledOp(op);
-        written.push(op);
-      });
-      // The server's own writes are checked like a device's (a delivery repriced to its bill).
-      if (deps.detectConflicts !== undefined && written.length > 0) {
-        const detection = await deps.detectConflicts(db, identity.tenantId, written);
-        for (const op of detection.ops) await projectionEngine.applyPulledOp(op);
-        surfaced.push(...detection.surfaced);
-      }
-    }
+    const after = await afterAccepted(
+      deps,
+      db,
+      identity.tenantId,
+      accepted,
+      (op) => projectionEngine.applyPulledOp(op),
+      stands,
+    );
+    surfaced.push(...after.surfaced);
     // The tenant's serverSeq has no gaps and this transaction holds its counter lock, so every op
     // below the counter is in the log: the watermarks move there without walking the log.
     await projectionEngine.advancePulledWatermarks(
@@ -964,7 +953,7 @@ async function judgeBatch(
 
     surfacedOut.push(...surfaced);
     for (const id of anomalyDevices) anomalyDevicesOut.add(id);
-    return { results, systemOps: written };
+    return { results, systemOps: after.written };
   };
 
   let result: ProcessPushResult;

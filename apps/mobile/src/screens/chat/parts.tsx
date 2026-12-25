@@ -28,6 +28,7 @@ export function ChatFaceView({
 
 const TICK_ICON: Record<ChatTick, IconName> = {
   waiting: 'pending',
+  uploading: 'pending',
   sent: 'check',
   read: 'read',
   refused: 'rejected',

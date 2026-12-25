@@ -130,7 +130,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   their text with half the row empty. A short checklist is a `CheckGrid`. Lint
   `bolusi/single-choice-control` refuses `ToggleChip`s used as radios, on the
   phone and the PC. On the PC one choice is `Segmented`: one line, and a list
-  of radio rows when the options do not fit beside each other; it never wraps
+  of radio rows when the options do not fit beside each other, or for a filter
+  over a page one button that opens them (`crowded="menu"`); it never wraps
   into ragged lines (layout check `uneven-choice`).
 - Height is the scarce thing on a phone. Every row must carry something:
   - One level of tabs. A place's sections are the tabs; a list's views and
@@ -337,7 +338,7 @@ Feedback has four forms, the same on the phone and the PC:
 - **Toast** says a step is done ("Servisan mulai dikerjakan."): one short line at
   the bottom (on the PC, the bottom left of the page, clear of a side pane) that goes
   by itself after 5 seconds, with "Batalkan" (8 seconds) when the step can be taken
-  back. Quick steps in a row stack, newest at the bottom, at most two, each with its
+  back. An answer about paper that comes after its dialog was closed stays 8 seconds. Quick steps in a row stack, newest at the bottom, at most two, each with its
   own timer. A toast stays with the screen its step lands on and goes when the person
   moves to another screen or another record (opening a step, `FlowScreen`, or a
   task dialog, `TaskDialog`, counts): a screen that moves between records

@@ -15,7 +15,7 @@ const draft: StaffTaskDraft = {
   text: 'Tolong hitung stok LCD.',
   dueDay: '2026-12-01',
 };
-const at = { messageId: TURN, corrected: false };
+const at = { messageId: TURN, corrected: undefined };
 
 const sent = (messageId: string, body = draft.text): ChatState =>
   withChange(

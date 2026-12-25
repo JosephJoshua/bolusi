@@ -416,3 +416,54 @@ describe('RealtimeController — a platform with no WebSocket (a browser)', () =
     expect(controller.state).toEqual({ rung: 'sse', connected: true });
   });
 });
+
+describe('RealtimeController — the server answers again after a dead line', () => {
+  test('connects now instead of at the end of the backoff, back at the top rung', () => {
+    const { deps, ws, sse, timer } = makeDeps();
+    const controller = new RealtimeController(deps);
+    controller.start();
+    for (const wait of [SYNC_BACKOFF_SCHEDULE_MS[0], SYNC_BACKOFF_SCHEDULE_MS[1], 0]) {
+      ws.last.cb.onError();
+      timer.advance(wait);
+    }
+    for (const wait of [SYNC_BACKOFF_SCHEDULE_MS[0], SYNC_BACKOFF_SCHEDULE_MS[1], 0]) {
+      sse.last.cb.onError();
+      timer.advance(wait);
+    }
+    expect(controller.state).toEqual({ rung: 'polling', connected: false });
+
+    const before = ws.count;
+    controller.reconnect();
+    expect(ws.count).toBe(before + 1);
+    // One already under way is left to finish.
+    controller.reconnect();
+    expect(ws.count).toBe(before + 1);
+    ws.last.cb.onOpen();
+    expect(controller.state).toEqual({ rung: 'ws', connected: true });
+    controller.stop();
+  });
+
+  test('replaces an open WS, which may have died unnoticed, and leaves an open SSE leg', () => {
+    const { deps, ws } = makeDeps();
+    const controller = new RealtimeController(deps);
+    controller.reconnect();
+    expect(ws.count).toBe(0); // not started
+    controller.start();
+    const first = ws.last;
+    first.cb.onOpen();
+    controller.reconnect();
+    expect(first.closed).toBe(true);
+    expect(ws.count).toBe(2);
+    controller.stop();
+    controller.reconnect();
+    expect(ws.count).toBe(2);
+
+    const web = makeDeps({ ws: null });
+    const onSse = new RealtimeController(web.deps);
+    onSse.start();
+    web.sse.last.cb.onOpen();
+    onSse.reconnect();
+    expect(web.sse.count).toBe(1);
+    onSse.stop();
+  });
+});

@@ -27,10 +27,8 @@ import type { ApprovalsPort } from '../approvals/runtime.js';
 import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
-import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
-import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import { PAY_PERMISSION } from '../pay/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/drawers.js';
@@ -41,6 +39,7 @@ import { methodsByHand, useXenditMethods, type MethodsByHand } from '../money/qr
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { HandoverQris } from './handover-payment.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
+import { documentCustomers, moneyParties } from './money-parties.js';
 import { NO_HOURS_SET, currentHours, type StoreHoursRecord } from './store-hours.js';
 import type { repairModule } from './manifest.js';
 import { ShopWordsProvider, type SearchWordsPort } from '../screen-kit/shop-words.js';
@@ -79,18 +78,22 @@ export interface SlipOutput {
 }
 
 /**
- * Why a print did not go out: no printer picked yet, the picked one is gone, it refused the job, or
- * the phone's print dialog or PDF never got ready (the system's print call hung).
+ * Why a print did not go out: no printer picked yet, the picked one is gone, it refused the job,
+ * the job still waits in the PC's print queue and comes out once the printer is ready, or the
+ * phone's print dialog or PDF never got ready (the system's print call hung).
  */
 export type PrinterProblemReason =
   | 'noPrinter'
   | 'printerMissing'
   | 'failed'
+  | 'waiting'
   | 'stuck'
   /** A phone's Bluetooth is off, or Bolusi may not use it. */
-  | 'bluetoothOff';
+  | 'bluetoothOff'
+  /** An older Android looks for printers only with Lokasi on and allowed. */
+  | 'locationOff';
 
-/** Thrown by `RepairPrinting.output` when the job did not reach the printer. */
+/** Thrown by `RepairPrinting.output` when the printer did not take the job. */
 export class PrinterProblem extends Error {
   override readonly name = 'PrinterProblem';
   constructor(readonly reason: PrinterProblemReason) {
@@ -663,80 +666,6 @@ export function useDownPaymentMethod(
 }
 
 /** A model photo's uri once loaded; null while loading or when there is none to show. */
-/**
- * Who each servisan is for, by id: the Kas lists name the customer, not only the servisan number
- * money records carry (their labels never hold a name). Someone who cannot read repairs gets none.
- */
-export async function servisanCustomers(
-  port: ModulePort<typeof repairModule>,
-  documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<ReadonlyMap<string, string>> {
-  const ids = [
-    ...new Set(documents.filter((d) => d.kind === REPAIR_DOCUMENT_KIND).map((d) => d.id)),
-  ];
-  const names = new Map<string, string>();
-  for (let start = 0; start < ids.length; start += SERVISAN_PAGE) {
-    const page = ids.slice(start, start + SERVISAN_PAGE);
-    const result = await port
-      .query('listTickets', { filter: { ids: page }, limit: page.length })
-      .catch(() => null);
-    if (result === null) return names;
-    for (const row of result.rows) names.set(row.id, row.customerName);
-  }
-  return names;
-}
-const SERVISAN_PAGE = 100;
-
-/**
- * The customers of the sales among `documents`: a sale left on bon is owed in Kas under their name.
- * Few sales are ever open at once, so each is read on its own.
- */
-async function saleCustomers(
-  port: SalesPort | undefined,
-  documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<ReadonlyMap<string, string>> {
-  const ids = [
-    ...new Set(documents.filter((d) => d.kind === SALES_DOCUMENT_KIND).map((d) => d.id)),
-  ];
-  const names = new Map<string, string>();
-  if (port === undefined) return names;
-  for (const saleId of ids) {
-    const row = (await port.query('sale', { saleId }).catch(() => null))?.rows[0];
-    if (row?.customerName != null) names.set(saleId, row.customerName);
-  }
-  return names;
-}
-
-/** Whose each deposit among `documents` is ("Titipan"): the document is the customer. */
-async function depositCustomers(
-  port: SalesPort | undefined,
-  documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<ReadonlyMap<string, string>> {
-  const ids = [
-    ...new Set(documents.filter((d) => d.kind === DEPOSIT_DOCUMENT_KIND).map((d) => d.id)),
-  ];
-  const names = new Map<string, string>();
-  if (port === undefined) return names;
-  for (const customerId of ids) {
-    const row = (await port.query('customer', { customerId }).catch(() => null))?.rows[0];
-    if (row !== undefined) names.set(customerId, row.name);
-  }
-  return names;
-}
-
-/** Whose each bon from before Bolusi among `documents` is. */
-async function openingBonCustomers(
-  port: SalesPort | undefined,
-  documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<ReadonlyMap<string, string>> {
-  const bonIds = [
-    ...new Set(documents.filter((d) => d.kind === OPENING_BON_DOCUMENT_KIND).map((d) => d.id)),
-  ];
-  if (port === undefined || bonIds.length === 0) return new Map();
-  const found = await port.query('openingBonCustomers', { bonIds }).catch(() => null);
-  return new Map((found?.rows ?? []).map((row) => [row.bonId, row.name]));
-}
-
 /** Opens the drawer wired to this device's receipt printer, where Settings turned that on. */
 export async function openCashDrawer(repair: Pick<RepairRuntime, 'printing'>): Promise<void> {
   const direct = repair.printing?.receipt?.printers;
@@ -775,12 +704,8 @@ export function moneyRuntimeOf(
     loadThumbnail: repair.loadThumbnail,
     nameOf,
     customersOf: async (documents) =>
-      new Map([
-        ...(await servisanCustomers(repair, documents)),
-        ...(await saleCustomers(repair.sales, documents)),
-        ...(await depositCustomers(repair.sales, documents)),
-        ...(await openingBonCustomers(repair.sales, documents)),
-      ]),
+      new Map([...(await documentCustomers(repair, documents))].map(([id, one]) => [id, one.name])),
+    partiesOf: (entries) => moneyParties(repair, entries),
     kasbonFromDeposit: kasbonFromDepositOf(repair.pay),
     takesKasbon: (userId) =>
       repair.pay?.colleagueHasPermission(userId, PAY_PERMISSION.manage) !== true,

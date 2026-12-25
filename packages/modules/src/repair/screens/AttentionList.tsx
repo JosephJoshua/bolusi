@@ -6,6 +6,7 @@
  * the list read one kind at a time, where flagged records can be marked checked together. With
  * nothing waiting the screen says so.
  */
+import type { MoneyEntryRow } from '../../money/queries.js';
 import { formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
@@ -37,6 +38,7 @@ import {
   type,
   useBleed,
   useDataArriving,
+  useDataStalled,
   CoachedPressable,
   Icon,
   size,
@@ -44,9 +46,13 @@ import {
 import {
   capturedThumbnailRef,
   refusedMessage,
+  useLeftAs,
+  useScrollLeftAs,
   useTick,
+  useToastScope,
   type ThumbnailRef,
 } from '../../screen-kit/index.js';
+import { appFront } from '../../screen-kit/screens/front.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import {
   ActionErrorBanner,
@@ -59,6 +65,7 @@ import {
   ATTENTION_SECTION_COPY,
   VISIT_DECIDES,
   attentionEmpty,
+  askedItem,
   attentionGroups,
   comparePhotos,
   flaggedPhotoCopy,
@@ -74,6 +81,7 @@ import {
   type AttentionRequest,
   type AttentionSection,
   recordLeads,
+  useOpenRecord,
   type ReportSpot,
   type FlaggedRow,
 } from '../attention.js';
@@ -82,6 +90,7 @@ import {
   attentionLists,
   rankedAttention,
   rankedKinds,
+  rankedRowId,
   type AttentionBand,
   type RankedRow,
 } from '../attention-rank.js';
@@ -111,7 +120,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { PricePartStep } from './PricePartStep.js';
 import { StoreSetupRows } from './StoreBasicsList.js';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AttentionListProps {
@@ -121,6 +130,13 @@ export interface AttentionListProps {
   /** This person's own changes the server refused, still to be looked at (the shell knows them). */
   readonly refused: number;
   readonly onOpenRequest: (row: AttentionRequest) => void;
+  /**
+   * A request or a flag to open as its row would (a tapped notification), once Perlu dicek has it:
+   * one still on its way opens when it arrives, unless this person opened something else first.
+   */
+  readonly openId?: string | undefined;
+  /** It was opened, or something else was: it is not asked for again. */
+  readonly onOpened?: (() => void) | undefined;
   /** A servisan holding parts in another Kualitas than agreed, opened on its notice. */
   /** Absent where the servisan is not open from here (another store's): its row only reads. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
@@ -135,6 +151,8 @@ export interface AttentionListProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
+  /** A cash record opened in Kas to cancel it; absent where Kas does not open from here. */
+  readonly onOpenEntry?: ((entry: MoneyEntryRow) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -161,16 +179,21 @@ export interface AttentionListProps {
   readonly testID?: string | undefined;
 }
 
+const NOTHING_OPEN: ReadonlySet<string> = new Set();
+
 export function AttentionList({
   chrome,
   now,
   refused,
   onOpenRequest,
+  openId,
+  onOpened,
   onOpenTicket,
   onOpenList,
   visiting = false,
   onOpenOrder,
   onOpenPay,
+  onOpenEntry,
   onOpenReport,
   onOpenCustomer,
   onRecordCost,
@@ -184,10 +207,11 @@ export function AttentionList({
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
   const arriving = useDataArriving();
+  const stalled = useDataStalled();
   const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
-  const waiting = useWaitingBrowsers(browsers);
+  const waiting = useWaitingBrowsers(browsers, appFront);
   const heldEmpty = held.groups.length === 0 && !held.failed && held.stillRefused === 0;
   // A held person's changes open in a sheet; turning them down asks first.
   const [heldOpen, setHeldOpen] = useState<HeldWorkGroup | null>(null);
@@ -205,14 +229,20 @@ export function AttentionList({
     readonly why: string;
     readonly row: FlaggedRow;
   } | null>(null);
+  // What was said of the row before goes when another opens: it would read as said of this one.
+  useToastScope(opened === null ? null : `flagged:${opened.row.conflictId}`, { over: true });
   const recordFirst =
     opened !== null &&
     (opened.row.report !== undefined
       ? onOpenReport
       : opened.row.payUserId !== undefined
         ? onOpenPay
-        : onOpenTicket) !== undefined &&
+        : opened.row.kasEntry !== undefined
+          ? onOpenEntry
+          : onOpenTicket) !== undefined &&
     recordLeads(opened.row);
+  const openRecord = useOpenRecord();
+  const recordOpened = opened === null ? null : openRecord(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
   // Which of a pair of photos (intake's, the handover's) the viewer opens on.
@@ -225,10 +255,13 @@ export function AttentionList({
     rows: readonly FlaggedRow[];
   } | null>(null);
   const [refusedIn, setRefusedIn] = useState<string | null>(null);
-  // The one kind being read, or null for all of them ranked.
-  const [kind, setKind] = useState<AttentionSection | null>(null);
-  // The sections opened past their first rows, so a long one does not bury the ones under it.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // How the list was left, for the way back from a row: the kind read, or null for all of them
+  // ranked, the sections opened past their first rows, and how far down.
+  const page = visiting ? 'attention.visit' : 'attention';
+  const [kind, setKind] = useLeftAs<AttentionSection | null>(`${page}.kind`, null);
+  // A long section shows its first rows, so it does not bury the ones under it.
+  const [expanded, setExpanded] = useLeftAs<ReadonlySet<string>>(`${page}.expanded`, NOTHING_OPEN);
+  const pageScroll = useScrollLeftAs(`${page}.scroll`);
 
   // A price under the margin open in its sheet, and the one whose part is being named.
   const [pricing, setPricing] = useState<MarginFlag | null>(null);
@@ -242,6 +275,7 @@ export function AttentionList({
   const skips = !visiting && keepsRecurringCosts(money);
 
   const open = (item: RankedRow): void => {
+    onOpened?.();
     const section = sectionId(item, testID);
     if (item.section === 'list') onOpenList?.(item.id);
     else if (item.section === 'requests') onOpenRequest(item.request);
@@ -262,6 +296,14 @@ export function AttentionList({
       });
     }
   };
+
+  const read = query.status === 'ready' ? query.data : null;
+  useEffect(() => {
+    if (openId === undefined || read === null) return;
+    const item = askedItem(read, readAt, openId);
+    if (item !== undefined) open(item);
+    // Looked up again each time the list is read; the handlers of that moment open it.
+  }, [openId, read]);
 
   /** What opens a row, or nothing while a step is being saved or where its place is not open. */
   const opener = (item: RankedRow): (() => void) | undefined =>
@@ -302,6 +344,7 @@ export function AttentionList({
       banner={chrome.banner}
       // Requests, flagged records and the counts can outgrow the screen at a large font.
       scrollable
+      pageScroll={pageScroll}
       overlay={
         declining !== null ? (
           // Turning them down cannot be taken back: the records never reach the store's data.
@@ -552,6 +595,15 @@ export function AttentionList({
                         if (userId !== undefined) onOpenPay(userId);
                       }
                 }
+                openEntry={
+                  onOpenEntry === undefined || opened.row.kasEntry === undefined
+                    ? null
+                    : () => {
+                        const entry = opened.row.kasEntry;
+                        setOpened(null);
+                        if (entry !== undefined) onOpenEntry(entry);
+                      }
+                }
                 openReport={
                   onOpenReport === undefined || opened.row.report === undefined
                     ? null
@@ -568,6 +620,17 @@ export function AttentionList({
                         const ticketId = opened.row.ticketId;
                         setOpened(null);
                         if (ticketId !== undefined) onOpenTicket(ticketId);
+                      }
+                }
+                openRecord={
+                  visiting || recordOpened === null
+                    ? null
+                    : {
+                        label: recordOpened.label,
+                        open: () => {
+                          setOpened(null);
+                          recordOpened.open();
+                        },
                       }
                 }
                 openLeads={recordFirst}
@@ -615,6 +678,19 @@ export function AttentionList({
             waiting.length === 0 &&
             !setupShown
           ) {
+            // Its first syncs fail: said in words, with the way to what stopped them.
+            if (arriving && stalled) {
+              return (
+                <EmptyState
+                  title={t('sync.firstSync.stalled')}
+                  hint={t('sync.firstSync.stalledHint')}
+                  createLabel={t('sync.status.screenTitle')}
+                  onCreate={onOpenSyncStatus}
+                  ctaVariant="secondary"
+                  testID={`${testID}.stalled`}
+                />
+              );
+            }
             // A new phone's first sync is still bringing the store's records: not news yet.
             if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
             // Nor before the prices are looked at.
@@ -658,7 +734,7 @@ export function AttentionList({
                 <View style={styles.sectionActions}>
                   <TextButton
                     label={tn('repair.attention.seeAll', { count: setupSteps.length })}
-                    onPress={() => setExpanded((open) => new Set(open).add('setup'))}
+                    onPress={() => setExpanded(new Set(expanded).add('setup'))}
                     testID={`${testID}.setup.seeAll`}
                   />
                 </View>
@@ -789,7 +865,7 @@ export function AttentionList({
                                 />
                               ) : (
                                 <AttentionRow
-                                  key={`${row.section}.${row.id}`}
+                                  key={rankedRowId(row)}
                                   kind={tn(ATTENTION_SECTION_COPY[row.section].title)}
                                   line={row.line}
                                   freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
@@ -803,7 +879,7 @@ export function AttentionList({
                             <View style={styles.sectionActions}>
                               <TextButton
                                 label={tn('repair.attention.seeAll', { count: rows.length })}
-                                onPress={() => setExpanded((was) => new Set(was).add(section))}
+                                onPress={() => setExpanded(new Set(expanded).add(section))}
                                 testID={`${section}.seeAll`}
                               />
                             </View>
@@ -832,7 +908,7 @@ export function AttentionList({
                         <Rows style={bleedMargins(bleed)}>
                           {group.items.map((item) => (
                             <AttentionRow
-                              key={item.id}
+                              key={rankedRowId(item)}
                               line={item.line}
                               freshId={isFlagged(item) ? item.flagged.conflictId : item.id}
                               onPress={opener(item)}
@@ -980,7 +1056,6 @@ function LineText({
             styles.what,
             line.what.length > LONG_NAME ? styles.whatLong : null,
             line.tone === 'warning' ? styles.warning : null,
-            line.tone === 'struck' ? styles.struck : null,
           ]}
         >
           {line.what}
@@ -1070,7 +1145,11 @@ function FlaggedDetail({
     <View style={styles.detail}>
       <View style={styles.detailLines}>
         <Text style={styles.part}>{line.what}</Text>
-        {line.value === null ? null : <Text style={styles.detailValue}>{line.value}</Text>}
+        {line.value === null ? null : (
+          <Text style={[styles.detailValue, line.tone === 'struck' ? styles.struck : null]}>
+            {line.value}
+          </Text>
+        )}
         {line.on === null ? null : <Text style={styles.on}>{line.on}</Text>}
         {line.note === null ? null : (
           <Text style={[styles.note, line.noteWarns === true && styles.noteWarns]}>
@@ -1188,6 +1267,8 @@ function FlaggedActions({
   check,
   openOrder,
   openPay,
+  openEntry,
+  openRecord,
   openReport,
   openTicket,
   openLeads,
@@ -1197,6 +1278,8 @@ function FlaggedActions({
   readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
   readonly openPay: (() => void) | null;
+  readonly openEntry: (() => void) | null;
+  readonly openRecord: { readonly label: string; readonly open: () => void } | null;
   readonly openReport: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
@@ -1208,13 +1291,17 @@ function FlaggedActions({
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
         : openPay !== null
           ? { label: tn('repair.attention.openPay'), onPress: openPay, id: 'openPay' }
-          : openReport !== null
-            ? {
-                label: tn('repair.attention.oftenFaulty.open'),
-                onPress: openReport,
-                id: 'openReport',
-              }
-            : null;
+          : openEntry !== null
+            ? { label: tn('repair.attention.openEntry'), onPress: openEntry, id: 'openEntry' }
+            : openReport !== null
+              ? {
+                  label: tn('repair.attention.oftenFaulty.open'),
+                  onPress: openReport,
+                  id: 'openReport',
+                }
+              : openRecord !== null
+                ? { label: openRecord.label, onPress: openRecord.open, id: 'openRecord' }
+                : null;
   if (open === null) return check;
   const opens = (
     <Button

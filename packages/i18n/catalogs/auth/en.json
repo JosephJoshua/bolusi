@@ -5,6 +5,11 @@
     "reenroll": "Re-enroll",
     "emptyUsers": "No one can sign in on this phone yet. Ask the store owner for help.",
     "idleLocked": "Locked after a while unused. Your work is safe.",
+    "idleLockedOnly": "Locked after a while unused.",
+    "manualLocked": "The screen is locked. Unsaved intakes are kept.",
+    "sessionEnded": "The session ended. Enter your PIN to sign in again.",
+    "removed": "This account can no longer sign in at this store. Ask the store owner.",
+    "removedNamed": "{name}’s account can no longer sign in at this store. Ask the store owner.",
     "search": "Search name",
     "noMatches": "No matching names",
     "locked": "PIN locked",
@@ -13,6 +18,7 @@
   },
   "pin": {
     "title": "Enter your PIN",
+    "notChecked": "The PIN could not be checked. Try again.",
     "wrong": "Wrong PIN.",
     "attemptsLeft": "{count, plural, one {# try left.} other {# tries left.}}",
     "wait": "Too many wrong tries. Try again in {duration}.",
@@ -101,6 +107,7 @@
     "pickStoreFirst": "Choose a store first.",
     "nameDeviceFirst": "Name the phone first.",
     "needsConnection": "You’re offline. Connect, then try again.",
+    "unreached": "The server can’t be reached yet. Try again.",
     "wrongCredentials": "Wrong account name or password. Try again.",
     "notOwner": "This isn’t an owner account.",
     "success": "All set",
@@ -221,6 +228,7 @@
     "webCleared": "Web access for {name} is removed."
   },
   "pc": {
+    "pickPrinter": "Pick a printer",
     "enrollTitle": "Register this computer",
     "deviceNameField": "Computer name",
     "deviceNamePlaceholder": "For example: Counter computer",
@@ -233,7 +241,8 @@
     "noStorage": "This browser cannot keep Bolusi’s data",
     "noStorageHint": "Open Bolusi in an up-to-date Chrome, Edge, Firefox or Safari, in a normal window (not a private or incognito one).",
     "otherTab": "Bolusi is already open in another tab",
-    "otherTabHint": "Close that tab, then reload this page.",
+    "otherTabHint": "Close that tab first.",
+    "reload": "Reload",
     "backTo": "Back to {name}",
     "otherPerson": "Not you?",
     "showPassword": "Show password",
@@ -302,7 +311,7 @@
       "micDenied": "The microphone isn’t allowed yet. Allow it in Windows Settings › Privacy › Microphone.",
       "micFailed": "The microphone won’t start. Close other apps that use it."
     },
-    "idleLocked": "Locked after a while unused. Unsaved intakes are kept."
+    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues."
   },
   "limits": {
     "loadFailed": "The limits could not be loaded.",
@@ -787,7 +796,8 @@
         "returned": "Repairs returned",
         "cancelled": "Repairs cancelled",
         "open": "Repairs in the store",
-        "late": "Late repairs"
+        "late": "Late repairs",
+        "unrepairable": "Could not be repaired"
       },
       "money": {
         "payments": "Payments received",
@@ -795,7 +805,9 @@
         "costs": "Store costs",
         "income": "Other money in",
         "cash": "Cash in drawers",
-        "profit": "Profit and loss"
+        "profit": "Profit and loss",
+        "bankFees": "Bank fees and charges",
+        "owed": "Owed by customers"
       },
       "inventory": {
         "used": "Spare parts used",
@@ -812,10 +824,12 @@
         "gudangOwed": "Stores owe the Gudang"
       }
     },
+    "questionLong": "Too long. Only the first {count} characters are sent.",
     "failure": {
       "offline": "Asking needs the internet. Connect to the internet, then try again.",
       "denied": "You may not use Ask AI yet. Ask the owner.",
       "budget": "This month’s AI limit is used up.",
+      "off": "Tanya AI is not switched on for this business.",
       "unavailable": "AI cannot answer right now. Try again shortly."
     },
     "example": {
@@ -911,7 +925,7 @@
       "evening": "Good evening!",
       "checking": "Checking your stores…",
       "nothing": "Nothing urgent right now.",
-      "more": "See all in the summary",
+      "more": "See all",
       "approval": "Needs your approval",
       "learned": "Newly remembered",
       "examples": "Example questions",
@@ -953,6 +967,7 @@
         "offline": "Writing down speech needs the internet. Connect, then try again.",
         "budget": "This month’s AI limit is used up.",
         "denied": "You may not use Tanya AI yet. Ask the owner.",
+        "off": "Tanya AI is not switched on for this business.",
         "unavailable": "The speech could not be written down. Try again shortly."
       }
     },
@@ -1028,7 +1043,12 @@
       "customers": "customers",
       "whatsApp": "customers’ WhatsApp",
       "file": "the document you sent",
-      "filePrices": "the prices in the document"
+      "filePrices": "the prices in the document",
+      "accountMoney": "money in the accounts",
+      "outsideJobs": "repairs done outside",
+      "stockRequests": "stock requests between stores",
+      "storeHours": "opening hours",
+      "schedules": "staff schedules"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1074,7 +1094,12 @@
         "changes": "Change history",
         "customers": "Customers",
         "whatsApp": "Customer WhatsApp",
-        "filePrices": "Prices in the document"
+        "filePrices": "Prices in the document",
+        "accountMoney": "Money in the accounts",
+        "outsideJobs": "Repairs done outside",
+        "stockRequests": "Stock requests",
+        "storeHours": "Opening hours",
+        "schedules": "Staff schedules"
       },
       "done": "Done",
       "lastHere": "Last here {day}",
@@ -1096,7 +1121,8 @@
         "you": "You"
       },
       "unanswered": "Unanswered on WhatsApp",
-      "chatWith": "WhatsApp with {name}"
+      "chatWith": "WhatsApp with {name}",
+      "outside": "Phone at {name}"
     },
     "openScreen": "Open {name}",
     "backTo": "Back to Tanya AI",
@@ -1202,6 +1228,24 @@
       "empty": "This document is empty.",
       "tooLarge": "The document is too large. Send only the part you need.",
       "drop": "Drop photos or documents here"
+    },
+    "row": {
+      "noTechnician": "No technician yet",
+      "noBrand": "No brand",
+      "rest": {
+        "item": "{count} other parts",
+        "brand": "{count} other brands",
+        "supplier": "{count} other suppliers"
+      }
+    },
+    "newerDraft": "Update the app to open this form.",
+    "dropped": "Not saved after all.",
+    "drop": "Never mind",
+    "dropConfirm": "Not saving this after all?",
+    "dropConfirmBody": "After that, it can no longer be saved.",
+    "dropFailed": {
+      "offline": "No internet. This has not been cancelled.",
+      "failed": "This has not been cancelled. Try again."
     }
   },
   "charts": {
@@ -1260,6 +1304,7 @@
     "more": "{amount} more than {than}",
     "less": "{amount} less than {than}",
     "same": "Same as {than}",
+    "whole": "{than} was {amount} for the whole day",
     "returned": "{count} picked up",
     "late": "{count} late",
     "low": "{count} to order",
@@ -1285,9 +1330,9 @@
       "sat": "Saturday"
     },
     "failure": {
-      "offline": "Not connected. The figures come back once connected.",
+      "offline": "Not connected. The figures update once connected.",
       "denied": "You cannot open Beranda.",
-      "unavailable": "The figures cannot be opened yet. Try again."
+      "unavailable": "The figures cannot be updated yet. Try again."
     },
     "empty": "No figures you can see here yet.",
     "savedCharts": "Saved charts",
@@ -1308,6 +1353,11 @@
       "at": "The buy price of {parts} is entered from a device of {stores}.",
       "named": "Parts: {parts}.",
       "and": "{first} and {last}"
+    },
+    "none": {
+      "today": "No figures for today yet",
+      "week": "No figures for this week yet",
+      "month": "No figures for this month yet"
     }
   },
   "ahead": {
@@ -1417,6 +1467,7 @@
       "otherDay": "Other payday",
       "dayExample": "Example: 25",
       "dayBad": "Enter a day from 1 to 30.",
+      "dayLast": "For the 31st, choose \"End of the month\".",
       "slip": "If pay is late, the forecast still counts it.",
       "safe": "Safe limit",
       "safeHint": "The least money you want to keep. Leave empty if you do not need one.",
@@ -1434,7 +1485,7 @@
       "open": "See the forecast"
     },
     "failure": {
-      "offline": "Seeing the cash forecast needs internet.",
+      "offline": "Not connected. The figures update once connected.",
       "denied": "You do not have access to the cash forecast.",
       "unavailable": "The cash forecast could not be counted. Try again."
     },
@@ -1493,6 +1544,7 @@
       "lastMonth": "Last month",
       "last7": "7 days",
       "thisYear": "This year",
+      "lastYear": "Last year",
       "monthsTitle": "Pick a month",
       "days": "Pick dates",
       "from": "From",
@@ -1510,8 +1562,8 @@
       "profit": "Income counts when a repair is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds.",
-      "stockCard": "Damaged stock is not counted.",
-      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item.",
+      "stockCard": "Damaged stock is not counted. Opening stock includes each item’s first count.",
+      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item. Opening stock includes each item’s first count.",
       "returnTypes": "Back without a claim: the same phone in again within 30 days for the same repair.",
       "returnParts": "Faulty parts against parts used in this period.",
       "returnSuppliers": "A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.",
@@ -1749,8 +1801,18 @@
         "returnBack": "Back from a return",
         "consignmentOut": "Consignment taken back",
         "toRusak": "Moved to Damaged",
-        "fromRusak": "Moved from Damaged"
+        "fromRusak": "Moved from Damaged",
+        "salary": "Salary",
+        "commission": "Commission",
+        "salaryCommission": "Salary and commission",
+        "salaryBonus": "Salary and bonus",
+        "salaryCommissionBonus": "Salary, commission and bonus",
+        "bonus": "Bonus",
+        "thr": "THR",
+        "payKasbon": "Kasbon held back",
+        "sinceClose": "Changed after the month was closed"
       },
+      "automatic": "Done by Bolusi itself",
       "otherCustomers": "Other customers",
       "noCustomer": "No name",
       "supplierUnsure": "Supplier not certain",
@@ -1874,10 +1936,13 @@
     "waitingTitle": "Waiting for the owner’s approval",
     "waitingBody": "The owner approves it in Settings › Devices. This page opens by itself once approved.",
     "checkAgain": "Check now",
+    "stillWaiting": "Not approved yet.",
     "cancelRequest": "Cancel the request",
     "refusedTitle": "Request refused",
     "refusedBody": "The owner refused this browser. Talk to the owner if needed, then ask again.",
-    "startAgain": "Start again"
+    "startAgain": "Start again",
+    "otherStore": "This browser still holds another store’s data. Sign out of this browser, then sign in again.",
+    "revoked": "Bolusi can no longer be opened in this browser. Ask the store owner if this is a mistake."
   },
   "audit": {
     "title": "Change history",
@@ -1966,11 +2031,15 @@
       "roleLimitsChanged": "Limits changed",
       "deviceEnrolled": "Device registered",
       "deviceRenamed": "Device renamed",
+      "deviceRequestApproved": "Device request approved",
+      "deviceRequestRefused": "Device request refused",
+      "deviceRequestWithdrawn": "Device request withdrawn",
       "deviceRequested": "Device asked to register",
       "deviceRevoked": "Device blocked",
       "storeCreated": "Store added",
       "storeRenamed": "Store renamed",
       "tenantSettingsChanged": "Business settings changed",
+      "aheadChanged": "Cash forecast settings changed",
       "aiLimitsChanged": "AI spending limit changed",
       "taxChanged": "Tax settings changed",
       "monthClosed": "Books month closed",
@@ -1981,12 +2050,12 @@
       "authLogin": "Signed in with password",
       "permissionDenied": "Access refused",
       "unknown": "Staff record changed",
-      "deviceRequestApproved": "Personal device approved",
-      "deviceRequestRefused": "Personal device refused",
       "heldWorkAccepted": "Held records taken in",
       "heldWorkDeclined": "Held records turned down"
     },
     "field": {
+      "safe": "Safe amount",
+      "payday": "Payday",
       "status": "Status",
       "name": "Name",
       "deviceName": "Device name",
@@ -2100,7 +2169,8 @@
       "waiting": "Waiting to send",
       "sent": "Sent",
       "read": "Read",
-      "refused": "Not sent"
+      "refused": "Not sent",
+      "uploading": "{what} still sending"
     },
     "refused": {
       "notMember": "You are no longer in this conversation.",
@@ -2113,17 +2183,18 @@
     "retry": "Send again",
     "discard": "Discard",
     "notDone": {
-      "edit": "The change to “{text}” was not saved.",
-      "delete": "The message “{text}” was not deleted.",
+      "edit": "Not saved: the change to “{text}”.",
+      "delete": "Not deleted: the message “{text}”.",
       "deletePlain": "The message was not deleted.",
-      "create": "The group “{title}” was not made.",
-      "rename": "The group name “{title}” was not saved.",
-      "add": "{names} not added to “{title}”.",
-      "remove": "{name} not removed from “{title}”.",
+      "create": "Not made: the group “{title}”.",
+      "rename": "Not saved: the group name “{title}”.",
+      "add": "Not added to “{title}”: {names}.",
+      "remove": "Not removed from “{title}”: {name}.",
       "leave": "You have not left “{title}”.",
-      "open": "The chat with {name} was not made.",
-      "send": "The message “{text}” was not sent. You are not in that chat.",
-      "seen": "Got it"
+      "open": "Not made: the chat with {name}.",
+      "send": "Not sent: the message “{text}”. You are no longer in “{title}”.",
+      "seen": "Got it",
+      "sendPlain": "Not sent: the message “{text}”. You are not in that chat."
     },
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
     "older": "Show earlier messages",
@@ -2375,6 +2446,15 @@
       "noneHint": "Open a message’s menu, then choose “Jadikan tugas”.",
       "open": "Open message",
       "count": "{count} tasks for you"
-    }
+    },
+    "written": {
+      "time": "Written {time}",
+      "yesterday": "Written yesterday, {time}",
+      "day": "Written {day}, {time}"
+    },
+    "draft": "Draft: {text}",
+    "peerGone": "{name} is no longer active. New messages cannot be sent.",
+    "keptHere": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection. Sent only while you are signed in on this device.",
+    "newestCount": "{count, plural, one {# new message} other {# new messages}}"
   }
 }

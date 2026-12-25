@@ -21,10 +21,7 @@ test('a bank account another store uses too is matched up to the day that store 
   await shoot(page, 'shared-pick');
   await page.getByRole('button', { name: 'Pilih file' }).click();
   const step = page.getByTestId('money.checks.statement');
-  // The bank's yesterday (WIB) is two days ago in Jayapura between midnight and 02:00.
-  await expect(step).toContainText(
-    /Data\sBolusi\sJayapura\sbaru\slengkap\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
-  );
+  await expect(step).toContainText('karena Bolusi Jayapura terakhir tersambung');
   await expect(step).toContainText('Ini hasil untuk toko ini saja');
   await shoot(page, 'shared-result');
 });
@@ -61,7 +58,27 @@ test('an owner ticks payments off with a statement file', async ({ page }) => {
   await page.getByTestId('money.checks.file').click();
   await page.getByRole('button', { name: 'Pilih file' }).click();
   await expect(page.getByTestId('money.checks.statement.heading')).toHaveText(
-    'Tidak ada lagi yang cocok',
+    'Belum ada yang cocok',
   );
   await shoot(page, 'none-left');
+});
+
+test('a QRIS switched off is said to be left out, and stays off on this device', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.kas').click();
+  await page.getByTestId('money.kas.checks.open').click();
+  await page.getByTestId('money.checks.file').click();
+  await page.getByRole('switch').first().click();
+  await page.getByRole('button', { name: 'Pilih file' }).click();
+  await expect(page.getByTestId('money.checks.statement.leftOut')).toContainText('QRIS');
+  await shoot(page, 'qris-left-out');
+  // The way to say which QRIS are paid into this account.
+  await page.getByTestId('money.checks.statement.pickQris').click();
+  await expect(page.getByRole('switch').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await page.getByTestId('money.checks.file').click();
+  await expect(page.getByRole('switch').first()).not.toBeChecked();
 });

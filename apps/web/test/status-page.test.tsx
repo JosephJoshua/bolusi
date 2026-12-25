@@ -147,6 +147,20 @@ describe('a servisan in the store', () => {
     await waitFor(() => expect(server).toHaveBeenCalledTimes(2));
   });
 
+  test('a reload without signal keeps the status and the store’s contact on the page', async () => {
+    const server = serverAnswering(200, IN_REPAIR);
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+    const reload = await screen.findByRole('button', { name: 'Muat ulang' });
+    server.mockRejectedValueOnce(new TypeError('offline'));
+    fireEvent.click(reload);
+
+    expect(await screen.findByText(/internet/)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Sedang diperbaiki' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Telepon' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Muat ulang' }));
+    await waitFor(() => expect(screen.queryByText(/internet/)).toBeNull());
+  });
+
   test('without a store phone there is nothing to contact, so no bar', async () => {
     const status = { ...IN_REPAIR, store: { ...IN_REPAIR.store, phone: '' } };
     render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);

@@ -183,7 +183,15 @@ describe('the phone page', () => {
     expect((await h.app.request(`${ORIGIN}/h/short`)).status).toBe(410);
     await open(page);
     expect((await call(`/${id}`, { method: 'DELETE' })).status).toBe(204);
-    expect((await open(page)).status).toBe(410);
+    const over = await open(page);
+    expect(over.status).toBe(410);
+    // The person sees what to do, and a wrong key reads the same as an ended one.
+    const words = await over.text();
+    expect(words).toContain('Pindai kode baru dari komputer.');
+    expect(words).not.toContain('<script');
+    const wrong = await h.app.request(page.replace(/[^/]+$/, 'A'.repeat(32)));
+    const unnonced = (html: string) => html.replace(/nonce="[^"]+"/, '');
+    expect(unnonced(await wrong.text())).toBe(unnonced(words));
     const key = page.split('/h/')[1]!;
     expect(h.accessLogs.some((log) => log.path.includes(key))).toBe(false);
     expect(h.accessLogs.some((log) => log.path === '/h/:key')).toBe(true);

@@ -35,7 +35,7 @@ import { useEffect, useRef, useState } from 'react';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { StockFigure } from '../../inventory/desktop/StockFigure.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
-import { useSaleReceipt } from '../receipt-actions.js';
+import { useSaleReceipt, type PrinterKind } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 import { SameNumber } from './SameNumber.js';
 import { BonPanel } from './BonPanel.js';
@@ -60,6 +60,8 @@ import { useMoneyRuntime } from '../../money/runtime.js';
 import { takesPayments } from '../customer-owed.js';
 import { BonPayDialog } from './BonPayDialog.js';
 import { useJustOpened, useSettledValue, useToastScope } from '../../screen-kit/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
+import { useUnclearHint } from '../../money/amount-text-field.js';
 import {
   ActionError,
   QueryPanel,
@@ -100,7 +102,7 @@ export interface SalePageProps {
   /** The store's document printer, for a sale's invoice; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
-  readonly onOpenPrinterSettings?: (() => void) | undefined;
+  readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** A sale to start for a customer picked on their page (`useSellTo`). */
   readonly sellTo?: SellTo | null | undefined;
 }
@@ -431,16 +433,17 @@ export function SalePage({
           ) : null}
         </div>
       </div>
-      <CartPane
-        // What is open on one cart (its discount box, a dialog) is never open on the next.
-        key={sale.cartKey}
-        sale={sale}
-        printer={receiptPrinter}
-        documents={documentPrinter}
-        onOpenSettings={onOpenPrinterSettings}
-        onPickCustomer={() => setPicking(true)}
-        onNext={backToSearch}
-      />
+      {/* What is open on one cart (its discount box, a dialog) is never open on the next. */}
+      <UnreadFields key={sale.cartKey}>
+        <CartPane
+          sale={sale}
+          printer={receiptPrinter}
+          documents={documentPrinter}
+          onOpenSettings={onOpenPrinterSettings}
+          onPickCustomer={() => setPicking(true)}
+          onNext={backToSearch}
+        />
+      </UnreadFields>
       {picking ? <CustomerDialog sale={sale} onClose={closing(setPicking)} /> : null}
       {viewingHeld ? <HeldDialog sale={sale} onClose={closing(setViewingHeld)} /> : null}
       {pickingPaket ? <PaketDialog sale={sale} onClose={closing(setPickingPaket)} /> : null}
@@ -610,7 +613,7 @@ function DonePane({
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   /** The next customer: the cursor goes to the search. */
   readonly onNext: () => void;
   readonly frame: string;
@@ -718,7 +721,7 @@ function QuoteSavedPane({
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   /** The next customer: the cursor goes to the search. */
   readonly onNext: () => void;
   readonly frame: string;
@@ -858,7 +861,7 @@ function CartPane({
   readonly sale: Sale;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onPickCustomer: () => void;
   readonly onNext: () => void;
 }): React.JSX.Element {
@@ -879,9 +882,12 @@ function CartPane({
       sale.payment.qris.open !== null,
   );
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
-  const next = saleNextStep(sale);
+  const unread = useHasUnread();
+  const unclear = useUnclearHint();
+  const step = saleNextStep(sale);
+  const next = { ...step, disabled: step.disabled || unread };
   // An empty cart says what to do in its own panel, so the footer does not say it again.
-  const hint = sale.lines.length === 0 ? null : saleHint(sale);
+  const hint = sale.lines.length === 0 ? null : unread ? unclear : saleHint(sale);
   const ifApproved = totalIfApproved(sale);
   // From anywhere on the page: F4 goes to how it is paid, Ctrl+Enter presses the main button, so
   // a sale goes from search to saved without the mouse (the same Ctrl+Enter as Servisan baru).

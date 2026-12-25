@@ -1,17 +1,12 @@
 /** PriceStep — a delivered part's buy price, for people who may see them ("Lihat harga beli"). */
-import { formatMoney } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import { TextInput, border, color, numeric, space, type, Text } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import {
-  acceptsRupiahText,
-  parseRupiah,
-  rupiahDigits,
-  rupiahFieldText,
-} from '../../shared/rupiah.js';
+import { acceptsRupiahText, parseRupiah, rupiahFieldText } from '../../shared/rupiah.js';
 import { usePriceStock } from '../actions.js';
 import { tp } from '../i18n.js';
 import type { ReceiptCostRow } from '../queries.js';
@@ -61,7 +56,7 @@ export function PriceStep({
           value={rupiahFieldText(digits, MAX_UNIT_COST)}
           onChangeText={(next) => {
             if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-            setDigits(rupiahDigits(next));
+            setDigits(amountDigits(next));
           }}
           keyboardType="number-pad"
           selectTextOnFocus

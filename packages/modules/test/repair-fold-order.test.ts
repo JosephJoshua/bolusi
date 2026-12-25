@@ -6,10 +6,11 @@
 // "server" (a harness that runs each op's rule before folding it, in arrival order), then fold the
 // same ops on another device in a different order, and check both land on what the server judged.
 import { sql, type Kysely } from 'kysely';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
+import { REPAIR_OP } from '../src/repair/constants.js';
 import {
   intake,
   openRepairHarness,
@@ -561,4 +562,92 @@ test('a technician assigned after an undo keeps the servisan, though signed befo
   expect(ticket.technicianId).toBe(counter.technician2Id);
   expect(ticket.outcome).toBe('repaired');
   await expectSameAsServer(ctx, [counter, bench]);
+});
+
+describe('a customer’s name corrected on one device and their number on another', () => {
+  const corrected = async (h: RepairHarness, ticketId: string) => {
+    const ticket = await ticketOf(h, ticketId);
+    return {
+      name: ticket.customerName,
+      phone: ticket.customerPhone,
+      history: ticket.events
+        .filter((event: { kind: string }) => event.kind === REPAIR_OP.ticketDetailsCorrected)
+        .map((event: { detail: { changes: unknown } }) => event.detail.changes),
+    };
+  };
+  const renamed = { field: 'customerName', from: 'Yohanis Wenda', to: 'Yohana Wenda' };
+  const renumbered = { field: 'customerPhone', from: '081244556677', to: '081311112222' };
+
+  test('both corrections stand everywhere, and each says only what it changed', async () => {
+    const ctx = await devices(501);
+    const { a: owner, b: front, server, sync } = ctx;
+    const { ticketId, customerId } = (await owner.run(
+      'openTicket',
+      intake(owner),
+      owner.cashierId,
+    )) as { ticketId: string; customerId: string };
+    await sync(owner, front);
+    await sync(owner, server);
+    const customer = { name: 'Yohanis Wenda', phone: '081244556677' };
+    await owner.run(
+      'correctTicketDetails',
+      { ticketId, customer: { ...customer, name: 'Yohana Wenda' } },
+      owner.ownerId,
+    );
+    await front.run(
+      'correctTicketDetails',
+      { ticketId, customer: { ...customer, phone: '0813 1111 2222' } },
+      front.cashierId,
+    );
+    await sync(owner, server);
+    await sync(front, server);
+    await sync(owner, front);
+    await sync(front, owner);
+    for (const h of [owner, front, server]) {
+      expect(await corrected(h, ticketId)).toEqual({
+        name: 'Yohana Wenda',
+        phone: '081311112222',
+        history: [[renamed], [renumbered]],
+      });
+    }
+    await expectSameAsServer(ctx, [front, owner]);
+
+    // A name put right once more on Pelanggan stands when an older change folds the servisan again.
+    await owner.run('setCustomerWaiting', { ticketId, waiting: true }, owner.cashierId);
+    front.advance(3_600_000);
+    await front.run(
+      'editCustomer',
+      { customerId, name: 'Yohana W.', phone: '081311112222' },
+      front.ownerId,
+    );
+    expect((await front.ownOps()).at(-1)!.payload).toEqual({ name: 'Yohana W.' });
+    await sync(front, server);
+    await sync(owner, server);
+    await sync(owner, front);
+    for (const h of [front, server]) {
+      expect((await ticketOf(h, ticketId)).customerName).toBe('Yohana W.');
+    }
+  });
+
+  test('a correction signed before each named its own part folds as it did', async () => {
+    const { a: owner, server, sync } = await devices(511);
+    const { ticketId } = (await owner.run('openTicket', intake(owner), owner.cashierId)) as {
+      ticketId: string;
+    };
+    await sync(owner, server);
+    const customer = { name: 'Yohana Wenda', phone: '081244556677' };
+    await owner.run('correctTicketDetails', { ticketId, customer }, owner.ownerId);
+    const old = (await owner.ownOps())
+      .slice(-2)
+      .map((op) =>
+        op.type === REPAIR_OP.ticketDetailsCorrected
+          ? { ...op, schemaVersion: 1, payload: { customer, reason: '' } }
+          : { ...op, schemaVersion: 1, payload: customer },
+      );
+    for (const [n, op] of old.entries()) {
+      await server.checkRule(op as SignedOperation);
+      await server.deliverPulled(op as SignedOperation, 900 + n);
+    }
+    expect(await corrected(server, ticketId)).toEqual({ ...customer, history: [[renamed]] });
+  });
 });

@@ -1141,7 +1141,7 @@ const PEOPLE: Record<
   string,
   readonly (readonly [string, string, boolean, readonly number[], readonly number[]])[]
 > = {
-  // Potongan harga, Kas batal, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang
+  // Potongan harga, Catatan kas batal, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang
   // dikosongkan, Jumlah potongan, Penjualan batal, Retur penjualan.
   [STORES[0].id]: [
     [
@@ -1548,7 +1548,11 @@ export function demoRecords(
   open: ReportOpen,
   today: string,
 ): ReportRes {
-  const base = countedReport(report, range, storeId, today);
+  const base = {
+    ...countedReport(report, range, storeId, today),
+    // With Koreksi bulan lalu, which opens too.
+    tables: demoReport(report, range, storeId, today).tables,
+  };
   const end = Date.parse(`${range.to < today ? range.to : today}T12:00:00+09:00`);
   const several =
     storeId === null &&
@@ -1795,6 +1799,13 @@ export function demoRecords(
             (['record.count', 'record.repriced', 'record.credit'] as const)[i],
           ),
         );
+        break;
+      }
+      if (open.table === 'profit' && open.row === 'correction') {
+        // The late bill of the month before, on its own day.
+        columns.push({ id: 'amount', unit: 'rupiah', compares: false });
+        const late = record(0, '', [cell], 'Listrik', 'record.kas');
+        rows = [{ ...late, values: [start - 3 * 86_400_000, cell] }];
         break;
       }
       if (open.table === 'profit') {

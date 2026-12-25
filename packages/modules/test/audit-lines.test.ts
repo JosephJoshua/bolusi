@@ -73,6 +73,19 @@ describe('audit lines', () => {
     expect(madeOn({ ...entry, userId: null })).toBe('Otomatis oleh Bolusi');
   });
 
+  test("a device's request, taken back or answered, is named in words", () => {
+    const titleOf = (type: string) => auditTitle(entryOf({ kind: 'admin', type }));
+    expect(
+      ['device.request_withdrawn', 'device.request_approved', 'device.request_refused'].map(
+        titleOf,
+      ),
+    ).toEqual([
+      'Permintaan perangkat dibatalkan',
+      'Permintaan perangkat disetujui',
+      'Permintaan perangkat ditolak',
+    ]);
+  });
+
   test('an idle lock in seconds reads in minutes; money reads as rupiah', () => {
     const changes = auditChanges(
       entryOf({
@@ -87,6 +100,22 @@ describe('audit lines', () => {
     expect(changes.map((change) => [change.before, change.after])).toEqual([
       ['5 menit', '15 menit'],
       ['Rp 50.000', 'Rp 100.000'],
+    ]);
+  });
+
+  test('the cash forecast settings read by their own name, not as staff data', () => {
+    const entry = entryOf({
+      kind: 'admin',
+      type: 'ahead.changed',
+      changes: [
+        { field: 'safe', of: null, before: 2_000_000, after: 3_000_000 },
+        { field: 'payday', of: null, before: null, after: 25 },
+      ],
+    });
+    expect(auditTitle(entry)).toBe('Pengaturan perkiraan uang diubah');
+    expect(auditChanges(entry).map((line) => [line.label, line.after])).toEqual([
+      ['Batas aman', 'Rp\u00a03.000.000'],
+      ['Tanggal gajian', '25'],
     ]);
   });
 
@@ -143,7 +172,7 @@ describe('audit lines', () => {
   test('decisions on held work and on a personal device have their own titles', () => {
     const title = (type: string) => auditTitle(entryOf({ kind: 'admin', type }));
     expect(title('held_work.declined')).toBe('Catatan tertahan ditolak');
-    expect(title('device.request_approved')).toBe('Perangkat pribadi diizinkan');
+    expect(title('device.request_approved')).toBe('Permintaan perangkat disetujui');
   });
 
   test('the record, the amount and the part come first; the part named once', () => {

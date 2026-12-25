@@ -4,7 +4,7 @@
 //
 // A month is upcoming until its due day, then due until a store cost is recorded for it or an owner
 // skips it. A cost cancelled later makes the month due again (its stage is read from what stands).
-// Months before the cost was listed, or older than the reminder window, were paid outside Bolusi;
+// Months before the cost was listed (or last switched on again), or older than the reminder window, were paid outside Bolusi;
 // a stopped cost reminds of nothing.
 import { storeDayOf, storeMonth } from '@bolusi/schemas';
 
@@ -50,6 +50,23 @@ export function addMonths(month: string, by: number): string {
 /** The cost's due day in `month`, `2026-12-05`. */
 export function recurringDueOn(month: string, dueDay: number): string {
   return `${month}-${String(dueDay).padStart(2, '0')}`;
+}
+
+/** The cost's next month to pay at `at`: this month until its due day has come, then the one after. */
+export function recurringNextMonth(dueDay: number, at: number): string {
+  const thisMonth = storeMonth(at);
+  return recurringDueOn(thisMonth, dueDay) > storeDayOf(at) ? thisMonth : addMonths(thisMonth, 1);
+}
+
+/**
+ * Whether a save switches a stopped cost on again on a later store day than it was stopped: it is
+ * then listed as of that save, so no month it was off is asked for.
+ */
+export function restartsRecurring(
+  before: { readonly active: boolean; readonly updatedAt: number },
+  save: { readonly active: boolean; readonly at: number },
+): boolean {
+  return !before.active && save.active && storeDayOf(before.updatedAt) !== storeDayOf(save.at);
 }
 
 /** Where `month` of `cost` stands at `at`. */

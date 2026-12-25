@@ -116,6 +116,18 @@ export default tseslint.config(
     rules: { 'bolusi/no-row-divider': 'error' },
   },
   {
+    name: 'bolusi/hidden-in-place',
+    files: [
+      'packages/modules/src/**/*.tsx',
+      'packages/ui/src/**/*.tsx',
+      'apps/mobile/src/**/*.tsx',
+      'apps/mobile/App.tsx',
+    ],
+    // `Shown` itself.
+    ignores: ['packages/modules/src/**/desktop/**', 'packages/ui/src/back.tsx'],
+    rules: { 'bolusi/hidden-in-place': 'error' },
+  },
+  {
     name: 'bolusi/no-text-in-view',
     files: ['apps/mobile/**/*.tsx', 'packages/ui/src/**/*.tsx', 'packages/modules/src/**/*.tsx'],
     rules: { 'bolusi/no-text-in-view': 'error' },
@@ -144,6 +156,33 @@ export default tseslint.config(
     files: ['packages/modules/src/**/{commands,*.commands}.ts', 'packages/core/src/**/commands.ts'],
     rules: {
       'bolusi/refusals-in-rules': 'error',
+    },
+  },
+  {
+    // The offline core also runs in a browser's worker and in the phone app, where Node's globals do
+    // not exist. The PC's own adapters may use them.
+    name: 'bolusi/no-node-globals',
+    files: [
+      'packages/{core,db-client,device,i18n,modules,schemas}/src/**/*.{ts,tsx}',
+      'apps/desktop/src/core/**/*.ts',
+      'apps/web/src/**/*.{ts,tsx}',
+    ],
+    ignores: [
+      'apps/desktop/src/core/{crypto,entry,node-platform}.ts',
+      '**/*.test.{ts,tsx}',
+      '**/test/**',
+    ],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['Buffer', 'process', 'global', 'setImmediate', 'clearImmediate', '__dirname'].map(
+          (name) => ({
+            name,
+            message:
+              'This code also runs in a browser and on phones, which have no Node globals. For bytes use @bolusi/core (base64ToBytes, bytesToBase64, utf8ToBytes).',
+          }),
+        ),
+      ],
     },
   },
   {
@@ -338,6 +377,18 @@ export default tseslint.config(
           message:
             'A list-and-pane layout uses `listPaneGrid` and `LIST_PANE` from @bolusi/ui-web, not its own classes.',
         },
+        {
+          // An overlay under the body itself would stay on screen over the PC's lock.
+          selector:
+            "JSXOpeningElement[name.property.name='Portal']:not(:has(JSXAttribute[name.name='container']))",
+          message: 'A portal passes `container={usePortalHost()}`, so the lock screen hides it.',
+        },
+        {
+          selector:
+            "CallExpression[callee.name='createPortal'] > MemberExpression[property.name='body']",
+          message:
+            'A portal goes in `usePortalHost() ?? document.body`, so the lock screen hides it.',
+        },
       ],
     },
   },
@@ -496,6 +547,33 @@ export default tseslint.config(
     files: ['packages/modules/src/screen-kit/paper-dates.ts'],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', { paths: [FONT_SCALED_TEXT] }],
+    },
+  },
+  {
+    // An op the server writes itself is flagged and followed up like a pushed one, which
+    // sync/server-writes.ts does; appending one directly would skip both.
+    name: 'bolusi/server-writes',
+    files: ['apps/server/src/**/*.ts'],
+    ignores: [
+      'apps/server/src/oplog/**',
+      'apps/server/src/sync/server-writes.ts',
+      'apps/server/src/sync/system-writes.ts',
+      'apps/server/src/sync/conflict-detection.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/oplog/system-op.js', '**/oplog/index.js'],
+              importNames: ['appendSystemOp'],
+              message:
+                'Record server ops through writeAsServer (sync/server-writes.ts), so conflict detection and the follow-ups run on them.',
+            },
+          ],
+        },
+      ],
     },
   },
   {

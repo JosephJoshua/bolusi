@@ -23,6 +23,7 @@ export * from './reports.js';
 export * from './ahead.js';
 export * from './app-screens.js';
 export * from './ask.js';
+export * from './read-known.js';
 export * from './drafts.js';
 export * from './reminders.js';
 export * from './often-faulty.js';

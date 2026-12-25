@@ -901,11 +901,12 @@
       "title": "Fill from photo",
       "add": "Add page",
       "reading": "Reading the sheet…",
-      "later": "The sheet is not read yet because the device is offline.",
+      "later": "The photo has not finished sending, so the sheet is not read yet.",
       "again": "Read again",
       "budget": "This month’s AI limit is used up. Type the counts from the sheet.",
       "unavailable": "AI is not available right now. Try again later or type from the sheet.",
       "denied": "Your role may not read paper with AI.",
+      "poor": "The photo is not clear. Take it again.",
       "empty": "This photo does not read as a count sheet. Take it again closer and in good light.",
       "otherSheet": "A photo is of another opname’s sheet. Its rows are not used.",
       "page": "P. {number}",
@@ -919,13 +920,20 @@
       "colRusak": "Damaged",
       "before": "Earlier count {count}",
       "confirm": "The number is right",
+      "confirmPart": "Item is right",
+      "skip": "Leave this row out",
+      "settled": "Checked",
+      "typed": "Done",
       "noneToCheck": "No rows to check.",
       "issue": {
         "unclear": "Unclear on the photo",
+        "name": "On the sheet: {name}. Check the item",
+        "noName": "The item name could not be read",
         "repeated": "Row number read twice",
         "noPart": "Not on this sheet",
         "twice": "This part was read with different counts",
         "blocked": "Waiting for someone else’s recount",
+        "skipped": "Left out",
         "moved": "Row {row} on the sheet: {name}"
       },
       "save": "Save {count} rows",
@@ -1147,6 +1155,7 @@
     "lateOut": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the receiving store."
   },
   "request": {
+    "toAnswer": "{count} stock requests to answer",
     "section": "Requests",
     "new": "Ask for items",
     "qty": "{count} pcs",
@@ -1266,6 +1275,7 @@
       "noPrinter": "Choose the label printer first.",
       "printerMissing": "The label printer was not found. Check its cable and power, then try again.",
       "failed": "The labels did not print. Check the printer, then try again.",
+      "waiting": "The labels are waiting for the printer. Check its paper and power, and don’t print again.",
       "stuck": "The label sheet could not be prepared. Try again."
     },
     "discard": {
@@ -1279,6 +1289,12 @@
     "items": "Items",
     "stock": "Stock {count}",
     "transfers": "Transfers"
+  },
+  "waited": {
+    "title": "Customers waiting for it",
+    "ticket": "Repair",
+    "booking": "Booking",
+    "onTheWay": "{count} on the way to this store"
   },
   "elsewhere": {
     "title": "Stock at other stores",

@@ -279,6 +279,30 @@ export async function roleIdOf(
   return row.id;
 }
 
+/** How much a limited role (the Manajer) may give back or cancel of a payment at a store; Rp 0 until it is set. */
+export async function setRefundLimit(
+  h: IdentityHarness,
+  at: { tenantId: string; storeId: string; roleKey: string; by: string },
+  amount: number,
+): Promise<void> {
+  const row = {
+    tenantId: at.tenantId,
+    roleId: await roleIdOf(h, at.tenantId, at.roleKey),
+    storeId: at.storeId,
+    kind: 'refund',
+    amount: BigInt(amount),
+    updatedBy: at.by,
+    updatedAt: 1n,
+  };
+  await h.idb.db
+    .insertInto('roleLimits')
+    .values(row)
+    .onConflict((oc) =>
+      oc.columns(['roleId', 'storeId', 'kind']).doUpdateSet({ amount: row.amount }),
+    )
+    .execute();
+}
+
 /** Insert a user + store memberships + role grants. Store-scoped roles get one grant per store. */
 export async function seedUser(
   h: IdentityHarness,

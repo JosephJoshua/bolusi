@@ -23,6 +23,7 @@ import {
   pendingOperationCount,
 } from '@bolusi/core';
 import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
+import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import type {
@@ -48,6 +49,13 @@ export const REJECTED_LIST_LIMIT = 50;
  */
 export const MEDIA_LIST_LIMIT = 50;
 
+/** What a refused change was about, and the refused op it is redone with, if any. */
+export interface RejectedSubject {
+  readonly text: string;
+  /** The op that began the record (an intake); the change is listed as part of it. */
+  readonly under: string;
+}
+
 /**
  * Per entity type, the words for what a refused change was about ("Servisan K7Q-0042"), read in
  * one query for every refused op of that type. A module with screens supplies its own; an entity
@@ -59,7 +67,7 @@ export type RejectedSubjectReaders = Readonly<
     (
       db: Kysely<ClientDatabase>,
       entityIds: readonly string[],
-    ) => Promise<ReadonlyMap<string, string>>
+    ) => Promise<ReadonlyMap<string, string | RejectedSubject>>
   >
 >;
 
@@ -126,11 +134,9 @@ export async function readSyncStatusRows(
       .selectFrom('mediaItems')
       .select(['id', 'uploadStatus'])
       // THE SAME PREDICATE AS THE COUNTER, so the list and the number can never disagree — a queue
-      // showing rows the counter does not count is its own kind of lie. `attachedToOperationId IS
-      // NOT NULL` is also what the DRAIN selects on
-      // (`packages/core/src/media/repository.ts:119`, which calls it "load-bearing security, not
-      // tidiness"), so an unattached row is one the drain will never touch: listing it under §8.4
-      // item 5 would promise an upload that cannot happen. The partial index `idx_media_items_queue`
+      // showing rows the counter does not count is its own kind of lie. An unattached row is an
+      // abandoned capture, which the drain never touches, or a photo a form is having read before
+      // it is saved, which the form itself speaks of. The partial index `idx_media_items_queue`
       // serves this, so the clause costs nothing.
       .where('attachedToOperationId', 'is not', null)
       .where('uploadStatus', '!=', 'uploaded')
@@ -149,6 +155,7 @@ export async function readSyncStatusRows(
             'timestampMs',
             'rejectionCode',
             'rejectionReason',
+            'seq',
           ])
           .where('syncStatus', '=', 'rejected')
           .where('userId', '=', userId)
@@ -198,20 +205,33 @@ export async function readSyncStatusRows(
   }
 
   const subjectOf = await readRejectedSubjects(db, subjects, rejectedRows);
+  const byOp = new Map(rejectedRows.map((row) => [row.id, row]));
+  /** The refused op this one is listed under: itself, unless its record's first op is here too. */
+  const leadOf = (row: (typeof rejectedRows)[number]): string | null => {
+    const subject = subjectOf.get(`${row.entityType}:${row.entityId}`);
+    const lead = typeof subject === 'object' ? byOp.get(subject.under) : undefined;
+    // Held for the owner and refused are two lists.
+    return lead !== undefined && isHeld(lead) === isHeld(row) ? lead.id : row.id;
+  };
   const rejected: RejectedOpRow[] = [];
   for (const row of rejectedRows) {
-    if (row.id === null) continue;
+    if (row.id === null || leadOf(row) !== row.id) continue;
+    const together = rejectedRows.filter((other) => leadOf(other) === row.id);
+    // Why the first of them was refused: the rest fell with it.
+    const first = together.reduce((a, b) => (b.seq < a.seq ? b : a));
+    const subject = subjectOf.get(`${row.entityType}:${row.entityId}`);
     rejected.push({
       opId: row.id,
+      with: together.flatMap(({ id }) => (id === null || id === row.id ? [] : [id])),
       type: row.type,
       at: row.timestampMs,
       // 05 §8's closed set. A rejected op with no code is a server that broke its own contract; the
       // screen keys `core.rejection.<CODE>` off this and `translateRejectionCode` already falls back
       // to `core.errors.UNEXPECTED` for an unknown one, so `UNEXPECTED` here is the SAME answer by
       // the same path rather than a second, private fallback (§2.8).
-      rejectionCode: row.rejectionCode ?? 'UNEXPECTED',
-      rejectionReason: row.rejectionReason,
-      subject: subjectOf.get(`${row.entityType}:${row.entityId}`) ?? null,
+      rejectionCode: first.rejectionCode ?? 'UNEXPECTED',
+      rejectionReason: first.rejectionReason,
+      subject: (typeof subject === 'object' ? subject.text : subject) ?? null,
     });
   }
 
@@ -257,12 +277,15 @@ export async function markRejectionsHandled(
   );
 }
 
+const isHeld = (row: { readonly rejectionReason: string | null }): boolean =>
+  row.rejectionReason === HELD_FOR_OWNER_REASON;
+
 /** Each refused op's subject, keyed `entityType:entityId`, one read per entity type. */
 async function readRejectedSubjects(
   db: Kysely<ClientDatabase>,
   readers: RejectedSubjectReaders,
   rows: readonly { readonly entityType: string; readonly entityId: string }[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, string | RejectedSubject>> {
   const idsByType = new Map<string, Set<string>>();
   for (const row of rows) {
     if (readers[row.entityType] === undefined) continue;
@@ -270,7 +293,7 @@ async function readRejectedSubjects(
     if (ids === undefined) idsByType.set(row.entityType, (ids = new Set()));
     ids.add(row.entityId);
   }
-  const out = new Map<string, string>();
+  const out = new Map<string, string | RejectedSubject>();
   for (const [entityType, ids] of idsByType) {
     for (const [id, subject] of await readers[entityType]!(db, [...ids])) {
       out.set(`${entityType}:${id}`, subject);

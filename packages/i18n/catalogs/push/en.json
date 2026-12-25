@@ -1,11 +1,15 @@
 {
   "conflict": {
-    "title": "A conflict needs a decision",
-    "body": "A conflict needs the store owner’s decision. Tap to view."
+    "title": "Something to check",
+    "body": "A store record needs your check. Tap to see it."
   },
   "device": {
     "title": "Device alert",
     "body": "Something changed on one of your store’s devices. Tap to see."
+  },
+  "blocked": {
+    "title": "Device blocked",
+    "body": "One of the store’s devices was blocked. Tap to see it."
   },
   "browser": {
     "title": "A browser waits for approval",

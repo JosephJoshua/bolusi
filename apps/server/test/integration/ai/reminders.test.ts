@@ -251,6 +251,56 @@ test('one said once is told in its own words, without a model, and is over', asy
   });
 });
 
+test('one let go of on its card is not put on, and only its own person lets go of it', async () => {
+  model.script.push([['draft_reminder', WEEKLY]]);
+  const { body } = await askIn(h, shop.device.token, shop.owner, 'tiap senin pagi kirim omset');
+  const letGo = async (userId: string) => {
+    const { token } = shop.device;
+    const path = `${body.conversationId}/turns/${body.turnId}/draft`;
+    const res = await h.app.request(`http://srv.test/v1/ai/conversations/${path}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}`, ...(await asPerson(h, token, userId)) },
+    });
+    return res.status;
+  };
+  expect(await letGo(shop.manager)).toBe(404);
+  expect(await letGo(shop.owner)).toBe(204);
+  const pressed = await call(shop.owner, '', 'POST', { turnId: body.turnId });
+  expect(pressed.status).toBe(404);
+  expect((await call(shop.owner)).list).toEqual([]);
+});
+
+test('a phone that could not be repaired is not told as cancelled', async () => {
+  await setUp(shop.owner, {
+    title: 'Batal',
+    when: 'record',
+    record: 'repairCancelled',
+    corrects: false,
+  });
+  h.clock.set(NOV30 + 6 * MINUTE);
+  for (const [number, unrepairableReason] of [
+    ['A1-0001', null],
+    ['A1-0002', 'board_dead'],
+  ] as const) {
+    const { ticketId } = await seedServisan(h, {
+      tenantId: shop.tenantId,
+      storeId: shop.storeA,
+      by: shop.owner,
+      number,
+      customer: 'Yohana',
+    });
+    await h.idb.db
+      .updateTable('repairTickets')
+      .set({ cancelledAt: String(NOV30 + MINUTE), unrepairableReason })
+      .where('id', '=', ticketId)
+      .execute();
+  }
+  await look();
+  const answer = (await told(shop.owner))[0]!.answer!;
+  expect(answer).toMatch(/A1-0001.*dibatalkan/);
+  expect(answer).toMatch(/A1-0002.*ditandai tidak bisa diperbaiki/);
+});
+
 test('a refund large enough is told once, however late its device sent it', async () => {
   await refund(900_000, { at: NOV30 - HOUR });
   await setUp(shop.owner, { ...REFUNDS, fromRp: 500_000 });
@@ -436,6 +486,8 @@ test('a cash count that was off: not one counted again at once, and only for who
     record: 'cashDifference',
     corrects: false,
   });
+  // A drawer's first count finding more is the money it started with: no news.
+  await entry({ kind: 'cash_counted', drawer: 'new', amount: 500_000, expectedSeen: 0 });
   await entry({ kind: 'cash_counted', drawer: 'sales', amount: 90_000, expectedSeen: 100_000 });
   await entry({
     kind: 'cash_counted',

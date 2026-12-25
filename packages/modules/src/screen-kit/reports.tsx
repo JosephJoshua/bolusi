@@ -3,13 +3,13 @@
 // device model; this keeps what the screens share, so they only draw.
 import { FuzzyIndex, needsApprovalPin } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
-import { REPORT_MAX_DAYS, storeDayOf } from '@bolusi/schemas';
+import { REPORT_MAX_DAYS, REPORT_MAX_RECORDS, storeDayOf } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useOverview, type Overview } from './charts.js';
 import { listDownload, type ListDownload, type SheetColumn } from './sheet.js';
 import { useShopSynonyms } from './shop-words.js';
-import { useDoneNote } from './toast.js';
+import { useDoneNote, useToastScope } from './toast.js';
 
 export interface Report<O, R extends string, F extends string> extends Overview<O, string, F> {
   readonly report: R;
@@ -30,25 +30,19 @@ export function useReport<O, R extends string, F extends string>(
   >,
   initialReport: R,
   initialPeriod: string,
-  /** The period a report opens on, given the one open (a report that does not offer it moves). */
-  periodFor: (report: R, period: string) => string = (_report, period) => period,
+  /**
+   * The period a report shows, given the one picked: a report that does not offer it shows another,
+   * and the pick stands for the next report that does.
+   */
+  periodFor: (report: R, period: string) => string,
 ): Report<O, R, F> {
-  const [report, setShownReport] = useState<R>(initialReport);
+  const [report, setReport] = useState<R>(initialReport);
   const loadReport = useCallback(
-    (period: string, storeId: string | null) => load(report, period, storeId),
-    [load, report],
+    (picked: string, storeId: string | null) => load(report, periodFor(report, picked), storeId),
+    [load, periodFor, report],
   );
-  const overview = useOverview<O, string, F>(loadReport, initialPeriod);
-  const { period, setPeriod } = overview;
-  const setReport = useCallback(
-    (next: R) => {
-      const fits = periodFor(next, period);
-      if (fits !== period) setPeriod(fits);
-      setShownReport(next);
-    },
-    [periodFor, period, setPeriod],
-  );
-  return { ...overview, report, setReport };
+  const overview = useOverview<O, string, F>(loadReport, initialPeriod, null);
+  return { ...overview, period: periodFor(report, overview.period), report, setReport };
 }
 
 /** The records behind the figure open, as they load. */
@@ -132,8 +126,18 @@ interface ReportSheetRow {
   readonly cells: readonly { readonly value: number | null }[];
 }
 
-/** One report table as an Excel file named for the report, the table and the period. */
-export function reportDownload(table: ReportSheetTable, title: string): ListDownload {
+/** What a report's file says of itself, beside its rows. */
+export interface ReportFile {
+  readonly title: string;
+  /** The days it counts, and the store ("Semua toko" for every one). */
+  readonly range: string;
+  readonly store: string;
+  /** Records listed only up to `REPORT_MAX_RECORDS`. */
+  readonly cut?: boolean | undefined;
+}
+
+/** One report table as an Excel file named for the report, the table, the period and the store. */
+export function reportDownload(table: ReportSheetTable, file: ReportFile): ListDownload {
   const columns: SheetColumn<ReportSheetRow>[] = [
     { kind: 'text', header: table.label.header, value: (row) => row.label },
     ...(table.detailHeader === null
@@ -168,8 +172,17 @@ export function reportDownload(table: ReportSheetTable, title: string): ListDown
       }
     }),
   ];
-  const rows = table.total === null ? table.rows : [...table.rows, table.total];
-  return listDownload({ title, columns }, () => Promise.resolve(rows));
+  return listDownload(
+    {
+      title: file.title,
+      about: [file.range, file.store],
+      remark:
+        file.cut === true ? t('auth.reports.recordsCut', { count: REPORT_MAX_RECORDS }) : undefined,
+      columns,
+      total: table.total,
+    },
+    () => Promise.resolve(table.rows),
+  );
 }
 
 /** Past this many rows a report table is searched and shown a part at a time. */
@@ -324,6 +337,8 @@ export function useMonthForm(
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const done = useDoneNote();
+  // The question is a step of its own: opening it drops the toast the report showed.
+  useToastScope(asking === null ? null : `month:${asking.month}`, { over: true });
   const kind = asking?.action?.kind ?? 'close';
   const ask = useCallback((month: MonthOfReport) => {
     setAsking(month);

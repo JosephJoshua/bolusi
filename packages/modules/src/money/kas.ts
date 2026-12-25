@@ -1,6 +1,6 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
-import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
+import { recordPress, type RecordOpener } from '../screen-kit/record-opener.js';
 import {
   formatDayInText,
   formatDayTime,
@@ -44,6 +44,7 @@ import {
 } from './payment-entry.js';
 import type {
   CashCountRow,
+  CashDrawer,
   DrawerRow,
   MoneyCategoryLists,
   MoneyEntryRow,
@@ -129,12 +130,24 @@ export function accountLabel(
   );
 }
 
-/** Where money out of a bank account went, both ends in one phrase; null for any other record. */
+/**
+ * Both ends of a move in one phrase ("BCA ke Laci utama"): out of a bank account, or between two
+ * drawers the reader knows; null for any other record.
+ */
 export function bankRoute(
   entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'account' | 'drawer' | 'toAccount'>,
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
 ): string | null {
+  if (entry.kind === 'cash_moved' && entry.subKind === 'transfer') {
+    const nameOf = (ref: string | null): string | null => {
+      const row = drawers.find((one) => one.ref === (ref ?? CASH_ACCOUNT));
+      return row === undefined ? null : (row.name ?? tm('money.drawer.main'));
+    };
+    const from = nameOf(entry.drawer);
+    const to = nameOf(entry.account);
+    return from === null || to === null ? null : tm('money.move.route', { from, to });
+  }
   const fromBank = entry.kind === 'cash_moved' && entry.subKind === FROM_BANK;
   if (!fromBank && (entry.kind as string) !== 'bank_moved') return null;
   const drawer = drawers.find((row) => row.ref === (entry.drawer ?? CASH_ACCOUNT));
@@ -209,6 +222,11 @@ export function moneyIn(
   return { methods, refunded, total: paid - refunded };
 }
 
+/** That no customer paid today: into this drawer, where the board counts only its cash (`takenInto`). */
+export function nothingInKey(drawers: readonly DrawerRow[]): MoneyKey {
+  return drawers.length > 1 ? 'money.kas.nothingInDrawer' : 'money.kas.nothingIn';
+}
+
 /** What is still in through each method on one document: its payments less what went back. */
 export function moneyInByMethod(entries: readonly MoneyEntryRow[]): MethodTotal[] {
   const totals = new Map<string, number>();
@@ -238,6 +256,7 @@ export const CASH_MOVE_LABEL: Readonly<Record<CashEntryKind, MoneyKey>> = {
 
 /** The built-in categories' app names. */
 const BUILT_IN_CATEGORY_LABEL: Readonly<Record<string, MoneyKey>> = {
+  rent: 'money.category.rent',
   utilities: 'money.category.utilities',
   internet: 'money.category.internet',
   meals: 'money.category.meals',
@@ -291,11 +310,14 @@ export const isPayout = (kind: string): kind is PayoutKind =>
 export interface DrawerMove {
   readonly entry: MoneyEntryRow;
   readonly label: MoneyKey;
-  /** A cost's or other income's category, the other drawer of a move, or the account it came from. */
+  /**
+   * A cost's or other income's category, the other drawer of a move, or the bank account it went to
+   * or came from.
+   */
   readonly about: string | null;
   /**
    * What it did to the drawer: positive in, negative out. Null for an amount this reader may not
-   * see (a month's pay, `MoneyEntryRow.amountHidden`): the row names it without a figure.
+   * see (`MoneyEntryRow.amountHidden`): the row names it without a figure.
    */
   readonly delta: number | null;
 }
@@ -339,12 +361,25 @@ function drawerMove(
     return {
       entry,
       label: kind === 'transfer' ? 'money.moveKind.transferOut' : CASH_MOVE_LABEL[kind],
-      about: kind === 'transfer' ? drawerName(entry.account) : entryCategory(entry, categories),
+      about:
+        kind === 'transfer'
+          ? drawerName(entry.account)
+          : kind === 'deposit' && accounts.length > 0
+            ? accountLabel(entry.account ?? '', accounts, drawers)
+            : entryCategory(entry, categories),
       delta: movesOut(kind) ? -entry.amount : entry.amount,
     };
   }
   if (entry.kind === 'cash_adjusted' && here) {
-    return { entry, label: 'money.kas.adjusted', about: null, delta: entry.amount };
+    return {
+      entry,
+      label: entry.opening?.whole === true ? 'money.kas.openingTitle' : 'money.kas.adjusted',
+      about:
+        entry.opening == null || entry.opening.whole
+          ? null
+          : tm('money.kas.opening', { amount: formatMoney(entry.opening.amount) }),
+      delta: entry.amountHidden ? null : entry.amount,
+    };
   }
   if (isPayout(entry.kind) && entry.account === drawer) {
     // Who was paid and for what is the paying module's; the drawer shows only that it moved.
@@ -439,6 +474,18 @@ export interface MoneyTarget {
   readonly customer: string | null;
 }
 
+/** Under money owed back that waits for an owner first: not to hand it out yet, and why. */
+export function owedBackNote(row: Pick<OpenBalanceRow, 'awaiting'>): string | null {
+  return row.awaiting === null
+    ? null
+    : tm(row.awaiting === 'paidTwice' ? 'money.kas.maybeTwice' : 'money.kas.checkFirst');
+}
+
+/** Whether every balance owed back may be handed out now, so the card may say to. */
+export function givesBack(rows: readonly Pick<OpenBalanceRow, 'awaiting'>[]): boolean {
+  return rows.some((row) => row.awaiting === null);
+}
+
 export function targetOf(balance: NamedBalance): MoneyTarget {
   return {
     document: { kind: balance.documentKind, id: balance.documentId, label: balance.documentLabel },
@@ -479,7 +526,7 @@ const HANDOVER_REFUND_WORDS = new Set([
   'Rest of the DP returned at handover',
 ]);
 
-function reasonText(reason: string | null): string | null {
+export function reasonText(reason: string | null): string | null {
   return reason !== null && HANDOVER_REFUND_WORDS.has(reason)
     ? tm('money.history.handoverRefund')
     : reason;
@@ -499,10 +546,13 @@ const isPlace = (account: string | null): account is string =>
 
 /**
  * The drawers and accounts a record's money went through, for Riwayat's Metode filter: a payment's
- * method, the drawer a move, count or settlement is of, and where a deposit or transfer went.
+ * method, the drawer a move, count or settlement is of, and where a deposit, a transfer or a move
+ * between accounts went.
  */
-export function historyPlaces(entry: Pick<MoneyEntryRow, 'account' | 'drawer'>): string[] {
-  return [...new Set([entry.account, entry.drawer].filter(isPlace))];
+export function historyPlaces(
+  entry: Pick<MoneyEntryRow, 'account' | 'drawer' | 'toAccount'>,
+): string[] {
+  return [...new Set([entry.account, entry.drawer, entry.toAccount].filter(isPlace))];
 }
 
 /**
@@ -510,7 +560,7 @@ export function historyPlaces(entry: Pick<MoneyEntryRow, 'account' | 'drawer'>):
  * names it, the drawers first.
  */
 export function historyPlaceOptions(
-  entries: readonly Pick<MoneyEntryRow, 'account' | 'drawer'>[],
+  entries: readonly Pick<MoneyEntryRow, 'account' | 'drawer' | 'toAccount'>[],
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
 ): { value: string; label: string }[] {
@@ -543,7 +593,10 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
 };
 
 /** The record's own name over it while it is only being read. */
-export function recordTitle(entry: Pick<MoneyEntryRow, 'kind'>): MoneyKey {
+export function recordTitle(entry: Pick<MoneyEntryRow, 'kind' | 'voidedAt'>): MoneyKey {
+  if (entry.kind === 'payment_received' && entry.voidedAt !== null) {
+    return 'money.opType.paymentVoided';
+  }
   if (entry.kind === 'cash_moved') return 'money.history.cashRecord';
   return ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived';
 }
@@ -554,15 +607,18 @@ export interface HistoryLine {
   readonly label: MoneyKey;
   /**
    * The customer, the servisan, the method, the reason and who recorded it, as far as the record
-   * has them. A cancelled one keeps whose and which method it was, and says why it was cancelled
-   * instead.
+   * has them. A cancelled one keeps all of it and adds why it was cancelled.
    */
   readonly details: readonly string[];
   /**
    * How far a count was off, in words ("Kurang Rp 198.000"), for whoever sees that figure: a line
    * of its own in warning colour, danger when money is short. Null when it was exact or not shown.
    */
-  readonly difference: { readonly text: string; readonly tone: 'danger' | 'warning' } | null;
+  readonly difference: {
+    readonly text: string;
+    /** `text` for money the drawer already held before Bolusi: nothing is wrong with it. */
+    readonly tone: 'danger' | 'warning' | 'text';
+  } | null;
   /** A count counted again: the figure first checked, labelled, for a line of its own. */
   readonly firstCount: string | null;
   /** Signed for the drawer's moves and refunds, as the amount reads; empty where it is hidden. */
@@ -623,8 +679,8 @@ export function countedLine(
 /**
  * The day's records as Riwayat lists them. A blind count saved at its check and then followed by
  * the count saved after it is one closing: the later count stands for both and names the first
- * figure ("Hitungan pertama"), so the check is not listed again. Whoever counts blind does not see
- * a count's difference.
+ * figure ("Hitungan pertama"), so the check is not listed again. Whoever counts blind reads them as
+ * `asReaderMaySee` gives them.
  */
 export function historyRecords(
   rows: readonly MoneyEntryRow[],
@@ -633,14 +689,63 @@ export function historyRecords(
   const followed = new Set(
     rows.flatMap((row) => (row.checkedCount === null ? [] : [row.checkedCount])),
   );
-  return rows
-    .filter((row) => !(row.kind === 'cash_counted' && followed.has(row.id)))
-    .map((row) => {
-      if (seesDrawer || row.countDifference === undefined) return row;
-      const rest = { ...row };
-      delete rest.countDifference;
-      return rest;
-    });
+  return asReaderMaySee(
+    rows.filter((row) => !(row.kind === 'cash_counted' && followed.has(row.id))),
+    seesDrawer,
+  );
+}
+
+/**
+ * Records as someone who counts blind may read them: a count without how far it was off, and a
+ * settled difference without its amount, since either tells what the drawer held.
+ */
+export function asReaderMaySee(
+  rows: readonly MoneyEntryRow[],
+  seesDrawer: boolean,
+): MoneyEntryRow[] {
+  if (seesDrawer) return [...rows];
+  return rows.map((row) => {
+    if (row.kind === 'cash_adjusted') {
+      const opening = row.opening?.whole === true ? { amount: 0, whole: true } : null;
+      return { ...row, amount: 0, amountHidden: true, opening };
+    }
+    if (row.countDifference === undefined) return row;
+    const rest = { ...row };
+    delete rest.countDifference;
+    delete rest.countOpening;
+    return rest;
+  });
+}
+
+/** A cost or other income through a bank account: `drawer` names that account, and no drawer moved. */
+function missesDrawers(
+  entry: Pick<MoneyEntryRow, 'kind' | 'drawer'>,
+  drawers: readonly DrawerRow[],
+): boolean {
+  return (
+    entry.kind === 'cash_moved' &&
+    entry.drawer !== null &&
+    entry.drawer !== CASH_ACCOUNT &&
+    drawers.length > 0 &&
+    drawers.every((row) => row.ref !== entry.drawer)
+  );
+}
+
+/** What finds the other side of a record (`MoneyRuntime.partiesOf`). */
+export type PartyEntry = Pick<
+  MoneyEntryRow,
+  'id' | 'kind' | 'subKind' | 'documentKind' | 'documentId'
+>;
+
+/** The other side of a record: who its money came from or went to, and the record that opens. */
+export interface MoneyParty {
+  readonly name: string;
+  readonly record: {
+    readonly kind: string;
+    readonly id: string;
+    /** What the link reads, where it is not the name itself (an outside repair's servisan). */
+    readonly label?: string;
+  } | null;
 }
 
 /** One record as the history lists it. */
@@ -649,7 +754,7 @@ export function historyLine(
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
   categories: MoneyCategoryLists,
-  customer: string | null = null,
+  party: string | null = null,
 ): HistoryLine {
   // The drawer's own moves read as the board lists them; a transfer names both drawers below.
   const move = drawerMove(entry, entry.drawer ?? CASH_ACCOUNT, categories);
@@ -680,9 +785,9 @@ export function historyLine(
       ? null
       : accountLabel(entry.account, accounts, drawers);
   // A move, count or settlement names its drawer where the store keeps more than one; a transfer
-  // names both.
+  // names both. A cost or other income through a bank account always names it.
   const inDrawer =
-    entry.drawer === null || drawers.length < 2
+    entry.drawer === null || (drawers.length < 2 && !missesDrawers(entry, drawers))
       ? null
       : accountLabel(entry.drawer, accounts, drawers);
   const route = bankRoute(entry, accounts, drawers);
@@ -717,15 +822,16 @@ export function historyLine(
   return {
     label,
     details: [
-      customer,
+      party,
       entry.documentLabel,
       ...(route === null ? [inDrawer, method] : [route]),
       move?.about ?? null,
+      reasonText(entry.reason),
       voidedPayment
         ? entry.voidReason
         : voided
           ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
-          : reasonText(entry.reason),
+          : null,
       // A count that came out exact says so among its facts; one that was off has its own line.
       entry.countDifference === 0 ? differenceText(0) : null,
       entry.createdByName,
@@ -737,8 +843,13 @@ export function historyLine(
       entry.countDifference === undefined || entry.countDifference === 0
         ? null
         : {
-            text: differenceText(entry.countDifference),
-            tone: entry.countDifference < 0 ? 'danger' : 'warning',
+            text: differenceText(entry.countDifference, entry.countOpening),
+            tone:
+              entry.countDifference < 0
+                ? 'danger'
+                : entry.countDifference === entry.countOpening
+                  ? 'text'
+                  : 'warning',
           },
     // A blind count counted again keeps the figure first checked, for whoever reads Riwayat.
     firstCount:
@@ -750,6 +861,31 @@ export function historyLine(
     neutral,
     voided,
   };
+}
+
+/**
+ * What a record is, read on its own (the detail and cancel screens): what kind it is where `title`
+ * does not say it, then its line as Riwayat reads it, and when it was made. `document` false leaves
+ * out the servisan or sale, for a screen that names it itself.
+ */
+export function recordFacts(
+  entry: MoneyEntryRow,
+  read: {
+    readonly accounts: readonly PaymentAccountRow[];
+    readonly drawers: readonly DrawerRow[];
+    readonly categories: MoneyCategoryLists;
+    readonly customer: string | null;
+  },
+  title: MoneyKey,
+  /** What a link beside them already names. */
+  linked?: string,
+): string {
+  const line = historyLine(entry, read.accounts, read.drawers, read.categories, read.customer);
+  return factsLine([
+    entry.kind === 'payment_received' || line.label === title ? null : tm(line.label),
+    ...line.details.filter((fact) => fact !== linked),
+    formatDayTime(entry.createdAt),
+  ]);
 }
 
 /**
@@ -768,7 +904,7 @@ export interface VoidAbilities {
 
 export function voidAbilities(
   hasPermission: (id: string) => boolean,
-  limitOf: (id: string) => number | null = () => null,
+  limitOf: (id: string) => number | null,
   /** Approvals' own check: whether this person may ask for decisions at all. */
   mayAsk = false,
 ): VoidAbilities {
@@ -796,8 +932,14 @@ export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
     : (entry.kind === 'cash_moved' || entry.kind === 'card_settled') && can.cashMoves;
 }
 
-/** How a record is cancelled, and what the screen calls it. */
-export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'documentKind'>): {
+/**
+ * How a record is cancelled, and what the screen calls it. `drawers` are the store's, to say what
+ * becomes of the drawer only for a record that moved one.
+ */
+export function voidKind(
+  entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'documentKind' | 'drawer'>,
+  drawers: readonly DrawerRow[] = [],
+): {
   readonly command: 'voidPayment' | 'voidCashMove' | 'voidBankMove' | 'voidCardSettlement';
   readonly title: MoneyKey;
   readonly save: MoneyKey;
@@ -823,7 +965,7 @@ export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'docume
         explain:
           (entry.kind as string) === 'bank_charged'
             ? 'money.void.chargeExplain'
-            : bank || entry.subKind === FROM_BANK
+            : bank || missesDrawers(entry, drawers)
               ? 'money.void.bankExplain'
               : 'money.void.cashExplain',
         label: 'money.history.voidCashLabel',
@@ -854,9 +996,18 @@ export function settleState(
   };
 }
 
-/** "Kurang Rp 5.000" or "Lebih Rp 5.000": a count's difference as the counter says it. */
-export function differenceText(difference: number): string {
+/**
+ * "Kurang Rp 5.000" or "Lebih Rp 5.000": a count's difference as the counter says it. What the
+ * drawer already held before Bolusi (`opening`) reads as that: "Uang awal Rp 500.000".
+ */
+export function differenceText(difference: number, opening = 0): string {
   if (difference === 0) return tm('money.kas.exact');
+  if (opening > 0) {
+    const held = tm('money.kas.opening', { amount: formatMoney(opening) });
+    return opening === difference
+      ? held
+      : joinFactsWhole([held, differenceText(difference - opening)]);
+  }
   return tm(difference < 0 ? 'money.kas.short' : 'money.kas.over', {
     amount: formatMoney(Math.abs(difference)),
   });
@@ -867,12 +1018,34 @@ export function differenceText(difference: number): string {
  * and only that it is off for someone counting blind, who could count it away knowing the size.
  */
 export function waitingDifference(
-  difference: number,
+  { difference, opening }: Pick<CashCountRow, 'difference' | 'opening'>,
   blind: boolean,
 ): { readonly text: string; readonly tone: 'danger' | 'text' } {
   return blind
     ? { text: tm('money.count.off'), tone: 'text' }
-    : { text: differenceText(difference), tone: differenceTone(difference) };
+    : { text: differenceText(difference, opening), tone: differenceTone(difference) };
+}
+
+/** Whether all a count was over is money the drawer already held before Bolusi: nothing is off. */
+export function isOpeningMoney(count: Pick<CashCountRow, 'difference' | 'opening'>): boolean {
+  return count.opening > 0 && count.opening === count.difference;
+}
+
+/** Over the counts that wait for an owner: "Uang awal laci" where nothing in them is off. */
+export function differencesTitle(counts: readonly CashCountRow[], blind: boolean): string {
+  return tm(
+    !blind && counts.every(isOpeningMoney) ? 'money.kas.openingTitle' : 'money.kas.difference',
+  );
+}
+
+/** A count's difference as a label and its amount, in the count form and where it is settled. */
+export function differenceLine(
+  difference: number,
+  opening: number,
+): { readonly label: string; readonly value: string } {
+  return isOpeningMoney({ difference, opening })
+    ? { label: tm('money.kas.openingTitle'), value: formatMoney(opening) }
+    : { label: tm('money.count.difference'), value: differenceText(difference, opening) };
 }
 
 /** A difference reads in danger colour when money is short, whichever app shows it. */
@@ -895,7 +1068,7 @@ export interface SumLine {
  * first figure follows apart, under a divider, so it never reads as part of the sum.
  */
 export function settleSum(
-  count: Pick<CashCountRow, 'expected' | 'counted' | 'difference' | 'firstCounted'>,
+  count: Pick<CashCountRow, 'expected' | 'counted' | 'difference' | 'firstCounted' | 'opening'>,
 ): { readonly lines: readonly SumLine[]; readonly firstCount: string | null } {
   return {
     lines: [
@@ -915,8 +1088,7 @@ export function settleSum(
       },
       {
         key: 'difference',
-        label: tm('money.count.difference'),
-        value: differenceText(count.difference),
+        ...differenceLine(count.difference, count.opening),
         strong: true,
         tone: differenceTone(count.difference),
       },
@@ -925,10 +1097,19 @@ export function settleSum(
   };
 }
 
+/** What the person picked, or the only choice: a guess among several could be the wrong account. */
+export function pickedOrOnly(
+  options: readonly { readonly value: string }[],
+  picked: string | null,
+): string | null {
+  if (options.some((row) => row.value === picked)) return picked;
+  return options.length === 1 ? (options[0]?.value ?? null) : null;
+}
+
 export interface CashMoveCheck {
   /** The store's bank accounts a deposit can go into. */
   readonly banks: readonly PaymentAccountRow[];
-  /** Where a deposit goes: the one picked, else the only or first bank account. */
+  /** Where a deposit goes: the one picked, else the only bank account; null while one is to pick. */
   readonly depositAccount: PaymentAccountRow | null;
   /** What is still missing before it can be saved, in words; null when nothing is. */
   readonly missing: MoneyKey | null;
@@ -957,10 +1138,14 @@ export function cashMoveCheck(move: {
   readonly category?: string | null | undefined;
 }): CashMoveCheck {
   const banks = move.accounts.filter((row) => row.kind === 'transfer');
-  const depositAccount =
+  const depositRef =
     move.kind === 'deposit'
-      ? (banks.find((row) => `account:${row.id}` === move.account) ?? banks[0] ?? null)
+      ? pickedOrOnly(
+          banks.map((row) => ({ value: `account:${row.id}` })),
+          move.account,
+        )
       : null;
+  const depositAccount = banks.find((row) => `account:${row.id}` === depositRef) ?? null;
   const aboveDrawer =
     move.amount !== null &&
     movesOut(move.kind) &&
@@ -988,7 +1173,9 @@ export function cashMoveCheck(move: {
         : move.reason.trim() === ''
           ? 'money.move.hintReason'
           : move.kind === 'deposit' && depositAccount === null
-            ? 'money.move.noAccount'
+            ? banks.length === 0
+              ? 'money.move.noAccount'
+              : 'money.move.hintAccount'
             : move.kind === 'transfer' && (move.to ?? null) === null
               ? 'money.move.hintTo'
               : hasCategory(move.kind) && move.category === undefined
@@ -1078,7 +1265,7 @@ export function allocatePayments(
  */
 export function seesExpected(
   hasPermission: (id: string) => boolean,
-  limitOf: (id: string) => number | null = () => null,
+  limitOf: (id: string) => number | null,
 ): boolean {
   return (
     hasPermission(MONEY_PERMISSION.adjustCash) || voidAbilities(hasPermission, limitOf).payments
@@ -1117,11 +1304,14 @@ export interface CashCountView {
   readonly expected: number | null;
   /** Counted less what should be there, once both are known and shown. */
   readonly difference: number | null;
+  /** How much of `difference` is money the drawer already held before Bolusi. */
+  readonly opening: number;
   /**
    * Blind counts only, once checked: whether the count is what the drawer should hold. The figure
-   * and the size of a difference never show to someone counting blind.
+   * and the size of a difference never show to someone counting blind. `opening` for the first
+   * count of a drawer that never held money here: there is no figure to tell.
    */
-  readonly outcome: 'exact' | 'off' | null;
+  readonly outcome: 'exact' | 'off' | 'opening' | null;
   /** A blind count is checked before it is saved; then it is saved. */
   readonly next: 'check' | 'save';
   /** The amount stays as checked: changing it means counting again. */
@@ -1137,6 +1327,38 @@ export interface CashCountView {
   readonly keptAt: number | null;
 }
 
+/** What a blind count's check says, and how it reads. */
+export const COUNT_OUTCOME = {
+  exact: 'money.kas.exact',
+  off: 'money.count.off',
+  opening: 'money.kas.openingTitle',
+} as const satisfies Record<NonNullable<CashCountView['outcome']>, MoneyKey>;
+export const OUTCOME_TONE = { exact: 'success', off: 'danger', opening: 'text' } as const;
+
+/** What the drawer's counts so far say about the next one's surplus. */
+export interface CountStart {
+  /** Never counted and never held money here (`CashDrawer.untouched`). */
+  readonly untouched: boolean;
+  /** The most of a surplus that is money the drawer already held before Bolusi. */
+  readonly opening: number;
+}
+
+const NOT_THE_START: CountStart = { untouched: false, opening: 0 };
+
+/**
+ * All that a drawer's first count finds over is its opening money; until a count is settled, a
+ * later one's is no more than the latest already found (rules.ts `openingParts`).
+ */
+export function countStart(drawer: CashDrawer | null): CountStart {
+  if (drawer === null) return NOT_THE_START;
+  const latest = drawer.counts[0];
+  return {
+    untouched: drawer.untouched,
+    opening:
+      latest === undefined ? Number.POSITIVE_INFINITY : latest.settled === 0 ? latest.opening : 0,
+  };
+}
+
 /**
  * What a count step shows. Seen up front, the expected figure and the difference show as the
  * amount is typed. Blind, they never show: once the counter checks what they typed, it says only
@@ -1146,20 +1368,25 @@ export function cashCountView(
   form: CashCountForm,
   drawer: number | null,
   blind: boolean,
+  start: CountStart = NOT_THE_START,
 ): CashCountView {
   const amount = rupiah(form.counted);
   const judged = !blind || form.checked;
   const gap = amount === null || drawer === null || !judged ? null : amount - drawer;
-  const off = gap !== null && gap !== 0;
+  const opening = gap === null ? 0 : Math.max(0, Math.min(gap, start.opening));
+  const starts = start.untouched && gap !== null && gap > 0;
+  const off = gap !== null && gap !== 0 && !starts;
   return {
     amount,
     expected: blind ? null : drawer,
     difference: blind ? null : gap,
-    outcome: !blind || gap === null ? null : off ? 'off' : 'exact',
+    opening: blind ? 0 : opening,
+    outcome: !blind || gap === null ? null : starts ? 'opening' : off ? 'off' : 'exact',
     next: blind && !form.checked ? 'check' : 'save',
     locked: blind && form.checked,
-    mayRecount: blind && form.checked && !form.recounted && off,
-    noteRequired: off && !(blind && !form.checked),
+    mayRecount: blind && form.checked && !form.recounted && (off || starts),
+    // Someone counting blind is not told that what is over is the drawer's opening money.
+    noteRequired: off && (blind ? form.checked : gap !== opening),
     keptAt: blind && form.checked && !form.recounted ? (form.check?.at ?? null) : null,
   };
 }
@@ -1206,6 +1433,17 @@ export function resumeCount(
         check: { id: latest.id, counted: latest.counted, at: latest.countedAt },
       }
     : null;
+}
+
+/**
+ * The latest count, when it was made after the check this form holds: someone else counted the
+ * drawer in between. Null while the check is the latest, or its count has not arrived yet.
+ */
+export function overtakenBy(
+  form: CashCountForm,
+  counts: readonly CashCountRow[],
+): CashCountRow | null {
+  return counts.findIndex((count) => count.id === form.check?.id) > 0 ? counts[0]! : null;
 }
 
 /**
@@ -1283,19 +1521,41 @@ export interface CostPrefill {
   readonly receipt?: MediaRef | null | undefined;
 }
 
-/** What another place may open on Kas: Tutup kas, or Uang keluar filled in (a Tanya AI draft). */
+/**
+ * What another place may open on Kas: Tutup kas, Uang keluar filled in (a Tanya AI draft), a
+ * record to cancel (`void`), or one only to read (`record`).
+ */
 export type KasOpenTarget =
-  { readonly kind: 'count' } | { readonly kind: 'move'; readonly prefill: CostPrefill };
+  | { readonly kind: 'count' }
+  | { readonly kind: 'move'; readonly prefill: CostPrefill }
+  | { readonly kind: 'void'; readonly entry: MoneyEntryRow }
+  | { readonly kind: 'record'; readonly entry: MoneyEntryRow };
 
 /** Which documents the host app opens, and how: a record's code becomes a link to it. */
 export type DocumentOpener = RecordOpener;
 
-/** Whether a record's code opens its servisan or sale here. */
-export function opensDocument(
-  entry: { readonly documentKind: string | null; readonly documentId: string | null },
+/** Where a record leads: its servisan or sale by number, else who its money went to by name. */
+export interface EntryLink {
+  readonly label: string;
+  readonly open: () => void;
+}
+
+/** What `entry` opens here; null where nothing on this device does. */
+export function entryLink(
+  entry: Pick<MoneyEntryRow, 'documentKind' | 'documentId' | 'documentLabel' | 'createdAt'>,
+  party: MoneyParty | undefined,
   opener: DocumentOpener | undefined,
-): opener is DocumentOpener {
-  return opensRecord(entry.documentKind, entry.documentId, opener);
+): EntryLink | null {
+  const at = entry.createdAt;
+  if (entry.documentLabel !== null && entry.documentKind !== null && entry.documentId !== null) {
+    const record = { kind: entry.documentKind, id: entry.documentId };
+    const open = recordPress(record, at, opener);
+    if (open !== undefined) return { label: entry.documentLabel, open };
+  }
+  if (party === undefined || party.record === null) return null;
+  const { kind, id, label } = party.record;
+  const open = recordPress({ kind, id }, at, opener);
+  return open === undefined ? null : { label: label ?? party.name, open };
 }
 
 /** The button that saves a debt's payment: money taken in, or the customer's Titipan used. */

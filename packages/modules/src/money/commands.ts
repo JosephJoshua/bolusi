@@ -50,10 +50,14 @@ import {
 } from './operations.js';
 import {
   countDrawerQuery,
+  drawerUntouchedQuery,
   documentMoneyQuery,
   drawerForMoveQuery,
   drawersQuery,
   moneyCategoriesQuery,
+  methodNamed,
+  type PaymentAccountRow,
+  paymentAccountsQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
 import { MAX_RECURRING_NAME, RECURRING_DUE_DAY_MAX, zMonth } from './recurring.js';
@@ -196,7 +200,45 @@ export const saveAccountInput = z
   })
   .strict();
 
-export function saveAccountHandler(
+/**
+ * Two methods in use with one name cannot be told apart at the counter. Asked on the device that
+ * saves, offline too. The server takes a second one that another device added meanwhile: refusing it
+ * would refuse the payments already taken through it.
+ */
+async function requireFreeMethodName(
+  input: {
+    readonly accountId?: string | undefined;
+    readonly name: string;
+    readonly active: boolean;
+  },
+  scope: Pick<PaymentAccountRow, 'central' | 'storeIds'>,
+  ctx: CommandContext,
+): Promise<void> {
+  if (!input.active) return;
+  const { rows } = await ctx.query(paymentAccountsQuery, {
+    includeInactive: false,
+    everyStore: scope.central,
+  });
+  if (methodNamed(rows, { ...scope, id: input.accountId, name: input.name }) !== undefined) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'name', issue: 'already in use' },
+      'another payment method has this name',
+    );
+  }
+}
+
+export async function saveAccountHandler(
+  input: z.output<typeof saveAccountInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ accountId: string }>> {
+  if (input.kind !== DRAWER_KIND) {
+    await requireFreeMethodName(input, { central: false, storeIds: [] }, ctx);
+  }
+  return savedAccount(input, ctx);
+}
+
+function savedAccount(
   input: z.output<typeof saveAccountInput>,
   ctx: CommandContext,
 ): CommandHandlerResult<{ accountId: string }> {
@@ -269,7 +311,7 @@ export function saveDrawerHandler(
   const store = ctx.storeId ?? '';
   const accountId =
     input.drawer === undefined ? ctx.newId() : (drawerAccountId(input.drawer, store) ?? '');
-  const { ops } = saveAccountHandler(
+  const { ops } = savedAccount(
     {
       accountId,
       kind: DRAWER_KIND,
@@ -287,10 +329,11 @@ export const saveCentralAccountInput = z
   .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]) })
   .strict();
 
-export function saveCentralAccountHandler(
+export async function saveCentralAccountHandler(
   input: z.output<typeof saveCentralAccountInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ accountId: string }> {
+): Promise<CommandHandlerResult<{ accountId: string }>> {
+  await requireFreeMethodName(input, { central: true, storeIds: input.storeIds }, ctx);
   const accountId = input.accountId ?? ctx.newId();
   return {
     ops: [
@@ -525,7 +568,10 @@ export async function moveCashHandler(
 ): Promise<CommandHandlerResult<{ entryId: string }>> {
   const kind: CashMoveKind = input.kind;
   // Not for someone counting blind: the refusal would give the drawer away a try at a time.
-  const blind = !seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission));
+  const blind = !seesExpected(
+    (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+    (permission) => ctx.limitOf(permission),
+  );
   // A cost paid from a QRIS, EDC or bank account takes nothing out of a drawer.
   const throughAccount =
     hasCategory(kind) &&
@@ -690,16 +736,31 @@ export const countCashInput = z
   })
   .strict();
 
-export function countCashHandler(
+/**
+ * A drawer's count. The very first one of a drawer whose book is still empty also records what it
+ * holds as the drawer's opening money, so nobody has to settle it.
+ */
+export async function countCashHandler(
   input: z.output<typeof countCashInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ entryId: string }> {
+): Promise<CommandHandlerResult<{ entryId: string }>> {
   const { drawer, ...count } = input;
   const op = entryOp(ctx, MONEY_OP.cashCounted, {
     ...count,
     ...(drawer === CASH_ACCOUNT ? {} : { drawer }),
   });
-  return { ops: [op], result: { entryId: op.entityId } };
+  const { untouched } = (await ctx.query(drawerUntouchedQuery, { drawer })).rows[0]!;
+  const opened =
+    untouched && input.counted > 0
+      ? [
+          entryOp(ctx, MONEY_OP.drawerOpened, {
+            drawer,
+            amount: input.counted,
+            countId: op.entityId,
+          }),
+        ]
+      : [];
+  return { ops: [op, ...opened], result: { entryId: op.entityId } };
 }
 
 export const settleCardsInput = z
@@ -747,7 +808,8 @@ export const adjustCashInput = z
       .max(MAX_AMOUNT)
       .refine((n) => n !== 0),
     countId: zUuid,
-    reason: zReason,
+    /** Why the count was off; null when all of it is opening money. */
+    reason: zReason.nullable(),
   })
   .strict();
 
@@ -761,6 +823,7 @@ export async function adjustCashHandler(
     ...input,
     drawer: count?.drawer ?? CASH_ACCOUNT,
     countedAt: count?.countedAt ?? 1,
+    opening: count?.opening ?? 0,
   });
   return { ops: [op], result: { entryId: op.entityId } };
 }

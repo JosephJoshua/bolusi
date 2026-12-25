@@ -38,6 +38,7 @@ import {
   keptCustomerSql,
   underKept,
 } from '../shared/same-customer.js';
+import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -49,6 +50,7 @@ import {
   SALE_NUMBER_PREFIX,
   OPENING_BON_DOCUMENT_KIND,
   SALES_DOCUMENT_KIND,
+  SALES_OP,
   SALES_PERMISSION,
   type CashRoundingStep,
 } from './constants.js';
@@ -66,6 +68,7 @@ import {
 import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
+import { plainNumber } from '../shared/record-number.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { returnDaysFrom, stillBilled } from './sale-ledger.js';
 import { openedTerms, termsHeld, type OpenedTerms, type TermsHeld } from './checkout-opened.js';
@@ -1036,11 +1039,17 @@ async function nextSaleNumberHandler(
 ): Promise<QueryPage<{ readonly saleNumber: string }>> {
   const prefix = `${SALE_NUMBER_PREFIX}${deviceCode(input.deviceId)}-`;
   // A cart opened for a QR payment holds its number too, rung up or not.
-  const [sold, carts] = await Promise.all([
+  const [sold, carts, refused] = await Promise.all([
     maxSaleCounter(qctx.db, 'salesSales', qctx, prefix).executeTakeFirst(),
     maxSaleCounter(qctx.db, 'salesCheckouts', qctx, prefix).executeTakeFirst(),
+    highestRefusedCounter(
+      qctx.db,
+      [SALES_OP.saleRecorded, SALES_OP.checkoutOpened],
+      'saleNumber',
+      prefix,
+    ),
   ]);
-  const highest = Math.max(Number(sold?.counter ?? 0), Number(carts?.counter ?? 0));
+  const highest = Math.max(Number(sold?.counter ?? 0), Number(carts?.counter ?? 0), refused);
   return {
     rows: [{ saleNumber: `${prefix}${String(highest + 1).padStart(4, '0')}` }],
     nextCursor: null,
@@ -1694,6 +1703,32 @@ export const saleQuery = {
   handler: saleHandler,
 } as const;
 
+export const saleBuyersInput = z.object({ saleIds: z.array(zUuid).max(500) }).strict();
+
+/** Whose each sale is, for Kas, whose records hold no name; a sale to nobody named is left out. */
+export const saleBuyersQuery = {
+  name: 'saleBuyers',
+  permission: SALES_PERMISSION.read,
+  input: saleBuyersInput,
+  handler: async (
+    { saleIds }: z.output<typeof saleBuyersInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly saleId: string; readonly name: string }>> => {
+    if (saleIds.length === 0) return { rows: [], nextCursor: null };
+    const rows = await (qctx.db as unknown as Kysely<SalesDatabase & RepairDatabase>)
+      .selectFrom('salesSales as s')
+      .innerJoin('repairCustomers as c', (join) =>
+        join.on('c.id', '=', keptCustomerSql<string>('s.customerId')),
+      )
+      .select(['s.id as saleId', 'c.name'])
+      .where('s.tenantId', '=', qctx.tenantId)
+      .where('s.storeId', '=', qctx.storeId ?? '')
+      .where('s.id', 'in', saleIds)
+      .execute();
+    return { rows, nextCursor: null };
+  },
+} as const;
+
 /** A sale in Riwayat penjualan: enough to find it and see what it was. */
 export interface DaySaleRow {
   readonly id: string;
@@ -2246,33 +2281,44 @@ export const paketsQuery = {
   handler: paketsHandler,
 } as const;
 
-export const saleByNumberInput = z
-  .object({ saleNumber: z.string().trim().min(1).max(30) })
+export const salesByNumberInput = z
+  .object({
+    /** A receipt number or any part of it, with or without its dashes. */
+    text: z.string().trim().min(1).max(30),
+    limit: z.number().int().min(1).max(50),
+  })
   .strict();
 
 /**
- * A sale of this store by its receipt number, whatever day it was: how a customer with no name on
- * the sale is found for a warranty or a return.
+ * This store's sales by receipt number, whatever day they were: how a customer with no name on the
+ * sale is found for a warranty or a return. The whole number first, then the newest.
  */
-async function saleByNumberHandler(
-  input: z.output<typeof saleByNumberInput>,
+async function salesByNumberHandler(
+  input: z.output<typeof salesByNumberInput>,
   qctx: Qctx,
 ): Promise<QueryPage<DaySaleRow>> {
-  const row = await qctx.db
+  const typed = plainNumber(input.text);
+  if (typed === '') return { rows: [], nextCursor: null };
+  const number = sql<string>`replace(${sql.ref('saleNumber')}, '-', '')`;
+  const rows = await qctx.db
     .selectFrom('salesSales')
     .select(SALE_ROW_COLUMNS)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
-    .where('saleNumber', '=', input.saleNumber.toUpperCase())
-    .executeTakeFirst();
-  return { rows: await saleRows(row === undefined ? [] : [row], qctx), nextCursor: null };
+    .where(sql<boolean>`instr(${number}, ${typed}) > 0`)
+    .orderBy(sql`CASE WHEN ${number} = ${typed} THEN 0 ELSE 1 END`)
+    .orderBy('soldAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(input.limit)
+    .execute();
+  return { rows: await saleRows(rows, qctx), nextCursor: null };
 }
 
-export const saleByNumberQuery = {
-  name: 'saleByNumber',
+export const salesByNumberQuery = {
+  name: 'salesByNumber',
   permission: SALES_PERMISSION.read,
-  input: saleByNumberInput,
-  handler: saleByNumberHandler,
+  input: salesByNumberInput,
+  handler: salesByNumberHandler,
 } as const;
 
 export const orderWordsInput = z
@@ -2556,14 +2602,16 @@ export const openingBonCustomersQuery = {
   handler: async (
     { bonIds }: z.output<typeof openingBonCustomersInput>,
     qctx: Qctx,
-  ): Promise<QueryPage<{ readonly bonId: string; readonly name: string }>> => {
+  ): Promise<
+    QueryPage<{ readonly bonId: string; readonly customerId: string; readonly name: string }>
+  > => {
     if (bonIds.length === 0) return { rows: [], nextCursor: null };
     const rows = await (qctx.db as unknown as Kysely<SalesDatabase & RepairDatabase>)
       .selectFrom('salesOpeningBons as b')
       .innerJoin('repairCustomers as c', (join) =>
         join.on('c.id', '=', keptCustomerSql<string>('b.customerId')),
       )
-      .select(['b.id as bonId', 'c.name'])
+      .select(['b.id as bonId', 'c.id as customerId', 'c.name'])
       .where('b.tenantId', '=', qctx.tenantId)
       .where('b.storeId', '=', qctx.storeId ?? '')
       .where('b.id', 'in', bonIds)

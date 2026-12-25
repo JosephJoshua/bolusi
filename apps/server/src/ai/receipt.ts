@@ -2,9 +2,24 @@
 // shop, date and amount paid, says in a few words what was bought, and picks one of the business's
 // own cost categories when one fits. The person checks the form it fills before the usual save;
 // nothing here touches the drawer.
-import { ReceiptReading, type ReadReceiptRes, type ReceiptCategoryChoice } from '@bolusi/schemas';
+import {
+  NOTA_MAX_RP,
+  ReceiptReading,
+  type ReadReceiptRes,
+  type ReceiptCategoryChoice,
+} from '@bolusi/schemas';
 
 import type { AiRequest } from './gateway.js';
+import {
+  LEGIBLE_RULE,
+  LEGIBLE_SCHEMA,
+  asReading,
+  dayOrNull,
+  isLegible,
+  replyFields,
+  textOrNull,
+  wholeOrNull,
+} from './paper-reply.js';
 import type { AiPart } from './providers.js';
 
 /** A receipt's reading is a handful of short fields. */
@@ -16,8 +31,12 @@ electricity tokens, parking, food for staff. Copy what is printed or written. Ne
 correct a number.
 
 Rules:
+${LEGIBLE_RULE}
 - "shop" is the shop's name as printed, or null.
 - "date" is the receipt's date as YYYY-MM-DD, or null. Indonesian receipts write the day first.
+  You are told today's date: use it for a year that is not printed or written in two digits.
+- "dateSure" is false when any part of the date is blurred, cut off, missing or could be read two
+  ways.
 - "totalRp" is the amount paid in rupiah as a whole number: the grand total (TOTAL, Jumlah,
   Grand total), after discounts and tax, not the cash handed over (Tunai, Bayar) and not the
   change (Kembali). "Rp 45.000" is 45000; dots separate thousands. Null if there is no total.
@@ -33,10 +52,12 @@ Rules:
 const SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['shop', 'date', 'what', 'totalRp', 'sure', 'categoryId'],
+  required: ['legible', 'shop', 'date', 'dateSure', 'what', 'totalRp', 'sure', 'categoryId'],
   properties: {
+    legible: LEGIBLE_SCHEMA,
     shop: { type: ['string', 'null'] },
     date: { type: ['string', 'null'] },
+    dateSure: { type: 'boolean' },
     what: { type: ['string', 'null'] },
     totalRp: { type: ['integer', 'null'] },
     sure: { type: 'boolean' },
@@ -44,10 +65,11 @@ const SCHEMA: Record<string, unknown> = {
   },
 };
 
-/** The gateway request for one photo, with the categories it may pick from. */
+/** The gateway request for one photo, with the categories it may pick from and today's store day. */
 export function receiptRequest(
   photo: AiPart & { kind: 'image' },
   categories: readonly ReceiptCategoryChoice[],
+  today: string,
 ): AiRequest<ReceiptReading> {
   const list =
     categories.length === 0
@@ -58,28 +80,32 @@ export function receiptRequest(
     messages: [
       {
         role: 'user',
-        parts: [photo, { kind: 'text', text: `${list}\n\nRead this receipt.` }],
+        parts: [photo, { kind: 'text', text: `${list}\n\nToday is ${today}. Read this receipt.` }],
       },
     ],
     jsonSchema: SCHEMA,
     maxOutputTokens: MAX_OUTPUT_TOKENS,
-    parse: parseReceipt,
+    parse: (text) => parseReceipt(text, today),
   };
 }
 
-export function parseReceipt(text: string): ReceiptReading {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error('the reply is not JSON');
-  }
-  const parsed = ReceiptReading.safeParse(json);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw new Error(`${issue?.path.join('.') ?? 'reply'}: ${issue?.message ?? 'does not fit'}`);
-  }
-  return parsed.data;
+/**
+ * The reply as a reading. A date the model was unsure of, or one still to come, is none: a date is
+ * held against the day the cost was written down, so a wrong one would accuse someone.
+ */
+export function parseReceipt(text: string, today: string): ReceiptReading {
+  const reply = replyFields(text);
+  const legible = isLegible(reply);
+  const date = dayOrNull(reply['date']);
+  const totalRp = wholeOrNull(reply['totalRp'], 0, NOTA_MAX_RP);
+  return asReading(ReceiptReading, {
+    shop: textOrNull(reply['shop'], 200),
+    date: legible && reply['dateSure'] === true && date !== null && date <= today ? date : null,
+    what: textOrNull(reply['what'], 100),
+    totalRp,
+    sure: legible && reply['sure'] === true && totalRp !== null,
+    categoryId: textOrNull(reply['categoryId'], 100),
+  });
 }
 
 /** The server's own check over a reading: a category is only ever one of those asked with. */

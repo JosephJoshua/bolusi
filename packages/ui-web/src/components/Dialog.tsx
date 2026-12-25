@@ -4,9 +4,11 @@
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { clsx } from 'clsx';
 import { X } from 'lucide-react';
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode, RefObject, SyntheticEvent } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
+import { useDialogFocus } from './dialog-focus.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface DialogProps {
   readonly open: boolean;
@@ -25,7 +27,11 @@ export interface DialogProps {
   readonly note?: ActionRowProps['note'];
   /** At the start of the buttons' line: a total, or a quiet move such as Arsipkan. */
   readonly aside?: ActionRowProps['aside'];
+  /** It holds something typed or taken, for whatever must know before it is lost. */
+  readonly unsaved?: boolean | undefined;
   readonly children?: ReactNode;
+  /** What has the cursor as it opens, such as a search's field; else where `useDialogFocus` starts. */
+  readonly initialFocus?: RefObject<HTMLElement | null> | undefined;
   readonly testId?: string | undefined;
 }
 
@@ -38,11 +44,9 @@ const WIDTH = {
   xl: 'top-1/2 h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[1600px]',
 };
 
-const TABBABLE =
-  'input:not(:disabled):not([type=hidden]):not([tabindex="-1"]), textarea:not(:disabled), select:not(:disabled), button:not(:disabled):not([tabindex="-1"]), a[href], [tabindex="0"]';
-/** Fields a person types in, as against a tick or a file. */
-const TYPED =
-  'textarea, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color])';
+function markTouched(event: SyntheticEvent<HTMLElement>): void {
+  event.currentTarget.dataset['touched'] = 'true';
+}
 
 export function Dialog({
   open,
@@ -55,10 +59,13 @@ export function Dialog({
   footer,
   note,
   aside,
+  unsaved = false,
   children,
+  initialFocus,
   testId,
 }: DialogProps): React.JSX.Element {
-  const body = useRef<HTMLDivElement>(null);
+  const portalHost = usePortalHost();
+  const focus = useDialogFocus(open, initialFocus);
   // A dialog that only asks (a confirm) has no body: its question ends at the footer.
   const hasBody = children !== undefined && children !== null;
   return (
@@ -68,24 +75,19 @@ export function Dialog({
         if (!next) onRequestClose();
       }}
     >
-      <RadixDialog.Portal>
+      <RadixDialog.Portal container={portalHost}>
         <RadixDialog.Overlay className="fixed inset-0 z-50 bg-overlay/40 data-[state=open]:animate-fade-in data-[state=closed]:animate-fade-out" />
         {/* Overlay and content share a layer, so a dialog opened from another one dims it. */}
         <RadixDialog.Content
+          {...focus}
           data-testid={testId}
+          data-unsaved={unsaved || undefined}
+          // Not every dialog says what it holds, so one the person used counts as holding something.
+          onInputCapture={markTouched}
+          onClickCapture={markTouched}
           // A stray click beside a dialog must not throw away what was typed in it; it closes
           // through its own buttons or Escape (which a dialog with input can intercept).
           onPointerDownOutside={(event) => event.preventDefault()}
-          // Open on the answer marked for it (a confirm's), else the first thing to fill in, else the
-          // dialog itself: never on the close button, where Enter would throw the task away. A field
-          // that asks for focus itself keeps it.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            const dialog = event.currentTarget as HTMLElement;
-            const answer = dialog.querySelector<HTMLElement>('[data-dialog-focus]');
-            const first = body.current?.querySelector<HTMLElement>(TABBABLE);
-            (answer ?? (first?.matches(TYPED) === true ? first : dialog)).focus();
-          }}
           aria-describedby={description === undefined ? undefined : `${testId ?? 'dialog'}-desc`}
           className={clsx(
             'fixed left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-md bg-surface shadow-2xl focus:outline-none data-[state=open]:animate-dialog-in data-[state=closed]:animate-dialog-out',
@@ -119,7 +121,7 @@ export function Dialog({
           {/* A window-filling dialog lays its body out itself, each pane scrolling on its own. */}
           {hasBody ? (
             <div
-              ref={body}
+              data-dialog-body
               className={clsx(
                 'min-h-0 flex-1 py-4',
                 size === 'xl' ? 'flex flex-col px-6' : 'scroll-pane-6',

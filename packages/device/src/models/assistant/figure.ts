@@ -190,6 +190,21 @@ export function axisTick(whole: boolean): (value: number) => string {
   return whole ? (value) => formatNumber(value) : formatShortAmount;
 }
 
+const REST_NAMES = {
+  item: 'auth.assistant.row.rest.item',
+  brand: 'auth.assistant.row.rest.brand',
+  supplier: 'auth.assistant.row.rest.supplier',
+} as const;
+
+/** A row's name: its own, or this app's words for a row of none and for the folded tail. */
+function rowName(by: MeasureRes['by'], row: MeasureRes['rows'][number]): string {
+  if (row.key === '' && by === 'technician') return t('auth.assistant.row.noTechnician');
+  if (row.key === '' && by === 'brand') return t('auth.assistant.row.noBrand');
+  return row.folded !== undefined && (by === 'item' || by === 'brand' || by === 'supplier')
+    ? t(REST_NAMES[by], { count: formatNumber(row.folded) })
+    : row.label;
+}
+
 export function assistantFigure(result: MeasureRes, index: number): AssistantFigure {
   // Bars measure against the largest named row; the folded rest has no bar.
   const largest = Math.max(
@@ -230,7 +245,7 @@ export function assistantFigure(result: MeasureRes, index: number): AssistantFig
                 ? shortDay(row.key)
                 : result.by === 'day'
                   ? dayName(row.key)
-                  : row.label,
+                  : rowName(result.by, row),
             value: amount(result.unit, row.value),
             quiet: row.key === AI_REST_ROW_KEY || (days !== null && row.value === 0),
             share:

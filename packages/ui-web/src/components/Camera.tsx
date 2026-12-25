@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Banner } from './Banner.js';
 import { Button } from './Button.js';
 import { Dialog } from './Dialog.js';
+import { useFocusOnceReady } from './dialog-focus.js';
 import { IconButton } from './IconButton.js';
 import { useWebcam, type MediaInputChoice, type WebcamState } from './webcam.js';
 
@@ -107,6 +108,8 @@ export function CameraDialog({
   };
 
   const state = webcam.state;
+  const shutter = useRef<HTMLButtonElement>(null);
+  useFocusOnceReady(shutter, state.kind === 'live');
   const problem = state.kind === 'starting' || state.kind === 'live' ? null : state.kind;
 
   return (
@@ -153,6 +156,7 @@ export function CameraDialog({
           </>
         ) : (
           <Button
+            ref={shutter}
             label={labels.shoot}
             icon={Camera}
             variant="primary"

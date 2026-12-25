@@ -1,6 +1,8 @@
 // The owner's editor for one intake list (screens/IntakeOptionsScreen.tsx), as pure state: rows in
 // order, each with the name being typed and whether this store hides it, and what saving them means.
 // Platform-free so a desktop or web editor reuses it.
+import { rebaseForm } from './form-rebase.js';
+
 import {
   MAX_WARRANTY_DAYS,
   NON_EMPTY_LISTS,
@@ -71,6 +73,40 @@ export function editorFor(
       })),
     })),
   };
+}
+
+/**
+ * The rows being edited when the saved list changes underneath them (another device's save): each
+ * field left as it was takes the new value, and an item added there joins the rows, so saving never
+ * takes it away again. An item removed on either side stays removed.
+ */
+export function rebaseRows(
+  state: EditorState,
+  before: EditorState,
+  after: EditorState,
+): EditorState {
+  const saved = new Map(before.rows.map((row) => [row.key, row]));
+  const latest = new Map(after.rows.map((row) => [row.key, row]));
+  const typed = state.rows.filter((row) => row.id === null);
+  const kept = state.rows.flatMap((row) => {
+    const now = latest.get(row.key);
+    if (row.id === null || now === undefined) return [];
+    const was = saved.get(row.key) ?? row;
+    return [
+      rebaseForm(row, was, now, (key) => JSON.stringify(row[key]) === JSON.stringify(was[key])),
+    ];
+  });
+  const added = after.rows.filter((row) => !saved.has(row.key));
+  const rows = [...kept, ...added];
+  // An order nobody changed here follows the saved one.
+  const ours = new Set(state.rows.map((row) => row.key));
+  const orderBefore = before.rows.filter((row) => ours.has(row.key));
+  const orderNow = state.rows.filter((row) => row.id !== null);
+  if (orderBefore.every((row, index) => row.key === orderNow[index]?.key)) {
+    const place = new Map(after.rows.map((row, index) => [row.key, index]));
+    rows.sort((a, b) => place.get(a.key)! - place.get(b.key)!);
+  }
+  return { ...state, rows: [...rows, ...typed] };
 }
 
 /** Add an empty row at the end; returns the new state and the row's key (to focus it). */

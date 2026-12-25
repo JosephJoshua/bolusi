@@ -17,20 +17,27 @@ import { measureBreakdowns, measureFilters, measureIsSnapshot } from './catalog.
 const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
   'repair.received': 'number of repair jobs (servisan) taken in at the counter',
   'repair.returned': 'number of repaired phones handed back to the customer',
-  'repair.cancelled': 'number of repair jobs cancelled',
+  'repair.cancelled':
+    'number of repair jobs called off (batal), without those that could not be repaired',
+  'repair.unrepairable':
+    'number of repair jobs closed because the phone could not be repaired (tidak bisa diperbaiki), by the day it was marked',
   'money.payments': 'rupiah paid by customers, every method (cash, transfer, QRIS, card)',
   'money.refunds': 'rupiah refunded to customers',
   'money.costs':
-    'rupiah the stores spent from Kas on running costs (Biaya toko: electricity, fuel, meals, supplies)',
+    'rupiah the stores spent from Kas on running costs (Biaya toko: electricity, fuel, meals, supplies, paying outside technicians). It leaves out staff pay (staff_pay), what the bank keeps (money.bankFees) and supplier bills',
+  'money.bankFees':
+    'rupiah the banks kept: fees on QRIS, card (EDC) and transfer payments (Potongan bank) and charges on moving money (Biaya bank). Bolusi counts these by itself every night, so nobody records them as Biaya toko: that would count them twice',
   'money.income': 'rupiah of other money in that is not a customer payment (scrap sold, cashback)',
   'inventory.used':
     'number of spare parts used in repairs (taken out of stock, less those put back)',
   'repair.open':
-    'number of repair jobs still in the shop (taken in, not yet handed back or cancelled)',
+    'number of repair jobs still in the shop (taken in, not handed back, cancelled, released or lost; those at an outside technician included)',
   'inventory.stock': "number of spare parts on hand in the stores' usable stock",
   'purchasing.bought':
     "rupiah of supplier bills (parts bought plus delivery charges), by the bill's date",
   'money.cash': "rupiah of cash in the stores' cash drawers (laci), by each drawer's book",
+  'money.owed':
+    'rupiah customers still owe the stores (belum lunas, Bayar nanti, bon); it grows when a phone is handed back unpaid',
   'purchasing.owed': 'rupiah still owed to suppliers on their bills (utang ke supplier)',
   'purchasing.overdue': 'rupiah owed to suppliers on bills already past their due date',
   'repair.late':
@@ -59,7 +66,7 @@ const BREAKDOWN_TEXT: Readonly<Record<AiBreakdown, string>> = {
   category: 'per cost or income category',
   item: 'per spare part',
   supplier: 'per supplier',
-  account: 'per cash drawer',
+  account: 'per cash drawer, or per bank, QRIS or card account',
   line: 'per profit line (income, parts cost, store costs, pay, stock and cash differences)',
 };
 

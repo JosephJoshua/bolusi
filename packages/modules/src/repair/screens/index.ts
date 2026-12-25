@@ -14,7 +14,7 @@ export { PracticeOffer, PracticeProgress } from './PracticeOffer.js';
 export type { PracticePort } from '../practice-marks.js';
 export type { PracticeStart, StartJob } from '../start.js';
 export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
-export { bookingsCount, useBookingsToday } from '../bookings-view.js';
+export { bookingsCount, useBookingsToday, useBookingsWaiting } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
@@ -46,7 +46,6 @@ export {
   moneyRuntimeOf,
   payRuntimeOf,
   salesRuntimeOf,
-  servisanCustomers,
   useRepairRuntime,
   type DevicePrinter,
   type ReceiptJob,
@@ -83,6 +82,8 @@ export {
   repairSearchSources,
   ticketCardHit,
 } from '../everywhere.js';
+export { everywhereSources, recordOpener, type OpenedKind } from '../record-kinds.js';
 export { OpeningKitScreen, type OpeningKitScreenProps } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
 export { RepairPricesCard } from './PricesDraftCard.js';
+export { useDiscardConfirm } from '../../screen-kit/screens/discard.js';

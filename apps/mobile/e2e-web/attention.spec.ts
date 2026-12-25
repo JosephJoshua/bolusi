@@ -58,7 +58,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await open(page, 'owner');
   await readKind(page, 'paidAfterCancel', 'Dibayar setelah batal');
   const row = page.getByTestId('attention.paidAfterCancel.m-paid-cancelled');
-  await expect(row).toContainText('K7Q-0007');
+  await expect(row).toContainText(/K7Q-\u2060?0007/);
   await expect(row).toContainText('kembalikan uangnya di servisan.');
   await shoot(page, 'phone-paid-after-cancel');
 });
@@ -68,7 +68,7 @@ test('an owner sees a DP given back before the counter heard of a new fee', asyn
   await open(page, 'owner');
   await readKind(page, 'refundedUnheard', 'Belum dipotong biaya');
   const row = page.getByTestId('attention.refundedUnheard.m-refunded-unheard');
-  await expect(row).toContainText('K7Q-0002');
+  await expect(row).toContainText(/K7Q-\u2060?0002/);
   await expect(row).toContainText('Cek servisan ini.');
   await shoot(page, 'phone-refunded-unheard');
 });
@@ -579,7 +579,21 @@ test('an owner sees a Kiriman written off as lost and an arrival voided, and mar
   await shoot(page, 'phone-arrival-voided');
   await voidedRow.click();
   await sheetUp(page, 'attention.arrivalVoideds.open');
+  // "Ditandai sudah dicek." of the Kiriman before would read as said of this one.
+  await expect(page.getByTestId('toast').filter({ visible: true })).toHaveCount(0);
   await shoot(page, 'phone-arrival-voided-open');
+  // Its Kiriman opens from here, and back returns to Perlu dicek.
+  await page.getByTestId('attention.arrivalVoideds.open.openRecord').click();
+  await expect(
+    page.getByText('Dari Toko Manokwari').filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByTestId('attention.arrivalVoideds').filter({ visible: true })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await readKind(page, 'arrivalVoided', 'Kiriman batal diterima');
+  await voidedRow.click();
+  await sheetUp(page, 'attention.arrivalVoideds.open');
   await page.getByTestId('attention.arrivalVoideds.check').click();
   await expect(page.getByTestId('attention.arrivalVoideds')).toHaveCount(0);
 });
@@ -593,7 +607,7 @@ test('an owner sees a return that reached the server after its days ran out, and
   await expect(page.getByTestId('attention.arrivedLates')).toBeVisible();
   const row = page.locator('[data-testid^="attention.arrivedLate."]').first();
   await expect(row).toContainText('Retur');
-  await expect(row).toContainText('J-K7Q-0019');
+  await expect(row).toContainText('J-DEMO-B');
   await expect(row).toContainText(/2\s?hari\stanpa\sinternet/);
   await shoot(page, 'phone-arrived-late');
   await row.click();
@@ -602,8 +616,33 @@ test('an owner sees a return that reached the server after its days ran out, and
   await expect(opened).toContainText('Batas waktu');
   await expect(opened).toContainText('Sinkron terakhir');
   await shoot(page, 'phone-arrived-late-open');
+  await page.getByTestId('attention.arrivedLates.open.openRecord').click();
+  await expect(
+    page
+      .getByText(/^J-DEMO-B\d/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await shoot(page, 'phone-arrived-late-sale');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await readKind(page, 'arrivedLate', 'Masuk lewat batas waktu');
+  await row.click();
+  await sheetUp(page, 'attention.arrivedLates.open');
   await page.getByTestId('attention.arrivedLates.check').click();
   await expect(page.getByTestId('attention.arrivedLates')).toHaveCount(0);
+});
+
+test('an owner sees a servisan two devices changed at once, and opens it', async ({ page }) => {
+  await open(page, 'owner');
+  await readKind(page, 'twoDevices', 'Diubah bersamaan');
+  const row = page.getByTestId('attention.twoDevice.t-6');
+  await expect(row).toContainText('mulai dikerjakan');
+  await shoot(page, 'phone-two-devices');
+  await row.click();
+  await sheetUp(page, 'attention.twoDevices.open');
+  await shoot(page, 'phone-two-devices-open');
+  await page.getByTestId('attention.twoDevices.open').getByText('Buka servisan').click();
+  await expect(page.getByTestId('repair.ticket.device').filter({ visible: true })).toBeVisible();
 });
 
 test('an owner sees a customer whose bon is overdue and opens their page', async ({ page }) => {

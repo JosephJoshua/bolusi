@@ -130,11 +130,21 @@ export async function landedInMatchedSettlement(
     .where('voidedBy', 'is', null)
     .where('provider', 'is', null)
     .executeTakeFirst();
-  if (entry === undefined || entry.account === null) return false;
-  const covering = await db
+  if (entry === undefined) return false;
+  return (await coveringSettlement(db, op.storeId, entry))?.checkedOutcome === 'matched';
+}
+
+/** The settlement that covers a card payment or refund made then. */
+async function coveringSettlement(
+  db: Db,
+  storeId: string,
+  entry: { readonly account: string | null; readonly createdAt: number },
+): Promise<{ readonly id: string; readonly checkedOutcome: string | null } | undefined> {
+  if (entry.account === null) return undefined;
+  return db
     .selectFrom('moneyEntries')
-    .select('checkedOutcome')
-    .where('storeId', '=', op.storeId)
+    .select(['id', 'checkedOutcome'])
+    .where('storeId', '=', storeId)
     .where('kind', '=', 'card_settled')
     .where('account', '=', entry.account)
     .where('voidedBy', 'is', null)
@@ -142,7 +152,50 @@ export async function landedInMatchedSettlement(
     .orderBy('createdAt')
     .orderBy('id')
     .executeTakeFirst();
-  return covering?.checkedOutcome === 'matched';
+}
+
+/** The records whose "Cocok" says a payment's money came in: itself, and the settlement over it. */
+export async function matchedOn(db: Db, storeId: string, entryId: string): Promise<string[]> {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['account', 'createdAt'])
+    .where('id', '=', entryId)
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'payment_received')
+    .where('provider', 'is', null)
+    .executeTakeFirst();
+  if (entry === undefined) return [];
+  const settlement = await coveringSettlement(db, storeId, entry);
+  return [entryId, ...(settlement === undefined ? [] : [settlement.id])];
+}
+
+/** What found a payment's money in the bank: its card settlement, or the statement itself. */
+export type MatchedAs = 'settlement' | 'statement';
+
+/**
+ * What a payment was matched as, cancelled or not; null when its money was not found, or a provider
+ * confirms it. Cancelling a matched one takes money off the books that did come in, and a card
+ * payment changes the difference of a settlement already agreed to.
+ */
+export async function matchedAs(
+  db: Db,
+  storeId: string,
+  entryId: string,
+): Promise<MatchedAs | null> {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['account', 'createdAt', 'checkedOutcome', 'provider'])
+    .where('id', '=', entryId)
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'payment_received')
+    .executeTakeFirst();
+  // One found missing is in no settlement's total either (`windowTotals`).
+  if (entry === undefined || entry.provider !== null || entry.checkedOutcome === 'missing') {
+    return null;
+  }
+  const settlement = await coveringSettlement(db, storeId, entry);
+  if (settlement?.checkedOutcome === 'matched') return 'settlement';
+  return entry.checkedOutcome === 'matched' ? 'statement' : null;
 }
 
 /** Whether this person took one of the card payments, or gave back one of the refunds, it covers. */

@@ -917,6 +917,286 @@ test('an owner’s refund of money another device voided leaves the bill as it w
   expect(await s.pushPc(42, refund(0x537))).toEqual(ACCEPTED);
 });
 
+// A drawer's opening money ("Uang awal laci") is no profit, so the server judges each claim of it on
+// its own records, whatever the app that made it knew.
+const count = (n: number, counted: number, over: Partial<OpSpec> = {}): OpSpec => ({
+  type: 'money.cash_counted',
+  entityType: 'money_entry',
+  entityId: id(n),
+  schemaVersion: 4,
+  payload: { counted, note: '', firstCounted: null, checkedCount: null, expectedSeen: 0 },
+  ...over,
+});
+const opened = (
+  n: number,
+  countId: number,
+  amount: number,
+  over: Partial<OpSpec> = {},
+): OpSpec => ({
+  type: 'money.drawer_opened',
+  entityType: 'money_entry',
+  entityId: id(n),
+  payload: { drawer: 'cash', amount, countId: id(countId) },
+  ...over,
+});
+const settled = (n: number, countId: number, payload: Record<string, unknown>): OpSpec => ({
+  type: 'money.cash_adjusted',
+  entityType: 'money_entry',
+  entityId: id(n),
+  schemaVersion: 4,
+  payload: { countId: id(countId), drawer: 'cash', reason: null, ...payload },
+});
+const float = (n: number, amount: number, over: Partial<OpSpec> = {}): OpSpec => ({
+  type: 'money.cash_moved',
+  entityType: 'money_entry',
+  entityId: id(n),
+  schemaVersion: 3,
+  payload: {
+    kind: 'float',
+    amount,
+    reason: 'Modal',
+    account: null,
+    category: null,
+    receipt: null,
+  },
+  ...over,
+});
+/** The book by account, credit positive for what is not cash. */
+async function book(): Promise<Record<string, number>> {
+  const { rows } = await sql<{ account: string; net: string }>`
+    SELECT account, SUM(debit - credit) AS net FROM money_lines GROUP BY account
+  `.execute(db);
+  return Object.fromEntries(rows.map((row) => [row.account, Number(row.net)]));
+}
+const NOT_FIRST = 'money.refusal.openingNotFirst';
+
+test('a cashier’s first count of an untouched drawer books its opening money, settled and no profit', async () => {
+  const s = await store(7550);
+  await db.deleteFrom('userRoles').where('userId', '=', s.pc.userId).execute();
+  await grantRole(db, {
+    tenantId: s.pc.tenantId,
+    userId: s.pc.userId,
+    roleId: id(2),
+    roleName: 'cashier',
+    permissionIds: [MONEY_PERMISSION.read, MONEY_PERMISSION.countCash],
+  });
+  expect(await s.pushPc(1, [count(0x600, 500_000), opened(0x601, 0x600, 500_000)])).toEqual(
+    ACCEPTED,
+  );
+  expect(await book()).toEqual({ cash: 500_000, opening_balance: -500_000 });
+  // Claimed twice, or by a later count, it is refused, and that count is an owner's to settle.
+  expect(await s.pushPc(2, [opened(0x602, 0x600, 500_000)])).toEqual([
+    'money.refusal.countNotFound',
+  ]);
+  expect(await s.pushPc(3, [count(0x603, 700_000), opened(0x604, 0x603, 700_000)])).toEqual([
+    'accepted',
+    NOT_FIRST,
+  ]);
+  expect(await book()).toEqual({ cash: 500_000, opening_balance: -500_000 });
+  const at = T0 + 3 * MINUTE - 1_000;
+  const later = { amount: 200_000, countedAt: at };
+  // Nor does an owner's settlement make a later surplus opening money.
+  expect(await s.pushPhone(5, [settled(0x605, 0x603, { ...later, opening: 200_000 })])).toEqual([
+    'money.refusal.differenceChanged',
+  ]);
+  expect(
+    await s.pushPhone(6, [settled(0x606, 0x603, { ...later, opening: 0, reason: 'Lebih' })]),
+  ).toEqual(['accepted']);
+  expect(await book()).toEqual({
+    cash: 700_000,
+    opening_balance: -500_000,
+    cash_over_short: -200_000,
+  });
+});
+
+test('a claim names the figure of a count made in the same command', async () => {
+  const s = await store(7551);
+  expect(await s.pushPc(1, [count(0x610, 500_000), opened(0x611, 0x610, 900_000)])).toEqual([
+    'accepted',
+    'money.refusal.countNotFound',
+  ]);
+  expect(await s.pushPc(2, [opened(0x612, 0x610, 500_000)])).toEqual([
+    'money.refusal.countNotFound',
+  ]);
+});
+
+test('with money moved before it, the first count’s surplus is opening money once an owner settles it', async () => {
+  const s = await store(7552);
+  await s.pushPhone(1, [float(0x620, 100_000)]);
+  // The counter had not heard of the money put in: its claim is refused, its count stands.
+  expect(await s.pushPc(10, [count(0x621, 600_000), opened(0x622, 0x621, 600_000)])).toEqual([
+    'accepted',
+    NOT_FIRST,
+  ]);
+  const at = T0 + 10 * MINUTE - 1_000;
+  const settle = { amount: 500_000, countedAt: at };
+  // Left as an ordinary difference it would be profit, so that is refused too.
+  expect(
+    await s.pushPhone(11, [settled(0x623, 0x621, { ...settle, opening: 0, reason: 'Lebih' })]),
+  ).toEqual(['money.refusal.differenceChanged']);
+  expect(await s.pushPhone(12, [settled(0x624, 0x621, { ...settle, opening: 500_000 })])).toEqual([
+    'accepted',
+  ]);
+  expect(await book()).toEqual({
+    cash: 600_000,
+    owner_capital: -100_000,
+    opening_balance: -500_000,
+  });
+});
+
+test('a first count that is short is an ordinary difference', async () => {
+  const s = await store(7553);
+  await s.pushPhone(1, [float(0x630, 100_000)]);
+  await s.pushPc(10, [count(0x631, 40_000)]);
+  const settle = { amount: -60_000, countedAt: T0 + 10 * MINUTE - 1_000 };
+  expect(await s.pushPhone(11, [settled(0x632, 0x631, { ...settle, opening: 0 })])).toEqual([
+    'payload fails the registry schema for money.cash_adjusted',
+  ]);
+  expect(
+    await s.pushPhone(12, [settled(0x633, 0x631, { ...settle, opening: 0, reason: 'Kurang' })]),
+  ).toEqual(['accepted']);
+  expect(await book()).toEqual({ cash: 40_000, owner_capital: -100_000, cash_over_short: 60_000 });
+});
+
+test('a drawer counted on two devices offline has one opening, whichever count arrives first', async () => {
+  const s = await store(7554);
+  // The phone's count is the earlier one, and arrives last.
+  expect(await s.pushPc(30, [count(0x640, 500_000), opened(0x641, 0x640, 500_000)])).toEqual(
+    ACCEPTED,
+  );
+  const early = { timestamp: T0 + 5 * MINUTE };
+  expect(
+    await s.pushPhone(31, [count(0x642, 450_000, early), opened(0x643, 0x642, 450_000, early)]),
+  ).toEqual(['accepted', NOT_FIRST]);
+  expect(await book()).toEqual({ cash: 500_000, opening_balance: -500_000 });
+
+  // An exact or short earlier count that is here already makes a later surplus no opening money.
+  await db.deleteFrom('moneyLines').execute();
+  await db.deleteFrom('moneyEntries').execute();
+  await s.pushPhone(40, [count(0x644, 0)]);
+  expect(await s.pushPc(50, [count(0x645, 200_000), opened(0x646, 0x645, 200_000)])).toEqual([
+    'accepted',
+    NOT_FIRST,
+  ]);
+  const settle = { amount: 200_000, countedAt: T0 + 50 * MINUTE - 1_000 };
+  expect(await s.pushPhone(51, [settled(0x647, 0x645, { ...settle, opening: 200_000 })])).toEqual([
+    'money.refusal.differenceChanged',
+  ]);
+});
+
+test('a settlement an older app signed folds as it always did', async () => {
+  const s = await store(7555);
+  await s.pushPc(1, [count(0x650, 500_000)]);
+  expect(
+    await s.pushPhone(2, [
+      {
+        ...settled(0x651, 0x650, {
+          amount: 500_000,
+          countedAt: T0 + MINUTE - 1_000,
+          reason: 'Lebih',
+        }),
+        schemaVersion: 3,
+      },
+    ]),
+  ).toEqual(['accepted']);
+  expect(await book()).toEqual({ cash: 500_000, cash_over_short: -500_000 });
+});
+
+const PAID_TWICE = MONEY_CONFLICT_KEY.paidTwice;
+const cancelled = (n: number): OpSpec => ({
+  type: 'money.payment_voided',
+  entityType: 'money_entry',
+  entityId: id(n),
+  payload: { reason: 'Dicatat dua kali' },
+});
+
+/** A repaired servisan of Rp 650.000 both devices know of, and a cashier who may refund a credit. */
+async function charged(seed: number) {
+  const s = await store(seed);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await db.updateTable('repairTickets').set({ outcome: 'repaired' }).execute();
+  await s.pushPc(1, [
+    money(0x700, 'money.charge_recorded', { amount: 650_000, account: 'service_revenue' }),
+  ]);
+  const cashier = id(0x7f0);
+  await seedUser(db, s.pc.tenantId, cashier);
+  await grantRole(db, {
+    tenantId: s.pc.tenantId,
+    userId: cashier,
+    roleId: id(2),
+    roleName: 'cashier',
+    permissionIds: [MONEY_PERMISSION.read, MONEY_PERMISSION.receive],
+  });
+  return { ...s, cashier };
+}
+
+test('one servisan paid on two devices offline is flagged, and gives nothing back until one is cancelled', async () => {
+  const s = await charged(7560);
+  expect(await s.pushPhone(10, [cashIn(0x701, 650_000)])).toEqual(['accepted']);
+  expect(await flags()).toEqual([]);
+  expect(await s.pushPc(30, [cashIn(0x702, 650_000)])).toEqual(['accepted']);
+  expect(await flags()).toEqual([{ key: PAID_TWICE, entityId: id(0x702) }]);
+  await s.pcHears(31);
+  const back = { ...cashBack(0x703, 650_000), userId: s.cashier };
+  expect(await s.pushPc(32, [back])).toEqual(['money.refusal.refundAwaitsOwner']);
+  expect(await drawer()).toBe(1_300_000);
+  // One of the two cancelled: the book is square, and nothing is left to give back.
+  expect(await s.pushPhone(33, [cancelled(0x702)])).toEqual(['accepted']);
+  expect(await drawer()).toBe(650_000);
+  expect(await s.pushPc(34, [{ ...cashBack(0x704, 650_000), userId: s.cashier }])).toEqual([
+    'money.refusal.refundAboveCredit',
+  ]);
+});
+
+test('once an owner looked, the counter gives back what the customer did pay twice', async () => {
+  const s = await charged(7561);
+  await s.pushPhone(10, [cashIn(0x711, 650_000)]);
+  await s.pushPc(30, [cashIn(0x712, 650_000)]);
+  await db.updateTable('conflicts').set({ status: 'acknowledged' }).execute();
+  await s.pcHears(31);
+  expect(await s.pushPc(32, [{ ...cashBack(0x713, 650_000), userId: s.cashier }])).toEqual([
+    'accepted',
+  ]);
+});
+
+test('a second payment is not flagged when heard of, while money is still owed, or on one device', async () => {
+  const s = await charged(7562);
+  // Two parts of one bill, taken on both devices: nothing is above it.
+  await s.pushPhone(10, [cashIn(0x721, 300_000)]);
+  await s.pushPc(20, [cashIn(0x722, 350_000)]);
+  expect(await flags()).toEqual([]);
+  await s.pushPhone(21, [cancelled(0x721), cancelled(0x722)]);
+  await s.pcHears(22);
+  await s.pushPhone(23, [cashIn(0x723, 650_000)]);
+  await s.pcHears(24);
+  await s.pushPc(25, [cashIn(0x724, 650_000), cashIn(0x725, 650_000)]);
+  expect(await flags()).toEqual([]);
+});
+
+test('a DP taken on both devices before the bill is flagged when the amounts are the same', async () => {
+  const s = await store(7563);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await s.pushPhone(10, [cashIn(0x731, 100_000)]);
+  await s.pushPc(20, [cashIn(0x732, 200_000)]);
+  expect(await flags()).toEqual([]);
+  await s.pushPc(21, [cashIn(0x733, 100_000)]);
+  expect(await flags()).toEqual([{ key: PAID_TWICE, entityId: id(0x733) }]);
+});
+
+test('a bon both devices took the payment of is flagged the same way', async () => {
+  const s = await store(7564);
+  allAccepted(await s.pushPc(1, shelf(s.pc)));
+  const bon = sold(s.pc, null, s.pc.tenantId, 50_000);
+  allAccepted(await s.pushPc(2, bon));
+  const first = bon.find((spec) => spec.type === 'money.payment_received')!;
+  // As a bon: what was paid at the sale is cancelled, so the sale is owed.
+  await s.pushPhone(3, [{ ...cancelled(0), entityId: first.entityId! }]);
+  const pay = (n: number): OpSpec => ({ ...first, entityId: id(n) });
+  await s.pushPhone(10, [pay(0x741)]);
+  await s.pushPc(20, [pay(0x742)]);
+  expect(await flags()).toEqual([{ key: PAID_TWICE, entityId: id(0x742) }]);
+});
+
 test('two devices record one phone back from outside: one repair, and the cash paid for it stands', async () => {
   const s = await store(7544);
   await seedRepairTicket(db, s.pc, TICKET);
@@ -1069,5 +1349,210 @@ describe('another store’s phone taken in after its own store closed the job', 
     await s.pcHears(20);
     expect(await s.pushPc(30, [taken])).toEqual(['repair.refusal.storeJobTakenBack']);
     expect(await flags()).toEqual([]);
+  });
+});
+
+describe('a phone out for repair, taken back and paid for on one device, recorded lost on another', () => {
+  const TICKET = '01920000-0000-7000-8000-0000003e0001';
+  const JOB = id(0x70);
+  const THERE = id(0x72);
+  const photo = (n: number, by: ChainWorld) => ({
+    mediaId: id(n),
+    sha256: n.toString(16).padStart(64, 'e'),
+    mime: 'image/jpeg',
+    type: 'image',
+    sizeBytes: 7,
+    capturedAt: T0,
+    location: null,
+    userId: by.userId,
+    deviceId: by.deviceId,
+  });
+  const onTicket = (type: string, payload: Record<string, unknown>, version = 1): OpSpec => ({
+    type,
+    entityType: 'repair_ticket',
+    entityId: TICKET,
+    schemaVersion: version,
+    payload,
+  });
+
+  /** Both know it left at minute 1; the owner's phone records it lost at minute 10. */
+  async function lost(seed: number, otherStore = false) {
+    const s = await store(seed);
+    await seedRepairTicket(db, s.pc, TICKET);
+    expect(
+      await s.pushPhone(1, [
+        onTicket('repair.device_sent_out', {
+          to: 'Pak Budi',
+          phone: null,
+          note: '',
+          photo: photo(0x71, s.phone),
+        }),
+      ]),
+    ).toEqual(['accepted']);
+    if (otherStore) {
+      await db
+        .insertInto('stores')
+        .values({ id: THERE, tenantId: s.pc.tenantId, name: 'Toko B', createdAt: BigInt(T0) })
+        .execute();
+      await db
+        .insertInto('repairStoreJobs')
+        .values({
+          id: JOB,
+          tenantId: s.pc.tenantId,
+          storeId: s.pc.storeId,
+          toStoreId: THERE,
+          ticketId: TICKET,
+          ticketNumber: 'SEED-0001',
+          complaint: 'Mati total',
+          sentBy: s.phone.userId,
+          sentAt: BigInt(T0 + MINUTE - 1_000),
+        })
+        .execute();
+    }
+    await s.pcHears(2);
+    const closesJob: OpSpec = {
+      type: 'repair.store_job_closed',
+      entityType: 'repair_store_job',
+      entityId: JOB,
+      payload: { toStoreId: THERE },
+    };
+    const ends = otherStore ? [closesJob] : [];
+    expect(
+      await s.pushPhone(10, [onTicket('repair.device_lost', { reason: 'Hilang' }), ...ends]),
+    ).toEqual(['accepted', ...ends.map(() => 'accepted')]);
+    const { id: trip } = await db
+      .selectFrom('operations')
+      .select('id')
+      .where('type', '=', 'repair.device_sent_out')
+      .executeTakeFirstOrThrow();
+    const back = onTicket(
+      'repair.device_came_back',
+      {
+        note: '',
+        from: 'Pak Budi',
+        price: otherStore ? null : 90_000,
+        storeJobId: otherStore ? JOB : null,
+        trip,
+      },
+      4,
+    );
+    return { s, back, ends };
+  }
+
+  /** The cash given to Pak Budi, which names the return as its repair. */
+  const cost = async (by: ChainWorld, refusedReturn?: string): Promise<OpSpec> => {
+    const accepted = async () =>
+      (
+        await db
+          .selectFrom('operations')
+          .select('id')
+          .where('type', '=', 'repair.device_came_back')
+          .executeTakeFirstOrThrow()
+      ).id;
+    const outsideJob = refusedReturn ?? (await accepted());
+    return {
+      type: 'money.cash_moved',
+      entityType: 'money_entry',
+      entityId: id(0x73),
+      schemaVersion: 5,
+      payload: {
+        kind: 'expense',
+        amount: 90_000,
+        reason: 'Servis luar Pak Budi',
+        account: null,
+        category: null,
+        receipt: photo(0x74, by),
+        shippingOfReturn: null,
+        outsideJob,
+      },
+    };
+  };
+
+  const flagged = [{ key: 'repair_ticket.location', entityId: TICKET }];
+  const location = async () =>
+    await db
+      .selectFrom('repairTickets')
+      .select(['location', 'outAt'])
+      .where('id', '=', TICKET)
+      .executeTakeFirstOrThrow();
+
+  test('offline all along, the return and its cash stand, and an owner sees both changes', async () => {
+    const { s, back } = await lost(7530);
+    expect(await s.pushPc(30, [back])).toEqual(['accepted']);
+    expect(await s.pushPc(31, [await cost(s.pc)])).toEqual(['accepted']);
+    expect(await flags()).toEqual(flagged);
+    expect(await location()).toEqual({ location: 'lost', outAt: null });
+  });
+
+  test('from another store of the business it stands with the job it names', async () => {
+    const { s, back, ends } = await lost(7531, true);
+    expect(await s.pushPc(30, [back, ...ends])).toEqual(ACCEPTED);
+    expect(await flags()).toEqual(flagged);
+  });
+
+  test('by a PC that had pulled the loss it is refused, whatever time it says', async () => {
+    const { s, back } = await lost(7532);
+    await s.pcHears(20);
+    expect(await s.pushPc(30, [{ ...back, timestamp: T0 + 5 * MINUTE }])).toEqual([
+      'repair.refusal.lost',
+    ]);
+    expect(await flags()).toEqual([]);
+  });
+
+  test('by a PC that had pulled the loss it is refused, though the servisan changed again since', async () => {
+    const { s, back } = await lost(7534);
+    await s.pcHears(20);
+    expect(await s.pushPhone(25, [onTicket('repair.slip_printed', { slip: 'intake' })])).toEqual([
+      'accepted',
+    ]);
+    // Nor does an earlier time on it help.
+    for (const timestamp of [T0 + 5 * MINUTE, T0 + 29 * MINUTE]) {
+      expect(await s.pushPc(30, [{ ...back, timestamp }])).toEqual(['repair.refusal.lost']);
+    }
+  });
+
+  const missing = [{ key: MONEY_CONFLICT_KEY.outsideJobMissing, entityId: id(0x73) }];
+
+  test('when the PC also sent it out, the trip is refused and the cash it paid still stands', async () => {
+    const { s, back } = await lost(7535);
+    const [out, came] = [id(0x75), id(0x76)];
+    const sends = onTicket('repair.device_sent_out', {
+      to: 'Pak Budi',
+      phone: null,
+      note: '',
+      photo: photo(0x77, s.pc),
+    });
+    expect(
+      await s.pushPc(30, [
+        back,
+        { ...sends, id: out },
+        { ...back, id: came, payload: { ...back.payload, trip: out } },
+      ]),
+    ).toEqual(['accepted', 'repair.refusal.lost', 'repair.refusal.lost']);
+    expect(await s.pushPc(31, [await cost(s.pc, came)])).toEqual(['accepted']);
+    expect(await flags()).toEqual(expect.arrayContaining(missing));
+  });
+
+  test('from an app that does not name the trip, the return is refused and its cash stands', async () => {
+    const { s, back } = await lost(7536);
+    const unnamed = { note: '', from: 'Pak Budi', price: 90_000, storeJobId: null };
+    expect(await s.pushPc(30, [{ ...back, schemaVersion: 3, payload: unnamed }])).toEqual([
+      'repair.refusal.lost',
+    ]);
+    expect(await s.pushPc(31, [await cost(s.pc, id(0x78))])).toEqual(['accepted']);
+    expect(await flags()).toEqual(missing);
+    const { amount } = await db
+      .selectFrom('moneyEntries')
+      .select('amount')
+      .where('id', '=', id(0x73))
+      .executeTakeFirstOrThrow();
+    expect(Number(amount)).toBe(90_000);
+  });
+
+  test('from someone who never had the phone it is refused', async () => {
+    const { s, back } = await lost(7533);
+    expect(
+      await s.pushPc(30, [{ ...back, payload: { ...back.payload, from: 'Pak Anton' } }]),
+    ).toEqual(['repair.refusal.outsideOther']);
   });
 });

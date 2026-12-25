@@ -1,6 +1,7 @@
 // A browser asked for and waiting for an owner (the web app, someone who may not register one): it
 // looks by itself every little while, and the person may look now or give up. A refused one starts
 // again from the sign-in.
+import { classifyFailure, failureKey } from '@bolusi/device/models/enrollment/model';
 import { t } from '@bolusi/i18n';
 import { Button } from '@bolusi/ui-web';
 import { Clock, CircleX } from 'lucide-react';
@@ -19,9 +20,21 @@ export function RequestWaitingScreen({
   readonly onCancel: () => Promise<void>;
 }): React.JSX.Element {
   const [busy, setBusy] = useState<'check' | 'cancel' | null>(null);
-  const run = (which: 'check' | 'cancel', call: () => Promise<void>): void => {
-    setBusy(which);
-    call()
+  // What "Periksa sekarang" found; an approval or a refusal turns the page itself.
+  const [answer, setAnswer] = useState<string | null>(null);
+  const check = (): void => {
+    setBusy('check');
+    setAnswer(null);
+    onCheck()
+      .then(
+        () => setAnswer(t('auth.web.stillWaiting')),
+        (error: unknown) => setAnswer(t(failureKey(classifyFailure(error)) as never)),
+      )
+      .finally(() => setBusy(null));
+  };
+  const cancel = (): void => {
+    setBusy('cancel');
+    onCancel()
       .catch(() => undefined)
       .finally(() => setBusy(null));
   };
@@ -55,7 +68,7 @@ export function RequestWaitingScreen({
               size="lg"
               className="w-full"
               busy={busy === 'cancel'}
-              onClick={() => run('cancel', onCancel)}
+              onClick={cancel}
               data-testid="request.again"
             />
           ) : (
@@ -66,15 +79,22 @@ export function RequestWaitingScreen({
                 className="w-full"
                 busy={busy === 'check'}
                 disabled={busy !== null}
-                onClick={() => run('check', onCheck)}
+                onClick={check}
                 data-testid="request.check"
               />
+              <p
+                role="status"
+                className="text-center text-body text-text empty:hidden"
+                data-testid="request.answer"
+              >
+                {answer}
+              </p>
               <Button
                 label={t('auth.web.cancelRequest')}
                 variant="text"
                 className="self-center"
                 disabled={busy !== null}
-                onClick={() => run('cancel', onCancel)}
+                onClick={cancel}
                 data-testid="request.cancel"
               />
             </>

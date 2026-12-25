@@ -10,6 +10,7 @@
     "cashMoved": "Uang keluar/masuk",
     "cashCounted": "Tutup kas",
     "cashAdjusted": "Selisih kas diselesaikan",
+    "drawerOpened": "Uang awal laci dicatat",
     "cashMoveVoided": "Catatan kas dibatalkan",
     "categoriesChanged": "Kategori kas diubah",
     "supplierPaid": "Supplier dibayar",
@@ -75,6 +76,7 @@
     "countSettled": "Selisih hitungan kas ini sudah diselesaikan.",
     "countSuperseded": "Ada hitungan kas baru. Selesaikan selisih terbaru.",
     "differenceChanged": "Selisih berubah. Cek lagi sebelum diselesaikan.",
+    "openingNotFirst": "Laci ini sudah pernah dihitung atau sudah ada uang masuk dan keluar, jadi ini bukan uang awal. Hitungannya tetap tersimpan.",
     "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik.",
     "moveAboveDrawer": "Uang di laci kas tidak cukup.",
     "cashMoveNotFound": "Catatan kas ini tidak ada di toko ini.",
@@ -146,6 +148,7 @@
   "pay": {
     "depositLeft": "Saldo titipan {amount}",
     "amount": "Jumlah",
+    "unclear": "Jumlah belum jelas. Tulis lengkap, contoh 50.000.",
     "tendered": "Uang diterima",
     "change": "Kembalian",
     "approvalCode": "Kode approval",
@@ -184,7 +187,7 @@
     "move": "Uang keluar/masuk",
     "waitingOwner": "Menunggu pemilik",
     "inToday": "Masuk hari ini",
-    "nothingIn": "Belum ada uang masuk hari ini.",
+    "nothingIn": "Belum ada pembayaran pelanggan hari ini.",
     "refunded": "Dikembalikan ke pelanggan",
     "total": "Total",
     "movesToday": "Keluar masuk laci kas hari ini",
@@ -192,14 +195,18 @@
     "since": "Sejak {date}",
     "owedBack": "Lebih bayar",
     "owedBackHint": "Uang ini perlu dikembalikan ke pelanggan.",
+    "maybeTwice": "Cek dulu. Mungkin satu pembayaran tercatat dua kali. Jangan kembalikan uangnya sebelum dicek pemilik.",
+    "checkFirst": "Pembayaran ini perlu dicek pemilik dulu.",
     "exact": "Pas",
     "short": "Kurang {amount}",
     "over": "Lebih {amount}",
+    "openingTitle": "Uang awal laci",
+    "opening": "Uang awal {amount}",
     "difference": "Selisih kas",
     "adjusted": "Selisih kas diselesaikan",
     "receive": "Terima pembayaran",
     "settle": "Selesaikan",
-    "nothingOwed": "Semua pelanggan sudah lunas.",
+    "nothingOwed": "Tidak ada tagihan yang belum lunas.",
     "supplierPaid": "Bayar supplier",
     "supplierRefunded": "Uang dari supplier",
     "kasbonGranted": "Kasbon",
@@ -208,7 +215,8 @@
     "moveHint": "Biaya, setoran, pindah laci kas",
     "gudangPaid": "Bayar ke Gudang",
     "depositLoss": "Setoran hilang",
-    "depositOpened": "Titipan sebelum Bolusi"
+    "depositOpened": "Titipan sebelum Bolusi",
+    "nothingInDrawer": "Belum ada pembayaran pelanggan ke laci ini hari ini."
   },
   "moveKind": {
     "withdrawal": "Setor ke pemilik",
@@ -240,7 +248,9 @@
     "reasonHint": "Tulis alasan dulu.",
     "keptAt": "Dihitung {time} · tidak bisa diubah",
     "keptAtOpen": "Dihitung {time}",
-    "recountOrReason": "Hitung ulang atau tulis alasannya."
+    "recountOrReason": "Hitung ulang atau tulis alasannya.",
+    "overtaken": "Laci ini baru saja dihitung. Hitung lagi, alasan Anda tetap tersimpan.",
+    "overtakenBy": "Laci ini baru saja dihitung {name}. Hitung lagi, alasan Anda tetap tersimpan."
   },
   "move": {
     "fromAccount": "Dari rekening",
@@ -267,7 +277,6 @@
     "hintTo": "Pilih laci tujuan.",
     "category": "Kategori",
     "hintCategory": "Pilih kategori.",
-    "inDrawer": "Laci: {drawer}",
     "ask": "Minta persetujuan",
     "askHint": "Uang keluar hari ini {total}, lewat batas {amount}. Perlu persetujuan pemilik.",
     "askBlocked": "Uang keluar hari ini {total}, lewat batas {amount}. Minta pemilik mencatatnya.",
@@ -280,7 +289,8 @@
     "photoUnavailable": "Belum ada di perangkat ini",
     "photoMismatch": "Foto rusak",
     "receiptHintOutside": "Foto nota servis. Jika tidak ada, foto HP yang diservis.",
-    "receiptHintScan": "Foto nota agar terisi otomatis. Jika tidak ada, foto barangnya."
+    "receiptHintScan": "Foto nota agar terisi otomatis. Jika tidak ada, foto barangnya.",
+    "hintAccount": "Pilih rekening tujuan."
   },
   "settle": {
     "note": "Catatan: {note}",
@@ -288,6 +298,8 @@
     "countedBy": "Dihitung oleh {name}, {time}",
     "reason": "Alasan",
     "save": "Selesaikan selisih",
+    "saveOpening": "Simpan sebagai uang awal",
+    "openingHint": "Uang ini sudah ada di laci sebelum toko mulai menggunakan Bolusi, jadi tidak dihitung sebagai laba.",
     "hint": "Tulis alasan dulu.",
     "closed": "Selisih ini sudah diselesaikan atau ada hitungan yang lebih baru."
   },
@@ -350,7 +362,7 @@
     },
     "openDocument": "Buka {label}",
     "bill": "Tagihan",
-    "openBill": "Buka",
+    "party": "Terkait",
     "voidCardLabel": "Batalkan settlement {amount} pukul {time}"
   },
   "void": {
@@ -359,6 +371,8 @@
     "hint": "Tulis alasan dulu.",
     "explain": "Catatan tetap disimpan dengan tanda batal. Sisa tagihan pelanggan kembali bertambah sebesar ini.",
     "reason": "Alasan",
+    "matched": "Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.",
+    "matchedSettlement": "Settlement EDC untuk pembayaran ini sudah ditandai cocok. Jika dibatalkan, settlement itu selisih {amount}. Batalkan hanya jika salah catat.",
     "limit": "Batas pembatalan Anda {amount} per servisan.",
     "waiting": "Menunggu persetujuan",
     "rejected": "{name} menolak membatalkan pembayaran {amount}.",
@@ -399,6 +413,7 @@
     "name": "Nama",
     "namePlaceholder": "Contoh: QRIS BCA",
     "nameRequired": "Isi nama.",
+    "nameTaken": "Nama ini sudah digunakan metode lain.",
     "allStores": "Milik pusat",
     "active": "Aktif",
     "activeCaption": "Jika dinonaktifkan, kasir tidak bisa memilihnya. Catatan lama tetap ada.",
@@ -409,7 +424,6 @@
     "storeCount": "{count} toko",
     "storeRequired": "Pilih minimal satu toko.",
     "thisStore": "Toko ini",
-    "nameTaken": "Nama ini sudah digunakan metode lain.",
     "xendit": "QR Xendit",
     "addAccountTitle": "Tambah rekening",
     "exampleEdc": "Contoh: EDC Mandiri",
@@ -564,7 +578,10 @@
     "activeCaption": "Jika dinonaktifkan, laci tidak bisa dipilih. Catatan lama tetap ada.",
     "cashOutLimit": "Batas per hari tanpa persetujuan",
     "cashOutLimitHint": "Berlaku untuk setor ke pemilik dan biaya toko.",
-    "limitRequired": "Isi batas uang keluar."
+    "limitRequired": "Isi batas uang keluar.",
+    "nameTaken": "Sudah ada laci dengan nama ini.",
+    "holdsCash": "Laci ini masih berisi {amount}. Pindahkan uangnya dulu.",
+    "holdsCashBlind": "Laci ini masih berisi uang. Pindahkan uangnya dulu."
   },
   "category": {
     "other": "Lainnya",
@@ -576,7 +593,8 @@
     "upkeep": "Perbaikan toko",
     "fees": "Iuran & retribusi",
     "scrap": "Jual barang bekas",
-    "cashback": "Cashback & bonus"
+    "cashback": "Cashback & bonus",
+    "rent": "Sewa toko"
   },
   "categories": {
     "title": "Kategori kas",
@@ -610,7 +628,9 @@
     "toAccount": "Ke rekening {account}",
     "category": "Kategori: {category}",
     "dayOut": "Sudah keluar hari ini: {amount}",
-    "dayOutNone": "Belum ada uang keluar hari ini."
+    "dayOutNone": "Belum ada uang keluar hari ini.",
+    "drawerNow": "Uang di laci sekarang: {amount}",
+    "aboveDrawer": "Uang di laci hanya {amount}, tidak cukup untuk permintaan ini."
   },
   "positions": {
     "title": "Posisi kas",
@@ -630,7 +650,8 @@
     "deposits": "Titipan pelanggan",
     "depositsHeld": "{count} pelanggan",
     "depositsHint": "Sudah termasuk di saldo laci dan rekening.",
-    "depositUses": "Titipan yang digunakan"
+    "depositUses": "Titipan yang digunakan",
+    "openHintBlind": "QRIS, EDC, dan transfer"
   },
   "checks": {
     "title": "Cocokkan mutasi",
@@ -704,7 +725,7 @@
     "accountFirst": "Pilih rekening dulu.",
     "noAccount": "Tambahkan rekening bank tempat uang transfer dan QRIS masuk.",
     "found": "{found} dari {total} transaksi cocok",
-    "noneFound": "Tidak ada lagi yang cocok",
+    "noneFound": "Belum ada yang cocok",
     "allFound": "Semua {total} transaksi cocok",
     "nothing": "Tidak ada transaksi yang perlu dicek untuk tanggal ini.",
     "period": "{account}, {from} sampai {to}",
@@ -717,6 +738,11 @@
     "saved": "{count} transaksi ditandai cocok.",
     "problem": {
       "notRead": "File ini tidak terbaca. Unduh mutasi sebagai CSV atau Excel, bukan PDF.",
+      "pdf": "File PDF tidak bisa digunakan. Unduh mutasi sebagai CSV atau Excel.",
+      "empty": "File ini kosong. Unduh ulang mutasi dari internet banking.",
+      "locked": "File Excel ini dikunci dengan kata sandi. Simpan ulang tanpa kata sandi, lalu pilih lagi.",
+      "dateNotRead": "Tanggal di baris {row} tidak terbaca. Unduh ulang mutasi dengan tanggal berurutan hari, bulan, tahun.",
+      "amountNotRead": "Jumlah uang di baris {row} tidak terbaca. Unduh ulang mutasi tanpa mengubah isinya.",
       "noHeader": "Kolom tanggal dan nominal tidak ditemukan. Pilih file mutasi rekening.",
       "noLines": "Tidak ada transaksi di file ini.",
       "noSides": "Info uang masuk/keluar tidak ada. Unduh mutasi lengkap dengan kolom CR/DB.",
@@ -724,8 +750,10 @@
       "offline": "Rekening ini digunakan toko lain. Sambungkan internet, lalu pilih file lagi.",
       "denied": "Rekening ini digunakan toko lain. Anda perlu akses di semua toko tersebut.",
       "unavailable": "Data toko lain gagal diambil. Coba lagi nanti.",
-      "behind": "Data toko untuk tanggal di file ini belum lengkap. Coba lagi besok, setelah semua perangkat tersambung internet.",
-      "row": "Tanggal atau jumlah di baris {row} tidak terbaca, jadi file ini tidak digunakan. Unduh mutasi dalam format lain."
+      "behind": "Data toko lain untuk tanggal di file ini belum masuk. Coba lagi setelah toko itu tersambung internet.",
+      "offlineHere": "Perlu internet untuk memastikan data dari semua perangkat toko ini sudah masuk. Sambungkan, lalu pilih file lagi.",
+      "unavailableHere": "Data dari perangkat lain di toko ini gagal dipastikan. Coba lagi nanti.",
+      "behindHere": "Data {device} untuk tanggal di file ini belum dikirim. Sambungkan lalu pilih file lagi, atau blokir di Perangkat jika tidak digunakan lagi."
     },
     "stepDownload": "Unduh mutasi dari internet banking (Excel atau CSV).",
     "stepPick": "Pilih filenya di sini.",
@@ -738,14 +766,17 @@
     "shared": "Rekening ini juga digunakan toko lain, jadi perlu internet.",
     "sharedResult": "Ini hasil untuk toko ini saja. Untuk toko lain, buka tokonya lalu pilih file yang sama.",
     "savedShared": "{count} transaksi cocok. Untuk toko lain, buka tokonya lalu pilih file yang sama.",
-    "behind": "Data {store} baru lengkap sampai {day}. Hari setelahnya belum dicocokkan.",
-    "unheard": "Catatan perangkat lain di toko ini belum bisa dicek. Pastikan semuanya sudah disinkronkan.",
+    "behind": "Dicocokkan sampai {to} karena {store} terakhir tersambung {day}. Sambungkan toko itu, lalu pilih file lagi.",
+    "behindHere": "Dicocokkan sampai {to} karena {device} terakhir tersambung {day}. Sambungkan lalu pilih file lagi, atau blokir di Perangkat jika tidak digunakan lagi.",
+    "unnamedDevice": "perangkat tanpa nama",
+    "leftOut": "{count} pembayaran QRIS belum dicocokkan.",
+    "pickQris": "Pilih QRIS",
     "noAccountAsk": "Belum ada rekening bank di toko ini. Minta pemilik menambahkannya di Metode pembayaran.",
     "addAccount": "Tambah rekening"
   },
   "receiptScan": {
     "reading": "Membaca nota…",
-    "later": "Nota akan dibaca saat ada internet.",
+    "later": "Foto belum selesai dikirim. Nota belum bisa dibaca.",
     "budget": "Kuota AI bulan ini habis. Isi manual.",
     "unavailable": "Nota gagal dibaca. Isi manual.",
     "empty": "Nota tidak terbaca. Isi manual.",
@@ -878,7 +909,8 @@
       "loan": "Batalkan pinjaman",
       "payment": "Batalkan pembayaran",
       "bank": "Batalkan saldo awal"
-    }
+    },
+    "allBanks": "Semua rekening bank sudah punya saldo awal."
   },
   "recurring": {
     "title": "Biaya rutin",

@@ -6,9 +6,11 @@ import {
   DEMO_CHAT_CARDS,
   DEMO_CHAT_DIRECT,
   DEMO_CHAT_GROUP,
+  DEMO_CHAT_LEFT,
   DEMO_CHAT_ME,
   DEMO_CHAT_STORE,
   createDemoChatController,
+  demoChatPhoto,
   demoChatState,
 } from '@bolusi/device/models/chat/demo';
 import { t } from '@bolusi/i18n';
@@ -29,6 +31,7 @@ import { AvatarButton } from '@bolusi/ui';
 import { useState } from 'react';
 
 import { ChatHome, type ChatView } from '../screens/chat/ChatHome.js';
+import { copyText } from '../screens/chat/copy-text.js';
 import type { ChatVoices } from '../screens/chat/voice.js';
 
 /** 14.30 at the stores (WIT) on 16 December 2026. */
@@ -41,6 +44,7 @@ const VIEWS = {
   direct: { kind: 'room', id: DEMO_CHAT_DIRECT },
   store: { kind: 'room', id: DEMO_CHAT_STORE },
   group: { kind: 'room', id: DEMO_CHAT_GROUP },
+  left: { kind: 'room', id: DEMO_CHAT_LEFT },
   pick: { kind: 'pick' },
   'new-group': { kind: 'group' },
   info: { kind: 'info', id: DEMO_CHAT_GROUP },
@@ -53,7 +57,14 @@ export const CHAT_DEMO_STATES = Object.keys(VIEWS) as readonly ChatDemoState[];
 export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
   capture: () => Promise.resolve({ mediaRef: demoMedia() }),
   pick: () => Promise.resolve({ mediaRef: demoMedia() }),
-  load: (ref) => Promise.resolve({ kind: 'ready', uri: placeholderUri(ref.mediaId) }),
+  // One is still on its way from its sender's phone.
+  load: (ref) =>
+    Promise.resolve(
+      ref.mediaId === demoChatPhoto(7).mediaId
+        ? { kind: 'unavailable' }
+        : { kind: 'ready', uri: placeholderUri(ref.mediaId) },
+    ),
+  share: () => Promise.resolve('done'),
 };
 
 /** A picture as a JPEG in base64, as reading a photo's file gives it. */
@@ -241,7 +252,7 @@ export function ChatDemo({ state }: { readonly state: ChatDemoState }): React.JS
           onPress={() => undefined}
         />
       }
-      copyText={() => undefined}
+      copyText={copyText}
       photos={DEMO_CHAT_PHOTOS}
       voices={DEMO_CHAT_VOICES}
       videos={DEMO_CHAT_VIDEOS}

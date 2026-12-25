@@ -14,8 +14,11 @@ export interface PrinterInfo {
   readonly displayName: string;
 }
 
-/** None chosen yet, the chosen one is gone (unplugged, renamed), or Windows refused the job. */
-export type PrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
+/**
+ * None chosen yet, the chosen one is gone (unplugged, renamed), Windows refused the job, or the job
+ * still waits in the Windows queue (printer off, out of paper, slow) and prints once it can.
+ */
+export type PrintProblem = 'noPrinter' | 'printerMissing' | 'failed' | 'waiting';
 
 export type PrintResult =
   { readonly ok: true } | { readonly ok: false; readonly problem: PrintProblem };
@@ -54,6 +57,11 @@ export interface PrintersBridge {
   setOpensDrawer(on: boolean): Promise<void>;
   /** ESC/POS bytes as one RAW job on the receipt printer. */
   printReceipt(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
+  /**
+   * The cash drawer's pulse on the receipt printer. One the printer does not take at once is taken
+   * off the queue, so the drawer never opens by itself later.
+   */
+  pulseDrawer(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
 }
 
 export type UpdateState =
@@ -61,12 +69,17 @@ export type UpdateState =
   | { readonly kind: 'downloading' }
   | { readonly kind: 'ready'; readonly version: string };
 
+/** What asking for a new version found: none, one on its way or on disk, or no answer. */
+export type UpdateCheck = 'none' | 'found' | 'failed';
+
 export interface UpdatesBridge {
   /** The installed version, as Settings shows it. */
   version(): Promise<string>;
   state(): Promise<UpdateState>;
   /** Calls back on every change; returns the unsubscribe. */
   onChange(listener: (state: UpdateState) => void): () => void;
+  /** Ask for a new version now; one that is there downloads by itself. */
+  check(): Promise<UpdateCheck>;
   /** Restart into the downloaded version. */
   install(): Promise<void>;
   /** A dialog is open on the counter, so a quiet-time update must wait. */

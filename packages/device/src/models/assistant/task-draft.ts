@@ -1,6 +1,7 @@
 // A task for a colleague Tanya AI filled in (docs/ai.md, "Tasks"), as its card shows it: still to
 // send, or what became of the message it is in Chat. NODE-SAFE.
 import { t } from '@bolusi/i18n';
+import { draftEndSaid, type DraftEnd } from '@bolusi/modules/screen-kit';
 import {
   directConversationId,
   storeDayOf,
@@ -123,7 +124,10 @@ export const taskChat = (draft: StaffTaskDraft, me: string): string =>
 /** `messageId`: the message it is sent as, the answer's own id. */
 export function taskCard(
   draft: StaffTaskDraft,
-  { messageId, corrected }: { readonly messageId: string | null; readonly corrected: boolean },
+  {
+    messageId,
+    corrected,
+  }: { readonly messageId: string | null; readonly corrected: DraftEnd | undefined },
   state: ChatState,
   now: number,
 ): TaskCard {
@@ -145,8 +149,12 @@ export function taskCard(
           tone: SAID[stands].tone,
           messageId: stands === 'deleted' ? null : messageId,
         }
-      : corrected
-        ? { said: t('auth.assistant.task.corrected'), tone: 'muted', messageId: null }
+      : corrected !== undefined
+        ? {
+            said: draftEndSaid(corrected, t('auth.assistant.task.corrected')),
+            tone: 'muted',
+            messageId: null,
+          }
         : null;
   // What this device knows of an earlier one is newer than what the server said on reading.
   const takesOver = (draft.replaces ?? []).filter((id) => {

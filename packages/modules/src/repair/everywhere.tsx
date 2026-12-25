@@ -77,15 +77,14 @@ export function customerSearchSources(runtime: RepairRuntime): readonly SearchSo
   ];
 }
 
-export function repairSearchSources(
-  runtime: RepairRuntime,
-  { customers }: { readonly customers: boolean },
-): readonly SearchSource[] {
-  const tickets: SearchSource = {
-    key: 'repair.tickets',
-    title: tn('repair.everywhere.tickets'),
-    find: async (text) =>
-      (await runtime.query('searchTickets', { text, limit: 5 })).rows.map(ticketHit),
-  };
-  return customers ? [tickets, ...customerSearchSources(runtime)] : [tickets];
+/** The store's servisan by number, customer, phone or IMEI. */
+export function repairSearchSources(runtime: RepairRuntime): readonly SearchSource[] {
+  return [
+    {
+      key: 'repair.tickets',
+      title: tn('repair.everywhere.tickets'),
+      find: async (text) =>
+        (await runtime.query('searchTickets', { text, limit: 5 })).rows.map(ticketHit),
+    },
+  ];
 }

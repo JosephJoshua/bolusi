@@ -8,6 +8,7 @@ import {
   lineReacts,
   reactionCounts,
   namesOf,
+  peerGone,
   personFace,
   titleMatches,
   type ChatFace,
@@ -90,6 +91,7 @@ import {
 } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
+  ArrowDown,
   Ban,
   Bell,
   AtSign,
@@ -134,6 +136,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatAllPage } from './ChatAllPage.js';
+import { useWindowInFront } from './presence.js';
 import {
   GroupInfoDialog,
   PeopleDialog,
@@ -160,8 +163,18 @@ const TEST_ID = 'desktop.chat';
 
 type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
 
+/** The conversation each person last had open, which the page opens at when they come back to it. */
+const lastOpen = new WeakMap<ChatController, string>();
+
+/** A conversation the server has not taken yet. */
+const NOTHING_HERE = { unread: 0, lastSeq: 0 };
+
 const NO_ACTIONS: readonly ChatLineAction[] = [];
 const nothing = (): void => undefined;
+
+function copyWords(text: string | null): void {
+  if (text !== null) void navigator.clipboard.writeText(text).catch(() => undefined);
+}
 
 export interface ChatPageProps {
   readonly controller: ChatController;
@@ -194,6 +207,7 @@ export interface ChatPageProps {
 
 const TICK_ICON: Record<ChatTick, LucideIcon> = {
   waiting: Clock,
+  uploading: Clock,
   sent: Check,
   read: CheckCheck,
   refused: CircleAlert,
@@ -243,8 +257,12 @@ export function ChatPage({
       : undefined,
   );
   const [openId, setOpenId] = useState<string | null>(
-    overseenStart === undefined ? (initialOpen ?? null) : null,
+    overseenStart === undefined ? (initialOpen ?? lastOpen.get(controller) ?? null) : null,
   );
+  useEffect(() => {
+    if (openId === null) lastOpen.delete(controller);
+    else lastOpen.set(controller, openId);
+  }, [controller, openId]);
   const stateNow = useRef(state);
   stateNow.current = state;
   // The one conversation the search is kept to; null searches them all.
@@ -344,6 +362,10 @@ export function ChatPage({
       />
     );
   }
+  const moreNearEnd = (event: React.UIEvent<HTMLElement>): void => {
+    const box = event.currentTarget;
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 96) search.more();
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       {refused !== undefined ? (
@@ -352,13 +374,25 @@ export function ChatPage({
             tone="danger"
             message={refused.text}
             action={
-              <Button
-                label={t('auth.chat.notDone.seen')}
-                variant="secondary"
-                size="sm"
-                onClick={() => controller.discard(refused.changeId)}
-                data-testid={`${TEST_ID}.notDoneSeen`}
-              />
+              <div className="flex shrink-0 items-center gap-3">
+                {refused.copy === null ? null : (
+                  <Button
+                    label={t('auth.chat.action.copy')}
+                    icon={Copy}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => copyWords(refused.copy)}
+                    data-testid={`${TEST_ID}.notDoneCopy`}
+                  />
+                )}
+                <Button
+                  label={t('auth.chat.notDone.seen')}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => controller.discard(refused.changeId)}
+                  data-testid={`${TEST_ID}.notDoneSeen`}
+                />
+              </div>
             }
           />
         </div>
@@ -367,12 +401,18 @@ export function ChatPage({
           <Banner
             tone="warning"
             icon={WifiOff}
-            message={t('auth.chat.waitingNote', { count: held })}
+            message={t(controller.shared() ? 'auth.chat.keptHere' : 'auth.chat.waitingNote', {
+              count: held,
+            })}
           />
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <aside className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border xl:w-90">
+        {/* A short window, zoomed in, has no height left for the list: the whole column scrolls. */}
+        <aside
+          onScroll={moreNearEnd}
+          className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border max-[800px]:w-60 xl:w-90 [@media(max-height:480px)]:overflow-y-auto"
+        >
           <div className="flex flex-col gap-3 p-3 pt-4">
             <div className="flex items-center gap-2 pl-1">
               {onReturn === undefined ? null : (
@@ -481,12 +521,9 @@ export function ChatPage({
             </p>
           ) : (
             <ul
-              className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+              className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [@media(max-height:480px)]:flex-none [@media(max-height:480px)]:overflow-visible"
               data-testid={`${TEST_ID}.list`}
-              onScroll={(event) => {
-                const box = event.currentTarget;
-                if (box.scrollHeight - box.scrollTop - box.clientHeight < 96) search.more();
-              }}
+              onScroll={moreNearEnd}
             >
               {recent.length === 0 ? null : (
                 <>
@@ -710,6 +747,8 @@ function InboxRow({
   readonly open: boolean;
   readonly onOpen: () => void;
 }): React.JSX.Element {
+  // The open conversation shows its draft in its own field.
+  const draft = open ? null : entry.draft;
   return (
     <li>
       <button
@@ -752,17 +791,25 @@ function InboxRow({
             </span>
           </span>
           <span className="flex items-center gap-1.5">
-            {entry.tick === null ? null : <Tick tick={entry.tick} />}
+            {entry.tick === null || draft !== null ? null : <Tick tick={entry.tick} />}
             <OverflowText
-              text={entry.preview === '' ? t('auth.chat.empty.none') : entry.preview}
+              text={
+                draft !== null
+                  ? t('auth.chat.draft', { text: draft })
+                  : entry.preview === ''
+                    ? t('auth.chat.empty.none')
+                    : entry.preview
+              }
               className={clsx(
                 'min-w-0 flex-1 text-small',
-                entry.tick === 'refused'
-                  ? 'text-danger'
-                  : entry.unread > 0
-                    ? 'font-semibold text-text'
-                    : 'text-text-muted',
-                entry.previewQuiet && 'italic',
+                draft !== null
+                  ? 'font-semibold text-primary'
+                  : entry.tick === 'refused'
+                    ? 'text-danger'
+                    : entry.unread > 0
+                      ? 'font-semibold text-text'
+                      : 'text-text-muted',
+                entry.previewQuiet && draft === null && 'italic',
               )}
             />
             {entry.mentioned ? (
@@ -926,7 +973,20 @@ function Room({
   const field = useRef<HTMLTextAreaElement>(null);
   // Whether the newest line is on show: new lines then keep it on show.
   const atEnd = useRef(true);
+  // The same, for what is drawn: scrolled up, a button leads back and nothing new counts as seen.
+  const [away, setAway] = useState(find !== null);
+  const follow = useCallback((end: boolean) => {
+    atEnd.current = end;
+    setAway(!end);
+  }, []);
+  const measure = useCallback(() => {
+    const box = scroller.current;
+    if (box !== null) follow(box.scrollHeight - box.scrollTop - box.clientHeight < 48);
+  }, [follow]);
   const heightWas = useRef(0);
+  const firstWas = useRef<string | undefined>(undefined);
+  const inFront = useWindowInFront();
+  const { unread, lastSeq } = state.conversations.get(conversationId) ?? NOTHING_HERE;
   // The found message being shown: lines arriving and pictures loading keep it in the middle
   // until the person scrolls away themselves.
   const shownFind = useRef<string | null>(null);
@@ -945,11 +1005,14 @@ function Room({
   const room = useStaffChatRoom({
     actions: controller,
     conversationId,
-    unread: state.conversations.get(conversationId)?.unread ?? 0,
+    draft: state.drafts.get(conversationId) ?? '',
+    unread,
+    lastSeq,
+    seen: inFront && !away,
     onSent: useCallback(() => {
       shownFind.current = null;
-      atEnd.current = true;
-    }, []),
+      follow(true);
+    }, [follow]),
     capture: photos?.capture,
     pick: photos?.pick,
     voices,
@@ -993,11 +1056,18 @@ function Room({
   useLayoutEffect(() => {
     const box = scroller.current;
     if (box === null) return;
+    // The oldest line, not the day over it: an older page of the same day keeps the day.
+    const first = entries.find((entry) => entry.kind !== 'day')?.key;
     if (shownFind.current !== null) showFind();
     else if (atEnd.current) box.scrollTop = box.scrollHeight;
-    else box.scrollTop += box.scrollHeight - heightWas.current;
+    else if (first !== firstWas.current) {
+      box.scrollTop += box.scrollHeight - heightWas.current;
+    }
     heightWas.current = box.scrollHeight;
-  }, [entries, showFind]);
+    firstWas.current = first;
+    // With nothing to scroll the newest line is on show, and no scrolling will tell.
+    if (box.scrollHeight <= box.clientHeight) follow(true);
+  }, [entries, showFind, follow]);
   // Opened from the list, the field is ready to type in; opened at a find, the person is still
   // searching, and the search keeps the keyboard.
   const openedAtFind = useRef(find !== null);
@@ -1020,20 +1090,23 @@ function Room({
   useEffect(() => {
     if (seeking === null) return;
     if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
-      atEnd.current = false;
+      follow(false);
       const id = seeking;
       setSeeking(null);
       setMarked(id);
       shownFind.current = id;
-      requestAnimationFrame(showFind);
+      requestAnimationFrame(() => {
+        showFind();
+        measure();
+      });
       return;
     }
     if (!hasOlderNow || olderStage === 'offline' || olderStage === 'failed') setSeeking(null);
     else if (olderStage === 'idle') {
-      atEnd.current = false;
+      follow(false);
       loadOlder();
     }
-  }, [seeking, entries, hasOlderNow, olderStage, loadOlder, showFind]);
+  }, [seeking, entries, hasOlderNow, olderStage, loadOlder, showFind, follow, measure]);
   // The field growing (a second line, the bar of what is answered) keeps the end on show too.
   useEffect(() => {
     const box = scroller.current;
@@ -1049,6 +1122,7 @@ function Room({
   if (conversation === undefined) return null;
   const title = conversationTitle(conversation, state.userId, names);
   const subtitle = conversationSubtitle(conversation);
+  const closed = peerGone(state, conversation);
   const hasOlder = state.loaded.get(conversationId)?.hasOlder ?? false;
 
   const targetOf = (entry: MessageEntry): StaffChatTarget => ({
@@ -1060,14 +1134,12 @@ function Room({
     switch (action) {
       case 'reply':
         room.reply(targetOf(entry));
-        field.current?.focus();
         return;
       case 'copy':
-        void navigator.clipboard.writeText(entry.line.body).catch(() => undefined);
+        copyWords(entry.line.body);
         return;
       case 'edit':
         room.edit({ ...targetOf(entry), text: entry.line.body });
-        field.current?.focus();
         return;
       case 'delete':
         setDeleting(entry);
@@ -1103,10 +1175,15 @@ function Room({
   };
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`${TEST_ID}.room`}>
-      <header className="flex min-h-14 items-center gap-3 border-b border-border px-6 py-2">
+    <section
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      data-testid={`${TEST_ID}.room`}
+      data-conversation={conversationId}
+    >
+      {/* In a window zoomed in, the actions go under the name instead of past the edge. */}
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 border-b border-border px-6 py-2 max-[800px]:px-3">
         <ChatFaceMark face={faceOf(conversation, state.userId, title)} name={title} />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 basis-24 flex-col">
           <h2 className="flex items-center gap-2 text-body font-bold text-text">
             <OverflowText text={title} />
             {conversation.muted ? (
@@ -1163,89 +1240,128 @@ function Room({
           />
         )}
       </header>
-      <div
-        ref={scroller}
-        onScroll={(event) => {
-          const box = event.currentTarget;
-          atEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
-        }}
-        onWheel={() => (shownFind.current = null)}
-        onPointerDown={() => (shownFind.current = null)}
-        onKeyDown={() => (shownFind.current = null)}
-        className="flex min-h-0 flex-1 flex-col scroll-pane-6 py-4"
-        data-testid={`${TEST_ID}.lines`}
-      >
-        <div className="mx-auto mt-auto flex w-full max-w-4xl flex-col gap-1">
-          {hasOlder ? (
-            <div className="flex flex-col items-center gap-1 pb-2">
-              {room.older === 'loading' ? (
-                <Spinner />
-              ) : (
-                <Button
-                  label={t('auth.chat.older')}
-                  variant="text"
-                  size="sm"
-                  onClick={() => {
-                    atEnd.current = false;
-                    room.loadOlder();
-                  }}
-                  data-testid={`${TEST_ID}.older`}
-                />
-              )}
-              {room.older === 'offline' ? (
-                <span className="text-small text-text-muted">{t('auth.chat.needsInternet')}</span>
-              ) : null}
-            </div>
-          ) : null}
-          {entries.length === 0 ? (
-            <p className="py-6 text-center text-body text-text-muted">
-              {t('auth.chat.empty.none')}
-            </p>
-          ) : null}
-          {entries.map((entry) =>
-            entry.kind === 'day' ? (
-              <p key={entry.key} className="flex justify-center py-2">
-                <span className="rounded-full bg-surface-alt px-3 py-0.5 text-small font-semibold text-text-muted">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scroller}
+          onScroll={(event) => {
+            measure();
+            if (
+              event.currentTarget.scrollTop < 96 &&
+              !atEnd.current &&
+              hasOlder &&
+              room.older === 'idle'
+            ) {
+              room.loadOlder();
+            }
+          }}
+          onWheel={() => (shownFind.current = null)}
+          onPointerDown={() => (shownFind.current = null)}
+          onKeyDown={() => (shownFind.current = null)}
+          className="flex min-h-0 flex-1 flex-col scroll-pane-6 py-4"
+          data-testid={`${TEST_ID}.lines`}
+        >
+          <div className="mx-auto mt-auto flex w-full max-w-4xl flex-col gap-1">
+            {hasOlder ? (
+              <div className="flex flex-col items-center gap-1 pb-2">
+                {room.older === 'loading' ? (
+                  <Spinner />
+                ) : (
+                  <Button
+                    label={t('auth.chat.older')}
+                    variant="text"
+                    size="sm"
+                    onClick={() => {
+                      follow(false);
+                      room.loadOlder();
+                    }}
+                    data-testid={`${TEST_ID}.older`}
+                  />
+                )}
+                {room.older === 'offline' ? (
+                  <span className="text-small text-text-muted">{t('auth.chat.needsInternet')}</span>
+                ) : null}
+              </div>
+            ) : null}
+            {entries.length === 0 ? (
+              <p className="py-6 text-center text-body text-text-muted">
+                {t('auth.chat.empty.none')}
+              </p>
+            ) : null}
+            {entries.map((entry) =>
+              entry.kind === 'day' ? (
+                <p key={entry.key} className="flex justify-center py-2">
+                  <span className="rounded-full bg-surface-alt px-3 py-0.5 text-small font-semibold text-text-muted">
+                    {entry.text}
+                  </span>
+                </p>
+              ) : entry.kind === 'note' ? (
+                <p key={entry.key} className="py-1 text-center text-small text-text-muted">
                   {entry.text}
-                </span>
-              </p>
-            ) : entry.kind === 'note' ? (
-              <p key={entry.key} className="py-1 text-center text-small text-text-muted">
-                {entry.text}
-              </p>
-            ) : (
-              <Bubble
-                key={entry.key}
-                entry={entry}
-                marked={entry.line.id === marked}
-                actions={lineActions(entry.line, now)}
-                onAct={run}
-                onTask={runTask}
-                me={state.userId}
-                nameOf={(userId) =>
-                  userId === state.userId ? t('auth.chat.you') : (names.person(userId) ?? '…')
-                }
-                onReact={controller.react}
-                onAck={controller.ack}
-                onReaders={setReadersOf}
-                loadPhoto={loadPhoto}
-                voices={voices}
-                videos={videos}
-                files={files}
-                cards={cards}
-                onOpenPhoto={openPhoto}
-              />
-            ),
-          )}
+                </p>
+              ) : (
+                <Bubble
+                  key={entry.key}
+                  entry={entry}
+                  marked={entry.line.id === marked}
+                  actions={lineActions(entry.line, now, closed)}
+                  onAct={run}
+                  field={field}
+                  onQuote={setSeeking}
+                  onTask={runTask}
+                  me={state.userId}
+                  nameOf={(userId) =>
+                    userId === state.userId ? t('auth.chat.you') : (names.person(userId) ?? '…')
+                  }
+                  onReact={controller.react}
+                  onAck={controller.ack}
+                  onReaders={setReadersOf}
+                  loadPhoto={loadPhoto}
+                  voices={voices}
+                  videos={videos}
+                  files={files}
+                  cards={cards}
+                  onOpenPhoto={openPhoto}
+                />
+              ),
+            )}
+          </div>
         </div>
+        {away ? (
+          <Button
+            label={
+              unread > 0 ? t('auth.chat.newestCount', { count: unread }) : t('auth.chat.newest')
+            }
+            icon={ArrowDown}
+            variant="secondary"
+            size="sm"
+            className="absolute right-6 bottom-3 shadow-md"
+            onClick={() => {
+              shownFind.current = null;
+              follow(true);
+              const box = scroller.current;
+              if (box !== null) box.scrollTop = box.scrollHeight;
+            }}
+            data-testid={`${TEST_ID}.newest`}
+          />
+        ) : null}
       </div>
-      <Composer
-        room={room}
-        field={field}
-        loadPhoto={loadPhoto}
-        canVideo={videos?.record !== undefined}
-        canAnnounce={canAnnounce && conversation !== undefined && conversation.kind !== 'direct'}
-      />
+      {closed ? (
+        <p
+          className="flex items-center justify-center gap-2 border-t border-border px-6 py-4 text-body text-text-muted"
+          data-testid={`${TEST_ID}.closed`}
+        >
+          <Ban size={16} aria-hidden className="shrink-0" />
+          {t('auth.chat.peerGone', { name: title })}
+        </p>
+      ) : (
+        <Composer
+          room={room}
+          field={field}
+          loadPhoto={loadPhoto}
+          canVideo={videos?.record !== undefined}
+          canAnnounce={canAnnounce && conversation.kind !== 'direct'}
+        />
+      )}
       {room.pickingCard && cards !== undefined ? (
         <EverywhereDialog
           sources={cards.sources}
@@ -1338,6 +1454,8 @@ function Bubble({
   marked,
   actions,
   onAct,
+  field,
+  onQuote,
   onTask,
   loadPhoto,
   onOpenPhoto,
@@ -1360,6 +1478,10 @@ function Bubble({
   readonly marked: boolean;
   readonly actions: readonly ChatLineAction[];
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
+  /** Where an answer or a rewrite is typed. */
+  readonly field?: React.RefObject<HTMLTextAreaElement | null> | undefined;
+  /** Brings the message a quote is of into view. */
+  readonly onQuote?: ((messageId: string) => void) | undefined;
   /** What the person does about the message's task. */
   readonly onTask: (action: ChatTaskAction, entry: MessageEntry) => void;
   readonly loadPhoto: ThumbnailLoader | undefined;
@@ -1377,7 +1499,7 @@ function Bubble({
   /** The writer opens the list of who has and has not confirmed. */
   readonly onReaders: (messageId: string) => void;
 }): React.JSX.Element {
-  const { line } = entry;
+  const { line, quote } = entry;
   const [reacting, setReacting] = useState(false);
   const counts = reactionCounts(line, me);
   const own = line.reactions.find((reaction) => reaction.userId === me)?.emoji ?? null;
@@ -1392,6 +1514,7 @@ function Bubble({
     icon: ACTION_ICON[action],
     tone: action === 'delete' || action === 'discard' ? 'danger' : 'plain',
     onSelect: () => onAct(action, entry),
+    ...(action === 'reply' || action === 'edit' ? { thenFocus: field } : {}),
   }));
   for (const action of readOnly ? [] : taskActions(line, me)) {
     items.push({
@@ -1449,19 +1572,22 @@ function Bubble({
               {t('auth.chat.announce.label')}
             </span>
           )}
-          {entry.quote === null ? null : (
-            <span className="flex flex-col rounded-sm border-l-2 border-primary bg-black/5 px-2 py-1">
-              <span className="text-small font-semibold text-primary">{entry.quote.author}</span>
-              <OverflowText
-                text={entry.quote.text}
-                lines={2}
-                className="text-small text-text-muted"
-              />
-            </span>
+          {quote === null ? null : (
+            <button
+              type="button"
+              disabled={onQuote === undefined}
+              onClick={() => onQuote?.(quote.messageId)}
+              className="flex cursor-pointer flex-col rounded-sm border-l-2 border-primary bg-surface px-2 py-1 text-left transition-colors enabled:hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default"
+              data-testid={`${TEST_ID}.quote`}
+            >
+              <span className="text-small font-semibold text-primary">{quote.author}</span>
+              <OverflowText text={quote.text} lines={2} className="text-small text-text-muted" />
+            </button>
           )}
           {hasPhotos ? (
             <MessagePhotos
               photos={line.media}
+              arriving={line.arriving}
               load={loadPhoto}
               onOpen={(index) => onOpenPhoto(entry, index)}
             />
@@ -1531,7 +1657,9 @@ function Bubble({
             )}
             <span className="flex shrink-0 items-center gap-1 text-small text-text-muted">
               {line.edited && !line.deleted ? <span>{t('auth.chat.edited')}</span> : null}
-              {line.tick === 'waiting' ? <span>{entry.tickLabel}</span> : null}
+              {line.tick === 'waiting' || line.tick === 'uploading' ? (
+                <span>{`${entry.tickLabel} ·`}</span>
+              ) : null}
               <span>{entry.time}</span>
               {line.tick === null || line.deleted ? null : (
                 <span className="inline-flex" role="img" aria-label={entry.tickLabel ?? undefined}>

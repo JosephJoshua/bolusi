@@ -5,6 +5,7 @@ import { clsx } from 'clsx';
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { Tooltip } from './Tooltip.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface PaginationLabels {
   /** "1–50 dari 312" */
@@ -53,6 +54,7 @@ export function Pagination({
   readonly labels: PaginationLabels;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
@@ -83,7 +85,7 @@ export function Pagination({
               <ChevronDown size={14} aria-hidden />
             </button>
           </RadixMenu.Trigger>
-          <RadixMenu.Portal>
+          <RadixMenu.Portal container={portalHost}>
             <RadixMenu.Content
               side="top"
               align="start"

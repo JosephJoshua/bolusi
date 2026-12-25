@@ -103,7 +103,8 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
       // future edit turns probes into `absent` rows to quiet a red leg, the count drops and fails.
       expect(census.crossTenantProbes).toBeGreaterThanOrEqual(15);
       expect(census.unassignedStoreProbes).toBeGreaterThanOrEqual(12);
-      // Bearer-exempt: login, a browser collecting its approved registration with its secret, the
+      // Bearer-exempt: login, a browser collecting its approved registration (or taking its request
+      // back) with its secret, the
       // phone handoff page, the customer status page and its price answers, the reseller order page
       // and the store booking page, whose path key is the credential, Xendit's callback, whose QR's callback token is, and
       // the signed, tenant-free
@@ -124,6 +125,7 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'GET /whatsapp/:tenantId/:connectionId/:secret',
         'POST /h/:key/send',
         'POST /v1/auth/claim',
+        'POST /v1/auth/claim/withdraw',
         'POST /v1/auth/login',
         'POST /v1/public/booking/:code/requests',
         'POST /v1/public/order/:code/orders',
@@ -132,7 +134,7 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'POST /whatsapp/:tenantId/:connectionId/:secret',
         'POST /xendit/qr/:tenantId',
       ]);
-      expect(census.unauthenticatedProbes).toBe(endpoints.length - 17);
+      expect(census.unauthenticatedProbes).toBe(endpoints.length - 18);
     } finally {
       await fixture.close();
     }

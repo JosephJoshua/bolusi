@@ -218,6 +218,18 @@ fails a build, a boot or a test rather than waiting for review:
   `qctx.hasPermission` before selecting it, as for any gated field. Each projection table must be read with one permission, so a record with
   fields for different readers is split into separate op types and tables, one per
   reader (part costs live apart from stock moves; `projectionTableReads` throws otherwise).
+- An idle lock keeps the person's open screens in memory, never on disk, so a half-typed form is
+  there when their own PIN brings them back. Nobody else reaches them: they are out of sight, of
+  the keyboard and of a screen reader, and are let go when anyone else signs in and when the
+  device is blocked, on the PC also at "Kunci layar" and a switch. What is recorded or played stops. A typed PIN or
+  password and the person's own pay go at the lock on any device; chats, Tanya AI and the business
+  figures go on a shared one, and are read again from the server.
+  - Phone (`apps/mobile/src/bootstrap/HeldApp.tsx`): what else only the server answers goes on a
+    shared phone too, and someone who has read more than the device holds since they signed in
+    keeps no screens at all.
+  - PC and web (`openCounter` in `apps/desktop/src/renderer/App.tsx`): the page stays with the rows
+    it shows, also rows this PC does not store. Its reads do not: the person store above is gone,
+    and the page reads nothing until the PIN.
 - A person who works at several stores can visit another one from any device (2026-12-09):
   the signed-in pull sends `store`, and the server serves everything the person reads at
   that store (`personalDeviceReadSet`) into the same in-memory store, which then holds
@@ -471,9 +483,14 @@ visible category has its own Android channel, `bolusi.<category>`, which the pho
 creates at boot and lists in Settings, Notifikasi; muting is the phone's own setting.
 
 - `sync`: data-only wake for devices with no live connection, at most one a minute.
-- `conflict`: every device of the conflict's store that may read the changes it names.
+- `conflict`: whoever may check the flagged record in Perlu dicek (`mayCheckFlag` in
+  repair, and nobody checks their own change but the main owner); a tap opens it there.
+  A flag Perlu dicek does not list is told to nobody.
 - `device` and `summary`: devices whose current person holds `auth.device_read`, or
-  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md).
+  asks Tanya AI and reads supplier bills (the evening summary, docs/ai.md). A person's
+  own sign-out tells nobody, nor does a registration replaced by whoever made it or one
+  never used; a block, and replacing a registration someone else made, tell everyone but
+  whoever did it.
 - `approval` (2026-12-08): a request that waits, 30 s after the server accepts it,
   to devices of its store whose current person can decide it as Perlu dicek reads
   it (approvals `decisionNeeds`: the decision's and command's permission, within
@@ -488,9 +505,13 @@ creates at boot and lists in Settings, Notifikasi; muting is the phone's own set
   out, so the sweep tries again a send that failed. The PC has no push.
 - `part` (2026-12-09): a part a servisan waits for (Tunggu sparepart names it) comes
   into its store's stock from a supplier delivery or a Kiriman's arrival; the
-  technician holding the servisan is told on that store's devices where they are
-  the current person, once per servisan and delivery. The text names no servisan
+  technician holding the servisan is told once per servisan and delivery. The text names no servisan
   number (lock screen); a tap opens the servisan.
+
+News of one store (`conflict`, `part`, `price`, `order`, `booking`, `reorder`,
+`messages`) goes to that store's devices and, wherever it is kept, to the own phone or
+browser of someone who works there and may read it. It names the store, so a tap opens
+that store first.
 
 A device's current person is the owner of a personal phone, or on a shared device
 whoever holds a live person session there (signed in, online). A push token's

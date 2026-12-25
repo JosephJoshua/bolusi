@@ -15,6 +15,7 @@ import {
 } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
+  storeDayOf,
   storeMonth,
   type MediaRef,
   type QrisCharge,
@@ -22,14 +23,18 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
-import { dayOf } from '../screen-kit/days.js';
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
-import { feeOn, QRIS_FEES, type MethodFee } from './bank-fees.js';
+import { feeOn, QRIS_FEES, withRate, type MethodFee, type Rate } from './bank-fees.js';
 import { isBankMove } from './bank-moves.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
-import { demoCardMachines, demoCardPayments, demoCardSettlements } from './demo-cards.js';
+import {
+  demoMatchedAs,
+  demoCardMachines,
+  demoCardPayments,
+  demoCardSettlements,
+} from './demo-cards.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
   demoAccountVisible,
@@ -71,11 +76,17 @@ import {
   type PaymentCheckOutcome,
   type PaymentProvider,
 } from './constants.js';
-import { BUILT_IN_CATEGORY_LISTS, dayStart } from './kas.js';
+import { openingOfCounts } from './count-checks.js';
+import { asReaderMaySee, BUILT_IN_CATEGORY_LISTS, dayStart, seesExpected } from './kas.js';
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
-import { addMonths, recurringMonthStage, type RecurringSettled } from './recurring-machine.js';
+import {
+  addMonths,
+  recurringMonthStage,
+  restartsRecurring,
+  type RecurringSettled,
+} from './recurring-machine.js';
 import { PAYOUT_BOOK_OPS } from './payout-book.js';
 import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
@@ -238,6 +249,8 @@ export interface DemoMoneyLedger {
   };
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
+  /** The outside repair a store cost paid; null for any other record. */
+  outsideJobOf(entryId: string): string | null;
   /** What the store costs that stand paid on an outside technician's repair. */
   paidOnOutsideJob(jobId: string): number;
   /** The QRIS account's ref, where a QR payment lands. */
@@ -310,6 +323,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     createdBy: 'u-siti',
     createdAt: now,
     voidedBy: null,
+    voidedByName: null,
     voidedAt: null,
     voidReason: null,
     relatedEntryId: null,
@@ -538,6 +552,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         deviceId: 'd-demo',
       },
     }),
+    // The drawer was empty when the store started on Bolusi, so what a later count finds over is a
+    // difference to settle, not opening money.
+    entry({
+      kind: 'cash_counted',
+      amount: 0,
+      createdBy: 'u-andi',
+      createdAt: now - 6 * MONTH,
+    }),
   ];
   // The float came in before last night's count, which found 10.000 short.
   entries[0] = { ...entries[0]!, createdAt: lastNight - 6 * HOUR };
@@ -602,14 +624,19 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   }
 
   // What the bank keeps, set for the QRIS and the card machine, and the days the server counted.
-  const feesFrom = dayOf(start - 20 * 24 * HOUR);
+  const demoFee = (accountId: string, rate: Rate, before: readonly Rate[] = []): MethodFee => ({
+    accountId,
+    ...rate,
+    rates: withRate(before, rate),
+  });
+  const feesFrom = storeDayOf(now - 20 * 24 * HOUR);
   const fees: MethodFee[] = [
     ...accounts
       .filter((row) => row.kind === 'qris')
-      .map((row) => ({ accountId: row.id, ...QRIS_FEES.regular, from: feesFrom })),
+      .map((row) => demoFee(row.id, { ...QRIS_FEES.regular, fromDay: feesFrom })),
     ...(edc === undefined
       ? []
-      : [{ accountId: edc.id, percent: 100, freeUpTo: 0, from: feesFrom }]),
+      : [demoFee(edc.id, { percent: 100, freeUpTo: 0, fromDay: feesFrom })]),
   ];
   const feeDays = new Map<string, DemoEntry>();
   for (const paid of entries) {
@@ -692,7 +719,26 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const earlier = (a: DemoEntry, b: DemoEntry): boolean =>
     a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.id < b.id);
 
+  /** As `openingParts`. */
+  const openingParts = (ref: string): ReadonlyMap<string, number> => {
+    const settled = entries.filter((e) => e.kind === 'cash_adjusted' && inDrawer(e) === ref);
+    if (settled.length > 0) {
+      return new Map(settled.map((e) => [e.relatedEntryId ?? '', e.opening?.amount ?? 0]));
+    }
+    return openingOfCounts(
+      entries
+        .filter((e) => e.kind === 'cash_counted' && inDrawer(e) === ref)
+        .sort((a, b) => (earlier(a, b) ? -1 : 1))
+        .map((count) => ({
+          id: count.id,
+          createdAt: count.createdAt,
+          difference: count.amount - countExpected(count),
+          follows: count.relatedEntryId,
+        })),
+    );
+  };
   const drawer = (ref: string): CashDrawer => {
+    const opening = openingParts(ref);
     const counts: CashCountRow[] = entries
       .filter((e) => e.kind === 'cash_counted' && inDrawer(e) === ref)
       .sort((a, b) => b.createdAt - a.createdAt)
@@ -712,9 +758,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           firstCounted: count.firstCounted,
           checkedCount: count.relatedEntryId,
           expectedSeen: null,
+          opening: opening.get(count.id) ?? 0,
         };
       });
-    return { expected: cashNow(ref), counts };
+    const untouched = counts.length === 0 && !entries.some((e) => cashEffect(e, ref) !== 0);
+    return { expected: cashNow(ref), counts, untouched };
   };
 
   const openBalances = (): OpenBalanceRow[] => {
@@ -739,6 +787,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         documentLabel: e.documentLabel ?? '',
         balance: (row?.balance ?? 0) + sign * e.amount,
         since: charged ? e.createdAt : (row?.since ?? Number.NaN),
+        awaiting: null,
       });
     }
     return [...byDocument.values()]
@@ -749,6 +798,23 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         return since === null ? [] : [{ ...row, since }];
       })
       .sort((a, b) => a.since - b.since);
+  };
+
+  /** As `otherPaymentsOf`. */
+  const otherPayments = (entryId: string): readonly string[] => {
+    const own = byId(entryId);
+    const standing = (e: DemoEntry) => e.kind === 'payment_received' && e.voidedAt === null;
+    if (own === undefined || !standing(own) || own.documentKind === DEPOSIT_DOCUMENT_KIND)
+      return [];
+    const money = own.documentId === null ? null : documentMoney(own.documentId);
+    if (money === null || money.balance >= 0) return [];
+    const others = entries
+      .filter((e) => standing(e) && e.documentId === own.documentId && e.id !== own.id)
+      .filter((e) => e.account !== SYSTEM_ACCOUNT.exchangedSale)
+      .sort((a, b) => (earlier(a, b) ? 1 : -1));
+    const same = others.filter((e) => e.amount === own.amount);
+    if (same.length > 0) return same.map((e) => e.id);
+    return money.charged > 0 ? others.map((e) => e.id) : [];
   };
 
   /** Payments out of a deposit, by entry id: whose deposit paid. */
@@ -832,6 +898,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     entries[at] = {
       ...entries[at]!,
       voidedBy: options.actor(),
+      voidedByName: options.nameOf?.(options.actor()) ?? null,
       voidedAt: clock.tick(),
       voidReason: reason,
     };
@@ -840,6 +907,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   // Monthly costs: rent waits this month, the internet bill from last month is late, water stopped.
+  const stoppedCosts = new Map<string, number>([['rc-3', now - MONTH]]);
   const recurring: RecurringCost[] = [
     {
       id: 'rc-1',
@@ -1033,6 +1101,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       );
     },
     documentMoney,
+    outsideJobOf: (entryId) =>
+      entries.find((e) => e.kind === 'cash_moved' && e.id === entryId)?.relatedEntryId ?? null,
     paidOnOutsideJob: (jobId) =>
       entries
         .filter((e) => e.kind === 'cash_moved' && e.voidedAt === null && e.relatedEntryId === jobId)
@@ -1090,6 +1160,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         ...entries[at]!,
         voidedAt: clock.tick(),
         voidedBy: options.actor(),
+        voidedByName: options.nameOf?.(options.actor()) ?? null,
         voidReason: reason,
       };
       notify();
@@ -1216,7 +1287,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'countDrawer': {
           const count = entries.find((e) => e.id === input['countId'] && e.kind === 'cash_counted');
           return page(
-            count === undefined ? [] : [{ drawer: inDrawer(count), countedAt: count.createdAt }],
+            count === undefined
+              ? []
+              : [
+                  {
+                    drawer: inDrawer(count),
+                    countedAt: count.createdAt,
+                    opening: openingParts(inDrawer(count)).get(count.id) ?? 0,
+                  },
+                ],
           );
         }
         case 'drawerForMove':
@@ -1254,6 +1333,39 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([{ ...categories }]);
         case 'recurringCosts':
           return page(recurringInOrder());
+        case 'recurringTwice':
+          return page(
+            settledMonths.flatMap((own) => {
+              const asked = (input['entryIds'] as readonly string[]).includes(own.entryId ?? '');
+              const entry = entries.find((e) => e.id === own.entryId);
+              if (!asked || entry === undefined) return [];
+              const others = settledMonths.flatMap((row) =>
+                row.recurringId === own.recurringId &&
+                row.month === own.month &&
+                row.entryId !== null &&
+                row.entryId !== own.entryId &&
+                entries.some((e) => e.id === row.entryId && e.voidedAt === null)
+                  ? [row.entryId]
+                  : [],
+              );
+              return [
+                {
+                  entryId: entry.id,
+                  name: recurring.find((row) => row.id === own.recurringId)?.name ?? '',
+                  month: own.month,
+                  others,
+                  skipped: null,
+                },
+              ];
+            }),
+          );
+        case 'paidTwice':
+          return page(
+            (input['entryIds'] as readonly string[]).flatMap((entryId) => {
+              const others = otherPayments(entryId);
+              return others.length === 0 ? [] : [{ entryId, others }];
+            }),
+          );
         case 'recurringDue':
           return page(
             recurringInOrder()
@@ -1315,7 +1427,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             return way === undefined ? 0 : way === 'in' ? e.amount : -e.amount;
           };
           return page([
-            ...drawerRows
+            // As the query: no drawer's figures for who counts before seeing them.
+            ...(seesExpected(options.holds, options.limitOf) ? drawerRows : [])
               .filter((row) => (row.active || cashNow(row.ref) !== 0) && uses(row))
               .map((row) => ({
                 ref: row.ref,
@@ -1399,31 +1512,38 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 e.kind === 'charge_reduced',
             )
             .reduce((sum, e) => sum + e.amount, 0);
-          return page([{ counted: earlier + entry.amount }]);
+          return page([
+            { counted: earlier + entry.amount, matched: demoMatchedAs(entries, entry) },
+          ]);
         }
         case 'moneyEntries': {
           const from = Number(input['from']);
           const to = Number(input['to']);
           const ids = Array.isArray(input['ids']) ? new Set(input['ids'] as string[]) : null;
-          // As the query: a count's difference only for who sees the drawer's figure.
-          const seesDrawer =
-            options.holds(MONEY_PERMISSION.adjustCash) ||
-            options.holds(MONEY_PERMISSION.voidPayment);
+          // As the query: what tells a drawer's figure only for who sees it.
+          const seesDrawer = seesExpected(options.holds, options.limitOf);
           return page(
-            readable()
-              .filter((e) => e.createdAt >= from && e.createdAt < to)
-              .filter((e) => ids === null || ids.has(e.id))
-              // Of one moment, the last made first.
-              .reverse()
-              .sort((a, b) => b.createdAt - a.createdAt)
-              .map((e) => {
-                if (e.kind === 'cash_counted' && seesDrawer) {
-                  return { ...rowOf(e), countDifference: e.amount - countExpected(e) };
-                }
-                return e.kind === 'salary_paid' && options.seesPay?.() !== true
-                  ? { ...rowOf(e), amount: 0, amountHidden: true }
-                  : rowOf(e);
-              }),
+            asReaderMaySee(
+              readable()
+                .filter((e) => e.createdAt >= from && e.createdAt < to)
+                .filter((e) => ids === null || ids.has(e.id))
+                // Of one moment, the last made first.
+                .reverse()
+                .sort((a, b) => b.createdAt - a.createdAt)
+                .map((e) => {
+                  if (e.kind === 'cash_counted' && seesDrawer) {
+                    return {
+                      ...rowOf(e),
+                      countDifference: e.amount - countExpected(e),
+                      countOpening: openingParts(inDrawer(e)).get(e.id) ?? 0,
+                    };
+                  }
+                  return e.kind === 'salary_paid' && options.seesPay?.() !== true
+                    ? { ...rowOf(e), amount: 0, amountHidden: true }
+                    : rowOf(e);
+                }),
+              seesDrawer,
+            ),
           );
         }
         case 'paymentChecks': {
@@ -1452,6 +1572,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               .map(rowOf),
           );
         }
+        case 'drawerUntouched':
+          return page([{ untouched: drawer(String(input['drawer'])).untouched }]);
         case 'cardMachines':
           return page(demoCardMachines(entries, machines(), options.actor()));
         case 'cardSettlements':
@@ -1576,7 +1698,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'saveRecurringCost': {
           const id = (input['id'] as string | undefined) ?? `rc-${String((ids += 1))}`;
           const before = recurring.findIndex((row) => row.id === id);
-          const saved: RecurringCost = {
+          const saved: { -readonly [K in keyof RecurringCost]: RecurringCost[K] } = {
             id,
             name: String(input['name']),
             category: (input['category'] as string | null) ?? null,
@@ -1585,6 +1707,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             active: input['active'] !== false,
             createdAt: before === -1 ? clock.tick() : recurring[before]!.createdAt,
           };
+          const at = clock.tick();
+          const stopped = stoppedCosts.get(id);
+          if (stopped !== undefined) {
+            if (restartsRecurring({ active: false, updatedAt: stopped }, { ...saved, at })) {
+              saved.createdAt = at;
+            }
+            if (saved.active) stoppedCosts.delete(id);
+          } else if (!saved.active) stoppedCosts.set(id, at);
           if (before === -1) recurring.push(saved);
           else recurring[before] = saved;
           notify();
@@ -1600,24 +1730,40 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return Promise.resolve(null);
         }
         case 'countCash': {
+          const ref = String(input['drawer'] ?? CASH_ACCOUNT);
+          const { untouched } = drawer(ref);
           const entryId = add({
             kind: 'cash_counted',
             amount: Number(input['counted']),
             reason: String(input['note'] ?? ''),
-            drawer: String(input['drawer'] ?? CASH_ACCOUNT),
+            drawer: ref,
             firstCounted: (input['firstCounted'] as number | null | undefined) ?? null,
             relatedEntryId: (input['checkedCount'] as string | null | undefined) ?? null,
           });
+          if (untouched && Number(input['counted']) > 0) {
+            const amount = Number(input['counted']);
+            add({
+              kind: 'cash_adjusted',
+              amount,
+              drawer: ref,
+              relatedEntryId: entryId,
+              opening: { amount, whole: true },
+            });
+          }
           return Promise.resolve({ entryId });
         }
         case 'adjustCash': {
           const countId = (input['countId'] as string | null) ?? null;
+          const ref = byId(countId)?.drawer ?? CASH_ACCOUNT;
+          const amount = Number(input['amount']);
+          const opening = openingParts(ref).get(countId ?? '') ?? 0;
           const entryId = add({
             kind: 'cash_adjusted',
-            amount: Number(input['amount']),
-            reason: String(input['reason']),
+            amount,
+            reason: input['reason'] === null ? null : String(input['reason']),
             relatedEntryId: countId,
-            drawer: byId(countId)?.drawer ?? CASH_ACCOUNT,
+            drawer: ref,
+            opening: opening === 0 ? null : { amount: opening, whole: opening === amount },
           });
           return Promise.resolve({ entryId });
         }
@@ -1705,13 +1851,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'setMethodFee':
         case 'setCentralMethodFee': {
-          const set = {
-            accountId: String(input['accountId']),
-            percent: Number(input['percent']),
-            freeUpTo: Number(input['freeUpTo']),
-            from: String(input['from']),
-          };
-          const at = fees.findIndex((row) => row.accountId === set.accountId);
+          const accountId = String(input['accountId']);
+          const at = fees.findIndex((row) => row.accountId === accountId);
+          const set = demoFee(
+            accountId,
+            {
+              percent: Number(input['percent']),
+              freeUpTo: Number(input['freeUpTo']),
+              fromDay: String(input['from']),
+            },
+            fees[at]?.rates,
+          );
           if (at === -1) fees.push(set);
           else fees[at] = set;
           notify();
@@ -1947,6 +2097,8 @@ interface DemoFlag {
   readonly entityType?: string;
   /** The flagged op, where the screen reads its history entry; else a made-up id. */
   readonly opAId?: string;
+  /** The other device's op, for two changes made at once. */
+  readonly opBId?: string;
   /** Who made the flagged change; nobody but the main owner checks their own. */
   readonly authors?: readonly string[];
   /** What the nota says, for a store cost flagged by the nota check. */
@@ -1979,7 +2131,7 @@ export function demoCountConflicts(options: {
     severity: 'significant',
     status: 'surfaced',
     opAId: flag.opAId ?? `op-count-${String(n + 1)}`,
-    opBId: `op-entry-${String(n + 1)}`,
+    opBId: flag.opBId ?? `op-entry-${String(n + 1)}`,
     detectedAt: flag.detectedAt,
     acknowledgedBy: null,
     acknowledgedAt: null,

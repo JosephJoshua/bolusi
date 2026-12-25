@@ -1,6 +1,7 @@
 // "Pesanan", shared by the phone and the PC: the store's quotes, the open ones first, searched by
 // number, buyer or item; one opened shows its lines and what became of it, prints or goes to the
 // buyer by WhatsApp, is taken into the cart to be sold, or is withdrawn. Screens only draw it.
+import { DomainError } from '@bolusi/core';
 import { formatDayInText, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ import {
   type QueryState,
   type ReceiptPrinter,
 } from '../screen-kit/index.js';
+import { stockText } from '../inventory/labels.js';
 import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
@@ -177,6 +179,37 @@ export function quoteRowDetail(row: QuoteRow): string {
   ].join(' · ');
 }
 
+/**
+ * What a quote still waiting asks for and this store cannot give now ("Stok tinggal 5, kurang 7"); null while
+ * there is enough, for a Jasa, and once the quote is sold or closed.
+ */
+export function quoteShort(
+  quote: Pick<QuoteDetail, 'status' | 'lines'>,
+  line: QuoteDetail['lines'][number],
+): string | null {
+  if (!quoteLive(quote.status) || line.onHand === null) return null;
+  // The same item may be quoted on more than one line.
+  const wanted = quote.lines.reduce(
+    (sum, one) => sum + (one.itemId === line.itemId ? one.qty : 0),
+    0,
+  );
+  if (line.onHand >= wanted) return null;
+  return line.onHand <= 0
+    ? tsales('sales.quote.shortNone')
+    : tsales('sales.quote.short', {
+        stock: stockText(line.onHand),
+        missing: wanted - line.onHand,
+      });
+}
+
+/** "1 barang kurang stok" beside the step that sells it; null when the store has it all. */
+export function quoteShortItems(quote: Pick<QuoteDetail, 'status' | 'lines'>): string | null {
+  const short = new Set(
+    quote.lines.filter((line) => quoteShort(quote, line) !== null).map((line) => line.itemId),
+  );
+  return short.size === 0 ? null : tsales('sales.quote.shortItems', { count: short.size });
+}
+
 /** The validity choices the save step offers, in days. */
 export const QUOTE_DAY_CHOICES = [3, 7, 14, 30] as const;
 
@@ -219,10 +252,12 @@ export function useQuoteView(
   const runner = useActionRunner();
   const [nonce, setNonce] = useState(0);
   const query = useSalesQuery(
-    async (rt): Promise<QuoteDetail | null> =>
-      quoteId === null
-        ? null
-        : ((await rt.query('quote', { quoteId, now: now() })).rows[0] ?? null),
+    async (rt): Promise<QuoteDetail | null> => {
+      if (quoteId === null) return null;
+      const quote = (await rt.query('quote', { quoteId, now: now() })).rows[0];
+      if (quote === undefined) throw new DomainError('ENTITY_NOT_FOUND', { entityId: quoteId });
+      return quote;
+    },
     `quote:${quoteId ?? ''}:${String(nonce)}`,
   );
   const quote = query.status === 'ready' ? query.data : null;

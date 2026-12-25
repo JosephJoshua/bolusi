@@ -43,7 +43,9 @@ const UNIT_KEY = { rp: 'Rp', pieces: 'pieces', change: 'change', count: 'count' 
 
 /** An entry as the model reads it: the same words, a customer it knows of as a mark. */
 function entryRead({ names }: ToolRun, kind: AskEntryKind, entry: AskEntry): object {
-  const hidden = (words: readonly string[]): string[] => words.map((one) => names.hide(one));
+  const about = entry.customerName === null ? [] : [entry.customerName];
+  const hidden = (words: readonly string[]): string[] =>
+    words.map((one) => names.hideTyped(one, about));
   return {
     title: names.hide(entry.title),
     store: entry.storeName,

@@ -5,7 +5,7 @@
 //
 // A day is counted again on every run while it is within the window, and only what changed is
 // written: a restart, a second server or a missed night neither records a fee twice nor loses one.
-import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
+import type { TenantDb } from '@bolusi/db-server';
 import {
   MONEY_OP,
   MONEY_OWNER_ENTRY_ENTITY,
@@ -16,12 +16,9 @@ import {
 import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
 import type { AuthDirectory } from '../auth/directory.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
-import { appendSystemOp } from '../oplog/system-op.js';
 import { fetchPaymentFees, type QrisServiceDeps } from '../qris/service.js';
 import { announceChange } from '../realtime/announce.js';
-import { loadSystemIdentity, type SystemKeyStore } from '../sync/conflict-wiring.js';
-import { systemRuleContext } from '../sync/system-writes.js';
+import { writeAsServer } from '../sync/server-writes.js';
 
 /** How often the server looks whether a night's count is due. */
 const LOOK_EVERY_MS = 5 * 60_000;
@@ -56,58 +53,40 @@ async function keptByXendit(
 }
 
 /** Records every fee of the store that does not stand as it should; how many it wrote. */
-async function recordStore(
-  deps: BankFeeDeps & { readonly systemKeyStore: SystemKeyStore },
-  tenantId: string,
-  storeId: string,
-): Promise<number> {
-  return deps.tenantPushQueue(tenantId, () =>
-    deps.forTenant(tenantId, async (db) => {
-      // The push pipeline's lock order: the tenant counter, then the system chain (system-op.ts).
-      await lockTenantCounter(db, tenantId);
-      const now = deps.now();
-      const fees: readonly FeeToRecord[] = await feesToRecord(
-        db as never,
-        { tenantId, storeId },
-        now,
-        await keptByXendit(db, storeId, now),
+async function recordStore(deps: BankFeeDeps, tenantId: string, storeId: string): Promise<number> {
+  return writeAsServer(deps, tenantId, async (db, record) => {
+    const now = deps.now();
+    const fees: readonly FeeToRecord[] = await feesToRecord(
+      db as never,
+      { tenantId, storeId },
+      now,
+      await keptByXendit(db, storeId, now),
+    );
+    if (fees.length === 0) return 0;
+    for (const { entryId, payload } of fees) {
+      await record(
+        {
+          storeId,
+          type: MONEY_OP.bankFeeRecorded,
+          entityType: MONEY_OWNER_ENTRY_ENTITY,
+          entityId: entryId ?? deps.newOpLogId(),
+          schemaVersion: 1,
+          payload,
+          timestamp: now,
+        },
+        // A refusal takes the whole store's night back.
+        (error) => {
+          throw error;
+        },
       );
-      if (fees.length === 0) return 0;
-      const identity = await loadSystemIdentity(db, tenantId, deps.systemKeyStore);
-      const engine = createServerProjectionEngine<DB>(db, tenantId, deps.projections, {
-        batchWatermarks: true,
-      });
-      for (const { entryId, payload } of fees) {
-        const { op } = await appendSystemOp(
-          db,
-          { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
-          {
-            tenantId,
-            ...identity,
-            storeId,
-            otherStoreId: null,
-            type: MONEY_OP.bankFeeRecorded,
-            entityType: MONEY_OWNER_ENTRY_ENTITY,
-            entityId: entryId ?? deps.newOpLogId(),
-            schemaVersion: 1,
-            payload,
-            timestamp: now,
-          },
-        );
-        // Judged by its own rule; a refusal takes the whole store's night back.
-        await deps.opRegistry.checkRule(op, systemRuleContext(db, deps.serverCrypto, now));
-        await engine.applyPulledOp(op);
-      }
-      await engine.advancePulledWatermarks();
-      return fees.length;
-    }),
-  );
+    }
+    return fees.length;
+  });
 }
 
 /** One business's night: Xendit's figures first, then each store's fees. */
 export async function recordBankFees(deps: BankFeeDeps, tenantId: string): Promise<void> {
-  const { systemKeyStore } = deps;
-  if (systemKeyStore === undefined) return;
+  if (deps.systemKeyStore === undefined) return;
   const methods = await deps.forTenant(tenantId, async (db) => ({
     stores: await db.selectFrom('stores').select('id').execute(),
     rated: await db.selectFrom('moneyFeeRates').select('id').limit(1).executeTakeFirst(),
@@ -123,7 +102,7 @@ export async function recordBankFees(deps: BankFeeDeps, tenantId: string): Promi
     await fetchPaymentFees(deps, tenantId, feeWindow(deps.now()).from);
   }
   for (const { id } of methods.stores) {
-    if ((await recordStore({ ...deps, systemKeyStore }, tenantId, id)) > 0) {
+    if ((await recordStore(deps, tenantId, id)) > 0) {
       announceChange(deps, [{ tenantId, storeId: id }]);
     }
   }

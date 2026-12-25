@@ -38,13 +38,21 @@ export function lineStage(line: ChatLine): ChatMessageStage {
   });
 }
 
-export function lineActions(line: ChatLine, now: number): readonly ChatLineAction[] {
+/** `closed`: nothing more is written in the conversation (`peerGone`). */
+export function lineActions(
+  line: ChatLine,
+  now: number,
+  closed = false,
+): readonly ChatLineAction[] {
   const steps = chatMessageSteps(lineStage(line), {
     mine: line.mine,
     edited: line.edited,
     age: now - line.sentAt,
     voice: line.voice !== null,
-  }).filter((step): step is ChatLineAction => step !== 'react' && step !== 'ack');
+  }).filter(
+    (step): step is ChatLineAction =>
+      step !== 'react' && step !== 'ack' && !(closed && (step === 'reply' || step === 'edit')),
+  );
   // Photos sent with no text leave nothing to copy.
   return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
 }
@@ -105,6 +113,21 @@ export function groupAllows(
     conversation.members.find((member) => member.userId === me) ?? null,
   );
   return chatGroupStep(conversation.kind, stage, step) === null;
+}
+
+/**
+ * Whether a one-to-one chat is with someone whose account is closed: it can still be read, and
+ * nothing more is written in it. The server decides again.
+ */
+export function peerGone(state: ChatState, conversation: ChatConversation): boolean {
+  if (conversation.kind !== 'direct') return false;
+  const peer = conversation.members.find((member) => member.userId !== state.userId);
+  if (peer === undefined) return false;
+  // The server says it with the conversation, and the list of people may be older. Only for a chat
+  // started here that the server has not taken is that list all there is.
+  return state.conversations.has(conversation.id)
+    ? !peer.active
+    : state.people.get(peer.userId)?.active === false;
 }
 
 /** Whether the person runs this group: they rename it and take people out. */

@@ -6,6 +6,7 @@ import { refusalKeyOf } from '@bolusi/core';
 
 import { storeDayBounds } from '@bolusi/schemas';
 
+import type { TicketDetailRow } from '../src/repair/queries.js';
 import type { CustomerListRow, CustomerRow } from '../src/sales/customers.js';
 import type { CustomerTermsRow } from '../src/sales/queries.js';
 import {
@@ -161,6 +162,39 @@ describe('a repaired phone on bon', () => {
       h.cashierId,
     );
     expect(await terms(customerId, bonDueAt!)).toMatchObject({ bonOwed: 0, bonOverdue: 0 });
+  });
+
+  test('its nota says when the bon is to be paid, until it is', async () => {
+    h = await openRepairHarness(9716);
+    const customerId = await konter(1_000_000);
+    const ticketId = await repaired(customerId);
+    const bill = async (by = h.cashierId) =>
+      ((await h.query('getTicket', { ticketId }, by)).rows[0] as TicketDetailRow).bill;
+    // Still here: nothing is owed yet.
+    expect(await bill()).toEqual({ dueAt: null });
+    await later(ticketId);
+    expect(await bill()).toEqual({ dueAt: (await terms(customerId)).bonDueAt });
+    expect((await bill())?.dueAt).not.toBeNull();
+    // Whoever may not read money is told nothing about it.
+    expect(await bill(h.technicianId)).toBeNull();
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'repair.ticket', id: ticketId, label: 'K7Q' },
+        payments: [{ account: 'cash', amount: PRICE }],
+      },
+      h.cashierId,
+    );
+    expect(await bill()).toEqual({ dueAt: null });
+  });
+
+  test('a phone an owner let go unpaid without a bon limit has no due date', async () => {
+    h = await openRepairHarness(9717);
+    const customerId = await konter(0);
+    const ticketId = await repaired(customerId);
+    expect(await later(ticketId, 0, h.ownerId)).toBeNull();
+    const { rows } = await h.query('getTicket', { ticketId }, h.cashierId);
+    expect((rows[0] as TicketDetailRow).bill).toEqual({ dueAt: null });
   });
 
   test('the limit is the owner’s to set, not the counter’s', async () => {

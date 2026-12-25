@@ -75,6 +75,59 @@ export function payInCosts(tables: readonly ReportTable[]): ReportTable[] {
   });
 }
 
+/**
+ * Laba rugi with the pay that reached a closed month late (`late`, now and in the period before)
+ * counted in Biaya toko instead of Koreksi bulan lalu, whose records would show it apart.
+ */
+export function latePayInCosts(
+  tables: readonly ReportTable[],
+  late: { readonly now: number; readonly before: number },
+): ReportTable[] {
+  return tables.map((table) => {
+    if (table.id !== 'profit') return table;
+    const known = table.rows.find((row) => row.term === 'line.correction');
+    // With no correction beside it, the one of the period before is in its total alone.
+    const before = known?.before[0] == null ? 0 : late.before;
+    if (late.now === 0 && before === 0) return table;
+    const move = (row: ReportRow, sign: 1 | -1): ReportRow => ({
+      ...row,
+      values: added(row.values, [sign * late.now]),
+      before: before === 0 ? row.before : added(row.before, [sign * before]),
+    });
+    const blank = (key: ProfitLine | 'correction'): ReportRow => ({
+      key,
+      label: '',
+      term: `line.${key}`,
+      values: [0],
+      before: [key === 'correction' ? null : 0],
+    });
+    const rows = [...table.rows];
+    if (!rows.some((row) => row.term === 'line.costs')) {
+      const next = rows.findIndex(
+        (row) => PROFIT_LINES.indexOf(row.key as ProfitLine) > PROFIT_LINES.indexOf('costs'),
+      );
+      const last = rows.findIndex((row) => row.term === 'line.correction');
+      rows.splice(next >= 0 ? next : last >= 0 ? last : rows.length, 0, blank('costs'));
+    }
+    if (known === undefined) rows.push(blank('correction'));
+    return {
+      ...table,
+      rows: rows
+        .map((row) =>
+          row.term === 'line.costs'
+            ? move(row, 1)
+            : row.term === 'line.correction'
+              ? move(row, -1)
+              : row,
+        )
+        .filter(
+          (row) =>
+            row.term !== 'line.correction' || row.values[0] !== 0 || (row.before[0] ?? 0) !== 0,
+        ),
+    };
+  });
+}
+
 /** Laba rugi's lines with pay counted in Biaya toko, for someone who does not see pay. */
 export function linesWithPayInCosts(
   lines: Readonly<Record<ProfitLine, number>>,

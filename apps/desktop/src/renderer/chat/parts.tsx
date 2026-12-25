@@ -54,12 +54,16 @@ function PhotoOf({
   photo,
   load,
   alt,
+  arriving = false,
 }: {
   readonly photo: ChatAttachment;
   readonly load: ThumbnailLoader;
   readonly alt: string;
+  readonly arriving?: boolean;
 }): React.JSX.Element {
-  return <PhotoFace state={useStaffChatPhoto(load, photo)} labels={photoLabels()} alt={alt} />;
+  return (
+    <PhotoFace state={useStaffChatPhoto(load, photo, arriving)} labels={photoLabels()} alt={alt} />
+  );
 }
 
 /** How many photos a bubble draws; the last tile says how many more there are. */
@@ -68,10 +72,13 @@ const PHOTOS_SHOWN = 4;
 /** A message's photos in its bubble: one large, more two by two. Each opens the viewer on itself. */
 export function MessagePhotos({
   photos,
+  arriving,
   load,
   onOpen,
 }: {
   readonly photos: readonly ChatAttachment[];
+  /** Those the device that sent them is still uploading. */
+  readonly arriving: readonly string[];
   readonly load: ThumbnailLoader;
   readonly onOpen: (index: number) => void;
 }): React.JSX.Element {
@@ -96,7 +103,12 @@ export function MessagePhotos({
             )}
             data-testid="desktop.chat.photo"
           >
-            <PhotoOf photo={photo} load={load} alt={position} />
+            <PhotoOf
+              photo={photo}
+              load={load}
+              alt={position}
+              arriving={arriving.includes(photo.mediaId)}
+            />
             {more > 0 && index === shown.length - 1 ? (
               <span className="absolute inset-0 flex items-center justify-center">
                 <span aria-hidden className="absolute inset-0 bg-text opacity-50" />

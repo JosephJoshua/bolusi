@@ -21,6 +21,8 @@ import {
   type NotaOrderResult,
 } from '../nota-order-fill.js';
 import type { NotaOrderItem, NotaOrderLine } from '../nota-order.js';
+import { useRemovePage } from './remove-page.js';
+import { RepeatNotice, useRepeatAsk } from './repeat-page.js';
 
 export function NotaOrderDialog({
   supplierId,
@@ -39,6 +41,8 @@ export function NotaOrderDialog({
   const [changing, setChanging] = useState<string | null>(null);
   const status = notaOrderStatus(fill);
   const skipped = notaOrderSkippedNote(fill);
+  const removal = useRemovePage(fill.remove, testId);
+  const filling = useRepeatAsk(fill.repeat, 'order', () => onDone(fill.result()), testId);
   // The dialog is for a photo: the camera opens at once, and the dialog waits behind it.
   const opened = useRef(false);
   const { take } = fill;
@@ -55,6 +59,7 @@ export function NotaOrderDialog({
       title={tp('purchasing.notaOrder.title')}
       closeLabel={t('core.action.close')}
       size="lg"
+      unsaved={!none}
       note={
         none || skipped === null
           ? null
@@ -83,7 +88,7 @@ export function NotaOrderDialog({
               label={notaOrderApplyLabel(fill)}
               variant="primary"
               disabled={fill.ready === 0 || fill.busy}
-              onClick={() => onDone(fill.result())}
+              onClick={filling.go}
               data-testid={`${testId}.apply`}
             />
           )}
@@ -92,6 +97,8 @@ export function NotaOrderDialog({
       testId={testId}
     >
       <div className="flex flex-col gap-3">
+        {removal.dialog}
+        {filling.dialog}
         {none ? (
           <p className="text-body text-text-muted" data-testid={`${testId}.start`}>
             {tp('purchasing.notaOrder.start')}
@@ -109,7 +116,7 @@ export function NotaOrderDialog({
                 <IconButton
                   icon={X}
                   label={tp('purchasing.notaOrder.removePage', { number: i + 1 })}
-                  onClick={() => fill.remove(page.mediaId)}
+                  onClick={() => removal.ask({ ...page, number: i + 1 })}
                   data-testid={`${testId}.page.${String(i + 1)}.remove`}
                 />
               </span>
@@ -125,6 +132,9 @@ export function NotaOrderDialog({
               />
             ) : null}
           </div>
+        )}
+        {fill.repeat === null ? null : (
+          <RepeatNotice repeat={fill.repeat} onRemove={removal.ask} testId={`${testId}.repeat`} />
         )}
         {status.text === null ? null : (
           <div className="flex flex-wrap items-center gap-3">

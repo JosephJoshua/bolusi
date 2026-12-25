@@ -966,6 +966,25 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         rows: gudangPayments.filter((p) => p.id === input['paymentId']),
         nextCursor: null,
       }),
+    paymentParties: (input) => {
+      const ids = input['ids'] as readonly string[];
+      return Promise.resolve({
+        rows: [
+          ...[...payments, ...refunds]
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({
+              id: row.id,
+              kind: 'supplier',
+              partyId: row.supplierId,
+              name: suppliers.find((one) => one.id === row.supplierId)?.name ?? null,
+            })),
+          ...gudangPayments
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({ id: row.id, kind: 'gudang', partyId: row.gudangId, name: null })),
+        ],
+        nextCursor: null,
+      });
+    },
     supplierPayment: (input) =>
       Promise.resolve({
         rows: payments.filter((p) => p.id === input['paymentId']).map(paymentRow),
@@ -1326,7 +1345,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         itemId: string;
         text: string;
       }[]) {
-        if (order.lines.some((line) => line.itemId === itemId)) kept.set(notaWord(text), itemId);
+        const word = notaWord(text);
+        if (word !== '' && order.lines.some((line) => line.itemId === itemId))
+          kept.set(word, itemId);
       }
       supplierWords.set(order.supplierId, kept);
       return { orderId: id, orderNumber: order.orderNumber };
@@ -1562,7 +1583,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         itemId: string;
         text: string;
       }[]) {
-        if (lines.some((line) => line.itemId === itemId)) words.set(notaWord(text), itemId);
+        const word = notaWord(text);
+        if (word !== '' && lines.some((line) => line.itemId === itemId)) words.set(word, itemId);
       }
       supplierWords.set(order.supplierId, words);
       const receiptId = receive(order, lines, clock(), (input['note'] as string | null) ?? null);

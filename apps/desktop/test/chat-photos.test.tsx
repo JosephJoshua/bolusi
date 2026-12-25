@@ -1,6 +1,7 @@
 // Photos in a question to Tanya AI (screen-kit/chat-photos.tsx): what goes with which question.
 import {
   draftReceipt,
+  STOP_READY_MS,
   useChat,
   type ChatPhotoParts,
   type QuestionPhoto,
@@ -22,6 +23,9 @@ const refOf = (mediaId: string): MediaRef => ({
   userId: 'u',
   deviceId: 'd',
 });
+
+/** Stop answers only once a tap on it can no longer be the second half of one on Send. */
+const stopReady = () => act(() => new Promise<void>((done) => setTimeout(done, STOP_READY_MS)));
 
 function chat(over: Partial<ChatPhotoParts> = {}) {
   const asked: { question: string; photos: readonly string[]; offered: boolean }[] = [];
@@ -140,6 +144,7 @@ describe('photos in a question', () => {
     const { now, add, asked } = chat();
     await add();
     act(() => now().submit());
+    await stopReady();
     act(() => now().stop());
     act(() => now().again(now().turns[0]!.key));
     expect(asked[1]).toEqual(asked[0]);

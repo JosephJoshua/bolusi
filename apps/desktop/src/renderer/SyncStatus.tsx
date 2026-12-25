@@ -16,6 +16,7 @@ import {
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  refusedOpIds,
   refusedOps,
   SYNC_TITLE_KEY,
   syncLead,
@@ -40,6 +41,7 @@ import { useTick } from '@bolusi/modules/screen-kit';
 import { useMemo, useState } from 'react';
 
 import { BAR_CONTROL } from './TitleBar.js';
+import { UpdateNeeded, useUpdateWhenNeeded } from './updates.js';
 
 // Keyed by what the line says, so photos still waiting never show the all-sent tick.
 const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
@@ -49,6 +51,7 @@ const ICON: Readonly<Record<SyncTitleState, LucideIcon>> = {
   heldForOwner: Clock,
   syncing: RefreshCw,
   offline: CloudOff,
+  unreached: CloudOff,
   attention: CircleAlert,
 };
 
@@ -60,6 +63,7 @@ const TONE: Readonly<Record<SyncTitleState, string | undefined>> = {
   heldForOwner: undefined,
   syncing: undefined,
   offline: undefined,
+  unreached: undefined,
   attention: 'text-chrome-warning',
 };
 
@@ -99,6 +103,7 @@ export function SyncStatusButton({
   readonly onMarkRejectedHandled: (opIds: readonly string[]) => void;
 }): React.JSX.Element {
   const input = useAgedInput(snapshot);
+  useUpdateWhenNeeded(syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded'));
   const state = syncTitleState(input);
   const Icon = ICON[state];
   const title = t(SYNC_TITLE_KEY[state]);
@@ -174,13 +179,17 @@ function SyncStatusDialog({
           ...firstSyncLines(input.firstSync, 'computer'),
           percent: firstSyncPercent(input.firstSync),
         };
-  const markHandled = (): void => onMarkRejectedHandled(refused.map((row) => row.opId));
+  // The notice to update carries its own button: sending again cannot bring the data in.
+  const problems = syncProblems(input);
+  const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
+  const updateOnly = updateNeeded && problems.length === 1;
+  const markHandled = (): void => onMarkRejectedHandled(refusedOpIds(input));
   return (
     <Dialog
       open={open}
       onRequestClose={onClose}
-      title={t(SYNC_TITLE_KEY[syncTitleState(input)])}
-      description={reassuranceMessage(input, 'computer')}
+      title={t(updateOnly ? 'sync.updateNeeded.title' : SYNC_TITLE_KEY[syncTitleState(input)])}
+      description={updateOnly ? undefined : reassuranceMessage(input, 'computer')}
       closeLabel={t('core.action.close')}
       size="md"
       testId="desktop.sync.dialog"
@@ -211,7 +220,7 @@ function SyncStatusDialog({
               data-testid="desktop.sync.rejected.handled"
             />
           </>
-        ) : (
+        ) : updateNeeded ? undefined : (
           <Button
             label={t('sync.action.syncNow')}
             variant={lead === 'syncNow' ? 'primary' : 'secondary'}
@@ -281,15 +290,13 @@ function SyncStatusDialog({
             <Banner tone="warning" message={translateErrorCode(manualError)} />
           </div>
         )}
-        {syncProblems(input).some((problem) => problem.kind === 'deviceUnrecognised') ? (
+        {problems.some((problem) => problem.kind === 'deviceUnrecognised') ? (
           <Banner tone="warning" message={t('auth.pc.unrecognised.body')} />
         ) : null}
         {failedPhotos === 0 ? null : (
           <Banner tone="warning" message={t('sync.pc.mediaFailed', { count: failedPhotos })} />
         )}
-        {syncProblems(input).some((problem) => problem.kind === 'appUpdateNeeded') ? (
-          <Banner tone="warning" message={t('sync.updateNeeded.body')} />
-        ) : null}
+        {updateNeeded ? <UpdateNeeded /> : null}
         {input.quarantined.length === 0 ? null : (
           <Banner tone="warning" message={t('sync.quarantine.body')} />
         )}

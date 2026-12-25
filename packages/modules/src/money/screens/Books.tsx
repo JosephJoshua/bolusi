@@ -4,7 +4,9 @@
  * to the books, and a step per form; an entry is cancelled, never edited. The lists and forms are
  * shared with the PC (book-forms.tsx).
  */
+import { t } from '@bolusi/i18n';
 import {
+  EmptyState,
   Fact,
   FactGrid,
   ListRow,
@@ -198,14 +200,16 @@ export function BooksSurface({
           first={index === 0}
           title={section.title}
           action={
-            <TextButton
-              label={section.addLabel}
-              onPress={() => {
-                setNotice(null);
-                setView({ kind: 'form', entry: section.add });
-              }}
-              testID={`${testID}.${section.id}.add`}
-            />
+            section.add === null ? undefined : (
+              <TextButton
+                label={section.addLabel}
+                onPress={() => {
+                  setNotice(null);
+                  setView({ kind: 'form', entry: section.add! });
+                }}
+                testID={`${testID}.${section.id}.add`}
+              />
+            )
           }
           testID={`${testID}.${section.id}`}
         >
@@ -375,7 +379,25 @@ function BookFormStep({
     onRegisterDiscardGuard,
     testID,
   });
-  const { noBank } = form;
+  // Another device recorded the last one while this step was open: nothing to fill in here.
+  if (form.noBank !== null) {
+    return (
+      <FlowScreen
+        chrome={chrome}
+        title={form.title}
+        dirty={false}
+        onBack={onCancel}
+        primaryLabel={t('core.action.back')}
+        onPrimary={onCancel}
+        busy={false}
+        errorCode={null}
+        onClearError={() => undefined}
+        testID={testID}
+      >
+        <EmptyState title={form.noBank} testID={`${testID}.noBank`} />
+      </FlowScreen>
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
@@ -385,8 +407,6 @@ function BookFormStep({
       overlay={discard.overlay}
       primaryLabel={form.saveLabel}
       onPrimary={() => form.save(onDone)}
-      primaryDisabled={noBank}
-      primaryHint={tm('money.book.noBank')}
       question={form.summary}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}

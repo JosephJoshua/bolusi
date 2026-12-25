@@ -287,7 +287,8 @@ Agreed with the owner before building printing.
   thermal printer, so receipts use the same paper; thermal stays for POS.
 - **Money on the slips:** the intake receipt shows the quoted lines and total;
   the handover slip shows the lines that count (or the cancellation fee) and the
-  total. A down payment ("DP") taken at intake is recorded on the servisan now,
+  total, and always what is still owed, with the due date when it is on bon (a phone
+  lost or let go of has no handover slip). A down payment ("DP") taken at intake is recorded on the servisan now,
   ahead of the payments slice, printed on both slips with what is left to pay,
   and only an owner can change it.
 - **Signatures:** a signature line for the customer and the staff member on both
@@ -296,11 +297,15 @@ Agreed with the owner before building printing.
   logo and the terms of each slip. The logo prints on plain paper and PDF, and
   on dot-matrix only when switched on. The unlock code is never printed.
 - **Reprints** say "Cetak ulang ke-N", and every print is logged on the servisan.
+- **A printer that is off or out of paper:** Windows keeps the job, so the PC watches it for ten
+  seconds, then says it still waits and not to print again. It counts as printed. A cash drawer's
+  pulse is taken off the queue instead, so the drawer never opens later.
 - **Phone-only counters** make a PDF to print through the phone's print dialog
   or share (for example on WhatsApp), on A4 or A5 (remembered per phone).
   Dot-matrix printing is the desktop app's. Android's print dialog does not
   report a cancel, so the phone asks whether the slip printed before logging it;
-  a cancelled first print never makes the real one read "Cetak ulang".
+  a cancelled first print never makes the real one read "Cetak ulang". The share sheet
+  cannot tell either, so a PDF is asked about the same way.
 - **Logo from the gallery:** the store logo is the one picture that may come from
   the phone's gallery. Evidence photos stay camera-only; the lint rule allows the
   photo picker in exactly one file, which feeds only the slip settings screen.
@@ -551,6 +556,15 @@ book for repairs and starts the store's money ledger.
   stores stays an owner's.
 - **Tutup kas per drawer**, daily, with the same blind count; an owner settles
   each drawer's difference on its own.
+- **Uang awal laci (2026-12-25):** what a drawer's first count finds above the
+  book is the money it started with: opening balance, never profit, and no
+  reason asked. A drawer nothing ever moved in records it with that count; after
+  earlier movements an owner confirms it. A first count that is short is an
+  ordinary difference.
+- **Paid on two devices (2026-12-25):** a payment that takes a bill above its
+  charge while another device's payment it had not heard of is on it goes to
+  Perlu dicek ("Pembayaran mungkin tercatat dua kali"). Until an owner looked or
+  one of the two is cancelled, the counter gives nothing back on that bill.
 - **Money out by category** (owner-editable: Listrik, Makan, Transport...), and a
   "Uang masuk lain" with its own categories for owners and Manajer only.
   As built: the business keeps one list of each, which the main owner edits in
@@ -563,7 +577,8 @@ book for repairs and starts the store's money ledger.
   account, with one history filterable by source and method. Staff see only
   their own drawer, blind.
   As built: "Posisi kas" shows each drawer's cash now and each account's money in
-  and out over a period. A cost paid from, or other income received into, a bank
+  and out over a period. Whoever counts blind (no difference to settle, no payment to cancel) is
+  given only the accounts, and reads a settled difference in Riwayat without its amount. A cost paid from, or other income received into, a bank
   account is recorded in "Uang keluar/masuk" by owners only
   (`money.record_account_money`, a decision): no count checks an account, and
   staff do not see those records. QRIS and card machines only take payments.
@@ -1373,7 +1388,8 @@ checked by the server, and the whole sale works offline.
   return shows who asked and who approved.
 - **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
   or chat screenshot. The model only copies lines, quantities and colours; the
-  device matches them with Bolusi's search and learns each buyer's words. The cart is
+  device matches them with Bolusi's search and learns each buyer's words; a line that is
+  not plainly one item is left for the person to pick. The cart is
   filled for review and nothing is sold until Bayar. It uses the "Baca kertas dengan
   AI" switch. Only lines a person matched or changed are learned (this buyer's own
   words win over others'); pasted text is not kept on the server, a screenshot's
@@ -1648,6 +1664,7 @@ server from what the stores already record, never kept on a device.
   sales and other income per month; a person's first Rp 500 juta a year is free (UU HPP). PT
   perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
   20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
+  A repair one of the stores bills another is not omzet: only the customer's own bill is counted.
   A closed month keeps its row; omzet that reaches it late is added to the first open month.
 
 ## Switching over: debts from before Bolusi (2026-12-13)
@@ -2118,14 +2135,17 @@ came first. The connection needs KlikBCA Bisnis and BCA's approval.
   line of its exact amount from a day before to four days after; QRIS by batches that follow each
   other without a gap. Two payments and one line prove neither. The rest stays on the list, and
   Bolusi never flags a payment missing by itself.
-- A file whose balances do not fit its lines is refused, and so is one with a date or amount that
-  cannot be read; the message names the row.
+  A line that names a QRIS, card or Xendit payout never proves a transfer.
+- A file whose balances do not fit its lines is refused, and so is one with a row whose date or
+  amount cannot be read; the message names the row.
+- A store with more than one device needs internet for this: the server says until when the others
+  have reported, and what they recorded that this device has not received yet. While one is out of
+  reach, the file is matched only up to two days before it was last heard.
+- With several bank accounts the owner says which one each QRIS is paid into; the device remembers.
 - An account several stores share needs internet: the server says what each of those stores recorded
   into it (time and amount only), so another store's money is never lent to a payment here. Only
-  someone who may do so at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. The file
-  is matched only up to the last whole day every other device of those stores has reported.
-- For the store's own account the same is asked about its other devices. Without internet it is still
-  matched, with a note that their records could not be checked.
+  someone who may see bank account money, tick payments and see Kas at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. When a device of
+  one of those stores is out of reach, the file is matched up to two days before, as above.
 - Card settlements are still ticked by hand.
 
 ## Servis di luar: sending a phone out for repair (2026-12-24)
@@ -2155,6 +2175,11 @@ earns and pays the other.
   the cost in Kas makes it owed again.
 - Two devices recording the same return while offline make one repair (2026-12-25): the later price
   counts, and what was paid on either stands.
+- One device records the phone lost while another, offline, takes it back and pays (2026-12-25): the
+  return and the payment stand, the servisan stays closed as lost, and an owner sees both changes in
+  Perlu dicek. A device that had heard of the loss cannot take it back.
+- Cash paid for a repair whose return the server refused still counts in Kas (2026-12-25), because it
+  left the drawer. Perlu dicek asks an owner to check it.
 - Perlu dicek lists repairs not priced, not paid in full or paid too much, for whoever records store
   costs. Perkiraan uang counts what is owed as due today.
 - The price comes off the technician's commission, which waits until it is known. Laporan Servisan

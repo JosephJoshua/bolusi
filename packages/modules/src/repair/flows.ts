@@ -1231,6 +1231,23 @@ export function nextPhoneIntakeDraft(
   };
 }
 
+/** The intake of a customer picked on their own page: who they are is known, the rest is asked. */
+export function customerIntakeDraft(customer: {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+}): IntakeDraft {
+  return {
+    ...emptyIntakeDraft(),
+    customer: {
+      kind: 'existing',
+      customerId: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+    },
+  };
+}
+
 /**
  * The intake of a customer who booked: who they are, their phone, what is wrong and the repairs they
  * asked for, all still open to change. Repairs the store no longer offers (`options`) are left out.
@@ -1347,6 +1364,8 @@ export function correctionOptions(
  */
 export function toCorrectionInput(
   ticket: TicketDetailRow,
+  /** The form as it opened: a name or number left as it was takes the servisan's own by now. */
+  initial: IntakeDraft,
   draft: IntakeDraft,
   options: IntakeOptionLists,
   reason: string,
@@ -1360,12 +1379,22 @@ export function toCorrectionInput(
     (ticket.devicePasscode !== null &&
       decodeScreenLock(ticket.devicePasscode).kind === 'unknown' &&
       typed === ticket.devicePasscode);
+  const opened = initial.customer.kind === 'new' ? initial.customer : null;
   return {
     ticketId: ticket.id,
     customer:
       draft.customer.kind === 'existing'
         ? { customerId: draft.customer.customerId }
-        : { name: draft.customer.name.trim(), phone: draft.customer.phone.trim() || null },
+        : {
+            name:
+              draft.customer.name === opened?.name
+                ? ticket.customerName
+                : draft.customer.name.trim(),
+            phone:
+              draft.customer.phone === opened?.phone
+                ? ticket.customerPhone
+                : draft.customer.phone.trim() || null,
+          },
     device: {
       brand: draft.device.brand.trim(),
       model: draft.device.model.trim(),
@@ -1417,8 +1446,10 @@ export function repairTypesStale(
  * what an owner took off it once charged.
  */
 export function amountOwed(
-  row: Pick<TicketSummaryRow, 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced'>,
+  row: Pick<TicketSummaryRow, 'location' | 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced'>,
 ): number {
+  // A lost phone (HP hilang) is charged nothing: everything paid on it goes back.
+  if (row.location === 'lost') return 0;
   // What the money ledger charges once the outcome is settled; the agreed price while it is open.
   return (ticketCharge(row)?.amount ?? row.quoteTotal) - row.reduced;
 }

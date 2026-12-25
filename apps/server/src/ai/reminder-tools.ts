@@ -171,6 +171,7 @@ export const REMINDER_TOOLS = {
     description:
       'Fill in a reminder for the person to switch on: something you say or look up for them later, once or again and again ("ingatkan saya besok", "setiap Senin pagi kirim omset"), or as soon as something happens ("kabari kalau ada pengembalian dana di atas 500 ribu", "kalau stok LCD A15 tinggal 2"). It tells only this person and changes nothing.',
     args: Args,
+    typed: false,
     look: () => ({ kind: 'draft' }),
     async run(args, on) {
       const { person, names } = on;
@@ -219,6 +220,7 @@ export const REMINDER_TOOLS = {
     description:
       'List the reminders (pengingat) the person has set, on or off. They switch one off or delete it under "Pengingat" on this page.',
     args: z.object({}),
+    typed: false,
     look: () => null,
     async run(_args, { db, person, names }) {
       const all = await remindersOf(db, person.userId);

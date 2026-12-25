@@ -9,12 +9,15 @@ import {
 } from '@bolusi/i18n';
 import { PIN_REFUSED, useSignInAgain } from '@bolusi/ui/sign-in-again';
 import { Banner, Button, ConfirmDialog, Dialog, StatePanel } from '@bolusi/ui-web';
-import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock } from 'lucide-react';
+import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock, SearchX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
+import { UnreadFields, useHasUnread } from '../unread-fields.js';
+
+export { overlayOpen, typingInField } from '@bolusi/ui-web';
 
 /** A refused action, in the dialog or pane it came from. */
 export function ActionError({
@@ -85,6 +88,17 @@ export function QueryPanel<TData>({
           />
         );
       }
+      // Often a tapped notification whose record is still on its way: the read runs again as it lands.
+      if (query.code === 'ENTITY_NOT_FOUND') {
+        return (
+          <StatePanel
+            icon={SearchX}
+            title={t('core.notYetHere.title')}
+            hint={t('core.notYetHere.hint')}
+            testId="query.notYetHere"
+          />
+        );
+      }
       return (
         <StatePanel
           icon={FileQuestion}
@@ -109,20 +123,6 @@ export function QueryPanel<TData>({
   }
 }
 
-/** Whether a key press was meant for a field rather than for the page. */
-export function typingInField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
-
-/**
- * Whether a dialog or menu is up: it owns the keyboard, Escape included, so page shortcuts stand
- * down. (A filter's popover is a dialog too; a tooltip is not, so hovering never mutes the keys.)
- */
-export function overlayOpen(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
-}
-
 /** What leaving a task with something typed asks, in the module's words. */
 export interface DiscardCopy {
   readonly title: string;
@@ -131,27 +131,7 @@ export interface DiscardCopy {
   readonly keep: string;
 }
 
-/** One task in a dialog: the refusal above the body, Cancel and the task's own button below. */
-export function TaskDialog({
-  title,
-  description,
-  runner,
-  dirty,
-  discard,
-  onClose,
-  submitLabel,
-  onSubmit,
-  submitDisabled = false,
-  destructive = false,
-  hint,
-  summary,
-  secondary,
-  nothingToKeep = false,
-  remove,
-  size = 'sm',
-  children,
-  testId,
-}: {
+interface TaskDialogProps {
   readonly title: string;
   readonly description?: ReactNode;
   readonly runner: ActionRunner;
@@ -194,11 +174,43 @@ export function TaskDialog({
   readonly size?: 'sm' | 'md' | 'lg' | 'xl';
   readonly children: ReactNode;
   readonly testId: string;
-}): React.JSX.Element {
+}
+
+/** One task in a dialog: the refusal above the body, Cancel and the task's own button below. */
+export function TaskDialog(props: TaskDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <TaskFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function TaskFrame({
+  title,
+  description,
+  runner,
+  dirty,
+  discard,
+  onClose,
+  submitLabel,
+  onSubmit,
+  submitDisabled = false,
+  destructive = false,
+  hint,
+  summary,
+  secondary,
+  nothingToKeep = false,
+  remove,
+  size = 'sm',
+  children,
+  testId,
+}: TaskDialogProps): React.JSX.Element {
   // A task is a screen of its own: opening it drops the toast the page showed.
   useToastScope(`task:${testId}`, { over: true });
   const [asking, setAsking] = useState(false);
-  const requestClose = (): void => (dirty ? setAsking(true) : onClose());
+  const unread = useHasUnread();
+  const blocked = submitDisabled || unread;
+  const requestClose = (): void => (dirty || unread ? setAsking(true) : onClose());
   return (
     <>
       <Dialog
@@ -213,8 +225,9 @@ export function TaskDialog({
           )
         }
         size={size}
+        unsaved={dirty}
         testId={testId}
-        note={hint == null ? undefined : { text: hint, testId: `${testId}.hint` }}
+        note={hint == null || unread ? undefined : { text: hint, testId: `${testId}.hint` }}
         aside={
           remove === undefined && (summary === undefined || summary === null) ? undefined : (
             <>
@@ -245,7 +258,7 @@ export function TaskDialog({
               <Button
                 label={secondary.label}
                 onClick={secondary.onClick}
-                disabled={runner.busy || (secondary.disabled ?? submitDisabled)}
+                disabled={runner.busy || unread || (secondary.disabled ?? submitDisabled)}
                 data-testid={secondary.testId}
               />
             )}
@@ -254,7 +267,7 @@ export function TaskDialog({
               variant={destructive ? 'danger' : 'primary'}
               onClick={onSubmit}
               busy={runner.busy}
-              disabled={submitDisabled}
+              disabled={blocked}
               data-testid={`${testId}.submit`}
             />
           </>
@@ -265,7 +278,7 @@ export function TaskDialog({
           onSubmit={(event) => {
             event.preventDefault();
             // A destructive task is never one Enter away: it takes the button.
-            if (!submitDisabled && !runner.busy && !destructive) onSubmit();
+            if (!blocked && !runner.busy && !destructive) onSubmit();
           }}
         >
           {children}
@@ -291,8 +304,10 @@ export function TaskDialog({
     </>
   );
 }
+export { PageTabs, type PageTab } from './page-tabs.js';
 export { EverywhereDialog } from './everywhere.js';
 export { HistoryButton } from './history-button.js';
+export { RecordName } from './record-name.js';
 export { SCAN_GAP_MS, SCAN_MIN_KEYS, useScanner, type Scanner } from './scanner.js';
 
 /**

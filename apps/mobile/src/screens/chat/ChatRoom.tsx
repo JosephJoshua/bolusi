@@ -11,6 +11,7 @@ import {
   lineReacts,
   reactionCounts,
   namesOf,
+  peerGone,
   personFace,
   type ChatLineAction,
 } from '@bolusi/device/models/chat/rules';
@@ -64,13 +65,11 @@ import {
   touch,
   border,
   AppShell,
-  Banner,
   ChatComposer,
   ConfirmSheet,
   Icon,
   ListRow,
   SegmentedControl,
-  PhotoViewer,
   Sheet,
   Text,
   ValueText,
@@ -83,12 +82,15 @@ import {
   space,
   type,
   type IconName,
+  useOutOfSight,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ChatFaceView, TickIcon } from './parts.js';
-import { ChatPhoto, ChatPhotoGrid } from './photos.js';
+import { NotDoneBanner, WaitingBanner } from './banners.js';
+import { ChatPhoto, ChatPhotoGrid, ChatPhotoViewer } from './photos.js';
+import { useAppInFront, useRoomSizes } from './room-size.js';
 import { ChatCardRow } from './card.js';
 import { SwipeToReply } from './swipe.js';
 import { ChatFileRow, ChatStagedFile } from './file.js';
@@ -112,8 +114,8 @@ export interface ChatRoomProps {
   readonly onSearch: () => void;
   /** The person may send announcements (the server decides in the end). */
   readonly canAnnounce?: boolean | undefined;
-  /** Puts text on the device's clipboard; absent where the device cannot. */
-  readonly copyText?: ((text: string) => void) | undefined;
+  /** Puts text on the device's clipboard. */
+  readonly copyText: (text: string) => void;
   /** The camera, the gallery and the photos themselves; absent where the device has none. */
   readonly photos?: StaffChatPhotos | undefined;
   /** The microphone, the player and the voice notes themselves; absent where the device has none. */
@@ -125,6 +127,9 @@ export interface ChatRoomProps {
   /** Records sent as cards: where one is found, how it reads here and what opens it. */
   readonly cards?: StaffChatCards | undefined;
 }
+
+/** A conversation the server has not taken yet. */
+const NOTHING_HERE = { unread: 0, lastSeq: 0 };
 
 const useNoRecorder = (): undefined => undefined;
 
@@ -187,8 +192,9 @@ export function ChatRoom({
   files,
   cards,
 }: ChatRoomProps): React.JSX.Element {
-  // The microphone lives as long as this conversation is open, and no longer.
-  const recorder = (voices?.useRecorder ?? useNoRecorder)();
+  // The microphone lives as long as this conversation is open and in sight, and no longer.
+  const deviceRecorder = (voices?.useRecorder ?? useNoRecorder)();
+  const recorder = useOutOfSight() ? undefined : deviceRecorder;
   const roomVoices = useMemo(
     () => (voices === undefined ? undefined : { recorder, keep: voices.keep }),
     [recorder, voices],
@@ -200,6 +206,19 @@ export function ChatRoom({
     [state, conversationId, names, now],
   );
   const list = useRef<FlatList<ChatEntry>>(null);
+  // Scrolled up from the newest line: a button brings the person back down, and nothing new
+  // counts as seen until they are there.
+  const [away, setAway] = useState(false);
+  const scrolled = useRef(0);
+  // A message to show may be older than anything held: the older pages are fetched one after
+  // another until it is here, then it is brought into view and marked for a moment.
+  const [seeking, setSeeking] = useState(find ?? null);
+  const inFront = useAppInFront();
+  const sizes = useRoomSizes();
+  const [noticeTall, setNoticeTall] = useState(0);
+  const [targetTall, setTargetTall] = useState(0);
+  const writing = useRef<ScrollView>(null);
+  const { unread, lastSeq } = state.conversations.get(conversationId) ?? NOTHING_HERE;
   const naming = useMemo(
     () =>
       conversation === undefined
@@ -210,8 +229,12 @@ export function ChatRoom({
   const room = useStaffChatRoom({
     actions: controller,
     conversationId,
-    unread: state.conversations.get(conversationId)?.unread ?? 0,
+    draft: state.drafts.get(conversationId) ?? '',
+    unread,
+    lastSeq,
+    seen: inFront && !away && seeking === null,
     onSent: useCallback(() => {
+      setAway(false);
       list.current?.scrollToOffset({ offset: 0, animated: true });
       // Again once a photo's bubble has its height, so the newest line ends up whole on show.
       setTimeout(() => list.current?.scrollToOffset({ offset: 0, animated: false }), 250);
@@ -225,6 +248,13 @@ export function ChatRoom({
     naming,
     canAnnounce: canAnnounce && conversation !== undefined && conversation.kind !== 'direct',
   });
+  // The search for a record takes the list's place, which is then drawn anew from its newest line.
+  const pickingCard = room.pickingCard;
+  useEffect(() => {
+    if (!pickingCard) return;
+    scrolled.current = 0;
+    setAway(false);
+  }, [pickingCard]);
   const voiceLevel = useVoiceLevel(room.voice);
   const voiceTrouble =
     room.voice.state.kind === 'problem'
@@ -266,20 +296,25 @@ export function ChatRoom({
     [state, names, conversationId],
   );
 
+  const closed = conversation !== undefined && peerGone(state, conversation);
+
   const targetOf = (entry: MessageEntry): StaffChatTarget => ({
     messageId: entry.line.id,
     author: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
     text: entry.said,
   });
 
+  // Raised by each press that goes on in the field, the same message picked again included.
+  const [toField, setToField] = useState(0);
   const run = (action: ChatLineAction, entry: MessageEntry): void => {
     setPicked(null);
+    if (action === 'reply' || action === 'edit') setToField((times) => times + 1);
     switch (action) {
       case 'reply':
         room.reply(targetOf(entry));
         return;
       case 'copy':
-        copyText?.(entry.line.body);
+        copyText(entry.line.body);
         return;
       case 'edit':
         room.edit({ ...targetOf(entry), text: entry.line.body });
@@ -363,7 +398,10 @@ export function ChatRoom({
     const index = entriesRef.current.findIndex(
       (entry) => entry.kind === 'message' && entry.line.id === messageId,
     );
-    if (index < 0) return;
+    if (index < 0) {
+      setSeeking(messageId);
+      return;
+    }
     list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
     setFound(messageId);
   }, []);
@@ -372,31 +410,30 @@ export function ChatRoom({
     const timer = setTimeout(() => setFound(null), markedFor.current);
     return () => clearTimeout(timer);
   }, [found]);
-  // A message found by a search may be older than anything held: the older pages are fetched one
-  // after another until it is here, then it is shown as a pressed quote's message is.
-  const [seeking, setSeeking] = useState(find ?? null);
   const loadOlder = room.loadOlder;
   useEffect(() => {
     if (seeking === null) return;
     if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
       setSeeking(null);
+      setAway(true);
       // After the rows are laid out, so the list knows where the message is.
       setTimeout(() => {
         jump(seeking);
         markedFor.current = ARRIVED_MS;
       }, 50);
+      // A message close to the newest one needs no scrolling, and the list then says nothing.
+      setTimeout(() => setAway(scrolled.current > AWAY_AT), 600);
     } else if (!hasOlder || room.older === 'offline' || room.older === 'failed') {
       setSeeking(null);
     } else if (room.older === 'idle') {
       loadOlder();
     }
   }, [seeking, entries, hasOlder, room.older, loadOlder, jump]);
-  // Scrolled up from the newest line: a button brings the person back down.
-  const [away, setAway] = useState(false);
   const renderEntry = useCallback(
     ({ item, index }: { readonly item: ChatEntry; readonly index: number }) => (
       <Entry
         entry={item}
+        closed={closed}
         apart={apartFrom(item, entriesRef.current[index + 1])}
         onPick={setPicked}
         onReactions={setReacted}
@@ -415,7 +452,7 @@ export function ChatRoom({
         cards={cards}
       />
     ),
-    [act, ack, finishTask, jump, found, loadPhoto, openPhoto, voices, videos, files, cards],
+    [act, ack, closed, finishTask, jump, found, loadPhoto, openPhoto, voices, videos, files, cards],
   );
   // The list follows the message as confirmations arrive while it is open.
   const liveLine = (entry: MessageEntry): MessageEntry['line'] => {
@@ -443,12 +480,7 @@ export function ChatRoom({
     else setChoosingSource(true);
   };
 
-  const pickedActions =
-    picked === null
-      ? []
-      : lineActions(picked.line, now).filter(
-          (action) => action !== 'copy' || copyText !== undefined,
-        );
+  const pickedActions = picked === null ? [] : lineActions(picked.line, now, closed);
   const target = room.editing ?? room.replying;
 
   // Choosing a record to send takes the whole screen, as the search does everywhere else.
@@ -468,6 +500,18 @@ export function ChatRoom({
       />
     );
   }
+
+  const notice =
+    refused !== undefined ? (
+      <NotDoneBanner
+        notice={refused}
+        copyText={copyText}
+        onSeen={controller.discard}
+        messageMaxHeight={sizes.notice}
+      />
+    ) : waiting > 0 && offline ? (
+      <WaitingBanner count={waiting} shared={controller.shared()} />
+    ) : null;
 
   return (
     <AppShell
@@ -499,260 +543,267 @@ export function ChatRoom({
         </View>
       }
       banner={
-        refused !== undefined ? (
-          <Banner
-            variant="danger"
-            message={refused.text}
-            actionLabel={t('auth.chat.notDone.seen')}
-            onAction={() => controller.discard(refused.changeId)}
-            testID="chat-not-done"
-          />
-        ) : waiting > 0 && offline ? (
-          <Banner
-            variant="warning"
-            message={t('auth.chat.waitingNote', { count: waiting })}
-            testID="chat-waiting"
-          />
-        ) : undefined
+        notice === null ? undefined : (
+          <View onLayout={(event) => setNoticeTall(event.nativeEvent.layout.height)}>{notice}</View>
+        )
       }
       bottomAction={
-        <View style={styles.composer}>
-          {target === null ? null : (
-            <View style={styles.target} testID="chat-target">
-              <View style={styles.targetBar} />
-              <View style={styles.targetWords}>
-                <Text style={styles.targetTitle}>
-                  {room.editing !== null
-                    ? t('auth.chat.editing')
-                    : t('auth.chat.replyingTo', { name: target.author })}
-                </Text>
-                <ValueText lines={1} style={styles.targetText}>
-                  {target.text}
-                </ValueText>
-              </View>
-              <ActionChip
-                icon="close"
-                label={t('auth.chat.stopReply')}
-                labelShown={false}
-                onPress={room.cancel}
-                testID="chat-target-close"
-              />
-            </View>
-          )}
-          {room.photos.length === 0 || loadPhoto === undefined ? null : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.staged}
-              keyboardShouldPersistTaps="handled"
-              testID="chat-staged"
-            >
-              {room.photos.map((photo) => (
-                <View key={photo.mediaId} style={styles.stagedTile}>
-                  <ChatPhoto
-                    photo={photo}
-                    load={loadPhoto}
-                    testID={`chat-staged-${photo.mediaId}`}
-                  />
-                  <View style={styles.stagedRemove}>
-                    <ActionChip
-                      icon="close"
-                      label={t('auth.chat.photo.remove')}
-                      labelShown={false}
-                      onPress={() => room.removePhoto(photo.mediaId)}
-                      testID={`chat-staged-remove-${photo.mediaId}`}
-                    />
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-          )}
-          {room.video === null ? null : (
-            <View style={styles.stagedVideo} testID="chat-staged">
-              <ChatVideoRow video={room.video} testID="chat-staged-video" />
-              <ActionChip
-                icon="close"
-                label={t('auth.chat.video.remove')}
-                labelShown={false}
-                onPress={() => room.removePhoto(room.video?.mediaId ?? '')}
-                testID="chat-staged-remove-video"
-              />
-            </View>
-          )}
-          {room.file === null ? null : (
-            <View style={styles.stagedVideo} testID="chat-staged">
-              <ChatStagedFile file={room.file} testID="chat-staged-file" />
-              <ActionChip
-                icon="close"
-                label={t('auth.chat.file.remove')}
-                labelShown={false}
-                onPress={() => room.removePhoto(room.file?.mediaId ?? '')}
-                testID="chat-staged-remove-file"
-              />
-            </View>
-          )}
-          {room.card === null ? null : (
-            <View style={styles.stagedVideo} testID="chat-staged">
-              <ChatCardRow
-                card={{
-                  kind: room.card.kind as ChatCardKind,
-                  id: room.card.id,
-                  title: room.card.title,
-                  storeId: null,
-                }}
-                staged
-                testID="chat-staged-card"
-              />
-              <ActionChip
-                icon="close"
-                label={t('auth.chat.card.remove')}
-                labelShown={false}
-                onPress={room.removeCard}
-                testID="chat-staged-remove-card"
-              />
-            </View>
-          )}
-          {room.announcing ? (
-            <View style={styles.announcing} testID="chat-announcing">
-              <Icon name="announcement" size={size.iconInline} color={color.primary} />
-              <Text style={styles.announcingText}>{t('auth.chat.announce.staged')}</Text>
-              <ActionChip
-                icon="close"
-                label={t('auth.chat.announce.remove')}
-                labelShown={false}
-                onPress={() => room.announce(false)}
-                testID="chat-announce-remove"
-              />
-            </View>
-          ) : null}
-          {room.fileTrouble === null ? null : (
-            <Text style={styles.photoFailed} testID="chat-file-trouble">
-              {t(
-                room.fileTrouble === 'tooLarge'
-                  ? 'auth.chat.file.tooLarge'
-                  : 'auth.chat.file.notKept',
-              )}
-            </Text>
-          )}
-          {room.photoFailed ? (
-            <Text style={styles.photoFailed} testID="chat-photo-failed">
-              {t(
-                videos?.record === undefined ? 'auth.chat.photo.failed' : 'auth.chat.video.failed',
-              )}
-            </Text>
-          ) : null}
-          {voiceTrouble === null ? null : (
-            <Text style={styles.photoFailed} testID="chat-voice-trouble">
-              {voiceTrouble}
-            </Text>
-          )}
-          {room.naming.length === 0 ? null : (
-            <View
-              style={styles.naming}
-              accessibilityLabel={t('auth.chat.mention.list')}
-              testID="chat-naming"
-            >
-              {room.naming.map((person, at) => (
-                <Pressable
-                  key={person.userId}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('auth.chat.mention.pick', { name: person.name })}
-                  onPress={() => room.name(person)}
-                  style={({ pressed }) => [
-                    styles.namingRow,
-                    at > 0 ? styles.namingNext : null,
-                    pressed ? styles.namingPressed : null,
-                  ]}
-                  testID={`chat-name-${person.userId}`}
-                >
-                  <ChatFaceView face={personFace(person.userId, person.name)} />
-                  <ValueText lines={1} style={styles.namingName}>
-                    {person.name}
+        closed ? (
+          <View style={styles.closed} testID="chat-closed">
+            <Icon name="ban" size={size.iconInline} color={color.textMuted} />
+            <Text style={styles.closedText}>{t('auth.chat.peerGone', { name: title })}</Text>
+          </View>
+        ) : (
+          <>
+            {/* Over what scrolls, so what is answered stays in sight on a short screen. */}
+            {target === null ? null : (
+              <View
+                style={styles.target}
+                onLayout={(event) => setTargetTall(event.nativeEvent.layout.height)}
+                testID="chat-target"
+              >
+                <View style={styles.targetBar} />
+                <View style={styles.targetWords}>
+                  <Text style={styles.targetTitle}>
+                    {room.editing !== null
+                      ? t('auth.chat.editing')
+                      : t('auth.chat.replyingTo', { name: target.author })}
+                  </Text>
+                  <ValueText lines={1} style={styles.targetText}>
+                    {target.text}
                   </ValueText>
-                </Pressable>
-              ))}
-            </View>
-          )}
-          {room.voice.busy ? (
-            <VoicePanel
-              recording={room.voice.state.kind === 'recording'}
-              level={voiceLevel}
-              state={room.voice.state.kind}
-              title={
-                room.voice.state.kind === 'recording'
-                  ? `${t('auth.chat.voice.recording')} ${voiceLength(room.voice.state.seconds * 1000)}`
-                  : room.voice.state.kind === 'writing'
-                    ? t('auth.chat.voice.keeping')
-                    : t('auth.chat.voice.record')
-              }
-              cancel={{ label: t('auth.chat.voice.cancel'), onPress: room.voice.cancel }}
-              done={{ label: t('auth.chat.composer.send'), onPress: room.voice.finish }}
-              testID="chat-voice"
-            />
-          ) : (
-            <ChatComposer
-              speak={
-                room.canRecord
-                  ? {
-                      label: t('auth.chat.voice.record'),
-                      onPress: () => {
-                        room.voice.dismiss();
-                        room.voice.start();
-                      },
-                    }
-                  : undefined
-              }
-              attach={
-                loadPhoto === undefined || room.photoSources.length === 0
-                  ? undefined
-                  : {
-                      icon:
-                        room.photoSources.includes('pdf') || room.photoSources.includes('card')
-                          ? 'attachment'
-                          : 'camera',
-                      label: addLabel,
-                      onPress: addPhoto,
-                    }
-              }
-              value={room.text}
-              onChangeText={room.setText}
-              placeholder={t(
-                room.photos.length > 0 ||
-                  room.video !== null ||
-                  room.file !== null ||
-                  room.card !== null
-                  ? 'auth.chat.composer.caption'
-                  : 'auth.chat.composer.placeholder',
+                </View>
+                <ActionChip
+                  icon="close"
+                  label={t('auth.chat.stopReply')}
+                  labelShown={false}
+                  onPress={room.cancel}
+                  testID="chat-target-close"
+                />
+              </View>
+            )}
+            <ScrollView
+              ref={writing}
+              style={{
+                maxHeight: sizes.writing(
+                  (notice === null ? 0 : noticeTall) + (target === null ? 0 : targetTall),
+                ),
+              }}
+              contentContainerStyle={styles.composer}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              // Where it does not all fit, its end is on show: the field's last line and its button.
+              onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
+              testID="chat-writing"
+            >
+              {room.photos.length === 0 || loadPhoto === undefined ? null : (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.staged}
+                  keyboardShouldPersistTaps="handled"
+                  testID="chat-staged"
+                >
+                  {room.photos.map((photo) => (
+                    <View key={photo.mediaId} style={styles.stagedTile}>
+                      <ChatPhoto
+                        photo={photo}
+                        load={loadPhoto}
+                        testID={`chat-staged-${photo.mediaId}`}
+                      />
+                      <View style={styles.stagedRemove}>
+                        <ActionChip
+                          icon="close"
+                          label={t('auth.chat.photo.remove')}
+                          labelShown={false}
+                          onPress={() => room.removePhoto(photo.mediaId)}
+                          testID={`chat-staged-remove-${photo.mediaId}`}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </ScrollView>
               )}
-              accessibilityLabel={t('auth.chat.composer.field')}
-              maxLength={CHAT_BODY_MAX}
-              onSend={room.submit}
-              canSend={room.canSend}
-              send={t('auth.chat.composer.send')}
-              testID="chat-composer"
-            />
-          )}
-        </View>
+              {room.video === null ? null : (
+                <View style={styles.stagedVideo} testID="chat-staged">
+                  <ChatVideoRow video={room.video} testID="chat-staged-video" />
+                  <ActionChip
+                    icon="close"
+                    label={t('auth.chat.video.remove')}
+                    labelShown={false}
+                    onPress={() => room.removePhoto(room.video?.mediaId ?? '')}
+                    testID="chat-staged-remove-video"
+                  />
+                </View>
+              )}
+              {room.file === null ? null : (
+                <View style={styles.stagedVideo} testID="chat-staged">
+                  <ChatStagedFile file={room.file} testID="chat-staged-file" />
+                  <ActionChip
+                    icon="close"
+                    label={t('auth.chat.file.remove')}
+                    labelShown={false}
+                    onPress={() => room.removePhoto(room.file?.mediaId ?? '')}
+                    testID="chat-staged-remove-file"
+                  />
+                </View>
+              )}
+              {room.card === null ? null : (
+                <View style={styles.stagedVideo} testID="chat-staged">
+                  <ChatCardRow
+                    card={{
+                      kind: room.card.kind as ChatCardKind,
+                      id: room.card.id,
+                      title: room.card.title,
+                      storeId: null,
+                    }}
+                    staged
+                    testID="chat-staged-card"
+                  />
+                  <ActionChip
+                    icon="close"
+                    label={t('auth.chat.card.remove')}
+                    labelShown={false}
+                    onPress={room.removeCard}
+                    testID="chat-staged-remove-card"
+                  />
+                </View>
+              )}
+              {room.announcing ? (
+                <View style={styles.announcing} testID="chat-announcing">
+                  <Icon name="announcement" size={size.iconInline} color={color.primary} />
+                  <Text style={styles.announcingText}>{t('auth.chat.announce.staged')}</Text>
+                  <ActionChip
+                    icon="close"
+                    label={t('auth.chat.announce.remove')}
+                    labelShown={false}
+                    onPress={() => room.announce(false)}
+                    testID="chat-announce-remove"
+                  />
+                </View>
+              ) : null}
+              {room.fileTrouble === null ? null : (
+                <Text style={styles.photoFailed} testID="chat-file-trouble">
+                  {t(
+                    room.fileTrouble === 'tooLarge'
+                      ? 'auth.chat.file.tooLarge'
+                      : 'auth.chat.file.notKept',
+                  )}
+                </Text>
+              )}
+              {room.photoFailed ? (
+                <Text style={styles.photoFailed} testID="chat-photo-failed">
+                  {t(
+                    videos?.record === undefined
+                      ? 'auth.chat.photo.failed'
+                      : 'auth.chat.video.failed',
+                  )}
+                </Text>
+              ) : null}
+              {voiceTrouble === null ? null : (
+                <Text style={styles.photoFailed} testID="chat-voice-trouble">
+                  {voiceTrouble}
+                </Text>
+              )}
+              {room.naming.length === 0 ? null : (
+                <View
+                  style={styles.naming}
+                  accessibilityLabel={t('auth.chat.mention.list')}
+                  testID="chat-naming"
+                >
+                  {room.naming.map((person, at) => (
+                    <Pressable
+                      key={person.userId}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('auth.chat.mention.pick', { name: person.name })}
+                      onPress={() => room.name(person)}
+                      style={({ pressed }) => [
+                        styles.namingRow,
+                        at > 0 ? styles.namingNext : null,
+                        pressed ? styles.namingPressed : null,
+                      ]}
+                      testID={`chat-name-${person.userId}`}
+                    >
+                      <ChatFaceView face={personFace(person.userId, person.name)} />
+                      <ValueText lines={1} style={styles.namingName}>
+                        {person.name}
+                      </ValueText>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              {room.voice.busy ? (
+                <VoicePanel
+                  recording={room.voice.state.kind === 'recording'}
+                  level={voiceLevel}
+                  state={room.voice.state.kind}
+                  title={
+                    room.voice.state.kind === 'recording'
+                      ? `${t('auth.chat.voice.recording')} ${voiceLength(room.voice.state.seconds * 1000)}`
+                      : room.voice.state.kind === 'writing'
+                        ? t('auth.chat.voice.keeping')
+                        : t('auth.chat.voice.record')
+                  }
+                  cancel={{ label: t('auth.chat.voice.cancel'), onPress: room.voice.cancel }}
+                  done={{ label: t('auth.chat.composer.send'), onPress: room.voice.finish }}
+                  testID="chat-voice"
+                />
+              ) : (
+                <ChatComposer
+                  speak={
+                    room.canRecord
+                      ? {
+                          label: t('auth.chat.voice.record'),
+                          onPress: () => {
+                            room.voice.dismiss();
+                            room.voice.start();
+                          },
+                        }
+                      : undefined
+                  }
+                  attach={
+                    loadPhoto === undefined || room.photoSources.length === 0
+                      ? undefined
+                      : {
+                          icon:
+                            room.photoSources.includes('pdf') || room.photoSources.includes('card')
+                              ? 'attachment'
+                              : 'camera',
+                          label: addLabel,
+                          onPress: addPhoto,
+                        }
+                  }
+                  value={room.text}
+                  onChangeText={room.setText}
+                  placeholder={t(
+                    room.photos.length > 0 ||
+                      room.video !== null ||
+                      room.file !== null ||
+                      room.card !== null
+                      ? 'auth.chat.composer.caption'
+                      : 'auth.chat.composer.placeholder',
+                  )}
+                  accessibilityLabel={t('auth.chat.composer.field')}
+                  maxLength={CHAT_BODY_MAX}
+                  onSend={room.submit}
+                  canSend={room.canSend}
+                  focusCount={toField}
+                  send={t('auth.chat.composer.send')}
+                  testID="chat-composer"
+                />
+              )}
+            </ScrollView>
+          </>
+        )
       }
       overlay={
-        viewing !== null && loadPhoto !== undefined ? (
-          <PhotoViewer
-            photos={viewing.photos.map((photo) => ({ key: photo.mediaId, label: viewing.from }))}
+        viewing !== null && photos !== undefined ? (
+          <ChatPhotoViewer
+            photos={viewing.photos}
             initialIndex={viewing.index}
-            renderImage={(index) => {
-              const photo = viewing.photos[index];
-              return photo === undefined ? null : (
-                <ChatPhoto photo={photo} load={loadPhoto} full testID={`chat-viewer-${index}`} />
-              );
-            }}
+            from={viewing.from}
+            kit={photos}
             onClose={() => setViewing(null)}
-            labels={{
-              close: t('core.action.close'),
-              share: t('core.action.close'),
-              position: (index, total) => t('auth.chat.photo.position', { index, total }),
-              shareFailed: '',
-            }}
-            testID="chat-viewer"
           />
         ) : choosingSource ? (
           <Sheet
@@ -1046,7 +1097,10 @@ export function ChatRoom({
           keyExtractor={entryKey}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.lines}
-          onScroll={(event) => setAway(event.nativeEvent.contentOffset.y > AWAY_AT)}
+          onScroll={(event) => {
+            scrolled.current = event.nativeEvent.contentOffset.y;
+            setAway(scrolled.current > AWAY_AT);
+          }}
           scrollEventThrottle={64}
           // Reaching the top brings the older messages, as scrolling up does in any chat.
           onEndReached={() => {
@@ -1097,12 +1151,26 @@ export function ChatRoom({
           <View style={styles.newest} pointerEvents="box-none">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('auth.chat.newest')}
-              onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+              accessibilityLabel={
+                unread > 0 ? t('auth.chat.newestCount', { count: unread }) : t('auth.chat.newest')
+              }
+              onPress={() => {
+                setAway(false);
+                list.current?.scrollToOffset({ offset: 0, animated: true });
+              }}
               hitSlop={space.xs}
-              style={({ pressed }) => [styles.newestButton, pressed ? styles.pressed : null]}
+              style={({ pressed }) => [
+                styles.newestButton,
+                unread > 0 ? styles.newestNew : null,
+                pressed ? styles.pressed : null,
+              ]}
               testID="chat-newest"
             >
+              {unread > 0 ? (
+                <Text style={styles.newestText}>
+                  {t('auth.chat.newestCount', { count: unread })}
+                </Text>
+              ) : null}
               <Icon name="expand" size={size.iconInline + space.xs} color={color.primary} />
             </Pressable>
           </View>
@@ -1171,6 +1239,7 @@ const STAGED = 72;
 export const Entry = memo(function Entry({
   entry,
   readOnly = false,
+  closed = false,
   removed = null,
   onPick,
   onReactions,
@@ -1192,6 +1261,8 @@ export const Entry = memo(function Entry({
   readonly entry: ChatEntry;
   /** Only read, as an owner looking over a conversation does: nothing on it is pressed. */
   readonly readOnly?: boolean;
+  /** Nothing more is written in the conversation: no answer by swiping. */
+  readonly closed?: boolean;
   /** "Dihapus hari ini 12.39" on a deleted message an owner reads as it was written. */
   readonly removed?: string | null;
   readonly onPick: (entry: MessageEntry) => void;
@@ -1260,8 +1331,9 @@ export const Entry = memo(function Entry({
       {line.edited && !line.deleted ? (
         <Text style={styles.meta}>{t('auth.chat.edited')}</Text>
       ) : null}
-      {wordless && line.tick === 'waiting' && entry.tickLabel !== null ? (
-        <Text style={styles.meta}>{entry.tickLabel}</Text>
+      {((wordless && line.tick === 'waiting') || line.tick === 'uploading') &&
+      entry.tickLabel !== null ? (
+        <Text style={styles.meta}>{`${entry.tickLabel} ·`}</Text>
       ) : null}
       <Text style={styles.meta}>{entry.time}</Text>
       {line.tick === null || entry.tickLabel === null || line.deleted ? null : (
@@ -1269,7 +1341,8 @@ export const Entry = memo(function Entry({
       )}
     </View>
   );
-  const answers = !readOnly && !line.deleted && lineActions(line, Date.now()).includes('reply');
+  const answers =
+    !readOnly && !line.deleted && !closed && lineActions(line, Date.now()).includes('reply');
   const quoted = line.quote;
   return (
     <SwipeToReply onReply={answers ? () => onAct('reply', entry) : undefined}>
@@ -1374,6 +1447,7 @@ export const Entry = memo(function Entry({
             {line.media.length > 0 && loadPhoto !== undefined ? (
               <ChatPhotoGrid
                 photos={line.media}
+                arriving={line.arriving}
                 load={loadPhoto}
                 onOpen={(index) => onOpenPhoto(entry, index)}
                 onLongPress={open}
@@ -1597,6 +1671,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  newestNew: { width: undefined, flexDirection: 'row', gap: space.xs, paddingHorizontal: space.md },
+  newestText: { ...type.bodySm, fontWeight: '600', color: color.primary },
+  closed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+    minHeight: touch.min,
+  },
+  closedText: { ...type.bodySm, flexShrink: 1, color: color.textMuted },
   apart: { marginTop: space.sm },
   // The list reaches the screen's edges, so a swiped message slides under the edge and the lines
   // scroll up to the bars; the room the shell leaves around a page is given back inside the list.
@@ -1758,7 +1842,7 @@ const styles = StyleSheet.create({
     paddingRight: space.sm,
   },
   composer: { gap: space.sm },
-  target: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  target: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingBottom: space.sm },
   targetBar: {
     width: 3,
     alignSelf: 'stretch',

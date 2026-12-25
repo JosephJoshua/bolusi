@@ -105,6 +105,13 @@ describe('scopeMatchesConnection (api/01-sync §4.3 pull scope = fan-out scope)'
   test('same tenant + OTHER store does not match', () => {
     expect(scopeMatchesConnection({ tenantId: 'A', storeId: 'store2' }, conn)).toBe(false);
   });
+  test('a scope that names devices matches those alone, and never another tenant', () => {
+    const scope = (deviceIds: string[], tenantId = 'A') => ({ tenantId, storeId: null, deviceIds });
+    expect(scopeMatchesConnection(scope(['d', 'e']), conn)).toBe(true);
+    expect(scopeMatchesConnection(scope(['e']), conn)).toBe(false);
+    expect(scopeMatchesConnection(scope([]), conn)).toBe(false);
+    expect(scopeMatchesConnection(scope(['d'], 'B'), conn)).toBe(false);
+  });
   test('OTHER tenant never matches — not even a tenant-scoped poke', () => {
     expect(scopeMatchesConnection({ tenantId: 'B', storeId: 'store1' }, conn)).toBe(false);
     expect(scopeMatchesConnection({ tenantId: 'B', storeId: null }, conn)).toBe(false);

@@ -39,6 +39,7 @@ import { fire, type RenderResult } from '../../../packages/ui/test/render.js';
 import { createSessionRepairRuntime, repairMediaSeamsFor } from '@bolusi/device/bootstrap/repair';
 import { __emitHardwareBack, __resetHardwareBack } from './doubles/react-native.js';
 import {
+  answerFirstAsks,
   bootFixture,
   closeClientDb,
   COUNTER_REPAIR_PERMISSIONS,
@@ -137,6 +138,7 @@ async function signedIn(
         mounted.query(storeKind === 'store' ? 'repair.board.newIntake' : 'inventory.list') !== null,
     ),
   ).toBe(true);
+  await answerFirstAsks(mounted);
   return mounted;
 }
 

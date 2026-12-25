@@ -113,6 +113,27 @@ test('a breakdown by store carries bars against its largest row', () => {
   });
 });
 
+test('a row of none and the folded tail are named by the app, whatever the server wrote', () => {
+  const rows = (by: 'technician' | 'brand', key: string, more = {}) =>
+    drawn([
+      {
+        measure: 'repair.open',
+        unit: 'count',
+        from: '2026-12-01',
+        to: '2026-12-01',
+        by,
+        stores: [{ id: STORE, name: 'Sentani' }],
+        rows: [{ key, label: 'server', value: 1, ...more }],
+        total: 1,
+      },
+    ])[0]!.rows[0]!.label;
+  expect(rows('technician', '')).toBe('Belum ada teknisi');
+  expect(rows('brand', '')).toBe('Tanpa merek');
+  expect(rows('brand', AI_REST_ROW_KEY, { folded: 3 })).toBe('3 merek lain');
+  // From a server that does not say how many it folded.
+  expect(rows('brand', AI_REST_ROW_KEY)).toBe('server');
+});
+
 test('a breakdown by day becomes a column for every day, a day with none at 0', () => {
   const figures = drawn([
     {

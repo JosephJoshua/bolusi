@@ -2,6 +2,8 @@
 // through the server, puts each photo, signature or video step in front of it, and listens for
 // what comes back, which the window then keeps like its own webcam photo, pad signature or clip. It runs in the core
 // process because the device token does; the window only sees ids, steps and results.
+import { base64ToBytes, SyncTransportError } from '@bolusi/core';
+import { withDeadline } from '@bolusi/device/bootstrap/transport';
 import {
   HANDOFF_PAD,
   type HandoffAsk,
@@ -23,6 +25,8 @@ export interface HandoffClientConfig {
   readonly fetchImpl?: typeof fetch;
   /** Waits between tries after a failed collect; injected for tests. */
   readonly sleep?: (ms: number) => Promise<void>;
+  /** How long a pairing or a step may wait for the server; injected for tests. */
+  readonly timeoutMs?: number;
 }
 
 export interface HandoffClient {
@@ -38,6 +42,12 @@ export interface HandoffClient {
 /** How long a failed collect waits before trying again: short first, then steadier. */
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000] as const;
 
+/** The customer waits at the counter for the code: a line that never answers counts as offline. */
+const ANSWER_TIMEOUT_MS = 10_000;
+
+/** A collect the server holds open (handoff/relay.ts) and never answers is asked again after this. */
+const COLLECT_TIMEOUT_MS = 60_000;
+
 class Gone extends Error {}
 
 const defaultSleep = (ms: number): Promise<void> =>
@@ -46,6 +56,7 @@ const defaultSleep = (ms: number): Promise<void> =>
 export function createHandoffClient(config: HandoffClientConfig): HandoffClient {
   const doFetch = config.fetchImpl ?? fetch;
   const sleep = config.sleep ?? defaultSleep;
+  const timeoutMs = config.timeoutMs ?? ANSWER_TIMEOUT_MS;
   /** The pairing being listened to; a new pair or an unpair stops the old loop. */
   let listening: { readonly id: string; readonly abort: AbortController } | null = null;
 
@@ -68,6 +79,13 @@ export function createHandoffClient(config: HandoffClientConfig): HandoffClient 
     if (!response.ok) throw new Error(`handoff ${path}: HTTP ${String(response.status)}`);
     return response;
   }
+
+  /** One short call and its JSON answer, under the deadline. */
+  const ask = <T>(path: string, body: unknown): Promise<T> =>
+    withDeadline(timeoutMs, async (signal) => {
+      const init = { method: 'POST', body: JSON.stringify(body) };
+      return (await (await call(path, init, signal)).json()) as T;
+    });
 
   const stopListening = (): void => {
     listening?.abort.abort();
@@ -102,22 +120,37 @@ export function createHandoffClient(config: HandoffClientConfig): HandoffClient 
   async function listen(id: string, abort: AbortController): Promise<void> {
     let after = 0;
     let failures = 0;
+    let cut = false;
+    const say = (next: boolean): void => {
+      if (cut === next || abort.signal.aborted) return;
+      cut = next;
+      config.emit({ id, type: next ? 'cut' : 'back' });
+    };
     while (!abort.signal.aborted) {
       let body: HandoffEventsResponse;
       try {
-        const response = await call(
-          `/${encodeURIComponent(id)}/events?after=${String(after)}`,
-          {},
-          abort.signal,
-        );
-        body = (await response.json()) as HandoffEventsResponse;
+        body = await withDeadline(COLLECT_TIMEOUT_MS, async (signal) => {
+          const round = new AbortController();
+          const end = (): void => round.abort();
+          abort.signal.addEventListener('abort', end);
+          signal.addEventListener('abort', end);
+          try {
+            const path = `/${encodeURIComponent(id)}/events?after=${String(after)}`;
+            const response = await call(path, {}, round.signal);
+            return (await response.json()) as HandoffEventsResponse;
+          } finally {
+            abort.signal.removeEventListener('abort', end);
+          }
+        });
         failures = 0;
+        say(false);
       } catch (error) {
         if (abort.signal.aborted) return;
         if (error instanceof Gone) body = { events: [], ended: true };
         else {
           // Offline for a moment: keep the pairing and try again; the phone's send waits on the
           // server until the PC collects it.
+          if (error instanceof TypeError) say(true);
           await sleep(RETRY_MS[Math.min(failures, RETRY_MS.length - 1)]!);
           failures += 1;
           continue;
@@ -128,8 +161,7 @@ export function createHandoffClient(config: HandoffClientConfig): HandoffClient 
         after = Math.max(after, event.n);
         if (event.type === 'paired') config.emit({ id, type: 'paired' });
         else if (event.type === 'photo') {
-          const bytes = Buffer.from(event.jpeg, 'base64');
-          config.emit({ id, type: 'photo', seq: event.seq, bytes: new Uint8Array(bytes) });
+          config.emit({ id, type: 'photo', seq: event.seq, bytes: base64ToBytes(event.jpeg) });
         } else if (event.type === 'video') {
           const bytes = await fetchClip(id, event.seq, abort);
           if (abort.signal.aborted) return;
@@ -159,27 +191,24 @@ export function createHandoffClient(config: HandoffClientConfig): HandoffClient 
       stopListening();
       let paired: HandoffPairResponse;
       try {
-        const response = await call('', { method: 'POST', body: JSON.stringify({ labels }) });
-        paired = (await response.json()) as HandoffPairResponse;
+        paired = await ask<HandoffPairResponse>('', { labels });
       } catch (error) {
-        // No token, no server or no internet look the same to the person: the PC is not online.
-        return {
-          ok: false,
-          problem: error instanceof TypeError || error instanceof Gone ? 'offline' : 'failed',
-        };
+        // No token, no server, no answer or no internet look the same to the person: the PC is not
+        // online.
+        const offline =
+          error instanceof TypeError ||
+          error instanceof Gone ||
+          error instanceof SyncTransportError;
+        return { ok: false, problem: offline ? 'offline' : 'failed' };
       }
       const abort = new AbortController();
       listening = { id: paired.id, abort };
       void listen(paired.id, abort);
       return { ok: true, id: paired.id, urls: [`${config.baseUrl}${paired.path}`] };
     },
-    async ask(id, ask) {
+    async ask(id, step) {
       try {
-        const response = await call(`/${encodeURIComponent(id)}/ask`, {
-          method: 'POST',
-          body: JSON.stringify(ask),
-        });
-        return ((await response.json()) as HandoffAskResponse).seq;
+        return (await ask<HandoffAskResponse>(`/${encodeURIComponent(id)}/ask`, step)).seq;
       } catch (error) {
         if (error instanceof Gone) return null;
         throw error;

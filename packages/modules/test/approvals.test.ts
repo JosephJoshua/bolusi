@@ -2,7 +2,7 @@
 // roles"): someone asks for a decision they may not make, an owner (or someone whose limit covers
 // it) approves, and the decision is recorded as the approver's in the same step. Every refusal has
 // its control: the same step by someone allowed, or before the servisan moved on.
-import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import {
   bindModulePort,
@@ -234,6 +234,55 @@ describe('a discount asked for by the counter', () => {
     ).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
     // Asking again against the new price is fine.
     await ask(h, 'repair.discount', discountLine(ticketId, 20_000), h.cashierId);
+  });
+
+  test('the oldest request stays listed however many were asked after it', async () => {
+    h = await openRepairHarness(9506);
+    const ticketId = await openTicket(h);
+    const oldest = await ask(h, 'repair.discount', discountLine(ticketId, 20_000), h.cashierId);
+    const row = await h.db
+      .selectFrom('approvalRequests')
+      .selectAll()
+      .where('id', '=', oldest)
+      .executeTakeFirstOrThrow();
+    const later = Array.from({ length: 220 }, (_, i) => ({
+      ...row,
+      id: `01920000-0000-7000-8000-${String(i).padStart(12, '0')}`,
+      requestedAt: Number(row.requestedAt) + i + 1,
+    }));
+    await h.db.insertInto('approvalRequests').values(later).execute();
+    const { rows } = await h.approvalsQuery('approvalRequests', {}, h.storeOwnerId);
+    expect(rows).toHaveLength(221);
+    expect(rows.map((one) => one.id)).toContain(oldest);
+  });
+
+  test('a thousand closed requests hide no open one, and only their basis is read', async () => {
+    h = await openRepairHarness(9507);
+    const ticketId = await openTicket(h);
+    const open = await ask(h, 'repair.discount', discountLine(ticketId, 20_000), h.cashierId);
+    const row = await h.db
+      .selectFrom('approvalRequests')
+      .selectAll()
+      .where('id', '=', open)
+      .executeTakeFirstOrThrow();
+    const closed = Array.from({ length: 1000 }, (_, i) => ({
+      ...row,
+      id: `01920000-0000-7000-8000-${String(i).padStart(12, '0')}`,
+      basis: 'an earlier price',
+      requestedAt: Number(row.requestedAt) + (i % 2 === 0 ? i + 1 : -i),
+    }));
+    for (let i = 0; i < closed.length; i += 250) {
+      await h.db
+        .insertInto('approvalRequests')
+        .values(closed.slice(i, i + 250))
+        .execute();
+    }
+    const amount = vi.spyOn(approvalKinds['repair.discount']!, 'amount');
+    const { rows } = await h.approvalsQuery('approvalRequests', {}, h.storeOwnerId);
+    expect(rows.map((one) => one.id)).toEqual([open]);
+    // Both for the open one: to find it, then to show it.
+    expect(amount).toHaveBeenCalledTimes(2);
+    amount.mockRestore();
   });
 
   test('only the asker withdraws, and a withdrawn request is never approved', async () => {
@@ -1247,6 +1296,7 @@ describe('cancelling a payment, asked from Kas', () => {
     expect(await request(h, requestId, h.storeOwnerId)).toMatchObject({
       targetId: document.id,
       amount: 20_000,
+      subject: { label: document.label, lines: [] },
     });
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
     const entry = await h.db
@@ -1263,7 +1313,7 @@ describe('cancelling a payment, asked from Kas', () => {
     await h.money('voidPayment', { entryId: first, reason: 'Salah metode' }, h.storeOwnerId);
     // Rp 20.000 alone fits the manager's Rp 30.000; with the Rp 15.000 cancelled before, it does not.
     const counted = await h.moneyQuery('voidCount', { entryId: second }, h.managerId);
-    expect(counted.rows).toEqual([{ counted: 35_000 }]);
+    expect(counted.rows).toEqual([{ counted: 35_000, matched: null }]);
     await expect(
       h.money('voidPayment', { entryId: second, reason: 'Salah' }, h.managerId),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });

@@ -56,7 +56,13 @@ describe('the made-up store', () => {
     };
     const run = (held: readonly string[]) =>
       judgedPort(module, port, (id) => held.includes(id), {
-        context: () => ({ tenantId: 't', storeId: 's', deviceId: 'd', userId: 'u' }),
+        context: () => ({
+          tenantId: 't',
+          storeId: 's',
+          deviceId: 'd',
+          userId: 'u',
+          limitOf: () => null,
+        }),
         holds: () => true,
         read: () => Promise.resolve({ rows: [] }),
         permissionOf: () => 'uji.refund',

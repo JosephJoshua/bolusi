@@ -442,7 +442,8 @@ export function auditLayout(
     const prev = before.at(-1);
     if (prev === undefined || textOf(prev) === '' || prev.matches('button, [role=button]'))
       continue;
-    if (prev.querySelector('button, [role=button], input, textarea') !== null) continue;
+    if (prev.querySelector('button, [role=button], [role=radio], input, textarea') !== null)
+      continue;
     // A list row's description column (a payment line with its amount beside it) carries its own
     // row action under the description; the row is as tall as its two lines either way.
     const outer = parent.parentElement;

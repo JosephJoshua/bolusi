@@ -152,6 +152,7 @@ import {
   DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
+  DEMO_PAST_SERVISAN,
   DEMO_TIME_OFF_CLOCK_ID,
   demoPayRuntime,
   demoTimeOffReached,
@@ -165,6 +166,7 @@ import {
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
 } from '../sales/constants.js';
+import { bonDueAt } from '../sales/bon-due.js';
 import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
@@ -355,6 +357,8 @@ export const DEMO_REPAIR_ROLES = {
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
+      PLATFORM_PERMISSION.chatAnnounce,
+      PLATFORM_PERMISSION.chatReadAll,
       PLATFORM_PERMISSION.viewOverview,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
@@ -362,12 +366,15 @@ export const DEMO_REPAIR_ROLES = {
   },
 } as const;
 
-/** A reseller's WhatsApp order ("Isi dari pesan"): one line the shop does not stock. */
+/**
+ * A reseller's WhatsApp order ("Isi dari pesan"): one line that says less than the item it may be,
+ * and one the shop does not stock.
+ */
 const DEMO_ORDER: OrderReading = {
   lines: [
     { said: 'tg a14', qty: 2, colour: null },
     { said: 'softcase iphone 13', qty: 3, colour: 'biru' },
-    { said: 'cas xiaomi 33w', qty: 1, colour: null },
+    { said: 'cas xiaomi 33w type c', qty: 1, colour: null },
     { said: 'kabel lightning 1m', qty: 2, colour: null },
   ],
 };
@@ -678,6 +685,7 @@ function ticket(spec: {
     forStore: null,
     refunds: spec.refunds ?? [],
     deposit: null,
+    bill: null,
     givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
@@ -714,6 +722,7 @@ function demoRepairTypes(
 export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
 export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
 export const DEMO_CANCEL_FEE_LOW_EVENT = 'ev-t-6-cancelled';
+export const DEMO_STARTED_UNHEARD_EVENT = 'ev-t-6-started';
 export const DEMO_UNREPAIRABLE_EVENT = 'ev-t-14-unrepairable';
 
 /**
@@ -736,6 +745,16 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             technicianName: null,
             at: t.cancelledAt,
             detail: { reason: t.outcomeNote ?? '', fee: t.cancelFee ?? 0 },
+          },
+          // Its technician's phone, offline, had not heard of the cancel.
+          {
+            id: DEMO_STARTED_UNHEARD_EVENT,
+            kind: 'repair.work_started',
+            actorId: 'u-budi',
+            actorName: DEMO_NAMES.get('u-budi') ?? null,
+            technicianName: null,
+            at: t.cancelledAt + HOUR / 4,
+            detail: {},
           },
         ],
       };
@@ -1380,6 +1399,37 @@ function historyTickets(count: number): TicketDetailRow[] {
   });
 }
 
+/** The servisan Gaji pays past commission for: opened from there, kept out of the store's lists. */
+function pastServisan(): TicketDetailRow[] {
+  return DEMO_PAST_SERVISAN.map(([id, number, device, customer, days, charge, partCost]) => {
+    const [brand = '', ...model] = device.split(' ');
+    return withTotals(
+      ticket({
+        id,
+        number,
+        customer,
+        phone: null,
+        brand,
+        model: model.join(' '),
+        color: 'Hitam',
+        complaint: 'Layar retak',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines:
+          partCost === 0
+            ? [line('labour', 'Servis layar', charge)]
+            : [line('part', 'Layar', charge - 50_000), line('labour', 'Pasang layar', 50_000)],
+        repairTypes: ['screen'],
+        hoursAgo: (days + 1) * 24,
+        readyHoursAgo: days * 24 + 2,
+        location: 'returned',
+        returnedBy: 'u-siti',
+        returnedHoursAgo: days * 24,
+      }),
+    );
+  });
+}
+
 function withTotals(row: TicketDetailRow): TicketDetailRow {
   const counted = row.quoteLines.filter((l) => l.status === 'intake' || l.status === 'applied');
   const reminded = reminderSummary(row.events, row.readyAt);
@@ -1679,6 +1729,7 @@ export function demoRepairRuntime(
     );
   }
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
+  const past = pastServisan();
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
   let optionIds = 0;
@@ -1807,7 +1858,7 @@ export function demoRepairRuntime(
   };
 
   const find = (ticketId: string): TicketDetailRow => {
-    const found = tickets.find((t) => t.id === ticketId);
+    const found = [...tickets, ...past].find((t) => t.id === ticketId);
     if (found === undefined) throw new DomainError('ENTITY_NOT_FOUND');
     return found;
   };
@@ -1823,6 +1874,21 @@ export function demoRepairRuntime(
       )
       .reduce((sum, e) => sum + e.amount, 0);
     return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
+  };
+  /** As getTicket reads it: when a phone taken home on bon is to be paid. */
+  const ticketBill = (t: TicketDetailRow): TicketDetailRow['bill'] => {
+    if (!permitted.has(M.read)) return null;
+    const charged = ledger
+      .documentMoney(t.id)
+      ?.entries.find((e) => e.kind === 'charge_recorded')?.createdAt;
+    const terms = salesDemo?.handoverBon(t.customerId, t.id);
+    const onBon =
+      t.location === 'returned' &&
+      amountOwed(t) > (t.downPayment ?? 0) &&
+      charged !== undefined &&
+      terms !== undefined &&
+      terms.bonLimit > 0;
+    return { dueAt: onBon ? bonDueAt(charged, terms.bonDays) : null };
   };
   /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
   const claimPartTaken =
@@ -1842,6 +1908,7 @@ export function demoRepairRuntime(
       ...summary(t),
       photos: [...t.photos].sort((a, b) => (a.slot < b.slot ? -1 : 1)),
       deposit: ticketDeposit(t),
+      bill: ticketBill(t),
       claimOf:
         claimed === undefined
           ? null
@@ -2272,6 +2339,22 @@ export function demoRepairRuntime(
           .filter((job) => input['ticketId'] != null || job.stage !== 'settled')
           .sort((a, b) => a.backAt - b.backAt),
       ),
+    outsidePayments: (input) =>
+      page(
+        (input['entryIds'] as readonly string[]).flatMap((entryId) => {
+          const jobId = ledger.outsideJobOf(entryId);
+          return tickets.flatMap((t) =>
+            t.outsideJobs
+              .filter((job) => job.id === jobId)
+              .map(({ technician }) => ({
+                entryId,
+                technician,
+                ticketId: t.id,
+                ticketNumber: t.ticketNumber,
+              })),
+          );
+        }),
+      ),
     unrepairableCounts: (input) => {
       const counts = new Map<string, number>();
       for (const t of tickets) {
@@ -2558,6 +2641,7 @@ export function demoRepairRuntime(
         refunds: [],
         givenBack: [],
         deposit: null,
+        bill: null,
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: clock.tick() }),
         ),
@@ -3604,7 +3688,7 @@ export function demoRepairRuntime(
       link.href = url;
       link.download = `${slip.jobName}.html`;
       link.click();
-      return Promise.resolve('done');
+      return Promise.resolve('unconfirmed');
     },
     imageDataUri: (ref) => Promise.resolve(placeholderUri(ref.mediaId)),
     // A receipt opens as the page a 58 mm roll would print, like a slip; once a Bluetooth printer
@@ -3705,6 +3789,14 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
+  let qrisPaidInto: string | null = null;
+  const statementQris = {
+    read: () => Promise.resolve(qrisPaidInto),
+    write: (paidInto: string) => {
+      qrisPaidInto = paidInto;
+      return Promise.resolve();
+    },
+  };
   /** Since when a servisan is owed on, as its money document says; null while it is in the store. */
   const owedSince = (documentId: string, chargedAt: number): number | null => {
     const t = tickets.find((one) => one.id === documentId);
@@ -4063,6 +4155,16 @@ export function demoRepairRuntime(
         entityType: REPAIR_TICKET_ENTITY,
         authors: ['u-yosua'],
       },
+      // The same servisan started on its technician's phone, offline, after that cancel.
+      {
+        entryId: 't-6',
+        opAId: DEMO_CANCEL_FEE_LOW_EVENT,
+        opBId: DEMO_STARTED_UNHEARD_EVENT,
+        detectedAt: now - 99 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.outcome,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-yosua', 'u-budi'],
+      },
       // A phone its technician gave back unrepaired.
       {
         entryId: 't-14',
@@ -4204,6 +4306,7 @@ export function demoRepairRuntime(
   const opened = HARNESS_NOW;
   pay = demoPayRuntime({
     storeHours: storeHours.record,
+    practising: practising !== undefined,
     now: HARNESS_NOW,
     clock,
     paysOnSales: busyAttention,
@@ -4343,6 +4446,7 @@ export function demoRepairRuntime(
       },
       qris,
       statementElsewhere: demoStatementElsewhere(sharedBank),
+      statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
@@ -4676,6 +4780,7 @@ export function demoRepairRuntime(
       storeId: DEMO_STORE_ID,
       deviceId: 'd-demo',
       userId: actor.userId,
+      limitOf: (permission) => demoLimitOf(actor, permission),
     }),
     holds: may,
     permissionOf: (opType) =>

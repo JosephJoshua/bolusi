@@ -38,12 +38,17 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   claimSoon: 'loss',
   unanswered: 'loss',
   paidAfterCancel: 'loss',
+  paidTwice: 'loss',
   cash: 'loss',
   countRedone: 'loss',
   cardAfterMatch: 'loss',
+  voidedAfterMatch: 'loss',
+  recurringTwice: 'loss',
+  cashOutBackdated: 'loss',
   accountClosed: 'loss',
   refundedUnheard: 'loss',
   takenOffTwice: 'loss',
+  outsideJobMissing: 'loss',
   nota: 'loss',
   stock: 'loss',
   rusak: 'loss',
@@ -67,6 +72,7 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   transferLost: 'loss',
   arrivalVoided: 'other',
   arrivedLate: 'other',
+  twoDevices: 'other',
 };
 
 const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
@@ -77,6 +83,7 @@ const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
   missing: 'loss',
   outside: 'other',
   kasDifference: 'loss',
+  kasOpening: 'other',
   belowZero: 'loss',
   transfersOver: 'loss',
   uncollected: 'other',
@@ -106,6 +113,15 @@ export interface RankedBand {
 
 export function bandOf(row: RankedRow): AttentionBand {
   return row.section === 'list' ? COUNT_BAND[row.id] : SECTION_BAND[row.section];
+}
+
+/**
+ * What names a row among all the others. A record can be flagged for more than one thing, and one
+ * servisan can wait in several kinds, so its own id does not.
+ */
+export function rankedRowId(row: RankedRow): string {
+  if ('flagged' in row) return row.flagged.conflictId;
+  return row.section === 'list' ? row.id : `${row.section}.${row.id}`;
 }
 
 /** The lists with something in them, as rows. */

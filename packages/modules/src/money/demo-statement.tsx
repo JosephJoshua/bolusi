@@ -53,24 +53,20 @@ export async function demoStatement(
 }
 
 /**
- * The other store on a shared account: one transfer of its own, and offline since yesterday. This
- * store's other devices have all reported.
+ * Every device of this store is in touch. On a shared account there is another store: one transfer of
+ * its own, and offline since yesterday.
  */
 export const demoStatementElsewhere =
   (shared: boolean): StatementElsewhere =>
-  ({ before }) =>
-    Promise.resolve({
-      kind: 'listed',
-      here: null,
-      others: !shared
-        ? []
-        : [
-            {
-              id: 'store-jayapura',
-              name: 'Bolusi Jayapura',
-              reportedUntil: before - 2 * 86_400_000,
-              bank: [{ id: 'elsewhere-1', at: before - 5 * 86_400_000, amount: 65_000 }],
-              qris: [],
-            },
-          ],
-    });
+  ({ before }) => {
+    const at = before - 5 * 86_400_000;
+    const other = {
+      id: 'store-jayapura',
+      name: 'Bolusi Jayapura',
+      reportedUntil: before - 3 * 86_400_000,
+      lateDevice: null,
+      bank: [{ id: 'elsewhere-1', at, amount: 65_000 }],
+      qris: [],
+    };
+    return Promise.resolve({ kind: 'listed', own: null, others: shared ? [other] : [] });
+  };

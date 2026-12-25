@@ -38,6 +38,7 @@ import { fakeBackgroundPlatform } from './_background-platform.test.js';
 import { SYNC_BACKGROUND_TASK } from './background-sync.js';
 import { createBackgroundHost, type BackgroundBinding } from './background-task.js';
 import type { Bootstrapped } from './bootstrap.js';
+import type { RealtimeHandle } from './realtime-client.js';
 import {
   createSyncClient,
   createSyncClientForApp,
@@ -188,6 +189,7 @@ interface BuildOptions {
   readonly background?: BackgroundBinding;
   readonly copy?: SyncClientDeps['copy'];
   readonly copyCheck?: SyncClientDeps['copyCheck'];
+  readonly realtime?: RealtimeHandle;
 }
 
 async function build(options: BuildOptions = {}) {
@@ -231,6 +233,7 @@ async function build(options: BuildOptions = {}) {
     ...(options.background === undefined ? {} : { background: options.background }),
     ...(options.copy === undefined ? {} : { copy: options.copy }),
     ...(options.copyCheck === undefined ? {} : { copyCheck: options.copyCheck }),
+    ...(options.realtime === undefined ? {} : { createRealtime: () => options.realtime! }),
   };
   return { client: createSyncClient(deps), transport, timer, net, bundleCalls: () => bundleCalls };
 }
@@ -483,6 +486,29 @@ describe('a retry after a failed cycle', () => {
     timer.runDelay(SYNC_BACKOFF_SCHEDULE_MS[0]);
     await vi.waitFor(() => expect(told.at(-1)).toBe('idle'));
     expect(client.syncState().lastSuccessfulSyncAt).toBe(T);
+    client.stop();
+  });
+
+  test('that gets through connects the live updates again, once', async () => {
+    const timer = new FakeTimer();
+    const reconnect = vi.fn();
+    const { client, transport } = await build({
+      online: true,
+      pullRejects: true,
+      timer,
+      realtime: { start: () => undefined, stop: () => undefined, reconnect },
+    });
+    await client.start();
+    await client.settle();
+    expect(client.state()).toBe('backoff');
+    expect(reconnect).not.toHaveBeenCalled();
+
+    transport.pullRejects = false;
+    timer.runDelay(SYNC_BACKOFF_SCHEDULE_MS[0]);
+    await vi.waitFor(() => expect(reconnect).toHaveBeenCalledTimes(1));
+    client.requestManual();
+    await vi.waitFor(() => expect(client.manualSync().busy).toBe(false));
+    expect(reconnect).toHaveBeenCalledTimes(1);
     client.stop();
   });
 });

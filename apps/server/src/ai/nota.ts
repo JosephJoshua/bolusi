@@ -4,9 +4,23 @@
 // learned; nothing here touches stock or money. The server then does the arithmetic itself, so a
 // line whose quantity and price do not make its amount, or lines that do not make the total, are
 // marked for the person to check before anything is saved.
-import { notaAdjustRp, NotaReading, type ReadNotaRes } from '@bolusi/schemas';
+import { NOTA_MAX_RP, notaAdjustRp, NotaReading, type ReadNotaRes } from '@bolusi/schemas';
 
 import type { AiRequest } from './gateway.js';
+import {
+  LEGIBLE_RULE,
+  LEGIBLE_SCHEMA,
+  allUsed,
+  asReading,
+  isLegible,
+  replyFields,
+  replyLines,
+  textOf,
+  textOrNull,
+  topOf,
+  wholeOrNull,
+  dayOrNull,
+} from './paper-reply.js';
 import type { AiPart } from './providers.js';
 
 /**
@@ -20,6 +34,7 @@ const SYSTEM = `You read photos of supplier invoices ("nota") from phone-part su
 Copy what is printed or handwritten. Never guess, correct, translate or expand anything.
 
 Rules:
+${LEGIBLE_RULE}
 - One entry in "lines" per item line, top to bottom. "text" is the item exactly as written,
   abbreviations and typos kept (for example "lcd ip 11 inc hitam").
 - Amounts are whole rupiah. In Indonesian notation "." groups thousands: "1.250.000" is 1250000.
@@ -45,8 +60,18 @@ Rules:
 const SCHEMA: Record<string, unknown> = {
   type: 'object',
   additionalProperties: false,
-  required: ['supplier', 'number', 'date', 'lines', 'totalRp', 'discountRp', 'shippingRp'],
+  required: [
+    'legible',
+    'supplier',
+    'number',
+    'date',
+    'lines',
+    'totalRp',
+    'discountRp',
+    'shippingRp',
+  ],
   properties: {
+    legible: LEGIBLE_SCHEMA,
     supplier: { type: ['string', 'null'] },
     number: { type: ['string', 'null'] },
     date: { type: ['string', 'null'], description: 'YYYY-MM-DD' },
@@ -86,19 +111,41 @@ export function notaRequest(
   };
 }
 
+/** The most item lines one page is read into. */
+const MAX_LINES = 200;
+const rupiah = (value: unknown): number | null => wholeOrNull(value, 0, NOTA_MAX_RP);
+
 export function parseNota(text: string): NotaReading {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new Error('the reply is not JSON');
-  }
-  const parsed = NotaReading.safeParse(json);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    throw new Error(`${issue?.path.join('.') ?? 'reply'}: ${issue?.message ?? 'does not fit'}`);
-  }
-  return parsed.data;
+  const reply = replyFields(text);
+  const legible = isLegible(reply);
+  const discount = reply['discountRp'];
+  return asReading(NotaReading, {
+    supplier: textOrNull(reply['supplier'], 200),
+    number: textOrNull(reply['number'], 100),
+    date: dayOrNull(reply['date']),
+    totalRp: rupiah(reply['totalRp']),
+    // Printed as "-50.000" on many notas: how much is taken off is the same.
+    discountRp: rupiah(typeof discount === 'number' ? Math.abs(discount) : null),
+    shippingRp: rupiah(reply['shippingRp']),
+    lines: replyLines(reply, MAX_LINES).flatMap((line) => {
+      const numbers = {
+        qty: wholeOrNull(line['qty'], 1, 100_000),
+        unitRp: rupiah(line['unitRp']),
+        lineRp: rupiah(line['lineRp']),
+      };
+      const said = textOf(line['text'], 200);
+      // A line with an amount but no words still counts toward the total.
+      if (said === '' && Object.values(numbers).every((one) => one === null)) return [];
+      return [
+        {
+          text: said === '' ? '?' : said,
+          ...numbers,
+          sure: legible && line['sure'] === true && said !== '' && allUsed(line, numbers),
+          top: topOf(line['top']),
+        },
+      ];
+    }),
+  });
 }
 
 /** The server's own arithmetic over a reading. */

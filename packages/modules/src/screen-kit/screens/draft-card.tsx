@@ -15,10 +15,14 @@ import {
   type,
   type IconName,
 } from '@bolusi/ui';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { t } from '@bolusi/i18n';
+
+import { DraftDropContext } from '../draft-drop.js';
 import type { DraftLine } from '../draft.js';
+import { UnreadFields, useHasUnread } from '../unread-fields.js';
 import { ActionErrorBanner } from './views.js';
 
 export interface DraftAction {
@@ -100,7 +104,15 @@ export function Warned({
   );
 }
 
-export function DraftCard({
+export function DraftCard(props: DraftCardProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <DraftFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function DraftFrame({
   title,
   headline,
   amount = false,
@@ -118,7 +130,12 @@ export function DraftCard({
   outcome,
   testID,
 }: DraftCardProps): React.JSX.Element {
+  const unread = useHasUnread();
   const warned = typeof warning === 'string' ? { said: warning, items: [] } : warning;
+  const drop = useContext(DraftDropContext);
+  // Until it is saved, or being saved, it can be let go of.
+  const droppable =
+    drop !== null && primary !== undefined && primary.busy !== true && outcome === undefined;
   return (
     <View style={styles.card} testID={testID}>
       <View style={styles.top}>
@@ -177,7 +194,12 @@ export function DraftCard({
           )}
         </View>
       )}
-      {hint === null || primary === undefined ? null : hintWarns ? (
+      {!droppable || drop.failure === null ? null : (
+        <View accessibilityLiveRegion="polite" testID={`${testID}.dropFailed`}>
+          <Warned said={t(`auth.assistant.dropFailed.${drop.failure}`)} />
+        </View>
+      )}
+      {hint === null || primary === undefined || unread ? null : hintWarns ? (
         <View testID={`${testID}.hint`}>
           <Warned said={hint} />
         </View>
@@ -190,7 +212,7 @@ export function DraftCard({
         <Button
           label={primary.label}
           onPress={primary.onPress}
-          disabled={primary.disabled}
+          disabled={primary.disabled === true || unread}
           busy={primary.busy}
           testID={`${testID}.primary`}
         />
@@ -205,6 +227,16 @@ export function DraftCard({
               testID={action.testID}
             />
           ))}
+        </View>
+      )}
+      {!droppable ? null : (
+        <View style={styles.drop}>
+          <TextButton
+            label={t('auth.assistant.drop')}
+            tone="danger"
+            onPress={drop.ask}
+            testID={`${testID}.drop`}
+          />
         </View>
       )}
     </View>
@@ -236,4 +268,10 @@ const styles = StyleSheet.create({
   outcome: { ...type.bodySm, fontWeight: '700', flex: 1 },
   hint: { ...type.bodySm, color: color.textMuted },
   secondary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
+  drop: {
+    alignItems: 'center',
+    paddingTop: space.sm,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+  },
 });

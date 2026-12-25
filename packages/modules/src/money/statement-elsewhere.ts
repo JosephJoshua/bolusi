@@ -1,36 +1,29 @@
 import type { StatementElsewhereReq, StatementElsewhereRes } from '@bolusi/schemas';
 
-type StoreHeard = StatementElsewhereRes['stores'][number];
-
-/** What the server has heard of the money recorded into an account. */
-export interface StatementHeard {
-  /** The other stores using it. */
-  readonly others: readonly StoreHeard[];
-  /** This store: its other devices may have recorded money this one has not got yet. */
-  readonly here: StoreHeard | null;
-}
+/** What one store recorded into the account, and until when all its devices have reported. */
+export type StoreRecorded = StatementElsewhereRes['stores'][number];
 
 export type StatementElsewhereOutcome =
-  | ({ readonly kind: 'listed' } & StatementHeard)
-  /** `denied`: they may not match statements at every store using the account. */
-  | { readonly kind: 'offline' | 'denied' | 'unavailable' };
+  | {
+      readonly kind: 'listed';
+      /** This store's own, as far as its devices have reported; null when it does not use it. */
+      readonly own: StoreRecorded | null;
+      readonly others: readonly StoreRecorded[];
+    }
+  | {
+      /** `denied`: they may not tick payments, or read Kas, at every store using the account. */
+      readonly kind: 'offline' | 'denied' | 'unavailable';
+      /** Whether this store has no other device, whose records could be missing here. */
+      readonly alone: boolean;
+    };
 
-/** What every device recorded into an account and the QRIS paid into it, read live. */
+/** What the server holds of the stores using an account, for a device that may lack some of it. */
 export type StatementElsewhere = (ask: StatementElsewhereReq) => Promise<StatementElsewhereOutcome>;
 
-/** The same read as the server answers it, every store alike. */
-export type StatementElsewhereRead = (
+/** The server's plain answer, before a device tells its own store apart (`statementElsewhere`). */
+export type StatementServerRead = (
   ask: StatementElsewhereReq,
 ) => Promise<
   | { readonly kind: 'listed'; readonly res: StatementElsewhereRes }
-  | Exclude<StatementElsewhereOutcome, { readonly kind: 'listed' }>
+  | { readonly kind: 'offline' | 'denied' | 'unavailable' }
 >;
-
-/** The server's answer as this store reads it. */
-export const heardAt = (
-  { stores }: StatementElsewhereRes,
-  storeId: string | null,
-): StatementHeard => ({
-  others: stores.filter(({ id }) => id !== storeId),
-  here: stores.find(({ id }) => id === storeId) ?? null,
-});

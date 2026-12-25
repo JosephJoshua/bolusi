@@ -140,6 +140,10 @@ export function demoApprovalKinds(
   };
 
   const documentOf = (input: Input): Document => input['document'] as Document;
+  const documentSubject = (input: Input) => {
+    const label = money(documentOf(input).id)?.entries.find((e) => e.documentLabel !== null);
+    return label?.documentLabel == null ? null : { label: label.documentLabel, lines: [] };
+  };
   /** Any money moving on a document moves it; null with no money on it. */
   const documentBasis = ({ id }: Document): string | null => {
     const entries = money(id)?.entries;
@@ -283,6 +287,7 @@ export function demoApprovalKinds(
         livePayment(input) === null
           ? null
           : `${String(input['entryId'])}|${documentBasis(documentOf(input)) ?? ''}`,
+      subject: documentSubject,
       apply: ({ entryId, reason }) => run.money('voidPayment', { entryId, reason }),
     },
     [MONEY_APPROVAL_KIND.refund]: {
@@ -302,6 +307,7 @@ export function demoApprovalKinds(
           ? null
           : documentBasis(documentOf(input));
       },
+      subject: documentSubject,
       apply: ({ document, account, amount, reason, reference }) =>
         run.money('refund', { document, account, amount, reason, reference }),
     },
@@ -310,6 +316,7 @@ export function demoApprovalKinds(
       counted: (input) =>
         facts.ledger().takenOff.by(documentOf(input), { reduced: Number(input['amount']) }),
       basis: (input) => documentBasis(documentOf(input)),
+      subject: documentSubject,
       apply: (input) => run.money('reduceCharge', input),
     },
     [MONEY_APPROVAL_KIND.cashOut]: {

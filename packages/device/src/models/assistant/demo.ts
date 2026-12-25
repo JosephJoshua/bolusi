@@ -1,10 +1,12 @@
 // "Tanya AI" in the visual harnesses (PC demo, phone web gallery): canned answers through the same
 // controls the apps use on a server, so the screens draw real figures. NODE-SAFE.
 import {
+  AI_SUMMARY_HOUR,
   AI_CHARTS_MAX,
   type AheadSettings,
   type AskedFile,
   type AskEntry,
+  type AskLook,
   type AskRes,
   type MemoriesRes,
   type ChartSpec,
@@ -1210,15 +1212,15 @@ export function createDemoAssistantControls({
       if (res.sources.length > 0) {
         follow.onStep?.({
           kind: 'looking',
-          at: res.sources.map((source) =>
-            source.kind === 'figure'
-              ? { kind: 'figure', measure: source.figure.measure }
-              : source.kind === 'report'
-                ? { kind: 'report', report: source.report }
-                : { kind: source.kind === 'screen' ? 'app' : source.kind },
-          ),
+          at: res.sources.map((source): AskLook => {
+            if (source.kind === 'figure') {
+              return { kind: 'figure', measure: source.figure.measure };
+            }
+            if (source.kind === 'report') return { kind: 'report', report: source.report };
+            return source.kind === 'screen' ? { kind: 'app' } : { kind: source.kind };
+          }),
         });
-        await wait(500);
+        await wait(800);
         const words = (res.answer ?? '').split(' ');
         for (let shown = 1; shown <= words.length && !stopped(); shown += 2) {
           follow.onText?.(words.slice(0, shown).join(' '));
@@ -1395,13 +1397,18 @@ export function createDemoAssistantControls({
       return 'removed';
     },
     rateTurn: async () => 'rated',
+    dropDraft: async () => 'dropped',
     judgeFinding: async () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       return 'judged';
     },
     opening: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      return { kind: 'listed', opening: openingView(DEMO_SUMMARY, storeTime(2026, 11, 30, 9)) };
+      // Once the day is over, so the slow store is news too and there is one point more than fits.
+      return {
+        kind: 'listed',
+        opening: openingView(DEMO_SUMMARY, storeTime(2026, 11, 30, AI_SUMMARY_HOUR)),
+      };
     },
     latestSummary: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));

@@ -109,6 +109,8 @@ export interface KasDay {
     /** Sees what should be in the drawer; otherwise counts blind (`seesExpected`). */
     readonly seeExpected: boolean;
     readonly receive: boolean;
+    /** Gives money back that still waits for an owner to look (`OpenBalanceRow.awaiting`). */
+    readonly refund: boolean;
   };
 }
 
@@ -189,6 +191,7 @@ export function useKasDay(now: () => number): KasDay {
       // Who counts blind does not see the drawer's figure here either, or the count would copy it.
       seeExpected: seesExpected(can, (permission) => runtime.limitOf(permission)),
       receive: can(MONEY_PERMISSION.receive),
+      refund: can(MONEY_PERMISSION.refund),
     },
   };
 }

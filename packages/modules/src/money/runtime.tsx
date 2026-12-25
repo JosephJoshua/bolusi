@@ -15,7 +15,8 @@ import type { PhotoCapture } from '../screen-kit/media.js';
 
 import type { ApprovalsPort } from '../approvals/runtime.js';
 
-import type { DrawerChoice } from './drawer-choice.js';
+import type { DrawerChoice, DrawerChoiceStorage } from './drawer-choice.js';
+import type { MoneyParty, PartyEntry } from './kas.js';
 import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
@@ -64,10 +65,15 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
    */
   readonly checkSpend?: SpendCheck | undefined;
   /**
-   * What the other stores recorded into an account they share with this one
+   * What this store's other devices and the other stores using an account recorded into it
    * (`POST /v1/ai/statement/elsewhere`); absent where the device cannot ask.
    */
   readonly statementElsewhere?: StatementElsewhere | undefined;
+  /**
+   * Where this device keeps which bank account each QRIS is paid into, for matching a statement
+   * (statement-check.tsx); absent, it is asked every time.
+   */
+  readonly statementQris?: DrawerChoiceStorage | undefined;
 }
 
 export interface MoneyRuntime extends MoneyPort, LiveSource {
@@ -102,6 +108,12 @@ export interface MoneyRuntime extends MoneyPort, LiveSource {
   customersOf(
     documents: readonly { readonly kind: string; readonly id: string }[],
   ): Promise<ReadonlyMap<string, string>>;
+  /**
+   * Who each record's money came from or went to, by the record's id: a customer, a supplier, a
+   * Gudang, a colleague's kasbon or pay, an outside technician. Left out where this person may not
+   * read the record that says so, and the line then stays as Kas knows it.
+   */
+  partiesOf(entries: readonly PartyEntry[]): Promise<ReadonlyMap<string, MoneyParty>>;
 }
 
 const MoneyRuntimeContext = createRuntimeContext<MoneyRuntime>('money');

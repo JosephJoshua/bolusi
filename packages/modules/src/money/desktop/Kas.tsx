@@ -4,7 +4,14 @@
  * owes or is owed on the right; Riwayat lists a day's records, where an owner cancels a payment.
  * Each task opens as a dialog over the page.
  */
-import { formatDay, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
+import {
+  formatDay,
+  formatMoney,
+  formatNumber,
+  formatSignedMoney,
+  formatTime,
+  t,
+} from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -29,7 +36,7 @@ import {
   Inbox,
   ReceiptText,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { usePlaceOpen, type PlaceOpen } from '../../screen-kit/index.js';
@@ -66,6 +73,9 @@ import {
   accountLabel,
   countedLine,
   dayStart,
+  differencesTitle,
+  givesBack,
+  owedBackNote,
   waitingDifference,
   factsLine,
   firstCountLine,
@@ -77,6 +87,7 @@ import {
   voidable,
   voidKind,
   type NamedBalance,
+  nothingInKey,
 } from '../kas.js';
 import { useDrawerDifferences, useKasDay } from '../kas-day.js';
 import { turnedDownLines, useAskedAbout, useOnVoidDecided, useVoidRequests } from '../void-ask.js';
@@ -84,7 +95,7 @@ import { approvalByLine } from '../../approvals/copy.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import {
   BUILT_IN_CATEGORY_LISTS,
-  opensDocument,
+  entryLink,
   owedDetail,
   targetOf,
   type DocumentOpener,
@@ -123,7 +134,8 @@ type Task =
   | {
       readonly kind: 'void';
       readonly entry: MoneyEntryRow;
-      readonly accounts: readonly PaymentAccountRow[];
+      /** Those of the list it was opened from; the day's own for one another place opened. */
+      readonly accounts?: readonly PaymentAccountRow[] | undefined;
     };
 
 export interface KasPageProps {
@@ -145,6 +157,8 @@ export interface KasPageProps {
   readonly onOpenSell?: (() => void) | undefined;
   /** What the store owed and was owed before Bolusi, under where the money sits (owners). */
   readonly beforeBolusi?: ReactNode;
+  /** That part comes first there, for someone who came to fill it in ("Siapkan toko"). */
+  readonly beforeBolusiFirst?: boolean | undefined;
 }
 
 export function KasPage({
@@ -156,13 +170,25 @@ export function KasPage({
   cartsLeft = 0,
   onOpenSell,
   beforeBolusi,
+  beforeBolusiFirst = false,
 }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
   const runtime = useMoneyRuntime();
   const [picked, setTab] = useState<KasTab>(onPositions ? 'positions' : 'today');
   const [task, setTask] = useState<Task | null>(null);
-  usePlaceOpen(open, setTask);
+  // The record another place opened to be read, picked out in Riwayat.
+  const [reading, setReading] = useState<MoneyEntryRow | null>(null);
+  usePlaceOpen(open, (target) => {
+    if (target.kind !== 'record') {
+      setTask(target);
+      return;
+    }
+    const day = dayStart(target.entry.createdAt);
+    setHistoryDay(day >= dayStart(now()) ? null : day);
+    setReading(target.entry);
+    setTab('history');
+  });
   // The day Riwayat shows; null for today, so a page left open overnight moves on with the clock.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
   const close = (): void => setTask(null);
@@ -271,7 +297,10 @@ export function KasPage({
                 : []),
             ]}
             value={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              setReading(null);
+              setTab(next);
+            }}
             label={tm('money.kas.title')}
             testId="money.desk.kas.tabs"
           />
@@ -290,11 +319,14 @@ export function KasPage({
             now={now}
             books={!visiting && keepsBooks(runtime)}
             beforeBolusi={visiting ? undefined : beforeBolusi}
+            beforeBolusiFirst={beforeBolusiFirst}
           />
         </>
       ) : tab === 'history' && may.read ? (
         <History
+          key={reading?.id ?? 'day'}
           now={now}
+          reading={reading}
           day={historyDay}
           onDay={setHistoryDay}
           onVoid={(entry, accounts) => setTask({ kind: 'void', entry, accounts })}
@@ -340,7 +372,7 @@ export function KasPage({
       {task?.kind === 'void' ? (
         <VoidPaymentDialog
           entry={task.entry}
-          accounts={task.accounts}
+          accounts={task.accounts ?? day.accounts}
           onDone={close}
           onAsked={() => {
             setNoticeEntryId(task.entry.id);
@@ -375,7 +407,7 @@ function DifferenceLine({
   const runtime = useMoneyRuntime();
   const testId = `money.desk.kas.difference.${count.id}`;
   const counter = runtime.nameOf(count.countedBy);
-  const waiting = waitingDifference(count.difference, countsBlind(runtime));
+  const waiting = waitingDifference(count, countsBlind(runtime));
   return (
     // The label, amount and action share the first line; the facts run under the label and amount,
     // so they don't wrap in a narrow column beside the amount (as `Line` lays it out).
@@ -387,7 +419,7 @@ function DifferenceLine({
         className="col-start-1 row-start-1 break-words text-body text-text"
         data-testid={`${testId}.label`}
       >
-        {drawerName ?? counter ?? tm('money.kas.difference')}
+        {drawerName ?? counter ?? differencesTitle([count], countsBlind(runtime))}
       </span>
       <span
         className={[
@@ -439,7 +471,13 @@ function VisitDifferences({
   if (differences.length === 0) return null;
   return (
     <div className="max-w-[calc(64rem+3rem)] px-6 pt-4">
-      <Section title={tm('money.kas.difference')} testId="money.desk.kas.differences">
+      <Section
+        title={differencesTitle(
+          differences.map(({ count }) => count),
+          false,
+        )}
+        testId="money.desk.kas.differences"
+      >
         <Card>
           {differences.map(({ drawer, count }) => (
             <DifferenceLine
@@ -540,7 +578,16 @@ function Today({
           <CashOutRequests />
 
           {difference === null && day.otherDifferences.length === 0 ? null : (
-            <Section title={tm('money.kas.difference')} testId={`${testId}.differences`}>
+            <Section
+              title={differencesTitle(
+                [
+                  ...(difference === null ? [] : [difference]),
+                  ...day.otherDifferences.map(({ count }) => count),
+                ],
+                !may.seeExpected,
+              )}
+              testId={`${testId}.differences`}
+            >
               <Card>
                 {difference === null ? null : (
                   <DifferenceLine
@@ -593,7 +640,7 @@ function Today({
             <Section title={tm('money.kas.inToday')} testId={`${testId}.in`}>
               <Card>
                 {moneyIn.methods.length === 0 && moneyIn.refunded === 0 ? (
-                  <p className="text-body text-text-muted">{tm('money.kas.nothingIn')}</p>
+                  <p className="text-body text-text-muted">{tm(nothingInKey(day.drawers))}</p>
                 ) : (
                   <>
                     {moneyIn.methods.map((method) => (
@@ -654,15 +701,18 @@ function Today({
           {open.owedBack.length === 0 ? null : (
             <Section title={tm('money.kas.owedBack')} testId={`${testId}.owedBack`}>
               <Card>
-                <p className="pb-2 text-small text-text-muted">{tm('money.kas.owedBackHint')}</p>
+                {givesBack(open.owedBack) ? (
+                  <p className="pb-2 text-small text-text-muted">{tm('money.kas.owedBackHint')}</p>
+                ) : null}
                 {open.owedBack.map((row) => (
                   <Line
                     key={row.documentId}
                     label={row.customer ?? row.documentLabel}
                     detail={row.customer === null ? undefined : row.documentLabel}
+                    warning={owedBackNote(row)}
                     value={formatMoney(-row.balance)}
                     action={
-                      may.receive ? (
+                      may.receive && (row.awaiting === null || may.refund) ? (
                         <Button
                           label={tm('money.refund.action')}
                           size="sm"
@@ -687,6 +737,7 @@ function Today({
 function Line({
   label,
   detail,
+  warning = null,
   value,
   strong = false,
   action,
@@ -694,6 +745,8 @@ function Line({
 }: {
   readonly label: string;
   readonly detail?: string | undefined;
+  /** What to look at before acting on it, on a line of its own; null for nothing. */
+  readonly warning?: string | null | undefined;
   readonly value: string;
   readonly strong?: boolean | undefined;
   readonly action?: ReactNode;
@@ -721,6 +774,14 @@ function Line({
       {detail === undefined || detail === '' ? null : (
         <span className="col-span-3 row-start-2 break-words text-small text-text-muted">
           {detail}
+        </span>
+      )}
+      {warning === null ? null : (
+        <span
+          className="col-span-3 row-start-3 break-words text-small font-semibold text-warning"
+          data-testid={`${testId}.warning`}
+        >
+          {warning}
         </span>
       )}
       <span
@@ -752,12 +813,15 @@ const HISTORY_SORTABLE = ['time', 'amount'] as const;
 
 function History({
   now,
+  reading,
   day: chosen,
   onDay,
   onVoid,
   openDocument,
 }: {
   readonly now: () => number;
+  /** The record to pick out, alone under its amount as the search until that is cleared. */
+  readonly reading: MoneyEntryRow | null;
   readonly day: number | null;
   readonly onDay: (day: number | null) => void;
   readonly onVoid: (entry: MoneyEntryRow, accounts: readonly PaymentAccountRow[]) => void;
@@ -773,7 +837,7 @@ function History({
   );
   const mayVoid = can.payments || can.askPayments || can.cashMoves;
   const [nonce, setNonce] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(reading?.id ?? null);
   // The store cost whose receipt photo is open.
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
   const today = dayStart(now());
@@ -787,6 +851,11 @@ function History({
     sortable: HISTORY_SORTABLE,
   });
   const synonyms = useShopSynonyms();
+  useEffect(() => {
+    if (reading === null) return;
+    setView({ ...tableView(NO_HISTORY_FACETS), text: formatNumber(reading.amount) });
+    // Once, as it opens: what the person searches after is theirs.
+  }, [reading]);
 
   const goTo = (next: number): void => {
     setSelected(null);
@@ -806,7 +875,7 @@ function History({
             loaded?.accounts ?? [],
             loaded?.drawers ?? [],
             loaded?.categories ?? BUILT_IN_CATEGORY_LISTS,
-            entry.documentId === null ? null : (loaded?.customers.get(entry.documentId) ?? null),
+            loaded?.parties.get(entry.id)?.name ?? null,
           ),
         ]),
       ),
@@ -881,6 +950,7 @@ function History({
         meta: { track: 'minmax(240px, 6fr)' },
         cell: ({ row: { original: entry } }) => {
           const line = lineOf(entry);
+          const link = entryLink(entry, loaded?.parties.get(entry.id), openDocument);
           return (
             <span className="block min-w-0">
               {/* The receipt sits beside what the record is, never on a line of its own. */}
@@ -892,7 +962,7 @@ function History({
                     its height and the eye lands on it. */}
                 {line.difference === null ? null : (
                   <span
-                    className={`whitespace-nowrap text-small font-semibold ${line.difference.tone === 'danger' ? 'text-danger' : 'text-warning'}`}
+                    className={`whitespace-nowrap text-small font-semibold ${{ danger: 'text-danger', warning: 'text-warning', text: 'text-text-muted' }[line.difference.tone]}`}
                     data-testid={`${testId}.difference.${entry.id}`}
                   >
                     {line.difference.text}
@@ -911,21 +981,15 @@ function History({
                     data-testid={`${testId}.receipt.${entry.id}`}
                   />
                 )}
-                {!opensDocument(entry, openDocument) ? null : (
+                {link === null ? null : (
                   <Button
-                    label={entry.documentLabel ?? ''}
-                    aria-label={tm('money.history.openDocument', {
-                      label: entry.documentLabel ?? '',
-                    })}
+                    label={link.label}
+                    aria-label={tm('money.history.openDocument', { label: link.label })}
                     variant="text"
                     size="sm"
                     onClick={(event) => {
                       event.stopPropagation();
-                      openDocument.open({
-                        kind: entry.documentKind!,
-                        id: entry.documentId!,
-                        at: entry.createdAt,
-                      });
+                      link.open();
                     }}
                     data-testid={`${testId}.document.${entry.id}`}
                   />
@@ -934,10 +998,8 @@ function History({
               {line.details.length === 0 ? null : (
                 <OverflowText
                   text={[
-                    // The servisan or sale is named once, on its link above.
-                    ...(opensDocument(entry, openDocument)
-                      ? line.details.filter((fact) => fact !== entry.documentLabel)
-                      : line.details),
+                    // What the link above names is said once.
+                    ...line.details.filter((fact) => fact !== link?.label),
                     ...(turnedDownOf(entry) === undefined
                       ? []
                       : [approvalByLine(turnedDownOf(entry)!)]),

@@ -3,10 +3,10 @@
 //
 // THE PAYMENT IS A SYSTEM RECORD. When Xendit confirms a QR was paid, the money is in the account
 // whatever the counter's device is doing, so the server records it itself: a `money.payment_received`
-// signed by the tenant's system device (appendSystemOp), folded and announced like a pushed op, so
-// every device of the store pulls it as an ordinary payment. Its id is the charge's id, which is
-// also the QR's `reference_id` at Xendit, so one QR records at most one payment however often Xendit
-// calls back or a device asks.
+// signed by the tenant's system device (sync/server-writes.ts), folded, flagged and announced like a
+// pushed op, so every device of the store pulls it as an ordinary payment. Its id is the charge's
+// id, which is also the QR's `reference_id` at Xendit, so one QR records at most one payment however
+// often Xendit calls back or a device asks.
 //
 // Nothing is believed from a callback alone. The callback names the QR; the payment is then read back
 // from Xendit with the key the QR was made with (`reconcile`), the same path a device's "did they
@@ -33,7 +33,7 @@
 // closed, so `sweepUnpaidCharges` asks Xendit about each unpaid QR every half minute until it is
 // paid or settled as expired. After an outage longer than a QR's time it still asks (`FOLLOW_MS`),
 // so a customer who paid is recorded late rather than never.
-import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
+import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 import {
   MONEY_ENTRY_ENTITY,
@@ -53,22 +53,17 @@ import {
   type QrisEnvironment,
   type SignedOperation,
 } from '@bolusi/schemas';
-import type { CryptoPort, ProjectionRegistry } from '@bolusi/core';
-import type { ForTenant } from '@bolusi/db-server';
 
 import type { ActingUser } from '../auth/acting-user.js';
 import type { AuthDirectory } from '../auth/directory.js';
 import { createAuthorLookup } from '../oplog/steps/permission.js';
 import { checkRules } from '../oplog/steps/rules.js';
-import { appendSystemOp } from '../oplog/system-op.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
-import type { OpRegistry } from '../oplog/types.js';
 import { requirePermission } from '../auth/permissions.js';
 import { sha256Hex, timingSafeEqualHex } from '../crypto/index.js';
 import { ApiError } from '../errors.js';
 import { announceChange, type AnnounceDeps } from '../realtime/announce.js';
 import { loadSystemIdentity, type SystemKeyStore } from '../sync/conflict-wiring.js';
-import type { TenantQueue } from '../sync/tenant-queue.js';
+import { writeAsServer, type ServerWriteDeps } from '../sync/server-writes.js';
 import type { SecretSealer } from './seal.js';
 import {
   XenditRefusal,
@@ -112,15 +107,7 @@ export interface QrisConfig {
   readonly testTenants: ReadonlySet<string>;
 }
 
-export interface QrisServiceDeps extends AnnounceDeps {
-  readonly forTenant: ForTenant;
-  readonly tenantPushQueue: TenantQueue;
-  readonly now: () => number;
-  readonly serverCrypto: CryptoPort;
-  readonly newOpLogId: () => string;
-  readonly opRegistry: OpRegistry;
-  readonly projections: ProjectionRegistry<DB>;
-  readonly systemKeyStore?: SystemKeyStore | undefined;
+export interface QrisServiceDeps extends AnnounceDeps, ServerWriteDeps {
   readonly qris?: QrisConfig | undefined;
 }
 
@@ -1024,62 +1011,49 @@ async function recordPayment(
   payment: XenditQrPayment,
 ): Promise<ChargeRow | null> {
   const { paymentId, amount } = payment;
-  const outcome = await ready.tenantPushQueue(tenantId, () =>
-    ready.forTenant(tenantId, async (db) => {
-      // The push pipeline's lock order: the tenant counter, then the system chain (system-op.ts).
-      await lockTenantCounter(db, tenantId);
-      const charge = await loadCharge(db, chargeId, { lock: true });
-      if (charge === undefined) return null;
-      if (charge.paidAt !== null) return { charge, recorded: false };
-      const identity = await loadSystemIdentity(db, tenantId, ready.systemKeyStore);
-      // When the customer paid, so a late confirmation lands on the day (and the Tutup kas) it
-      // happened; never ahead of the server's clock.
-      const now = ready.now();
-      const paidAt = Math.min(payment.paidAt ?? now, now);
-      // The charge id was free when the QR was made; if a device has since used it, the payment
-      // still lands, under an id of its own.
-      const taken = await db
-        .selectFrom('moneyEntries')
-        .select('id')
-        .where('id', '=', charge.id)
-        .executeTakeFirst();
-      const { op } = await appendSystemOp(
-        db,
-        { crypto: ready.serverCrypto, now: ready.now, newId: ready.newOpLogId },
-        {
-          tenantId,
-          ...identity,
-          storeId: charge.storeId,
-          otherStoreId: null,
-          type: MONEY_OP.paymentReceived,
-          entityType: MONEY_ENTRY_ENTITY,
-          entityId: taken === undefined ? charge.id : ready.newOpLogId(),
-          schemaVersion: 1,
-          payload: {
-            ...paymentPayload(
-              charge,
-              amount,
-              charge.environment === 'test' ? `test:${paymentId}` : paymentId,
-            ),
-            // Xendit confirmed it: the owner's statement check skips it (money rules.ts).
-            provider: 'xendit',
-          },
-          timestamp: paidAt,
+  const outcome = await writeAsServer(ready, tenantId, async (db, record) => {
+    const charge = await loadCharge(db, chargeId, { lock: true });
+    if (charge === undefined) return null;
+    if (charge.paidAt !== null) return { charge, recorded: false };
+    // When the customer paid, so a late confirmation lands on the day (and the Tutup kas) it
+    // happened; never ahead of the server's clock.
+    const now = ready.now();
+    const paidAt = Math.min(payment.paidAt ?? now, now);
+    // The charge id was free when the QR was made; if a device has since used it, the payment
+    // still lands, under an id of its own.
+    const taken = await db
+      .selectFrom('moneyEntries')
+      .select('id')
+      .where('id', '=', charge.id)
+      .executeTakeFirst();
+    // The money is already in the account: no rule turns it down.
+    await record(
+      {
+        storeId: charge.storeId,
+        type: MONEY_OP.paymentReceived,
+        entityType: MONEY_ENTRY_ENTITY,
+        entityId: taken === undefined ? charge.id : ready.newOpLogId(),
+        schemaVersion: 1,
+        payload: {
+          ...paymentPayload(
+            charge,
+            amount,
+            charge.environment === 'test' ? `test:${paymentId}` : paymentId,
+          ),
+          // Xendit confirmed it: the owner's statement check skips it (money rules.ts).
+          provider: 'xendit',
         },
-      );
-      const engine = createServerProjectionEngine<DB>(db, tenantId, ready.projections, {
-        batchWatermarks: true,
-      });
-      await engine.applyPulledOp(op);
-      await engine.advancePulledWatermarks();
-      await db
-        .updateTable('qrisCharges')
-        .set({ paymentId, paidAt, secretSealed: null })
-        .where('id', '=', chargeId)
-        .execute();
-      return { charge: { ...charge, paymentId, paidAt, secretSealed: null }, recorded: true };
-    }),
-  );
+        timestamp: paidAt,
+      },
+      'unjudged',
+    );
+    await db
+      .updateTable('qrisCharges')
+      .set({ paymentId, paidAt, secretSealed: null })
+      .where('id', '=', chargeId)
+      .execute();
+    return { charge: { ...charge, paymentId, paidAt, secretSealed: null }, recorded: true };
+  });
   if (outcome === null) return null;
   if (outcome.recorded) {
     announceChange(ready, [{ tenantId, storeId: outcome.charge.storeId }]);

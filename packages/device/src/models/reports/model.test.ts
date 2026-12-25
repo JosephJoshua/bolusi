@@ -5,7 +5,6 @@ import { expect, test } from 'vitest';
 import { demoRecords, demoReport } from './demo.js';
 import {
   openableFigures,
-  REPORT_PERIODS,
   reportPeriodFor,
   reportPeriods,
   reportFigureTitle,
@@ -18,6 +17,8 @@ import {
   reportRange,
   reportRangeText,
   reportValueText,
+  reportStoreText,
+  taxYears,
 } from './model.js';
 
 test('each quick period and a picked month cover store days up to today', () => {
@@ -258,6 +259,20 @@ test('a row opens each list once, those with something first; records read when 
   expect(listed.detailHeader).toBe('Keterangan');
   expect(listed.rows[0]!.detail).toBe('Toko Abepura');
   expect(listed.rows[0]!.cells[0]!.text).toMatch(/^[^ ]+\u00a0\d{2}\.\d{2}$/);
+
+  // A record Bolusi made itself says so where a person's name would stand.
+  const res = demoRecords(
+    'staff',
+    range,
+    null,
+    { table: 'staff', column: 'discounts', row: 't1' },
+    '2026-11-30',
+  );
+  const [table] = res.tables;
+  const itself = { ...table!, rows: [{ ...table!.rows[0]!, automatic: true }] };
+  expect(reportModel({ ...res, tables: [itself] }).tables[0]!.rows[0]!.detail).toBe(
+    'Toko Abepura · Otomatis oleh Bolusi',
+  );
 });
 
 test('a figure moves by its size: a growing cost goes up, a profit turned loss goes down', () => {
@@ -290,6 +305,43 @@ test('a figure moves by its size: a growing cost goes up, a profit turned loss g
     '↓ turun Rp\u00a01.500.000',
     '↑ naik Rp\u00a0300.000',
   ]);
+});
+
+test('a result moves by its sign: a loss that grows goes down, in rupiah', () => {
+  const res = demoReport('profit', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const headline = (now: number, before: number) =>
+    reportModel({
+      ...res,
+      tables: [
+        { ...res.tables[0]!, total: { ...res.tables[0]!.total!, values: [now], before: [before] } },
+      ],
+    }).headline!.cell.change;
+  expect(headline(-4_000_000, -1_000_000)).toBe('↓ turun Rp\u00a03.000.000');
+  expect(headline(-1_000_000, -4_000_000)).toBe('↑ naik Rp\u00a03.000.000');
+  expect(headline(-500_000, 0)).toBe('↓ turun Rp\u00a0500.000');
+  expect(headline(-500_000, 1_000_000)).toBe('↓ turun Rp\u00a01.500.000');
+  expect(headline(3_000_000, 2_000_000)).toBe('↑ naik 50%');
+
+  const stores = demoReport('stores', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const [table] = stores.tables;
+  const row = reportModel({
+    ...stores,
+    tables: [
+      {
+        ...table!,
+        rows: [
+          {
+            ...table!.rows[0]!,
+            values: [1, 1, -200_000, -200, 1, -20_000],
+            before: [1, 1, -50_000, -50, 1, -10_000],
+          },
+        ],
+      },
+    ],
+  }).tables[0]!.rows[0]!;
+  expect(row.cells[2]!.change).toBe('↓ turun Rp\u00a0150.000');
+  expect(row.cells[3]!.change).toMatch(/^↓ turun dari /);
+  expect(row.cells[5]!.change).toBe('Lebih besar 100%');
 });
 
 test('a cash difference is larger or smaller, never up or down', () => {
@@ -350,9 +402,22 @@ test('Neraca says the day it stood on once, in its header', () => {
   expect(model.tables.every((table) => table.asOf === null)).toBe(true);
 });
 
-test('Neraca saldo offers months and years, and a week open moves to this month', () => {
-  expect(reportPeriods('accountant')).toStrictEqual(['thisMonth', 'lastMonth', 'thisYear']);
-  expect(reportPeriods('profit')).toStrictEqual(REPORT_PERIODS);
+test('Neraca saldo offers months and years, last year too, and a week open moves to this month', () => {
+  expect(reportPeriods('accountant')).toStrictEqual([
+    'thisMonth',
+    'lastMonth',
+    'thisYear',
+    'lastYear',
+  ]);
+  expect(reportPeriods('profit')).toStrictEqual(['thisMonth', 'lastMonth', 'last7', 'thisYear']);
+  // In January an accountant asks for the whole year before.
+  expect(reportRange(reportPeriodOf('lastYear'), '2027-01-08')).toStrictEqual({
+    from: '2026-01-01',
+    to: '2026-12-31',
+  });
+  expect(reportPeriodLabel('lastYear')).toBe('Tahun lalu');
+  expect(reportPeriodFor('accountant', 'lastYear')).toBe('lastYear');
+  expect(reportPeriodFor('profit', 'lastYear')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'last7')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'month:2026-10')).toBe('month:2026-10');
   expect(reportPeriodFor('profit', 'last7')).toBe('last7');
@@ -360,12 +425,36 @@ test('Neraca saldo offers months and years, and a week open moves to this month'
   const days = reportPeriodKey({ kind: 'days', from: '2026-11-03', to: '2026-11-10' });
   expect(reportPeriodFor('stock', days)).toBe(days);
   expect(reportPeriodFor('accountant', days)).toBe('thisMonth');
-  expect(reportPeriodFor('tax', days)).toBe('thisMonth');
   expect(reportRange(reportPeriodOf(days), '2026-12-22')).toStrictEqual({
     from: '2026-11-03',
     to: '2026-11-10',
   });
   expect(reportPeriodLabel(days)).toBe(reportRangeText('2026-11-03', '2026-11-10'));
+});
+
+test('Pajak shows whole years: the one the picked period ends in', () => {
+  const today = '2026-12-23';
+  expect(taxYears(today)).toStrictEqual([
+    { key: 'thisYear', label: '2026' },
+    { key: 'lastYear', label: '2025' },
+  ]);
+  // Last month is November: Pajak still counts up to today, never without December.
+  for (const period of ['thisMonth', 'lastMonth', 'last7', 'thisYear', 'month:2026-03']) {
+    expect(reportPeriodFor('tax', period, today)).toBe('thisYear');
+  }
+  expect(reportRange(reportPeriodOf('thisYear'), today).to).toBe(today);
+  for (const period of ['lastYear', 'month:2025-12', 'days:2025-11-03:2025-11-10']) {
+    expect(reportPeriodFor('tax', period, today)).toBe('lastYear');
+  }
+  expect(reportPeriodFor('tax', 'lastMonth', '2027-01-08')).toBe('lastYear');
+});
+
+test('a file names its one store, or every store', () => {
+  const range = { from: '2026-11-01', to: '2026-11-30' };
+  const every = reportModel(demoReport('sales', range, null, '2026-11-30'));
+  expect(reportStoreText(every)).toBe('Semua toko');
+  const [store] = every.stores;
+  expect(reportStoreText({ ...every, stores: [store!] })).toBe(store!.name);
 });
 
 test('Neraca saldo sets itself beside no earlier period, so its header names none', () => {
@@ -428,13 +517,13 @@ test('Tutup bulan says whether the month is closed, what may be done, and when i
   expect(month('2026-10-01', '2026-10-31', 'stores')).toBeNull();
 });
 
-test('Koreksi bulan lalu counts in the first open month and has no records to open', () => {
+test('Koreksi bulan lalu counts in the first open month and opens what came late', () => {
   const october = reportModel(
     demoReport('profit', { from: '2026-10-01', to: '2026-10-31' }, null, '2026-11-30'),
   );
   const table = october.tables.find((one) => one.id === 'profit')!;
   const correction = table.rows.find((row) => row.label === 'Koreksi bulan lalu')!;
-  expect(correction.opens).toBe(false);
+  expect(correction.opens).toBe(true);
   expect(correction.cells[0]!.change).toBeNull();
   const lines = table.rows.reduce((sum, row) => sum + (row.cells[0]!.value ?? 0), 0);
   expect(table.total!.cells[0]!.value).toBe(lines);
@@ -624,7 +713,9 @@ test('Kartu stok reads by what is left, names it, and says when to pick a store'
   expect(stores.note).toContain('Pilih satu toko');
   const parts = card(stores.rows[0]!.key);
   expect(parts.label.header).toBe('Barang');
-  expect(parts.note).toBe('Tidak termasuk stok rusak.');
+  expect(parts.note).toBe(
+    'Tidak termasuk stok rusak. Stok awal termasuk hitungan pertama setiap barang.',
+  );
   // Every row, and the total, adds up; a shortfall reads with a true minus sign.
   for (const row of [...parts.rows, parts.total!]) {
     const [opening, cameIn, wentOut, recounted, closing] = row.cells.map((cell) => cell.value!);

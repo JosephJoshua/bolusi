@@ -14,7 +14,15 @@ import {
 } from '@bolusi/device/models/assistant/ahead';
 import { axisTick } from '@bolusi/device/models/assistant/figure';
 import { formatMoney, formatNumber, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
-import { PAYDAY_CHOICES, useAhead, useAheadForm, type AheadForm } from '@bolusi/modules/screen-kit';
+import {
+  PAYDAY_CHOICES,
+  useAhead,
+  useAheadForm,
+  useKeepFresh,
+  type AheadForm,
+  type PageLive,
+} from '@bolusi/modules/screen-kit';
+import { windowFront } from '@bolusi/modules/screen-kit/desktop/front';
 import {
   Banner,
   Button,
@@ -66,15 +74,25 @@ const STEP_ICON: Readonly<Record<AheadStepModel['kind'], LucideIcon>> = {
 
 export function AheadPage({
   controls,
+  live,
   onOpen,
 }: {
   readonly controls: OverviewControls;
+  /** What tells the open page to count again (keep-fresh.tsx). */
+  readonly live: PageLive;
   /** Opens the list a step is worked off in. */
   readonly onOpen: (place: AheadPlace) => void;
 }): React.JSX.Element {
   const ahead = useAhead<AheadModel, ChartsFailure>(controls.ahead);
   const { shown, failed, stores, state } = ahead;
+  useKeepFresh(live, windowFront, {
+    failure: failed,
+    refresh: ahead.refresh,
+    changed: ahead.refresh,
+  });
   const form = useAheadForm(controls.aheadSettings, shown?.settings.current ?? null, ahead.reload);
+  // When the figures shown were counted; not while others are asked for.
+  const at = state.kind === 'loading' ? null : state.at;
   const steps =
     shown === null || shown.steps.length === 0 ? null : (
       <Section title={t('auth.ahead.steps')} testId={`${TEST_ID}.steps`}>
@@ -105,7 +123,7 @@ export function AheadPage({
               }
             />
           )}
-          {stores.length > 1 || state.kind === 'listed' ? (
+          {stores.length > 1 || at !== null ? (
             <div className="flex flex-wrap items-center gap-3">
               {stores.length > 1 ? (
                 <Segmented
@@ -116,12 +134,13 @@ export function AheadPage({
                   value={ahead.storeId ?? ''}
                   onChange={(id) => ahead.setStoreId(id === '' ? null : id)}
                   label={t('auth.ahead.storeLabel')}
+                  crowded="menu"
                   testId={`${TEST_ID}.store`}
                 />
               ) : null}
-              {state.kind === 'listed' ? (
+              {at !== null ? (
                 <p className="ml-auto text-small text-text-muted">
-                  {t('auth.overview.updated', { time: formatTime(state.at) })}
+                  {t('auth.overview.updated', { time: formatTime(at) })}
                 </p>
               ) : null}
             </div>

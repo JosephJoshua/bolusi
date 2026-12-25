@@ -702,6 +702,7 @@ export async function ownStatement(
     storeId: scope.storeId,
     userId: scope.userId,
     hasPermission: (permission) => permission === PAY_PERMISSION.advances,
+    limitOf: () => 0,
     rolesHeld: () => [],
   };
   const history = (await historiesOf(qctx, [scope.userId])).get(scope.userId) ?? NO_PAY_HISTORY;
@@ -946,6 +947,63 @@ async function flaggedKasbonRows<
     balance: balances.get(row.userId) ?? 0,
   }));
 }
+
+/** Whose one pay or kasbon record is. */
+export interface RecordPersonRow {
+  readonly id: string;
+  readonly userId: string;
+  /** Their name on this device; null for someone it does not know. */
+  readonly name: string | null;
+}
+
+/** Whose each record among `ids` is, from `tables`. */
+async function recordPeople(
+  qctx: Qctx,
+  tables: readonly ('payAdvances' | 'payRepayments' | 'payPayouts' | 'payExtras')[],
+  ids: readonly string[],
+): Promise<QueryPage<RecordPersonRow>> {
+  if (ids.length === 0) return { rows: [], nextCursor: null };
+  const scope = scopeOf(qctx);
+  const found = (
+    await Promise.all(
+      tables.map((table) =>
+        qctx.db
+          .selectFrom(table)
+          .select(['id', 'userId'])
+          .where('tenantId', '=', scope.tenantId)
+          .where('storeId', '=', scope.storeId)
+          .where('id', 'in', ids)
+          .execute(),
+      ),
+    )
+  ).flat();
+  const names = await userNames(
+    qctx.db,
+    found.map((row) => row.userId),
+  );
+  return {
+    rows: found.map((row) => ({ ...row, name: names.get(row.userId) ?? null })),
+    nextCursor: null,
+  };
+}
+
+/** Whose each kasbon and repayment is, for Kas, whose records name nobody. */
+export const kasbonPeopleQuery = {
+  name: 'kasbonPeople',
+  permission: PAY_PERMISSION.advances,
+  input: repaymentsByIdInput,
+  handler: (input: z.output<typeof repaymentsByIdInput>, qctx: Qctx) =>
+    recordPeople(qctx, ['payAdvances', 'payRepayments'], input.ids),
+} as const;
+
+/** Whose each month's pay, THR and bonus is, for Kas. */
+export const paidPeopleQuery = {
+  name: 'paidPeople',
+  permission: PAY_PERMISSION.read,
+  input: repaymentsByIdInput,
+  handler: (input: z.output<typeof repaymentsByIdInput>, qctx: Qctx) =>
+    recordPeople(qctx, ['payPayouts', 'payExtras'], input.ids),
+} as const;
 
 /** Repayments by id, for the ones the server flagged in Perlu dicek (`kasbonOverpaid`). */
 export const repaymentsByIdQuery = {

@@ -174,8 +174,9 @@ export interface PersonAccess {
   /** Read back the decision sessions an earlier run kept for its unsent decisions (boot). */
   restore(): Promise<void>;
   /**
-   * Whether a decision session proves `userId` right now: opened here on their approval PIN, while
-   * signed in or just after they left with work unsent (server oplog/steps/decision.ts).
+   * Whether `userId` may decide right now: signed in, with a decision session opened on their
+   * approval PIN since they signed in. A lock, a switch or a restart ends that, though the session
+   * itself is kept to send what it covers (`proofs`).
    */
   canProve(userId: string): boolean;
   /**
@@ -242,7 +243,7 @@ interface Leaving {
 interface HeldDecision {
   readonly userId: string;
   readonly token: string;
-  /** Until when it proves new decisions here (`DECISION_LIVE_MS`). */
+  /** Until when it proves new decisions here (`DECISION_LIVE_MS`), while they stay signed in. */
   readonly until: number;
 }
 
@@ -770,8 +771,9 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     },
 
     canProve(userId) {
-      const now = deps.clock.now();
-      return held.some((entry) => entry.userId === userId && entry.until > now);
+      // Never by a session `held` for a push: that one covers only what was decided before they left.
+      const decision = person?.userId === userId ? person.decision : null;
+      return decision !== null && decision.until > deps.clock.now();
     },
 
     async openDecision(userId, approvalPin) {

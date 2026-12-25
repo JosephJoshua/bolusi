@@ -14,6 +14,8 @@ import { sendRaw } from './raw-print.js';
 // A slip is a few kilobytes of text, or a page with a logo and a signature; anything far past
 // that is not a slip.
 const MAX_RAW_BYTES = 2 * 1024 * 1024;
+/** A drawer's pulse is a few bytes. */
+const MAX_DRAWER_BYTES = 64;
 const MAX_HTML_CHARS = 16 * 1024 * 1024;
 const MAX_JOB_NAME = 200;
 const MAX_PAPER_JSON = 1024;
@@ -180,6 +182,16 @@ export function registerPrinting(
       const to = await target(event.sender, settings, 'receiptPrinter');
       if ('problem' in to) return { ok: false, problem: to.problem };
       return sendRaw(to.name, bytes, jobNameOf(jobName));
+    });
+  });
+  handle('printers:drawer', async (event, bytes, jobName): Promise<PrintResult> => {
+    if (!(bytes instanceof Uint8Array) || bytes.length === 0 || bytes.length > MAX_DRAWER_BYTES) {
+      throw new Error('printers:drawer: bad job');
+    }
+    return job(async () => {
+      const to = await target(event.sender, settings, 'receiptPrinter');
+      if ('problem' in to) return { ok: false, problem: to.problem };
+      return sendRaw(to.name, bytes, jobNameOf(jobName), { keepWaiting: false });
     });
   });
   handle('printers:raw', async (event, bytes, jobName): Promise<PrintResult> => {

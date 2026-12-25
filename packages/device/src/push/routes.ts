@@ -3,19 +3,33 @@
 // carries only ids; the place loads its data from this device. An unknown `route`, a missing id or
 // a `sync` wake (no route at all) resolves to `null`: nothing opens.
 
-/** The place a notification is about. Each app switches over `screen` with no case left out. */
+/**
+ * The place a notification is about. Each app switches over `screen` with no case left out.
+ * `storeId`: the store it happened at, opened first when it is not the one shown (a store visit).
+ */
 export type PushNavigation =
-  | { readonly screen: 'conflicts'; readonly params: { readonly conflictId: string } }
+  | {
+      readonly screen: 'conflicts';
+      readonly params: { readonly conflictId: string; readonly storeId?: string };
+    }
   | { readonly screen: 'devices'; readonly params: { readonly deviceId: string } }
   | { readonly screen: 'summary'; readonly params: { readonly day: string } }
   | {
       readonly screen: 'approvals';
-      /** `storeId`: the request's store, opened first when it is not the one shown (a store visit). */
       readonly params: { readonly requestId: string; readonly storeId?: string };
     }
-  | { readonly screen: 'servisan'; readonly params: { readonly ticketId: string } }
-  | { readonly screen: 'bookings'; readonly params: { readonly bookingId: string } }
-  | { readonly screen: 'quotes'; readonly params: { readonly quoteId: string } }
+  | {
+      readonly screen: 'servisan';
+      readonly params: { readonly ticketId: string; readonly storeId?: string };
+    }
+  | {
+      readonly screen: 'bookings';
+      readonly params: { readonly bookingId: string; readonly storeId?: string };
+    }
+  | {
+      readonly screen: 'quotes';
+      readonly params: { readonly quoteId: string; readonly storeId?: string };
+    }
   | { readonly screen: 'reorder'; readonly params: { readonly storeId: string } }
   /** Perkiraan uang: the whole business's, so it names no store. */
   | { readonly screen: 'ahead'; readonly params: Readonly<Record<string, never>> }
@@ -36,9 +50,10 @@ function asRecord(value: unknown): Record<string, unknown> {
 export function resolvePushRoute(data: unknown): PushNavigation | null {
   const d = asRecord(data);
   const params = asRecord(d['params']);
+  const store = typeof params['storeId'] === 'string' ? { storeId: params['storeId'] } : {};
 
   if (d['route'] === 'conflicts' && typeof params['conflictId'] === 'string') {
-    return { screen: 'conflicts', params: { conflictId: params['conflictId'] } };
+    return { screen: 'conflicts', params: { conflictId: params['conflictId'], ...store } };
   }
   if (d['route'] === 'devices' && typeof params['deviceId'] === 'string') {
     return { screen: 'devices', params: { deviceId: params['deviceId'] } };
@@ -51,23 +66,16 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
     return { screen: 'summary', params: { day: params['day'] } };
   }
   if (d['route'] === 'approvals' && typeof params['requestId'] === 'string') {
-    const storeId = params['storeId'];
-    return {
-      screen: 'approvals',
-      params: {
-        requestId: params['requestId'],
-        ...(typeof storeId === 'string' ? { storeId } : {}),
-      },
-    };
+    return { screen: 'approvals', params: { requestId: params['requestId'], ...store } };
   }
   if (d['route'] === 'servisan' && typeof params['ticketId'] === 'string') {
-    return { screen: 'servisan', params: { ticketId: params['ticketId'] } };
+    return { screen: 'servisan', params: { ticketId: params['ticketId'], ...store } };
   }
   if (d['route'] === 'bookings' && typeof params['bookingId'] === 'string') {
-    return { screen: 'bookings', params: { bookingId: params['bookingId'] } };
+    return { screen: 'bookings', params: { bookingId: params['bookingId'], ...store } };
   }
   if (d['route'] === 'quotes' && typeof params['quoteId'] === 'string') {
-    return { screen: 'quotes', params: { quoteId: params['quoteId'] } };
+    return { screen: 'quotes', params: { quoteId: params['quoteId'], ...store } };
   }
   if (d['route'] === 'reorder' && typeof params['storeId'] === 'string') {
     return { screen: 'reorder', params: { storeId: params['storeId'] } };

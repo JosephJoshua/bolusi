@@ -39,7 +39,10 @@ export async function payGudangHandler(
 ): Promise<CommandHandlerResult<{ paymentId: string }>> {
   if (
     input.source !== OWNER_FUNDS &&
-    seesExpected((permission) => ctx.colleagueHasPermission(ctx.userId, permission))
+    seesExpected(
+      (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
+      (permission) => ctx.limitOf(permission),
+    )
   ) {
     const drawer = (await ctx.query(drawerForMoveQuery, { counts: 0, drawer: input.source }))
       .rows[0];

@@ -293,6 +293,25 @@ describe('manual lock behaves identically, with `manual_lock` (api/02-auth §6.4
     expect(snapshot.workspace).toBeNull();
   });
 
+  test('someone who may no longer sign in here is locked out, and the lock says so', async () => {
+    await signInWithDraft('user-a', 'tukar layar Oppo');
+    await shell.keepSignIns(['user-a', 'user-b']);
+    expect(shell.snapshot().locked).toBe(false);
+
+    await shell.keepSignIns(['user-b']);
+    expect(shell.snapshot()).toMatchObject({ locked: true, lockReason: 'removed', userId: null });
+    expect(shell.snapshot().removedUserId).not.toBeNull();
+  });
+
+  test('a session the server ended says why once the store has let that person go', async () => {
+    await signInWithDraft('user-a', 'tukar layar Oppo');
+    await shell.lockNow('session_ended');
+    await shell.keepSignIns(['user-a', 'user-b']);
+    expect(shell.snapshot().lockReason).toBe('session_ended');
+    await shell.keepSignIns(['user-b']);
+    expect(shell.snapshot().lockReason).toBe('removed');
+  });
+
   test('manual lock at the switcher is a no-op — there is no session to end', async () => {
     await shell.lockNow();
     expect(session.emitted).toHaveLength(0);

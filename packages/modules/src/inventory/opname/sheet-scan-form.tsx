@@ -7,6 +7,7 @@ import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { useMemo, useState } from 'react';
 
 import {
+  poorPhoto,
   useActionRunner,
   useCapture,
   usePaperPages,
@@ -37,10 +38,25 @@ export interface SheetScanRowView extends SheetScanRow {
   readonly damagedText: string;
   /** The person typed over what was read. */
   readonly edited: boolean;
-  /** Saved when the person saves: on a part, with a number, and nothing in doubt left. */
+  /** Both boxes are empty now, though something was read or typed: nothing of the row is saved. */
+  readonly skipped: boolean;
+  /** Left out on purpose with "Lewati baris ini": neither to look at nor still to save. */
+  readonly leftOut: boolean;
+  /** Its counts are what a save sends. */
   readonly saves: boolean;
   /** The person can settle it by typing what the paper says. */
   readonly editable: boolean;
+  /** Not saved and not left out: the person still has to look at it. */
+  readonly check: boolean;
+  /**
+   * Among the rows to look at. A row settled while a count is being typed keeps its place and its
+   * boxes until the person goes on to another row or says it is done, so no digit is cut off.
+   */
+  readonly listed: boolean;
+  /** Its boxes and its strip of the photo are open. */
+  readonly open: boolean;
+  /** Settled while its boxes are still open. */
+  readonly settled: boolean;
 }
 
 export interface SheetScanSummary {
@@ -49,7 +65,7 @@ export interface SheetScanSummary {
   readonly saved: number;
   /** Counts a save sends, stock and Rusak apart. */
   readonly counts: number;
-  /** Rows not saved: to type from the paper or count again. */
+  /** Rows neither saved nor left out on purpose: to type from the paper or count again. */
   readonly left: number;
   /** Photos of another opname's sheet. */
   readonly otherSheets: number;
@@ -57,7 +73,11 @@ export interface SheetScanSummary {
 
 export interface SheetScanForm {
   readonly runner: ActionRunner;
-  readonly pages: readonly (PaperPage<ReadCountSheetRes> & { readonly number: number })[];
+  readonly pages: readonly (PaperPage<ReadCountSheetRes> & {
+    readonly number: number;
+    /** Its photo was too poor to read any row surely. */
+    readonly poor: boolean;
+  })[];
   /** Still reading a page. */
   readonly reading: boolean;
   readonly rows: readonly SheetScanRowView[];
@@ -68,8 +88,14 @@ export interface SheetScanForm {
   readonly remove: (mediaId: string) => void;
   /** The person looked at a marked row on the photo and it says what was read. */
   readonly confirm: (key: string) => void;
+  /** Leave a row out: another row says what its part comes to. */
+  readonly skip: (key: string) => void;
   /** Type what the paper says over a row's box. */
   readonly edit: (key: string, box: 'count' | 'damaged', text: string) => void;
+  /** The person is in a row's box: it stays open, and the row typed in before closes. */
+  readonly enter: (key: string) => void;
+  /** The person is done typing. */
+  readonly leave: () => void;
   /** Save every row that saves, as counts on the sheet being typed in. */
   readonly save: () => void;
   readonly dirty: boolean;
@@ -99,7 +125,15 @@ export function useSheetScanForm(
     runtime.readCountSheet,
     (result) => result.reading.lines.length === 0,
   );
-  const [edits, setEdits] = useState<ReadonlyMap<string, SheetScanEdit>>(new Map());
+  const [edits, setEdits] = useState<
+    ReadonlyMap<string, SheetScanEdit & { readonly leftOut?: boolean }>
+  >(new Map());
+  // The row being typed in, and the rows that were not saved when its typing began: what is typed
+  // can settle any of them (two rows of one part agree), and none may close or move meanwhile.
+  const [typing, setTyping] = useState<{
+    readonly key: string;
+    readonly held: ReadonlySet<string>;
+  } | null>(null);
 
   const read = paper.pages.map(
     (page) => page.result ?? { reading: { reference: null, lines: [] }, repeatedRows: [] },
@@ -117,34 +151,39 @@ export function useSheetScanForm(
     // `read` follows `readKey`: a new reading, not a new array, matches again.
     [opname, lines, sheet.printedAt, categories, readKey, runtime.userId],
   );
-  const counts = sheetScanCounts(scan, edits);
-  const saving = new Set(counts.map((count) => count.itemId));
+  const { counts, saved, differ } = sheetScanCounts(scan, edits);
 
   const rows: SheetScanRowView[] = scan.rows.map((row, index) => {
     const edit = edits.get(row.key);
     const count = edit === undefined ? row.count : edit.count;
     const damaged = edit === undefined ? row.damaged : edit.damaged;
     const editable = row.itemId !== null && row.issue !== 'blocked' && row.issue !== 'repeated';
+    const saves = saved.has(row.key);
+    const leftOut = edit?.leftOut === true;
+    const check = !saves && !leftOut;
+    const held = typing?.held.has(row.key) === true;
     return {
       ...row,
+      issue: differ.has(row.key) ? 'twice' : row.issue === 'twice' ? null : row.issue,
       number: index + 1,
       countText: count === null ? '' : String(count),
       damagedText: damaged === null ? '' : String(damaged),
       edited: edit !== undefined,
       editable,
-      saves:
-        editable &&
-        (row.issue === null || edit !== undefined) &&
-        (count !== null || damaged !== null) &&
-        row.itemId !== null &&
-        saving.has(row.itemId),
+      skipped: editable && edit !== undefined && count === null && damaged === null,
+      leftOut,
+      saves,
+      check,
+      listed: check || (held && !leftOut),
+      open: editable && (!saves || held),
+      settled: editable && saves && held,
     };
   });
   const summary: SheetScanSummary = {
     rows: rows.length,
     saved: rows.filter((row) => row.saves).length,
     counts: counts.length,
-    left: rows.filter((row) => !row.saves).length,
+    left: rows.filter((row) => row.check).length,
     otherSheets: scan.otherSheets.length,
   };
 
@@ -157,25 +196,39 @@ export function useSheetScanForm(
     });
   };
 
+  const enter = (key: string): void => {
+    if (typing?.key === key) return;
+    setTyping({
+      key,
+      held: new Set(rows.filter((row) => !row.saves).map((row) => row.key)),
+    });
+  };
+  const leave = (): void => setTyping(null);
+
   const edit = (key: string, box: 'count' | 'damaged', text: string): void => {
     const row = scan.rows.find((one) => one.key === key);
     const typed = parseCount(text);
     // Anything but a count (a scanned code) leaves the box as it was.
     if (row === undefined || typed === 'invalid') return;
+    enter(key);
     setEdits((now) => {
-      const before = now.get(key) ?? { count: row.count, damaged: row.damaged };
-      const next = new Map(now);
-      next.set(key, { ...before, [box]: typed });
-      return next;
+      const { count, damaged } = now.get(key) ?? row;
+      return new Map(now).set(key, { count, damaged, [box]: typed });
     });
   };
 
   const confirm = (key: string): void => {
     const row = scan.rows.find((one) => one.key === key);
     if (row === undefined) return;
+    leave();
     setEdits((now) =>
       new Map(now).set(key, now.get(key) ?? { count: row.count, damaged: row.damaged }),
     );
+  };
+
+  const skip = (key: string): void => {
+    leave();
+    setEdits((now) => new Map(now).set(key, { count: null, damaged: null, leftOut: true }));
   };
 
   const save = (): void => {
@@ -198,7 +251,11 @@ export function useSheetScanForm(
 
   return {
     runner,
-    pages: paper.pages.map((page, index) => ({ ...page, number: index + 1 })),
+    pages: paper.pages.map((page, index) => ({
+      ...page,
+      number: index + 1,
+      poor: poorPhoto(page.result?.reading.lines ?? []),
+    })),
     reading: paper.pages.some((page) => page.stage === 'reading'),
     rows,
     summary,
@@ -206,7 +263,10 @@ export function useSheetScanForm(
     again: paper.again,
     remove: paper.remove,
     confirm,
+    skip,
     edit,
+    enter,
+    leave,
     save,
     dirty: paper.pages.length > 0,
   };
@@ -214,18 +274,58 @@ export function useSheetScanForm(
 
 /** Why a row is not saved as read, in the review's words; null for a row that saves as read. */
 export function sheetScanIssueText(row: SheetScanRowView): string | null {
+  if (row.skipped) return ti('inventory.opname.scan.issue.skipped');
+  if (row.settled) return ti('inventory.opname.scan.settled');
   if (row.issue === null) {
     return row.moved
       ? ti('inventory.opname.scan.issue.moved', { row: row.row, name: row.readName })
       : null;
   }
   if (row.edited && row.saves) return null;
+  if (row.issue === 'name') {
+    return row.readName.trim() === ''
+      ? ti('inventory.opname.scan.issue.noName')
+      : ti('inventory.opname.scan.issue.name', { name: row.readName });
+  }
   return ti(`inventory.opname.scan.issue.${row.issue}`);
+}
+
+/**
+ * The one step offered on a marked row the person can settle: it is right (its part, or its
+ * numbers), or, where rows say different counts of one part, leave it out; on a row settled by
+ * typing, that the typing is done. Null when there is none.
+ */
+export function sheetScanStep(
+  row: SheetScanRowView,
+  form: Pick<SheetScanForm, 'confirm' | 'skip' | 'leave'>,
+): {
+  readonly kind: 'confirm' | 'skip' | 'done';
+  readonly label: string;
+  readonly run: () => void;
+} | null {
+  if (row.settled) {
+    return { kind: 'done', label: ti('inventory.opname.scan.typed'), run: form.leave };
+  }
+  if (row.saves || !row.editable || row.skipped) return null;
+  if (row.issue === 'twice') {
+    return {
+      kind: 'skip',
+      label: ti('inventory.opname.scan.skip'),
+      run: () => form.skip(row.key),
+    };
+  }
+  return {
+    kind: 'confirm',
+    label: ti(
+      row.issue === 'name' ? 'inventory.opname.scan.confirmPart' : 'inventory.opname.scan.confirm',
+    ),
+    run: () => form.confirm(row.key),
+  };
 }
 
 /** What the review says of the photos: still reading, or what stopped a page. */
 export function sheetScanStatus(
-  pages: readonly Pick<PaperPage<unknown>, 'stage'>[],
+  pages: readonly (Pick<PaperPage<unknown>, 'stage'> & { readonly poor?: boolean })[],
   summary: SheetScanSummary,
 ): { readonly text: string | null; readonly problem: boolean; readonly again: boolean } {
   const has = (stage: PaperPage<unknown>['stage']) => pages.some((page) => page.stage === stage);
@@ -243,5 +343,8 @@ export function sheetScanStatus(
     return { text: ti('inventory.opname.scan.otherSheet'), problem: true, again: false };
   }
   if (has('empty')) return { text: ti('inventory.opname.scan.empty'), problem: true, again: false };
+  if (pages.some((page) => page.poor === true)) {
+    return { text: ti('inventory.opname.scan.poor'), problem: true, again: false };
+  }
   return { text: null, problem: false, again: false };
 }

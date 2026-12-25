@@ -12,7 +12,7 @@ import {
   type QrisPort,
   type ReceiptReader,
   type SpendCheck,
-  type StatementElsewhereRead,
+  type StatementServerRead,
 } from '@bolusi/modules/money';
 import { DEPOSIT_DOCUMENT_KIND } from '@bolusi/modules/money';
 import {
@@ -26,7 +26,9 @@ import {
 import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
   type CustomerRepliesReader,
+  REPAIR_CUSTOMER_ENTITY,
   REPAIR_DOCUMENT_KIND,
+  REPAIR_OP,
   REPAIR_PERMISSION,
   REPAIR_TICKET_ENTITY,
   catalogModelSearch,
@@ -39,7 +41,7 @@ import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
 import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { PhotoCapture } from '@bolusi/modules/screen-kit';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 
 import type { MediaClient } from '../media/client.js';
 import type { GalleryPort } from '../media/import.js';
@@ -55,7 +57,7 @@ import { notesMediaSeamsFor } from './notes.js';
 import { createRepairPrinting, type PrintPlatform } from './repair-printing.js';
 import { payloadOf, STOCK_REJECTED_SUBJECTS } from './refused-stock-subjects.js';
 import type { AppRuntime } from './runtime.js';
-import type { RejectedSubjectReaders } from './sync-status-reads.js';
+import type { RejectedSubject, RejectedSubjectReaders } from './sync-status-reads.js';
 
 export type { RepairMediaSeams };
 
@@ -133,8 +135,8 @@ export function createSessionRepairRuntime(deps: {
   /** Other stores' stock read live for a user (`ai-transport.ts`); absent ⇒ none is shown. */
   readonly stockElsewhere?:
     ((userId: string) => NonNullable<InventoryRuntime['stockElsewhere']>) | undefined;
-  /** Other stores' money on a shared account, for a user (`ai-transport.ts`); absent ⇒ not read. */
-  readonly statementElsewhere?: ((userId: string) => StatementElsewhereRead) | undefined;
+  /** What stores recorded into an account, for a user (`ai-transport.ts`); absent ⇒ not read. */
+  readonly statementElsewhere?: ((userId: string) => StatementServerRead) | undefined;
   /** The server's price-list reader for a user (`ai-transport.ts`); absent ⇒ none is read. */
   readonly readPriceList?:
     ((userId: string) => (mediaId: string) => Promise<PriceListReadOutcome>) | undefined;
@@ -281,22 +283,47 @@ export function createSessionRepairRuntime(deps: {
 
 /**
  * Names what a refused change was about, for the sync problems list: "Servisan K7Q-0042".
- * A ticket the refusal removed (its intake was refused) has no row left and stays unnamed.
+ * A refused intake leaves no servisan, so its own signed op names it, with its customer; what was
+ * saved with that intake is redone with it, so it is listed under it.
  */
 export const REPAIR_REJECTED_SUBJECTS: RejectedSubjectReaders = {
   ...STOCK_REJECTED_SUBJECTS,
+  [REPAIR_CUSTOMER_ENTITY]: async (db: Kysely<ClientDatabase>, ids: readonly string[]) => {
+    const names = await customerNames(db, ids);
+    const intakes = await refusedIntakes(db);
+    return new Map(
+      [...names].map(([id, name]) => {
+        const intake = intakes.find((one) => one.customerId === id);
+        return [id, intake === undefined ? name : { text: name, under: intake.opId }];
+      }),
+    );
+  },
   [REPAIR_TICKET_ENTITY]: async (db: Kysely<ClientDatabase>, ids: readonly string[]) => {
     const rows = await db
       .selectFrom('repairTickets')
       .select(['id', 'ticketNumber'])
       .where('id', 'in', ids)
       .execute();
-    const subjects = new Map<string, string>();
+    const subjects = new Map<string, string | RejectedSubject>();
     for (const row of rows) {
       // A PK is never null in practice; the generated type says it can be.
       if (row.id !== null) {
         subjects.set(row.id, tn('repair.ticket.numbered', { number: row.ticketNumber }));
       }
+    }
+    if (subjects.size === ids.length) return subjects;
+    const intakes = (await refusedIntakes(db)).filter((intake) => ids.includes(intake.ticketId));
+    const names = await customerNames(
+      db,
+      intakes.map((intake) => intake.customerId),
+    );
+    for (const { ticketId, opId, ticketNumber, customerId } of intakes) {
+      const name = names.get(customerId);
+      const text =
+        name === undefined
+          ? tn('repair.ticket.numbered', { number: ticketNumber })
+          : tn('repair.ticket.numberedNamed', { number: ticketNumber, name });
+      subjects.set(ticketId, { text, under: opId });
     }
     return subjects;
   },
@@ -304,17 +331,23 @@ export const REPAIR_REJECTED_SUBJECTS: RejectedSubjectReaders = {
   [MONEY_ENTRY_ENTITY]: async (db: Kysely<ClientDatabase>, ids: readonly string[]) => {
     const rows = await db
       .selectFrom('operations')
-      .select(['entityId', 'signedCoreJcs'])
+      .select(['entityId', 'signedCoreJcs', 'timestampMs'])
       .where('entityType', '=', MONEY_ENTRY_ENTITY)
       .where('entityId', 'in', ids)
       .execute();
-    const subjects = new Map<string, string>();
+    const intakes = await refusedIntakes(db);
+    const subjects = new Map<string, string | RejectedSubject>();
     const onSale = new Map<string, string>();
     const onDeposit = new Map<string, string>();
     for (const row of rows) {
       const document = documentOf(row.signedCoreJcs);
       if (document?.kind === REPAIR_DOCUMENT_KIND && document.label !== null) {
-        subjects.set(row.entityId, tn('repair.ticket.numbered', { number: document.label }));
+        const text = tn('repair.ticket.numbered', { number: document.label });
+        // The down payment saved with an intake is redone with it; money taken later is its own.
+        const intake = intakes.find(
+          (one) => one.ticketId === document.id && one.at === row.timestampMs,
+        );
+        subjects.set(row.entityId, intake === undefined ? text : { text, under: intake.opId });
       } else if (document?.kind === SALES_DOCUMENT_KIND) {
         onSale.set(row.entityId, document.id);
       } else if (document?.kind === DEPOSIT_DOCUMENT_KIND) {
@@ -337,6 +370,33 @@ export const REPAIR_REJECTED_SUBJECTS: RejectedSubjectReaders = {
   [SALES_SALE_ENTITY]: (db: Kysely<ClientDatabase>, ids: readonly string[]) =>
     saleSubjects(db, ids),
 };
+
+/** The intakes of this device the server refused, as their signed ops tell them. */
+async function refusedIntakes(db: Kysely<ClientDatabase>): Promise<
+  readonly {
+    readonly opId: string;
+    readonly ticketId: string;
+    readonly at: number;
+    readonly ticketNumber: string;
+    readonly customerId: string;
+  }[]
+> {
+  const rows = await db
+    .selectFrom('operations')
+    .select(['id', 'entityId', 'timestampMs', 'signedCoreJcs'])
+    // Written out, not bound: only so does SQLite use the index of refused ops alone.
+    .where('syncStatus', '=', sql.lit('rejected'))
+    .where('type', '=', REPAIR_OP.ticketOpened)
+    .execute();
+  return rows.flatMap((row) => {
+    const { ticketNumber, customerId } = payloadOf(row.signedCoreJcs) ?? {};
+    if (row.id === null || typeof ticketNumber !== 'string' || typeof customerId !== 'string') {
+      return [];
+    }
+    const { id: opId, entityId: ticketId, timestampMs: at } = row;
+    return [{ opId, ticketId, at, ticketNumber, customerId }];
+  });
+}
 
 /** Each sale's subject, from its `sale_recorded` op, by sale id. */
 async function saleSubjects(
@@ -385,6 +445,7 @@ async function saleSubjects(
   );
 }
 
+/** Customers' names; one whose record the server refused is named by its own signed op. */
 async function customerNames(
   db: Kysely<ClientDatabase>,
   ids: readonly string[],
@@ -395,7 +456,22 @@ async function customerNames(
     .select(['id', 'name'])
     .where('id', 'in', ids)
     .execute();
-  return new Map(rows.flatMap((row) => (row.id === null ? [] : [[row.id, row.name] as const])));
+  const names = new Map(
+    rows.flatMap((row) => (row.id === null ? [] : [[row.id, row.name] as const])),
+  );
+  const gone = ids.filter((id) => !names.has(id));
+  if (gone.length === 0) return names;
+  const registered = await db
+    .selectFrom('operations')
+    .select(['entityId', 'signedCoreJcs'])
+    .where('entityId', 'in', gone)
+    .where('type', '=', REPAIR_OP.customerRegistered)
+    .execute();
+  for (const row of registered) {
+    const name = payloadOf(row.signedCoreJcs)?.['name'];
+    if (typeof name === 'string') names.set(row.entityId, name);
+  }
+  return names;
 }
 
 /** The document a money entry's signed op is for, if it names one. */

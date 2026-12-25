@@ -19,16 +19,56 @@ const reading = (lines: ReturnType<typeof line>[], totalRp: number | null) => ({
 });
 
 describe('a nota reply', () => {
-  test('that is not JSON or not the shape is refused with the reason, for the model to retry', () => {
+  test('that is no reading at all is refused with the reason, for the model to retry', () => {
     expect(() => parseNota('not json')).toThrow('not JSON');
-    expect(() => parseNota(JSON.stringify({ ...reading([], null), date: '27/11/2026' }))).toThrow(
-      'date',
+    expect(() => parseNota('[]')).toThrow('not an object');
+    expect(() => parseNota('{}')).toThrow('lines');
+  });
+
+  test('with an odd value leaves only that value out and marks its line', () => {
+    const read = parseNota(
+      JSON.stringify({
+        ...reading([line(2, 450_000, 900_000)], 900_000),
+        legible: 'clear',
+        date: '27/11/2026',
+        supplier: 'S'.repeat(300),
+        discountRp: -50_000,
+        lines: [
+          { ...line(2, 450_000, 900_000), top: 1200 },
+          line(0, 10_000, 0),
+          line(-1, -5, 5_000),
+          // A price with a fraction is a misread thousands separator, never rupiah.
+          line(1, 12.5, 12_500),
+          { ...line(1, 5_000, 5_000), text: 'a'.repeat(500) },
+          { ...line(1, 7_000, 7_000), text: '' },
+          { ...line(null, null, null), text: ' ' },
+          'tulisan',
+        ],
+      }),
     );
-    // A price with a fraction is a misread thousands separator, never rupiah.
-    expect(() => parseNota(JSON.stringify(reading([line(1, 12.5, 12.5)], null)))).toThrow(
-      'lines.0.unitRp',
+    expect(read).toMatchObject({ date: null, discountRp: 50_000, totalRp: 900_000 });
+    expect(read.supplier).toHaveLength(200);
+    expect(read.lines.map((one) => [one.qty, one.unitRp, one.lineRp, one.sure])).toEqual([
+      [2, 450_000, 900_000, true],
+      [null, 10_000, 0, false],
+      [null, null, 5_000, false],
+      [1, null, 12_500, false],
+      [1, 5_000, 5_000, true],
+      [1, 7_000, 7_000, false],
+    ]);
+    expect(read.lines[0]!.top).toBeNull();
+    expect(read.lines[4]!.text).toHaveLength(200);
+  });
+
+  test('of a photo too poor to read has every line in doubt, whatever the model says of each', () => {
+    const reply = reading([line(2, 450_000, 900_000), line(1, 5_000, 5_000)], 905_000);
+    const read = parseNota(JSON.stringify({ ...reply, legible: 'poor' }));
+    expect(read.lines.map((one) => one.sure)).toEqual([false, false]);
+    expect(read).not.toHaveProperty('legible');
+    expect(notaDoubts(checkNota(read))).toBe(2);
+    expect(notaDoubts(checkNota(parseNota(JSON.stringify({ ...reply, legible: 'clear' }))))).toBe(
+      0,
     );
-    expect(() => parseNota(JSON.stringify({ ...reading([], null), extra: 1 }))).toThrow();
   });
 
   test('is checked line by line and against its total', () => {

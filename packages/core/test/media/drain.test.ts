@@ -10,7 +10,12 @@
 import { sql } from 'kysely';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { MediaDrainLoop, recoverInterruptedUploads } from '../../src/index.js';
+import {
+  MediaDrainLoop,
+  MediaTransportError,
+  markReadingAsked,
+  recoverInterruptedUploads,
+} from '../../src/index.js';
 import { releaseRefusedOpMedia } from '../../src/media/repository.js';
 import {
   FakeClock,
@@ -189,9 +194,9 @@ describe('resume is SERVER-authoritative — local progress lies, the server win
     // (server facts) and NO progress column; if one were ever added, this test names why not.
     const info = await sql<{ name: string }>`PRAGMA table_info(media_items)`.execute(h.db);
     const names = info.rows.map((r) => r.name);
-    // Denominator (T-14): 10-db §9.4 declares 21 columns. A starved PRAGMA returning 0 rows would
+    // Denominator (T-14): the table has 22 columns. A starved PRAGMA returning 0 rows would
     // satisfy every `not.toContain` below while proving nothing at all.
-    expect(names).toHaveLength(21);
+    expect(names).toHaveLength(22);
     expect(names).toContain('chunk_size');
     expect(names).not.toContain('chunks_received');
     expect(names).not.toContain('upload_progress');
@@ -774,11 +779,10 @@ describe('MEDIA_IMMUTABLE — attach-then-replace is refused, and success is nev
       .set({ uploadStatus: 'pending', uploadedAt: null } as never)
       .where('id', '=', 'im-3' as never)
       .execute();
-    // The server answers MEDIA_IMMUTABLE but the hash question cannot be answered.
-    h.server.faults.failNextWith = { method: 'download', code: 'MEDIA_NOT_FOUND', status: 404 };
+    // The server answers MEDIA_IMMUTABLE, and the signal drops before the hash question.
     const original = h.server.matchesServerHash.bind(h.server);
     h.server.matchesServerHash = async () => {
-      throw new Error('unreachable');
+      throw new MediaTransportError('connection dropped', { code: null, status: null });
     };
 
     loop.requestDrain('manual');
@@ -787,7 +791,12 @@ describe('MEDIA_IMMUTABLE — attach-then-replace is refused, and success is nev
 
     const row = await readStatus(h.db, 'im-3');
     expect(row.uploadStatus).toBe('failed');
-    expect(row.lastErrorCode).toBe('LOCAL_CORRUPT');
+    expect(row.lastErrorCode).toBe('NETWORK');
+
+    // The photo is safe on the server, so it is not called damaged: the next try settles it.
+    await loop.onConnectivityRegained();
+    await loop.settle();
+    expect((await readStatus(h.db, 'im-3')).uploadStatus).toBe('uploaded');
   });
 });
 
@@ -818,6 +827,40 @@ describe('selection (06 §5.1)', () => {
     expect((await readStatus(h.db, 'attached')).uploadStatus).toBe('uploaded');
     expect((await readStatus(h.db, 'orphan')).uploadStatus).toBe('pending');
     expect(h.server.media.has('orphan')).toBe(false);
+  });
+
+  it('a capture a form asks to have read goes up unattached, before the item the pass had next', async () => {
+    await givenCapture(h, 'first', jpegBytes(50), { capturedAt: 1_000 });
+    await givenCapture(h, 'second', jpegBytes(50), { capturedAt: 2_000 });
+    await givenCapture(h, 'nota', jpegBytes(50), {
+      attachedToOperationId: null,
+      capturedAt: 9_000,
+    });
+    const loop = loopFor(h);
+    const init = h.server.init.bind(h.server);
+    h.server.init = async (mediaId, request) => {
+      // The form asks while the first item is going up.
+      if (mediaId === 'first' && (await markReadingAsked(h.db as never, 'nota', h.clock.now())))
+        loop.requestDrain('reading');
+      return init(mediaId, request);
+    };
+    loop.requestDrain('periodic');
+    await loop.settle();
+
+    expect(h.server.putLog.map((p) => p.mediaId)).toEqual(['first', 'nota', 'second']);
+    expect((await readStatus(h.db, 'nota')).uploadStatus).toBe('uploaded');
+    // Asked again once it is there, it is not waiting any more.
+    expect(await markReadingAsked(h.db as never, 'nota', h.clock.now())).toBe(false);
+  });
+
+  it('a capture asked to be read stops going up when the change that named it is refused', async () => {
+    await givenCapture(h, 'nota', jpegBytes(50), { attachedToOperationId: 'op-refused' });
+    await markReadingAsked(h.db as never, 'nota', h.clock.now());
+    await releaseRefusedOpMedia(h.db as never, 'op-refused');
+    const loop = loopFor(h);
+    loop.requestDrain('manual');
+    await loop.settle();
+    expect(h.server.putLog).toEqual([]);
   });
 
   it('an uploaded item is never re-selected (uploaded is terminal)', async () => {

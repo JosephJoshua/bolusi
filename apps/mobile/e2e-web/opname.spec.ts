@@ -178,10 +178,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await shoot(page, `${size}-09-scan`);
     await tap(page, 'inventory.opname.scan.filter.check');
     await shoot(page, `${size}-09b-scan-check`);
+    // Typed key by key: the row stays open and listed past the first digit, until "Selesai".
+    const typed = page.getByTestId('inventory.opname.scan.row.5.count.field');
+    await typed.click();
+    // The field selects what it holds just after the focus, later than a scripted key can come.
+    await expect
+      .poll(() => typed.evaluate((el: HTMLInputElement) => el.selectionEnd! - el.selectionStart!))
+      .toBeGreaterThan(0);
+    await page.keyboard.type('12');
+    await expect(typed).toHaveValue('12');
+    await shoot(page, `${size}-09c-scan-typed`);
+    await tap(page, 'inventory.opname.scan.row.5.done');
+    await expect(page.getByTestId('inventory.opname.scan.row.5')).toHaveCount(0);
     await tap(page, 'inventory.opname.scan.filter.all');
     await page.getByTestId('inventory.opname.scan.row.5').scrollIntoViewIfNeeded();
     await shoot(page, `${size}-10-scan-unclear`);
-    await tap(page, 'inventory.opname.scan.row.5.confirm');
     await expect(page.getByTestId('inventory.opname.scan.primary')).toContainText(
       'Simpan 12 baris',
     );

@@ -1,12 +1,11 @@
 // Client push-token registration (api/04-push §2). Acquires the Expo push token via
 // `getExpoPushTokenAsync({ projectId })` and POSTs it to `POST /v1/push/tokens` on two triggers:
-//   (a) EVERY APP START — but only when the token DIFFERS from the last-registered value (token
-//       rotation, security-guide §9.1); an identical token issues ZERO requests.
+//   (a) EVERY APP START — when the token DIFFERS from the last-registered value (token rotation,
+//       security-guide §9.1), or was last registered over a day ago; else ZERO requests.
 //   (b) IMMEDIATELY AFTER ENROLLMENT — always, so the server stamps `user_id` for the just-enrolled
 //       device (api/04-push §2/§4).
-// After a `DeviceNotRegistered` invalidation (server §8) the next app start re-registers naturally
-// via (a): the persisted last-registered value is unrelated to the server row, so a fresh token or a
-// server-side delete both lead back through (a).
+// The server deletes a token Expo refuses (`DeviceNotRegistered`, server §8) and has no way to tell
+// the phone, so the daily one is what registers it again.
 //
 // The bearer + `deviceId` + optional `X-Acting-User` are the CALLER's to supply (they live in the
 // authenticated transport, wired at the composition root) — `postToken` is the injected seam, which
@@ -18,14 +17,27 @@ export type RegistrationOutcome = 'sent' | 'unchanged' | 'skipped';
 export interface PushRegistrationPorts {
   /** EAS project id for `getExpoPushTokenAsync` (api/04-push §7). */
   readonly projectId: string;
-  /** The last token this device successfully registered (plain local storage). Null if never. */
+  /** What `writeLastRegistered` last kept (plain local storage). Null if never. */
   readLastRegistered(): Promise<string | null>;
-  /** Persist the token just registered (so app-start (a) can diff against it). */
-  writeLastRegistered(token: string): Promise<void>;
+  /** Persist the token just registered and when (so app-start (a) can diff against it). */
+  writeLastRegistered(registered: string): Promise<void>;
+  now(): number;
   /** POST the token to the server over the authenticated transport (bearer + deviceId + acting user). */
   postToken(expoPushToken: string): Promise<void>;
   /** Diagnostics sink for a token-acquisition or POST failure — NEVER thrown (offline is normal). */
   onError?(error: unknown): void;
+}
+
+/** How long an unchanged token goes unsent. The server takes 30 registrations a day per device (§2). */
+export const REGISTERED_FOR_MS = 24 * 60 * 60 * 1000;
+
+const registeredAs = (token: string, at: number): string => `${token} ${String(at)}`;
+
+/** Whether this very token was registered within the day; a clock set back counts as not. */
+function registeredLately(last: string | null, token: string, now: number): boolean {
+  if (last === null || !last.startsWith(`${token} `)) return false;
+  const since = now - Number(last.slice(token.length + 1));
+  return since >= 0 && since < REGISTERED_FOR_MS;
 }
 
 /** Acquire the Expo push token string (api/04-push §7). May reject when offline — callers handle it. */
@@ -36,7 +48,7 @@ export async function acquireExpoPushToken(projectId: string): Promise<string> {
 
 /**
  * App-start trigger (api/04-push §2 (a)). Registers ONLY when the freshly-acquired token differs
- * from the last-registered value — an unchanged token issues no request. A failure (offline, no
+ * from the last-registered value or that one is a day old — else it issues no request. A failure (offline, no
  * token) is swallowed to `skipped`: push is best-effort and must never block startup (api/04-push §1).
  *
  * V0 DELTA — the diff-gate leaves `push_tokens.user_id` STALE on a PIN switch (task 156): user B
@@ -56,9 +68,9 @@ export async function registerPushTokenOnAppStart(
   try {
     const token = await acquireExpoPushToken(ports.projectId);
     const last = await ports.readLastRegistered();
-    if (token === last) return 'unchanged';
+    if (registeredLately(last, token, ports.now())) return 'unchanged';
     await ports.postToken(token);
-    await ports.writeLastRegistered(token);
+    await ports.writeLastRegistered(registeredAs(token, ports.now()));
     return 'sent';
   } catch (error) {
     ports.onError?.(error);
@@ -77,7 +89,7 @@ export async function registerPushTokenOnEnrollment(
   try {
     const token = await acquireExpoPushToken(ports.projectId);
     await ports.postToken(token);
-    await ports.writeLastRegistered(token);
+    await ports.writeLastRegistered(registeredAs(token, ports.now()));
     return 'sent';
   } catch (error) {
     ports.onError?.(error);

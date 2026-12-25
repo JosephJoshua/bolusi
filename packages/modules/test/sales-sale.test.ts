@@ -10,13 +10,14 @@ import { initI18n } from '@bolusi/i18n';
 
 import { cashBackAfter, handCashBack } from '../src/sales/sale-cancel.js';
 import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
+import { SALES_OP } from '../src/sales/constants.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
 import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '../src/money/constants.js';
 import { DEPOSIT_METHOD } from '../src/money/payment-entry.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
 import { discountStatus } from '../src/sales/sale-discount.js';
 import type { SaleRow } from '../src/sales/queries.js';
-import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import { openRepairHarness, refuseOwnOp, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -137,6 +138,29 @@ function withPayload(op: SignedOperation, patch: Record<string, unknown>): Signe
 }
 
 describe('a sale at the counter', () => {
+  test('the number of a sale or a waiting cart the server refused is not given out again', async () => {
+    const h = await harness(6191);
+    const { charger } = await shop(h);
+    const next = async () =>
+      (await h.salesQuery('nextSaleNumber', { deviceId: h.deviceId }, h.cashierId)).rows[0]
+        .saleNumber as string;
+    const refuse = async (type: string) => refuseOwnOp(h, (await ops(h, type)).at(-1)!);
+    const lines = [{ itemId: charger, qty: 1 }];
+    const sale = await sell(h, { lines, payments: [{ account: 'cash', amount: 120_000 }] });
+    const after = await next();
+    await refuse(SALES_OP.saleRecorded);
+    expect(await next()).toBe(after);
+    const cart = (await h.sales(
+      'openCheckout',
+      { checkoutId: h.photo(1).mediaId, customerId: null, lines },
+      h.cashierId,
+    )) as { saleNumber: string };
+    expect(cart.saleNumber).toBe(after);
+    expect(cart.saleNumber).not.toBe(sale.saleNumber);
+    await refuse(SALES_OP.checkoutOpened);
+    expect(await next()).not.toBe(cart.saleNumber);
+  });
+
   test('an anonymous sale sells at Umum, takes stock out and puts the cash in the drawer', async () => {
     const h = await harness(1);
     const { softcase, charger } = await shop(h);
@@ -2124,6 +2148,19 @@ describe('Retur barang', () => {
     });
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
     expect(await onHand(h, softcase)).toBe(4);
+    // A cancel asked after it names the piece still with the customer.
+    const { requestId: cancelId } = (await h.approvals(
+      'requestApproval',
+      {
+        kind: 'sales.cancel',
+        input: { saleId: sale.saleId, reason: 'Batal beli' },
+        reason: 'Batal beli',
+      },
+      h.cashierId,
+    )) as { requestId: string };
+    expect(
+      (await h.approvalsQuery('approvalRequest', { requestId: cancelId }, h.storeOwnerId)).rows[0],
+    ).toMatchObject({ subject: { lines: [{ name: 'Softcase iPhone 13', qty: 1 }] } });
     // The return names who asked as well as who took it.
     const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as {
       returns: { byName: string | null; askedByName: string | null }[];

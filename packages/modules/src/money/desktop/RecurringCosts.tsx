@@ -210,10 +210,15 @@ function RecurringDialog({
                 value: choice.id ?? OTHER_CATEGORY,
                 label: choice.name,
               }))}
-              value={form.category ?? OTHER_CATEGORY}
+              value={form.category === undefined ? null : (form.category ?? OTHER_CATEGORY)}
               onChange={(id) => form.setCategory(id === OTHER_CATEGORY ? null : id)}
               testId={`${testId}.category`}
             />
+            {shown === 'money.move.hintCategory' ? (
+              <p className="text-small text-danger" data-testid={`${testId}.categoryMissing`}>
+                {tm(shown)}
+              </p>
+            ) : null}
           </div>
         )}
       </MoneyDialog>

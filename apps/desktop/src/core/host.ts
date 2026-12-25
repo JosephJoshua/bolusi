@@ -16,6 +16,7 @@ import {
   platformModule,
   readDeviceId,
   readDeviceSetupFor,
+  readEnrollmentDraft,
   readMeta,
   readSyncState,
   readVisitableStores,
@@ -32,16 +33,22 @@ import {
 } from '@bolusi/core';
 import { bootstrap, type Bootstrapped } from '@bolusi/device/bootstrap/bootstrap';
 import { changeAccountPassword } from '@bolusi/device/bootstrap/account-password';
-import { readDeviceInfo, renameDevice } from '@bolusi/device/bootstrap/device-info';
+import {
+  keepServerDeviceName,
+  readDeviceInfo,
+  renameDevice,
+} from '@bolusi/device/bootstrap/device-info';
 import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createDeviceRequestTransport,
   createEnrollTransport,
   createLoginTransport,
   DeviceRequestWaiting,
+  withdrawDeviceRequest,
 } from '@bolusi/device/bootstrap/enroll-transport';
 import { createAppEnrollment, type AppEnrollment } from '@bolusi/device/bootstrap/enrollment';
 import { readSessionIdentity } from '@bolusi/device/bootstrap/notes';
+import { withDeadline } from '@bolusi/device/bootstrap/transport';
 import { createUserLocaleWriter } from '@bolusi/device/bootstrap/user-locale';
 import { createFetchPinVerifierUpload } from '@bolusi/device/bootstrap/pin-verifier-transport';
 import {
@@ -312,6 +319,8 @@ function warn(message: string, error: unknown): void {
 const ASKED_BROWSER_META_KEY = 'auth.askedBrowser';
 /** How often a waiting browser looks whether an owner decided. */
 const ASK_POLL_MS = 15_000;
+/** How long leaving waits for the server before it says there is no internet. */
+const LEAVE_TIMEOUT_MS = 15_000;
 
 interface AskedBrowser {
   readonly tenantId: string;
@@ -433,13 +442,18 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  // Read at call time: the media client starts after enrolment.
+  const sendPhoto = (mediaId: string): Promise<void> =>
+    media?.sendForReading(mediaId) ?? Promise.resolve();
   const notaReaderFor = createFetchNotaReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
   });
   const priceListReaderFor = createFetchPriceListReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -464,12 +478,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const handoverPhotoCheckFor = createFetchHandoverPhotoCheck({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
   });
   const countSheetReaderFor = createFetchCountSheetReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -500,6 +516,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const orderReaderFor = createFetchOrderReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -512,6 +529,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const receiptReaderFor = createFetchReceiptReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -654,6 +672,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       pinRows,
       locked: snapshot.locked,
       lockReason: snapshot.lockReason,
+      removedName: snapshot.removedName,
       workspace: snapshot.workspace,
       deviceDrafts: snapshot.deviceDrafts,
       canUnlock: snapshot.canUnlock,
@@ -921,6 +940,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       port: staffAdmin,
       session: current,
       thisDeviceId: deviceId,
+      onOwnName: async (name) => {
+        const booted = app;
+        if (booted === null || !(await keepServerDeviceName(booted, name))) return;
+        await rereadDeviceInfo(booted);
+        emit();
+      },
       now: () => clock.now(),
     });
   }
@@ -1127,6 +1152,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     emit();
   }
 
+  /** What this PC is called, and its store: set up, renamed here, or brought by a bundle. */
+  async function rereadDeviceInfo(booted: Bootstrapped): Promise<void> {
+    deviceInfo = await readDeviceInfo(booted, {
+      platform: platform.kind,
+      appVersion: deps.appVersion,
+    });
+  }
+
   async function startSync(booted: Bootstrapped, enroll: AppEnrollment): Promise<void> {
     if (sync !== null || booted.deviceId === null) return;
     const started = generation;
@@ -1147,6 +1180,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         await enroll.evaluator.onBundleRefresh();
         await session?.refreshSettings();
         await session?.refresh();
+        await rereadDeviceInfo(booted);
         // The bundle may name a store opened since: the switch offers it at once.
         if (visitable !== null) {
           const { userId } = visitable;
@@ -1253,10 +1287,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       warn('session open failed', error);
     }
     try {
-      deviceInfo = await readDeviceInfo(booted, {
-        platform: platform.kind,
-        appVersion: deps.appVersion,
-      });
+      await rereadDeviceInfo(booted);
       setupFor = await setupWaitingFor(booted);
       emit();
       const started = generation;
@@ -1331,10 +1362,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       }),
     );
     startProjectionRebuild(booting);
-    deviceInfo = await readDeviceInfo(booting, {
-      platform: platform.kind,
-      appVersion: deps.appVersion,
-    });
+    await rereadDeviceInfo(booting);
     setupFor = await setupWaitingFor(booting);
     emit();
     await startEnrolledServices(booting, enroll);
@@ -1354,15 +1382,19 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   // claim, and the rest of enrolment (key, genesis, bundle) is the same either way.
   const ownerEnroll = createEnrollTransport({ baseUrl: deps.apiBaseUrl, ...fetchOptions });
   let askingTenant: string | null = null;
+  const enrollTransport = (): EnrollTransportPort =>
+    askingTenant === null
+      ? ownerEnroll
+      : createDeviceRequestTransport({
+          baseUrl: deps.apiBaseUrl,
+          tenantId: askingTenant,
+          ...fetchOptions,
+        });
   const enrollOrAsk: EnrollTransportPort = {
     enroll: (controlSession, idempotencyKey, body) =>
-      askingTenant === null
-        ? ownerEnroll.enroll(controlSession, idempotencyKey, body)
-        : createDeviceRequestTransport({
-            baseUrl: deps.apiBaseUrl,
-            tenantId: askingTenant,
-            ...fetchOptions,
-          }).enroll(controlSession, idempotencyKey, body),
+      enrollTransport().enroll(controlSession, idempotencyKey, body),
+    withdraw: async (idempotencyKey, deviceId) =>
+      enrollTransport().withdraw?.(idempotencyKey, deviceId),
   };
 
   /**
@@ -1401,7 +1433,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     if (askTimer !== null) clearTimeout(askTimer);
     askTimer = setTimeout(() => {
       askTimer = null;
-      void collectAsked();
+      void collectAsked().catch(() => undefined);
     }, delayMs);
   }
 
@@ -1417,10 +1449,38 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         if (error.status === 'pending') scheduleCollect(ASK_POLL_MS);
         return;
       }
-      // Offline or the server busy: look again later.
+      // Offline or the server busy: look again later, and tell whoever asked.
       scheduleCollect(ASK_POLL_MS);
+      emit();
+      throw error;
     }
     emit();
+  }
+
+  /** End this browser's registration on the server, then erase it and start again on an empty one. */
+  async function leaveBrowser(): Promise<SignOutOutcome> {
+    const token = await loadDeviceToken();
+    // Without a token there is no registration of this browser's to end.
+    if (token !== null) {
+      let response: Response;
+      try {
+        response = await withDeadline(LEAVE_TIMEOUT_MS, (signal) =>
+          (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}/v1/devices/me/sign-out`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            signal,
+          }),
+        );
+      } catch {
+        return 'offline';
+      }
+      // Already ended (blocked on Perangkat meanwhile): erase all the same.
+      if (!response.ok && response.status !== 401) return 'failed';
+    }
+    await stop();
+    await eraseThisPc();
+    deps.onBlocked?.();
+    return 'signedOut';
   }
 
   const handlers = {
@@ -1488,13 +1548,25 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         scheduleCollect(ASK_POLL_MS);
       }
     },
-    /** "Periksa lagi": look now whether an owner decided. */
+    /** "Periksa sekarang": look now whether an owner decided; rejects when it could not look. */
     async 'enrollment.checkRequest'() {
       await collectAsked();
     },
-    /** Give up waiting (or a refused one): this browser forgets it and starts again. */
+    /**
+     * Give up waiting (or a refused one): the owner is no longer asked, and this browser forgets it
+     * and starts again. Without internet it starts again all the same.
+     */
     async 'enrollment.cancelRequest'() {
-      if (asked === null) return;
+      const browser = asked;
+      if (browser === null || app === null) return;
+      if (askTimer !== null) clearTimeout(askTimer);
+      const draft = await readEnrollmentDraft(app.db.db);
+      if (draft !== null && askedStatus === 'pending') {
+        await withdrawDeviceRequest(
+          { baseUrl: deps.apiBaseUrl, timeoutMs: LEAVE_TIMEOUT_MS, ...fetchOptions },
+          { tenantId: browser.tenantId, deviceId: draft.deviceId, key: draft.idempotencyKey },
+        ).catch((error: unknown) => warn('the browser request was not withdrawn', error));
+      }
       await stop();
       await eraseThisPc();
       deps.onBlocked?.();
@@ -1523,23 +1595,17 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       if (platform.personal === null || signedInUserId() !== userId) {
         throw new DomainError('PERMISSION_DENIED');
       }
-      const token = await loadDeviceToken();
-      if (token === null) return 'failed';
-      let response: Response;
-      try {
-        response = await (deps.fetchImpl ?? fetch)(`${deps.apiBaseUrl}/v1/devices/me/sign-out`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch {
-        return 'offline';
+      return leaveBrowser();
+    },
+    /**
+     * "Keluar" before anyone can sign in: this browser holds another store's data (its person now
+     * works elsewhere), so whoever just signed in with their password erases it to start again.
+     */
+    async 'enrollment.leave'(): Promise<SignOutOutcome> {
+      if (platform.personal === null || heldLogin === null) {
+        throw new DomainError('PERMISSION_DENIED');
       }
-      // Already ended (blocked on Perangkat meanwhile): erase all the same.
-      if (!response.ok && response.status !== 401) return 'failed';
-      await stop();
-      await eraseThisPc();
-      deps.onBlocked?.();
-      return 'signedOut';
+      return leaveBrowser();
     },
 
     // ── Web Push (a personal browser's notifications, owner decision 2026-12-16) ───────────────
@@ -1815,6 +1881,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       turnId: string,
       helpful: boolean,
     ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
+    'assistant.dropDraft': (userId: string, conversationId: string, turnId: string) =>
+      assistantFor(userId).dropDraft(conversationId, turnId),
     'assistant.judgeFinding': (
       userId: string,
       findingId: string,
@@ -1851,10 +1919,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const booted = app;
       if (booted === null) throw new Error('the core has not booted');
       await renameDevice(booted, staffAdmin, { actingUserId: userId, name });
-      deviceInfo = await readDeviceInfo(booted, {
-        platform: platform.kind,
-        appVersion: deps.appVersion,
-      });
+      await rereadDeviceInfo(booted);
       emit();
     },
 

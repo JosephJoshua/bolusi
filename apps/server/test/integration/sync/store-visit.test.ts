@@ -491,6 +491,7 @@ describe('with the production registry', () => {
     for (const type of [
       'money.cash_moved',
       'money.cash_counted',
+      'money.drawer_opened',
       'money.card_settled',
       'money.card_settlement_corrected',
       'inventory.opname_counted',

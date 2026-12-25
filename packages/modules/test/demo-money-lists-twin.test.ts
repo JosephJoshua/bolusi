@@ -290,6 +290,14 @@ const STEPS: Steps<TwinStore> = {
       receipt: w.receipt(),
       recurring: { id: s['rent'].id, month: storeMonth(w.now()) },
     }),
+  'rent paid again': (w, s) =>
+    owner(w).run('moveCash', {
+      kind: 'expense',
+      amount: 15_000,
+      reason: 'Sewa lagi',
+      receipt: w.receipt(),
+      recurring: { id: s['rent'].id, month: storeMonth(w.now()) },
+    }),
   'internet skipped': (w, s) =>
     owner(w).run('skipRecurringMonth', { id: s['internet'].id, month: storeMonth(w.now()) }),
   'internet stopped': (w, s) =>
@@ -301,7 +309,7 @@ const STEPS: Steps<TwinStore> = {
       dueDay: 5,
       active: false,
     }),
-  'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC uji' }),
+  'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC toko uji' }),
   'its bank fee': (w, s) =>
     owner(w).run('setMethodFee', {
       accountId: s['card machine'].accountId,
@@ -409,15 +417,29 @@ const STEPS: Steps<TwinStore> = {
       name: 'EDC uji',
       active: false,
     }),
+  'bon paid twice': (w, s) =>
+    counter(w).run('receivePayments', {
+      document: { kind: 'sales.sale', id: s['bon'].saleId, label: s['bon'].saleNumber },
+      payments: [
+        { account: 'cash', amount: 20_000 },
+        { account: 'cash', amount: 20_000 },
+      ],
+    }),
 };
 
-/** The made-up store has a card machine of its own; the steps add this one to both. */
-const testedMachine = (row: Readonly<Record<string, unknown>>) => row['name'] === 'EDC uji';
+/** The made-up store has a card machine of its own; the steps add these two to both. */
+const testedMachine = (row: Readonly<Record<string, unknown>>) =>
+  row['name'] === 'EDC uji' || row['name'] === 'EDC toko uji';
 
 const of = 'money';
 const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   recurringCosts: { of, query: 'recurringCosts' },
   recurringDue: { of, query: 'recurringDue', input: (w) => ({ at: w.now() }) },
+  recurringTwice: {
+    of,
+    query: 'recurringTwice',
+    input: (_, s) => s['rent paid again'] && { entryIds: [s['rent paid again'].entryId] },
+  },
   paymentAccounts: { of, query: 'paymentAccounts' },
   'paymentAccounts, all of them': {
     of,
@@ -434,6 +456,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'voidCount',
     input: (_, s) =>
       s['bon paid off in part'] && { entryId: s['bon paid off in part'].entryIds[0] },
+  },
+  paidTwice: {
+    of,
+    query: 'paidTwice',
+    input: (_, s) => s['bon paid twice'] && { entryIds: s['bon paid twice'].entryIds },
   },
   cashDrawer: { of, query: 'cashDrawer', input: () => ({ counts: 50 }) },
   'cashDrawer, by the counter': { of, query: 'cashDrawer', by: 'counter' },

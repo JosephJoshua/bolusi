@@ -2,7 +2,7 @@
 // approvals and roles"). A list of the store roles, each opening a page of plain-language switches;
 // a new role starts as a copy of another. The owners' own roles are listed as fixed. Each change is
 // a server call, so it needs the internet and the page shows only what the server took.
-import { useDoneNote, useToastScope } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useOnChange, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
   type StaffAdminFailure,
@@ -101,9 +101,7 @@ export function RolesPanel({
       return null;
     }
   }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useOnChange(() => void reload(), [reload]);
 
   const directory = loaded.kind === 'ready' ? loaded.directory : null;
   const open = directory?.roles.find((role) => role.id === openId && !role.ownerRole);
@@ -398,9 +396,7 @@ function RoleEditor({
   const [ask, setAsk] = useState<'discard' | 'delete' | null>(null);
 
   // The saved role, re-read after a save, is the new starting point.
-  useEffect(() => {
-    setDraft(roleDraftOf(role));
-  }, [role]);
+  useOnChange(() => setDraft(roleDraftOf(role)), [role]);
 
   const change = roleChangeOf(role, draft);
   const problem = role.custom ? roleNameProblem(draft.name, directory.roles, role.id) : null;

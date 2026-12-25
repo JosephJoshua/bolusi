@@ -68,12 +68,20 @@ for (const [width, height] of [
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
 
+    // A Kasir reads their own conversations; the owner reads every one and announces.
+    await page.getByTestId('nav.chat').click();
+    await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
+    await expect(page.getByText('Semua percakapan')).toHaveCount(0);
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.attention').waitFor();
+
     // The sidebar counts what is unread before Chat is opened.
     await expect(page.getByTestId('nav.chat.count')).toHaveText('3');
     await page.getByTestId('nav.chat').click();
     await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
     // A change the server turned down is said until the person has read it.
-    await expect(page.getByTestId('desktop.chat.notDone')).toContainText('gagal disimpan');
+    await expect(page.getByTestId('desktop.chat.notDone')).toContainText('Gagal disimpan');
     await check(page, `not-done-${size}`);
     await page.getByTestId('desktop.chat.notDoneSeen').click();
     await expect(page.getByTestId('desktop.chat.notDone')).toHaveCount(0);
@@ -98,10 +106,25 @@ for (const [width, height] of [
     await room.getByTestId('desktop.chat.more').first().click();
     await page.getByRole('menuitem', { name: 'Balas' }).click();
     await expect(page.getByTestId('desktop.chat.target')).toBeVisible();
+    await expect(field).toBeFocused();
     await field.fill('Siap.');
     await check(page, `reply-${size}`);
     await field.press('Enter');
     await expect(page.getByTestId('desktop.chat.target')).toHaveCount(0);
+
+    // What is half written stays with its conversation, and the list says so.
+    await field.fill('Besok saya cek');
+    await list.getByText('Gita Maharani').click();
+    await expect(list.getByText('Draf: Besok saya cek')).toBeVisible();
+    // A colleague who has left can be read and not written to; a late message says when it is from.
+    await expect(page.getByTestId('desktop.chat.closed')).toContainText('sudah tidak aktif');
+    await expect(field).toHaveCount(0);
+    await expect(room.getByText('Ditulis', { exact: false })).toBeVisible();
+    await expect(room.getByText('Foto masih dikirim')).toBeVisible();
+    await check(page, `left-${size}`);
+    await list.getByText('Bolusi Sorong').click();
+    await expect(field).toHaveValue('Besok saya cek');
+    await field.fill('');
 
     // A changed message shows what it said before; the person's own can be deleted, after asking.
     const own = room
@@ -132,6 +155,12 @@ for (const [width, height] of [
 
     // Photos sit in their message and open whole, one at a time.
     await expect(room.getByTestId('desktop.chat.photo')).toHaveCount(5);
+    // Scrolled up, one press leads back to the newest.
+    await room.getByTestId('desktop.chat.lines').evaluate((lines) => lines.scrollTo(0, 0));
+    await expect(room.getByTestId('desktop.chat.newest')).toBeVisible();
+    await check(page, `scrolled-up-${size}`);
+    await room.getByTestId('desktop.chat.newest').click();
+    await expect(room.getByTestId('desktop.chat.newest')).toHaveCount(0);
     await room.getByRole('button', { name: 'Buka foto: 2 dari 5' }).click();
     await expect(page.getByRole('dialog')).toContainText('2 dari 5');
     // The shared viewer draws over a see-through backdrop, which the layout rules cannot measure.
@@ -410,6 +439,7 @@ for (const [width, height] of [
     await expect(card).toContainText('Yohanis Wenda');
     await page.getByTestId('desktop.chat.photo.add').click();
     await page.getByRole('menuitem', { name: 'Pilih data toko' }).click();
+    await expect(page.getByTestId('everywhere.field')).toBeFocused();
     await page.getByTestId('everywhere.field').fill('IC power');
     await expect(page.getByTestId('everywhere.group.inventory.items')).toBeVisible();
     await check(page, `card-pick-${size}`);

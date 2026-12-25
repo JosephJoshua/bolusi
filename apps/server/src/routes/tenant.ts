@@ -24,6 +24,7 @@ import {
 import type { TenantDb } from '@bolusi/db-server';
 import { zJson } from '../middleware/validator-hook.js';
 import { announceDirectoryChange } from '../realtime/announce.js';
+import { idOfRequest } from '../request-id.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -55,11 +56,22 @@ export function createTenantRouter(deps: ServerDeps) {
         const body = c.req.valid('json');
         const t = deps.now();
         const tenantId = tenantIdFromContext(c);
-        const store = { id: uuidv7(t), name: body.name, kind: body.kind };
 
-        await withTenant(c, async (db) => {
+        const store = await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, deps.now());
           await requireMainOwner(db, acting);
+          const id =
+            body.key === undefined
+              ? uuidv7(t)
+              : idOfRequest(['store', tenantId, acting.userId], body.key);
+          const made = await db
+            .selectFrom('stores')
+            .select(['id', 'name', 'kind'])
+            .where('id', '=', id)
+            .executeTakeFirst();
+          // Asked again after its answer was lost: the store it made stands.
+          if (made !== undefined) return made;
+          const store = { id, name: body.name, kind: body.kind };
           await requireFreeStoreName(db, store.name, null);
           await insertStore(db, { ...store, tenantId, at: t });
           const members = await businessWideMembers(db);
@@ -78,6 +90,7 @@ export function createTenantRouter(deps: ServerDeps) {
             after: { name: store.name, kind: store.kind, members },
             at: t,
           });
+          return store;
         });
 
         announceDirectoryChange(deps, tenantId);

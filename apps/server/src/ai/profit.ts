@@ -557,6 +557,7 @@ export async function heldPartsAt(
 export interface PartFlow {
   readonly storeId: string;
   readonly itemId: string;
+  /** Pieces there before the days, or first counted during them as the part's stock began. */
   readonly opening: number;
   readonly changes: readonly StockChange<StockMovement>[];
 }
@@ -571,7 +572,14 @@ export async function partFlows(
   const folds = await foldsIn(db, storeIds, 'all', false);
   return [...folds].flatMap(([storeId, items]) =>
     [...items].flatMap(([itemId, { rows }]) => {
-      const flow = stockFlow(rows, range.fromMs, range.beforeMs);
+      const counted = stockFlow(rows, range.fromMs, range.beforeMs);
+      // A part's first record, when a count, is where its stock starts and no difference, as the
+      // stock journal has it (inventory/stock-journal.ts).
+      const [first, ...rest] = counted.changes;
+      const flow =
+        first !== undefined && first.movement === rows[0] && first.movement.kind === 'counted'
+          ? { opening: counted.opening + first.pieces, changes: rest }
+          : counted;
       return flow.opening === 0 && flow.changes.length === 0 ? [] : [{ storeId, itemId, ...flow }];
     }),
   );

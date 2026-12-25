@@ -11,6 +11,7 @@ import {
   type AppScreen,
   type AskSource,
 } from '@bolusi/schemas';
+import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { z } from 'zod';
 
 import type { FileAsked } from './ask-files.js';
@@ -39,6 +40,8 @@ export interface AskPerson {
   readonly readable: (permission: string) => Promise<readonly string[]>;
   /** Whether they hold a permission in one of those stores, as the app's own reads ask it. */
   readonly holds: (permission: string, storeId: string) => boolean;
+  /** How far they may use it there: 0 when not held, null when not limited. */
+  readonly limitOf: (permission: string, storeId: string) => number | null;
   /** The roles they hold in a store. */
   readonly rolesIn: (storeId: string) => readonly string[];
   /** The stores whose Laporan they may read. */
@@ -93,6 +96,8 @@ type SourceOf<T> = T extends unknown ? Omit<T, 'ref'> : never;
 export interface ToolOutcome {
   readonly result: unknown;
   readonly source?: SourceOf<AskSource>;
+  /** It holds what only a model on a paid key may be sent, though the tool is not always private. */
+  readonly private?: true;
   /** With a screen as its source: every screen found that they may open, the likeliest first. */
   readonly screens?: readonly AppScreen[];
   readonly reads?: readonly AskRead[];
@@ -100,6 +105,8 @@ export interface ToolOutcome {
   readonly draft?: AiDraft;
   /** The work filled in changes what was filled in earlier here, rather than adding to it. */
   readonly corrects?: boolean;
+  /** The person lets go of the work filled in last, or all of it, instead of saving it. */
+  readonly drops?: 'last' | 'all';
   /** The answer that filled in the reminder, already on, that this one takes the place of. */
   readonly insteadOf?: string;
   /** The model gave no amount at all, rather than one that cannot be used. */
@@ -134,6 +141,11 @@ export interface Tool<A> {
   readonly args: z.ZodType<A>;
   /** Reads what is about people (pay, attendance, chats): only a paid key's model may be sent it. */
   readonly private?: true;
+  /**
+   * Its result holds only figures, names of lists and the app's own words. Any other tool may return
+   * what a customer or a colleague typed, so after it only the person's own words are remembered.
+   */
+  readonly typed?: false;
   /** What the person sees it is doing. */
   readonly look: (args: A) => AskLook | null;
   readonly run: (args: A, on: ToolRun) => Promise<ToolOutcome>;
@@ -169,7 +181,13 @@ export async function storesFor(
 ): Promise<readonly string[]> {
   const held = await Promise.all([permissions].flat().map((one) => person.readable(one)));
   const allowed = [...new Set(held.flat())];
-  if (allowed.length === 0) throw new ToolRefusal('This person is not allowed to read this.');
+  if (allowed.length === 0) {
+    throw new ToolRefusal(
+      [permissions].flat().includes(MONEY_PERMISSION.recordAccountMoney)
+        ? 'Bolusi records this, but only the owner sees money of bank accounts (bank fees, moves, rates). Say exactly that; never say it is not recorded.'
+        : 'Bolusi records this, but this person is not allowed to read it.',
+    );
+  }
   if (asked === undefined || asked.length === 0) return allowed;
   const outside = asked.filter((id) => !allowed.includes(id));
   if (outside.length > 0) {

@@ -128,6 +128,11 @@ export interface EnrollTransportPort {
     idempotencyKey: string,
     body: EnrollRequest,
   ): Promise<EnrollResponse>;
+  /**
+   * Take back what was asked of an owner with this draft, before another draft asks instead. Absent
+   * where registering asks nobody.
+   */
+  withdraw?(idempotencyKey: string, deviceId: string): Promise<void>;
 }
 
 /** The `POST /v1/users/:userId/pin-verifier` response (api/02-auth §5.4). */

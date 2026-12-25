@@ -7,6 +7,7 @@ export {
   useActionRunner,
   useCapture,
   usePlaceOpen,
+  useReturnToOpener,
   type ActionRunner,
   type DiscardGuard,
   type PlaceOpen,
@@ -14,7 +15,8 @@ export {
   type StepBack,
 } from './action.js';
 export { createRuntimeContext, type RuntimeContext } from './context.js';
-export { opensRecord, type RecordOpener } from './record-opener.js';
+export { RecordOpenerProvider, useRecordPress, type NamedRecordRef } from './record-links.js';
+export { opensRecord, PERSON_RECORD_KIND, type RecordOpener } from './record-opener.js';
 export {
   EVERYWHERE_MIN,
   useEverywhereSearch,
@@ -46,6 +48,7 @@ export type {
 } from './media.js';
 export { limitText } from './limit-text.js';
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
+export { FRESH_MS, useKeepFresh, type FrontPort, type PageLive } from './keep-fresh.js';
 // The app provides it around every screen (a read the server refused the PIN for offers it).
 export { SignInAgainContext, type SignInAgain } from '@bolusi/ui/sign-in-again';
 export {
@@ -57,11 +60,13 @@ export {
   type PaperPages,
   type PaperReadOutcome,
 } from './paper-pages.js';
+export { poorPhoto } from './paper-read.js';
 export {
   FRESH_ACTION_MS,
   TYPING_PAUSE_MS,
   useJustOpened,
   useJustReplaced,
+  useOnChange,
   useSettledValue,
 } from './settled.js';
 export {
@@ -78,6 +83,7 @@ export {
   type TableView,
   type TableViewStore,
 } from './table-view.js';
+export { LeftAsProvider, useLeftAs, useScrollLeftAs, type KeptScroll } from './left-as.js';
 export { useTick } from './tick.js';
 export type { DocumentPrinter, PrintResult, ReceiptPrinter, ReceiptStore } from './print.js';
 export {
@@ -162,6 +168,7 @@ export {
   type DaysForm,
   type RecordsState,
   type Report,
+  type ReportFile,
   type ReportRecords,
   type ReportRows,
   type ReportSheetTable,
@@ -177,6 +184,7 @@ export {
 } from './chat-photos.js';
 export { keptFiles, type ChatFiles, type PickedFile, type QuestionFile } from './chat-files.js';
 export {
+  STOP_READY_MS,
   useChat,
   useLeftChat,
   type LeftChat,
@@ -215,6 +223,7 @@ export {
   useStaffChatVoice,
   voicePlaybackOf,
   createSilentVoiceDeck,
+  hushable,
   useStaffChatPicker,
   useStaffChatRoom,
   useStaffChatTask,
@@ -233,6 +242,7 @@ export {
   type StaffChatVoices,
   type StaffChatVoiceStage,
   type UseVoicePlayback,
+  type HushableVoiceDeck,
   type VoiceDeck,
   type VoiceDeckState,
   type VoicePlayback,
@@ -272,6 +282,7 @@ export {
 } from './voice.js';
 export {
   useChartSaves,
+  useLive,
   useLoaded,
   useHeld,
   useOverview,
@@ -299,4 +310,7 @@ export {
   type HistoryRecord,
   type OpenRecordHistory,
 } from './record-history.js';
+export { UnreadFields } from './unread-fields.js';
 export type { DraftStanding } from './draft.js';
+export { draftEndSaid, type DraftEnd } from './draft.js';
+export { DraftDropContext, useDraftEnds, type DraftDrop, type DraftEnds } from './draft-drop.js';

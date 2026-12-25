@@ -1,15 +1,10 @@
 // Harga kirim on the phone and the PC (shipping-price.ts): who sees it, how a line reads, the form
 // that sets a line's price, and the form for every category's markup. The screens only draw them.
-import { formatMoney } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../../screen-kit/index.js';
-import {
-  acceptsRupiahText,
-  groupedRupiah,
-  parseRupiah,
-  rupiahDigits,
-} from '../../shared/rupiah.js';
+import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
 import { INVENTORY_PERMISSION, MAX_MARKUP_PERCENT, MAX_UNIT_COST } from '../constants.js';
 import { ti } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
@@ -61,7 +56,7 @@ export function useLinePriceForm(
     text: groupedRupiah(digits),
     setText: (next) => {
       if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-      setDigits(rupiahDigits(next));
+      setDigits(amountDigits(next));
       setError(null);
     },
     error: error === null ? undefined : ti(`inventory.shippingPrice.${error}`),

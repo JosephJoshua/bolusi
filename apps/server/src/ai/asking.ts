@@ -1,7 +1,7 @@
 // Asking Tanya AI as a person: what they may ask about, who they are to the assistant, and one
 // question answered with every look-up run as them. The chat asks so (routes/ai.ts), and so does a
 // reminder that comes while nobody is there (reminder-run.ts).
-import { PLATFORM_PERMISSION, rolesHeld } from '@bolusi/core';
+import { limitOfAllowance, PLATFORM_PERMISSION, rolesHeld } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
@@ -11,7 +11,8 @@ import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import type { App, AskStep } from '@bolusi/schemas';
 
 import {
-  evaluateWithDirectory,
+  allowanceWithDirectory,
+  grantsReading,
   loadUserDirectory,
   ownsBusiness,
   storesGranting,
@@ -28,6 +29,7 @@ import type { AiGateway } from './gateway.js';
 import { learningOf, memoriesOf, type Keeper } from './memories.js';
 import { offeredRepairs } from './intake-draft.js';
 import { activeSuppliers } from './order-draft.js';
+import { savedSaid } from './saved-drafts.js';
 import type { AskPerson, ToolOutcome } from './tool-kit.js';
 import type { Unattended } from './trace.js';
 import { otherStores } from './transfer-draft.js';
@@ -100,7 +102,13 @@ export async function askPerson(
     readable: scope.readable,
     holds: (permissionId, at) =>
       scope.storeIds.includes(at) &&
-      evaluateWithDirectory(directory, { userId, tenantId, storeId: at, permissionId }).allowed,
+      grantsReading(directory, { userId, tenantId, storeId: at, permissionId }),
+    limitOf: (permissionId, at) =>
+      scope.storeIds.includes(at)
+        ? limitOfAllowance(
+            allowanceWithDirectory(directory, { userId, tenantId, storeId: at, permissionId }),
+          )
+        : 0,
     rolesIn: (at) => rolesHeld(directory, { userId, tenantId, storeId: at }),
     reportStoreIds: await scope.readable(PLATFORM_PERMISSION.viewOverview),
     // The Kas and Belanja forms judge the rest when they are saved.
@@ -176,13 +184,24 @@ export async function answerAs(
                 notes,
                 files: [...history.flatMap((turn) => turn.filesRead ?? []), ...files],
                 said: [...history.slice(-1).map((turn) => turn.question), question].join('\n'),
-                earlier: history.flatMap((turn) => turn.drafts ?? []).reverse(),
+                earlier: history
+                  .flatMap((turn) => (turn.dropped === true ? [] : turn.drafts))
+                  .reverse(),
                 now: deps.now(),
                 paidKey: deps.ai?.paidKeyFor?.('assistant') === true,
               }),
             );
           }
           return out;
+        }),
+      saved: (work) =>
+        deps.forTenant(person.tenantId, async (db) => {
+          const said = new Map<string, string>();
+          for (const one of work) {
+            const saved = await savedSaid(db, person, one);
+            if (saved !== null) said.set(one.turnId, saved);
+          }
+          return said;
         }),
       now: deps.now,
     },

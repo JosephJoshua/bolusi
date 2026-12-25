@@ -43,6 +43,15 @@ describe('ChangePasswordScreen', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  test('back asks before dropping what was typed', () => {
+    const { press, type, onClose } = mount(() => Promise.resolve());
+    type('current', 'sandi-lama-2025');
+    press('change-password-screen.back');
+    expect(onClose).not.toHaveBeenCalled();
+    press('change-password.discard.confirm');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   test('a short or mistyped new password says so and sends nothing', () => {
     const onChange = vi.fn(() => Promise.resolve());
     const { press, type, texts } = mount(onChange);

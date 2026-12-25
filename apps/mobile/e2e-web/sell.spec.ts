@@ -994,16 +994,17 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await fill(
     page,
     'sales.sell.order.text',
-    'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w 1\nkabel lightning 1m 2',
+    'Kak pesan ya\ntg a14 2\nsoftcase ip 13 biru 3\ncas xiaomi 33w type c 1\nkabel lightning 1m 2',
   );
   await expect(read).toHaveText('Baca pesan');
   await shoot(page, 'order-pasted');
   await read.click();
   const lines = page.getByTestId(/^sales\.sell\.order\.line\.[^.]+$/);
   await expect(lines).toHaveCount(4);
-  // The lines to look at lead: nothing found, then more than stock, said over the button.
-  await expect(lines.nth(0).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
-  await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Biru');
+  // The lines to look at lead: which glass is not said, nothing found, then more than stock.
+  await expect(lines.nth(0).getByTestId(/\.name$/)).toHaveText('Barang belum pasti');
+  await expect(lines.nth(1).getByTestId(/\.name$/)).toHaveText('Barang tidak ditemukan');
+  await expect(lines.nth(2).getByTestId(/\.name$/)).toContainText('Biru');
   await shoot(page, 'order-read');
   await expect(page.getByText('1 barang melebihi stok, tetap dimasukkan.').first()).toBeVisible();
   await lines.nth(3).scrollIntoViewIfNeeded();
@@ -1011,7 +1012,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
 
   // The case line goes in as another colour: picked from the stock list searched by its words.
   await lines
-    .nth(1)
+    .nth(2)
     .getByTestId(/\.change$/)
     .click();
   await expect(page.getByTestId('sales.sell.order.pick').first()).toBeVisible();
@@ -1021,7 +1022,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
     .filter({ hasText: 'Hitam' })
     .first()
     .click();
-  await expect(lines.nth(1).getByTestId(/\.name$/)).toContainText('Hitam');
+  await expect(lines.nth(2).getByTestId(/\.name$/)).toContainText('Hitam');
 
   await tap(page, 'sales.sell.order.primary');
   await expect(page.getByTestId('sales.sell.cart.pieces').first()).toContainText('barang');
@@ -1031,7 +1032,7 @@ test('an owner pastes a buyer’s WhatsApp order, checks each line, and fills th
   await tap(page, 'sales.sell.orderOpen');
   await fill(page, 'sales.sell.order.text', 'softcase ip 13 biru 3');
   await tap(page, 'sales.sell.order.primary');
-  await expect(lines.nth(1).getByTestId(/\.learned$/)).toBeVisible();
+  await expect(lines.nth(2).getByTestId(/\.learned$/)).toBeVisible();
 });
 
 test('a cart another phone lost after its QR was paid is saved here as its sale', async ({

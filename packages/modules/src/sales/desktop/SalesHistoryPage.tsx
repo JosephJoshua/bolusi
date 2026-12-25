@@ -60,17 +60,19 @@ import {
   rowAmount,
   saleFlags,
   saleWhoLines,
+  firstDayOf,
+  useDayOfSale,
   useSalesDay,
+  type SaleToOpen,
   useSalesSearch,
   type SaleFlag,
 } from '../history.js';
-import { dayStart } from '../../money/kas.js';
 import { tsales } from '../i18n.js';
 import { roundingText } from '../cash-rounding.js';
 import { paketsSaving } from '../paket.js';
 import { hasAdjustments, paketLabel } from '../paket-copy.js';
 import { rowTime, type DaySaleRow } from '../queries.js';
-import { useSaleReceipt } from '../receipt-actions.js';
+import { useSaleReceipt, type PrinterKind } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
@@ -102,9 +104,9 @@ export interface SalesHistoryPageProps {
   /** The store's document printer, for a sale's invoice; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
-  readonly onOpenPrinterSettings?: (() => void) | undefined;
+  readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** A sale to show as the page opens (from a customer's page), on its own day. */
-  readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
+  readonly open?: SaleToOpen | undefined;
   /** Opens a sale's buyer in Pelanggan. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   /** "Tukar barang": Jual picks what replaces the pieces; absent where this PC does not sell. */
@@ -125,9 +127,8 @@ export function SalesHistoryPage({
   // A note about one sale goes once another is opened.
   useToastScope(selected);
   // The day shown; null for today, so a page left open overnight moves on with the clock.
-  const [chosen, setChosen] = useState<number | null>(
-    open === undefined ? null : dayStart(open.soldAt),
-  );
+  const [chosen, setChosen] = useState<number | null>(open === undefined ? null : firstDayOf(open));
+  useDayOfSale(open, setChosen);
   const [view, setView] = useTableView('sales.history', () => tableView({}), {
     sortable: SORTABLE,
   });
@@ -433,7 +434,7 @@ function SalePane({
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
   readonly now: () => number;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onOpenCustomer: ((customerId: string) => void) | undefined;
   readonly onExchange: ((start: ExchangeStart) => void) | undefined;
   /** Opens the other sale of an exchange. */

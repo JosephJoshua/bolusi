@@ -5,6 +5,11 @@
     "reenroll": "Daftarkan ulang",
     "emptyUsers": "Belum ada karyawan di HP ini. Minta bantuan pemilik toko.",
     "idleLocked": "Terkunci otomatis. Pekerjaan Anda tetap aman.",
+    "idleLockedOnly": "Terkunci otomatis.",
+    "manualLocked": "Layar dikunci. Data servisan baru tetap tersimpan.",
+    "sessionEnded": "Sesi berakhir. Masukkan PIN untuk masuk kembali.",
+    "removed": "Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.",
+    "removedNamed": "Akun {name} tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.",
     "search": "Cari nama",
     "noMatches": "Tidak ada nama yang cocok",
     "locked": "PIN terkunci",
@@ -13,6 +18,7 @@
   },
   "pin": {
     "title": "Masukkan PIN",
+    "notChecked": "PIN belum bisa diperiksa. Coba lagi.",
     "wrong": "PIN salah.",
     "attemptsLeft": "Sisa {count} percobaan.",
     "wait": "Coba lagi dalam {duration}.",
@@ -101,6 +107,7 @@
     "pickStoreFirst": "Pilih toko dulu.",
     "nameDeviceFirst": "Beri nama HP dulu.",
     "needsConnection": "Tidak ada internet. Coba lagi setelah terhubung.",
+    "unreached": "Server belum bisa dihubungi. Coba lagi.",
     "wrongCredentials": "Nama akun atau kata sandi salah. Coba lagi.",
     "notOwner": "Akun ini bukan akun pemilik.",
     "success": "Pendaftaran selesai",
@@ -221,6 +228,7 @@
     "webCleared": "Akses web {name} dicabut."
   },
   "pc": {
+    "pickPrinter": "Pilih printer",
     "enrollTitle": "Daftarkan komputer ini",
     "deviceNameField": "Nama komputer",
     "deviceNamePlaceholder": "Contoh: Komputer Kasir",
@@ -233,7 +241,8 @@
     "noStorage": "Browser ini tidak bisa menyimpan data Bolusi",
     "noStorageHint": "Buka Bolusi di jendela biasa Chrome, Edge, Firefox, atau Safari terbaru (bukan mode penyamaran).",
     "otherTab": "Bolusi sudah terbuka di tab lain",
-    "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
+    "otherTabHint": "Tutup tab itu dulu.",
+    "reload": "Muat ulang",
     "backTo": "Kembali ke {name}",
     "otherPerson": "Bukan Anda?",
     "showPassword": "Tampilkan kata sandi",
@@ -302,7 +311,7 @@
       "micDenied": "Izin mikrofon belum aktif. Buka Pengaturan Windows › Privasi › Mikrofon.",
       "micFailed": "Mikrofon gagal menyala. Tutup aplikasi lain yang menggunakannya."
     },
-    "idleLocked": "Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan."
+    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan."
   },
   "limits": {
     "loadFailed": "Batas wewenang gagal dimuat.",
@@ -787,7 +796,8 @@
         "returned": "Servisan diambil",
         "cancelled": "Servisan batal",
         "open": "Servisan di toko",
-        "late": "Servisan terlambat"
+        "late": "Servisan terlambat",
+        "unrepairable": "Tidak bisa diperbaiki"
       },
       "money": {
         "payments": "Pembayaran masuk",
@@ -795,7 +805,9 @@
         "costs": "Biaya toko",
         "income": "Uang masuk lain",
         "cash": "Uang tunai di laci",
-        "profit": "Untung rugi"
+        "profit": "Untung rugi",
+        "bankFees": "Potongan dan biaya bank",
+        "owed": "Belum dibayar pelanggan"
       },
       "inventory": {
         "used": "Sparepart terpakai",
@@ -812,10 +824,12 @@
         "gudangOwed": "Utang toko ke Gudang"
       }
     },
+    "questionLong": "Terlalu panjang. Hanya {count} huruf pertama yang dikirim.",
     "failure": {
       "offline": "Tidak ada internet. Sambungkan dulu.",
       "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
       "budget": "Batas biaya AI bulan ini sudah habis.",
+      "off": "Tanya AI belum aktif untuk usaha ini.",
       "unavailable": "AI sedang tidak bisa menjawab. Coba lagi nanti."
     },
     "example": {
@@ -911,7 +925,7 @@
       "evening": "Selamat malam!",
       "checking": "Memeriksa toko Anda…",
       "nothing": "Tidak ada yang mendesak sekarang.",
-      "more": "Lihat semua di ringkasan",
+      "more": "Lihat semua",
       "approval": "Perlu persetujuan Anda",
       "learned": "Baru diingat",
       "examples": "Contoh pertanyaan",
@@ -953,6 +967,7 @@
         "offline": "Tidak ada internet. Sambungkan dulu.",
         "budget": "Batas biaya AI bulan ini sudah habis.",
         "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
+        "off": "Tanya AI belum aktif untuk usaha ini.",
         "unavailable": "Suara gagal dibaca. Coba lagi nanti."
       }
     },
@@ -1028,7 +1043,12 @@
       "customers": "pelanggan",
       "whatsApp": "WhatsApp pelanggan",
       "file": "dokumen yang dikirim",
-      "filePrices": "harga di dokumen"
+      "filePrices": "harga di dokumen",
+      "accountMoney": "uang di rekening",
+      "outsideJobs": "servis di luar",
+      "stockRequests": "permintaan barang antar toko",
+      "storeHours": "jam buka toko",
+      "schedules": "jadwal karyawan"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1074,7 +1094,12 @@
         "changes": "Riwayat perubahan",
         "customers": "Pelanggan",
         "whatsApp": "WhatsApp pelanggan",
-        "filePrices": "Harga di dokumen"
+        "filePrices": "Harga di dokumen",
+        "accountMoney": "Uang di rekening",
+        "outsideJobs": "Servis di luar",
+        "stockRequests": "Permintaan barang",
+        "storeHours": "Jam buka toko",
+        "schedules": "Jadwal karyawan"
       },
       "done": "Selesai",
       "lastHere": "Terakhir datang {day}",
@@ -1096,7 +1121,8 @@
         "you": "Anda"
       },
       "unanswered": "Belum dibalas di WhatsApp",
-      "chatWith": "WhatsApp dengan {name}"
+      "chatWith": "WhatsApp dengan {name}",
+      "outside": "HP di {name}"
     },
     "openScreen": "Buka {name}",
     "backTo": "Kembali ke Tanya AI",
@@ -1202,6 +1228,24 @@
       "empty": "Dokumen ini kosong.",
       "tooLarge": "Dokumen terlalu besar. Kirim bagian yang perlu saja.",
       "drop": "Lepaskan foto atau dokumen di sini"
+    },
+    "row": {
+      "noTechnician": "Belum ada teknisi",
+      "noBrand": "Tanpa merek",
+      "rest": {
+        "item": "{count} sparepart lain",
+        "brand": "{count} merek lain",
+        "supplier": "{count} supplier lain"
+      }
+    },
+    "newerDraft": "Perbarui aplikasi untuk membuka formulir ini.",
+    "dropped": "Tidak jadi disimpan.",
+    "drop": "Tidak jadi",
+    "dropConfirm": "Tidak jadi menyimpan ini?",
+    "dropConfirmBody": "Setelah itu, ini tidak bisa disimpan lagi.",
+    "dropFailed": {
+      "offline": "Tidak ada internet. Ini belum dibatalkan.",
+      "failed": "Ini belum dibatalkan. Coba lagi."
     }
   },
   "charts": {
@@ -1260,6 +1304,7 @@
     "more": "{amount} lebih banyak dari {than}",
     "less": "{amount} lebih sedikit dari {than}",
     "same": "Sama dengan {than}",
+    "whole": "{than}, sehari penuh: {amount}",
     "returned": "{count} sudah diambil",
     "late": "{count} terlambat",
     "low": "{count} perlu dipesan",
@@ -1287,7 +1332,7 @@
     "failure": {
       "offline": "Tidak ada internet.",
       "denied": "Anda tidak bisa membuka Beranda.",
-      "unavailable": "Angka gagal dibuka. Coba lagi."
+      "unavailable": "Angka gagal diperbarui. Coba lagi."
     },
     "empty": "Belum ada angka di sini.",
     "savedCharts": "Grafik tersimpan",
@@ -1308,6 +1353,11 @@
       "at": "Harga beli {parts} diisi dari perangkat {stores}.",
       "named": "Sparepart: {parts}.",
       "and": "{first} dan {last}"
+    },
+    "none": {
+      "today": "Angka hari ini belum ada",
+      "week": "Angka minggu ini belum ada",
+      "month": "Angka bulan ini belum ada"
     }
   },
   "ahead": {
@@ -1417,6 +1467,7 @@
       "otherDay": "Tanggal gajian lain",
       "dayExample": "Contoh: 25",
       "dayBad": "Isi tanggal 1 sampai 30.",
+      "dayLast": "Untuk tanggal 31, pilih \"Akhir bulan\".",
       "slip": "Gaji yang terlambat tetap dihitung.",
       "safe": "Batas aman",
       "safeHint": "Sisa uang paling sedikit yang dijaga. Kosongkan jika tidak perlu.",
@@ -1493,6 +1544,7 @@
       "lastMonth": "Bulan lalu",
       "last7": "7 hari terakhir",
       "thisYear": "Tahun ini",
+      "lastYear": "Tahun lalu",
       "monthsTitle": "Pilih bulan",
       "days": "Pilih tanggal",
       "from": "Dari",
@@ -1510,8 +1562,8 @@
       "profit": "Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.",
       "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
       "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana.",
-      "stockCard": "Tidak termasuk stok rusak.",
-      "stockCardStores": "Tidak termasuk stok rusak. Pilih satu toko untuk melihat tiap barang.",
+      "stockCard": "Tidak termasuk stok rusak. Stok awal termasuk hitungan pertama setiap barang.",
+      "stockCardStores": "Tidak termasuk stok rusak. Pilih satu toko untuk melihat tiap barang. Stok awal termasuk hitungan pertama setiap barang.",
       "returnTypes": "Kembali tanpa klaim: HP yang sama masuk lagi dalam 30 hari untuk servis yang sama.",
       "returnParts": "Sparepart rusak dibanding yang terpakai.",
       "returnSuppliers": "Supplier hanya dihitung jika pasti. Jika stok berasal dari beberapa supplier, sparepart masuk ke Supplier tidak pasti.",
@@ -1749,8 +1801,18 @@
         "returnBack": "Kembali dari retur",
         "consignmentOut": "Titip jual diambil supplier",
         "toRusak": "Dipindah ke Rusak",
-        "fromRusak": "Dipindah dari Rusak"
+        "fromRusak": "Dipindah dari Rusak",
+        "salary": "Gaji",
+        "commission": "Komisi",
+        "salaryCommission": "Gaji dan komisi",
+        "salaryBonus": "Gaji dan bonus",
+        "salaryCommissionBonus": "Gaji, komisi, dan bonus",
+        "bonus": "Bonus",
+        "thr": "THR",
+        "payKasbon": "Potongan kasbon",
+        "sinceClose": "Perubahan setelah bulan ditutup"
       },
+      "automatic": "Otomatis oleh Bolusi",
       "otherCustomers": "Pelanggan lainnya",
       "noCustomer": "Tanpa nama",
       "supplierUnsure": "Supplier tidak pasti",
@@ -1874,10 +1936,13 @@
     "waitingTitle": "Menunggu persetujuan pemilik",
     "waitingBody": "Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini terbuka otomatis setelah disetujui.",
     "checkAgain": "Periksa sekarang",
+    "stillWaiting": "Belum disetujui.",
     "cancelRequest": "Batalkan permintaan",
     "refusedTitle": "Permintaan ditolak",
     "refusedBody": "Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.",
-    "startAgain": "Mulai lagi"
+    "startAgain": "Mulai lagi",
+    "otherStore": "Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi.",
+    "revoked": "Akses Bolusi di browser ini sudah dihentikan. Hubungi pemilik toko jika ini keliru."
   },
   "audit": {
     "title": "Riwayat perubahan",
@@ -1966,11 +2031,15 @@
       "roleLimitsChanged": "Batas wewenang diubah",
       "deviceEnrolled": "Perangkat didaftarkan",
       "deviceRenamed": "Nama perangkat diubah",
+      "deviceRequestApproved": "Permintaan perangkat disetujui",
+      "deviceRequestRefused": "Permintaan perangkat ditolak",
+      "deviceRequestWithdrawn": "Permintaan perangkat dibatalkan",
       "deviceRequested": "Pendaftaran perangkat diajukan",
       "deviceRevoked": "Perangkat diblokir",
       "storeCreated": "Toko ditambahkan",
       "storeRenamed": "Nama toko diubah",
       "tenantSettingsChanged": "Pengaturan usaha diubah",
+      "aheadChanged": "Pengaturan perkiraan uang diubah",
       "aiLimitsChanged": "Batas biaya AI diubah",
       "taxChanged": "Pengaturan pajak diubah",
       "monthClosed": "Bulan pembukuan ditutup",
@@ -1981,12 +2050,12 @@
       "authLogin": "Masuk dengan sandi",
       "permissionDenied": "Akses ditolak",
       "unknown": "Perubahan data karyawan",
-      "deviceRequestApproved": "Perangkat pribadi diizinkan",
-      "deviceRequestRefused": "Perangkat pribadi ditolak",
       "heldWorkAccepted": "Catatan tertahan diterima",
       "heldWorkDeclined": "Catatan tertahan ditolak"
     },
     "field": {
+      "safe": "Batas aman",
+      "payday": "Tanggal gajian",
       "status": "Status",
       "name": "Nama",
       "deviceName": "Nama perangkat",
@@ -2100,7 +2169,8 @@
       "waiting": "Menunggu dikirim",
       "sent": "Terkirim",
       "read": "Dibaca",
-      "refused": "Pesan tidak terkirim"
+      "refused": "Pesan tidak terkirim",
+      "uploading": "{what} masih dikirim"
     },
     "refused": {
       "notMember": "Anda sudah bukan anggota chat ini.",
@@ -2113,17 +2183,18 @@
     "retry": "Kirim ulang",
     "discard": "Hapus",
     "notDone": {
-      "edit": "Perubahan “{text}” gagal disimpan.",
-      "delete": "Pesan “{text}” gagal dihapus.",
+      "edit": "Gagal disimpan: perubahan “{text}”.",
+      "delete": "Gagal dihapus: pesan “{text}”.",
       "deletePlain": "Pesan tidak terhapus.",
-      "create": "Grup “{title}” gagal dibuat.",
-      "rename": "Nama grup “{title}” gagal disimpan.",
+      "create": "Gagal dibuat: grup “{title}”.",
+      "rename": "Gagal disimpan: nama grup “{title}”.",
       "add": "Gagal menambahkan {names} ke “{title}”.",
       "remove": "Gagal mengeluarkan {name} dari “{title}”.",
       "leave": "Gagal keluar dari “{title}”.",
-      "open": "Chat dengan {name} gagal dibuka.",
-      "send": "Pesan “{text}” gagal dikirim. Anda bukan anggota chat ini.",
-      "seen": "Mengerti"
+      "open": "Gagal dibuka: chat dengan {name}.",
+      "send": "Gagal dikirim: pesan “{text}”. Anda bukan anggota “{title}”.",
+      "seen": "Mengerti",
+      "sendPlain": "Gagal dikirim: pesan “{text}”. Anda bukan anggota chat itu."
     },
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
@@ -2375,6 +2446,15 @@
       "noneHint": "Buka menu pesan, lalu pilih “Jadikan tugas”.",
       "open": "Buka pesan",
       "count": "{count} tugas untuk Anda"
-    }
+    },
+    "written": {
+      "time": "Ditulis {time}",
+      "yesterday": "Ditulis kemarin, {time}",
+      "day": "Ditulis {day}, {time}"
+    },
+    "draft": "Draf: {text}",
+    "peerGone": "{name} sudah tidak aktif. Pesan baru tidak bisa dikirim.",
+    "keptHere": "{count} pesan menunggu internet. Pesan hanya dikirim saat Anda masuk di perangkat ini.",
+    "newestCount": "{count} pesan baru"
   }
 }

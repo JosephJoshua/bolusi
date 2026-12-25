@@ -483,6 +483,7 @@
     "history": "History",
     "lastNote": "Last note",
     "numbered": "Repair {number}",
+    "numberedNamed": "Repair {number} · {name}",
     "price": "Price",
     "readyBy": "Ready by",
     "technician": "Technician",
@@ -735,6 +736,7 @@
     "fromDeposit": "From the deposit",
     "depositLeft": "Left in the deposit",
     "balance": "Balance due",
+    "dueAt": "Due date",
     "sign": {
       "customer": "Customer",
       "customerPickup": "Received by",
@@ -759,8 +761,13 @@
     "askMessage": "Check whether the paper came out.",
     "askYes": "Printed",
     "askNo": "Not yet",
+    "askSentTitle": "Was the slip PDF sent?",
+    "askSentYes": "Yes",
     "title": "Print slip",
     "print": "Print",
+    "again": "Print again",
+    "waiting": "The slip is waiting for the printer. Check its paper and power, and don’t print again.",
+    "waitingNote": "The slip is waiting for the printer, don’t print again.",
     "share": "Send PDF",
     "slip": "Slip",
     "intake": "Receipt",
@@ -777,8 +784,10 @@
       "noPrinter": "Choose a printer first.",
       "printerMissing": "Printer not found. Check its cable and power, or choose another printer.",
       "failed": "Couldn’t print. Check the printer, then try again.",
+      "waiting": "The print is waiting for the printer. Check its paper and power, and don’t print again.",
       "stuck": "Couldn’t get the slip ready. Try again.",
-      "bluetoothOff": "Bluetooth is off or not allowed. Turn Bluetooth on and allow Bolusi to use it."
+      "bluetoothOff": "Bluetooth is off or not allowed. Turn Bluetooth on and allow Bolusi to use it.",
+      "locationOff": "This phone needs Location to find printers. Turn Location on and allow Bolusi to use it."
     },
     "paperCustom": "Other size",
     "paperSize": "{width} × {height} mm",
@@ -1449,9 +1458,16 @@
       "changes": "{count, plural, one {# change} other {# changes}}"
     },
     "kasDifference": "Cash differences to settle",
+    "kasOpening": "Drawer opening cash to confirm",
     "paidAfterCancel": {
       "title": "Paid after the cancel",
       "note": "Set the cancel fee or give the money back on the repair."
+    },
+    "paidTwice": {
+      "title": "Payment may be recorded twice",
+      "note": "A payment of {amount} was also recorded by {name} ({time}). Check whether the customer really paid twice. If not, cancel one of them in Kas.",
+      "other": "Other payment",
+      "someone": "Another employee"
     },
     "countRedone": {
       "title": "Cash difference shrank unsettled",
@@ -1469,6 +1485,10 @@
     "takenOffTwice": {
       "title": "Bill lowered twice",
       "note": "Goods came back before the cashier knew the bill had been lowered. Check this sale."
+    },
+    "outsideJobMissing": {
+      "title": "Outside payment not matched",
+      "note": "The money went out, but the repair does not show it. Check the repair before paying again."
     },
     "notaMismatch": {
       "title": "Costs their nota does not match",
@@ -1519,7 +1539,11 @@
       "unchecked": "Prices with a margin below minimum not loaded yet."
     },
     "openTicket": "Open repair",
+    "openSale": "Open sale",
+    "openItem": "Open item",
+    "openTransfer": "Open transfer",
     "openPay": "Open pay",
+    "openEntry": "Open in Kas",
     "orderOver": {
       "title": "Orders received over",
       "value": "{count} over",
@@ -1585,6 +1609,11 @@
       "receivedBy": "Received by",
       "cancelledBy": "Voided by"
     },
+    "twoDevices": {
+      "and": "and",
+      "title": "Changed at once",
+      "now": "Two devices changed it without knowing of each other. Now: {status}."
+    },
     "arrivedLate": {
       "title": "Arrived after the deadline",
       "return": "Return",
@@ -1647,8 +1676,25 @@
       "open": "See report"
     },
     "cardAfterMatch": {
-      "title": "Card machine changed after the match",
+      "title": "Card changed after match",
       "note": "This machine’s settlement was matched without seeing this change. Check the statement again."
+    },
+    "voidedAfterMatch": {
+      "title": "Cancelled after match",
+      "note": "This payment was marked as matched before it was cancelled. Check the statement again.",
+      "by": "Cancelled by"
+    },
+    "recurringTwice": {
+      "title": "Monthly cost recorded again",
+      "paid": "{name} already recorded this cost. If it was paid only once, cancel one.",
+      "skipped": "{name} already skipped this month. Cancel it if it was not paid after all.",
+      "other": "Other record",
+      "someone": "Another staff member"
+    },
+    "cashOutBackdated": {
+      "title": "Wrong date",
+      "note": "The date on {name}’s device was wrong, and the cash taken out is above the daily limit. Check the cash in the drawer.",
+      "someone": "an employee"
     },
     "unrepairable": {
       "title": "Can’t be repaired",
@@ -1786,7 +1832,7 @@
       "more": "Photograph another page",
       "start": "Photograph the shop’s price list; handwriting works too. Each price read shows here to check before it is saved.",
       "reading": "Reading the photo…",
-      "later": "The photo has not been read because the device is not online.",
+      "later": "The photo has not finished sending, so it is not read yet.",
       "budget": "This month’s AI limit is used up. Type the prices from the paper.",
       "unavailable": "AI cannot be used right now. Try again later or type from the paper.",
       "denied": "Your role may not read paper with AI.",
@@ -3135,6 +3181,7 @@
     "note": "Reason (optional)",
     "notePlaceholder": "Example: Public holiday",
     "noDate": "Pick the first closed day.",
+    "closedAlready": "The store is already marked closed on {days}. Pick other dates.",
     "addSave": "Save closed dates",
     "added": "Closed dates saved: {days}.",
     "affected": "{count, plural, one {# booking is} other {# bookings are}} on these dates. Contact the customers from Bookings.",
