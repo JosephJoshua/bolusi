@@ -92,6 +92,7 @@ import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.j
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
 import { BookingsTodayStrip } from './Bookings.js';
+import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
 import { TechnicianWorkSheet } from './TechnicianWorkSheet.js';
 import {
@@ -259,6 +260,12 @@ export function RepairBoard({
   const narrowed = filterCount > 0;
   const narrowKey = JSON.stringify(narrowing);
   // The list shown: a new one starts at its top, with nothing ticked.
+  const incoming = useIncomingPhones(
+    onTakeStoreJob !== undefined && can.intake && (searching || view === 'active')
+      ? searchText
+      : null,
+  );
+  const incomingFound = searching && incoming.phones.length > 0;
   const scope = `${searching ? `q:${searchText}` : view}:${narrowed ? narrowKey : ''}`;
   // Search ranks every servisan; the filters then apply to its matches.
   const searched = async (rt: RepairRuntime): Promise<readonly TicketSummaryRow[]> => {
@@ -442,6 +449,10 @@ export function RepairBoard({
             },
           };
         }
+        // The phone searched for is the one waiting above the list.
+        if (incomingFound) {
+          return { kind: 'empty', empty: { title: tn('repair.board.noOtherMatches') } };
+        }
         const { pickup, unassigned } = query.data;
         return {
           kind: 'empty',
@@ -476,7 +487,7 @@ export function RepairBoard({
         };
       }
     }
-  }, [query, searching, narrowed, narrow, setView, view, onOpenSyncStatus]);
+  }, [query, searching, incomingFound, narrowed, narrow, setView, view, onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
   const statuses = loaded?.statuses;
@@ -727,8 +738,8 @@ export function RepairBoard({
       {onOpenBookings === undefined || !can.intake || searching || view !== 'active' ? null : (
         <BookingsTodayStrip now={now} onOpen={onOpenBookings} testID={`${testID}.today`} />
       )}
-      {onTakeStoreJob === undefined || !can.intake || searching || view !== 'active' ? null : (
-        <IncomingPhones onTake={onTakeStoreJob} testID={`${testID}.incoming`} />
+      {onTakeStoreJob === undefined ? null : (
+        <IncomingPhones onTake={onTakeStoreJob} incoming={incoming} testID={`${testID}.incoming`} />
       )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.

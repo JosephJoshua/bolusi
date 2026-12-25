@@ -18,7 +18,7 @@ import {
 import type { DetailChange } from './applier.js';
 import { zClaimReason, type ClaimReason } from './claim-reason.js';
 import type { TicketDetailRow, TicketEventRow, TicketSummaryRow } from './queries.js';
-import type { StoreJobOut } from './store-jobs.js';
+import { takenBackPrice, type StoreJobOut } from './store-jobs.js';
 import {
   MAX_PICKUP_REMINDERS,
   REPAIR_OP,
@@ -867,21 +867,50 @@ export function storeJobBill(
   job: StoreJobOut,
   name: string,
 ): { readonly amount: string | null; readonly note: string } {
-  if (job.price === null) return { amount: null, note: tn('repair.storeJob.billLater') };
+  if (job.price === null) {
+    return takenBackPrice(job, null) === null
+      ? { amount: null, note: tn('repair.storeJob.billLater') }
+      : {
+          amount: tn('repair.outside.cost.free'),
+          note: tn('repair.storeJob.neverTaken', { name }),
+        };
+  }
   return {
     amount: job.price === 0 ? tn('repair.outside.cost.free') : formatMoney(job.price),
     note: tn('repair.storeJob.bill', { name }),
   };
 }
 
-/** A servisan opened for another store, its customer here: that store's own number for the phone. */
+/**
+ * A servisan opened for another store, its customer here: that store's own number for the phone, and
+ * `closed` when that store has the phone back or recorded it as lost while it is still here.
+ */
 export function forStoreFact(
-  ticket: Pick<TicketDetailRow, 'forStore' | 'customerName'>,
-): { readonly label: string; readonly value: string } | null {
-  const number = ticket.forStore?.ticketNumber;
-  if (number === undefined || number === null) return null;
+  ticket: Pick<TicketDetailRow, 'forStore' | 'customerName' | 'location'>,
+): { readonly label: string; readonly value: string; readonly closed: string | null } | null {
+  if (ticket.forStore === null) return null;
+  const { ticketNumber, closedAt } = ticket.forStore;
+  const closed =
+    closedAt === null || ticket.location !== 'in_store'
+      ? null
+      : tn('repair.storeJob.closedThere', {
+          name: ticket.customerName,
+          time: formatDayTimeInText(closedAt),
+        });
+  if (ticketNumber === null && closed === null) return null;
   return {
     label: tn('repair.storeJob.number', { name: ticket.customerName }),
-    value: keepCodeWhole(number),
+    value: ticketNumber === null ? '-' : keepCodeWhole(ticketNumber),
+    closed,
   };
+}
+
+/** What HP hilang says of a phone someone else has: who, and at another store, how far it is. */
+export function lostOutsideNote(
+  ticket: Pick<TicketDetailRow, 'outAt' | 'outTo' | 'storeJob'>,
+): string | null {
+  if (ticket.outAt === null || ticket.outTo === null) return null;
+  const { storeJob, outTo: name } = ticket;
+  if (storeJob === null) return tn('repair.lost.outside', { name });
+  return tn('repair.lost.otherStore', { name, stage: storeJobLine(storeJob) });
 }

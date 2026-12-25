@@ -93,7 +93,8 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 (`repair.device_sent_out`) keeps `location = in_store`, since it is still this store's to answer for,
 and becomes `in_repair`. Until `repair.device_came_back` nothing done to the phone itself is
 accepted (`atHand` in `machine.ts`). It is out while its history holds more trips out than back, so
-the order they arrive in does not matter.
+the order they arrive in does not matter. A return names the trip it ends, so two devices recording
+the same one offline end one trip.
 
 Each trip back is a row in `repair_outside_jobs` with the price asked, or none yet. Its stage is worked
 out, never stored: `unpriced`, `owed` (price above what the standing store costs that name it paid),
@@ -104,7 +105,8 @@ A repair by another store of the business is one row in `repair_store_jobs`, hel
 fills only its own columns, so the order they arrive in does not matter: sent (`repair.store_job_sent`,
 with the trip out), taken (`repair.store_job_taken`, with the other store's intake), returned
 (`repair.store_job_returned`, with that servisan's handover, at what it came to) and closed
-(`repair.store_job_closed`, when the first store has the phone again or records it lost). A returned
+(`repair.store_job_closed`, when the first store has the phone again or records it lost). An intake
+written offline before the close, or at any time for a phone recorded lost, still stands. A returned
 bill stands over any `repair.outside_priced`.
 
 | Step                    | Server rule demands                                                                                | Screen offers it when                      |

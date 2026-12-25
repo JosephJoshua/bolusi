@@ -127,6 +127,7 @@
   "board": {
     "emptyHint": "Repairs you take in or work on appear here.",
     "noMatches": "No repair matches that search.",
+    "noOtherMatches": "No other repairs",
     "noMatchesHint": "Try other words.",
     "priceChangeWaiting": "Price needs confirming",
     "priceChangeShort": "Price check",
@@ -1891,7 +1892,9 @@
     "settlement": "How the customer was settled (optional)",
     "settlementHint": "For example: replaced with a similar phone, down payment returned",
     "downPayment": "A down payment of {amount} was paid. Give the customer money back through Kas.",
-    "done": "Servisan closed: phone lost."
+    "done": "Servisan closed: phone lost.",
+    "outside": "This phone is recorded as being with {name}. Call them before closing the servisan.",
+    "otherStore": "This phone is recorded as being at {name}: {stage}. Call that store before closing the servisan."
   },
   "reopen": {
     "title": "Reopen servisan?",
@@ -3200,6 +3203,8 @@
     "debt": "The {amount} left is recorded as owed by {name}.",
     "number": "Number at {name}",
     "replaceTitle": "Take in the phone from the other store?",
-    "replaceConfirm": "Take in phone"
+    "replaceConfirm": "Take in phone",
+    "neverTaken": "{name} has not recorded taking in this phone, so it costs nothing. If a bill of theirs comes later, it replaces this by itself.",
+    "closedThere": "{name} recorded this phone as back or lost ({time}). Call that store before going on."
   }
 }

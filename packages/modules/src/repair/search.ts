@@ -12,28 +12,38 @@ import type {
 } from '@bolusi/core';
 
 import { chunks } from '../shared/chunks.js';
-import { REPAIR_CUSTOMER_ENTITY, REPAIR_TABLE, REPAIR_TICKET_ENTITY } from './constants.js';
+import {
+  REPAIR_CUSTOMER_ENTITY,
+  REPAIR_STORE_JOB_ENTITY,
+  REPAIR_TABLE,
+  REPAIR_TICKET_ENTITY,
+} from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
 type Db = ReadonlyProjectionDb<RepairDatabase>;
 
 function ticketRows(db: Db, scope: SearchScope) {
-  return db
-    .selectFrom('repairTickets as t')
-    .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
-    .select([
-      't.id',
-      't.ticketNumber',
-      't.deviceBrand',
-      't.deviceModel',
-      't.deviceImei',
-      't.complaint',
-      't.createdAt',
-      'c.name',
-      'c.phone',
-    ])
-    .where('t.tenantId', '=', scope.tenantId)
-    .where('t.storeId', '=', scope.storeId);
+  return (
+    db
+      .selectFrom('repairTickets as t')
+      .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
+      // Of a phone another store sent, that store's own number: it is what they ask by.
+      .leftJoin('repairStoreJobs as j', 'j.takenTicketId', 't.id')
+      .select([
+        't.id',
+        't.ticketNumber',
+        't.deviceBrand',
+        't.deviceModel',
+        't.deviceImei',
+        't.complaint',
+        't.createdAt',
+        'c.name',
+        'c.phone',
+        'j.ticketNumber as theirNumber',
+      ])
+      .where('t.tenantId', '=', scope.tenantId)
+      .where('t.storeId', '=', scope.storeId)
+  );
 }
 
 type TicketSearchRow = Awaited<ReturnType<ReturnType<typeof ticketRows>['execute']>>[number];
@@ -44,15 +54,15 @@ function ticketDocument(row: TicketSearchRow): SearchDocument {
     text: [row.name, row.deviceBrand, row.deviceModel, row.complaint],
     phones: [row.phone],
     numbers: [row.deviceImei],
-    codes: [row.ticketNumber],
+    codes: [row.ticketNumber, row.theirNumber],
     rank: Number(row.createdAt),
   };
 }
 
 export const ticketSearchSource: SearchSource<RepairDatabase> = {
   name: 'repair.tickets',
-  tables: [REPAIR_TABLE.tickets, REPAIR_TABLE.customers],
-  entityTypes: [REPAIR_TICKET_ENTITY, REPAIR_CUSTOMER_ENTITY],
+  tables: [REPAIR_TABLE.tickets, REPAIR_TABLE.customers, REPAIR_TABLE.storeJobs],
+  entityTypes: [REPAIR_TICKET_ENTITY, REPAIR_CUSTOMER_ENTITY, REPAIR_STORE_JOB_ENTITY],
   async loadAll(db, scope) {
     return (await ticketRows(db, scope).execute()).map(ticketDocument);
   },
@@ -67,6 +77,10 @@ export const ticketSearchSource: SearchSource<RepairDatabase> = {
     // A corrected name or phone changes every ticket of that customer.
     for (const ids of chunks(customerIds)) {
       const rows = await ticketRows(db, scope).where('t.customerId', 'in', ids).execute();
+      documents.push(...rows.map(ticketDocument));
+    }
+    for (const ids of chunks(changed.get(REPAIR_STORE_JOB_ENTITY) ?? [])) {
+      const rows = await ticketRows(db, scope).where('j.id', 'in', ids).execute();
       documents.push(...rows.map(ticketDocument));
     }
     return { documents, checked: ticketIds };

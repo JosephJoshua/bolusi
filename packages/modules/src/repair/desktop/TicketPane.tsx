@@ -133,6 +133,7 @@ import {
   outcomeTextLabel,
   endFeeLabel,
   forStoreFact,
+  lostOutsideNote,
   outsideFact,
   outsideFrom,
 } from '../labels.js';
@@ -759,7 +760,21 @@ export function TicketPane({
         )}
         {theirs === null ? null : (
           <FactGrid>
-            <Fact {...theirs} wide testId="repair.desk.ticket.forStore" />
+            <Fact
+              label={theirs.label}
+              value={
+                <>
+                  {theirs.value}
+                  {theirs.closed === null ? null : (
+                    <span className="block text-small font-semibold text-warning">
+                      {theirs.closed}
+                    </span>
+                  )}
+                </>
+              }
+              wide
+              testId="repair.desk.ticket.forStore"
+            />
           </FactGrid>
         )}
         {outsideJobs.length === 0 ? null : (
@@ -1496,7 +1511,7 @@ export function TicketPane({
         return (
           <MarkLostDialog
             {...common}
-            downPayment={row.downPayment}
+            facts={{ downPayment: row.downPayment, outside: lostOutsideNote(row) }}
             onDone={() => finishStep('repair.lost.done')}
           />
         );

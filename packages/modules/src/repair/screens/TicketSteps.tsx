@@ -60,6 +60,7 @@ import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
   useMarkLost,
+  type LostFacts,
   useMarkUnrepairable,
   useReleaseDevice,
   useSendDeviceOut,
@@ -1073,18 +1074,17 @@ export function ReleaseDeviceStep({
 export function MarkLostStep({
   chrome,
   ticketId,
-  downPayment,
+  facts,
   stale,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'repair.lost',
 }: StepProps & {
-  /** The DP the servisan holds, which goes back through Kas; null when none. */
-  readonly downPayment: number | null;
+  readonly facts: LostFacts;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const lost = useMarkLost(ticketId, facts, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const discard = useDiscardConfirm({
     dirty: stale === null && lost.dirty,
@@ -1112,11 +1112,11 @@ export function MarkLostStep({
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.lost.explain')}
       </Text>
-      {lost.downPaymentNote === null ? null : (
-        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.downPayment`}>
-          {lost.downPaymentNote}
+      {lost.notes.map(({ key, text }) => (
+        <Text key={key} style={[repairStyles.body, styles.consequence]} testID={`${testID}.${key}`}>
+          {text}
         </Text>
-      )}
+      ))}
       <TextInput
         label={tn('repair.lost.reason')}
         placeholder={tn('repair.lost.reasonHint')}

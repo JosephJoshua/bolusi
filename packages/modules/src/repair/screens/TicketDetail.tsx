@@ -93,6 +93,7 @@ import {
   outcomeText,
   outcomeTextLabel,
   forStoreFact,
+  lostOutsideNote,
   outsideFact,
   outsideFrom,
 } from '../labels.js';
@@ -481,7 +482,10 @@ export function TicketDetail({
       return (
         <MarkLostStep
           {...stepProps}
-          downPayment={ticket?.downPayment ?? null}
+          facts={{
+            downPayment: ticket?.downPayment ?? null,
+            outside: ticket === undefined ? null : lostOutsideNote(ticket),
+          }}
           onDone={() => {
             closeStep();
             setDone(tn('repair.lost.done'));
@@ -1323,7 +1327,18 @@ export function TicketDetail({
                       ))}
                     </Fact>
                   )}
-                  {theirs === null ? null : <Fact {...theirs} wide testID={`${testID}.forStore`} />}
+                  {theirs === null ? null : (
+                    <Fact
+                      label={theirs.label}
+                      value={theirs.value}
+                      wide
+                      testID={`${testID}.forStore`}
+                    >
+                      {theirs.closed === null ? null : (
+                        <Text style={styles.outsideOwed}>{theirs.closed}</Text>
+                      )}
+                    </Fact>
+                  )}
                   {outsideJobs.map((one, index) => (
                     <Fact
                       key={one.job.id}

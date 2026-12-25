@@ -148,12 +148,14 @@ export const storeJobReturnedApplier: ProjectionApplier<RepairDatabase> = async 
 
 export const storeJobClosedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { toStoreId } = payloadOf<{ toStoreId: string }>(op);
-  await say(
-    db,
-    op,
-    { storeId: op.storeId ?? '', toStoreId },
-    { closedBy: op.userId, closedAt: op.timestamp },
-  );
+  await say(db, op, { storeId: op.storeId ?? '', toStoreId }, {});
+  // Two devices may both have recorded the phone back: the first of them closed it.
+  await db
+    .updateTable('repairStoreJobs')
+    .set({ closedBy: op.userId, closedAt: op.timestamp })
+    .where('id', '=', op.entityId)
+    .where((eb) => eb.or([eb('closedAt', 'is', null), eb('closedAt', '>', op.timestamp)]))
+    .execute();
 };
 
 /** What the other store charged for a job; null until it gives the phone back. */
@@ -184,6 +186,19 @@ export interface StoreJobOut {
   /** What the other store charges; null until it gives the phone back. */
   readonly price: number | null;
   readonly repaired: boolean | null;
+}
+
+/**
+ * What a phone taken back costs: what the outside technician asks (`asked`). Another store's price is
+ * its own bill, never typed here: none yet while it repairs, and nothing for a phone it never took
+ * in, until a bill of theirs says otherwise.
+ */
+export function takenBackPrice(
+  storeJob: Pick<StoreJobOut, 'takenAt' | 'returnedAt'> | null,
+  asked: number | null,
+): number | null {
+  if (storeJob === null) return asked;
+  return storeJob.takenAt === null && storeJob.returnedAt === null ? 0 : null;
 }
 
 /** The job of a servisan whose phone is at another store now; null when it is at none. */
@@ -217,6 +232,8 @@ export interface StoreJobHere {
   readonly fromStoreId: string;
   /** The first store's own number for it; null until its record of sending it is here. */
   readonly ticketNumber: string | null;
+  /** When the first store closed it: its phone is back there, or recorded as lost. */
+  readonly closedAt: number | null;
 }
 
 /** The job a servisan of this store was opened for; null for a customer's own phone. */
@@ -226,14 +243,19 @@ export async function storeJobHere(
 ): Promise<StoreJobHere | null> {
   const row = await db
     .selectFrom('repairStoreJobs')
-    .select(['id', 'storeId', 'ticketNumber'])
+    .select(['id', 'storeId', 'ticketNumber', 'closedAt'])
     .where('takenTicketId', '=', ticketId)
     .where('tenantId', '=', tenantId)
     .where('toStoreId', '=', storeId)
     .executeTakeFirst();
   return row === undefined
     ? null
-    : { id: row.id, fromStoreId: row.storeId, ticketNumber: row.ticketNumber };
+    : {
+        id: row.id,
+        fromStoreId: row.storeId,
+        ticketNumber: row.ticketNumber,
+        closedAt: row.closedAt === null ? null : Number(row.closedAt),
+      };
 }
 
 /** A phone another store sent here, not taken in yet. */

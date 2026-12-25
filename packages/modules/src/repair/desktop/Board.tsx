@@ -104,6 +104,7 @@ import {
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { StatusChip, TwoLines } from './parts.js';
+import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
 import { AssignManyDialog } from './steps.js';
 import { TicketPane } from './TicketPane.js';
@@ -227,6 +228,11 @@ export function RepairBoardPage({
     tableRef.current?.focus();
   };
   const searching = text.trim() !== '';
+  const incoming = useIncomingPhones(
+    onTakeStoreJob !== undefined && can.intake && (searching || view === 'active')
+      ? text.trim()
+      : null,
+  );
   // Re-read now and then, so a phone passes into "not collected" on a board nobody touches.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
   const scope = JSON.stringify([
@@ -704,11 +710,8 @@ export function RepairBoardPage({
                 ) : null}
               </div>
             ) : null}
-            {onTakeStoreJob === undefined ||
-            !can.intake ||
-            searching ||
-            view !== 'active' ? null : (
-              <IncomingPhones onTake={onTakeStoreJob} />
+            {onTakeStoreJob === undefined ? null : (
+              <IncomingPhones onTake={onTakeStoreJob} incoming={incoming} />
             )}
             <TableFrame
               view={state}
@@ -730,7 +733,13 @@ export function RepairBoardPage({
               onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
               bodyRef={tableRef}
               empty={empty}
-              problem={problem}
+              problem={
+                problem ??
+                // The phone searched for is the one waiting above the table.
+                (searching && facetCount(facets) === 0 && incoming.phones.length > 0 ? (
+                  <StatePanel icon={ClipboardList} title={tn('repair.board.noOtherMatches')} />
+                ) : undefined)
+              }
               label={tn('repair.board.title')}
               testId="repair.desk.board.table"
               checks={

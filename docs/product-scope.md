@@ -1984,13 +1984,14 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
   30 days as an ordinary new servisan counts too, shown apart, as it may be a claim nobody made.
 - **Why it came back:** whoever finishes a claim picks one reason: faulty part (and which one, from
   the parts recorded on the earlier repair), poor workmanship, new damage by the customer, or
-  nothing wrong. Only the first two count against a part, supplier or technician. An owner or
+  nothing wrong. One closed as Tidak dapat diperbaiki counts with no reason; a cancelled one does
+  not. Only the first two count against a part, supplier or technician. An owner or
   Manajer can put the reason right later. A claim blamed on a part with nothing put into Rusak goes
   to Perlu dicek.
 - **Laporan › Kembali garansi:** claims that came in over the days, beside the work done in the same
   days: by reason (with what their new parts cost), by repair type, by part, by supplier, and by
   technician and repair type. Every count opens its servisan. A Manajer sees their own stores,
-  without costs. Technicians are for owners only, counted against whoever did the first repair and
+  without costs. Technicians are for owners only, counted against whoever first finished the earlier repair and
   always beside how many of that repair they did.
 - **Suppliers only when certain:** stock keeps no batches, so a part counts for a supplier only if
   they alone brought it since the store last had none (a Kiriman carries this to the other store).
@@ -2088,10 +2089,13 @@ earns and pays the other.
   limit, the owner's approval, the receipt photo and an owner's bank account work as for any cost. It
   can be paid the same day, later, or in parts. Cancelling
   the cost in Kas makes it owed again.
+- Two devices recording the same return while offline make one repair (2026-12-25): the later price
+  counts, and what was paid on either stands.
 - Perlu dicek lists repairs not priced, not paid in full or paid too much, for whoever records store
   costs. Perkiraan uang counts what is owed as due today.
 - The price comes off the technician's commission, which waits until it is known. Laporan Servisan
   shows it as "Servis di luar" from the day the phone came back; Laba rugi counts it when it is paid.
+  A total left open because a price is missing says how many are.
 
 **Repaired by another store of the business** (2026-12-24)
 
@@ -2106,7 +2110,13 @@ earns and pays the other.
   has not synced yet, the first store may fill in a price, which the bill later replaces.
 - The first store pays as for any outside repair, and the other records the money it gets as a payment
   on its servisan. Neither store records for the other.
-- A phone taken back before it was taken in leaves the other store's list. It works offline at both.
+- A phone taken back before it was taken in leaves the other store's list and costs nothing. It works
+  offline at both: work the other store did before the phone was recorded back, or before it was
+  recorded lost, stands when it syncs, and its bill replaces what the first store put down
+  (2026-12-25).
+- Recorded as HP hilang while another store holds it, the first store is told which store has it and
+  how far it got. A phone still in that store says the first store recorded it back or lost.
+- The other store finds these phones by the first store's servisan number too.
 - Both stores count the repair as revenue, so adding stores together counts it twice; profit does not,
   once it is paid.
 
