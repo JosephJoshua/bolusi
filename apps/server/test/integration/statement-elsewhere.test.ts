@@ -91,7 +91,7 @@ async function setup() {
     });
     return { status: res.status, body: (await res.json()) as StatementElsewhereRes };
   };
-  return { p, storeA, storeB, storeC, now, account, paid, ask };
+  return { p, storeA, storeB, storeC, now, device, account, paid, ask };
 }
 
 test('each store using the account answers with amounts and times, and nothing else', async () => {
@@ -133,6 +133,24 @@ test('each store using the account answers with amounts and times, and nothing e
   ]);
 });
 
+test("the asking device is not waited for, its store's other devices are", async () => {
+  const { p, storeA, now, device, account, ask } = await setup();
+  const bank = await account('transfer', [], storeA);
+  const seen = (deviceId: string, at: number) =>
+    h.idb.db
+      .updateTable('devices')
+      .set({ lastSeenAt: BigInt(at) })
+      .where('id', '=', deviceId)
+      .execute();
+  await seen(device.deviceId, now - 5 * DAY);
+  const until = async () =>
+    (await ask(p.ownerUserId, { bankId: bank })).body.stores.map((store) => store.reportedUntil);
+  expect(await until()).toEqual([null]);
+  const phone = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  await seen(phone.deviceId, now - 2 * DAY);
+  expect(await until()).toEqual([now - 2 * DAY]);
+});
+
 test('a store that no longer uses the account still answers for what it took', async () => {
   const { p, storeA, storeC, account, paid, ask } = await setup();
   const bank = await account('transfer', [storeA], null);
@@ -154,6 +172,12 @@ test('refused to anyone who may not tick payments at every store using it', asyn
   expect((await ask(owner, { bankId: shared })).status).toBe(403);
   expect((await ask(both, { bankId: shared })).status).toBe(200);
   expect((await ask(both, { bankId: everywhere })).status).toBe(403);
+  // Bank account money they may not see could be any line of the statement.
+  await h.idb.db
+    .deleteFrom('rolePermissions')
+    .where('permissionId', '=', 'money.record_account_money')
+    .execute();
+  expect((await ask(both, { bankId: shared })).status).toBe(403);
 });
 
 test('an account the business does not have is not found, and a backwards period is refused', async () => {

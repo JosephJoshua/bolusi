@@ -1,6 +1,7 @@
 // A downloaded bank statement (statement.ts, statement-match.ts): its columns and figures are read
 // or the file is refused, and only payments it proves are found. The walk at the end makes up weeks
 // of a store with lies among them and checks that no lie is ever found.
+import { strToU8, zipSync } from 'fflate';
 import { describe, expect, test } from 'vitest';
 
 import { feeOn, QRIS_FEES } from '../src/money/bank-fees.js';
@@ -30,6 +31,11 @@ describe('reading', () => {
     expect(read('.00')).toBeNull();
     expect(read('')).toBeNull();
     expect(read('SALDO')).toBeNull();
+    expect(read('220.000,-')).toEqual({ amount: 220_000, side: null });
+    expect(read('Rp 220.000,- CR')).toEqual({ amount: 220_000, side: 'in' });
+    expect(read('+150.000,00')).toEqual({ amount: 150_000, side: 'in' });
+    expect(read('5.000-')).toBeNull();
+    expect(read('220 000,00')).toBeNull();
   });
 
   test('dates, day first, the year taken from today when it is not written', () => {
@@ -41,6 +47,12 @@ describe('reading', () => {
     expect(statementDay('24-Dec-26', TODAY)).toBe(TODAY);
     expect(statementDay('31/02/2026', TODAY)).toBeNull();
     expect(statementDay('PEND', TODAY)).toBeNull();
+    // A time after a date without a year is no year.
+    expect(statementDay('24/12 13:45', TODAY)).toBe(TODAY);
+    expect(statementDay('24/12 13.45', TODAY)).toBe(TODAY);
+    expect(statementDay('24/12/26 13:45', TODAY)).toBe(TODAY);
+    expect(statementDay('12/24/2026', TODAY)).toBeNull();
+    expect(statementDay('24/12/123', TODAY)).toBeNull();
   });
 
   test('amount with CR or DB in an untitled column, under lines about the account', () => {
@@ -97,7 +109,7 @@ describe('reading', () => {
         ['01/12/2026', '5.000 CR'],
         ['01/12/2026', '5.O00 CR'],
       ]),
-    ).toBe('notRead');
+    ).toBe('row');
     expect(
       problem([
         ['Tanggal', 'Jumlah', 'Saldo'],
@@ -109,6 +121,130 @@ describe('reading', () => {
       ok: false,
       problem: 'notRead',
     });
+  });
+});
+
+describe('a line that cannot be read refuses the file, with its row', () => {
+  const HEAD = ['Tanggal', 'Keterangan', 'Debet', 'Kredit'];
+  const read = (...rows: string[][]) => {
+    const result = readStatementRows([['Mutasi rekening'], HEAD, ...rows], TODAY);
+    if (result.ok) return result.statement.lines.map((l) => [l.day - TODAY, l.amount]);
+    return result.problem === 'row' ? result.row : result.problem;
+  };
+  const first = ['16/12/2026', 'TRF ANI', '0,00', '50.000,00'];
+
+  test('a figure in either column, or a date', () => {
+    expect(read(first, ['16/12/2026', 'TRF YOHANIS', '', '220.000,-'])).toEqual([
+      [-8, 50_000],
+      [-8, 220_000],
+    ]);
+    expect(read(first, ['16/12/2026', 'TRF YOHANIS', '', '220 000,00'])).toBe(4);
+    expect(read(first, ['16/12/2026', 'BIAYA', '5.000-', ''])).toBe(4);
+    expect(read(first, ['12/24/2026', 'TRF YOHANIS', '', '220.000'])).toBe(4);
+    // No money in either column: a balance carried over, or words.
+    expect(read(first, ['17/12/2026', 'SALDO', '-', '.00'], ['Dicetak 24/12'])).toHaveLength(1);
+    // A credit the bank took back is money out.
+    expect(read(first, ['17/12/2026', 'REVERSAL', '', '-50.000,00'])).toEqual([
+      [-8, 50_000],
+      [-7, -50_000],
+    ]);
+  });
+
+  test('a line without a date takes the one above only where each day is written once', () => {
+    const undated = ['', 'TRF YOHANIS', '', '220.000,00'];
+    const next = ['17/12/2026', 'TRF BUDI', '', '10.000,00'];
+    expect(read(first, undated, next)).toEqual([
+      [-8, 50_000],
+      [-8, 220_000],
+      [-7, 10_000],
+    ]);
+    // The day is written on every line, or there is only one day to go by.
+    expect(read(first, first, undated, next)).toBe(5);
+    expect(read(first, undated)).toBe(4);
+    expect(read(undated, first, next)).toBe(3);
+    expect(read(first, ['', '', '', '220.000,00'], next)).toBe(4);
+  });
+
+  test('totals, lines not booked yet and repeated titles are no transactions', () => {
+    const others = [
+      ['', 'TOTAL', '0,00', '50.000,00'],
+      ['Saldo Akhir', '', '', '50.000,00'],
+      ['PEND', 'SWITCHING', '', '9.000,00'],
+      HEAD,
+    ];
+    expect(read(first, ...others)).toEqual([[-8, 50_000]]);
+  });
+});
+
+test('columns as other exports title them', () => {
+  const amounts = (rows: string[][]) => {
+    const result = readStatementRows(rows, TODAY);
+    return result.ok ? result.statement.lines.map((l) => l.amount) : result.problem;
+  };
+  // Underscored, with the balance before each line beside the one after it.
+  expect(
+    amounts([
+      [
+        'TGL_TRAN',
+        'DESK_TRAN',
+        'SALDO_AWAL_MUTASI',
+        'MUTASI_DEBET',
+        'MUTASI_KREDIT',
+        'SALDO_AKHIR_MUTASI',
+      ],
+      ['2026-12-01', 'A', '100000.00', '0.00', '50000.00', '150000.00'],
+      ['2026-12-02', 'B', '150000.00', '20000.00', '0.00', '130000.00'],
+    ]),
+  ).toEqual([50_000, -20_000]);
+  // The side in a column of its own, before the amount.
+  expect(
+    amounts([
+      ['Tanggal', 'Debit/Kredit', 'Jumlah'],
+      ['01/12/2026', 'K', '50.000'],
+      ['02/12/2026', 'D', '20.000'],
+    ]),
+  ).toEqual([50_000, -20_000]);
+  // Only money in, each with a plus.
+  expect(
+    amounts([
+      ['Tanggal', 'Jumlah'],
+      ['01/12/2026', '+150.000,00'],
+    ]),
+  ).toEqual([150_000]);
+});
+
+test('an Excel file whose first sheet is about the account', () => {
+  const sheet = (rows: string[][]) =>
+    `<worksheet><sheetData>${rows
+      .map((cells, n) => {
+        const inside = cells.map((c) => `<c t="inlineStr"><is><t>${c}</t></is></c>`).join('');
+        return `<row r="${String(n * 2 + 1)}">${inside}</row>`;
+      })
+      .join('')}</sheetData></worksheet>`;
+  const book = (rows: string[][]) =>
+    zipSync({
+      'xl/workbook.xml': strToU8(
+        '<workbook><sheets><sheet name="Info" r:id="r1"/><sheet name="Mutasi" r:id="r2"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/><Relationship Id="r2" Target="worksheets/sheet2.xml"/></Relationships>',
+      ),
+      'xl/worksheets/sheet1.xml': strToU8(
+        sheet([
+          ['Nama', 'Toko'],
+          ['Rekening', '123'],
+        ]),
+      ),
+      'xl/worksheets/sheet2.xml': strToU8(sheet([['Tanggal', 'Jumlah'], ...rows])),
+    });
+  const read = readStatementFile(book([['01/12/2026', '50.000 CR']]), NOW);
+  if (!read.ok) throw new Error(read.problem);
+  expect(read.statement.lines.map((l) => l.amount)).toEqual([50_000]);
+  // Named by the row Excel shows, blank rows counted.
+  expect(readStatementFile(book([['01/12/2026', '50.O00 CR']]), NOW)).toEqual({
+    ok: false,
+    problem: 'row',
+    row: 3,
   });
 });
 

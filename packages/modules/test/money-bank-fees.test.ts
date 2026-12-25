@@ -143,6 +143,46 @@ describe('the server’s count', () => {
     expect((await w.count()).map((fee) => fee.payload.amount)).toStrictEqual([7_000, 3_000]);
   });
 
+  test('a fee set as far back as the form offers counts from its first day', async () => {
+    const w = await world(8307);
+    await w.pay(1_000_000, 31);
+    await w.setFee(QRIS_FEES.regular, 31);
+    // Its first count is the night after.
+    const tomorrow = await feesToRecord(
+      w.harness.db as never,
+      { tenantId: w.harness.tenantId, storeId: w.harness.storeId },
+      w.now + DAY,
+      new Map(),
+    );
+    expect(tomorrow.map(({ payload }) => [storeDayOf(payload.at), payload.amount])).toStrictEqual([
+      [storeDayOf(w.now - 31 * DAY), 7_000],
+    ]);
+  });
+
+  test('the same fee set again moves its first day, earlier or later', async () => {
+    const w = await world(8308);
+    await w.pay(1_000_000, 3);
+    await w.pay(1_000_000, 1);
+    const days = async () =>
+      (await w.count()).map(({ payload }) => [storeDayOf(payload.at), payload.amount]);
+    await w.setFee(QRIS_FEES.regular, 0);
+    expect(await days()).toStrictEqual([]);
+    await w.setFee(QRIS_FEES.regular, 5);
+    const both = [
+      [storeDayOf(w.now - 3 * DAY), 7_000],
+      [storeDayOf(w.now - DAY), 7_000],
+    ];
+    expect(await days()).toStrictEqual(both);
+    await w.stand(await w.count());
+    // Later: the day before it goes back to no fee.
+    await w.setFee(QRIS_FEES.regular, 2);
+    expect(await days()).toStrictEqual([[storeDayOf(w.now - 3 * DAY), 0]]);
+    const { rows } = await w.harness.moneyQuery('methodFees', {}, w.harness.ownerId);
+    expect(rows).toStrictEqual([
+      { accountId: w.accountId, ...QRIS_FEES.regular, from: storeDayOf(w.now - 2 * DAY) },
+    ]);
+  });
+
   test('what Xendit says it kept is used over the percentage, and without one', async () => {
     const w = await world(8304);
     const xendit = { provider: 'xendit', reference: 'qrpy_1' };

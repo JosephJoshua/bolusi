@@ -55,3 +55,20 @@ export function useOnChange(effect: () => void, deps: readonly unknown[]): void 
     // The caller names what it depends on.
   }, deps);
 }
+
+/** How long a step that just came up ignores its main button. */
+export const JUST_OPENED_MS = 1_000;
+
+/**
+ * True for a moment after the screen comes up in place of another whose button sat in the same
+ * spot: the second tap of an impatient double tap then does not leave a sale's done step, with the
+ * change to give on it, before anyone read it.
+ */
+export function useJustOpened(delayMs: number = JUST_OPENED_MS): boolean {
+  const [held, setHeld] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setHeld(false), delayMs);
+    return () => clearTimeout(timer);
+  }, [delayMs]);
+  return held;
+}

@@ -1,7 +1,8 @@
 // "Cocokkan dengan file" of an account several stores share (2026-12-24): what each store that uses
 // it recorded into it, so a line that is another store's money is never lent to this one's payment.
-// Amounts and times only, and only for someone who may tick payments and read Kas at every one of
-// those stores: with one left out, its lines would look like somebody else's.
+// Amounts and times only, and only for someone who may tick payments, read Kas and see bank account
+// money at every one of those stores: with any of it left out, its lines would look like somebody
+// else's.
 import type { TenantDb } from '@bolusi/db-server';
 import { moneyModule } from '@bolusi/modules';
 import {
@@ -79,6 +80,8 @@ export async function statementElsewhere(
   scope: AskingScope,
   ask: StatementElsewhereReq,
   now: number,
+  /** The device asking: it holds its own records, sent or not. */
+  asking: string,
 ): Promise<StatementElsewhereRes> {
   const ids = await storesUsing(db, ask);
   const held = new Map<string, ReadonlySet<string>>();
@@ -91,9 +94,12 @@ export async function statementElsewhere(
     held.set(permission, new Set(await scope.readable(permission)));
   }
   const may = (permission: string, storeId: string) => held.get(permission)?.has(storeId) === true;
-  if (
-    !ids.every((id) => may(MONEY_PERMISSION.checkPayments, id) && may(MONEY_PERMISSION.read, id))
-  ) {
+  const needed = [
+    MONEY_PERMISSION.checkPayments,
+    MONEY_PERMISSION.read,
+    MONEY_PERMISSION.recordAccountMoney,
+  ];
+  if (!ids.every((id) => needed.every((permission) => may(permission, id)))) {
     throw new ApiError('PERMISSION_DENIED');
   }
   const stores = await db
@@ -107,6 +113,7 @@ export async function statementElsewhere(
     .select(['storeId', 'lastSeenAt', 'lastSyncAt'])
     .where('storeId', 'in', ids)
     .where('status', '=', 'active')
+    .where('id', '!=', asking)
     .execute();
   const answer: StatementElsewhereRes['stores'] = [];
   for (const { id, name } of stores) {

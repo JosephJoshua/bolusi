@@ -93,10 +93,14 @@ import {
   linesHoldPakets,
   paketSaving,
   paketsSaving,
+  quotedPakets,
+  withQuoted,
   zCartPakets,
+  type Paket,
   type SalePaket,
 } from './paket.js';
 import { returnAmount, returnSplit } from './returns.js';
+import { sameAsOpened, type OpenedTerms } from './checkout-opened.js';
 import { checkoutCartOf } from './applier.js';
 import { saleAllows, saleStage } from './machine.js';
 
@@ -420,6 +424,12 @@ const zSaleLines = z
   .min(1)
   .max(MAX_SALE_LINES);
 
+/**
+ * The terms a paid cart was opened on ran out (`termsHoldAt`), by the screen's clock: it is priced
+ * at the list again. The sale's rule judges it by its own time.
+ */
+const zLapsed = z.boolean().default(false);
+
 export const recordSaleInput = z
   .object({
     /** The customer; null for an anonymous sale at Umum. */
@@ -453,6 +463,7 @@ export const recordSaleInput = z
     pakets: zCartPakets,
     /** "Penawaran": the quote the cart was made from, whose prices it charges while it holds. */
     quoteId: zUuid.nullable().default(null),
+    lapsed: zLapsed,
   })
   .strict();
 
@@ -474,6 +485,8 @@ interface PricedSale {
   readonly services: ReadonlySet<string>;
   /** The pakets applied, each with what one saved at these prices. */
   readonly pakets: readonly SalePaket[];
+  /** "Penawaran": the quote it is sold from; null when none. */
+  readonly quoteId: string | null;
 }
 
 /** The cart at the customer's category price here, one line per item. */
@@ -487,6 +500,7 @@ async function priceSale(
     /** The sale's id where already known (a QR's checkout, a minted cart). */
     readonly saleId?: string | null;
     readonly checkoutId?: string | null;
+    readonly lapsed?: boolean;
   },
   ctx: CommandContext,
 ): Promise<PricedSale> {
@@ -494,6 +508,14 @@ async function priceSale(
   const qtyOf = new Map<string, number>();
   for (const line of input.lines) qtyOf.set(line.itemId, (qtyOf.get(line.itemId) ?? 0) + line.qty);
   const itemIds = [...qtyOf.keys()];
+  const opened =
+    input.checkoutId == null
+      ? undefined
+      : (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
+  const openedOn = opened !== undefined && sameAsOpened(opened, input) ? opened.terms : null;
+  if (openedOn !== null && input.lapsed !== true) {
+    return pricedAsOpened(openedOn, input, qtyOf, ctx);
+  }
 
   const categoryId =
     input.customerId === null
@@ -508,6 +530,7 @@ async function priceSale(
   );
   // A quote's prices stand over the list for its items until it is withdrawn or sold once; past its
   // last day the sale's rule judges it at the list again.
+  let quoted: readonly Paket[] = [];
   if (input.quoteId !== null) {
     const quote = (await ctx.query(quoteQuery, { quoteId: input.quoteId, now: 0 })).rows[0];
     if (quote === undefined || quote.customerId !== input.customerId) {
@@ -518,8 +541,29 @@ async function priceSale(
       for (const line of quote.lines) {
         if (prices.has(line.itemId)) prices.set(line.itemId, line.unitPrice);
       }
+      quoted = quotedPakets(quote);
     }
   }
+  // An item off the list by now keeps the price a paid cart was opened at, so it can be rung up.
+  for (const line of openedOn?.prices ?? []) {
+    if (prices.get(line.itemId) == null) prices.set(line.itemId, line.unitPrice);
+  }
+  const { lines, services } = await pricedLines(qtyOf, prices, ctx);
+  const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
+  const pakets = await pricePakets(input.pakets, quoted, lines, ctx);
+  const net = gross - paketsSaving(pakets);
+  const off = input.discount?.amount ?? 0;
+  if (off >= net) throw invalid('discount', 'the discount is the whole sale');
+  return { categoryId, lines, total: net - off, services, pakets, quoteId: input.quoteId };
+}
+
+/** The cart's lines at these prices (by item), and which of them are Jasa. */
+async function pricedLines(
+  qtyOf: ReadonlyMap<string, number>,
+  prices: ReadonlyMap<string, number | null>,
+  ctx: CommandContext,
+): Promise<Pick<PricedSale, 'lines' | 'services'>> {
+  const itemIds = [...qtyOf.keys()];
   const items = (await ctx.query(saleItemsQuery, { itemIds })).rows;
   const names = new Map(items.map((row) => [row.id, row.name]));
   const services = new Set(items.filter((row) => row.service).map((row) => row.id));
@@ -532,23 +576,39 @@ async function priceSale(
     if (qty > MAX_SALE_QTY) throw invalid('lines', `at most ${String(MAX_SALE_QTY)} a line`);
     return { itemId, name: name.slice(0, MAX_SALE_LINE_NAME), qty, unitPrice };
   });
-  const gross = lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-  const pakets = await pricePakets(input.pakets, lines, ctx);
-  const net = gross - paketsSaving(pakets);
-  const off = input.discount?.amount ?? 0;
-  if (off >= net) throw invalid('discount', 'the discount is the whole sale');
-  return { categoryId, lines, total: net - off, services, pakets };
+  return { lines, services };
 }
 
-/** The cart's pakets as the list has them now, each saving at the sale's own prices. */
+/** A cart its customer already paid for by QR, on the terms it was opened on. */
+async function pricedAsOpened(
+  terms: OpenedTerms,
+  input: { readonly discount: SaleDiscount | null },
+  qtyOf: ReadonlyMap<string, number>,
+  ctx: CommandContext,
+): Promise<PricedSale> {
+  const prices = new Map(terms.prices.map((one) => [one.itemId, one.unitPrice]));
+  const { lines, services } = await pricedLines(qtyOf, prices, ctx);
+  const total =
+    lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0) -
+    paketsSaving(terms.pakets) -
+    (input.discount?.amount ?? 0);
+  const { categoryId, pakets, quoteId } = terms;
+  return { categoryId, lines, total, services, pakets, quoteId };
+}
+
+/** The cart's pakets as its quote holds them, else as the list has them now, at the sale's prices. */
 async function pricePakets(
   asked: z.output<typeof zCartPakets>,
+  quoted: readonly Paket[],
   lines: PricedSale['lines'],
   ctx: CommandContext,
 ): Promise<SalePaket[]> {
   if (asked.length === 0) return [];
   const listed = new Map(
-    (await ctx.query(paketsQuery, { withArchived: false })).rows.map((row) => [row.id, row]),
+    withQuoted((await ctx.query(paketsQuery, { withArchived: false })).rows, quoted).map((row) => [
+      row.id,
+      row,
+    ]),
   );
   const pakets = asked.map(({ paketId, count }) => {
     const paket = listed.get(paketId);
@@ -614,6 +674,7 @@ export const openCheckoutInput = z
     discount: zSaleDiscount.nullable().default(null),
     pakets: zCartPakets,
     quoteId: zUuid.nullable().default(null),
+    lapsed: zLapsed,
   })
   .strict();
 
@@ -626,7 +687,7 @@ export async function openCheckoutHandler(
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ saleNumber: string; total: number }>> {
   requireStore(ctx, 'lines');
-  const { total } = await priceSale(input, ctx);
+  const { total, quoteId } = await priceSale(input, ctx);
   const opened = (await ctx.query(saleCheckoutQuery, { checkoutId: input.checkoutId })).rows[0];
   const lines = input.lines.map((line) => ({ itemId: line.itemId, qty: line.qty }));
   // Opened again only when what another device would ring up from it changed.
@@ -635,7 +696,7 @@ export async function openCheckoutHandler(
     opened.total === total &&
     opened.customerId === input.customerId &&
     canonicalJson(opened.cart) ===
-      canonicalJson(checkoutCartOf({ lines, discount: input.discount, quoteId: input.quoteId }))
+      canonicalJson(checkoutCartOf({ lines, discount: input.discount, quoteId }))
   ) {
     return { ops: [], result: { saleNumber: opened.saleNumber, total } };
   }
@@ -654,7 +715,7 @@ export async function openCheckoutHandler(
           customerId: input.customerId,
           lines,
           discount: input.discount,
-          quoteId: input.quoteId,
+          quoteId,
         },
       }),
     ],
@@ -691,7 +752,7 @@ async function ringUp(
 ) {
   requireStore(ctx, 'lines');
   const priced = await priceSale(input, ctx);
-  const { categoryId, lines, services, pakets } = priced;
+  const { categoryId, lines, services, pakets, quoteId } = priced;
   // Rounding is for a sale paid here and now in cash: never one a QR or bon had a share of.
   if (input.rounding !== 0 && (input.checkoutId !== null || input.bon > 0)) {
     throw invalid('rounding', 'only a sale paid all in cash');
@@ -711,9 +772,10 @@ async function ringUp(
   const given = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
   const swapped = Math.min(exchange?.amount ?? 0, Math.max(0, total - before));
   if (before > total) {
-    // A QR paid twice: the cart as it was opened is rung up, and the extra is given back from Kas.
+    // A QR paid twice, or prices lower now: the cart as it was opened is rung up, and the extra is
+    // given back from Kas.
     if (given > 0) throw invalid('payments', 'already paid in full');
-    if (checkout!.total !== total) throw invalid('lines', `at least ${String(before)}`);
+    if (!sameAsOpened(checkout!, input)) throw invalid('lines', `at least ${String(before)}`);
   } else if (before + given + swapped + input.bon !== total) {
     throw invalid('payments', `expected ${String(total - before - swapped - input.bon)}`);
   }
@@ -739,7 +801,7 @@ async function ringUp(
         bon: input.bon,
         rounding: input.rounding,
         pakets,
-        quoteId: input.quoteId,
+        quoteId,
       }),
       // Jasa leaves no stock.
       ...lines
@@ -928,9 +990,7 @@ export async function cancelSaleHandler(
         payload: { reason: input.reason },
       }),
       // Between the cancel and its pieces, so the cancel's unit finds the charge off.
-      ...(sale.total > sale.returnedAmount
-        ? [reduceChargeOp(ctx, document, sale.total - sale.returnedAmount, input.reason)]
-        : []),
+      ...(sale.left > 0 ? [reduceChargeOp(ctx, document, sale.left, input.reason)] : []),
       // What its returns already brought back stays back; the rest comes now.
       ...sale.lines
         .filter((line) => line.qty > line.returned)

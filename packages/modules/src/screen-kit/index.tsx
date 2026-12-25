@@ -60,6 +60,7 @@ export {
 export {
   FRESH_ACTION_MS,
   TYPING_PAUSE_MS,
+  useJustOpened,
   useJustReplaced,
   useOnChange,
   useSettledValue,

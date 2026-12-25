@@ -55,6 +55,7 @@ import {
   drawersQuery,
   moneyCategoriesQuery,
   methodNamed,
+  type PaymentAccountRow,
   paymentAccountsQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
@@ -209,14 +210,15 @@ async function requireFreeMethodName(
     readonly name: string;
     readonly active: boolean;
   },
+  scope: Pick<PaymentAccountRow, 'central' | 'storeIds'>,
   ctx: CommandContext,
 ): Promise<void> {
   if (!input.active) return;
   const { rows } = await ctx.query(paymentAccountsQuery, {
     includeInactive: false,
-    everyStore: true,
+    everyStore: scope.central,
   });
-  if (methodNamed(rows, input.name, input.accountId) !== undefined) {
+  if (methodNamed(rows, { ...scope, id: input.accountId, name: input.name }) !== undefined) {
     throw new DomainError(
       'VALIDATION_FAILED',
       { field: 'name', issue: 'already in use' },
@@ -229,7 +231,9 @@ export async function saveAccountHandler(
   input: z.output<typeof saveAccountInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ accountId: string }>> {
-  if (input.kind !== DRAWER_KIND) await requireFreeMethodName(input, ctx);
+  if (input.kind !== DRAWER_KIND) {
+    await requireFreeMethodName(input, { central: false, storeIds: [] }, ctx);
+  }
   return savedAccount(input, ctx);
 }
 
@@ -328,7 +332,7 @@ export async function saveCentralAccountHandler(
   input: z.output<typeof saveCentralAccountInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ accountId: string }>> {
-  await requireFreeMethodName(input, ctx);
+  await requireFreeMethodName(input, { central: true, storeIds: input.storeIds }, ctx);
   const accountId = input.accountId ?? ctx.newId();
   return {
     ops: [

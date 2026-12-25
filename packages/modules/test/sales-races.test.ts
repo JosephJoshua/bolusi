@@ -18,6 +18,8 @@ const PRICE = { case: 35_000, cable: 20_000 };
 /** What the customer pays at the counter for two cases; the rest is on bon. */
 const PAID = 40_000;
 const REASON = 'Salah tipe HP';
+const LOWERED = 'Pelanggan lama';
+const LOWERED_BY = 10_000;
 
 interface Sold {
   readonly saleId: string;
@@ -118,6 +120,14 @@ const STEPS: Readonly<Record<string, RaceStep<Sold>>> = {
         h.ownerId,
       ),
   },
+  'lower the bill': {
+    run: (h, sold) =>
+      h.money(
+        'reduceCharge',
+        { document: documentOf(sold), amount: LOWERED_BY, reason: LOWERED },
+        h.ownerId,
+      ),
+  },
   [GIVE_BACK]: {
     run: async (h, sold) =>
       h.money(
@@ -150,6 +160,9 @@ async function standing(h: RepairHarness, sold: Sold) {
     cancelled: sale.cancelled !== null,
     returned: sale.lines[0]!.returned,
     returnedAmount: sale.returnedAmount,
+    lowered: money.entries
+      .filter((entry) => entry.kind === 'charge_reduced' && entry.reason === LOWERED)
+      .reduce((sum, entry) => sum + entry.amount, 0),
     bill: money.charged - money.reduced,
     paid: money.paid,
     balance: money.balance,
@@ -161,16 +174,25 @@ async function standing(h: RepairHarness, sold: Sold) {
 type Standing = Awaited<ReturnType<typeof standing>>;
 
 const situation = (s: Standing): string =>
-  JSON.stringify([s.cancelled, s.returned, s.cables, Math.sign(s.balance), Math.sign(s.paid)]);
+  JSON.stringify([
+    s.cancelled,
+    s.returned,
+    s.cables,
+    s.lowered > 0,
+    Math.sign(s.balance),
+    Math.sign(s.paid),
+  ]);
 
 function wrongWith(s: Standing, before: Standing, step: string): string[] {
   const back = s.cancelled ? 2 : s.returned;
+  const bill = s.cancelled ? 0 : 2 * PRICE.case - s.returnedAmount - s.lowered;
+  // Goods back over the counter before their phone heard the bill was lowered: taken off twice, and
+  // flagged for the owner (MONEY_CONFLICT_KEY.takenOffTwice).
+  const unheard = s.cancelled && step === 'cancel' && s.lowered > 0 ? LOWERED_BY : 0;
   return [
     s.returned > 2 ? `${s.returned} of 2 pieces came back` : '',
     s.cases !== PIECES - 2 + back ? `${s.cases} cases in stock with ${back} back` : '',
-    s.bill !== 2 * PRICE.case - (s.cancelled ? 2 * PRICE.case : s.returnedAmount)
-      ? `bills ${s.bill}`
-      : '',
+    s.bill !== bill && s.bill !== bill - unheard ? `bills ${s.bill}` : '',
     // A swap moves the goods' value on, no money: with the payment cancelled meanwhile they owe it.
     s.paid < 0 && step !== 'exchange' ? 'more given back than came in' : '',
     step === GIVE_BACK && s.paid < before.paid && s.balance > 0

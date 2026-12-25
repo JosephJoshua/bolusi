@@ -1,12 +1,12 @@
 // Bon on the cart, the same on the phone and the PC: a named customer with a bon limit may leave
-// part or all of the sale owing. The amount starts at everything still due and the payments cover
-// the rest; it must fit what is left of their limit after what they already owe here. The server
+// part or all of the sale owing. The amount starts at everything still due after the payments typed,
+// which cover the rest; it must fit what is left of their limit after what they already owe here. The server
 // judges the sale against the limit alone (rules.ts, `requireBonAllowed`); a customer pushed over it
 // by two offline sales shows in Perlu dicek. A customer with bon past its due date gets no new bon
 // here until it is paid; the server shows them in Perlu dicek rather than refusing, since a payment
 // taken on another phone offline may not have reached it yet.
 
-/** What the counter set for bon: off, or on with an amount (null = everything still due). */
+/** What the counter set for bon: off, or on with an amount (null = everything not paid now). */
 export interface BonDraft {
   readonly on: boolean;
   readonly amount: number | null;
@@ -35,7 +35,7 @@ export interface BonState {
   readonly applied: number;
   /** What the customer may still take on bon here; null when bon is not offered. */
   readonly room: number | null;
-  /** The amount as it stands: typed, or everything still due. */
+  /** The amount as it stands: typed, or everything not paid now. */
   readonly amount: number;
 }
 
@@ -47,12 +47,14 @@ export function bonState(
   due: number | null,
   /** An owner or Manajer may still give bon past its due date, warned (Perlu dicek lists it). */
   overdueAllowed = false,
+  /** The payments typed beside it: with no amount set, only the rest goes on bon. */
+  typed = 0,
 ): BonState {
   const room =
     terms === null || !hasPhone || terms.bonLimit <= 0
       ? null
       : Math.max(0, terms.bonLimit - terms.bonOwed);
-  const amount = draft.amount ?? Math.min(due ?? 0, room ?? 0);
+  const amount = draft.amount ?? Math.min(Math.max(0, (due ?? 0) - typed), room ?? 0);
   const none = { applied: 0, room, amount };
   if (room === null) return { status: 'unavailable', ...none };
   if (terms !== null && terms.bonOverdue > 0 && !overdueAllowed) {

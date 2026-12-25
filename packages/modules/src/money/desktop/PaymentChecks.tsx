@@ -50,6 +50,8 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { CardPaymentsDialog, GapText } from './CardSettlement.js';
 import { MoneyDialog } from './parts.js';
+import { useMoneyRuntime } from '../runtime.js';
+import { matchesByFile } from '../statement-check.js';
 import { StatementCheckDialog } from './StatementCheck.js';
 
 export function PaymentChecks({ now }: { readonly now: () => number }): React.JSX.Element {
@@ -67,6 +69,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
   // A downloaded statement being matched against the list.
   const [reading, setReading] = useState(false);
   const settled = useDoneNote();
+  const byFile = matchesByFile(useMoneyRuntime().hasPermission);
   const maySettle = useMaySettleDeposits();
   const loaded = checks.status === 'ready' ? checks.data : null;
   const testId = 'money.desk.checks';
@@ -306,7 +309,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
             onViewChange={setView}
             lead={
               // The list by hand is for what the file leaves over.
-              (loaded?.rows.length ?? 0) === 0 ? null : (
+              !byFile || (loaded?.rows.length ?? 0) === 0 ? null : (
                 <Button
                   label={tm('money.statement.action')}
                   icon={FileCheck}

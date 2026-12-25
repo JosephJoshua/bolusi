@@ -1609,6 +1609,7 @@ export function TicketPane({
         return (
           <DownPaymentDialog
             {...common}
+            ticketNumber={row.ticketNumber}
             customerId={row.customerId}
             mode={step.mode}
             current={row.downPayment}

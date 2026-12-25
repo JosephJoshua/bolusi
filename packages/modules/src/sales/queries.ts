@@ -69,6 +69,8 @@ import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
+import { returnDaysFrom, stillBilled } from './sale-ledger.js';
+import { openedTerms, termsHeld, type OpenedTerms, type TermsHeld } from './checkout-opened.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { claimDeadline, returnDeadline } from './arrived-late.js';
 import {
@@ -365,12 +367,14 @@ export async function depositsOf(
 
 /**
  * Each customer's deposit as the ledger holds it, signed: above zero what is left, below zero what
- * two phones offline spent past it, which the customer owes. Only those not at zero.
+ * two phones offline spent past it, which the customer owes. Only those not at zero. `at` reads it
+ * as it stood then.
  */
 async function depositBalancesOf(
   qctx: Qctx,
   storeId: string,
   customerIds: readonly string[] | null,
+  at?: number,
 ): Promise<ReadonlyMap<string, number>> {
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   let query = db
@@ -381,6 +385,7 @@ async function depositBalancesOf(
     .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
     .groupBy('documentId');
   if (customerIds !== null) query = query.where('documentId', 'in', [...customerIds]);
+  if (at !== undefined) query = query.where('at', '<=', at);
   const left = new Map<string, number>();
   for (const row of await query.execute()) {
     const amount = Number(row.left);
@@ -704,6 +709,8 @@ export interface ItemPricesRow {
   readonly itemId: string;
   /** Every category on the list, in its order, Umum first. */
   readonly prices: readonly CategoryPrice[];
+  /** This store's stock of it now; null for Jasa, which keeps none. */
+  readonly onHand: number | null;
 }
 
 export const itemPricesInput = z.object({ itemIds: z.array(zUuid).max(500) }).strict();
@@ -715,7 +722,11 @@ async function itemPricesHandler(
   if (input.itemIds.length === 0) return { rows: [], nextCursor: null };
   const categories = await listCategories(qctx);
   const key = priceKey;
-  const prices = await loadPrices(qctx.db, qctx, input.itemIds);
+  const [prices, stock, services] = await Promise.all([
+    loadPrices(qctx.db, qctx, input.itemIds),
+    stockHere(qctx, input.itemIds),
+    serviceItemIds(qctx.db, qctx.tenantId, input.itemIds),
+  ]);
   const { productOf, list, store } = prices;
   const rows = input.itemIds.map((itemId) => {
     const product = productOf.get(itemId);
@@ -733,6 +744,7 @@ async function itemPricesHandler(
     const productUmum = ofProduct(qctx.tenantId);
     return {
       itemId,
+      onHand: services.has(itemId) ? null : (stock.get(itemId) ?? 0),
       prices: categories.map((category) => {
         const price = own(category.id);
         const percent = rulePercent(prices, itemId, category.id);
@@ -1084,6 +1096,11 @@ export interface SaleCheckoutRow {
   readonly customerId: string | null;
   /** The cart as it was last opened; null when an app before carts were kept opened it. */
   readonly cart: CheckoutCart | null;
+  /**
+   * The prices and pakets it was opened on (`openedTerms`), and how long a payment its provider
+   * confirmed holds them (`termsHeld`); null for a cart no such payment came in for.
+   */
+  readonly terms: (OpenedTerms & TermsHeld) | null;
 }
 
 function checkoutCart(json: string | null): CheckoutCart | null {
@@ -1097,26 +1114,28 @@ async function saleCheckoutHandler(
 ): Promise<QueryPage<SaleCheckoutRow>> {
   const row = await qctx.db
     .selectFrom('salesCheckouts')
-    .select(['id', 'saleNumber', 'total', 'customerId', 'cartJson'])
+    .select(['id', 'saleNumber', 'total', 'customerId', 'cartJson', 'openedAt'])
     .where('id', '=', input.checkoutId)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .executeTakeFirst();
-  return {
-    rows:
-      row === undefined
-        ? []
-        : [
-            {
-              id: row.id,
-              saleNumber: row.saleNumber,
-              total: Number(row.total),
-              customerId: row.customerId,
-              cart: checkoutCart(row.cartJson),
-            },
-          ],
-    nextCursor: null,
+  if (row === undefined) return { rows: [], nextCursor: null };
+  const checkout = {
+    id: row.id,
+    saleNumber: row.saleNumber,
+    total: Number(row.total),
+    customerId: row.customerId,
+    cart: checkoutCart(row.cartJson),
   };
+  const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
+  const cart = { ...checkout, openedAt: Number(row.openedAt) };
+  const held = await termsHeld(qctx.db, scope.storeId, cart);
+  const opened =
+    held === null
+      ? null
+      : await openedTerms(qctx.db as unknown as Kysely<SalesDatabase>, scope, cart);
+  const terms = held === null || opened === null ? null : { ...opened, ...held };
+  return { rows: [{ ...checkout, terms }], nextCursor: null };
 }
 
 // ── lostCarts (carts paid by QR and not rung up) ─────────────────────────────────────────────────
@@ -1421,10 +1440,35 @@ export interface SaleRow {
   readonly returns: readonly SaleReturnRow[];
   /** What the returns took off its total. */
   readonly returnedAmount: number;
+  /**
+   * What is still billed on it: its charge less its returns and anything an owner took off. What a
+   * cancel takes off, and the most its goods are still worth.
+   */
+  readonly left: number;
+  /** What its customer had left with the store as a deposit ("Titipan") once it was settled. */
+  readonly depositAfter: number;
+  /** When its return days started: its own time, or that of the goods it replaced ("Tukar barang"). */
+  readonly returnDaysFrom: number;
   /** "Tukar barang": the sale whose pieces paid for this one; null when none did. */
   readonly exchangedFrom: SaleRef | null;
   /** Its warranty swaps, oldest first. */
   readonly claims: readonly SaleClaimRow[];
+}
+
+/** What a customer, under all their records, had left as a deposit at `settledAt`. */
+async function depositAfter(
+  qctx: Qctx,
+  customerId: string | null,
+  settledAt: number | null,
+): Promise<number> {
+  if (customerId === null || settledAt === null) return 0;
+  const storeId = qctx.storeId ?? '';
+  const records = (await customerRecords(qctx.db, storeId)).all(customerId);
+  const held = await depositBalancesOf(qctx, storeId, records, Number(settledAt));
+  return Math.max(
+    0,
+    [...held.values()].reduce((sum, left) => sum + left, 0),
+  );
 }
 
 export const saleInput = z.object({ saleId: zUuid }).strict();
@@ -1625,6 +1669,16 @@ async function saleHandler(
             })),
         })),
         returnedAmount: returns.reduce((sum, one) => sum + Number(one.amount), 0),
+        depositAfter: await depositAfter(qctx, sale.customerId, sale.settledAt),
+        left: await stillBilled(qctx.db, qctx.storeId ?? '', sale.id),
+        returnDaysFrom:
+          exchangedFrom === undefined
+            ? Number(sale.soldAt)
+            : await returnDaysFrom(
+                qctx.db,
+                { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+                { id: sale.id, soldAt: Number(sale.soldAt) },
+              ),
         exchangedFrom: exchangedFrom ?? null,
         claims: claims.map((one) => ({
           id: one.id,
@@ -1661,11 +1715,19 @@ export interface DaySaleRow {
   readonly itemNames: readonly string[];
   /** Taken back with "Batalkan penjualan": listed, never counted in the day's takings. */
   readonly cancelled: boolean;
-  /** What its returns took off, whenever they were: the day's takings count the rest. */
+  /** What its returns took off, whenever they were; each comes off the day it was (`dayReturns`). */
   readonly returned: number;
   /** All of `returned` came back for other goods ("Tukar barang"), none for money. */
   readonly exchanged: boolean;
+  /**
+   * The row is what came back of the sale on the day listed (`dayReturns`): when and worth how much.
+   * Its items, pieces and `exchanged` are then those of the return. Absent on a sale.
+   */
+  readonly back?: { readonly at: number; readonly amount: number } | undefined;
 }
+
+/** What came back of one sale on one day. */
+export type DayReturnRow = DaySaleRow & { readonly back: NonNullable<DaySaleRow['back']> };
 
 /** More than a store sells in a day; a longer day is cut and says so through `nextCursor`. */
 const DAY_SALES_LIMIT = 1000;
@@ -1724,7 +1786,7 @@ async function saleRows(
   const customerIds = [
     ...new Set(shown.flatMap((sale) => (sale.customerId === null ? [] : [sale.customerId]))),
   ];
-  const [lines, customers, names, returns] = await Promise.all([
+  const [lines, customers, names, returned] = await Promise.all([
     qctx.db
       .selectFrom('salesSaleLines')
       .select(['saleId', 'name'])
@@ -1744,23 +1806,8 @@ async function saleRows(
       qctx.db,
       shown.map((sale) => sale.soldBy),
     ),
-    qctx.db
-      .selectFrom('salesReturns')
-      .select((eb) => [
-        'saleId',
-        eb.fn.sum<number | string>('amount').as('amount'),
-        eb.fn.count<number | string>('id').as('all'),
-        eb.fn.count<number | string>('exchangeSaleId').as('exchanged'),
-      ])
-      .where('tenantId', '=', qctx.tenantId)
-      .where('saleId', 'in', ids)
-      .groupBy('saleId')
-      .execute(),
+    returnedOfSales(qctx, ids),
   ]);
-  const exchanged = new Set(
-    returns.filter((row) => Number(row.all) === Number(row.exchanged)).map((row) => row.saleId),
-  );
-  const returnedOf = new Map(returns.map((row) => [row.saleId, Number(row.amount)]));
   const itemNames = new Map<string, string[]>();
   for (const line of lines) {
     const list = itemNames.get(line.saleId) ?? [];
@@ -1778,9 +1825,38 @@ async function saleRows(
     pieces: Number(sale.pieces),
     itemNames: itemNames.get(sale.id) ?? [],
     cancelled: sale.cancelledAt !== null,
-    returned: returnedOf.get(sale.id) ?? 0,
-    exchanged: exchanged.has(sale.id),
+    ...(returned.get(sale.id) ?? NOT_RETURNED),
   }));
+}
+
+/** What came back of a sale: worth how much, and whether all of it was swapped for other goods. */
+export type SaleReturned = Pick<DaySaleRow, 'returned' | 'exchanged'>;
+
+export const NOT_RETURNED: SaleReturned = { returned: 0, exchanged: false };
+
+/** What came back of each asked-for sale; a sale with no return is left out. */
+export async function returnedOfSales(
+  qctx: Qctx,
+  saleIds: readonly string[],
+): Promise<ReadonlyMap<string, SaleReturned>> {
+  const rows = await qctx.db
+    .selectFrom('salesReturns')
+    .select((eb) => [
+      'saleId',
+      eb.fn.sum<number | string>('amount').as('amount'),
+      eb.fn.count<number | string>('id').as('all'),
+      eb.fn.count<number | string>('exchangeSaleId').as('exchanged'),
+    ])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('saleId', 'in', [...saleIds])
+    .groupBy('saleId')
+    .execute();
+  return new Map(
+    rows.map((row) => [
+      row.saleId,
+      { returned: Number(row.amount), exchanged: Number(row.all) === Number(row.exchanged) },
+    ]),
+  );
 }
 
 export const daySalesQuery = {
@@ -1788,6 +1864,113 @@ export const daySalesQuery = {
   permission: SALES_PERMISSION.read,
   input: daySalesInput,
   handler: daySalesHandler,
+} as const;
+
+/**
+ * What came back between `from` and `to`, a row for each sale, whenever it was sold, newest first: a
+ * return comes off the day it was, so a past day's figure stays, as Laporan counts it. A cancelled
+ * sale and its returns count nowhere.
+ */
+async function dayReturnsHandler(
+  input: z.output<typeof daySalesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<DayReturnRow>> {
+  const returns = await qctx.db
+    .selectFrom('salesReturns')
+    .innerJoin('salesSales', 'salesSales.id', 'salesReturns.saleId')
+    .select([
+      'salesReturns.id',
+      'salesReturns.saleId',
+      'salesReturns.amount',
+      'salesReturns.returnedAt',
+      'salesReturns.exchangeSaleId',
+    ])
+    .where('salesReturns.tenantId', '=', qctx.tenantId)
+    .where('salesReturns.storeId', '=', qctx.storeId ?? '')
+    .where('salesSales.cancelledAt', 'is', null)
+    .where('salesReturns.returnedAt', '>=', input.from)
+    .where('salesReturns.returnedAt', '<', input.to)
+    .execute();
+  if (returns.length === 0) return { rows: [], nextCursor: null };
+  const [sales, lines] = await Promise.all([
+    qctx.db
+      .selectFrom('salesSales')
+      .select(SALE_ROW_COLUMNS)
+      .where('tenantId', '=', qctx.tenantId)
+      .where('id', 'in', [...new Set(returns.map((one) => one.saleId))])
+      .execute()
+      .then((found) => saleRows(found, qctx)),
+    qctx.db
+      .selectFrom('salesReturnLines')
+      .innerJoin('salesSaleLines', (join) =>
+        join
+          .onRef('salesSaleLines.saleId', '=', 'salesReturnLines.saleId')
+          .onRef('salesSaleLines.itemId', '=', 'salesReturnLines.itemId'),
+      )
+      .select(['salesReturnLines.saleId', 'salesReturnLines.qty', 'salesSaleLines.name'])
+      .where('salesReturnLines.tenantId', '=', qctx.tenantId)
+      .where(
+        'salesReturnLines.returnId',
+        'in',
+        returns.map((one) => one.id),
+      )
+      .orderBy('salesSaleLines.position')
+      .execute(),
+  ]);
+  const rows = sales.map((sale) =>
+    dayReturnRow(
+      sale,
+      returns
+        .filter((one) => one.saleId === sale.id)
+        .map((one) => ({
+          at: Number(one.returnedAt),
+          amount: Number(one.amount),
+          exchanged: one.exchangeSaleId !== null,
+        })),
+      lines
+        .filter((line) => line.saleId === sale.id)
+        .map((line) => ({ name: line.name, qty: Number(line.qty) })),
+    ),
+  );
+  return { rows: rows.sort(newestReturnFirst), nextCursor: null };
+}
+
+export function newestReturnFirst(a: DayReturnRow, b: DayReturnRow): number {
+  return b.back.at - a.back.at || b.id.localeCompare(a.id);
+}
+
+/** When a listed row happened: the sale, or what came back of an earlier one. */
+export function rowTime(row: DaySaleRow): number {
+  return row.back?.at ?? row.soldAt;
+}
+
+/** One sale's returns of a day as one row; `lines` in the order the sale rang them up. */
+export function dayReturnRow(
+  sale: DaySaleRow,
+  returns: readonly {
+    readonly at: number;
+    readonly amount: number;
+    readonly exchanged: boolean;
+  }[],
+  lines: readonly { readonly name: string; readonly qty: number }[],
+): DayReturnRow {
+  return {
+    ...sale,
+    itemNames: [...new Set(lines.map((line) => line.name))],
+    pieces: lines.reduce((sum, line) => sum + line.qty, 0),
+    exchanged: returns.every((one) => one.exchanged),
+    back: {
+      at: Math.max(...returns.map((one) => one.at)),
+      amount: returns.reduce((sum, one) => sum + one.amount, 0),
+    },
+  };
+}
+
+export const dayReturnsQuery = {
+  name: 'dayReturns',
+  permission: SALES_PERMISSION.read,
+  input: daySalesInput,
+  handler: dayReturnsHandler,
 } as const;
 
 // ── findSales ──────────────────────────────────────────────────────────────────────────────────

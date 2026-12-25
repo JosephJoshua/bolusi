@@ -18,7 +18,7 @@ import { deviceCode } from '../shared/device-code.js';
 import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import { userNames } from '../shared/user-names.js';
 import { QUOTE_NUMBER_PREFIX, SALES_OP, SALES_PERMISSION } from './constants.js';
-import { zSalePakets, type SalePaket } from './paket.js';
+import { paketsWithItems, zSalePakets, type SalePaketWithItems } from './paket.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -211,7 +211,8 @@ export interface QuoteDetail extends QuoteRow {
   readonly lines: readonly QuoteLineRow[];
   readonly discount: number;
   readonly discountReason: string | null;
-  readonly pakets: readonly SalePaket[];
+  /** Its pakets as they stood when it was written, whose prices a sale from it keeps. */
+  readonly pakets: readonly SalePaketWithItems[];
   readonly note: string | null;
   /** 'pickup' or 'delivery' as the buyer asked; null when not said. */
   readonly delivery: 'pickup' | 'delivery' | null;
@@ -284,7 +285,13 @@ async function quoteHandler(
         })),
         discount: Number(head.discount),
         discountReason: head.discountReason,
-        pakets: pakets.success ? pakets.data : [],
+        pakets: await paketsWithItems(
+          qctx.db,
+          qctx.tenantId,
+          pakets.success ? pakets.data : [],
+          Number(head.writtenAt),
+          lines.map((line) => ({ itemId: line.itemId, unitPrice: Number(line.unitPrice) })),
+        ),
         note: head.note,
         delivery: head.delivery === 'pickup' || head.delivery === 'delivery' ? head.delivery : null,
         cancelReason: head.cancelReason,

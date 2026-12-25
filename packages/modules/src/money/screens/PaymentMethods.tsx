@@ -35,7 +35,12 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 
-import { MAX_ACCOUNT_NAME, MAX_AMOUNT, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import {
+  MAX_ACCOUNT_NAME,
+  MAX_AMOUNT,
+  PAYMENT_ACCOUNT_KINDS,
+  type PaymentAccountKind,
+} from '../constants.js';
 import { AmountField } from './KasSteps.js';
 import {
   drawerSummary,
@@ -55,7 +60,7 @@ import {
   useMoneyStores,
   usePaymentMethodForm,
 } from '../methods.js';
-import { useQrisConnection } from '../qris-hooks.js';
+import { useXenditMethods } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 
@@ -191,6 +196,7 @@ export function PaymentMethodList({
     `drawers:${String(nonce)}`,
   );
   const fees = useMethodFees(nonce);
+  const xendit = useXenditMethods(useMoneyRuntime().qris, nonce);
   const roles = useMoneyRoles();
   const managesDrawers = useMayManageDrawers();
   const drawerRows = drawers.status === 'ready' ? drawersInOrder(drawers.data) : [];
@@ -263,7 +269,7 @@ export function PaymentMethodList({
                       <ListRow
                         key={account.id}
                         primaryText={account.name}
-                        secondaryText={methodSummary(account, stores, fees)}
+                        secondaryText={methodSummary(account, stores, fees, xendit)}
                         onPress={editable ? () => onOpen(account) : undefined}
                         testID={`${testID}.row.${account.id}`}
                       />
@@ -292,6 +298,8 @@ export interface PaymentMethodFormProps {
   readonly chrome: ScreenChrome;
   /** The method being edited; absent to add one. */
   readonly account?: PaymentAccountRow | undefined;
+  /** The kind a new one starts as. */
+  readonly firstKind?: PaymentAccountKind | undefined;
   /** Saved, with the notice the list shows. */
   readonly onDone: (notice: string) => void;
   readonly onCancel: () => void;
@@ -302,17 +310,15 @@ export interface PaymentMethodFormProps {
 export function PaymentMethodForm({
   chrome,
   account,
+  firstKind,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'money.methodForm',
 }: PaymentMethodFormProps): React.JSX.Element {
-  const form = usePaymentMethodForm(account);
+  const form = usePaymentMethodForm(account, firstKind);
+  const { xendit } = form;
   const { runner, kind, name, active, central, everyStore, picked, stores: storeList } = form;
-  // Xendit, for a QRIS method that exists (the server must know it before it can be connected).
-  const runtime = useMoneyRuntime();
-  const qrisPort = account?.kind === 'qris' ? runtime.qris : undefined;
-  const xendit = useQrisConnection(qrisPort, account?.id ?? '');
   const [askDisconnect, setAskDisconnect] = useState(false);
   const discard = useDiscardConfirm({
     dirty: form.dirty,
@@ -328,7 +334,7 @@ export function PaymentMethodForm({
   return (
     <FlowScreen
       chrome={chrome}
-      title={tm(account === undefined ? 'money.methods.addTitle' : 'money.methods.editTitle')}
+      title={form.title}
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={
@@ -340,7 +346,7 @@ export function PaymentMethodForm({
             cancelLabel={t('core.action.back')}
             onConfirm={() => {
               setAskDisconnect(false);
-              void xendit.disconnect();
+              void xendit?.disconnect();
             }}
             onCancel={() => setAskDisconnect(false)}
             testID={`${testID}.qris.confirm`}
@@ -349,7 +355,7 @@ export function PaymentMethodForm({
           discard.overlay
         )
       }
-      primaryLabel={tm('money.methods.save')}
+      primaryLabel={form.saveLabel}
       onPrimary={() => form.save(onDone, onCancel)}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -380,11 +386,11 @@ export function PaymentMethodForm({
         )}
         <TextInput
           label={tm('money.methods.name')}
-          placeholder={tm('money.methods.namePlaceholder')}
+          placeholder={form.example}
           value={name}
           onChangeText={form.setName}
           maxLength={MAX_ACCOUNT_NAME}
-          errorMessage={form.tried ? (form.nameProblem ?? undefined) : undefined}
+          errorMessage={form.nameError}
           testID={`${testID}.name`}
         />
         {form.choosesCentral ? (
@@ -431,7 +437,11 @@ export function PaymentMethodForm({
             )}
           </View>
         ) : null}
-        <FeeSection form={form.fee} xendit={xendit.connection !== null} testID={`${testID}.fee`} />
+        <FeeSection
+          form={form.fee}
+          xendit={xendit !== null && xendit.connection !== null}
+          testID={`${testID}.fee`}
+        />
         {account === undefined ? null : (
           <SwitchRow
             label={tm('money.methods.active')}
@@ -441,9 +451,11 @@ export function PaymentMethodForm({
             testID={`${testID}.active`}
           />
         )}
-        {qrisPort === undefined ? null : (
+        {xendit === null ? null : (
           <QrisConnectSection
             control={xendit}
+            name={account?.name ?? ''}
+            incomplete={form.keyIncomplete}
             onDisconnect={() => setAskDisconnect(true)}
             testID={`${testID}.qris`}
           />

@@ -107,7 +107,13 @@ function xendit() {
   };
 }
 
-function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
+function Checkout({
+  port,
+  recorded = new Set(),
+}: {
+  readonly port: QrisPort;
+  readonly recorded?: ReadonlySet<string> | null;
+}): React.JSX.Element {
   const [lines, setLines] = useState<readonly PaymentLine[] | null>(null);
   const ids = useRef(0);
   const qris = useQrisCheckout({
@@ -115,7 +121,7 @@ function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
     document: DOCUMENT,
     lines: lines ?? [newPaymentLine('line0', DUE)],
     setLines,
-    recorded: new Set(),
+    recorded,
     newId: () => `01920000-0000-7000-8000-0000000000${String((ids.current += 1)).padStart(2, 'c')}`,
   });
   const entry = paymentEntry(
@@ -128,6 +134,7 @@ function Checkout({ port }: { readonly port: QrisPort }): React.JSX.Element {
   );
   return (
     <>
+      <p data-testid="paidHere">{String(qris.paidHere)}</p>
       <p data-testid="due">{DUE - qris.pending}</p>
       <p data-testid="complete">{String(entry.complete)}</p>
       <PaymentLines
@@ -266,6 +273,58 @@ describe('QRs at checkout', () => {
     await act(() => vi.advanceTimersByTimeAsync(6_000));
     expect(screen.getByTestId('pay.qrisUnresolved').textContent).toContain('150.000');
     expect(complete()).toBe('false');
+  });
+
+  it('shows a QR again that was closed, or shown on another device', async () => {
+    const { port, pay, showElsewhere } = xendit();
+    showElsewhere('01920000-0000-7000-8000-0000000000e3', 90_000);
+    render(<Checkout port={port} />);
+    fireEvent.click(await screen.findByTestId('pay.showAgain'));
+    expect(await screen.findByTestId('qr.code')).toBeTruthy();
+    expect(screen.getByTestId('qr.amount').textContent).toContain('90.000');
+    pay();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByTestId('qr.paid')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('qr.done'));
+    expect(screen.getByTestId('due').textContent).toBe('60000');
+  });
+
+  it('leaves out a QR payment the ledger held before the screen opened, as a DP is', async () => {
+    const { port, charges, pay } = xendit();
+    render(<Checkout port={port} />);
+    await showQr();
+    await screen.findByTestId('qr.code');
+    pay();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByTestId('pay.qrisReceived')).toBeTruthy();
+    cleanup();
+    render(<Checkout port={port} recorded={new Set(charges.keys())} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+  });
+
+  it('a DP paid before the form opened again is not news while the ledger is still being read', async () => {
+    const { port, charges, pay } = xendit();
+    render(<Checkout port={port} />);
+    await showQr();
+    await screen.findByTestId('qr.code');
+    pay();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    // The DP form closes on this.
+    expect(screen.getByTestId('paidHere').textContent).toBe('true');
+    cleanup();
+    // Not what the ledger may already hold, until it is read; then it counts, but not as paid here.
+    const { rerender } = render(<Checkout port={port} recorded={null} />);
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+    rerender(<Checkout port={port} recorded={new Set()} />);
+    await screen.findByTestId('pay.qrisReceived');
+    expect(screen.getByTestId('paidHere').textContent).toBe('false');
+    cleanup();
+    const held = render(<Checkout port={port} recorded={null} />);
+    held.rerender(<Checkout port={port} recorded={new Set(charges.keys())} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.queryByTestId('pay.qrisReceived')).toBeNull();
+    expect(screen.getByTestId('paidHere').textContent).toBe('false');
   });
 
   it('with no connection to cancel, the counter may let the QR go on this device', async () => {

@@ -411,7 +411,12 @@
     "someStores": "Pick stores",
     "storeCount": "{count} stores",
     "storeRequired": "Pick at least one store.",
-    "thisStore": "This store"
+    "thisStore": "This store",
+    "xendit": "Xendit QR",
+    "addAccountTitle": "Add account",
+    "exampleEdc": "E.g. EDC Mandiri",
+    "exampleTransfer": "E.g. Transfer BCA",
+    "connectAndSave": "Connect and save"
   },
   "fee": {
     "title": "Bank fee",
@@ -426,7 +431,7 @@
     "from": "Counts from",
     "explained": "{percent}% of every payment. Example: {fee} is kept of {amount}.",
     "explainedAbove": "No fee up to {free}. Above it {percent}%. Example: {fee} is kept of {amount}.",
-    "xendit": "Payments through Xendit are recorded with Xendit’s own fee, not this percentage.",
+    "xendit": "The fee is recorded from what Xendit reports.",
     "summary": "Fee {percent}%",
     "summaryNone": "No fee",
     "unset": "Bank fee not set"
@@ -455,9 +460,8 @@
     "received": "QRIS {amount} received.",
     "section": "Xendit (optional)",
     "offer": "Connect Xendit",
-    "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp 4,440 per payment.",
-    "secretKey": "Xendit secret key",
-    "connect": "Connect",
+    "connectHint": "The QR carries the exact amount and payments record themselves. The store pays Xendit about Rp 4,440 per payment, on top of the QRIS fee.",
+    "secretKey": "Secret key",
     "connected": "Connected",
     "testConnected": "Connected, test mode",
     "disconnect": "Disconnect",
@@ -481,14 +485,20 @@
     },
     "showKey": "Show key",
     "hideKey": "Hide key",
-    "unresolved": "The {amount} QR is not paid yet. Cancel it first to take another method.",
+    "unresolved": "The {amount} QR is not paid yet.",
     "cancelQr": "Cancel QR",
     "cancelling": "Cancelling the QR…",
     "cancelled": "QR cancelled",
     "cancelledMessage": "If the customer still pays this QR, the money is recorded as an overpayment to give back.",
     "cancelFailed": "The QR could not be cancelled: no connection.",
     "letGo": "Let it go on this device",
-    "blockedHint": "Cancel the unpaid QR first."
+    "blockedHint": "Cancel the unpaid QR first.",
+    "connectTurns": "Once connected, {name} is only for Xendit’s QR. For the store’s own QR, add another QRIS method.",
+    "keyIncomplete": "The secret key is not complete. Copy all of it from Xendit.",
+    "afterIntake": "A down payment through {name} can be paid once the repair is saved.",
+    "notForDeposit": "{name} cannot be used for a deposit.",
+    "notForFix": "{name} cannot be used to correct a down payment.",
+    "waiting": "Waiting for payment"
   },
   "refund": {
     "limit": "Your refund limit is {amount}.",
@@ -694,7 +704,7 @@
     "pickOther": "Choose another file",
     "close": "Close",
     "accountFirst": "Choose the account first.",
-    "noAccount": "This store has no bank account yet.",
+    "noAccount": "Add the bank account that transfers and QRIS are paid into.",
     "found": "{found} of {total} transactions match",
     "noneFound": "Nothing else matches",
     "allFound": "All {total} transactions match",
@@ -716,7 +726,8 @@
       "offline": "Other stores use this account too, so this needs internet. Connect, then pick the file again.",
       "denied": "Other stores use this account too. Only someone who may match payments at all of them can use this file.",
       "unavailable": "The other stores’ data cannot be read right now. Try again later.",
-      "behind": "The other stores have not sent their data for the days in this file. Try again once they are online."
+      "behind": "The stores’ data for the days in this file is not complete yet. Try again tomorrow, once every device has been online.",
+      "row": "The date or amount in row {row} cannot be read, so this file is not used. Download the statement in another format."
     },
     "stepDownload": "Download the statement from internet banking (Excel or CSV).",
     "stepPick": "Choose that file here.",
@@ -729,7 +740,10 @@
     "shared": "Other stores use this account too. Internet is needed to get their data.",
     "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
-    "behind": "{store}’s data only reaches {day}."
+    "behind": "{store}’s data is only complete up to {day}. Later days are not matched yet.",
+    "unheard": "The records of this store’s other devices could not be checked. Make sure they have all synced.",
+    "noAccountAsk": "This store has no bank account yet. Ask the owner to add it in Payment methods.",
+    "addAccount": "Add account"
   },
   "receiptScan": {
     "reading": "Reading the receipt…",

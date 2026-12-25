@@ -22,6 +22,7 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
+import { dayOf } from '../screen-kit/days.js';
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
 import { feeOn, QRIS_FEES, type MethodFee } from './bank-fees.js';
@@ -166,8 +167,8 @@ export interface DemoMoneyLedger {
   }): void;
   /** What a customer has left with the store as a deposit, as `customerTerms` reads it. */
   depositLeft(customerId: string): number;
-  /** The same of these customer records alone, whoever they are joined with. */
-  depositOf(records: readonly string[]): number;
+  /** The same of these customer records alone, whoever they are joined with; `at` as it was then. */
+  depositOf(records: readonly string[], at?: number): number;
   /** Deposits owed from before Bolusi ("Mulai menggunakan Bolusi"), cancelled ones too. */
   openedDeposits(): readonly DemoOpenedDeposit[];
   /** What a document charges once it is settled (a servisan handed back). */
@@ -601,11 +602,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   }
 
   // What the bank keeps, set for the QRIS and the card machine, and the days the server counted.
+  const feesFrom = dayOf(start - 20 * 24 * HOUR);
   const fees: MethodFee[] = [
     ...accounts
       .filter((row) => row.kind === 'qris')
-      .map((row) => ({ accountId: row.id, ...QRIS_FEES.regular })),
-    ...(edc === undefined ? [] : [{ accountId: edc.id, percent: 100, freeUpTo: 0 }]),
+      .map((row) => ({ accountId: row.id, ...QRIS_FEES.regular, from: feesFrom })),
+    ...(edc === undefined
+      ? []
+      : [{ accountId: edc.id, percent: 100, freeUpTo: 0, from: feesFrom }]),
   ];
   const feeDays = new Map<string, DemoEntry>();
   for (const paid of entries) {
@@ -750,9 +754,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   /** Payments out of a deposit, by entry id: whose deposit paid. */
   const spentFrom = new Map<string, string>();
   /** What these customer records hold together, by themselves. */
-  const depositOf = (records: readonly string[]): number =>
+  const depositOf = (records: readonly string[], at = Number.POSITIVE_INFINITY): number =>
     entries
-      .filter((e) => e.voidedAt === null)
+      .filter((e) => e.createdAt <= at && (e.voidedAt === null || e.voidedAt > at))
       .reduce((left, e) => {
         if (e.documentKind === DEPOSIT_DOCUMENT_KIND && records.includes(e.documentId ?? '')) {
           if (e.kind === 'payment_received' || e.kind === 'deposit_opened') return left + e.amount;
@@ -1152,7 +1156,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         documentId: doc.id,
         documentLabel: doc.label,
       });
-      add({ kind: 'charge_reduced', amount: taken, ...on(from) });
+      if (taken > 0) {
+        add({ kind: 'charge_reduced', amount: taken, relatedEntryId: to.id, ...on(from) });
+      }
       if (moved === 0) return;
       const account = SYSTEM_ACCOUNT.exchangedSale;
       add({ kind: 'refund_paid', account, amount: moved, ...on(from) });
@@ -1703,6 +1709,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             accountId: String(input['accountId']),
             percent: Number(input['percent']),
             freeUpTo: Number(input['freeUpTo']),
+            from: String(input['from']),
           };
           const at = fees.findIndex((row) => row.accountId === set.accountId);
           if (at === -1) fees.push(set);

@@ -90,6 +90,7 @@ import {
 } from '../flows.js';
 import { useSettledValue, type VideoMediaRef } from '../../screen-kit/index.js';
 import type { PaymentAccountRow } from '../../money/queries.js';
+import { tm } from '../../money/i18n.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
 import type { IntakeHintsView } from '../intake-hints-view.js';
 import type { IntakeOption, IntakeOptionLists } from '../intake-options.js';
@@ -1021,6 +1022,7 @@ export function PriceStep({
   downPaymentError,
   deposit,
   accounts,
+  leftOut,
   referenceError,
   methodError,
   listed,
@@ -1040,6 +1042,8 @@ export function PriceStep({
   readonly deposit: PaymentDeposit | null;
   /** The store's payment methods besides cash, for how the DP came in. */
   readonly accounts: readonly PaymentAccountRow[];
+  /** The method through Xendit a DP cannot use yet, when there is no other but cash. */
+  readonly leftOut: string | null;
   /** Said beside the methods when none is picked. */
   readonly methodError: string | undefined;
   readonly referenceError: string | undefined;
@@ -1206,6 +1210,7 @@ export function PriceStep({
               }
               error={methodError}
               referenceError={referenceError}
+              note={leftOut === null ? null : tm('money.qris.afterIntake', { name: leftOut })}
               testID={`${testID}.downPaymentMethod`}
             />
           </RefusedField>

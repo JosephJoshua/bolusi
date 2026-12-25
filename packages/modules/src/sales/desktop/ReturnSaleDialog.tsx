@@ -237,9 +237,12 @@ export function PieceSums({
 /** How money taken off a sale goes back, by way, as a return or a cancel says it beforehand. */
 export function BackByList({
   lines,
+  lead = false,
   testId,
 }: {
   readonly lines: readonly ReturnBackLine[];
+  /** No sum stands above it: these amounts are the ones to read. */
+  readonly lead?: boolean;
   readonly testId: string;
 }): React.JSX.Element | null {
   if (lines.length === 0) return null;
@@ -249,11 +252,13 @@ export function BackByList({
       {lines.map((line) => (
         <p
           key={line.key}
-          className="flex flex-wrap justify-between gap-x-3 text-body"
+          className="flex flex-wrap items-baseline justify-between gap-x-3 text-body"
           data-testid={`${testId}.${line.key}`}
         >
-          <span className="text-text-muted">{line.label}</span>
-          <span className="tabular text-text">{formatMoney(line.amount)}</span>
+          <span className={lead ? 'font-semibold text-text' : 'text-text-muted'}>{line.label}</span>
+          <span className={`tabular text-text ${lead ? 'text-heading font-semibold' : ''}`}>
+            {formatMoney(line.amount)}
+          </span>
         </p>
       ))}
     </div>

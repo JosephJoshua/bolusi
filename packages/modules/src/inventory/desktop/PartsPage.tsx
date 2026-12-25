@@ -47,7 +47,12 @@ import {
   type BulkRefusal,
   useToastScope,
 } from '../../screen-kit/index.js';
-import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
+import {
+  QueryPanel,
+  overlayOpen,
+  typingInField,
+  useScanner,
+} from '../../screen-kit/desktop/index.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
@@ -267,12 +272,6 @@ export function PartsPage({
       if (event.key === 'F2' && canManage) {
         event.preventDefault();
         setAdding(true);
-      } else if (
-        (event.key === '/' || (event.key === 'k' && event.ctrlKey)) &&
-        !typingInField(event.target)
-      ) {
-        event.preventDefault();
-        searchRef.current?.focus();
       } else if (event.key === 'Escape' && selectedId !== null && !typingInField(event.target)) {
         closePane();
       }
@@ -282,14 +281,31 @@ export function PartsPage({
   }, [canManage, selectedId]);
 
   /** A scanned or typed code that names one item opens it; otherwise the search shows near ones. */
-  const openCode = async (): Promise<void> => {
-    if (typed === '') return;
+  const openCode = async (code: string): Promise<void> => {
+    if (code === '') return;
     const found = await runtime
-      .query('findByCode', { code: typed })
+      .query('findByCode', { code })
       .then((page) => page.rows)
       .catch(() => []);
     if (found.length === 1 && found[0] !== undefined) open(found[0].id);
   };
+  // A scanned code takes the place of what was searched before, and the next one takes its place.
+  const [scans, setScans] = useState(0);
+  useEffect(() => {
+    if (scans > 0) searchRef.current?.select();
+  }, [scans]);
+  const enterCode = (code: string): void => {
+    setScans((count) => count + 1);
+    void openCode(code);
+  };
+  useScanner({
+    page: searchRef,
+    search: searchRef,
+    onScan: (code) => {
+      onViewChange(changeView(view, { text: code }));
+      enterCode(code);
+    },
+  });
 
   const categoryName = useMemo(() => {
     const names = new Map(shownCategories.map((c) => [c.id, c.name]));
@@ -534,7 +550,7 @@ export function PartsPage({
           className="w-full max-w-[520px]"
           onSubmit={(event) => {
             event.preventDefault();
-            void openCode();
+            enterCode(typed);
           }}
         >
           <SearchField

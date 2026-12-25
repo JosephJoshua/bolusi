@@ -200,6 +200,12 @@ export const MONEY_CONFLICT_KEY = {
    * (rules.ts `refundPaidRule`), under the refusal's own key. An owner sets the fee again.
    */
   refundedUnheard: 'money.refusal.notCharged',
+  /**
+   * Goods brought back, swapped or cancelled on a phone that had not heard their bill was lowered:
+   * more came off it than was charged. It stands (rules.ts `requireStillCharged`), under the
+   * refusal's own key. An owner checks what the customer got back.
+   */
+  takenOffTwice: 'money.refusal.aboveCharged',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */

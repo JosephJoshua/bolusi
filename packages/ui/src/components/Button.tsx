@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     ...type.bodyBold,
     textAlign: 'center',
   },
-  compactLabel: { ...type.bodySm, fontWeight: '600' },
+  compactLabel: { ...type.bodySm, fontWeight: '600', textAlign: 'center' },
 });
 
 const COMPACT_SLOP = (touch.min - sizes.control) / 2;

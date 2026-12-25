@@ -265,6 +265,69 @@ describe('Penawaran', () => {
     expect((await sell(h, s, null, 910_000)).total).toBe(910_000);
   });
 
+  test('a quote keeps its paket after the owner raises it or takes it off the list', async () => {
+    const h = await harness(309);
+    const s = await shop(h);
+    const items = [
+      { itemId: s.lcd, qty: 1 },
+      { itemId: s.glass, qty: 1 },
+    ];
+    const save = async (paketId: string | null, price: number, archived: boolean) =>
+      (
+        (await h.sales(
+          'setPaket',
+          { paketId, name: 'Paket LCD', items, price, archived },
+          h.ownerId,
+        )) as { paketId: string }
+      ).paketId;
+    const paketId = await save(null, 355_000, false);
+    // Rp 350.000 + 15.000 apart: the paket saves Rp 10.000.
+    const quoted = async () =>
+      (await h.sales(
+        'writeQuote',
+        {
+          quoteId: ids(),
+          customerId: s.customerId,
+          lines: items,
+          pakets: [{ paketId, count: 1 }],
+          validUntil: h.now() + 7 * DAY_MS,
+        },
+        h.cashierId,
+      )) as { quoteId: string; total: number };
+    const fromQuote = (quoteId: string | null) =>
+      h.sales(
+        'recordSale',
+        {
+          customerId: s.customerId,
+          lines: items,
+          pakets: [{ paketId, count: 1 }],
+          payments: [{ account: 'cash', amount: 355_000 }],
+          quoteId,
+        },
+        h.cashierId,
+      ) as Promise<{ total: number }>;
+    const [first, second] = [await quoted(), await quoted()];
+    expect(first.total).toBe(355_000);
+    h.advance(DAY_MS);
+    await save(paketId, 362_000, false);
+    h.advance(60 * 60 * 1000);
+    await expectRefused(fromQuote(null), 'VALIDATION_FAILED');
+    expect((await fromQuote(first.quoteId)).total).toBe(355_000);
+    await save(paketId, 362_000, true);
+    h.advance(60 * 60 * 1000);
+    expect((await fromQuote(second.quoteId)).total).toBe(355_000);
+    // Sold already, or none: the server lends no paket that is off the list.
+    const sold = (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded').at(-1)!;
+    await expectRefused(
+      h.checkRule({
+        ...sold,
+        entityId: ids(),
+        payload: { ...(sold.payload as object), saleNumber: 'J-K7Q-9999', quoteId: null },
+      } as SignedOperation),
+      'VALIDATION_FAILED',
+    );
+  });
+
   test('a quote is sold once: a second sale from it is at the list', async () => {
     const h = await harness(308);
     const s = await shop(h);

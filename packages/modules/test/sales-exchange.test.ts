@@ -9,6 +9,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import { priceCategoriesBasisOf, type PriceCategoryRow } from '../src/sales/index.js';
 import type { SaleRow } from '../src/sales/queries.js';
+import { exchangeWorth } from '../src/sales/sale-exchange.js';
 import { saleExchangeWhole } from '../src/sales/rules.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -285,6 +286,228 @@ describe('Tukar barang', () => {
     // The goods are swapped, and the first sale is still to be paid, as after the cancel alone.
     expect((await push(false)).balance).toBe(35_000);
     await expectRefused(push(true), 'money.refusal.notExchanged');
+  });
+
+  test('a swap cart set aside is worth what its sale stands at when it is taken up again', async () => {
+    h = await openRepairHarness(7412);
+    const s = await shop();
+    const { customerId } = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Yohana', phone: '081234567890' },
+      h.cashierId,
+    )) as { customerId: string };
+    const old = await sell({
+      customerId,
+      lines: [{ itemId: s.charger, qty: 1 }],
+      payments: [],
+      bon: 120_000,
+    });
+    const document = { kind: 'sales.sale', id: old.saleId, label: old.saleNumber };
+    const { lines } = back(old.saleId, s.charger);
+    const worth = async () =>
+      exchangeWorth(
+        lines,
+        await saleRow(old.saleId),
+        100,
+        Math.max(0, (await money(old.saleId)).balance),
+      );
+    expect(await worth()).toEqual({ credit: 0, offBon: 120_000 });
+    // The bon is lowered and paid while the cart waits: nothing is owed twice.
+    await h.money(
+      'reduceCharge',
+      { document, amount: 20_000, reason: 'Pelanggan lama' },
+      h.storeOwnerId,
+    );
+    await h.money('receivePayments', { document, payments: [cash(100_000)] }, h.cashierId);
+    expect(await worth()).toEqual({ credit: 100_000, offBon: 0 });
+    await swap(
+      { saleId: old.saleId, reason: 'Salah tipe HP', lines },
+      {
+        customerId,
+        lines: [{ itemId: s.charger, qty: 1 }],
+        payments: [cash(20_000)],
+      },
+    );
+  });
+
+  test('goods an owner already lowered the price of pay only for what is still billed', async () => {
+    h = await openRepairHarness(7408);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.charger, qty: 1 }], payments: [cash(120_000)] });
+    const document = { kind: 'sales.sale', id: old.saleId, label: old.saleNumber };
+    const same = (paid: number) => ({
+      lines: [{ itemId: s.charger, qty: 1 }],
+      payments: paid === 0 ? [] : [cash(paid)],
+    });
+    // A swap made before the owner's Rp 60.000 back was heard of, worth the full price.
+    const held = new Set((await h.ownOps()).map((op) => op.id));
+    const forged = await h.attempt(async () => {
+      await swap(back(old.saleId, s.charger), same(0));
+      return (await h.ownOps()).filter((op) => !held.has(op.id));
+    });
+    await h.money(
+      'refund',
+      { document, account: 'cash', amount: 60_000, reason: 'Lecet', reference: null },
+      h.storeOwnerId,
+    );
+    expect((await saleRow(old.saleId)).left).toBe(60_000);
+    const forgedOf = (type: string) => forged.find((op) => op.type === type)!;
+    await expect(h.checkRule(forgedOf('sales.sale_exchanged'))).rejects.toBeInstanceOf(DomainError);
+
+    await expect(swap(back(old.saleId, s.charger), same(0))).rejects.toBeInstanceOf(DomainError);
+    const sale = await swap(back(old.saleId, s.charger), same(60_000));
+    expect((await money(old.saleId)).balance).toBe(0);
+    expect((await money(sale.saleId)).balance).toBe(0);
+    expect(await drawer()).toBe(120_000);
+    // Taken back at once: everything the customer paid, and no more, is theirs again.
+    await h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.storeOwnerId);
+    expect((await money(sale.saleId)).balance).toBe(-120_000);
+    expect(await onHand(s.charger)).toBe(5);
+  });
+
+  test('goods that came back before the counter heard their bill was lowered stand, flagged', async () => {
+    h = await openRepairHarness(7414);
+    const s = await shop();
+    const owner = {
+      refund: (document: object) =>
+        h.money(
+          'refund',
+          { document, account: 'cash', amount: 20_000, reason: 'Lecet', reference: null },
+          h.storeOwnerId,
+        ),
+      lower: (document: object) =>
+        h.money(
+          'reduceCharge',
+          { document, amount: 20_000, reason: 'Pelanggan lama' },
+          h.storeOwnerId,
+        ),
+    };
+    for (const lowered of ['refund', 'lower'] as const) {
+      for (const step of ['swap', 'return', 'cancel'] as const) {
+        const old = await sell({
+          lines: [{ itemId: s.charger, qty: 1 }],
+          payments: [cash(120_000)],
+        });
+        const document = { kind: 'sales.sale', id: old.saleId, label: old.saleNumber };
+        const held = new Set((await h.ownOps()).map((op) => op.id));
+        h.advance(60_000);
+        const offline = await h.attempt(async () => {
+          if (step === 'swap') {
+            await swap(back(old.saleId, s.charger), {
+              lines: [{ itemId: s.charger, qty: 1 }],
+              payments: [],
+            });
+          } else {
+            await h.sales(
+              step === 'return' ? 'returnSale' : 'cancelSale',
+              step === 'return'
+                ? back(old.saleId, s.charger)
+                : { saleId: old.saleId, reason: 'Salah' },
+              h.storeOwnerId,
+            );
+          }
+          return (await h.ownOps()).filter((op) => !held.has(op.id));
+        });
+        await owner[lowered](document);
+        const drops = (await h.ownOps())
+          .filter((op) => !held.has(op.id) && op.type === 'money.charge_reduced')
+          .map((op) => op.entityId);
+        const push = (heard: boolean) =>
+          h.attempt(async () => {
+            const stands: string[] = [];
+            for (const [at, made] of offline.entries()) {
+              const op = { ...made, seq: made.seq + 1_000 };
+              await h.checkRule(op, undefined, {
+                unheard: (ids) =>
+                  Promise.resolve(new Set(heard ? [] : ids.filter((id) => drops.includes(id)))),
+                stands: (refusal) => void stands.push(`${op.type} ${refusal}`),
+              });
+              await h.deliverPulled(op, 1_000 + at);
+            }
+            return { stands, returns: (await saleRow(old.saleId)).returns.length };
+          });
+        const type = step === 'swap' ? 'money.charge_exchanged' : 'money.charge_reduced';
+        expect(await push(false)).toEqual({
+          stands: [`${type} money.refusal.aboveCharged`],
+          returns: step === 'cancel' ? 0 : 1,
+        });
+        // A phone that had heard takes back only what is still billed.
+        await expectRefused(
+          push(true),
+          step === 'cancel' ? 'money.refusal.aboveCharged' : 'sales.refusal.wrongReturnAmount',
+        );
+        // Lowering the bill by hand records nothing that already happened: it is refused, heard or not.
+        const byHand = {
+          ...offline.find((op) => op.type === 'money.charge_reduced' || op.type === type)!,
+          type: 'money.charge_reduced',
+          payload: { document, amount: 120_000, reason: 'Pelanggan lama' },
+        } as SignedOperation;
+        await expectRefused(
+          h.checkRule(byHand, undefined, { unheard: (ids) => Promise.resolve(new Set(ids)) }),
+          'money.refusal.aboveCharged',
+        );
+      }
+    }
+  });
+
+  test('the server takes no more off a sale for a swap than is still billed on it', async () => {
+    h = await openRepairHarness(7409);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const held = new Set((await h.ownOps()).map((op) => op.id));
+    const offline = await h.attempt(async () => {
+      await swap(back(old.saleId, s.softcase), {
+        lines: [{ itemId: s.softcase, qty: 1 }],
+        payments: [],
+      });
+      return (await h.ownOps()).filter((op) => !held.has(op.id));
+    });
+    const upTo = offline.findIndex((op) => op.type === 'money.charge_exchanged');
+    for (const [at, made] of offline.slice(0, upTo).entries()) {
+      await h.deliverPulled({ ...made, seq: made.seq + 1_000 }, 1_000 + at);
+    }
+    await h.checkRule(offline[upTo]!);
+    await h.money(
+      'reduceCharge',
+      {
+        document: { kind: 'sales.sale', id: old.saleId, label: old.saleNumber },
+        amount: 20_000,
+        reason: 'Pelanggan lama',
+      },
+      h.storeOwnerId,
+    );
+    await expectRefused(h.checkRule(offline[upTo]!), 'money.refusal.aboveCharged');
+  });
+
+  test('swapping between small refunds does not get past a Manajer’s refund limit', async () => {
+    h = await openRepairHarness(7410);
+    const s = await shop();
+    const sale = await sell({ lines: [{ itemId: s.cable, qty: 5 }], payments: [cash(100_000)] });
+    const giveBack = (saleId: string) =>
+      h.sales('returnSale', back(saleId, s.cable), h.managerId) as Promise<{ amount: number }>;
+    // Rp 20.000 of the Rp 30.000 a Manajer may take off.
+    await giveBack(sale.saleId);
+    const next = await swap(
+      { ...back(sale.saleId, s.cable), lines: [{ itemId: s.cable, qty: 4, damaged: false }] },
+      { lines: [{ itemId: s.cable, qty: 4 }], payments: [] },
+      h.managerId,
+    );
+    await expectRefused(giveBack(next.saleId), 'money.refusal.overLimit');
+    await h.sales('returnSale', back(next.saleId, s.cable), h.storeOwnerId);
+  });
+
+  test('a swap does not start the return days again', async () => {
+    h = await openRepairHarness(7411);
+    const s = await shop();
+    const same = { lines: [{ itemId: s.softcase, qty: 1 }], payments: [] };
+    let sale = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const first = (await saleRow(sale.saleId)).soldAt;
+    h.advance(6 * DAY);
+    sale = await swap(back(sale.saleId, s.softcase), same);
+    expect((await saleRow(sale.saleId)).returnDaysFrom).toBe(first);
+    h.advance(2 * DAY);
+    await expectRefused(swap(back(sale.saleId, s.softcase), same), 'sales.refusal.pastReturnDays');
+    await swap(back(sale.saleId, s.softcase), same, h.storeOwnerId);
   });
 
   test('a forged exchange moves no value it did not bring back', async () => {
