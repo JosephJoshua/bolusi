@@ -75,6 +75,7 @@
     "storeJobSent": "Phone sent to another store",
     "storeJobTaken": "Phone from another store taken in",
     "storeJobReturned": "Phone handed back to its store",
+    "storeJobWithdrawn": "Phone back at the store that repairs it, or lost there",
     "storeJobClosed": "Repair at another store closed"
   },
   "action": {
@@ -3076,7 +3077,7 @@
     "noteNeeded": "Details",
     "fee": "Check fee",
     "charges": "The customer pays a check fee of {amount} when collecting the phone.",
-    "partsOut": "Put these back in stock first if they weren’t used: {parts}.",
+    "partsOut": "Still taken out: {parts}. If not used, put them back in stock first.",
     "submit": "Mark as beyond repair",
     "needsReason": "Choose a reason first.",
     "needsNote": "Write the details first.",
@@ -3188,6 +3189,9 @@
     "taken": "Taken in there",
     "repaired": "Repaired",
     "unrepaired": "Not repaired",
+    "lost": "Reported lost there",
+    "claimOf": "Warranty claim on repair {number}",
+    "back": "This phone is back at {name}. Tap “Hand back to customer” to record it.",
     "bill": "Bill from {name}",
     "returning": "Phone sent back from",
     "billLater": "Filled in by itself once that store records handing the phone over.",

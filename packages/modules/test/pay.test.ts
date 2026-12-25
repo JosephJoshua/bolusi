@@ -1686,6 +1686,34 @@ describe('someone who left is still paid what they are owed', () => {
     );
   });
 
+  test('their commission can still be put right before that last payout', async () => {
+    const h = await harness(9404);
+    await h.pay(
+      'setTerms',
+      { userId: h.technicianId, salary: 2_000_000, commissionPercent: null },
+      h.storeOwnerId,
+    );
+    const id = '01920000-0000-7000-8000-0000000a1003';
+    const adjust = {
+      ...payout(h, h.technicianId, 0, id),
+      type: 'pay.commission_adjusted',
+      entityType: 'pay_adjustment',
+      schemaVersion: 1,
+      payload: { userId: h.technicianId, amount: -50_000, reason: 'Salah hitung' },
+    } as unknown as SignedOperation;
+    await expect(h.checkRule(adjust, undefined, inactive(h))).resolves.toBeUndefined();
+    // Someone who never worked here has none.
+    await expectRefused(
+      h.checkRule(
+        { ...adjust, payload: { ...adjust.payload, userId: id } } as SignedOperation,
+        undefined,
+        { holdsPermission: () => Promise.resolve(false) },
+      ),
+      'VALIDATION_FAILED',
+      'pay.refusal.notStaff',
+    );
+  });
+
   test('a payout made before a pay cut stands at the salary it was paid on', async () => {
     const h = await harness(9403);
     await h.pay(

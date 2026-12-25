@@ -52,7 +52,7 @@ import {
   type IntakeOptionSettings,
   type RecordedRepairType,
 } from './intake-options.js';
-import { customerRecords, sameCustomerSql } from '../shared/same-customer.js';
+import { customerRecords, phoneOf, sameCustomerSql } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
 import {
@@ -1058,7 +1058,7 @@ export async function keptCustomers(
       const other = one === id ? undefined : rows.get(one);
       return other === undefined ? [] : [{ id: one, name: other.name, phone: other.phone }];
     });
-    return [{ ...row, createdAt: Number(row.createdAt), joined }];
+    return [{ ...row, phone: phoneOf([row, ...joined]), createdAt: Number(row.createdAt), joined }];
   });
 }
 

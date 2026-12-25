@@ -140,6 +140,8 @@ export const REPAIR_OP = {
   storeJobTaken: 'repair.store_job_taken',
   /** The other store gave it back, with what its servisan came to. */
   storeJobReturned: 'repair.store_job_returned',
+  /** Its handover was taken back, or it lost the phone: written by the server, never by a device. */
+  storeJobWithdrawn: 'repair.store_job_withdrawn',
   /** The first store has it again, or closed its servisan: nothing is expected of the other. */
   storeJobClosed: 'repair.store_job_closed',
   /** The counter corrects what intake wrote down about the phone or the customer. */

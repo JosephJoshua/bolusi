@@ -682,3 +682,87 @@ test('what an outside technician is still owed is due now, less what was paid', 
     },
   ]);
 });
+
+test('what one store owes another for a repair leaves that store, not the business', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, storeB, id, p } = shop;
+  const ticket = async (storeId: string) => {
+    const ticketId = id();
+    await h.idb.db
+      .insertInto('repairTickets')
+      .values({
+        id: ticketId,
+        tenantId,
+        storeId,
+        ticketNumber: `K-${ticketId.slice(-5)}`,
+        customerId: id(),
+        deviceBrand: 'Samsung',
+        deviceModel: 'A55',
+        deviceColor: 'Hitam',
+        complaint: 'IC',
+        intakeNotes: '',
+        checklistJson: '[]',
+        peripheralsJson: '[]',
+        location: 'returned',
+        outcome: 'repaired',
+        quoteTotal: '0',
+        createdAt: String(NOW - DAY),
+        createdBy: p.ownerUserId,
+        updatedAt: String(NOW - DAY),
+      })
+      .execute();
+    return ticketId;
+  };
+  const [asked, done] = [await ticket(storeA), await ticket(storeB)];
+  const storeJobId = id();
+  await h.idb.db
+    .insertInto('repairStoreJobs')
+    .values({
+      id: storeJobId,
+      tenantId,
+      storeId: storeA,
+      toStoreId: storeB,
+      ticketId: asked,
+      takenTicketId: done,
+      price: '350000',
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('repairOutsideJobs')
+    .values({
+      id: id(),
+      tenantId,
+      storeId: storeA,
+      ticketId: asked,
+      technician: 'Sentani',
+      backBy: p.ownerUserId,
+      backAt: String(NOW - DAY),
+      price: '350000',
+      storeJobId,
+    })
+    .execute();
+  const line = {
+    tenantId,
+    storeId: storeB,
+    entryId: id(),
+    at: String(NOW - DAY),
+    documentId: done,
+    documentKind: 'repair_ticket',
+  };
+  await h.idb.db
+    .insertInto('moneyLines')
+    .values([
+      { ...line, id: id(), account: 'receivable', debit: '350000', credit: '0' },
+      { ...line, id: id(), account: 'service_revenue', debit: '0', credit: '350000' },
+    ])
+    .execute();
+
+  const together = (await shop.ahead()).body;
+  expect(together.coming).toEqual([]);
+  expect(together.owing).toEqual({ amount: 0, count: 0 });
+  // Each store by itself still pays, and is still owed.
+  expect((await shop.ahead(undefined, storeA)).body.coming).toMatchObject([
+    { kind: 'outside', amount: 350_000, name: 'Sentani' },
+  ]);
+  expect((await shop.ahead(undefined, storeB)).body.owing).toEqual({ amount: 350_000, count: 1 });
+});

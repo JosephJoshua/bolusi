@@ -84,6 +84,7 @@ async function systemOp(
         systemDevicePublicKey: system.world.publicKey,
         sign: (hash) => serverCryptoPort.sign(hash, system.world.secretKey),
         storeId,
+        otherStoreId: null,
         type,
         entityType: PLATFORM_ENTITY.conflict,
         entityId,
