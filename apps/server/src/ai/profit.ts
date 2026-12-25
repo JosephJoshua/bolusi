@@ -408,6 +408,7 @@ export interface CostedMovement {
 /**
  * The movements of a kind in the days, each at the worth it moved: the same figures Laba rugi
  * counts as parts used and goods sold, so a report's cost per part or per servisan adds up to it.
+ * Several stores are read as one business, without a Gudang's harga kirim, as Laba rugi reads them.
  */
 export async function costedMovements(
   db: TenantDb,
@@ -433,9 +434,10 @@ export async function costedMovements(
     .where('id', '=', storeIds[0]!)
     .executeTakeFirst();
   if (tenant === undefined) return [];
-  const needed = new Map<string, Set<string>>();
-  for (const row of moved) need(needed, row.storeId, row.itemId);
-  const folds = await foldsOf(db, tenant.tenantId, needed);
+  // Every store's own folds of these parts, as goods may have come through any of them.
+  const itemIds = new Set(moved.map((row) => row.itemId));
+  const needed = new Map(storeIds.map((id) => [id, itemIds] as const));
+  const folds = await foldsAs(db, tenant.tenantId, needed, storeIds.length > 1 ? storeIds : null);
   return moved.map((row) => ({
     storeId: row.storeId,
     itemId: row.itemId,

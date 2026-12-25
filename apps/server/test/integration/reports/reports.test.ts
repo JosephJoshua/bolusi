@@ -1976,6 +1976,13 @@ test('the business as one leaves the harga kirim out of parts sent on to a third
   const [assets] = (await report(by, { report: 'balance', ...november })).body.tables;
   expect(assets!.rows.find((row) => row.term === 'asset.stock')!.values[0]).toBe(900_000);
 
+  // Penjualan counts what was sold at the same cost.
+  const sold = (await report(by, { report: 'sales', ...november })).body.tables.flatMap((table) => {
+    const cost = table.columns.findIndex((column) => column.id === 'cost') - 1;
+    return cost < 0 ? [] : table.rows.map((row) => row.values[cost]);
+  });
+  expect(new Set(sold)).toEqual(new Set([100_000]));
+
   // Perbandingan toko: each store on its own earns its margin, and the total is the business's.
   const [stores] = (await report(by, { report: 'stores', ...november })).body.tables;
   const at = (id: string) => stores!.columns.findIndex((column) => column.id === id) - 1;
