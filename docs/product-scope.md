@@ -2120,8 +2120,9 @@ earns and pays the other.
   on its servisan. Neither store records for the other.
 - A phone taken back before it was taken in leaves the other store's list and costs nothing. It works
   offline at both: work the other store did before the phone was recorded back, or before it was
-  recorded lost, stands when it syncs, and its bill replaces what the first store put down
-  (2026-12-25).
+  recorded lost, stands when it syncs, flagged for an owner, and its bill replaces what the first
+  store put down (2026-12-25). A device that had already heard the phone was back or lost cannot
+  take it in, whatever time it says.
 - Recorded as HP hilang while another store holds it, the first store is told which store has it and
   how far it got. A phone still in that store says the first store recorded it back or lost.
 - The other store finds these phones by the first store's servisan number too.

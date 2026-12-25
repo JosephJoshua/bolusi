@@ -11,7 +11,13 @@
 import { sql, type Kysely } from 'kysely';
 import type { z } from 'zod';
 
-import { defineRefusals, isUnheard, type DomainError, type OpRule } from '@bolusi/core';
+import {
+  defineRefusals,
+  isUnheard,
+  refuseUnlessUnheard,
+  type DomainError,
+  type OpRule,
+} from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { approvedInput, approvedPermit } from '../approvals/permits.js';
@@ -2460,22 +2466,26 @@ export const storeJobSentRule: Rule = async (op, ctx) => {
 
 /**
  * The other store takes the phone in, once, while the first has not taken it back. One that worked
- * offline while the phone came and went stands, so its bill reaches the first store, unless the phone
- * was back there before it says it took it in. Of a lost phone the time says nothing: it turned up.
+ * offline while the phone came and went stands, flagged for an owner, so its bill reaches the first
+ * store, unless the phone was back there before it says it took it in. Of a lost phone the time says
+ * nothing: it turned up.
  */
 export const storeJobTakenRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const { fromStoreId, ticketId } = payloadOf<Payload<typeof storeJobTakenPayload>>(op);
   const job = await jobSentHere(db, op, fromStoreId);
   if (job.takenTicketId !== null) throw alreadyRecorded('storeJobId', op.entityId);
-  if (
-    job.closedAt !== null &&
-    !(
+  if (job.closedAt !== null) {
+    const takenBack = refuse('storeJobTakenBack', { details: { entityId: op.entityId } });
+    // Its time is the device's word, and a phone set back some days would make a closed job look
+    // unheard of. So one that had pulled the close is refused: it sends its take-ins before it
+    // pulls. The price is an honest one made in the seconds a long pull was running, entered again
+    // as an ordinary servisan; one that never pulled the close stands, for an owner to look at.
+    const mayBeTrue =
       (op.timestamp <= Number(job.closedAt) || (await sentPhoneLost(db, op, job.ticketId))) &&
-      (await isUnheard(ctx, [op.entityId]))
-    )
-  ) {
-    throw refuse('storeJobTakenBack', { details: { entityId: op.entityId } });
+      (await ctx.pulled?.([op.entityId])) !== true;
+    if (!mayBeTrue) throw takenBack;
+    await refuseUnlessUnheard(ctx, takenBack, [op.entityId]);
   }
   const at = { tenantId: op.tenantId, storeId: storeOf(op), ticketId };
   if ((await findTicket(db, { ...op, entityId: ticketId })) === undefined) {

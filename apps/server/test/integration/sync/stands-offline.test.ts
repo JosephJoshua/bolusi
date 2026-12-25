@@ -9,7 +9,7 @@ import { standsKey } from '@bolusi/modules/pay';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
-import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
@@ -990,4 +990,78 @@ test('a kasbon’s record under an id the log holds for something else leaves no
   expect(out).toEqual([]);
   // The PC is not stuck behind it.
   expect(await s.pushPc(3, kasbon(0x31, 100_000))).toEqual(ACCEPTED);
+});
+
+describe('another store’s phone taken in after its own store closed the job', () => {
+  const JOB = id(0x60);
+  const OTHER_STORE = id(0x61);
+  // Apart before their last group: each seeded customer takes its ticket's id up to there.
+  const THERE = '01920000-0000-7000-8000-0000001e0001';
+  const HERE = '01920000-0000-7000-8000-0000002e0001';
+  const onJob = (type: string, payload: Record<string, unknown>, storeId: string): OpSpec => ({
+    type,
+    entityType: 'repair_store_job',
+    entityId: JOB,
+    payload,
+    storeId,
+  });
+
+  /** The job sent here at T0, which the other store's phone closes at minute 10. */
+  async function closed(seed: number) {
+    const s = await store(seed);
+    const { tenantId, storeId } = s.pc;
+    await db
+      .insertInto('stores')
+      .values({ id: OTHER_STORE, tenantId, name: 'Toko B', createdAt: BigInt(T0) })
+      .execute();
+    await db
+      .insertInto('userStores')
+      .values({ tenantId, userId: s.phone.userId, storeId: OTHER_STORE })
+      .execute();
+    await db
+      .updateTable('devices')
+      .set({ storeId: OTHER_STORE })
+      .where('id', '=', s.phone.deviceId)
+      .execute();
+    await seedRepairTicket(db, { ...s.phone, storeId: OTHER_STORE }, THERE);
+    await seedRepairTicket(db, s.pc, HERE);
+    await db
+      .insertInto('repairStoreJobs')
+      .values({
+        id: JOB,
+        tenantId,
+        storeId: OTHER_STORE,
+        toStoreId: storeId,
+        ticketId: THERE,
+        ticketNumber: 'B0B-0001',
+        complaint: 'Mati total',
+        sentBy: s.phone.userId,
+        sentAt: BigInt(T0),
+      })
+      .execute();
+    expect(
+      await s.pushPhone(10, [
+        onJob('repair.store_job_closed', { toStoreId: storeId }, OTHER_STORE),
+      ]),
+    ).toEqual(['accepted']);
+    // Taken in at minute 5, by the time the PC says.
+    const taken: OpSpec = {
+      ...onJob('repair.store_job_taken', { fromStoreId: OTHER_STORE, ticketId: HERE }, storeId),
+      timestamp: T0 + 5 * MINUTE,
+    };
+    return { s, taken };
+  }
+
+  test('offline all along it stands, and an owner is told', async () => {
+    const { s, taken } = await closed(7520);
+    expect(await s.pushPc(30, [taken])).toEqual(['accepted']);
+    expect(await flags()).toEqual([{ key: 'repair.refusal.storeJobTakenBack', entityId: JOB }]);
+  });
+
+  test('by a PC that had pulled the close it is refused, whatever time it says', async () => {
+    const { s, taken } = await closed(7521);
+    await s.pcHears(20);
+    expect(await s.pushPc(30, [taken])).toEqual(['repair.refusal.storeJobTakenBack']);
+    expect(await flags()).toEqual([]);
+  });
 });

@@ -100,7 +100,14 @@ export interface RepairHarness {
     extra?: Partial<
       Pick<
         OpRuleContext<never>,
-        'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind' | 'deviceSyncedAt' | 'unheard'
+        | 'holdsPermission'
+        | 'receivedAt'
+        | 'bySystem'
+        | 'storeKind'
+        | 'deviceSyncedAt'
+        | 'unheard'
+        | 'pulled'
+        | 'stands'
       >
     >,
   ) => Promise<void>;

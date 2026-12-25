@@ -71,15 +71,23 @@ async function stores(seed: number) {
   };
   /**
    * Syncs one store: the server judges each op, and the other store gets those that name it.
-   * `offline`: it had not heard of what the other did meanwhile.
+   * `offline`: it had not heard of what the other did meanwhile, by the times it says; `pulled`: it
+   * had all the same. What stands for an owner to look at is in `flags`.
    */
-  const sync = async (from: RepairHarness, offline = false): Promise<SignedOperation[]> => {
+  const flags: string[] = [];
+  const sync = async (
+    from: RepairHarness,
+    offline = false,
+    pulled = false,
+  ): Promise<SignedOperation[]> => {
     const to = from === first ? second : first;
     const ops = await unsent(from);
     for (const op of ops) {
       await server.checkRule(op, undefined, {
         storeKind: () => Promise.resolve('store'),
         unheard: (ids) => Promise.resolve(new Set(offline ? ids : [])),
+        pulled: () => Promise.resolve(pulled),
+        stands: (refusal) => flags.push(refusal),
       });
       arrived += 1;
       await server.deliverPulled(op, arrived);
@@ -88,7 +96,7 @@ async function stores(seed: number) {
     }
     return ops;
   };
-  return { first, second, server, unsent, sync };
+  return { first, second, server, unsent, sync, flags };
 }
 
 const ticketOf = async (h: RepairHarness, ticketId: string): Promise<TicketDetailRow> =>
@@ -242,7 +250,7 @@ describe('a phone repaired by another store', () => {
   });
 
   test('work done offline there stands after the phone is back, and its bill replaces the price', async () => {
-    const { first, second, server, sync } = await stores(7201);
+    const { first, second, server, sync, flags } = await stores(7201);
     const ticketId = await sent(first, second.storeId);
     await sync(first);
     const theirs = await taken(second);
@@ -259,6 +267,7 @@ describe('a phone repaired by another store', () => {
     await sync(first);
     // Their store hears of it only once its own work is on the server.
     await sync(second, true);
+    expect(flags).toEqual(['repair.refusal.storeJobTakenBack']);
     for (const h of [first, server]) {
       expect((await ticketOf(h, ticketId)).outsideJobs).toMatchObject([
         { price: PRICE, theirBill: true },
@@ -279,6 +288,26 @@ describe('a phone repaired by another store', () => {
     await server.deliverPulled(closed!, 801);
     expect(await refusal(sync(second, true))).toBe('repair.refusal.storeJobTakenBack');
   });
+
+  test.each([
+    ['taken back', 'takeDeviceBack', { note: '' }],
+    ['recorded lost', 'markDeviceLost', { reason: 'Hilang' }],
+  ] as const)(
+    'a device that had pulled the close of a phone %s cannot date its intake before it',
+    async (_what, command, said) => {
+      const { first, second, unsent, server, sync, flags } = await stores(7251);
+      const ticketId = await sent(first, second.storeId);
+      await sync(first);
+      const theirs = await taken(second);
+      first.advance(10 * DAY);
+      await first.run(command, { ticketId, ...said } as never, first.ownerId);
+      for (const [n, op] of (await unsent(first)).entries())
+        await server.deliverPulled(op, 800 + n);
+      expect(await refusal(sync(second, true, true))).toBe('repair.refusal.storeJobTakenBack');
+      expect(flags).toEqual([]);
+      expect(await ticketOf(second, theirs)).toBeDefined();
+    },
+  );
 
   test('a lost phone that was there all along is taken in, and that store sees it was closed', async () => {
     const { first, second, unsent, server, sync } = await stores(7221);
