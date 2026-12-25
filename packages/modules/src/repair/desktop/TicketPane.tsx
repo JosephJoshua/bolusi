@@ -3,14 +3,7 @@
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
 import { openLink } from '../../screen-kit/desktop/open-link.js';
-import {
-  formatDayTime,
-  formatDayTimeInText,
-  formatMoney,
-  formatPhone,
-  joinFactsWhole,
-  t,
-} from '@bolusi/i18n';
+import { formatDayTime, formatDayTimeInText, formatMoney, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -33,12 +26,10 @@ import {
   Check,
   Clock,
   CloudOff,
-  Copy,
   Ellipsis,
   Eye,
   EyeOff,
   MessageCircle,
-  Phone,
   Plus,
   Printer,
   SearchX,
@@ -152,7 +143,14 @@ import { TakePartDialog, UsedPartsSection } from '../../inventory/desktop/UsedPa
 import { ti } from '../../inventory/i18n.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { awaitedPart } from '../awaited-part.js';
-import { CatalogPhoto, DeviceSpecs, StatusChip, photoLabels, usePhotoState } from './parts.js';
+import {
+  CatalogPhoto,
+  CopyablePhone,
+  DeviceSpecs,
+  StatusChip,
+  photoLabels,
+  usePhotoState,
+} from './parts.js';
 import {
   AssignDialog,
   CancelDialog,
@@ -578,7 +576,9 @@ export function TicketPane({
             {contextual('correctDetails', row)}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-muted">
-            {row.customerPhone === null ? null : <CopyablePhone phone={row.customerPhone} />}
+            {row.customerPhone === null ? null : (
+              <CopyablePhone phone={row.customerPhone} testId="repair.desk.ticket.phone" />
+            )}
             <span>
               {tn('repair.desk.receivedBy', {
                 at: formatDayTimeInText(row.createdAt),
@@ -1631,34 +1631,6 @@ export function TicketPane({
         );
     }
   }
-}
-
-const COPY_LABEL = {
-  idle: 'repair.desk.copyPhone',
-  copied: 'repair.desk.copied',
-  failed: 'repair.desk.copyFailed',
-} as const satisfies Record<string, RepairKey>;
-
-function CopyablePhone({ phone }: { readonly phone: string }): React.JSX.Element {
-  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
-  return (
-    <span className="inline-flex items-center gap-1" data-testid="repair.desk.ticket.phone">
-      <Phone size={14} aria-hidden />
-      <span className="tabular text-text">{formatPhone(phone)}</span>
-      <IconButton
-        icon={copy === 'copied' ? Check : Copy}
-        label={tn(COPY_LABEL[copy])}
-        size="sm"
-        onClick={() => {
-          navigator.clipboard.writeText(phone).then(
-            () => setCopy('copied'),
-            () => setCopy('failed'),
-          );
-        }}
-        onBlur={() => setCopy('idle')}
-      />
-    </span>
-  );
 }
 
 /** The screen lock, hidden until asked so it is not read over a shoulder at the counter. */

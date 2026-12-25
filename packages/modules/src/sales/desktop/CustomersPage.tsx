@@ -34,6 +34,7 @@ import {
 import { CalendarClock, MessageCircle, SearchX, Users, Wrench, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { CopyablePhone } from '../../repair/desktop/parts.js';
 import { PastRepairs } from '../../repair/desktop/PastRepairs.js';
 import {
   ActionError,
@@ -573,7 +574,7 @@ function CustomerPane({
                         {tsales('sales.customerList.noPhone')}
                       </p>
                     ) : (
-                      <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
+                      <CopyablePhone phone={row.phone} testId={`${pane}.phone`} />
                     )}
                   </div>
                   {edit.canEdit ? (
@@ -601,16 +602,16 @@ function CustomerPane({
                     data-testid={`${pane}.close`}
                   />
                 </div>
-                {/* Money they owe is taken below; otherwise the likeliest next step is selling, at
+                {/* Selling to them, the likeliest next step unless they owe, which is taken below: at
                     the end of the line that says how long they have been a customer, across the
                     pane's whole width so it lines up with the pane's right edge. */}
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <p className="text-small text-text-muted">
                     {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
                   </p>
-                  {onSell !== undefined && !(canTake && owedRows.length > 0) ? (
+                  {onSell !== undefined ? (
                     <Button
-                      variant="primary"
+                      variant={canTake && owedRows.length > 0 ? 'secondary' : 'primary'}
                       className="ml-auto"
                       label={tsales('sales.customerList.sell')}
                       onClick={() =>
