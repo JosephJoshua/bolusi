@@ -43,6 +43,10 @@ export interface WarrantyClaim {
   /** Why the faulty piece broke: it lands in Rusak, and only a supplier's fault is claimed back. */
   readonly cause: RusakCause | null;
   readonly setCause: (cause: RusakCause) => void;
+  /** Something was picked or typed. */
+  readonly dirty: boolean;
+  /** Back to an empty form. */
+  readonly clear: () => void;
   readonly ready: boolean;
   readonly runner: ActionRunner;
   readonly run: (onDone?: () => void) => void;
@@ -105,6 +109,12 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
   const pieces = chosen === null ? 0 : Math.min(Math.max(1, qty), chosen.held);
   const ready = chosen !== null && pieces > 0 && reason.trim() !== '' && cause !== null;
   const { say } = useDoneNote();
+  const clear = (): void => {
+    setPicked(null);
+    setQty(1);
+    setReason('');
+    setCause(null);
+  };
   return {
     available,
     lines,
@@ -119,6 +129,12 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
     setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
     cause,
     setCause,
+    dirty:
+      reason !== '' ||
+      cause !== null ||
+      pieces > 1 ||
+      (chosen !== null && chosen.itemId !== open[0]?.itemId),
+    clear,
     ready,
     runner,
     done: sale?.claims ?? [],
@@ -132,9 +148,7 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
           reason: reason.trim(),
           cause,
         });
-        setReason('');
-        setCause(null);
-        setQty(1);
+        clear();
         onDone?.();
         say(tsales('sales.claim.done'), undefined, [sale.id]);
       });
