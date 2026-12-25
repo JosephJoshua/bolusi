@@ -61,6 +61,24 @@ export function PurchasingRuntimeProvider({
   );
 }
 
+/**
+ * Barang's own mount: its part pages also set a part's supplier warranty and pick the supplier it is
+ * ordered from, wherever Belanja is wired. Null where this person has no Belanja here.
+ */
+export function WithPurchasing({
+  runtime,
+  children,
+}: {
+  readonly runtime: PurchasingRuntime | null;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  return runtime === null ? (
+    <>{children}</>
+  ) : (
+    <PurchasingRuntimeProvider runtime={runtime}>{children}</PurchasingRuntimeProvider>
+  );
+}
+
 export const usePurchasingRuntime = PurchasingRuntimeContext.useRuntime;
 /** The purchasing runtime where the app wires Belanja beside this screen; null elsewhere. */
 export const useOptionalPurchasingRuntime = PurchasingRuntimeContext.useOptionalRuntime;

@@ -302,6 +302,7 @@ export function ItemsHome({
       <View style={section === 'stock' ? styles.fill : styles.hidden}>
         <SalesRuntimeProvider runtime={sales}>
           <PartsSurface
+            purchasing={buys ? (purchasing ?? null) : null}
             chrome={chrome}
             place={place}
             onRegisterPlaceStep={registerStockStep}

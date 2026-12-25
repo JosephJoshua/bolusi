@@ -3,12 +3,15 @@
 // with a way back; the list's search, filters and page wait for the person's return.
 import { useEffect, useState } from 'react';
 
+import { WithPurchasing, type PurchasingRuntime } from '../../purchasing/runtime.js';
 import { BulkAddPage, type LeaveGuard } from './bulk.js';
 import { CategoriesPage } from './categories.js';
 import { OlseraImportPage } from './OlseraImport.js';
 import { PartsPage, type PartsPageProps, type PartsView } from './PartsPage.js';
 
 export interface PartsSectionProps {
+  /** Belanja beside Barang: null for whoever has none here, so no mount forgets it. */
+  readonly purchasing: PurchasingRuntime | null;
   /** Where the list sits when Barang has sections (Barang › Stok). */
   readonly place?: PartsPageProps['place'];
   readonly view: PartsView;
@@ -23,7 +26,15 @@ export interface PartsSectionProps {
 
 type View = 'list' | 'categories' | 'bulk' | 'olsera';
 
-export function PartsSection({
+export function PartsSection({ purchasing, ...props }: PartsSectionProps): React.JSX.Element {
+  return (
+    <WithPurchasing runtime={purchasing}>
+      <PartsPages {...props} />
+    </WithPurchasing>
+  );
+}
+
+function PartsPages({
   place,
   view: listView,
   onViewChange,
@@ -31,7 +42,7 @@ export function PartsSection({
   openPart,
   openRecord,
   onOrderLow,
-}: PartsSectionProps): React.JSX.Element {
+}: Omit<PartsSectionProps, 'purchasing'>): React.JSX.Element {
   const [view, setView] = useState<View>('list');
   useEffect(() => {
     if (openPart !== undefined) setView('list');

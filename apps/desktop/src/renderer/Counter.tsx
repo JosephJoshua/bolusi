@@ -1590,6 +1590,7 @@ function CounterPages({
       <InventoryRuntimeProvider runtime={inventory}>
         <SalesRuntimeProvider runtime={sales}>
           <PartsSection
+            purchasing={showsPurchasing ? (purchasing ?? null) : null}
             view={partsList}
             onViewChange={setPartsList}
             onRegisterLeaveGuard={registerLeaveGuard}
