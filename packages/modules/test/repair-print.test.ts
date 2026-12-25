@@ -5,6 +5,7 @@ import {
   MIN_PAPER_MM,
   PAPER_PRESETS,
   layoutGrid,
+  renderEscp,
   renderHtml,
   type GridRow,
   type PaperSettings,
@@ -358,6 +359,63 @@ describe('slip layout', () => {
       const leads = (pages[0] ?? []).filter((row) => row.kind === 'image').map(rowText);
       expect(leads.join('\n')).toContain('bolusi.id/c/K7M2Q9XA4BRS');
       expect(leads.join('\n')).toContain('Cek status servisan');
+    }
+  });
+
+  /** Inches of paper each form of an ESC/P job takes on a head whose finest feed is 1/`unit`. */
+  function formInches(bytes: Uint8Array, unit: 216 | 180): number[] {
+    const forms: number[] = [];
+    let feed = 1 / 6;
+    let used = 0;
+    for (let i = 0; i < bytes.length; i += 1) {
+      if (bytes[i] === 0x0a) used += feed;
+      else if (bytes[i] === 0x0c) {
+        forms.push(used);
+        used = 0;
+      } else if (bytes[i] === 0x1b) {
+        const command = String.fromCharCode(bytes[i + 1]!);
+        const n = bytes[i + 2]!;
+        if (command === '2') feed = 1 / 6;
+        if (command === '0') feed = 1 / 8;
+        if (command === '3') feed = n / unit;
+        // Past the command's own bytes, which are not line feeds: a picture's columns follow it.
+        if (command === '*') i += 4 + bytes[i + 3]! + 256 * bytes[i + 4]!;
+        else i += '3CxlJ'.includes(command) ? 2 : 1;
+      }
+    }
+    return forms;
+  }
+
+  it('keeps an ordinary slip with the link on one half form on 9-pin and 24-pin printers', () => {
+    const ticket = sampleTicket({
+      repairTypes: [{ item: 'screen', label: null, warrantyDays: 30, needsVideo: false }],
+      technicianName: 'Budi Teknisi',
+      quoteLines: [
+        line({ id: 'l1' }),
+        line({ id: 'l2', kind: 'labour', description: 'Jasa pasang', amount: 100_000 }),
+      ],
+    });
+    const home = { ...ticket, outcome: 'repaired', location: 'returned', returnedAt: AT } as const;
+    const linked = { ...ctx, link: slipLink(ticket, 'https://bolusi.id') };
+    const by = { ...linked, handedOverByName: 'Maria Kasir', signature: null };
+    const slips = {
+      intake: intakeSlip(ticket, linked),
+      'intake with DP': intakeSlip({ ...ticket, downPayment: 200_000 }, linked),
+      paid: handoverSlip({ ...home, downPayment: 950_000 }, by),
+      'charge reduced': handoverSlip({ ...home, downPayment: 900_000, reduced: 50_000 }, by),
+      cancelled: handoverSlip({ ...home, outcome: 'cancelled', cancelFee: 50_000 }, by),
+    };
+    const paper = PAPER_PRESETS.continuous_half;
+    // The last line above the perforation stays blank.
+    const room = 5.5 - 1 / 6 + 0.001;
+    for (const [name, doc] of Object.entries(slips)) {
+      expect(layoutGrid(doc, paper).geometry.linesPerInch, name).toBe(6);
+      const bytes = renderEscp(doc, paper);
+      for (const unit of [216, 180] as const) {
+        const forms = formInches(bytes, unit);
+        expect(forms, name).toHaveLength(1);
+        expect(forms[0], `${name} at 1/${String(unit)}`).toBeLessThanOrEqual(room);
+      }
     }
   });
 

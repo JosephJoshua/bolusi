@@ -299,11 +299,14 @@ const LINK: PrintLink = {
   address: 'bolusi.id/c/K7M2Q9XA4BRS',
 };
 
-/** A page's height in 1/216 inch: text lines at the layout's spacing, pictures by 8-dot band. */
+/**
+ * A page's height in 1/216 inch: text lines at the layout's spacing, pictures by 8-dot band, as tall
+ * as a 24-pin head feeds one (24/180 inch).
+ */
 function pageUnits(page: GridPage, linesPerInch: number): number {
   return page.reduce(
     (sum, row) =>
-      sum + (row.kind === 'text' ? 216 / linesPerInch : Math.ceil(row.bitmap.height / 8) * 24),
+      sum + (row.kind === 'text' ? 216 / linesPerInch : Math.ceil(row.bitmap.height / 8) * 28.8),
     0,
   );
 }
