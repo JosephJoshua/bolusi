@@ -33,6 +33,9 @@ export interface BonPayment {
   readonly amount: number;
 }
 
+/** Which of this device's printers a print needs: the receipt roll, or the one for full pages. */
+export type PrinterKind = 'receipt' | 'document';
+
 export interface SaleReceipt {
   /** Null until the sale and its payments are read. Its payments are the ones made at the sale. */
   readonly sale: ReceiptSale | null;
@@ -61,6 +64,8 @@ export interface SaleReceipt {
   readonly printed: boolean;
   /** Why the last print did not go out, said for the reader. */
   readonly problem: string | null;
+  /** The printer that print needed. */
+  readonly problemPrinter: PrinterKind;
   readonly print: () => void;
   /** What was done ("Struk dicetak."), where no toast can say it; the screen draws it then. */
   readonly note: string | null;
@@ -131,6 +136,7 @@ export function useSaleReceipt(
   const [invoicing, setInvoicing] = useState(false);
   const { note, say } = useDoneNote();
   const [problem, setProblem] = useState<string | null>(null);
+  const [problemPrinter, setProblemPrinter] = useState<PrinterKind>('receipt');
 
   const read = row.status === 'ready' ? row.data : null;
   const paid = money.status === 'ready' ? money.data : null;
@@ -194,6 +200,7 @@ export function useSaleReceipt(
     if (sale === null || printer === null || printing) return;
     setPrinting(true);
     setProblem(null);
+    setProblemPrinter('receipt');
     printer
       .print((header, receiptNote) => receiptDocument(sale, header, receiptNote))
       .then(
@@ -237,6 +244,7 @@ export function useSaleReceipt(
     if (invoiceSale === null || documents === null || invoicing) return;
     setInvoicing(true);
     setProblem(null);
+    setProblemPrinter('document');
     documents
       .print((header) => invoiceDocument(invoiceSale, header))
       .then(
@@ -265,6 +273,7 @@ export function useSaleReceipt(
     printing,
     printed,
     problem,
+    problemPrinter,
     print,
     note,
     say: (message) => say(message),

@@ -147,6 +147,33 @@ export default tseslint.config(
     },
   },
   {
+    // The offline core also runs in a browser's worker and in the phone app, where Node's globals do
+    // not exist. The PC's own adapters may use them.
+    name: 'bolusi/no-node-globals',
+    files: [
+      'packages/{core,db-client,device,i18n,modules,schemas}/src/**/*.{ts,tsx}',
+      'apps/desktop/src/core/**/*.ts',
+      'apps/web/src/**/*.{ts,tsx}',
+    ],
+    ignores: [
+      'apps/desktop/src/core/{crypto,entry,node-platform}.ts',
+      '**/*.test.{ts,tsx}',
+      '**/test/**',
+    ],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['Buffer', 'process', 'global', 'setImmediate', 'clearImmediate', '__dirname'].map(
+          (name) => ({
+            name,
+            message:
+              'This code also runs in a browser and on phones, which have no Node globals. For bytes use @bolusi/core (base64ToBytes, bytesToBase64, utf8ToBytes).',
+          }),
+        ),
+      ],
+    },
+  },
+  {
     name: 'bolusi/cjs-configs',
     files: ['**/*.cjs'],
     rules: {
@@ -337,6 +364,18 @@ export default tseslint.config(
           selector: 'Literal[value=/animate-pane-[i]n|grid-cols-\\[minmax\\(0,1fr\\)_clam[p]/]',
           message:
             'A list-and-pane layout uses `listPaneGrid` and `LIST_PANE` from @bolusi/ui-web, not its own classes.',
+        },
+        {
+          // An overlay under the body itself would stay on screen over the PC's lock.
+          selector:
+            "JSXOpeningElement[name.property.name='Portal']:not(:has(JSXAttribute[name.name='container']))",
+          message: 'A portal passes `container={usePortalHost()}`, so the lock screen hides it.',
+        },
+        {
+          selector:
+            "CallExpression[callee.name='createPortal'] > MemberExpression[property.name='body']",
+          message:
+            'A portal goes in `usePortalHost() ?? document.body`, so the lock screen hides it.',
         },
       ],
     },

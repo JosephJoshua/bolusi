@@ -155,9 +155,6 @@ export function useKtpForm(
     if (opened.current) return;
     opened.current = true;
     takeRef.current();
-    return () => {
-      current.current = null;
-    };
   }, []);
 
   const typedName = name.trim();

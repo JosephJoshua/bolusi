@@ -53,6 +53,9 @@ const MATRIX: readonly Row[] = [
     text: 'Perlu internet untuk membuka ini.',
   },
   { screen: 'read', state: 'pinRefused', testId: 'ui.errorState.signInAgain', text: 'Masuk lagi' },
+  // A record still on its way here, and a list on a new phone whose first syncs fail.
+  { screen: 'read', state: 'notYetHere', testId: 'read.empty' },
+  { screen: 'read', state: 'stalled', testId: 'read-list.empty', text: 'Data toko belum masuk' },
 
   // Switcher — the four §5 states + the data-backed happy path + the idle lock.
   { screen: 'switcher', state: 'loading', testId: 'switcher-screen', text: 'Pilih karyawan' },
@@ -61,10 +64,15 @@ const MATRIX: readonly Row[] = [
   { screen: 'switcher', state: 'unauthorized', testId: 'switcher-unauthorized' },
   { screen: 'switcher', state: 'ready', testId: 'switcher-screen', text: PROBE_USER },
   { screen: 'switcher', state: 'lock', testId: 'switcher-lock-banner' },
+  { screen: 'switcher', state: 'lockDropped', testId: 'switcher-lock-banner' },
+  { screen: 'switcher', state: 'lockManual', testId: 'switcher-lock-banner' },
+  { screen: 'switcher', state: 'lockEnded', testId: 'switcher-lock-banner' },
+  { screen: 'switcher', state: 'lockRemoved', testId: 'switcher-lock-banner' },
 
   // PIN — the pad's real states.
   { screen: 'pin', state: 'entry', testId: 'pin-pad', text: PROBE_USER },
   { screen: 'pin', state: 'wrong', testId: 'pin-pad.message' },
+  { screen: 'pin', state: 'notChecked', testId: 'pin-pad.message' },
   { screen: 'pin', state: 'delayed', testId: 'pin-pad.message' },
   { screen: 'pin', state: 'lockedOut', testId: 'pin-locked-out' },
   { screen: 'pin', state: 'needsFirstPin', testId: 'pin-needs-first', text: 'Belum ada PIN' },
@@ -180,6 +188,8 @@ const MATRIX: readonly Row[] = [
     text: 'Foto\u00a0&\u00a0video belum disinkronkan',
   },
   { screen: 'sync-status', state: 'offline', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'unreached', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'stalled', testId: 'sync-counter-ops' },
   // task 144 item 5: the loop actively pushing — the fifth chip state, previously never screenshotted.
   // Keyed on the syncing-specific headline ("Menyinkronkan"), so a title regression (the 126/147
   // bug class) reds this row rather than passing on a bare testID.

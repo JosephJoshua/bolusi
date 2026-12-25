@@ -92,6 +92,44 @@ describe('the staff wire', () => {
     expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
   });
 
+  test('a store added again after a lost answer is the same request; another store is another', async () => {
+    const keys: unknown[] = [];
+    let lost = true;
+    const doFetch = vi.fn((_url: string, init: RequestInit) => {
+      keys.push((JSON.parse(init.body as string) as { key: unknown }).key);
+      if (!lost) return Promise.resolve(jsonResponse(201, { store: { id: 's-new' } }));
+      lost = false;
+      return Promise.reject(new TypeError('Network request failed'));
+    });
+    const port = admin(doFetch as unknown as typeof fetch);
+    const abepura = { actingUserId: 'u-owner', name: 'Toko Abepura', kind: 'store' as const };
+
+    await expect(port.addStore(abepura)).rejects.toBeInstanceOf(StaffAdminError);
+    await port.addStore(abepura);
+    await port.addStore({ ...abepura, name: 'Toko Waena' });
+
+    expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
+  });
+
+  test('a role made again after a lost answer is the same request; another role is another', async () => {
+    const keys: unknown[] = [];
+    let lost = true;
+    const doFetch = vi.fn((_url: string, init: RequestInit) => {
+      keys.push((JSON.parse(init.body as string) as { key: unknown }).key);
+      if (!lost) return Promise.resolve(jsonResponse(201, { roleId: 'r-new' }));
+      lost = false;
+      return Promise.reject(new TypeError('Network request failed'));
+    });
+    const port = admin(doFetch as unknown as typeof fetch);
+    const senior = { actingUserId: 'u-owner', name: 'Kasir senior', copyFromRoleId: 'r-1' };
+
+    await expect(port.createRole(senior)).rejects.toBeInstanceOf(StaffAdminError);
+    await port.createRole(senior);
+    await port.createRole({ ...senior, name: 'Kasir malam' });
+
+    expect(keys).toEqual(['id-1', 'id-1', 'id-2']);
+  });
+
   test('update sends only what changed; setActive picks the endpoint', async () => {
     const doFetch = vi.fn(async () => jsonResponse(200, { userId: 'u-1' }));
     const port = admin(doFetch as unknown as typeof fetch);
@@ -266,6 +304,20 @@ describe('failures', () => {
     ).rejects.toBeInstanceOf(StaffAdminError);
     expect(doFetch).not.toHaveBeenCalled();
   });
+});
+
+test('a line that takes the change and never answers counts as offline', async () => {
+  const hanging = createFetchStaffAdmin({
+    baseUrl: 'https://api.example.com',
+    deviceToken: () => Promise.resolve('bdt_secret'),
+    newId: ids(),
+    fetchImpl: (() => new Promise(() => undefined)) as typeof fetch,
+    timeoutMs: 20,
+  });
+  const error: unknown = await hanging
+    .update({ actingUserId: 'u-owner', userId: 'u-1', name: 'X' })
+    .catch((thrown: unknown) => thrown);
+  expect(staffAdminFailure(error)).toBe('offline');
 });
 
 describe('proving the acting owner', () => {

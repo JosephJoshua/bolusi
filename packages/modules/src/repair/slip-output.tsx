@@ -21,7 +21,12 @@ import { printableSlips } from './flows.js';
 import { paperLabel, paperSettingsFor, readDevicePaper, type PaperChoice } from './paper.js';
 import { logoRef, slipDocument, slipSignature, storeHeader, testPageDocument } from './print.js';
 import type { PrintSettings, TicketDetailRow } from './queries.js';
-import type { ReceiptOutput, RepairPrinting, RepairRuntime } from './runtime.js';
+import {
+  PrinterProblem,
+  type ReceiptOutput,
+  type RepairPrinting,
+  type RepairRuntime,
+} from './runtime.js';
 
 // A logo on a dot-matrix form takes the top three lines at most, centred, so a slip still fits.
 const DOT_MATRIX_LOGO_IN = { width: 2.5, height: 0.5 } as const;
@@ -153,7 +158,12 @@ export async function outputSlip(
     signature: signatureUri === null ? null : { dataUri: signatureUri, mono: null },
     statusSite: runtime.statusSite,
   });
-  const outcome = await send(printing, doc, sheet, how);
+  const outcome = await send(printing, doc, sheet, how).catch(async (error: unknown) => {
+    // It comes out of the queue later, so the next one is a reprint.
+    if (error instanceof PrinterProblem && error.reason === 'waiting')
+      await logSlipPrinted(runtime, row.id, slip);
+    throw error;
+  });
   if (outcome === 'done') await logSlipPrinted(runtime, row.id, slip);
   return outcome;
 }

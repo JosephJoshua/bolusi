@@ -45,11 +45,46 @@ function useNow(ticking: boolean): number {
 function Person({ user }: { readonly user: SwitcherUser }): React.JSX.Element {
   const role = user.roleKeys.map((key) => translateRoleKey(key)).join(', ');
   return (
-    <div className="mb-6 flex flex-col items-center gap-2 text-center" data-testid="pin.person">
+    <div className="flex flex-col items-center gap-2 text-center" data-testid="pin.person">
       <Avatar userId={user.id} name={user.name} size={56} />
       <p className="break-words text-heading font-semibold text-text">{user.name}</p>
       {role === '' ? null : <p className="-mt-1 text-small text-text-muted">{role}</p>}
     </div>
+  );
+}
+
+/**
+ * Who, the pad, and what else can be done; in a short window the pad stands beside the rest, so
+ * nothing has to be scrolled to.
+ */
+function PinLayout({
+  storeName,
+  user,
+  title,
+  pad,
+  children,
+  testId,
+}: {
+  readonly storeName: string | null;
+  readonly user: SwitcherUser;
+  readonly title: string;
+  readonly pad: React.ReactNode;
+  readonly children: React.ReactNode;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <AuthLayout storeName={storeName} width="pin" testId={testId}>
+      <div className="grid gap-x-8 gap-y-4 short:grid-cols-2">
+        <div className="mb-2 short:mb-0 short:self-end">
+          <Person user={user} />
+        </div>
+        <div className="short:col-start-2 short:row-span-2 short:row-start-1">
+          <h1 className="mb-4 text-center text-title font-bold text-text">{title}</h1>
+          {pad}
+        </div>
+        <div className="flex flex-col gap-2">{children}</div>
+      </div>
+    </AuthLayout>
   );
 }
 
@@ -68,7 +103,7 @@ function Message({
       role={tone === 'danger' ? 'alert' : undefined}
       data-testid={testId}
       className={clsx(
-        'min-h-[44px] text-center text-body',
+        'flex min-h-[44px] items-center text-center text-body',
         tone === 'danger' ? 'text-danger' : 'text-text-muted',
       )}
     >
@@ -114,7 +149,7 @@ export function PinScreen({
     return (
       <AuthLayout storeName={storeName} testId={lockedOut ? 'pin.lockedOut' : 'pin.noPin'}>
         <Person user={user} />
-        <div className="mb-6 flex flex-col items-center gap-2 rounded-sm bg-surface-alt px-6 py-5 text-center">
+        <div className="my-6 flex flex-col items-center gap-2 rounded-sm bg-surface-alt px-6 py-5 text-center">
           <Icon size={28} strokeWidth={1.75} aria-hidden className="text-text-muted" />
           <p className="text-heading font-semibold text-text">
             {t(lockedOut ? 'auth.pin.lockedOutTitle' : 'auth.pin.noPinTitle')}
@@ -146,43 +181,48 @@ export function PinScreen({
   const padState = busy ? 'busy' : pinPadState(view);
   const message = failed ? t('core.errors.UNEXPECTED') : pinMessage(view);
   return (
-    <AuthLayout storeName={storeName} testId="pin">
-      <Person user={user} />
-      <h1 className="mb-4 text-center text-title font-bold text-text">{t('auth.pin.title')}</h1>
-      <PinPad
-        key={attempt}
-        state={padState}
-        onComplete={(pin) => void submit(pin)}
-        label={t('auth.pin.title')}
-        deleteLabel={t('core.action.delete')}
-        testId="pin.pad"
-      />
-      <div className="mt-4 flex flex-col gap-2">
-        <Message
-          text={message}
-          tone={view.kind === 'entry' && !failed ? 'muted' : 'danger'}
-          testId="pin.message"
+    <PinLayout
+      storeName={storeName}
+      user={user}
+      title={t('auth.pin.title')}
+      testId="pin"
+      pad={
+        <PinPad
+          key={attempt}
+          state={padState}
+          onComplete={(pin) => void submit(pin)}
+          label={t('auth.pin.title')}
+          deleteLabel={t('core.action.delete')}
+          message={
+            <Message
+              text={message}
+              tone={view.kind === 'entry' && !failed ? 'muted' : 'danger'}
+              testId="pin.message"
+            />
+          }
+          testId="pin.pad"
         />
-        <div className="flex items-center justify-center gap-2">
-          {switchUser}
-          <Button
-            label={t('auth.pin.forgotTitle')}
-            variant="text"
-            aria-expanded={forgotOpen}
-            onClick={() => setForgotOpen((open) => !open)}
-            data-testid="pin.forgot"
-          />
-        </div>
-        {forgotOpen ? (
-          <p
-            className="rounded-sm bg-surface-alt px-4 py-3 text-center text-body text-text"
-            data-testid="pin.forgot.text"
-          >
-            {t(pinHelpKeys(user.roleKeys).forgot)}
-          </p>
-        ) : null}
+      }
+    >
+      <div className="flex items-center justify-center gap-2">
+        {switchUser}
+        <Button
+          label={t('auth.pin.forgotTitle')}
+          variant="text"
+          aria-expanded={forgotOpen}
+          onClick={() => setForgotOpen((open) => !open)}
+          data-testid="pin.forgot"
+        />
       </div>
-    </AuthLayout>
+      {forgotOpen ? (
+        <p
+          className="rounded-sm bg-surface-alt px-4 py-3 text-center text-body text-text"
+          data-testid="pin.forgot.text"
+        >
+          {t(pinHelpKeys(user.roleKeys).forgot)}
+        </p>
+      ) : null}
+    </PinLayout>
   );
 }
 
@@ -219,42 +259,45 @@ export function FirstPinScreen({
 
   const feedback = newPinFeedbackKey(entry);
   return (
-    <AuthLayout storeName={storeName} testId="pin.setup">
-      <Person user={user} />
-      <h1 className="mb-4 text-center text-title font-bold text-text">
-        {t(newPinPromptKey(entry))}
-      </h1>
-      <PinPad
-        key={newPinPadKey(entry)}
-        state={saving ? 'busy' : newPinPadState(entry)}
-        onComplete={complete}
-        label={t(newPinPromptKey(entry))}
-        deleteLabel={t('core.action.delete')}
-        testId="pin.setup.pad"
-      />
-      <div className="mt-4 flex flex-col gap-2">
-        <Message
-          text={
-            failed
-              ? t('auth.pin.setup.failed')
-              : saving
-                ? t('auth.pin.saving')
-                : feedback === null
-                  ? undefined
-                  : t(feedback)
+    <PinLayout
+      storeName={storeName}
+      user={user}
+      title={t(newPinPromptKey(entry))}
+      testId="pin.setup"
+      pad={
+        <PinPad
+          key={newPinPadKey(entry)}
+          state={saving ? 'busy' : newPinPadState(entry)}
+          onComplete={complete}
+          label={t(newPinPromptKey(entry))}
+          deleteLabel={t('core.action.delete')}
+          message={
+            <Message
+              text={
+                failed
+                  ? t('auth.pin.setup.failed')
+                  : saving
+                    ? t('auth.pin.saving')
+                    : feedback === null
+                      ? undefined
+                      : t(feedback)
+              }
+              tone={failed || newPinPadState(entry) === 'error' ? 'danger' : 'muted'}
+              testId="pin.setup.message"
+            />
           }
-          tone={failed || newPinPadState(entry) === 'error' ? 'danger' : 'muted'}
-          testId="pin.setup.message"
+          testId="pin.setup.pad"
         />
-        <Button
-          label={t('auth.pc.otherPerson')}
-          variant="text"
-          onClick={onSwitchUser}
-          disabled={saving}
-          className="self-center"
-          data-testid="pin.setup.switch"
-        />
-      </div>
-    </AuthLayout>
+      }
+    >
+      <Button
+        label={t('auth.pc.otherPerson')}
+        variant="text"
+        onClick={onSwitchUser}
+        disabled={saving}
+        className="self-center"
+        data-testid="pin.setup.switch"
+      />
+    </PinLayout>
   );
 }

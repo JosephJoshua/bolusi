@@ -10,6 +10,13 @@ const FILES = __BOLUSI_FILES__;
 const CACHE = `bolusi-app-${BUILD}`;
 const SCOPE = new URL(self.registration.scope);
 const PAGE = new URL('./', SCOPE).href;
+/** How long the server may take to answer for the page before the kept one opens instead. */
+const PAGE_WAIT_MS = 3_000;
+/** How long an open window may take to say whether it is showing a chat. */
+const SHOWING_WAIT_MS = 1_000;
+
+/** Resolves with `none` after `ms`, for racing an answer that may never come. */
+const after = (ms, none) => new Promise((resolve) => setTimeout(() => resolve(none), ms));
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -32,24 +39,48 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// The page from the server when it answers (a new build shows at once), else the kept one; the
-// build's files, named by their content, from what was kept. Anything else (the server's API) is
-// the browser's own business.
+/**
+ * The page from the server when it answers in time (a new build shows at once), else the kept one:
+ * without internet, on a line that hangs, or while the server is failing.
+ */
+async function pageFor(request) {
+  const kept = await caches.match(PAGE);
+  if (kept === undefined) return fetch(request);
+  const answer = await Promise.race([fetch(request).catch(() => null), after(PAGE_WAIT_MS, null)]);
+  return answer === null || answer.status >= 500 ? kept : answer;
+}
+
+// The page as `pageFor` finds it; the build's files, named by their content, from what was kept.
+// Anything else (the server's API) is the browser's own business.
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== SCOPE.origin || !url.pathname.startsWith(SCOPE.pathname)) return;
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).catch(async () => (await caches.match(PAGE)) ?? Response.error()),
-    );
+    event.respondWith(pageFor(request));
     return;
   }
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((kept) => kept ?? fetch(request)),
   );
 });
+
+/** Whether the window in front already shows the chat this push is about: the message is in view. */
+async function chatInView(data) {
+  if (data?.category !== 'chat') return false;
+  const windows = await self.clients.matchAll({ type: 'window' });
+  const front = windows.find((client) => client.focused);
+  if (front === undefined) return false;
+  const { port1, port2 } = new MessageChannel();
+  const answer = new Promise((resolve) => {
+    port1.onmessage = (event) => resolve(event.data === true);
+  });
+  front.postMessage({ type: 'bolusi.push.showing', data }, [port2]);
+  const showing = await Promise.race([answer, after(SHOWING_WAIT_MS, false)]);
+  port1.close();
+  return showing;
+}
 
 self.addEventListener('push', (event) => {
   let message = null;
@@ -62,14 +93,17 @@ self.addEventListener('push', (event) => {
   const data = message.data ?? null;
   const params = data !== null && typeof data.params === 'object' ? data.params : {};
   event.waitUntil(
-    self.registration.showNotification(message.title, {
-      body: typeof message.body === 'string' ? message.body : '',
-      data,
-      icon: 'icon-192.png',
-      lang: 'id',
-      // One notification per thing: a second push about it replaces the first.
-      tag: [data?.category ?? 'bolusi', ...Object.values(params)].join(':'),
-    }),
+    (async () => {
+      if (await chatInView(data)) return;
+      await self.registration.showNotification(message.title, {
+        body: typeof message.body === 'string' ? message.body : '',
+        data,
+        icon: 'icon-192.png',
+        lang: 'id',
+        // One notification per thing: a second push about it replaces the first.
+        tag: [data?.category ?? 'bolusi', ...Object.values(params)].join(':'),
+      });
+    })(),
   );
 });
 

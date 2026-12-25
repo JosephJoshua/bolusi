@@ -10,9 +10,10 @@ import {
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
+import { t } from '@bolusi/i18n';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { clsx } from 'clsx';
-import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Minus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown, CloudOff, Minus } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -25,8 +26,8 @@ import {
 } from 'react';
 
 import { FreshGlow } from './FreshGlow.js';
-import { useDataArriving } from '@bolusi/ui/arrival';
-import { Skeleton } from './States.js';
+import { useDataArriving, useDataStalled } from '@bolusi/ui/arrival';
+import { Skeleton, StatePanel } from './States.js';
 
 declare module '@tanstack/react-table' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -335,6 +336,7 @@ export function DataTable<T>({
   const modelRows = table.getRowModel().rows;
   // A new PC's first sync is still bringing the rows: an empty table then is loading, not news.
   const arriving = useDataArriving();
+  const stalled = useDataStalled();
 
   const ownScrollRef = useRef<HTMLDivElement>(null);
   const scrollRef = bodyRef ?? ownScrollRef;
@@ -532,7 +534,13 @@ export function DataTable<T>({
         onKeyDown={onKeyDown}
         className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
       >
-        {(loading || arriving) && modelRows.length === 0 ? (
+        {!loading && arriving && stalled && modelRows.length === 0 ? (
+          <StatePanel
+            icon={CloudOff}
+            title={t('sync.firstSync.stalled')}
+            hint={t('sync.firstSync.stalledHint')}
+          />
+        ) : (loading || arriving) && modelRows.length === 0 ? (
           Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <div
               key={index}

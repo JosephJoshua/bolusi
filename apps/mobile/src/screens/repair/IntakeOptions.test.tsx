@@ -87,3 +87,35 @@ test('a list that saved before its hiding was refused is not sent again on the n
   const labels = settings.lists.accessories.map((option) => option.label);
   expect(labels.filter((label) => label === 'Tali gantungan')).toHaveLength(1);
 });
+
+test('an item another device saved while this list is being edited is not taken away by the save', async () => {
+  h = await openRepairScreenHarness(5802);
+  const runtime = repairRuntimeFor(h, h.ownerId);
+  ensureRepairCatalog();
+  const screen = render(
+    <RepairSettingsRoute
+      page="intakeOptions"
+      runtime={runtime}
+      syncChip={null}
+      onClose={vi.fn()}
+    />,
+  );
+  await settle();
+  await press(screen, 'repair.options.open.accessories');
+  await press(screen, `${LIST}.add`);
+  type(screen, `${rowIds(screen).at(-1)!}.name`, 'Dari B');
+  await settle();
+
+  const saved = async () =>
+    (await runtime.query('intakeOptionSettings', {})).rows[0]!.lists.accessories;
+  await repairRuntimeFor(h, h.ownerId).run('changeIntakeOptions', {
+    list: 'accessories',
+    items: [...(await saved()), { id: null, label: 'Dari A' }],
+  });
+  await settle();
+  await press(screen, `${LIST}.primary`);
+  await settle();
+
+  const labels = (await saved()).map((option) => option.label);
+  expect(labels).toEqual(expect.arrayContaining(['Dari A', 'Dari B']));
+});

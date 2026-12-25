@@ -65,7 +65,11 @@ export function ReceiptPrinterScreen({
             {settings.failed ? (
               <Banner
                 variant="warning"
-                message={tsales('sales.receipt.bluetoothOff')}
+                message={tsales(
+                  settings.needsLocation
+                    ? 'sales.receipt.locationOff'
+                    : 'sales.receipt.bluetoothOff',
+                )}
                 testID={`${testID}.off`}
               />
             ) : settings.loading ? (

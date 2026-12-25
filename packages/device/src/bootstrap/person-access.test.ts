@@ -985,8 +985,9 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     await after.access.restore();
     after.workUnpushed(true);
     expect(after.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
-    expect(after.access.canProve('mgr-1')).toBe(true);
-    after.advance(TEN_MINUTES);
+    // It proves nothing new, not even once they sign in again.
+    expect(after.access.canProve('mgr-1')).toBe(false);
+    await after.access.begin(manager);
     expect(after.access.canProve('mgr-1')).toBe(false);
     await after.access.pushed();
     expect(after.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
@@ -1021,7 +1022,7 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     await h.access.end();
 
     expect(h.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
-    expect(h.access.canProve('mgr-1')).toBe(true);
+    expect(h.access.canProve('mgr-1')).toBe(false);
     expect(h.ended).toEqual([]);
 
     await h.access.pushed();
@@ -1031,6 +1032,28 @@ describe('an owner’s or manager’s decisions on a shared device', () => {
     expect(h.ended).toEqual(['bpd_1']);
     expect(h.access.proofs(['mgr-1'])).toEqual([]);
     expect(h.access.canProve('mgr-1')).toBe(false);
+  });
+
+  test('locked offline with a decision unsent, signing in again asks for the approval PIN again', async () => {
+    const h = harness();
+    await h.access.begin(manager);
+    await h.access.openDecision('mgr-1', APPROVAL);
+    h.workUnpushed(true);
+    h.goOffline();
+    await h.access.end();
+    await h.access.begin(manager);
+    // Still inside its ten minutes, the old session only carries what was decided before the lock.
+    expect(h.access.canProve('mgr-1')).toBe(false);
+    expect(await h.access.openDecision('mgr-1', APPROVAL)).toBe('offline');
+    expect(h.access.proofs(['mgr-1'])).toEqual(['bpd_1']);
+
+    h.goOnline();
+    expect(await h.access.openDecision('mgr-1', APPROVAL)).toBe('opened');
+    expect(h.access.canProve('mgr-1')).toBe(true);
+    expect(h.access.proofs(['mgr-1'])).toEqual(['bpd_1', 'bpd_3']);
+    h.workUnpushed(false);
+    await h.access.pushed();
+    expect(h.ended).toEqual(['bpd_1']);
   });
 
   test('the next person signed in here cannot decide on the one who left', async () => {

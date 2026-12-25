@@ -821,6 +821,10 @@ describe('down payment and slips', () => {
     ]);
     expect(balanceAfterDownPayment(50_000, 100_000)).toEqual({ kind: 'refund', amount: 50_000 });
     expect(balanceAfterDownPayment(50_000, 50_000)).toEqual({ kind: 'due', amount: 0 });
+    // Nothing is charged or handed back for a phone lost, or let go of after it was not collected.
+    for (const location of ['lost', 'released'] as const) {
+      expect(printableSlips({ outcome: 'repaired', location, outAt: null })).toEqual(['intake']);
+    }
   });
 
   test('a DP waits for a price: nothing is due or goes back until there is one', () => {

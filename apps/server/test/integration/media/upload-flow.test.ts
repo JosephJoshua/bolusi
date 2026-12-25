@@ -113,8 +113,10 @@ describe('media upload → resume → complete → download', () => {
     const bytes = buildImage(500, 'image/jpeg', 'flow-replay');
     const { mediaId } = await uploadFull(h, ctx, bytes, 'image/jpeg', 'flow-replay');
 
-    // Replay init (byte-identical) → 200 with status complete/immutable-tolerant; here re-init of a
-    // COMPLETE id is 409 MEDIA_IMMUTABLE, and re-complete is idempotent 200.
+    const reInit = await h.app.request(
+      initReq(mediaId, initBodyFor(ctx, bytes, 'image/jpeg'), ctx.auth),
+    );
+    expect(reInit.status).toBe(200);
     const reComplete = await h.app.request(completeReq(mediaId, ctx.auth));
     expect(reComplete.status).toBe(200);
 

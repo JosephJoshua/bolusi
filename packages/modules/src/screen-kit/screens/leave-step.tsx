@@ -1,9 +1,9 @@
-// Leaving a half-filled step asks first, whichever way it is left. Every `FlowScreen` in view
-// registers its header back here and hardware back presses it (`stepBack`), so the two are one: a
-// picker over a form goes back to the form. Every discard confirm registers too, and the phone's
-// shell asks it before a jump elsewhere (`leaveStep`). No place has to pass a guard to its steps.
+// Leaving a half-filled step asks first, whichever way it is left: its header back asks by itself
+// (hardware back presses that, `pressBack` in @bolusi/ui), and every `FlowScreen` in view and every
+// discard confirm registers here, so the phone's shell asks before a jump elsewhere (`leaveStep`).
+// No place has to pass a guard to its steps.
+import { Shown as InSight } from '@bolusi/ui';
 import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../action.js';
 
@@ -11,8 +11,6 @@ import type { DiscardGuard } from '../action.js';
 const steps: { guard: DiscardGuard }[] = [];
 
 interface Screen {
-  /** Its header back, which asks when the step holds typed work. */
-  readonly back: () => void;
   /** Closes it unasked. */
   readonly close: () => void;
   /** It may hold typed work of its own, or asks by itself. */
@@ -25,13 +23,6 @@ interface Screen {
 
 /** The steps in view, the last opened last. */
 const screens: Screen[] = [];
-
-/** Presses the header back of the step in view; false when no step is. */
-export function stepBack(): boolean {
-  const screen = screens.at(-1);
-  screen?.back();
-  return screen !== undefined;
-}
 
 /** Runs `proceed` once the step in view may be left: at once unless it holds typed work. */
 export function leaveStep(proceed: () => void): void {
@@ -56,15 +47,19 @@ const InView = createContext(true);
 /** A place's section or tab that stays mounted while another shows: a step in it asks only in view. */
 export function Shown({
   when,
+  testID,
   children,
 }: {
   readonly when: boolean;
+  readonly testID?: string | undefined;
   readonly children: ReactNode;
 }): React.JSX.Element {
   const around = useContext(InView);
   return (
     <InView.Provider value={around && when}>
-      <View style={when ? styles.fill : styles.hidden}>{children}</View>
+      <InSight when={when} testID={testID}>
+        {children}
+      </InSight>
     </InView.Provider>
   );
 }
@@ -85,8 +80,8 @@ export function useStepGuard(): (guard: DiscardGuard | null) => void {
   return register;
 }
 
-/** Puts a step in view where hardware back and `leaveStep` find it; null while it has no back. */
-export function useStepInView(step: Pick<Screen, 'back' | 'close' | 'asks' | 'over'> | null): void {
+/** Puts a step in view where `leaveStep` finds it; null while it has no back. */
+export function useStepInView(step: Pick<Screen, 'close' | 'asks' | 'over'> | null): void {
   const inView = useContext(InView);
   const now = useRef(step);
   now.current = step;
@@ -94,7 +89,6 @@ export function useStepInView(step: Pick<Screen, 'back' | 'close' | 'asks' | 'ov
   useEffect(() => {
     if (!listens) return undefined;
     const own: Screen = {
-      back: () => now.current?.back(),
       close: () => now.current?.close(),
       get asks() {
         return now.current?.asks ?? false;
@@ -113,8 +107,3 @@ export function useStepInView(step: Pick<Screen, 'back' | 'close' | 'asks' | 'ov
     };
   }, [listens]);
 }
-
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  hidden: { display: 'none' },
-});

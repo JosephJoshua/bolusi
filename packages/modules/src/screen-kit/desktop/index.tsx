@@ -9,13 +9,15 @@ import {
 } from '@bolusi/i18n';
 import { PIN_REFUSED, useSignInAgain } from '@bolusi/ui/sign-in-again';
 import { Banner, Button, ConfirmDialog, Dialog, StatePanel } from '@bolusi/ui-web';
-import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock } from 'lucide-react';
+import { CloudOff, FileQuestion, KeyRound, LoaderCircle, Lock, SearchX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
 import { UnreadFields, useHasUnread } from '../unread-fields.js';
+
+export { overlayOpen, typingInField } from '@bolusi/ui-web';
 
 /** A refused action, in the dialog or pane it came from. */
 export function ActionError({
@@ -86,6 +88,17 @@ export function QueryPanel<TData>({
           />
         );
       }
+      // Often a tapped notification whose record is still on its way: the read runs again as it lands.
+      if (query.code === 'ENTITY_NOT_FOUND') {
+        return (
+          <StatePanel
+            icon={SearchX}
+            title={t('core.notYetHere.title')}
+            hint={t('core.notYetHere.hint')}
+            testId="query.notYetHere"
+          />
+        );
+      }
       return (
         <StatePanel
           icon={FileQuestion}
@@ -108,20 +121,6 @@ export function QueryPanel<TData>({
     case 'ready':
       return <>{children(query.data)}</>;
   }
-}
-
-/** Whether a key press was meant for a field rather than for the page. */
-export function typingInField(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
-
-/**
- * Whether a dialog or menu is up: it owns the keyboard, Escape included, so page shortcuts stand
- * down. (A filter's popover is a dialog too; a tooltip is not, so hovering never mutes the keys.)
- */
-export function overlayOpen(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
 }
 
 /** What leaving a task with something typed asks, in the module's words. */
@@ -226,6 +225,7 @@ function TaskFrame({
           )
         }
         size={size}
+        unsaved={dirty}
         testId={testId}
         note={hint == null || unread ? undefined : { text: hint, testId: `${testId}.hint` }}
         aside={

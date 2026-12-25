@@ -62,6 +62,7 @@ import {
   quoteShortItems,
 } from '../quote-list.js';
 import type { QuoteDetail, QuoteRow } from '../quotes.js';
+import type { PrinterKind } from '../receipt-actions.js';
 import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
 import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../constants.js';
@@ -81,7 +82,7 @@ export interface QuotesPageProps {
   /** The store's document printer, for the quote on paper; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the printer is picked. */
-  readonly onOpenPrinterSettings?: (() => void) | undefined;
+  readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** "Jadikan penjualan": the quote taken into Jual. Absent where this person does not sell. */
   readonly onSell?: ((quote: QuoteDetail) => void) | undefined;
 }
@@ -305,7 +306,7 @@ function QuotePane({
   readonly now: () => number;
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onSell: ((quote: QuoteDetail) => void) | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element {
@@ -558,7 +559,7 @@ export function QuoteButtons({
   testId: id,
 }: {
   readonly view: QuoteView;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
   const [sendFailed, setSendFailed] = useState(false);
@@ -612,7 +613,7 @@ export function QuoteButtons({
                   label={tsales('sales.receipt.openSettings')}
                   size="sm"
                   variant="text"
-                  onClick={onOpenSettings}
+                  onClick={() => onOpenSettings('document')}
                   data-testid={`${id}.openSettings`}
                 />
               ) : undefined

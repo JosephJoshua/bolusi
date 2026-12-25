@@ -8,7 +8,8 @@
 //
 // The browser collects its registration with `POST /v1/auth/claim` (routes/auth.ts), holding only the
 // Idempotency-Key it asked with: no control session outlives an owner who decides hours later. Only
-// the key's hash is kept, so a database read cannot collect anyone's browser.
+// the key's hash is kept, so a database read cannot collect anyone's browser. A browser that gives
+// up waiting takes its request back with the same key (`POST /v1/auth/claim/withdraw`).
 import type { TenantDb } from '@bolusi/db-server';
 import {
   DeviceRequestReq,

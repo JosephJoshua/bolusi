@@ -70,7 +70,7 @@ describe('batching (api/04-push §7: ≤ 100 per request)', () => {
     const conflict: OutgoingPush = {
       to: 'ExponentPushToken[c]',
       deviceId: 'device-c',
-      push: composeConflict('018f4e2a-1111-7abc-8def-000000000001', 'id'),
+      push: composeConflict('018f4e2a-1111-7abc-8def-000000000001', null, 'id'),
     };
     const { transport, calls } = makeTransport(() =>
       okResponse({ data: [{ status: 'ok', id: 'r1' }] }),

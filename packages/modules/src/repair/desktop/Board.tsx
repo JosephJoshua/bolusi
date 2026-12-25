@@ -36,6 +36,7 @@ import { ChoiceFacet, DayFacet, TableFrame } from '../../screen-kit/desktop/tabl
 import { changeView, pageWindow, tableView, type TableView } from '../../screen-kit/table-view.js';
 import {
   statusesFor,
+  useOnChange,
   useTick,
   refusedMessage,
   useTicked,
@@ -219,7 +220,6 @@ export function RepairBoardPage({
   const setFacets = (patch: Partial<TicketFacets>): void =>
     update({ facets: { ...facets, ...patch } });
   const [reloadNonce, setReloadNonce] = useState(0);
-  const searchRef = useRef<HTMLInputElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   // Closing the pane hands the keyboard back to the table, where the person left it.
@@ -249,7 +249,7 @@ export function RepairBoardPage({
   const [refused, setRefused] = useState<readonly BulkRefusal[]>([]);
   const bulkAssign = assignsInBulk(can, view, searching);
   const clearTicks = ticked.clear;
-  useEffect(() => {
+  useOnChange(() => {
     clearTicks();
     setRefused([]);
   }, [scope, clearTicks]);
@@ -409,12 +409,6 @@ export function RepairBoardPage({
       if (event.key === 'F2' && can.intake) {
         event.preventDefault();
         onNewIntake();
-      } else if (
-        (event.key === '/' || (event.key === 'k' && event.ctrlKey)) &&
-        !typingInField(event.target)
-      ) {
-        event.preventDefault();
-        searchRef.current?.focus();
       } else if (
         event.key === 'Escape' &&
         selectedTicketId !== null &&
@@ -617,7 +611,6 @@ export function RepairBoardPage({
         }
       >
         <SearchField
-          ref={searchRef}
           value={text}
           onChange={(next) =>
             update(

@@ -6,7 +6,12 @@
 // A new person has no PIN. Right after adding, the owner is offered "Buat PIN", the same new-PIN
 // dialog as "PIN karyawan": one PIN flow, not two.
 import { PracticeProgress } from '@bolusi/modules/repair/desktop';
-import { useDoneNote, useRecordHistory, useToastScope } from '@bolusi/modules/screen-kit';
+import {
+  useDoneNote,
+  useOnChange,
+  useRecordHistory,
+  useToastScope,
+} from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
   type StaffActor,
@@ -41,6 +46,7 @@ import {
   Chip,
   ConfirmDialog,
   Dialog,
+  ForgottenWhenHidden,
   SettingsPanel,
   Skeleton,
   StatePanel,
@@ -106,9 +112,7 @@ export function StaffPanel({
       return null;
     }
   }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useOnChange(() => void reload(), [reload]);
 
   const directory = loaded.kind === 'ready' ? loaded.directory : null;
   const member = (id: string): StaffMember | undefined =>
@@ -262,14 +266,16 @@ export function StaffPanel({
       )}
 
       {pinFor === null || resetPin === undefined ? null : (
-        <ResetPinDialog
-          target={pinFor}
-          resetPin={resetPin}
-          onClose={() => {
-            setPinFor(null);
-            void reload();
-          }}
-        />
+        <ForgottenWhenHidden>
+          <ResetPinDialog
+            target={pinFor}
+            resetPin={resetPin}
+            onClose={() => {
+              setPinFor(null);
+              void reload();
+            }}
+          />
+        </ForgottenWhenHidden>
       )}
     </SettingsPanel>
   );

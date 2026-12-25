@@ -3,7 +3,9 @@
 // receipt scheduler. The SEC-RT-04 push leg lives here (security-guide §9.2). Assertions read the
 // WHOLE captured send-set (T-14), never a sample.
 import { PLATFORM_PERMISSION, registerModules } from '@bolusi/core';
+import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
+import { REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { eveningTenantsQuery } from '@bolusi/db-server';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
@@ -147,60 +149,82 @@ test('sync coalesces to at most one push per device per 60s', async () => {
   expect(port.sends).toHaveLength(2);
 });
 
-test('conflict targets every active device of the conflict store; carries channelId + a conflicts deep link', async () => {
-  const d1 = await h.seedDevice('conf');
-  const d2 = await h.seedDeviceInTenant('conf2', { tenantId: d1.tenantId, storeId: d1.storeId });
-  const other = await h.seedStore(d1.tenantId, 'conf-other');
-  const dOther = await h.seedDeviceInTenant('conf-o', { tenantId: d1.tenantId, storeId: other });
-  const t1 = expoToken('conf-a');
-  const t2 = expoToken('conf-b');
-  const tOther = expoToken('conf-o-tok');
-  await h.seedPushToken({
-    tenantId: d1.tenantId,
-    deviceId: d1.deviceId,
-    userId: d1.userId,
-    token: t1,
-  });
-  await h.seedPushToken({
-    tenantId: d1.tenantId,
-    deviceId: d2.deviceId,
-    userId: d2.userId,
-    token: t2,
-  });
-  await h.seedPushToken({
-    tenantId: d1.tenantId,
-    deviceId: dOther.deviceId,
-    userId: dOther.userId,
-    token: tOther,
-  });
-  await h.seedUserPrefs({ userId: d1.userId, tenantId: d1.tenantId, locale: 'en' });
-  const conflictId = await h.seedConflict({
-    tenantId: d1.tenantId,
-    storeId: d1.storeId,
-    seed: 'c1',
-  });
+test('a flagged record tells whoever finds it in Perlu dicek at its store, wherever their own phone is kept', async () => {
+  const owner = await h.seedDevice('conf');
+  const { tenantId } = owner;
+  const storeId = owner.storeId!;
+  const other = await h.seedStore(tenantId, 'conf-other');
+  // Everyone reads the money; only some may mark a flag checked.
+  const reads = [REPAIR_PERMISSION.read, MONEY_PERMISSION.read, PLATFORM_PERMISSION.conflictView];
+  const checks = [...reads, PLATFORM_PERMISSION.conflictAcknowledge, MONEY_PERMISSION.refund];
+  const grants: Record<string, readonly string[]> = {
+    // Kept at the other store, but works at this one too.
+    'conf-far': checks,
+    // Reads it, and may not check it.
+    'conf-cashier': reads,
+    // Checks flags, and does not read the money.
+    'conf-tech': [...checks.filter((id) => id !== MONEY_PERMISSION.read)],
+    // Made the change it is about.
+    'conf-author': checks,
+  };
+  await h.grantPermissions({ tenantId, userId: owner.userId, storeId }, checks);
+  const phones = new Map([['conf', owner]]);
+  for (const [seed, permissions] of Object.entries(grants)) {
+    const phone = await h.seedDeviceInTenant(seed, {
+      tenantId,
+      storeId: seed === 'conf-far' ? other : storeId,
+    });
+    await h.grantPermissions({ tenantId, userId: phone.userId, storeId }, permissions);
+    phones.set(seed, phone);
+  }
+  // Checks flags at the other store only.
+  const elsewhere = await h.seedDeviceInTenant('conf-else', { tenantId, storeId: other });
+  await h.grantPermissions({ tenantId, userId: elsewhere.userId, storeId: other }, checks);
+  phones.set('conf-else', elsewhere);
+  for (const [seed, phone] of phones) {
+    await h.seedPushToken({
+      tenantId,
+      deviceId: phone.deviceId,
+      userId: phone.userId,
+      token: expoToken(seed),
+      personal: true,
+    });
+  }
+  // The store's PC with nobody signed in.
+  const counter = await h.seedDeviceInTenant('conf-pc', { tenantId, storeId });
+  await h.seedPushToken({ tenantId, deviceId: counter.deviceId, userId: owner.userId });
 
-  await sendConflictSurfaced(
-    deps(),
-    {
-      conflictId,
-      tenantId: d1.tenantId,
-      storeId: d1.storeId,
-      category: 'conflict',
-    },
-    READ_SCOPE,
-  );
+  const flagged = (seed: string, conflictKey: string) =>
+    h.seedConflict({
+      tenantId,
+      storeId,
+      seed,
+      conflictKey,
+      authors: [phones.get('conf-author')!.userId],
+    });
+  const conflictId = await flagged('c1', MONEY_CONFLICT_KEY.beforeCount);
+  const surfaced = { tenantId, storeId, category: 'conflict' } as const;
+  await sendConflictSurfaced(deps(), { ...surfaced, conflictId }, READ_SCOPE);
 
-  // Only the conflict store's two devices — NOT the other store's device.
-  expect(sentTokens()).toEqual([t1, t2].sort());
-  const forD1 = port.allSent.find((m) => m.to === t1)!;
-  if (!('channelId' in forD1.push)) throw new Error('expected a visible push');
-  expect(forD1.push.channelId).toBe('bolusi.conflict');
-  expect(forD1.push.data).toEqual({
+  expect(sentTokens()).toEqual([expoToken('conf'), expoToken('conf-far')].sort());
+  const sent = port.allSent[0]!;
+  if (!('channelId' in sent.push)) throw new Error('expected a visible push');
+  expect(sent.push.channelId).toBe('bolusi.conflict');
+  expect(sent.push.data).toEqual({
     category: 'conflict',
     route: 'conflicts',
-    params: { conflictId },
+    params: { conflictId, storeId },
   });
+  expect(validateComposedPush(sent.push).success).toBe(true);
+
+  // Two changes to one servisan at the same time: Perlu dicek does not list them, so nobody is told.
+  port = new FakePushPort();
+  await sendConflictSurfaced(
+    deps(),
+    { ...surfaced, conflictId: await flagged('c2', REPAIR_CONFLICT_KEY.outcome) },
+    READ_SCOPE,
+  );
+  expect(port.allSent).toEqual([]);
 });
 
 test('device targets only phones whose person holds auth.device_read; a shared phone nobody is signed in on gets none', async () => {

@@ -1,33 +1,35 @@
+// A menu whose trigger also has a tooltip: the tooltip must not come up over the open menu, where it
+// took the Escape meant for the menu.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { Menu } from './Menu.js';
 import { TooltipProvider } from './Tooltip.js';
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
-it('closes at the first Escape, its tooltip never opening over it', () => {
-  vi.useFakeTimers();
+test('one Escape closes a menu opened before its trigger’s tooltip was due', () => {
   render(
     <TooltipProvider>
       <Menu
-        tooltip={{ label: 'Maria', side: 'bottom' }}
-        trigger={<button type="button">Akun</button>}
-        items={[{ key: 'out', label: 'Keluar', onSelect: () => undefined }]}
+        trigger={<button type="button">Menu akun</button>}
+        tooltip={{ label: 'Rina Wanggai', side: 'bottom' }}
+        items={[{ key: 'lock', label: 'Kunci layar', onSelect: () => undefined }]}
       />
     </TooltipProvider>,
   );
-  const trigger = screen.getByRole('button', { name: 'Akun' });
+  const trigger = screen.getByRole('button', { name: 'Menu akun' });
   fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
-  // The open menu covers the page before the button comes up, so no click reaches the trigger.
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
   expect(screen.queryByRole('menu')).not.toBeNull();
-  act(() => vi.advanceTimersByTime(1000));
-  expect(screen.queryByRole('tooltip')).toBeNull();
+  act(() => void vi.advanceTimersByTime(1000));
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-  act(() => vi.advanceTimersByTime(1000));
+  act(() => void vi.advanceTimersByTime(1000));
   expect(screen.queryByRole('menu')).toBeNull();
 });

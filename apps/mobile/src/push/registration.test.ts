@@ -9,6 +9,7 @@ vi.mock('expo-notifications', () => ({ getExpoPushTokenAsync: mocks.getExpoPushT
 import {
   registerPushTokenOnAppStart,
   registerPushTokenOnEnrollment,
+  REGISTERED_FOR_MS,
   type PushRegistrationPorts,
 } from './registration.js';
 
@@ -16,6 +17,7 @@ interface FakePorts extends PushRegistrationPorts {
   readonly posted: string[];
   readonly errors: unknown[];
   last: string | null;
+  at: number;
 }
 
 function makePorts(lastRegistered: string | null = null): FakePorts {
@@ -26,6 +28,10 @@ function makePorts(lastRegistered: string | null = null): FakePorts {
     posted,
     errors,
     last: lastRegistered,
+    at: 1_000,
+    now() {
+      return this.at;
+    },
     readLastRegistered() {
       return Promise.resolve(this.last);
     },
@@ -52,12 +58,26 @@ beforeEach(() => {
 });
 
 describe('app-start trigger (api/04-push §2 (a): diff-gated)', () => {
-  test('an identical token issues ZERO requests', async () => {
+  test('an identical token issues ZERO requests within the day, and one after it', async () => {
+    // The server deletes a token Expo refused, and only a new registration brings it back.
+    mocks.getExpoPushTokenAsync.mockResolvedValue(tokenValue('ExponentPushToken[same]'));
+    const ports = makePorts();
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    ports.at += REGISTERED_FOR_MS - 1;
+    expect(await registerPushTokenOnAppStart(ports)).toBe('unchanged');
+    expect(ports.posted).toHaveLength(1);
+    ports.at += 1;
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    expect(ports.posted).toHaveLength(2);
+  });
+
+  test('a phone that kept only the token, or whose clock was set back, registers once more', async () => {
     mocks.getExpoPushTokenAsync.mockResolvedValue(tokenValue('ExponentPushToken[same]'));
     const ports = makePorts('ExponentPushToken[same]');
-    const outcome = await registerPushTokenOnAppStart(ports);
-    expect(outcome).toBe('unchanged');
-    expect(ports.posted).toEqual([]);
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
+    expect(await registerPushTokenOnAppStart(ports)).toBe('unchanged');
+    ports.at = 0;
+    expect(await registerPushTokenOnAppStart(ports)).toBe('sent');
   });
 
   test('a rotated token POSTs and persists the new value', async () => {
@@ -66,7 +86,7 @@ describe('app-start trigger (api/04-push §2 (a): diff-gated)', () => {
     const outcome = await registerPushTokenOnAppStart(ports);
     expect(outcome).toBe('sent');
     expect(ports.posted).toEqual(['ExponentPushToken[new]']);
-    expect(ports.last).toBe('ExponentPushToken[new]');
+    expect(ports.last).toContain('ExponentPushToken[new]');
     expect(mocks.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: 'test-project' });
   });
 

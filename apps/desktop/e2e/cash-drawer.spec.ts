@@ -46,11 +46,13 @@ async function launch(): Promise<Page> {
     (globalThis as { receiptJobs?: string[] }).receiptJobs = jobs;
     ipcMain.removeHandler('printers:list');
     ipcMain.handle('printers:list', () => [{ name: 'XP-Q80A', displayName: 'Xprinter XP-Q80A' }]);
-    ipcMain.removeHandler('printers:receipt');
-    ipcMain.handle('printers:receipt', (_event, _bytes, jobName: string) => {
-      jobs.push(jobName);
-      return { ok: true };
-    });
+    for (const channel of ['printers:receipt', 'printers:drawer']) {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (_event, _bytes, jobName: string) => {
+        jobs.push(jobName);
+        return { ok: true };
+      });
+    }
   });
   await page.setViewportSize({ width: 1366, height: 768 });
   await toBoard(page);

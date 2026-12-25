@@ -3,7 +3,14 @@
 // price category they buy at, their bon limit and the bon they still owe. Each app only draws it.
 import { useState } from 'react';
 
-import { formatDay, formatMoney, formatPhone, joinFactsWhole, keepCodeWhole } from '@bolusi/i18n';
+import {
+  amountDigits,
+  formatDay,
+  formatMoney,
+  formatPhone,
+  joinFactsWhole,
+  keepCodeWhole,
+} from '@bolusi/i18n';
 
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { normalizePhone, phoneInvalid } from '../repair/contact.js';
@@ -11,7 +18,7 @@ import { useRepairRuntime } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import type { Sheet } from '../screen-kit/sheet.js';
 import type { RowsHow } from '../screen-kit/table-view.js';
-import { parseRupiah, rupiahDigits } from '../shared/rupiah.js';
+import { parseRupiah } from '../shared/rupiah.js';
 
 import { categoryName } from './category-settings.js';
 import { MAX_BON_LIMIT, SALES_PERMISSION } from './constants.js';
@@ -400,7 +407,7 @@ export function useCustomerTermsForm(customerId: string): CustomerTermsForm {
     bonMode,
     setBonMode,
     bonDigits,
-    setBonDigits: (digits) => setBon(rupiahDigits(digits)),
+    setBonDigits: (digits) => setBon(amountDigits(digits)),
     startBon: (row) => {
       const mode = bonModeOf(row.ownBonLimit);
       const digits = mode === 'own' ? String(row.ownBonLimit) : '';
@@ -455,8 +462,9 @@ export function useCustomerEditForm(): CustomerEditForm {
       : phoneInvalid(typedPhone)
         ? tsales('sales.customers.phoneInvalid')
         : null;
-  const changed =
-    was !== null && (name.trim() !== was.name || normalizePhone(phone) !== (was.phone ?? null));
+  const newName = was !== null && name.trim() !== was.name;
+  const newPhone = was !== null && normalizePhone(phone) !== (was.phone ?? null);
+  const changed = newName || newPhone;
   return {
     canEdit: repair.hasPermission(REPAIR_PERMISSION.editCustomer),
     runner,
@@ -478,7 +486,12 @@ export function useCustomerEditForm(): CustomerEditForm {
       if (name.trim() === '' || phoneProblem !== null) return;
       void runner
         .run(() =>
-          repair.run('editCustomer', { customerId: row.id, name: name.trim(), phone: typedPhone }),
+          repair.run('editCustomer', {
+            customerId: row.id,
+            // What was left as it opened stays what the record says by now.
+            name: newName ? name.trim() : row.name,
+            phone: newPhone ? typedPhone : row.phone,
+          }),
         )
         .then((result) => {
           if (result !== undefined) onDone();

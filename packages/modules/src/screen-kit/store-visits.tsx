@@ -4,6 +4,8 @@
 // the PC draw this state, whose rules live here once.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useLive } from './charts.js';
+
 export interface VisitStore {
   readonly id: string;
   readonly name: string;
@@ -64,11 +66,10 @@ export function useStoreSwitch(visits: StoreVisits, onMoved: () => void): StoreS
   const [list, setList] = useState<StoreList>({ status: 'loading' });
   const [opening, setOpening] = useState<string | null>(null);
   const [problem, setProblem] = useState<'offline' | 'failed' | null>(null);
-  const live = useRef(true);
+  const live = useLive();
   const moved = useRef(onMoved);
   moved.current = onMoved;
   useEffect(() => {
-    live.current = true;
     void visits.others().then(
       (others) => {
         if (live.current) setList({ status: 'ready', stores: [visits.home, ...others] });
@@ -77,10 +78,7 @@ export function useStoreSwitch(visits: StoreVisits, onMoved: () => void): StoreS
         if (live.current) setList({ status: 'ready', stores: [visits.home] });
       },
     );
-    return () => {
-      live.current = false;
-    };
-  }, [visits]);
+  }, [visits, live]);
 
   const leave = useCallback(() => {
     setProblem(null);

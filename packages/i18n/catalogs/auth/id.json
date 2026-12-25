@@ -5,6 +5,11 @@
     "reenroll": "Daftarkan ulang",
     "emptyUsers": "Belum ada karyawan di HP ini. Minta bantuan pemilik toko.",
     "idleLocked": "Terkunci otomatis. Pekerjaan Anda tetap aman.",
+    "idleLockedOnly": "Terkunci otomatis.",
+    "manualLocked": "Layar dikunci. Data servisan baru tetap tersimpan.",
+    "sessionEnded": "Sesi berakhir. Masukkan PIN untuk masuk kembali.",
+    "removed": "Akun ini tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.",
+    "removedNamed": "Akun {name} tidak bisa lagi masuk di toko ini. Hubungi pemilik toko.",
     "search": "Cari nama",
     "noMatches": "Tidak ada nama yang cocok",
     "locked": "PIN terkunci",
@@ -13,6 +18,7 @@
   },
   "pin": {
     "title": "Masukkan PIN",
+    "notChecked": "PIN belum bisa diperiksa. Coba lagi.",
     "wrong": "PIN salah.",
     "attemptsLeft": "Sisa {count} percobaan.",
     "wait": "Coba lagi dalam {duration}.",
@@ -101,6 +107,7 @@
     "pickStoreFirst": "Pilih toko dulu.",
     "nameDeviceFirst": "Beri nama HP dulu.",
     "needsConnection": "Tidak ada internet. Coba lagi setelah terhubung.",
+    "unreached": "Server belum bisa dihubungi. Coba lagi.",
     "wrongCredentials": "Nama akun atau kata sandi salah. Coba lagi.",
     "notOwner": "Akun ini bukan akun pemilik.",
     "success": "Pendaftaran selesai",
@@ -221,6 +228,7 @@
     "webCleared": "Akses web {name} dicabut."
   },
   "pc": {
+    "pickPrinter": "Pilih printer",
     "enrollTitle": "Daftarkan komputer ini",
     "deviceNameField": "Nama komputer",
     "deviceNamePlaceholder": "Contoh: Komputer Kasir",
@@ -233,7 +241,8 @@
     "noStorage": "Browser ini tidak bisa menyimpan data Bolusi",
     "noStorageHint": "Buka Bolusi di jendela biasa Chrome, Edge, Firefox, atau Safari terbaru (bukan mode penyamaran).",
     "otherTab": "Bolusi sudah terbuka di tab lain",
-    "otherTabHint": "Tutup tab itu, lalu muat ulang halaman ini.",
+    "otherTabHint": "Tutup tab itu dulu.",
+    "reload": "Muat ulang",
     "backTo": "Kembali ke {name}",
     "otherPerson": "Bukan Anda?",
     "showPassword": "Tampilkan kata sandi",
@@ -302,7 +311,7 @@
       "micDenied": "Izin mikrofon belum aktif. Buka Pengaturan Windows › Privasi › Mikrofon.",
       "micFailed": "Mikrofon gagal menyala. Tutup aplikasi lain yang menggunakannya."
     },
-    "idleLocked": "Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan."
+    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan."
   },
   "limits": {
     "loadFailed": "Batas wewenang gagal dimuat.",
@@ -1885,10 +1894,13 @@
     "waitingTitle": "Menunggu persetujuan pemilik",
     "waitingBody": "Pemilik menyetujuinya di Pengaturan › Perangkat. Halaman ini terbuka otomatis setelah disetujui.",
     "checkAgain": "Periksa sekarang",
+    "stillWaiting": "Belum disetujui.",
     "cancelRequest": "Batalkan permintaan",
     "refusedTitle": "Permintaan ditolak",
     "refusedBody": "Pemilik menolak browser ini. Hubungi pemilik jika perlu, lalu minta lagi.",
-    "startAgain": "Mulai lagi"
+    "startAgain": "Mulai lagi",
+    "otherStore": "Browser ini masih berisi data toko lain. Keluar dari browser ini, lalu masuk lagi.",
+    "revoked": "Akses Bolusi di browser ini sudah dihentikan. Hubungi pemilik toko jika ini keliru."
   },
   "audit": {
     "title": "Riwayat perubahan",
@@ -1977,6 +1989,9 @@
       "roleLimitsChanged": "Batas wewenang diubah",
       "deviceEnrolled": "Perangkat didaftarkan",
       "deviceRenamed": "Nama perangkat diubah",
+      "deviceRequestApproved": "Permintaan perangkat disetujui",
+      "deviceRequestRefused": "Permintaan perangkat ditolak",
+      "deviceRequestWithdrawn": "Permintaan perangkat dibatalkan",
       "deviceRequested": "Pendaftaran perangkat diajukan",
       "deviceRevoked": "Perangkat diblokir",
       "storeCreated": "Toko ditambahkan",
@@ -1993,8 +2008,6 @@
       "authLogin": "Masuk dengan sandi",
       "permissionDenied": "Akses ditolak",
       "unknown": "Perubahan data karyawan",
-      "deviceRequestApproved": "Perangkat pribadi diizinkan",
-      "deviceRequestRefused": "Perangkat pribadi ditolak",
       "heldWorkAccepted": "Catatan tertahan diterima",
       "heldWorkDeclined": "Catatan tertahan ditolak"
     },

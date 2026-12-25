@@ -4,7 +4,7 @@
  * function is that function here too. `test/demo-money-twin.test.ts` does the same steps in the
  * made-up store and in the real module and fails where one refuses and the other does not.
  */
-import type { RuleRefusal } from '@bolusi/core';
+import { DomainError, type RuleRefusal } from '@bolusi/core';
 
 import { storeDayOf, type MediaRef } from '@bolusi/schemas';
 
@@ -37,6 +37,7 @@ import { demoLockedSettlements, demoSettlementCovers } from './demo-cards.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { dayStart, seesExpected } from './kas.js';
+import { methodNamed } from './queries.js';
 import type {
   CashCountRow,
   CashDrawer,
@@ -832,6 +833,17 @@ function saveAccount(book: DemoBook, input: Input, central: boolean): void {
   const saved = book.accounts.find((row) => row.id === input['accountId']);
   if (saved !== undefined && saved.central !== central) throw refuse('notThisStore');
   if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
+  if (input['active'] === false) return;
+  if (
+    methodNamed(book.accounts, {
+      id: saved?.id,
+      name: String(input['name']),
+      central,
+      storeIds: (input['storeIds'] as string[] | undefined) ?? [],
+    }) !== undefined
+  ) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'name', issue: 'already in use' });
+  }
 }
 
 function setFee(book: DemoBook, input: Input, central: boolean): void {

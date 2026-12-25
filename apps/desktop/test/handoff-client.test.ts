@@ -2,7 +2,7 @@
 // The PC's side of the phone handoff against a stand-in server: what it sends, and how the
 // server's answers reach the window.
 import type { HandoffAsk, HandoffPageLabels, HandoffWireEvent } from '@bolusi/schemas';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { HandoffEvent } from '../src/core/api.js';
 import { createHandoffClient } from '../src/core/handoff.js';
@@ -170,7 +170,10 @@ describe('the PC side of the phone handoff', () => {
     expect(naps).toEqual([1_000, 2_000]);
     push('ended');
     await settled();
+    // The drop is told once, and that the line is back.
     expect(events).toEqual([
+      { id: 'p1', type: 'cut' },
+      { id: 'p1', type: 'back' },
       { id: 'p1', type: 'paired' },
       { id: 'p1', type: 'expired' },
     ]);
@@ -208,5 +211,31 @@ describe('the PC side of the phone handoff', () => {
     });
     expect(await offline.pair(LABELS)).toEqual({ ok: false, problem: 'offline' });
     expect(await client(null).handoff.pair(LABELS)).toEqual({ ok: false, problem: 'offline' });
+  });
+
+  it('decodes a photo without Node, as the web app must in its worker', async () => {
+    const { handoff, push, events, settled } = client();
+    await handoff.pair(LABELS);
+    const from = vi.spyOn(Buffer, 'from');
+    push([{ n: 1, type: 'photo', seq: 3, jpeg: '/9j/' }]);
+    await settled();
+    expect(from.mock.calls.filter(([value]) => (value as unknown) === '/9j/')).toEqual([]);
+    from.mockRestore();
+    expect(events).toEqual([
+      { id: 'p1', type: 'photo', seq: 3, bytes: new Uint8Array([0xff, 0xd8, 0xff]) },
+    ]);
+    handoff.stop();
+  });
+
+  it('gives up on a line that takes the request and never answers', async () => {
+    const hanging = createHandoffClient({
+      baseUrl: BASE,
+      deviceToken: () => Promise.resolve('bdt_pc'),
+      emit: () => undefined,
+      fetchImpl: (() => new Promise(() => undefined)) as typeof fetch,
+      timeoutMs: 20,
+    });
+    expect(await hanging.pair(LABELS)).toEqual({ ok: false, problem: 'offline' });
+    await expect(hanging.ask('p1', { kind: 'signature', title: 'Tanda tangan' })).rejects.toThrow();
   });
 });

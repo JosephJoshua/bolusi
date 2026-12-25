@@ -5,12 +5,11 @@ import { useState } from 'react';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import type { Fee } from './bank-fees.js';
-import { nameKey } from './categories.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { useQrisConnection, type QrisConnectionControl } from './qris-hooks.js';
-import type { PaymentAccountRow } from './queries.js';
+import { methodNamed, type PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyStore } from './runtime.js';
 
 export const KIND_KEY: Readonly<Record<PaymentAccountKind, MoneyKey>> = {
@@ -168,23 +167,16 @@ export function usePaymentMethodForm(
   const noStore = picksStores && !everyStore && picked.length === 0;
 
   const others = useMoneyQuery(
-    (rt) => rt.query('paymentAccounts', { everyStore: access.central }),
-    'methodNames',
+    (rt) => rt.query('paymentAccounts', { everyStore: central }),
+    `methodNames:${String(central)}`,
   );
   // The counter picks a method by its name alone, so two on offer in one store need two names.
   const nameTaken =
     changed &&
     active &&
     others.status === 'ready' &&
-    others.data.rows.some(
-      (other) =>
-        other.id !== (account?.id ?? savedId) &&
-        nameKey(other.name) === nameKey(name) &&
-        (storeIds.length === 0 ||
-          !central ||
-          (other.central &&
-            (other.storeIds.length === 0 || other.storeIds.some((id) => storeIds.includes(id))))),
-    );
+    methodNamed(others.data.rows, { id: account?.id ?? savedId, name, central, storeIds }) !==
+      undefined;
 
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);

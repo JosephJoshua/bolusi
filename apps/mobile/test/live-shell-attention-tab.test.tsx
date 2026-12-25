@@ -37,6 +37,7 @@ import { __emitHardwareBack, __resetHardwareBack } from './doubles/react-native.
 import {
   bootFixture,
   closeClientDb,
+  declinePractice,
   COUNTER_REPAIR_PERMISSIONS,
   enrolledDevice,
   fireOn,
@@ -103,6 +104,7 @@ async function signedIn(
   await settle();
   expect(await submitPin(mounted, TEST_PIN)).toBe(true);
   expect(await waitUntil(() => mounted.query('repair.board.newIntake') !== null)).toBe(true);
+  await declinePractice(mounted);
   return mounted;
 }
 

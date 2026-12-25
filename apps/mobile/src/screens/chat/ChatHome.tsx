@@ -15,9 +15,11 @@ import {
   type StaffChatVideos,
   useStaffChatSearch,
 } from '@bolusi/modules/screen-kit';
+import { useOutOfSight } from '@bolusi/ui';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
+import { setConversationInFront } from '../../push/tap-source.js';
 
 import { namesOf } from '@bolusi/device/models/chat/rules';
 import { heldFinds } from '@bolusi/device/models/chat/search';
@@ -155,6 +157,13 @@ export function ChatHome({
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const [view, setView] = useState<ChatView>(initialView);
+  // What arrives in the conversation on screen is not notified over it.
+  const outOfSight = useOutOfSight();
+  const roomShown = view.kind === 'room' && !outOfSight ? view.id : null;
+  useEffect(() => {
+    setConversationInFront(roomShown);
+    return () => setConversationInFront(null);
+  }, [roomShown]);
   const askedNow = useRef({ asked, onOpened, state, canOversee });
   askedNow.current = { asked, onOpened, state, canOversee };
   const askedNonce = asked?.nonce ?? null;

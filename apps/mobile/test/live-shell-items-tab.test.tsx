@@ -41,6 +41,7 @@ import { __emitHardwareBack, __resetHardwareBack } from './doubles/react-native.
 import {
   bootFixture,
   closeClientDb,
+  declinePractice,
   COUNTER_REPAIR_PERMISSIONS,
   enrolledDevice,
   fireOn,
@@ -137,6 +138,7 @@ async function signedIn(
         mounted.query(storeKind === 'store' ? 'repair.board.newIntake' : 'inventory.list') !== null,
     ),
   ).toBe(true);
+  await declinePractice(mounted);
   return mounted;
 }
 

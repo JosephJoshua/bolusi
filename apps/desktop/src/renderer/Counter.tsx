@@ -39,6 +39,7 @@ import {
   SalesPricesCard,
   SalesRuntimeProvider,
   tsales,
+  type PrinterKind,
   type SaleDraftKeeping,
   type SellTo,
 } from '@bolusi/modules/sales/desktop';
@@ -136,6 +137,7 @@ import {
   type ChatPhotoParts,
   type StaffChatVideos,
   type StaffChatVoices,
+  useOnChange,
 } from '@bolusi/modules/screen-kit';
 import type { KasOpenTarget } from '@bolusi/modules/money';
 import {
@@ -187,6 +189,7 @@ import {
   SidebarToggle,
   useWebVoiceRecorder,
   type MenuItem,
+  ForgottenWhenHidden,
 } from '@bolusi/ui-web';
 import {
   ArrowLeftRight,
@@ -235,6 +238,7 @@ import {
 } from './settings/SettingsPage.js';
 import { DeviceSetupPage } from './setup/DeviceSetupPage.js';
 import { PrinterReminder } from './setup/PrinterReminder.js';
+import { PrintersDialog } from './PrintersDialog.js';
 import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
@@ -280,7 +284,8 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
 type Page =
   // Mulai: the few jobs of whoever works the counter or the bench.
   | { readonly kind: 'start' }
-  | { readonly kind: 'attention' }
+  /** `openId`: the request or flag a clicked notification is about. */
+  | { readonly kind: 'attention'; readonly openId?: string }
   | {
       readonly kind: 'chat';
       readonly conversationId?: string | undefined;
@@ -438,6 +443,8 @@ interface CounterProps {
   readonly onOpenSyncStatus?: (() => void) | undefined;
   /** This PC has no connection now, for the pages that work only online to say so as they open. */
   readonly offline?: boolean | undefined;
+  /** When this PC last synced: a new time says the server was just reached. */
+  readonly lastSyncAt?: number | null | undefined;
   /** This person's own changes the server refused, still to be looked at (Perlu dicek counts them). */
   readonly refused?: number | undefined;
   /** What Settings may do for this person besides the repair settings; the demo has only staff. */
@@ -540,6 +547,7 @@ function CounterPages({
   sync,
   onOpenSyncStatus,
   offline = false,
+  lastSyncAt = null,
   refused = 0,
   settings = {},
   restoredDraft,
@@ -569,6 +577,10 @@ function CounterPages({
   const visiting = stores?.visiting != null;
   const practising = practiceBar !== undefined;
   const storeSwitch = useStoreSwitch(stores ?? NO_STORE_VISITS, NOTHING);
+  // "Belum terhubung" over the page is about the try that made it: it goes once the line is back.
+  useEffect(() => {
+    if (!offline && storeSwitch.problem === 'offline') storeSwitch.dismiss();
+  }, [offline, lastSyncAt]);
   // A Beranda card of another store asked for its Kas: the visit's pages start there, once.
   const landsOnKas = visiting && visitLanding === 'kas';
   useEffect(() => {
@@ -807,6 +819,8 @@ function CounterPages({
   // "Gaji saya": everyone paid here reads their own, from the person menu.
   const showsOwnPay = pay !== null && opensOwnPay(pay);
   const [ownPayOpen, setOwnPayOpen] = useState(false);
+  // The printer a print needed, picked over the page it was asked on, which keeps its sale.
+  const [printerAsked, setPrinterAsked] = useState<PrinterKind | null>(null);
   // Absen for whoever works at this store.
   const showsClock = pay !== null && opensClock(pay) && !visiting;
   const [clockOpen, setClockOpen] = useState(false);
@@ -968,7 +982,7 @@ function CounterPages({
       : []),
   ];
   // The core reads whom the setup waits for just after the session opens; it may land after this.
-  useEffect(() => {
+  useOnChange(() => {
     if (setupPending) setPage({ kind: 'setup' });
   }, [setupPending]);
   const finishSetup = (): void => {
@@ -1071,11 +1085,13 @@ function CounterPages({
         return;
     }
   };
-  // Settings opens from the person menu too, as on the phone. Switching person leaves Settings
-  // as well; locking keeps everything as it is.
+  // Settings opens from the person menu too, as on the phone. Switching person and locking leave
+  // the page, so they ask about unsaved changes first.
   // A destructive item (the web app's "Keluar") goes last, apart from the rest.
-  const leaving = (item: MenuItem): MenuItem =>
-    item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) };
+  const leaving = (item: MenuItem): MenuItem => ({
+    ...item,
+    onSelect: () => leave(item.onSelect),
+  });
   // Offered to everyone: whoever has no Mulai learns their jobs from here.
   const practiceStart: PracticeStart = {
     tasks: jobsOf(placesShown, repair),
@@ -1282,10 +1298,9 @@ function CounterPages({
         return;
     }
   };
-  // A clicked notification opens its place. One about another store's request opens that store
-  // (a visit lands on its Perlu dicek); anything else of this store's is opened at home, so a visit
-  // is left first and the remounted pages open it.
+  // A clicked notification opens its place, in the store it is about.
   const openPushed = useRef<() => void>(NOTHING);
+  const pushStoreTried = useRef<number | null>(null);
   openPushed.current = () => {
     if (pushOpened === null) return;
     const { place } = pushOpened;
@@ -1295,39 +1310,44 @@ function CounterPages({
       if (chat !== undefined) go({ kind: 'chat', conversationId: place.params.conversationId });
       return;
     }
-    // A change the server refused is this device's own, whatever store is shown.
-    if (place.screen === 'conflicts') {
-      onPushOpened();
-      onOpenSyncStatus?.();
-      return;
-    }
     // The whole business's money, so whatever store is shown.
     if (place.screen === 'ahead') {
       onPushOpened();
       if (showsAhead) go({ kind: 'ahead' });
       return;
     }
+    // Another store's opens that store first; what names no store is this device's own store's. The
+    // pages of the store that opens take the place up, and one that does not open drops it.
     const here = stores?.visiting ?? stores?.home ?? null;
-    if (place.screen === 'approvals' || place.screen === 'reorder' || place.screen === 'messages') {
-      const there =
-        place.params.storeId === undefined || here === null || place.params.storeId === here.id
-          ? null
-          : storeSwitch.list.status === 'ready'
-            ? (storeSwitch.list.stores.find((store) => store.id === place.params.storeId) ?? null)
-            : null;
-      onPushOpened();
-      if (there !== null) storeSwitch.choose(there);
-      else if (place.screen === 'reorder') openFromBeranda('low', null, null);
-      else if (place.screen === 'messages') go({ kind: 'settings', section: 'messages' });
-      else if (showsAttention) go({ kind: 'attention' });
-      return;
-    }
-    if (visiting && stores !== undefined) {
-      storeSwitch.choose(stores.home);
+    const at =
+      'storeId' in place.params && place.params.storeId !== undefined
+        ? place.params.storeId
+        : stores?.home.id;
+    if (here !== null && at !== here.id) {
+      if (storeSwitch.list.status !== 'ready') return;
+      const there = storeSwitch.list.stores.find((store) => store.id === at);
+      const tried = pushStoreTried.current === pushOpened.nonce;
+      if (there === undefined || (tried && storeSwitch.problem !== null)) onPushOpened();
+      else if (!tried) {
+        pushStoreTried.current = pushOpened.nonce;
+        storeSwitch.choose(there);
+      }
       return;
     }
     onPushOpened();
     switch (place.screen) {
+      case 'approvals':
+        if (showsAttention) go({ kind: 'attention', openId: place.params.requestId });
+        return;
+      case 'conflicts':
+        if (showsAttention) go({ kind: 'attention', openId: place.params.conflictId });
+        return;
+      case 'reorder':
+        openFromBeranda('low', null, null);
+        return;
+      case 'messages':
+        go({ kind: 'settings', section: 'messages' });
+        return;
       case 'devices':
         if (settings.devices !== undefined) go({ kind: 'settings', section: 'devices' });
         return;
@@ -1382,9 +1402,10 @@ function CounterPages({
   );
   const pushNonce = pushOpened?.nonce ?? null;
   const storesReady = storeSwitch.list.status === 'ready';
+  const storeProblem = storeSwitch.problem;
   useEffect(() => {
     if (pushNonce !== null) openPushed.current();
-  }, [pushNonce, storesReady]);
+  }, [pushNonce, storesReady, storeProblem]);
   const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   // The search over every place shown here, each hit opened where its record lives.
@@ -2079,7 +2100,7 @@ function CounterPages({
               keeping={salesKeeping}
               receiptPrinter={saleReceipts}
               documentPrinter={documentPrinter}
-              onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+              onOpenPrinterSettings={setPrinterAsked}
               sellTo={page.sellTo ?? null}
             />
           </SalesRuntimeProvider>
@@ -2093,7 +2114,7 @@ function CounterPages({
             now={Date.now}
             receiptPrinter={saleReceipts}
             documentPrinter={documentPrinter}
-            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            onOpenPrinterSettings={setPrinterAsked}
             onSell={
               showsSale
                 ? (quote) => go({ kind: 'sell', sellTo: { nonce: Date.now(), quote } })
@@ -2109,7 +2130,7 @@ function CounterPages({
             now={Date.now}
             receiptPrinter={saleReceipts}
             documentPrinter={documentPrinter}
-            onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
+            onOpenPrinterSettings={setPrinterAsked}
             open={page.open}
             onOpenCustomer={(customerId) => jump(() => go({ kind: 'customers', customerId }))}
             onExchange={
@@ -2195,6 +2216,8 @@ function CounterPages({
         </InventoryRuntimeProvider>
       ) : page.kind === 'attention' && showsAttention ? (
         <AttentionPage
+          key={page.openId === undefined ? 'attention' : visit}
+          openId={page.openId}
           servisan={showsRepair}
           now={Date.now}
           refused={visiting ? 0 : refused}
@@ -2407,9 +2430,12 @@ function CounterPages({
         onCancel={() => setIntakeAsked(null)}
         testId="desktop.claimReplacesIntake"
       />
+      <PrintersDialog printer={printerAsked} onClose={() => setPrinterAsked(null)} />
       {ownPayOpen && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
+          <ForgottenWhenHidden>
+            <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
+          </ForgottenWhenHidden>
         </PayRuntimeProvider>
       ) : null}
       {clockOpen && showsClock && pay !== null ? (

@@ -227,6 +227,19 @@ export const correctCustomerDetailsInput = z
   .object({ customerId: z.string().min(1), name: zRequiredText(200), phone: zPhone })
   .strict();
 
+interface CustomerSaid {
+  readonly name: string;
+  readonly phone: string | null;
+}
+
+/** Of a customer's name and number, only what differs from `was`: a colleague may change the other. */
+function customerChange(was: CustomerSaid, now: CustomerSaid): Partial<CustomerSaid> {
+  return {
+    ...(now.name === was.name ? {} : { name: now.name }),
+    ...(now.phone === was.phone ? {} : { phone: now.phone }),
+  };
+}
+
 export async function correctCustomerDetailsHandler(
   input: z.output<typeof correctCustomerDetailsInput>,
   ctx: CommandContext,
@@ -245,7 +258,7 @@ export async function correctCustomerDetailsHandler(
         type: REPAIR_OP.customerDetailsCorrected,
         entityType: REPAIR_CUSTOMER_ENTITY,
         entityId: input.customerId,
-        payload: { name: input.name, phone: input.phone },
+        payload: customerChange(customer, input),
       }),
     ],
     result: { customerId: input.customerId },
@@ -281,7 +294,7 @@ export async function editCustomerHandler(
         type: REPAIR_OP.customerEdited,
         entityType: REPAIR_CUSTOMER_ENTITY,
         entityId: input.customerId,
-        payload: { name: input.name, phone: input.phone },
+        payload: customerChange(customer, input),
       }),
     ],
     result: { customerId: input.customerId },
@@ -1721,6 +1734,7 @@ export async function correctTicketDetailsHandler(
   // The customer's own record is corrected only when this servisan is all it names: another
   // servisan of theirs would be renamed too, and intake may have picked the wrong person. Then the
   // servisan moves to the customer the details name, found or made like at intake.
+  const said: CustomerSaid = { name: ticket.customerName, phone: ticket.customerPhone };
   if (customerChanged) {
     const known = await findSameCustomer(ctx, customer);
     if (known !== null && known.id !== ticket.customerId) {
@@ -1746,6 +1760,9 @@ export async function correctTicketDetailsHandler(
             payload: { name: customer.name, phone: customer.phone },
           }),
         );
+      } else {
+        changes['customer'] = customerChange(said, customer);
+        changes['customerWas'] = customerChange(customer, said);
       }
     }
   }
@@ -1797,7 +1814,7 @@ export async function correctTicketDetailsHandler(
         type: REPAIR_OP.customerDetailsCorrected,
         entityType: REPAIR_CUSTOMER_ENTITY,
         entityId: ticket.customerId,
-        payload: { name: customer.name, phone: customer.phone },
+        payload: customerChange(said, customer),
       }),
     );
   }

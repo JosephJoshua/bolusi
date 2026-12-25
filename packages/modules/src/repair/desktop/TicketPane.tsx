@@ -427,7 +427,8 @@ export function TicketPane({
           data.ticket === undefined ? (
             <StatePanel
               icon={SearchX}
-              title={t('core.errors.ENTITY_NOT_FOUND')}
+              title={t('core.notYetHere.title')}
+              hint={t('core.notYetHere.hint')}
               action={<Button label={t('core.action.close')} onClick={onClose} />}
               testId="repair.desk.ticket.missing"
             />

@@ -1,6 +1,8 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip';
 import type { ReactNode } from 'react';
 
+import { usePortalHost } from './PortalHost.js';
+
 /** Mount once near the root; every tooltip shares its delay. */
 export function TooltipProvider({ children }: { readonly children: ReactNode }): React.JSX.Element {
   return (
@@ -28,10 +30,11 @@ export function Tooltip({
   /** Shows nothing, for a label that is already fully on screen. */
   readonly disabled?: boolean;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   return (
     <RadixTooltip.Root {...(disabled ? { open: false } : {})}>
       <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
-      <RadixTooltip.Portal>
+      <RadixTooltip.Portal container={portalHost}>
         <RadixTooltip.Content
           side={side}
           sideOffset={6}

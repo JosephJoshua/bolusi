@@ -32,8 +32,8 @@ const PHONE_RECEIPT_WIDTH = 58;
 export interface PrintPlatform {
   /** The system print dialog: 'unconfirmed' where it cannot say whether it printed (Android). */
   print(page: PrintPage): Promise<'done' | 'cancelled' | 'unconfirmed'>;
-  /** Write the page as a PDF named after the job and open the share sheet. */
-  sharePdf(slip: SlipOutput): Promise<'done' | 'cancelled'>;
+  /** Write the page as a PDF named after the job and open the share sheet, which cannot say whether it was sent. */
+  sharePdf(slip: SlipOutput): Promise<'unconfirmed'>;
   readBase64(uri: string): Promise<string>;
   /** The phone's Bluetooth receipt printers; absent where the build has no Bluetooth. */
   readonly bluetooth?: BluetoothPort | undefined;

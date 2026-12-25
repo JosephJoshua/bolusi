@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { Tooltip } from './Tooltip.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface MenuItem {
   readonly key: string;
@@ -35,18 +36,19 @@ export function Menu({
   readonly header?: ReactNode;
   readonly align?: 'start' | 'end';
 }): React.JSX.Element {
-  // A tooltip still on its way as the menu opens would lie over it and take the first Escape.
+  const portalHost = usePortalHost();
   const [open, setOpen] = useState(false);
   return (
     <RadixMenu.Root open={open} onOpenChange={setOpen}>
       {tooltip === undefined ? (
         <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
       ) : (
+        // Over an open menu it would take the menu's Escape.
         <Tooltip label={tooltip.label} side={tooltip.side} disabled={open}>
           <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
         </Tooltip>
       )}
-      <RadixMenu.Portal>
+      <RadixMenu.Portal container={portalHost}>
         <RadixMenu.Content
           align={align}
           sideOffset={6}

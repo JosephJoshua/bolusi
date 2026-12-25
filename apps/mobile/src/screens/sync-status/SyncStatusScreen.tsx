@@ -71,6 +71,7 @@ import {
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  refusedOpIds,
   refusedOps,
   relativeLabel,
   showsRejectedSection,
@@ -176,7 +177,7 @@ export function SyncStatusScreen({
   const lead = syncLead(input, onMarkRejectedHandled !== undefined);
   // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
   // synced if taken in, refused if turned down.
-  const markHandled = (): void => onMarkRejectedHandled?.(refused.map((row) => row.opId));
+  const markHandled = (): void => onMarkRejectedHandled?.(refusedOpIds(input));
   const { icon, tone } = HERO[titleState];
 
   return (
@@ -546,6 +547,7 @@ const HERO: Record<SyncTitleState, { readonly icon: IconName; readonly tone: Her
   heldForOwner: { icon: 'pending', tone: 'neutral' },
   syncing: { icon: 'syncSyncing', tone: 'neutral' },
   offline: { icon: 'syncOffline', tone: 'neutral' },
+  unreached: { icon: 'syncOffline', tone: 'neutral' },
   attention: { icon: 'warning', tone: 'warning' },
 };
 

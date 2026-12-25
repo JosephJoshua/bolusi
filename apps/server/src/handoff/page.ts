@@ -373,6 +373,25 @@ poll();
 
 const PHONE_SIDEWAYS = `<svg viewBox="0 0 24 24" fill="none" stroke="#5b6170" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M18 11v2"/><path d="M8 3a6 6 0 0 1 8 0"/><path d="M15 2l1 1-1.2 1"/></svg>`;
 
+const HEAD = `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Bolusi</title>`;
+
+/** What the page's address shows once its code is over, taken by another phone, or wrong. */
+export function handoffGonePage(message: string, nonce: string): string {
+  return `<!doctype html>
+<html>
+<head>
+${HEAD}
+<style nonce="${nonce}">${STYLE}</style>
+</head>
+<body>
+<main><div class="center"><p>${escapeHtml(message)}</p></div></main>
+</body>
+</html>`;
+}
+
 export function handoffPage(
   labels: HandoffPageLabels,
   nonce: string,
@@ -383,10 +402,7 @@ export function handoffPage(
   return `<!doctype html>
 <html>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex">
-<title>Bolusi</title>
+${HEAD}
 <style nonce="${nonce}">${STYLE}</style>
 </head>
 <body data-w="${String(pad.width)}" data-h="${String(pad.height)}" data-strokes="${String(limits.strokes)}" data-points="${String(limits.points)}" data-video-bytes="${String(limits.videoBytes)}">

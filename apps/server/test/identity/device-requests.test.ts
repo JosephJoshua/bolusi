@@ -395,6 +395,64 @@ test('a refused browser is told so, and a wrong key or business finds nothing', 
   expect(registered).toBeUndefined();
 });
 
+test('a browser that gives up takes its request back, with its own secret only', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  const mine = { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key };
+  const waiting = async (): Promise<string[]> => {
+    const listed = await call('GET', '/v1/devices/requests', { bearer: owner });
+    return ((await listed.json()) as { requests: { id: string }[] }).requests.map((r) => r.id);
+  };
+
+  const guessed = await call('POST', '/v1/auth/claim/withdraw', {
+    body: { ...mine, key: `${b.key}x` },
+  });
+  expect(guessed.status).toBe(404);
+  expect(await waiting()).toEqual([requestId]);
+
+  const withdrawn = await call('POST', '/v1/auth/claim/withdraw', { body: mine });
+  expect(await withdrawn.json()).toEqual({ requestId, status: 'refused' });
+  expect(await waiting()).toEqual([]);
+  // An owner still looking at the old list cannot open a browser nobody waits for.
+  const late = await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: owner });
+  expect(await late.json()).toEqual({ requestId, status: 'refused' });
+  const claim = await call('POST', '/v1/auth/claim', { body: mine });
+  expect(await claim.json()).toEqual({ requestId, status: 'refused' });
+});
+
+test('a browser already collected cannot be withdrawn', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  await call('POST', `/v1/devices/requests/${requestId}/approve`, { bearer: owner });
+  const mine = { tenantId: p.tenantId, deviceId: b.body.deviceId, key: b.key };
+  expect((await call('POST', '/v1/auth/claim', { body: mine })).status).toBe(201);
+
+  const withdrawn = await call('POST', '/v1/auth/claim/withdraw', { body: mine });
+  expect(await withdrawn.json()).toEqual({ requestId, status: 'approved' });
+  const device = await h.idb.db
+    .selectFrom('devices')
+    .select('status')
+    .where('id', '=', b.body.deviceId)
+    .executeTakeFirstOrThrow();
+  expect(device.status).toBe('active');
+});
+
 test('someone without a PIN cannot ask: their browser could never be opened', async () => {
   const { p, owner, storeId } = await setup();
   const dewi = await seedUser(h, {

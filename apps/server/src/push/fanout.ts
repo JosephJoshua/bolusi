@@ -5,7 +5,7 @@
 //   sync     → active devices whose PULL SCOPE covers the accepted op (tenant + store match, or a
 //              tenant-wide op) AND that have no live realtime connection (the poke already covers
 //              connected devices, api/04-push §6), coalesced to ≤ 1 per device per 60 s.
-//   conflict → every active device of the conflict's store.
+//   conflict → the people who find it in Perlu dicek and may mark it checked, at its store.
 //   device   → active devices whose CURRENT PERSON holds `auth.device_read` at the store of the
 //              device the alert is about (owner devices): the owner of a personal phone, or whoever
 //              is signed in on a shared one (currentPeople).
@@ -14,8 +14,10 @@
 //   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
 //   approval → devices of the request's store whose current person can decide it (not the asker).
 //   reminder → the person who set it with Tanya AI, wherever they are the current person.
-//   part     → devices of the store whose current person holds a servisan waiting for a part that
-//              just came into the store's stock (a supplier delivery, a Kiriman's arrival).
+//   part     → the technician holding a servisan waiting for a part that just came into the
+//              store's stock (a supplier delivery, a Kiriman's arrival).
+// What concerns one store is told on that store's devices, and on the own phone or browser of the
+// people who work there, wherever it is kept (`peopleOfStore`).
 //
 // Dispatch is POST-COMMIT, fire-and-forget (api/04-push §6): a sender that throws never fails the
 // triggering request, and a push failure is logged, never surfaced as a sync error. The trigger
@@ -26,14 +28,19 @@
 // post-commit by the push pipeline). They receive a `PushDeliveryDeps` built once in `resolveDeps`.
 import {
   allowanceCovers,
-  PLATFORM_OP,
+  mayCheckConflict,
   PLATFORM_PERMISSION,
   type ReadScopeRegistry,
 } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { approvalKinds } from '@bolusi/modules';
 import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
-import { AHEAD_PERMISSIONS, REPAIR_PERMISSION, ticketsAwaitingParts } from '@bolusi/modules/repair';
+import {
+  AHEAD_PERMISSIONS,
+  mayCheckFlag,
+  REPAIR_PERMISSION,
+  ticketsAwaitingParts,
+} from '@bolusi/modules/repair';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import type { Locale } from '@bolusi/i18n';
@@ -56,6 +63,7 @@ import {
   composeChat,
   composeConflict,
   composeDevice,
+  composeDeviceBlocked,
   composeDeviceRequest,
   composeBooking,
   composeOrder,
@@ -74,7 +82,7 @@ import {
 import type { PushPort } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
 import { PERM } from '../identity/permissions.js';
-import { deviceReadSet } from '../sync/read-set.js';
+import { personalDeviceReadSet } from '../sync/read-set.js';
 
 /** api/02-auth §... permission a `device`-category recipient's user must hold (api/04-push §3). */
 const DEVICE_READ = 'auth.device_read';
@@ -140,58 +148,51 @@ interface Recipient {
   readonly web?: OutgoingPush['web'];
 }
 
-/** A store's device with its token: what its read set is worked out from. */
-interface StoreRecipient extends Recipient {
-  readonly storeId: string | null;
-  readonly personalUserId: string | null;
-}
-
 /** Active devices with a registered token whose pull scope covers an op with `opStoreId`
  *  (api/01-sync §4.3): a tenant-wide op (`opStoreId = null`) reaches every device; a store op
  *  reaches only that store's devices. Store-less/system devices do NOT match a specific store. */
-async function scopedRecipients(db: TenantDb, opStoreId: string | null): Promise<StoreRecipient[]> {
+async function scopedRecipients(db: TenantDb, opStoreId: string | null): Promise<Recipient[]> {
   let q = db
     .selectFrom('pushTokens as pt')
     .innerJoin('devices as d', 'd.id', 'pt.deviceId')
     .leftJoin('userPrefs as up', 'up.userId', 'pt.userId')
-    .select([
-      'pt.deviceId as deviceId',
-      'pt.expoPushToken as token',
-      'up.locale as locale',
-      'd.storeId as storeId',
-      'd.personalUserId as personalUserId',
-    ])
+    .select(['pt.deviceId as deviceId', 'pt.expoPushToken as token', 'up.locale as locale'])
     .where('d.status', '=', 'active');
   if (opStoreId !== null) q = q.where('d.storeId', '=', opStoreId);
   return q.execute();
 }
 
-/** The read permissions of the changes a conflict is about (the pull sends it with them alone). */
-async function conflictReads(
+/** What a conflict is about: its kind, who made its changes, and what may read them. */
+async function conflictAbout(
   db: TenantDb,
   conflictId: string,
   readScope: ReadScopeRegistry,
-): Promise<readonly string[]> {
-  const detection = await db
-    .selectFrom('operations')
-    .select('payload')
-    .where('type', '=', PLATFORM_OP.conflictDetected)
-    .where('entityId', '=', conflictId)
+): Promise<{
+  readonly conflictKey: string;
+  readonly authors: readonly string[];
+  readonly reads: readonly string[];
+} | null> {
+  const row = await db
+    .selectFrom('conflicts')
+    .select(['conflictKey', 'opAId', 'opBId', 'authorsJson'])
+    .where('id', '=', conflictId)
     .executeTakeFirst();
-  const payload = detection?.payload as { opAId?: string; opBId?: string } | undefined;
-  const ids = [payload?.opAId, payload?.opBId].filter((id): id is string => id !== undefined);
-  if (ids.length === 0) return [];
+  if (row === undefined) return null;
   const subjects = await db
     .selectFrom('operations')
     .select('type')
-    .where('id', 'in', ids)
+    .where('id', 'in', [row.opAId, row.opBId])
     .execute();
   const reads = new Set<string>();
   for (const { type } of subjects) {
     const read = readScope.readPermissionFor(type);
     if (typeof read === 'string') reads.add(read);
   }
-  return [...reads];
+  return {
+    conflictKey: row.conflictKey,
+    authors: row.authorsJson === null ? [] : (JSON.parse(row.authorsJson) as string[]),
+    reads: [...reads],
+  };
 }
 
 /** Build outgoing messages from recipients + a per-recipient composer. */
@@ -281,12 +282,13 @@ export async function sendSyncWake(
 }
 
 /**
- * `conflict` surfaced (api/04-push §3; 03-state-machines §7). Targets every active device of the
- * conflict's store (a tenant-wide conflict — `storeId = null` — reaches every device). `deps.ts`
- * binds this as `onConflictSurfaced`'s default (task 134); the push pipeline fires it once per
- * surfaced conflict, AFTER the push transaction commits (pipeline.ts). Conflict detection itself is
- * enabled by a `SystemKeyStore` (SYSTEM_KEY_DIR); with detection off, nothing surfaces and this
- * never runs.
+ * `conflict` surfaced (api/04-push §3; 03-state-machines §7): tells the people who can act on it, as
+ * Perlu dicek lists it (repair `mayCheckFlag`, core `mayCheckConflict`): they may read what it is
+ * about and mark that kind checked at its store, and it is not about their own change, unless they
+ * are the main owner. A kind Perlu dicek never lists is told to nobody. `deps.ts` binds this as
+ * `onConflictSurfaced`'s default (task 134); the push pipeline fires it once per surfaced conflict,
+ * AFTER the push transaction commits (pipeline.ts). A business-wide conflict (`storeId = null`) is
+ * judged at each person's own store.
  */
 export async function sendConflictSurfaced(
   deps: PushDeliveryDeps,
@@ -294,20 +296,38 @@ export async function sendConflictSurfaced(
   readScope: ReadScopeRegistry,
 ): Promise<void> {
   try {
-    const recipients = await deps.forTenant(conflict.tenantId, async (db) => {
-      // Only to devices that may read the changes it is about: the same devices its record syncs to.
-      const needed = await conflictReads(db, conflict.conflictId, readScope);
-      const all = await scopedRecipients(db, conflict.storeId);
-      const kept: Recipient[] = [];
-      for (const r of all) {
-        const reads = new Set(await deviceReadSet(db, conflict.tenantId, r, readScope));
-        if (needed.every((read) => reads.has(read))) kept.push(r);
+    const messages = await deps.forTenant(conflict.tenantId, async (db) => {
+      const about = await conflictAbout(db, conflict.conflictId, readScope);
+      if (about === null) return [];
+      const { tenantId, storeId } = conflict;
+      const people =
+        storeId === null
+          ? await currentPeople(db, deps.now())
+          : await peopleOfStore(db, deps.now(), storeId);
+      const checkers: Recipient[] = [];
+      for (const person of people) {
+        const at = storeId ?? person.storeId;
+        const directory = await loadUserDirectory(db, tenantId, person.userId);
+        const reader = {
+          hasPermission: (permissionId: string) =>
+            evaluateWithDirectory(directory, {
+              userId: person.userId,
+              tenantId,
+              storeId: at,
+              permissionId,
+            }).allowed,
+        };
+        if (!mayCheckFlag(about.conflictKey, reader)) continue;
+        if (!mayCheckConflict(about, { userId: person.userId, ...reader })) continue;
+        const reads = new Set(
+          await personalDeviceReadSet(db, tenantId, person.userId, at, readScope),
+        );
+        if (about.reads.every((read) => reads.has(read))) checkers.push(person);
       }
-      return kept;
+      return outgoing(checkers, (r) =>
+        composeConflict(conflict.conflictId, storeId, resolveLocale(localeRow(r))),
+      );
     });
-    const messages = outgoing(recipients, (r) =>
-      composeConflict(conflict.conflictId, resolveLocale(localeRow(r))),
-    );
     await dispatch(deps, conflict.tenantId, 'conflict', messages);
   } catch (err) {
     deps.logger?.({
@@ -323,11 +343,12 @@ export async function sendConflictSurfaced(
  * `device` alert (api/04-push §3): a device anomaly/revocation about `aboutDeviceId`. Targets active
  * devices whose current person may read that device, as the device list decides it: holding
  * `auth.device_read` at the store of the device the alert is about, or tenant-wide for a device with
- * no store. A shared device nobody is signed in on gets none. The anomaly path calls this.
+ * no store. A shared device nobody is signed in on gets none. `blockedBy` is who blocked it: they are
+ * not told, and the others read that it was blocked. The anomaly path calls this without it.
  */
 export async function sendDeviceAlert(
   deps: PushDeliveryDeps,
-  params: { tenantId: string; aboutDeviceId: string },
+  params: { tenantId: string; aboutDeviceId: string; blockedBy?: string },
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
@@ -339,6 +360,7 @@ export async function sendDeviceAlert(
       const storeId = about?.storeId ?? null;
       const eligible: PersonRecipient[] = [];
       for (const c of await currentPeople(db, deps.now())) {
+        if (c.userId === params.blockedBy) continue;
         const granted = await storesGranting(db, {
           userId: c.userId,
           tenantId: params.tenantId,
@@ -349,7 +371,10 @@ export async function sendDeviceAlert(
         }
       }
       return outgoing(eligible, (r) =>
-        composeDevice(params.aboutDeviceId, resolveLocale(localeRow(r))),
+        (params.blockedBy === undefined ? composeDevice : composeDeviceBlocked)(
+          params.aboutDeviceId,
+          resolveLocale(localeRow(r)),
+        ),
       );
     });
     await dispatch(deps, params.tenantId, 'device', messages);
@@ -420,12 +445,8 @@ interface PersonRecipient extends Recipient {
  * A shared device nobody is signed in on gets none. The token's registrant is not read: on a shared
  * device that is whoever registered it last, who may have signed out since.
  */
-async function currentPeople(
-  db: TenantDb,
-  now: number,
-  storeId?: string,
-): Promise<PersonRecipient[]> {
-  let q = db
+async function currentPeople(db: TenantDb, now: number): Promise<PersonRecipient[]> {
+  const q = db
     .selectFrom('pushTokens as pt')
     .innerJoin('devices as d', 'd.id', 'pt.deviceId')
     .select([
@@ -435,9 +456,8 @@ async function currentPeople(
       'd.personalUserId as personalUserId',
     ])
     .where('d.status', '=', 'active');
-  if (storeId !== undefined) q = q.where('d.storeId', '=', storeId);
   // Browsers of the web back office: each is its person's own, told by Web Push (web-push.ts).
-  let browsers = db
+  const browsers = db
     .selectFrom('webPushSubscriptions as w')
     .innerJoin('devices as d', 'd.id', 'w.deviceId')
     .select([
@@ -449,7 +469,6 @@ async function currentPeople(
       'd.personalUserId as personalUserId',
     ])
     .where('d.status', '=', 'active');
-  if (storeId !== undefined) browsers = browsers.where('d.storeId', '=', storeId);
   const devices: (Omit<PersonRecipient, 'locale' | 'userId' | 'personal'> & {
     readonly personalUserId: string | null;
   })[] = [
@@ -504,6 +523,25 @@ async function currentPeople(
           .execute();
   const localeOf = new Map(prefs.map((p) => [p.userId, p.locale]));
   return people.map((p) => ({ ...p, locale: localeOf.get(p.userId) ?? null }));
+}
+
+/**
+ * Who hears about one store: the current person of each of its devices, and whoever works there on
+ * their own phone or browser wherever it is kept (an owner of several stores, a colleague shared by
+ * two), since the push names the store and the tap opens it. A shared device of another store is not
+ * told: it belongs to its own store.
+ */
+async function peopleOfStore(
+  db: TenantDb,
+  now: number,
+  storeId: string,
+): Promise<PersonRecipient[]> {
+  const people: PersonRecipient[] = [];
+  for (const person of await currentPeople(db, now)) {
+    if (person.storeId !== storeId && !person.personal) continue;
+    if (await usableOnDevice(db, { storeId }, person.userId)) people.push(person);
+  }
+  return people;
 }
 
 /**
@@ -586,12 +624,8 @@ export function scheduleApprovalPush(
 /**
  * Tell a waiting request to the people who can decide it, as Perlu dicek reads it (approvals
  * `decisionNeeds`): not the asker, holding the decision's and its command's permission at the
- * request's store, within their limit for what approving counts, and working there. The devices of
- * that store whose current person is such a decider (`currentPeople`), and such a decider's own phone
- * wherever it is kept: an owner of several stores answers from it by opening the request's store (a
- * store visit), which the tap does, so the push names that store. A shared device of another store
- * is not told: its decisions belong to its own store. A request no longer waiting, or whose record
- * moved on, is told to nobody.
+ * request's store, within their limit for what approving counts, and working there
+ * (`peopleOfStore`). A request no longer waiting, or whose record moved on, is told to nobody.
  */
 export async function sendApprovalRequested(
   deps: PushDeliveryDeps,
@@ -636,10 +670,8 @@ export async function sendApprovalRequested(
       );
       if (needs === null) return [];
       const deciders: Recipient[] = [];
-      for (const c of await currentPeople(db, deps.now())) {
-        if (c.storeId !== request.storeId && !c.personal) continue;
+      for (const c of await peopleOfStore(db, deps.now(), request.storeId)) {
         if (c.userId === request.requestedBy) continue;
-        if (!(await usableOnDevice(db, { storeId: request.storeId }, c.userId))) continue;
         const directory = await loadUserDirectory(db, params.tenantId, c.userId);
         const query = { userId: c.userId, tenantId: params.tenantId, storeId: request.storeId };
         const holds = needs.permissions.every(
@@ -679,8 +711,8 @@ export async function sendApprovalRequested(
 
 /**
  * `part` (owner decision 2026-12-09): `itemIds` came into `storeId`'s stock. Tells the technician
- * holding each of the store's servisan waiting for one of them, on the devices of that store they are
- * the current person of, while they still work there. One push per servisan.
+ * holding each of the store's servisan waiting for one of them, while they still work there
+ * (`peopleOfStore`). One push per servisan.
  */
 export async function sendPartArrived(
   deps: PushDeliveryDeps,
@@ -694,13 +726,14 @@ export async function sendPartArrived(
         params.itemIds,
       );
       if (waiting.length === 0) return [];
-      const people = await currentPeople(db, deps.now(), params.storeId);
+      const people = await peopleOfStore(db, deps.now(), params.storeId);
       const out: OutgoingPush[] = [];
       for (const ticket of waiting) {
-        if (!(await usableOnDevice(db, { storeId: params.storeId }, ticket.technicianId))) continue;
         const theirs = people.filter((p) => p.userId === ticket.technicianId);
         out.push(
-          ...outgoing(theirs, (r) => composePart(ticket.ticketId, resolveLocale(localeRow(r)))),
+          ...outgoing(theirs, (r) =>
+            composePart(ticket.ticketId, params.storeId, resolveLocale(localeRow(r))),
+          ),
         );
       }
       return out;
@@ -718,7 +751,7 @@ export async function sendPartArrived(
 
 /**
  * A customer agreed to or declined a price change on their status page: told to whoever asked for
- * the change and the servisan's technician, on the devices they can use in its store.
+ * the change and the servisan's technician, while they work in its store (`peopleOfStore`).
  */
 export async function sendPriceAnswered(
   deps: PushDeliveryDeps,
@@ -731,13 +764,14 @@ export async function sendPriceAnswered(
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
-      const people = await currentPeople(db, deps.now(), params.storeId);
+      const people = await peopleOfStore(db, deps.now(), params.storeId);
       const out: OutgoingPush[] = [];
       for (const userId of new Set(params.userIds)) {
-        if (!(await usableOnDevice(db, { storeId: params.storeId }, userId))) continue;
         const theirs = people.filter((p) => p.userId === userId);
         out.push(
-          ...outgoing(theirs, (r) => composePrice(params.ticketId, resolveLocale(localeRow(r)))),
+          ...outgoing(theirs, (r) =>
+            composePrice(params.ticketId, params.storeId, resolveLocale(localeRow(r))),
+          ),
         );
       }
       return out;
@@ -753,7 +787,7 @@ export async function sendPriceAnswered(
   }
 }
 
-/** Tell everyone who may do `permissionId` in a store, on the devices they use there. */
+/** Tell everyone who may do `permissionId` in a store (`peopleOfStore`). */
 async function tellHolders(
   deps: PushDeliveryDeps,
   params: {
@@ -768,7 +802,7 @@ async function tellHolders(
   try {
     const messages = await deps.forTenant(tenantId, async (db) => {
       const holders: Recipient[] = [];
-      for (const person of await currentPeople(db, deps.now(), storeId)) {
+      for (const person of await peopleOfStore(db, deps.now(), storeId)) {
         const { userId } = person;
         if (await hasPermission(db, { userId, tenantId, storeId, permissionId })) {
           holders.push(person);
@@ -804,7 +838,7 @@ export function sendLinkOrder(
   return tellHolders(
     deps,
     { tenantId, storeId, permissionId: SALES_PERMISSION.sell, category: 'order' },
-    (locale) => composeOrder(quoteId, kind, locale),
+    (locale) => composeOrder(quoteId, storeId, kind, locale),
   );
 }
 
@@ -820,7 +854,7 @@ export function sendBookingRequested(
   return tellHolders(
     deps,
     { tenantId, storeId, permissionId: REPAIR_PERMISSION.intake, category: 'booking' },
-    (locale) => composeBooking(bookingId, locale),
+    (locale) => composeBooking(bookingId, storeId, locale),
   );
 }
 
