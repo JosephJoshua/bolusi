@@ -86,6 +86,15 @@ test('a new category needs a format that names only its fields', async ({ page }
   await expect(page.getByText('Speaker').first()).toBeVisible();
 });
 
+test('a name another category has is refused where it is typed', async ({ page }) => {
+  await openCategories(page);
+  await tap(page, 'inventory.categories.primary');
+  await page.getByTestId('inventory.categoryForm.name.field').first().fill('lcd ');
+  await tap(page, 'inventory.categoryForm.primary');
+  await expect(page.getByText('Kategori ini sudah ada.').first()).toBeVisible();
+  await shoot(page, 'name-taken');
+});
+
 test('archiving and restoring a category say so', async ({ page }) => {
   await openCategories(page);
   await tap(page, 'inventory.categories.row.cat-bat');

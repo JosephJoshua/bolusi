@@ -8,6 +8,8 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   // Products with options (rules.ts requireSoundOption).
   'optionInvalid',
   'optionTaken',
+  // Its stocked field told options apart (rules.ts categoryEditedRule).
+  'categoryHasOptions',
   'itemNotFound',
   'itemArchived',
   // Jasa (rules.ts requireStocked, requireSoundService): sold with no stock, fixed once made.

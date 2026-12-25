@@ -258,6 +258,9 @@ export function PartList({
     nameOf: (row) => row.name,
   });
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
+  // Nor does a Jasa, which has nothing to stick one on.
+  const services = new Set((loaded?.rows ?? []).filter((r) => r.service).map((r) => r.id));
+  const labelRows = tickedRows.filter((row) => !services.has(row.id));
   // On the slow view and Tidak dipesan lagi, ordering is the step to take, in place of a move.
   const orderingView =
     filter.stock === 'slow' || filter.stock === 'notOrdered' ? filter.stock : null;
@@ -324,13 +327,13 @@ export function PartList({
                   />
                 </View>
               ) : null}
-              {printsLabels ? (
+              {printsLabels && labelRows.length > 0 ? (
                 <View style={styles.manyAction}>
                   <Button
                     label={ti('inventory.label.action')}
                     variant={canManage ? 'secondary' : 'primary'}
                     disabled={ticks.busy}
-                    onPress={() => ticks.onLabels?.(tickedRows)}
+                    onPress={() => ticks.onLabels?.(labelRows)}
                     fill
                     testID={`${testID}.many.labels`}
                   />

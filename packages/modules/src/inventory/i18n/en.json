@@ -121,7 +121,8 @@
     "notConsignedHere": "This item is not Titip jual from this supplier.",
     "consignmentBackdated": "This device’s clock is behind. Check the clock and try again.",
     "ownerNotYours": "Only the server records whose goods a movement is.",
-    "replacedStands": "The transfer it replaces is not cancelled yet."
+    "replacedStands": "The transfer it replaces is not cancelled yet.",
+    "categoryHasOptions": "Items in this category keep stock per option, so its stock field can’t be removed or changed."
   },
   "list": {
     "requested": "{count} already requested",
@@ -208,7 +209,10 @@
     "optionTitle": "Add options",
     "optionsHint": "Each {label} becomes its own item with its own stock.",
     "optionsEmpty": "Pick a {label} first.",
-    "optionsNames": "Items to add"
+    "optionsNames": "Items to add",
+    "nameUsed": "“{name}” is already on the list. To add stock, open that item.",
+    "barcodeShared": "Every option gets this barcode. When it is scanned, pick one of them.",
+    "productName": "Product name"
   },
   "count": {
     "title": "Correct stock",
@@ -386,7 +390,8 @@
       "phonesTwice": "One phones field is enough.",
       "formatUnknown": "The format names a field that doesn’t exist: {label}.",
       "formatEmpty": "Write the name format.",
-      "formatStocked": "The name must include {label} so each option can be told apart."
+      "formatStocked": "The name must include {label} so each option can be told apart.",
+      "nameTaken": "This category already exists."
     },
     "dragHandle": "Drag to reorder",
     "moveUp": "Move up",
@@ -451,7 +456,11 @@
       "phoneUnknown": "{phones} is not in the phone list yet, so it is saved as typed.",
       "phoneNear": "{phones} is not in the phone list yet. Did you mean {near}?",
       "wholeNumber": "Write a whole number, such as 5.",
-      "nameOrFields": "Fill in the fields or type a name first."
+      "nameOrFields": "Fill in the fields or type a name first.",
+      "sameAsRow": "Same as row {n}.",
+      "nameListed": "“{name}” is already on the list.",
+      "barcodeListed": "{name} already uses this barcode.",
+      "excelNumber": "Excel cut this barcode short. Set its column to Text, then copy again."
     },
     "saved": "{count} items saved.",
     "left": "{count} rows not saved yet; check the ones marked red.",
@@ -469,7 +478,8 @@
     "switchTitle": "Change category?",
     "switchMessage": "Rows not saved yet will be removed.",
     "switchConfirm": "Change",
-    "leaveMessage": "Rows not saved yet will be lost."
+    "leaveMessage": "Rows not saved yet will be lost.",
+    "ignored": "Columns left out: {headings}."
   },
   "transfer": {
     "section": "Transfers",
@@ -1020,7 +1030,8 @@
       "variantsApart": "Variant becomes its own item",
       "twice": "Duplicate row",
       "stockedHere": "Already here, stock not added",
-      "storePrice": "This store’s price"
+      "storePrice": "This store’s price",
+      "archived": "Archived. Make it active in Items, then import again"
     },
     "empty": "None.",
     "file": "File: {name}",
@@ -1046,7 +1057,8 @@
       "categories": "{count} new categories created",
       "skip": "{count} skipped",
       "noted": "{count} to look at"
-    }
+    },
+    "leaveSaving": "The import is still running. If you leave, its result won’t be shown."
   },
   "shippingPrice": {
     "section": "Shipping price",

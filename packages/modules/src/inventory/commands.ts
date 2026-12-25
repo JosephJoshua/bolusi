@@ -9,6 +9,9 @@ import {
   cleanTags,
   cleanValues,
   formatItemName,
+  optionBase,
+  optionName,
+  productsByBase,
   MAX_FIELD_VALUE,
   stockedField,
   zCategoryShape,
@@ -197,7 +200,9 @@ export const addItemsInput = z
 /**
  * Add a run of items at once, as the PC's table does, each with how many are on the shelf. All or
  * none: one save never leaves half a sheet behind, and an item never lands without its count. A
- * count needs `inventory.count` like any count, which the runtime checks per op.
+ * count needs `inventory.count` like any count, which the runtime checks per op. In a category with a
+ * stocked field, items that differ only in its value are one product's options, joining the product
+ * the list already has by that name.
  */
 export async function addItemsHandler(
   input: z.output<typeof addItemsInput>,
@@ -214,15 +219,35 @@ export async function addItemsHandler(
   };
   const ops: OpDraft[] = [];
   const itemIds: string[] = [];
+  const products = new Map<string, Promise<Map<string, string>>>();
+  const productFor = async (details: PartDetailsInput): Promise<string | null> => {
+    if (details.categoryId === null) return null;
+    const category = await load(details.categoryId);
+    if (stockedField(category) === null) return null;
+    const base = optionBase(category, details, details.fits);
+    if (base === null || base === '') return null;
+    let known = products.get(category.id);
+    if (known === undefined) {
+      known = ctx
+        .query(itemsInCategoryQuery, { categoryId: category.id })
+        .then(({ rows }) => productsByBase(category, rows));
+      products.set(category.id, known);
+    }
+    const byBase = await known;
+    const productId = byBase.get(base) ?? ctx.newId();
+    byBase.set(base, productId);
+    return productId;
+  };
   for (const { counted, ...details } of input.items) {
     const itemId = ctx.newId();
+    const productId = details.productId ?? (await productFor(details));
     itemIds.push(itemId);
     ops.push(
       ctx.op({
         type: INVENTORY_OP.itemAdded,
         entityType: INVENTORY_ITEM_ENTITY,
         entityId: itemId,
-        payload: await itemPayload(ctx, details, load),
+        payload: await itemPayload(ctx, { ...details, productId }, load),
       }),
     );
     if (counted > 0) {
@@ -304,6 +329,8 @@ export async function addOptionsHandler(
         entityId: itemId,
         payload: await itemPayload(ctx, {
           ...details,
+          // A typed name is the product's: each option is told apart by its value after it.
+          name: details.nameAuto ? details.name : optionName(details.name, value),
           values: field === null ? details.values : { ...details.values, [field.id]: [value] },
           productId,
         }),

@@ -5,13 +5,20 @@
 import { initI18n } from '@bolusi/i18n';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { DomainError } from '@bolusi/core';
+import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 
-import { bulkColumns, readRow, splitList, type RowContext } from '../src/inventory/bulk-entry.js';
+import {
+  bulkColumns,
+  readCount,
+  readRow,
+  splitList,
+  type RowContext,
+} from '../src/inventory/bulk-entry.js';
+import { markRepeats } from '../src/inventory/bulk-form.js';
 import type { CategoryField } from '../src/inventory/categories.js';
 import type { CategoryRow } from '../src/inventory/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -106,6 +113,91 @@ describe('addItems', () => {
   });
 });
 
+const CASES = {
+  name: 'Softcase',
+  isPart: false,
+  fields: [
+    { id: 'hp', label: 'HP', kind: 'phones', options: [] },
+    { id: 'w', label: 'Warna', kind: 'one', options: ['Hitam', 'Biru'], stocked: true },
+  ],
+  nameFormat: 'Softcase {HP} {Warna}',
+};
+
+describe('addItems in a category with stock per option', () => {
+  const setup = async (seed: number) => {
+    const h = await harness(seed);
+    const { categoryId } = (await h.runInventory('addCategory', CASES, h.ownerId)) as {
+      categoryId: string;
+    };
+    const add = async (items: readonly object[]) => {
+      const { itemIds } = (await h.runInventory(
+        'addItems',
+        { items: items.map((item) => ({ categoryId, ...item })) },
+        h.storeOwnerId,
+      )) as { itemIds: string[] };
+      return Promise.all(
+        itemIds.map(
+          async (itemId) => (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0]!,
+        ),
+      );
+    };
+    return { h, add };
+  };
+  const colour = (warna: string, model: string) => ({
+    nameAuto: true,
+    values: { w: [warna] },
+    fits: [{ brand: 'Apple', model }],
+  });
+
+  test('rows that differ only in the option are one product', async () => {
+    const { add } = await setup(7604);
+    const [hitam, biru, other] = await add([
+      { ...colour('Hitam', 'iPhone 13'), counted: 3 },
+      colour('Biru', 'iPhone 13'),
+      colour('Hitam', 'iPhone 14'),
+    ]);
+    expect(hitam!['productId']).toEqual(expect.any(String));
+    expect(biru!['productId']).toBe(hitam!['productId']);
+    expect(other!['productId']).not.toBe(hitam!['productId']);
+    expect(hitam!['onHand']).toBe(3);
+  });
+
+  test('a later sheet joins the product already listed, and the same option again is refused', async () => {
+    const { h, add } = await setup(7605);
+    const [hitam] = await add([colour('Hitam', 'iPhone 13')]);
+    const [biru] = await add([colour('Biru', 'iPhone 13')]);
+    expect(biru!['productId']).toBe(hitam!['productId']);
+    const again = await add([colour('Hitam', 'iPhone 13')]).catch((e: unknown) => e);
+    expect(refusalKeyOf(again)).toBe('inventory.refusal.optionTaken');
+    expect((await h.queryInventory('listItems', {}, h.ownerId)).rows).toHaveLength(2);
+  });
+
+  test('typed names join by what is left without the option', async () => {
+    const { add } = await setup(7606);
+    const [a, b] = await add([
+      { name: 'Case motif Hitam', values: { w: ['Hitam'] } },
+      { name: 'Case motif Biru', values: { w: ['Biru'] } },
+    ]);
+    expect(b!['productId']).toBe(a!['productId']);
+  });
+});
+
+test('sameItems finds active items by name or barcode, whatever the case', async () => {
+  const h = await harness(7607);
+  await h.runInventory(
+    'addItems',
+    { items: [{ name: 'Lem B7000', barcode: 'ABC1' }, { name: 'Obeng' }] },
+    h.storeOwnerId,
+  );
+  const ask = async (names: string[], barcodes: string[]) =>
+    (await h.queryInventory('sameItems', { names, barcodes }, h.ownerId)).rows.map(
+      (row) => row['name'],
+    );
+  expect(await ask(['lem b7000'], [])).toEqual(['Lem B7000']);
+  expect(await ask([], ['abc1'])).toEqual(['Lem B7000']);
+  expect(await ask(['Lem'], ['x'])).toEqual([]);
+});
+
 const CATEGORY: CategoryRow = {
   id: 'cat-lcd',
   ...LCD,
@@ -192,6 +284,49 @@ describe('reading a row of the sheet', () => {
     const row = readRow({ 'field.q': 'OEM', stock: '2,5' }, ctx());
     expect(row.ready).toBe(false);
     expect(row.problems['stock']).toMatchObject({ tone: 'danger' });
+  });
+
+  test('stock reads as Excel writes it: thousands and trailing zeros', () => {
+    const counted = (stock: string) => readRow({ 'field.q': 'OEM', stock }, ctx()).item.counted;
+    expect(['1.500', '10,0', '10.00', '1.250.000', ' 7 '].map(readCount)).toEqual([
+      1500, 10, 10, 1_250_000, 7,
+    ]);
+    expect(['1.5', '2,5', '-1', 'habis'].map(readCount)).toEqual([null, null, null, null]);
+    expect(counted('1.500')).toBe(1500);
+  });
+
+  test('a barcode Excel cut to a power of ten stops the row', () => {
+    for (const barcode of ['8,99123E+12', '8.99123E+12', '9E+12']) {
+      const row = readRow({ 'field.q': 'OEM', barcode }, ctx());
+      expect(row.ready).toBe(false);
+      expect(row.problems['barcode']).toMatchObject({ tone: 'danger' });
+    }
+    expect(readRow({ 'field.q': 'OEM', barcode: '8991234567890' }, ctx()).ready).toBe(true);
+  });
+
+  test('a row with only codes or stock has no name yet, so it does not save as “LCD”', () => {
+    const row = readRow({ code: 'X1', stock: '3' }, ctx());
+    expect(row).toMatchObject({ builtName: '', ready: false });
+    expect(row.problems['name']).toMatchObject({ tone: 'danger' });
+  });
+
+  test('names and barcodes said twice, or already listed, are marked without stopping the row', () => {
+    const read = [
+      { name: 'Lem B7000', barcode: '1' },
+      { name: 'lem  b7000' },
+      { name: 'Obeng', barcode: '1' },
+      { name: 'Pinset' },
+    ].map((cells) => readRow(cells, ctx({ category: null, columns: bulkColumns(null, true) })));
+    const marked = markRepeats(read, [{ id: 'p', name: 'PINSET', barcode: null }]);
+    expect(marked.map((row) => Object.keys(row.problems))).toEqual([
+      [],
+      ['name'],
+      ['barcode'],
+      ['name'],
+    ]);
+    expect(marked[1]!.problems['name']!.message).toContain('1');
+    expect(marked[3]!.problems['name']!.message).toContain('PINSET');
+    expect(marked.every((row) => row.ready)).toBe(true);
   });
 
   test('a missing name is said only once saving was tried', () => {

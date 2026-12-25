@@ -121,7 +121,8 @@
     "notConsignedHere": "Barang ini bukan titip jual dari supplier ini.",
     "consignmentBackdated": "Jam perangkat ini tertinggal. Periksa jam, lalu coba lagi.",
     "ownerNotYours": "Catatan pemilik barang hanya dibuat oleh server.",
-    "replacedStands": "Kiriman yang digantikannya belum dibatalkan."
+    "replacedStands": "Kiriman yang digantikannya belum dibatalkan.",
+    "categoryHasOptions": "Kategori ini memiliki barang dengan stok per pilihan, jadi kolom stoknya tidak dapat dihapus atau diganti."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -208,7 +209,10 @@
     "optionTitle": "Tambah pilihan",
     "optionsHint": "Tiap {label} menjadi barang dengan stoknya sendiri.",
     "optionsEmpty": "Pilih {label} terlebih dahulu.",
-    "optionsNames": "Barang yang dibuat"
+    "optionsNames": "Barang yang dibuat",
+    "nameUsed": "“{name}” sudah ada di daftar. Untuk menambah stoknya, buka barang itu.",
+    "barcodeShared": "Semua pilihan mendapat barcode ini. Saat dipindai, pilih salah satunya.",
+    "productName": "Nama produk"
   },
   "count": {
     "title": "Koreksi stok",
@@ -386,7 +390,8 @@
       "phonesTwice": "Kolom Tipe HP cukup satu.",
       "formatUnknown": "Format menyebut kolom yang tidak ada: {label}.",
       "formatEmpty": "Isi format nama.",
-      "formatStocked": "Nama harus memuat {label} agar tiap pilihan dapat dibedakan."
+      "formatStocked": "Nama harus memuat {label} agar tiap pilihan dapat dibedakan.",
+      "nameTaken": "Kategori ini sudah ada."
     },
     "dragHandle": "Geser untuk mengubah urutan",
     "moveUp": "Naikkan",
@@ -451,7 +456,11 @@
       "phoneUnknown": "{phones} belum ada di daftar HP, jadi disimpan sesuai yang ditulis.",
       "phoneNear": "{phones} belum ada di daftar HP. Apakah maksudnya {near}?",
       "wholeNumber": "Tulis angka bulat, misalnya 5.",
-      "nameOrFields": "Isi kolom kategori atau tulis nama terlebih dahulu."
+      "nameOrFields": "Isi kolom kategori atau tulis nama terlebih dahulu.",
+      "sameAsRow": "Sama dengan baris {n}.",
+      "nameListed": "“{name}” sudah ada di daftar.",
+      "barcodeListed": "Barcode ini sudah digunakan {name}.",
+      "excelNumber": "Excel memotong barcode ini. Ubah format kolomnya menjadi Teks, lalu salin lagi."
     },
     "saved": "{count} barang disimpan.",
     "left": "{count} baris belum disimpan. Periksa yang ditandai merah.",
@@ -469,7 +478,8 @@
     "switchTitle": "Ganti kategori?",
     "switchMessage": "Baris yang belum disimpan akan dihapus.",
     "switchConfirm": "Ganti",
-    "leaveMessage": "Baris yang belum disimpan akan hilang."
+    "leaveMessage": "Baris yang belum disimpan akan hilang.",
+    "ignored": "Kolom yang tidak dimasukkan: {headings}."
   },
   "transfer": {
     "section": "Kiriman",
@@ -1020,7 +1030,8 @@
       "variantsApart": "Varian menjadi barang sendiri",
       "twice": "Baris ganda",
       "stockedHere": "Sudah ada, stok tidak ditambah",
-      "storePrice": "Harga toko ini"
+      "storePrice": "Harga toko ini",
+      "archived": "Diarsipkan. Aktifkan dulu di Barang, lalu impor lagi"
     },
     "empty": "Tidak ada.",
     "file": "File: {name}",
@@ -1046,7 +1057,8 @@
       "categories": "{count} kategori baru dibuat",
       "skip": "{count} dilewati",
       "noted": "{count} perlu dicek"
-    }
+    },
+    "leaveSaving": "Impor masih berjalan. Jika Anda keluar, hasil impor tidak ditampilkan."
   },
   "shippingPrice": {
     "section": "Harga kirim",

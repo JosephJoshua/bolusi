@@ -15,6 +15,10 @@ import {
   cleanTags,
   cleanValues,
   formatItemName,
+  optionBase,
+  optionName,
+  productsByBase,
+  losesStockedField,
   stockedField,
   valueKey,
   type CategoryField,
@@ -1138,6 +1142,22 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   };
 
   const queries: Record<string, (input: Input) => unknown> = {
+    sameItems: (input) => {
+      const lower = (values: unknown) =>
+        new Set((values as readonly string[]).map((value) => value.trim().toLowerCase()));
+      const names = lower(input['names']);
+      const barcodes = lower(input['barcodes']);
+      return page(
+        items
+          .filter(
+            (item) =>
+              !item.archived &&
+              (names.has(item.name.toLowerCase()) ||
+                (item.barcode !== null && barcodes.has(item.barcode.toLowerCase()))),
+          )
+          .map(({ id, name, barcode }) => ({ id, name, barcode })),
+      );
+    },
     importMatches: () => {
       require(I.manageItems);
       const moved = new Set(movements.map((m) => m.itemId));
@@ -1150,6 +1170,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           categoryId: item.categoryId,
           values: item.values,
           stockedHere: moved.has(item.id),
+          archived: item.archived,
         })),
         nextCursor: null,
       };
@@ -1506,6 +1527,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (category.service && shape.isPart) {
         throw INVENTORY_REFUSALS.refuse('servicePart', { code: 'VALIDATION_FAILED' });
       }
+      if (
+        losesStockedField(category.fields, shape.fields) &&
+        items.some((i) => i.categoryId === category.id && i.productId !== null && !i.archived)
+      ) {
+        throw INVENTORY_REFUSALS.refuse('categoryHasOptions', { code: 'VALIDATION_FAILED' });
+      }
       Object.assign(category, shape, { archived: input['archived'] === true });
       // As the command: its items named by the format follow the new one.
       let renamed = 0;
@@ -1528,7 +1555,18 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const counted = list.map((item) => Number(item['counted'] ?? 0));
       if (counted.some((n) => n > 0)) require(I.count);
       const itemIds = list.map((item, i) => {
-        const id = add({ ...details(item), productId: productOf(item) });
+        const adding = details(item);
+        const category = categoryOf(adding.categoryId);
+        // As the command: items that differ only in the stocked field's value are one product's.
+        const base = category === null ? null : optionBase(category, adding, adding.models);
+        const joined =
+          category === null || base === null || base === ''
+            ? null
+            : (productsByBase(
+                category,
+                items.filter((one) => one.categoryId === category.id),
+              ).get(base) ?? newId('prod'));
+        const id = add({ ...adding, productId: productOf(item) ?? joined });
         if (counted[i]! > 0) countIn(id, counted[i]!);
         return id;
       });
@@ -1603,7 +1641,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       }
       const itemIds = options.map((option) => {
         const id = add({
-          ...details({ ...input, values: { ...base.values, [field.id]: [option.value] } }),
+          ...details({
+            ...input,
+            name: base.nameAuto ? '' : optionName(base.name, option.value),
+            values: { ...base.values, [field.id]: [option.value] },
+          }),
           productId,
         });
         if ((option.counted ?? 0) > 0) countIn(id, option.counted!);

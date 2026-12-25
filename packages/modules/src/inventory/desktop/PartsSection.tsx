@@ -3,8 +3,9 @@
 // with a way back; the list's search, filters and page wait for the person's return.
 import { useEffect, useState } from 'react';
 
-import { BulkAddPage, type LeaveGuard } from './bulk.js';
+import { BulkAddPage } from './bulk.js';
 import { CategoriesPage } from './categories.js';
+import type { RegisterLeaveGuard } from './leave-guard.js';
 import { OlseraImportPage } from './OlseraImport.js';
 import { PartsPage, type PartsPageProps, type PartsView } from './PartsPage.js';
 
@@ -14,7 +15,9 @@ export interface PartsSectionProps {
   readonly view: PartsView;
   readonly onViewChange: (view: PartsView) => void;
   /** The app asks this before it leaves Barang, so a sheet being filled is not lost. */
-  readonly onRegisterLeaveGuard?: ((guard: LeaveGuard | null) => void) | undefined;
+  readonly onRegisterLeaveGuard?: RegisterLeaveGuard | undefined;
+  /** Goes up each time Stok is chosen while Barang is open: back to the list. */
+  readonly home?: number | undefined;
   /** A part to open, such as one Beranda asks a price for; each new request opens it again. */
   readonly openPart?: PartsPageProps['openPart'];
   readonly openRecord?: PartsPageProps['openRecord'];
@@ -28,6 +31,7 @@ export function PartsSection({
   view: listView,
   onViewChange,
   onRegisterLeaveGuard,
+  home,
   openPart,
   openRecord,
   onOrderLow,
@@ -36,6 +40,7 @@ export function PartsSection({
   useEffect(() => {
     if (openPart !== undefined) setView('list');
   }, [openPart]);
+  useEffect(() => setView('list'), [home]);
   const back = (): void => setView('list');
   switch (view) {
     case 'categories':
@@ -43,7 +48,7 @@ export function PartsSection({
     case 'bulk':
       return <BulkAddPage onBack={back} onRegisterLeaveGuard={onRegisterLeaveGuard} />;
     case 'olsera':
-      return <OlseraImportPage onBack={back} />;
+      return <OlseraImportPage onBack={back} onRegisterLeaveGuard={onRegisterLeaveGuard} />;
     case 'list':
       return (
         <PartsPage

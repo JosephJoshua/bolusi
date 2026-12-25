@@ -139,7 +139,9 @@ export function useLabelForm(
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const atGudang = useAtGudang();
-  const [withPrice, setWithPrice] = useState(!atGudang);
+  // Until chosen, the price prints at a store and not at a Gudang, whose parts go to stores.
+  const [priceChosen, setWithPrice] = useState<boolean | null>(null);
+  const withPrice = priceChosen ?? !atGudang;
   const [typed, setLines] = useState<readonly LabelLine[]>(() =>
     start
       .slice(0, MAX_LABEL_PARTS)
