@@ -44,8 +44,13 @@ describe('the customer page', () => {
 
   test('a repaired phone with a price open is not ready to collect', () => {
     expect(view({ status: 'repaired' }).status).toBe('Siap diambil');
-    const waiting = view({ status: 'repaired', pendingPrices: [RISE] });
+    const waiting = view({
+      status: 'repaired',
+      steps: [{ step: 'repaired', at: NOW }],
+      pendingPrices: [RISE],
+    });
     expect(waiting.status).toBe('Selesai diperbaiki');
+    expect(JSON.stringify(waiting.steps)).not.toContain('Siap diambil');
     expect(waiting.statusHint).toBe(
       'HP dapat diambil setelah perubahan harga di bawah ini disepakati.',
     );

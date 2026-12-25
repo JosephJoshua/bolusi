@@ -230,7 +230,11 @@ export function customerPageView(
     steps: status.steps
       .map((step, index) => ({
         key: `${step.step}-${String(index)}`,
-        title: tn(STEP_KEY[step.step]),
+        title: tn(
+          awaitsPrice(status) && step.step === 'repaired'
+            ? 'repair.customerPage.step.finished'
+            : STEP_KEY[step.step],
+        ),
         meta: paperDateTime(step.at),
       }))
       .reverse(),
