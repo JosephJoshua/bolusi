@@ -4,7 +4,7 @@
 // approval code (`referenceRequired`). A QRIS line on a method connected to Xendit is paid by
 // showing the customer a QR (qris-hooks.tsx): it is never recorded from here, since the server
 // records the payment once Xendit confirms it, unless the counter falls back to taking it by hand.
-import { formatMoney, formatNumber } from '@bolusi/i18n';
+import { formatNumber } from '@bolusi/i18n';
 import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 
 import {
@@ -360,7 +360,7 @@ export function paymentMethods(
       ? [
           {
             account: DEPOSIT_METHOD,
-            label: tm('money.method.customerDepositsLeft', { amount: formatMoney(deposit.left) }),
+            label: tm('money.method.customerDeposits'),
           },
         ]
       : []),

@@ -915,89 +915,6 @@ function CustomerBody({
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
-      <FactGrid>
-        {row.joined.map((record) => (
-          <Fact
-            key={record.id}
-            label={tsales('sales.join.alsoAs')}
-            value={joinedLine(record)}
-            action={
-              onJoin === undefined ? undefined : (
-                <TextButton
-                  label={tsales('sales.join.separate')}
-                  accessibilityLabel={tsales('sales.join.separateTitle', { name: record.name })}
-                  onPress={() => onSeparate(record)}
-                  testID={`${testID}.joined.${record.id}.separate`}
-                />
-              )
-            }
-            wide
-            testID={`${testID}.joined.${record.id}`}
-          />
-        ))}
-        <Fact
-          label={tsales('sales.customerList.category')}
-          value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}
-          action={canSetCategory ? change(onCategory, 'category') : undefined}
-          wide
-          testID={`${testID}.category`}
-        />
-        <Fact
-          label={tsales('sales.customerList.bon')}
-          value={bonLimitText(row)}
-          action={canSetBon ? change(onBon, 'bon') : undefined}
-          wide
-          testID={`${testID}.bon`}
-        >
-          {/* Under the limit it is over, not far below at the debts. */}
-          {bonOver(row) === null ? null : (
-            <Text style={styles.warning} testID={`${testID}.owes`}>
-              {bonOver(row)}
-            </Text>
-          )}
-        </Fact>
-        {canReach && (row.deposit > 0 || deposits.take) ? (
-          <Fact
-            label={tsales('sales.deposit.label')}
-            value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
-            // Taking more sits beside the label, as "Ubah" does; giving it back goes under the amount.
-            action={
-              deposits.take ? (
-                <TextButton
-                  label={tsales(
-                    row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort',
-                  )}
-                  accessibilityLabel={tsales(
-                    row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
-                  )}
-                  onPress={onDepositTake}
-                  testID={`${testID}.deposit.take`}
-                />
-              ) : undefined
-            }
-            wide
-            testID={`${testID}.deposit`}
-          >
-            {row.deposit > 0 && deposits.giveBack ? (
-              <View style={styles.depositActions}>
-                <TextButton
-                  label={tsales('sales.deposit.giveBack')}
-                  onPress={onDepositBack}
-                  edge="start"
-                  testID={`${testID}.deposit.back`}
-                />
-              </View>
-            ) : null}
-          </Fact>
-        ) : null}
-        <KtpFact
-          row={row}
-          onRead={() => onKtp('ktp')}
-          onSee={() => onKtp('ktpView')}
-          testID={`${testID}.ktp`}
-        />
-        <OrderLinkFact link={link} onAsk={onLinkAsk} testID={`${testID}.link`} />
-      </FactGrid>
       {owedRows.length === 0 ? null : (
         <Section
           title={tsales('sales.customerList.owed')}
@@ -1013,6 +930,11 @@ function CustomerBody({
           }
           testID={`${testID}.owed`}
         >
+          {bonOver(row) === null ? null : (
+            <Text style={styles.warning} testID={`${testID}.owes`}>
+              {bonOver(row)}
+            </Text>
+          )}
           <Rows>
             {owedRows.length > 1 ? (
               <AmountRow
@@ -1052,6 +974,42 @@ function CustomerBody({
           ) : null}
         </Section>
       )}
+      {canReach && (row.deposit > 0 || deposits.take) ? (
+        <FactGrid>
+          <Fact
+            label={tsales('sales.deposit.label')}
+            value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}
+            // Taking more sits beside the label, as "Ubah" does; giving it back goes under the amount.
+            action={
+              deposits.take ? (
+                <TextButton
+                  label={tsales(
+                    row.deposit > 0 ? 'sales.deposit.addShort' : 'sales.deposit.takeShort',
+                  )}
+                  accessibilityLabel={tsales(
+                    row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
+                  )}
+                  onPress={onDepositTake}
+                  testID={`${testID}.deposit.take`}
+                />
+              ) : undefined
+            }
+            wide
+            testID={`${testID}.deposit`}
+          >
+            {row.deposit > 0 && deposits.giveBack ? (
+              <View style={styles.depositActions}>
+                <TextButton
+                  label={tsales('sales.deposit.giveBack')}
+                  onPress={onDepositBack}
+                  edge="start"
+                  testID={`${testID}.deposit.back`}
+                />
+              </View>
+            ) : null}
+          </Fact>
+        </FactGrid>
+      ) : null}
       <PastRepairs
         customerId={row.id}
         ticketId=""
@@ -1083,6 +1041,50 @@ function CustomerBody({
           </Rows>
         </Section>
       ) : null}
+      <Section title={tsales('sales.customerList.settings')} testID={`${testID}.settings`}>
+        <FactGrid>
+          {row.joined.map((record) => (
+            <Fact
+              key={record.id}
+              label={tsales('sales.join.alsoAs')}
+              value={joinedLine(record)}
+              action={
+                onJoin === undefined ? undefined : (
+                  <TextButton
+                    label={tsales('sales.join.separate')}
+                    accessibilityLabel={tsales('sales.join.separateTitle', { name: record.name })}
+                    onPress={() => onSeparate(record)}
+                    testID={`${testID}.joined.${record.id}.separate`}
+                  />
+                )
+              }
+              wide
+              testID={`${testID}.joined.${record.id}`}
+            />
+          ))}
+          <Fact
+            label={tsales('sales.customerList.category')}
+            value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}
+            action={canSetCategory ? change(onCategory, 'category') : undefined}
+            wide
+            testID={`${testID}.category`}
+          />
+          <Fact
+            label={tsales('sales.customerList.bon')}
+            value={bonLimitText(row)}
+            action={canSetBon ? change(onBon, 'bon') : undefined}
+            wide
+            testID={`${testID}.bon`}
+          />
+          <KtpFact
+            row={row}
+            onRead={() => onKtp('ktp')}
+            onSee={() => onKtp('ktpView')}
+            testID={`${testID}.ktp`}
+          />
+          <OrderLinkFact link={link} onAsk={onLinkAsk} testID={`${testID}.link`} />
+        </FactGrid>
+      </Section>
       <HistoryRow record={{ id: row.id, name: row.name }} testID={`${testID}.history`} />
       {onJoin === undefined ? null : (
         <View style={styles.clear}>

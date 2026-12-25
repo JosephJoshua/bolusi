@@ -261,6 +261,15 @@ export function ReportsScreen({
             ) : null}
           </View>
         )}
+        {shown?.headline == null ? null : (
+          <CoachedView testID="reports-headline">
+            <Text style={styles.compared}>{shown.headline.label}</Text>
+            <Text style={styles.headline}>{shown.headline.cell.text}</Text>
+            {shown.headline.cell.change === null ? null : (
+              <Text style={styles.compared}>{shown.headline.cell.change}</Text>
+            )}
+          </CoachedView>
+        )}
         {shown === null ? null : (
           <View style={styles.rangeBlock} testID="reports-range">
             <Text style={styles.range}>{shown.range}</Text>
@@ -280,15 +289,6 @@ export function ReportsScreen({
           />
         )}
         {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
-        {shown?.headline == null ? null : (
-          <CoachedView testID="reports-headline">
-            <Text style={styles.compared}>{shown.headline.label}</Text>
-            <Text style={styles.headline}>{shown.headline.cell.text}</Text>
-            {shown.headline.cell.change === null ? null : (
-              <Text style={styles.compared}>{shown.headline.cell.change}</Text>
-            )}
-          </CoachedView>
-        )}
         {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
         {shown === null ? (
           report.state.kind === 'loading' ? (

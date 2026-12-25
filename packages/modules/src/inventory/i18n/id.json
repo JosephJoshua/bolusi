@@ -237,7 +237,8 @@
     "rusak": "Rusak: {count}",
     "options": "Pilihan",
     "addOption": "Tambah pilihan",
-    "thisOption": "Barang ini"
+    "thisOption": "Barang ini",
+    "buying": "Pembelian"
   },
   "movement": {
     "counted": "Dikoreksi menjadi {count}",

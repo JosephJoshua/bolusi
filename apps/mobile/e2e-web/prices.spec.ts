@@ -349,7 +349,7 @@ test('the owner fills the list from a photo of the shop’s own price list', asy
     'Di kertas: LCD · ip 13 · ori · 1,2jt',
   );
   await expect(page.getByTestId('repair.priceForm.readNote')).toContainText(
-    'Kurang jelas di foto, terbaca 1.200.000',
+    'Kurang jelas, terbaca 1.200.000',
   );
   await shoot(page, 'read-form');
   await fill(page, 'repair.priceForm.models.search', 'iPhone 13');

@@ -796,7 +796,7 @@ test('a paket puts its items in the cart and its saving comes off the total', as
     .first()
     .click();
   const note = page.getByTestId('sales.history.sale.return.paketBroken').first();
-  await expect(note).toContainText('Potongan Paket HP baru Rp 10.000 tidak berlaku');
+  await expect(note).toContainText('Diskon Paket HP baru Rp 10.000 hangus');
   await note.scrollIntoViewIfNeeded();
   await shoot(page, 'paket-return');
 });

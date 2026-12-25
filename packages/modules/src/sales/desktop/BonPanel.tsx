@@ -79,11 +79,6 @@ export function BonPanel({
           data-testid={`${testId}.amount`}
         />
       ) : null}
-      {bon.status === 'ok' && sale.total !== null ? (
-        <p className="tabular text-body font-semibold text-text" data-testid={`${testId}.paidNow`}>
-          {tsales('sales.bon.paidNow', { amount: formatMoney(sale.total - bon.applied) })}
-        </p>
-      ) : null}
       {bon.status === 'overRoom' ? (
         <p className="text-small font-semibold text-warning" data-testid={`${testId}.raise`}>
           {tsales('sales.bon.raise')}

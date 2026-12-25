@@ -123,7 +123,7 @@ test('a deposit missing from the statement becomes the depositor’s kasbon, aft
 
   // A kasbon for whoever deposited it, first; the reason before it can be saved.
   await expect(page.getByTestId('money.checks.settle.hint')).toContainText(
-    'Siti Rahayu berutang Rp 1.500.000 sebagai kasbon.',
+    'Dicatat sebagai kasbon Siti Rahayu Rp 1.500.000.',
   );
   await expect(page.getByText('Isi alasan dulu.').first()).toBeVisible();
   await shoot(page, 'settle-kasbon');

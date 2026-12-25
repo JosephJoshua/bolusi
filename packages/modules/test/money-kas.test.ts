@@ -1264,7 +1264,7 @@ describe('a cash-out request as a line', () => {
   test('the built-in drawer reads in the sentence; one the store named keeps its name', () => {
     expect(drawerSourceLine({ name: null, main: true }, false)).toBe('Dari laci kas');
     expect(drawerSourceLine({ name: null, main: true }, true)).toBe('Dari laci utama');
-    expect(drawerSourceLine({ name: 'Laci Depan', main: false }, true)).toBe('Laci: Laci Depan');
+    expect(drawerSourceLine({ name: 'Laci Depan', main: false }, true)).toBe('Dari Laci Depan');
   });
 
   test('each fact stays whole and no line starts on the separator', () => {

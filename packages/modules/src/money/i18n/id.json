@@ -141,7 +141,6 @@
     "writtenOff": "Dihapus pemilik",
     "customerDeposits": "Titipan",
     "otherAccount": "Akun lain",
-    "customerDepositsLeft": "Titipan ({amount})",
     "exchangedSale": "Tukar barang"
   },
   "pay": {
@@ -582,10 +581,10 @@
     "activeCaption": "Jika dinonaktifkan, kategori tidak bisa dipilih. Catatan lama tetap aman."
   },
   "cashOut": {
-    "approvedTitle": "Siap dicatat",
+    "approvedTitle": "Disetujui, belum dicatat",
     "waitingTitle": "Menunggu persetujuan",
     "approvedBy": "Disetujui {name}",
-    "record": "Catat",
+    "record": "Catat uang keluar",
     "recordTitle": "Catat uang keluar {amount}?",
     "recordBody": "Catat setelah uang diambil dari laci.",
     "rejected": "{name} menolak uang keluar {amount}.",
@@ -593,7 +592,7 @@
     "recordReceiptBody": "Ambil uang dari laci, lalu foto nota sebagai bukti.",
     "recordReceipt": "Foto nota dan catat",
     "asked": "Permintaan dikirim ke pemilik.",
-    "fromNamed": "Laci: {drawer}",
+    "fromNamed": "Dari {drawer}",
     "fromCash": "Dari laci kas",
     "fromMain": "Dari laci utama",
     "toAccount": "Ke rekening {account}",
@@ -665,20 +664,20 @@
       "open": "Belum settlement",
       "since": "sejak {date}",
       "recordedBy": "Dicatat oleh {name}",
-      "inBolusi": "Di Bolusi",
-      "agrees": "Sama dengan Bolusi",
-      "over": "Lebih {amount} dari Bolusi",
-      "under": "Kurang {amount} dari Bolusi",
+      "inBolusi": "Tercatat",
+      "agrees": "Sama dengan catatan",
+      "over": "Lebih {amount} dari catatan",
+      "under": "Kurang {amount} dari catatan",
       "view": "Lihat pembayaran",
       "confirmTitle": "Tandai cocok walau berbeda {amount}?",
-      "confirmMessage": "Total di struk {slip}, di Bolusi {book}.",
+      "confirmMessage": "Total di struk {slip}, tercatat {book}.",
       "keep": "Periksa lagi",
       "refund": "Uang dikembalikan",
       "ask": "Tandai pembayaran yang tidak ada di struk.",
       "confirm": "Tetap tandai cocok",
       "missing": "Tidak ada di struk",
       "doneMissing": "{title} ditandai tidak ada di struk.",
-      "none": "Tidak ada pembayaran EDC di Bolusi untuk settlement ini."
+      "none": "Tidak ada pembayaran EDC yang tercatat untuk settlement ini."
     }
   },
   "statement": {

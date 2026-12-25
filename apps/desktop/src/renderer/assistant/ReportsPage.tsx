@@ -215,6 +215,19 @@ export function ReportsPage({
               ) : null}
             </div>
           )}
+          {shown?.headline == null ? null : (
+            <div className="flex flex-col" data-testid={`${TEST_ID}.headline`}>
+              <span className="text-small text-text-muted">{shown.headline.label}</span>
+              <span className="flex items-baseline gap-3">
+                <span className="tabular text-title font-bold text-text">
+                  {shown.headline.cell.text}
+                </span>
+                {shown.headline.cell.change === null ? null : (
+                  <span className="text-small text-text-muted">{shown.headline.cell.change}</span>
+                )}
+              </span>
+            </div>
+          )}
           {shown === null ? null : (
             <p
               className={clsx(
@@ -244,19 +257,6 @@ export function ReportsPage({
             </div>
           )}
           {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
-          {shown?.headline == null ? null : (
-            <div className="flex flex-col" data-testid={`${TEST_ID}.headline`}>
-              <span className="text-small text-text-muted">{shown.headline.label}</span>
-              <span className="flex items-baseline gap-3">
-                <span className="tabular text-title font-bold text-text">
-                  {shown.headline.cell.text}
-                </span>
-                {shown.headline.cell.change === null ? null : (
-                  <span className="text-small text-text-muted">{shown.headline.cell.change}</span>
-                )}
-              </span>
-            </div>
-          )}
           {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
           {shown === null ? (
             report.state.kind === 'loading' ? (

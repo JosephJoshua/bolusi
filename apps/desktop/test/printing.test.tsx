@@ -100,7 +100,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByText(/Dicetak di EPSON LX-310/)).textContent).toBe(
-      'Dicetak di EPSON LX-310, kertas Continuous ½',
+      'Dicetak di EPSON LX-310, kertas Continuous setengah halaman',
     );
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());

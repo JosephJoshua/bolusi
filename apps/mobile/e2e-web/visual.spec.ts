@@ -559,7 +559,7 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   await expect(page.getByTestId('assistant-turn')).toHaveCount(5);
 });
 
-test('Kembali garansi: the claims behind a repair type open', async ({ page }) => {
+test('Klaim garansi: the claims behind a repair type open', async ({ page }) => {
   await open(page, 'reports', 'returns');
   const types = page.getByTestId('reports-table-returnTypes');
   await expect(types).toContainText('Persen kembali');
@@ -1156,7 +1156,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await expect(page.getByTestId('reports-table-stores-total')).toHaveCount(0);
   await check(page, 'screens', 'reports-one-store');
   // Uang: how customers paid, what is still owed, by age.
-  await page.getByTestId('beranda-sections').getByText('Posisi uang').click();
+  await page.getByTestId('beranda-sections').getByText('Cara bayar').click();
   await expect(page.getByTestId('reports-table-methods')).toContainText('Tunai');
   await check(page, 'screens', 'reports-money');
   await page.getByTestId('reports-table-suppliers').scrollIntoViewIfNeeded();
@@ -1184,7 +1184,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
 
   // The same sales by who bought, who sold and at what hour; a customer's line opens their sales.
   await page.getByTestId('reports-table-customers').scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('reports-table-customers-none')).toContainText('Umum, tanpa nama');
+  await expect(page.getByTestId('reports-table-customers-none')).toContainText('Tanpa nama');
   await check(page, 'screens', 'reports-sales-customers');
   await page.getByTestId('reports-table-cashiers-t1').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'reports-sales-cashiers');

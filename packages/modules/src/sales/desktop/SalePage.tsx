@@ -1039,9 +1039,7 @@ function CartPane({
               <span className="text-body font-semibold text-text">
                 {tsales('sales.checkout.total')}
               </span>
-              <span
-                className={`tabular font-semibold text-text ${sale.exchange === null ? 'text-title' : 'text-body'}`}
-              >
+              <span className={`tabular font-semibold text-text text-body`}>
                 {sale.total === null ? '…' : formatMoney(sale.total + sale.rounding)}
               </span>
             </div>
@@ -1064,7 +1062,7 @@ function CartPane({
                 <span className="text-body font-semibold text-text">
                   {tsales('sales.exchange.dueNow')}
                 </span>
-                <span className="tabular text-title font-semibold text-text">
+                <span className="tabular text-body font-semibold text-text">
                   {formatMoney(sale.exchange.due)}
                 </span>
               </div>
@@ -1127,7 +1125,7 @@ function CartPane({
         />
         {/* What is paid now (or the change to give), where the button is pressed. */}
         {checkoutLine(sale) === undefined ? null : (
-          <p className="tabular text-body font-semibold text-text" data-testid={`${pane}.due`}>
+          <p className="tabular text-title font-semibold text-text" data-testid={`${pane}.due`}>
             {checkoutLine(sale)}
           </p>
         )}

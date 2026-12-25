@@ -60,7 +60,7 @@ test('a customer leaves money, buys from it, and an owner hands back the rest', 
   // The balance is said once, on the method itself.
   await expect(
     page.getByTestId('sales.sell.checkout.pay.line0.method.customer_deposits').first(),
-  ).toContainText('Titipan (Rp');
+  ).toContainText('Titipan');
   await expect(page.getByTestId('sales.sell.checkout.pay.line0.depositLeft')).toHaveCount(0);
   await page.getByTestId('sales.sell.checkout.pay').first().scrollIntoViewIfNeeded();
   await shoot(page, 'checkout');
@@ -139,7 +139,7 @@ test('a servisan is paid from Titipan: its DP, then the owner reads what was use
   await tap(page, 'repair.board.row.t-1');
   await tap(page, 'repair.ticket.downPayment.record');
   const titipan = 'repair.downPayment.method.method.customer_deposits';
-  await expect(page.getByTestId(titipan).first()).toContainText('Titipan (Rp');
+  await expect(page.getByTestId(titipan).first()).toContainText('Titipan');
   await tap(page, titipan);
   // More than the customer has left is stopped before it is saved.
   await fill(page, 'repair.downPayment.amount', '200000');

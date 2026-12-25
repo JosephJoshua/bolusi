@@ -237,7 +237,8 @@
     "rusak": "Rusak: {count}",
     "options": "Options",
     "addOption": "Add option",
-    "thisOption": "This item"
+    "thisOption": "This item",
+    "buying": "Buying"
   },
   "movement": {
     "counted": "Corrected to {count}",
@@ -1331,7 +1332,7 @@
     "remove": "Make it the store’s own",
     "held": "There is still stock, so the supplier cannot change yet.",
     "heldOwn": "This item is still in stock. Titip jual can be set once no store holds any.",
-    "noSuppliers": "No suppliers yet. Add one in Belanja first.",
+    "noSuppliers": "No suppliers yet. Add one in Purchasing first.",
     "saved": "Titip jual saved.",
     "removed": "This item is the store’s own again.",
     "pickSupplier": "Pick a supplier",

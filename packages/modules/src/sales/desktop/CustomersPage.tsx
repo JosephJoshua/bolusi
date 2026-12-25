@@ -636,149 +636,6 @@ function CustomerPane({
                       dismissLabel={t('core.action.close')}
                     />
                   )}
-                  <FactGrid>
-                    {row.joined.map((record) => (
-                      <Fact
-                        key={record.id}
-                        label={tsales('sales.join.alsoAs')}
-                        value={joinedLine(record)}
-                        action={
-                          joining.canJoin ? (
-                            <Button
-                              variant="text"
-                              label={tsales('sales.join.separate')}
-                              aria-label={tsales('sales.join.separateTitle', { name: record.name })}
-                              onClick={() => {
-                                say(null);
-                                setParting(record);
-                              }}
-                              data-testid={`${pane}.joined.${record.id}.separate`}
-                            />
-                          ) : undefined
-                        }
-                        wide
-                        testId={`${pane}.joined.${record.id}`}
-                      />
-                    ))}
-                    <Fact
-                      label={tsales('sales.customerList.category')}
-                      value={nameOf(categories, row.categoryId)}
-                      action={
-                        form.canSetCategory ? (
-                          <Button
-                            variant="text"
-                            label={tsales('sales.customerList.change')}
-                            onClick={() => {
-                              say(null);
-                              setTask('category');
-                            }}
-                            data-testid={`${pane}.category.change`}
-                          />
-                        ) : undefined
-                      }
-                      wide
-                      testId={`${pane}.category`}
-                    />
-                    <Fact
-                      label={tsales('sales.customerList.bon')}
-                      value={
-                        <>
-                          {bonLimitText(row)}
-                          {/* Under the limit it is over, not far below at the debts. */}
-                          {bonOver(row) === null ? null : (
-                            <span
-                              className="mt-1 block text-small font-semibold text-warning"
-                              data-testid={`${pane}.owes`}
-                            >
-                              {bonOver(row)}
-                            </span>
-                          )}
-                        </>
-                      }
-                      action={
-                        form.canSetBon ? (
-                          <Button
-                            variant="text"
-                            label={tsales('sales.customerList.change')}
-                            onClick={() => {
-                              form.startBon(row);
-                              say(null);
-                              setTask('bon');
-                            }}
-                            data-testid={`${pane}.bon.change`}
-                          />
-                        ) : undefined
-                      }
-                      wide
-                      testId={`${pane}.bon`}
-                    />
-                    {/* Money is left only by someone the store can reach. */}
-                    {reachable([row, ...row.joined]) && (row.deposit > 0 || deposits.take) ? (
-                      <Fact
-                        label={tsales('sales.deposit.label')}
-                        value={
-                          row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
-                        }
-                        action={
-                          <span className="flex flex-wrap justify-end gap-x-5">
-                            {row.deposit > 0 && deposits.giveBack ? (
-                              <Button
-                                variant="text"
-                                edge="end"
-                                label={tsales('sales.deposit.giveBack')}
-                                onClick={() => {
-                                  say(null);
-                                  setTask('depositBack');
-                                }}
-                                data-testid={`${pane}.deposit.back`}
-                              />
-                            ) : null}
-                            {deposits.take ? (
-                              <Button
-                                edge="end"
-                                variant="text"
-                                label={tsales(
-                                  row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
-                                )}
-                                onClick={() => {
-                                  say(null);
-                                  setTask('depositTake');
-                                }}
-                                data-testid={`${pane}.deposit.take`}
-                              />
-                            ) : null}
-                          </span>
-                        }
-                        wide
-                        testId={`${pane}.deposit`}
-                      />
-                    ) : null}
-                    <KtpFact
-                      row={row}
-                      onRead={() => {
-                        say(null);
-                        setTask('ktp');
-                      }}
-                      onSee={() => {
-                        say(null);
-                        setTask('ktpView');
-                      }}
-                      testId={`${pane}.ktp`}
-                    />
-                    <OrderLinkFact
-                      link={link}
-                      onAsk={(ask) => {
-                        say(null);
-                        setLinkAsk(ask);
-                      }}
-                      onMake={() => {
-                        say(null);
-                        link.make(() => say(tsales('sales.orderLink.made')));
-                      }}
-                      onCopied={() => say(tsales('sales.orderLink.copied'))}
-                      testId={`${pane}.link`}
-                    />
-                  </FactGrid>
                   <ActionError
                     errorCode={joining.runner.errorCode}
                     onDismiss={joining.runner.clearError}
@@ -803,6 +660,14 @@ function CustomerPane({
                       }
                       testId={`${pane}.owed`}
                     >
+                      {bonOver(row) === null ? null : (
+                        <span
+                          className="mt-1 block text-small font-semibold text-warning"
+                          data-testid={`${pane}.owes`}
+                        >
+                          {bonOver(row)}
+                        </span>
+                      )}
                       <ul className="divide-y divide-border">
                         {owedRows.length > 1 ? (
                           <li className="flex items-start gap-4 py-2">
@@ -874,6 +739,49 @@ function CustomerPane({
                       ) : null}
                     </Section>
                   )}
+                  {/* Money is left only by someone the store can reach. */}
+                  {reachable([row, ...row.joined]) && (row.deposit > 0 || deposits.take) ? (
+                    <FactGrid>
+                      <Fact
+                        label={tsales('sales.deposit.label')}
+                        value={
+                          row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
+                        }
+                        action={
+                          <span className="flex flex-wrap justify-end gap-x-5">
+                            {row.deposit > 0 && deposits.giveBack ? (
+                              <Button
+                                variant="text"
+                                edge="end"
+                                label={tsales('sales.deposit.giveBack')}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositBack');
+                                }}
+                                data-testid={`${pane}.deposit.back`}
+                              />
+                            ) : null}
+                            {deposits.take ? (
+                              <Button
+                                edge="end"
+                                variant="text"
+                                label={tsales(
+                                  row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
+                                )}
+                                onClick={() => {
+                                  say(null);
+                                  setTask('depositTake');
+                                }}
+                                data-testid={`${pane}.deposit.take`}
+                              />
+                            ) : null}
+                          </span>
+                        }
+                        wide
+                        testId={`${pane}.deposit`}
+                      />
+                    </FactGrid>
+                  ) : null}
                   <PastRepairs
                     customerId={row.id}
                     ticketId=""
@@ -918,6 +826,102 @@ function CustomerPane({
                       </ul>
                     </Section>
                   ) : null}
+                  <Section
+                    title={tsales('sales.customerList.settings')}
+                    testId={`${pane}.settings`}
+                  >
+                    <FactGrid>
+                      {row.joined.map((record) => (
+                        <Fact
+                          key={record.id}
+                          label={tsales('sales.join.alsoAs')}
+                          value={joinedLine(record)}
+                          action={
+                            joining.canJoin ? (
+                              <Button
+                                variant="text"
+                                label={tsales('sales.join.separate')}
+                                aria-label={tsales('sales.join.separateTitle', {
+                                  name: record.name,
+                                })}
+                                onClick={() => {
+                                  say(null);
+                                  setParting(record);
+                                }}
+                                data-testid={`${pane}.joined.${record.id}.separate`}
+                              />
+                            ) : undefined
+                          }
+                          wide
+                          testId={`${pane}.joined.${record.id}`}
+                        />
+                      ))}
+                      <Fact
+                        label={tsales('sales.customerList.category')}
+                        value={nameOf(categories, row.categoryId)}
+                        action={
+                          form.canSetCategory ? (
+                            <Button
+                              variant="text"
+                              label={tsales('sales.customerList.change')}
+                              onClick={() => {
+                                say(null);
+                                setTask('category');
+                              }}
+                              data-testid={`${pane}.category.change`}
+                            />
+                          ) : undefined
+                        }
+                        wide
+                        testId={`${pane}.category`}
+                      />
+                      <Fact
+                        label={tsales('sales.customerList.bon')}
+                        value={bonLimitText(row)}
+                        action={
+                          form.canSetBon ? (
+                            <Button
+                              variant="text"
+                              label={tsales('sales.customerList.change')}
+                              onClick={() => {
+                                form.startBon(row);
+                                say(null);
+                                setTask('bon');
+                              }}
+                              data-testid={`${pane}.bon.change`}
+                            />
+                          ) : undefined
+                        }
+                        wide
+                        testId={`${pane}.bon`}
+                      />
+                      <KtpFact
+                        row={row}
+                        onRead={() => {
+                          say(null);
+                          setTask('ktp');
+                        }}
+                        onSee={() => {
+                          say(null);
+                          setTask('ktpView');
+                        }}
+                        testId={`${pane}.ktp`}
+                      />
+                      <OrderLinkFact
+                        link={link}
+                        onAsk={(ask) => {
+                          say(null);
+                          setLinkAsk(ask);
+                        }}
+                        onMake={() => {
+                          say(null);
+                          link.make(() => say(tsales('sales.orderLink.made')));
+                        }}
+                        onCopied={() => say(tsales('sales.orderLink.copied'))}
+                        testId={`${pane}.link`}
+                      />
+                    </FactGrid>
+                  </Section>
                   {joining.canJoin ? (
                     <Button
                       variant="text"

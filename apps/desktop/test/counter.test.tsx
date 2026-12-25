@@ -516,7 +516,7 @@ describe('counter app over demo data', () => {
     await openTicket('Yohanis Wenda');
     fireEvent.click(byTestId('repair.desk.ticket.action.correctDetails'));
     const dialog = await screen.findByTestId('repair.desk.correct');
-    const phone = within(dialog).getByLabelText('No. HP') as HTMLInputElement;
+    const phone = within(dialog).getByLabelText('No. HP (opsional)') as HTMLInputElement;
     fireEvent.change(phone, { target: { value: '0812' } });
     fireEvent.click(byTestId('repair.desk.correct.submit'));
     // A number that cannot be called is caught, as at intake.

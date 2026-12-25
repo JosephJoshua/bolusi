@@ -215,14 +215,14 @@
     "progress": "{found} of {total} phones on the shelf",
     "save": "Save check",
     "confirmTitle": "{count} phones not found",
-    "confirmMessage": "Phones not ticked go to Perlu dicek until they are found.",
+    "confirmMessage": "Phones not ticked wait under To check until they are found.",
     "keepChecking": "Keep checking",
     "discardTitle": "Leave this check?",
     "discardMessage": "The ticks so far are not saved.",
     "discard": "Leave",
     "saved": "Check saved",
     "allFound": "Every phone was found.",
-    "savedMissing": "{count} phones were not found and went to Perlu dicek.",
+    "savedMissing": "{count} phones were not found and now wait under To check.",
     "close": "Done",
     "last": "Checked {time} by {name}",
     "lastNoName": "Checked {time}",
@@ -485,7 +485,7 @@
     "unassigned": "Not assigned",
     "reminded": "Reminded {count}x, last on {date} by {name}",
     "remindedNoName": "Reminded {count}x, last on {date}",
-    "customer": "Customer",
+    "customer": "Pickup",
     "waits": "Waits in the store",
     "comesBack": "Comes back later",
     "markWaits": "Mark the customer as waiting",
@@ -964,7 +964,7 @@
     "released": "This phone was already released.",
     "notUncollected": "This phone has not waited past the uncollected days yet.",
     "lost": "This phone is already marked lost.",
-    "closedDownPayment": "This repair is closed. Give the customer money back through Kas.",
+    "closedDownPayment": "This repair is closed. Give the customer money back through Cash.",
     "claimNoFollowUp": "A warranty claim is not followed up.",
     "followUpAlreadySent": "The customer was already contacted about this.",
     "bookingNotFound": "This booking is not at this store.",
@@ -1283,7 +1283,7 @@
   },
   "undoHandover": {
     "title": "Undo this handover?",
-    "explain": "The phone is recorded as back in the store and can be handed over again. Payments stay recorded. If a payment went to the wrong repair, cancel it in Kas.",
+    "explain": "The phone is recorded as back in the store and can be handed over again. Payments stay recorded. If a payment went to the wrong repair, cancel it in Cash.",
     "reason": "Why undo it?"
   },
   "changed": {
@@ -1338,7 +1338,7 @@
     "opnameWaiting": "Stock opname waiting for approval",
     "refused": "Your changes refused",
     "heldWork": {
-      "title": "Held records",
+      "title": "Records waiting for your decision",
       "count": "{count} records",
       "unnamedDevice": "Unnamed device",
       "part": "{name} × {qty}",
@@ -1368,8 +1368,8 @@
     },
     "empty": "Nothing to check.",
     "col": {
-      "what": "What",
-      "on": "On",
+      "what": "To check",
+      "on": "For",
       "note": "Details",
       "meta": "Who and when",
       "value": "Amount",
@@ -1794,7 +1794,7 @@
     "margin": {
       "title": "Minimum margin",
       "label": "Margin limit (%)",
-      "hint": "If a part’s buy price rises until the profit falls under this limit, that repair price shows in Perlu dicek.",
+      "hint": "If a part’s buy price rises until the profit falls under this limit, that repair price shows in To check.",
       "invalid": "Enter 1 to 90, or leave it empty.",
       "off": "Leave empty to turn off",
       "value": "{percent}%",
@@ -1877,7 +1877,7 @@
     "reasonHint": "For example: stolen, or handed to the wrong person",
     "settlement": "How the customer was settled (optional)",
     "settlementHint": "For example: replaced with a similar phone, down payment returned",
-    "downPayment": "A down payment of {amount} was paid. Give the customer money back through Kas.",
+    "downPayment": "A down payment of {amount} was paid. Give the customer money back through Cash.",
     "done": "Repair closed: phone lost."
   },
   "reopen": {
@@ -1903,7 +1903,7 @@
   },
   "opening": {
     "title": "Start using Bolusi",
-    "help": "Record debts, bon, deposits and kasbon from before Bolusi, so Kas, Belanja and Gaji start from the right figures. No money goes in or out of the drawer.",
+    "help": "Record debts, bon, deposits and kasbon from before Bolusi, so Cash, Purchasing and Pay start from the right figures. No money goes in or out of the drawer.",
     "link": "Debts and deposits from before Bolusi",
     "section": {
       "supplier": "Owed to suppliers",
@@ -1930,7 +1930,7 @@
       "installment": "{amount} off each pay"
     },
     "cancel": "Cancel entry",
-    "cancelBody": "This entry no longer counts in Kas, Belanja or Gaji, and can be entered again by import.",
+    "cancelBody": "This entry no longer counts in Cash, Purchasing or Pay, and can be entered again by import.",
     "cancelReason": "Reason",
     "cancelled": "Entry cancelled.",
     "import": "Import from Excel",

@@ -523,6 +523,22 @@ function SalePane({
             )}
           </h2>
           {sale === null ? null : (
+            <p
+              className="tabular text-heading font-semibold text-text"
+              data-testid={`${pane}.lead`}
+            >
+              {formatMoney(sale.total)}
+              {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
+                <span
+                  className="block text-small font-semibold text-warning"
+                  data-testid={`${pane}.unpaid`}
+                >
+                  {tsales('sales.history.detail.unpaid', { amount: formatMoney(receipt.bonLeft) })}
+                </span>
+              )}
+            </p>
+          )}
+          {sale === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
               {formatDayTime(sale.soldAt, now())}
               <br />

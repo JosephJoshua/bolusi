@@ -366,6 +366,7 @@ export function CategoryDialog({
                 label={ti('inventory.category.addField')}
                 icon={Plus}
                 variant="text"
+                className="-mr-2"
                 onClick={() => setFocusField(form.addField())}
                 data-testid={`${testId}.addField`}
               />

@@ -42,7 +42,7 @@
   },
   "held": {
     "title": "Waiting for the owner ({count})",
-    "explain": "Your role or rights changed before these changes were sent. The owner decides on them in Perlu dicek."
+    "explain": "Your role or rights changed before these changes were sent. The owner decides on them in To check."
   },
   "quarantine": {
     "title": "Changes on hold",

@@ -135,13 +135,6 @@ describe('Kas on the PC', () => {
     expect(screen.queryByTestId('money.desk.kas.expected')).toBeNull();
     // Nor today's takings, which add up to it.
     expect(screen.queryByTestId('money.desk.kas.in')).toBeNull();
-    // QA round E: until the drawer is counted, a drawer with no figure says the count is theirs to
-    // make, so it does not look broken. (The demo's own count may fall on today or yesterday.)
-    expect(screen.queryByTestId('money.desk.kas.blindHint')?.textContent ?? null).toBe(
-      byTestId('money.desk.kas.lastCount').textContent === 'Belum tutup kas hari ini'
-        ? 'Hitung uang di laci kas saat tutup kas.'
-        : null,
-    );
     fireEvent.click(byTestId('money.desk.kas.count'));
     await screen.findByTestId('money.desk.count');
     expect(byTestId('money.desk.count.submit')).toHaveProperty('disabled', true);
@@ -172,7 +165,6 @@ describe('Kas on the PC', () => {
     fireEvent.click(byTestId('money.desk.count.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.count')).toBeNull());
     expect(byTestId('money.desk.kas.lastCount').textContent).toMatch(/^Sudah tutup kas pukul/);
-    expect(screen.queryByTestId('money.desk.kas.blindHint')).toBeNull();
     // The counter cannot settle it: an owner does.
     expect(byTestId('money.desk.kas.differences').textContent).toContain('Menunggu pemilik');
     // Nor do they learn its size, which would let them count it away.
@@ -184,7 +176,6 @@ describe('Kas on the PC', () => {
   it('an owner sees what should be in the drawer up front, and the difference as they type', async () => {
     await openKas('Andi Pratama');
     const expected = byTestId('money.desk.kas.expected').textContent!;
-    expect(screen.queryByTestId('money.desk.kas.blindHint')).toBeNull();
     fireEvent.click(byTestId('money.desk.kas.count'));
     await screen.findByTestId('money.desk.count');
     expect(byTestId('money.desk.count.expected').textContent).toBe(expected);
@@ -615,7 +606,7 @@ describe('Kas on the PC', () => {
     // Transfers and QRIS taken by hand, and a card machine's day as one line with how far its slip
     // is off; cash is counted in the drawer, not here.
     await within(table).findAllByText(/^Transfer BRI\s·/);
-    expect(within(table).getByText(/^Kurang\sRp\s350\.000\sdari\sBolusi$/)).toBeTruthy();
+    expect(within(table).getByText(/^Kurang\sRp\s350\.000\sdari\scatatan$/)).toBeTruthy();
     expect(within(table).queryByText(/Tunai/)).toBeNull();
     // One already flagged stays, with who flagged it, and can only be found now.
     expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(1);

@@ -702,7 +702,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
-    await page.getByRole('tab', { name: 'Kembali garansi' }).click();
+    await page.getByRole('tab', { name: 'Klaim garansi' }).click();
     await page.getByTestId('desktop.reports.table.returnTypes').waitFor();
     await check(`reports-returns-${size}`);
     await page.getByTestId('desktop.reports.table.returnTechnicians').scrollIntoViewIfNeeded();
@@ -792,7 +792,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId('desktop.reports.period')
       .getByText('Bulan ini', { exact: true })
       .click();
-    await page.getByRole('tab', { name: 'Posisi uang' }).click();
+    await page.getByRole('tab', { name: 'Cara bayar' }).click();
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);
     await page.getByTestId('desktop.reports.month').click();
@@ -2548,7 +2548,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`payment-checks-deposit-missing-${size}`);
     await settle.click();
     const dialog = page.getByTestId('money.desk.checks.settleDialog');
-    await expect(dialog).toContainText('Siti Rahayu berutang');
+    await expect(dialog).toContainText('Dicatat sebagai kasbon Siti Rahayu');
     await check(`payment-checks-settle-${size}`);
     await page
       .getByTestId('money.desk.checks.settleDialog.reason')

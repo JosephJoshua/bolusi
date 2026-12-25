@@ -55,7 +55,7 @@
     "ownerFundsOwners": "Only an owner can pay from their own money.",
     "openingOwners": "Only an owner can record a kasbon owed from before Bolusi.",
     "openingKasbonExists": "A kasbon from before Bolusi is already recorded for this employee.",
-    "moneyNotRecorded": "This record is saved only together with its money in Kas.",
+    "moneyNotRecorded": "This record is saved only together with its money in Cash.",
     "otherBusiness": "BPJS can only be set for this business.",
     "bpjsNotAsSet": "The BPJS held back must match the current BPJS setting. Open Pay salary again.",
     "taxNotAsSet": "PPh 21 must match the current setting. Open Pay salary again.",

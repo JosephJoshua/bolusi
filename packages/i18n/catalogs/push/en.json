@@ -5,7 +5,7 @@
   },
   "device": {
     "title": "Device alert",
-    "body": "Something needs attention on one of your store’s devices. Tap to check."
+    "body": "Something changed on one of your store’s devices. Tap to see."
   },
   "browser": {
     "title": "A browser waits for approval",

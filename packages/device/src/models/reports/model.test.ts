@@ -269,14 +269,17 @@ test('a figure moves by its size: a growing cost goes up, a profit turned loss g
   ]);
 });
 
-test('Laba rugi, Arus kas and Neraca lead with the one figure they answer', () => {
+test('each report leads with the one figure it answers', () => {
   const range = { from: '2026-11-01', to: '2026-11-30' };
-  const lead = (report: 'profit' | 'cashflow' | 'balance' | 'stores') =>
+  const lead = (report: 'profit' | 'cashflow' | 'balance' | 'stores' | 'money' | 'staff') =>
     reportModel(demoReport(report, range, null, '2026-11-30')).headline?.label ?? null;
   expect(lead('profit')).toBe('Laba bersih');
   expect(lead('cashflow')).toBe('Uang di akhir');
   expect(lead('balance')).toBe('Harta dikurangi utang');
-  expect(lead('stores')).toBeNull();
+  // Elsewhere it is a column's total, under the column's name; Kontrol staf adds nothing up.
+  expect(lead('stores')).toBe('Pendapatan');
+  expect(lead('money')).toBe('Pembayaran masuk');
+  expect(lead('staff')).toBeNull();
 });
 
 test('Neraca says the day it stood on once, in its header', () => {
