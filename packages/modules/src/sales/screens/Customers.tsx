@@ -104,7 +104,7 @@ import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
 import { SameNumber } from './SameNumber.js';
 import type { ExchangeStart } from '../sale-exchange.js';
-import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
+import { overSale, SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
@@ -263,7 +263,9 @@ export function CustomersSurface({
           documents={documentPrinter}
           now={now}
           over={shown.over}
-          onOver={(over) => setShown({ ...shown, over })}
+          onOver={(over) =>
+            setShown((now) => (now.kind === 'sale' ? overSale(now, shown.saleId, over)! : now))
+          }
           onBack={() => setShown({ kind: 'customer', id: shown.id })}
           onExchange={onExchange}
           onOpenSale={(saleId) => setShown({ ...shown, saleId, over: null })}
@@ -1091,6 +1093,8 @@ function CustomerBody({
                   label={line.label}
                   detail={line.detail}
                   detailWide
+                  flag={line.flag}
+                  note={line.now}
                   value={line.amount}
                   onPress={() => onOpenSale(line.id)}
                   testID={`${testID}.sales.row.${line.id}`}

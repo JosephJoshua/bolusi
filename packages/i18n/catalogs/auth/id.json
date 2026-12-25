@@ -1536,7 +1536,7 @@
       "returnTechnicians": "Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya."
     },
     "from": "dari {before}",
-    "new": "Dari 0",
+    "new": "Sebelumnya 0",
     "column": {
       "account": "Akun",
       "debit": "Debit",
@@ -1570,8 +1570,11 @@
       "cancelled": "Servisan batal",
       "person": "Karyawan",
       "discounts": "Potongan harga",
-      "voided": "Kas dibatalkan",
+      "voided": "Kas batal",
       "emptiedCarts": "Keranjang dikosongkan",
+      "discountCount": "Jumlah potongan",
+      "salesCancelled": "Penjualan batal",
+      "salesReturned": "Retur penjualan",
       "damaged": "Barang rusak",
       "countedShort": "Kurang saat dihitung",
       "refused": "Perubahan ditolak",
@@ -1786,6 +1789,8 @@
       "unavailable": "Laporan gagal dibuka. Coba lagi."
     },
     "detail": "Keterangan",
+    "times": "{count} kali",
+    "returned": "{count} retur",
     "recordsCount": "{count} catatan",
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
     "recordsEmpty": "Tidak ada catatan.",
@@ -1849,6 +1854,10 @@
     "search": "Cari {what}",
     "showMore": "Tampilkan lebih banyak",
     "shownOf": "{shown} dari {total}",
+    "newShort": "Baru ada",
+    "before": "Sebelumnya {before}",
+    "larger": "Lebih besar {change}",
+    "smaller": "Lebih kecil {change}",
     "unpricedBoth": "Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya."
   },
   "web": {

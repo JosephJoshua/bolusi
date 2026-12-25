@@ -23,12 +23,20 @@ export function FeeSection({
   readonly testID: string;
 }): React.JSX.Element | null {
   if (!form.shown) return null;
+  if (xendit) {
+    // Xendit reports what it keeps, so no percentage is asked for.
+    return (
+      <View style={[styles.section, styles.heading]} testID={testID}>
+        <Text style={styles.title}>{tm('money.fee.title')}</Text>
+        <Text style={styles.muted}>{tm('money.fee.xendit')}</Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.section} testID={testID}>
       <View style={styles.heading}>
         <Text style={styles.title}>{tm('money.fee.title')}</Text>
         <Text style={styles.muted}>{tm('money.fee.hint')}</Text>
-        {xendit ? <Text style={styles.muted}>{tm('money.fee.xendit')}</Text> : null}
       </View>
       <SegmentedControl
         options={form.choices.map((value) => ({ value, label: feeChoiceLabel(value) }))}
@@ -61,7 +69,7 @@ export function FeeSection({
           {form.explained}
         </Text>
       )}
-      {form.dirty ? (
+      {form.choice !== null ? (
         <DayField
           label={tm('money.fee.from')}
           value={form.from.value}

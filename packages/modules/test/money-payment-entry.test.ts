@@ -10,6 +10,7 @@ import {
   chosenMethod,
   DEPOSIT_METHOD,
   depositExceeded,
+  followDue,
   lastLineNumber,
   LARGEST_NOTE,
   lineKind,
@@ -19,6 +20,7 @@ import {
   offeredAccount,
   paymentEntry,
 } from '../src/money/payment-entry.js';
+import { methodsByHand } from '../src/money/qris-hooks.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 
 const QRIS: PaymentAccountRow = {
@@ -36,6 +38,31 @@ test('a line added to kept lines never shares a key with one of them', () => {
   // Three lines were added and the middle two removed before the handover was kept.
   expect(lastLineNumber([newPaymentLine('line0', 0), newPaymentLine('line3', 0)])).toBe(3);
   expect(lastLineNumber([])).toBe(0);
+});
+
+describe('followDue', () => {
+  const cash = { ...newPaymentLine('a', 100_000, CASH_ACCOUNT), tendered: '500000' };
+
+  test('one line is all of what is due, its method and the cash handed over kept', () => {
+    expect(followDue([cash], 250_000)).toEqual([{ ...cash, amount: '250000' }]);
+    expect(followDue([cash], 0)).toEqual([]);
+  });
+
+  test('an amount somebody typed stays, as does one its QR was made for, and a split', () => {
+    const typed = { ...cash, amountTyped: true };
+    expect(followDue([typed], 250_000)).toEqual([typed]);
+    const shown = { ...cash, qr: { id: 'qr-1', amount: 100_000 } };
+    expect(followDue([shown], 250_000)).toEqual([shown]);
+    const split = [cash, newPaymentLine('b', 50_000)];
+    expect(followDue(split, 250_000)).toBe(split);
+  });
+
+  test('from the deposit, never more than is left in it', () => {
+    const line = newPaymentLine('a', 100_000, DEPOSIT_METHOD);
+    expect(followDue([line], 250_000, { customerId: 'c', left: 150_000 })[0]?.amount).toBe(
+      '150000',
+    );
+  });
 });
 
 describe('paymentEntry', () => {
@@ -157,5 +184,16 @@ describe('change that looks wrong', () => {
       amount: 125_000,
     });
     expect(changeToCheck([])).toBeNull();
+  });
+});
+
+describe('money no QR can be shown for (a DP at intake, a deposit)', () => {
+  test('leaves out a method through Xendit, and names it when only cash is left', () => {
+    const edc: PaymentAccountRow = { ...QRIS, id: 'edc', kind: 'edc', name: 'EDC' };
+    const xendit = new Set([QRIS.id]);
+    expect(methodsByHand([QRIS, edc], xendit)).toEqual({ accounts: [edc], leftOut: null });
+    expect(methodsByHand([QRIS], xendit)).toEqual({ accounts: [], leftOut: 'QRIS toko' });
+    expect(methodsByHand([QRIS], new Set())).toEqual({ accounts: [QRIS], leftOut: null });
+    expect(methodsByHand([], xendit).leftOut).toBeNull();
   });
 });

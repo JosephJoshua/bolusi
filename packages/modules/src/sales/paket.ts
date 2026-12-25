@@ -112,6 +112,36 @@ export function paketSaving(
   return sum >= paket.price ? sum - paket.price : null;
 }
 
+/**
+ * The pakets a quote holds, as they stood when it was written: a sale made from it takes these in
+ * place of the list's of the same id, as it takes the quote's prices.
+ */
+export function quotedPakets(quote: {
+  readonly pakets: readonly SalePaketWithItems[];
+  readonly lines: readonly { readonly itemId: string; readonly unitPrice: number }[];
+}): Paket[] {
+  const priceOf = (itemId: string): number =>
+    quote.lines.find((line) => line.itemId === itemId)?.unitPrice ?? 0;
+  return quote.pakets
+    .filter((paket) => paket.items.length > 0)
+    .map(({ paketId, name, saving, items }) => ({
+      id: paketId,
+      name,
+      items,
+      price: items.reduce((sum, item) => sum + item.qty * priceOf(item.itemId), 0) - saving,
+    }));
+}
+
+/** The list's pakets, with those a quote holds in place of their own. */
+export function withQuoted<T extends Paket>(
+  list: readonly T[],
+  quoted: readonly Paket[],
+): readonly Paket[] {
+  if (quoted.length === 0) return list;
+  const held = new Set(quoted.map((paket) => paket.id));
+  return [...quoted, ...list.filter((paket) => !held.has(paket.id))];
+}
+
 /** Whether the lines hold every paket's items, as many times as each is applied. */
 export function linesHoldPakets(
   lines: readonly { readonly itemId: string; readonly qty: number }[],
@@ -340,18 +370,17 @@ export function paketDeclaration(
   };
 }
 
-/**
- * The pakets a sale applied, each with its items as they stood when it sold: of the paket's settings
- * up to then, the newest that has the name and saving the sale recorded at its line prices, else the
- * newest then. Read the same on the phone and the server, so a return is judged alike on both.
- */
+/** An applied paket with its items; none when they are not known any more. */
+export type SalePaketWithItems = SalePaket & { readonly items: readonly PaketItem[] };
+
+/** The pakets a sale applied, each with its items as they stood when it sold (`paketsWithItems`). */
 export async function salePaketsWithItems(
   db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
   tenantId: string,
   saleId: string,
   soldAt: number,
   lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
-): Promise<(SalePaket & { readonly items: readonly PaketItem[] })[]> {
+): Promise<SalePaketWithItems[]> {
   const applied = await db
     .selectFrom('salesSalePakets')
     .select(['paketId', 'name', 'count', 'saving'])
@@ -359,6 +388,27 @@ export async function salePaketsWithItems(
     .where('tenantId', '=', tenantId)
     .orderBy('position')
     .execute();
+  return paketsWithItems(
+    db,
+    tenantId,
+    applied.map((one) => ({ ...one, count: Number(one.count), saving: Number(one.saving) })),
+    soldAt,
+    lines,
+  );
+}
+
+/**
+ * Pakets as a sale or a quote recorded them, each with its items as they stood at `at`: of the
+ * paket's settings up to then, the newest that has the name and saving recorded at these line prices,
+ * else the newest then. Read the same on the phone and the server, so both judge alike.
+ */
+export async function paketsWithItems(
+  db: Pick<Kysely<SalesDatabase>, 'selectFrom'>,
+  tenantId: string,
+  applied: readonly SalePaket[],
+  at: number,
+  lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
+): Promise<SalePaketWithItems[]> {
   if (applied.length === 0) return [];
   const rows = await db
     .selectFrom('salesPaketVersions')
@@ -369,14 +419,14 @@ export async function salePaketsWithItems(
       'in',
       applied.map((one) => one.paketId),
     )
-    .where('setAt', '<=', soldAt)
+    .where('setAt', '<=', at)
     .orderBy('setAt', 'desc')
     .orderBy('id', 'desc')
     .execute();
   const priceOf = (itemId: string): number | null =>
     lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
   return applied.map((one) => {
-    const saving = Number(one.saving);
+    const { saving } = one;
     const versions = rows.filter((row) => row.paketId === one.paketId).map(paketOf);
     const match =
       versions.find(
@@ -385,7 +435,7 @@ export async function salePaketsWithItems(
     return {
       paketId: one.paketId,
       name: one.name,
-      count: Number(one.count),
+      count: one.count,
       saving,
       items: match?.items ?? [],
     };

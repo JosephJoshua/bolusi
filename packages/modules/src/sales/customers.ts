@@ -19,7 +19,14 @@ import { userNames } from '../shared/user-names.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import type { JoinedRecord } from '../repair/queries.js';
 import { customerRecords, phoneOf, type CustomerRecords } from '../shared/same-customer.js';
-import { repairsOwed, termsOfCustomers, type CustomerTermsRow } from './queries.js';
+import {
+  NOT_RETURNED,
+  repairsOwed,
+  returnedOfSales,
+  termsOfCustomers,
+  type CustomerTermsRow,
+  type SaleReturned,
+} from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -293,9 +300,10 @@ export const customerKtpQuery = {
   handler: customerKtpHandler,
 } as const;
 
-export interface CustomerSaleRow {
+export interface CustomerSaleRow extends SaleReturned {
   readonly id: string;
   readonly saleNumber: string;
+  /** What was charged; what came back since (`returned`) is still in it. */
   readonly total: number;
   readonly pieces: number;
   readonly soldAt: number;
@@ -322,6 +330,10 @@ async function customerSalesHandler(
     .orderBy('id')
     .execute();
   if (sales.length === 0) return { rows: [], nextCursor: null };
+  const returned = await returnedOfSales(
+    qctx,
+    sales.map((sale) => sale.id),
+  );
   const items = new Map<string, string[]>();
   for (const line of await qctx.db
     .selectFrom('salesSaleLines')
@@ -348,6 +360,7 @@ async function customerSalesHandler(
       pieces: Number(sale.pieces),
       soldAt: Number(sale.soldAt),
       items: items.get(sale.id) ?? [],
+      ...(returned.get(sale.id) ?? NOT_RETURNED),
     })),
     nextCursor: null,
   };

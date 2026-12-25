@@ -106,7 +106,7 @@ export function judgeQuote(book: DemoSalesBook, quote: DemoCart, validUntil: num
 
 export function judgeSaleCancel(book: DemoSalesBook, sale: SaleRow): void {
   if (book.countedSince(sale.id, sale.soldAt)) throw refuse('drawerClosed');
-  if (!within(book, MONEY_PERMISSION.refund, sale.total - sale.returnedAmount)) {
+  if (!within(book, MONEY_PERMISSION.refund, sale.left)) {
     throw refuse('cancelOverLimit', 'PERMISSION_DENIED');
   }
 }
@@ -119,7 +119,7 @@ export function judgeSaleReturn(
   forGoods: boolean,
 ): void {
   if (
-    !withinReturnDays(sale.soldAt, book.now, RETURN_DAYS) &&
+    !withinReturnDays(sale.returnDaysFrom, book.now, RETURN_DAYS) &&
     !book.holds(SALES_PERMISSION.returnLate)
   ) {
     throw refuse('pastReturnDays', 'PERMISSION_DENIED');

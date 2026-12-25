@@ -10,6 +10,7 @@ import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '../src/sales/i18n.js';
 import { invoiceDocument, type InvoiceSale } from '../src/sales/invoice.js';
+import { saleOwing } from '../src/sales/receipt.js';
 
 const HEADER = { name: 'Bolusi Cell Sorong', lines: ['Jl. Basuki Rahmat 12'], logo: null };
 
@@ -28,6 +29,7 @@ const SALE: InvoiceSale = {
   rounding: 0,
   pakets: [],
   returnedAmount: 0,
+  reducedAmount: 0,
   owed: 330_000,
   dueAt: Date.UTC(2026, 11, 23, 1, 30),
 };
@@ -45,6 +47,28 @@ function text(sale: InvoiceSale, paper: PaperSettings): string {
 }
 
 describe('the sale’s invoice', () => {
+  it('never prints what was not paid as paid: a cancelled payment, or a bill an owner lowered', () => {
+    const rows = (sale: InvoiceSale) => {
+      const money = invoiceDocument(sale, HEADER).blocks.find((block) => block.kind === 'amounts');
+      return money?.kind === 'amounts' ? money.totals.map((row) => [row.label, row.amount]) : [];
+    };
+    // Sold for cash, and that payment was cancelled since: all of it is owed.
+    const owing = saleOwing({ total: 530_000, bon: 0, soldAt: SALE.soldAt }, [], 530_000, 14);
+    expect(rows({ ...SALE, owed: owing.left, dueAt: owing.leftDueAt })).toEqual([
+      ['Total', 'Rp\u00a0530.000'],
+      ['Dibayar', 'Rp\u00a00'],
+      ['Sisa tagihan', 'Rp\u00a0530.000'],
+      ['Jatuh tempo', '23/12/2026'],
+    ]);
+    // Rp 30.000 taken off the bon since, Rp 200.000 paid.
+    expect(rows({ ...SALE, reducedAmount: 30_000, owed: 300_000 }).slice(0, 4)).toEqual([
+      ['Total', 'Rp\u00a0530.000'],
+      ['Potongan', '-Rp\u00a030.000'],
+      ['Dibayar', 'Rp\u00a0200.000'],
+      ['Sisa tagihan', 'Rp\u00a0300.000'],
+    ]);
+  });
+
   it('names the buyer, every line with its amount, and what is still owed by when', () => {
     const doc = invoiceDocument(SALE, HEADER);
     expect(doc.title).toBe('FAKTUR PENJUALAN');

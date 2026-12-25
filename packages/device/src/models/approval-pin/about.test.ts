@@ -3,6 +3,9 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { registerApprovalsCatalog } from '@bolusi/modules/approvals';
 import enApprovals from '@bolusi/modules/approvals/i18n/en.json' with { type: 'json' };
 import idApprovals from '@bolusi/modules/approvals/i18n/id.json' with { type: 'json' };
+import { registerMoneyCatalog } from '@bolusi/modules/money';
+import enMoney from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
+import idMoney from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '@bolusi/modules/sales';
 import enSales from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
 import idSales from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
@@ -11,6 +14,7 @@ import { decisionAboutText } from './about.js';
 
 beforeAll(() => {
   registerApprovalsCatalog({ id: idApprovals, en: enApprovals });
+  registerMoneyCatalog({ id: idMoney, en: enMoney });
   registerSalesCatalog({ id: idSales, en: enSales });
 });
 
@@ -33,5 +37,15 @@ describe('the approval PIN’s line on what is approved', () => {
         amount: 35_000,
       }),
     ).toBe('Menyetujui: Barang diretur Rp 35.000');
+  });
+
+  test('a bill reduced against the refund limit does not say money goes back', () => {
+    expect(
+      decisionAboutText({
+        opType: 'money.charge_reduced',
+        permissionId: 'money.refund',
+        amount: 35_000,
+      }),
+    ).toBe('Menyetujui: Tagihan dikurangi Rp 35.000');
   });
 });
