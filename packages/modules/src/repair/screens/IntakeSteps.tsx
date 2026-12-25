@@ -585,7 +585,7 @@ function ScreenLockField({
         testID={`${testID}.kind`}
       />
       {filledFrom === null ? null : (
-        <Text style={[repairStyles.warning, repairStyles.gap]} testID={`${testID}.filledFrom`}>
+        <Text style={[repairStyles.warning, styles.lockKept]} testID={`${testID}.filledFrom`}>
           {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
         </Text>
       )}
@@ -1447,6 +1447,7 @@ const CHECK_ROW_TEXT = 340;
 const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
+  lockKept: { marginTop: space.lg },
   messages: { marginTop: space.xl },
   messagesQuestion: {
     ...type.body,

@@ -2181,6 +2181,8 @@ const source = {
         search: 'Cari {what}',
         showMore: 'Tampilkan lebih banyak',
         shownOf: '{shown} dari {total}',
+        unpricedBoth:
+          'Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya.',
       },
       web: {
         push: {
@@ -5145,6 +5147,8 @@ export const resources = {
           search: 'Search {what}',
           showMore: 'Show more',
           shownOf: '{shown} of {total}',
+          unpricedBoth:
+            'Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.',
         },
         web: {
           push: {

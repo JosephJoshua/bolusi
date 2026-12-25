@@ -871,8 +871,8 @@ export function storeJobBill(
     return takenBackPrice(job, null) === null
       ? { amount: null, note: tn('repair.storeJob.billLater') }
       : {
-          amount: tn('repair.outside.cost.free'),
-          note: tn('repair.storeJob.neverTaken', { name }),
+          amount: tn('repair.storeJob.noBill'),
+          note: tn('repair.storeJob.neverTaken'),
         };
   }
   return {
@@ -893,10 +893,7 @@ export function forStoreFact(
   const closed =
     closedAt === null || ticket.location !== 'in_store'
       ? null
-      : tn('repair.storeJob.closedThere', {
-          name: ticket.customerName,
-          time: formatDayTimeInText(closedAt),
-        });
+      : tn('repair.storeJob.closedThere', { name: ticket.customerName });
   if (ticketNumber === null && closed === null) return null;
   return {
     label: tn('repair.storeJob.number', { name: ticket.customerName }),
@@ -911,6 +908,14 @@ export function lostOutsideNote(
 ): string | null {
   if (ticket.outAt === null || ticket.outTo === null) return null;
   const { storeJob, outTo: name } = ticket;
-  if (storeJob === null) return tn('repair.lost.outside', { name });
-  return tn('repair.lost.otherStore', { name, stage: storeJobLine(storeJob) });
+  return tn(
+    storeJob === null
+      ? 'repair.lost.outside'
+      : storeJob.returnedAt !== null
+        ? 'repair.lost.returning'
+        : storeJob.takenAt === null
+          ? 'repair.lost.notTaken'
+          : 'repair.lost.otherStore',
+    { name },
+  );
 }
