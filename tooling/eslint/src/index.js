@@ -147,6 +147,33 @@ export default tseslint.config(
     },
   },
   {
+    // The offline core also runs in a browser's worker and in the phone app, where Node's globals do
+    // not exist. The PC's own adapters may use them.
+    name: 'bolusi/no-node-globals',
+    files: [
+      'packages/{core,db-client,device,i18n,modules,schemas}/src/**/*.{ts,tsx}',
+      'apps/desktop/src/core/**/*.ts',
+      'apps/web/src/**/*.{ts,tsx}',
+    ],
+    ignores: [
+      'apps/desktop/src/core/{crypto,entry,node-platform}.ts',
+      '**/*.test.{ts,tsx}',
+      '**/test/**',
+    ],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['Buffer', 'process', 'global', 'setImmediate', 'clearImmediate', '__dirname'].map(
+          (name) => ({
+            name,
+            message:
+              'This code also runs in a browser and on phones, which have no Node globals. For bytes use @bolusi/core (base64ToBytes, bytesToBase64, utf8ToBytes).',
+          }),
+        ),
+      ],
+    },
+  },
+  {
     name: 'bolusi/cjs-configs',
     files: ['**/*.cjs'],
     rules: {
