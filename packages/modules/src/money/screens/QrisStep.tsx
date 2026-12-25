@@ -47,6 +47,12 @@ export interface QrisStepProps {
 
 /** The largest the QR is drawn: scannable from a customer's phone across the counter. */
 const QR_MAX = 320;
+/** The smallest it shrinks to on a short screen; past it the step scrolls. */
+const QR_MIN = 200;
+/** The height everything around the QR takes, so "Batalkan QR" stays clear of the bottom edge. */
+const AROUND_QR = 360;
+/** The same with test mode's strip and its button. */
+const AROUND_TEST_QR = 540;
 
 export function QrisStep({
   chrome,
@@ -60,18 +66,22 @@ export function QrisStep({
   onClose,
   testID = 'money.qris',
 }: QrisStepProps): React.JSX.Element {
-  const view = useQrisCharge(port, open.body, onPaid);
+  const view = useQrisCharge(port, open, onPaid);
   const { state } = view;
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const amount = formatMoney(open.body.amount);
-  const qrSize = Math.min(QR_MAX, Math.min(width, size.contentMax) - space.lg * 2);
   const testMode = state.kind === 'waiting' && state.charge.environment === 'test';
+  const qrSize = Math.min(
+    QR_MAX,
+    Math.min(width, size.contentMax) - space.lg * 2,
+    Math.max(QR_MIN, height - (testMode ? AROUND_TEST_QR : AROUND_QR)),
+  );
   const primary =
     testMode && canSimulate
       ? { label: tm('money.qris.simulate'), onPress: view.simulate }
       : state.kind === 'paid'
         ? { label: tm('money.qris.done'), onPress: onClose }
-        : state.kind === 'cancelled'
+        : state.kind === 'cancelled' || (state.kind === 'expired' && open.key === null)
           ? { label: tm('money.qris.close'), onPress: onClose }
           : state.kind === 'expired'
             ? { label: tm('money.qris.renew'), onPress: onRenew }
@@ -125,12 +135,15 @@ export function QrisStep({
                   size="small"
                   color={state.reconnecting ? color.warning : color.textMuted}
                 />
-                <Text style={state.reconnecting ? styles.warning : styles.muted}>
-                  {state.reconnecting
-                    ? tm('money.qris.reconnecting')
-                    : tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
+                <Text style={state.reconnecting ? styles.warning : styles.waiting}>
+                  {tm(state.reconnecting ? 'money.qris.reconnecting' : 'money.qris.waiting')}
                 </Text>
               </View>
+            ) : null}
+            {state.kind === 'waiting' ? (
+              <Text style={styles.muted} testID={`${testID}.expires`}>
+                {tm('money.qris.expiresAt', { time: formatTime(state.charge.expiresAt) })}
+              </Text>
             ) : null}
             {view.simulateFailure === null ? null : (
               <Text style={styles.warning}>{tm(QRIS_FAILURE_KEY[view.simulateFailure])}</Text>
@@ -170,14 +183,20 @@ export function QrisStep({
             title={tm(
               state.kind === 'expired' ? 'money.qris.expired' : QRIS_FAILURE_KEY[state.reason],
             )}
-            message={state.kind === 'expired' ? tm('money.qris.expiredMessage') : undefined}
+            message={
+              state.kind === 'expired' && open.key !== null
+                ? tm('money.qris.expiredMessage')
+                : undefined
+            }
             testID={`${testID}.${state.kind}`}
           >
-            <TextButton
-              label={tm('money.qris.byHand')}
-              onPress={onTakeByHand}
-              testID={`${testID}.byHand`}
-            />
+            {open.key === null ? null : (
+              <TextButton
+                label={tm('money.qris.byHand')}
+                onPress={onTakeByHand}
+                testID={`${testID}.byHand`}
+              />
+            )}
           </OutcomeState>
         )}
       </View>
@@ -214,8 +233,9 @@ const styles = StyleSheet.create({
   },
   body: { ...type.body, color: color.text, textAlign: 'center' },
   muted: { ...type.bodySm, color: color.textMuted, textAlign: 'center' },
+  waiting: { ...type.bodySm, fontWeight: '600', color: color.text, textAlign: 'center' },
   warning: { ...type.bodySm, color: color.warning, textAlign: 'center' },
   test: { marginBottom: space.md },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  cancel: { marginTop: space.lg },
+  cancel: { marginTop: space.sm, marginBottom: space.sm },
 });

@@ -29,7 +29,12 @@ export {
   type FeeToRecord,
 } from './bank-fees.js';
 export { claimOf, storeMoneyIn, type StatementReads } from './statement-claims.js';
-export type { StatementElsewhere, StatementElsewhereOutcome } from './statement-elsewhere.js';
+export {
+  heardAt,
+  type StatementElsewhere,
+  type StatementElsewhereOutcome,
+  type StatementElsewhereRead,
+} from './statement-elsewhere.js';
 export {
   MONEY_REFUSALS,
   accountVisibleTo,

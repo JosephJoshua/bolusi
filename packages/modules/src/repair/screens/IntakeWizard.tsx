@@ -58,6 +58,7 @@ import { usePhotoBrowser } from './photos.js';
 import { useOwnershipVideo } from '../ownership-video.js';
 import {
   useIntakeOptionSettings,
+  useMethodsByHand,
   usePaymentAccounts,
   useRepairRuntime,
   useSendsMessages,
@@ -143,7 +144,7 @@ export function IntakeWizard({
   const stepFrom = useStepDirection(stepIndex);
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
-  const accounts = loadedAccounts ?? [];
+  const { accounts, leftOut } = useMethodsByHand(loadedAccounts);
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
@@ -507,6 +508,7 @@ export function IntakeWizard({
             now={now()}
             lineError={problemText('incompleteLine')}
             accounts={accounts}
+            leftOut={leftOut}
             deposit={deposit}
             methodError={problemText('downPaymentMethod')}
             referenceError={problemText('downPaymentReference')}

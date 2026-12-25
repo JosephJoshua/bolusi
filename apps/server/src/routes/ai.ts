@@ -708,7 +708,15 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db, MONEY_PERMISSION.checkPayments);
-            return c.json(await statementElsewhere(db, scope, c.req.valid('json'), deps.now()));
+            return c.json(
+              await statementElsewhere(
+                db,
+                scope,
+                c.req.valid('json'),
+                deps.now(),
+                requireDevice(c).deviceId,
+              ),
+            );
           }),
         ),
       )

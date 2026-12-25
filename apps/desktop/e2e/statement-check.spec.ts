@@ -137,7 +137,7 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.statement.submit').click();
     // The bank's yesterday (WIB) is two days ago in Jayapura between midnight and 02:00.
     await expect(dialog).toContainText(
-      /Data\sBolusi\sJayapura\sbaru\sada\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
+      /Data\sBolusi\sJayapura\sbaru\slengkap\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
     );
     await expect(dialog).toContainText('Ini hasil untuk toko ini saja');
     await check(`shared-result-${size}`);

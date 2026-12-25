@@ -8,9 +8,11 @@ import { CircleAlert, CircleCheck, CircleDashed, TriangleAlert } from 'lucide-re
 import { useRef, useState } from 'react';
 
 import { tm } from '../i18n.js';
+import { useMethodAccess } from '../methods.js';
 import { useStatementCheck, type StatementRow } from '../statement-check.js';
 
 import { MoneyDialog } from './parts.js';
+import { MethodDialog } from './PaymentMethods.js';
 
 export function StatementCheckDialog({
   now,
@@ -31,9 +33,17 @@ export function StatementCheckDialog({
   const saves = count > 0;
   const [listed, setListed] = useState(false);
   const none = check.ready && banks.length === 0;
+  const [adding, setAdding] = useState(false);
+  const access = useMethodAccess();
+  const mayAdd = none && (access.store || access.central);
   const pickLabel = tm(
     check.problem === null ? 'money.statement.pick' : 'money.statement.pickOther',
   );
+  // Adding the missing account comes back here with it.
+  if (adding) {
+    const back = (): void => setAdding(false);
+    return <MethodDialog firstKind="transfer" onDone={back} onClose={back} />;
+  }
   return (
     <MoneyDialog
       title={tm('money.statement.title')}
@@ -42,15 +52,23 @@ export function StatementCheckDialog({
       onClose={onClose}
       submitLabel={
         none
-          ? tm('money.statement.close')
+          ? tm(mayAdd ? 'money.statement.addAccount' : 'money.statement.close')
           : saves
             ? (check.progress ?? tm('money.statement.save', { count }))
             : result !== null
               ? tm('money.statement.byHand')
               : pickLabel
       }
-      onSubmit={saves ? check.save : none || result !== null ? onClose : pick}
-      nothingToKeep={none}
+      onSubmit={
+        saves
+          ? check.save
+          : mayAdd
+            ? () => setAdding(true)
+            : none || result !== null
+              ? onClose
+              : pick
+      }
+      nothingToKeep={none && !mayAdd}
       submitDisabled={!check.ready || (!none && bank === null)}
       hint={check.ready && !none && bank === null ? tm('money.statement.accountFirst') : null}
       secondary={
@@ -80,7 +98,7 @@ export function StatementCheckDialog({
         <Spinner size={24} />
       ) : none ? (
         <p className="text-body text-text" data-testid={`${testId}.noAccount`}>
-          {tm('money.statement.noAccount')}
+          {tm(mayAdd ? 'money.statement.noAccount' : 'money.statement.noAccountAsk')}
         </p>
       ) : result === null ? (
         <div className="flex flex-col gap-4">

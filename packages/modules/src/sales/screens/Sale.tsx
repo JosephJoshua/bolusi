@@ -7,6 +7,7 @@
 import {
   formatDayInText,
   formatMoney,
+  formatPhone,
   joinFactsWhole,
   keepCodeWhole,
   t,
@@ -18,6 +19,7 @@ import {
   Banner,
   border,
   Button,
+  ButtonRow,
   color,
   ConfirmSheet,
   Icon,
@@ -55,6 +57,7 @@ import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines
 import { QrisStep } from '../../money/screens/QrisStep.js';
 import {
   limitText,
+  useJustOpened,
   useSettledValue,
   type DiscardGuard,
   type PlaceStep,
@@ -73,7 +76,12 @@ import { SameNumber } from './SameNumber.js';
 import { BonSection } from './BonSection.js';
 import { KtpStep } from './CustomerKtp.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
-import { DiscountOpener, DiscountRows, DiscountSection } from './DiscountSection.js';
+import {
+  DiscountOpener,
+  DiscountRows,
+  DiscountSection,
+  offersDiscount,
+} from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
   FlowScreen,
@@ -94,6 +102,7 @@ import { useMoneyRuntime } from '../../money/runtime.js';
 import {
   qtyInCart,
   checkoutLine,
+  paymentShown,
   saleHint,
   totalIfApproved,
   saleNextStep,
@@ -350,6 +359,8 @@ export function SaleSurface({
   if (shown === 'checkout') {
     return (
       <CheckoutStep
+        // What is open on one cart (its discount box, a question) is never open on the next.
+        key={sale.cartKey}
         chrome={chrome}
         sale={sale}
         onBack={toList}
@@ -1093,7 +1104,7 @@ function CustomerStep({
           <ListRow
             key={row.id}
             primaryText={row.name}
-            secondaryText={row.phone ?? undefined}
+            secondaryText={row.phone === null ? undefined : formatPhone(row.phone)}
             secondaryAside={
               row.atUmum ? undefined : <Text style={styles.rowCategory}>{row.categoryName}</Text>
             }
@@ -1194,6 +1205,32 @@ function CheckoutStep({
   const [discounting, setDiscounting] = useState(false);
   const next = saleNextStep(sale);
   const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
+  const discounts = offersDiscount(sale, discounting);
+  const quotes =
+    sale.customer !== null &&
+    sale.quote === null &&
+    sale.exchange === null &&
+    sale.lines.length > 0 &&
+    !sale.locked;
+  const discountButton = (
+    <Button
+      label={tsales('sales.discount.open')}
+      variant="secondary"
+      size="compact"
+      onPress={() => setDiscounting(true)}
+      testID={`${testID}.discount.open`}
+    />
+  );
+  const quoteButton = (
+    <Button
+      label={tsales('sales.quote.save')}
+      variant="secondary"
+      size="compact"
+      onPress={onQuote}
+      disabled={!sale.canQuote}
+      testID={`${testID}.quoteOpen`}
+    />
+  );
   return (
     <FlowScreen
       chrome={chrome}
@@ -1416,32 +1453,24 @@ function CheckoutStep({
             {totalIfApproved(sale)}
           </Text>
         )}
-        <DiscountOpener
-          sale={sale}
-          opened={discounting}
-          onOpen={() => setDiscounting(true)}
-          testID={`${testID}.discount`}
-        />
-        {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
-            the page: there it sat against "Simpan penjualan", one slip from saving the cart. */}
-        {/* For a named buyer who asks the price first: a reseller, a konter ordering stock. Its own
-            row, apart from "Kosongkan", so the two never read as a pair. */}
-        {sale.customer !== null &&
-        sale.quote === null &&
-        sale.exchange === null &&
-        sale.lines.length > 0 &&
-        !sale.locked ? (
-          <View style={styles.quoteOpen}>
-            <Button
-              label={tsales('sales.quote.save')}
-              variant="secondary"
-              size="compact"
-              onPress={onQuote}
-              disabled={!sale.canQuote}
-              testID={`${testID}.quoteOpen`}
-            />
+        {/* What else is done with the cart as it stands: both share the row's width, a discount alone
+            stays a quiet line. "Simpan penawaran" is for a named buyer who asks the price first: a
+            reseller, a konter ordering stock. */}
+        {quotes && discounts ? (
+          <View style={styles.moves}>
+            <ButtonRow>
+              {discountButton}
+              {quoteButton}
+            </ButtonRow>
           </View>
+        ) : quotes ? (
+          <View style={[styles.moves, styles.lone]}>{quoteButton}</View>
+        ) : discounts ? (
+          <DiscountOpener onOpen={() => setDiscounting(true)} testID={`${testID}.discount`} />
         ) : null}
+        {/* Closing the cart's section, apart from each line's "Hapus" and never at the foot of
+            the page: there it sat against "Simpan penjualan", one slip from saving the cart. On a
+            row of its own, so it never reads as a pair with the moves above. */}
         {sale.lines.length > 0 && !sale.locked ? (
           <View style={styles.clear}>
             <TextButton
@@ -1461,7 +1490,7 @@ function CheckoutStep({
         testID={`${testID}.discount`}
       />
       <BonSection sale={sale} onPayBon={onPayBon} onReadKtp={onReadKtp} testID={`${testID}.bon`} />
-      {sale.total !== null && sale.total > sale.bon.applied + (sale.exchange?.pays ?? 0) ? (
+      {paymentShown(sale) ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines
             lines={sale.payment.lines}
@@ -1498,6 +1527,9 @@ function DoneStep({
   // Goods worth less than those brought back: the rest is handed over.
   const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
+  // It stands where the save was: the second tap of a double one must not take the change away
+  // before it is read.
+  const held = useJustOpened();
   return (
     <FlowScreen
       chrome={chrome}
@@ -1506,6 +1538,7 @@ function DoneStep({
       onBack={onNew}
       primaryLabel={tsales('sales.done.new')}
       onPrimary={onNew}
+      primaryDisabled={held}
       busy={false}
       errorCode={null}
       onClearError={() => undefined}
@@ -1696,7 +1729,8 @@ const styles = StyleSheet.create({
   quoteBanner: { marginBottom: space.md },
   quoteBuyer: { ...type.heading, color: color.text },
   quoteTotal: { ...type.display, color: color.text, ...numeric, marginTop: space.xs },
-  quoteOpen: { marginTop: space.md, alignItems: 'flex-start' },
+  moves: { marginTop: space.md },
+  lone: { alignItems: 'flex-start' },
   quoteFields: { gap: space.lg, marginTop: space.lg },
   quoteUntil: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   warning: { ...type.bodySm, color: color.warning, fontWeight: '600' },

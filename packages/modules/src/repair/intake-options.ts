@@ -7,6 +7,8 @@
 // later rename or removal never rewrites an old servisan.
 //
 // Platform-free and pure, so the command, the intake screens and the owner's editor share every rule.
+import { storeDayBounds } from '@bolusi/schemas';
+
 import { INTAKE_PHOTO_SLOTS } from './constants.js';
 
 export const INTAKE_OPTION_LISTS = [
@@ -431,7 +433,7 @@ const DAY_MS = 86_400_000;
 
 /**
  * When a repair type's warranty ends: its days after the phone went home (owner decision: warranty
- * counts from pickup). Null without a warranty, or while the phone is still in the store.
+ * counts from pickup), at the end of that store day. Null without a warranty, or while the phone is still in the store.
  */
 export function warrantyEnds(
   type: Pick<RecordedRepairType, 'warrantyDays'>,
@@ -439,7 +441,7 @@ export function warrantyEnds(
 ): number | null {
   return type.warrantyDays === 0 || returnedAt === null
     ? null
-    : returnedAt + type.warrantyDays * DAY_MS;
+    : storeDayBounds(returnedAt + type.warrantyDays * DAY_MS).end - 1;
 }
 
 /**

@@ -22,7 +22,10 @@ import { StyleSheet, View } from 'react-native';
 import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { tm } from '../i18n.js';
+import { useMethodAccess } from '../methods.js';
 import { useStatementCheck, type StatementRow } from '../statement-check.js';
+
+import { PaymentMethodForm } from './PaymentMethods.js';
 
 export function StatementCheckStep({
   chrome,
@@ -41,9 +44,15 @@ export function StatementCheckStep({
   const { result, runner, bank, banks, qris, pick } = check;
   const count = result?.found.length ?? 0;
   const [listed, setListed] = useState(false);
-  const primary =
-    !check.ready || banks.length === 0
-      ? {}
+  const [adding, setAdding] = useState(false);
+  const access = useMethodAccess();
+  const mayAdd = access.store || access.central;
+  const primary = !check.ready
+    ? {}
+    : banks.length === 0
+      ? mayAdd
+        ? { primaryLabel: tm('money.statement.addAccount'), onPrimary: () => setAdding(true) }
+        : {}
       : count > 0
         ? {
             primaryLabel: check.progress ?? tm('money.statement.save', { count }),
@@ -59,6 +68,11 @@ export function StatementCheckStep({
               primaryDisabled: bank === null,
               primaryHint: bank === null ? tm('money.statement.accountFirst') : undefined,
             };
+  // Adding the missing account comes back here with it.
+  if (adding) {
+    const back = (): void => setAdding(false);
+    return <PaymentMethodForm chrome={chrome} firstKind="transfer" onDone={back} onCancel={back} />;
+  }
   return (
     <FlowScreen
       chrome={chrome}
@@ -78,7 +92,7 @@ export function StatementCheckStep({
         <LoadingState testID={`${testID}.loading`} />
       ) : banks.length === 0 ? (
         <Text style={styles.body} testID={`${testID}.noAccount`}>
-          {tm('money.statement.noAccount')}
+          {tm(mayAdd ? 'money.statement.noAccount' : 'money.statement.noAccountAsk')}
         </Text>
       ) : result === null ? (
         <View>

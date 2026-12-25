@@ -4,11 +4,12 @@
 import { toPrinterAscii, type PrintHeader, type ReceiptDocument } from '@bolusi/core';
 import { formatMoney, formatNumber } from '@bolusi/i18n';
 
+import { bonDueAt } from './bon-due.js';
 import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
 import { paketsSaving, type SalePaket } from './paket.js';
 import { paketLabel } from './paket-copy.js';
-import { paperDateTime } from '../screen-kit/paper-dates.js';
+import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 /** A payment as the receipt names it. */
 export interface ReceiptPayment {
@@ -41,10 +42,14 @@ export interface ReceiptSale {
   readonly pakets: readonly Pick<SalePaket, 'name' | 'count' | 'saving'>[];
   /** Why, for the store's own record; the customer's receipt leaves it off. */
   readonly discountReason: string | null;
-  /** Left owing on bon; 0 when paid in full. */
+  /** Left owing on bon when it was rung up; 0 when paid in full. */
   readonly bon: number;
+  /** Owed beyond its bon: a payment made at the sale was cancelled since. 0 when none. */
+  readonly unpaid: number;
+  /** When what it left owing falls due ("Jatuh tempo"); null when nothing does. */
+  readonly dueAt: number | null;
   readonly payments: readonly ReceiptPayment[];
-  /** What the buyer has left in their deposit ("Titipan"); null unless it paid for the sale. */
+  /** What the buyer had left in their deposit ("Titipan") after the sale; null unless it paid. */
   readonly depositLeft: number | null;
 }
 
@@ -92,7 +97,36 @@ export function receiptRefund(sale: Pick<ReceiptSale, 'payments' | 'total' | 'bo
   return Math.max(0, paid + sale.bon - sale.total);
 }
 
-/** "Kembalian", "Bon" and "Dikembalikan" after the payments, each only when there is some. */
+/** What a sale owes: on its receipt, as it left the counter, and now. */
+export interface SaleOwing {
+  /** Owed on it now, whether it was left on bon or a payment of it was cancelled since. */
+  readonly left: number;
+  readonly leftDueAt: number | null;
+  /** `ReceiptSale.unpaid` and `ReceiptSale.dueAt`. */
+  readonly unpaid: number;
+  readonly dueAt: number | null;
+}
+
+/**
+ * `payments` are the ones made at the sale that still count, `balance` what its money document owes
+ * now, `bonDays` the buyer's (null for nobody named, or unread). A bon paid off or lowered since
+ * is still on the receipt, but nobody owes it.
+ */
+export function saleOwing(
+  sale: Pick<ReceiptSale, 'total' | 'bon' | 'soldAt'>,
+  payments: readonly Pick<ReceiptPayment, 'amount'>[],
+  balance: number,
+  bonDays: number | null,
+): SaleOwing {
+  const left = Math.max(0, balance);
+  const paid = payments.reduce((sum, payment) => sum + payment.amount, 0);
+  const unpaid = Math.max(0, Math.min(sale.total - paid - sale.bon, left));
+  const due = (owed: number): number | null =>
+    owed === 0 || bonDays === null ? null : bonDueAt(sale.soldAt, bonDays);
+  return { left, leftDueAt: due(left), unpaid, dueAt: due(sale.bon + unpaid) };
+}
+
+/** "Kembalian", "Bon", "Belum dibayar" with when they fall due, and "Dikembalikan" after the payments, each only when there is some. */
 function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
   const change = receiptChange(sale);
   const refund = receiptRefund(sale);
@@ -101,6 +135,12 @@ function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
     ...(sale.bon > 0
       ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }]
       : []),
+    ...(sale.unpaid > 0
+      ? [{ label: tsales('sales.receipt.unpaid'), amount: formatMoney(sale.unpaid) }]
+      : []),
+    ...(sale.dueAt === null
+      ? []
+      : [{ label: tsales('sales.receipt.dueAt'), amount: paperDate(sale.dueAt) }]),
     ...(refund > 0 ? [{ label: tsales('sales.receipt.refund'), amount: formatMoney(refund) }] : []),
     ...(sale.depositLeft === null
       ? []

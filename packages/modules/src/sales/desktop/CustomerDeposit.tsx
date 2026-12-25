@@ -86,6 +86,11 @@ function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JS
         newKey={form.newKey}
         testId={`${testId}.pay`}
       />
+      {form.methodNote === null ? null : (
+        <p className="text-small text-text-muted" data-testid={`${testId}.methodNote`}>
+          {form.methodNote}
+        </p>
+      )}
       <KtpLine
         customerId={customer.id}
         onRead={() => setReadingKtp(true)}

@@ -9,7 +9,12 @@ import {
   formatTicketNumber,
   statusCodeFor,
 } from '@bolusi/modules/repair';
-import { STATUS_PAGE_GRACE_MS, zPublicRepairStatus, type MediaRef } from '@bolusi/schemas';
+import {
+  STATUS_PAGE_GRACE_MS,
+  storeDayBounds,
+  zPublicRepairStatus,
+  type MediaRef,
+} from '@bolusi/schemas';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
@@ -386,7 +391,8 @@ test('the page closes 30 days after the warranty from pickup ends', async () => 
     .set({ outcome: 'repaired', location: 'returned', returnedAt: BigInt(pickedUp) })
     .where('statusCode', '=', code)
     .execute();
-  const warrantyEnds = pickedUp + 30 * 24 * 60 * 60 * 1000;
+  // To the end of its last day, whatever hour the phone went home.
+  const warrantyEnds = storeDayBounds(pickedUp + 30 * 24 * 60 * 60 * 1000).end - 1;
 
   const open = await app(warrantyEnds + STATUS_PAGE_GRACE_MS).request(`${BASE}/${code}`);
   const closed = await app(warrantyEnds + STATUS_PAGE_GRACE_MS + 1).request(`${BASE}/${code}`);

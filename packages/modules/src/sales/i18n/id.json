@@ -222,10 +222,12 @@
     "qtyLocked": "Jumlah {qty}",
     "lockedPaid": "Isi keranjang tidak bisa diubah setelah dibayar.",
     "lockedDiscount": "Keranjang tidak bisa diubah saat menunggu persetujuan diskon.",
+    "lockedSaving": "Penjualan sedang disimpan. Tambahkan barang setelah selesai.",
     "overStock": "Stok tercatat {stock}. Penjualan tetap bisa disimpan, stok minus akan dicek pemilik.",
     "save": "Simpan penjualan",
     "clear": "Kosongkan keranjang",
-    "qtyOf": "Jumlah {name}"
+    "qtyOf": "Jumlah {name}",
+    "lockedDiscountToast": "Tunggu persetujuan diskon."
   },
   "hint": {
     "bonEmpty": "Isi jumlah bon.",
@@ -286,7 +288,10 @@
     "openCount": "Ditahan ({count})",
     "when": "Ditahan {time}",
     "both": "Keranjang",
-    "bothCount": "Keranjang lain ({count})"
+    "bothCount": "Keranjang lain ({count})",
+    "full": "Sudah ada {max} keranjang ditahan. Simpan salah satunya dulu.",
+    "short": "{count} ditahan",
+    "bothShort": "{count} lainnya"
   },
   "customerList": {
     "title": "Pelanggan",
@@ -392,6 +397,8 @@
   },
   "receipt": {
     "bon": "Bon",
+    "unpaid": "Belum dibayar",
+    "dueAt": "Jatuh tempo",
     "jobName": "Struk {number}",
     "date": "Tanggal",
     "seller": "Kasir",
@@ -479,7 +486,8 @@
       "items": "Barang",
       "pieces": "Jumlah",
       "seller": "Kasir",
-      "total": "Total"
+      "total": "Total",
+      "returned": "Retur"
     },
     "detail": {
       "title": "Penjualan {number}",
@@ -488,16 +496,22 @@
       "bonPaid": "Bon dibayar {date} · {method}",
       "bonLeft": "Sisa bon",
       "refunded": "Dikembalikan {date} · {method}",
+      "toGiveBack": "Belum dikembalikan ke pelanggan",
       "customer": "Lihat pelanggan",
       "open": "Lihat",
       "unpaid": "Belum lunas {amount}"
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",
+    "afterReturns": "Total sekarang",
+    "afterReturnsOf": "Setelah retur {amount}",
     "actions": "Lainnya",
     "allDays": "Semua hari",
     "allDaysFound": "Semua hari · {count} penjualan",
-    "foundMore": "{count} penjualan terbaru tampil. Ketik lebih spesifik."
+    "foundMore": "{count} penjualan terbaru tampil. Ketik lebih spesifik.",
+    "nowOf": "Total sekarang {amount}",
+    "returnedOf": "Retur, terjual {date}",
+    "exchangedOf": "Ditukar, terjual {date}"
   },
   "discount": {
     "open": "Beri diskon",
@@ -778,8 +792,9 @@
     "when": "Dibayar {time}",
     "by": "oleh {name}",
     "noGoods": "Barang tidak tercatat. Masukkan lagi barang yang dibeli.",
-    "banner": "{count} keranjang sudah dibayar, belum disimpan",
-    "save": "Simpan sekarang"
+    "banner": "{count} QR sudah dibayar",
+    "save": "Simpan sekarang",
+    "short": "{count} dibayar"
   },
   "bill": {
     "greeting": "Halo {name}, berikut tagihan Anda:",
@@ -815,6 +830,7 @@
     "discount": "Diskon",
     "total": "Total",
     "returned": "Retur",
+    "reduced": "Potongan",
     "paid": "Dibayar",
     "owed": "Sisa tagihan",
     "paidOff": "Lunas",

@@ -30,6 +30,8 @@ export interface InvoiceSale {
   readonly pakets: readonly Pick<SalePaket, 'name' | 'count' | 'saving'>[];
   /** Taken back since, at what the buyer paid for it. */
   readonly returnedAmount: number;
+  /** What an owner took off the bill since ("Kurangi tagihan"); 0 when nothing. */
+  readonly reducedAmount: number;
   /** Still owed on it now; 0 when paid off. What was paid is the rest. */
   readonly owed: number;
   /** When what is still owed falls due; null when nothing is owed. */
@@ -37,8 +39,8 @@ export interface InvoiceSale {
 }
 
 export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDocument {
-  // Total less returns less paid is what is owed, so the lines on paper always add up.
-  const paid = Math.max(0, sale.total - sale.returnedAmount - sale.owed);
+  // Total less returns, less what was taken off, less paid is what is owed, so the lines on paper always add up.
+  const paid = Math.max(0, sale.total - sale.returnedAmount - sale.reducedAmount - sale.owed);
   const subtotal = sale.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
   const buyer: PrintBlock = {
     kind: 'fields',
@@ -81,6 +83,14 @@ export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDo
           {
             label: tsales('sales.invoice.returned'),
             amount: `-${formatMoney(sale.returnedAmount)}`,
+          },
+        ]
+      : []),
+    ...(sale.reducedAmount > 0
+      ? [
+          {
+            label: tsales('sales.invoice.reduced'),
+            amount: `-${formatMoney(sale.reducedAmount)}`,
           },
         ]
       : []),

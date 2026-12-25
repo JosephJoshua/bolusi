@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
@@ -400,6 +401,8 @@ describe('the counter’s claim button and intake', () => {
   });
 
   test('starts from the same customer and phone with a free line, and sends no types', () => {
+    // The whole of the last day counts, until the store's midnight.
+    const lastMoment = storeDayBounds(returnedAt + 30 * DAY).end - 1;
     const draft = claimIntakeDraft(home, 'Klaim garansi');
     expect(draft.customer).toEqual({
       kind: 'existing',
@@ -412,13 +415,13 @@ describe('the counter’s claim button and intake', () => {
     expect(draft.claimOf).toEqual({
       ticketId: home.id,
       ticketNumber: home.ticketNumber,
-      warrantyUntil: returnedAt + 30 * DAY,
+      warrantyUntil: lastMoment,
       imei: home.deviceImei ?? '',
       lockAsked: false,
     });
     // Judged when shown: an intake kept past the warranty's last day says it ended.
-    expect(claimWarrantyEnded(draft.claimOf!, returnedAt + 30 * DAY)).toBe(false);
-    expect(claimWarrantyEnded(draft.claimOf!, returnedAt + 30 * DAY + 1)).toBe(true);
+    expect(claimWarrantyEnded(draft.claimOf!, lastMoment)).toBe(false);
+    expect(claimWarrantyEnded(draft.claimOf!, lastMoment + 1)).toBe(true);
     const input = toOpenTicketInput(
       { ...draft, repairTypes: ['screen'] },
       DEFAULT_INTAKE_OPTIONS,

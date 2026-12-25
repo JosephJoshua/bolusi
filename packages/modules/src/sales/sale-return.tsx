@@ -28,7 +28,12 @@ import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
-import { cashBackAfter, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
+import {
+  cashBackAfter,
+  useMoneyBack,
+  type ReturnBackLine,
+  type SaleCancel,
+} from './sale-cancel.js';
 import { saleAllows, saleStage } from './machine.js';
 
 /**
@@ -242,6 +247,33 @@ export function returnsTitle(rows: readonly Pick<SaleReturnRow, 'exchange'>[]): 
   return tsales(swaps === rows.length ? 'sales.exchange.title' : 'sales.exchange.titleBoth');
 }
 
+/** What came back of an opened sale and what is left of it, the same on every screen. */
+export interface SaleAfterReturns {
+  /** "Retur barang", "Tukar barang" or both. */
+  readonly label: string;
+  readonly returned: number;
+  /** The sale's total less everything that came back. */
+  readonly left: number;
+  /** Paid for what came back and still to be given to the customer; 0 when nothing waits. */
+  readonly toGiveBack: number;
+}
+
+/** Null for a sale nothing came back from, and for a cancelled one, which stands for nothing. */
+export function saleAfterReturns(
+  total: number,
+  returns: readonly Pick<SaleReturnRow, 'exchange' | 'amount'>[],
+  { cancelled, giveBack }: Pick<SaleCancel, 'cancelled' | 'giveBack'>,
+): SaleAfterReturns | null {
+  if (returns.length === 0 || cancelled !== null) return null;
+  const returned = returns.reduce((sum, row) => sum + row.amount, 0);
+  return {
+    label: returnsTitle(returns),
+    returned,
+    left: total - returned,
+    toGiveBack: giveBack === null ? 0 : giveBack.cashTotal + giveBack.other,
+  };
+}
+
 /** Who took a return, and who asked for it when an approver took it: the same on every screen. */
 export function returnByLine(
   row: Pick<SaleReturnRow, 'byName' | 'askedByName' | 'exchange'>,
@@ -371,7 +403,7 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
               name: broken.names.join(', '),
               amount: formatMoney(broken.saving),
             }),
-      late: sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS),
+      late: sale !== null && !withinReturnDays(sale.returnDaysFrom, now, RETURN_DAYS),
       reason: shown?.reason ?? reason,
       setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
       dirty: shown === null && (reason !== from.reason || !samePicks(picked, from.picks)),
