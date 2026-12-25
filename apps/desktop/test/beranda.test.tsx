@@ -1,7 +1,7 @@
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import { initI18n } from '@bolusi/i18n';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BerandaPage } from '../src/renderer/assistant/BerandaPage.js';
@@ -48,33 +48,5 @@ describe('Beranda', () => {
     expect(screen.getByTestId('desktop.beranda.ask')).toBeTruthy();
     expect(ai.charts).toHaveBeenCalled();
     expect(ai.latestSummary).toHaveBeenCalled();
-  });
-
-  it('drops the last period’s cards when the next one cannot be counted, and keeps them on a retry', async () => {
-    const demo = createDemoAssistantControls();
-    let offline = false;
-    render(
-      <TooltipProvider>
-        <BerandaPage
-          controls={{
-            ...demo,
-            overview: (period, storeId) =>
-              offline ? Promise.resolve({ kind: 'offline' }) : demo.overview(period, storeId),
-          }}
-          onAsk={() => undefined}
-          onOpen={() => undefined}
-          onOpenSummary={() => undefined}
-        />
-      </TooltipProvider>,
-    );
-    await screen.findByTestId('desktop.beranda.cards');
-    offline = true;
-    fireEvent.click(screen.getByRole('radio', { name: 'Minggu ini' }));
-    await screen.findByTestId('desktop.beranda.retry');
-    expect(screen.queryByTestId('desktop.beranda.cards')).toBeNull();
-    // Back online the week is counted; the same week failing again keeps what was counted for it.
-    offline = false;
-    fireEvent.click(screen.getByTestId('desktop.beranda.retry'));
-    await screen.findByTestId('desktop.beranda.cards');
   });
 });

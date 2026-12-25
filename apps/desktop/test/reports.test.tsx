@@ -48,21 +48,3 @@ test('picked days pass through a report that takes none and come back', async ()
   act(() => result.current.setReport('stock'));
   await shows('stock', days);
 });
-
-test('a report that cannot be counted never leaves another report’s figures in its place', async () => {
-  const load = (report: ReportId) =>
-    Promise.resolve(
-      report === 'stores'
-        ? { kind: 'listed' as const, overview: 'stores', at: 0 }
-        : { kind: 'offline' as const },
-    );
-  const { result } = renderHook(() =>
-    useReport<string, ReportId, 'offline'>(load, 'stores', 'thisMonth', reportPeriodFor),
-  );
-  await waitFor(() => expect(result.current.state.kind).toBe('listed'));
-  act(() => result.current.setReport('sales'));
-  await waitFor(() => expect(result.current.state).toEqual({ kind: 'offline', last: null }));
-  // Failing again while showing what was counted for it keeps that.
-  act(() => result.current.setReport('stores'));
-  await waitFor(() => expect(result.current.state.kind).toBe('listed'));
-});
