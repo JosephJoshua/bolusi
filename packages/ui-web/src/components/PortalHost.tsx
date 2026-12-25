@@ -1,7 +1,15 @@
 // Where the overlays of one part of the app are put: its dialogs, menus and tooltips. They are drawn
 // straight under the page's body, out of the part that opened them, so hiding that part (the counter
 // behind the idle lock) hides its overlays only when they share a host.
-import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 
 const HostContext = createContext<HTMLElement | undefined>(undefined);
 
@@ -25,7 +33,21 @@ export function PortalHost({
   }, [host]);
   useLayoutEffect(() => {
     host.style.display = hidden ? 'none' : '';
+    host.hidden = hidden;
   }, [host, hidden]);
   return <HostContext.Provider value={host}>{children}</HostContext.Provider>;
 }
-host.hidden = hidden;
+
+/**
+ * What the idle lock must not leave behind it (a PIN or a password being typed, own pay being
+ * read): it starts over, empty, as the page around it is hidden.
+ */
+export function ForgottenWhenHidden({
+  children,
+}: {
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const [times, setTimes] = useState(0);
+  useEffect(() => () => setTimes((n) => n + 1), []);
+  return <Fragment key={times}>{children}</Fragment>;
+}

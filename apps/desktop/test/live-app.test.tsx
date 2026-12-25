@@ -609,6 +609,41 @@ describe('the PC over the offline core', () => {
     expect(screen.queryByTestId('desktop.settings')).toBeNull();
   });
 
+  it.each([
+    ['a shared PC', 'windows' as const, false],
+    ["one person's own browser", 'web' as const, true],
+  ])(
+    "drops an open chat behind %s's idle lock, unless it is one person's own (%s, kept: %s)",
+    async (_name, platform, kept) => {
+      core = new FakeCore(ready({ platform, session: session(signedIn(OWNER, ALL)) }));
+      renderApp();
+      await screen.findByTestId('desktop.shell');
+      fireEvent.click(await screen.findByTestId('nav.chat'));
+      await screen.findByTestId('desktop.chat');
+      core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+      expect(screen.getByTestId('desktop.shell')).toBeTruthy();
+      await waitFor(() => expect(screen.queryByTestId('desktop.chat') !== null).toBe(kept));
+
+      // Back where they were, read from the server again where it was dropped.
+      core.session({ ...signedIn(OWNER, ALL), locked: false, lockReason: null });
+      expect(hidden(await screen.findByTestId('desktop.chat'))).toBe(false);
+    },
+  );
+
+  it('keeps no password being typed behind the idle lock', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    renderApp();
+    fireEvent.click(await screen.findByTestId('nav.settings'));
+    fireEvent.click(await screen.findByTestId('desktop.settings.changePassword'));
+    fireEvent.change(await screen.findByTestId('desktop.changePassword.current'), {
+      target: { value: 'rahasia-toko' },
+    });
+    core.session({ active: null, locked: true, lockReason: 'idle_lock', permissions: [] });
+    const typed = () =>
+      [...document.querySelectorAll('input')].filter((box) => box.value === 'rahasia-toko');
+    await waitFor(() => expect(typed()).toEqual([]));
+  });
+
   it('asks about unsaved changes before "Kunci layar" locks', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     renderApp();

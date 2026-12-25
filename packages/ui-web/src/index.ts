@@ -160,4 +160,4 @@ export { Tabs, type TabItem } from './components/Tabs.js';
 export { Timeline, type TimelineEntry } from './components/Timeline.js';
 export { Tooltip, TooltipProvider } from './components/Tooltip.js';
 export { VirtualList, type VirtualListHandle } from './components/VirtualList.js';
-export { PortalHost } from './components/PortalHost.js';
+export { ForgottenWhenHidden, PortalHost } from './components/PortalHost.js';

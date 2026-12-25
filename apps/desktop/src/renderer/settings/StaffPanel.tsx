@@ -46,6 +46,7 @@ import {
   Chip,
   ConfirmDialog,
   Dialog,
+  ForgottenWhenHidden,
   SettingsPanel,
   Skeleton,
   StatePanel,
@@ -265,14 +266,16 @@ export function StaffPanel({
       )}
 
       {pinFor === null || resetPin === undefined ? null : (
-        <ResetPinDialog
-          target={pinFor}
-          resetPin={resetPin}
-          onClose={() => {
-            setPinFor(null);
-            void reload();
-          }}
-        />
+        <ForgottenWhenHidden>
+          <ResetPinDialog
+            target={pinFor}
+            resetPin={resetPin}
+            onClose={() => {
+              setPinFor(null);
+              void reload();
+            }}
+          />
+        </ForgottenWhenHidden>
       )}
     </SettingsPanel>
   );

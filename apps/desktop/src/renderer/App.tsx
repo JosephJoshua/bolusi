@@ -486,6 +486,7 @@ function LiveApp({
               capture={capture}
               onSwitch={() => setSwitching(true)}
               onReenrol={() => setReenrolling(true)}
+              shown={counter.shown}
             />
           </Activity>
         </PortalHost>
@@ -567,6 +568,7 @@ function LiveCounter({
   capture,
   onSwitch,
   onReenrol,
+  shown,
 }: {
   readonly client: Client;
   readonly state: CoreState;
@@ -576,6 +578,8 @@ function LiveCounter({
   readonly capture: PcCapture;
   readonly onSwitch: () => void;
   readonly onReenrol: () => void;
+  /** Off while the idle lock hides the counter. */
+  readonly shown: boolean;
 }): React.JSX.Element {
   const storeName = state.deviceInfo?.storeName ?? '';
   // The counter picks where the person starts when it opens, so it opens once what they may do is
@@ -584,6 +588,9 @@ function LiveCounter({
   if (session.rightsRead && !entered) setEntered(true);
   // The back office in a browser: one person's own, signed out with "Keluar".
   const web = state.platform === 'web';
+  // Chats, Tanya AI and the figures only the server answers do not wait behind a shared PC's lock:
+  // their pages are gone, and open again from the server for the person's return.
+  const holdsServerPages = shown || web;
   const [signingOut, setSigningOut] = useState(false);
   const [practising, setPractising] = useState<PracticeStart | null>(null);
   // Locking or switching away closes an open capture: nothing of this person's stays on screen,
@@ -651,7 +658,10 @@ function LiveCounter({
   const [pushOpened, donePushOpened] = usePushOpened();
   // The person's staff chat: held by this window while they are signed in, fetched through the
   // core, and asked again after every sync cycle (the server's poke starts one).
-  const chat = useMemo(() => createWindowChat(client, userId), [client, userId]);
+  const chat = useMemo(
+    () => (holdsServerPages ? createWindowChat(client, userId) : undefined),
+    [client, userId, holdsServerPages],
+  );
   // Voice notes: the core keeps a recording as this person; the window's one player plays them.
   const chatVoices = useMemo(
     () => ({
@@ -663,14 +673,14 @@ function LiveCounter({
   );
   const chatFiles = useMemo(() => createWindowChatFiles(client, userId), [client, userId]);
   useEffect(() => {
-    void chat.start();
+    void chat?.start();
   }, [chat]);
   const lastSyncAt = state.sync?.state.lastSuccessfulSyncAt ?? null;
   useEffect(() => {
-    if (lastSyncAt !== null) void chat.sync();
+    if (lastSyncAt !== null) void chat?.sync();
   }, [chat, lastSyncAt]);
   // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
-  const canAskAi = session.canAskAi;
+  const canAskAi = session.canAskAi && holdsServerPages;
   const assistant = useMemo(
     (): AssistantControls | undefined =>
       canAskAi
@@ -815,7 +825,7 @@ function LiveCounter({
     [canAskAi, client, userId],
   );
   // Beranda's cards, for owners and Manajer with Tanya AI on or off: counted on the server as them.
-  const canSeeOverview = session.canSeeOverview;
+  const canSeeOverview = session.canSeeOverview && holdsServerPages;
   const overview = useMemo(
     (): OverviewControls | undefined =>
       canSeeOverview

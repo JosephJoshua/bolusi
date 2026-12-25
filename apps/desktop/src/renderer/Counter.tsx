@@ -180,6 +180,7 @@ import {
   SidebarToggle,
   useWebVoiceRecorder,
   type MenuItem,
+  ForgottenWhenHidden,
 } from '@bolusi/ui-web';
 import {
   ArrowLeftRight,
@@ -2354,7 +2355,9 @@ function CounterPages({
       />
       {ownPayOpen && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
+          <ForgottenWhenHidden>
+            <OwnPayDialog now={Date.now} onClose={() => setOwnPayOpen(false)} />
+          </ForgottenWhenHidden>
         </PayRuntimeProvider>
       ) : null}
       {clockOpen && showsClock && pay !== null ? (
