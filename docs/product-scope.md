@@ -1993,7 +1993,7 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
   30 days as an ordinary new servisan counts too, shown apart, as it may be a claim nobody made.
 - **Why it came back:** whoever finishes a claim picks one reason: faulty part (and which one, from
   the parts recorded on the earlier repair), poor workmanship, new damage by the customer, or
-  nothing wrong. One closed as Tidak dapat diperbaiki counts with no reason; a cancelled one does
+  nothing wrong. One closed as Tidak bisa diperbaiki counts with no reason; a cancelled one does
   not. Only the first two count against a part, supplier or technician. An owner or
   Manajer can put the reason right later. A claim blamed on a part with nothing put into Rusak goes
   to Perlu dicek.
@@ -2016,7 +2016,7 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
 
 Agreed with the owner, so a technician no longer leaves such a phone open or waits for an owner.
 
-- **Tidak dapat diperbaiki:** once work has started, whoever repairs the phone closes it with a
+- **Tidak bisa diperbaiki:** once work has started, whoever repairs the phone closes it with a
   reason (mesin rusak, rusak karena air, sparepart tidak ada, akun terkunci, or another in words)
   and at least one photo of the damage. It ends the servisan as a cancel does and is then ready to
   collect. A customer who changes their mind is still a cancel, by an owner or Manajer only.

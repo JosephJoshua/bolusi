@@ -3,7 +3,7 @@
 // supplier and technician. Every table and every list of records is counted from `readReturns`, so
 // a figure and the records behind it cannot differ.
 // - A claim counts by the day it came in, and under its earlier servisan's repair types. One given
-//   back as Tidak dapat diperbaiki counts too, with no reason: nobody was asked for one. A cancelled
+//   back as Tidak bisa diperbaiki counts too, with no reason: nobody was asked for one. A cancelled
 //   one does not: the customer took the phone back, or it was opened by mistake.
 // - Only a failed part or poor work counts against anyone ("blamed").
 // - Parts and suppliers need `inventory.read`, what a claim's parts cost needs `inventory.read_cost`,
@@ -127,7 +127,7 @@ const add = <K>(sums: Map<K, number>, key: K, by = 1) => {
   sums.set(key, (sums.get(key) ?? 0) + by);
 };
 
-/** Servisan not cancelled; with `givenUp`, those closed as Tidak dapat diperbaiki too. */
+/** Servisan not cancelled; with `givenUp`, those closed as Tidak bisa diperbaiki too. */
 function ticketsOf(db: TenantDb, givenUp = false) {
   return db
     .selectFrom('repairTickets as t')

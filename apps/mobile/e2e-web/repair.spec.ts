@@ -1632,7 +1632,7 @@ test('taking a part asks how many right under the part picked', async ({ page })
   await expect(page.getByTestId('repair.ticket.parts.cost')).toHaveCount(0);
   await page.getByTestId('repair.ticket.parts').scrollIntoViewIfNeeded();
   await shoot(page, 'parts-with-cost');
-  // Cancelling then names the part to put back, as Tidak dapat diperbaiki does.
+  // Cancelling then names the part to put back, as Tidak bisa diperbaiki does.
   await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.more.cancel');
   await expect(page.getByTestId('repair.cancel.partsOut')).toContainText('Speaker buzzer');

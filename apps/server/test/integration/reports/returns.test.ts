@@ -147,7 +147,7 @@ async function shop() {
     readonly outcome?: string;
     readonly returnedAt?: number;
     readonly storeId?: string;
-    /** Closed as Tidak dapat diperbaiki, or cancelled by the customer. */
+    /** Closed as Tidak bisa diperbaiki, or cancelled by the customer. */
     readonly closed?: 'unrepairable' | 'cancelled';
   }) => {
     const id = uuidv7();
@@ -381,7 +381,7 @@ test('the same phone back within 30 days for the same repair counts apart from c
   expect(opened.body.tables[0]!.rows.map((row) => row.key)).toStrictEqual([other, again]);
 });
 
-test('a claim closed as Tidak dapat diperbaiki counts with no reason; a cancelled one does not', async () => {
+test('a claim closed as Tidak bisa diperbaiki counts with no reason; a cancelled one does not', async () => {
   const s = await november();
   const done = () => s.ticket({ at: nov(3), returnedAt: nov(8), types: [LCD] });
   const hopeless = await s.ticket({ at: nov(19), claimOf: await done(), closed: 'unrepairable' });

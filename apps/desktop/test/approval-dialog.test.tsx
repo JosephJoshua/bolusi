@@ -92,7 +92,7 @@ describe('ApprovalDialog', () => {
     const { run } = open(null, 'repair.refusal.outside');
     expect(screen.getByTestId('approvals.desk.dialog.approve')).toHaveProperty('disabled', true);
     expect(screen.getByTestId('approvals.desk.dialog.held').textContent).toBe(
-      'HP ini masih diservis di luar. Catat HP sudah kembali dulu.',
+      'HP ini masih diservis di luar. Catat dulu bahwa HP sudah kembali.',
     );
     fireEvent.click(screen.getByTestId('approvals.desk.dialog.reject'));
     await waitFor(() => expect(run).toHaveBeenCalledWith('rejectRequest', expect.anything()));

@@ -453,14 +453,14 @@ test('says why a phone could not be repaired, and reads well from a server that 
     pendingPrices: [],
   };
   render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
-  await screen.findByRole('heading', { level: 1, name: 'Tidak dapat diperbaiki' });
+  await screen.findByRole('heading', { level: 1, name: 'Tidak bisa diperbaiki' });
   expect(screen.getByText(/^Alasan: /)).toBeTruthy();
   cleanup();
 
   // JSON leaves the undefined field out, as an older server does.
   const older = { ...status, unrepairableReason: undefined };
   render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, older)} />);
-  await screen.findByRole('heading', { level: 1, name: 'Tidak dapat diperbaiki' });
+  await screen.findByRole('heading', { level: 1, name: 'Tidak bisa diperbaiki' });
   expect(screen.queryByText(/^Alasan: /)).toBeNull();
 });
 
