@@ -8,7 +8,7 @@ import { formatMoney } from '@bolusi/i18n';
 import { useMemo, useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
-import { parseRupiah } from '../shared/rupiah.js';
+import { parseRupiah, rupiahDigits } from '../shared/rupiah.js';
 
 import { categoryName } from './category-settings.js';
 import { MAX_SELL_PRICE, SALES_PERMISSION } from './constants.js';
@@ -266,7 +266,7 @@ export function usePriceForm(
     set: (categoryId, digits) =>
       setRows((current) =>
         current.map((row) =>
-          row.categoryId === categoryId ? { ...row, digits: digits.replace(/\D/g, '') } : row,
+          row.categoryId === categoryId ? { ...row, digits: rupiahDigits(digits) } : row,
         ),
       ),
     save,

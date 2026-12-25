@@ -28,7 +28,7 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
+import { acceptsRupiahText, rupiahDigits, rupiahFieldText } from '../../shared/rupiah.js';
 import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
 import {
   MAX_PAYMENT,
@@ -428,8 +428,7 @@ export function SettleReturnStep({
             label={tp('purchasing.return.settle.amount')}
             value={rupiahFieldText(draft.amount, MAX_PAYMENT)}
             onChangeText={(text) => {
-              if (acceptsRupiahText(text, MAX_PAYMENT))
-                form.set({ amount: text.replace(/\D/g, '') });
+              if (acceptsRupiahText(text, MAX_PAYMENT)) form.set({ amount: rupiahDigits(text) });
             }}
             keyboardType="number-pad"
             selectTextOnFocus

@@ -160,7 +160,7 @@ function MessagesForm({
               value={form.limit === null ? '' : formatMoney(form.limit)}
               onChangeText={(next) => {
                 if (!acceptsRupiahText(next)) return;
-                form.setLimit(parseRupiah(next.replace(/\D/g, '')));
+                form.setLimit(parseRupiah(next));
               }}
               keyboardType="number-pad"
               selectTextOnFocus

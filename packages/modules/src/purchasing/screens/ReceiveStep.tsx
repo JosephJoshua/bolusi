@@ -37,7 +37,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
-import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
+import { acceptsRupiahText, rupiahDigits, rupiahFieldText } from '../../shared/rupiah.js';
 import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
@@ -1035,7 +1035,7 @@ function PriceInput({
       value={rupiahFieldText(form.prices[itemId] ?? '', MAX_UNIT_COST)}
       onChangeText={(next) => {
         if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-        form.setPrice(itemId, next.replace(/\D/g, ''));
+        form.setPrice(itemId, rupiahDigits(next));
       }}
       keyboardType="number-pad"
       selectTextOnFocus
