@@ -1184,12 +1184,12 @@ export const customerDetailsCorrectedApplier: ProjectionApplier<RepairDatabase> 
   db,
   op,
 ) => {
-  const payload = payloadOf<{ name: string; phone: string | null }>(op);
+  const { name, phone } = payloadOf<{ name?: string; phone?: string | null }>(op);
   await db
     .updateTable('repairCustomers')
     .set({
-      name: payload.name,
-      phone: payload.phone,
+      ...(name === undefined ? {} : { name }),
+      ...(phone === undefined ? {} : { phone }),
       updatedBy: op.userId,
       updatedAt: op.timestamp,
     })
@@ -1915,7 +1915,9 @@ export function removedAccessories(
 
 /** What a correction of intake's record sets, as its op carries it. */
 interface DetailsCorrection {
-  readonly customer?: { name: string; phone: string | null };
+  readonly customer?: { name?: string; phone?: string | null };
+  /** Since v2, what each part of a rename in place read before. */
+  readonly customerWas?: { name?: string; phone?: string | null };
   readonly customerId?: string;
   readonly device?: { brand: string; model: string; color: string; imei: string | null };
   readonly passcode?: string | null;
@@ -1947,14 +1949,17 @@ async function correctDetails(
     if (from !== to) changes.push({ field, from, to });
   };
   if (correction.customer !== undefined) {
-    const customer = await db
+    const { name, phone } = correction.customer;
+    const row = await db
       .selectFrom('repairCustomers')
       .select(['name', 'phone'])
       .where('id', '=', ticket.customerId)
       .where('storeId', '=', storeId)
       .executeTakeFirst();
-    note('customerName', customer?.name ?? null, correction.customer.name);
-    note('customerPhone', customer?.phone ?? null, correction.customer.phone);
+    // The customer's row may hold a later correction already, so v2 says what it was itself.
+    const was = { name: row?.name ?? null, phone: row?.phone ?? null, ...correction.customerWas };
+    if (name !== undefined) note('customerName', was.name, name);
+    if (phone !== undefined) note('customerPhone', was.phone, phone);
   }
   if (correction.device !== undefined) {
     note('brand', ticket.deviceBrand, correction.device.brand);
@@ -1980,17 +1985,21 @@ async function correctDetails(
   // Without a move, the servisan's own customer is renamed: the rule allowed it only for a
   // customer this servisan alone names.
   if (correction.customer !== undefined && correction.customerId === undefined) {
-    await db
+    const { name, phone } = correction.customer;
+    let rename = db
       .updateTable('repairCustomers')
       .set({
-        name: correction.customer.name,
-        phone: correction.customer.phone,
+        ...(name === undefined ? {} : { name }),
+        ...(phone === undefined ? {} : { phone }),
         updatedBy: actorId,
         updatedAt: at,
       })
       .where('id', '=', ticket.customerId)
-      .where('storeId', '=', storeId)
-      .execute();
+      .where('storeId', '=', storeId);
+    // Folded again after a later correction of the customer, it leaves that one standing: the
+    // customer's own entry of this rename has its place among theirs.
+    if (correction.customerWas !== undefined) rename = rename.where('updatedAt', '<=', at);
+    await rename.execute();
   }
   await db
     .updateTable('repairTickets')

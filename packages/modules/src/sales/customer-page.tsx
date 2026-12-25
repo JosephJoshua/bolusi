@@ -415,8 +415,9 @@ export function useCustomerEditForm(): CustomerEditForm {
       : phoneInvalid(typedPhone)
         ? tsales('sales.customers.phoneInvalid')
         : null;
-  const changed =
-    was !== null && (name.trim() !== was.name || normalizePhone(phone) !== (was.phone ?? null));
+  const newName = was !== null && name.trim() !== was.name;
+  const newPhone = was !== null && normalizePhone(phone) !== (was.phone ?? null);
+  const changed = newName || newPhone;
   return {
     canEdit: repair.hasPermission(REPAIR_PERMISSION.editCustomer),
     runner,
@@ -437,7 +438,12 @@ export function useCustomerEditForm(): CustomerEditForm {
       if (name.trim() === '' || phoneProblem !== null) return;
       void runner
         .run(() =>
-          repair.run('editCustomer', { customerId: row.id, name: name.trim(), phone: typedPhone }),
+          repair.run('editCustomer', {
+            customerId: row.id,
+            // What was left as it opened stays what the record says by now.
+            name: newName ? name.trim() : row.name,
+            phone: newPhone ? typedPhone : row.phone,
+          }),
         )
         .then((result) => {
           if (result !== undefined) onDone();

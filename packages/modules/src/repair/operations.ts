@@ -344,7 +344,14 @@ export const customerRegisteredPayload = z
   .object({ name: zName, phone: z.string().max(40).nullable() })
   .strict();
 
-export const customerDetailsCorrectedPayload = customerRegisteredPayload;
+/** v1: name and number together, whichever was corrected. */
+export const customerDetailsCorrectedPayloadV1 = customerRegisteredPayload;
+/** v2: only what was corrected, so it undoes nothing another device put right meanwhile. */
+export const customerDetailsCorrectedPayload = customerRegisteredPayload
+  .partial()
+  .refine((change) => change.name !== undefined || change.phone !== undefined, {
+    message: 'names what it corrects',
+  });
 /** The customer is the one recorded twice; `into` is their record that is kept. */
 export const customerJoinedPayload = z.object({ into: zUuid }).strict();
 export const customerSeparatedPayload = z.object({}).strict();
@@ -880,7 +887,7 @@ export const ticketReopenedPayload = z
  * person, or a shared record must not be renamed); without it the servisan's own customer, named
  * by no other servisan, is renamed to it.
  */
-export const ticketDetailsCorrectedPayload = z
+export const ticketDetailsCorrectedPayloadV1 = z
   .object({
     customer: customerRegisteredPayload.optional(),
     customerId: z.string().min(1).optional(),
@@ -891,6 +898,22 @@ export const ticketDetailsCorrectedPayload = z
     reason: z.string().trim().max(500),
   })
   .strict();
+
+/**
+ * v2: a customer renamed in place by only the name or the number that was corrected, with what each
+ * read before (`customerWas`); a move (`customerId`) still names the customer whole.
+ */
+export const ticketDetailsCorrectedPayload = ticketDetailsCorrectedPayloadV1
+  .extend({
+    customer: customerDetailsCorrectedPayload.optional(),
+    customerWas: customerDetailsCorrectedPayload.optional(),
+  })
+  .strict()
+  .refine(
+    ({ customer, customerId, customerWas }) =>
+      (customer !== undefined && customerId === undefined) === (customerWas !== undefined),
+    { message: 'a rename in place says what it was before', path: ['customerWas'] },
+  );
 
 /** Money the customer paid up front: a positive amount when received. */
 export const downPaymentReceivedPayload = z.object({ amount: zFee.min(1) }).strict();
@@ -1023,8 +1046,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_CUSTOMER_ENTITY,
   },
   [REPAIR_OP.customerDetailsCorrected]: {
-    schemaVersion: 1,
+    // v2 says only what was corrected.
+    schemaVersion: 2,
     payload: customerDetailsCorrectedPayload,
+    payloadByVersion: { 1: customerDetailsCorrectedPayloadV1 },
     reversal: 'Reversed by another repair.customer_details_corrected with the previous details.',
     apply: customerDetailsCorrectedApplier,
     rule: customerDetailsCorrectedRule,
@@ -1036,8 +1061,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.customer, severity: 'minor' },
   },
   [REPAIR_OP.customerEdited]: {
-    schemaVersion: 1,
+    // v2 says only what was corrected.
+    schemaVersion: 2,
     payload: customerDetailsCorrectedPayload,
+    payloadByVersion: { 1: customerDetailsCorrectedPayloadV1 },
     reversal: 'Reversed by another repair.customer_edited with the previous details.',
     // The same change as a correction at the counter; only who may make it differs.
     apply: customerDetailsCorrectedApplier,
@@ -1450,8 +1477,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     },
   },
   [REPAIR_OP.ticketDetailsCorrected]: {
-    schemaVersion: 1,
+    // v2 says only which of the customer's name and number was corrected.
+    schemaVersion: 2,
     payload: ticketDetailsCorrectedPayload,
+    payloadByVersion: { 1: ticketDetailsCorrectedPayloadV1 },
     reversal: 'Reversed by another repair.ticket_details_corrected with the earlier details.',
     apply: ticketDetailsCorrectedApplier,
     rule: ticketDetailsCorrectedRule,

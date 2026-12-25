@@ -1496,7 +1496,8 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.customer_edited',
       entityType: 'repair_customer',
       entityId: customer,
-      payload: { name: 'Yohanis Wenda Kogoya', phone: '081234567890' },
+      payload: { name: 'Yohanis Wenda Kogoya' },
+      schemaVersion: 2,
     },
     // The same person recorded once more, joined, then on their own again.
     {
@@ -1676,6 +1677,14 @@ function journey(world: ChainWorld): OpSpec[] {
       device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null },
       reason: 'Salah ketik',
     }),
+    {
+      ...onTicket('repair.ticket_details_corrected', {
+        customer: { phone: '081234567899' },
+        customerWas: { phone: '081234567890' },
+        reason: '',
+      }),
+      schemaVersion: 2,
+    },
 
     // money: a DP, the charge, a split payment, an owner's refund, a void, and the drawer
     {

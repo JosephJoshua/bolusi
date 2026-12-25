@@ -993,7 +993,7 @@ export const customerEditedRule: Rule = async (op, { db }) => {
     .where('storeId', '=', storeOf(op))
     .executeTakeFirst();
   if (customer === undefined) throw notFound(REPAIR_CUSTOMER_ENTITY, op.entityId);
-  const { phone } = payloadOf<{ phone: string | null }>(op);
+  const { phone } = payloadOf<{ phone?: string | null }>(op);
   if (customer.phone !== null && phone === null) {
     throw refuse('phoneKept', {
       code: 'VALIDATION_FAILED',
