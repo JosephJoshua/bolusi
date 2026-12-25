@@ -253,35 +253,26 @@ export function afterLogin(
   if (login.stores.length === 0) {
     const asking = options.mayRequest === true ? (login.requestStores ?? []) : [];
     if (asking.length === 0) return { ...state, busy: false, failure: { kind: 'notPermitted' } };
-    return {
-      ...state,
-      busy: false,
-      login: { ...login, stores: asking },
-      step: 'confirm',
-      requesting: true,
-      selectedStoreId: asking.length === 1 ? (asking[0]?.id ?? null) : state.selectedStoreId,
-    };
+    return chooseStore({ ...state, requesting: true }, { ...login, stores: asking });
   }
+  return chooseStore(state, login);
+}
+
+/** Step 2 over the stores offered, or a refusal when the device holds the data of none of them. */
+function chooseStore(state: EnrollmentState, login: LoginResult): EnrollmentState {
   // A phone holding a store's data goes back to that store only: its records belong there. The
   // choice narrows to it, so step 2 states it instead of offering a list.
-  if (state.phone !== null) {
-    const home = login.stores.find((store) => store.id === state.phone?.storeId);
-    if (home === undefined) return { ...state, busy: false, failure: { kind: 'otherStore' } };
-    return {
-      ...state,
-      busy: false,
-      login: { ...login, stores: [home] },
-      step: 'confirm',
-      selectedStoreId: home.id,
-    };
+  const held = state.phone;
+  const stores = held === null ? login.stores : login.stores.filter((s) => s.id === held.storeId);
+  if (stores.length === 0) {
+    return { ...state, busy: false, requesting: false, failure: { kind: 'otherStore' } };
   }
   return {
     ...state,
     busy: false,
-    login,
+    login: { ...login, stores },
     step: 'confirm',
-    selectedStoreId:
-      login.stores.length === 1 ? (login.stores[0]?.id ?? null) : state.selectedStoreId,
+    selectedStoreId: stores.length === 1 ? (stores[0]?.id ?? null) : state.selectedStoreId,
   };
 }
 
@@ -315,6 +306,7 @@ export function classifyFailure(error: unknown): EnrollmentFailure {
   if (status === 403 || code === 'PERMISSION_DENIED' || code === 'ACTING_USER_INVALID') {
     return { kind: 'notPermitted' };
   }
+  if (code === 'OTHER_STORE') return { kind: 'otherStore' };
   if (code === 'NETWORK' || isTransportError(error)) return { kind: 'offline' };
   return { kind: 'unexpected', code: code ?? 'UNEXPECTED' };
 }

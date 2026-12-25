@@ -9,6 +9,7 @@
 // asserted HERE is the wizard's own contribution to that property: a failed enroll leaves the wizard
 // on step 2 with its state intact, so the retry RE-ENTERS the same `runEnrollment` call rather than
 // restarting the flow — which is the precondition 14's draft reuse depends on.
+import { OtherStoreError } from '@bolusi/core';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -176,6 +177,27 @@ describe('the 403 leg — the account is fine, it just may not enroll (permissio
     expect(
       afterLogin(typed, { ...asking, requestStores: [] }, { mayRequest: true }).failure,
     ).toEqual({ kind: 'notPermitted' });
+  });
+
+  test('a browser that holds another store’s data does not ask for the new one', () => {
+    const phone = {
+      storeId: 'store-9',
+      storeName: 'Toko Utama',
+      replacesDeviceId: null,
+      unsynced: [],
+    };
+    const asking = { ...LOGIN, stores: [], requestStores: LOGIN.stores };
+    const moved = afterLogin(typed({ phone }), asking, { mayRequest: true });
+    expect(moved.step).toBe('credentials');
+    expect(moved.failure).toEqual({ kind: 'otherStore' });
+    // Back at the store it holds, only that one is asked for.
+    const back = afterLogin(typed({ phone: { ...phone, storeId: 'store-2' } }), asking, {
+      mayRequest: true,
+    });
+    expect(back.requesting).toBe(true);
+    expect(back.login?.stores.map((store) => store.id)).toEqual(['store-2']);
+    // The core's own refusal is not taken for a lost connection.
+    expect(classifyFailure(new OtherStoreError())).toEqual({ kind: 'otherStore' });
   });
 
   test('a phone that holds a store’s data goes back to that store only', () => {
