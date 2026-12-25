@@ -30,10 +30,9 @@ import { storeClock, storeMonth, storeTime, type PublicRepairStatus } from '@bol
 import { sql } from 'kysely';
 
 import type { ServerDeps } from '../deps.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
 import { sendMessageLimit } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
-import { recordPublicWrite } from '../sync/public-write.js';
+import { writeAsServer } from '../sync/server-writes.js';
 import type { WhatsAppFailure } from './port.js';
 import { sendFromStore, storeConnection, type SendState } from './sends.js';
 import { AUTOMATIC_LANGUAGE, automaticMessage } from './templates.js';
@@ -272,22 +271,20 @@ async function settle(
     return row;
   };
   try {
-    const recorded = await deps.tenantPushQueue(tenantId, () =>
-      deps.forTenant(tenantId, async (db) => {
-        // The push pipeline's lock order: the tenant counter, then the system chain.
-        await lockTenantCounter(db, tenantId);
-        const row = await settled(db);
-        if (row === undefined) return false;
-        if (result.outcome === 'failed' && (await toldSince(db, message, Number(row.createdAt)))) {
-          return false;
-        }
-        const type =
-          result.outcome === 'failed'
-            ? REPAIR_OP.messageFailed
-            : about === 'price'
-              ? REPAIR_OP.priceChangeAsked
-              : REPAIR_OP.pickupReminded;
-        const taken = await recordPublicWrite(deps, db, tenantId, {
+    const recorded = await writeAsServer(deps, tenantId, async (db, record) => {
+      const row = await settled(db);
+      if (row === undefined) return false;
+      if (result.outcome === 'failed' && (await toldSince(db, message, Number(row.createdAt)))) {
+        return false;
+      }
+      const type =
+        result.outcome === 'failed'
+          ? REPAIR_OP.messageFailed
+          : about === 'price'
+            ? REPAIR_OP.priceChangeAsked
+            : REPAIR_OP.pickupReminded;
+      await record(
+        {
           storeId,
           type,
           entityType: REPAIR_TICKET_ENTITY,
@@ -304,11 +301,13 @@ async function settle(
               : about === 'price'
                 ? { lineIds: [...lineIds] }
                 : {},
-        });
-        if (!taken) throw new Refused();
-        return true;
-      }),
-    );
+        },
+        () => {
+          throw new Refused();
+        },
+      );
+      return true;
+    });
     if (recorded) announceChange(deps, [{ tenantId, storeId }]);
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
@@ -565,29 +564,30 @@ export async function stopIfAsked(
 ): Promise<number> {
   const { tenantId, storeId, from, text, writtenAt } = message;
   if (!asksToStop(text)) return 0;
-  const stopped = await deps.tenantPushQueue(tenantId, () =>
-    deps.forTenant(tenantId, async (db) => {
-      await lockTenantCounter(db, tenantId);
-      const tickets = await ticketsMessagedAt(
-        repairReads(db),
-        { tenantId, storeId },
-        from,
-        writtenAt,
-      );
-      for (const entityId of tickets) {
-        const taken = await recordPublicWrite(deps, db, tenantId, {
+  const stopped = await writeAsServer(deps, tenantId, async (db, record) => {
+    const tickets = await ticketsMessagedAt(
+      repairReads(db),
+      { tenantId, storeId },
+      from,
+      writtenAt,
+    );
+    for (const entityId of tickets) {
+      await record(
+        {
           storeId,
           type: REPAIR_OP.messagesAgreedSet,
           entityType: REPAIR_TICKET_ENTITY,
           entityId,
           schemaVersion: 1,
           payload: { agreed: false },
-        });
-        if (!taken) throw new Error(`could not stop messages about ${entityId}`);
-      }
-      return tickets.length;
-    }),
-  );
+        },
+        (cause) => {
+          throw new Error(`could not stop messages about ${entityId}`, { cause });
+        },
+      );
+    }
+    return tickets.length;
+  });
   if (stopped > 0) announceChange(deps, [{ tenantId, storeId }]);
   return stopped;
 }
