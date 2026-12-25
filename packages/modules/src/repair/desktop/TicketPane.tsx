@@ -45,6 +45,7 @@ import {
   ShieldCheck,
   TriangleAlert,
   UserRound,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -65,7 +66,6 @@ import {
   discountsStanding,
   finishedRepair,
   amountOwed,
-  balanceAfterDownPayment,
   balanceLabelKey,
   canChangeClaimReason,
   canSetRepairTypes,
@@ -79,7 +79,10 @@ import {
   downPaymentAction,
   paidLabelKey,
   partUse,
+  repairNotCharged,
+  ticketBalance,
   ticketMoneyActions,
+  type Balance,
   ticketMoneyTarget,
   ticketStatus,
   checksPhones,
@@ -99,6 +102,7 @@ import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
   lineCaption,
+  lineWaits,
   openStepStale,
   ticketActionLabel,
   ticketMove,
@@ -123,6 +127,7 @@ import {
   messagesAnswerKey,
   remindedLine,
   claimReasonLabel,
+  repairTypeLines,
   warrantyLine,
   outcomeText,
   outcomeTextLabel,
@@ -141,11 +146,17 @@ import { reminderSummary } from '../reminders.js';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { tm } from '../../money/i18n.js';
-import { ReduceChargeDialog, RefundDialog } from '../../money/desktop/KasDialogs.js';
+import {
+  ReceiveDebtDialog,
+  ReduceChargeDialog,
+  RefundDialog,
+} from '../../money/desktop/KasDialogs.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { claimReasonOf } from '../claim-reason.js';
-import type { CostPrefill } from '../../money/kas.js';
+import type { CostPrefill, NamedBalance } from '../../money/kas.js';
+import { tsales } from '../../sales/i18n.js';
+import { useTicketDebt } from '../ticket-debt.js';
 import type { OutsideJob } from '../outside-jobs.js';
 import { useOutsideJobs } from '../outside-pay.js';
 import { TakePartDialog, UsedPartsSection } from '../../inventory/desktop/UsedParts.js';
@@ -189,6 +200,8 @@ type Step =
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
   | { readonly kind: 'reduce'; readonly suggested?: number }
+  /** Kas's payment dialog, on what was owed when it was opened. */
+  | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'takePart' };
 
 export interface TicketPaneProps {
@@ -251,6 +264,7 @@ export function TicketPane({
     priceWaits,
   } = useTicketPage(ticketId, 'desk.ticket');
   const outsideJobs = useOutsideJobs(ticket);
+  const debt = useTicketDebt(ticket, now);
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
     answerRequestId === undefined
@@ -509,6 +523,11 @@ export function TicketPane({
               </Tooltip>
             ) : null}
             <StatusChip status={ticketStatus(row)} />
+            {debt === null ? null : (
+              <span className="contents" data-testid="repair.desk.ticket.unpaid">
+                <Chip label={tn('repair.board.unpaid')} icon={Wallet} tone="warning" />
+              </span>
+            )}
             {customerWaits(row) ? (
               <span className="contents" data-testid="repair.desk.ticket.waitingChip">
                 <Chip label={tn('repair.board.waiting')} icon={UserRound} tone="warning" />
@@ -993,8 +1012,9 @@ export function TicketPane({
   function renderPrice(row: TicketDetailRow): React.JSX.Element {
     const pending = row.quoteLines.filter((line) => line.status === 'proposed');
     const deciding = actions.includes('decidePrice');
-    const cancelled = row.outcome === 'cancelled';
+    const notCharged = repairNotCharged(row);
     const moneyActions = ticketMoneyActions(row, runtime.hasPermission);
+    const receivable = moneyActions.receive && debt !== null ? debt.balance : null;
     return (
       <Section
         title={tn('repair.ticket.price')}
@@ -1017,9 +1037,9 @@ export function TicketPane({
                   <p className="text-small text-text-muted">
                     {tn(PRICE_KIND_KEY[line.kind])}
                     {line.status === 'intake' ? null : (
-                      <span className={line.status === 'proposed' ? 'text-warning' : undefined}>
+                      <span className={lineWaits(line, row) ? 'text-warning' : undefined}>
                         {' · '}
-                        {lineCaption(line)}
+                        {lineCaption(line, row)}
                       </span>
                     )}
                   </p>
@@ -1046,7 +1066,7 @@ export function TicketPane({
         <div className="flex items-baseline justify-between gap-4 border-t-2 border-text pt-3">
           <p
             className={
-              cancelled
+              notCharged
                 ? 'text-small text-text-muted line-through'
                 : 'text-body font-semibold text-text'
             }
@@ -1054,34 +1074,35 @@ export function TicketPane({
             {tn('repair.price.total')}
           </p>
           <p
-            className={`tabular ${cancelled ? 'text-small text-text-muted line-through' : 'text-title font-bold text-text'}`}
+            className={`tabular ${notCharged ? 'text-small text-text-muted line-through' : 'text-title font-bold text-text'}`}
             data-testid="repair.desk.ticket.total"
           >
             <RollingText value={row.quoteTotal}>{formatMoney(row.quoteTotal)}</RollingText>
           </p>
         </div>
-        {cancelled ? (
+        {row.outcome === 'cancelled' && row.location !== 'lost' ? (
           // The repair price stays as quiet history; the number that leads is what the customer
           // owes, the same fee the board and the handover show (Rp 0 when none was set).
-          <>
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="text-body font-semibold text-text">{tn('repair.cancelFee.title')}</p>
-              <p
-                className="tabular text-title font-bold text-text"
-                data-testid="repair.desk.ticket.cancelFee"
-              >
-                {cancelFeeText(row.cancelFee ?? 0)}
-              </p>
-            </div>
-            <p className="text-small text-text-muted">{tn('repair.price.notCharged')}</p>
-          </>
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="text-body font-semibold text-text">{tn('repair.cancelFee.title')}</p>
+            <p
+              className="tabular text-title font-bold text-text"
+              data-testid="repair.desk.ticket.cancelFee"
+            >
+              {cancelFeeText(row.cancelFee ?? 0)}
+            </p>
+          </div>
+        ) : null}
+        {notCharged ? (
+          <p className="text-small text-text-muted">{tn('repair.price.notCharged')}</p>
         ) : null}
         <DownPaymentLines
           total={amountOwed(row)}
+          balance={ticketBalance(row)}
           reduced={row.reduced}
           downPayment={row.downPayment}
           paidLabel={paidLabelKey(row)}
-          returned={row.location === 'returned'}
+          returned={row.location !== 'in_store'}
           action={downPaymentAction(row, can)}
           correctLabel={tn(downPaymentTitleKey('correct', can.correctDownPayment))}
           disabled={runner.busy}
@@ -1090,8 +1111,32 @@ export function TicketPane({
             setStep({ kind: 'downPayment', mode });
           }}
         />
+        {debt === null ? null : (
+          <div className="flex items-center justify-between gap-4">
+            <p
+              className={`text-small ${debt.overdue ? 'text-danger' : 'text-text-muted'}`}
+              data-testid="repair.desk.ticket.debt"
+            >
+              {debt.detail}
+            </p>
+            {receivable === null ? null : (
+              <Button
+                label={tm('money.kas.receive')}
+                variant="text"
+                size="sm"
+                edge="end"
+                onClick={() => {
+                  setDone(null);
+                  setStep({ kind: 'receive', balance: receivable });
+                }}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.receive"
+              />
+            )}
+          </div>
+        )}
         {moneyActions.refund === 'due' || moneyActions.reduce ? (
-          <div className="-ml-2 flex flex-wrap gap-2">
+          <div className="-mr-2 flex flex-wrap justify-end gap-2">
             {moneyActions.refund === 'due' ? (
               <Button
                 label={tm('money.refund.title')}
@@ -1213,9 +1258,9 @@ export function TicketPane({
         value={
           row.repairTypes.length === 0
             ? tn('repair.repairTypes.none')
-            : row.repairTypes.map((type) => (
-                <span key={type.item} className="block">
-                  {warrantyLine(type, row.returnedAt, true)}
+            : repairTypeLines(row).map((line) => (
+                <span key={line} className="block">
+                  {line}
                 </span>
               ))
         }
@@ -1591,6 +1636,20 @@ export function TicketPane({
           </MoneyRuntimeProvider>
         );
       }
+      case 'receive':
+        return (
+          <MoneyRuntimeProvider runtime={money}>
+            <ReceiveDebtDialog
+              balances={[step.balance]}
+              onDone={() => {
+                closeStep();
+                setDone(tsales('sales.customerList.paid'));
+              }}
+              onAsked={asked}
+              onClose={closeStep}
+            />
+          </MoneyRuntimeProvider>
+        );
       case 'takePart':
         if (runtime.inventory === undefined) return null;
         return (
@@ -1821,6 +1880,7 @@ function TicketPhotoTile({
  */
 function DownPaymentLines({
   total,
+  balance,
   reduced,
   downPayment,
   paidLabel,
@@ -1832,6 +1892,8 @@ function DownPaymentLines({
 }: {
   /** What is owed, already less `reduced`. */
   readonly total: number;
+  /** What `ticketBalance` makes of it; null while there is none to say (a DP is only held). */
+  readonly balance: Balance | null;
   /** What an owner took off the bill, shown above what was paid. */
   readonly reduced: number;
   readonly downPayment: number | null;
@@ -1858,8 +1920,8 @@ function DownPaymentLines({
       />
     ) : null;
   const paid = downPayment ?? 0;
-  if (paid === 0 && reduced === 0) return record;
-  const balance = balanceAfterDownPayment(total, paid);
+  const owed = returned && balance?.kind === 'due' && balance.amount > 0;
+  if (paid === 0 && reduced === 0 && !owed) return record;
   const paidText = paidRow(paid, paidLabel);
   return (
     <>
@@ -1905,14 +1967,16 @@ function DownPaymentLines({
             </dd>
           </div>
         )}
-        <div className="flex justify-between gap-4 text-body font-semibold text-text">
-          <dt>{tn(balanceLabelKey(balance.kind, returned))}</dt>
-          <dd className="tabular">
-            <RollingText value={balance.kind === 'due' ? balance.amount : -balance.amount}>
-              {formatMoney(balance.amount)}
-            </RollingText>
-          </dd>
-        </div>
+        {balance === null ? null : (
+          <div className="flex justify-between gap-4 text-body font-semibold text-text">
+            <dt>{tn(balanceLabelKey(balance.kind, returned))}</dt>
+            <dd className="tabular">
+              <RollingText value={balance.kind === 'due' ? balance.amount : -balance.amount}>
+                {formatMoney(balance.amount)}
+              </RollingText>
+            </dd>
+          </div>
+        )}
       </dl>
       {paid === 0 ? record : null}
     </>

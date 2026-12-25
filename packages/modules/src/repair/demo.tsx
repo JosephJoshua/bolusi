@@ -198,7 +198,7 @@ import { outsideNames, standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import { refundsFor } from './commands.js';
-import { amountOwed } from './flows.js';
+import { amountOwed, pricesOpen } from './flows.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import {
   demoStep,
@@ -1385,10 +1385,9 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
   return {
     ...row,
     quoteTotal: counted.reduce((sum, l) => sum + l.amount, 0),
-    pendingProposals:
-      row.outcome === 'cancelled'
-        ? 0
-        : row.quoteLines.filter((l) => l.status === 'proposed').length,
+    pendingProposals: pricesOpen(row)
+      ? row.quoteLines.filter((l) => l.status === 'proposed').length
+      : 0,
     reminders: reminded?.count ?? 0,
     remindedAt: reminded?.lastAt ?? null,
   };

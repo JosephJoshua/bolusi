@@ -62,7 +62,7 @@ import {
   SYSTEM_ACCOUNT,
 } from '../money/constants.js';
 import { depositLeft, refundSplit } from '../money/rules.js';
-import { amountOwed } from './flows.js';
+import { amountOwed, pricesOpen } from './flows.js';
 import { readyToCollect, standingOf, stepAllowed } from './machine.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -457,7 +457,7 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     quoteTotal: Number(row.quoteTotal),
     estimatedReadyAt: row.estimatedReadyAt === null ? null : Number(row.estimatedReadyAt),
     // A closed servisan's price waits for nobody.
-    pendingProposals: row.outcome === 'cancelled' ? 0 : Number(row.pendingProposals ?? 0),
+    pendingProposals: pricesOpen(standingOf(row)) ? Number(row.pendingProposals ?? 0) : 0,
     createdAt: Number(row.createdAt),
     updatedAt: Number(row.updatedAt),
     cancelFee: row.cancelFee === null ? null : Number(row.cancelFee),
@@ -676,7 +676,7 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   }
   if (filter.ids !== undefined) query = query.where('t.id', 'in', filter.ids);
   if (filter.hasPendingProposals === true) {
-    query = query.where('t.outcome', '!=', 'cancelled');
+    query = query.where('t.outcome', '!=', 'cancelled').where('t.location', '=', 'in_store');
     query = query.where((eb) =>
       eb.exists(
         eb

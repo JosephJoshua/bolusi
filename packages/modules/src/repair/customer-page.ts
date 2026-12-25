@@ -86,8 +86,8 @@ export interface CustomerPageView {
    */
   readonly money: {
     readonly rows: readonly CustomerPageRow[];
-    /** The amount left to pay (or to get back), set apart under the rows. */
-    readonly due: CustomerPageRow;
+    /** The amount left to pay (or to get back), set apart under the rows; null until there is a price. */
+    readonly due: CustomerPageRow | null;
   } | null;
   /** Each repair type with its warranty; the end date once the phone went home. */
   readonly warranty: readonly string[];
@@ -167,8 +167,11 @@ function moneyOf(status: PublicRepairStatus): CustomerPageView['money'] {
   ];
   if (paid !== 0)
     rows.push({ label: tn('repair.customerPage.money.paid'), amount: formatMoney(paid) });
-  const due =
-    paid > total
+  // Before the store named a price, what was paid ahead is only held.
+  const unpriced = total <= 0 && status.status !== 'returned' && endStep(status) === null;
+  const due = unpriced
+    ? null
+    : paid > total
       ? { label: tn('repair.customerPage.money.overpaid'), amount: formatMoney(paid - total) }
       : {
           label: tn('repair.customerPage.money.due'),

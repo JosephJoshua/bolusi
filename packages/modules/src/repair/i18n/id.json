@@ -179,7 +179,10 @@
     "remindNth1": "Pengingat pertama",
     "remindNth2": "Pengingat kedua",
     "remindNth3": "Pengingat ketiga",
-    "waiting": "Ditunggu di toko"
+    "waiting": "Ditunggu di toko",
+    "unpaid": "Belum lunas",
+    "collect": "Sisa {amount}",
+    "owed": "Belum lunas {amount}"
   },
   "cancel": {
     "refundsDp": "Saat mengambil HP, pelanggan menerima kembali {amount} dari DP.",
@@ -1123,7 +1126,8 @@
     "replaceTitle": "Mulai klaim garansi?",
     "replaceMessage": "Servisan lain yang belum selesai diisi akan dihapus.",
     "replaceConfirm": "Mulai klaim",
-    "sameDevice": "Garansi hanya berlaku untuk HP ini."
+    "sameDevice": "Garansi hanya berlaku untuk HP ini.",
+    "lockKept": "Kunci layar dari {number}. Tanyakan apakah masih sama."
   },
   "pastRepairs": {
     "title": "Servisan lain pelanggan ini",

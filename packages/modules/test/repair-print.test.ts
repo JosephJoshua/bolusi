@@ -106,6 +106,21 @@ describe('intake slip', () => {
     expect(cancelledText).not.toContain('Sisa bayar');
   });
 
+  it('a DP before there is a price is only shown as paid, and a lost phone owes nothing', () => {
+    const open = sampleTicket({
+      quoteTotal: 0,
+      downPayment: 500_000,
+      quoteLines: [line({ id: 'l1', kind: 'labour', description: 'Cek dulu', amount: 0 })],
+    });
+    const text = allText(intakeSlip(open, ctx));
+    expect(text).toMatch(/DP\s+-Rp 500\.000/);
+    expect(text).not.toContain('Dikembalikan');
+    expect(text).not.toContain('Sisa bayar');
+    const lost = allText(intakeSlip(sampleTicket({ location: 'lost', downPayment: 50_000 }), ctx));
+    expect(lost).toContain('Rp 50.000');
+    expect(lost).not.toContain('Sisa bayar');
+  });
+
   it('numbers the reprints after the first by how many came before', () => {
     const slip = (intake: number) =>
       allText(intakeSlip(sampleTicket({ slipPrints: { intake, handover: 0 } }), ctx));

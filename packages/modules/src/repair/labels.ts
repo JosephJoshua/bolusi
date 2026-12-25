@@ -40,6 +40,7 @@ import {
   INTAKE_PROBLEM_KEY,
   type IntakeProblem,
   outsideDays,
+  repairNotCharged,
 } from './flows.js';
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
@@ -317,6 +318,18 @@ export function warrantyLine(
   // The part after the type's name ("garansi 30 hari") moves to the next line whole.
   const at = line.lastIndexOf(' · ');
   return at < 0 ? line : `${line.slice(0, at + 3)}${line.slice(at + 3).replace(/ /g, '\u00A0')}`;
+}
+
+/**
+ * A servisan's repair types as its page lists them, each with its warranty; the name alone when the
+ * repair was not done (cancelled, let go of or lost), since nothing is under warranty then.
+ */
+export function repairTypeLines(
+  ticket: Pick<TicketDetailRow, 'repairTypes' | 'returnedAt' | 'outcome' | 'location'>,
+): string[] {
+  return ticket.repairTypes.map((type) =>
+    repairNotCharged(ticket) ? repairTypeLabel(type) : warrantyLine(type, ticket.returnedAt, true),
+  );
 }
 
 /** What an open step says once the ticket changed under it and the step can no longer finish. */

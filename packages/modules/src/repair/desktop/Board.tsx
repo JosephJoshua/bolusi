@@ -44,6 +44,8 @@ import {
 } from '../../screen-kit/index.js';
 import {
   amountOwed,
+  owedAfterPickup,
+  rowBalance,
   assignsInBulk,
   BOARD_EMPTY_KEY,
   boardFilter,
@@ -952,7 +954,9 @@ function boardColumns({
                   ? tn('repair.board.feeChanged')
                   : late !== null
                     ? tn(OVERDUE_KEY[late.kind], { days: late.days })
-                    : null;
+                    : owedAfterPickup(row) > 0
+                      ? tn('repair.board.unpaid')
+                      : null;
         // The Siap column folded away, the days ready ride beside the status, as they read there.
         const folded = table.getColumn('received')?.getIsVisible() === false;
         const bookedFor = bookedHour(row);
@@ -1031,12 +1035,25 @@ function boardColumns({
       accessorFn: amountOwed,
       header: tn('repair.price.total'),
       // The last to give way: beside an open servisan, whose pane shows the price, on a small screen.
-      meta: { track: '116px', align: 'end', fold: 4 },
-      cell: ({ getValue }) => (
-        <span className="tabular text-body font-semibold text-text">
-          {formatMoney(getValue() as number)}
-        </span>
-      ),
+      meta: { track: '132px', align: 'end', fold: 4 },
+      cell: ({ row: { original: row } }) => {
+        const rest = rowBalance(row);
+        return (
+          <span className="flex flex-col items-end">
+            <span className="tabular text-body font-semibold text-text">
+              {formatMoney(amountOwed(row))}
+            </span>
+            {rest === null ? null : (
+              <span
+                className={`tabular whitespace-nowrap text-small ${rest.kind === 'owed' ? 'font-semibold text-warning' : 'text-text-muted'}`}
+                data-testid={`repair.desk.board.${rest.kind}`}
+              >
+                {tn('repair.board.collect', { amount: formatMoney(rest.amount) })}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
   ];
 }

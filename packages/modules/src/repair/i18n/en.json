@@ -179,7 +179,10 @@
     "remindNth1": "First reminder",
     "remindNth2": "Second reminder",
     "remindNth3": "Third reminder",
-    "waiting": "Waited on in store"
+    "waiting": "Waited on in store",
+    "unpaid": "Not paid yet",
+    "collect": "{amount} left",
+    "owed": "{amount} not paid yet"
   },
   "cancel": {
     "refundsDp": "At pickup, the customer gets {amount} of the DP back.",
@@ -1123,7 +1126,8 @@
     "replaceTitle": "Start a warranty claim?",
     "replaceMessage": "The other servisan you have not finished will be discarded.",
     "replaceConfirm": "Start claim",
-    "sameDevice": "A claim is only for this phone."
+    "sameDevice": "A claim is only for this phone.",
+    "lockKept": "Screen lock from {number}. Ask if it is still the same."
   },
   "pastRepairs": {
     "title": "This customer’s other servisan",
