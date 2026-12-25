@@ -17,6 +17,7 @@ import {
   reportPeriodOf,
   reportRange,
   reportRangeText,
+  reportValueText,
 } from './model.js';
 
 test('each quick period and a picked month cover store days up to today', () => {
@@ -633,4 +634,11 @@ test('Kartu stok reads by what is left, names it, and says when to pick a store'
   expect(parts.total!.cells.map((cell) => cell.value)).toStrictEqual(
     stores.rows[0]!.cells.map((cell) => cell.value),
   );
+});
+
+test('a loss carries the same minus sign in rupiah, in percent and in a count', () => {
+  expect(reportValueText('rupiah', -5_000).replace(/\s/g, ' ')).toBe('−Rp 5.000');
+  expect(reportValueText('permille', -2_240)).toBe('−224%');
+  expect(reportValueText('permille', -125)).toBe('−12,5%');
+  expect(reportValueText('count', -3)).toBe('−3');
 });

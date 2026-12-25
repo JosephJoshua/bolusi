@@ -1,6 +1,6 @@
 // "Peralatan dan pinjaman": the owners' guided entries (books.ts) as the phone and the PC show them,
 // the same lists and forms on both. Each app only draws them.
-import { formatDay, formatMoney } from '@bolusi/i18n';
+import { formatDay, formatDayInText, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -70,7 +70,7 @@ export interface BookRow {
 }
 
 function rowOf(entry: BookEntryRow, banks: readonly PaymentAccountRow[], now: number): BookRow {
-  const when = formatDay(entry.createdAt);
+  const when = formatDayInText(entry.createdAt);
   switch (entry.kind) {
     case 'equipment_bought': {
       const worn = wornDown(

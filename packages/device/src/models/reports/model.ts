@@ -373,6 +373,7 @@ function money(value: number): string {
 
 /** Tenths of a percent as "12,5%". */
 function percent(permille: number): string {
+  if (permille < 0) return `\u2212${percent(-permille)}`;
   const whole = permille / 10;
   return `${Number.isInteger(whole) ? formatNumber(whole) : whole.toFixed(1).replace('.', ',')}%`;
 }

@@ -20,6 +20,7 @@ import {
   hasCategory,
   movesOut,
   BANK_FEE_KIND,
+  DEPOSIT_DOCUMENT_KIND,
   PAYOUT_DIRECTION,
   paymentAccountIdOf,
   PAYOUT_KINDS,
@@ -796,7 +797,7 @@ export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
 }
 
 /** How a record is cancelled, and what the screen calls it. */
-export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind'>): {
+export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'documentKind'>): {
   readonly command: 'voidPayment' | 'voidCashMove' | 'voidBankMove' | 'voidCardSettlement';
   readonly title: MoneyKey;
   readonly save: MoneyKey;
@@ -831,7 +832,10 @@ export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind'>): {
         command: 'voidPayment',
         title: 'money.void.title',
         save: 'money.void.save',
-        explain: 'money.void.explain',
+        explain:
+          entry.documentKind === DEPOSIT_DOCUMENT_KIND
+            ? 'money.void.depositExplain'
+            : 'money.void.explain',
         label: 'money.history.voidLabel',
       };
 }

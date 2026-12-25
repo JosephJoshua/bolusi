@@ -1,5 +1,5 @@
 /**
- * "Potongan bank" on the phone: an owner sets what the bank keeps of a QRIS and of a card machine in
+ * "Biaya bank" on the phone: an owner sets what the bank keeps of a QRIS and of a card machine in
  * Metode pembayaran, once; the list then says it.
  */
 import type { Page } from '@playwright/test';
@@ -45,7 +45,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await page.getByTestId('money.methodForm.qris.key.field').scrollIntoViewIfNeeded();
   await shoot(page, 'qris-xendit-key');
   await tap(page, 'money.methodForm.primary');
-  await expect(rows).toContainText('Potongan 0,65%');
+  await expect(rows).toContainText('Biaya bank 0,65%');
   await shoot(page, 'methods-saved');
 
   // A card machine has no official fee to pick, only one typed.
@@ -55,7 +55,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await page.getByTestId('money.methodForm.fee.from').scrollIntoViewIfNeeded();
   await shoot(page, 'edc-typed');
   await tap(page, 'money.methodForm.primary');
-  await expect(rows).toContainText('Potongan 1,5%');
+  await expect(rows).toContainText('Biaya bank 1,5%');
 
   // What was kept of the days before, in Kas's history.
   const kasTab = page.getByTestId('shell-tabs.kas');
@@ -65,7 +65,7 @@ test('an owner sets the fee of a QRIS and of a card machine', async ({ page }) =
   await kasTab.click();
   await page.getByText('Catatan uang per hari').first().click();
   await page.getByRole('button', { name: 'Sebelumnya' }).first().click();
-  await page.getByText('Potongan bank').first().scrollIntoViewIfNeeded();
+  await page.getByText('Biaya bank').first().scrollIntoViewIfNeeded();
   await shoot(page, 'history');
 });
 

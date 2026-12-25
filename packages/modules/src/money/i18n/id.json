@@ -162,7 +162,7 @@
       "method": "Metode ini sudah tidak tersedia. Pilih metode lain.",
       "tendered": "Uang yang diterima kurang dari tagihan."
     },
-    "method": "Metode pembayaran",
+    "method": "Dibayar dengan",
     "currency": "Rp",
     "changeBig": "Kembalian besar. Cek lagi uang yang diterima.",
     "changeCheck": {
@@ -372,7 +372,8 @@
     "withEarlier": "Ditambah pengurangan sebelumnya di servisan ini, totalnya {amount}.",
     "cardTitle": "Pembatalan settlement",
     "cardSave": "Batalkan settlement",
-    "cardExplain": "Catatan tetap disimpan dengan tanda batal. Pembayarannya pindah ke settlement berikutnya."
+    "cardExplain": "Catatan tetap disimpan dengan tanda batal. Pembayarannya pindah ke settlement berikutnya.",
+    "depositExplain": "Catatan tetap disimpan dengan tanda batal. Titipan pelanggan berkurang sebesar ini."
   },
   "ask": {
     "needsApproval": "Perlu persetujuan pemilik.",
@@ -416,8 +417,8 @@
     "connectAndSave": "Hubungkan dan simpan"
   },
   "fee": {
-    "title": "Potongan bank",
-    "hint": "Bolusi mencatat potongan bank setiap malam. Tanyakan persennya ke bank Anda.",
+    "title": "Biaya bank",
+    "hint": "Bolusi mencatat biaya bank setiap malam. Tanyakan persennya ke bank Anda.",
     "none": "Tidak ada",
     "micro": "Usaha mikro {percent}%",
     "regular": "Non-mikro {percent}%",
@@ -429,9 +430,9 @@
     "explained": "{percent}% dari setiap pembayaran. Contoh: {amount} dipotong {fee}.",
     "explainedAbove": "Sampai {free} tidak dipotong. Di atas itu {percent}%. Contoh: {amount} dipotong {fee}.",
     "xendit": "Potongan dicatat otomatis sesuai laporan Xendit.",
-    "summary": "Potongan {percent}%",
-    "summaryNone": "Tanpa potongan",
-    "unset": "Potongan bank belum diatur"
+    "summary": "Biaya bank {percent}%",
+    "summaryNone": "Tanpa biaya bank",
+    "unset": "Biaya bank belum diatur"
   },
   "qris": {
     "show": "Tampilkan QR",
@@ -561,7 +562,7 @@
     "someRoles": "Jabatan tertentu",
     "roleRequired": "Pilih minimal satu jabatan.",
     "activeCaption": "Jika dinonaktifkan, laci tidak bisa dipilih. Catatan lama tetap ada.",
-    "cashOutLimit": "Batas tanpa persetujuan",
+    "cashOutLimit": "Batas per hari tanpa persetujuan",
     "cashOutLimitHint": "Berlaku untuk setor ke pemilik dan biaya toko.",
     "limitRequired": "Isi batas uang keluar."
   },
@@ -844,7 +845,7 @@
     "voided": "Catatan dibatalkan.",
     "pay": "Bayar pinjaman",
     "voidReason": "Alasan",
-    "voidExplain": "Catatan ini akan dihapus permanen dari Neraca dan Laporan.",
+    "voidExplain": "Catatan ini akan dihapus permanen dari Laporan.",
     "payments": "Pembayaran",
     "noPayments": "Belum ada pembayaran.",
     "fact": {
