@@ -51,6 +51,7 @@ import {
   waitUntil,
   TEST_PIN,
   type Fixture,
+  type MountedRoot,
 } from './live-shell-support.js';
 
 const COUNTER = [
@@ -223,4 +224,23 @@ test('a PIN being changed is not kept behind the lock: its person comes back to 
   expect(shown.query('change-pin-screen')).toBeNull();
   await signIn(shown, fixture!.userId);
   expect(shown.query('settings-change-pin')).not.toBeNull();
+});
+
+test('the phone falls silent at the lock, and may sound again once someone is in', async () => {
+  const hush = vi.fn();
+  const voiceDeck = {
+    play: vi.fn(),
+    pause: vi.fn(),
+    state: () => ({ uri: null, playing: false, progress: 0, ended: false }),
+    subscribe: () => () => undefined,
+    hush,
+  };
+  const { shown } = await lockedAfter(async (open) => {
+    (open as MountedRoot).rerenderRoot({ voiceDeck });
+    await settle();
+    expect(hush).toHaveBeenLastCalledWith(false);
+  });
+  expect(hush).toHaveBeenLastCalledWith(true);
+  await signIn(shown, fixture!.userId);
+  expect(hush).toHaveBeenLastCalledWith(false);
 });

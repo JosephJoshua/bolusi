@@ -69,7 +69,8 @@ export function useVoice<O>({
   onText,
   limits,
 }: {
-  /** Absent where this device cannot record; the screen then shows no microphone. */
+  /** Absent where this device cannot record, and while the screen is out of sight: one under way is
+   * thrown away. The screen then shows no microphone. */
   readonly recorder: VoiceRecorder | undefined;
   /** What is done with a finished recording; `heldMs` is how long the microphone was open. */
   readonly transcribe: (clip: VoiceClip, heldMs: number) => Promise<O>;
@@ -174,15 +175,16 @@ export function useVoice<O>({
     return () => clearInterval(timer);
   }, [finish, maxSeconds, recording]);
 
-  // Leaving the screen closes the microphone.
-  const recorderRef = useRef(recorder);
-  recorderRef.current = recorder;
+  // The microphone closes, and nothing said is kept, as the person leaves the screen, the idle lock
+  // hides it, or it is given no recorder any more.
   useEffect(
     () => () => {
       generation.current += 1;
-      recorderRef.current?.cancel();
+      finishing.current = false;
+      recorder?.cancel();
+      setState({ kind: 'idle' });
     },
-    [],
+    [recorder],
   );
 
   return {

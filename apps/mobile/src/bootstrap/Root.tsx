@@ -136,7 +136,7 @@ import {
   type VideoCapture,
   type VideoPlayback,
   type VoiceClip,
-  type VoiceDeck,
+  type HushableVoiceDeck,
   type VoiceRecorder,
   voicePlaybackOf,
   type StaffChatPickedFile,
@@ -375,7 +375,7 @@ export interface RootProps {
   /** Chooses a PDF, Excel or CSV file for a question to Tanya AI. */
   readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
-  readonly voiceDeck?: VoiceDeck | undefined;
+  readonly voiceDeck?: HushableVoiceDeck | undefined;
   /** The recordings of Latihan, played on the same one player. */
   readonly lessonVoice?: LessonVoice | undefined;
   /** Chat: the phone's file picker for a PDF and its "open with" sheet; absent on the web. */
@@ -933,6 +933,8 @@ export function Root({
   const sessionSnapshot = session?.snapshot() ?? null;
   const sessionUserId = sessionSnapshot?.session?.userId ?? null;
   const unlocked = sessionUserId !== null && !(sessionSnapshot?.locked ?? false);
+  // A locked phone falls silent: a voice note playing stops, and one still loading never starts.
+  useEffect(() => voiceDeck?.hush(!unlocked), [voiceDeck, unlocked]);
 
   // The signed-in person's chats: made at unlock, dropped at lock or a switch of person, so on a
   // shared device nothing of one person's talk is in memory for the next.

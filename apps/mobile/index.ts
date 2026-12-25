@@ -87,6 +87,7 @@ import {
   readPrintedLines,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
+import { hushable } from '@bolusi/modules/screen-kit';
 import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { lessonVoice } from './src/practice/lesson-recordings.js';
 import { expoGallery } from './src/media/native-gallery.js';
@@ -770,7 +771,7 @@ const expoNotificationPermission: NotificationPermissionPort = {
 let rootProps: RootProps | null = null;
 
 function buildRootProps(): RootProps {
-  const voiceDeck = createNativeVoiceDeck();
+  const voiceDeck = hushable(createNativeVoiceDeck());
   return {
     checkForUpdate: expoUpdatesPort.isEnabled ? () => updateNow(expoUpdatesPort) : undefined,
     onDeviceBlocked: restartAfterBlock,

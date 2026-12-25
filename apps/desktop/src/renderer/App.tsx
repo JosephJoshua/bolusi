@@ -3,6 +3,7 @@
 // a lock or a blocked PC can never leave someone's work on screen.
 import {
   createSilentVoiceDeck,
+  hushable,
   SignInAgainContext,
   voicePlaybackOf,
   type StaffChatFiles,
@@ -141,7 +142,7 @@ import { useReportBusy } from './updates.js';
 import { useCore } from './use-core.js';
 
 /** The window's one player for voice notes. */
-const WINDOW_VOICE_DECK = createDomVoiceDeck();
+const WINDOW_VOICE_DECK = hushable(createDomVoiceDeck());
 const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(WINDOW_VOICE_DECK);
 const LESSON_VOICE = lessonVoice(WINDOW_VOICE_DECK);
 
@@ -391,6 +392,11 @@ function LiveApp({
   useEffect(() => {
     if (!inShell) dialogs.cancel();
   }, [inShell, dialogs]);
+  // And the PC falls silent: a voice note playing stops, and none starts until someone is in.
+  useEffect(() => {
+    WINDOW_VOICE_DECK.hush(!inShell);
+    return () => WINDOW_VOICE_DECK.hush(false);
+  }, [inShell]);
 
   const storeName = state.deviceInfo?.storeName ?? null;
   const users = session?.users ?? null;
