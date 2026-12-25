@@ -16,7 +16,7 @@ import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 import { ticketsWaitingForParts } from '../repair/awaited-part.js';
 import { bookingsNeedingParts, type WaitingBooking } from '../repair/booking-part.js';
 import type { RepairDatabase } from '../repair/schema.js';
-import { compactModel } from '../shared/model-key.js';
+import { compactModel, modelLookupKeys } from '../shared/model-key.js';
 import {
   MAX_FIELD_LABEL,
   parseFields,
@@ -1619,15 +1619,24 @@ export async function itemsFittingHandler(
   const keys = [compactModel(input.brand, input.model), compactModel(input.model)].filter(
     (key) => key !== '',
   );
-  const ids = (
-    await qctx.db
-      .selectFrom('inventoryItemFits')
-      .select('itemId')
-      .distinct()
-      .where('tenantId', '=', qctx.tenantId)
-      .where('modelKey', 'in', keys)
-      .execute()
-  ).map((row) => row.itemId);
+  if (keys.length === 0) return { rows: [], nextCursor: null };
+  const fits = await qctx.db
+    .selectFrom('inventoryItemFits')
+    .select(['itemId', 'brand', 'model'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('modelKey', 'in', [
+      ...modelLookupKeys(input.brand, input.model),
+      ...modelLookupKeys(input.model),
+    ])
+    .execute();
+  // The stored key takes an S10+ for the S10; the names do not.
+  const ids = [
+    ...new Set(
+      fits
+        .filter((fit) => keys.includes(compactModel(fit.brand, fit.model)))
+        .map((fit) => fit.itemId),
+    ),
+  ];
   if (ids.length === 0) return { rows: [], nextCursor: null };
   const rows = await onlyParts(partsWithStock(qctx, ids))
     .where('p.archived', '=', 0)

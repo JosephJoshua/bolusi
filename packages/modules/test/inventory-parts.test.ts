@@ -692,6 +692,24 @@ describe('the phones a part fits', () => {
     expect(found.rows.map((row) => row['name'])).toStrictEqual(['LCD']);
   });
 
+  test('a part for the S10 is not one for the S10+, and one part may fit both', async () => {
+    const h = await harness(6604);
+    const fit = (model: string) => ({ brand: 'Samsung', model });
+    for (const [name, fits] of [
+      ['LCD S10', [fit('Galaxy S10')]],
+      ['LCD S10 Plus', [fit('Galaxy S10+')]],
+      ['Tempered S10', [fit('Galaxy S10'), fit('Galaxy S10+')]],
+    ] as const) {
+      await h.runInventory('addItem', { name, code: null, fits: [...fits] }, h.storeOwnerId);
+    }
+    const names = async (model: string) =>
+      (await h.queryInventory('itemsFitting', fit(model), h.technicianId)).rows.map(
+        (row) => row['name'],
+      );
+    expect(await names('Galaxy S10')).toStrictEqual(['LCD S10', 'Tempered S10']);
+    expect(await names('Galaxy S10 Plus')).toStrictEqual(['LCD S10 Plus', 'Tempered S10']);
+  });
+
   test('models are kept in order, once each, and an edit replaces them', async () => {
     const h = await harness(6601);
     const { itemId } = (await h.runInventory(

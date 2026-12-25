@@ -60,7 +60,7 @@ import {
   type UnrepairableReason,
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
-import { catalogKeys } from './device-models.js';
+import { storedCatalogKeys } from './device-models.js';
 import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
@@ -2235,9 +2235,7 @@ export const priceSavedApplier: ProjectionApplier<RepairDatabase> = async (db, o
     .onConflict((oc) => oc.column('id').doUpdateSet(values))
     .execute();
   await db.deleteFrom('repairPriceModels').where('priceId', '=', op.entityId).execute();
-  const keys = new Set(
-    payload.models.flatMap((m) => catalogKeys(m.brand, m.model)).filter((key) => key !== ''),
-  );
+  const keys = new Set(payload.models.flatMap((m) => storedCatalogKeys(m.brand, m.model)));
   if (keys.size === 0) return;
   await db
     .insertInto('repairPriceModels')
