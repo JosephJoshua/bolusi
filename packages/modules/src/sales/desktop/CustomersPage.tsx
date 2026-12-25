@@ -618,8 +618,9 @@ function CustomerPane({
                   <p className="text-small text-text-muted">
                     {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
                   </p>
-                  {/* Two buttons are small, so they stay on one line in the narrow pane. */}
-                  <div className="ml-auto flex items-center gap-2">
+                  {/* Two buttons are small, so they stay on one line in the narrow pane; a wider system
+                      font wraps them rather than widening the page. */}
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                     {owes ? (
                       <Button
                         variant="primary"

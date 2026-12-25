@@ -959,7 +959,8 @@ describe('what a day counts', () => {
       ],
       hours: {
         weeks: [],
-        closures: [{ id: 'c', fromDay: '2026-12-12', toDay: '2026-12-12', note: null }],
+        closures: [{ id: 'c', fromDay: '2026-12-12', toDay: '2026-12-12', note: null, addedAt: 0 }],
+        removed: [],
       },
     });
     const days = december(read);
