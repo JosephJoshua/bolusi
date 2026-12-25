@@ -43,10 +43,15 @@ export const saleCancelledFor = sql<string>`COALESCE(
      AND q.kind = ${SALES_APPROVAL_KIND.cancel} AND q.status = 'approved'
    LIMIT 1), s.cancelled_by::uuid)`;
 
-/** Whose return `r` is: an approver's return has its request's id, which names who asked. */
+/**
+ * Whose return `r` is: an approver's return has its request's id, which names who asked. Only a
+ * request to take this sale's goods back, approved, does: the id is the returning device's word.
+ */
 export const saleReturnedFor = sql<string>`COALESCE(
   (SELECT q.requested_by FROM approval_requests q
-   WHERE q.id = r.id AND q.tenant_id = r.tenant_id), r.returned_by)`;
+   WHERE q.id = r.id AND q.tenant_id = r.tenant_id
+     AND q.kind = ${SALES_APPROVAL_KIND.return} AND q.status = 'approved'
+     AND q.target_id = r.sale_id), r.returned_by)`;
 
 async function countedBy(
   db: TenantDb,

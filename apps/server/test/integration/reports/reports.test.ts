@@ -1312,6 +1312,11 @@ test('Kontrol staf counts sale discounts, cancelled sales and returns under who 
   await back(sold, manager);
   await asked(await back(sold, owner), 'sales.return', sold);
   await back(sold, manager, await sale(manager));
+  // The owner's own returns, whatever request's id they were given: one turned down, one for
+  // something else, one for another sale.
+  await asked(await back(sold, owner), 'sales.return', sold, 'rejected');
+  await asked(await back(sold, owner), 'sales.discount', sold);
+  await asked(await back(sold, owner), 'sales.return', cancelled);
   // The owner cancelled one of their own accord, and gave a discount at Sentani.
   await sale(manager, { cancelledBy: owner });
   await sale(owner, { discount: 7_000, storeId: storeB });
@@ -1335,7 +1340,7 @@ test('Kontrol staf counts sale discounts, cancelled sales and returns under who 
   const at = figures.map((id) => staff!.columns.findIndex((column) => column.id === id) - 1);
   expect(staff!.rows.map((row) => [row.key, at.map((i) => row.values[i])])).toStrictEqual([
     [manager, [24_000, 3, 1, 2]],
-    [owner, [7_000, 1, 1, 0]],
+    [owner, [7_000, 1, 1, 3]],
   ]);
 
   // Each figure opens the records it counts, newest first.
