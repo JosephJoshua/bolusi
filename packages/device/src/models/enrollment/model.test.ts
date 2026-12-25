@@ -9,7 +9,7 @@
 // asserted HERE is the wizard's own contribution to that property: a failed enroll leaves the wizard
 // on step 2 with its state intact, so the retry RE-ENTERS the same `runEnrollment` call rather than
 // restarting the flow — which is the precondition 14's draft reuse depends on.
-import { OtherStoreError } from '@bolusi/core';
+import { OtherStoreError, SyncTransportError } from '@bolusi/core';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -124,6 +124,18 @@ describe('the 429 leg carries the server`s countdown (§9)', () => {
     });
   });
 
+  test('a line that hangs is told apart from no internet, also as its fields from the PC core', () => {
+    const late = new SyncTransportError('no answer', { code: null, status: null });
+    expect(classifyFailure(late)).toEqual({ kind: 'unreached' });
+    const crossed = Object.assign(new Error('no answer'), {
+      name: 'SyncTransportError',
+      code: null,
+      status: null,
+    });
+    expect(classifyFailure(crossed)).toEqual({ kind: 'unreached' });
+    expect(classifyFailure(new TypeError('fetch failed'))).toEqual({ kind: 'offline' });
+  });
+
   test('a 429 with no retryAfterSeconds counts down from 0 — never an invented duration', () => {
     // A countdown the server did not authorize is a made-up promise; showing 0 lets the user retry
     // and be told again, which is at least true.
@@ -185,6 +197,7 @@ describe('the 403 leg — the account is fine, it just may not enroll (permissio
       storeName: 'Toko Utama',
       replacesDeviceId: null,
       unsynced: [],
+      pendingMedia: 0,
     };
     const asking = { ...LOGIN, stores: [], requestStores: LOGIN.stores };
     const moved = afterLogin(typed({ phone }), asking, { mayRequest: true });
@@ -206,6 +219,7 @@ describe('the 403 leg — the account is fine, it just may not enroll (permissio
       storeName: 'Toko Sentani',
       replacesDeviceId: null,
       unsynced: [],
+      pendingMedia: 0,
     };
     const back = afterLogin(typed({ phone }), LOGIN);
     expect(back.step).toBe('confirm');

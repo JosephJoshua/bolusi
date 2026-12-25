@@ -88,6 +88,8 @@ export type EnrollmentFailure =
   | { readonly kind: 'otherStore' }
   /** Transport — the only sanctioned "you need internet" in the app. */
   | { readonly kind: 'offline' }
+  /** The line took the request and nothing answered in time. */
+  | { readonly kind: 'unreached' }
   /** Anything else, keyed by DomainError code (07-i18n §4.2). */
   | { readonly kind: 'unexpected'; readonly code: string };
 
@@ -104,6 +106,8 @@ export function failureKey(failure: EnrollmentFailure): string {
       return 'auth.enroll.otherStore';
     case 'offline':
       return 'auth.enroll.needsConnection';
+    case 'unreached':
+      return 'auth.enroll.unreached';
     case 'unexpected':
       return `core.errors.${failure.code}`;
   }
@@ -307,6 +311,7 @@ export function classifyFailure(error: unknown): EnrollmentFailure {
     return { kind: 'notPermitted' };
   }
   if (code === 'OTHER_STORE') return { kind: 'otherStore' };
+  if (pastDeadline(error)) return { kind: 'unreached' };
   if (code === 'NETWORK' || isTransportError(error)) return { kind: 'offline' };
   return { kind: 'unexpected', code: code ?? 'UNEXPECTED' };
 }
@@ -319,6 +324,13 @@ function readNumber(error: unknown, key: string): number | undefined {
 function readString(error: unknown, key: string): string | undefined {
   const value = (error as Record<string, unknown> | null)?.[key];
   return typeof value === 'string' ? value : undefined;
+}
+
+/** `withDeadline` gave up waiting. By name: on the PC the error crosses to the window as its fields. */
+function pastDeadline(error: unknown): boolean {
+  return (
+    readString(error, 'name') === 'SyncTransportError' && readString(error, 'code') === undefined
+  );
 }
 
 /** A thrown TypeError/`fetch` failure with no HTTP status is a transport failure. */

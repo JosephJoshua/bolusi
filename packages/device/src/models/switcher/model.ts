@@ -23,6 +23,9 @@
  * (14's `resolveUserName`) — authentication is gated on status, name resolution is not.
  */
 import { FuzzyIndex, NO_SYNONYMS } from '@bolusi/core';
+import { t } from '@bolusi/i18n';
+
+import type { LockReason } from '../../session/shell-session.js';
 
 /** A switcher card. Shape mirrors 14's `listSwitcherUsers` plus the shell's ordering input. */
 export interface SwitcherUser {
@@ -182,5 +185,24 @@ export function tapTarget(user: SwitcherUser): SwitcherTap {
  */
 export const SWITCHER_EMPTY_HINT_KEY = 'auth.switcher.emptyUsers';
 
-/** §8.2 / §6.4: the lock's explanation — "Layar terkunci… Pekerjaanmu aman." (your work is safe). */
+/** §8.2 / §6.4: the idle lock's explanation on the phone when the work is kept. */
 export const SWITCHER_LOCK_KEY = 'auth.switcher.idleLocked';
+
+/** Why the lock is showing. Only the idle lock's words differ: each says what this device keeps. */
+export function lockMessage(
+  lock: { readonly reason: LockReason; readonly removedName: string | null },
+  idleKey: 'auth.pc.idleLocked' | 'auth.switcher.idleLockedOnly' | typeof SWITCHER_LOCK_KEY,
+): string {
+  switch (lock.reason) {
+    case 'idle_lock':
+      return t(idleKey);
+    case 'manual_lock':
+      return t('auth.switcher.manualLocked');
+    case 'session_ended':
+      return t('auth.switcher.sessionEnded');
+    case 'removed':
+      return lock.removedName === null
+        ? t('auth.switcher.removed')
+        : t('auth.switcher.removedNamed', { name: lock.removedName });
+  }
+}

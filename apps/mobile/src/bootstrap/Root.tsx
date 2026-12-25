@@ -1559,6 +1559,8 @@ export function Root({
         // a sign-out: `resolveZone` would render the switcher in `choose` mode, with a header back
         // that walks straight into the previous user's session (design-system §8.2).
         locked={sessionSnapshot?.locked ?? false}
+        lockReason={sessionSnapshot?.lockReason}
+        removedName={sessionSnapshot?.removedName}
         sync={shell.sync}
         onSyncNow={() => sync?.requestManual()}
         // 06 §5.2 (e) — the media loop's manual trigger, the exact counterpart of `onSyncNow` one

@@ -124,6 +124,7 @@ import {
   type DeviceStatus,
   type ShellRoute,
 } from '@bolusi/device/navigation/zone';
+import type { LockReason } from '@bolusi/device/session/shell-session';
 import { EnrollmentScreen } from './src/screens/enrollment/EnrollmentScreen.js';
 import {
   afterLogin,
@@ -356,6 +357,9 @@ export interface AppProps {
   readonly clock?: (() => number) | undefined;
   readonly session: { readonly userId: string } | null;
   readonly locked: boolean;
+  /** Why it is locked, and whose account it is about when they may no longer sign in here. */
+  readonly lockReason?: LockReason | null | undefined;
+  readonly removedName?: string | null | undefined;
   /** Live operation-sync state. */
   readonly sync: SyncStatusInput;
   readonly onSyncNow: () => void;
@@ -2877,6 +2881,8 @@ export default function App(props: AppProps): React.JSX.Element {
                     <SwitcherScreen
                       state={switcherState(props.users, props.usersError)}
                       mode={switcherZone.mode}
+                      lockReason={props.lockReason}
+                      removedName={props.removedName}
                       workDropped={props.lockDropped}
                       // §8.2: the LOCK has no back. `backTarget` is the single source of that rule.
                       onBack={backTarget(switcherZone) === null ? null : goBack}
