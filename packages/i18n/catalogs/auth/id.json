@@ -310,7 +310,7 @@
       "micDenied": "Mikrofon belum diizinkan. Izinkan di Pengaturan Windows › Privasi › Mikrofon.",
       "micFailed": "Mikrofon gagal dinyalakan. Tutup aplikasi lain yang menggunakan mikrofon."
     },
-    "idleLocked": "Terkunci karena lama tidak digunakan. Data servisan baru tetap tersimpan.",
+    "idleLocked": "Terkunci karena lama tidak digunakan. Jika orang yang sama masuk lagi, pekerjaannya dilanjutkan.",
     "manualLocked": "Layar dikunci. Data servisan baru tetap tersimpan.",
     "sessionEnded": "Sesi berakhir. Masukkan PIN untuk masuk kembali.",
     "removed": "Akun ini tidak dapat lagi masuk di toko ini. Hubungi pemilik toko."

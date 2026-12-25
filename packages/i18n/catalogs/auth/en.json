@@ -310,7 +310,7 @@
       "micDenied": "The microphone isn’t allowed yet. Allow it in Windows Settings › Privacy › Microphone.",
       "micFailed": "The microphone won’t start. Close other apps that use it."
     },
-    "idleLocked": "Locked after a while unused. Unsaved intakes are kept.",
+    "idleLocked": "Locked after a while unused. If the same person signs in again, their work continues.",
     "manualLocked": "The screen is locked. Unsaved intakes are kept.",
     "sessionEnded": "The session ended. Enter your PIN to sign in again.",
     "removed": "This account can no longer sign in at this store. Ask the store owner."

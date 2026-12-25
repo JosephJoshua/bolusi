@@ -3,7 +3,7 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
-import { down, up } from '../migrations/0202_login_names_any_case.js';
+import { down, up } from '../migrations/0204_login_names_any_case.js';
 import { seedTenant, uuid, type TenantFixture } from './helpers/fixtures.js';
 import { createTestDb, type TestDb } from './helpers/test-db.js';
 
