@@ -68,7 +68,8 @@ type Column = 'date' | 'text' | 'debit' | 'credit' | 'amount' | 'side' | 'balanc
 
 const TITLES: readonly (readonly [Column, RegExp])[] = [
   ['date', /^(tanggal|tgl|date|(trans(action)?|trx|post(ing|ed)?) ?date)\b/],
-  ['balance', /\b(saldo|balance)\b/],
+  // What the account held before a line ("SALDO_AWAL_MUTASI") is not what it held after it.
+  ['balance', /^(?!.*\b(awal|sebelum|opening|beginning|previous)\b).*\b(saldo|balance)\b/],
   [
     'side',
     /^(d|db|debit|debet) ?\/ ?(k|cr|c|kredit|credit)$|^cr ?\/ ?db$|^(tipe|type|jenis)( transaksi| mutasi)?$/,
@@ -226,6 +227,10 @@ function figureOf(cell: string): Figure | 'blank' | 'nil' | 'unread' {
   return figure.amount === 0 ? 'nil' : figure;
 }
 
+const kindOf = (cell: string): 'figure' | 'blank' | 'nil' | 'unread' => {
+  const read = figureOf(cell);
+  return typeof read === 'object' ? 'figure' : read;
+};
 const isFigure = (one: ReturnType<typeof figureOf>): one is Figure => typeof one === 'object';
 
 /** What a row that is no transaction starts with: a balance, a total, one not booked yet, the page. */
@@ -234,6 +239,13 @@ const NOTE =
 /** The same where no date cell says it, so a transfer's own words are not taken for one. */
 const SUM_NOTE =
   /^(saldo|(sub |grand )?total|(opening|closing|beginning|ending) balance|pend(ing)?)\b/i;
+/**
+ * A sum under the lines, named by nothing but the words of one: "Jumlah Kredit", "MUTASI DB :",
+ * "Dana Masuk", "Total Debet (12)". No line may follow it: in between, one could be a transaction.
+ */
+const SUMMARY =
+  /^(rekap\w*|terbilang)\b|^(((sub|grand|net|nett|nilai|jumlah|jml|total|nominal|frekuensi|mutasi|transaksi|transactions?|dana|uang|saldo|balance|amount|debit|debet|db|kredit|credit|cr|masuk|keluar|incoming|outgoing|deposits?|withdrawals?|awal|akhir|opening|closing|beginning|ending)|\(\d*\)|\d+ ?(x|trx|transaksi))[\s.:/]*)+$/i;
+const isSummary = (cell: string): boolean => SUMMARY.test(cell.trim().replace(/_/g, ' '));
 /** A transaction row of the balance carried over, not of money. */
 const CARRIED = /\b(saldo|balance)\b/i;
 const LIKE_A_DAY =
@@ -253,13 +265,23 @@ export function readStatementRows(
   const apart = columns.has('debit') && columns.has('credit');
   const raw: RawLine[] = [];
   const marked = { in: false, out: false, none: false };
-  /** A sum with no words beside it: a total under the lines, unless more lines follow it. */
-  let unnamed: number | null = null;
+  /** The first row taken for a sum under the lines: it is one unless more lines follow it. */
+  let sum: number | null = null;
+  /** Whether the row above names sums in every cell, their figures under them (BRI). */
+  let titled = false;
   for (const [index, row] of rows.entries()) {
     if (index <= top) continue;
     const place = index + 1;
     const date = cellOf(row, 'date').trim();
     const text = cellOf(row, 'text').replace(/\s+/g, ' ').trim();
+    const written = row.filter((cell) => cell.trim() !== '');
+    if (written.length === 0) continue;
+    const underTitles = titled;
+    titled = written.length > 1 && written.every(isSummary);
+    if (underTitles && written.every((cell) => ['figure', 'nil'].includes(kindOf(cell)))) {
+      sum ??= place;
+      continue;
+    }
     const day = statementDay(date, today);
     const [into, out] = apart
       ? [figureOf(cellOf(row, 'credit')), figureOf(cellOf(row, 'debit'))]
@@ -267,22 +289,23 @@ export function readStatementRows(
     if (day === null) {
       if (LIKE_A_DAY.test(date)) return { ok: false, problem: 'dateNotRead', row: place };
       if (!isFigure(into) && !isFigure(out)) continue;
-      const first = row.find((cell) => cell.trim() !== '') ?? '';
-      if (date === '' ? [first.trim(), text].some((at) => SUM_NOTE.test(at)) : NOTE.test(date)) {
+      const first = written[0]!.trim();
+      if (date === '' ? [first, text].some((at) => SUM_NOTE.test(at)) : NOTE.test(date)) {
         continue;
       }
-      if (date !== '' || text !== '') return { ok: false, problem: 'dateNotRead', row: place };
-      unnamed ??= place;
+      const named = date === '' ? [first, text].some(isSummary) || text === '' : isSummary(date);
+      if (!named) return { ok: false, problem: 'dateNotRead', row: place };
+      sum ??= place;
       continue;
     }
-    if (unnamed !== null) return { ok: false, problem: 'dateNotRead', row: unnamed };
     const unread = { ok: false, problem: 'amountNotRead', row: place } as const;
     if (into === 'unread' || out === 'unread' || (isFigure(into) && isFigure(out))) return unread;
     if (!isFigure(into) && !isFigure(out)) {
-      const written = into === 'nil' || out === 'nil' || text === '' || CARRIED.test(text);
-      if (!written) return unread;
+      const nothing = into === 'nil' || out === 'nil' || text === '' || CARRIED.test(text);
+      if (!nothing) return unread;
       continue;
     }
+    if (sum !== null) return { ok: false, problem: 'dateNotRead', row: sum };
     let amount: number;
     if (apart) amount = isFigure(into) ? into.amount : isFigure(out) ? -out.amount : 0;
     else {

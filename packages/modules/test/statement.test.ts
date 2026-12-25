@@ -182,6 +182,98 @@ describe('a row that cannot be read refuses the file, by its place', () => {
   });
 });
 
+describe('sums under the lines', () => {
+  const read = (...rows: string[][]) => {
+    const got = readStatementRows(rows, TODAY);
+    return got.ok ? got.statement.lines.length : [got.problem, got.row];
+  };
+  const APART = ['Tanggal', 'Keterangan', 'Debit', 'Kredit', 'Saldo'];
+  const lines = [
+    ['01/12/2026', 'A', '0', '5.000', '5.000'],
+    ['02/12/2026', 'B', '1.000', '0', '4.000'],
+  ];
+
+  test.each([
+    [
+      'BCA',
+      [
+        ['Mutasi CR', ':', '', '5.000', '1'],
+        ['Mutasi DB', ':', '1.000', '', '1'],
+      ],
+    ],
+    [
+      'BCA, beside the lines',
+      [
+        ['', 'MUTASI CR :', '', '5.000', ''],
+        ['', 'MUTASI DB :', '1.000', '', ''],
+      ],
+    ],
+    [
+      'BNI',
+      [
+        ['', 'Jumlah Kredit', '', '5.000', ''],
+        ['', 'Jumlah Debet', '1.000', '', ''],
+      ],
+    ],
+    [
+      "Livin'",
+      [
+        ['Dana Masuk', '', '', '5.000', ''],
+        ['Dana Keluar', '', '1.000', '', ''],
+      ],
+    ],
+    [
+      'BRI',
+      [
+        ['Saldo Awal', 'Total Transaksi Debet', 'Total Transaksi Kredit', 'Saldo Akhir'],
+        ['0.00', '1,000.00', '5,000.00', '4,000.00'],
+      ],
+    ],
+    [
+      'one word',
+      [
+        'Debet',
+        'Kredit',
+        'Debit',
+        'Credit',
+        'Net Mutasi',
+        'Jumlah Transaksi',
+        'Rekap',
+        'Terbilang',
+      ].map((word) => [word, '', '1.000', '', '']),
+    ],
+    [
+      'the day it was printed',
+      [
+        ['Jumlah Kredit', '', '', '5.000', ''],
+        ['24/12/2026', '', '', '', ''],
+      ],
+    ],
+  ])('%s', (_name, sums) => {
+    expect(read(APART, ...lines, ...sums)).toBe(2);
+  });
+
+  test('a line under one of them refuses the file at it', () => {
+    for (const sum of [
+      ['', 'Jumlah Kredit', '', '5.000', ''],
+      ['Dana Masuk', '', '', '5.000', ''],
+      ['Kredit', '', '', '5.000', ''],
+    ]) {
+      expect(read(APART, lines[0]!, sum, lines[1]!), sum.join()).toEqual(['dateNotRead', 3]);
+    }
+    const titles = ['Saldo Awal', 'Total Debet', 'Total Kredit', 'Saldo Akhir'];
+    const figures = ['0', '1.000', '5.000', '4.000'];
+    expect(read(APART, lines[0]!, titles, figures, lines[1]!)).toEqual(['dateNotRead', 4]);
+  });
+
+  test('a last line without its date is not one', () => {
+    for (const text of ['DEBIT CARD 0112 TOKO', 'Dana masuk dari Budi', 'KREDIT 1512']) {
+      expect(read(APART, ...lines, ['', text, '', '7.000', '']), text).toEqual(['dateNotRead', 4]);
+    }
+    expect(read(APART, ...lines, ['46376', '', '', '7.000', ''])).toEqual(['dateNotRead', 4]);
+  });
+});
+
 describe('layouts and files', () => {
   const amounts = (titles: string, ...lines: string[]) => {
     const read = readStatementFile(bytes([titles, ...lines].join('\n')), NOW);
@@ -201,6 +293,21 @@ describe('layouts and files', () => {
         150_000, -5_000,
       ]);
     }
+    // What stood before each line is not the running balance, whichever comes first.
+    expect(
+      amounts(
+        'TGL_TRAN;DESK_TRAN;SALDO_AWAL_MUTASI;MUTASI_DEBET;MUTASI_KREDIT;SALDO_AKHIR_MUTASI',
+        '20/12/2026;A;1000000.00;0.00;150000.00;1150000.00',
+        '21/12/2026;B;1150000.00;5000.00;0.00;1145000.00',
+      ),
+    ).toEqual([150_000, -5_000]);
+    expect(
+      amounts(
+        'Date;Description;Opening Balance;Debit;Credit',
+        '20/12/2026;A;1.000;0;150.000',
+        '21/12/2026;B;151.000;5.000;0',
+      ),
+    ).toEqual([150_000, -5_000]);
     // The time of day in a column of its own is no date.
     expect(amounts('Waktu;Tanggal;Jumlah', '10:15;20/12/2026;5.000 CR')).toEqual([5_000]);
     expect(amounts('Tanggal;Jumlah;Tipe Transaksi', '20/12/2026;5.000;Uang Masuk')).toEqual([
@@ -376,13 +483,21 @@ test('a line that pays out QRIS or card payments proves no transfer of its amoun
     'PENCAIRAN MDR 0,7%',
     'TRSF E-BANKING CR XENDIT',
     'MERCHANT BRI 0051',
+    'TRSF DOMPET ANAK BANGSA PT',
+    'BI-FAST CR GOPAY',
+    'SHOPEEPAY INTL',
+    'AIRPAY INTERNATIONAL IND',
+    'TRANSFER DARI DOKU',
+    'MERCH 0051 TOKO',
+    'EDCBCA 1512',
+    'QRBNI 000885',
   ]) {
     // Belum pasti: neither proved nor said to be missing.
     expect(said(text), text).toEqual([0, 0]);
   }
   for (const text of [
     'TRSF E-BANKING CR 2012/FTSCY/WS95031 BUDI',
-    'SWITCHING CR DR 008 SEPTIMID EDCANO',
+    'SWITCHING CR DR 008 SEPTIMID DOKUMEN',
     'KR OTOMATIS LLG-BNI PT MAJU',
     'SETORAN TUNAI',
   ]) {

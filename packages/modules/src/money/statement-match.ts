@@ -46,14 +46,17 @@ const MIN_CHAIN = 3;
 
 /**
  * Whether a line says it pays out QRIS or card payments: "KR OTOMATIS ... QR", "KARTU DEBIT", "EDC",
- * "MDR", "SETTLEMENT". A transfer that merely reads so is left for the owner to look up. BCA's
+ * "MDR", "SETTLEMENT", or by the company that pays them out ("DOMPET ANAK BANGSA"). A transfer that merely reads so is left for the owner to look up. BCA's
  * automatic credits are such payouts unless they name the transfer they come from.
  */
 export function isSettlement(text: string): boolean {
   const words = text.toLowerCase();
   return (
-    /qris|settle|xendit|midtrans|merchant|mastercard/.test(words) ||
-    /(?<![a-z])(qr|edc|mdr|mid|tid|gpn|visa|setl|settl)(?![a-z])/.test(words) ||
+    /qris|settle|xendit|midtrans|merch|mastercard|dompet anak|go-?pay|shopee ?pay|airpay/.test(
+      words,
+    ) ||
+    /(?<![a-z])(qr|edc)/.test(words) ||
+    /(?<![a-z])(mdr|mid|tid|gpn|visa|setl|settl|doku)(?![a-z])/.test(words) ||
     /(?<![a-z])(kartu|card) ?(debit|debet|kredit|credit)|(debit|credit) ?card/.test(words) ||
     (/kr ?otomatis/.test(words) &&
       !/(?<![a-z])(llg|rtgs|kliring|trsf|transfer|bi.?fast)/.test(words))
