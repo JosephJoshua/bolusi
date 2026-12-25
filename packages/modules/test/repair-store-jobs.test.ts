@@ -7,7 +7,9 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
+import { sql } from 'kysely';
 
+import { monthOf } from '../src/pay/index.js';
 import { REPAIR_OP } from '../src/repair/constants.js';
 import type { OutsideJobMoney } from '../src/repair/outside-jobs.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
@@ -269,6 +271,76 @@ describe('a phone repaired by another store', () => {
     expect(await owed(first, ticketId)).toMatchObject([{ price: PRICE }]);
   });
 
+  test('pay worked out before that bill was heard stands, and one that had heard it does not', async () => {
+    const { first, second, server, unsent, sync } = await stores(7031);
+    await sql`ALTER TABLE operations ADD COLUMN received_at INTEGER AS (arrival_seq)`.execute(
+      server.db,
+    );
+    await first.money(
+      'moveCash',
+      { kind: 'float', amount: 5_000_000, reason: 'Modal' },
+      first.ownerId,
+    );
+    await first.pay('setStoreCommission', { commissionPercent: 40 }, first.ownerId);
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await sync(second);
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    // Back at the first store with a price filled in, finished and paid for, before the bill.
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    const [trip] = (await ticketOf(first, ticketId)).outsideJobs;
+    await first.run(
+      'priceOutsideJob',
+      { ticketId, jobId: trip!.id, price: 100_000 },
+      first.cashierId,
+    );
+    await first.run('claimTicket', { ticketId }, first.technicianId);
+    await first.run(
+      'markRepaired',
+      { ticketId, afterPhotos: [first.photo(23)] },
+      first.technicianId,
+    );
+    await first.run(
+      'returnDevice',
+      (await paidHandover(first, ticketId)) as never,
+      first.cashierId,
+    );
+    await sync(first);
+    const heard = (
+      await server.db
+        .selectFrom('operations')
+        .select((eb) => eb.fn.max<number>('arrivalSeq' as never).as('at'))
+        .executeTakeFirstOrThrow()
+    ).at;
+    first.advance(3_600_000);
+    const at = first.now();
+    await first.pay(
+      'payMonth',
+      {
+        userId: first.technicianId,
+        month: monthOf(at),
+        salary: 0,
+        deduction: 0,
+        account: 'cash',
+        note: null,
+        at,
+      },
+      first.ownerId,
+    );
+    const paying = await unsent(first);
+    // The bill reaches the server first, and with it a smaller commission.
+    await sync(second);
+    const judge = async (deviceSyncedAt: number) => {
+      for (const op of paying.filter((one) => one.type === 'pay.salary_paid')) {
+        await server.checkRule(op, undefined, { deviceSyncedAt });
+      }
+    };
+    expect(await refusal(judge(Number(heard)))).toBe('accepted');
+    expect(await refusal(judge(Number(heard) + 1_000))).toBe('pay.refusal.commissionAboveOwed');
+  });
+
   test('ends the same in whatever order the two stores are heard', async () => {
     const { first, second, unsent } = await stores(7021);
     const ticketId = await sent(first, second.storeId);
@@ -384,6 +456,16 @@ describe('a phone repaired by another store', () => {
     await sync(second);
     const jobs = await first.db.selectFrom('repairStoreJobs').select('price').execute();
     expect(jobs).toEqual([{ price: PRICE + 50_000 }]);
+  });
+});
+
+describe('who may record it', () => {
+  test('the bill a handover sends back asks the same right as the handover itself', () => {
+    // Recorded together in one command: a role that hands phones over but takes none in must not
+    // have half of it refused.
+    expect(repairOperations[REPAIR_OP.storeJobReturned]?.permission).toBe(
+      repairOperations[REPAIR_OP.deviceReturned]?.permission,
+    );
   });
 });
 

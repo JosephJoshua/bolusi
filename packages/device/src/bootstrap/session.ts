@@ -531,6 +531,12 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
           readPeopleNames(db),
         ]);
         names = everyone;
+        // Deactivated, or moved to another store, on another device: their session ends here too,
+        // before their work is dropped below, so nothing of it is written again after.
+        const active = manager.current?.userId;
+        if (active !== undefined && !directory.some((user) => user.id === active)) {
+          await shell.lockNow().catch(reportWorkStoreError);
+        }
         // Someone who left the roster can never unlock again: drop their saved drafts. Best
         // effort, so a failed delete never costs the switcher its list.
         await deleteWorkExcept(

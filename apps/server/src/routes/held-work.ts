@@ -34,6 +34,7 @@ import {
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
+import { appendAudit } from '../identity/audit.js';
 import { departureEnding, departuresOf, type Departure } from '../identity/departures.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
@@ -132,6 +133,31 @@ function heldDetails({
   kind,
 }: OpDetails): Pick<HeldChange, 'subject' | 'part' | 'amount' | 'kind'> {
   return { subject, part, amount, kind };
+}
+
+/** Who took in or turned down someone's waiting work, for Riwayat perubahan. */
+async function recordDecision(
+  db: TenantDb,
+  tenantId: string,
+  decision: {
+    readonly by: string;
+    readonly of: string;
+    readonly storeId: string;
+    readonly counts: Readonly<Record<string, number>>;
+    readonly at: number;
+  },
+): Promise<void> {
+  const counts = Object.fromEntries(
+    Object.entries(decision.counts).filter(([, count]) => count > 0),
+  );
+  await appendAudit(db, tenantId, {
+    actorUserId: decision.by,
+    action: 'heldDeclined' in decision.counts ? 'held_work.declined' : 'held_work.accepted',
+    entityType: 'held_work',
+    entityId: decision.of,
+    after: { storeId: decision.storeId, ...counts },
+    at: decision.at,
+  });
 }
 
 export function createHeldWorkRouter(deps: ServerDeps) {
@@ -249,6 +275,16 @@ export function createHeldWorkRouter(deps: ServerDeps) {
             requireDecisionProof(acting, PERM.userDeactivate);
           }
           const departures = await departuresOf(db, body.userId, storeId);
+          // Turned down work is records the shop will never have, so who said so is kept.
+          if (body.decision === 'decline') {
+            await recordDecision(db, tenantId, {
+              by: acting.userId,
+              of: body.userId,
+              storeId,
+              counts: { heldDeclined: rows.length },
+              at: t,
+            });
+          }
           return { acting, rows, storeId, departures };
         });
 
@@ -350,6 +386,15 @@ export function createHeldWorkRouter(deps: ServerDeps) {
           'refused',
           refused.map((r) => r.id),
           (id) => why.get(id) ?? null,
+        );
+        await deps.forTenant(tenantId, (db) =>
+          recordDecision(db, tenantId, {
+            by: decided.acting.userId,
+            of: body.userId,
+            storeId: decided.storeId,
+            counts: { heldAccepted: taken.length, heldRefused: refused.length },
+            at: t,
+          }),
         );
         const logged = new Set(results.filter((r) => r.status === 'accepted').map((r) => r.id));
         announceChange(

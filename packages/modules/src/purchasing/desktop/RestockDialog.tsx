@@ -60,7 +60,7 @@ export function RestockDialog({
               ? tp('purchasing.restock.footer')
               : null
       }
-      size="md"
+      size="lg"
       testId={testId}
     >
       <QueryPanel query={query} onRetry={form.retry}>

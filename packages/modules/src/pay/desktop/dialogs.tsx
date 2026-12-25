@@ -2,8 +2,8 @@
 // installment back into Kas, paying the month, salary and rate, the store's commission, commission
 // by hand, and cancelling a mistake. The rules and the form state are the phone's (../forms.tsx);
 // only the layout differs.
-import { formatMoney } from '@bolusi/i18n';
-import { Banner, ChipGrid, Segmented, Switch, TextField } from '@bolusi/ui-web';
+import { formatMoney, t } from '@bolusi/i18n';
+import { Banner, ChipGrid, ConfirmDialog, Segmented, Switch, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
@@ -24,6 +24,9 @@ import {
   useThrTermsForm,
   useUndoForm,
   type PayAccountChoice,
+  percentFault,
+  percentTyped,
+  usePersonName,
   type PayUndo,
   type StoreRates,
 } from '../forms.js';
@@ -33,12 +36,16 @@ import { BPJS_PROGRAMMES } from '../bpjs.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 import { usePayRuntime } from '../runtime.js';
 import {
+  adjustCopy,
   holidayName,
+  kasbonPlanText,
   monthText,
   nameWhole,
   taxHowLine,
   thrFacts,
   undoCopy,
+  undoFacts,
+  type HandedTax,
 } from '../statement-view.js';
 import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { PTKP_STATUSES } from '../pph21.js';
@@ -225,11 +232,9 @@ export function KasbonDialog({
           onChange={form.setInstallmentDigits}
           testId={`${testId}.installment`}
         />
-        <Hint>
-          {form.months === null
-            ? tpay('pay.kasbon.installmentHintEmpty')
-            : tpay('pay.kasbon.installmentHint', { months: form.months })}
-        </Hint>
+        <p className="text-small text-text-muted" data-testid={`${testId}.plan`}>
+          {kasbonPlanText(form.current, form.plan)}
+        </p>
       </div>
       <AccountChoice
         label={tpay('pay.kasbon.from')}
@@ -261,7 +266,7 @@ export function RepayDialog({
   readonly onDone: (amount: number) => void;
 }): React.JSX.Element {
   const form = useRepayForm(userId, balance, onDone);
-  const name = usePayRuntime().nameOf(userId) ?? null;
+  const name = usePersonName()(userId);
   const testId = 'pay.desk.repay';
   return (
     <PayDialog
@@ -279,7 +284,7 @@ export function RepayDialog({
       hint={form.missing === null ? null : tpay(form.missing)}
       testId={testId}
     >
-      {name === null ? null : (
+      {name === '' ? null : (
         <AmountLine
           label={tpay('pay.kasbon.person')}
           value={nameWhole(name)}
@@ -515,6 +520,11 @@ export function TermsDialog({
             testId={`${testId}.percent`}
           />
           <Hint>{tpay('pay.terms.ownHint')}</Hint>
+          {statement.storePercent === null ? (
+            <div className="mt-1" data-testid={`${testId}.ownOff`}>
+              <Banner tone="warning" message={tpay('pay.terms.ownOff')} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {form.bpjs === null ? null : (
@@ -687,6 +697,7 @@ export function BpjsDialog({
   );
 }
 
+/** A whole percent, 1 to 100; a comma typed stays, for the form to refuse. */
 function PercentField({
   label,
   digits,
@@ -701,15 +712,13 @@ function PercentField({
   return (
     <TextField
       label={label}
-      inputMode="numeric"
+      inputMode="decimal"
       selectOnFocus
       inputClassName="tabular text-right"
       suffix="%"
       value={digits}
-      onChange={(event) => {
-        const typed = event.target.value.replace(/\D/g, '').slice(0, 3);
-        onChange(typed);
-      }}
+      error={percentFault(digits)}
+      onChange={(event) => onChange(percentTyped(event.target.value))}
       data-testid={testId}
     />
   );
@@ -779,14 +788,17 @@ export function StoreCommissionDialog({
 export function AdjustDialog({
   userId,
   name,
+  owed,
   onDone,
   onClose,
 }: TaskProps & {
   readonly userId: string;
   readonly name: string;
+  /** Their commission not paid yet, which the correction changes. */
+  readonly owed: number;
   readonly onDone: () => void;
 }): React.JSX.Element {
-  const form = useAdjustForm(userId, onDone);
+  const form = useAdjustForm(userId, owed, onDone);
   const testId = 'pay.desk.adjust';
   return (
     <PayDialog
@@ -801,6 +813,18 @@ export function AdjustDialog({
       hint={form.missing === null ? null : tpay(form.missing)}
       testId={testId}
     >
+      {form.confirming === null ? null : (
+        <ConfirmDialog
+          open
+          {...adjustCopy(form.confirming, name)}
+          confirmLabel={tpay('pay.adjust.save')}
+          cancelLabel={t('core.action.back')}
+          closeLabel={t('core.action.close')}
+          onConfirm={form.confirm}
+          onCancel={form.keep}
+          testId={`${testId}.confirm`}
+        />
+      )}
       <Segmented<'add' | 'deduct'>
         options={[
           { value: 'deduct', label: tpay('pay.adjust.deduct') },
@@ -883,18 +907,37 @@ export function ThrTermsDialog({
   );
 }
 
+/** How PPh 21 counts money handed over now: a hint, or a warning once December settled the year. */
+function HandedTaxNote({
+  tax,
+  settled,
+  testId,
+}: {
+  readonly tax: HandedTax;
+  readonly settled: 'pay.thr.yearSettled' | 'pay.bonus.yearSettled';
+  readonly testId: string;
+}): React.JSX.Element | null {
+  if (tax === 'none') return null;
+  if (tax === 'nextPay') return <Hint>{tpay('pay.thr.taxHint')}</Hint>;
+  return (
+    <div className="mt-1" data-testid={`${testId}.yearSettled`}>
+      <Banner tone="warning" message={tpay(settled)} />
+    </div>
+  );
+}
+
 export function PayThrDialog({
   userId,
   name,
   due,
-  taxOn,
+  tax,
   onDone,
   onClose,
 }: TaskProps & {
   readonly userId: string;
   readonly name: string;
   readonly due: ThrDue;
-  readonly taxOn: boolean;
+  readonly tax: HandedTax;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = usePayThrForm(userId, due, onDone);
@@ -924,7 +967,7 @@ export function PayThrDialog({
           onChange={form.setDigits}
           testId={`${testId}.amount`}
         />
-        {taxOn ? <Hint>{tpay('pay.thr.taxHint')}</Hint> : null}
+        <HandedTaxNote tax={tax} settled="pay.thr.yearSettled" testId={testId} />
       </div>
       {form.changed ? (
         <NoteField
@@ -948,13 +991,13 @@ export function PayThrDialog({
 export function BonusDialog({
   userId,
   name,
-  taxOn,
+  tax,
   onDone,
   onClose,
 }: TaskProps & {
   readonly userId: string;
   readonly name: string;
-  readonly taxOn: boolean;
+  readonly tax: HandedTax;
   readonly onDone: (when: 'now' | 'pay') => void;
 }): React.JSX.Element {
   const form = useBonusForm(userId, onDone);
@@ -1003,7 +1046,9 @@ export function BonusDialog({
           label={tpay('pay.bonus.when')}
           testId={`${testId}.when`}
         />
-        {taxOn && form.when === 'now' ? <Hint>{tpay('pay.thr.taxHint')}</Hint> : null}
+        {form.when === 'now' ? (
+          <HandedTaxNote tax={tax} settled="pay.bonus.yearSettled" testId={testId} />
+        ) : null}
       </fieldset>
       {form.when === 'now' ? (
         <AccountChoice
@@ -1022,10 +1067,13 @@ export function BonusDialog({
 
 export function UndoDialog({
   undo,
+  name,
   onDone,
   onClose,
 }: TaskProps & {
   readonly undo: PayUndo;
+  /** Whose record it is. */
+  readonly name: string;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const form = useUndoForm(undo, onDone);
@@ -1045,6 +1093,16 @@ export function UndoDialog({
       hint={form.missing === null ? null : tpay(form.missing)}
       testId={testId}
     >
+      <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
+        {undoFacts(undo, name).map((fact) => (
+          <AmountLine
+            key={fact.key}
+            label={fact.label}
+            value={fact.value}
+            testId={`${testId}.${fact.key}`}
+          />
+        ))}
+      </div>
       <NoteField
         label={tpay('pay.undo.reason')}
         value={form.reason}

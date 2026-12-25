@@ -793,12 +793,15 @@ test('a stock opname counts from the keyboard, ends its counting, and is approve
     sheet.getByTestId('inventory.desk.opname.work.sheet.filter.uncounted'),
   ).toContainText(String(left - 2));
   // "12+7" and an unknown barcode are refused as typed, not read as another number.
-  for (const typed of ['12+7', '8991234567890']) {
+  for (const [typed, said] of [
+    ['12+7', '12+7'],
+    ['8991234567890', 'Ini barcode, bukan jumlah.'],
+  ] as const) {
     await boxes.first().fill(typed);
     await page.keyboard.press('Enter');
     await expect(boxes.first()).toHaveValue(typed);
     await expect(sheet.getByTestId('inventory.desk.opname.work.sheet.notCount')).toContainText(
-      typed,
+      said,
     );
   }
   await page.keyboard.press('Escape');

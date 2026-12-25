@@ -21,6 +21,7 @@ import { byTime, type ConsignmentTerm } from '../inventory/cost.js';
 import { costedItems, type CostedMovement } from '../inventory/use-costs.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
+import { REPAIR_OP } from '../repair/constants.js';
 import { finishedRepairs } from '../repair/paid-work.js';
 import { SALE_SINK_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { chunks } from '../shared/chunks.js';
@@ -45,6 +46,7 @@ interface ArrivalDatabase {
     readonly storeId: string | null;
     readonly deviceId: string;
     readonly entityId: string;
+    readonly type: string;
     readonly receivedAt: string | number | bigint;
   };
 }
@@ -64,7 +66,14 @@ async function missedBy(
     .selectFrom('operations')
     .select(['id', 'entityId'])
     .where('tenantId', '=', op.tenantId)
-    .where((eb) => eb.or([eb('storeId', 'is', null), eb('storeId', '=', op.storeId ?? '')]))
+    .where((eb) =>
+      eb.or([
+        eb('storeId', 'is', null),
+        eb('storeId', '=', op.storeId ?? ''),
+        // What another store of the business charges for a phone this one sent it.
+        eb('type', '=', REPAIR_OP.storeJobReturned),
+      ]),
+    )
     .where('deviceId', '!=', op.deviceId)
     .where('receivedAt', '>', deviceSyncedAt)
     .execute();
@@ -193,6 +202,28 @@ async function costMoved(
   return out;
 }
 
+/** The jobs another store repaired whose bill the paying device may not have heard of. */
+async function billMissed(
+  db: CommissionDb,
+  scope: PayScope,
+  kind: JobKind,
+  missed: Missed,
+): Promise<Set<string>> {
+  if (kind.documentKind !== REPAIR_DOCUMENT_KIND) return new Set();
+  const out = new Set<string>();
+  for (const ids of chunks(kind.jobs.map((job) => job.id))) {
+    const rows = await db
+      .selectFrom('repairOutsideJobs')
+      .select(['ticketId', 'storeJobId'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('ticketId', 'in', ids)
+      .execute();
+    for (const row of rows) if (missed.records.has(row.storeJobId ?? '')) out.add(row.ticketId);
+  }
+  return out;
+}
+
 /** How far each job a missed change touched may have read from what it earns now. */
 async function jobSwings(
   db: CommissionDb,
@@ -208,12 +239,14 @@ async function jobSwings(
   );
   const money = await moneyOf(db, scope, kind, missed);
   const cost = await costMoved(db, scope, kind, missed);
+  const billed = await billMissed(db, scope, kind, missed);
   return kind.jobs.flatMap((job) => {
     const { paidIn, lastPaidAt, missed: moneyMissed } = money.get(job.id) ?? NO_MONEY;
     const touched =
       missed.records.has(job.id) ||
       moneyMissed ||
       cost.has(job.id) ||
+      billed.has(job.id) ||
       Math.max(job.doneAt ?? 0, lastPaidAt) >= rateFrom;
     if (!touched) return [];
     return [{ now: job.now, either: [0, commissionOn(paidIn, highest)] }];

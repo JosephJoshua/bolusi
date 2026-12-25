@@ -31,7 +31,7 @@ import {
   actingStaffAdmin,
   readForActing,
 } from '../src/core/acting.js';
-import { heldPermissions } from '../src/core/permissions.js';
+import { colleaguePermissions, heldPermissions } from '../src/core/permissions.js';
 import { nodeCryptoPort } from '../src/core/crypto.js';
 import { openNodeSqliteDriver } from '@bolusi/node-sqlite';
 import { logUnhandledRejections } from '../src/core/unhandled.js';
@@ -293,6 +293,15 @@ describe('the permissions the window is told about', () => {
         ...Object.values(REPAIR_PERMISSION),
       ]),
     );
+  });
+
+  it('are known for every colleague the roster names, whoever signs in here', () => {
+    expect(
+      colleaguePermissions(
+        { 'u-own': 'Andi', 'u-tech': 'Budi' },
+        (id, permission) => id === 'u-tech' && permission === REPAIR_PERMISSION.work,
+      ),
+    ).toEqual({ 'u-own': [], 'u-tech': [REPAIR_PERMISSION.work] });
   });
 });
 

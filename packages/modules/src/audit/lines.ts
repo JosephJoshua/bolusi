@@ -11,6 +11,7 @@ import {
   t,
   translateOpType,
   translateRejection,
+  translateRoleKey,
   type TranslationKey,
 } from '@bolusi/i18n';
 import type { AuditEntry, AuditKind, AuditValue } from '@bolusi/schemas';
@@ -53,7 +54,13 @@ const camel = (words: string): string =>
   words.replace(/[._]([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 
 /** What was done: the op's own label, or the staff change's. */
-export function auditTitle(entry: Pick<AuditEntry, 'kind' | 'type'>): string {
+export function auditTitle(
+  entry: Pick<AuditEntry, 'kind' | 'type'> & { readonly variant?: string | null },
+): string {
+  if (entry.variant != null) {
+    const key = `auth.audit.variant.${camel(entry.type)}.${entry.variant}`;
+    if (hasKey(key)) return t(key as TranslationKey);
+  }
   if (entry.kind === 'admin' || entry.kind === 'access') {
     const key = `auth.audit.action.${camel(entry.type)}`;
     if (hasKey(key)) return t(key as TranslationKey);
@@ -74,14 +81,22 @@ export function partFact(part: NonNullable<AuditEntry['part']>): string {
   return t('auth.audit.detail.part', { name: part.name, qty: qtyText(part.qty) });
 }
 
+/** The record in words: a jabatan by its name, not the key a preset is kept under. */
+export function subjectText(entry: Pick<AuditEntry, 'entityType' | 'subject'>): string | null {
+  return entry.entityType === 'role' && entry.subject !== null
+    ? translateRoleKey(entry.subject)
+    : entry.subject;
+}
+
 /**
  * The facts after the title, most telling first: the record (servisan number, item, person), the
  * amount, the part and how many. The note stays for the detail, where it has room.
  */
 export function auditFacts(entry: AuditEntry, recordName: string | null = null): readonly string[] {
   // On a record's own history its name would only repeat on every line.
+  const subject = subjectText(entry);
   return [
-    ...(entry.subject === null || entry.subject === recordName ? [] : [entry.subject]),
+    ...(subject === null || entry.subject === recordName ? [] : [subject]),
     ...(entry.amount === null ? [] : [formatMoney(entry.amount)]),
     ...(entry.part === null || entry.part.name === entry.subject ? [] : [partFact(entry.part)]),
     ...(entry.part !== null && entry.part.name === entry.subject
@@ -168,6 +183,8 @@ function valueText(field: string, value: AuditValue): string {
     }
     return formatNumber(value);
   }
+  // Preset roles are kept by key; the reader knows them by name.
+  if (field === 'roleIds') return value.split(', ').map(translateRoleKey).join(', ');
   const key = `auth.audit.value.${value}`;
   return hasKey(key) ? t(key as TranslationKey) : value;
 }

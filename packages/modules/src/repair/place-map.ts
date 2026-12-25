@@ -90,6 +90,7 @@ export function placeMap({
 }: PlaceMapInput): readonly Place[] {
   const places = placesAt(storeKind);
   const { inventory, purchasing, pay, sales } = runtime;
+  const servisan = places.servisan && runtime.hasPermission(REPAIR_PERMISSION.read);
   // Selling needs the items and the drawer's ledger; a visit only reads the store's sales.
   const sells =
     places.counter &&
@@ -113,7 +114,7 @@ export function placeMap({
       sections: starts
         ? startTasks({
             hasPermission: (id) => runtime.hasPermission(id),
-            servisan: places.servisan,
+            servisan,
             sells,
             countsDrawer: places.counter && runtime.money.hasPermission(MONEY_PERMISSION.countCash),
           })
@@ -144,13 +145,8 @@ export function placeMap({
         ...(readsSales ? (['history', 'customers'] as const) : []),
       ],
     },
-    {
-      key: 'repair',
-      sections:
-        places.servisan && runtime.hasPermission(REPAIR_PERMISSION.read)
-          ? ['board', 'bookings', 'prices']
-          : [],
-    },
+    // Nobody who may not read the store's servisan is led to a board that turns them away.
+    { key: 'repair', sections: servisan ? ['board', 'bookings', 'prices'] : [] },
     {
       key: 'kas',
       sections: [

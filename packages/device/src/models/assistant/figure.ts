@@ -63,9 +63,7 @@ export interface AssistantDays {
   readonly points: readonly DayPoint[];
   /** A line over a long period, columns over a short one. */
   readonly kind: 'area' | 'columns';
-  /** Short axis amounts: "1,2 jt", "12". */
-  readonly tick: (value: number) => string;
-  /** A count, whose axis steps stay whole. */
+  /** A count, whose axis steps stay whole; otherwise the axis says rupiah. */
   readonly whole: boolean;
   /** "Tertinggi Rp 1.305.000 (27 Nov)", said over the chart and read out for it. */
   readonly peak: string;
@@ -179,13 +177,17 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
     }),
     kind: days.length > ASSISTANT_COLUMNS_MAX ? 'area' : 'columns',
     whole: result.unit !== 'rupiah',
-    tick: result.unit === 'rupiah' ? formatShortAmount : (value) => formatNumber(value),
     peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
     resting: {
       title: t('auth.assistant.peakDay', { day: dayName(peakDay) }),
       value: amount(result.unit, peak),
     },
   };
+}
+
+/** Short axis amounts of a day chart: "1,2 jt", "12". */
+export function axisTick(whole: boolean): (value: number) => string {
+  return whole ? (value) => formatNumber(value) : formatShortAmount;
 }
 
 export function assistantFigure(result: MeasureRes, index: number): AssistantFigure {

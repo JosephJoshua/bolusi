@@ -36,7 +36,7 @@ import { syncChipAccessibilityLabels } from '../sync-status/chip-a11y.js';
 
 import {
   attemptsLeft,
-  PIN_MESSAGE_KEY,
+  pinHelpKeys,
   pinMessage,
   pinPadState,
   pinView,
@@ -132,7 +132,7 @@ export function PinScreen({
             onClose={() => setForgotOpen(false)}
             testID="pin-forgot-sheet"
           >
-            <Text style={styles.sheetText}>{t('auth.pin.forgot')}</Text>
+            <Text style={styles.sheetText}>{t(pinHelpKeys(roleKeys ?? []).forgot)}</Text>
           </Sheet>
         ) : null
       }
@@ -155,7 +155,7 @@ export function PinScreen({
               tone="warning"
               icon="lock"
               title={t('auth.pin.lockedOutTitle')}
-              message={t(PIN_MESSAGE_KEY.lockedOut)}
+              message={t(pinHelpKeys(roleKeys ?? []).lockedOut)}
             />
           )}
         </View>

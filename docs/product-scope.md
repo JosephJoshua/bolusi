@@ -1000,7 +1000,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   it; marking Selesai on someone else's servisan takes it over, 2026-12-01;
   reopening a finished one and finishing it again leaves it with whoever first
   finished it, 2026-12-09), and is earned once the phone has gone home fully paid; with "Bayar nanti",
-  once the debt is paid. Cancel fees and warranty claims earn nothing. A refund,
+  once the debt is paid. The rate is the one of the day it was last paid off: a later
+  refund or price cut lowers the amount, never the rate. Cancel fees and warranty claims earn nothing. A refund,
   a reversed handover or a part price typed later changes it after the fact. A
   servisan whose parts have no price yet waits until they do. The owner may add
   or deduct by hand with a reason (work that came back under warranty).
@@ -1009,7 +1010,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   one balance per person. The person may repay into Kas any time; only an
   owner records a repayment into a bank account or cancels a repayment. A
   Manajer's kasbon limit (2026-12-08) is on what the person would owe with the
-  new kasbon, not the kasbon alone; above it an owner approves.
+  new kasbon, not the kasbon alone; above it an owner approves. Owners are not paid
+  through Gaji, so they are given no kasbon there.
 - **Monthly pay ("Bayar gaji"):** once per person per month: salary +
   commission owed up to that moment − installment = paid, from a drawer or a
   bank account. The owner may change the installment that month with a note.
@@ -1487,7 +1489,7 @@ Agreed with the owner on 2026-12-10.
   toko"; the spot is pasted from a map or taken from the phone at the store). A first
   clock in more than 10 minutes after the start time is late, counted from the start time.
 - **Absensi** sits beside Gaji under Kas for owners and Manajer (its own role switch,
-  "Lihat absensi", owner decision 2026-12-11): the month's late tally per person, each
+  "Lihat dan atur absensi", owner decision 2026-12-11): the month's late tally per person, each
   day's in and out with notes, and each clock's photo and distance. Far clocks in Perlu
   dicek follow the same switch. Nothing is deducted from pay automatically.
 - **Leave (owner decision 2026-12-16):** whoever keeps Absensi records a person's Cuti, Izin,
@@ -1508,6 +1510,13 @@ Agreed with the owner on 2026-12-10.
   or Manajer approves; or whoever keeps Absensi adds the clock from that day themselves. Nobody adds
   their own. It says who added it and why, stands beside the clocks made with a photo, which are
   never changed, reaches 62 days back at most, and can be taken away again.
+- **How a day is read (2026-12-25):** a shift that runs past midnight stays on the day it began: a
+  "Pulang" before 04.00, within 16 hours of the "Masuk", closes the evening before. Only a "Masuk"
+  says the store was open. Leave counts for days already begun that the person would have worked, and
+  nobody is late on a day they have leave. Two leaves of one person never cover the same day. A clock
+  added by hand is refused when it puts "Pulang" before "Masuk" or repeats one at the same minute.
+  "Tambah absen" also takes someone with no clock that day. On the PC the clock's photo comes from
+  the webcam or a phone, never a file; without either, staff use "Lupa absen".
 
 ## Bookings and the technician queue (2026-12-16)
 

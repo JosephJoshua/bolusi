@@ -290,6 +290,38 @@ describe('a cash-out asked of a store owner', () => {
     expect(notes(150_000)).toEqual([tm('money.cashOut.dayOut', { amount: formatMoney(150_000) })]);
   });
 
+  test('whoever gives kasbon but takes no payments still reads the list with one waiting', async () => {
+    const { rt } = runtime();
+    const kasbon = {
+      id: 'k-1',
+      kind: 'pay.advance',
+      status: 'waiting',
+      targetId: 'u-siti',
+      amount: 100_000,
+      counted: 100_000,
+      requestedAt: 0,
+      canDecide: true,
+      input: { account: 'cash', installment: 50_000 },
+    };
+    const refusing = {
+      ...rt,
+      approvals: { ...rt.approvals, query: async () => ({ rows: [kasbon] }) },
+      money: {
+        ...rt.money,
+        hasPermission: () => false,
+        query: async (name: string) => {
+          throw new Error(`may not read ${name}`);
+        },
+      },
+      pay: {
+        hasPermission: () => false,
+        query: async () => ({ rows: [{ balance: 0, advances: [], repayments: [] }] }),
+      },
+    } as unknown as RepairRuntime;
+    const { requests } = await readAttention(refusing, 0);
+    expect(requests.map((row) => row.request.id)).toEqual(['k-1']);
+  });
+
   test('a kasbon is answered in place too; a servisan request opens its servisan', () => {
     expect(answersInPlace({ kind: 'pay.advance' })).toBe(true);
     expect(answersInPlace({ kind: 'repair.discount' })).toBe(false);

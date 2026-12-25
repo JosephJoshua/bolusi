@@ -74,7 +74,7 @@ import type { RusakCause } from '../../inventory/constants.js';
 import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { useHeldWork, type HeldWorkPort } from '../held-work.js';
-import { STORE_SETUP_KEY, useStoreSetup, type StoreSetup } from '../store-setup.js';
+import { setupTitle, useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { StoreSetupList } from './StoreSetupList.js';
 import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
 import { tn } from '../i18n.js';
@@ -197,7 +197,7 @@ export function AttentionPage({
   const loaded = query.status === 'ready' ? query.data : null;
   // A new PC's first sync is still bringing the store's records: an empty worklist is not news yet.
   const arriving = useDataArriving();
-  const setupSteps = useStoreSetup(setup?.port, now);
+  const { steps: setupSteps, limitRoles } = useStoreSetup(setup?.port, now);
   // A first sync still bringing the store's records would list them as missing.
   const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
   const waitingForData =
@@ -473,6 +473,7 @@ export function AttentionPage({
                   <Section title={tn('repair.setup.title')} className="px-6 pb-4" testId={SETUP_ID}>
                     <StoreSetupList
                       steps={setupSteps}
+                      limitRoles={limitRoles}
                       onOpen={setup.onOpen}
                       columns={2}
                       testId={SETUP_ID}
@@ -516,7 +517,7 @@ export function AttentionPage({
                         className="flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
                         data-testid={`${SETUP_ID}.${step}`}
                       >
-                        {tn(STORE_SETUP_KEY[step].title)}
+                        {setupTitle(step, limitRoles)}
                       </button>
                     ))}
                   </nav>
@@ -668,7 +669,8 @@ export function AttentionPage({
               request={deciding.request}
               description={describeAttentionRequest(deciding, { namesTicket: visiting })}
               askedAt={attentionTime(deciding.request.requestedAt, readAt)}
-              onDone={() => {
+              onDone={(notice) => {
+                done.say(notice);
                 setDeciding(null);
                 reload();
               }}

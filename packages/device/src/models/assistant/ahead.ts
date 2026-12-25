@@ -3,7 +3,7 @@
 // figures come from. NODE-SAFE.
 import { PAYDAY_MONTH_END } from '@bolusi/modules/pay';
 import { FORECAST_WEEKS_MIN, saidAtLeast, saidAtMost } from '@bolusi/modules/money';
-import { formatDayInText, formatMoney, formatShortAmount, formatShortDate, t } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, formatShortDate, t } from '@bolusi/i18n';
 import type { AheadRes, AheadSettings, AheadStep } from '@bolusi/schemas';
 
 import type { AssistantDays } from './figure.js';
@@ -48,7 +48,7 @@ export interface AheadModel {
   readonly headline: AheadHeadline;
   /** The money at the end of each day; null before there is an estimate. */
   readonly chart:
-    | (Pick<AssistantDays, 'points' | 'kind' | 'tick' | 'resting'> & {
+    | (Pick<AssistantDays, 'points' | 'kind' | 'whole' | 'resting'> & {
         readonly legend: { readonly value: string; readonly compare: string } | null;
         readonly label: string;
         /** "Ini perkiraan …": said wherever the estimate is. */
@@ -360,7 +360,7 @@ function chartOf(res: AheadRes, day: (of: string) => string): NonNullable<AheadM
     left < 0 ? t('auth.ahead.lacking', { amount: atMost(-left) }) : atLeast(left);
   return {
     kind: 'area',
-    tick: formatShortAmount,
+    whole: false,
     points: res.days.map((one) => ({
       key: one.day,
       value: one.left,

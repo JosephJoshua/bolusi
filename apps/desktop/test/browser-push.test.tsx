@@ -45,7 +45,7 @@ describe('a clicked notification', () => {
   it('opens the order a reseller sent from their link', async () => {
     clicked('quotes', { quoteId: 'q-demo-link' });
     const quote = await screen.findByTestId('sales.desk.quotes.quote');
-    expect(within(quote).getByText(/P-DEMO-/)).toBeTruthy();
+    expect(await within(quote).findByText(/P-DEMO-/)).toBeTruthy();
   });
 
   it('opens the conversation of a new message while another one is open', async () => {

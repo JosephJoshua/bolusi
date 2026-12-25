@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
   empty: { ...type.body, color: color.textMuted, marginTop: space.lg },
   lines: { marginTop: space.md },
   group: { paddingVertical: space.md, gap: space.sm },
-  // The label and its stepper share a row; at a large font every stepper goes under its label.
+  // The label and its stepper share a row where both fit, else the stepper goes under its label.
   line: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
     rowGap: space.sm,
   },
   name: { ...type.bodyBold, color: color.text },
-  place: { ...type.bodySm, color: color.text, flexGrow: 1, flexShrink: 1, flexBasis: 96 },
+  place: { ...type.bodySm, color: color.text, flexGrow: 1, flexShrink: 1, flexBasis: 128 },
   note: { marginTop: space.lg },
   message: { ...type.bodySm, color: color.text },
 });

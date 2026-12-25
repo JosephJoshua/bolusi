@@ -107,6 +107,8 @@ for (const [width, height] of [
     await requests.getByText('Lupa absen').first().click();
     const answer = page.getByTestId('approvals.desk.dialog');
     await expect(answer).toContainText('17.10');
+    // What that day has already, which says whether the time can be right.
+    await expect(answer).toContainText('Sudah tercatat hari itu: Masuk');
     await check(`decide-${size}`);
     await answer.getByRole('button', { name: 'Setujui', exact: true }).click();
     await expect(answer).toHaveCount(0);
@@ -132,6 +134,16 @@ for (const [width, height] of [
     await check(`add-${size}`);
     await page.getByTestId('pay.desk.correction.submit').click();
     await expect(table.getByText('Belum absen pulang')).toHaveCount(0);
+
+    // For someone without a row that day: picked by name.
+    await page.getByTestId('pay.attendance.desk.addClock').click();
+    await check(`add-anyone-${size}`);
+    await page.getByTestId('pay.desk.correction.people').getByText('Budi Santoso').click();
+    await page.getByTestId('pay.desk.correction.time').fill('00.05');
+    await page.getByTestId('pay.desk.correction.note').fill('HP mati');
+    await check(`add-picked-${size}`);
+    await page.getByTestId('pay.desk.correction.submit').click();
+    await expect(page.getByTestId('toast')).toContainText('Absen Budi Santoso ditambahkan.');
 
     // Each person's week: the list, then one with a day off and a start of their own.
     await page.getByTestId('pay.attendance.desk.schedules').click();

@@ -44,6 +44,7 @@ import type {
   RemoveChartOutcome,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
+import { askSent } from '@bolusi/device/bootstrap/ai-transport';
 import type {
   ChartsFailure,
   ReminderRefusal,
@@ -606,8 +607,7 @@ function LiveCounter({
                   question,
                   conversationId,
                   askId,
-                  follow?.offered,
-                  follow?.photos,
+                  askSent(follow),
                 );
               } catch {
                 return { kind: 'unavailable' };
@@ -849,7 +849,12 @@ function LiveCounter({
   );
 
   if (!entered) return <BootScreen failed={false} />;
-  const person: CounterPerson = { userId, name: user?.name ?? '', role: roleOf(user) };
+  const person: CounterPerson = {
+    userId,
+    name: user?.name ?? '',
+    role: roleOf(user),
+    roleKeys: user?.roleKeys,
+  };
   // A clicked notification is about the real store, so it ends a practice.
   if (practising !== null && pushOpened === null) {
     return (
