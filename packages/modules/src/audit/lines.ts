@@ -160,6 +160,7 @@ const MONEY_FIELDS = new Set([
   'sellPrice',
   'bonLimit',
   'salary',
+  'safe',
 ]);
 const SECONDS_FIELDS = new Set(['idleLockSeconds']);
 const PERCENT_FIELDS = new Set(['commissionPercent', 'underUmum']);

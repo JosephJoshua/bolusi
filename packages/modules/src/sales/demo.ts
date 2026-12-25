@@ -18,6 +18,7 @@ import {
   SALES_PERMISSION,
 } from './constants.js';
 import type { CustomerKtpRow, CustomerListRow } from './customers.js';
+import { plainNumber } from '../shared/record-number.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import {
   judgeBuyerTerms,
@@ -80,7 +81,13 @@ import { normalizePhone, sameCustomer } from '../repair/contact.js';
 import type { DemoClock } from '../shared/demo-clock.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { phoneOf } from '../shared/same-customer.js';
-import { returnAmount, returnSplit, saleSubjectOf, warrantyEnds } from './returns.js';
+import {
+  returnAmount,
+  returnSplit,
+  saleSubjectOf,
+  standingPieces,
+  warrantyEnds,
+} from './returns.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { customerDocument } from '../repair/search.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
@@ -801,7 +808,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         .map((item, n) => ({
           itemId: item.id,
           name: item.name,
-          qty: n === 0 ? 10 : 2,
+          // More chargers than this store has, so the order shows what it is short of.
+          qty: n === 0 ? 10 : 20,
           unitPrice:
             pricesOf(item.id).find((price) => price.categoryId === 'c-reseller')?.price ??
             pricesOf(item.id).find((price) => price.categoryId === deps.tenantId)?.price ??
@@ -1055,7 +1063,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (sale === undefined) return null;
       const asked = Array.isArray(input['lines'])
         ? (input['lines'] as { itemId: string; qty: number; damaged?: boolean }[])
-        : [];
+        : standingPieces(
+            sale.lines,
+            (itemId) => sale.lines.find((line) => line.itemId === itemId)?.returned ?? 0,
+          );
       return saleSubjectOf(sale.saleNumber, sale.lines, asked, {
         customer: sale.customerName,
         owed: sale.bon,
@@ -1171,6 +1182,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'saleBuyers') {
+        return Promise.resolve({
+          rows: ((input['saleIds'] ?? []) as readonly string[]).flatMap((saleId) => {
+            const name = recorded.get(saleId)?.customerName ?? null;
+            return name === null ? [] : [{ saleId, name }];
+          }),
+          nextCursor: null,
+        });
+      }
       if (name === 'openingBonCustomers') {
         const asked = (input['bonIds'] ?? []) as readonly string[];
         return Promise.resolve({
@@ -1178,6 +1198,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             .filter((bon) => asked.includes(bon.id))
             .map((bon) => ({
               bonId: bon.id,
+              customerId: keptOf(bon.customerId),
               name: everyone().find((row) => row.id === keptOf(bon.customerId))?.name ?? '',
             })),
           nextCursor: null,
@@ -1395,17 +1416,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'arrivedLate') {
         const asked = (ids: unknown, id: string) => (ids as readonly string[]).includes(id);
         const now = clock.now();
+        const every = [...recorded.values()];
+        // On a sale the demo holds, so it opens from Perlu dicek.
+        const earlier = every.find((sale) => sale.saleNumber.startsWith('J-DEMO-B'));
         const late: ArrivedLateSaleRow = {
           id: DEMO_LATE_RETURN_ID,
           kind: 'return',
-          saleId: 's-demo-late-return',
-          saleNumber: 'J-K7Q-0019',
+          saleId: earlier?.id ?? 's-demo-late-return',
+          saleNumber: earlier?.saleNumber ?? 'J-K7Q-0019',
           itemName: null,
           at: now - 30 * HOUR,
           deadline: now - 20 * HOUR,
           byName: 'Siti Rahayu',
         };
-        const every = [...recorded.values()];
         const rows = [
           late,
           ...every.flatMap((sale) =>
@@ -1604,13 +1627,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
-      if (name === 'saleByNumber') {
-        const wanted = String(input['saleNumber']).trim().toUpperCase();
-        const sale = [...recorded.values()].find((one) => one.saleNumber === wanted);
-        return Promise.resolve({
-          rows: sale === undefined ? [] : [dayRow(sale)],
-          nextCursor: null,
-        });
+      if (name === 'salesByNumber') {
+        const typed = plainNumber(String(input['text']));
+        const whole = (one: { readonly saleNumber: string }): number =>
+          plainNumber(one.saleNumber) === typed ? 0 : 1;
+        const rows = [...recorded.values()]
+          .filter((one) => typed !== '' && plainNumber(one.saleNumber).includes(typed))
+          .sort((a, b) => whole(a) - whole(b) || b.soldAt - a.soldAt || (a.id < b.id ? 1 : -1))
+          .slice(0, Number(input['limit']));
+        return Promise.resolve({ rows: rows.map(dayRow), nextCursor: null });
       }
       if (name === 'saleItems') {
         return Promise.resolve({

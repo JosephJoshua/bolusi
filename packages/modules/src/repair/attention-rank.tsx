@@ -70,6 +70,7 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   arrivalVoided: 'other',
   rusakBack: 'other',
   arrivedLate: 'other',
+  twoDevices: 'other',
 };
 
 const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {

@@ -1,11 +1,14 @@
 // Riwayat's read, shared by the phone and the PC: one day's money records, newest first, with the
 // customer each is for and the methods' names, a page at a time.
+import { useMemo, useState } from 'react';
+
 import {
   BUILT_IN_CATEGORY_LISTS,
   dayStart,
   historyRecords,
   inHistory,
   seesExpected,
+  type MoneyParty,
 } from './kas.js';
 import type { MoneyKey } from './i18n.js';
 import type { DrawerRow, MoneyCategoryLists, MoneyEntryRow, PaymentAccountRow } from './queries.js';
@@ -34,17 +37,35 @@ export interface DayRecords {
   readonly rows: readonly MoneyEntryRow[];
   /** More records than the pages read so far. */
   readonly more: boolean;
-  readonly customers: ReadonlyMap<string, string>;
+  readonly parties: ReadonlyMap<string, MoneyParty>;
   readonly accounts: readonly PaymentAccountRow[];
   readonly drawers: readonly DrawerRow[];
   readonly categories: MoneyCategoryLists;
 }
 
-/** The records of the day starting at `day`, `pages` pages of them; `nonce` reads them again. */
+type Rows = Omit<DayRecords, 'parties'>;
+const NOBODY: ReadonlyMap<string, MoneyParty> = new Map();
+
+/**
+ * The records of the day starting at `day`, `pages` pages of them; `nonce` reads them again. The
+ * records show as soon as they are read, and who each is with fills in after: another module may
+ * still be waiting for the server.
+ */
 export function useDayRecords(day: number, pages: number, nonce: number): QueryState<DayRecords> {
-  return useMoneyQuery<DayRecords>(
-    (rt) => readDayRecords(rt, day, pages),
-    `history:${String(day)}:${String(pages)}:${String(nonce)}`,
+  const key = `${String(day)}:${String(pages)}:${String(nonce)}`;
+  const records = useMoneyQuery<Rows>((rt) => readRows(rt, day, pages), `history:${key}`);
+  const rows = records.status === 'ready' ? records.data.rows : [];
+  const named = useMoneyQuery(
+    (rt) => (rows.length === 0 ? Promise.resolve(NOBODY) : rt.partiesOf(rows)),
+    `parties:${key}:${String(rows.length)}:${rows[0]?.id ?? ''}`,
+  );
+  // Kept while they are read again, so a name never blinks as a new record comes in.
+  const [parties, setParties] = useState(NOBODY);
+  if (named.status === 'ready' && named.data !== parties) setParties(named.data);
+  return useMemo(
+    () =>
+      records.status === 'ready' ? { ...records, data: { ...records.data, parties } } : records,
+    [records, parties],
   );
 }
 
@@ -54,6 +75,11 @@ export async function readDayRecords(
   day: number,
   pages: number,
 ): Promise<DayRecords> {
+  const records = await readRows(rt, day, pages);
+  return { ...records, parties: await rt.partiesOf(records.rows) };
+}
+
+async function readRows(rt: MoneyRuntime, day: number, pages: number): Promise<Rows> {
   const rows: MoneyEntryRow[] = [];
   let cursor: string | null | undefined;
   for (let page = 0; page < pages; page += 1) {
@@ -67,12 +93,7 @@ export async function readDayRecords(
     cursor = result.nextCursor;
     if (cursor === null) break;
   }
-  const [customers, accounts, drawers, categories] = await Promise.all([
-    rt.customersOf(
-      rows
-        .filter((row) => row.documentKind !== null && row.documentId !== null)
-        .map((row) => ({ kind: row.documentKind!, id: row.documentId! })),
-    ),
+  const [accounts, drawers, categories] = await Promise.all([
     // Method names; someone who cannot take payments reads the records without them.
     rt
       .query('paymentAccounts', { includeInactive: true })
@@ -93,7 +114,6 @@ export async function readDayRecords(
       ),
     ),
     more: cursor !== null && cursor !== undefined,
-    customers,
     accounts,
     drawers,
     categories,

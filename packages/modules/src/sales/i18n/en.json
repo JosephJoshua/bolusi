@@ -584,6 +584,7 @@
     "byLineUnknown": "Returned",
     "line": "{qty} × {name}",
     "lineDamaged": "{qty} × {name}, damaged",
+    "moreLines": "+{count} more items",
     "approvalTitle": "Return of {count} items",
     "badge": "Returned {amount}",
     "refundReason": "Goods returned",
@@ -866,6 +867,9 @@
     "depositNamed": "Deposit of {name}"
   },
   "quote": {
+    "short": "Only {stock} in stock, {missing} short",
+    "shortNone": "Out of stock",
+    "shortItems": "{count} items short of stock",
     "save": "Save quote",
     "validFor": "Prices hold",
     "days": "{count} days",

@@ -195,11 +195,15 @@ describe('a cancel or return as the approver reads it', () => {
       'Dikembalikan ke pelanggan Rp 270.000',
     ]);
     expect(ask(SALES_APPROVAL_KIND.cancel, 50_000, 80_000).notes).toEqual([
+      '1 × Tempered glass, rusak',
       'Pelanggan: Konter Maju',
       'Mengurangi bon Rp 50.000',
     ]);
     // No bon left: all of it goes back, as the amount says; only the customer is added.
-    expect(ask(SALES_APPROVAL_KIND.cancel, 50_000, 0).notes).toEqual(['Pelanggan: Konter Maju']);
+    expect(ask(SALES_APPROVAL_KIND.cancel, 50_000, 0).notes).toEqual([
+      '1 × Tempered glass, rusak',
+      'Pelanggan: Konter Maju',
+    ]);
   });
 });
 

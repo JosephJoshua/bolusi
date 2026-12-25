@@ -2091,6 +2091,7 @@ export function HandoverDialog({
    */
   readonly ticket: Pick<
     TicketDetailRow,
+    | 'location'
     | 'outcome'
     | 'peripherals'
     | 'unrepairableReason'

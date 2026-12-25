@@ -131,6 +131,40 @@ describe('asking another store for parts', () => {
     ).rejects.toMatchObject({ refusal: 'inventory.refusal.requestClosed' });
   });
 
+  test('a Kiriman that answered it is cancelled: both stores wait again, and another may answer', async () => {
+    const { a, b, lcd, ask, list, detail, toA, toB } = await stores(7709);
+    const requestId = await ask(4);
+    await toA();
+    const send = async () =>
+      (
+        (await a.runInventory(
+          'sendTransfer',
+          { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 4 }], requestId },
+          a.storeOwnerId,
+        )) as { transferId: string }
+      ).transferId;
+    const wrong = await send();
+    await toB();
+    await a.runInventory(
+      'cancelTransfer',
+      { transferId: wrong, reason: 'Salah barang' },
+      a.storeOwnerId,
+    );
+    await toB();
+    const waiting = { closedAs: null, closedAt: null, closedByName: null, transferId: null };
+    expect(await detail(a, requestId)).toMatchObject(waiting);
+    expect((await list(b))[0]).toMatchObject(waiting);
+    expect((await b.queryInventory('requestedParts', {}, b.storeOwnerId)).rows).toEqual([
+      { itemId: lcd, qty: 4 },
+    ]);
+
+    const transferId = await send();
+    await toB();
+    for (const store of [a, b]) {
+      expect(await detail(store, requestId)).toMatchObject({ closedAs: 'sent', transferId });
+    }
+  });
+
   test('a Kiriman sent offline for a request withdrawn meanwhile says it still stands', async () => {
     const { a, b, lcd, ask, toA } = await stores(7731);
     const requestId = await ask(4);

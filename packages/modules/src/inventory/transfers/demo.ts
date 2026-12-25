@@ -1011,6 +1011,8 @@ export function demoTransfers(options: DemoTransfersOptions) {
           place: t.place,
         });
       }
+      // The store that asked for it waits again.
+      for (const r of requests) if (r.closed?.transferId === t.id) r.closed = null;
       return { transferId: t.id };
     },
     trackTransfer: (input) => {

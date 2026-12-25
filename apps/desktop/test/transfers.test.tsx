@@ -59,7 +59,7 @@ async function switchTo(name: string): Promise<void> {
 
 async function openTransfers(): Promise<void> {
   await openPlace('Barang');
-  fireEvent.click(await screen.findByRole('button', { name: 'Kiriman' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Kiriman/ }));
   await screen.findByTestId('inventory.desk.transfers.table');
 }
 
@@ -79,7 +79,7 @@ describe('Kiriman on the PC', () => {
 
     await switchTo('Budi Santoso');
     await openPlace('Barang');
-    expect(screen.queryByRole('button', { name: 'Kiriman' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Kiriman/ })).toBeNull();
   });
 
   it('searches, filters by direction and resets in the shared table', async () => {

@@ -53,6 +53,7 @@ import { useItemConsignment, type ItemConsignment } from '../consignment-form.js
 import { packLine } from '../item-pack-form.js';
 import { PartCost } from './PartCost.js';
 import { StockElsewhereSection } from './StockElsewhere.js';
+import { WaitedItemSection } from './WaitedItem.js';
 import { ProductOptions } from './ProductOptions.js';
 import { reorderChip, reorderLines, useItemReorder } from '../reorder-view.js';
 import { useSetsItemWarranty } from '../../purchasing/claims/item-warranty.js';
@@ -456,6 +457,9 @@ export function PartDetail({
                   testID={testID}
                 />
               ) : null}
+              {row.service ? null : (
+                <WaitedItemSection itemId={row.id} testID={`${testID}.waited`} />
+              )}
               {row.archived ? null : (
                 <StockElsewhereSection
                   part={row}

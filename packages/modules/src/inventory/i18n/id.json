@@ -1262,6 +1262,7 @@
     "lateOut": "Terlambat {count} hari. Hubungi ekspedisi atau toko tujuan."
   },
   "request": {
+    "toAnswer": "{count} permintaan barang belum dijawab",
     "section": "Permintaan",
     "new": "Minta barang",
     "qty": "{count} pcs",
@@ -1394,6 +1395,12 @@
     "items": "Barang",
     "stock": "Stok {count}",
     "transfers": "Kiriman"
+  },
+  "waited": {
+    "title": "Ditunggu pelanggan",
+    "ticket": "Servisan",
+    "booking": "Janji",
+    "onTheWay": "{count} sedang dikirim ke toko ini"
   },
   "elsewhere": {
     "title": "Stok di toko lain",

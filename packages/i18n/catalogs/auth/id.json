@@ -1972,6 +1972,7 @@
       "storeCreated": "Toko ditambahkan",
       "storeRenamed": "Nama toko diubah",
       "tenantSettingsChanged": "Pengaturan usaha diubah",
+      "aheadChanged": "Pengaturan perkiraan uang diubah",
       "aiLimitsChanged": "Batas biaya AI diubah",
       "taxChanged": "Pengaturan pajak diubah",
       "monthClosed": "Bulan pembukuan ditutup",
@@ -1988,6 +1989,8 @@
       "heldWorkDeclined": "Catatan tertahan ditolak"
     },
     "field": {
+      "safe": "Batas aman",
+      "payday": "Tanggal gajian",
       "status": "Status",
       "name": "Nama",
       "deviceName": "Nama perangkat",

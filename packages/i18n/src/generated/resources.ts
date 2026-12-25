@@ -2284,6 +2284,7 @@ const source = {
           storeCreated: 'Toko ditambahkan',
           storeRenamed: 'Nama toko diubah',
           tenantSettingsChanged: 'Pengaturan usaha diubah',
+          aheadChanged: 'Pengaturan perkiraan uang diubah',
           aiLimitsChanged: 'Batas biaya AI diubah',
           taxChanged: 'Pengaturan pajak diubah',
           monthClosed: 'Bulan pembukuan ditutup',
@@ -2300,6 +2301,8 @@ const source = {
           heldWorkDeclined: 'Catatan tertahan ditolak',
         },
         field: {
+          safe: 'Batas aman',
+          payday: 'Tanggal gajian',
           status: 'Status',
           name: 'Nama',
           deviceName: 'Nama perangkat',
@@ -5254,6 +5257,7 @@ export const resources = {
             storeCreated: 'Store added',
             storeRenamed: 'Store renamed',
             tenantSettingsChanged: 'Business settings changed',
+            aheadChanged: 'Cash forecast settings changed',
             aiLimitsChanged: 'AI spending limit changed',
             taxChanged: 'Tax settings changed',
             monthClosed: 'Books month closed',
@@ -5270,6 +5274,8 @@ export const resources = {
             heldWorkDeclined: 'Held records turned down',
           },
           field: {
+            safe: 'Safe amount',
+            payday: 'Payday',
             status: 'Status',
             name: 'Name',
             deviceName: 'Device name',

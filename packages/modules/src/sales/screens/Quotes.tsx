@@ -39,6 +39,8 @@ import {
   quoteBuyerLines,
   quoteFlag,
   quoteRowDetail,
+  quoteShort,
+  quoteShortItems,
   quoteStatusLabel,
   useQuotes,
   useQuoteView,
@@ -46,6 +48,11 @@ import {
 } from '../quote-list.js';
 import type { QuoteDetail } from '../quotes.js';
 import { QuoteActions } from './QuoteActions.js';
+import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
+import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
+import { useRecordPress } from '../../screen-kit/record-links.js';
+import { RecordName } from '../../screen-kit/screens/record-name.js';
+import { SALES_DOCUMENT_KIND } from '../constants.js';
 
 export interface QuotesSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -93,7 +100,8 @@ export function QuotesSurface({
             listBeside: false,
           },
     );
-  }, [opened, cancelling, onRegisterStep]);
+    // Asked again for the quote already open, its step is told anew: back goes to the newer asker.
+  }, [opened, openNonce, cancelling, onRegisterStep]);
 
   if (opened !== null) {
     return (
@@ -227,6 +235,9 @@ function QuoteDetailStep({
 }): React.JSX.Element {
   const view = useQuoteView(quoteId, now, printer, documents);
   const quote = view.quote;
+  /** The sale it became, which its line opens. */
+  const soldAs = quote?.status === 'sold' ? quote.saleId : null;
+  const shortItems = quote === null ? null : quoteShortItems(quote);
   if (cancelling && quote !== null && view.canCancel) {
     return (
       <QuoteCancelStep
@@ -256,9 +267,13 @@ function QuoteDetailStep({
         {() =>
           quote === null ? null : (
             <>
-              <Text style={styles.buyer} testID={`${testID}.buyer`}>
-                {quote.customerName}
-              </Text>
+              <RecordName
+                record={{ kind: CUSTOMER_RECORD_KIND, id: quote.customerId }}
+                name={quote.customerName}
+                style={styles.buyer}
+                heading
+                testID={`${testID}.buyer`}
+              />
               <Text style={styles.facts} testID={`${testID}.facts`}>
                 {[
                   quote.writtenByName === null
@@ -267,10 +282,25 @@ function QuoteDetailStep({
                         name: quote.writtenByName,
                         date: formatDayInText(quote.writtenAt),
                       }),
-                  ...(quote.status === 'cancelled' ? [] : [quoteStateLine(quote)]),
+                  ...(quote.status === 'cancelled' || soldAs !== null
+                    ? []
+                    : [quoteStateLine(quote)]),
                   ...quoteBuyerLines(quote),
                 ].join('\n')}
               </Text>
+              {shortItems === null ? null : (
+                <Text style={styles.short} testID={`${testID}.short`}>
+                  {shortItems}
+                </Text>
+              )}
+              {soldAs === null ? null : (
+                <RecordName
+                  record={{ kind: SALES_DOCUMENT_KIND, id: soldAs }}
+                  name={quoteStateLine(quote)}
+                  style={styles.facts}
+                  testID={`${testID}.sale`}
+                />
+              )}
               {quote.status === 'cancelled' ? (
                 <View style={styles.cancelled} testID={`${testID}.cancelled`}>
                   <Text style={styles.cancelledTitle}>{quoteStatusLabel('cancelled')}</Text>
@@ -323,21 +353,30 @@ export function QuoteLines({
   readonly quote: QuoteDetail;
   readonly testID: string;
 }): React.JSX.Element {
+  const press = useRecordPress();
   return (
     <Section title={tsales('sales.quote.items')} testID={`${testID}.items`}>
       <Rows>
-        {quote.lines.map((line, index) => (
-          <AmountRow
-            key={index}
-            label={line.name}
-            detail={tsales('sales.receipt.lineDetail', {
-              qty: line.qty,
-              price: formatMoney(line.unitPrice),
-            })}
-            value={line.qty * line.unitPrice}
-            testID={`${testID}.line.${String(index)}`}
-          />
-        ))}
+        {quote.lines.map((line, index) => {
+          const short = quoteShort(quote, line);
+          return (
+            <AmountRow
+              key={index}
+              label={line.name}
+              detail={tsales('sales.receipt.lineDetail', {
+                qty: line.qty,
+                price: formatMoney(line.unitPrice),
+              })}
+              flag={short === null ? null : { text: short, tone: 'warning' }}
+              // Short here, it opens the item's page: what other stores hold, and Minta.
+              onPress={
+                short === null ? undefined : press({ kind: ITEM_RECORD_KIND, id: line.itemId })
+              }
+              value={line.qty * line.unitPrice}
+              testID={`${testID}.line.${String(index)}`}
+            />
+          );
+        })}
         {quote.discount === 0 && quote.pakets.length === 0 ? null : (
           <AmountRow
             label={tsales('sales.receipt.subtotal')}
@@ -446,6 +485,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'center',
   },
+  short: { ...type.bodySm, fontWeight: '600', color: color.warning, marginTop: space.xs },
   cancelled: {
     marginTop: space.md,
     padding: space.md,

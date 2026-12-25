@@ -11,6 +11,7 @@ import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { REPAIR_OP } from '../src/repair/constants.js';
 import { boardFilter, finalActions, ticketBalance, ticketStatus } from '../src/repair/flows.js';
+import type { TicketDetailRow } from '../src/repair/queries.js';
 import { repairTypeLines } from '../src/repair/labels.js';
 import { lineCaption } from '../src/repair/ticket-view.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
@@ -88,6 +89,16 @@ describe('HP hilang', () => {
       h.ownerId,
     );
     expect(money.rows[0]).toMatchObject({ charged: 0 });
+  });
+
+  test('its DP reads as money to give back, not as a bill still to pay', async () => {
+    const h = await harness(6409);
+    const ticketId = await opened(h);
+    await h.run('recordDownPayment', { ticketId, amount: 50_000 }, h.cashierId);
+    await h.run('markDeviceLost', { ticketId, reason: 'Dicuri' }, h.storeOwnerId);
+    const ticket = (await ticketOf(h, ticketId)) as TicketDetailRow;
+    expect(ticket.quoteTotal).toBeGreaterThan(0);
+    expect(ticketBalance(ticket)).toEqual({ kind: 'refund', amount: 50_000 });
   });
 
   test('the note of how the customer was settled may stay empty; the reason may not', async () => {

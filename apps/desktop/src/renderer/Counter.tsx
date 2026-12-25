@@ -18,6 +18,8 @@ import {
   TransfersPage,
   ti,
   type KirimanView,
+  requestsAskedLabel,
+  useRequestsAsked,
 } from '@bolusi/modules/inventory/desktop';
 import {
   CostDraftCard,
@@ -56,6 +58,7 @@ import {
   keptIntakeDraft,
   placeMap,
   placesAt,
+  customerIntakeDraft,
   emptyIntakeDraft,
   replacesIntakeText,
   sameIntakeSource,
@@ -68,7 +71,7 @@ import {
   screenOpener,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
-import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/desktop';
+import { QUOTE_RECORD_KIND, saleCardHit, salesCardSources } from '@bolusi/modules/sales/desktop';
 import {
   ITEM_RECORD_KIND,
   TRANSFER_RECORD_KIND,
@@ -82,13 +85,15 @@ import {
   billCardHit,
   billCardSources,
   ORDER_RECORD_KIND,
-  purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
 import {
   INTAKE_OPTION_LISTS,
   BookingsPage,
   CUSTOMER_RECORD_KIND,
+  everywhereSources,
+  recordOpener,
+  type OpenedKind,
   bookingsCount,
   useBookingsToday,
   customerCardHit,
@@ -111,13 +116,14 @@ import {
 import {
   changeView,
   NO_STORE_VISITS,
+  PERSON_RECORD_KIND,
   RecordHistoryProvider,
+  RecordOpenerProvider,
   TableViewProvider,
   useStoreSwitch,
   useTableView,
   type HistoryRecord,
   type PlaceOpen,
-  type SearchHit,
   type StoreVisits,
   type TableViewStore,
   type VisitStore,
@@ -236,7 +242,7 @@ import { EverywhereControl } from './Everywhere.js';
 import { pickQuestionFile } from './assistant/QuestionFiles.js';
 import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
-import { BackToAnswer } from './assistant/BackToAnswer.js';
+import { BackBar } from './BackBar.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { TaskDraftCard } from './assistant/TaskDraftCard.js';
 import { ChatPage } from './chat/ChatPage.js';
@@ -300,7 +306,11 @@ type Page =
       /** A sale opened from a customer's page, shown on its day. */
       readonly open?: { readonly saleId: string; readonly soldAt: number } | undefined;
     }
-  | { readonly kind: 'customers'; readonly customerId?: string | undefined }
+  | {
+      readonly kind: 'customers';
+      readonly customerId?: string | undefined;
+      readonly list?: 'owing' | undefined;
+    }
   | { readonly kind: 'prices' }
   | {
       readonly kind: 'purchasing';
@@ -714,6 +724,8 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
   const ordersWaiting = useOrdersWaiting(sales, Date.now);
+  // Stock other stores asked this one for, counted on Kiriman.
+  const requestsAsked = useRequestsAsked(inventory ?? null);
   // Approvals waiting for this person, counted on Perlu dicek from every page.
   const requestsWaiting = useRequestsWaiting(repair);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
@@ -815,13 +827,32 @@ function CounterPages({
   useEffect(() => {
     setFromAnswer((from) => (from === page.kind ? from : null));
   }, [page.kind]);
+  // Where a record another page opened goes back to: the pages come from, the latest last.
+  const [cameFrom, setCameFrom] = useState<
+    readonly { readonly from: Page; readonly to: Page['kind'] }[]
+  >([]);
+  useEffect(() => {
+    setCameFrom((steps) => (steps.length === 0 || steps.at(-1)!.to === page.kind ? steps : []));
+  }, [page.kind]);
+  const jumping = useRef(false);
+  /** Runs what opens a record, noting this page as the one its "Kembali" returns to. */
+  const jump = (open: () => void): void => {
+    jumping.current = true;
+    try {
+      open();
+    } finally {
+      jumping.current = false;
+    }
+  };
   const go = (next: Page): void => {
+    const jumped = jumping.current && next.kind !== page.kind;
     const { kind, ...at } = next;
     const aimed = Object.values(at).some((value) => value !== undefined);
     if (kind !== page.kind || aimed) {
       leave(() => {
         if (aimed) setVisit((n) => n + 1);
         setPage(next);
+        if (jumped) setCameFrom((steps) => [...steps, { from: page, to: next.kind }]);
       });
     }
   };
@@ -1014,7 +1045,7 @@ function CounterPages({
         openBoardOn(place === 'board' ? 'inStore' : place);
         return;
       case 'owing':
-        go({ kind: 'customers' });
+        go({ kind: 'customers', list: 'owing' });
         return;
       case 'parts':
       case 'low':
@@ -1357,12 +1388,7 @@ function CounterPages({
   const openSaleRecord = (sale: { readonly id: string; readonly at: number }): void =>
     go({ kind: 'salesHistory', open: { saleId: sale.id, soldAt: sale.at } });
   // The search over every place shown here, each hit opened where its record lives.
-  const searchSources = [
-    ...(showsRepair ? repairSearchSources(repair, { customers: showsSalesRecords }) : []),
-    ...(showsSalesRecords && sales !== null ? salesSearchSources(sales) : []),
-    ...(showsParts && inventory !== undefined ? inventorySearchSources(inventory) : []),
-    ...(showsPurchasing && purchasing !== undefined ? purchasingSearchSources(purchasing) : []),
-  ];
+  const searchSources = everywhereSources(placesShown, repair, sales);
   // An order shows beside Berjalan or Selesai, never over the bills, returns or suppliers.
   const openOrder = (orderId: string): void => {
     if (ordersFilter !== 'open' && ordersFilter !== 'done') setOrdersFilter('open');
@@ -1381,25 +1407,57 @@ function CounterPages({
       ? undefined
       : (prefill: CostPrefill): void =>
           go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'move', prefill } } });
-  const openHit = (hit: SearchHit): void => {
-    if (hit.kind === REPAIR_DOCUMENT_KIND) openTicket(hit.id);
-    else if (hit.kind === SALES_DOCUMENT_KIND) openSaleRecord(hit);
-    else if (hit.kind === CUSTOMER_RECORD_KIND) go({ kind: 'customers', customerId: hit.id });
-    else if (hit.kind === ITEM_RECORD_KIND) {
-      setOpenPart({ itemId: hit.id });
-      go({ kind: 'parts' });
-    } else if (hit.kind === ORDER_RECORD_KIND) openOrder(hit.id);
-    else if (hit.kind === SUPPLIER_RECORD_KIND) {
-      setOrdersFilter('suppliers');
-      go({ kind: 'purchasing', supplierId: hit.id });
-    } else if (hit.kind === BILL_RECORD_KIND) {
-      setOrdersFilter('bills');
-      go({ kind: 'purchasing', billId: hit.id });
-    } else if (hit.kind === TRANSFER_RECORD_KIND) {
-      if (transfersFilter === 'requests') setTransfersFilter('all');
-      go({ kind: 'transfers', transferId: hit.id });
+  /** Every name and number on these screens that stands for a record, each opened where it lives. */
+  const openHere = (record: {
+    readonly kind: OpenedKind;
+    readonly id: string;
+    readonly at: number;
+  }): void => {
+    const { id } = record;
+    // "Gaji saya" is a dialog over the page the record opens on.
+    setOwnPayOpen(false);
+    switch (record.kind) {
+      case REPAIR_DOCUMENT_KIND:
+        openTicket(id);
+        return;
+      case SALES_DOCUMENT_KIND:
+        openSaleRecord(record);
+        return;
+      case QUOTE_RECORD_KIND:
+        go({ kind: 'quotes', quoteId: id });
+        return;
+      case CUSTOMER_RECORD_KIND:
+        go({ kind: 'customers', customerId: id });
+        return;
+      case ITEM_RECORD_KIND:
+        setOpenPart({ itemId: id });
+        go({ kind: 'parts' });
+        return;
+      case ORDER_RECORD_KIND:
+        openOrder(id);
+        return;
+      case SUPPLIER_RECORD_KIND:
+        setOrdersFilter('suppliers');
+        go({ kind: 'purchasing', supplierId: id });
+        return;
+      case BILL_RECORD_KIND:
+        setOrdersFilter('bills');
+        go({ kind: 'purchasing', billId: id });
+        return;
+      case TRANSFER_RECORD_KIND:
+        if (transfersFilter === 'requests') setTransfersFilter('all');
+        go({ kind: 'transfers', transferId: id });
+        return;
+      case PERSON_RECORD_KIND:
+        go({ kind: 'pay', userId: id });
+        return;
+      case MOVEMENT_RECORD.supplierReturn:
+        setOrdersFilter('returns');
+        go({ kind: 'purchasing', returnId: id });
     }
   };
+  const openRecord = (record: Parameters<typeof openHere>[0]): void => jump(() => openHere(record));
+  const records = recordOpener(placesShown, repair, openRecord);
   // Cards in the chat: a record of each place this person has here, found by that place's own
   // search, read by its own read, and opened where it lives.
   // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
@@ -1499,8 +1557,8 @@ function CounterPages({
     }
   };
   const leftAssistant = useLeftChat(person.userId);
-  const openHitRef = useRef(openHit);
-  openHitRef.current = openHit;
+  const recordsRef = useRef(records);
+  recordsRef.current = records;
   const cardInventory = showsParts ? inventory : undefined;
   const cardSales = showsSalesRecords ? sales : null;
   const cardTransfers = showsTransfers ? cardInventory : undefined;
@@ -1514,7 +1572,7 @@ function CounterPages({
             ? [
                 {
                   kind: REPAIR_DOCUMENT_KIND,
-                  sources: repairSearchSources(repair, { customers: false }),
+                  sources: repairSearchSources(repair),
                   lookup: (id: string) => ticketCardHit(repair, id),
                 },
               ]
@@ -1565,36 +1623,12 @@ function CounterPages({
                 },
               ]),
         ],
-        (record) => openHitRef.current({ ...record, title: '', detail: null }),
+        (record) => recordsRef.current.open(record),
       ),
     [repair, cardInventory, cardSales, cardBills, cardTransfers, showsRepair, showsSalesRecords],
   );
   // Whoever buys reads the deliveries and returns an item's history names.
   const buysHere = showsPurchasing && purchasing !== undefined && buysParts(purchasing);
-  const openMovementRecord = (record: {
-    readonly kind: string;
-    readonly id: string;
-    readonly at: number;
-  }): void => {
-    if (record.kind === MOVEMENT_RECORD.sale) openSaleRecord(record);
-    else if (record.kind === MOVEMENT_RECORD.ticket) openTicket(record.id);
-    else if (record.kind === MOVEMENT_RECORD.transfer) {
-      if (transfersFilter === 'requests') setTransfersFilter('all');
-      go({ kind: 'transfers', transferId: record.id });
-    } else if (record.kind === MOVEMENT_RECORD.supplierReturn) {
-      setOrdersFilter('returns');
-      go({ kind: 'purchasing', returnId: record.id });
-    } else if (record.kind === MOVEMENT_RECORD.receipt && purchasing !== undefined) {
-      // A delivery opens the order it was received on.
-      void purchasing
-        .query('receiptOrders', { receiptIds: [record.id] })
-        .then((found) => {
-          const orderId = found.rows[0]?.orderId;
-          if (orderId !== undefined) openOrder(orderId);
-        })
-        .catch(() => undefined);
-    }
-  };
   const partsPage =
     showsParts && inventory !== undefined ? (
       <InventoryRuntimeProvider runtime={inventory}>
@@ -1611,15 +1645,7 @@ function CounterPages({
                 ? () => go({ kind: 'purchasing', restock: Date.now() })
                 : undefined
             }
-            openRecord={{
-              kinds: [
-                ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
-                ...(showsSalesRecords ? [MOVEMENT_RECORD.sale] : []),
-                ...(showsTransfers ? [MOVEMENT_RECORD.transfer] : []),
-                ...(buysHere ? [MOVEMENT_RECORD.receipt, MOVEMENT_RECORD.supplierReturn] : []),
-              ],
-              open: openMovementRecord,
-            }}
+            openRecord={records}
             place={
               itemSections ? { title: ti('inventory.place.stock'), trail: itemsTrail } : undefined
             }
@@ -1656,7 +1682,7 @@ function CounterPages({
               />
             )}
             {page.kind === 'setup' ? null : (
-              <EverywhereControl sources={searchSources} onOpen={openHit} />
+              <EverywhereControl sources={searchSources} onOpen={records.open} />
             )}
             {sync}
             {practising && !showsClock ? null : (
@@ -1670,7 +1696,24 @@ function CounterPages({
           </TitleBar>
           {practiceBar}
           {fromAnswer === page.kind ? (
-            <BackToAnswer onBack={() => go({ kind: 'assistant' })} />
+            <BackBar
+              label={t('auth.assistant.backTo')}
+              onBack={() => go({ kind: 'assistant' })}
+              testId="desktop.assistant.backTo"
+            />
+          ) : cameFrom.at(-1)?.to === page.kind ? (
+            <BackBar
+              label={t('core.action.back')}
+              onBack={() => {
+                const { from } = cameFrom.at(-1)!;
+                leave(() => {
+                  setCameFrom(cameFrom.slice(0, -1));
+                  setVisit((n) => n + 1);
+                  setPage(from);
+                });
+              }}
+              testId="desktop.backTo"
+            />
           ) : null}
         </>
       }
@@ -1868,6 +1911,12 @@ function CounterPages({
                                 label: ti('inventory.transfer.section'),
                                 icon: ArrowLeftRight,
                                 active: page.kind === 'transfers',
+                                ...(requestsAsked > 0
+                                  ? {
+                                      count: requestsAsked,
+                                      countLabel: requestsAskedLabel(requestsAsked),
+                                    }
+                                  : {}),
                                 onSelect: () => go({ kind: 'transfers' }),
                               },
                             ]
@@ -2056,7 +2105,7 @@ function CounterPages({
             documentPrinter={documentPrinter}
             onOpenPrinterSettings={() => go({ kind: 'settings', section: 'computer' })}
             open={page.open}
-            onOpenCustomer={(customerId) => go({ kind: 'customers', customerId })}
+            onOpenCustomer={(customerId) => jump(() => go({ kind: 'customers', customerId }))}
             onExchange={
               showsSale
                 ? (exchange) => go({ kind: 'sell', sellTo: { nonce: Date.now(), exchange } })
@@ -2070,16 +2119,21 @@ function CounterPages({
             key={visit}
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
             openCustomerId={page.customerId}
+            openList={page.list}
             onSell={
               showsSale
                 ? (customer) => go({ kind: 'sell', sellTo: { nonce: Date.now(), customer } })
                 : undefined
             }
-            onOpenSale={(saleId, soldAt) => go({ kind: 'salesHistory', open: { saleId, soldAt } })}
-            onOpenTicket={(ticketId) => {
-              setSelectedTicketId(ticketId);
-              go({ kind: 'board' });
-            }}
+            onOpenSale={(saleId, soldAt) =>
+              jump(() => go({ kind: 'salesHistory', open: { saleId, soldAt } }))
+            }
+            onOpenTicket={(ticketId) => jump(() => openTicket(ticketId))}
+            onNewServisan={
+              showsRepair && !visiting && repairAbilities(repair.hasPermission).intake
+                ? (customer) => startIntakeFrom(customerIntakeDraft(customer))
+                : undefined
+            }
           />
         </SalesRuntimeProvider>
       ) : page.kind === 'priceCheck' &&
@@ -2110,13 +2164,7 @@ function CounterPages({
               filter={ordersFilter}
               onFilterChange={setOrdersFilter}
               place={{ title: tp('purchasing.list.title'), trail: itemsTrail }}
-              openRecord={{
-                kinds: [
-                  ...(showsRepair ? [MOVEMENT_RECORD.ticket] : []),
-                  ...(showsSalesRecords ? [MOVEMENT_RECORD.sale] : []),
-                ],
-                open: openMovementRecord,
-              }}
+              openRecord={records}
             />
           </PurchasingRuntimeProvider>
         </InventoryRuntimeProvider>
@@ -2147,9 +2195,11 @@ function CounterPages({
           onOpenList={openFromAttention}
           onOpenOrder={(orderId) => {
             setOrdersFilter('done');
-            go({ kind: 'purchasing', orderId });
+            jump(() => go({ kind: 'purchasing', orderId }));
           }}
-          onOpenPay={visiting || !showsPay ? undefined : (userId) => go({ kind: 'pay', userId })}
+          onOpenPay={
+            visiting || !showsPay ? undefined : (userId) => jump(() => go({ kind: 'pay', userId }))
+          }
           onOpenReport={
             visiting || overview === undefined
               ? undefined
@@ -2160,19 +2210,21 @@ function CounterPages({
               ? undefined
               : (returnId) => {
                   setOrdersFilter('returns');
-                  go({ kind: 'purchasing', returnId });
+                  jump(() => go({ kind: 'purchasing', returnId }));
                 }
           }
-          onOpenTicket={showsRepair ? openTicket : undefined}
+          onOpenTicket={showsRepair ? (ticketId) => jump(() => openTicket(ticketId)) : undefined}
           onOpenCustomer={
             showsSalesRecords && sales !== null
-              ? (customerId) => go({ kind: 'customers', customerId })
+              ? (customerId) => jump(() => go({ kind: 'customers', customerId }))
               : undefined
           }
           onRecordCost={recordCost}
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startIntakeFrom}
-          onOpenPart={openPartPage}
+          onOpenPart={
+            openPartPage === undefined ? undefined : (itemId) => jump(() => openPartPage(itemId))
+          }
           visiting={visiting}
           heldWork={settings.staff?.heldWork}
           browsers={
@@ -2226,15 +2278,7 @@ function CounterPages({
           open={page.open}
           visiting={visiting}
           onPositions={landsOnKas || page.positions === true}
-          openDocument={{
-            kinds: showsSalesRecords
-              ? [REPAIR_DOCUMENT_KIND, SALES_DOCUMENT_KIND]
-              : [REPAIR_DOCUMENT_KIND],
-            open: (document) =>
-              document.kind === REPAIR_DOCUMENT_KIND
-                ? openTicket(document.id)
-                : openSaleRecord(document),
-          }}
+          openDocument={records}
         />
       ) : page.kind === 'pay' && showsPay && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
@@ -2374,14 +2418,16 @@ function CounterPages({
   return (
     <MoneyRuntimeProvider runtime={money}>
       <RecordHistoryProvider open={openHistory}>
-        <ToastHost
-          key={person.userId}
-          place={toastPlace(page, selectedTicketId)}
-          collapsed={collapsed}
-        >
-          {shell}
-          {asks}
-        </ToastHost>
+        <RecordOpenerProvider value={records}>
+          <ToastHost
+            key={person.userId}
+            place={toastPlace(page, selectedTicketId)}
+            collapsed={collapsed}
+          >
+            {shell}
+            {asks}
+          </ToastHost>
+        </RecordOpenerProvider>
       </RecordHistoryProvider>
     </MoneyRuntimeProvider>
   );
