@@ -364,6 +364,9 @@ export function SalesHistoryPage({
       </div>
       {selected === null ? null : (
         <SalePane
+          // Each sale opens with nothing open over it and nothing typed: a cancel's dialog and
+          // reason, or pieces picked for a swap, never pass to the next one.
+          key={selected}
           saleId={selected}
           printer={receiptPrinter}
           documents={documentPrinter}

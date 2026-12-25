@@ -103,7 +103,7 @@ import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
 import type { ExchangeStart } from '../sale-exchange.js';
-import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
+import { overSale, SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
@@ -261,7 +261,9 @@ export function CustomersSurface({
           documents={documentPrinter}
           now={now}
           over={shown.over}
-          onOver={(over) => setShown({ ...shown, over })}
+          onOver={(over) =>
+            setShown((now) => (now.kind === 'sale' ? overSale(now, shown.saleId, over)! : now))
+          }
           onBack={() => setShown({ kind: 'customer', id: shown.id })}
           onExchange={onExchange}
           onOpenSale={(saleId) => setShown({ ...shown, saleId, over: null })}

@@ -118,15 +118,17 @@ export function SalesHistorySurface({
   testID = 'sales.history',
 }: SalesHistorySurfaceProps): React.JSX.Element {
   const [day, setDay] = useState<number | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
+  // The sale open, with what is open over it ("Batalkan penjualan", "Retur barang"): one value, so
+  // a step opened on one sale never stands over another.
+  const [opened, setShown] = useState<OpenedSale | null>(null);
+  const setOpened = (saleId: string | null): void =>
+    setShown(saleId === null ? null : { saleId, over: null });
   const [openedNonce, setOpenedNonce] = useState<number | null>(null);
   if (open !== null && open.nonce !== openedNonce) {
     setOpenedNonce(open.nonce);
     setDay(dayStart(open.soldAt));
     setOpened(open.saleId);
   }
-  // "Batalkan penjualan" or "Retur barang" open over the sale.
-  const [over, setOver] = useState<SaleStep | null>(null);
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
   const search = useSalesSearch(history, text);
@@ -151,22 +153,22 @@ export function SalesHistorySurface({
       opened === null
         ? null
         : {
-            back: () => (over !== null ? setOver(null) : setOpened(null)),
+            back: () => setShown(opened.over === null ? null : { ...opened, over: null }),
             listBeside: false,
           },
     );
-  }, [opened, over, onRegisterStep]);
+  }, [opened, onRegisterStep]);
 
   if (opened !== null) {
     return (
       <SaleDetailStep
         chrome={chrome}
-        saleId={opened}
+        saleId={opened.saleId}
         printer={receiptPrinter}
         documents={documentPrinter}
         now={now}
-        over={over}
-        onOver={setOver}
+        over={opened.over}
+        onOver={(over) => setShown((now) => overSale(now, opened.saleId, over))}
         onBack={() => setOpened(null)}
         onOpenCustomer={onOpenCustomer}
         onExchange={onExchange}
@@ -269,21 +271,12 @@ const ACTION_BLEED = { left: space.lg, right: space.lg };
 
 export type SaleStep = 'cancel' | 'return' | 'exchange' | 'claim' | 'pay';
 
-/** One sale as it was rung up: its lines, its payments, and the receipt again. */
-export function SaleDetailStep({
-  chrome,
-  saleId,
-  printer,
-  documents,
-  now,
-  over,
-  onOver,
-  onBack,
-  onOpenCustomer,
-  onExchange,
-  onOpenSale,
-  testID,
-}: {
+export interface OpenedSale {
+  readonly saleId: string;
+  readonly over: SaleStep | null;
+}
+
+interface SaleDetailProps {
   readonly chrome: ScreenChrome;
   readonly saleId: string;
   readonly printer: ReceiptPrinter | null;
@@ -300,7 +293,39 @@ export function SaleDetailStep({
   /** Opens the other sale of an exchange. */
   readonly onOpenSale: (saleId: string) => void;
   readonly testID: string;
-}): React.JSX.Element {
+}
+
+/** Opens or closes a step over a sale; one that ends after its sale was left changes nothing. */
+export function overSale<T extends OpenedSale>(
+  now: T | null,
+  saleId: string,
+  over: SaleStep | null,
+): T | null {
+  return now?.saleId === saleId ? { ...now, over } : now;
+}
+
+/**
+ * One sale as it was rung up: its lines, its payments, and the receipt again. What is typed on it
+ * (a reason, the pieces that came back) is that sale's alone, so each sale starts afresh.
+ */
+export function SaleDetailStep(props: SaleDetailProps): React.JSX.Element {
+  return <SaleDetail key={props.saleId} {...props} />;
+}
+
+function SaleDetail({
+  chrome,
+  saleId,
+  printer,
+  documents,
+  now,
+  over,
+  onOver,
+  onBack,
+  onOpenCustomer,
+  onExchange,
+  onOpenSale,
+  testID,
+}: SaleDetailProps): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer, documents);
   const cancel = useSaleCancel(saleId);
   const giveBackGoods = useSaleReturn(saleId, now());
@@ -730,7 +755,7 @@ function CancelSaleStep({
     >
       <CancelStatus cancel={cancel} testID={`${testID}.status`} />
       <Text style={styles.facts}>{cancel.hint}</Text>
-      <BackByList lines={cancel.backBy} testID={`${testID}.backBy`} />
+      <BackByList lines={cancel.backBy} amounts testID={`${testID}.backBy`} />
       <View style={styles.reason}>
         <TextInput
           label={tsales('sales.cancel.reason')}
@@ -1358,15 +1383,18 @@ const styles = StyleSheet.create({
 /** How money taken off a sale goes back, by way, as a return or a cancel says it beforehand. */
 function BackByList({
   lines,
+  amounts = false,
   testID,
 }: {
   readonly lines: readonly ReturnBackLine[];
+  /** Says the amount of a single way too, where no sum stands above it. */
+  readonly amounts?: boolean;
   readonly testID: string;
 }): React.JSX.Element | null {
   if (lines.length === 0) return null;
   // One way back needs no amount: it is the whole sum just above.
   const [only] = lines;
-  if (lines.length === 1 && only !== undefined) {
+  if (!amounts && lines.length === 1 && only !== undefined) {
     return (
       // Right under the sum (the block's own small gap), as that sum's caption.
       <View testID={testID}>
