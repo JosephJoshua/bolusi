@@ -60,6 +60,7 @@ import {
   type AttentionRequest,
   type AttentionSection,
   recordLeads,
+  useOpenRecord,
   type ReportSpot,
   type FlaggedRow,
 } from '../attention.js';
@@ -738,6 +739,7 @@ export function AttentionPage({
                           }
                         }
                   }
+                  opensRecord={!visiting}
                   onOpenReport={
                     onOpenReport === undefined || shownOpen.flagged.report === undefined
                       ? null
@@ -935,6 +937,7 @@ function FlaggedPane({
   onCheck,
   onOpenOrder,
   onOpenPay,
+  opensRecord,
   onOpenReport,
   onOpenTicket,
   onClose,
@@ -953,11 +956,15 @@ function FlaggedPane({
   readonly onOpenOrder: (() => void) | null;
   /** Opens the person's pay in Gaji, to put it right there; null when it is not about pay. */
   readonly onOpenPay: (() => void) | null;
+  /** False on a store visit: the record is the other store's. */
+  readonly opensRecord: boolean;
   readonly onOpenReport: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
+  const recordOf = useOpenRecord();
+  const record = opensRecord ? recordOf(row) : null;
   const testId = `${TEST_ID}.flagged`;
   const opensFirst =
     (onOpenTicket !== null || onOpenPay !== null || onOpenReport !== null) && recordLeads(row);
@@ -1085,6 +1092,14 @@ function FlaggedPane({
             variant={opensFirst ? 'primary' : 'secondary'}
             onClick={onOpenReport}
             data-testid={`${testId}.openReport`}
+          />
+        )}
+        {record === null ? null : (
+          <Button
+            label={record.label}
+            variant="secondary"
+            onClick={record.open}
+            data-testid={`${testId}.openRecord`}
           />
         )}
         {opensFirst ? null : checkButton}

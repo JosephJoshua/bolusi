@@ -1,6 +1,6 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
-import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
+import { recordPress, type RecordOpener } from '../screen-kit/record-opener.js';
 import {
   formatDayInText,
   formatDayTime,
@@ -642,13 +642,30 @@ export function historyRecords(
     });
 }
 
+/** What finds the other side of a record (`MoneyRuntime.partiesOf`). */
+export type PartyEntry = Pick<
+  MoneyEntryRow,
+  'id' | 'kind' | 'subKind' | 'documentKind' | 'documentId'
+>;
+
+/** The other side of a record: who its money came from or went to, and the record that opens. */
+export interface MoneyParty {
+  readonly name: string;
+  readonly record: {
+    readonly kind: string;
+    readonly id: string;
+    /** What the link reads, where it is not the name itself (an outside repair's servisan). */
+    readonly label?: string;
+  } | null;
+}
+
 /** One record as the history lists it. */
 export function historyLine(
   entry: MoneyEntryRow,
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
   categories: MoneyCategoryLists,
-  customer: string | null = null,
+  party: string | null = null,
 ): HistoryLine {
   // The drawer's own moves read as the board lists them; a transfer names both drawers below.
   const move = drawerMove(entry, entry.drawer ?? CASH_ACCOUNT, categories);
@@ -716,7 +733,7 @@ export function historyLine(
   return {
     label,
     details: [
-      customer,
+      party,
       entry.documentLabel,
       ...(route === null ? [inDrawer, method] : [route]),
       move?.about ?? null,
@@ -1286,12 +1303,28 @@ export type KasOpenTarget =
 /** Which documents the host app opens, and how: a record's code becomes a link to it. */
 export type DocumentOpener = RecordOpener;
 
-/** Whether a record's code opens its servisan or sale here. */
-export function opensDocument(
-  entry: { readonly documentKind: string | null; readonly documentId: string | null },
+/** Where a record leads: its servisan or sale by number, else who its money went to by name. */
+export interface EntryLink {
+  readonly label: string;
+  readonly open: () => void;
+}
+
+/** What `entry` opens here; null where nothing on this device does. */
+export function entryLink(
+  entry: Pick<MoneyEntryRow, 'documentKind' | 'documentId' | 'documentLabel' | 'createdAt'>,
+  party: MoneyParty | undefined,
   opener: DocumentOpener | undefined,
-): opener is DocumentOpener {
-  return opensRecord(entry.documentKind, entry.documentId, opener);
+): EntryLink | null {
+  const at = entry.createdAt;
+  if (entry.documentLabel !== null && entry.documentKind !== null && entry.documentId !== null) {
+    const record = { kind: entry.documentKind, id: entry.documentId };
+    const open = recordPress(record, at, opener);
+    if (open !== undefined) return { label: entry.documentLabel, open };
+  }
+  if (party === undefined || party.record === null) return null;
+  const { kind, id, label } = party.record;
+  const open = recordPress({ kind, id }, at, opener);
+  return open === undefined ? null : { label: label ?? party.name, open };
 }
 
 /** The button that saves a debt's payment: money taken in, or the customer's Titipan used. */

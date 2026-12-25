@@ -17,6 +17,7 @@ import {
   type QueryState,
   type ReceiptPrinter,
 } from '../screen-kit/index.js';
+import { stockText } from '../inventory/labels.js';
 import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
@@ -176,6 +177,37 @@ export function quoteRowDetail(row: QuoteRow): string {
       ? tsales('sales.quote.soldAs', { number: keepCodeWhole(row.saleNumber) })
       : tsales('sales.quote.validUntil', { date: formatDayInText(row.validUntil) }),
   ].join(' · ');
+}
+
+/**
+ * What a quote still waiting asks for and this store cannot give now ("Stok tinggal 5, kurang 7"); null while
+ * there is enough, for a Jasa, and once the quote is sold or closed.
+ */
+export function quoteShort(
+  quote: Pick<QuoteDetail, 'status' | 'lines'>,
+  line: QuoteDetail['lines'][number],
+): string | null {
+  if (!quoteLive(quote.status) || line.onHand === null) return null;
+  // The same item may be quoted on more than one line.
+  const wanted = quote.lines.reduce(
+    (sum, one) => sum + (one.itemId === line.itemId ? one.qty : 0),
+    0,
+  );
+  if (line.onHand >= wanted) return null;
+  return line.onHand <= 0
+    ? tsales('sales.quote.shortNone')
+    : tsales('sales.quote.short', {
+        stock: stockText(line.onHand),
+        missing: wanted - line.onHand,
+      });
+}
+
+/** "1 barang kurang stok" beside the step that sells it; null when the store has it all. */
+export function quoteShortItems(quote: Pick<QuoteDetail, 'status' | 'lines'>): string | null {
+  const short = new Set(
+    quote.lines.filter((line) => quoteShort(quote, line) !== null).map((line) => line.itemId),
+  );
+  return short.size === 0 ? null : tsales('sales.quote.shortItems', { count: short.size });
 }
 
 /** The validity choices the save step offers, in days. */

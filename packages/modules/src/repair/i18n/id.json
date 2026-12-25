@@ -1528,6 +1528,9 @@
       "unchecked": "Harga belum dimuat."
     },
     "openTicket": "Buka servisan",
+    "openSale": "Buka penjualan",
+    "openItem": "Buka barang",
+    "openTransfer": "Buka Kiriman",
     "openPay": "Buka Gaji",
     "orderOver": {
       "title": "Belanja diterima lebih",
@@ -1590,9 +1593,14 @@
     },
     "arrivalVoided": {
       "title": "Kiriman batal diterima",
-      "value": "{count} batal masuk",
+      "value": "{count} pcs batal diterima",
       "receivedBy": "Diterima oleh",
       "cancelledBy": "Dibatalkan oleh"
+    },
+    "twoDevices": {
+      "and": "dan",
+      "title": "Diubah bersamaan",
+      "now": "Dua perangkat mengubahnya tanpa saling tahu. Sekarang: {status}."
     },
     "arrivedLate": {
       "title": "Masuk lewat batas waktu",

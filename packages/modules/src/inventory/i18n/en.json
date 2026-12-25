@@ -1147,6 +1147,7 @@
     "lateOut": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the receiving store."
   },
   "request": {
+    "toAnswer": "{count} stock requests to answer",
     "section": "Requests",
     "new": "Ask for items",
     "qty": "{count} pcs",
@@ -1280,6 +1281,12 @@
     "items": "Items",
     "stock": "Stock {count}",
     "transfers": "Transfers"
+  },
+  "waited": {
+    "title": "Customers waiting for it",
+    "ticket": "Repair",
+    "booking": "Booking",
+    "onTheWay": "{count} on the way to this store"
   },
   "elsewhere": {
     "title": "Stock at other stores",

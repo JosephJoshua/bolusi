@@ -129,6 +129,24 @@ export interface DemoPayOptions {
 
 const DAY = 86_400_000;
 
+/**
+ * Servisan handed over and paid before the preview opens: id, number, phone, customer, days ago,
+ * charge and part cost.
+ */
+export const DEMO_PAST_SERVISAN = [
+  // Paid with last month's pay.
+  ['t-198', 'WMN-0198', 'iPhone 13', 'Yulius Asmuruf', 33, 1_500_000, 750_000],
+  ['t-199', 'WMN-0199', 'Samsung Galaxy A54', 'Dorkas Wanma', 30, 800_000, 350_000],
+  ['t-201', 'WMN-0201', 'Samsung Galaxy A55', 'Yohanes Wenda', 9, 450_000, 180_000],
+  ['t-202', 'WMN-0202', 'Oppo A78', 'Maria Rumbiak', 8, 250_000, 90_000],
+  ['t-203', 'WMN-0203', 'Xiaomi Redmi Note 13', 'Petrus Kambu', 8, 350_000, 150_000],
+  ['t-204', 'WMN-0204', 'Vivo Y36', 'Agustina Mandacan', 7, 200_000, 0],
+  ['t-205', 'WMN-0205', 'iPhone 11', 'Fransiskus Yoku', 6, 850_000, 420_000],
+  ['t-206', 'WMN-0206', 'Samsung Galaxy A15', 'Ester Ayomi', 5, 300_000, 110_000],
+  ['t-207', 'WMN-0207', 'Realme C55', 'Daniel Sawaki', 4, 180_000, 60_000],
+  ['t-209', 'WMN-0209', 'Infinix Hot 40', 'Lukas Tabuni', 2, 300_000, null],
+] as const;
+
 /** What the made-up records keep that the module's lists do not show. */
 const HIDDEN = ['userId', 'taxGross', 'taxPension', 'taxMethod', 'extraIds'] as const;
 type HiddenField = (typeof HIDDEN)[number];
@@ -442,29 +460,16 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const doneAt = now - days * DAY;
     return { doneAt, settled: { balance: 0, revenue, settledAt: doneAt }, cost };
   };
-  /** Servisan handed over and paid before the preview opens: number, charge and part cost. */
-  const handedOver = (
-    [
-      // Paid with last month's pay.
-      ['t-198', 'WMN-0198', 'iPhone 13', 'Yulius Asmuruf', 33, 1_500_000, 750_000],
-      ['t-199', 'WMN-0199', 'Samsung Galaxy A54', 'Dorkas Wanma', 30, 800_000, 350_000],
-      ['t-201', 'WMN-0201', 'Samsung Galaxy A55', 'Yohanes Wenda', 9, 450_000, 180_000],
-      ['t-202', 'WMN-0202', 'Oppo A78', 'Maria Rumbiak', 8, 250_000, 90_000],
-      ['t-203', 'WMN-0203', 'Xiaomi Redmi Note 13', 'Petrus Kambu', 8, 350_000, 150_000],
-      ['t-204', 'WMN-0204', 'Vivo Y36', 'Agustina Mandacan', 7, 200_000, 0],
-      ['t-205', 'WMN-0205', 'iPhone 11', 'Fransiskus Yoku', 6, 850_000, 420_000],
-      ['t-206', 'WMN-0206', 'Samsung Galaxy A15', 'Ester Ayomi', 5, 300_000, 110_000],
-      ['t-207', 'WMN-0207', 'Realme C55', 'Daniel Sawaki', 4, 180_000, 60_000],
-      ['t-209', 'WMN-0209', 'Infinix Hot 40', 'Lukas Tabuni', 2, 300_000, null],
-    ] as const
-  ).map(([ticketId, ticketNumber, device, customer, days, revenue, cost]): DemoServisanWork => ({
+  const handedOver = DEMO_PAST_SERVISAN.map(
+    ([ticketId, ticketNumber, device, customer, days, revenue, cost]): DemoServisanWork => ({
     ticketId,
     ticketNumber,
     device,
     customer,
     technicianId: 'u-budi',
     ...paidInFull(days, revenue, cost),
-  }));
+    }),
+  );
   /** Sales rung up and paid for before it opens, by whoever sold them. */
   const soldPaid = (
     [
@@ -730,6 +735,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     ];
     return times.length === 0 ? null : Math.max(...times);
   };
+  const peopleOf = (
+    rows: readonly { readonly id: string; readonly userId: string }[],
+    ids: unknown,
+  ) =>
+    rows
+      .filter((row) => (ids as readonly string[]).includes(row.id))
+      .map((row) => ({ id: row.id, userId: row.userId, name: nameOf(row.userId) }));
   const nameOf = (id: string): string | null =>
     [...staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ?? null;
 
@@ -809,6 +821,14 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           return due?.remind === true ? [{ userId: id, name: nameOf(id), ...due }] : [];
         })
         .sort((a, b) => a.deadline.localeCompare(b.deadline));
+    },
+    kasbonPeople: (input) => {
+      require(PAY_PERMISSION.advances);
+      return peopleOf([...advances, ...repayments], input['ids']);
+    },
+    paidPeople: (input) => {
+      require(PAY_PERMISSION.read);
+      return peopleOf([...payouts, ...extras], input['ids']);
     },
     extrasById: (input) => {
       require(PAY_PERMISSION.read);

@@ -152,6 +152,7 @@ import {
   DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
+  DEMO_PAST_SERVISAN,
   DEMO_TIME_OFF_CLOCK_ID,
   demoPayRuntime,
   demoTimeOffReached,
@@ -356,6 +357,8 @@ export const DEMO_REPAIR_ROLES = {
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
+      PLATFORM_PERMISSION.chatAnnounce,
+      PLATFORM_PERMISSION.chatReadAll,
       PLATFORM_PERMISSION.viewOverview,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
@@ -716,6 +719,7 @@ function demoRepairTypes(
 export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
 export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
 export const DEMO_CANCEL_FEE_LOW_EVENT = 'ev-t-6-cancelled';
+export const DEMO_STARTED_UNHEARD_EVENT = 'ev-t-6-started';
 export const DEMO_UNREPAIRABLE_EVENT = 'ev-t-14-unrepairable';
 
 /**
@@ -738,6 +742,16 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             technicianName: null,
             at: t.cancelledAt,
             detail: { reason: t.outcomeNote ?? '', fee: t.cancelFee ?? 0 },
+          },
+          // Its technician's phone, offline, had not heard of the cancel.
+          {
+            id: DEMO_STARTED_UNHEARD_EVENT,
+            kind: 'repair.work_started',
+            actorId: 'u-budi',
+            actorName: DEMO_NAMES.get('u-budi') ?? null,
+            technicianName: null,
+            at: t.cancelledAt + HOUR / 4,
+            detail: {},
           },
         ],
       };
@@ -1382,6 +1396,37 @@ function historyTickets(count: number): TicketDetailRow[] {
   });
 }
 
+/** The servisan Gaji pays past commission for: opened from there, kept out of the store's lists. */
+function pastServisan(): TicketDetailRow[] {
+  return DEMO_PAST_SERVISAN.map(([id, number, device, customer, days, charge, partCost]) => {
+    const [brand = '', ...model] = device.split(' ');
+    return withTotals(
+      ticket({
+        id,
+        number,
+        customer,
+        phone: null,
+        brand,
+        model: model.join(' '),
+        color: 'Hitam',
+        complaint: 'Layar retak',
+        outcome: 'repaired',
+        technicianId: 'u-budi',
+        lines:
+          partCost === 0
+            ? [line('labour', 'Servis layar', charge)]
+            : [line('part', 'Layar', charge - 50_000), line('labour', 'Pasang layar', 50_000)],
+        repairTypes: ['screen'],
+        hoursAgo: (days + 1) * 24,
+        readyHoursAgo: days * 24 + 2,
+        location: 'returned',
+        returnedBy: 'u-siti',
+        returnedHoursAgo: days * 24,
+      }),
+    );
+  });
+}
+
 function withTotals(row: TicketDetailRow): TicketDetailRow {
   const counted = row.quoteLines.filter((l) => l.status === 'intake' || l.status === 'applied');
   const reminded = reminderSummary(row.events, row.readyAt);
@@ -1681,6 +1726,7 @@ export function demoRepairRuntime(
     );
   }
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
+  const past = pastServisan();
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
   let optionIds = 0;
@@ -1809,7 +1855,7 @@ export function demoRepairRuntime(
   };
 
   const find = (ticketId: string): TicketDetailRow => {
-    const found = tickets.find((t) => t.id === ticketId);
+    const found = [...tickets, ...past].find((t) => t.id === ticketId);
     if (found === undefined) throw new DomainError('ENTITY_NOT_FOUND');
     return found;
   };
@@ -2289,6 +2335,22 @@ export function demoRepairRuntime(
           )
           .filter((job) => input['ticketId'] != null || job.stage !== 'settled')
           .sort((a, b) => a.backAt - b.backAt),
+      ),
+    outsidePayments: (input) =>
+      page(
+        (input['entryIds'] as readonly string[]).flatMap((entryId) => {
+          const jobId = ledger.outsideJobOf(entryId);
+          return tickets.flatMap((t) =>
+            t.outsideJobs
+              .filter((job) => job.id === jobId)
+              .map(({ technician }) => ({
+                entryId,
+                technician,
+                ticketId: t.id,
+                ticketNumber: t.ticketNumber,
+              })),
+          );
+        }),
       ),
     unrepairableCounts: (input) => {
       const counts = new Map<string, number>();
@@ -4081,6 +4143,16 @@ export function demoRepairRuntime(
         conflictKey: REPAIR_CONFLICT_KEY.cancelFeeLow,
         entityType: REPAIR_TICKET_ENTITY,
         authors: ['u-yosua'],
+      },
+      // The same servisan started on its technician's phone, offline, after that cancel.
+      {
+        entryId: 't-6',
+        opAId: DEMO_CANCEL_FEE_LOW_EVENT,
+        opBId: DEMO_STARTED_UNHEARD_EVENT,
+        detectedAt: now - 99 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.outcome,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-yosua', 'u-budi'],
       },
       // A phone its technician gave back unrepaired.
       {

@@ -966,6 +966,25 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         rows: gudangPayments.filter((p) => p.id === input['paymentId']),
         nextCursor: null,
       }),
+    paymentParties: (input) => {
+      const ids = input['ids'] as readonly string[];
+      return Promise.resolve({
+        rows: [
+          ...[...payments, ...refunds]
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({
+              id: row.id,
+              kind: 'supplier',
+              partyId: row.supplierId,
+              name: suppliers.find((one) => one.id === row.supplierId)?.name ?? null,
+            })),
+          ...gudangPayments
+            .filter((row) => ids.includes(row.id))
+            .map((row) => ({ id: row.id, kind: 'gudang', partyId: row.gudangId, name: null })),
+        ],
+        nextCursor: null,
+      });
+    },
     supplierPayment: (input) =>
       Promise.resolve({
         rows: payments.filter((p) => p.id === input['paymentId']).map(paymentRow),

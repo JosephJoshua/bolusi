@@ -1231,6 +1231,23 @@ export function nextPhoneIntakeDraft(
   };
 }
 
+/** The intake of a customer picked on their own page: who they are is known, the rest is asked. */
+export function customerIntakeDraft(customer: {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+}): IntakeDraft {
+  return {
+    ...emptyIntakeDraft(),
+    customer: {
+      kind: 'existing',
+      customerId: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+    },
+  };
+}
+
 /**
  * The intake of a customer who booked: who they are, their phone, what is wrong and the repairs they
  * asked for, all still open to change. Repairs the store no longer offers (`options`) are left out.
@@ -1429,8 +1446,10 @@ export function repairTypesStale(
  * what an owner took off it once charged.
  */
 export function amountOwed(
-  row: Pick<TicketSummaryRow, 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced'>,
+  row: Pick<TicketSummaryRow, 'location' | 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced'>,
 ): number {
+  // A lost phone (HP hilang) is charged nothing: everything paid on it goes back.
+  if (row.location === 'lost') return 0;
   // What the money ledger charges once the outcome is settled; the agreed price while it is open.
   return (ticketCharge(row)?.amount ?? row.quoteTotal) - row.reduced;
 }

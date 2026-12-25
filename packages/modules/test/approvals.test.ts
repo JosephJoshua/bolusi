@@ -1247,6 +1247,7 @@ describe('cancelling a payment, asked from Kas', () => {
     expect(await request(h, requestId, h.storeOwnerId)).toMatchObject({
       targetId: document.id,
       amount: 20_000,
+      subject: { label: document.label, lines: [] },
     });
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
     const entry = await h.db

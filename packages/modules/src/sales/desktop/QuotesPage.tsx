@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, RecordName } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import {
   useToastScope,
@@ -58,9 +58,14 @@ import {
   useQuotes,
   useQuoteView,
   type QuoteView,
+  quoteShort,
+  quoteShortItems,
 } from '../quote-list.js';
 import type { QuoteDetail, QuoteRow } from '../quotes.js';
 import type { PrinterKind } from '../receipt-actions.js';
+import { ITEM_RECORD_KIND } from '../../inventory/everywhere.js';
+import { CUSTOMER_RECORD_KIND } from '../../repair/everywhere.js';
+import { SALES_DOCUMENT_KIND } from '../constants.js';
 
 const testId = 'sales.desk.quotes';
 const SORTABLE = ['written', 'total'] as const;
@@ -308,6 +313,7 @@ function QuotePane({
   const view = useQuoteView(quoteId, now, printer, documents);
   const [cancelling, setCancelling] = useState(false);
   const quote = view.quote;
+  const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
   const more: MenuItem[] = view.canCancel
     ? [
@@ -331,7 +337,14 @@ function QuotePane({
           </h2>
           {quote === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
-              <span className="text-body font-semibold text-text">{quote.customerName}</span>
+              <span className="text-body font-semibold text-text">
+                <RecordName
+                  record={{ kind: CUSTOMER_RECORD_KIND, id: quote.customerId }}
+                  name={quote.customerName}
+                  heading
+                  testId={`${pane}.customer`}
+                />
+              </span>
               <br />
               {quote.writtenByName === null
                 ? tsales('sales.quote.written', { date: formatDayInText(quote.writtenAt) })
@@ -342,9 +355,17 @@ function QuotePane({
               {quote.status === 'cancelled' ? null : (
                 <>
                   <br />
-                  {quote.status === 'sold' && quote.saleNumber !== null
-                    ? tsales('sales.quote.soldAs', { number: keepCodeWhole(quote.saleNumber) })
-                    : tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) })}
+                  {quote.status === 'sold' && quote.saleNumber !== null && quote.saleId !== null ? (
+                    <RecordName
+                      record={{ kind: SALES_DOCUMENT_KIND, id: quote.saleId }}
+                      name={tsales('sales.quote.soldAs', {
+                        number: keepCodeWhole(quote.saleNumber),
+                      })}
+                      testId={`${pane}.sale`}
+                    />
+                  ) : (
+                    tsales('sales.quote.validUntil', { date: formatDayInText(quote.validUntil) })
+                  )}
                 </>
               )}
             </p>
@@ -385,6 +406,11 @@ function QuotePane({
                     }
                   />
                 ) : null}
+                {shortItems === null ? null : (
+                  <p className="text-body font-semibold text-warning" data-testid={`${pane}.short`}>
+                    {shortItems}
+                  </p>
+                )}
                 {onSell !== undefined && view.canSell ? (
                   <Button
                     label={tsales('sales.quote.sell')}
@@ -445,22 +471,39 @@ export function QuoteLinesList({
     <section>
       <h3 className="pb-1 text-heading font-semibold text-text">{tsales('sales.quote.items')}</h3>
       <ul className="divide-y divide-border" data-testid={`${id}.items`}>
-        {quote.lines.map((line, index) => (
-          <li key={index} className="flex items-start gap-3 py-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-body text-text">{line.name}</div>
-              <div className="tabular text-small text-text-muted">
-                {tsales('sales.receipt.lineDetail', {
-                  qty: line.qty,
-                  price: formatMoney(line.unitPrice),
-                })}
+        {quote.lines.map((line, index) => {
+          const short = quoteShort(quote, line);
+          return (
+            <li key={index} className="flex items-start gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-body text-text">
+                  {/* Short here, it opens the item's page: what other stores hold, and Minta. */}
+                  <RecordName
+                    record={short === null ? null : { kind: ITEM_RECORD_KIND, id: line.itemId }}
+                    name={line.name}
+                  />
+                </div>
+                <div className="tabular text-small text-text-muted">
+                  {tsales('sales.receipt.lineDetail', {
+                    qty: line.qty,
+                    price: formatMoney(line.unitPrice),
+                  })}
+                </div>
+                {short === null ? null : (
+                  <div
+                    className="text-small font-semibold text-warning"
+                    data-testid={`${id}.line.${String(index)}.short`}
+                  >
+                    {short}
+                  </div>
+                )}
               </div>
-            </div>
-            <span className="tabular text-body text-text">
-              {formatMoney(line.qty * line.unitPrice)}
-            </span>
-          </li>
-        ))}
+              <span className="tabular text-body text-text">
+                {formatMoney(line.qty * line.unitPrice)}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {!adjusted ? null : (
         <div className="flex flex-col gap-1 border-t border-border pt-2 text-body">

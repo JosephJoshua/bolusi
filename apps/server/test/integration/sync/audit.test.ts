@@ -257,6 +257,21 @@ describe('before and after for synced changes', () => {
     });
   });
 
+  test('a kind of goods reads by its name', async () => {
+    const { pc, owner } = await storeWithNotes(9607);
+    const added = pc.builder.append({
+      type: 'inventory.category_added',
+      entityType: 'inventory_category',
+      entityId: '01920000-0000-7000-8000-0000000e0107',
+      storeId: null,
+      payload: { name: 'LCD', isPart: true, fields: [], nameFormat: 'LCD' },
+    });
+    const pushed = await push(pc, [added]);
+    expect(pushed.results[0]?.status).toBe('accepted');
+    const { body } = await read(owner, { areas: 'inventory' });
+    expect(body.entries[0]).toMatchObject({ id: added.id, subject: 'LCD' });
+  });
+
   test("a colleague's pay reads the pay it replaced", async () => {
     const { pc, tenantId, ownerId, owner } = await storeWithNotes(9606);
     const kasir = await staffOf(tenantId);

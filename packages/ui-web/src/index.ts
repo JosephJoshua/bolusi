@@ -147,6 +147,7 @@ export { Switch } from './components/Switch.js';
 export {
   AppShell,
   PageHeader,
+  useBackGesture,
   Sidebar,
   SidebarToggle,
   type Crumb,

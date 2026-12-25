@@ -82,6 +82,13 @@ const RECORD_NAMES: Readonly<Record<string, NameTable>> = {
   role: { table: 'roles', label: 'name' },
   device: { table: 'devices', label: 'name' },
   store: { table: 'stores', label: 'name' },
+  inventory_category: { table: 'inventoryCategories', label: 'name' },
+  inventory_transfer: { table: 'inventoryTransfers', label: 'transferNumber' },
+  inventory_opname: { table: 'inventoryOpnames', label: 'opnameNumber' },
+  purchasing_return: { table: 'purchasingReturns', label: 'returnNumber' },
+  sales_quote: { table: 'salesQuotes', label: 'quoteNumber' },
+  money_account: { table: 'moneyAccounts', label: 'name' },
+  money_recurring_cost: { table: 'moneyRecurringCosts', label: 'name' },
   sales_price_categories: { table: 'salesPriceCategories', label: 'name' },
 };
 

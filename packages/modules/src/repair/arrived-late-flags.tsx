@@ -13,10 +13,12 @@ import {
   type platformModule,
 } from '@bolusi/core';
 
-import { SALES_CONFLICT_KEY, SALES_PERMISSION } from '../sales/constants.js';
+import { SALES_CONFLICT_KEY, SALES_DOCUMENT_KIND, SALES_PERMISSION } from '../sales/constants.js';
 import { flaggedTickets } from './below-list-flags.js';
 import { REPAIR_CONFLICT_KEY } from './constants.js';
+import type { NamedRecordRef } from '../screen-kit/record-links.js';
 import { warrantyUntil } from './intake-options.js';
+import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { RepairRuntime } from './runtime.js';
 
 export interface ArrivedLate {
@@ -37,6 +39,8 @@ export interface ArrivedLate {
   /** When its phone had last synced before; null when the server does not know. */
   readonly syncedAt: number | null;
   readonly by: string | null;
+  /** What it is on: the sale, or the claim's servisan. */
+  readonly record: NamedRecordRef;
 }
 
 function timing(conflict: ConflictRow): Pick<ArrivedLate, 'arrivedAt' | 'syncedAt'> {
@@ -89,6 +93,7 @@ async function salesArrivedLate(
         at: record.at,
         deadline: record.deadline,
         by: record.byName,
+        record: { kind: SALES_DOCUMENT_KIND, id: record.saleId, at: record.at },
         ...timing(conflict),
       },
     ];
@@ -115,6 +120,7 @@ async function repairArrivedLate(
         at: ticket.createdAt,
         deadline: claimOf === null ? null : warrantyUntil(claimOf.repairTypes, claimOf.returnedAt),
         by: detail?.createdByName ?? null,
+        record: { kind: REPAIR_DOCUMENT_KIND, id: ticket.id },
         ...timing(conflict),
       };
     }),

@@ -56,10 +56,11 @@ import {
   factsLine,
   bankRoute,
   historyLine,
+  isPayout,
   recordTitle,
   historyPlaceOptions,
   historyPlaces,
-  opensDocument,
+  entryLink,
   voidAbilities,
   voidable,
   type DocumentOpener,
@@ -147,7 +148,7 @@ export function KasHistory({
           data.accounts,
           data.drawers,
           data.categories,
-          entry.documentId === null ? null : (data.customers.get(entry.documentId) ?? null),
+          data.parties.get(entry.id)?.name ?? null,
         );
 
   // "Unduh Excel": the whole day the search and filters let through, read again when the list
@@ -161,7 +162,7 @@ export function KasHistory({
         whole.accounts,
         whole.drawers,
         whole.categories,
-        entry.documentId === null ? null : (whole.customers.get(entry.documentId) ?? null),
+        whole.parties.get(entry.id)?.name ?? null,
       );
     return listDownload(
       moneySheet(`${tm('money.history.title')} · ${paperDate(day)}`, lineIn),
@@ -318,7 +319,7 @@ export function KasHistory({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows: all, more, customers, accounts, drawers, categories }) => {
+        {({ rows: all, more, parties, accounts, drawers, categories }) => {
           const rows = viewRows(
             all,
             tableView(picked, {
@@ -342,20 +343,25 @@ export function KasHistory({
                     accounts,
                     drawers,
                     categories,
-                    entry.documentId === null ? null : (customers.get(entry.documentId) ?? null),
+                    parties.get(entry.id)?.name ?? null,
                   );
+                  const paidTo = isPayout(entry.kind)
+                    ? (parties.get(entry.id)?.name ?? null)
+                    : null;
                   const standing = entry.voidedAt === null;
                   const asked = standing && asks.waiting.has(entry.id);
                   const turnedDown = standing ? asks.rejected.get(entry.id) : undefined;
                   return (
                     <AmountRow
                       key={entry.id}
-                      label={tm(line.label)}
+                      // Who a kasbon, a pay or a supplier's money went to is part of what it is, apart
+                      // from whoever recorded it.
+                      label={[tm(line.label), paidTo].filter((part) => part !== null).join(' · ')}
                       // The facts run the row's width under the label and amount; a count's
                       // difference and the figure first checked each say themselves on a line.
                       detail={factsLine([
                         formatTime(entry.createdAt),
-                        ...line.details,
+                        ...line.details.filter((fact) => fact !== paidTo),
                         entry.receipt === null ? null : tm('money.history.hasReceipt'),
                         asked ? tm('money.void.waiting') : null,
                         !asked && turnedDown !== undefined ? approvalByLine(turnedDown) : null,
@@ -373,14 +379,7 @@ export function KasHistory({
                             }
                           : !asked && voidable(entry, can)
                             ? () => onVoid(entry, false)
-                            : opensDocument(entry, openDocument)
-                              ? () =>
-                                  openDocument.open({
-                                    kind: entry.documentKind!,
-                                    id: entry.documentId!,
-                                    at: entry.createdAt,
-                                  })
-                              : undefined
+                            : entryLink(entry, parties.get(entry.id), openDocument)?.open
                       }
                       freshId={entry.id}
                       testID={`${testID}.entry.${entry.id}`}
@@ -455,6 +454,9 @@ export function VoidPaymentStep({
     onRegisterDiscardGuard,
     testID,
   });
+  const parties = useMoneyQuery((rt) => rt.partiesOf([entry]), `party:${entry.id}`);
+  const party = parties.status === 'ready' ? parties.data.get(entry.id) : undefined;
+  const link = entryLink(entry, party, openDocument);
   const drawers = useStoreDrawers();
   // A tap on a record opens it to read; cancelling it is a choice made here, never the landing.
   const [cancelling, setCancelling] = useState(startCancelling);
@@ -485,38 +487,21 @@ export function VoidPaymentStep({
     >
       <Amount value={entry.amount} size="title" testID={`${testID}.amount`} />
       <Text style={styles.muted}>
-        {[
-          customer,
-          method,
-          // The servisan or sale has its own line below when it opens from here.
-          opensDocument(entry, openDocument) ? null : entry.documentLabel,
-          formatDayTime(entry.createdAt),
-        ]
-          .filter((part) => part !== null && part !== '')
+        {[party?.name ?? customer, method, entry.documentLabel, formatDayTime(entry.createdAt)]
+          // What it opens has its own line below.
+          .filter((part) => part !== null && part !== '' && part !== link?.label)
           .join(' · ')}
       </Text>
-      {!opensDocument(entry, openDocument) ? null : (
+      {link === null ? null : (
         <View style={styles.gap}>
           <Fact
-            label={tm('money.history.bill')}
-            value={entry.documentLabel ?? ''}
-            action={
-              <TextButton
-                label={tm('money.history.openBill')}
-                accessibilityLabel={tm('money.history.openDocument', {
-                  label: entry.documentLabel ?? '',
-                })}
-                onPress={() =>
-                  openDocument.open({
-                    kind: entry.documentKind!,
-                    id: entry.documentId!,
-                    at: entry.createdAt,
-                  })
-                }
-                edge="end"
-                testID={`${testID}.document`}
-              />
-            }
+            label={tm(entry.documentKind === null ? 'money.history.party' : 'money.history.bill')}
+            value={link.label}
+            opens={{
+              label: tm('money.history.openDocument', { label: link.label }),
+              onPress: link.open,
+              testID: `${testID}.document`,
+            }}
             wide
             testID={`${testID}.bill`}
           />
