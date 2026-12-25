@@ -87,6 +87,8 @@ export function CountSheet({
     () => (printedAt === null ? null : sheetNumbers(all, printedAt)),
     [all, printedAt],
   );
+  const linesNow = useRef(all);
+  linesNow.current = all;
   const frameRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<VirtualListHandle>(null);
   const synonyms = useShopSynonyms();
@@ -245,6 +247,10 @@ export function CountSheet({
                   jump(itemId);
                 }}
                 onNotCount={setNotCount}
+                savedNow={(rusak) => {
+                  const now = linesNow.current.find((line) => line.itemId === entry.line.itemId);
+                  return now === undefined ? null : shownCount(now, rusak ? 'rusak' : 'stock');
+                }}
                 onNext={() => focusAfter(entry.line.itemId)}
                 testId={`${testId}.line.${entry.line.itemId}`}
               />
@@ -393,6 +399,8 @@ interface BoxActions {
   readonly onScanned: (itemId: string) => void;
   /** What was typed is no count: nothing is saved. */
   readonly onNotCount: (typed: string) => void;
+  /** The count the sheet holds now, also once this box is no longer drawn. */
+  readonly savedNow: (rusak: boolean) => number | null;
 }
 
 /**
@@ -411,6 +419,7 @@ function CountBox({
   scanned,
   onScanned,
   onNotCount,
+  savedNow,
   onNext,
   testId,
 }: BoxActions & {
@@ -431,6 +440,8 @@ function CountBox({
   const select = useSelectOnFocus<HTMLInputElement>({});
   // A count saved elsewhere (another device, a recount) shows here unless this box is mid-edit.
   const editing = useRef(false);
+  // The saved count it was typed over.
+  const over = useRef<number | null>(null);
   // The number last sent: Enter saves and moves on, and the blur that follows must not save again.
   const sent = useRef<string | null>(null);
   useEffect(() => {
@@ -470,7 +481,12 @@ function CountBox({
   };
   // A row scrolled out of sight is no longer drawn, and its box never blurs: save it as it goes.
   const leaving = useRef(commit);
-  leaving.current = commit;
+  leaving.current = () => {
+    // Counted by someone else meanwhile, which is also how a row leaves "Belum dihitung": what is
+    // half typed never replaces their count.
+    if (savedNow(rusak) !== over.current) editing.current = false;
+    return commit();
+  };
   useEffect(() => () => void leaving.current(), []);
 
   const width = rusak ? 'w-20' : 'w-24';
@@ -498,6 +514,7 @@ function CountBox({
         title={ti('inventory.opname.sheet.hint')}
         value={typed}
         onChange={(event) => {
+          if (!editing.current) over.current = savedCount;
           editing.current = true;
           setWrong(false);
           setTyped(event.target.value);
