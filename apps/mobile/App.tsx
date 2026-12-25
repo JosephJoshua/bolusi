@@ -2467,6 +2467,8 @@ export default function App(props: AppProps): React.JSX.Element {
       // A month of a monthly cost opens Kas's store-cost form filled in.
       if (target.place === 'kas' && target.cost !== undefined) {
         setKasOpen({ nonce, target: { kind: 'move', prefill: target.cost } });
+      } else if (target.place === 'kas' && target.entry !== undefined) {
+        setKasOpen({ nonce, target: { kind: 'void', entry: target.entry } });
       }
       if (target.place === 'kas' || target.place === 'sell') {
         selectTab(target.place, 'attention');

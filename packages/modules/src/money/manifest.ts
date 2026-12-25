@@ -103,6 +103,7 @@ import {
   moneyRecurringSettledTable,
   recurringCostsQuery,
   recurringDueQuery,
+  recurringTwiceQuery,
 } from './recurring.js';
 import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
@@ -368,6 +369,7 @@ function moneyManifest(
     queries: {
       recurringCosts: recurringCostsQuery,
       recurringDue: recurringDueQuery,
+      recurringTwice: recurringTwiceQuery,
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,
       customerDeposit: createCustomerDepositQuery(sources),

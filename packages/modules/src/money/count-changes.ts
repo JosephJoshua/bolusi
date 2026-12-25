@@ -10,9 +10,17 @@ import {
 } from '@bolusi/core';
 
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from './constants.js';
-import { BUILT_IN_CATEGORY_LISTS, accountLabel, historyLine, type HistoryLine } from './kas.js';
+import {
+  BUILT_IN_CATEGORY_LISTS,
+  accountLabel,
+  historyLine,
+  voidAbilities,
+  voidable,
+  type HistoryLine,
+} from './kas.js';
 import type { MoneyEntryRow } from './queries.js';
 import type { MoneyModule } from './manifest.js';
+import type { RecurringTwice } from './recurring.js';
 
 /** The platform's conflicts, as a screen reads and acknowledges them. */
 export type ConflictsPort = ModulePort<typeof platformModule>;
@@ -27,6 +35,8 @@ export interface CountChange {
   readonly closed: { readonly name: string; readonly into: boolean } | null;
   /** What the cost's nota says, for a cost flagged against its nota; null otherwise. */
   readonly nota: { readonly totalRp: number | null; readonly date: string | null } | null;
+  /** This person may cancel the record in Kas, or ask an owner to. */
+  readonly cancellable: boolean;
 }
 
 /** The kinds of money record the server flags, by the conflict that flags them. */
@@ -77,6 +87,10 @@ export async function readCountChanges(
     ...accounts.rows.filter((row) => !row.active).map((row) => `account:${row.id}`),
     ...drawers.rows.filter((row) => !row.active).map((row) => row.ref),
   ]);
+  const abilities = voidAbilities(
+    (permission) => money.hasPermission(permission),
+    (permission) => money.limitOf(permission),
+  );
   return flagged.flatMap((row) => {
     const entry = byId.get(row.entityId);
     if (entry === undefined) return [];
@@ -98,6 +112,56 @@ export async function readCountChanges(
                 into: deposited || (line.signed ?? -1) > 0,
               },
         nota: row.nota,
+        cancellable: voidable(entry, abilities),
+      },
+    ];
+  });
+}
+
+/** A monthly cost recorded for a month that was already done: what it paid, and what had done it. */
+export interface RecurringTwiceChange {
+  readonly change: CountChange;
+  /** "Sewa ruko". */
+  readonly name: string;
+  /** `2026-12`. */
+  readonly month: string;
+  /** The first other cost that still stands for that month; null when none does any more. */
+  readonly other: MoneyEntryRow | null;
+  readonly skipped: RecurringTwice['skipped'];
+}
+
+/** The monthly costs recorded twice still to be checked, as `readCountChanges` reads them. */
+export async function readRecurringTwice(
+  money: ModulePort<MoneyModule>,
+  conflicts: ConflictsPort | undefined,
+): Promise<readonly RecurringTwiceChange[] | null> {
+  const changes = await readCountChanges(money, conflicts, MONEY_CONFLICT_KEY.recurringTwice);
+  if (changes === null || changes.length === 0) return changes === null ? null : [];
+  const months = (
+    await money.query('recurringTwice', { entryIds: changes.map(({ entry }) => entry.id) })
+  ).rows;
+  const firsts = months.flatMap(({ others }) => others.slice(0, 1));
+  const others =
+    firsts.length === 0
+      ? []
+      : (
+          await money.query('moneyEntries', {
+            from: 0,
+            to: Number.MAX_SAFE_INTEGER,
+            ids: firsts,
+            limit: SHOWN_MAX,
+          })
+        ).rows;
+  return changes.flatMap((change) => {
+    const paid = months.find(({ entryId }) => entryId === change.entry.id);
+    if (paid === undefined) return [];
+    return [
+      {
+        change,
+        name: paid.name,
+        month: paid.month,
+        other: others.find((entry) => entry.id === paid.others[0]) ?? null,
+        skipped: paid.skipped,
       },
     ];
   });

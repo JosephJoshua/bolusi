@@ -1011,7 +1011,7 @@ describe('cancelling a payment, asked from Kas', () => {
     await h.money('voidPayment', { entryId: first, reason: 'Salah metode' }, h.storeOwnerId);
     // Rp 20.000 alone fits the manager's Rp 30.000; with the Rp 15.000 cancelled before, it does not.
     const counted = await h.moneyQuery('voidCount', { entryId: second }, h.managerId);
-    expect(counted.rows).toEqual([{ counted: 35_000 }]);
+    expect(counted.rows).toEqual([{ counted: 35_000, matched: null }]);
     await expect(
       h.money('voidPayment', { entryId: second, reason: 'Salah' }, h.managerId),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });

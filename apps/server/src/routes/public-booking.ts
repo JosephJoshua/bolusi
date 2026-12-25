@@ -30,11 +30,10 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { enforceBucket, ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
-import { lockTenantCounter } from '../oplog/server-seq.js';
 import { sendBookingRequested } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { idOfRequest } from '../request-id.js';
-import { recordPublicWrite } from '../sync/public-write.js';
+import { writeAsServer } from '../sync/server-writes.js';
 
 /** Page loads per IP per minute: many customers share one carrier address. */
 export const PUBLIC_BOOKING_IP_PER_MINUTE = 60;
@@ -103,43 +102,43 @@ export function createPublicBookingRouter(deps: ServerDeps) {
       const request = c.req.valid('json');
       const { tenantId, storeId } = link;
       const bookingId = idOfRequest(['booking', link.code], request.key);
-      const recorded = await deps.tenantPushQueue(tenantId, () =>
-        deps.forTenant(tenantId, async (db) => {
-          // The push pipeline's lock order: the tenant counter, then the system chain.
-          await lockTenantCounter(db, tenantId);
-          const repairDb = db as unknown as RepairDb;
-          if (await bookingRecorded(repairDb, link, bookingId)) return false;
-          const write = await bookingRequestWrite(repairDb, link, request, deps.now());
-          if (write.kind === 'refused') {
-            throw new ApiError('CHANGE_REFUSED', { reason: write.reason });
-          }
-          // Only requests that would be recorded count: a corrected form is never held back.
-          enforceBucket(
-            deps.perIpStore,
-            `booking-link:${link.code}`,
-            PUBLIC_BOOKINGS_PER_LINK_PER_MINUTE,
-            deps.now(),
-          );
-          const { allowed } = deps.perIpStore.consume(
-            `booking-hour:${link.code}:${ipRateKey(deps.clientIp(c))}`,
-            PUBLIC_BOOKINGS_PER_IP_PER_HOUR,
-            deps.now(),
-            HOUR_MS,
-          );
-          if (!allowed) throw new ApiError('CHANGE_REFUSED', { reason: 'busy' });
-          const taken = await recordPublicWrite(deps, db, tenantId, {
+      const recorded = await writeAsServer(deps, tenantId, async (db, record) => {
+        const repairDb = db as unknown as RepairDb;
+        if (await bookingRecorded(repairDb, link, bookingId)) return false;
+        const write = await bookingRequestWrite(repairDb, link, request, deps.now());
+        if (write.kind === 'refused') {
+          throw new ApiError('CHANGE_REFUSED', { reason: write.reason });
+        }
+        // Only requests that would be recorded count: a corrected form is never held back.
+        enforceBucket(
+          deps.perIpStore,
+          `booking-link:${link.code}`,
+          PUBLIC_BOOKINGS_PER_LINK_PER_MINUTE,
+          deps.now(),
+        );
+        const { allowed } = deps.perIpStore.consume(
+          `booking-hour:${link.code}:${ipRateKey(deps.clientIp(c))}`,
+          PUBLIC_BOOKINGS_PER_IP_PER_HOUR,
+          deps.now(),
+          HOUR_MS,
+        );
+        if (!allowed) throw new ApiError('CHANGE_REFUSED', { reason: 'busy' });
+        await record(
+          {
             storeId,
             type: REPAIR_OP.bookingRequested,
             entityType: REPAIR_BOOKING_ENTITY,
             entityId: bookingId,
             schemaVersion: 1,
             payload: write.payload,
-          });
+          },
           // The page was turned off between the lookup and the write.
-          if (!taken) throw new ApiError('NOT_FOUND');
-          return true;
-        }),
-      );
+          () => {
+            throw new ApiError('NOT_FOUND');
+          },
+        );
+        return true;
+      });
       if (recorded) {
         announceChange(deps, [{ tenantId, storeId }]);
         deps.deliveryDispatcher.dispatch(() =>

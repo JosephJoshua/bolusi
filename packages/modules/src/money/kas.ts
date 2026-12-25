@@ -478,7 +478,7 @@ const HANDOVER_REFUND_WORDS = new Set([
   'Rest of the DP returned at handover',
 ]);
 
-function reasonText(reason: string | null): string | null {
+export function reasonText(reason: string | null): string | null {
   return reason !== null && HANDOVER_REFUND_WORDS.has(reason)
     ? tm('money.history.handoverRefund')
     : reason;
@@ -1279,9 +1279,14 @@ export interface CostPrefill {
   readonly receipt?: MediaRef | null | undefined;
 }
 
-/** What another place may open on Kas: Tutup kas, or Uang keluar filled in (a Tanya AI draft). */
+/**
+ * What another place may open on Kas: Tutup kas, Uang keluar filled in (a Tanya AI draft), or a
+ * record to read and cancel.
+ */
 export type KasOpenTarget =
-  { readonly kind: 'count' } | { readonly kind: 'move'; readonly prefill: CostPrefill };
+  | { readonly kind: 'count' }
+  | { readonly kind: 'move'; readonly prefill: CostPrefill }
+  | { readonly kind: 'void'; readonly entry: MoneyEntryRow };
 
 /** Which documents the host app opens, and how: a record's code becomes a link to it. */
 export type DocumentOpener = RecordOpener;

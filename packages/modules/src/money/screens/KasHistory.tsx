@@ -39,7 +39,7 @@ import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 
-import { MAX_REASON } from '../constants.js';
+import { CASH_ACCOUNT, MAX_REASON } from '../constants.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -60,6 +60,7 @@ import {
   historyPlaceOptions,
   historyPlaces,
   opensDocument,
+  reasonText,
   voidAbilities,
   voidable,
   type DocumentOpener,
@@ -459,7 +460,8 @@ export function VoidPaymentStep({
   const [cancelling, setCancelling] = useState(startCancelling);
   const named = accounts.status === 'ready' ? accounts.data : [];
   const method =
-    bankRoute(entry, named, drawers) ?? accountLabel(entry.account ?? '', named, drawers);
+    bankRoute(entry, named, drawers) ??
+    accountLabel(entry.account ?? entry.drawer ?? CASH_ACCOUNT, named, drawers);
 
   return (
     <FlowScreen
@@ -488,6 +490,7 @@ export function VoidPaymentStep({
           method,
           // The servisan or sale has its own line below when it opens from here.
           opensDocument(entry, openDocument) ? null : entry.documentLabel,
+          reasonText(entry.reason),
           formatDayTime(entry.createdAt),
         ]
           .filter((part) => part !== null && part !== '')
@@ -558,6 +561,11 @@ function CancelFields({
 }): React.JSX.Element {
   return (
     <>
+      {ask.warning === null ? null : (
+        <Text style={styles.warning} accessibilityRole="alert" testID={`${testID}.matched`}>
+          {ask.warning}
+        </Text>
+      )}
       <Text style={styles.body}>{explain}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>
@@ -601,6 +609,7 @@ const styles = StyleSheet.create({
   receipt: { height: 360, marginBottom: space.md },
   more: { marginTop: space.lg },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  warning: { ...type.body, fontWeight: '600', color: color.warning, marginTop: space.lg },
   body: { ...type.body, color: color.text, marginTop: space.lg },
   gap: { marginTop: space.lg },
 });

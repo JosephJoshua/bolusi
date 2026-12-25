@@ -123,7 +123,8 @@ type Task =
   | {
       readonly kind: 'void';
       readonly entry: MoneyEntryRow;
-      readonly accounts: readonly PaymentAccountRow[];
+      /** Those of the list it was opened from; the day's own for one another place opened. */
+      readonly accounts?: readonly PaymentAccountRow[] | undefined;
     };
 
 export interface KasPageProps {
@@ -340,7 +341,7 @@ export function KasPage({
       {task?.kind === 'void' ? (
         <VoidPaymentDialog
           entry={task.entry}
-          accounts={task.accounts}
+          accounts={task.accounts ?? day.accounts}
           onDone={close}
           onAsked={() => {
             setNoticeEntryId(task.entry.id);

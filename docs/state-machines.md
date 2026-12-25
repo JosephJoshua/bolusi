@@ -333,6 +333,14 @@ stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
 (`depositSettled`). Cancelling that kasbon opens it again. A bank deposit is
 outside the cash-out day limit.
 
+A month of a monthly cost (Biaya rutin) is settled by the store cost recorded in the same
+command, at most one month ahead, or skipped by an owner. The server also flags for Perlu
+dicek (`sync/money-conflicts.ts`): the second cost recorded for a month already paid, or
+skipped by someone else; a payment cancelled after it or its settlement was ticked
+`matched`; a count that shrinks an unsettled difference, also when the earlier count
+comes in later; and cash out dated before a day its device had already reached, once what
+came in from that person and drawer that day is above the drawer's day limit.
+
 **QRIS charge** (server): `open` (10 min) → `paid` (webhook, sweep or device
 check records the payment as the system device), `cancelled` by the counter
 (still payable until it expires; a late payment shows as an overpayment), or

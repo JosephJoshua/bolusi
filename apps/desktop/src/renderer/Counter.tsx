@@ -2144,6 +2144,12 @@ function CounterPages({
             go({ kind: 'purchasing', orderId });
           }}
           onOpenPay={visiting || !showsPay ? undefined : (userId) => go({ kind: 'pay', userId })}
+          onOpenEntry={
+            visiting
+              ? undefined
+              : (entry) =>
+                  go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'void', entry } } })
+          }
           onOpenReport={
             visiting || overview === undefined
               ? undefined

@@ -52,6 +52,12 @@ export function recurringDueOn(month: string, dueDay: number): string {
   return `${month}-${String(dueDay).padStart(2, '0')}`;
 }
 
+/** The cost's next month to pay at `at`: this month until its due day has come, then the one after. */
+export function recurringNextMonth(dueDay: number, at: number): string {
+  const thisMonth = storeMonth(at);
+  return recurringDueOn(thisMonth, dueDay) > storeDayOf(at) ? thisMonth : addMonths(thisMonth, 1);
+}
+
 /** Where `month` of `cost` stands at `at`. */
 export function recurringMonthStage(input: {
   readonly cost: {

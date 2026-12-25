@@ -499,6 +499,33 @@ export default tseslint.config(
     },
   },
   {
+    // An op the server writes itself is flagged and followed up like a pushed one, which
+    // sync/server-writes.ts does; appending one directly would skip both.
+    name: 'bolusi/server-writes',
+    files: ['apps/server/src/**/*.ts'],
+    ignores: [
+      'apps/server/src/oplog/**',
+      'apps/server/src/sync/server-writes.ts',
+      'apps/server/src/sync/system-writes.ts',
+      'apps/server/src/sync/conflict-detection.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/oplog/system-op.js', '**/oplog/index.js'],
+              importNames: ['appendSystemOp'],
+              message:
+                'Record server ops through writeAsServer (sync/server-writes.ts), so conflict detection and the follow-ups run on them.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     name: 'bolusi/oplog-no-http',
     files: ['apps/server/src/oplog/**/*.ts'],
     rules: {

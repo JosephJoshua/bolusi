@@ -566,23 +566,53 @@ async function latestCount(
  * That covers a blind check counted again in the form and a fresh count made later. Asked on the
  * server, after the count is in the records.
  */
-export async function countShrankUnsettled(db: Db, op: SignedOperation): Promise<boolean> {
-  if (op.storeId === null) return false;
+export async function countShrankUnsettled(
+  db: Db,
+  storeId: string,
+  countId: string,
+): Promise<boolean> {
   const count = await db
     .selectFrom('moneyEntries')
     .select(['id', 'amount', 'drawer', 'createdAt'])
-    .where('id', '=', op.entityId)
+    .where('id', '=', countId)
+    .where('storeId', '=', storeId)
     .where('kind', '=', 'cash_counted')
     .executeTakeFirst();
   if (count === undefined) return false;
   const drawer = count.drawer ?? CASH_ACCOUNT;
   const createdAt = Number(count.createdAt);
-  const before = await latestCount(db, op.storeId, drawer, createdAt, count.id);
+  const before = await latestCount(db, storeId, drawer, createdAt, count.id);
   if (before === null || before.settled || before.difference === 0) return false;
   const difference =
-    Number(count.amount) -
-    (await countExpected(db, op.storeId, drawer, { id: count.id, createdAt }));
+    Number(count.amount) - (await countExpected(db, storeId, drawer, { id: count.id, createdAt }));
   return before.difference < 0 ? difference > before.difference : difference < before.difference;
+}
+
+/** The drawer's count right after this one, with who made it; null when it is the latest. */
+export async function countAfter(
+  db: Db,
+  storeId: string,
+  countId: string,
+): Promise<{ readonly id: string; readonly createdBy: string } | null> {
+  const next = await db
+    .selectFrom('moneyEntries as n')
+    .innerJoin('moneyEntries as c', (join) => join.onRef('c.storeId', '=', 'n.storeId'))
+    .select(['n.id', 'n.createdBy'])
+    .where('c.id', '=', countId)
+    .where('c.storeId', '=', storeId)
+    .where('c.kind', '=', 'cash_counted')
+    .where('n.kind', '=', 'cash_counted')
+    .where(sql<boolean>`COALESCE(n.drawer, 'cash') = COALESCE(c.drawer, 'cash')`)
+    .where((eb) =>
+      eb.or([
+        eb('n.createdAt', '>', eb.ref('c.createdAt')),
+        eb.and([eb('n.createdAt', '=', eb.ref('c.createdAt')), eb('n.id', '>', eb.ref('c.id'))]),
+      ]),
+    )
+    .orderBy('n.createdAt')
+    .orderBy('n.id')
+    .executeTakeFirst();
+  return next ?? null;
 }
 
 /**
@@ -987,6 +1017,44 @@ export async function cashedOut(
   return Number(row?.total ?? 0);
 }
 
+/** Whether an owner approved this person's request for exactly this cash-out beforehand. */
+export async function cashOutApproved(
+  db: Db,
+  out: {
+    readonly id: string;
+    readonly tenantId: string;
+    readonly storeId: string;
+    readonly userId: string;
+    readonly kind: string;
+    readonly amount: number;
+    readonly drawer: string;
+    readonly account: string | null;
+  },
+): Promise<boolean> {
+  const permits = await approvedPermitInputs(db as unknown as Kysely<never>, {
+    tenantId: out.tenantId,
+    storeId: out.storeId,
+    kind: MONEY_APPROVAL_KIND.cashOut,
+    targetId: out.id,
+    requestedBy: out.userId,
+  });
+  return permits.some((input) => {
+    const asked = input as {
+      kind?: unknown;
+      amount?: unknown;
+      drawer?: unknown;
+      account?: unknown;
+    };
+    return (
+      asked.kind === out.kind &&
+      (asked.drawer ?? CASH_ACCOUNT) === out.drawer &&
+      (asked.account ?? null) === out.account &&
+      typeof asked.amount === 'number' &&
+      out.amount <= asked.amount
+    );
+  });
+}
+
 /**
  * Cash out for the owner or a store cost is held to the drawer's limit over a store day (a bank
  * deposit is not, `CASH_OUT_KINDS`): what this person took out of that drawer that day, for the
@@ -1021,29 +1089,8 @@ async function requireCashOutAllowed(
     before: storeDayBounds(Math.max(op.timestamp, received)).end,
   });
   if (earlier + move.amount <= limit) return;
-  const permits = await approvedPermitInputs(ctx.db as unknown as Kysely<never>, {
-    tenantId: op.tenantId,
-    storeId: storeOf(op),
-    kind: MONEY_APPROVAL_KIND.cashOut,
-    targetId: op.entityId,
-    requestedBy: op.userId,
-  });
-  const permitted = permits.some((input) => {
-    const asked = input as {
-      kind?: unknown;
-      amount?: unknown;
-      drawer?: unknown;
-      account?: unknown;
-    };
-    return (
-      asked.kind === move.kind &&
-      (asked.drawer ?? CASH_ACCOUNT) === move.drawer &&
-      (asked.account ?? null) === move.account &&
-      typeof asked.amount === 'number' &&
-      move.amount <= asked.amount
-    );
-  });
-  if (permitted) return;
+  const out = { ...move, id: op.entityId, tenantId: op.tenantId, storeId: storeOf(op) };
+  if (await cashOutApproved(ctx.db, { ...out, userId: op.userId })) return;
   throw refuse('cashOutNeedsApproval', {
     code: 'PERMISSION_DENIED',
     details: {

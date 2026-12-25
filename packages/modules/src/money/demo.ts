@@ -29,7 +29,12 @@ import { feeOn, QRIS_FEES, withRate, type MethodFee, type Rate } from './bank-fe
 import { isBankMove } from './bank-moves.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
-import { demoCardMachines, demoCardPayments, demoCardSettlements } from './demo-cards.js';
+import {
+  demoMatchedAs,
+  demoCardMachines,
+  demoCardPayments,
+  demoCardSettlements,
+} from './demo-cards.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
   demoAccountVisible,
@@ -308,6 +313,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     createdBy: 'u-siti',
     createdAt: now,
     voidedBy: null,
+    voidedByName: null,
     voidedAt: null,
     voidReason: null,
     relatedEntryId: null,
@@ -828,6 +834,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     entries[at] = {
       ...entries[at]!,
       voidedBy: options.actor(),
+      voidedByName: options.nameOf?.(options.actor()) ?? null,
       voidedAt: clock.tick(),
       voidReason: reason,
     };
@@ -1086,6 +1093,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         ...entries[at]!,
         voidedAt: clock.tick(),
         voidedBy: options.actor(),
+        voidedByName: options.nameOf?.(options.actor()) ?? null,
         voidReason: reason,
       };
       notify();
@@ -1248,6 +1256,32 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([{ ...categories }]);
         case 'recurringCosts':
           return page(recurringInOrder());
+        case 'recurringTwice':
+          return page(
+            settledMonths.flatMap((own) => {
+              const asked = (input['entryIds'] as readonly string[]).includes(own.entryId ?? '');
+              const entry = entries.find((e) => e.id === own.entryId);
+              if (!asked || entry === undefined) return [];
+              const others = settledMonths.flatMap((row) =>
+                row.recurringId === own.recurringId &&
+                row.month === own.month &&
+                row.entryId !== null &&
+                row.entryId !== own.entryId &&
+                entries.some((e) => e.id === row.entryId && e.voidedAt === null)
+                  ? [row.entryId]
+                  : [],
+              );
+              return [
+                {
+                  entryId: entry.id,
+                  name: recurring.find((row) => row.id === own.recurringId)?.name ?? '',
+                  month: own.month,
+                  others,
+                  skipped: null,
+                },
+              ];
+            }),
+          );
         case 'recurringDue':
           return page(
             recurringInOrder()
@@ -1393,7 +1427,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 e.kind === 'charge_reduced',
             )
             .reduce((sum, e) => sum + e.amount, 0);
-          return page([{ counted: earlier + entry.amount }]);
+          return page([
+            { counted: earlier + entry.amount, matched: demoMatchedAs(entries, entry) },
+          ]);
         }
         case 'moneyEntries': {
           const from = Number(input['from']);

@@ -191,6 +191,24 @@ export const MONEY_CONFLICT_KEY = {
    */
   cardAfterMatch: 'money.card_after_match',
   /**
+   * A payment cancelled after it was found in the bank statement, or after the card settlement that
+   * covers it was matched: the money did come in, so the books now miss it. Whoever cancelled may
+   * well be right (a payment typed twice), so it stands and is looked at.
+   */
+  voidedAfterMatch: 'money.voided_after_match',
+  /**
+   * A monthly cost recorded for a month already paid by another store cost, or skipped by someone
+   * else, on a device that had not heard of it. Both stand, since both may have paid; an owner
+   * cancels one or gets the money back.
+   */
+  recurringTwice: 'money.recurring_twice',
+  /**
+   * Cash taken out under an earlier day than the same device had already stamped, by one person from
+   * one drawer, where what the server got from them that day is above the drawer's limit for a day.
+   * A device that was offline for days stamps them in order; only a clock set back does this.
+   */
+  cashOutBackdated: 'money.cash_out_backdated',
+  /**
    * Money recorded offline through an account or drawer another device had turned off meanwhile: it
    * stands (rules.ts `accountUsed`), under the refusal's own key. An owner checks where it went.
    */

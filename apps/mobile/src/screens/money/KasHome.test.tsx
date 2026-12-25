@@ -3,6 +3,8 @@
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog, type MoneyRuntime } from '@bolusi/modules/money/screens';
+import type { KasOpenTarget, MoneyEntryRow } from '@bolusi/modules/money';
+import type { PlaceOpen } from '@bolusi/modules/screen-kit';
 import { moneyRuntimeOf } from '@bolusi/modules/repair/screens';
 import { afterEach, describe, expect, test } from 'vitest';
 import { formatMoney } from '@bolusi/i18n';
@@ -44,7 +46,12 @@ function moneyRuntimeFor(harness: RepairHarness, userId: string): MoneyRuntime {
   return moneyRuntimeOf(repair, (id) => (id === harness.cashierId ? USER_NAMES.cashier : null));
 }
 
-function kasHome(harness: RepairHarness, userId: string, now: number): React.JSX.Element {
+function kasHome(
+  harness: RepairHarness,
+  userId: string,
+  now: number,
+  open?: PlaceOpen<KasOpenTarget>,
+): React.JSX.Element {
   return (
     <FontScaleProvider>
       <KasHome
@@ -52,6 +59,7 @@ function kasHome(harness: RepairHarness, userId: string, now: number): React.JSX
         now={() => now}
         syncChip={null}
         avatar={null}
+        open={open}
       />
     </FontScaleProvider>
   );
@@ -737,6 +745,45 @@ describe('Riwayat', () => {
       .executeTakeFirstOrThrow();
     return row.id!;
   }
+
+  test('a record another place opened reads first, and warns when its money was matched', async () => {
+    h = await openRepairScreenHarness(5471);
+    const { accountId } = (await h.money(
+      'saveAccount',
+      { kind: 'transfer', name: 'BCA' },
+      h.storeOwnerId,
+    )) as { accountId: string };
+    const { ticketId, ticketNumber } = (await h.run('openTicket', intake(h), h.cashierId)) as {
+      ticketId: string;
+      ticketNumber: string;
+    };
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'repair.ticket', id: ticketId, label: ticketNumber },
+        payments: [{ account: `account:${accountId}`, amount: 50_000, reference: '004512' }],
+      },
+      h.cashierId,
+    );
+    const { rows } = await h.moneyQuery('paymentChecks', {}, h.storeOwnerId);
+    const [entry] = rows as unknown as readonly MoneyEntryRow[];
+    await h.money('checkPayment', { entryId: entry!.id, outcome: 'matched' }, h.storeOwnerId);
+    ensureRepairCatalog();
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const screen = render(
+      kasHome(h, h.storeOwnerId, h.now(), {
+        nonce: 1,
+        target: { kind: 'void', entry: entry! },
+      }),
+    );
+    await settle();
+    expect(text(screen, 'money.void.amount')).toBe('Rp\u00A050.000');
+    expect(screen.query('money.void.matched')).toBeNull();
+    await press(screen, 'money.void.start');
+    expect(plain(text(screen, 'money.void.matched'))).toBe(
+      'Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk.',
+    );
+  });
 
   test('an owner cancels a wrong payment with a reason; it stays, struck through', async () => {
     h = await openRepairScreenHarness(5412);

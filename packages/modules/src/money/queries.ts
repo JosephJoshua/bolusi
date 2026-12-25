@@ -12,7 +12,12 @@ import {
 } from '@bolusi/core';
 import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
-import { lockedSettlements, standingSettlements } from './card-windows.js';
+import {
+  lockedSettlements,
+  matchedAs,
+  standingSettlements,
+  type MatchedAs,
+} from './card-windows.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
@@ -215,6 +220,7 @@ export interface MoneyEntryRow {
   readonly createdByName: string | null;
   readonly createdAt: number;
   readonly voidedBy: string | null;
+  readonly voidedByName: string | null;
   readonly voidedAt: number | null;
   readonly voidReason: string | null;
   /** Confirmed by its provider (`xendit`): no statement check needed. */
@@ -295,6 +301,7 @@ function entryRow(
     createdByName: names.get(row['createdBy'] as string) ?? null,
     createdAt: Number(row['createdAt']),
     voidedBy: (row['voidedBy'] as string | null) ?? null,
+    voidedByName: names.get((row['voidedBy'] as string | null) ?? '') ?? null,
     voidedAt: num(row['voidedAt']),
     voidReason: (row['voidReason'] as string | null) ?? null,
     provider: (row['provider'] as PaymentProvider | null) ?? null,
@@ -426,12 +433,13 @@ export async function entryRows(
     readonly id: string;
     readonly createdBy: string;
     readonly checkedBy?: string | null;
+    readonly voidedBy?: string | null;
   }[],
 ): Promise<MoneyEntryRow[]> {
   const names = await userNames(
     qctx.db,
     rows.flatMap((row) =>
-      row.checkedBy == null ? [row.createdBy] : [row.createdBy, row.checkedBy],
+      [row.createdBy, row.checkedBy, row.voidedBy].filter((userId) => userId != null),
     ),
   );
   const drafted = await aiDraftedIds(
@@ -1214,6 +1222,7 @@ interface EntryPageRow {
   readonly createdAt: number;
   readonly createdBy: string;
   readonly checkedBy?: string | null;
+  readonly voidedBy?: string | null;
 }
 
 async function moneyEntriesHandler(
@@ -1618,6 +1627,12 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
 
 export const voidCountInput = z.object({ entryId: zUuid }).strict();
 
+/** What cancelling a payment means: what it counts, and whether its money was already found. */
+export interface VoidCount {
+  readonly counted: number;
+  readonly matched: MatchedAs | null;
+}
+
 /**
  * What cancelling this payment now would count against a limited role's limit, as its rule counts
  * it; none when it is not a payment of this store that still counts.
@@ -1630,7 +1645,7 @@ export function createVoidCountQuery(sources: MoneyDocumentSources) {
     handler: async (
       input: z.output<typeof voidCountInput>,
       qctx: Qctx,
-    ): Promise<QueryPage<{ readonly counted: number }>> => {
+    ): Promise<QueryPage<VoidCount>> => {
       const entry = await qctx.db
         .selectFrom('moneyEntries')
         .select(['id', 'amount', 'account', 'documentKind', 'documentId'])
@@ -1647,7 +1662,12 @@ export function createVoidCountQuery(sources: MoneyDocumentSources) {
         at: Number.MAX_SAFE_INTEGER,
       };
       return {
-        rows: [{ counted: await voidCounted(qctx.db, sources, scope, entry) }],
+        rows: [
+          {
+            counted: await voidCounted(qctx.db, sources, scope, entry),
+            matched: await matchedAs(qctx.db, storeOf(qctx), entry.id),
+          },
+        ],
         nextCursor: null,
       };
     },
