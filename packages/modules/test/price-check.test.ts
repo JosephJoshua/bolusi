@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { withoutValue } from '../src/inventory/price-check.js';
+import { withoutValue } from '../src/inventory/categories.js';
 
 describe('a product’s name from its option’s', () => {
   test('drops the option’s value wherever the name holds it', () => {

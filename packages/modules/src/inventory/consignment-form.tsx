@@ -5,7 +5,7 @@ import { formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
-import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../shared/rupiah.js';
+import { acceptsRupiahText, groupedRupiah, parseRupiah, rupiahDigits } from '../shared/rupiah.js';
 
 import type { ConsignorRow } from './consignment.js';
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from './constants.js';
@@ -124,7 +124,7 @@ export function useConsignmentForm(
     },
     payout: groupedRupiah(digits),
     setPayout: (typed) => {
-      if (acceptsRupiahText(typed, MAX_UNIT_COST)) setDigits(typed.replace(/\D/g, ''));
+      if (acceptsRupiahText(typed, MAX_UNIT_COST)) setDigits(rupiahDigits(typed));
     },
     supplierError:
       attempted && supplierId === null ? ti('inventory.consignment.supplierMissing') : undefined,

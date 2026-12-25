@@ -257,7 +257,7 @@ export function PartPane({
               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
-              {labels !== null && !row.archived ? (
+              {labels !== null && !row.archived && !row.service ? (
                 <Button
                   label={ti('inventory.label.action')}
                   onClick={() => {

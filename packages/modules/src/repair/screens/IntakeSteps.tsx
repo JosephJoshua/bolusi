@@ -2,6 +2,7 @@
  * The six intake steps the wizard walks through (IntakeWizard.tsx): each edits its part of the one
  * draft through `update` and shows the problems the wizard hands it.
  */
+import { rupiahDigits } from '../../shared/rupiah.js';
 import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { formatMoney, formatNumber, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
@@ -1102,7 +1103,7 @@ export function PriceStep({
           prefix={tn('repair.desk.currency')}
           value={amountText(intakeDownPayment(draft))}
           onChangeText={(text) => {
-            if (acceptsRupiahText(text)) update({ downPayment: text.replace(/\D/g, '') });
+            if (acceptsRupiahText(text)) update({ downPayment: rupiahDigits(text) });
           }}
           keyboardType="number-pad"
           selectTextOnFocus

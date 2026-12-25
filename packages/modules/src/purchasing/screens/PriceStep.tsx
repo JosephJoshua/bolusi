@@ -6,7 +6,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { acceptsRupiahText, parseRupiah, rupiahFieldText } from '../../shared/rupiah.js';
+import {
+  acceptsRupiahText,
+  parseRupiah,
+  rupiahDigits,
+  rupiahFieldText,
+} from '../../shared/rupiah.js';
 import { usePriceStock } from '../actions.js';
 import { tp } from '../i18n.js';
 import type { ReceiptCostRow } from '../queries.js';
@@ -55,7 +60,7 @@ export function PriceStep({
           value={rupiahFieldText(digits, MAX_UNIT_COST)}
           onChangeText={(next) => {
             if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-            setDigits(next.replace(/\D/g, ''));
+            setDigits(rupiahDigits(next));
           }}
           keyboardType="number-pad"
           selectTextOnFocus

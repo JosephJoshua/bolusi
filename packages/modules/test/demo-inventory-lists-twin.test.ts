@@ -412,6 +412,11 @@ const WATCHED: Readonly<Record<string, Watched<World>>> = {
   'itemCost, the battery': about('itemCost', battery),
   productOptions: { of, query: 'productOptions', input: (w) => ({ productIds: [w.productId] }) },
   importMatches: { of, query: 'importMatches' },
+  sameItems: {
+    of,
+    query: 'sameItems',
+    input: () => ({ names: ['BATERAI UJI'], barcodes: ['8991234500017', 'tidak ada'] }),
+  },
   itemReorders: {
     of,
     query: 'itemReorders',

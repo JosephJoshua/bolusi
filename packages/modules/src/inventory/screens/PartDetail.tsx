@@ -217,7 +217,7 @@ export function PartDetail({
               ) : undefined
             }
             more={
-              onLabels === undefined ? undefined : (
+              onLabels === undefined || part.service ? undefined : (
                 <Button
                   label={ti('inventory.label.action')}
                   variant="secondary"

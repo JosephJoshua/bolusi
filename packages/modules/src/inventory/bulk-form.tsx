@@ -11,6 +11,7 @@ import {
   bulkColumns,
   splitList,
   readRow,
+  type CellProblem,
   type BulkColumn,
   type FitMatch,
   type ReadRow,
@@ -18,7 +19,7 @@ import {
 import { valueKey } from './categories.js';
 import { INVENTORY_PERMISSION, MAX_ITEMS_PER_ADD, TAG_FACET } from './constants.js';
 import { ti } from './i18n.js';
-import type { CategoryRow, FacetValueRow } from './queries.js';
+import type { CategoryRow, FacetValueRow, SameItemRow } from './queries.js';
 import { useInventoryQuery, useInventoryRuntime } from './runtime.js';
 
 export interface BulkRow {
@@ -76,6 +77,85 @@ export async function lookUpFit(
   const pick = (o: { brand: string; model: string } | undefined) =>
     o === undefined ? null : { brand: o.brand, model: o.model };
   return { exact: pick(exact), near: exact === undefined ? pick(found[0]) : null };
+}
+
+/** Names or codes asked of the list at once: SQLite caps how many values one statement binds. */
+const ASKED_AT_ONCE = 200;
+
+/** The active items that already have a name or barcode of these rows, read once typing rests. */
+function useSameItems(rows: readonly ReadRow[]): readonly SameItemRow[] {
+  const [names, barcodes] = useMemo(() => {
+    const filled = rows.filter((row) => row.filled);
+    return [
+      [...new Set(filled.map(rowName).filter((name) => name !== ''))],
+      [...new Set(filled.flatMap(({ item }) => (item.barcode === null ? [] : [item.barcode])))],
+    ];
+  }, [rows]);
+  const found = useInventoryQuery<readonly SameItemRow[]>(
+    async (rt) => {
+      const pages: SameItemRow[] = [];
+      for (let at = 0; at < Math.max(names.length, barcodes.length); at += ASKED_AT_ONCE) {
+        const page = await rt.query('sameItems', {
+          names: names.slice(at, at + ASKED_AT_ONCE),
+          barcodes: barcodes.slice(at, at + ASKED_AT_ONCE),
+        });
+        pages.push(...page.rows);
+      }
+      return pages;
+    },
+    `bulk.same:${JSON.stringify([names, barcodes])}`,
+  );
+  return found.status === 'ready' ? found.data : NO_ITEMS;
+}
+const NO_ITEMS: readonly SameItemRow[] = [];
+
+const rowName = (row: ReadRow): string => (row.item.nameAuto ? row.builtName : row.item.name);
+
+/** Each row with a note where its name or barcode is another row's or already on the list. */
+export function markRepeats(
+  rows: readonly ReadRow[],
+  onList: readonly SameItemRow[],
+): readonly ReadRow[] {
+  const key = (text: string | null): string => (text === null ? '' : valueKey(text));
+  const names = new Map(onList.map((item) => [key(item.name), item.name]));
+  const codes = new Map(onList.map((item) => [key(item.barcode), item.name]));
+  const firstName = new Map<string, number>();
+  const firstCode = new Map<string, number>();
+  return rows.map((row, i) => {
+    if (!row.filled) return row;
+    const problems: Record<string, CellProblem> = { ...row.problems };
+    const note = (
+      column: 'name' | 'barcode',
+      value: string,
+      first: Map<string, number>,
+      listed: ReadonlyMap<string, string>,
+    ): void => {
+      if (value === '') return;
+      const before = first.get(value);
+      if (before === undefined) first.set(value, i);
+      if (problems[column] !== undefined) return;
+      const item = listed.get(value);
+      if (before !== undefined) {
+        problems[column] = {
+          tone: 'warning',
+          message: ti('inventory.bulk.problem.sameAsRow', { n: before + 1 }),
+        };
+      } else if (item !== undefined) {
+        problems[column] = {
+          tone: 'warning',
+          message: ti(
+            column === 'name'
+              ? 'inventory.bulk.problem.nameListed'
+              : 'inventory.bulk.problem.barcodeListed',
+            { name: item },
+          ),
+        };
+      }
+    };
+    note('name', key(rowName(row)), firstName, names);
+    note('barcode', key(row.item.barcode), firstCode, codes);
+    return { ...row, problems };
+  });
 }
 
 export function useBulkEntry(): BulkEntry {
@@ -176,10 +256,12 @@ export function useBulkEntry(): BulkEntry {
             : known.get(compactModel(typed)),
       }),
     );
-  const read = useMemo(
+  const readRows = useMemo(
     () => readAll(strict, fits),
     [rows, category, columns, strict, spellings, fits],
   );
+  const same = useSameItems(readRows);
+  const read = useMemo(() => markRepeats(readRows, same), [readRows, same]);
 
   const save = async (): Promise<void> => {
     if (progress !== null) return;

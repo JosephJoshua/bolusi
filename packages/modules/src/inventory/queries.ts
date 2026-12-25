@@ -1114,6 +1114,7 @@ export interface ImportMatchRow {
   readonly values: FieldValues;
   /** True once this store has any movement of it (a count, a delivery, a use). */
   readonly stockedHere: boolean;
+  readonly archived: boolean;
 }
 
 /** Every item of the business, archived ones too, for an import's preview to match against. */
@@ -1130,6 +1131,7 @@ export async function importMatchesHandler(
       'p.productId',
       'p.categoryId',
       'p.fieldValues',
+      'p.archived',
       // One index lookup per part: whether it ever moved in this store.
       eb
         .exists(
@@ -1154,6 +1156,7 @@ export async function importMatchesHandler(
       categoryId: row.categoryId,
       values: parseValues(row.fieldValues),
       stockedHere: Boolean(row.moved),
+      archived: Number(row.archived) === 1,
     })),
     nextCursor: null,
   };
@@ -1164,6 +1167,57 @@ export const importMatchesQuery = {
   permission: INVENTORY_PERMISSION.manageItems,
   input: importMatchesInput,
   handler: importMatchesHandler,
+} as const;
+
+// ── sameItems ─────────────────────────────────────────────────────────────────────────────────
+
+export const sameItemsInput = z
+  .object({
+    names: z.array(z.string().trim().min(1)).max(400),
+    barcodes: z.array(z.string().trim().min(1)).max(400),
+  })
+  .strict();
+
+/** An active item that already has one of the names or barcodes asked about. */
+export interface SameItemRow {
+  readonly id: string;
+  readonly name: string;
+  readonly barcode: string | null;
+}
+
+/** Items already on the list under these names or barcodes, whatever their letters' case. */
+export async function sameItemsHandler(
+  input: z.output<typeof sameItemsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<SameItemRow>> {
+  if (input.names.length === 0 && input.barcodes.length === 0)
+    return { rows: [], nextCursor: null };
+  const lower = (values: readonly string[]) => values.map((value) => value.toLowerCase());
+  const rows = await qctx.db
+    .selectFrom('inventoryItems')
+    .select(['id', 'name', 'barcode'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('archived', '=', 0)
+    .where((eb) =>
+      eb.or([
+        ...(input.names.length === 0
+          ? []
+          : [eb(eb.fn<string>('lower', ['name']), 'in', lower(input.names))]),
+        ...(input.barcodes.length === 0
+          ? []
+          : [eb(eb.fn<string>('lower', ['barcode']), 'in', lower(input.barcodes))]),
+      ]),
+    )
+    .orderBy('id')
+    .execute();
+  return { rows, nextCursor: null };
+}
+
+export const sameItemsQuery = {
+  name: 'sameItems',
+  permission: INVENTORY_PERMISSION.read,
+  input: sameItemsInput,
+  handler: sameItemsHandler,
 } as const;
 
 // ── itemReorders ──────────────────────────────────────────────────────────────────────────────

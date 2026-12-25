@@ -649,7 +649,9 @@ Agreed with the owner, as the first part of parts, purchasing and stock.
   phones it fits) and a name format such as `LCD {HP} {Kualitas} {Tambahan}`,
   so names read one way whoever enters them. Choices grow as new values are
   typed ("+ frame"). A name can still be typed for an odd item; a format change
-  renames only the items it named. The owner marks which categories are
+  renames only the items it named. A field stocked per option is not dropped while the category
+  has options, and each option's name is the product's name and its value, shown before saving.
+  In the PC table, rows that differ only in the option become one product. The owner marks which categories are
   spareparts: the take step offers only those and items with no category. Tags
   are free labels on any item.
 - **Finding items:** fuzzy, typo-tolerant search over names, codes, barcodes,

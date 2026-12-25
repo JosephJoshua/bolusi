@@ -171,15 +171,8 @@ export function PartDialog({
           testId={`${testId}.fits`}
         />
       ) : null}
-      {optionField !== null ? (
+      {optionField === null ? null : (
         <div data-testid={`${testId}.options`}>
-          <p className="mb-1 text-small font-semibold text-text">
-            {ti(
-              form.canCount && form.options.length > 0
-                ? 'inventory.form.stock'
-                : 'inventory.form.optionsNames',
-            )}
-          </p>
           {form.options.length === 0 ? (
             <p
               className={`rounded-sm bg-surface-alt px-3 py-2 text-small ${form.tried ? 'text-danger' : 'text-text-muted'}`}
@@ -187,29 +180,27 @@ export function PartDialog({
               {ti('inventory.form.optionsEmpty', { label: optionField.label })}
             </p>
           ) : form.canCount ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {form.options.map((option) => (
-                <QtyField
-                  key={option.value}
-                  label={option.value}
-                  value={option.stock}
-                  onChange={(n) => form.setOptionStock(option.value, n)}
-                  max={MAX_COUNTED_QTY}
-                  testId={`${testId}.option.${option.value}`}
-                />
-              ))}
-            </div>
-          ) : (
-            <ul className="rounded-sm bg-surface-alt px-3 py-2">
-              {form.options.map((option) => (
-                <li key={option.value} className="text-body font-semibold text-text">
-                  {option.name}
-                </li>
-              ))}
-            </ul>
-          )}
+            <>
+              <p className="mb-1 text-small font-semibold text-text">
+                {ti('inventory.form.stock')}
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {form.options.map((option) => (
+                  <QtyField
+                    key={option.value}
+                    label={option.value}
+                    value={option.stock}
+                    onChange={(n) => form.setOptionStock(option.value, n)}
+                    max={MAX_COUNTED_QTY}
+                    testId={`${testId}.option.${option.value}`}
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
         </div>
-      ) : autoName ? (
+      )}
+      {form.optionOf !== null ? null : autoName ? (
         <div data-testid={`${testId}.autoName`}>
           <p className="mb-1 text-small font-semibold text-text">{ti('inventory.form.autoName')}</p>
           <div className="flex items-center gap-3 rounded-sm bg-surface-alt px-3 py-2">
@@ -239,7 +230,7 @@ export function PartDialog({
       ) : (
         <div>
           <TextField
-            label={ti('inventory.form.name')}
+            label={ti(optionField === null ? 'inventory.form.name' : 'inventory.form.productName')}
             placeholder={ti('inventory.form.namePlaceholder')}
             value={draft.name}
             onChange={(event) => set({ name: event.target.value })}
@@ -248,7 +239,7 @@ export function PartDialog({
             autoFocus={!form.adding || categories.length === 0}
             data-testid={`${testId}.name`}
           />
-          {category === null ? null : (
+          {!form.canAutoName ? null : (
             <button
               type="button"
               onClick={() => set({ nameAuto: true })}
@@ -259,6 +250,25 @@ export function PartDialog({
             </button>
           )}
         </div>
+      )}
+      {form.options.length === 0 || nameMissing ? null : (
+        <div data-testid={`${testId}.newItems`}>
+          <p className="mb-1 text-small font-semibold text-text">
+            {ti('inventory.form.optionsNames')}
+          </p>
+          <ul className="rounded-sm bg-surface-alt px-3 py-2">
+            {form.options.map((option) => (
+              <li key={option.value} className="text-body text-text">
+                {option.name}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {form.nameNote === null ? null : (
+        <p className="text-small text-warning" role="status" data-testid={`${testId}.nameUsed`}>
+          {form.nameNote}
+        </p>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField

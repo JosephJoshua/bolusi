@@ -126,9 +126,9 @@ const headingKey = (text: string): string =>
     .trim();
 
 /**
- * When the block's first line is a heading row (every filled cell names a column, and at least two
- * do), which column each pasted column goes to; otherwise null. That lets a sheet with its columns
- * in another order, or with extra columns, paste straight in.
+ * When the block's first line is a heading row (at least two of its cells name columns, and none
+ * is a number), which column each pasted column goes to; otherwise null. That lets a sheet with its
+ * columns in another order, or with extra columns, paste straight in.
  */
 export function headingMap(
   block: readonly (readonly string[])[],
@@ -144,10 +144,15 @@ export function headingMap(
       if (key !== '' && !byHeading.has(key)) byHeading.set(key, column.id);
     }
   }
-  const map = first.map((cell) => byHeading.get(headingKey(cell)) ?? null);
-  const filled = first.filter((cell) => cell.trim() !== '').length;
-  const named = map.filter((id) => id !== null).length;
-  if (named < 2 || named < filled) return null;
+  // A heading said twice, or two names for one column: the first keeps the column.
+  const taken = new Set<string>();
+  const map = first.map((cell) => {
+    const id = byHeading.get(headingKey(cell)) ?? null;
+    if (id === null || taken.has(id)) return null;
+    taken.add(id);
+    return id;
+  });
+  if (taken.size < 2 || first.some((cell) => /^[\d.,\s]*\d[\d.,\s]*$/.test(cell))) return null;
   return map;
 }
 
@@ -155,6 +160,8 @@ export interface PasteResult {
   readonly rows: readonly GridRow[];
   /** The block the paste filled, to select afterwards. */
   readonly range: CellRange;
+  /** Headings of the pasted sheet that name no column here, whose cells were left out. */
+  readonly ignored: readonly string[];
 }
 
 /**
@@ -203,6 +210,10 @@ export function pasteBlock({
       .filter((i) => i >= 0);
     return {
       rows: next,
+      ignored: block[0]!
+        .filter((_, index) => headings[index] === null)
+        .map((heading) => heading.trim())
+        .filter((heading) => heading !== ''),
       range: {
         anchor: { row: bounds.top, col: Math.min(...used) },
         focus: { row: bounds.top + body.length - 1, col: Math.max(...used) },
@@ -219,7 +230,7 @@ export function pasteBlock({
         if (column !== null) setCell(r, column.id, value);
       }
     }
-    return { rows: next, range: selection };
+    return { rows: next, range: selection, ignored: [] };
   }
 
   const width = Math.max(...block.map((line) => line.length));
@@ -231,6 +242,7 @@ export function pasteBlock({
   );
   return {
     rows: next,
+    ignored: [],
     range: {
       anchor: { row: bounds.top, col: bounds.left },
       focus: {
