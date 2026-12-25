@@ -153,6 +153,20 @@ export function joinOptionFacts(
   return joinFactsWhole([...customerRowFacts(row, categories), ...moneyFacts(row)]);
 }
 
+/** The bon limit that holds once joined, and the one that no longer does; nothing without either. */
+function limitAsk(mine: CustomerListRow, other: CustomerListRow): string[] {
+  const kept = { amount: formatMoney(mine.bonLimit), name: mine.name };
+  const dropped = { amount: formatMoney(other.bonLimit), name: other.name };
+  return [
+    ...(mine.bonLimit > 0
+      ? [tsales('sales.join.askLimit', kept)]
+      : other.bonLimit > 0
+        ? [tsales('sales.join.askNoLimit', kept)]
+        : []),
+    ...(other.bonLimit > 0 ? [tsales('sales.join.askLimitDropped', dropped)] : []),
+  ];
+}
+
 /**
  * What is asked before two records are joined: both people by number and money, so a namesake
  * shows, then what happens, and whose price, bon limit and order link hold.
@@ -174,6 +188,7 @@ export function joinAsk(
     effect: [
       tsales('sales.join.askHint', { name: mine.name }),
       tsales('sales.join.askTerms', { name: mine.name }),
+      ...limitAsk(mine, other),
       tsales('sales.join.askUndo'),
     ].join(' '),
   };

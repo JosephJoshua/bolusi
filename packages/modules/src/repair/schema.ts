@@ -268,7 +268,7 @@ export interface RepairPricesTable {
 }
 
 /**
- * The ways a price row's phones may be written (`catalogKeys`), one row each, so a servisan's
+ * The ways a price row's phones may be written (`storedCatalogKeys`), one row each, so a servisan's
  * phone finds its prices by an index instead of reading the whole list.
  */
 export interface RepairPriceModelsTable {

@@ -31,7 +31,7 @@ test('an owner joins a customer recorded twice, and separates them again', async
   await shoot(page, 'pick');
   await tap(page, /^sales\.customers\.join\.option\./);
   await expect(seen(page, 'sales.customers.join.confirm')).toContainText(
-    'Kategori harga, batas bon, dan link pesanan mengikuti Yohanis Wenda',
+    'Kategori harga dan link pesanan mengikuti Yohanis Wenda',
   );
   await shoot(page, 'confirm');
   await seen(page, 'sales.customers.join.confirm').getByText('Gabungkan', { exact: true }).click();

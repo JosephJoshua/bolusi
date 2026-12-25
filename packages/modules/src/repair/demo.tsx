@@ -3666,6 +3666,14 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
+  /** Since when a servisan is owed on, as its money document says; null while it is in the store. */
+  const owedSince = (documentId: string, chargedAt: number): number | null => {
+    const t = tickets.find((one) => one.id === documentId);
+    if (t === undefined) return chargedAt;
+    if (t.location === 'in_store') return null;
+    const handed = t.events.filter((event) => event.kind === REPAIR_OP.deviceReturned);
+    return handed.length === 0 ? chargedAt : Math.max(...handed.map((event) => event.at));
+  };
   const ledger = demoMoneyLedger(
     {
       now,
@@ -3688,6 +3696,7 @@ export function demoRepairRuntime(
         kind !== OPENING_BON_DOCUMENT_KIND || salesDemo?.openingBonStands(id) !== true,
       depositorsWith: (customerId) => salesDemo?.depositorsWith(customerId) ?? [],
       recordsOf,
+      owedSince,
       storeId: DEMO_STORE_ID,
       isOwner: holdsOwnerPower,
       approvedCashOut: ({ entryId, kind, drawer }) =>
@@ -4434,13 +4443,15 @@ export function demoRepairRuntime(
             const money = t.customerId === customerId ? ledger.documentMoney(t.id) : null;
             if (money === null || money.balance <= 0) return [];
             const charge = money.entries.filter((entry) => entry.kind === 'charge_recorded');
-            const since = Math.min(
-              ...(charge.length > 0 ? charge : money.entries).map((entry) => entry.createdAt),
+            const since = owedSince(
+              t.id,
+              Math.min(
+                ...(charge.length > 0 ? charge : money.entries).map((entry) => entry.createdAt),
+              ),
             );
+            if (since === null) return [];
             return [{ id: t.id, owed: money.balance, since }];
           }),
-        repairsOf: (customerId) =>
-          tickets.filter((t) => t.customerId === customerId).map((t) => t.id),
         openBon: (bon) => {
           ledger.recordCharge({
             document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },

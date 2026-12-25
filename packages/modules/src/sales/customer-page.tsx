@@ -17,6 +17,7 @@ import { categoryName } from './category-settings.js';
 import { MAX_BON_LIMIT, SALES_PERMISSION } from './constants.js';
 import type { CustomerListRow, CustomerRow, CustomerSaleRow } from './customers.js';
 import { tsales, type SalesKey } from './i18n.js';
+import { useNumberHolder } from './number-holder.js';
 import type { PriceCategoryRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
@@ -393,10 +394,12 @@ export interface CustomerEditForm {
   readonly setPhone: (phone: string) => void;
   /** What is wrong with the number typed, in words; null when it may be saved. */
   readonly phoneProblem: string | null;
+  /** Another customer has the number typed, in words; it may still be saved. */
+  readonly sameNumber: string | null;
   readonly changed: boolean;
   readonly ready: boolean;
   /** Starts the fields at their name and number. */
-  readonly start: (row: Pick<CustomerRow, 'name' | 'phone'>) => void;
+  readonly start: (row: Pick<CustomerRow, 'id' | 'name' | 'phone'>) => void;
   readonly save: (row: Pick<CustomerRow, 'id' | 'name' | 'phone'>, onDone: () => void) => void;
 }
 
@@ -405,7 +408,8 @@ export function useCustomerEditForm(): CustomerEditForm {
   const runner = useActionRunner();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [was, setWas] = useState<{ name: string; phone: string | null } | null>(null);
+  const [was, setWas] = useState<{ id: string; phone: string | null; name: string } | null>(null);
+  const holder = useNumberHolder(phone, was?.id ?? null);
   const typedPhone = phone.trim() === '' ? null : phone.trim();
   const phoneProblem =
     typedPhone === null
@@ -425,12 +429,16 @@ export function useCustomerEditForm(): CustomerEditForm {
     phone,
     setPhone,
     phoneProblem,
+    sameNumber:
+      holder === null || normalizePhone(phone) === normalizePhone(was?.phone ?? '')
+        ? null
+        : tsales('sales.customerList.sameNumber', { name: holder.name }),
     changed,
     ready: changed && name.trim() !== '' && phoneProblem === null,
     start: (row) => {
       setName(row.name);
       setPhone(row.phone ?? '');
-      setWas({ name: row.name, phone: row.phone });
+      setWas({ id: row.id, name: row.name, phone: row.phone });
       runner.clearError();
     },
     save: (row, onDone) => {

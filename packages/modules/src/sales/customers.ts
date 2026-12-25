@@ -19,7 +19,7 @@ import { userNames } from '../shared/user-names.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import type { JoinedRecord } from '../repair/queries.js';
 import { customerRecords, type CustomerRecords } from '../shared/same-customer.js';
-import { termsOfCustomers, type CustomerTermsRow } from './queries.js';
+import { repairsOwed, termsOfCustomers, type CustomerTermsRow } from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -370,8 +370,8 @@ export interface CustomerBonRow {
 
 /**
  * The money documents a customer of this store can owe on as bon: each of their sales, each bon
- * from before Bolusi, their Titipan (owed once two phones offline spent past it), and with a bon
- * limit their servisan too (`CustomerTermsRow.bonOwed`). Kas's open balances are kept to these for their page and for "Lunasi bon".
+ * from before Bolusi, their Titipan (owed once two phones offline spent past it), and the
+ * servisan they took home on bon (`CustomerTermsRow.bonOwed`). Kas's open balances are kept to these for their page and for "Lunasi bon".
  */
 async function customerBonsHandler(
   input: z.output<typeof customerSalesInput>,
@@ -380,16 +380,7 @@ async function customerBonsHandler(
   const storeId = qctx.storeId ?? '';
   const mine = (await customerRecords(qctx.db, storeId)).all(input.customerId);
   const kept = mine[0] ?? input.customerId;
-  const hasLimit = ((await termsOf(qctx, [kept])).get(kept)?.bonLimit ?? 0) > 0;
-  const repairs = hasLimit
-    ? await qctx.db
-        .selectFrom('repairTickets')
-        .select('id')
-        .where('tenantId', '=', qctx.tenantId)
-        .where('storeId', '=', storeId)
-        .where('customerId', 'in', [...mine])
-        .execute()
-    : [];
+  const repairs = (await repairsOwed(qctx, storeId, mine)).filter((ticket) => ticket.bon);
   const sales = await qctx.db
     .selectFrom('salesSales')
     .select('id')
@@ -418,7 +409,7 @@ async function customerBonsHandler(
       })),
       ...repairs.map((ticket) => ({
         documentKind: REPAIR_DOCUMENT_KIND,
-        documentId: ticket.id,
+        documentId: ticket.ticketId,
         dueOn: null,
       })),
       { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: kept, dueOn: null },

@@ -5,11 +5,11 @@
  * with the PC (customer-page.tsx).
  */
 import { openLink } from '../../screen-kit/screens/open-link.js';
+import { CallPhone } from '../../repair/screens/call-phone.js';
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
   formatDayInText,
   formatMoney,
-  formatPhone,
   joinFactsWhole,
   keepNumbersWhole,
   t,
@@ -707,6 +707,17 @@ function CustomerPage({
   const owed = useCustomerOwed(customerId, found?.name ?? '');
   const owedRows = owed.status === 'ready' ? owed.data : NO_OWED;
   const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const owing = canTake && owedRows.length > 0;
+  const sell =
+    found === null || onSell === undefined
+      ? undefined
+      : () =>
+          onSell({
+            id: found.id,
+            name: found.name,
+            phone: found.phone,
+            categoryId: found.categoryId,
+          });
   const link = useOrderLinkForm(found);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const joining = useJoinCustomers();
@@ -761,24 +772,21 @@ function CustomerPage({
       }
       // Money they owe is taken first; otherwise the likeliest next step is selling to them.
       primaryLabel={
-        canTake && owedRows.length > 0
+        owing
           ? tsales('sales.customerList.pay')
-          : found !== null && onSell !== undefined
-            ? tsales('sales.customerList.sell')
-            : undefined
+          : sell === undefined
+            ? undefined
+            : tsales('sales.customerList.sell')
       }
-      onPrimary={
-        canTake && owedRows.length > 0
-          ? onPay
-          : found !== null && onSell !== undefined
-            ? () =>
-                onSell({
-                  id: found.id,
-                  name: found.name,
-                  phone: found.phone,
-                  categoryId: found.categoryId,
-                })
-            : undefined
+      onPrimary={owing ? onPay : sell}
+      secondary={
+        owing && sell !== undefined
+          ? {
+              label: tsales('sales.customerList.sell'),
+              onPress: sell,
+              testID: `${testID}.sell`,
+            }
+          : undefined
       }
       busy={link.runner.busy || joining.runner.busy}
       errorCode={link.runner.errorCode ?? joining.runner.errorCode}
@@ -907,9 +915,13 @@ function CustomerBody({
             )
           }
         >
-          <Text style={styles.phone} testID={`${testID}.phone`}>
-            {row.phone === null ? tsales('sales.customerList.noPhone') : formatPhone(row.phone)}
-          </Text>
+          {row.phone === null ? (
+            <Text style={styles.phone} testID={`${testID}.phone`}>
+              {tsales('sales.customerList.noPhone')}
+            </Text>
+          ) : (
+            <CallPhone phone={row.phone} testID={`${testID}.phone`} />
+          )}
         </InlineAction>
         <Text style={styles.since}>
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
@@ -1362,6 +1374,11 @@ function EditStep({
           errorMessage={form.phoneProblem ?? undefined}
           testID={`${testID}.phone`}
         />
+        {form.sameNumber === null ? null : (
+          <Text style={styles.sameNumber} testID={`${testID}.sameNumber`}>
+            {form.sameNumber}
+          </Text>
+        )}
       </View>
     </FlowScreen>
   );
@@ -1492,6 +1509,7 @@ const styles = StyleSheet.create({
   since: { ...type.bodySm, color: color.textMuted },
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
+  sameNumber: { ...type.bodySm, fontWeight: '600', color: color.warning },
   joinNone: { ...type.body, color: color.textMuted, marginTop: space.lg },
   joinLikely: { ...type.bodyBold, color: color.text, marginTop: space.lg },
   joinRows: { marginTop: space.sm },

@@ -23,12 +23,12 @@ function debt(over: Partial<CustomerDebt>): CustomerDebt {
     since: NOW - 3 * DAY,
     customer: 'Yakobus Mandowen',
     dueOn: null,
+    bon: true,
     ...over,
   };
 }
 
-/** A category's days, for a customer with or without a bon limit. */
-const terms = (bonDays: number, bonLimit = 0) => ({ bonDays, bonLimit });
+const terms = (bonDays: number) => ({ bonDays });
 
 describe('a customer debt as their page lists it', () => {
   test('a sale on bon falls due by the category days and opens its sale', () => {
@@ -55,11 +55,19 @@ describe('a customer debt as their page lists it', () => {
     });
   });
 
-  test('a servisan falls due like any bon once the customer has a bon limit', () => {
+  test('a servisan on bon falls due like any bon', () => {
     const repair = debt({ documentKind: 'repair.ticket', documentLabel: 'K7Q-0010' });
-    expect(owedLine(repair, terms(2, 500_000), NOW).overdue).toBe(true);
-    // Without one it is an owner's one-off word, with no day to pay by.
-    expect(owedLine(repair, terms(2), NOW).overdue).toBe(false);
+    expect(owedLine(repair, terms(2), NOW).overdue).toBe(true);
+    // An owner's one-off word has no day to pay by.
+    expect(owedLine({ ...repair, bon: false }, terms(2), NOW).overdue).toBe(false);
+  });
+
+  test('a bon is on time all of the day it falls due, at the store', () => {
+    // Noon at the store (WIT, UTC+9), taken three days ago for three days.
+    expect(owedLine(debt({}), terms(3), NOW).overdue).toBe(false);
+    const midnight = Date.UTC(2026, 11, 16, 15);
+    expect(owedLine(debt({}), terms(3), midnight - 2).overdue).toBe(false);
+    expect(owedLine(debt({}), terms(3), midnight).overdue).toBe(true);
   });
 
   test('Titipan spent past what was in it is owed with no due date', () => {

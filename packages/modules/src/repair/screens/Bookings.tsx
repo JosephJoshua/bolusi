@@ -5,7 +5,7 @@
  * phone; "Link janji" is the page customers ask on. The rules live in `bookings-view`.
  */
 import type { StoreHours } from '@bolusi/schemas';
-import { formatPhone, formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
+import { formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AppShell,
   BottomActions,
@@ -84,6 +84,7 @@ import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
+import { CallPhone } from './call-phone.js';
 import { ConditionStep, CustomerStep, DeviceStep } from './IntakeSteps.js';
 import { AwaitedPartPicker } from './TicketSteps.js';
 import { FieldError, repairStyles } from './parts.js';
@@ -713,11 +714,11 @@ function BookingDetailStep({
               {bookingTime(row.at, now())}
             </Text>
             <Text style={styles.who}>{row.customerName}</Text>
-            <Text style={styles.phone}>
-              {row.customerPhone === null
-                ? tn('repair.booking.noPhone')
-                : keepNumbersWhole(formatPhone(row.customerPhone))}
-            </Text>
+            {row.customerPhone === null ? (
+              <Text style={styles.phone}>{tn('repair.booking.noPhone')}</Text>
+            ) : (
+              <CallPhone phone={row.customerPhone} testID={`${testID}.phone`} />
+            )}
             {flag === null ? null : (
               <View style={styles.flag}>
                 <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />

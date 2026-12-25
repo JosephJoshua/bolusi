@@ -1025,6 +1025,11 @@ function CustomerStep({
             errorMessage={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
             testID={`${testID}.new.phone`}
           />
+          {form.sameNumber === null ? null : (
+            <Text style={styles.sameNumber} testID={`${testID}.new.sameNumber`}>
+              {form.sameNumber}
+            </Text>
+          )}
           <Text style={styles.details}>{tsales('sales.customers.phoneHint')}</Text>
         </View>
       </FlowScreen>
@@ -1673,6 +1678,7 @@ function QuoteSavedStep({
 }
 
 const styles = StyleSheet.create({
+  sameNumber: { ...type.bodySm, fontWeight: '600', color: color.warning },
   tools: { marginBottom: space.sm, gap: space.sm },
   quoteBanner: { marginBottom: space.md },
   quoteBuyer: { ...type.heading, color: color.text },

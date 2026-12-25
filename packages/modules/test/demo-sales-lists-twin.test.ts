@@ -320,7 +320,7 @@ const STEPS: Steps<TwinStore> = {
     }),
   'old bon paid in part': (w, s) =>
     w.money('counter').run('receivePayments', {
-      document: { kind: 'sales.opening_bon', id: s['old bon'].bonId, label: 'Bon lama' },
+      document: { kind: 'sales.opening_bon', id: s['old bon'].bonId, label: 'Bon sebelum Bolusi' },
       payments: cash(10_000),
     }),
   'old bon to cancel': (w, s) =>
@@ -352,6 +352,24 @@ const STEPS: Steps<TwinStore> = {
       categoryId: s['goods'].categoryId,
       archived: true,
     }),
+  'limit taken away': (w, s) =>
+    owner(w).run('setCustomerBonLimit', { customerId: s['buyer'].customerId, bonLimit: 0 }),
+  'handover taken back': (w, s) =>
+    w.repair('owner').run('undoHandover', {
+      ticketId: s['servisan'].ticketId,
+      reason: 'Salah servisan',
+    }),
+  'servisan let go once': (w, s) =>
+    w.repair('owner').run('returnDevice', {
+      ticketId: s['servisan'].ticketId,
+      handoverPhoto: w.receipt(),
+      signature: w.receipt(),
+      payments: [],
+      checklist: [],
+      unpaidReason: 'Bayar Jumat',
+    }),
+  'limit given again': (w, s) =>
+    owner(w).run('setCustomerBonLimit', { customerId: s['buyer'].customerId, bonLimit: 90_000 }),
 };
 
 const of = 'sales';
@@ -375,6 +393,7 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   priceCategories: { of, query: 'priceCategories' },
   bonOverLimit: { of, query: 'bonOverLimit' },
   bonOverdue: { of, query: 'bonOverdue', input: (w) => ({ now: soon(w) }) },
+  openBalances: { of: 'money', query: 'openBalances' },
   'bonOverdue, a month later': {
     of,
     query: 'bonOverdue',

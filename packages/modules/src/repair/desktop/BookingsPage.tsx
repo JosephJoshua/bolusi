@@ -76,6 +76,7 @@ import {
 } from '../bookings-view.js';
 import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
+import { CopyablePhone } from './parts.js';
 import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
 import { ConditionFields, CustomerFields, DeviceFields } from './Intake.js';
@@ -444,11 +445,11 @@ function BookingPane({
           {booking === null ? null : (
             <>
               <p className="text-body font-semibold text-text">{booking.customerName}</p>
-              <p className="tabular text-body text-text-muted">
-                {booking.customerPhone === null
-                  ? tn('repair.booking.noPhone')
-                  : formatPhone(booking.customerPhone)}
-              </p>
+              {booking.customerPhone === null ? (
+                <p className="text-body text-text-muted">{tn('repair.booking.noPhone')}</p>
+              ) : (
+                <CopyablePhone phone={booking.customerPhone} testId={`${pane}.phone`} />
+              )}
             </>
           )}
         </div>

@@ -9,7 +9,6 @@ import {
   formatDayTime,
   formatDayTimeInText,
   formatMoney,
-  formatPhone,
   joinFactsWhole,
   keepNumbersWhole,
   t,
@@ -25,7 +24,6 @@ import {
   Chip,
   color,
   Columns,
-  Icon,
   InlineAction,
   ListRow,
   numeric,
@@ -34,19 +32,17 @@ import {
   radius,
   RollingText,
   Sheet,
-  size,
   space,
   Text,
   TextButton,
   Timeline,
-  touch,
   type,
   Rows,
   CoachedView,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import {
   ApprovalSection,
@@ -63,6 +59,7 @@ import {
 } from '../customer-message.js';
 import { useRecordCustomerMessage } from '../customer-reminder.js';
 import { reminderSummary } from '../reminders.js';
+import { CallPhone } from './call-phone.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
 import { CustomerReplies } from './CustomerReplies.js';
 import { PastRepairs } from './PastRepairs.js';
@@ -1247,17 +1244,7 @@ export function TicketDetail({
                 </View>
                 {row.customerPhone === null ? null : (
                   // Tap to call: the counter rings the customer when the phone is ready or a price changes.
-                  <Pressable
-                    accessibilityRole="link"
-                    onPress={() => void openLink(`tel:${row.customerPhone ?? ''}`)}
-                    style={styles.phone}
-                    testID={`${testID}.phone`}
-                  >
-                    <Icon name="phone" size={size.iconChip} color={color.primary} />
-                    <Text style={styles.link}>
-                      {keepNumbersWhole(formatPhone(row.customerPhone))}
-                    </Text>
-                  </Pressable>
+                  <CallPhone phone={row.customerPhone} testID={`${testID}.phone`} />
                 )}
                 <View style={styles.deviceBox}>
                   <CatalogPhoto
@@ -1989,14 +1976,6 @@ const styles = StyleSheet.create({
   },
   customerName: { flexShrink: 1, minWidth: 0, marginRight: 'auto' },
   customer: { ...type.title, color: color.text },
-  phone: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    minHeight: touch.min,
-  },
-  link: { ...type.bodySm, fontWeight: '600', color: color.primary },
   deviceBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
