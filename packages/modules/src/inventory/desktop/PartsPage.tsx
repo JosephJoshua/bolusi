@@ -74,6 +74,7 @@ import {
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { stockViewFacts } from '../reorder-view.js';
 import { requestedFact, requestedParts } from '../transfers/request-forms.js';
+import { archiveManyMessage } from '../elsewhere-view.js';
 import { itemSheet } from '../sheets.js';
 import { listDownload, readEveryPage, type ListDownload } from '../../screen-kit/sheet.js';
 import { PartDialog } from './dialogs.js';
@@ -230,9 +231,8 @@ export function PartsPage({
     clearTicks();
     setRefused([]);
   }, [scope, clearTicks]);
-  const tickedRows = (loaded?.rows ?? [])
-    .filter((row) => ticked.ids.has(row.id))
-    .map((row) => ({ id: row.id, name: row.name }));
+  const tickedItems = (loaded?.rows ?? []).filter((row) => ticked.ids.has(row.id));
+  const tickedRows = tickedItems.map((row) => ({ id: row.id, name: row.name }));
   const many = useItemsBulk((outcome) => {
     setManyTask(null);
     setRefused(outcome.refused);
@@ -689,7 +689,12 @@ export function PartsPage({
           }}
         />
       ) : manyTask === 'archive' ? (
-        <ArchiveItemsDialog many={many} items={tickedRows} onClose={() => setManyTask(null)} />
+        <ArchiveItemsDialog
+          many={many}
+          items={tickedRows}
+          message={archiveManyMessage(tickedItems)}
+          onClose={() => setManyTask(null)}
+        />
       ) : null}
       {labelling !== null && labels !== null ? (
         <LabelDialog

@@ -288,7 +288,7 @@ its parts leave stock; refused once they moved on, as a delivery's void.
 ```mermaid
 stateDiagram-v2
   [*] --> counting: started (one open per store)
-  counting --> submitted: counting ended
+  counting --> submitted: counting ended (no recount waiting)
   submitted --> counting: recount asked (by someone else)
   counting --> rejected: Batalkan opname
   submitted --> rejected

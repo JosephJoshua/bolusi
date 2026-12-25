@@ -39,6 +39,7 @@ import {
 } from '../../screen-kit/screens/ticking.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
+import { archiveManyMessage } from '../elsewhere-view.js';
 import { stockText } from '../labels.js';
 import { ti } from '../i18n.js';
 import {
@@ -380,7 +381,9 @@ export function PartList({
         askingArchive && ticks !== undefined ? (
           <ConfirmSheet
             title={ti('inventory.many.archiveTitle', { count: tickedRows.length })}
-            message={ti('inventory.archive.message')}
+            message={archiveManyMessage(
+              (loaded?.rows ?? []).filter((row) => tickedRows.some((one) => one.id === row.id)),
+            )}
             confirmLabel={ti('inventory.action.archive')}
             tone="destructive"
             onConfirm={() => {

@@ -11,6 +11,7 @@ import {
   usePrintOpnameSheet,
   useRejectOpname,
   useStartOpname,
+  submitQuestion,
   useSubmitOpname,
 } from '../opname/actions.js';
 import { MAX_OPNAME_NOTE } from '../opname/operations.js';
@@ -176,14 +177,17 @@ export function PrintSheetDialog({
 export function SubmitOpnameDialog({
   opname,
   onClose,
+  onRecounts,
   onDone,
 }: {
   readonly opname: OpnameRow;
   readonly onClose: () => void;
+  /** Show the parts still waiting for their recount. */
+  readonly onRecounts: () => void;
   readonly onDone: () => void;
 }): React.JSX.Element {
   const { runner, submit } = useSubmitOpname(opname.id, onDone);
-  const left = opname.partCount - opname.countedCount;
+  const { message, blocked } = submitQuestion(opname);
   return (
     <TaskDialog
       title={ti('inventory.opname.submit.title')}
@@ -191,15 +195,13 @@ export function SubmitOpnameDialog({
       dirty={false}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={ti('inventory.opname.submit.action')}
-      onSubmit={submit}
+      submitLabel={ti(
+        blocked ? 'inventory.opname.submit.toRecount' : 'inventory.opname.submit.action',
+      )}
+      onSubmit={blocked ? onRecounts : submit}
       testId="inventory.desk.opname.submit"
     >
-      <p className="text-body text-text">
-        {left > 0
-          ? ti('inventory.opname.submit.message', { count: left })
-          : ti('inventory.opname.submit.messageAll')}
-      </p>
+      <p className="text-body text-text">{message}</p>
     </TaskDialog>
   );
 }
@@ -208,11 +210,14 @@ export function SubmitOpnameDialog({
 
 export function RecountDialog({
   opnameId,
+  ended,
   itemIds,
   onClose,
   onDone,
 }: {
   readonly opnameId: string;
+  /** Counting had ended: asking opens it again. */
+  readonly ended: boolean;
   readonly itemIds: readonly string[];
   readonly onClose: () => void;
   readonly onDone: () => void;
@@ -231,7 +236,10 @@ export function RecountDialog({
       testId={testId}
     >
       <p className="text-body text-text">
-        {ti('inventory.opname.recount.message', { count: itemIds.length })}
+        {[
+          ti('inventory.opname.recount.message', { count: itemIds.length }),
+          ...(ended ? [ti('inventory.opname.recount.reopens')] : []),
+        ].join(' ')}
       </p>
       <NoteField
         label={ti('inventory.opname.recount.note')}
@@ -252,7 +260,8 @@ export function ApproveOpnameDialog({
 }: {
   readonly opname: OpnameRow;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  /** `checked` false: the server has still to hold it to the approver's limit. */
+  readonly onDone: (checked: boolean) => void;
 }): React.JSX.Element {
   const form = useApproveOpname(opname, onDone);
   const { runner, missingAsZero, setMissingAsZero, note, setNote, limit } = form;
@@ -277,7 +286,7 @@ export function ApproveOpnameDialog({
       submitDisabled={blocked !== null || ready === null}
       hint={
         blocked ??
-        (limit === null
+        (limit === null || form.caution === 'serverJudges'
           ? null
           : ti('inventory.opname.approve.limit', { amount: formatMoney(limit) }))
       }
@@ -310,6 +319,16 @@ export function ApproveOpnameDialog({
               : formatMoney(ready.review.gainValue)}
           </dd>
         </dl>
+      )}
+      {form.caution === null ? null : (
+        <div data-testid={`${testId}.caution`}>
+          <Banner
+            tone="warning"
+            message={ti(`inventory.opname.approve.${form.caution}`, {
+              amount: formatMoney(limit ?? 0),
+            })}
+          />
+        </div>
       )}
       {uncounted === 0 && !missingAsZero ? null : (
         <Switch

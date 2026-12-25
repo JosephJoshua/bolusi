@@ -176,6 +176,8 @@ interface DemoItem {
   tags: string[];
   models: ItemFitRow[];
   archived: boolean;
+  /** Absent for one the shop has had from the start. */
+  createdAt?: number;
   /** The product it is an option of, or null. */
   productId: string | null;
   /** How the supplier sells it; absent or null when bought by the piece. */
@@ -796,11 +798,16 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (seed.stock > 0 && opening !== undefined) setCost(counted, opening);
     }
   }
-  // Before the day's count, some parts came in lately and some long ago: the long-ago ones and those
-  // never moved since sit on the slow view (slow-items.ts). Priced, so no cost is left to fill.
+  // Before the day's count, some parts came in lately and some long ago, and the rest were
+  // only ever counted: the long-ago ones and those sit on the slow view (slow-items.ts). Priced, so
+  // no cost is left to fill.
   items.forEach((item, at) => {
     const seed = SEED[at];
-    if (seed === undefined || seed.stock <= 0 || at === 3 || at % 3 === 2) return;
+    if (seed === undefined || seed.stock <= 0 || at === 3) return;
+    if (at % 3 === 2) {
+      record(item.id, 'counted', seed.stock, { counted: seed.stock, at: now - 200 * DAY_MS });
+      return;
+    }
     const received = record(item.id, 'received', seed.stock, {
       at: now - (at % 3 === 0 ? 20 + at : 120 + at * 3) * DAY_MS,
     });
@@ -983,16 +990,15 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const slowOf = (item: DemoItem, at: number): SlowItem | null => {
     const shown = row(item);
     if (item.archived || shown.service || shown.onHand <= 0) return null;
-    const moved = movements
-      .filter(
-        (m) =>
-          m.itemId === item.id &&
-          m.kind !== 'counted' &&
-          m.at < at &&
-          (m.place === 'stock' || m.fromPlace === 'stock'),
-      )
+    const own = movements.filter(
+      (m) => m.itemId === item.id && m.at < at && (m.place === 'stock' || m.fromPlace === 'stock'),
+    );
+    const moved = own
+      .filter((m) => m.kind !== 'counted')
       .reduce<number | null>((last, m) => Math.max(last ?? m.at, m.at), null);
-    if (moved !== null && moved >= at - SLOW_DAYS * DAY_MS) return null;
+    // Only ever counted: still since its first count.
+    const since = moved ?? Math.min(...own.map((m) => m.at));
+    if (since >= at - SLOW_DAYS * DAY_MS) return null;
     return { itemId: item.id, onHand: shown.onHand, lastMovedAt: moved };
   };
   const find = (itemId: string): DemoItem => {
@@ -1030,7 +1036,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   };
   /** Every item a person adds, one at a time as the rules take them. */
   const add = (item: Omit<DemoItem, 'id' | 'archived'>): string => {
-    const added: DemoItem = { ...item, id: newId('item'), archived: false };
+    const added: DemoItem = {
+      ...item,
+      id: newId('item'),
+      archived: false,
+      createdAt: clock.tick(),
+    };
     if (added.categoryId !== null && categoryOf(added.categoryId) === null) {
       throw INVENTORY_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
     }

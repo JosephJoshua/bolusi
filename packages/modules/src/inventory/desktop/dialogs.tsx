@@ -6,7 +6,7 @@ import { ChipGrid, Switch, TextArea, TextField } from '@bolusi/ui-web';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_FIELD_VALUE, type CategoryField } from '../categories.js';
-import { MAX_COUNTED_QTY, TAG_FACET } from '../constants.js';
+import { MAX_COUNTED_QTY, MAX_TYPED_COUNT, TAG_FACET } from '../constants.js';
 import { RusakCausePicker } from './RusakCausePicker.js';
 import { useCountStock, useMoveRusak, useOpeningCost, type RusakMove } from '../item-actions.js';
 import { ti } from '../i18n.js';
@@ -384,6 +384,7 @@ export function CountDialog({ part, onClose, onDone }: CountDialogProps): React.
     dirty,
     needsReason,
     reasonMissing,
+    farAbove,
     save,
   } = useCountStock(part, onDone);
   return (
@@ -396,15 +397,18 @@ export function CountDialog({ part, onClose, onDone }: CountDialogProps): React.
       onClose={onClose}
       submitLabel={ti('inventory.count.save')}
       onSubmit={save}
+      submitDisabled={counted === null}
       testId="inventory.desk.count"
     >
       <QtyField
         label={ti('inventory.count.counted')}
         value={counted}
         onChange={setCounted}
-        max={MAX_COUNTED_QTY}
+        onInvalid={() => setCounted(null)}
+        max={MAX_TYPED_COUNT}
         autoFocus
         hint={caption}
+        error={counted === null ? caption : farAbove ? ti('inventory.count.farAbove') : undefined}
         testId="inventory.desk.count.counted"
       />
       <TextArea

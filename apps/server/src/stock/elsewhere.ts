@@ -54,6 +54,10 @@ export async function stockElsewhere(
       // A count alone does not wake a part.
       sql<string | null>`max(m.at) filter (where m.kind <> 'counted'
         and (m.place = 'stock' or m.from_place = 'stock'))`.as('movedAt'),
+      // One only ever counted has been still since its first count.
+      sql<string | null>`min(m.at) filter (where m.place = 'stock' or m.from_place = 'stock')`.as(
+        'firstAt',
+      ),
     ])
     .where('m.itemId', 'in', ids)
     .groupBy(['m.storeId', 'm.itemId'])
@@ -74,7 +78,7 @@ export async function stockElsewhere(
   const held = new Map(
     rows.map((row) => {
       const onHand = Number(row.onHand);
-      const idle = onHand > 0 && (row.movedAt === null || Number(row.movedAt) < idleSince);
+      const idle = onHand > 0 && Number(row.movedAt ?? row.firstAt) < idleSince;
       return [`${row.storeId}:${row.itemId}`, { onHand, idle }];
     }),
   );

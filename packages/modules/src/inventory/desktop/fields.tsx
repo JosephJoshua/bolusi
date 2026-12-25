@@ -214,27 +214,36 @@ export function ModelsPicker({
   );
 }
 
-/** A whole number with a step either side; typing works too. */
+/**
+ * A whole number with a step either side; typing works too. With `onInvalid`, anything typed that is
+ * no number up to `max` (a scanned barcode, an emptied box) stays in the box and is reported, never
+ * turned into the nearest number.
+ */
 export function QtyField({
   label,
   value,
   onChange,
+  onInvalid,
   min = 0,
   max,
   hint,
   hintTone,
+  error,
   autoFocus,
   labelHidden,
   testId,
 }: {
   readonly label: string;
-  readonly value: number;
+  /** Null while what is typed is no usable number (`onInvalid`). */
+  readonly value: number | null;
   readonly onChange: (value: number) => void;
+  readonly onInvalid?: (() => void) | undefined;
   readonly min?: number | undefined;
   readonly max: number;
   readonly hint?: string | undefined;
   /** `warning`: the hint is something to act on (more than is in stock). */
   readonly hintTone?: 'muted' | 'warning' | undefined;
+  readonly error?: string | undefined;
   readonly autoFocus?: boolean | undefined;
   /** The label read out only, where the row already shows what is counted. */
   readonly labelHidden?: boolean | undefined;
@@ -247,7 +256,23 @@ export function QtyField({
   const clamp = (n: number): number => Math.min(max, Math.max(min, n));
   const step = (by: number): void => {
     setLimited(null);
-    onChange(clamp(value + by));
+    onChange(clamp((value ?? min) + by));
+  };
+  // What is typed while it is no usable number; the value says the rest.
+  const [unusable, setUnusable] = useState('');
+  const type = (text: string): void => {
+    const digits = text.replace(/\D/g, '');
+    if (onInvalid === undefined) {
+      const wanted = digits === '' ? min : Number(digits);
+      const next = clamp(wanted);
+      setLimited(wanted > next ? 'most' : wanted < next ? 'least' : null);
+      onChange(next);
+    } else if (digits === '' || digits !== text.trim() || Number(digits) > max) {
+      setUnusable(text);
+      onInvalid();
+    } else {
+      onChange(Math.max(min, Number(digits)));
+    }
   };
   return (
     <FieldFrame
@@ -255,6 +280,7 @@ export function QtyField({
       label={label}
       hint={hint}
       hintTone={hintTone}
+      error={error}
       warning={limited === null ? undefined : limitText(limited === 'most' ? max : min, limited)}
       labelHidden={labelHidden}
     >
@@ -263,30 +289,24 @@ export function QtyField({
           icon={Minus}
           label={ti('inventory.stepper.decrease')}
           onClick={() => step(-1)}
-          disabled={value <= min}
+          disabled={value === null || value <= min}
           data-testid={`${testId}.decrease`}
         />
         <input
           id={id}
           autoFocus={autoFocus}
           inputMode="numeric"
-          value={String(value)}
-          onChange={(event) => {
-            const digits = event.target.value.replace(/\D/g, '');
-            const wanted = digits === '' ? min : Number(digits);
-            const next = clamp(wanted);
-            setLimited(wanted > next ? 'most' : wanted < next ? 'least' : null);
-            onChange(next);
-          }}
+          value={value === null ? unusable : String(value)}
+          onChange={(event) => type(event.target.value)}
           {...select}
-          className={`${controlClass(false)} tabular h-9 max-w-32 text-right`}
+          className={`${controlClass(error !== undefined)} tabular h-9 max-w-32 text-right`}
           data-testid={testId}
         />
         <IconButton
           icon={Plus}
           label={ti('inventory.stepper.increase')}
           onClick={() => step(1)}
-          disabled={value >= max}
+          disabled={value !== null && value >= max}
           data-testid={`${testId}.increase`}
         />
       </div>

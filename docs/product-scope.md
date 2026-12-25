@@ -884,7 +884,19 @@ fixing one part on the spot (lowering still needs a reason).
   one taken after.
 - **Rusak:** a part's damaged pieces, kept apart, are counted in their own box
   (phone, PC and paper) against what Rusak held, and set on approval apart from
-  its stock. An empty Rusak box leaves them uncounted. A recount is of the part.
+  its stock. An empty Rusak box leaves them uncounted. A recount is of the part:
+  its Rusak is counted again too when it was counted before.
+- **Empty is not 0** (2026-12-25): a part nobody counted has an empty box, and none
+  is said by typing 0 or "Tidak ada (0)". Anything but a number up to 99,999 (a
+  scanned barcode, "12+7") is refused as typed; a barcode of a listed item goes to
+  that item. How far the count is off is shown in Periksa only.
+- **Recounts** (2026-12-25): the asker's note stays in view of the counters. A
+  recount is of the shelf now, never judged as of an older paper sheet, and the
+  counting cannot end while one is waiting. Asking for a recount after the counting
+  ended opens it again for every part.
+- **Archived items** still in stock are listed and counted (2026-12-25), so
+  "Jadikan 0" never reaches one nobody could count. A closed opname keeps the
+  parts it had, whatever is added later.
 - **Uncounted parts** stay unchanged unless the approver picks "Anggap 0".
 - **Approval:** nothing moves until approved. The approver sees each difference
   and, for owners, its value at average cost; approves, sends parts back for a
@@ -1384,7 +1396,7 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   push when one of its parts will run out before a new order could arrive; each part is told
   once while it stays at risk. The push names no part; a tap opens Perlu dipesan.
   Owners also get two Stok views: "Lama tidak keluar" (on the shelf, nothing moved for 90
-  days, the same list Tanya AI reads) and "Tidak dipesan lagi"; ticked parts become
+  days, the same list Tanya AI reads; a part only ever counted is timed from its first count) and "Tidak dipesan lagi"; ticked parts become
   "Jangan dipesan lagi" or "Pesan lagi" in one step, with Batalkan.
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.

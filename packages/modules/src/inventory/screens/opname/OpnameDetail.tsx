@@ -27,7 +27,7 @@ import { ActionErrorBanner, QueryView, Section } from '../../../screen-kit/scree
 import type { ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti, type InventoryKey } from '../../i18n.js';
-import { useApplyOpname, useSubmitOpname } from '../../opname/actions.js';
+import { submitQuestion, useApplyOpname, useSubmitOpname } from '../../opname/actions.js';
 import type { OpnameReview, OpnameRow, OpnameSheetLine } from '../../opname/queries.js';
 import { opnameProgressText, opnameScopeText } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
@@ -40,6 +40,8 @@ export interface OpnameDetailProps {
   /** This phone can print a paper sheet. */
   readonly canPrint: boolean;
   readonly onCount: (opname: OpnameRow) => void;
+  /** The count sheet at the parts waiting for their recount. */
+  readonly onRecounts: (opname: OpnameRow) => void;
   readonly onPrint: (opname: OpnameRow, lines: readonly OpnameSheetLine[]) => void;
   /** Pick a printed sheet to type its counts in. */
   readonly onTypePaper: (opname: OpnameRow) => void;
@@ -60,6 +62,7 @@ export function OpnameDetail({
   onBack,
   canPrint,
   onCount,
+  onRecounts,
   onPrint,
   onTypePaper,
   onReview,
@@ -100,6 +103,7 @@ export function OpnameDetail({
   );
   const loaded = query.status === 'ready' ? query.data : undefined;
   const opname = loaded?.opname;
+  const question = opname === undefined ? null : submitQuestion(opname);
   const counting = opname?.stage === 'counting';
   const primary: 'submit' | 'approve' | null =
     opname === undefined
@@ -178,20 +182,22 @@ export function OpnameDetail({
         )
       }
       overlay={
-        confirmSubmit && opname !== undefined ? (
+        confirmSubmit && opname !== undefined && question !== null ? (
           <ConfirmSheet
             title={ti('inventory.opname.submit.title')}
-            message={
-              opname.partCount > opname.countedCount
-                ? ti('inventory.opname.submit.message', {
-                    count: opname.partCount - opname.countedCount,
-                  })
-                : ti('inventory.opname.submit.messageAll')
-            }
-            confirmLabel={ti('inventory.opname.submit.action')}
+            message={question.message}
+            confirmLabel={ti(
+              question.blocked
+                ? 'inventory.opname.submit.toRecount'
+                : 'inventory.opname.submit.action',
+            )}
             tone="primary"
             onConfirm={() => {
               setConfirmSubmit(false);
+              if (question.blocked) {
+                onRecounts(opname);
+                return;
+              }
               say();
               submit.submit();
             }}
@@ -256,7 +262,8 @@ export function OpnameDetail({
           <Text style={styles.progress} testID={`${testID}.progress`}>
             {opnameProgressText(row)}
           </Text>
-          {review === null ? null : (
+          {/* Counting is blind: what is short or over shows once it has ended. */}
+          {review === null || row.stage === 'counting' ? null : (
             <View style={styles.totals} testID={`${testID}.totals`}>
               <Total
                 label={ti('inventory.opname.review.missing', { count: review.missingQty })}
@@ -275,7 +282,11 @@ export function OpnameDetail({
             </Text>
           ))}
           {row.closeNote === null || row.closeNote === '' ? null : (
-            <Text style={styles.note}>{row.closeNote}</Text>
+            <Text style={styles.note}>
+              {open
+                ? ti('inventory.opname.sheet.recountNote', { note: row.closeNote })
+                : row.closeNote}
+            </Text>
           )}
         </Card>
 

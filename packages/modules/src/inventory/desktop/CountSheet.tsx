@@ -1,8 +1,8 @@
 // The count sheet on the counter PC: every part to count, in the paper's order under its category,
 // with a box for what is on the shelf, and one for its Rusak pieces kept apart (left empty, they
 // stay uncounted). Blind: it never shows what the store should have. Typing a number and Enter
-// saves it and moves to the next part's box, so a paper sheet types in top to bottom; a scanner's
-// code in the search jumps to its part's box.
+// saves it and moves to the next part's box, so a paper sheet types in top to bottom, by the row
+// numbers printed on it; a scanner's code, in the search or in any count box, jumps to its part's box.
 import { t } from '@bolusi/i18n';
 import {
   Banner,
@@ -18,18 +18,23 @@ import { Check, CircleAlert, LoaderCircle, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { translateFailure } from '@bolusi/i18n';
+import { MAX_TYPED_COUNT } from '../constants.js';
 import { ti } from '../i18n.js';
 import { countBoxKey, useCountSaver, type CountSaveState } from '../opname/count-saver.js';
-import type { OpnameSheetLine } from '../opname/queries.js';
+import type { OpnameSheetLine, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
   countedByText,
   SHEET_FILTERS,
   countBlocked,
   lineByCode,
+  linesPrinted,
   parseCount,
+  scannedLine,
   sheetFilterCount,
   sheetEntries,
   sheetLinesShown,
+  sheetNumbers,
+  shownCount,
   type SheetEntry,
   type SheetFilter,
 } from '../opname/view.js';
@@ -46,7 +51,9 @@ export interface CountSheetProps {
   /** Drawn last in the toolbar row, such as the paper sheet's menu. */
   readonly tools?: ReactNode;
   /** The paper sheet being typed in, whose counts are judged as of its printing; null: counted now. */
-  readonly sheetId: string | null;
+  readonly sheet: OpnameSheetPrintRow | null;
+  readonly filter: SheetFilter;
+  readonly onFilter: (filter: SheetFilter) => void;
   readonly testId: string;
 }
 
@@ -56,17 +63,30 @@ const LINE_PX = 61;
 
 export function CountSheet({
   opnameId,
-  lines,
+  lines: all,
   categories,
   editable,
   tools,
-  sheetId,
+  sheet,
+  filter,
+  onFilter,
   testId,
 }: CountSheetProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const saver = useCountSaver(runtime, opnameId, sheetId);
-  const [filter, setFilter] = useState<SheetFilter>('all');
+  const saver = useCountSaver(runtime, opnameId, sheet?.sheetId ?? null);
   const [text, setText] = useState('');
+  // What a box refused, said until a count is typed right.
+  const [notCount, setNotCount] = useState<string | null>(null);
+  // Typing a paper sheet in: only the parts it could list, each by its number on it.
+  const printedAt = sheet?.printedAt ?? null;
+  const lines = useMemo(
+    () => (printedAt === null ? all : linesPrinted(all, printedAt)),
+    [all, printedAt],
+  );
+  const numbers = useMemo(
+    () => (printedAt === null ? null : sheetNumbers(all, printedAt)),
+    [all, printedAt],
+  );
   const frameRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<VirtualListHandle>(null);
   const synonyms = useShopSynonyms();
@@ -105,6 +125,21 @@ export function CountSheet({
     if (next !== undefined) focusBox(next.line.itemId);
   };
 
+  // To a part's box, wherever it is: one the search or the filter leaves out is brought back first.
+  const [jumpTo, setJumpTo] = useState<string | null>(null);
+  const jump = (itemId: string): void => {
+    if (!shown.some((line) => line.itemId === itemId)) {
+      setText('');
+      onFilter('all');
+    }
+    setJumpTo(itemId);
+  };
+  useEffect(() => {
+    if (jumpTo === null) return;
+    setJumpTo(null);
+    focusBox(jumpTo);
+  }, [jumpTo]);
+
   return (
     <div ref={frameRef} className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-3 @container">
@@ -118,7 +153,7 @@ export function CountSheet({
           onPick={() => {
             // A scanner types the code and Enter: straight to that part's box.
             const line = lineByCode(lines, text) ?? (shown.length === 1 ? shown[0]! : null);
-            if (line !== null) focusBox(line.itemId);
+            if (line !== null) jump(line.itemId);
           }}
           className="w-64"
           testId={`${testId}.search`}
@@ -130,7 +165,7 @@ export function CountSheet({
             count: sheetFilterCount(lines, value),
           }))}
           value={filter}
-          onChange={setFilter}
+          onChange={onFilter}
           label={ti('inventory.opname.tab.count')}
           testId={`${testId}.filter`}
         />
@@ -144,6 +179,19 @@ export function CountSheet({
           {tools}
         </div>
       </div>
+      {notCount === null ? null : (
+        <div className="px-6 pt-3" data-testid={`${testId}.notCount`}>
+          <Banner
+            tone="danger"
+            message={ti('inventory.opname.sheet.notCount', {
+              text: notCount.trim().slice(0, 20),
+              max: MAX_TYPED_COUNT,
+            })}
+            onDismiss={() => setNotCount(null)}
+            dismissLabel={t('core.action.close')}
+          />
+        </div>
+      )}
       {saver.errorCode === null ? null : (
         <div className="px-6 pt-3">
           <Banner
@@ -174,19 +222,29 @@ export function CountSheet({
             return entry?.kind === 'line' &&
               entry.group !== '' &&
               entries[first + 1]?.kind !== 'group' ? (
-              <GroupTitle title={entry.group} pinned />
+              <GroupTitle title={entry.group} numbered={numbers !== null} pinned />
             ) : null;
           }}
           renderItem={(entry) =>
             entry.kind === 'group' ? (
-              <GroupTitle title={entry.title} />
+              <GroupTitle title={entry.title} numbered={numbers !== null} />
             ) : (
               <CountRow
                 line={entry.line}
                 editable={editable && !countBlocked(entry.line, runtime.userId)}
                 blocked={countBlocked(entry.line, runtime.userId)}
                 states={saver.states}
-                onSave={(counted, rusak) => saver.save(entry.line.itemId, counted, rusak)}
+                number={numbers === null ? null : (numbers.get(entry.line.itemId) ?? null)}
+                onSave={(counted, rusak) => {
+                  setNotCount(null);
+                  return saver.save(entry.line.itemId, counted, rusak);
+                }}
+                scanned={(typed) => scannedLine(lines, typed)?.itemId ?? null}
+                onScanned={(itemId) => {
+                  setNotCount(null);
+                  jump(itemId);
+                }}
+                onNotCount={setNotCount}
                 onNext={() => focusAfter(entry.line.itemId)}
                 testId={`${testId}.line.${entry.line.itemId}`}
               />
@@ -201,9 +259,12 @@ export function CountSheet({
 
 function GroupTitle({
   title,
+  numbered,
   pinned = false,
 }: {
   readonly title: string;
+  /** A paper sheet is being typed in: its row numbers stand before the names. */
+  readonly numbered: boolean;
   /** Held over the rows while they scroll: no room above it. */
   readonly pinned?: boolean;
 }): React.JSX.Element {
@@ -212,6 +273,9 @@ function GroupTitle({
       aria-hidden={pinned || undefined}
       className={`flex items-end gap-4 border-b border-border bg-surface pb-2 text-small font-semibold text-text-muted ${pinned ? 'pt-2' : 'pt-4'}`}
     >
+      {numbered ? (
+        <span className="w-8 text-right">{ti('inventory.opname.sheet.col.no')}</span>
+      ) : null}
       <h3 className="min-w-0 flex-1 break-words">{title}</h3>
       {/* The count boxes' titles, over them: the state mark's room, then each box. */}
       <span className="w-5" />
@@ -225,21 +289,24 @@ function CountRow({
   line,
   editable,
   blocked,
+  number,
   states,
-  onSave,
   onNext,
   testId,
-}: {
+  ...box
+}: BoxActions & {
   readonly line: OpnameSheetLine;
+  /** Its row number on the paper sheet being typed in; null while counting directly. */
+  readonly number: number | null;
   readonly editable: boolean;
   /** Their count was sent back: someone else counts it. */
   readonly blocked: boolean;
   readonly states: ReadonlyMap<string, CountSaveState>;
-  readonly onSave: (counted: number, rusak: boolean) => Promise<boolean>;
   readonly onNext: () => void;
   readonly testId: string;
 }): React.JSX.Element {
   const state = states.get(countBoxKey(line.itemId)) ?? states.get(countBoxKey(line.itemId, true));
+  const rowRef = useRef<HTMLDivElement>(null);
   const who =
     line.recount && line.recountFrom !== null
       ? null
@@ -247,7 +314,19 @@ function CountRow({
         ? null
         : countedByText(line.countedByName);
   return (
-    <div className="flex items-center gap-4 border-b border-border py-2.5" data-testid={testId}>
+    <div
+      ref={rowRef}
+      className="flex items-center gap-4 border-b border-border py-2.5"
+      data-testid={testId}
+    >
+      {number === null ? null : (
+        <span
+          className="tabular w-8 text-right text-body text-text-muted"
+          data-testid={`${testId}.no`}
+        >
+          {number}
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <p className="break-words text-body font-semibold text-text">{line.name}</p>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-text-muted">
@@ -271,25 +350,34 @@ function CountRow({
         ) : null}
       </span>
       <CountBox
+        {...box}
         itemId={line.itemId}
-        saved={line.counted}
+        saved={shownCount(line, 'stock')}
+        awaited={line.awaits.stock !== null}
         editable={editable}
         failed={states.get(countBoxKey(line.itemId)) === 'failed'}
         label={ti('inventory.opname.sheet.count', { name: line.name })}
-        again={line.recount}
-        onSave={(counted) => onSave(counted, false)}
-        onNext={onNext}
+        onNext={() => {
+          // A recount of a part with Rusak pieces counted takes both numbers.
+          const rusak =
+            line.awaits.rusak === null
+              ? null
+              : rowRef.current?.querySelector<HTMLInputElement>('[data-count-rusak]');
+          if (rusak === null || rusak === undefined) onNext();
+          else rusak.focus();
+        }}
         testId={`${testId}.count`}
       />
       {/* Rusak pieces are kept apart: an empty box leaves them uncounted. */}
       <CountBox
+        {...box}
         itemId={line.itemId}
-        saved={line.countedRusak}
+        saved={shownCount(line, 'rusak')}
+        awaited={line.awaits.rusak !== null}
         editable={editable}
         failed={states.get(countBoxKey(line.itemId, true)) === 'failed'}
         label={ti('inventory.opname.sheet.countRusak', { name: line.name })}
         rusak
-        onSave={(counted) => onSave(counted, true)}
         onNext={onNext}
         testId={`${testId}.rusak`}
       />
@@ -297,33 +385,49 @@ function CountRow({
   );
 }
 
-/** One count box: typing and Enter (or leaving it) saves; Enter goes on to the next part. */
+interface BoxActions {
+  readonly onSave: (counted: number, rusak: boolean) => Promise<boolean>;
+  /** The part whose code this is, or null when it was no scan. */
+  readonly scanned: (typed: string) => string | null;
+  /** A part's code was scanned into the box: go to that part. */
+  readonly onScanned: (itemId: string) => void;
+  /** What was typed is no count: nothing is saved. */
+  readonly onNotCount: (typed: string) => void;
+}
+
+/**
+ * One count box: typing and Enter (or leaving it, by scrolling it away too) saves; Enter goes on to
+ * the next part. What is typed stays as typed: only a whole number is ever saved.
+ */
 function CountBox({
   itemId,
   saved: savedCount,
   editable,
   failed,
   label,
+  awaited,
   rusak = false,
-  again = false,
   onSave,
+  scanned,
+  onScanned,
+  onNotCount,
   onNext,
   testId,
-}: {
+}: BoxActions & {
   readonly itemId: string;
   readonly saved: number | null;
   readonly editable: boolean;
   readonly failed: boolean;
   readonly label: string;
   readonly rusak?: boolean;
-  /** Its part is to be counted again: the same number, typed and entered, is the new count. */
-  readonly again?: boolean;
-  readonly onSave: (counted: number) => Promise<boolean>;
+  /** It is to be counted again: marked, and empty until it is. */
+  readonly awaited: boolean;
   readonly onNext: () => void;
   readonly testId: string;
 }): React.JSX.Element {
   const saved = savedCount === null ? '' : String(savedCount);
   const [typed, setTyped] = useState(saved);
+  const [wrong, setWrong] = useState(false);
   const select = useSelectOnFocus<HTMLInputElement>({});
   // A count saved elsewhere (another device, a recount) shows here unless this box is mid-edit.
   const editing = useRef(false);
@@ -334,22 +438,40 @@ function CountBox({
     if (!editing.current) setTyped(saved);
   }, [saved]);
 
-  const commit = (): void => {
-    const typedNow = editing.current;
-    editing.current = false;
+  /** Saves what was typed. False when it is no count, so Enter stays here. */
+  const commit = (): boolean => {
+    if (!editing.current) return !wrong;
     const counted = parseCount(typed);
-    if (counted === null || (String(counted) === saved && !(again && typedNow))) {
+    if (scanned(typed) !== null) {
+      editing.current = false;
       setTyped(saved);
-      return;
+      setWrong(false);
+      return false;
+    }
+    if (counted === 'invalid') {
+      setWrong(true);
+      onNotCount(typed);
+      return false;
+    }
+    editing.current = false;
+    setWrong(false);
+    if (counted === null || String(counted) === saved) {
+      setTyped(saved);
+      return true;
     }
     setTyped(String(counted));
-    if (String(counted) === sent.current) return;
+    if (String(counted) === sent.current) return true;
     sent.current = String(counted);
-    void onSave(counted).then((ok) => {
+    void onSave(counted, rusak).then((ok) => {
       // A refused save may be tried again with the same number.
       if (!ok) sent.current = null;
     });
+    return true;
   };
+  // A row scrolled out of sight is no longer drawn, and its box never blurs: save it as it goes.
+  const leaving = useRef(commit);
+  leaving.current = commit;
+  useEffect(() => () => void leaving.current(), []);
 
   const width = rusak ? 'w-20' : 'w-24';
   if (!editable) {
@@ -377,26 +499,28 @@ function CountBox({
         value={typed}
         onChange={(event) => {
           editing.current = true;
-          setTyped(event.target.value.replace(/\D/g, ''));
+          setWrong(false);
+          setTyped(event.target.value);
         }}
-        onBlur={commit}
+        onBlur={() => void commit()}
         onKeyDown={(event) => {
-          // A number typed over the same number changes nothing on screen, yet it is a count.
-          if (/^\d$/.test(event.key)) editing.current = true;
           if (event.key === 'Enter') {
             event.preventDefault();
-            commit();
-            onNext();
+            const to = editing.current ? scanned(typed) : null;
+            if (commit()) onNext();
+            else if (to !== null) onScanned(to);
           } else if (event.key === 'Escape' && editing.current) {
             event.preventDefault();
             event.stopPropagation();
             editing.current = false;
+            setWrong(false);
             setTyped(saved);
           }
         }}
         {...select}
-        {...(rusak ? {} : { 'data-count-item': itemId })}
-        className={`${controlClass(failed)} tabular h-10 text-right`}
+        {...(rusak ? { 'data-count-rusak': itemId } : { 'data-count-item': itemId })}
+        aria-invalid={wrong || undefined}
+        className={`${controlClass(failed || wrong)} tabular h-10 text-right ${awaited ? 'bg-warning-bg' : ''}`}
         data-testid={testId}
       />
     </div>

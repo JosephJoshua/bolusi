@@ -1,7 +1,8 @@
 // Slow items: parts a store still holds that nothing has happened to for `SLOW_DAYS`. Nothing
-// taken, sold, received, sent or put back; a count alone does not wake a part. A part that sold
-// out is not slow (nothing is on the shelf), and neither is one restocked lately. Read the same
-// way on the device (Barang) and on the server (Tanya AI, the evening summary).
+// taken, sold, received, sent or put back; a count alone does not wake a part. A part the store has
+// only ever counted has been still since its first count, so one added today is not slow. A part
+// that sold out is not slow (nothing is on the shelf), and neither is one restocked lately. Read the
+// same way on the device (Barang) and on the server (Tanya AI, the evening summary).
 import { sql } from 'kysely';
 
 import type { ReadonlyProjectionDb } from '@bolusi/core';
@@ -44,18 +45,26 @@ export async function slowItems(
 
   const moved = await db
     .selectFrom('inventoryMovements')
-    .select(['itemId', sql<number | string>`max(at)`.as('lastAt')])
+    .select([
+      'itemId',
+      sql<number | string | null>`max(case when kind <> 'counted' then at end)`.as('lastAt'),
+      sql<number | string>`min(at)`.as('firstAt'),
+    ])
     .where('tenantId', '=', tenantId)
     .where('storeId', '=', storeId)
     .where('at', '<', at)
-    .where('kind', '<>', 'counted')
     .where((eb) => eb.or([eb('place', '=', 'stock'), eb('fromPlace', '=', 'stock')]))
     .groupBy('itemId')
     .execute();
-  const lastMoved = new Map(moved.map((row) => [row.itemId, Number(row.lastAt)]));
+  const lastMoved = new Map(
+    moved.map((row) => [row.itemId, row.lastAt === null ? null : Number(row.lastAt)]),
+  );
+  const stillSince = new Map(
+    moved.map((row) => [row.itemId, Number(row.lastAt ?? row.firstAt)] as const),
+  );
 
   const since = at - SLOW_DAYS * DAY_MS;
-  const idle = [...onHand.keys()].filter((id) => (lastMoved.get(id) ?? -Infinity) < since);
+  const idle = [...onHand.keys()].filter((id) => (stillSince.get(id) ?? at) < since);
   const slow = new Map<string, SlowItem>();
   for (let i = 0; i < idle.length; i += 500) {
     const kept = await db

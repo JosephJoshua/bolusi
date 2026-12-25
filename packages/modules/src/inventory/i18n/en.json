@@ -221,7 +221,9 @@
     "save": "Save correction",
     "more": "{count} more",
     "less": "{count} fewer",
-    "same": "Matches"
+    "same": "Matches",
+    "notNumber": "Enter a number, at most {max}.",
+    "farAbove": "This is far above the recorded stock. Press Save correction again if it is right."
   },
   "detail": {
     "stockHere": "Stock in this store",
@@ -272,7 +274,12 @@
   },
   "archive": {
     "title": "Archive this item?",
-    "message": "It can no longer be taken for repairs. Its history stays."
+    "message": "It can no longer be taken for repairs. Its history stays.",
+    "stock": "This item still has stock: {stores}.",
+    "here": "{count} in this store",
+    "there": "{count} in {store}",
+    "unread": "Stock in other stores cannot be read yet.",
+    "many": "{count} of them still have stock in this store, {pieces} in all."
   },
   "use": {
     "title": "Parts",
@@ -735,14 +742,19 @@
       "rusak": "Damaged",
       "countedRusak": "Damaged {count}",
       "col": {
-        "count": "Count"
-      }
+        "count": "Count",
+        "no": "No."
+      },
+      "notCount": "“{text}” is not a count. Enter a number, at most {max}.",
+      "recountNote": "Recount note: {note}"
     },
     "submit": {
       "action": "Finish counting",
       "title": "Finish counting?",
       "message": "The stock take waits for approval. {count} items are not counted.",
-      "messageAll": "The stock take waits for approval."
+      "messageAll": "The stock take waits for approval.",
+      "recount": "{count} items still need a recount. Count them before you finish.",
+      "toRecount": "See the items"
     },
     "review": {
       "col": {
@@ -775,9 +787,10 @@
     },
     "recount": {
       "title": "Ask for recount",
-      "message": "{count} items are counted again by someone else before approval.",
+      "message": "{count} items are counted again before approval. Someone else must recount items already counted.",
       "note": "Note (optional)",
-      "submit": "Ask for recount"
+      "submit": "Ask for recount",
+      "reopens": "Counting opens again, so other items can be counted too."
     },
     "approve": {
       "action": "Approve",
@@ -795,7 +808,9 @@
         "counting": "Finish counting first.",
         "recountPending": "Wait for the recount.",
         "nothingCounted": "Nothing has been counted."
-      }
+      },
+      "serverJudges": "The value short cannot be seen here. The server checks it against your limit, {amount}. Above it, a store owner needs to approve.",
+      "unpriced": "Some missing items have no buy price yet, so their value is not included."
     },
     "reject": {
       "action": "Cancel stock take",
@@ -815,7 +830,8 @@
       "approved": "Stock take approved. Stock is updated.",
       "rejected": "Stock take cancelled.",
       "printed": "Count sheet printed.",
-      "applied": "Stock changes applied."
+      "applied": "Stock changes applied.",
+      "approvedUnchecked": "Approval saved. Stock changes once the server has checked your limit."
     },
     "paper": {
       "print": "Print sheet",
@@ -855,7 +871,11 @@
       "goOn": "Go on to the next item",
       "rusak": "Damaged pieces",
       "rusakAdd": "Count damaged pieces",
-      "rusakHint": "Damaged items kept apart."
+      "rusakHint": "Damaged items kept apart.",
+      "none": "None (0)",
+      "enterFirst": "Enter how many first.",
+      "notNumber": "Enter a number, at most {max}.",
+      "row": "No. {number}"
     },
     "unapplied": {
       "mine": "{count} stock changes not applied yet.",

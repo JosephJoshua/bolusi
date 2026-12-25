@@ -6,7 +6,13 @@ import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../shared/rupiah.js';
 
-import { countNeedsReason, MAX_UNIT_COST, type RusakCause } from './constants.js';
+import {
+  countFarAbove,
+  countNeedsReason,
+  MAX_TYPED_COUNT,
+  MAX_UNIT_COST,
+  type RusakCause,
+} from './constants.js';
 import { ti } from './i18n.js';
 import { itemDetails, type ItemDetailRow, type ItemRow } from './queries.js';
 import { useInventoryRuntime } from './runtime.js';
@@ -15,12 +21,11 @@ export interface CountStockForm {
   readonly runner: ActionRunner;
   /** What the store has on record now. */
   readonly recorded: number;
-  readonly counted: number;
-  readonly setCounted: (counted: number) => void;
+  /** Null while the box holds no usable number: empty, or a code scanned into it. */
+  readonly counted: number | null;
+  readonly setCounted: (counted: number | null) => void;
   readonly note: string;
   readonly setNote: (note: string) => void;
-  /** The count less the record: what saving changes. */
-  readonly difference: number;
   /** The record and the difference in words, said under the count as it changes. */
   readonly caption: string;
   readonly dirty: boolean;
@@ -28,6 +33,8 @@ export interface CountStockForm {
   readonly needsReason: boolean;
   /** A save was tried without the reason it needs. */
   readonly reasonMissing: boolean;
+  /** A save was tried with a number far above the record: saving again keeps it. */
+  readonly farAbove: boolean;
   readonly save: () => void;
 }
 
@@ -40,14 +47,20 @@ export function useCountStock(part: ItemRow, onDone: (matched: boolean) => void)
   const runner = useActionRunner();
   const recorded = part.onHand;
   const start = Math.max(0, recorded);
-  const [counted, setCounted] = useState(start);
+  const [counted, setCounted] = useState<number | null>(start);
+  const [farAbove, setFarAbove] = useState(false);
   const [note, setNote] = useState('');
   const [noReason, setNoReason] = useState(false);
-  const needsReason = countNeedsReason(counted, recorded);
+  const needsReason = counted !== null && countNeedsReason(counted, recorded);
 
   const save = (): void => {
+    if (counted === null) return;
     if (needsReason && note.trim() === '') {
       setNoReason(true);
+      return;
+    }
+    if (!farAbove && countFarAbove(counted, recorded)) {
+      setFarAbove(true);
       return;
     }
     void runner
@@ -62,28 +75,33 @@ export function useCountStock(part: ItemRow, onDone: (matched: boolean) => void)
       });
   };
 
-  const difference = counted - recorded;
+  const difference = (counted ?? recorded) - recorded;
   return {
     runner,
     recorded,
     counted,
-    setCounted,
+    setCounted: (next) => {
+      setCounted(next);
+      setFarAbove(false);
+    },
     note,
     setNote: (next) => {
       setNote(next);
       setNoReason(false);
     },
-    difference,
     caption: `${ti('inventory.count.recorded', { count: recorded })} · ${
-      difference === 0
-        ? ti('inventory.count.same')
-        : difference > 0
-          ? ti('inventory.count.more', { count: difference })
-          : ti('inventory.count.less', { count: -difference })
+      counted === null
+        ? ti('inventory.count.notNumber', { max: MAX_TYPED_COUNT })
+        : difference === 0
+          ? ti('inventory.count.same')
+          : difference > 0
+            ? ti('inventory.count.more', { count: difference })
+            : ti('inventory.count.less', { count: -difference })
     }`,
     dirty: counted !== start || note !== '',
     needsReason,
     reasonMissing: needsReason && noReason,
+    farAbove,
     save,
   };
 }

@@ -26,7 +26,9 @@ import {
   opnameProgressText,
   opnameScopeText,
   sheetLabel,
+  sheetOpensOn,
   sheetPrintedText,
+  type SheetFilter,
 } from '../opname/view.js';
 import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
@@ -73,6 +75,7 @@ export function OpnameWork({
   const [task, setTask] = useState<Task | null>(null);
   // The paper sheet being typed in; null while counting on the screen.
   const [typing, setTyping] = useState<OpnameSheetPrintRow | null>(null);
+  const [filter, setFilter] = useState<SheetFilter>('all');
 
   const query = useInventoryQuery(async (rt) => {
     const [sheet, review, papers] = await Promise.all([
@@ -160,7 +163,10 @@ export function OpnameWork({
               label: sheetLabel(paper),
               icon: Keyboard,
               separated: i === 0 && printer !== null,
-              onSelect: () => setTyping(paper),
+              onSelect: () => {
+                setTyping(paper);
+                setFilter(sheetOpensOn(loaded?.sheet?.lines ?? [], paper));
+              },
             })),
             ...(typing === null
               ? []
@@ -198,8 +204,8 @@ export function OpnameWork({
             <span className="break-words text-body text-text">
               {opnameScopeText(opname, categories)}
             </span>
-            {/* The review's own filters count what is left, damaged parts included. */}
-            {review === null ? (
+            {/* Counting is blind: what is short or over shows only with the review. */}
+            {review === null || tab === 'count' ? (
               <Progress
                 done={opname.countedCount}
                 total={opname.partCount}
@@ -249,7 +255,11 @@ export function OpnameWork({
             ))}
           </p>
           {opname.closeNote === null || opname.closeNote === '' ? null : (
-            <p className="mt-1 break-words text-small text-text">{opname.closeNote}</p>
+            <p className="mt-1 break-words text-small text-text" data-testid={`${testId}.note`}>
+              {open
+                ? ti('inventory.opname.sheet.recountNote', { note: opname.closeNote })
+                : opname.closeNote}
+            </p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -339,7 +349,9 @@ export function OpnameWork({
           categories={categories}
           editable={counting}
           tools={paperTools}
-          sheetId={counting ? (typing?.sheetId ?? null) : null}
+          sheet={counting ? typing : null}
+          filter={filter}
+          onFilter={setFilter}
           testId={`${testId}.sheet`}
         />
       )}
@@ -348,6 +360,12 @@ export function OpnameWork({
         <SubmitOpnameDialog
           opname={opname}
           onClose={() => setTask(null)}
+          onRecounts={() => {
+            setTask(null);
+            setTab('count');
+            setTyping(null);
+            setFilter('recount');
+          }}
           onDone={() => {
             done('inventory.opname.done.submitted');
             if (runs) setTab('review');
@@ -357,7 +375,13 @@ export function OpnameWork({
         <ApproveOpnameDialog
           opname={opname}
           onClose={() => setTask(null)}
-          onDone={() => done('inventory.opname.done.approved')}
+          onDone={(checked) =>
+            done(
+              checked
+                ? 'inventory.opname.done.approved'
+                : 'inventory.opname.done.approvedUnchecked',
+            )
+          }
         />
       ) : task === 'print' && printer !== null && loaded?.sheet != null ? (
         <PrintSheetDialog
@@ -373,8 +397,7 @@ export function OpnameWork({
           opname={opname}
           lines={loaded.sheet.lines}
           categories={categories}
-          sheetId={typing.sheetId}
-          sheetLabel={sheetLabel(typing)}
+          sheet={typing}
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.scan.done')}
         />
@@ -387,6 +410,7 @@ export function OpnameWork({
       ) : task !== null && typeof task === 'object' ? (
         <RecountDialog
           opnameId={opname.id}
+          ended={opname.stage === 'submitted'}
           itemIds={task.recount}
           onClose={() => setTask(null)}
           onDone={() => done('inventory.opname.done.recount')}

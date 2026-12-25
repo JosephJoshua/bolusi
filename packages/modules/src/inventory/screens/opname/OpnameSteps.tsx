@@ -33,7 +33,7 @@ import {
 } from '../../opname/actions.js';
 import { MAX_OPNAME_NOTE } from '../../opname/operations.js';
 import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../../opname/queries.js';
-import { SHEET_FILTERS, sheetLabel } from '../../opname/view.js';
+import { SHEET_FILTERS, sheetLabel, sheetOpensOn, type SheetFilter } from '../../opname/view.js';
 import type { CategoryRow } from '../../queries.js';
 import { useInventoryQuery } from '../../runtime.js';
 
@@ -163,15 +163,19 @@ export function PaperStep({
   readonly chrome: ScreenChrome;
   readonly opname: OpnameRow;
   readonly typing: OpnameSheetPrintRow | null;
-  readonly onPick: (sheet: OpnameSheetPrintRow | null) => void;
+  /** The sheet, or null to count directly, and what the count list shows for it. */
+  readonly onPick: (sheet: OpnameSheetPrintRow | null, opensOn: SheetFilter) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const query = useInventoryQuery(
-    async (rt) => (await rt.query('opnameSheets', { opnameId: opname.id })).rows,
-    `opname.papers:${opname.id}`,
-  );
-  const papers = query.status === 'ready' ? query.data : [];
+  const query = useInventoryQuery(async (rt) => {
+    const [papers, sheet] = await Promise.all([
+      rt.query('opnameSheets', { opnameId: opname.id }),
+      rt.query('opnameSheet', { opnameId: opname.id }),
+    ]);
+    return { papers: papers.rows, lines: sheet.rows[0]?.lines ?? [] };
+  }, `opname.papers:${opname.id}`);
+  const { papers, lines } = query.status === 'ready' ? query.data : { papers: [], lines: [] };
   return (
     <FlowScreen
       chrome={chrome}
@@ -189,14 +193,14 @@ export function PaperStep({
             key={paper.sheetId}
             primaryText={sheetLabel(paper)}
             selected={typing?.sheetId === paper.sheetId}
-            onPress={() => onPick(paper)}
+            onPress={() => onPick(paper, sheetOpensOn(lines, paper))}
             testID={`${testID}.sheet.${paper.sheetId}`}
           />
         ))}
         <ListRow
           primaryText={ti('inventory.opname.paper.live')}
           selected={typing === null}
-          onPress={() => onPick(null)}
+          onPress={() => onPick(null, 'all')}
           testID={`${testID}.live`}
         />
       </Rows>
@@ -273,6 +277,7 @@ export function PrintStep({
 export function RecountStep({
   chrome,
   opnameId,
+  ended,
   itemIds,
   onDone,
   onCancel,
@@ -281,6 +286,8 @@ export function RecountStep({
 }: Guarded & {
   readonly chrome: ScreenChrome;
   readonly opnameId: string;
+  /** Counting had ended: asking opens it again. */
+  readonly ended: boolean;
   readonly itemIds: readonly string[];
   readonly onDone: () => void;
   readonly onCancel: () => void;
@@ -302,7 +309,10 @@ export function RecountStep({
       testID={testID}
     >
       <Text style={styles.body}>
-        {ti('inventory.opname.recount.message', { count: itemIds.length })}
+        {[
+          ti('inventory.opname.recount.message', { count: itemIds.length }),
+          ...(ended ? [ti('inventory.opname.recount.reopens')] : []),
+        ].join(' ')}
       </Text>
       <NoteField
         label={ti('inventory.opname.recount.note')}
@@ -326,7 +336,8 @@ export function ApproveStep({
 }: Guarded & {
   readonly chrome: ScreenChrome;
   readonly opname: OpnameRow;
-  readonly onDone: () => void;
+  /** `checked` false: the server has still to hold it to the approver's limit. */
+  readonly onDone: (checked: boolean) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
@@ -386,7 +397,18 @@ export function ApproveStep({
           </Rows>
         </View>
       )}
-      {limit === null ? null : (
+      {form.caution === null ? null : (
+        <View style={styles.block}>
+          <Banner
+            variant="warning"
+            message={ti(`inventory.opname.approve.${form.caution}`, {
+              amount: formatMoney(limit ?? 0),
+            })}
+            testID={`${testID}.caution`}
+          />
+        </View>
+      )}
+      {limit === null || form.caution === 'serverJudges' ? null : (
         <Text style={styles.hint}>
           {ti('inventory.opname.approve.limit', { amount: formatMoney(limit) })}
         </Text>

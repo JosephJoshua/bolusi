@@ -181,6 +181,25 @@ test('what open requests already ask of a store is told, not the answered ones',
   expect(asked.get(storeA)).toBe(0);
 });
 
+test('a part only ever counted is idle from its first count, not from the moment it is added', async () => {
+  const { p, storeA, storeB, move, item, ask, cashier } = await setup();
+  const lcd = await item('LCD A14');
+  const day = 86_400_000;
+  h.clock.set(T0 + 100 * day);
+  await move(storeA, lcd, 'counted', 0, T0, { counted: 5 });
+  await move(storeB, lcd, 'counted', 0, T0 + 99 * day, { counted: 5 });
+  const { body } = await ask(cashier, [lcd]);
+  const idle = new Map(body.stores.map((store) => [store.id, store.items[0]?.idle]));
+  expect([idle.get(storeA), idle.get(storeB)]).toEqual([true, false]);
+  for (const storeId of [storeA, storeB]) {
+    const slow = await slowItems(
+      { db: h.idb.db as never, tenantId: p.tenantId, storeId },
+      T0 + 100 * day,
+    );
+    expect(slow.has(lcd)).toBe(idle.get(storeId));
+  }
+});
+
 test('another business’s person, or someone without Barang, reads nothing', async () => {
   const { p, storeA, item, ask } = await setup();
   const lcd = await item('LCD A14');

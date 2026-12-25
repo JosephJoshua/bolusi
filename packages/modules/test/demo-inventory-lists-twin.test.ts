@@ -7,6 +7,7 @@ import { storeDayBounds } from '@bolusi/schemas';
 import { beforeAll, expect, test } from 'vitest';
 
 import { inventoryModule } from '../src/index.js';
+import { SLOW_DAYS } from '../src/inventory/slow-items.js';
 import {
   madeUpInventory,
   PARTS,
@@ -384,6 +385,9 @@ const during = (query: string, step: string, more: Readonly<Record<string, unkno
   }) as const;
 const battery = (_: World, s: Said) => s['battery']?.itemId;
 
+/** Long enough after for what nobody touched since to be slow. */
+const longAfter = (w: World): number => soon(w) + (SLOW_DAYS + 1) * DAY;
+
 const WATCHED: Readonly<Record<string, Watched<World>>> = {
   listItems: listed(() => ({})),
   'listItems, by the counter': { ...listed(() => ({})), by: 'counter' },
@@ -413,7 +417,11 @@ const WATCHED: Readonly<Record<string, Watched<World>>> = {
     query: 'itemReorders',
     input: (w, s) => ({ itemIds: ours(w, s), now: soon(w) }),
   },
-  slowParts: { of, query: 'slowParts', input: (w, s) => ({ itemIds: ours(w, s), now: soon(w) }) },
+  slowParts: {
+    of,
+    query: 'slowParts',
+    input: (w, s) => ({ itemIds: ours(w, s), now: longAfter(w) }),
+  },
   reorderSources: { of, query: 'reorderSources', input: (w) => ({ now: soon(w) }) },
   waitedItems: { of, query: 'waitedItems', input: (w) => ({ now: soon(w) }) },
   receivedStock: {
