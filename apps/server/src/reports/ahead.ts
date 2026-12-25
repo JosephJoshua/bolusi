@@ -346,17 +346,32 @@ async function recurringToCome(
 }
 
 /**
- * What outside technicians are still owed for repairs that came back: due now. What one store owes
- * another stays in the business, so the whole business's forecast leaves it out.
+ * Repairs these stores did for each other: what one owes another stays in the business. The
+ * `outside` jobs it is owed on, and the `servisan` it is owed for.
  */
-async function outsideToPay(
-  db: TenantDb,
-  { tenantId, storeIds, now, whole }: Scope,
-): Promise<Coming[]> {
+async function betweenStores(db: TenantDb, { tenantId, storeIds }: Scope) {
+  const rows = await db
+    .selectFrom('repairStoreJobs as j')
+    .leftJoin('repairOutsideJobs as o', 'o.storeJobId', 'j.id')
+    .select(['j.takenTicketId', 'o.id as outsideId'])
+    .where('j.tenantId', '=', tenantId)
+    .where('j.storeId', 'in', [...storeIds])
+    .where('j.toStoreId', 'in', [...storeIds])
+    .execute();
+  return {
+    outside: new Set(rows.map((row) => row.outsideId)),
+    servisan: new Set(rows.map((row) => row.takenTicketId)),
+  };
+}
+
+/** What others are still owed for repairs that came back: due now. */
+async function outsideToPay(db: TenantDb, scope: Scope): Promise<Coming[]> {
+  const { tenantId, storeIds, now } = scope;
+  const { outside } = await betweenStores(db, scope);
   const coming: Coming[] = [];
   for (const storeId of storeIds) {
     for (const job of await outsideJobsMoney(db as never, { tenantId, storeId })) {
-      if (job.stage !== 'owed' || job.price === null || (whole && job.theirBill)) continue;
+      if (job.stage !== 'owed' || job.price === null || outside.has(job.id)) continue;
       coming.push({
         id: job.id,
         kind: 'outside',
@@ -388,8 +403,12 @@ function lyingOf(parts: readonly { readonly storeId: string; readonly amount: nu
 }
 
 /** What could become money: phones to collect, what customers owe, and parts lying still. */
-async function lyingStill(db: TenantDb, { tenantId, storeIds, now }: Scope) {
-  const owing = await customersOwing(db, storeIds, now + 1);
+async function lyingStill(db: TenantDb, scope: Scope) {
+  const { tenantId, storeIds, now } = scope;
+  const { servisan } = await betweenStores(db, scope);
+  const owing = (await customersOwing(db, storeIds, now + 1)).filter(
+    (one) => !servisan.has(one.key),
+  );
   const inStore = new Map(
     owing.length === 0
       ? []

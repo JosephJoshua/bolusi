@@ -339,6 +339,7 @@ async function judgeBatch(
           code: 'DEVICE_REVOKED',
           reason: 'device is revoked',
         })),
+        systemOps: [],
       };
     }
 
@@ -891,9 +892,9 @@ async function judgeBatch(
       }
       surfaced.push(...detection.surfaced);
     }
+    const written: SignedOperation[] = [];
     if (deps.systemWrites !== undefined && accepted.length > 0) {
       // Folded like detection's ops (`appendSystemOp` already inserted each one), as each is written.
-      const written: SignedOperation[] = [];
       await deps.systemWrites(db, identity.tenantId, accepted, async (op) => {
         await projectionEngine.applyPulledOp(op);
         written.push(op);
@@ -929,7 +930,7 @@ async function judgeBatch(
 
     surfacedOut.push(...surfaced);
     for (const id of anomalyDevices) anomalyDevicesOut.add(id);
-    return { results };
+    return { results, systemOps: written };
   };
 
   let result: ProcessPushResult;

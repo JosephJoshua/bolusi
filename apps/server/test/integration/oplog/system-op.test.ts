@@ -73,6 +73,7 @@ function conflictInput(system: ChainWorld, sign: SystemSigner, overrides = {}) {
     systemDevicePublicKey: system.publicKey,
     sign,
     storeId: system.storeId,
+    otherStoreId: null,
     type: 'platform.conflict_detected',
     entityType: 'conflict',
     entityId: system.userId,

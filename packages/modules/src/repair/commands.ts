@@ -1553,6 +1553,7 @@ export async function sendDeviceOutHandler(
               },
               complaint: ticket.complaint,
               note: input.note,
+              claimOf: ticket.claimOfTicketId,
             }),
           ]),
     ],
