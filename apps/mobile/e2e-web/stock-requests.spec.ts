@@ -74,7 +74,7 @@ test('a request asked of this store is declined with its reason', async ({ page 
   await openRequests(page);
   await rowWith(page, 'Perlu dikirim').click();
   await tap(page, 'inventory.request.decline');
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page
     .getByTestId('inventory.declineRequest.reason.field')
     .first()
@@ -88,9 +88,9 @@ test('a request asked of this store is declined with its reason', async ({ page 
 test('a request is filled from Perlu dipesan and sent to another store', async ({ page }) => {
   await openRequests(page);
   await tap(page, 'inventory.requests.new');
-  await expect(page.getByText('Pilih toko terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih toko dulu.')).toBeVisible();
   await tap(page, 'inventory.ask.store.store-jayapura');
-  await expect(page.getByText('Tambah barang terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tambah barang dulu.')).toBeVisible();
   await tap(page, 'inventory.ask.fillLow');
   await expect(toast(page)).toContainText('barang ditambahkan');
   // A part a waiting servisan named comes first, saying which servisan waits.

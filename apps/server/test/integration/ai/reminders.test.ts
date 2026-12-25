@@ -313,7 +313,7 @@ test('what the person may no longer read is not told, and the reminder says it i
   h.clock.set(NOV30 + 6 * MINUTE);
   await look();
   const [only] = await told(shop.manager);
-  expect(only!.answer).toContain('tidak lagi memiliki akses');
+  expect(only!.answer).toContain('tidak lagi punya akses');
   expect((await call(shop.manager)).list[0]!.active).toBe(false);
 });
 

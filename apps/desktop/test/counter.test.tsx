@@ -645,7 +645,7 @@ describe('counter app over demo data', () => {
     expect(screen.queryByTestId('repair.desk.cancel.limit')).toBeNull();
     fireEvent.click(await screen.findByTestId('repair.desk.cancel.changeFee'));
     expect(byTestId('repair.desk.cancel.limit').textContent).toBe(
-      'Anda dapat memotong biaya sampai Rp\u00A050.000.',
+      'Anda bisa memotong biaya sampai Rp\u00A050.000.',
     );
   });
 
@@ -826,7 +826,7 @@ describe('counter app over demo data', () => {
     // The DP came in partly by QRIS, so part of the 50.000 goes back through it.
     const handover = byTestId('repair.desk.handover').textContent;
     expect(handover).toContain('Kembalikan tunai');
-    expect(handover).toMatch(/Kembalikan melalui QRIS BCA\s*Rp\u00A030\.000/);
+    expect(handover).toMatch(/Kembalikan lewat QRIS BCA\s*Rp\u00A030\.000/);
     // The cash part comes out of the drawer, so it opens: once, and only once the handover is saved.
     await captureHandover();
     expect(printReceipt).not.toHaveBeenCalled();

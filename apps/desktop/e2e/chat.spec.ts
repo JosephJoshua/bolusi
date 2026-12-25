@@ -209,7 +209,7 @@ for (const [width, height] of [
     await check(page, `new-chat-${size}`);
     await page.getByTestId('desktop.chat.newGroup').click();
     await page.getByTestId('desktop.chat.people.submit').click();
-    await expect(page.getByText('Tulis nama grup terlebih dahulu.')).toBeVisible();
+    await expect(page.getByText('Tulis nama grup dulu.')).toBeVisible();
     await page.getByTestId('desktop.chat.group.name').fill('Kasir Sorong');
     await page.getByTestId('desktop.chat.people.group').getByText('Fitri Handayani').click();
     await page.getByTestId('desktop.chat.people.group').getByText('Dewi Lestari').click();

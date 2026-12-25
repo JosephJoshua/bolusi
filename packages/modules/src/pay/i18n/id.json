@@ -27,36 +27,36 @@
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
-    "self": "Tidak dapat memberi kasbon atau membayar gaji untuk diri sendiri.",
+    "self": "Tidak bisa memberi kasbon atau membayar gaji untuk diri sendiri.",
     "alreadyRecorded": "Ini sudah tercatat.",
     "accountNotUsable": "Gunakan laci kas atau rekening bank toko ini.",
     "installmentAboveAmount": "Cicilan per bulan tidak boleh lebih dari kasbonnya.",
     "aboveBalance": "Jumlah ini melebihi sisa kasbon.",
     "advanceNotFound": "Kasbon ini tidak ada di toko ini.",
-    "advanceSettled": "Sebagian kasbon ini sudah dibayar, jadi tidak dapat dibatalkan lagi.",
+    "advanceSettled": "Sebagian kasbon ini sudah dibayar, jadi tidak bisa dibatalkan lagi.",
     "repaymentNotFound": "Pembayaran ini tidak ada di toko ini.",
     "repaymentNotAsPayout": "Potongan gaji hanya tercatat bersama pembayaran gajinya.",
     "payoutNotFound": "Pembayaran gaji ini tidak ada di toko ini.",
     "alreadyVoided": "Ini sudah dibatalkan.",
-    "drawerSettled": "Kas sudah ditutup dan dicocokkan setelah ini, jadi tidak dapat dibatalkan lagi.",
-    "writeOffStands": "Sisa kasbon yang sudah dihapus tidak dapat dibatalkan.",
-    "newerPayout": "Batalkan terlebih dahulu gaji bulan sesudahnya. Gaji dibatalkan mulai dari yang terbaru.",
+    "drawerSettled": "Kas sudah ditutup dan dicocokkan setelah ini, jadi tidak bisa dibatalkan lagi.",
+    "writeOffStands": "Sisa kasbon yang sudah dihapus tidak bisa dibatalkan.",
+    "newerPayout": "Batalkan dulu gaji bulan sesudahnya. Gaji dibatalkan mulai dari yang terbaru.",
     "monthPaid": "Gaji untuk bulan itu sudah dibayar.",
-    "monthOutOfRange": "Gaji hanya dapat dibayar untuk bulan ini atau dua bulan sebelumnya.",
+    "monthOutOfRange": "Gaji hanya bisa dibayar untuk bulan ini atau dua bulan sebelumnya.",
     "salaryAboveTerms": "Melebihi gaji yang diatur untuk karyawan ini.",
     "salaryBelowTermsNote": "Tulis alasan jika gaji lebih kecil dari gaji yang diatur.",
     "commissionAboveOwed": "Komisi tidak sesuai. Buka lagi pembayaran gaji untuk melihat angka terbaru.",
     "paidNotTotal": "Jumlah dibayar harus gaji ditambah komisi dan bonus, dikurangi potongan.",
     "zeroAdjustment": "Masukkan jumlah selain nol.",
-    "writeOffOwners": "Hanya pemilik yang dapat menghapus kasbon.",
+    "writeOffOwners": "Hanya pemilik yang bisa menghapus kasbon.",
     "otherStore": "Pengaturan ini milik toko lain.",
     "overLimit": "Melebihi batas Anda. Minta persetujuan pemilik toko.",
-    "bankOwners": "Hanya pemilik yang dapat mencatat pembayaran kasbon ke rekening bank.",
-    "ownerFundsOwners": "Hanya pemilik yang dapat membayar dari uang pribadinya.",
-    "openingOwners": "Hanya pemilik yang dapat mencatat kasbon dari sebelum Bolusi.",
+    "bankOwners": "Hanya pemilik yang bisa mencatat pembayaran kasbon ke rekening bank.",
+    "ownerFundsOwners": "Hanya pemilik yang bisa membayar dari uang pribadinya.",
+    "openingOwners": "Hanya pemilik yang bisa mencatat kasbon dari sebelum Bolusi.",
     "openingKasbonExists": "Kasbon dari sebelum Bolusi untuk karyawan ini sudah dicatat.",
-    "moneyNotRecorded": "Catatan ini hanya dapat disimpan bersama uangnya di Kas.",
-    "otherBusiness": "BPJS hanya dapat diatur untuk usaha ini.",
+    "moneyNotRecorded": "Catatan ini hanya bisa disimpan bersama uangnya di Kas.",
+    "otherBusiness": "BPJS hanya bisa diatur untuk usaha ini.",
     "bpjsNotAsSet": "Potongan BPJS harus sesuai pengaturan BPJS saat ini. Buka lagi Bayar gaji.",
     "taxNotAsSet": "PPh 21 harus sesuai pengaturan saat ini. Buka lagi Bayar gaji.",
     "yearNotSettled": "PPh 21 setahun dihitung di bulan Desember atau saat karyawan berhenti.",
@@ -70,15 +70,15 @@
     "clockNotFound": "Absen tambahan ini tidak ditemukan.",
     "clockAlready": "Absen pada jam ini sudah tercatat.",
     "clockBeforeIn": "Jam pulang harus setelah jam masuk hari itu.",
-    "leaveOverlap": "Sudah ada cuti atau izin di tanggal ini. Hapus catatan lama terlebih dahulu.",
+    "leaveOverlap": "Sudah ada cuti atau izin di tanggal ini. Hapus catatan lama dulu.",
     "bonusNotOpen": "Bonus ini sudah dibayar atau dibatalkan. Buka lagi Bayar gaji.",
-    "thrNotSet": "Pilih terlebih dahulu hari raya dan hari pertama kerja karyawan ini.",
+    "thrNotSet": "Pilih dulu hari raya dan hari pertama kerja karyawan ini.",
     "thrPaid": "THR untuk hari raya ini sudah dibayar.",
     "thrDayOutOfRange": "Hari raya ini terlalu jauh dari hari ini.",
     "thrChangedNote": "Tulis alasan jika jumlah THR diubah.",
     "startDayAhead": "Hari pertama kerja tidak boleh setelah hari ini.",
     "extraNotFound": "THR atau bonus ini tidak ditemukan di toko ini.",
-    "extraSettled": "Ini sudah dihitung di pembayaran gaji. Batalkan terlebih dahulu gaji itu.",
+    "extraSettled": "Ini sudah dihitung di pembayaran gaji. Batalkan dulu gaji itu.",
     "owners": "Pemilik tidak menerima kasbon di Gaji. Untuk uang yang diambil pemilik, gunakan Setor ke pemilik di Kas."
   },
   "place": {
@@ -322,7 +322,7 @@
     "payoutMessage": "Gaji, komisi, dan potongan kasbon bulan itu terhitung belum dibayar lagi.",
     "payoutConfirm": "Batalkan gaji",
     "writeOffTitle": "Hapus sisa kasbon {amount}?",
-    "writeOffMessage": "Sisa kasbon ini tidak ditagih lagi. Penghapusan ini tidak dapat dibatalkan.",
+    "writeOffMessage": "Sisa kasbon ini tidak ditagih lagi. Penghapusan ini tidak bisa dibatalkan.",
     "writeOffConfirm": "Hapus kasbon",
     "reason": "Alasan",
     "missingReason": "Tulis alasannya.",
@@ -338,9 +338,9 @@
     "note": "Catatan"
   },
   "discard": {
-    "title": "Buang perubahan ini?",
+    "title": "Keluar tanpa menyimpan?",
     "message": "Yang sudah ditulis tidak disimpan.",
-    "confirm": "Buang",
+    "confirm": "Keluar",
     "keep": "Lanjut mengisi"
   },
   "approval": {
@@ -355,7 +355,7 @@
     "title": "Gaji saya",
     "summary": "Komisi, kasbon, dan pembayaran",
     "offline": "Perlu internet untuk melihat gaji Anda.",
-    "failed": "Gaji Anda belum dapat dibuka. Coba lagi.",
+    "failed": "Gaji Anda gagal dibuka. Coba lagi.",
     "retry": "Coba lagi"
   },
   "desk": {
@@ -451,7 +451,7 @@
     "nobody": "Belum ada yang absen hari ini.",
     "nobodyElse": "Belum ada karyawan lain yang absen hari ini.",
     "stillIn": "Masih di toko",
-    "failed": "Absen belum dapat dibaca. Coba lagi.",
+    "failed": "Absen gagal dibaca. Coba lagi.",
     "retry": "Coba lagi",
     "hint": "Foto wajah dan lokasi diambil saat absen.",
     "hintPc": "Foto wajah diambil dari kamera komputer saat absen."
@@ -626,7 +626,7 @@
     "beforeIn": "Jam pulang harus setelah jam masuk {time}.",
     "askedIn": "{name} · Masuk {date}",
     "askedOut": "{name} · Pulang {date}",
-    "missingTime": "Isi jamnya terlebih dahulu.",
+    "missingTime": "Isi jamnya dulu.",
     "waiting": "Menunggu persetujuan",
     "missingNote": "Tulis alasannya.",
     "unclosed": "Anda belum absen pulang {date}.",
@@ -681,7 +681,7 @@
     "done": "Data THR {name} disimpan.",
     "byRule": "THR sesuai aturan",
     "setShort": "Atur",
-    "yearSettled": "THR ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember terlebih dahulu."
+    "yearSettled": "THR ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
   },
   "bonus": {
     "give": "Beri bonus",
@@ -700,6 +700,6 @@
     "given": "Bonus: {reason}",
     "waiting": "Belum dibayar, ikut Bayar gaji",
     "paidWith": "Bersama gaji {month}",
-    "yearSettled": "Bonus ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember terlebih dahulu."
+    "yearSettled": "Bonus ini belum masuk PPh 21 tahun ini. Agar terhitung, batalkan gaji Desember dulu."
   }
 }

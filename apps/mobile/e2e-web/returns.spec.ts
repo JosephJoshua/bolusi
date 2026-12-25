@@ -46,12 +46,12 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
   await shoot(page, '02-return');
 
   await tap(page, 'purchasing.return.settle');
-  await expect(page.getByText('Pilih hasil retur terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih hasil retur dulu.')).toBeVisible();
   await shoot(page, '03-settle');
   await page.getByTestId('purchasing.returnSettle.note').first().scrollIntoViewIfNeeded();
   await shoot(page, '03-settle-lines');
   await tap(page, 'purchasing.returnSettle.outcome.credited');
-  await expect(page.getByText('Isi nilai kredit terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Isi nilai kredit dulu.')).toBeVisible();
   await page.getByTestId('purchasing.returnSettle.amount.field').first().fill('250000');
   await page.getByTestId('purchasing.returnSettle.reference.field').first().fill('CN-0412');
   await shoot(page, '04-settle-credit');
@@ -68,7 +68,7 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
 
   // The credit note was entered wrong: voided with why, the parts are out at the supplier again.
   await page.locator('[data-testid^="purchasing.return.voidCredit."]').first().click();
-  await expect(page.getByText('Tulis alasan terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tulis alasan dulu.')).toBeVisible();
   await page.getByTestId('purchasing.voidCredit.reason.field').first().fill('Nominal salah ketik');
   await shoot(page, '05b-void-credit');
   await page.getByText('Batalkan kredit', { exact: true }).last().click();
@@ -98,11 +98,11 @@ test('a refused return says what came back', async ({ page }) => {
 test('an owner sends parts back with a reason', async ({ page }) => {
   await openReturns(page);
   await tap(page, 'purchasing.orders.newReturn');
-  await expect(page.getByText('Pilih supplier terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Pilih supplier dulu.')).toBeVisible();
   await shoot(page, '07-form-empty');
   await tap(page, 'purchasing.returnForm.supplier.open');
   await page.locator('[data-testid^="purchasing.supplierPick.sup-"]').first().click();
-  await expect(page.getByText('Tambahkan barang terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Tambahkan barang dulu.')).toBeVisible();
   await tap(page, 'purchasing.returnForm.addPart');
   await expect(page.getByTestId('purchasing.returnPick').first()).toBeVisible();
   await shoot(page, '08-pick-part');
@@ -112,7 +112,7 @@ test('an owner sends parts back with a reason', async ({ page }) => {
     .filter({ hasText: 'Rusak' })
     .first()
     .click();
-  await expect(page.getByText('Isi alasan retur terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Isi alasan retur dulu.')).toBeVisible();
   await expect(page.locator('[data-testid$=".place.rusak"]').first()).toBeVisible();
   await shoot(page, '09-form-part');
   await page.locator('[data-testid$=".place.stock"]').first().click();

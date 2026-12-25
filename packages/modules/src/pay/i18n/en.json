@@ -282,8 +282,8 @@
     "ptkp": "PTKP status",
     "ptkpHint": "TK = single, K = married, number = dependants (at most 3).",
     "ptkpUnset": "Not set: counted as TK/0.",
-    "percentWhole": "Write the percent without a comma, for example 7 or 8.",
-    "ownOff": "Technician commission is off at this store, so this own rate does not count yet. Turn it on in Store commission."
+    "percentWhole": "Type it without a comma, for example 7.",
+    "ownOff": "Technician commission is off at this store, so this rate does not count yet."
   },
   "storeCommission": {
     "title": "Store commission",
@@ -681,7 +681,7 @@
     "done": "THR details for {name} saved.",
     "byRule": "THR by the rule",
     "setShort": "Set up",
-    "yearSettled": "December’s pay is already paid, so this year’s PPh 21 leaves this THR out. Cancel December’s pay first, record this THR, then pay December again."
+    "yearSettled": "This year’s PPh 21 does not count this THR. To count it, cancel December’s pay first."
   },
   "bonus": {
     "give": "Give a bonus",
@@ -700,6 +700,6 @@
     "given": "Bonus: {reason}",
     "waiting": "Not paid yet, goes with the salary",
     "paidWith": "With the {month} salary",
-    "yearSettled": "December’s pay is already paid, so this year’s PPh 21 leaves this bonus out. Cancel December’s pay first, record this bonus, then pay December again."
+    "yearSettled": "This year’s PPh 21 does not count this bonus. To count it, cancel December’s pay first."
   }
 }

@@ -6,7 +6,13 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import { NO_HOURS_SET } from '../src/repair/store-hours.js';
-import { DEFAULT_STORE_WEEK, STORE_UTC_OFFSET_MS, type SignedOperation } from '@bolusi/schemas';
+import {
+  DEFAULT_STORE_WEEK,
+  STORE_UTC_OFFSET_MS,
+  storeDayBounds,
+  storeDayOf,
+  type SignedOperation,
+} from '@bolusi/schemas';
 
 import { PAY_OP, PAY_PERMISSION } from '../src/pay/index.js';
 import { leaveRecordedPayload } from '../src/pay/operations.js';
@@ -483,6 +489,25 @@ describe('a week of their own', () => {
       today: '2026-12-12',
       staff: ['Ani', 'Budi'].map((id) => ({ id, name: id })),
     });
+    // Someone in at 15.00 the day before is still at work at 00.30, and forgot by noon.
+    const night = (now: number) =>
+      attendanceDays(
+        {
+          ...read,
+          clocks: [{ ...read.clocks[0]!, userId: 'Ani', kind: 'in', at: at(15, 0) }],
+        },
+        () => null,
+        [],
+        {
+          firstDay: '2026-12-01',
+          lastDay: '2026-12-31',
+          today: storeDayOf(now),
+          now,
+          staff: [],
+        },
+      )[0]!.people[0]!;
+    expect(night(at(24, 30))).toMatchObject({ unclosed: false, inNow: true });
+    expect(night(at(36, 0))).toMatchObject({ unclosed: true, inNow: false });
     const person = (one: string, id: string) =>
       days.find((entry) => entry.day === one)?.people.find((entry) => entry.userId === id);
     expect(person('2026-12-10', 'Ani')).toMatchObject({ unclosed: true, inNow: false });
@@ -950,7 +975,9 @@ describe('what a day counts', () => {
 
   test('taking away leave of several days says how many', () => {
     expect(leaveRemoveText(leaveRow('Ani', '2026-12-10'))).toBe(tpay('pay.leave.removeMessage'));
-    expect(leaveRemoveText(leaveRow('Ani', '2026-12-10', '2026-12-14'))).toContain('Semua 5 hari');
+    expect(leaveRemoveText(leaveRow('Ani', '2026-12-10', '2026-12-14'))).toContain(
+      'Catatan 5 hari',
+    );
   });
 
   test('Unduh Excel says which clock was added, by whom and why', () => {
@@ -1020,6 +1047,10 @@ describe('leave and added clocks that do not fit', () => {
     expect(clockProblem(day, { kind: 'in', at: at(8, 0) })).toBe('clockAlready');
     expect(clockProblem(day, { kind: 'in', at: at(7, 59) })).toBeNull();
     expect(clockProblem(day, { kind: 'out', at: at(7, 30) })).toBe('clockBeforeIn');
+    // Only a clock out at 17.00: coming in at 18.00 is the times swapped, at 08.00 it is not.
+    const outOnly = [{ kind: 'out' as const, at: at(17, 0) }];
+    expect(clockProblem(outOnly, { kind: 'in', at: at(18, 0) })).toBe('clockBeforeIn');
+    expect(clockProblem(outOnly, { kind: 'in', at: at(8, 0) })).toBeNull();
     expect(clockProblem(day, { kind: 'out', at: at(18, 0) })).toBeNull();
     // A day with no clock in yet: which of the two is added first does not matter.
     expect(clockProblem(day, { kind: 'out', at: at(17, 0) + DAY })).toBeNull();
@@ -1072,6 +1103,37 @@ describe('leave and added clocks that do not fit', () => {
       h.managerId,
     );
     expect(await open()).toEqual(ins.slice(1));
+  });
+
+  test('going home after midnight and the evening after are two asks', async () => {
+    const h = await harness(9617);
+    // 15.00 one day and 14.00 the next, neither closed.
+    h.advance(storeDayBounds(h.now()).end + 15 * 3_600_000 - h.now());
+    const night = h.now() + 9.5 * 3_600_000;
+    await h.pay('clock', { kind: 'in', photo: h.photo(1) }, h.cashierId);
+    h.advance(23 * 3_600_000);
+    const evening = h.now() + 8 * 3_600_000;
+    await h.pay('clock', { kind: 'in', photo: h.photo(2) }, h.cashierId);
+    h.advance(DAY);
+    for (const at of [night, evening]) {
+      const input = { userId: h.cashierId, kind: 'out', at, note: 'Lupa' };
+      await h.approvals(
+        'requestApproval',
+        { kind: 'pay.clockCorrection', input, reason: 'Lupa' },
+        h.cashierId,
+      );
+    }
+    const waiting = async () =>
+      (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows.filter(
+        (row: { status: string }) => row.status === 'waiting',
+      ).length;
+    expect(await waiting()).toBe(2);
+    await h.pay(
+      'correctClock',
+      { userId: h.cashierId, kind: 'out', at: night, note: 'Lupa' },
+      h.managerId,
+    );
+    expect(await waiting()).toBe(1);
   });
 
   test('whoever approves a forgotten clock sees that day’s other clocks', async () => {

@@ -759,7 +759,7 @@ function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): Re
         reading={read === 'reading'}
         textMissing={
           read === 'missing'
-            ? 'IMEI belum dapat dibaca. Dekatkan kamera ke angka IMEI, lalu coba lagi.'
+            ? 'IMEI tidak terbaca. Dekatkan kamera ke angka IMEI, lalu coba lagi.'
             : undefined
         }
       />

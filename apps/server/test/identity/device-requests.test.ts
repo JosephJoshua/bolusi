@@ -147,6 +147,68 @@ test('a new password ends the person’s other sign-ins, keeping the one that ch
   expect(await works(owner)).toBe(true);
 });
 
+test('a new password refuses the browser asked for with the old one', async () => {
+  const { owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  const asked = await call('POST', '/v1/devices/requests', {
+    bearer: control,
+    key: b.key,
+    body: b.body,
+  });
+  const { requestId } = (await asked.json()) as { requestId: string };
+  expect((await setWebLogin(owner, rina)).status).toBe(200);
+  const listed = await call('GET', '/v1/devices/requests', { bearer: owner });
+  expect(((await listed.json()) as { requests: unknown[] }).requests).toEqual([]);
+  const approve = await call('POST', `/v1/devices/requests/${requestId}/approve`, {
+    bearer: owner,
+  });
+  expect(((await approve.json()) as { status: string }).status).toBe('refused');
+});
+
+test('a store owner is not shown a browser only the main owner may approve', async () => {
+  const { p, owner, rina, storeId } = await setup();
+  await setWebLogin(owner, rina);
+  const { control } = await signedInRina();
+  const b = browser(storeId);
+  await call('POST', '/v1/devices/requests', { bearer: control, key: b.key, body: b.body });
+  const sam = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Sam',
+    storeIds: [storeId],
+    roleKeys: ['store_owner'],
+  });
+  const asSam = await seedControlSession(h, { tenantId: p.tenantId, userId: sam });
+  const seen = async (bearer: string) =>
+    (
+      (await (await call('GET', '/v1/devices/requests', { bearer })).json()) as {
+        requests: unknown[];
+      }
+    ).requests.length;
+  expect([await seen(owner), await seen(asSam)]).toEqual([1, 1]);
+  // Rina works at a second store too, where Sam has no say.
+  const other = uuidv7(h.clock.now());
+  await h.idb.db
+    .insertInto('stores')
+    .values({ id: other, tenantId: p.tenantId, name: 'B', createdAt: 1n } as never)
+    .execute();
+  await h.idb.db
+    .insertInto('userStores')
+    .values({ userId: rina, storeId: other, tenantId: p.tenantId } as never)
+    .execute();
+  const { roleId } = await h.idb.db
+    .selectFrom('userRoles')
+    .select('roleId')
+    .where('userId', '=', rina)
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('userRoles')
+    .values({ tenantId: p.tenantId, userId: rina, roleId, storeId: other })
+    .execute();
+  expect([await seen(owner), await seen(asSam)]).toEqual([1, 0]);
+});
+
 test('giving or taking a sign-in from a shared device takes the approval PIN', async () => {
   // A password signs in where the person's decisions are proven, and sets their approval PIN: an
   // owner's sign-in PIN, seen at the counter, must not be enough to hand one out.

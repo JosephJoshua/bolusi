@@ -118,7 +118,7 @@ describe('how a kasbon is paid off', () => {
     const plan = kasbonWith(before, { amount: 600_000, installment: 200_000 });
     expect(plan).toEqual({ balance: 1_400_000, installment: 550_000, months: 5 });
     expect(plain(kasbonPlanText(800_000, plan))).toBe(
-      'Total kasbon Rp 1.400.000, dipotong Rp 550.000 dari gaji berikutnya. Lunas dalam 5 bulan.',
+      'Total kasbon Rp 1.400.000. Potongan gaji berikutnya Rp 550.000. Lunas dalam 5 bulan.',
     );
   });
 
@@ -215,7 +215,7 @@ describe('a cancel', () => {
 
     const writeOff = items.find((item) => item.undo.kind === 'writeOff')!.undo;
     expect(plain(undoCopy(writeOff).title)).toContain('Rp 400.000');
-    expect(undoCopy(writeOff).message).toContain('tidak dapat dibatalkan');
+    expect(undoCopy(writeOff).message).toContain('tidak bisa dibatalkan');
   });
 
   test('of a month’s pay names the month', () => {

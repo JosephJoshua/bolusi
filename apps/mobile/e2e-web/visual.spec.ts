@@ -86,7 +86,7 @@ const MATRIX: readonly Row[] = [
     screen: 'devices',
     state: 'offline',
     testId: 'devices-list.error',
-    text: 'Belum terhubung internet',
+    text: 'Tidak ada internet',
   },
   // Batas biaya AI: the month against each limit, a store owner's own store, and offline.
   { screen: 'ai-limits', state: 'ready', testId: 'ai-limits-list', text: 'Seluruh usaha' },
@@ -95,7 +95,7 @@ const MATRIX: readonly Row[] = [
     screen: 'ai-limits',
     state: 'offline',
     testId: 'ai-limits-list.error',
-    text: 'Belum terhubung internet',
+    text: 'Tidak ada internet',
   },
   // Tanya AI: examples to start from; asking with no connection says so.
   {
@@ -119,10 +119,10 @@ const MATRIX: readonly Row[] = [
     screen: 'beranda',
     state: 'offline',
     testId: 'beranda-screen',
-    text: 'Belum terhubung internet. Angka muncul lagi setelah terhubung.',
+    text: 'Tidak ada internet. Angka muncul lagi setelah terhubung.',
   },
   // Perkiraan uang: short, enough, too few records to estimate, and no connection.
-  { screen: 'ahead', state: 'short', testId: 'ahead-steps', text: 'Yang dapat Anda lakukan' },
+  { screen: 'ahead', state: 'short', testId: 'ahead-steps', text: 'Yang bisa Anda lakukan' },
   { screen: 'ahead', state: 'enough', testId: 'ahead-chart', text: 'Batas aman' },
   { screen: 'ahead', state: 'early', testId: 'ahead-unset', text: 'Perkiraan belum siap' },
   {
@@ -1095,7 +1095,7 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   // The demo's today is 30 November: November cannot close before 5 December.
   await page.getByTestId('reports-period').click();
   await page.getByTestId('reports-period-thisMonth').click();
-  await expect(page.getByTestId('reports-month')).toContainText('Dapat ditutup mulai 5');
+  await expect(page.getByTestId('reports-month')).toContainText('Bisa ditutup mulai 5');
   // July is before the business began: nothing to close there, and no earlier month to close first.
   await page.getByTestId('reports-period').click();
   await page.getByTestId('reports-period-month:2026-07').click();

@@ -1480,7 +1480,7 @@ export const ticketCancelledApplier: ProjectionApplier<RepairDatabase> = async (
   await settleCancelFee(db, op.entityId, storeIdOf(op), op.timestamp);
 };
 
-/** Tidak dapat diperbaiki: the technician's reason, note and the fee it costs. */
+/** Tidak bisa diperbaiki: the technician's reason, note and the fee it costs. */
 export const unrepairableMarkedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { reason, note, fee } = payloadOf<{
     reason: UnrepairableReason;

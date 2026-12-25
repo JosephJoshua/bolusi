@@ -1236,7 +1236,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await check(`nota-order-receive-${size}`);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
     await page
       .getByTestId('purchasing.desk.table')
@@ -1293,7 +1293,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`receive-nota-picked-${size}`);
     await page.keyboard.press('Escape');
     // Leaving the filled form asks first.
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.receive')).toHaveCount(0);
 
     // The owner's supplier bills: the Tagihan list, and one bill open beside it.
@@ -1360,7 +1360,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('purchasing.desk.billForm.total').scrollIntoViewIfNeeded();
     await check(`bill-form-totals-${size}`);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Buang', exact: true }).click();
+    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
     await expect(page.getByTestId('purchasing.desk.billForm')).toHaveCount(0);
 
     // The owner's Gaji in Tim: the people, a technician's pay open beside them, and paying him.
@@ -2451,7 +2451,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(choice.getByRole('radio')).toHaveCount(2);
     await expect(choice).toContainText(/ · 1\u00a0barang/);
     await expect(choice).toContainText(/ · 2\u00a0barang/);
-    await expect(page.getByText('Pilih penerimaan terlebih dahulu.')).toBeVisible();
+    await expect(page.getByText('Pilih penerimaan dulu.')).toBeVisible();
     await check(`void-receipt-choice-${size}`);
     await choice.getByRole('radio').nth(1).click();
     await page.getByTestId('purchasing.desk.voidReceipt.reason').fill('Salah catat');
@@ -2795,7 +2795,7 @@ for (const [width, height] of [
       .click();
     const sentLine = page
       .locator('[data-testid^="inventory.desk.part.timeline.entry."][data-testid$=".open"]')
-      .filter({ hasText: 'Dikirim melalui' })
+      .filter({ hasText: 'Dikirim lewat' })
       .first();
     await sentLine.scrollIntoViewIfNeeded();
     await sentLine.click();

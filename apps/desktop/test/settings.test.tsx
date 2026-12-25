@@ -385,7 +385,7 @@ describe('Settings on the PC', () => {
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.unlock.${TECH.id}`));
     fireEvent.click(await screen.findByTestId('desktop.settings.staffPins.unlockConfirm.confirm'));
-    await screen.findByText('Budi Santoso sudah dapat masuk kembali.');
+    await screen.findByText('Budi Santoso sudah bisa masuk kembali.');
     expect(callsTo('session.clearLockout')).toEqual([[OWNER.id, TECH.id]]);
 
     fireEvent.click(byTestId(`desktop.settings.staffPins.reset.${TECH.id}`));
@@ -412,7 +412,7 @@ describe('Settings on the PC', () => {
     await waitFor(() =>
       expect(confirm.textContent).toContain('Komputer kasir belum disinkronkan sejak'),
     );
-    expect(confirm.textContent).toContain('Karyawan ini tidak dapat masuk lagi');
+    expect(confirm.textContent).toContain('Karyawan ini tidak bisa masuk lagi');
     expect(callsTo('staff.unsyncedDevices')).toEqual([[OWNER.id, TECH.id]]);
     fireEvent.click(within(confirm).getByRole('button', { name: 'Nonaktifkan' }));
     await waitFor(() => expect(callsTo('staff.setActive')).toEqual([[OWNER.id, TECH.id, false]]));
@@ -450,15 +450,15 @@ describe('Settings on the PC', () => {
 
     // Nothing is sent before the form is right.
     fireEvent.click(byTestId('desktop.staff.add.save'));
-    expect(dialog.textContent).toContain('Tulis nama terlebih dahulu.');
+    expect(dialog.textContent).toContain('Tulis nama dulu.');
     fireEvent.change(byTestId('desktop.staff.add.name'), { target: { value: 'Maria Kambu' } });
     fireEvent.click(byTestId('desktop.staff.add.save'));
-    expect(dialog.textContent).toContain('Pilih jabatan terlebih dahulu.');
+    expect(dialog.textContent).toContain('Pilih jabatan dulu.');
     expect(callsTo('staff.create')).toEqual([]);
 
     fireEvent.click(within(byTestId('desktop.staff.add.role.cashier')).getByRole('checkbox'));
     fireEvent.click(byTestId('desktop.staff.add.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
 
     online = true;
     fireEvent.click(byTestId('desktop.staff.add.save'));
@@ -513,7 +513,7 @@ describe('Settings on the PC', () => {
 
     fireEvent.change(credit, { target: { value: '100.000' } });
     fireEvent.click(byTestId('desktop.settings.limits.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
 
     online = true;
     fireEvent.click(byTestId('desktop.settings.limits.save'));
@@ -542,12 +542,12 @@ describe('Settings on the PC', () => {
     // A blank name is not sent.
     fireEvent.change(field, { target: { value: '   ' } });
     fireEvent.click(byTestId('desktop.rename.save'));
-    expect(byTestId('desktop.rename').textContent).toContain('Isi nama terlebih dahulu');
+    expect(byTestId('desktop.rename').textContent).toContain('Isi nama dulu');
     expect(callsTo('device.rename')).toEqual([]);
 
     fireEvent.change(field, { target: { value: ' Kasir depan ' } });
     fireEvent.click(byTestId('desktop.rename.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
     expect(byTestId('desktop.device.name').textContent).toBe('PC Kasir');
 
     online = true;
@@ -636,7 +636,7 @@ describe('Settings on the PC', () => {
     const discount = await screen.findByTestId('desktop.roles.ability.repairDiscount');
     fireEvent.click(discount);
     fireEvent.click(byTestId('desktop.roles.save'));
-    await screen.findByText(/belum terhubung internet/);
+    await screen.findByText(/Tidak ada internet/);
 
     online = true;
     fireEvent.click(byTestId('desktop.roles.save'));
@@ -965,7 +965,7 @@ describe('repair settings on the PC', () => {
 
     // An empty new row is pointed out, not saved.
     fireEvent.click(byTestId('repair.desk.options.accessories.save'));
-    await screen.findByText('Isi nama terlebih dahulu.');
+    await screen.findByText('Isi nama dulu.');
     expect(callsTo('repair.run')).toEqual([]);
 
     fireEvent.change(added, { target: { value: 'Tali gantungan' } });

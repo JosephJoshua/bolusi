@@ -24,6 +24,7 @@ import {
   useThrTermsForm,
   useUndoForm,
   type PayAccountChoice,
+  percentFault,
   percentTyped,
   usePersonName,
   type PayUndo,
@@ -716,6 +717,7 @@ function PercentField({
       inputClassName="tabular text-right"
       suffix="%"
       value={digits}
+      error={percentFault(digits)}
       onChange={(event) => onChange(percentTyped(event.target.value))}
       data-testid={testId}
     />

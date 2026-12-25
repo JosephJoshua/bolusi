@@ -159,7 +159,7 @@ for (const [width, height] of [
     await page.getByTestId('pay.desk.setCommission').click();
     await page.getByTestId('pay.desk.storeCommission.percent').fill('7,5');
     await expect(page.getByTestId('pay.desk.storeCommission.percent')).toHaveValue('7,5');
-    await expect(page.getByText('Tulis persen tanpa koma, misalnya 7 atau 8.')).toBeVisible();
+    await expect(page.getByText('Tulis tanpa koma, misalnya 7.').first()).toBeVisible();
     await check(`${size}-percent-comma`);
     await page.getByTestId('pay.desk.storeCommission.percent').fill('7');
     await page.getByTestId('pay.desk.storeCommission.submit').click();

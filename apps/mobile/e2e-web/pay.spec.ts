@@ -377,7 +377,7 @@ test('a percent with a comma is refused, and an own rate is not lost by leaving'
   await tap(page, 'pay.list.setCommission');
   await fill(page, 'pay.storeCommission.percent', '7,5');
   await expect(page.getByTestId('pay.storeCommission.percent.field')).toHaveValue('7,5');
-  await expect(page.getByText('Tulis persen tanpa koma, misalnya 7 atau 8.')).toBeVisible();
+  await expect(page.getByText('Tulis tanpa koma, misalnya 7.').first()).toBeVisible();
   await shoot(page, '60-percent-comma');
   // Off, so an own rate would do nothing.
   await tap(page, 'pay.storeCommission.on');

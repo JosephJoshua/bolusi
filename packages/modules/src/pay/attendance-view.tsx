@@ -495,6 +495,8 @@ export function useAttendance(now: () => number) {
   const lastMonth =
     leaveUntil.status === 'ready' && leaveUntil.data > thisMonth ? leaveUntil.data : thisMonth;
   const today = storeDayOf(now());
+  // While the day before may still run, read again each minute the screen is drawn; else by the day.
+  const at = inNight(now()) ? Math.floor(now() / 60_000) * 60_000 : null;
   const days = useMemo(
     () =>
       read.status === 'ready'
@@ -506,11 +508,12 @@ export function useAttendance(now: () => number) {
               firstDay: `${month}-01`,
               lastDay: storeDayOf(bounds.to - 1),
               today,
+              ...(at === null ? {} : { now: at }),
               staff: staff.status === 'ready' ? staff.data : [],
             },
           )
         : [],
-    [read, flags, runtime, staff, month, bounds.to, today],
+    [read, flags, runtime, staff, month, bounds.to, today, at],
   );
   const shownFilter: AttendanceFilter = filter === 'open' && !checks ? 'all' : filter;
   const shown = useMemo(

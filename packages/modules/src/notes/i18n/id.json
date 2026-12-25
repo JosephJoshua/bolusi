@@ -14,7 +14,7 @@
     "editTitle": "Ubah catatan",
     "bodyField": "Isi",
     "titleField": "Judul",
-    "titleRequired": "Isi judul terlebih dahulu."
+    "titleRequired": "Isi judul dulu."
   },
   "filter": {
     "showArchived": "Tampilkan arsip",

@@ -126,7 +126,7 @@ for (const [width, height] of [
       .click();
     const cancel = page.getByTestId('repair.desk.openingCancel');
     await cancel.getByRole('button', { name: 'Batalkan catatan' }).click();
-    await expect(cancel).toContainText('Tulis alasan terlebih dahulu.');
+    await expect(cancel).toContainText('Tulis alasan dulu.');
     await page.getByTestId('repair.desk.openingCancel.reason').fill('Jumlahnya salah');
     await check(`cancel-${size}`);
     await cancel.getByRole('button', { name: 'Batalkan catatan' }).click();

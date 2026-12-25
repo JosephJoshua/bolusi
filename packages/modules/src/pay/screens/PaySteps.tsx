@@ -40,6 +40,7 @@ import {
   useThrTermsForm,
   useUndoForm,
   type PayAccountChoice,
+  percentFault,
   percentTyped,
   usePersonName,
   type PayUndo,
@@ -154,6 +155,7 @@ function PercentField({
       keyboardType="decimal-pad"
       selectTextOnFocus
       suffix="%"
+      errorMessage={percentFault(digits)}
       testID={testID}
     />
   );

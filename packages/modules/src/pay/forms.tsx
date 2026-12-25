@@ -36,7 +36,7 @@ import {
   PAY_APPROVAL_KIND,
   PAY_PERMISSION,
 } from './constants.js';
-import type { PayKey } from './i18n.js';
+import { tpay, type PayKey } from './i18n.js';
 import {
   monthOf,
   type BpjsSettingRow,
@@ -845,6 +845,13 @@ export function percentOf(text: string): number | null {
   if (!/^\d+$/.test(text)) return null;
   const value = Number(text);
   return value >= 1 && value <= MAX_COMMISSION_PERCENT ? value : null;
+}
+
+/** Said at the field itself: a percent typed with a comma; undefined for anything else. */
+export function percentFault(text: string): string | undefined {
+  return percentMissing(text) === 'pay.terms.percentWhole'
+    ? tpay('pay.terms.percentWhole')
+    : undefined;
 }
 
 /** Why a typed percent cannot be saved; null when it can. */
