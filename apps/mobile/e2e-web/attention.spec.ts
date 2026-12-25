@@ -58,7 +58,7 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await open(page, 'owner');
   await readKind(page, 'paidAfterCancel', 'Dibayar setelah batal');
   const row = page.getByTestId('attention.paidAfterCancel.m-paid-cancelled');
-  await expect(row).toContainText('K7Q-0007');
+  await expect(row).toContainText(/K7Q-\u2060?0007/);
   await expect(row).toContainText('kembalikan uangnya di servisan.');
   await shoot(page, 'phone-paid-after-cancel');
 });
@@ -68,7 +68,7 @@ test('an owner sees a DP given back before the counter heard of a new fee', asyn
   await open(page, 'owner');
   await readKind(page, 'refundedUnheard', 'Belum dipotong biaya');
   const row = page.getByTestId('attention.refundedUnheard.m-refunded-unheard');
-  await expect(row).toContainText('K7Q-0002');
+  await expect(row).toContainText(/K7Q-\u2060?0002/);
   await expect(row).toContainText('Cek servisan ini.');
   await shoot(page, 'phone-refunded-unheard');
 });

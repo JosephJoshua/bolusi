@@ -89,6 +89,7 @@ import type {
   PushBatch,
   PushIdentity,
   PushOpResult,
+  Standing,
 } from './types.js';
 
 /** Load the pushing device's directory row (pubkey, status, chain head) once inside the tx. */
@@ -377,7 +378,7 @@ async function judgeBatch(
     /** The ops this batch accepted, in acceptance order — conflict detection's input (01 §8.2). */
     const accepted: SignedOperation[] = [];
     // By op id: the refusal it stands despite, for its flag (core `refuseUnlessUnheard`).
-    const stands = new Map<string, string>();
+    const stands = new Map<string, Standing>();
     /** Significant conflicts, for the POST-COMMIT hook (03 §7). Collected, never fired, in here. */
     const surfaced: SurfacedConflict[] = [];
     /** Devices with an anomaly this batch, for the POST-COMMIT `device` alert (api/04-push §3). */
@@ -644,7 +645,7 @@ async function judgeBatch(
         deps.now(),
         () => (usedDecision = true),
       );
-      if (rules.refused !== null) {
+      if (rules.refused !== null || rules.lacks) {
         // Behind its author's work kept for the owner, it may build on that work: it waits too.
         if (held === null && (await waitsBehindHeld(db, op, device, heldGroups))) {
           await refuse(op, 'RULE_VIOLATED', HELD_FOR_OWNER_REASON);
@@ -656,6 +657,8 @@ async function judgeBatch(
           reject(op, 'CHAIN_GAP', RESTORED_WAIT_REASON);
           return;
         }
+      }
+      if (rules.refused !== null) {
         await refuse(op, 'RULE_VIOLATED', rules.refused);
         return;
       }

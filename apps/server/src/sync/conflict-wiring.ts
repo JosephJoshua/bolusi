@@ -46,6 +46,7 @@ import type { CryptoPort } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { SystemSigner } from '../oplog/system-op.js';
+import type { Standing } from '../oplog/types.js';
 import {
   INVENTORY_INTO_RUSAK,
   INVENTORY_ODD_COST,
@@ -90,7 +91,7 @@ export type DetectConflictsFn = (
   db: TenantDb,
   tenantId: string,
   accepted: readonly SignedOperation[],
-  stands?: ReadonlyMap<string, string>,
+  stands?: ReadonlyMap<string, Standing>,
 ) => Promise<DetectConflictsResult>;
 
 /**

@@ -6,7 +6,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
-import type { OplogPipelineDeps } from './types.js';
+import type { OplogPipelineDeps, Standing } from './types.js';
 
 export type AfterAcceptedDeps = Pick<OplogPipelineDeps, 'detectConflicts' | 'systemWrites'>;
 
@@ -22,7 +22,7 @@ export async function afterAccepted(
   accepted: readonly SignedOperation[],
   fold: (op: SignedOperation) => Promise<unknown>,
   /** By op id: the refusal an accepted op stands despite (core `refuseUnlessUnheard`). */
-  stands?: ReadonlyMap<string, string>,
+  stands?: ReadonlyMap<string, Standing>,
 ): Promise<{
   readonly surfaced: readonly SurfacedConflict[];
   readonly written: readonly SignedOperation[];
