@@ -60,6 +60,7 @@ import {
   bookingMoveLabel,
   bookingPartFlag,
   bookingStepLabel,
+  owesMovedNews,
   bookingTime,
   bookingCancelAsk,
   bookingWaitsReply,
@@ -113,8 +114,9 @@ export function BookingsPage({
   const bookings = useBookings(now);
   const { filter, canBook } = bookings;
   const [selected, setSelected] = useState<string | null>(bookingId ?? null);
-  /** The hour a booking was just moved to, for its customer to be told. */
-  const [movedTo, setMovedTo] = useState<number | null>(null);
+  /** The booking just moved and its new hour, until its customer is told. */
+  const [moved, setMoved] = useState<{ readonly id: string; readonly at: number } | null>(null);
+  const movedTo = (id: string | null): number | null => (moved?.id === id ? moved.at : null);
   const [form, setForm] = useState<{ readonly booking: ListedBooking | null } | null>(null);
   const [proposing, setProposing] = useState<ListedBooking | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -126,7 +128,11 @@ export function BookingsPage({
   const sorted = view.sort === null ? { ...view, sort: sortOf(filter) } : view;
   const shown = viewRows(bookings.inFilter, sorted, BOOKING_ROWS, synonyms);
   const act = (row: ListedBooking): void => {
-    if (row.next === 'arrive') onArrive?.(bookings.intake(row));
+    if (owesMovedNews(row, movedTo(row.id))) {
+      void bookings.tellMoved(row, openLink).then((opened) => {
+        if (opened === true) setMoved(null);
+      });
+    } else if (row.next === 'arrive') onArrive?.(bookings.intake(row));
     else if (row.next === 'propose') setProposing(row);
     else if (row.next === 'change') setForm({ booking: row });
     else if (row.next === 'confirm') void bookings.confirm(row, openLink);
@@ -194,14 +200,21 @@ export function BookingsPage({
             header: '',
             enableSorting: false,
             meta: { track: '136px', align: 'end' as const },
-            cell: ({ row: { original } }: { row: { original: ListedBooking } }) =>
-              original.next === null ||
-              (original.next === 'arrive' && onArrive === undefined) ? null : (
+            cell: ({ row: { original } }: { row: { original: ListedBooking } }) => {
+              const step = owesMovedNews(original, movedTo(original.id))
+                ? 'tellMoved'
+                : original.next;
+              if (step === null || (step === 'arrive' && onArrive === undefined)) return null;
+              const label =
+                step === 'tellMoved'
+                  ? bookingMoveLabel(step, original)
+                  : bookingStepLabel(original);
+              return (
                 <Button
                   size="sm"
-                  icon={MOVE_ICON[original.next]}
-                  label={bookingStepLabel(original)}
-                  aria-label={`${bookingStepLabel(original)}: ${original.customerName}`}
+                  icon={MOVE_ICON[step]}
+                  label={label}
+                  aria-label={`${label}: ${original.customerName}`}
                   disabled={bookings.runner.busy}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -209,7 +222,8 @@ export function BookingsPage({
                   }}
                   data-testid={`${testId}.act.${original.id}`}
                 />
-              ),
+              );
+            },
           },
         ]
       : []),
@@ -329,7 +343,8 @@ export function BookingsPage({
         <BookingPane
           key={selected}
           bookingId={selected}
-          movedTo={movedTo}
+          movedTo={movedTo(selected)}
+          onMovedTold={() => setMoved(null)}
           now={now}
           onArrive={onArrive}
           onOpenTicket={onOpenTicket}
@@ -353,7 +368,7 @@ export function BookingsPage({
           now={now}
           hours={bookings.hours}
           onSaved={(bookingId, to) => {
-            setMovedTo(to);
+            setMoved(to === null ? null : { id: bookingId, at: to });
             setForm(null);
             // A new one, and a missed one booked again, are among the days ahead.
             if (form.booking?.status !== 'booked') bookings.setFilter('upcoming');
@@ -390,6 +405,7 @@ function Flag({ flag }: { readonly flag: BookingFlag | null }): React.JSX.Elemen
 function BookingPane({
   bookingId,
   movedTo,
+  onMovedTold,
   now,
   onArrive,
   onOpenTicket,
@@ -399,6 +415,7 @@ function BookingPane({
 }: {
   readonly bookingId: string;
   readonly movedTo: number | null;
+  readonly onMovedTold: () => void;
   readonly now: () => number;
   readonly onArrive: ((draft: IntakeDraft) => void) | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
@@ -432,8 +449,12 @@ function BookingPane({
       case 'confirm':
         void view.confirm(row, openLink);
         return;
-      case 'remind':
       case 'tellMoved':
+        void view.tellMoved(row, openLink).then((opened) => {
+          if (opened === true) onMovedTold();
+        });
+        return;
+      case 'remind':
       case 'resend':
         void view[move](row, openLink);
     }

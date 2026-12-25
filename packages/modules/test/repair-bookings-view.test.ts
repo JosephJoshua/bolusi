@@ -23,6 +23,7 @@ import {
   bookingTimeInText,
   bookingsCount,
   listedBooking,
+  owesMovedNews,
   proposeHint,
 } from '../src/repair/bookings-view.js';
 import {
@@ -260,8 +261,8 @@ describe('a request from the store page', () => {
   test('proposed their own hour after all, they are not told it cannot be', () => {
     const again = booking({ ...asked, requestedSlotAt: NOON + DAY, at: NOON + 2 * DAY });
     const text = plain(bookingAnswerMessage(again, { kind: 'proposed', at: NOON + DAY }, null));
-    expect(text).not.toContain('belum dapat menerima');
-    expect(text).toMatch(/dapat datang pada Rabu, 22.* jam 12\.00\?/);
+    expect(text).not.toContain('belum bisa menerima');
+    expect(text).toMatch(/bisa datang pada Rabu, 22.* jam 12\.00\?/);
     // Asking for one more time says what they asked for, not the store's own proposal.
     expect(plain(proposeHint(again, NOON))).toContain('Yohana Wenda meminta besok jam 12.00');
     expect(plain(bookingCancelAsk(row(again), NOON).message)).toContain('besok jam 12.00');
@@ -373,4 +374,14 @@ test('the board says the booked hour while the phone is worked on, on the day it
   expect(hour({ bookedAt: null })).toBeNull();
   expect(hour({ bookedAt: NOON - DAY })).toBeNull();
   expect(hour({ outcome: 'repaired' })).toBeNull();
+});
+
+test('the customer of a moved booking is still to be told of that time, when they can be', () => {
+  const moved = { at: NOON, status: 'booked', customerPhone: '+6281344556601' } as const;
+  expect(owesMovedNews(moved, NOON)).toBe(true);
+  // Never moved, moved again since, cancelled, or without a number to write to.
+  expect(owesMovedNews(moved, null)).toBe(false);
+  expect(owesMovedNews(moved, NOON + DAY)).toBe(false);
+  expect(owesMovedNews({ ...moved, status: 'cancelled' }, NOON)).toBe(false);
+  expect(owesMovedNews({ ...moved, customerPhone: null }, NOON)).toBe(false);
 });
