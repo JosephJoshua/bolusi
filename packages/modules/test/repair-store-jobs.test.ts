@@ -343,6 +343,16 @@ describe('a phone repaired by another store', () => {
   });
 });
 
+describe('who may record it', () => {
+  test('the bill a handover sends back asks the same right as the handover itself', () => {
+    // Recorded together in one command: a role that hands phones over but takes none in must not
+    // have half of it refused.
+    expect(repairOperations[REPAIR_OP.storeJobReturned]?.permission).toBe(
+      repairOperations[REPAIR_OP.deviceReturned]?.permission,
+    );
+  });
+});
+
 describe('what the server refuses', () => {
   /** The phone sent and synced; `forge` changes the next op of a type before the server sees it. */
   async function forged(
