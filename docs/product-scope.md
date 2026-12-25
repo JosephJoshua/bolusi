@@ -1200,6 +1200,8 @@ checked by the server, and the whole sale works offline.
   will carry (nothing leaves stock), the QR takes at most its total, and the sale is rung up
   once the payment arrives, the QR counted. A cart whose QR was paid twice (a cancelled QR paid
   anyway) is rung up as it was opened, and the extra shows in Kas as Lebih bayar to give back.
+  A cart its QR already paid keeps the prices, pakets, category and penawaran it was opened on,
+  as long as its goods, customer and discount are the same.
   "Tahan" sets a cart aside on the device (up to 20) while the next customer is served; anyone
   signed in on that device carries on with it, and the cart in hand and the held ones survive a
   lock, a user switch and a restart. A cart with an open QR cannot be held until the QR is paid
@@ -1226,7 +1228,8 @@ checked by the server, and the whole sale works offline.
   sale, one without a phone, or one bon above the limit; several offline sales that add up past
   it are counted on read and listed in Perlu dicek ("Pelanggan lewat batas bon") for owners and
   Manajer. What is owed is the sale's open balance in Kas, paid back there under the customer's
-  name. The receipt, WhatsApp text and Riwayat show the Bon line. "Titipan uang" (2026-12-12):
+  name. The receipt, WhatsApp text and Riwayat show the Bon line with when it falls due, and
+  "Belum dibayar" once a payment made at the sale was cancelled. "Titipan uang" (2026-12-12):
   a named customer with a phone leaves money with one store from their page (any method), and
   it pays their later sales there as the "Titipan" method, never past what is left; the server
   refuses it for anyone else's sale and for more than the spending phone knew was left (two
@@ -1246,14 +1249,16 @@ checked by the server, and the whole sale works offline.
   "Retur barang" in Riwayat takes some pieces of a sale back with a reason: each goes to stock,
   or to Rusak when damaged, and its share of the total (after any discount) comes off the sale
   and waits to be given back the same way (or lowers what a bon still owes). It uses the refund
-  permission and limit; the counter asks. Past 7 days only an owner takes it.
-  A cancel after a return takes back only what is left.
+  permission and limit; the counter asks. Past 7 days (to the end of the seventh day) only an owner
+  takes it. A return, swap or cancel takes back no more than is still billed: what an owner took
+  off or already gave back is not given back again, though the goods may still come back.
   "Tukar barang" (chosen 2026-12-22) swaps pieces of a sale for other goods in one step: the
   pieces and the reason are picked in Riwayat, then Jual rings up what replaces them with their
   worth as payment (a bon still owed on them is lowered first). The server takes the whole swap or
   none of it. Whoever sells may do it within the 7 days, since no money leaves the drawer; Jasa is
   never swapped. Goods worth less leave the rest on the old sale, so only an owner, or a Manajer
-  within their refund limit, saves that swap; its cash goes back in the same step.
+  within their refund limit, saves that swap; its cash goes back in the same step. The new goods
+  keep the 7 days of the first sale, and a refund limit counts what came off along the swaps.
   As built (gaps from the Olsera audit, 2026-12-10): a category is made "Kategori jasa" when
   it is created (fixed after); its items keep no stock, so they sell, cancel and return with
   no stock movement, never count in stock lists, opname, low stock or orders, and take no
@@ -1279,7 +1284,8 @@ checked by the server, and the whole sale works offline.
 - **Penawaran and Pesanan (Joseph 2026-12-16):** a cart for a named customer may be saved as
   a penawaran instead of sold ("Simpan penawaran"), its prices and discount holding until a
   picked day (3, 7, 14 or 30 days; the server allows up to 90). It prints or goes by WhatsApp.
-  Jual's "Pesanan" section lists them; "Jadikan penjualan" puts one in the cart at its prices.
+  Jual's "Pesanan" section lists them; "Jadikan penjualan" puts one in the cart at its prices and
+  with its pakets as quoted.
   A penawaran never changes (a new price means withdrawing it and writing another), is sold
   once, and holds no stock. Past its day, withdrawn or already sold, the cart is at the list
   again. Discounts below the customer's prices follow the discount rules, checked on the
@@ -1318,7 +1324,7 @@ checked by the server, and the whole sale works offline.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner
-  allows later; warranty days are set per category, and an anonymous warranty is
+  allows later; warranty days are set per category and run to the end of the last day, and an anonymous warranty is
   found by receipt number. A warranty claim swaps the same item: the new one leaves
   stock, the faulty one goes to Rusak, no money moves. Owners set the days in
   Pengaturan > Garansi; a sale keeps the days in force when it was made, so a

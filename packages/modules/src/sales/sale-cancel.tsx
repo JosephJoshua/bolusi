@@ -75,7 +75,7 @@ export interface SaleCancel {
 }
 
 export function saleCancelStatus(
-  sale: Pick<SaleRow, 'total' | 'settled' | 'cancelled' | 'returnedAmount' | 'lines'>,
+  sale: Pick<SaleRow, 'left' | 'settled' | 'cancelled' | 'lines'>,
   own: { readonly holds: boolean; readonly limit: number | null; readonly sells: boolean },
   request: Pick<ApprovalRow, 'status'> | null,
   /**
@@ -91,8 +91,8 @@ export function saleCancelStatus(
   if (!saleAllows(stage, 'cancel')) return 'unavailable';
   // Every piece already came back by returns: nothing is left to cancel.
   if (sale.lines.every((line) => line.returned >= line.qty)) return 'unavailable';
-  // What its returns already took off is not taken again.
-  const weighed = counted ?? sale.total - sale.returnedAmount;
+  // What its returns or an owner already took off is not taken again.
+  const weighed = counted ?? sale.left;
   if (own.holds && !asksApproval(own.holds, own.limit, weighed)) {
     return 'own';
   }
@@ -212,7 +212,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
       status !== 'waiting' || request === null || !request.mine || withdraw.runner.busy
         ? undefined
         : () => withdraw.ask({ id: request.id, status: 'waiting', amount: request.amount }),
-    backBy: sale === null || cancelled !== null ? [] : back.lines(sale.total - sale.returnedAmount),
+    backBy: sale === null || cancelled !== null ? [] : back.lines(sale.left),
     status,
     reason,
     setReason: setReasonState,
@@ -335,7 +335,12 @@ export function useMoneyBack(
   saleId: string,
   /** Changes whenever the sale's money may have. */
   key: string,
-): { readonly owed: number; readonly lines: (amount: number) => readonly ReturnBackLine[] } {
+): {
+  /** The sale's money is read: before that `owed` is nothing. */
+  readonly known: boolean;
+  readonly owed: number;
+  readonly lines: (amount: number) => readonly ReturnBackLine[];
+} {
   const read = useMoneyQuery(async (rt) => {
     if (saleId === '') return null;
     const [document, drawers, accounts] = await Promise.all([
@@ -355,6 +360,7 @@ export function useMoneyBack(
   const paid = read.status === 'ready' ? read.data : null;
   const owed = Math.max(0, paid?.money.balance ?? 0);
   return {
+    known: paid !== null,
     owed,
     lines: (amount) => {
       const plan =

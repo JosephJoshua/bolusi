@@ -347,7 +347,7 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
               name: broken.names.join(', '),
               amount: formatMoney(broken.saving),
             }),
-      late: sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS),
+      late: sale !== null && !withinReturnDays(sale.returnDaysFrom, now, RETURN_DAYS),
       reason: shown?.reason ?? reason,
       setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
       ready:

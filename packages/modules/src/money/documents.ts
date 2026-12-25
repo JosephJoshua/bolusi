@@ -94,6 +94,15 @@ export interface MoneyDocumentSource {
     lookup: DocumentLookup,
   ): Promise<{ readonly documentId: string; readonly amount: number } | null>;
   /**
+   * Every document its goods' value moved from or to by swaps ("Tukar barang"), itself left out, and
+   * what those swaps carried over between them all. A refund limit counts them as one, so swapping
+   * between small refunds does not get past it.
+   */
+  exchangeLinks?(
+    db: Kysely<never>,
+    lookup: DocumentLookup,
+  ): Promise<{ readonly documentIds: readonly string[]; readonly carried: number }>;
+  /**
    * Every document of this kind that is the same as this one, itself included: one customer saved
    * twice by two devices offline (the same number). Absent for a kind that cannot be.
    */

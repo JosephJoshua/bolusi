@@ -3,6 +3,7 @@
 // (sale.tsx `exchange`). Whoever sells does it: no money leaves the drawer. The server judges the
 // whole as one step (rules.ts, `saleExchangedRule`).
 import { formatMoney, keepCodeWhole } from '@bolusi/i18n';
+import { useMemo } from 'react';
 
 import { ti } from '../inventory/i18n.js';
 import type { ExchangeDraft } from './cart-draft.js';
@@ -10,9 +11,10 @@ import { SALES_PERMISSION } from './constants.js';
 import { tsales } from './i18n.js';
 import { saleAllows, saleStage } from './machine.js';
 import type { CartExchange } from './sale.js';
-import type { SaleCustomerRow, SaleRef } from './queries.js';
-import { returnSplit } from './returns.js';
-import { useSalesRuntime } from './runtime.js';
+import type { SaleCustomerRow, SaleRef, SaleRow } from './queries.js';
+import { returnAmount, returnSplit } from './returns.js';
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
+import { useMoneyBack } from './sale-cancel.js';
 import { usePiecesBack, type PiecesForm } from './sale-return.js';
 
 /** The pieces picked, on their way to Jual: the cart starts for the same buyer. */
@@ -78,6 +80,51 @@ export function useSaleExchange(saleId: string, now: number): SaleExchange {
             },
           },
   };
+}
+
+/** What a cart's pieces brought back are worth on their sale as it stands, `owed` still on it. */
+export function exchangeWorth(
+  lines: ExchangeDraft['lines'],
+  sale: Pick<SaleRow, 'total' | 'left' | 'lines' | 'pakets' | 'returnedAmount'>,
+  step: number,
+  owed: number,
+): Pick<ExchangeDraft, 'credit' | 'offBon'> {
+  const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
+  const amount = returnAmount(sale, before, lines, step, sale.returnedAmount);
+  const { refunds, reduces } = returnSplit(amount, owed);
+  return { credit: refunds, offBon: reduces };
+}
+
+/**
+ * A cart's exchange at what its pieces are worth now: the sale they came from may have been paid,
+ * lowered or taken back in part since the cart was started or set aside.
+ */
+export function useExchangeNow(draft: ExchangeDraft | null): ExchangeDraft | null {
+  const saleId = draft?.saleId ?? '';
+  const read = useSalesQuery(async (rt) => {
+    if (saleId === '') return null;
+    const [sale, rounding] = await Promise.all([
+      rt.query('sale', { saleId }),
+      rt.query('cashRounding', {}),
+    ]);
+    const row = sale.rows[0];
+    return row === undefined ? null : { sale: row, step: rounding.rows[0]?.step ?? 0 };
+  }, `saleExchangeNow:${saleId}`);
+  const back = useMoneyBack(saleId, 'exchange');
+  const now = read.status === 'ready' ? read.data : null;
+  const worth =
+    draft === null || now === null || !back.known
+      ? draft
+      : exchangeWorth(draft.lines, now.sale, now.step, back.owed);
+  const credit = worth?.credit ?? 0;
+  const offBon = worth?.offBon ?? 0;
+  return useMemo(
+    () =>
+      draft === null || (draft.credit === credit && draft.offBon === offBon)
+        ? draft
+        : { ...draft, credit, offBon },
+    [draft, credit, offBon],
+  );
 }
 
 /** What still has to be filled in before the goods that replace them are picked. */

@@ -1201,8 +1201,29 @@ export interface TakenOffChange {
  * left the customer owing (the refund command lowers the bill by that first, and the two then
  * count once, as the reduction), plus what went back through an account beyond what the customer
  * paid through it (`overdrawnAccounts`), so credit from a payment through one account does not
- * come back free through another. Before that, every refund counts.
+ * come back free through another. Before that, every refund counts. Documents linked by swaps
+ * ("Tukar barang") count together, less the worth the swaps carried from one to the other.
  */
+export async function takenOffDocument(
+  db: Db,
+  sources: MoneyDocumentSources,
+  scope: { readonly tenantId: string; readonly storeId: string; readonly at: number },
+  document: { readonly kind: string; readonly id: string },
+  change: TakenOffChange,
+): Promise<number> {
+  const own = await takenOffAlone(db, sources, scope, document, change);
+  const links = await sources[document.kind]?.exchangeLinks?.(db as unknown as Kysely<never>, {
+    tenantId: scope.tenantId,
+    storeId: scope.storeId,
+    documentId: document.id,
+  });
+  let linked = 0;
+  for (const id of links?.documentIds ?? []) {
+    linked += await takenOffAlone(db, sources, scope, { kind: document.kind, id }, {});
+  }
+  return own + linked - (links?.carried ?? 0);
+}
+
 /**
  * Whether a document is charged at least what it costs, so what was paid beyond is credit owed back:
  * charged its full amount, or settled with nothing to charge (a lost phone). A later price drop only
@@ -1219,7 +1240,8 @@ async function chargedInFull(
   return (await documentTotal(db, lookup.storeId, document, 'charge_recorded')) >= expected.amount;
 }
 
-export async function takenOffDocument(
+/** `takenOffDocument` for the one document, whatever it was swapped with. */
+async function takenOffAlone(
   db: Db,
   sources: MoneyDocumentSources,
   scope: { readonly tenantId: string; readonly storeId: string; readonly at: number },
@@ -1449,6 +1471,22 @@ export async function exchangeEntries(
   return Number(row?.total ?? 0);
 }
 
+/** Nothing takes more off a document than is still charged on it. */
+async function requireStillCharged(
+  db: Db,
+  storeId: string,
+  document: { readonly kind: string; readonly id: string },
+  amount: number,
+): Promise<void> {
+  const charged = await documentTotal(db, storeId, document, 'charge_recorded');
+  const reduced = await documentTotal(db, storeId, document, 'charge_reduced');
+  if (reduced + amount <= charged) return;
+  throw refuse('aboveCharged', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'amount', issue: `at most ${charged - reduced}` },
+  });
+}
+
 async function requireNoLaterSettledCount(
   db: Db,
   op: SignedOperation,
@@ -1599,14 +1637,7 @@ export function createMoneyRules(
       });
     }
     const store = storeOf(op);
-    const charged = await documentTotal(db, store, document, 'charge_recorded');
-    const reduced = await documentTotal(db, store, document, 'charge_reduced');
-    if (reduced + amount > charged) {
-      throw refuse('aboveCharged', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'amount', issue: `at most ${charged - reduced}` },
-      });
-    }
+    await requireStillCharged(db, store, document, amount);
     // The server's own reduction follows a DP an owner gave back after Lepas HP; it judges nobody's
     // limit.
     if (ctx.bySystem === true) return;
@@ -1616,7 +1647,8 @@ export function createMoneyRules(
 
   /**
    * What an exchange takes off the sale its pieces came from: exactly what the exchange says they
-   * were worth, once. No money leaves, so no refund limit is weighed.
+   * were worth, once, and never more than is still charged. No money leaves, so no refund limit is
+   * weighed.
    */
   const chargeExchangedRule: Rule = async (op, { db }) => {
     const { document, amount, exchangeTo } = payloadOf<{
@@ -1630,10 +1662,12 @@ export function createMoneyRules(
       ...lookup,
       documentId: exchangeTo,
     });
-    const taken = await exchangeEntries(db, storeOf(op), 'charge_reduced', exchangeTo);
+    const store = storeOf(op);
+    const taken = await exchangeEntries(db, store, 'charge_reduced', exchangeTo);
     if (from?.documentId !== document.id || taken > 0 || amount !== from.amount) {
       throw notExchanged(from?.documentId === document.id ? from.amount - taken : 0);
     }
+    await requireStillCharged(db, store, document, amount);
   };
 
   /** What a sale's exchanges took off it that has not gone to the new goods. */

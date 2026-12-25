@@ -76,10 +76,18 @@ import {
 } from './sale-discount.js';
 import { asksApproval } from '../repair/flows.js';
 import { cashBackAfter } from './sale-cancel.js';
-import type { ExchangeStart } from './sale-exchange.js';
+import { useExchangeNow, type ExchangeStart } from './sale-exchange.js';
 import type { CartPick } from './order-match.js';
 import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
-import { applyPakets, paketSaving, paketsSaving, type SalePaket } from './paket.js';
+import {
+  applyPakets,
+  paketSaving,
+  paketsSaving,
+  quotedPakets,
+  withQuoted,
+  type SalePaket,
+} from './paket.js';
+import { sameAsOpened } from './checkout-opened.js';
 import { quoteHolds, type QuoteDetail } from './quotes.js';
 
 /** One item in the cart as the counter picked it. */
@@ -350,9 +358,10 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const [cart, setCart] = useState<readonly CartLine[]>(restored?.current?.lines ?? []);
   // "Penawaran": the quote the cart was made from, whose prices it charges while it holds.
   const [quoteId, setQuoteId] = useState<string | null>(restored?.current?.quoteId ?? null);
-  const [exchange, setExchange] = useState<ExchangeDraft | null>(
+  const [exchangeKept, setExchange] = useState<ExchangeDraft | null>(
     restored?.current?.exchange ?? null,
   );
+  const exchange = useExchangeNow(exchangeKept);
   // When the cart in hand was started and what was taken off it; null while it has nothing in it.
   const rung = useRef<Rung | null>(rungOf(restored?.current ?? null));
   const [quoteSaved, setQuoteSaved] = useState<QuoteSaved | null>(null);
@@ -443,14 +452,37 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     `saleQuote:${quoteId ?? ''}`,
   );
   const quote = quoteRead.status === 'ready' ? quoteRead.data : null;
+  // A cart its QR already paid something for keeps the terms it was opened on (checkout-opened.ts).
+  const openedRead = useSalesQuery(
+    async (rt) =>
+      checkout === null
+        ? null
+        : ((await rt.query('saleCheckout', { checkoutId: checkout.id })).rows[0] ?? null),
+    `saleCheckout:${checkout?.id ?? ''}`,
+  );
+  const opened = openedRead.status === 'ready' ? openedRead.data : null;
+  const openedOn =
+    opened !== null &&
+    sameAsOpened(opened, {
+      customerId: customer?.id ?? null,
+      lines: cart,
+      discount: discountDraft.amount === null ? null : { amount: discountDraft.amount, reason: '' },
+    })
+      ? opened.terms
+      : null;
   // Past its last day, withdrawn, or sold once already, the quote lends nothing: the cart is at the
   // list again (rules.ts `quoteHeld`).
   const quoteNow =
     quote !== null &&
     quote.customerId === customer?.id &&
-    quoteHolds(quote, now()) &&
+    (openedOn?.quoteId === quote.id || quoteHolds(quote, now())) &&
     (quote.saleId === null || quote.saleId === cartId);
-  const quoted = new Map(quoteNow ? quote.lines.map((line) => [line.itemId, line.unitPrice]) : []);
+  const quoted = new Map(
+    (openedOn?.prices ?? (quoteNow ? quote.lines : [])).map((line) => [
+      line.itemId,
+      line.unitPrice,
+    ]),
+  );
 
   const read = lastPrices.current;
   const lines: readonly PricedLine[] = cart.map((line) => {
@@ -467,7 +499,11 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     pricesRead && unpriced.length === 0
       ? lines.reduce((sum, line) => sum + (line.amount ?? 0), 0)
       : null;
-  const pakets = gross === null ? NO_SALE_PAKETS : applyPakets(lines, paketList);
+  const pakets =
+    gross === null
+      ? NO_SALE_PAKETS
+      : (openedOn?.pakets ??
+        applyPakets(lines, withQuoted(paketList, quoteNow ? quotedPakets(quote) : [])));
   const net = gross === null ? null : gross - paketsSaving(pakets);
   const discount = useSaleDiscount({
     draft: discountDraft,

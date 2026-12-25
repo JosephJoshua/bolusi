@@ -60,6 +60,9 @@ import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
+import { returnDaysFrom, stillBilled } from './sale-ledger.js';
+import { openedTerms, type OpenedTerms } from './checkout-opened.js';
+import { documentBalance } from '../money/rules.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { claimDeadline, returnDeadline } from './arrived-late.js';
 import {
@@ -350,12 +353,14 @@ export async function depositsOf(
 
 /**
  * Each customer's deposit as the ledger holds it, signed: above zero what is left, below zero what
- * two phones offline spent past it, which the customer owes. Only those not at zero.
+ * two phones offline spent past it, which the customer owes. Only those not at zero. `at` reads it
+ * as it stood then.
  */
 async function depositBalancesOf(
   qctx: Qctx,
   storeId: string,
   customerIds: readonly string[] | null,
+  at?: number,
 ): Promise<ReadonlyMap<string, number>> {
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   let query = db
@@ -366,6 +371,7 @@ async function depositBalancesOf(
     .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
     .groupBy('documentId');
   if (customerIds !== null) query = query.where('documentId', 'in', [...customerIds]);
+  if (at !== undefined) query = query.where('at', '<=', at);
   const left = new Map<string, number>();
   for (const row of await query.execute()) {
     const amount = Number(row.left);
@@ -1020,6 +1026,11 @@ export interface SaleCheckoutRow {
   readonly customerId: string | null;
   /** The cart as it was last opened; null when an app before carts were kept opened it. */
   readonly cart: CheckoutCart | null;
+  /**
+   * The prices and pakets it was opened on, kept once a payment for it came in (`openedTerms`);
+   * null for a cart nothing was paid for.
+   */
+  readonly terms: OpenedTerms | null;
 }
 
 function checkoutCart(json: string | null): CheckoutCart | null {
@@ -1033,26 +1044,34 @@ async function saleCheckoutHandler(
 ): Promise<QueryPage<SaleCheckoutRow>> {
   const row = await qctx.db
     .selectFrom('salesCheckouts')
-    .select(['id', 'saleNumber', 'total', 'customerId', 'cartJson'])
+    .select(['id', 'saleNumber', 'total', 'customerId', 'cartJson', 'openedAt'])
     .where('id', '=', input.checkoutId)
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
     .executeTakeFirst();
-  return {
-    rows:
-      row === undefined
-        ? []
-        : [
-            {
-              id: row.id,
-              saleNumber: row.saleNumber,
-              total: Number(row.total),
-              customerId: row.customerId,
-              cart: checkoutCart(row.cartJson),
-            },
-          ],
-    nextCursor: null,
+  if (row === undefined) return { rows: [], nextCursor: null };
+  const checkout = {
+    id: row.id,
+    saleNumber: row.saleNumber,
+    total: Number(row.total),
+    customerId: row.customerId,
+    cart: checkoutCart(row.cartJson),
   };
+  const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
+  // Nothing is charged before the sale is rung up: what was paid is what the balance is below 0.
+  const paid = -(await documentBalance(
+    qctx.db as unknown as Parameters<typeof documentBalance>[0],
+    scope.storeId,
+    { kind: SALES_DOCUMENT_KIND, id: row.id },
+  ));
+  const terms =
+    paid > 0
+      ? await openedTerms(qctx.db as unknown as Kysely<SalesDatabase>, scope, {
+          ...checkout,
+          openedAt: Number(row.openedAt),
+        })
+      : null;
+  return { rows: [{ ...checkout, terms }], nextCursor: null };
 }
 
 // ── lostCarts (carts paid by QR and not rung up) ─────────────────────────────────────────────────
@@ -1357,10 +1376,35 @@ export interface SaleRow {
   readonly returns: readonly SaleReturnRow[];
   /** What the returns took off its total. */
   readonly returnedAmount: number;
+  /**
+   * What is still billed on it: its charge less its returns and anything an owner took off. What a
+   * cancel takes off, and the most its goods are still worth.
+   */
+  readonly left: number;
+  /** What its customer had left with the store as a deposit ("Titipan") once it was settled. */
+  readonly depositAfter: number;
+  /** When its return days started: its own time, or that of the goods it replaced ("Tukar barang"). */
+  readonly returnDaysFrom: number;
   /** "Tukar barang": the sale whose pieces paid for this one; null when none did. */
   readonly exchangedFrom: SaleRef | null;
   /** Its warranty swaps, oldest first. */
   readonly claims: readonly SaleClaimRow[];
+}
+
+/** What a customer, under all their records, had left as a deposit at `settledAt`. */
+async function depositAfter(
+  qctx: Qctx,
+  customerId: string | null,
+  settledAt: number | null,
+): Promise<number> {
+  if (customerId === null || settledAt === null) return 0;
+  const storeId = qctx.storeId ?? '';
+  const records = (await customerRecords(qctx.db, storeId)).all(customerId);
+  const held = await depositBalancesOf(qctx, storeId, records, Number(settledAt));
+  return Math.max(
+    0,
+    [...held.values()].reduce((sum, left) => sum + left, 0),
+  );
 }
 
 export const saleInput = z.object({ saleId: zUuid }).strict();
@@ -1561,6 +1605,16 @@ async function saleHandler(
             })),
         })),
         returnedAmount: returns.reduce((sum, one) => sum + Number(one.amount), 0),
+        depositAfter: await depositAfter(qctx, sale.customerId, sale.settledAt),
+        left: await stillBilled(qctx.db, qctx.storeId ?? '', sale.id),
+        returnDaysFrom:
+          exchangedFrom === undefined
+            ? Number(sale.soldAt)
+            : await returnDaysFrom(
+                qctx.db,
+                { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+                { id: sale.id, soldAt: Number(sale.soldAt) },
+              ),
         exchangedFrom: exchangedFrom ?? null,
         claims: claims.map((one) => ({
           id: one.id,

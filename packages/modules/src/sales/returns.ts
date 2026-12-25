@@ -10,6 +10,11 @@
 // 2026-12-12, as POS systems treat bundles): the pieces kept from a Paket that is no longer whole
 // cost their own prices, so a refund is what was paid less what is kept at those prices, never
 // below nothing. Then each return gives back its target less what earlier returns already gave.
+//
+// Goods are never worth more than what is still billed for them: once an owner lowered or gave back
+// part of the sale, only the rest comes off, and pieces past that come back at nothing.
+import { storeDayBounds } from '@bolusi/schemas';
+
 import type { ApprovalSubject } from '../approvals/kinds.js';
 
 import { cashRounding } from './cash-rounding.js';
@@ -139,11 +144,13 @@ function worth(
 /**
  * The amount this return takes off the sale, after what its earlier returns already gave back, at
  * the cash step in force at the store when it is returned: a step changed between returns still
- * gives back the whole total once every piece is back.
+ * gives back the whole total once every piece is back. Never more than is still billed (`left`).
  */
 export function returnAmount(
   sale: {
     readonly total: number;
+    /** What is still billed on the sale: its charge less everything taken off it so far. */
+    readonly left: number;
     readonly lines: readonly ReturnableLine[];
     readonly pakets?: readonly ReturnablePaket[] | undefined;
   },
@@ -156,10 +163,11 @@ export function returnAmount(
   const after = new Map(before);
   for (const line of lines) after.set(line.itemId, (after.get(line.itemId) ?? 0) + line.qty);
   const pakets = (sale.pakets ?? []).filter((paket) => paket.saving > 0);
-  if (pakets.length > 0) {
-    return Math.max(0, worthWithPakets(sale.lines, pakets, sale.total, after, step) - refunded);
-  }
-  return Math.max(0, worth(sale.lines, sale.total, after, step) - refunded);
+  const target =
+    pakets.length > 0
+      ? worthWithPakets(sale.lines, pakets, sale.total, after, step)
+      : worth(sale.lines, sale.total, after, step);
+  return Math.max(0, Math.min(target - refunded, sale.left));
 }
 
 /**
@@ -178,12 +186,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * item's warranty.
  */
 export function withinReturnDays(soldAt: number, at: number, days: number): boolean {
-  return at - soldAt <= days * DAY_MS;
+  return at <= warrantyEnds(soldAt, days);
 }
 
-/** The last moment of a warranty of `days` on a sale made at `soldAt`. */
+/**
+ * The last moment of a warranty of `days` on a sale made at `soldAt`: the end of that store day, so
+ * the date the customer is told holds until the store closes.
+ */
 export function warrantyEnds(soldAt: number, days: number): number {
-  return soldAt + days * DAY_MS;
+  return storeDayBounds(soldAt + days * DAY_MS).end - 1;
 }
 
 /** A sale's number and the asked-for pieces by the names they sold under, for an approver. */

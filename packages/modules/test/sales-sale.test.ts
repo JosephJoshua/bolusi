@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createUuidV7Generator, DomainError, refusalKeyOf } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { initI18n } from '@bolusi/i18n';
 
@@ -825,6 +825,78 @@ describe('a cart paid by QR before it is rung up', () => {
     );
   });
 
+  const setSoftcase = (h: RepairHarness, s: Shop, umum: number) =>
+    h.sales(
+      'setPrices',
+      {
+        itemId: s.softcase,
+        prices: [
+          { categoryId: h.tenantId, price: umum },
+          { categoryId: s.reseller, price: 25_000 },
+        ],
+      },
+      h.ownerId,
+    );
+
+  test('a paid cart is rung up at what its customer paid after the price changed either way', async () => {
+    for (const [seed, now] of [
+      [47, 30_000],
+      [48, 45_000],
+    ] as const) {
+      const h = await harness(seed);
+      const s = await shopOnce(h);
+      const [paidId, unpaidId] = [ids(), ids()];
+      const opened = await openCart(h, paidId, 2);
+      await openCart(h, unpaidId, 2);
+      await payQr(h, paidId, opened.saleNumber, 70_000);
+      h.advance(3 * 60 * 60 * 1000);
+      await setSoftcase(h, s, now);
+      h.advance(60 * 60 * 1000);
+      const ring = (checkoutId: string, qty: number, amount: number) =>
+        h.sales(
+          'recordSale',
+          {
+            customerId: null,
+            lines: [{ itemId: s.softcase, qty }],
+            checkoutId,
+            payments: amount === 0 ? [] : [{ account: 'cash', amount }],
+          },
+          h.cashierId,
+        ) as Promise<{ total: number }>;
+      // Nobody paid the other cart: it sells at the price of now, and so does a changed paid one.
+      await expectRefused(ring(unpaidId, 2, 70_000), 'VALIDATION_FAILED');
+      await expectRefused(ring(paidId, 3, 35_000), 'VALIDATION_FAILED');
+      expect((await ring(paidId, 2, 0)).total).toBe(70_000);
+      // What the server judges again, without the payment that held the price.
+      const recorded = (await ops(h, 'sales.sale_recorded')).at(-1)!;
+      expect(
+        await refusalOf(h, {
+          ...withPayload(recorded, { saleNumber: (await openCart(h, unpaidId, 2)).saleNumber }),
+          entityId: unpaidId,
+        } as SignedOperation),
+      ).toBe('sales.refusal.wrongPrice');
+    }
+  });
+
+  test('a paid cart keeps its customer’s category when the owner moves them meanwhile', async () => {
+    const h = await harness(49);
+    const s = await shopOnce(h);
+    const { customerId } = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Ibu Ros', phone: '081234567891' },
+      h.cashierId,
+    )) as { customerId: string };
+    const checkoutId = ids();
+    const cart = { customerId, lines: [{ itemId: s.softcase, qty: 1 }], checkoutId };
+    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as { saleNumber: string };
+    await payQr(h, checkoutId, opened.saleNumber, 35_000);
+    h.advance(3 * 60 * 60 * 1000);
+    await h.sales('setCustomerCategory', { customerId, categoryId: s.reseller }, h.ownerId);
+    h.advance(60 * 60 * 1000);
+    const sale = await h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
+    expect(sale).toMatchObject({ total: 35_000 });
+  });
+
   test('the counter is told to give back what a QR paid twice', () => {
     const sale = (paidByQr: number) =>
       ({
@@ -1474,6 +1546,38 @@ describe('Batalkan penjualan', () => {
   });
 });
 
+test('a sale paid from Titipan keeps what was left there then, for its reprint', async () => {
+  const h = await harness(101);
+  const { softcase } = await shop(h);
+  const { customerId } = (await h.sales(
+    'addSaleCustomer',
+    { name: 'Yohanis', phone: '081234567892' },
+    h.cashierId,
+  )) as { customerId: string };
+  const putIn = (amount: number) =>
+    h.money(
+      'receivePayments',
+      {
+        document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+        payments: [{ account: 'cash', amount }],
+      },
+      h.cashierId,
+    );
+  await putIn(100_000);
+  const sale = await sell(h, {
+    customerId,
+    lines: [{ itemId: softcase, qty: 1 }],
+    payments: [{ account: 'customer_deposits', amount: 35_000, depositOf: customerId }] as never,
+  });
+  const left = async () =>
+    ((await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId)).rows[0] as SaleRow)
+      .depositAfter;
+  expect(await left()).toBe(65_000);
+  h.advance(60_000);
+  await putIn(500_000);
+  expect(await left()).toBe(65_000);
+});
+
 describe('Retur barang', () => {
   const giveBack = (
     h: RepairHarness,
@@ -1629,6 +1733,97 @@ describe('Retur barang', () => {
     await h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.storeOwnerId);
     expect(await onHand(h, softcase)).toBe(4);
     expect(await balanceOf(h, sale.saleId)).toBe(-105_000);
+  });
+
+  test('a sale an owner lowered or partly refunded still comes back, for what is left of it', async () => {
+    const h = await harness(98);
+    const { softcase, charger } = await shop(h);
+    const whole = [{ itemId: softcase, qty: 2, damaged: false }];
+    const bought = () =>
+      sell(h, {
+        lines: [{ itemId: softcase, qty: 2 }],
+        payments: [{ account: 'cash', amount: 70_000 }],
+      });
+    const refund = (sale: { saleId: string; saleNumber: string }, amount: number) =>
+      h.money(
+        'refund',
+        {
+          document: { kind: 'sales.sale', id: sale.saleId, label: sale.saleNumber },
+          account: 'cash',
+          amount,
+          reason: 'Lecet',
+          reference: null,
+        },
+        h.storeOwnerId,
+      );
+    const returned = await bought();
+    // What the return's op says the goods are worth, before the owner gave Rp 20.000 back.
+    const held = new Set((await h.ownOps()).map((op) => op.id));
+    const early = await h.attempt(async () => {
+      await giveBack(h, returned.saleId, whole, h.storeOwnerId);
+      return (await h.ownOps()).find(
+        (op) => !held.has(op.id) && op.type === 'sales.sale_returned',
+      )!;
+    });
+    await refund(returned, 20_000);
+    expect(await refusalOf(h, early)).toBe('sales.refusal.wrongReturnAmount');
+    expect((await giveBack(h, returned.saleId, whole, h.storeOwnerId)).amount).toBe(50_000);
+    expect(await balanceOf(h, returned.saleId)).toBe(-50_000);
+    await refund(returned, 50_000);
+    await expectRefused(refund(returned, 1), 'VALIDATION_FAILED');
+
+    const cancelled = await bought();
+    await refund(cancelled, 20_000);
+    await h.sales('cancelSale', { saleId: cancelled.saleId, reason: 'Batal' }, h.storeOwnerId);
+    expect(await balanceOf(h, cancelled.saleId)).toBe(-50_000);
+
+    // Everything was already given back: the goods still come home, for nothing more.
+    const free = await sell(h, {
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'cash', amount: 120_000 }],
+    });
+    await refund(free, 120_000);
+    const back = [{ itemId: charger, qty: 1, damaged: false }];
+    expect((await giveBack(h, free.saleId, back, h.storeOwnerId)).amount).toBe(0);
+    expect(await onHand(h, charger)).toBe(2);
+    expect(await onHand(h, softcase)).toBe(5);
+    expect(await balanceOf(h, free.saleId)).toBe(0);
+    const gone = await sell(h, {
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'cash', amount: 120_000 }],
+    });
+    await refund(gone, 120_000);
+    await h.sales('cancelSale', { saleId: gone.saleId, reason: 'Batal' }, h.storeOwnerId);
+    expect(await onHand(h, charger)).toBe(2);
+    expect(await balanceOf(h, gone.saleId)).toBe(0);
+  });
+
+  test('the return days run to the end of the last day, not to the hour of the sale', async () => {
+    const h = await harness(99);
+    const { softcase } = await shop(h);
+    // Rp 25.000 a piece, within a Manajer's limit.
+    const sale = (await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId: softcase, qty: 2 }],
+        discount: { amount: 20_000, reason: 'Pelanggan lama' },
+        payments: [{ account: 'cash', amount: 50_000 }],
+      },
+      h.storeOwnerId,
+    )) as { saleId: string };
+    const row = (await h.salesQuery('sale', { saleId: sale.saleId }, h.cashierId))
+      .rows[0] as SaleRow;
+    const lastDay = storeDayBounds(row.soldAt + 7 * 24 * 60 * 60 * 1000);
+    h.advance(lastDay.end - 5_000 - h.now());
+    const one = [{ itemId: softcase, qty: 1, damaged: false }];
+    await giveBack(h, sale.saleId, one, h.managerId);
+    h.advance(5_000);
+    await expectRefused(
+      giveBack(h, sale.saleId, one, h.managerId),
+      'PERMISSION_DENIED',
+      'sales.refusal.pastReturnDays',
+    );
   });
 
   test('a Manajer’s cancel after a return is weighed with what that return took off, as the rules weigh it', async () => {

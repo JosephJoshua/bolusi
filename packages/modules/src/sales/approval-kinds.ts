@@ -33,6 +33,7 @@ import { salePaketsWithItems } from './paket.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { salesMoneyDocument } from './money-document.js';
 import { returnedFrom } from './rules.js';
+import { stillBilled } from './sale-ledger.js';
 import type { SalesDatabase } from './schema.js';
 
 export const saleDiscountRequestInput = z
@@ -111,19 +112,16 @@ export const salesApprovalKinds: ApprovalKinds = {
     askPermission: SALES_PERMISSION.sell,
     fits: () => true,
     target: (input) => ({ entityType: SALES_SALE_ENTITY, entityId: input.saleId }),
-    // What the cancel still gives back, as its rule holds the canceller's limit to: the total less
-    // what returns already gave back.
+    // What the cancel still takes off, as its rule holds the canceller's limit to.
     amount: async (db, scope, input) => {
       const sale = await standingSale(db, scope, input.saleId);
       if (sale === null) return null;
-      const sales = db as unknown as Kysely<SalesDatabase>;
-      return sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
+      return stillBilled(db, scope.storeId, input.saleId);
     },
     counted: async (db, scope, input) => {
       const sale = await standingSale(db, scope, input.saleId);
       if (sale === null) return 0;
-      const sales = db as unknown as Kysely<SalesDatabase>;
-      const left = sale.total - (await returnedFrom(sales, scope, input.saleId)).amount;
+      const left = await stillBilled(db, scope.storeId, input.saleId);
       return takenOffSale(db, scope, input.saleId, left);
     },
     // A return since the ask changes what the cancel gives back.
@@ -194,6 +192,7 @@ async function returnable(
     amount: returnAmount(
       {
         total: sale.total,
+        left: await stillBilled(db, scope.storeId, input.saleId),
         lines,
         pakets: await salePaketsWithItems(sales, scope.tenantId, input.saleId, sale.soldAt, lines),
       },

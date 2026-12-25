@@ -37,7 +37,16 @@ import { isNik } from './ktp.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import { checkoutCartOf } from './applier.js';
 import { checkCategoryList, SALES_REFUSALS, staleCategories } from './rules.js';
-import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
+import {
+  paketSaving,
+  paketsSaving,
+  quotedPakets,
+  withQuoted,
+  type PaketItem,
+  type SalePaket,
+} from './paket.js';
+import { sameAsOpened, type OpenedTerms } from './checkout-opened.js';
+import { quoteHolds } from './quotes.js';
 import {
   priceCategoriesBasisOf,
   customerTermsRow,
@@ -178,6 +187,8 @@ export interface DemoSalesDeps {
   readonly clock?: DemoClock | undefined;
   /** What a sale still owes in Kas, as bon owed counts it. */
   readonly owedOn?: ((saleId: string) => number) | undefined;
+  /** What is still billed on a sale in Kas: its charge less what came off it. */
+  readonly billedOn?: ((saleId: string) => number) | undefined;
   /** A customer's servisan still owing in Kas, and since when. */
   readonly repairOwed?:
     ((customerId: string) => readonly { id: string; owed: number; since: number }[]) | undefined;
@@ -188,7 +199,7 @@ export interface DemoSalesDeps {
   /** Money a regular left with the store before the preview ("Titipan"), taken in cash. */
   readonly openDeposit?: ((deposit: { customerId: string; amount: number }) => void) | undefined;
   /** What a customer left with the store as a deposit ("Titipan") and has not spent. */
-  readonly depositOf?: ((records: readonly string[]) => number) | undefined;
+  readonly depositOf?: ((records: readonly string[], at?: number) => number) | undefined;
   /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
   /** Titipan entered on "Mulai menggunakan Bolusi", as Kas keeps them (cancelled ones too). */
@@ -312,8 +323,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   readonly openingBonStands: (bonId: string) => boolean;
   /** A customer's records, all of one number: who Titipan is kept for. None without a number. */
   readonly depositorsWith: (customerId: string) => readonly string[];
-  /** A standing sale's total and what came back from it; null once cancelled or unknown. */
-  standing: (saleId: string) => { readonly total: number; readonly returned: number } | null;
+  /** What a standing sale still bills and what came back from it; null once cancelled or unknown. */
+  standing: (saleId: string) => { readonly left: number; readonly returned: number } | null;
   /** What asked-for pieces are worth now; null when they cannot come back. */
   returnable: (input: Input) => number | null;
   /** The customer a sale or an opening bon is for, as its money document names them. */
@@ -370,6 +381,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       readonly total: number;
       readonly customerId: string | null;
       readonly cart: CheckoutCart;
+      /** What it was opened on, for one its customer paid. */
+      readonly terms: OpenedTerms;
       readonly openedByName: string | null;
     }
   >();
@@ -392,12 +405,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     return category === null ? 0 : warrantyDaysOf(category, at);
   };
   /** Quotes written in this preview ("Penawaran"), as written; what became of them is read. */
-  const quotes = new Map<
-    string,
-    Omit<QuoteDetail, 'status' | 'pieces' | 'lines'> & {
-      lines: { itemId: string; name: string; qty: number; unitPrice: number }[];
-    }
-  >();
+  type DemoQuote = Omit<QuoteDetail, 'status' | 'pieces' | 'lines'> & {
+    lines: { itemId: string; name: string; qty: number; unitPrice: number }[];
+  };
+  const quotes = new Map<string, DemoQuote>();
   let quoteCount = 0;
   const quoteNow = (now: number, id: string): QuoteDetail | null => {
     const quote = quotes.get(id);
@@ -412,14 +423,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       })),
     };
   };
-  /** A quote's price for an item while it holds for this sale, else null. */
-  const quotedPrice = (quoteId: unknown, saleId: unknown, itemId: string): number | null => {
-    const quote = typeof quoteId === 'string' ? quotes.get(quoteId) : undefined;
-    if (quote === undefined || quote.cancelledAt !== null) return null;
-    if (quote.saleId !== null && quote.saleId !== saleId) return null;
-    if (clock.now() > quote.validUntil) return null;
-    return quote.lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
-  };
+  /** Whether a quote's prices and pakets hold for this sale. */
+  const quoteLends = (quote: DemoQuote, saleId: unknown): boolean =>
+    quoteHolds(quote, clock.now()) && (quote.saleId === null || quote.saleId === saleId);
   /** Buyers' words matched in this preview ("Isi dari pesan"), oldest first. */
   const learnedWords: { said: string; itemId: string; customerId: string | null }[] = [];
   /** Customers added at the till, before the demo's own. */
@@ -664,6 +670,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         ],
         returns: [],
         returnedAmount: 0,
+        left: bon.total,
+        returnDaysFrom: bon.soldAt,
+        depositAfter: 0,
         claims: [],
         exchangedFrom: null,
       });
@@ -692,6 +701,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       ...cart,
       customerId: null,
       cart: { lines: picked.map(({ id }) => ({ itemId: id, qty: 1 })), discount: null },
+      terms: {
+        categoryId: deps.tenantId,
+        prices: picked.map(({ id }) => ({ itemId: id, unitPrice: umumOf(id) })),
+        pakets: [],
+        quoteId: null,
+      },
       openedByName: 'Rina',
     });
     deps.paidCart?.({ ...cart, paidAt: bonNow - 25 * 60_000 });
@@ -800,6 +815,27 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     }),
   });
 
+  /** A recorded sale with what Kas still bills on it. */
+  const saleNow = (id: string): SaleRow | undefined => {
+    const sale = recorded.get(id);
+    return sale === undefined
+      ? undefined
+      : {
+          ...sale,
+          left: deps.billedOn?.(id) ?? sale.total - sale.returnedAmount,
+          depositAfter:
+            sale.customerId === null || sale.settledAt === null
+              ? 0
+              : Math.max(
+                  0,
+                  deps.depositOf?.(
+                    recordsOf(sale.customerId).map((one) => one.id),
+                    sale.settledAt,
+                  ) ?? 0,
+                ),
+        };
+  };
+
   type LineBack = {
     readonly itemId: string;
     readonly qty: number;
@@ -808,7 +844,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   };
   /** The sale pieces come back to and what they are worth, once the rules let them. */
   const judgeBack = (input: Input, forGoods: boolean) => {
-    const sale = recorded.get(String(input['saleId']));
+    const sale = saleNow(String(input['saleId']));
     const lines = input['lines'] as readonly LineBack[];
     if (
       sale === undefined ||
@@ -822,7 +858,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
     const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
     judgeSaleReturn(book, sale, amount, forGoods);
-    if (!forGoods) deps.judgeReduction?.({ ...sale, total: amount });
+    if (!forGoods && amount > 0) deps.judgeReduction?.({ ...sale, total: amount });
     return { sale, lines, amount };
   };
   /** Pieces off a recorded sale, for a return or an exchange. */
@@ -882,7 +918,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const ref = { saleId: sold.saleId, saleNumber: sold.saleNumber };
     const taken = takeBack(back, ref);
     const from = { saleId: taken.sale.id, saleNumber: taken.sale.saleNumber };
-    recorded.set(sold.saleId, { ...recorded.get(sold.saleId)!, exchangedFrom: from });
+    recorded.set(sold.saleId, {
+      ...recorded.get(sold.saleId)!,
+      exchangedFrom: from,
+      returnDaysFrom: taken.sale.returnDaysFrom,
+      depositAfter: 0,
+    });
     const { soldAt } = recorded.get(sold.saleId)!;
     const moved = Math.max(0, (deps.owedOn?.(sold.saleId) ?? 0) - Number(sale['bon'] ?? 0));
     deps.exchange?.({ from, to: ref, taken: taken.amount, moved, at: soldAt });
@@ -960,13 +1001,13 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         .map((row) => row.id);
     },
     standing: (saleId) => {
-      const sale = recorded.get(saleId);
+      const sale = saleNow(saleId);
       return sale === undefined || sale.cancelled !== null
         ? null
-        : { total: sale.total, returned: sale.returnedAmount };
+        : { left: sale.left, returned: sale.returnedAmount };
     },
     returnable: (input) => {
-      const sale = recorded.get(String(input['saleId']));
+      const sale = saleNow(String(input['saleId']));
       const lines = input['lines'] as readonly LineBack[];
       if (sale === undefined || sale.cancelled !== null) return null;
       const fits = lines.every((back) => {
@@ -1403,7 +1444,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       if (name === 'sale') {
-        const sale = recorded.get(String(input['saleId']));
+        const sale = saleNow(String(input['saleId']));
         return Promise.resolve({
           rows:
             sale === undefined
@@ -1492,6 +1533,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     total: opened.total,
                     customerId: opened.customerId,
                     cart: opened.cart,
+                    terms: (deps.paidOn?.(id)?.amount ?? 0) > 0 ? opened.terms : null,
                   },
                 ],
           nextCursor: null,
@@ -1641,32 +1683,58 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ customerId: customer.id });
       }
-      const grossOf = (): number => {
-        const customerId = input['customerId'] as string | null;
-        const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
-        const lines = input['lines'] as readonly { itemId: string; qty: number }[];
-        return lines.reduce(
-          (sum, line) =>
-            sum +
-            line.qty *
-              (quotedPrice(input['quoteId'], input['saleId'] ?? input['checkoutId'], line.itemId) ??
-                pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ??
-                0),
-          0,
+      /** The terms of the cart asked for, when it was opened for a QR that brought money in. */
+      const openedOn = (): OpenedTerms | null => {
+        const id = String(input['checkoutId'] ?? '');
+        const opened = checkouts.get(id);
+        return opened !== undefined &&
+          (deps.paidOn?.(id)?.amount ?? 0) > 0 &&
+          sameAsOpened(opened, {
+            customerId: input['customerId'] as string | null,
+            lines: input['lines'] as readonly PaketItem[],
+            discount: discountOf(),
+          })
+          ? opened.terms
+          : null;
+      };
+      const heldQuote = (): DemoQuote | null => {
+        const saleId = input['saleId'] ?? input['checkoutId'];
+        const quote =
+          typeof input['quoteId'] === 'string' ? quotes.get(input['quoteId']) : undefined;
+        return quote !== undefined && quoteLends(quote, saleId) ? quote : null;
+      };
+      const buyerCategory = (): string => {
+        const customerId = (input['customerId'] as string | null) ?? null;
+        return (
+          openedOn()?.categoryId ?? (customerId === null ? deps.tenantId : categoryOf(customerId))
         );
+      };
+      const unitPriceOf = (itemId: string): number | null =>
+        (openedOn()?.prices ?? heldQuote()?.lines ?? []).find((line) => line.itemId === itemId)
+          ?.unitPrice ??
+        pricesOf(itemId).find((price) => price.categoryId === buyerCategory())?.price ??
+        null;
+      const grossOf = (): number => {
+        const lines = input['lines'] as readonly { itemId: string; qty: number }[];
+        return lines.reduce((sum, line) => sum + line.qty * (unitPriceOf(line.itemId) ?? 0), 0);
       };
       const discountOf = (): { amount: number; reason: string } | null =>
         (input['discount'] as { amount: number; reason: string } | null | undefined) ?? null;
       const paketsOf = (): (SalePaket & { items: PaketItem[] })[] => {
-        const customerId = input['customerId'] as string | null;
-        const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
-        const priceOf = (itemId: string): number | null =>
-          pricesOf(itemId).find((price) => price.categoryId === categoryId)?.price ?? null;
+        const quote = heldQuote();
+        const listed = withQuoted([...pakets.values()], quote === null ? [] : quotedPakets(quote));
+        const opened = openedOn();
+        if (opened !== null) {
+          return opened.pakets.map((paket) => ({
+            ...paket,
+            items: [...(listed.find((one) => one.id === paket.paketId)?.items ?? [])],
+          }));
+        }
         return (
           (input['pakets'] as readonly { paketId: string; count: number }[] | undefined) ?? []
         ).flatMap(({ paketId, count }) => {
-          const paket = pakets.get(paketId);
-          const saving = paket === undefined ? null : paketSaving(paket, priceOf);
+          const paket = listed.find((one) => one.id === paketId);
+          const saving = paket === undefined ? null : paketSaving(paket, unitPriceOf);
           return paket === undefined || saving === null
             ? []
             : [{ paketId, name: paket.name, count, saving, items: [...paket.items] }];
@@ -1722,6 +1790,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             name: paket.name,
             count: paket.count,
             saving: paket.saving,
+            items: paket.items.map(({ itemId, qty }) => ({ itemId, qty })),
           })),
           note: (input['note'] as string | null) ?? null,
           delivery: null,
@@ -1782,11 +1851,25 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           customerId,
           cart,
           openedByName: opened === undefined ? (deps.sellerName?.() ?? null) : opened.openedByName,
+          terms: {
+            categoryId: buyerCategory(),
+            prices: cart.lines.map(({ itemId }) => ({
+              itemId,
+              unitPrice: unitPriceOf(itemId) ?? 0,
+            })),
+            pakets: paketsOf().map(({ paketId, name, count, saving }) => ({
+              paketId,
+              name,
+              count,
+              saving,
+            })),
+            quoteId: cart.quoteId ?? null,
+          },
         });
         return Promise.resolve({ saleNumber, total });
       }
       if (name === 'cancelSale') {
-        const sale = recorded.get(String(input['saleId']));
+        const sale = saleNow(String(input['saleId']));
         if (
           sale === undefined ||
           !saleAllows(
@@ -1797,7 +1880,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         judgeSaleCancel(book, sale);
-        deps.judgeReduction?.({ ...sale, total: sale.total - sale.returnedAmount });
+        if (sale.left > 0) deps.judgeReduction?.({ ...sale, total: sale.left });
         for (const line of sale.lines) {
           if (line.qty === line.returned) continue;
           deps.takeBack?.(
@@ -1805,11 +1888,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             { id: sale.id, label: sale.saleNumber },
           );
         }
-        deps.cancel?.({
-          id: sale.id,
-          saleNumber: sale.saleNumber,
-          total: sale.total - sale.returnedAmount,
-        });
+        if (sale.left > 0) {
+          deps.cancel?.({ id: sale.id, saleNumber: sale.saleNumber, total: sale.left });
+        }
         recorded.set(sale.id, {
           ...sale,
           cancelled: {
@@ -1930,7 +2011,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'returnSale') {
         const back = takeBack(input, null);
-        deps.cancel?.({ id: back.sale.id, saleNumber: back.sale.saleNumber, total: back.amount });
+        if (back.amount > 0) {
+          deps.cancel?.({ id: back.sale.id, saleNumber: back.sale.saleNumber, total: back.amount });
+        }
         deps.notify();
         return Promise.resolve({ returnId: back.returnId, amount: back.amount });
       }
@@ -1978,7 +2061,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const customerId = (input['customerId'] as string | null) ?? null;
         const customer =
           customerId === null ? undefined : everyone().find((row) => row.id === customerId);
-        const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
+        const categoryId = buyerCategory();
         recorded.set(sale.id, {
           id: sale.id,
           saleNumber: sale.saleNumber,
@@ -2003,16 +2086,16 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             itemId: line.itemId,
             name: deps.itemName?.(line.itemId) ?? line.itemId,
             qty: line.qty,
-            unitPrice:
-              quotedPrice(input['quoteId'], sale.id, line.itemId) ??
-              pricesOf(line.itemId).find((price) => price.categoryId === categoryId)?.price ??
-              0,
+            unitPrice: unitPriceOf(line.itemId) ?? 0,
             returned: 0,
             warrantyDays: 0,
             service: deps.isService?.(line.itemId) ?? false,
           })),
           returns: [],
           returnedAmount: 0,
+          left: total,
+          returnDaysFrom: soldAt,
+          depositAfter: 0,
           claims: [],
           exchangedFrom: null,
         });

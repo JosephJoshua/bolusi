@@ -4392,6 +4392,10 @@ export function demoRepairRuntime(
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        billedOn: (saleId) => {
+          const money = ledger.documentMoney(saleId);
+          return money === null ? 0 : money.charged - money.reduced;
+        },
         paidOn: (id) => {
           const money = ledger.documentMoney(id);
           return money === null
