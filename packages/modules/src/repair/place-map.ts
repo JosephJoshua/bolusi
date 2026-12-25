@@ -16,6 +16,7 @@ import { opensAttendance, opensPay } from '../pay/access.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import { opensSale, opensSalesRecords } from '../sales/sale-access.js';
 import { opensAhead } from './ahead-access.js';
+import { REPAIR_PERMISSION } from './constants.js';
 import { opensAttention } from './flows.js';
 import { placesAt } from './places.js';
 import { startTasks, type StartTask } from './start.js';
@@ -143,7 +144,13 @@ export function placeMap({
         ...(readsSales ? (['history', 'customers'] as const) : []),
       ],
     },
-    { key: 'repair', sections: places.servisan ? ['board', 'bookings', 'prices'] : [] },
+    {
+      key: 'repair',
+      sections:
+        places.servisan && runtime.hasPermission(REPAIR_PERMISSION.read)
+          ? ['board', 'bookings', 'prices']
+          : [],
+    },
     {
       key: 'kas',
       sections: [
