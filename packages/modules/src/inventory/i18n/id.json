@@ -1104,6 +1104,7 @@
     "lateOut": "Terlambat {count} hari. Hubungi ekspedisi atau toko tujuan."
   },
   "request": {
+    "toAnswer": "{count} permintaan barang belum dijawab",
     "section": "Permintaan",
     "new": "Minta barang",
     "qty": "{count} pcs",

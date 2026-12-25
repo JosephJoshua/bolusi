@@ -39,6 +39,7 @@ import { transferSheet } from '../sheets.js';
 import { INVENTORY_PERMISSION, type TransferStage } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
+import { useRequestsAsked } from '../transfers/request-forms.js';
 import {
   otherStoreId,
   otherStoreText,
@@ -124,6 +125,7 @@ export function TransfersPage({
     readonly notice: InventoryKey | null;
   } | null>(openRequestId === undefined ? null : { requestId: openRequestId, notice: null });
   const requests = filter === 'requests';
+  const toAnswer = useRequestsAsked(runtime);
   // The transfer list's own filter: the requests tab reads the open transfers underneath.
   const transferFilter = requests ? 'open' : filter;
   const [markups, setMarkups] = useState(false);
@@ -270,7 +272,11 @@ export function TransfersPage({
 
   const tabs = (
     <Tabs<KirimanView>
-      items={KIRIMAN_VIEWS.map((value) => ({ value, label: viewLabel(value) }))}
+      items={KIRIMAN_VIEWS.map((value) => ({
+        value,
+        label: viewLabel(value),
+        ...(value === 'requests' && toAnswer > 0 ? { count: toAnswer } : {}),
+      }))}
       value={filter}
       onChange={(next) => {
         // A stage the other tab cannot hold is dropped, so no hidden filter empties it.

@@ -6,8 +6,10 @@ import { useEffect, useState } from 'react';
 
 import {
   useActionRunner,
+  useLiveQuery,
   useToast,
   type ActionRunner,
+  type LiveSource,
   type QueryState,
 } from '../../screen-kit/index.js';
 import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../constants.js';
@@ -201,6 +203,31 @@ export function useStockRequests(reload: number): QueryState<readonly StockReque
     `stockRequests:${String(hour)}:${String(reload)}`,
   );
 }
+
+const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
+
+/**
+ * How many requests other stores wait on this one to answer, kept live: the count on Barang, Kiriman
+ * and Permintaan, for whoever may send. 0 for anyone else.
+ */
+export function useRequestsAsked(runtime: InventoryRuntime | null): number {
+  const sends = runtime !== null && runtime.hasPermission(INVENTORY_PERMISSION.transfer);
+  const state = useLiveQuery<LiveSource, number>(
+    runtime ?? NO_SOURCE,
+    async () =>
+      runtime === null || !sends
+        ? 0
+        : (
+            await runtime.query('listStockRequests', { now: (runtime.now ?? Date.now)() })
+          ).rows.filter((row) => row.direction === 'in' && row.closedAs === null).length,
+    `requestsAsked:${sends ? 'on' : 'off'}`,
+  );
+  return state.status === 'ready' ? state.data : 0;
+}
+
+/** That count read aloud. */
+export const requestsAskedLabel = (count: number): string =>
+  ti('inventory.request.toAnswer', { count });
 
 export function useStockRequest(
   requestId: string,

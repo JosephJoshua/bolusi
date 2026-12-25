@@ -315,7 +315,12 @@ import {
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/screens';
 import { managesSearchWords } from '@bolusi/modules/search-words';
-import { InventoryRuntimeProvider, ti } from '@bolusi/modules/inventory/screens';
+import {
+  InventoryRuntimeProvider,
+  requestsAskedLabel,
+  ti,
+  useRequestsAsked,
+} from '@bolusi/modules/inventory/screens';
 import { parseNoteDraft, type NoteDraft, type NotesRuntime } from '@bolusi/modules/notes/screens';
 import { formatRelative, t, type Locale } from '@bolusi/i18n';
 
@@ -1360,6 +1365,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const canManagePakets = salesRuntime !== null && managesPakets(salesRuntime);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan: the count on Jual.
   const ordersWaiting = useOrdersWaiting(salesRuntime, props.clock ?? systemClock.now);
+  // Stock other stores asked this one for: the count on Barang, and on Kiriman in it.
+  const requestsAsked = useRequestsAsked(props.repair?.inventory ?? null);
   // Approvals waiting for this person: the count on Perlu dicek, or on Beranda, which opens on it.
   const requestsWaiting = useRequestsWaiting(props.repair ?? null);
   const currentUser = useMemo(() => {
@@ -3814,6 +3821,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                     unreadChats,
                                     ordersWaiting,
                                     requestsWaiting,
+                                    requestsAsked,
                                   }),
                                 )}
                                 selected={
@@ -4135,6 +4143,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                               onOpenSyncStatus={openSyncStatus}
                                               onRegisterSurfaceNav={registerItemsNav}
                                               open={itemsOpen}
+                                              requestsAsked={requestsAsked}
                                               onReturn={returnToOpener}
                                               sections={sectionsOf(placesShown, 'items')}
                                             />
@@ -4394,10 +4403,12 @@ function homeTabItem(
     unreadChats,
     ordersWaiting,
     requestsWaiting,
+    requestsAsked,
   }: {
     readonly unreadChats: number;
     readonly ordersWaiting: number;
     readonly requestsWaiting: number;
+    readonly requestsAsked: number;
   },
 ): TabBarTab<HomeTab> {
   const requests =
@@ -4441,7 +4452,13 @@ function homeTabItem(
         icon: showsDrawer ? 'money' : 'pay',
       };
     case 'items':
-      return { key, label: ti('inventory.list.title'), icon: 'parts' };
+      return {
+        key,
+        label: ti('inventory.list.title'),
+        icon: 'parts',
+        count: requestsAsked,
+        ...(requestsAsked > 0 ? { countLabel: requestsAskedLabel(requestsAsked) } : {}),
+      };
   }
 }
 

@@ -2,6 +2,7 @@
 // or another store for parts, mostly what runs low. Nothing moves until the asked store answers it
 // with a Kiriman, partly if need be, which closes it; or says no, with why. The store that asked may
 // take it back while it waits. Both stores see it (`otherStore`).
+import { sql, type ExpressionBuilder, type SqlBool } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -124,6 +125,33 @@ const stockRequestedApplier: ProjectionApplier<InventoryDatabase> = async (db, o
     .execute();
 };
 
+/**
+ * Still waiting for an answer: not closed, or answered with a Kiriman that was cancelled, which
+ * brought nothing, so the store that asked waits again and may be sent another.
+ */
+export function requestWaits(eb: ExpressionBuilder<InventoryDatabase, 'inventoryStockRequests'>) {
+  return eb.or([
+    eb('inventoryStockRequests.closedAs', 'is', null),
+    eb.exists(
+      eb
+        .selectFrom('inventoryTransfers')
+        .select(sql<SqlBool>`1`.as('one'))
+        .whereRef('inventoryTransfers.id', '=', 'inventoryStockRequests.transferId')
+        .where('inventoryTransfers.cancelledAt', 'is not', null),
+    ),
+  ]);
+}
+
+/** `requestWaits` as a column, 1 or 0. */
+export const waits = (eb: ExpressionBuilder<InventoryDatabase, 'inventoryStockRequests'>) =>
+  eb
+    .case()
+    .when(requestWaits(eb))
+    .then(sql<number>`1`)
+    .else(sql<number>`0`)
+    .end()
+    .as('waits');
+
 /** The first answer stands: a second one (two phones, offline) changes nothing. */
 function closedApplier(
   closedAs: RequestClosing,
@@ -142,7 +170,7 @@ function closedApplier(
         ...details(op.payload as Record<string, unknown>),
       })
       .where('id', '=', op.entityId)
-      .where('closedAs', 'is', null)
+      .where(requestWaits)
       .execute();
   };
 }
@@ -153,6 +181,7 @@ async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
   const request = await db
     .selectFrom('inventoryStockRequests')
     .selectAll()
+    .select(waits)
     .where('tenantId', '=', op.tenantId)
     .where('id', '=', op.entityId)
     .executeTakeFirst();
@@ -162,7 +191,7 @@ async function openRequest(db: Parameters<Rule>[1]['db'], op: SignedOperation) {
       details: { entityType: INVENTORY_STOCK_REQUEST_ENTITY, entityId: op.entityId },
     });
   }
-  if (request.closedAs !== null) {
+  if (Number(request.waits) === 0) {
     throw refuse('requestClosed', { details: { entityId: op.entityId } });
   }
   return request;
@@ -359,15 +388,13 @@ function requestRecords(qctx: Qctx, now: number, requestId?: string) {
   let query = qctx.db
     .selectFrom('inventoryStockRequests')
     .selectAll()
+    .select(waits)
     .where('tenantId', '=', qctx.tenantId)
     .where((eb) => eb.or([eb('storeId', '=', qctx.storeId), eb('fromStoreId', '=', qctx.storeId)]));
   query =
     requestId === undefined
       ? query.where((eb) =>
-          eb.or([
-            eb('closedAs', 'is', null),
-            eb('closedAt', '>=', now - REQUEST_CLOSED_DAYS * DAY),
-          ]),
+          eb.or([requestWaits(eb), eb('closedAt', '>=', now - REQUEST_CLOSED_DAYS * DAY)]),
         )
       : query.where('id', '=', requestId);
   return query.orderBy('createdAt', 'desc').orderBy('id', 'desc').execute();
@@ -386,6 +413,8 @@ async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
   );
   return records.map((record): StockRequestRow => {
     const lines = linesOf(record);
+    // Waiting again reads as never answered: the Kiriman it was sent is cancelled.
+    const closed = Number(record.waits) === 0;
     return {
       id: record.id,
       direction: record.storeId === qctx.storeId ? 'out' : 'in',
@@ -396,11 +425,12 @@ async function requestRows(qctx: Qctx, records: readonly RequestRecord[]) {
       note: record.note,
       createdAt: Number(record.createdAt),
       createdByName: names.get(record.createdBy) ?? null,
-      closedAs: record.closedAs as RequestClosing | null,
-      closedAt: record.closedAt === null ? null : Number(record.closedAt),
-      closedByName: record.closedBy === null ? null : (names.get(record.closedBy) ?? null),
-      closeReason: record.closeReason,
-      transferId: record.transferId,
+      closedAs: closed ? (record.closedAs as RequestClosing) : null,
+      closedAt: closed ? Number(record.closedAt) : null,
+      closedByName:
+        closed && record.closedBy !== null ? (names.get(record.closedBy) ?? null) : null,
+      closeReason: closed ? record.closeReason : null,
+      transferId: closed ? record.transferId : null,
     };
   });
 }
@@ -427,7 +457,7 @@ export async function requestedPartsHandler(
     .select('linesJson')
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
-    .where('closedAs', 'is', null)
+    .where(requestWaits)
     .execute();
   const qty = new Map<string, number>();
   for (const row of waiting) {

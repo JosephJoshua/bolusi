@@ -141,5 +141,12 @@ for (const [width, height] of [
       page.getByTestId('sales.desk.customers.shown').getByRole('radio', { name: 'Belum lunas' }),
     ).toBeChecked();
     await check(`customers-owing-${size}`);
+
+    // Stock another store asked for is counted on Kiriman and on its Permintaan.
+    await openPlace(page, 'Barang');
+    await expect(page.getByTestId('nav.transfers')).toContainText('1');
+    await page.getByTestId('nav.transfers').click();
+    await expect(page.getByRole('tab', { name: /^Permintaan/ })).toContainText('1');
+    await check(`kiriman-asked-${size}`);
   });
 }

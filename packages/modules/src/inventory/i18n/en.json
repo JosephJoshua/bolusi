@@ -1104,6 +1104,7 @@
     "lateOut": "{count, plural, one {# day late} other {# days late}}. Contact the carrier or the receiving store."
   },
   "request": {
+    "toAnswer": "{count} stock requests to answer",
     "section": "Requests",
     "new": "Ask for items",
     "qty": "{count} pcs",

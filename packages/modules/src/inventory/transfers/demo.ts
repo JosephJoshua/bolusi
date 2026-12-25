@@ -792,6 +792,8 @@ export function demoTransfers(options: DemoTransfersOptions) {
           useLabel: t.number,
         });
       }
+      // The store that asked for it waits again.
+      for (const r of requests) if (r.closed?.transferId === t.id) r.closed = null;
       return { transferId: t.id };
     },
     trackTransfer: (input) => {

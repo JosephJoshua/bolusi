@@ -99,6 +99,8 @@ export interface ItemsHomeProps {
   readonly open?: PlaceOpen<ItemsOpenTarget> | null | undefined;
   /** Back from a record such an ask opened: to the place that asked, if one did. */
   readonly onReturn?: (() => void) | undefined;
+  /** Stock other stores asked this one for and wait on, counted on Kiriman. */
+  readonly requestsAsked?: number | undefined;
   /** The sections the place map shows here, Stok first. */
   readonly sections: readonly Section[];
 }
@@ -115,6 +117,7 @@ export function ItemsHome({
   open = null,
   onReturn,
   openRecord,
+  requestsAsked = 0,
   sections: shown,
 }: ItemsHomeProps): React.JSX.Element {
   const buys = shown.includes('orders');
@@ -288,7 +291,15 @@ export function ItemsHome({
   const options = [
     { value: 'stock' as const, label: ti('inventory.place.stock') },
     ...(buys ? [{ value: 'orders' as const, label: tp('purchasing.list.title') }] : []),
-    ...(moves ? [{ value: 'transfers' as const, label: ti('inventory.transfer.section') }] : []),
+    ...(moves
+      ? [
+          {
+            value: 'transfers' as const,
+            label: ti('inventory.transfer.section'),
+            ...(requestsAsked > 0 ? { count: requestsAsked } : {}),
+          },
+        ]
+      : []),
     ...(counts ? [{ value: 'opname' as const, label: ti('inventory.opname.section') }] : []),
   ];
   const sections =

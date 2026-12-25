@@ -25,6 +25,7 @@ import { transferSheet } from '../../sheets.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
 import { ti } from '../../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
+import { useRequestsAsked } from '../../transfers/request-forms.js';
 import {
   otherStoreId,
   otherStoreText,
@@ -277,6 +278,7 @@ export function KirimanSegments({
   readonly onChange: (value: KirimanView) => void;
   readonly testID: string;
 }): React.JSX.Element {
+  const asked = useRequestsAsked(useInventoryRuntime());
   return (
     <View style={styles.chips}>
       <SegmentedControl<KirimanView>
@@ -284,7 +286,11 @@ export function KirimanSegments({
         options={[
           { value: 'open', label: ti('inventory.transfer.list.open') },
           { value: 'all', label: ti('inventory.transfer.list.all') },
-          { value: 'requests', label: ti('inventory.request.section') },
+          {
+            value: 'requests',
+            label: ti('inventory.request.section'),
+            ...(asked > 0 ? { count: asked } : {}),
+          },
         ]}
         value={value}
         onChange={onChange}

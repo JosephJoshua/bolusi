@@ -1294,7 +1294,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const now = clock.now();
         const every = [...recorded.values()];
         // On a sale the demo holds, so it opens from Perlu dicek.
-        const earlier = every.filter((sale) => sale.saleNumber.startsWith('J-DEMO-B')).at(-1);
+        const earlier = every.find((sale) => sale.saleNumber.startsWith('J-DEMO-B'));
         const late: ArrivedLateSaleRow = {
           id: DEMO_LATE_RETURN_ID,
           kind: 'return',

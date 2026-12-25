@@ -8,6 +8,7 @@
 import type { Kysely } from 'kysely';
 
 import type { InventoryDatabase } from './schema.js';
+import { requestWaits, waits } from './transfers/requests.js';
 import { loadTransferStates } from './transfers/state.js';
 
 /** Who a supply comes from: a supplier, or the Gudang or store that sends it. */
@@ -72,10 +73,10 @@ export const transferSupplies: ReorderSupplySource = {
     const store = db as Db;
     const requests = await store
       .selectFrom('inventoryStockRequests')
-      .select(['fromStoreId', 'linesJson', 'createdAt', 'closedAs', 'transferId'])
+      .select(['fromStoreId', 'linesJson', 'createdAt', 'transferId', waits])
       .where('tenantId', '=', tenantId)
       .where('storeId', '=', storeId)
-      .where((eb) => eb.or([eb('closedAs', 'is', null), eb('createdAt', '>=', since)]))
+      .where((eb) => eb.or([requestWaits(eb), eb('createdAt', '>=', since)]))
       .execute();
     const askedFor = new Map<string, number>();
     for (const request of requests) {
@@ -117,7 +118,7 @@ export const transferSupplies: ReorderSupplySource = {
       });
     }
     for (const request of requests) {
-      if (request.closedAs !== null) continue;
+      if (Number(request.waits) === 0) continue;
       const lines = JSON.parse(request.linesJson) as readonly { itemId: string; qty: number }[];
       out.push({
         source: { kind: 'store', id: request.fromStoreId },

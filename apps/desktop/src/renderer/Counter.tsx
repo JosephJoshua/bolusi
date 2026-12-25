@@ -18,6 +18,8 @@ import {
   TransfersPage,
   ti,
   type KirimanView,
+  requestsAskedLabel,
+  useRequestsAsked,
 } from '@bolusi/modules/inventory/desktop';
 import {
   CostDraftCard,
@@ -720,6 +722,8 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
   const ordersWaiting = useOrdersWaiting(sales, Date.now);
+  // Stock other stores asked this one for, counted on Kiriman.
+  const requestsAsked = useRequestsAsked(inventory ?? null);
   // Approvals waiting for this person, counted on Perlu dicek from every page.
   const requestsWaiting = useRequestsWaiting(repair);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
@@ -1898,6 +1902,12 @@ function CounterPages({
                                 label: ti('inventory.transfer.section'),
                                 icon: ArrowLeftRight,
                                 active: page.kind === 'transfers',
+                                ...(requestsAsked > 0
+                                  ? {
+                                      count: requestsAsked,
+                                      countLabel: requestsAskedLabel(requestsAsked),
+                                    }
+                                  : {}),
                                 onSelect: () => go({ kind: 'transfers' }),
                               },
                             ]
