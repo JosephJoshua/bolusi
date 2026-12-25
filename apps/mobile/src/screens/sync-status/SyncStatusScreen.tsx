@@ -453,7 +453,6 @@ export function SyncStatusScreen({
           <Text style={styles.sectionTitle}>
             {t('sync.rejected.title', { count: refused.length })}
           </Text>
-          <Text style={styles.sectionText}>{t('sync.rejected.explain')}</Text>
           <OpRows
             rows={refused.slice(0, rejectedShown)}
             now={input.now}

@@ -10,7 +10,7 @@
     "photosPending": "Perubahan sudah disinkronkan. Foto & video menyusul.",
     "heldForOwner": "Perubahan lainnya sudah disinkronkan.",
     "attentionReassurance": "Periksa daftar di bawah.",
-    "offline": "Perubahan disimpan di HP ini dan disinkronkan saat ada internet.",
+    "offline": "Disimpan di HP ini. Akan disinkronkan saat ada internet.",
     "lastSynced": "Terakhir terhubung {relative}",
     "titleSynced": "Semua sudah disinkronkan",
     "titlePending": "Ada yang belum disinkronkan",
@@ -20,24 +20,23 @@
     "titlePhotosPending": "Foto & video belum disinkronkan",
     "titleHeldForOwner": "Menunggu keputusan pemilik",
     "screenTitle": "Status data",
-    "savedHere": "Perubahan disimpan di HP ini dan akan disinkronkan otomatis.",
+    "savedHere": "Disimpan di HP ini dan disinkronkan otomatis.",
     "changesLabel": "Perubahan",
     "photosLabel": "Foto & video",
     "waitingCount": "{count} belum disinkronkan"
   },
   "banner": {
     "warning": "Terakhir terhubung {relative}. Data mungkin belum terbaru.",
-    "stale": "Sudah lama tidak terhubung. Data di layar ini mungkin jauh tertinggal."
+    "stale": "Sudah lama tidak ada internet. Data ini mungkin belum terbaru."
   },
   "rejected": {
     "banner": "{count} perubahan ditolak. Ketuk untuk melihat.",
     "title": "Ditolak ({count})",
-    "explain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
     "opMeta": "{opType} · {time}",
     "opMetaSubject": "{opType} · {subject} · {time}",
     "technicalDetails": "Lihat detail untuk laporan",
     "technicalHide": "Tutup detail",
-    "noReason": "Tidak ada alasan yang diberikan.",
+    "noReason": "Alasan tidak diketahui.",
     "more": "Tampilkan {count} lainnya",
     "handled": "Tandai sudah dicek"
   },
@@ -47,7 +46,7 @@
   },
   "quarantine": {
     "title": "Perubahan ditahan",
-    "body": "Beberapa perubahan dari HP lain gagal diperiksa dan belum ditampilkan. Beri tahu pemilik toko."
+    "body": "Ada data dari perangkat lain yang bermasalah. Beri tahu pemilik."
   },
   "action": {
     "syncNow": "Sinkronkan sekarang"
@@ -55,13 +54,13 @@
   "firstSync": {
     "title": "Menyiapkan data toko",
     "progress": "Riwayat sampai {date} · {percent}%",
-    "preparing": "Langkah 1 dari 2 · Data sedang disiapkan",
-    "installing": "Langkah 2 dari 2 · Mengunduh dan memasang di HP ini",
+    "preparing": "Langkah 1/2 · Menyiapkan data",
+    "installing": "Langkah 2/2 · Mengunduh ke HP ini",
     "banner": "Menyiapkan data toko ({percent}%). Anda tetap bisa bekerja.",
     "chip": "Menyiapkan data toko {percent}%",
-    "explain": "HP ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir.",
-    "explainPreparing": "Jika koneksi terputus, proses dilanjutkan otomatis.",
-    "explainInstalling": "Jika koneksi terputus, unduhan dilanjutkan dari bagian terakhir."
+    "explain": "Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti.",
+    "explainPreparing": "Jika internet putus, proses lanjut otomatis.",
+    "explainInstalling": "Jika internet putus, unduhan lanjut otomatis."
   },
   "media": {
     "failedTitle": "Foto gagal dikirim",
@@ -69,21 +68,20 @@
     "retry": "Kirim ulang foto"
   },
   "pc": {
-    "savedHere": "Perubahan disimpan di komputer ini dan akan disinkronkan otomatis.",
-    "offline": "Perubahan disimpan di komputer ini dan disinkronkan saat ada internet.",
+    "savedHere": "Disimpan di komputer ini dan disinkronkan otomatis.",
+    "offline": "Disimpan di komputer ini. Akan disinkronkan saat ada internet.",
     "mediaFailed": "{count} foto gagal dikirim. Foto tetap aman di komputer ini.",
-    "rejectedExplain": "Perubahan ini tidak berlaku. Lihat alasan di setiap perubahan.",
     "rejectedBanner": "{count} perubahan ditolak.",
-    "firstSyncInstalling": "Langkah 2 dari 2 · Mengunduh dan memasang di komputer ini",
-    "firstSyncExplain": "Komputer ini sedang mengunduh riwayat toko. Jika terputus, unduhan dilanjutkan dari bagian terakhir."
+    "firstSyncInstalling": "Langkah 2/2 · Mengunduh ke komputer ini",
+    "firstSyncExplain": "Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti."
   },
   "updateNeeded": {
     "title": "Perbarui aplikasi",
-    "body": "Perangkat lain sudah menggunakan versi baru. Perbarui aplikasi untuk menerima data terbaru.",
+    "body": "Perangkat lain sudah versi baru. Perbarui aplikasi agar data terbaru masuk.",
     "check": "Periksa pembaruan",
     "checking": "Memeriksa pembaruan…",
     "none": "Belum ada pembaruan untuk HP ini. Coba lagi nanti.",
-    "failed": "Pembaruan tidak bisa diperiksa. Periksa internet, lalu coba lagi.",
+    "failed": "Gagal memeriksa pembaruan. Cek internet, lalu coba lagi.",
     "lastArrived": "Data baru terakhir masuk {relative}"
   }
 }

@@ -644,7 +644,7 @@ describe('price changes and handover', () => {
     // Nothing in the store: the plain empty board.
     const before = await mount(h, h.cashierId);
     expect(before.query('ui.emptyState.cta')).toBeNull();
-    expect(text(before, 'ui.emptyState.hint')).toBe(tn('repair.board.emptyHint'));
+    expect(before.query('ui.emptyState.hint')).toBeNull();
     expect(text(before, 'repair.board.views.pickup')).toBe('Siap diambil');
     before.unmount();
 
@@ -817,9 +817,7 @@ describe('price changes and handover', () => {
     await press(screen, 'repair.ticket.action.handover');
     // Rp\u00A0750.000 due is above the Rp\u00A0100.000 limit: an owner is asked, and the limit is said.
     await press(screen, 'repair.handover.payLater');
-    expect(text(screen, 'repair.handover.asks')).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
-    );
+    expect(text(screen, 'repair.handover.asks')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(screen, 'repair.handover.limit')).toBe('Batas bayar nanti Anda Rp\u00A0100.000.');
     expect(screen.query('repair.handover.askPayLater')).not.toBeNull();
     screen.unmount();
@@ -968,9 +966,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     type(counter, 'repair.downPayment.reason', 'Salah ketik');
     await settle();
     await press(counter, 'repair.downPayment.primary');
-    expect(text(counter, 'repair.ticket.done')).toBe(
-      'Permintaan dibuat. Pemilik toko akan memutuskan.',
-    );
+    expect(text(counter, 'repair.ticket.done')).toBe('Permintaan dikirim ke pemilik.');
     const [request] = (
       await h.approvalsQuery('approvalRequests', { targetId: ticketId }, h.cashierId)
     ).rows;
@@ -982,7 +978,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     await press(manager, `repair.ticket.approvals.${request!.id}`);
     expect(manager.all('repair.ticket.approval.primary')[0]!.props['disabled']).toBe(true);
     expect(text(manager, 'repair.ticket.approval.primaryHint')).toMatch(
-      /^Di atas batas Anda Rp\s?30\.000\. Hanya pemilik toko yang bisa menyetujui\.$/,
+      /^Melebihi batas Anda \(Rp\s?30\.000\)\. Hanya pemilik yang bisa menyetujui\.$/,
     );
     type(manager, 'repair.ticket.approval.note', 'Pakai nota DP yang asli');
     await settle();
@@ -1015,7 +1011,7 @@ describe('a down payment fix (owners; the counter asks)', () => {
     type(manager, 'repair.downPayment.amount', '70.000');
     await settle();
     expect(text(manager, 'repair.downPayment.withEarlier')).toMatch(
-      /^Bersama perubahan DP sebelumnya, totalnya Rp\s?30\.000\.$/,
+      /^Ditambah perubahan DP sebelumnya, totalnya Rp\s?30\.000\.$/,
     );
     expect(manager.query('repair.downPayment.asks')).toBeNull();
     // One more rupiah off and it goes to an owner.
@@ -1056,9 +1052,7 @@ describe('putting a mistake right', () => {
     type(manager, 'repair.cancelFee.reason', 'Pelanggan lama');
     await settle();
     await press(manager, 'repair.cancelFee.primary');
-    expect(text(manager, 'repair.ticket.done')).toBe(
-      'Permintaan dibuat. Pemilik toko akan memutuskan.',
-    );
+    expect(text(manager, 'repair.ticket.done')).toBe('Permintaan dikirim ke pemilik.');
     expect((await ticketRow(h, ticketId)).cancelFee).toBe(100_000);
     manager.unmount();
 
@@ -1273,7 +1267,7 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.cancel.changeFee');
     // The manager's limit is Rp\u00A050.000, but a fee of Rp\u00A010.000 can only be cut by that much.
     expect(text(screen, 'repair.cancel.limit')).toMatch(
-      /^Anda bisa memotong biaya sampai Rp\s?10\.000\.$/,
+      /^Batas potongan biaya Anda Rp\s?10\.000\.$/,
     );
   });
 
@@ -1304,7 +1298,7 @@ describe('cancelling (owners; the counter asks)', () => {
     await press(screen, 'repair.cancel.changeFee');
     // Rp\u00A050.000 less the Rp\u00A030.000 discount leaves Rp\u00A020.000 to cut.
     expect(text(screen, 'repair.cancel.limit')).toMatch(
-      /^Anda bisa memotong biaya sampai Rp\s?20\.000\.$/,
+      /^Batas potongan biaya Anda Rp\s?20\.000\.$/,
     );
     type(screen, 'repair.cancel.feeInput', '30.000');
     await settle();
@@ -2369,15 +2363,13 @@ describe('money once the phone went home', () => {
     // Rp\u00A040.000 is past the Rp\u00A030.000 limit: the step asks, and says what the typed amount does.
     type(manager, 'money.refund.amount', '40000');
     await settle();
-    expect(text(manager, 'money.refund.limit')).toBe(
-      'Melebihi batas Anda, jadi perlu persetujuan.',
-    );
+    expect(text(manager, 'money.refund.limit')).toBe('Melebihi batas Anda. Perlu persetujuan.');
     expect(text(manager, 'money.refund.lowersBill')).toBe('Tagihan juga turun Rp\u00A040.000.');
     expect(text(manager, 'money.refund.primary')).toContain('Minta persetujuan');
     type(manager, 'money.refund.reason', 'Garansi kaca');
     await settle();
     await press(manager, 'money.refund.primary');
-    expect(text(manager, 'repair.ticket.done')).toContain('Permintaan dibuat.');
+    expect(text(manager, 'repair.ticket.done')).toContain('Permintaan dikirim');
     // Nothing went back yet.
     expect(text(manager, 'repair.ticket.balance')).toBe('Rp\u00A00');
     manager.unmount();

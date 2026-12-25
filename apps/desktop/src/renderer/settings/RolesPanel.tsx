@@ -138,7 +138,6 @@ export function RolesPanel({
   return (
     <SettingsPanel
       title={t('auth.roles.title')}
-      lead={t('auth.roles.settingsSummary')}
       actions={
         directory === null ? undefined : (
           <Button
@@ -441,7 +440,6 @@ function RoleEditor({
   return (
     <SettingsPanel
       title={roleName(role)}
-      lead={t('auth.roles.intro')}
       actions={
         <Button
           label={t('auth.roles.title')}

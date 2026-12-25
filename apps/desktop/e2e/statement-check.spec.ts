@@ -139,7 +139,7 @@ for (const [width, height] of [
     await expect(dialog).toContainText(
       /Data\sBolusi\sJayapura\sbaru\slengkap\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
     );
-    await expect(dialog).toContainText('Hasil ini hanya untuk toko ini');
+    await expect(dialog).toContainText('Ini hasil untuk toko ini saja');
     await check(`shared-result-${size}`);
   });
 }

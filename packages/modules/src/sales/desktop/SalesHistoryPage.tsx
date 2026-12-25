@@ -56,6 +56,7 @@ import {
 } from '../../screen-kit/table-view.js';
 import {
   SALE_ROWS,
+  returnedLine,
   rowAmount,
   saleFlags,
   saleWhoLines,
@@ -539,6 +540,30 @@ function SalePane({
               </>
             )}
           </h2>
+          {sale === null ? null : (
+            <p
+              className="tabular text-heading font-semibold text-text"
+              data-testid={`${pane}.lead`}
+            >
+              {formatMoney(sale.total)}
+              {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
+                <span
+                  className="block text-small font-semibold text-warning"
+                  data-testid={`${pane}.unpaid`}
+                >
+                  {tsales('sales.history.detail.unpaid', { amount: formatMoney(receipt.bonLeft) })}
+                </span>
+              )}
+              {cancel.cancelled !== null || giveBackGoods.done.length === 0 ? null : (
+                <span
+                  className="block text-small font-semibold text-warning"
+                  data-testid={`${pane}.returned`}
+                >
+                  {returnedLine(giveBackGoods.done)}
+                </span>
+              )}
+            </p>
+          )}
           {sale === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${pane}.facts`}>
               {formatDayTime(sale.soldAt, now())}

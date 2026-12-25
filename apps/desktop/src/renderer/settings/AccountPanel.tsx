@@ -60,7 +60,6 @@ export function AccountPanel({
                 <p className="text-body font-semibold text-text">
                   {t('auth.pc.settings.pinTitle')}
                 </p>
-                <p className="text-small text-text-muted">{t('auth.pc.settings.pinSummary')}</p>
               </div>
             </div>
             <Button
@@ -81,7 +80,6 @@ export function AccountPanel({
               </span>
               <div className="flex min-w-0 flex-col">
                 <p className="text-body font-semibold text-text">{t('auth.password.cardTitle')}</p>
-                <p className="text-small text-text-muted">{t('auth.password.summary')}</p>
               </div>
             </div>
             <Button
@@ -168,7 +166,6 @@ function ChangePinDialog({
         >
           <CircleCheck size={40} strokeWidth={1.5} aria-hidden className="text-success" />
           <p className="text-heading font-semibold text-text">{t('auth.pin.change.done')}</p>
-          <p className="text-body text-text-muted">{t('auth.pin.change.doneBody')}</p>
         </div>
       ) : (
         <PinSteps

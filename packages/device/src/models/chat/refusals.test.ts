@@ -42,7 +42,7 @@ describe('what the server refused is told to the person', () => {
       'editWindowClosed',
     );
     expect(said(state)).toEqual([
-      'Perubahan “Lima.” tidak disimpan. Sudah lewat 15 menit sejak dikirim.',
+      'Perubahan “Lima.” gagal disimpan. Pesan hanya bisa diubah dalam 15 menit.',
     ]);
     expect(said(state, DEMO_CHAT_DIRECT)).toHaveLength(1);
     expect(said(state, DEMO_CHAT_GROUP)).toEqual([]);
@@ -70,7 +70,7 @@ describe('what the server refused is told to the person', () => {
       changeId: CHANGE,
       messageId: messageOf(before).id,
     };
-    expect(said(refuse(before, change, 'notAllowed'))[0]).toMatch(/tidak terhapus/);
+    expect(said(refuse(before, change, 'notAllowed'))[0]).toMatch(/gagal dihapus/);
     expect(refuse(before, change, 'deleted').outbox).toEqual([]);
     expect(refuse(before, change, 'notFound').outbox).toEqual([]);
   });
@@ -106,7 +106,7 @@ describe('what the server refused is told to the person', () => {
     for (const change of changes) {
       const [text, ...more] = said(refuse(start(), change, 'notMember'));
       expect(more).toEqual([]);
-      expect(text, change.type).toMatch(/tidak|belum/);
+      expect(text, change.type).toMatch(/gagal/i);
       expect(text, change.type).not.toMatch(/…|auth\./);
     }
   });

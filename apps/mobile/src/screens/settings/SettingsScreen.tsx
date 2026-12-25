@@ -186,7 +186,6 @@ export function SettingsScreen({
         <ListRow
           leading={<RowIcon name="pin" />}
           primaryText={t('auth.pin.change.title')}
-          secondaryText={t('core.settings.changePinSummary')}
           onPress={onOpenChangePin}
           testID="settings-change-pin"
         />
@@ -203,7 +202,6 @@ export function SettingsScreen({
           <ListRow
             leading={<RowIcon name="key" />}
             primaryText={t('auth.password.cardTitle')}
-            secondaryText={t('auth.password.summary')}
             onPress={onOpenChangePassword}
             testID="settings-change-password"
           />

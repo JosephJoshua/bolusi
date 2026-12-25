@@ -149,7 +149,7 @@ describe('Riwayat penjualan', () => {
     expect(sheet.columns.map((column) => column.value(anonymous))).toEqual([
       anonymous.soldAt,
       'J-K7Q-0042',
-      'Umum, tanpa nama',
+      'Tanpa nama',
       'Tempered glass 9D Samsung Galaxy A14',
       2,
       'Siti Rahayu',

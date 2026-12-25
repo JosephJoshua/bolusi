@@ -159,7 +159,7 @@ test('the supplier’s page: receive, take back, the statement and paying', asyn
   await shoot(page, '13-take-back');
   await tap(page, 'purchasing.consignmentVisit.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Barang yang diambil kembali sudah dicatat.',
+    'Pengambilan barang dicatat.',
   );
   await expect(page.getByTestId('purchasing.supplierPage.consignment.owed').first()).toContainText(
     /Rp\s?156\.000/,

@@ -300,7 +300,7 @@ test('a part bought in packs: its Satuan beli, and a bill written in packs', asy
   await tap(page, `${at}.qty.increase`);
   await tap(page, `${at}.qty.increase`);
   await page.getByTestId(`${at}.price.field`).first().fill('50000');
-  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 satuan');
+  await expect(page.getByTestId(`${at}.pieces`)).toHaveText('3 Pak = 30 pcs');
   await expect(page.getByTestId('purchasing.billForm.total')).toContainText('150.000');
   await page.getByTestId(`${at}.price.field`).first().scrollIntoViewIfNeeded();
   await shoot(page, '11-bill-in-packs');
@@ -309,6 +309,6 @@ test('a part bought in packs: its Satuan beli, and a bill written in packs', asy
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Tagihan dicatat.',
   );
-  await expect(page.getByText('3 Pak × Rp 50.000 · 30 satuan').first()).toBeVisible();
+  await expect(page.getByText('3 Pak × Rp 50.000 · 30 pcs').first()).toBeVisible();
   await shoot(page, '12-bill-recorded');
 });

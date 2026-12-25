@@ -20,7 +20,6 @@ import {
   ConfirmSheet,
   EmptyState,
   ListRow,
-  numeric,
   QuantityStepper,
   Rows,
   size,
@@ -31,6 +30,7 @@ import {
   TextButton,
   TextInput,
   type,
+  numeric,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -54,6 +54,7 @@ import {
   rowAmount,
   saleFlagLine,
   saleRowDetail,
+  returnedLine,
   saleWhoLines,
   firstDayOf,
   useDayOfSale,
@@ -454,6 +455,24 @@ function SaleDetail({
     >
       {sale === null ? null : (
         <>
+          <Text style={styles.leadTotal} testID={`${testID}.lead`}>
+            {formatMoney(sale.total)}
+          </Text>
+          {cancel.cancelled !== null || receipt.bonLeft <= 0 ? null : (
+            <Text style={styles.leadOwed} testID={`${testID}.unpaid`}>
+              {[
+                tsales('sales.history.detail.unpaid', { amount: formatMoney(receipt.bonLeft) }),
+                dueText,
+              ]
+                .filter((line) => line !== undefined)
+                .join('\n')}
+            </Text>
+          )}
+          {cancel.cancelled !== null || giveBackGoods.done.length === 0 ? null : (
+            <Text style={styles.leadOwed} testID={`${testID}.returned`}>
+              {returnedLine(giveBackGoods.done)}
+            </Text>
+          )}
           {receipt.customerId === null || onOpenCustomer === undefined ? (
             <Text style={styles.facts} testID={`${testID}.facts`}>
               {[formatDayTime(sale.soldAt, now()), ...saleWhoLines(sale)].join('\n')}
@@ -515,7 +534,6 @@ function SaleDetail({
             <>
               <CancelStatus cancel={cancel} testID={`${testID}.cancelStatus`} />
               <ReturnStatus sale={giveBackGoods} testID={`${testID}.returnStatus`} />
-              <ReceiptActions receipt={receipt} testID={testID} />
             </>
           ) : null}
           <Section title={tsales('sales.history.detail.items')} testID={`${testID}.items`}>
@@ -661,6 +679,7 @@ function SaleDetail({
               )}
             </Rows>
           </Section>
+          {cancel.cancelled === null ? <ReceiptActions receipt={receipt} testID={testID} /> : null}
           <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />
           <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
@@ -1382,6 +1401,8 @@ const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.md },
   facts: { ...type.bodySm, color: color.textMuted },
   customer: { marginTop: space.md },
+  leadTotal: { ...type.title, color: color.text, ...numeric },
+  leadOwed: { ...type.bodySm, color: color.warning, fontWeight: '600', marginBottom: space.xs },
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   cause: { marginTop: space.sm, marginBottom: space.md },

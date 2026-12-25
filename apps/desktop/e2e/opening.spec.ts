@@ -90,7 +90,7 @@ for (const [width, height] of [
       '3.325.000',
     );
     await expect(dialog.getByTestId('repair.desk.openingImport.fix.8')).toContainText(
-      'Karyawan dengan nama ini tidak ditemukan.',
+      'Nama karyawan tidak ditemukan.',
     );
     await expect(dialog.getByTestId('repair.desk.openingImport.fix.9')).toContainText(
       'Nomor HP pelanggan belum diisi.',

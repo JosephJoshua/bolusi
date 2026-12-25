@@ -197,7 +197,7 @@ describe('a price change waiting for the customer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
 
     expect(
-      await screen.findByText('Terima kasih. Toko akan melanjutkan perbaikan dengan harga baru.'),
+      await screen.findByText('Terima kasih. Perbaikan dilanjutkan dengan harga baru.'),
     ).toBeTruthy();
     expect(server).toHaveBeenCalledWith(
       `/v1/public/status/K7M2Q9XA4BRS/prices/${LINE}`,
@@ -254,9 +254,7 @@ describe('a price change waiting for the customer', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Setuju' }));
     fireEvent.click(screen.getByRole('button', { name: 'Ya, setuju' }));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe(
-      'Jawaban belum dikirim. Periksa koneksi internet Anda, lalu coba lagi.',
-    );
+    expect(alert.textContent).toBe('Jawaban gagal dikirim. Periksa internet Anda, lalu coba lagi.');
     expect(screen.getByRole('group').contains(alert)).toBe(true);
     expect(screen.getByRole('button', { name: 'Ya, setuju' })).toBeTruthy();
   });
@@ -270,7 +268,6 @@ describe('a price change waiting for the customer', () => {
 
     const store = await screen.findByTestId('store-prices');
     expect(squashed(store)).toContain('Baterai−Rp50.000');
-    expect(store.textContent).toContain('Hubungi toko jika ada pertanyaan tentang perubahan ini.');
     expect(screen.queryByTestId('pending-prices')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Setuju' })).toBeNull();
   });
@@ -423,7 +420,7 @@ describe('the front page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cek' }));
 
     expect(onOpen).not.toHaveBeenCalled();
-    expect(screen.getByText('Kode terdiri dari 12 huruf dan angka. Periksa kembali.')).toBeTruthy();
+    expect(screen.getByText('Kode harus 12 huruf dan angka. Cek lagi.')).toBeTruthy();
   });
 });
 

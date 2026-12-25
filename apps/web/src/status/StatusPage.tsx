@@ -494,9 +494,6 @@ function Found({
         {storeDecides.length === 0 ? null : (
           <Block title={tn('repair.customerPage.pending.storeTitle')} testId="store-prices">
             <Rows rows={storeDecides} />
-            <p className="text-small text-text-muted">
-              {tn('repair.customerPage.pending.storeHint')}
-            </p>
           </Block>
         )}
 

@@ -51,7 +51,7 @@ test('back from the search returns to the place it was opened over', async ({ pa
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner');
   await search(page, 'zz');
-  await expect(page.getByText('Tidak ada yang cocok dengan “zz”.').first()).toBeVisible();
+  await expect(page.getByText('“zz” tidak ditemukan.').first()).toBeVisible();
   await shoot(page, 'none');
   await page.getByTestId('everywhere.back').first().click();
   await expect(page.getByTestId('everywhere.open').first()).toBeVisible();

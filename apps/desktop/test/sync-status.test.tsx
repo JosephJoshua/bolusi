@@ -99,7 +99,7 @@ test('a "Sinkronkan sekarang" that did not get through says so in the panel', ()
   );
   expect(
     screen.getByTestId('desktop.sync.manualError').textContent?.replaceAll('\u00a0', ' '),
-  ).toBe('Koneksi bermasalah. Perubahan Anda tetap tersimpan di perangkat ini.');
+  ).toBe('Tidak ada internet. Perubahan tetap tersimpan di perangkat ini.');
 });
 
 test('work held for the owner is listed apart from what was refused', () => {

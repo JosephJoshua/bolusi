@@ -129,7 +129,7 @@ test("a part used fast is to order: what to order, how long it lasts, and the ow
   await page.waitForTimeout(400);
   await shoot('reorder-sheet-source');
   await page.getByTestId(`${sheet}.save`).click();
-  await expect(reorder).toContainText(/Dari\W+Toko\W+Jayapura,\W+sampai\W+21\W+hari/u);
+  await expect(reorder).toContainText(/Dari\W+Toko\W+Jayapura,\W+datang\W+dalam\W+21\W+hari/u);
 });
 
 test('parts sitting still are no longer ordered in one step, and come back from Tidak dipesan lagi', async ({
@@ -183,7 +183,7 @@ test('parts sitting still are no longer ordered in one step, and come back from 
   await page.waitForTimeout(700);
   await page.mouse.up();
   await page.getByTestId('inventory.list.many.again').click();
-  await expect(toast.last()).toContainText('1 barang kembali masuk hitungan Perlu dipesan.');
+  await expect(toast.last()).toContainText('1 barang masuk lagi ke Perlu dipesan.');
   await expect(rows).toHaveCount(1);
 });
 

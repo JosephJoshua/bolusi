@@ -554,7 +554,7 @@ const styles = StyleSheet.create({
 });
 
 /**
- * The board's rows that open something: Cocokkan mutasi, moving cash, Riwayat, Posisi kas, and
+ * The board's rows that open something: moving cash first, then Cocokkan mutasi, Riwayat, Posisi kas, and
  * Peralatan dan pinjaman.
  */
 function KasLinks({
@@ -600,6 +600,15 @@ function KasLinks({
   return (
     <View style={leading ? undefined : styles.links}>
       <Rows style={bleedMargins(bleed)}>
+        {onMove === undefined ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.kas.move')}
+            secondaryText={tm('money.kas.moveHint')}
+            onPress={onMove}
+            testID={`${testID}.move`}
+          />
+        )}
         {checks === null ? null : (
           <ListRow
             bleed={bleed}
@@ -635,15 +644,6 @@ function KasLinks({
             secondaryText={cards}
             onPress={onCards}
             testID={`${testID}.cards`}
-          />
-        )}
-        {onMove === undefined ? null : (
-          <ListRow
-            bleed={bleed}
-            primaryText={tm('money.kas.move')}
-            secondaryText={tm('money.kas.moveHint')}
-            onPress={onMove}
-            testID={`${testID}.move`}
           />
         )}
         {onHistory === undefined ? null : (

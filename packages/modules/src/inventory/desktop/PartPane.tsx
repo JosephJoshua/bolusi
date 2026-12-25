@@ -283,113 +283,34 @@ export function PartPane({
             </div>
           </div>
         )}
-        {row.service ? null : (
-          // What the stock is held to and bought in, each with its own change at the edge.
-          <div className="flex flex-col gap-2">
-            {reorder === null ? null : (
-              <div
-                className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.reorder"
-              >
-                {/* Its Ubah ends on the pane's right edge, as every pane action does. */}
-                <div className="min-w-0">
-                  <p className="tabular text-body text-text">
-                    {reorderLines(reorder, row.pack).value}
-                  </p>
-                  {reorderLines(reorder, row.pack).facts.map((fact) => (
-                    <p key={fact} className="text-small text-text-muted">
-                      {fact}
-                    </p>
-                  ))}
-                </div>
-                {canManage && !row.archived ? (
-                  <Button
-                    className="-my-1.5"
-                    edge="end"
-                    label={ti('inventory.reorder.edit')}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('reorder');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.reorder.edit"
-                  />
-                ) : null}
-              </div>
-            )}
-            {/* A supplier's goods are never bought, so they have no buying unit. */}
-            {row.consignedBy !== null ? null : (
-              <div
-                className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.pack"
-              >
-                <div className="min-w-0">
-                  <p className="text-body text-text">{packLine(row.pack)}</p>
-                  <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
-                </div>
-                {canManage && !row.archived ? (
-                  <Button
-                    className="-my-1.5"
-                    edge="end"
-                    label={ti('inventory.pack.edit')}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('pack');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.pack.edit"
-                  />
-                ) : null}
-              </div>
-            )}
-            {setsWarranty ? (
-              <SupplierWarrantyRow
-                itemId={row.id}
-                editable={!row.archived}
-                onEdit={(days) => {
+        {row.service || reorder === null ? null : (
+          <div
+            className="flex items-start justify-between gap-3"
+            data-testid="inventory.desk.part.reorder"
+          >
+            {/* Its Ubah ends on the pane's right edge, as every pane action does. */}
+            <div className="min-w-0">
+              <p className="tabular text-body text-text">{reorderLines(reorder, row.pack).value}</p>
+              {reorderLines(reorder, row.pack).facts.map((fact) => (
+                <p key={fact} className="text-small text-text-muted">
+                  {fact}
+                </p>
+              ))}
+            </div>
+            {canManage && !row.archived ? (
+              <Button
+                className="-my-1.5"
+                edge="end"
+                label={ti('inventory.reorder.edit')}
+                variant="text"
+                onClick={() => {
                   say(null);
-                  setTask({ warranty: days });
+                  setTask('reorder');
                 }}
+                disabled={runner.busy}
+                data-testid="inventory.desk.part.reorder.edit"
               />
             ) : null}
-            {row.consignedBy === null && !(consignment.canSet && !row.archived) ? null : (
-              <div
-                className="flex items-start justify-between gap-3"
-                data-testid="inventory.desk.part.consignment"
-              >
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-body text-text">
-                    {row.consignedBy === null ? null : (
-                      <Handshake aria-hidden className="size-4 shrink-0 text-info" />
-                    )}
-                    <span className="min-w-0">{consignment.title}</span>
-                  </p>
-                  {consignment.detail === null ? null : (
-                    <p className="tabular text-small text-text-muted">{consignment.detail}</p>
-                  )}
-                </div>
-                {consignment.canSet && !row.archived ? (
-                  <Button
-                    className="-my-1.5"
-                    edge="end"
-                    label={ti(
-                      row.consignedBy === null
-                        ? 'inventory.consignment.set'
-                        : 'inventory.consignment.edit',
-                    )}
-                    variant="text"
-                    onClick={() => {
-                      say(null);
-                      setTask('consignment');
-                    }}
-                    disabled={runner.busy}
-                    data-testid="inventory.desk.part.consignment.edit"
-                  />
-                ) : null}
-              </div>
-            )}
           </div>
         )}
       </header>
@@ -400,6 +321,14 @@ export function PartPane({
     const facts = itemFacts(row);
     return (
       <>
+        {seesPrices ? (
+          <ItemPricesSection
+            itemId={row.id}
+            productId={row.productId}
+            optionName={optionValue(row)}
+            cost={cost}
+          />
+        ) : null}
         {row.service ? null : <WaitedItemSection itemId={row.id} />}
         {row.archived ? null : (
           <StockElsewhereSection
@@ -420,14 +349,6 @@ export function PartPane({
             }}
           />
         )}
-        {seesPrices ? (
-          <ItemPricesSection
-            itemId={row.id}
-            productId={row.productId}
-            optionName={optionValue(row)}
-            cost={cost}
-          />
-        ) : null}
         {seesCosts && !row.service ? (
           <PartCostSection
             itemId={row.id}
@@ -437,6 +358,85 @@ export function PartPane({
             }}
           />
         ) : null}
+        {row.service ? null : (
+          // How it is bought, each with its own change at the edge.
+          <Section title={ti('inventory.detail.buying')} testId="inventory.desk.part.buying">
+            <div className="flex flex-col gap-2">
+              {/* A supplier's goods are never bought, so they have no buying unit. */}
+              {row.consignedBy !== null ? null : (
+                <div
+                  className="flex items-start justify-between gap-3"
+                  data-testid="inventory.desk.part.pack"
+                >
+                  <div className="min-w-0">
+                    <p className="text-body text-text">{packLine(row.pack)}</p>
+                    <p className="text-small text-text-muted">{ti('inventory.pack.label')}</p>
+                  </div>
+                  {canManage && !row.archived ? (
+                    <Button
+                      className="-my-1.5"
+                      edge="end"
+                      label={ti('inventory.pack.edit')}
+                      variant="text"
+                      onClick={() => {
+                        say(null);
+                        setTask('pack');
+                      }}
+                      disabled={runner.busy}
+                      data-testid="inventory.desk.part.pack.edit"
+                    />
+                  ) : null}
+                </div>
+              )}
+              {setsWarranty ? (
+                <SupplierWarrantyRow
+                  itemId={row.id}
+                  editable={!row.archived}
+                  onEdit={(days) => {
+                    say(null);
+                    setTask({ warranty: days });
+                  }}
+                />
+              ) : null}
+              {row.consignedBy === null && !(consignment.canSet && !row.archived) ? null : (
+                <div
+                  className="flex items-start justify-between gap-3"
+                  data-testid="inventory.desk.part.consignment"
+                >
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-body text-text">
+                      {row.consignedBy === null ? null : (
+                        <Handshake aria-hidden className="size-4 shrink-0 text-info" />
+                      )}
+                      <span className="min-w-0">{consignment.title}</span>
+                    </p>
+                    {consignment.detail === null ? null : (
+                      <p className="tabular text-small text-text-muted">{consignment.detail}</p>
+                    )}
+                  </div>
+                  {consignment.canSet && !row.archived ? (
+                    <Button
+                      className="-my-1.5"
+                      edge="end"
+                      label={ti(
+                        row.consignedBy === null
+                          ? 'inventory.consignment.set'
+                          : 'inventory.consignment.edit',
+                      )}
+                      variant="text"
+                      onClick={() => {
+                        say(null);
+                        setTask('consignment');
+                      }}
+                      disabled={runner.busy}
+                      data-testid="inventory.desk.part.consignment.edit"
+                    />
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </Section>
+        )}
 
         {facts.length === 0 && !canManage ? null : (
           <Section

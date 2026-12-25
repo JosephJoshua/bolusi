@@ -333,7 +333,7 @@ test('a handover photo that shows new damage warns the counter before the phone 
   await expect(page.getByTestId('repair.handover.photoWarning')).toHaveCount(0);
   await tap(page, 'repair.handover.photo.press');
   await expect(page.getByTestId('repair.handover.photoWarning')).toContainText(
-    'tampak menunjukkan kerusakan baru',
+    'Tampak ada kerusakan baru',
   );
   await page.getByTestId('repair.handover.photoWarning').scrollIntoViewIfNeeded();
   await shoot(page, 'handover-photo-warning');
@@ -358,7 +358,7 @@ test('handover takes the rest of the bill, then the photo and the signature', as
   // QA round F: a zero too many shows in the warning colour and asks before the handover saves.
   await fill(page, 'repair.handover.pay.line0.tendered', '150000');
   await expect(page.getByTestId('repair.handover.pay.line0.changeBig')).toHaveText(
-    'Kembalian besar. Periksa kembali uang diterima.',
+    'Kembalian besar. Cek lagi uang yang diterima.',
   );
   await shoot(page, 'handover-change-big');
   await tap(page, 'repair.handover.primary');
@@ -391,7 +391,7 @@ test('the counter asks an owner to let a free repair go home, with why', async (
   await shoot(page, 'free-handover-ask');
   await tap(page, 'repair.handover.askFree');
   await expect(page.getByTestId('repair.handover.primaryHint')).toHaveText(
-    'Menunggu persetujuan pemilik toko.',
+    'Menunggu persetujuan pemilik.',
   );
   await expect(page.getByTestId('repair.handover.askFree')).toHaveCount(0);
   await shoot(page, 'free-handover-waiting');
@@ -414,7 +414,7 @@ test('a Manajer taking back a handover past their cancel limit asks the owner', 
   await tap(page, 'repair.ticket.action.undoHandover');
   // A Rp 115.000 bill is past Maria's Rp 50.000 cancel limit: the step asks instead.
   await expect(page.getByTestId('repair.undoHandover.asks')).toHaveText(
-    'Melebihi batas Anda, jadi perlu persetujuan.',
+    'Melebihi batas Anda. Perlu persetujuan.',
   );
   await fill(page, 'repair.undoHandover.reason', 'Salah servisan');
   await expect(page.getByTestId('repair.undoHandover.primary')).toHaveText('Minta persetujuan');
@@ -630,7 +630,7 @@ test('the counter asks to cancel: the fee in Rupiah with its reason, then the wa
   await tap(page, 'repair.ticket.more.cancel');
   await expect(page.getByTestId('repair.cancel.feeAmount')).toHaveText('Rp\u00A00');
   await expect(page.getByTestId('repair.cancel.feeBasis')).toHaveText(
-    'Biaya toko sebelum HP dikerjakan.',
+    'Biaya batal sebelum HP dikerjakan.',
   );
   await expect(page.getByTestId('repair.cancel.asks')).toHaveCount(0);
   await fill(page, 'repair.cancel.reason', 'Pelanggan tidak jadi');
@@ -1714,7 +1714,7 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   // Clearing the flag stands with what it clears.
   await tap(page, 'repair.ticket.missing.action');
   await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
-  await expect(page.getByText('HP ditandai sudah ditemukan.')).toBeVisible();
+  await expect(page.getByText('HP ditandai sudah ketemu.')).toBeVisible();
 });
 
 test('an owner reopens a cancelled servisan still in the store (Buka lagi), with why', async ({
