@@ -1224,7 +1224,7 @@
       "printerMissing": "Printer label tidak ditemukan. Periksa kabel dan dayanya, lalu coba lagi.",
       "failed": "Label gagal dicetak. Periksa printer, lalu coba lagi.",
       "stuck": "Lembar label gagal disiapkan. Coba lagi.",
-      "waiting": "Printer belum selesai mencetak. Jika kertas belum keluar, periksa printernya. Cetakan keluar sendiri setelah printer siap, jadi jangan cetak lagi."
+      "waiting": "Label menunggu printer. Periksa kertas dan daya printer, jangan cetak lagi."
     },
     "discard": {
       "title": "Batalkan cetak label?",

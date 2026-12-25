@@ -2616,6 +2616,8 @@ export function PrintDialog({
   const missing = listed && printers.chosen !== null && printer === null;
   // Nothing installed at all: there is nothing to pick here, so the dialog says what to do instead.
   const noneInstalled = listed && printers.printers.length === 0;
+  // The paper comes out by itself once the printer is ready, so closing leads, not another print.
+  const waiting = problem === 'waiting';
   const shownProblem =
     problem ?? (unpicked && !noneInstalled ? 'noPrinter' : missing ? 'printerMissing' : null);
 
@@ -2635,7 +2637,13 @@ export function PrintDialog({
       outputSlip(runtime, printing, ticket, slip, papers, 'print').catch((error: unknown) => {
         if (!open.current) {
           const reason = error instanceof PrinterProblem ? error.reason : 'failed';
-          say?.({ message: tn(PRINTER_PROBLEM_KEY[reason]), tone: 'neutral' });
+          say?.({
+            message: tn(
+              reason === 'waiting' ? 'repair.print.waitingNote' : PRINTER_PROBLEM_KEY[reason],
+            ),
+            tone: 'neutral',
+            long: true,
+          });
         }
         throw error;
       });
@@ -2668,18 +2676,35 @@ export function PrintDialog({
         size="sm"
         testId={testId}
         footer={
-          <>
-            <CancelButton onClick={onClose} />
-            <Button
-              label={tn('repair.print.print')}
-              icon={Printer}
-              variant="primary"
-              onClick={print}
-              busy={runner.busy}
-              disabled={unpicked}
-              data-testid={`${testId}.submit`}
-            />
-          </>
+          waiting ? (
+            <>
+              <Button
+                label={tn('repair.print.again')}
+                variant="text"
+                onClick={print}
+                data-testid={`${testId}.again`}
+              />
+              <Button
+                label={t('core.action.close')}
+                variant="primary"
+                onClick={onClose}
+                data-testid={`${testId}.close`}
+              />
+            </>
+          ) : (
+            <>
+              <CancelButton onClick={onClose} />
+              <Button
+                label={tn('repair.print.print')}
+                icon={Printer}
+                variant="primary"
+                onClick={print}
+                busy={runner.busy}
+                disabled={unpicked}
+                data-testid={`${testId}.submit`}
+              />
+            </>
+          )
         }
       >
         <div className="flex flex-col gap-4">
@@ -2710,10 +2735,14 @@ export function PrintDialog({
               </p>
             )}
           </div>
-          <PrinterProblemBanner
-            problem={shownProblem}
-            onDismiss={problem === null ? undefined : clearProblem}
-          />
+          {waiting ? (
+            <Banner tone="warning" message={tn('repair.print.waiting')} />
+          ) : (
+            <PrinterProblemBanner
+              problem={shownProblem}
+              onDismiss={problem === null ? undefined : clearProblem}
+            />
+          )}
           {/* No printer yet, or the one picked is gone: picked right here, and kept for next time
               as in Settings, so the customer is not kept waiting on a trip there. */}
           {!(unpicked || missing) || printers.kind !== 'ready' ? null : noneInstalled ? (

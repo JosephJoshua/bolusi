@@ -127,9 +127,7 @@ export function PrintStep({
         asking !== null ? (
           <ConfirmSheet
             title={tn(asking === 'print' ? 'repair.print.askTitle' : 'repair.print.askSentTitle')}
-            message={tn(
-              asking === 'print' ? 'repair.print.askMessage' : 'repair.print.askSentMessage',
-            )}
+            message={asking === 'print' ? tn('repair.print.askMessage') : undefined}
             confirmLabel={tn(
               asking === 'print' ? 'repair.print.askYes' : 'repair.print.askSentYes',
             )}

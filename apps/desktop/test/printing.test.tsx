@@ -249,7 +249,13 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.print.submit'));
-    expect((await screen.findByRole('alert')).textContent).toMatch(/jangan\scetak\slagi/);
+    await screen.findByTestId('repair.desk.print.close');
+    expect(byTestId('repair.desk.print').textContent).toMatch(
+      /Nota\smenunggu\sprinter\..*jangan\scetak\slagi/,
+    );
+    // Closing leads; another print is the quiet way.
+    expect(screen.queryByTestId('repair.desk.print.submit')).toBeNull();
+    expect(byTestId('repair.desk.print.again').hasAttribute('data-text-button')).toBe(true);
     // It prints once the printer is ready, so the next one is marked as a reprint.
     await waitFor(() =>
       expect(byTestId('repair.desk.print.about').textContent).toContain('Sudah dicetak 1 kali.'),
@@ -274,6 +280,24 @@ describe('printing on the counter PC', () => {
     answer({ ok: false, problem: 'failed' });
     expect((await screen.findByTestId('toast')).textContent).toContain('Gagal mencetak');
     expect(screen.queryByTestId('repair.desk.print')).not.toBeNull();
+  });
+
+  it('says in one short note that a slip waits, when the dialog was closed first', async () => {
+    const printers = fakePrinters({ chosen: 'EPSON LX-310' });
+    let answer!: (result: PrintResult) => void;
+    printers.printRaw.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    setBridge(printers);
+    renderApp();
+    await onBoard();
+    await openPrintFor('Ester Mandowen');
+    fireEvent.click(byTestId('repair.desk.print.submit'));
+    await waitFor(() => expect(printers.printRaw).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(byTestId('repair.desk.print'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.print')).toBeNull());
+    answer({ ok: false, problem: 'waiting' });
+    expect((await screen.findByTestId('toast')).textContent?.replaceAll('\u00a0', ' ')).toContain(
+      'Nota menunggu printer, jangan cetak lagi.',
+    );
   });
 
   it('warns when the chosen printer was removed from Windows', async () => {
