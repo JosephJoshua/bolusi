@@ -339,7 +339,7 @@
     "pickEnd": "Pick the end date"
   },
   "count": {
-    "most": "At most {count, number}.",
-    "least": "At least {count, number}."
+    "most": "At most {count}.",
+    "least": "At least {count}."
   }
 }

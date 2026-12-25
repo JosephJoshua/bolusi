@@ -349,7 +349,7 @@ const source = {
         nextYear: 'Tahun berikutnya',
         pickEnd: 'Pilih tanggal akhir',
       },
-      count: { most: 'Paling banyak {count, number}.', least: 'Paling sedikit {count, number}.' },
+      count: { most: 'Paling banyak {count}.', least: 'Paling sedikit {count}.' },
     },
     auth: {
       switcher: {
@@ -3318,7 +3318,7 @@ export const resources = {
           nextYear: 'Next year',
           pickEnd: 'Pick the end date',
         },
-        count: { most: 'At most {count, number}.', least: 'At least {count, number}.' },
+        count: { most: 'At most {count}.', least: 'At least {count}.' },
       },
       auth: {
         switcher: {
