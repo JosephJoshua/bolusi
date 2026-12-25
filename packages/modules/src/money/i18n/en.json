@@ -400,6 +400,7 @@
     "name": "Name",
     "namePlaceholder": "E.g. QRIS BCA",
     "nameRequired": "Enter a name.",
+    "nameTaken": "Another method already has this name.",
     "allStores": "Head office method",
     "allStoresCaption": "Usable at every store or the stores you pick.",
     "active": "In use",

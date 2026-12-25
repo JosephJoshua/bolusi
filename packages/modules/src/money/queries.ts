@@ -124,6 +124,18 @@ export async function paymentAccountsHandler(
   return { rows: accounts, nextCursor: null };
 }
 
+/** Another method in use that goes by this name already; undefined when none does. */
+export function methodNamed(
+  methods: readonly PaymentAccountRow[],
+  name: string,
+  exceptId: string | undefined,
+): PaymentAccountRow | undefined {
+  const folded = name.trim().toLowerCase();
+  return methods.find(
+    (row) => row.active && row.id !== exceptId && row.name.trim().toLowerCase() === folded,
+  );
+}
+
 export const paymentAccountsQuery = {
   name: 'paymentAccounts',
   permission: MONEY_PERMISSION.receive,

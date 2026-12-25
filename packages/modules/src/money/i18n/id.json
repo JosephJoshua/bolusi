@@ -400,6 +400,7 @@
     "name": "Nama",
     "namePlaceholder": "Contoh: QRIS BCA",
     "nameRequired": "Isi nama.",
+    "nameTaken": "Metode lain sudah menggunakan nama ini.",
     "allStores": "Milik pusat",
     "allStoresCaption": "Bisa digunakan di semua toko atau toko yang dipilih.",
     "active": "Aktif",

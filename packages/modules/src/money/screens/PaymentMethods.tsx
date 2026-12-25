@@ -382,9 +382,7 @@ export function PaymentMethodForm({
           value={name}
           onChangeText={form.setName}
           maxLength={MAX_ACCOUNT_NAME}
-          errorMessage={
-            form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined
-          }
+          errorMessage={form.tried ? (form.nameProblem ?? undefined) : undefined}
           testID={`${testID}.name`}
         />
         {form.choosesCentral ? (

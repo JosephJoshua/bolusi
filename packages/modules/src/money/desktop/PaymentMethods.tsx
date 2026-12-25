@@ -340,7 +340,7 @@ function MethodDialog({
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}
         maxLength={MAX_ACCOUNT_NAME}
-        error={form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined}
+        error={form.tried ? (form.nameProblem ?? undefined) : undefined}
         autoComplete="off"
         data-testid={`${testId}.name`}
       />
