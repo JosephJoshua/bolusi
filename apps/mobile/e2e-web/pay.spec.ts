@@ -441,7 +441,7 @@ test('a second kasbon counts what is owed, and cancelling names which one', asyn
   await tap(page, 'pay.person.more.open');
   await tap(page, 'pay.person.more.writeOff');
   await expect(page.getByTestId('pay.undo')).toContainText(
-    'Penghapusan ini tidak dapat dibatalkan.',
+    'Penghapusan ini tidak bisa dibatalkan.',
   );
   await shoot(page, '66-write-off');
 });
@@ -740,7 +740,9 @@ test('a clock added for someone picked, a leave of days taken away whole, and le
   await rowsOf('u-budi').first().click();
   await sheetUp(page, 'pay.attendance.open');
   await tap(page, 'pay.attendance.open.removeLeave');
-  await expect(page.getByTestId('pay.attendance.open.removeConfirm')).toContainText('Semua 2 hari');
+  await expect(page.getByTestId('pay.attendance.open.removeConfirm')).toContainText(
+    'Catatan 2 hari',
+  );
   await shoot(page, '53-leave-remove-days');
   await page
     .getByTestId('pay.attendance.open.removeConfirm')
