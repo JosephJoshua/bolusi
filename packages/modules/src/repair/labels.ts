@@ -873,7 +873,7 @@ export function storeJobBill(
       ? { amount: null, note: tn('repair.storeJob.billLater') }
       : {
           amount: tn('repair.storeJob.noBill'),
-          note: tn('repair.storeJob.neverTaken'),
+          note: tn('repair.storeJob.neverTaken', { name }),
         };
   }
   return {

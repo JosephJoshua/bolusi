@@ -1683,7 +1683,7 @@ function PriceFields({
           </p>
         </div>
         {totalError === undefined ? null : (
-          <p className="mt-1 text-right text-small text-danger">{totalError}</p>
+          <p className="mt-1 mr-12 text-right text-small text-danger">{totalError}</p>
         )}
         {toldPrice === null ? null : (
           <p className="mt-1 mr-12 text-right text-small font-semibold text-warning">

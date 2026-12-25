@@ -1281,6 +1281,7 @@ function JoinDialog({
                     data-testid={`${testId}.join.summary`}
                   >
                     <p className="text-body font-semibold text-text">{ask.title}</p>
+                    <p className="whitespace-pre-line text-small text-text">{ask.kept}</p>
                     <p className="whitespace-pre-line text-small text-text-muted">{ask.effect}</p>
                   </div>
                 )}

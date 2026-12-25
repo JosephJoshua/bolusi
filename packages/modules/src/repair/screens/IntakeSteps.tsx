@@ -571,6 +571,11 @@ function ScreenLockField({
   return (
     <View style={repairStyles.gap} testID={testID}>
       <Text style={styles.fieldLabel}>{tn('repair.device.passcode')}</Text>
+      {filledFrom === null ? null : (
+        <Text style={repairStyles.warning} testID={`${testID}.filledFrom`}>
+          {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
+        </Text>
+      )}
       <SegmentedControl
         options={(['none', ...SCREEN_LOCK_KINDS] as const).map((option) => ({
           value: option,
@@ -584,11 +589,6 @@ function ScreenLockField({
         size="compact"
         testID={`${testID}.kind`}
       />
-      {filledFrom === null ? null : (
-        <Text style={[repairStyles.warning, styles.lockKept]} testID={`${testID}.filledFrom`}>
-          {tn('repair.warrantyClaim.lockKept', { number: keepCodeWhole(filledFrom) })}
-        </Text>
-      )}
       {kind === 'pin' ? (
         <View style={styles.suggestions}>
           <TextInput
@@ -1447,7 +1447,6 @@ const CHECK_ROW_TEXT = 340;
 const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
-  lockKept: { marginTop: space.lg },
   messages: { marginTop: space.xl },
   messagesQuestion: {
     ...type.body,

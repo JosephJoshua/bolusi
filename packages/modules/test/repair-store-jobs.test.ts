@@ -399,7 +399,7 @@ describe('a phone repaired by another store', () => {
     const { storeJob } = await ticketOf(first, untaken);
     expect(storeJobBill(storeJob!, 'Toko B')).toEqual({
       amount: 'Belum ada biaya',
-      note: 'Jika ada tagihan, biaya diisi otomatis.',
+      note: 'Jika Toko B menagih, biaya diisi otomatis.',
     });
   });
 

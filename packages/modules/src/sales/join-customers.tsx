@@ -172,7 +172,12 @@ function limitAsk(mine: CustomerListRow, other: CustomerListRow): string[] {
 export function joinAsk(
   mine: CustomerListRow,
   other: CustomerListRow,
-): { readonly title: string; readonly people: string; readonly effect: string } {
+): {
+  readonly title: string;
+  readonly people: string;
+  readonly kept: string;
+  readonly effect: string;
+} {
   const person = (row: CustomerListRow): string =>
     [
       row.name,
@@ -183,6 +188,8 @@ export function joinAsk(
   return {
     title: tsales('sales.join.askTitle', { other: other.name, name: mine.name }),
     people: `${person(other)}\n\n${person(mine)}`,
+    /** The one kept alone, where the other stands in a list above. */
+    kept: person(mine),
     effect: [
       tsales('sales.join.askHint', { name: mine.name }),
       ...limitAsk(mine, other),

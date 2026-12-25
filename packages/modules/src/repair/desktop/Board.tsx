@@ -653,14 +653,14 @@ export function RepairBoardPage({
         <div className={listPaneGrid(selectedTicketId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             <div className="px-6">
-              {searching ? (
+              {/* A phone waiting to be taken in was found instead: no "0" over it. */}
+              {searching && loaded?.total === 0 && incoming.phones.length > 0 ? null : searching ? (
                 <p
                   role="status"
                   className="flex h-10 items-center text-body text-text-muted"
                   data-testid="repair.desk.board.results"
                 >
-                  {/* A phone waiting to be taken in was found instead: no "0" over it. */}
-                  {loaded === null || stale || (loaded.total === 0 && incoming.phones.length > 0)
+                  {loaded === null || stale
                     ? ''
                     : tn('repair.desk.results', { count: loaded.total })}
                 </p>
