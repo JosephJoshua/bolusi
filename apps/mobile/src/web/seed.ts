@@ -231,6 +231,12 @@ const DEMO_HELD: readonly RejectedOpRow[] = [
   },
 ];
 
+const fastClock = () =>
+  demoSyncState({
+    lastServerTime: HARNESS_NOW - 2 * 60 * MINUTE,
+    lastServerTimeReceivedAt: HARNESS_NOW,
+  });
+
 /**
  * The meaningful sync-status shapes: healthy-and-synced, saved-here (ops pending), photos-pending
  * (ops sent but media still draining, FR-1138 — task 147), offline-but-safe, actively-syncing (the
@@ -268,6 +274,9 @@ export const SYNC_STATUS_STATES = {
       firstSync: { stage: 'installing', percent: 62 },
     }),
   attention: () => demoSyncInput({ rejected: DEMO_REJECTED }),
+  // The phone's clock runs two hours ahead: alone it is the page's answer, else a line over the list.
+  clockFast: () => demoSyncInput({ state: fastClock() }),
+  clockFastRefused: () => demoSyncInput({ state: fastClock(), rejected: DEMO_REJECTED }),
   // Synced, but held for the owner: calm, and not "everyone can see it".
   heldForOwner: () => demoSyncInput({ rejected: DEMO_HELD }),
   // The server no longer recognises this phone: work goes on, nothing sends until it is re-enrolled.

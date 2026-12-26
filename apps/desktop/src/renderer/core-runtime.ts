@@ -72,6 +72,8 @@ export function createCoreRepairRuntime(deps: {
   readonly session: Pick<SessionView, 'permissions' | 'colleaguePermissions' | 'limits'>;
   readonly userId: string;
   readonly storeName: string;
+  /** Another store open for a visit. */
+  readonly visiting: boolean;
   readonly capture: PcCapture;
   readonly statusSite: string;
   /**
@@ -292,6 +294,7 @@ export function createCoreRepairRuntime(deps: {
     sales,
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
+    visiting: deps.visiting,
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
     automaticStatus: () => call('repair.automaticStatus'),
     customerReplies: (ticketId) => call('repair.customerReplies', ticketId),

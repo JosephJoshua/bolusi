@@ -25,7 +25,7 @@
 import { appendFileSync } from 'node:fs';
 import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
 import { initI18n, t, type TranslationKey } from '@bolusi/i18n';
-import { abilitiesOf, permissionsFor } from '@bolusi/modules';
+import { abilitiesOf } from '@bolusi/modules';
 import { costedItems } from '@bolusi/modules/inventory';
 import type { JournalBook } from '@bolusi/modules/screen-kit';
 import { storeDayBounds } from '@bolusi/schemas';

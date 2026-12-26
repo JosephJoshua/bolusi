@@ -112,7 +112,7 @@ export interface RepairRuntimeDeps {
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
   /** The runtime acts in another store its person is visiting: its people are that store's. */
-  readonly visiting?: boolean;
+  readonly visiting?: boolean | undefined;
   /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
   readonly scanCode?: RepairRuntime['scanCode'];
 }
@@ -272,6 +272,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
     technicians,
+    visiting: deps.visiting,
     ...deps.media,
     ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,

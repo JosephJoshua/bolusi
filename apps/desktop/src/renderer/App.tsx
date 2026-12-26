@@ -632,6 +632,7 @@ function LiveCounter({
       leave: () => client.call<void>('stores.leave', userId),
     };
   }, [storesJson, client, userId]);
+  const visiting = session.stores?.visiting != null;
   const users = session.users;
   const approval = useApprovalPin(client, session, userId);
   const decision = useDecisionPrompt({
@@ -651,11 +652,12 @@ function LiveCounter({
         >,
         userId,
         storeName,
+        visiting,
         capture,
         statusSite: state.statusSite,
         askDecision: (about) => askDecision.current(about),
       }),
-    [client, grants, userId, storeName, capture, state.statusSite],
+    [client, grants, userId, storeName, visiting, capture, state.statusSite],
   );
 
   const baseSettings = useSettingsAccess(client, state, session, userId, approval, (about) =>

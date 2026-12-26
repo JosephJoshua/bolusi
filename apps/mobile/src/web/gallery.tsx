@@ -1436,6 +1436,16 @@ export const ENTRIES: readonly HarnessEntry[] = [
   },
   {
     screen: 'sync-status',
+    state: 'clockFast',
+    render: () => syncScreen('clockFast', SYNC_STATUS_STATES.clockFast()),
+  },
+  {
+    screen: 'sync-status',
+    state: 'clockFastRefused',
+    render: () => syncScreen('clockFastRefused', SYNC_STATUS_STATES.clockFastRefused()),
+  },
+  {
+    screen: 'sync-status',
     state: 'heldForOwner',
     render: () => syncScreen('heldForOwner', SYNC_STATUS_STATES.heldForOwner()),
   },

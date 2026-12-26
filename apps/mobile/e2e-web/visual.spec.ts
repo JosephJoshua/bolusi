@@ -201,6 +201,8 @@ const MATRIX: readonly Row[] = [
     text: 'Menyinkronkan',
   },
   { screen: 'sync-status', state: 'attention', testId: 'sync-rejected-section' },
+  { screen: 'sync-status', state: 'clockFast', testId: 'sync-reassurance' },
+  { screen: 'sync-status', state: 'clockFastRefused', testId: 'sync-clock' },
   {
     screen: 'sync-status',
     state: 'unrecognised',
