@@ -7,6 +7,8 @@ import {
   editorFrom,
   editorProblems,
   groupsOf,
+  rebaseWords,
+  removeRow,
   rowsWith,
   updateRow,
 } from '../src/search-words/editor.js';
@@ -71,5 +73,38 @@ describe('the search-words editor', () => {
     ]);
     expect(rowsWith(state, 'lay').map((row) => row.text)).toEqual(['lcd, layar']);
     expect(rowsWith(state, '')).toHaveLength(2);
+  });
+});
+
+describe('the words when another device saves meanwhile', () => {
+  const AKI = ['aki', 'baterai'];
+  const LCD = ['lcd', 'layar'];
+  const CAS = ['cas', 'charger'];
+
+  test('a group added there joins the row being typed, which keeps its place', () => {
+    const added = addRow(editorFrom([AKI]));
+    const typed = updateRow(added.state, added.key, 'hp, ponsel');
+    const next = rebaseWords(typed, [AKI], [CAS, AKI]);
+    expect(groupsOf(next)).toEqual([['hp', 'ponsel'], CAS, AKI]);
+    expect(next.rows[0]!.key).toBe(added.key);
+    expect(new Set(next.rows.map((row) => row.key)).size).toBe(3);
+  });
+
+  test('edits and removals here stay, and a group removed there goes unless edited here', () => {
+    const start = editorFrom([AKI, LCD, CAS]);
+    const edited = updateRow(start, start.rows[0]!.key, 'aki, baterai, batre');
+    const mine = removeRow(edited, start.rows[1]!.key);
+    expect(groupsOf(rebaseWords(mine, [AKI, LCD, CAS], [AKI, LCD]))).toEqual([
+      ['aki', 'baterai', 'batre'],
+    ]);
+    expect(groupsOf(rebaseWords(mine, [AKI, LCD, CAS], [CAS]))).toEqual([
+      ['aki', 'baterai', 'batre'],
+      CAS,
+    ]);
+  });
+
+  test('untouched rows become the saved ones', () => {
+    const next = rebaseWords(editorFrom([AKI, LCD]), [AKI, LCD], [CAS, LCD]);
+    expect(changedFrom(next, [CAS, LCD])).toBe(false);
   });
 });

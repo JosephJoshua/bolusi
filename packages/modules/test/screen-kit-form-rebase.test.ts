@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { rebaseForm } from '../src/repair/form-rebase.js';
+import { rebaseForm } from '../src/screen-kit/form-rebase.js';
 
 describe('an open form when the saved settings change', () => {
   const before = { name: 'Bolusi', address: 'Jl. Yos Sudarso', phone: '0811' };

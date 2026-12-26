@@ -13,7 +13,7 @@ import {
   parseLateDays,
   parseUncollectedDays,
 } from './constants.js';
-import { rebaseForm } from './form-rebase.js';
+import { rebaseForm } from '../screen-kit/form-rebase.js';
 import { tn } from './i18n.js';
 import { reminderProblemKey } from './labels.js';
 import {

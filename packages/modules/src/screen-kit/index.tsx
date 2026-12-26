@@ -62,6 +62,7 @@ export {
   type PaperPages,
   type PaperReadOutcome,
 } from './paper-pages.js';
+export { rebaseForm } from './form-rebase.js';
 export { poorPhoto } from './paper-read.js';
 export {
   FRESH_ACTION_MS,
