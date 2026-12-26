@@ -2,7 +2,11 @@
 // tabs, a period and a store over them, and each report's tables with every figure beside the
 // period before. Counted on the server as the page opens; nothing is kept on the PC, so with no
 // connection the page says so and offers to try again. Owners download each table to Excel.
-import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/assistant';
+import {
+  readJournal,
+  reportLoader,
+  type OverviewControls,
+} from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   reportPeriodFor,
@@ -27,6 +31,7 @@ import {
 } from '@bolusi/device/models/reports/model';
 import { formatTime, holdLastWord, t } from '@bolusi/i18n';
 import {
+  journalDownload,
   reportDownload,
   type ReportFile,
   tableFirst,
@@ -39,6 +44,7 @@ import {
   useTaxForm,
   type MonthForm,
   type TaxForm,
+  type JournalBook,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/desktop/day-field';
@@ -301,6 +307,13 @@ export function ReportsPage({
                   }}
                 />
               ))}
+              {shown.journalHint === null ? null : (
+                <JournalSection
+                  hint={shown.journalHint}
+                  file={{ range: shown.range, store: reportStoreText(shown) }}
+                  read={report.state.kind === 'listed' ? () => readJournal(load, report) : null}
+                />
+              )}
             </div>
           )}
         </div>
@@ -730,6 +743,45 @@ function RecordsDialog({
         ) : null}
       </div>
     </Dialog>
+  );
+}
+
+/** The jurnal and buku besar of the days on show, only as an Excel file. */
+function JournalSection({
+  hint,
+  file,
+  read,
+}: {
+  readonly hint: string;
+  readonly file: Omit<ReportFile, 'title'>;
+  /** Null while another period or store loads: the file would not be of the one on show. */
+  readonly read: (() => Promise<JournalBook>) | null;
+}): React.JSX.Element | null {
+  const download = useListDownload(
+    journalDownload(file, read ?? (() => Promise.reject(new Error('not loaded')))),
+    false,
+  );
+  if (download === null) return null;
+  return (
+    <div className="max-w-3xl">
+      <Section
+        title={t('auth.reports.journal.title')}
+        testId={`${TEST_ID}.journal`}
+        action={
+          <Button
+            edge="end"
+            variant="text"
+            icon={FileDown}
+            label={download.label}
+            disabled={download.busy || read === null}
+            onClick={download.start}
+            data-testid={`${TEST_ID}.journal.download`}
+          />
+        }
+      >
+        <p className="text-body text-text-muted">{hint}</p>
+      </Section>
+    </div>
   );
 }
 

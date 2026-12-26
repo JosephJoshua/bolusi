@@ -612,6 +612,21 @@ export function recordTitle(entry: Pick<MoneyEntryRow, 'kind' | 'voidedAt'>): Mo
   return ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived';
 }
 
+/** What kind of record a jurnal entry is, as Kas names it (Untuk akuntan). */
+export function entryKindName(kind: string, subKind: string | null, throughBank: boolean): string {
+  return tm(entryKindKey(kind, subKind, throughBank));
+}
+
+function entryKindKey(kind: string, subKind: string | null, throughBank: boolean): MoneyKey {
+  if (kind === 'cash_moved' && subKind !== null) {
+    return moveLabel(subKind as CashEntryKind, throughBank);
+  }
+  if (kind === 'charge_recorded') return 'money.opType.chargeRecorded';
+  if (kind === 'cash_adjusted') return 'money.kas.difference';
+  if (isPayout(kind)) return PAYOUT_LABEL[kind];
+  return ENTRY_LABEL[kind] ?? 'money.history.cashRecord';
+}
+
 const isBankFee = (entry: { readonly kind: string }): boolean => entry.kind === BANK_FEE_KIND;
 
 export interface HistoryLine {

@@ -7,7 +7,11 @@
  * (permission-scoped sync): with no connection the screen says so and offers to try again. Owners
  * share each table as an Excel file.
  */
-import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/assistant';
+import {
+  readJournal,
+  reportLoader,
+  type OverviewControls,
+} from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   reportPeriodFor,
@@ -33,6 +37,7 @@ import {
 } from '@bolusi/device/models/reports/model';
 import { formatTime, t } from '@bolusi/i18n';
 import {
+  journalDownload,
   reportDownload,
   type ReportFile,
   tableFirst,
@@ -45,6 +50,7 @@ import {
   useTaxForm,
   type MonthForm,
   type TaxForm,
+  type JournalBook,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/screens/day-field';
@@ -301,6 +307,13 @@ export function ReportsScreen({
                 }}
               />
             ))}
+            {shown.journalHint === null ? null : (
+              <JournalSection
+                hint={shown.journalHint}
+                file={{ range: shown.range, store: reportStoreText(shown) }}
+                read={report.state.kind === 'listed' ? () => readJournal(load, report) : null}
+              />
+            )}
           </View>
         )}
       </View>
@@ -700,6 +713,43 @@ function MonthLinesSheet({
           ))}
       </Rows>
     </Sheet>
+  );
+}
+
+/** The jurnal and buku besar of the days on show, only as an Excel file. */
+function JournalSection({
+  hint,
+  file,
+  read,
+}: {
+  readonly hint: string;
+  readonly file: Omit<ReportFile, 'title'>;
+  /** Null while another period or store loads: the file would not be of the one on show. */
+  readonly read: (() => Promise<JournalBook>) | null;
+}): React.JSX.Element | null {
+  const download = useListDownload(
+    journalDownload(file, read ?? (() => Promise.reject(new Error('not loaded')))),
+    false,
+  );
+  if (download === null) return null;
+  return (
+    <View testID="reports-journal">
+      <View style={styles.tableHeader}>
+        <View style={styles.tableTitle}>
+          <Text style={styles.heading} accessibilityRole="header">
+            {t('auth.reports.journal.title')}
+          </Text>
+        </View>
+        <TextButton
+          label={download.label}
+          onPress={download.start}
+          disabled={download.busy || read === null}
+          edge="end"
+          testID="reports-journal-download"
+        />
+      </View>
+      <Text style={styles.compared}>{hint}</Text>
+    </View>
   );
 }
 

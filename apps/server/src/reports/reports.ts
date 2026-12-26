@@ -34,6 +34,7 @@ import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
+import { journalOf, readsJournal } from './journal.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
 import { customersInDebt, customersOwing } from './owing.js';
@@ -686,6 +687,18 @@ export async function reopenMonth(
     .execute();
 }
 
+/** Whether the person may take Untuk akuntan's jurnal, and the jurnal when it is asked. */
+async function journalPart(
+  db: TenantDb,
+  scope: ReportScope,
+  asked: boolean,
+): Promise<Pick<ReportRes, 'readsJournal' | 'journal'>> {
+  const reads = await readsJournal(scope);
+  if (!asked) return { readsJournal: reads };
+  if (!reads) throw new ApiError('PERMISSION_DENIED');
+  return { readsJournal: true, journal: await journalOf(db, scope) };
+}
+
 export async function runReport(
   db: TenantDb,
   req: ReportReq,
@@ -738,6 +751,7 @@ export async function runReport(
             ? await profitBooks(db, scope, req.open.table, req.open.row, key, closes, firstOpen)
             : { stretches: [now] },
         ).then(({ table, cut }) => ({ tables: [table], cut }))),
+    ...(req.report === 'accountant' ? await journalPart(db, scope, req.journal === true) : {}),
     ...(req.report === 'tax'
       ? {
           tax: {

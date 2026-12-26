@@ -2058,6 +2058,10 @@ const source = {
             gudang: 'Utang ke Gudang',
             equipment: 'Peralatan',
             loans: 'Pinjaman',
+            customerNet: 'Piutang pelanggan (dikurangi DP)',
+            supplierNet: 'Utang supplier (dikurangi DP)',
+            gudangNet: 'Utang ke Gudang (bersih)',
+            shelf: 'Persediaan barang dan Rusak',
           },
           flow: {
             opening: 'Saldo awal',
@@ -2163,6 +2167,8 @@ const source = {
             thr: 'THR',
             payKasbon: 'Potongan kasbon',
             sinceClose: 'Perubahan setelah bulan ditutup',
+            nota: 'Nota tanpa pesanan',
+            gudangToOwner: 'Pembayaran Gudang ke pemilik',
           },
           automatic: 'Otomatis oleh Bolusi',
           otherCustomers: 'Pelanggan lainnya',
@@ -2256,6 +2262,28 @@ const source = {
         unpricedBoth:
           'Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya.',
         monthsHint: 'Bulan yang sudah ditutup tetap seperti saat ditutup.',
+        journal: {
+          title: 'Jurnal dan buku besar',
+          hint: 'Satu file Excel dengan setiap transaksi: ringkasan akun, jurnal, dan buku besar.',
+          hintDaily:
+            'Satu file Excel: ringkasan akun, jurnal, dan buku besar. Tagihan dan pembayaran dijumlahkan per hari.',
+          hintClosed: 'Catatan yang masuk setelah bulan ditutup ikut dihitung di tanggalnya.',
+          file: 'Jurnal dan buku besar',
+          sheet: { accounts: 'Ringkasan akun', journal: 'Jurnal', ledger: 'Buku besar' },
+          column: {
+            number: 'No.',
+            day: 'Tanggal',
+            about: 'Keterangan',
+            opening: 'Saldo awal',
+            closing: 'Saldo akhir',
+            balance: 'Saldo',
+          },
+          sides: 'Saldo minus berarti kredit',
+          stockDaily: 'Stok dijumlahkan per hari',
+          allDaily: 'Tagihan, pembayaran, dan stok dijumlahkan per hari',
+          reversed: 'Batal: {what}',
+          openingRow: 'Saldo awal',
+        },
       },
       web: {
         push: {
@@ -5172,6 +5200,10 @@ export const resources = {
               gudang: 'Owed to the Gudang',
               equipment: 'Equipment',
               loans: 'Loans',
+              customerNet: 'Owed by customers (less down payments)',
+              supplierNet: 'Owed to suppliers (less paid ahead)',
+              gudangNet: 'Owed to the Gudang (net)',
+              shelf: 'Stock and Rusak',
             },
             flow: {
               opening: 'Opening balance',
@@ -5277,6 +5309,8 @@ export const resources = {
               thr: 'THR',
               payKasbon: 'Kasbon held back',
               sinceClose: 'Changed after the month was closed',
+              nota: 'Bill without an order',
+              gudangToOwner: 'Gudang payment to the owner',
             },
             automatic: 'Done by Bolusi itself',
             otherCustomers: 'Other customers',
@@ -5371,6 +5405,28 @@ export const resources = {
           unpricedBoth:
             'Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.',
           monthsHint: 'A closed month stays as it was when closed.',
+          journal: {
+            title: 'Journal and ledger',
+            hint: 'One Excel file with every transaction: account summary, journal and ledger.',
+            hintDaily:
+              'One Excel file: account summary, journal and ledger. Charges and payments are added up by day.',
+            hintClosed: 'Records that came in after the month closed count on their own day.',
+            file: 'Journal and ledger',
+            sheet: { accounts: 'Account summary', journal: 'Journal', ledger: 'Ledger' },
+            column: {
+              number: 'No.',
+              day: 'Date',
+              about: 'Description',
+              opening: 'Opening balance',
+              closing: 'Closing balance',
+              balance: 'Balance',
+            },
+            sides: 'A balance below zero is a credit',
+            stockDaily: 'Stock is added up by day',
+            allDaily: 'Charges, payments and stock are added up by day',
+            reversed: 'Cancelled: {what}',
+            openingRow: 'Opening balance',
+          },
         },
         web: {
           push: {

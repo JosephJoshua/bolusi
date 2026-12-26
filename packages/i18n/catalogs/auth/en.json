@@ -1729,7 +1729,11 @@
         "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "equipment": "Equipment",
-        "loans": "Loans"
+        "loans": "Loans",
+        "customerNet": "Owed by customers (less down payments)",
+        "supplierNet": "Owed to suppliers (less paid ahead)",
+        "gudangNet": "Owed to the Gudang (net)",
+        "shelf": "Stock and Rusak"
       },
       "flow": {
         "opening": "Opening balance",
@@ -1844,7 +1848,9 @@
         "bonus": "Bonus",
         "thr": "THR",
         "payKasbon": "Kasbon held back",
-        "sinceClose": "Changed after the month was closed"
+        "sinceClose": "Changed after the month was closed",
+        "nota": "Bill without an order",
+        "gudangToOwner": "Gudang payment to the owner"
       },
       "automatic": "Done by Bolusi itself",
       "otherCustomers": "Other customers",
@@ -1935,7 +1941,32 @@
     "newShort": "From 0",
     "before": "Was {before}",
     "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.",
-    "monthsHint": "A closed month stays as it was when closed."
+    "monthsHint": "A closed month stays as it was when closed.",
+    "journal": {
+      "title": "Journal and ledger",
+      "hint": "One Excel file with every transaction: account summary, journal and ledger.",
+      "hintDaily": "One Excel file: account summary, journal and ledger. Charges and payments are added up by day.",
+      "hintClosed": "Records that came in after the month closed count on their own day.",
+      "file": "Journal and ledger",
+      "sheet": {
+        "accounts": "Account summary",
+        "journal": "Journal",
+        "ledger": "Ledger"
+      },
+      "column": {
+        "number": "No.",
+        "day": "Date",
+        "about": "Description",
+        "opening": "Opening balance",
+        "closing": "Closing balance",
+        "balance": "Balance"
+      },
+      "sides": "A balance below zero is a credit",
+      "stockDaily": "Stock is added up by day",
+      "allDaily": "Charges, payments and stock are added up by day",
+      "reversed": "Cancelled: {what}",
+      "openingRow": "Opening balance"
+    }
   },
   "web": {
     "push": {

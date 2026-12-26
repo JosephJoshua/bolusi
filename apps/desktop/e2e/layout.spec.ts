@@ -755,7 +755,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-cashflow-${size}`);
     await page.getByRole('tab', { name: 'Untuk akuntan' }).click();
     await page.getByTestId('desktop.reports.table.trial').waitFor();
+    // Its jurnal and buku besar, one Excel file under the table.
+    await expect(page.getByTestId('desktop.reports.journal.download')).toBeVisible();
     await check(`reports-accountant-${size}`);
+    await page.getByTestId('desktop.reports.journal').scrollIntoViewIfNeeded();
+    await check(`reports-journal-${size}`);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);

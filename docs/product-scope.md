@@ -2309,6 +2309,12 @@ Joseph chose all eleven missing features of the Kas audit.
   who keep the owners' book, and only when the server can be asked.
 - **Posisi kas shows owners what each bank account should hold**, with the QRIS paid into it. An
   account other stores use too, or one without a starting balance, is left out.
+- **"Jurnal dan buku besar" is one Excel file under Untuk akuntan**, for the month or year on show:
+  every account with its opening, moves and closing, every entry with its two sides, and each
+  account's entries with its balance. It comes to the Neraca saldo above it. Stock is added up by
+  day, and over more than a month so are charges and payments. Records that reached a closed month
+  late are on their own day, not in "Koreksi bulan lalu". It shows each payment of pay, so it needs
+  the right to see pay and buying prices in every store it covers.
 
 ## Open product choices
 
