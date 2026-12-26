@@ -73,7 +73,7 @@ import {
   LockOpen,
   WifiOff,
 } from 'lucide-react';
-import { keepsBooks, TaxPaymentList, useMoneyRuntime } from '@bolusi/modules/money/desktop';
+import { TaxPaymentList } from '@bolusi/modules/money/desktop';
 import { clsx } from 'clsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -93,7 +93,6 @@ export function ReportsPage({
   /** The table of that report it was opened for, shown before the others. */
   readonly lead?: string | undefined;
 }): React.JSX.Element {
-  const money = useMoneyRuntime();
   const load = useMemo(() => reportLoader(controls), [controls]);
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
     load,
@@ -275,7 +274,7 @@ export function ReportsPage({
           )}
           {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
           {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
-          {shown?.tax == null || shown.tax.payments.length === 0 || !keepsBooks(money) ? null : (
+          {shown?.tax == null || shown.tax.payments.length === 0 ? null : (
             <TaxPaymentList payments={shown.tax.payments} />
           )}
           {shown === null ? (

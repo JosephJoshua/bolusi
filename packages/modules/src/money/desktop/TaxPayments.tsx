@@ -10,7 +10,10 @@ import { useState } from 'react';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { t } from '@bolusi/i18n';
 
+import { keepsBooks } from '../kas.js';
+
 import { tm } from '../i18n.js';
+import { useMoneyRuntime } from '../runtime.js';
 import { useTaxPayments, type TaxPaymentOpen } from '../tax-payments.js';
 
 import { BookFormDialog, BookVoidDialog } from './Books.js';
@@ -25,6 +28,7 @@ export function TaxPaymentList({
   readonly payments: readonly TaxPayment[];
   readonly now?: (() => number) | undefined;
 }): React.JSX.Element | null {
+  const records = keepsBooks(useMoneyRuntime());
   const { books, rows, more } = useTaxPayments(payments, now());
   const [open, setOpen] = useState<TaxPaymentOpen | null>(null);
   const { note, say } = useDoneNote();
@@ -36,7 +40,7 @@ export function TaxPaymentList({
     say(saved);
     setOpen(null);
   };
-  if (rows.length === 0) return null;
+  if (rows.length === 0 || !records) return null;
   return (
     <section className="flex flex-col gap-3" data-testid={TEST_ID}>
       <h2 className="text-heading font-semibold text-text">{tm('money.book.tax.title')}</h2>
