@@ -258,6 +258,7 @@ describe('the drawer', () => {
     await float(h, 700_000);
     const screen = await mount(h, h.storeOwnerId);
     await press(screen, 'money.kas.move');
+    await press(screen, 'money.move.kind.withdrawal');
     type(screen, 'money.move.amount', '900000');
     type(screen, 'money.move.reason', 'Setor ke pemilik');
     await settle();
@@ -276,6 +277,7 @@ describe('the drawer', () => {
     const screen = await mount(h, h.cashierId);
     expect(screen.query('money.kas.in')).toBeNull();
     await press(screen, 'money.kas.move');
+    await press(screen, 'money.move.kind.withdrawal');
     type(screen, 'money.move.amount', '700001');
     type(screen, 'money.move.reason', 'Setor ke pemilik');
     await settle();
