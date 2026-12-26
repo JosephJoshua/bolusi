@@ -1339,6 +1339,13 @@ function CounterPages({
       if (showsAhead) go({ kind: 'ahead' });
       return;
     }
+    if (place.screen === 'tax') {
+      onPushOpened();
+      if (overview !== undefined && readableReports(repair, otherStores).includes('tax')) {
+        go({ kind: 'reports', report: 'tax' });
+      }
+      return;
+    }
     // Another store's opens that store first; what names no store is this device's own store's. The
     // pages of the store that opens take the place up, and one that does not open drops it.
     const here = stores?.visiting ?? stores?.home ?? null;

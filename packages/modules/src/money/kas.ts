@@ -36,6 +36,8 @@ import { isOpenCheck, type NextCounter } from './count-checks.js';
 import type { PaymentInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
+import type { CostMonths } from './cost-months.js';
+import { monthsText } from './cost-months-text.js';
 import { tm, type MoneyKey } from './i18n.js';
 import {
   type PaymentDeposit,
@@ -598,6 +600,7 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   loan_received: 'money.book.kind.loanReceived',
   loan_paid: 'money.book.kind.loanPaid',
   opening_balance: 'money.book.kind.openingBalance',
+  tax_paid: 'money.book.kind.taxPaid',
   [BANK_FEE_KIND]: 'money.fee.title',
   bank_moved: 'money.moveKind.fromBank',
   bank_charged: 'money.moveKind.bankCharge',
@@ -610,6 +613,21 @@ export function recordTitle(entry: Pick<MoneyEntryRow, 'kind' | 'voidedAt'>): Mo
   }
   if (entry.kind === 'cash_moved') return 'money.history.cashRecord';
   return ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived';
+}
+
+/** What kind of record a jurnal entry is, as Kas names it (Untuk akuntan). */
+export function entryKindName(kind: string, subKind: string | null, throughBank: boolean): string {
+  return tm(entryKindKey(kind, subKind, throughBank));
+}
+
+function entryKindKey(kind: string, subKind: string | null, throughBank: boolean): MoneyKey {
+  if (kind === 'cash_moved' && subKind !== null) {
+    return moveLabel(subKind as CashEntryKind, throughBank);
+  }
+  if (kind === 'charge_recorded') return 'money.opType.chargeRecorded';
+  if (kind === 'cash_adjusted') return 'money.kas.difference';
+  if (isPayout(kind)) return PAYOUT_LABEL[kind];
+  return ENTRY_LABEL[kind] ?? 'money.history.cashRecord';
 }
 
 const isBankFee = (entry: { readonly kind: string }): boolean => entry.kind === BANK_FEE_KIND;
@@ -850,6 +868,9 @@ export function historyLine(
       ...(route === null ? [inDrawer, method] : [route]),
       move?.about ?? null,
       reasonText(entry.reason),
+      entry.months === null
+        ? null
+        : tm('money.costMonths.for', { months: monthsText(entry.months) }),
       voidedPayment
         ? entry.voidReason
         : voided
@@ -1542,6 +1563,8 @@ export interface CostPrefill {
   readonly entryId?: string | undefined;
   /** The month of a monthly cost ("Biaya rutin") it pays, opened from Perlu dicek; else absent. */
   readonly recurring?: { readonly id: string; readonly month: string } | null;
+  /** The months it pays for, when several (cost-months.ts). */
+  readonly months?: CostMonths | null;
   /** The outside technician's repair it pays, opened from Perlu dicek or its servisan. */
   readonly outsideJob?: string | null;
   /** Its receipt, already photographed. */

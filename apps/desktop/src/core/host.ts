@@ -101,6 +101,7 @@ import {
   createOverviewControls,
   type AssistantControls,
   type OverviewControls,
+  type ReportAsk,
 } from '@bolusi/device/bootstrap/assistant';
 import type { ChatCache } from '@bolusi/device/bootstrap/chat';
 import { createChatCache } from '@bolusi/device/bootstrap/chat-cache';
@@ -191,7 +192,6 @@ import {
   type ReceiptCategoryChoice,
   type StoreKind,
   type VideoMime,
-  type ReportOpen,
 } from '@bolusi/schemas';
 
 import type { Handlers, PlainAnswers } from '../main/rpc.js';
@@ -1908,7 +1908,7 @@ export function createCoreHost(deps: CoreHostDeps) {
       report: ReportId,
       range: { readonly from: string; readonly to: string },
       storeId: string | null,
-      open: ReportOpen | null,
+      open: ReportAsk | null,
     ) => overviewFor(userId).report(report, range, storeId, open),
     'assistant.month': (userId: string, req: MonthCloseReq) => overviewFor(userId).month(req),
     'assistant.tax': (userId: string, settings: TaxSettings | null) =>

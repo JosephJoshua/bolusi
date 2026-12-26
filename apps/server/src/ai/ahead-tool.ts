@@ -25,6 +25,7 @@ const COMING_WHAT = {
   thr: 'THR',
   recurring: 'biaya rutin',
   loan: 'cicilan pinjaman',
+  tax: 'PPh final',
   outside: 'servis di luar',
 } as const;
 
@@ -96,7 +97,7 @@ export const AHEAD_TOOLS = {
         due: one.dueOn,
         ...(one.dueOn < today ? { overdue: true } : {}),
         amountRp: one.amount,
-        store: names.get(one.storeId) ?? '',
+        ...(one.storeId === null ? {} : { store: names.get(one.storeId) ?? '' }),
       }));
       return {
         result: {
