@@ -822,6 +822,8 @@ function ReportTable({
                 'rounded-sm border border-border bg-surface',
                 listed.total === 0 && 'hidden',
                 pinned ? 'overflow-x-clip' : 'overflow-x-auto',
+                // Too wide to pin its headings to the page, it scrolls down in its own box.
+                wide && !pinned && 'max-h-[calc(100vh-11rem)] overflow-y-auto',
               )}
             >
               <table
@@ -831,13 +833,15 @@ function ReportTable({
                   table.columns.length > 9 ? 'text-small' : 'text-body',
                 )}
               >
-                <thead className={pinned ? 'sticky -top-4 z-10' : undefined}>
+                <thead
+                  className={pinned ? 'sticky -top-4 z-10' : wide ? 'sticky top-0 z-10' : undefined}
+                >
                   <tr className="border-b border-border bg-surface-alt">
                     <th
                       scope="col"
                       className={clsx(
                         cellPad(table),
-                        wide && 'sticky left-0 bg-surface-alt',
+                        wide && 'sticky left-0 min-w-44 border-r border-border bg-surface-alt',
                         'text-left text-small font-semibold text-text-muted',
                       )}
                     >
@@ -951,7 +955,10 @@ function Row({
               ? 'min-w-28'
               : 'min-w-40',
           'text-left align-top',
-          table.id === 'months' && ['sticky left-0', total ? 'bg-surface-alt' : 'bg-surface'],
+          table.id === 'months' && [
+            'sticky left-0 border-r border-border',
+            total ? 'bg-surface-alt' : 'bg-surface',
+          ],
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
       >

@@ -616,8 +616,8 @@ export function bookHeadline(
       };
     case 'loan_received':
       return entry.owed === 0
-        ? { label: tm('money.book.owed'), value: tm('money.book.paidOff') }
-        : { label: tm('money.book.owed'), value: formatMoney(entry.owed ?? 0) };
+        ? { label: tm('money.book.fact.owed'), value: tm('money.book.paidOff') }
+        : { label: tm('money.book.fact.owed'), value: formatMoney(entry.owed ?? 0) };
     default:
       return { label: tm('money.book.startedWith'), value: formatMoney(entry.amount) };
   }
@@ -670,7 +670,7 @@ export function bookFacts(
             ]),
         fact('money.book.fact.loan', formatMoney(entry.amount)),
         source,
-        date,
+        fact('money.book.fact.borrowed', formatDay(entry.createdAt)),
       ];
     }
     default:

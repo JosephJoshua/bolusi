@@ -407,16 +407,18 @@ function LoanDueInputs({
         error={due.amountError ?? undefined}
         testId={`${testId}.installment`}
       />
-      <TextField
-        label={tm('money.book.due.day')}
-        placeholder={tm('money.book.due.dayExample')}
-        value={due.day}
-        onChange={(event) => due.setDay(event.target.value)}
-        inputMode="numeric"
-        autoComplete="off"
-        error={due.dayError ?? undefined}
-        data-testid={`${testId}.dueDay`}
-      />
+      {optional && due.amount === '' ? null : (
+        <TextField
+          label={tm('money.book.due.day')}
+          placeholder={tm('money.book.due.dayExample')}
+          value={due.day}
+          onChange={(event) => due.setDay(event.target.value)}
+          inputMode="numeric"
+          autoComplete="off"
+          error={due.dayError ?? undefined}
+          data-testid={`${testId}.dueDay`}
+        />
+      )}
     </>
   );
 }
@@ -452,7 +454,7 @@ function LoanDueDialog({
       size="sm"
       testId={testId}
     >
-      <p className="text-body text-text">{tm('money.book.due.explain')}</p>
+      <p className="text-small text-text-muted">{tm('money.book.due.explain')}</p>
       <LoanDueInputs due={form.due} testId={testId} />
     </MoneyDialog>
   );

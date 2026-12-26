@@ -662,6 +662,9 @@ function RecordsSheet({
   );
 }
 
+/** The year Untung per bulan shows: its columns are that year's months. */
+const yearOf = (table: ReportTableModel): string => table.columns[0]!.key.slice(0, 4);
+
 /** One month of Untung per bulan, line by line, as the PC shows it in its column. */
 function MonthLinesSheet({
   table,
@@ -673,10 +676,12 @@ function MonthLinesSheet({
   readonly onClose: () => void;
 }): React.JSX.Element {
   const at = table.columns.indexOf(column);
+  const whole = at === table.columns.length - 1;
+  const title = `${whole ? (table.total?.label ?? '') : column.header} ${yearOf(table)}`;
   const rows = [...table.rows, ...(table.total === null ? [] : [table.total])];
   return (
     <Sheet
-      title={column.header}
+      title={title}
       closeLabel={t('core.action.close')}
       onClose={onClose}
       testID="reports-month-lines"
@@ -803,7 +808,7 @@ function ReportTable({
               return (
                 <AmountRow
                   key={column.key}
-                  label={whole ? table.total!.label : column.header}
+                  label={whole ? `${table.total!.label} ${yearOf(table)}` : column.header}
                   value={reportValueText('rupiah', table.total!.cells[at]?.value ?? null)}
                   strong={whole}
                   onPress={() => onOpenMonth(column.key)}

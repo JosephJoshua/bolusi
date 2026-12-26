@@ -529,15 +529,17 @@ function LoanDueInputs({
         errorMessage={due.amountError ?? undefined}
         testID={`${testID}.installment`}
       />
-      <TextInput
-        label={tm('money.book.due.day')}
-        placeholder={tm('money.book.due.dayExample')}
-        value={due.day}
-        onChangeText={due.setDay}
-        keyboardType="number-pad"
-        errorMessage={due.dayError ?? undefined}
-        testID={`${testID}.dueDay`}
-      />
+      {optional && due.amount === '' ? null : (
+        <TextInput
+          label={tm('money.book.due.day')}
+          placeholder={tm('money.book.due.dayExample')}
+          value={due.day}
+          onChangeText={due.setDay}
+          keyboardType="number-pad"
+          errorMessage={due.dayError ?? undefined}
+          testID={`${testID}.dueDay`}
+        />
+      )}
     </>
   );
 }
@@ -583,7 +585,7 @@ function LoanDueStep({
       testID={testID}
     >
       <View style={styles.groups}>
-        <Text style={styles.body}>{tm('money.book.due.explain')}</Text>
+        <Text style={styles.empty}>{tm('money.book.due.explain')}</Text>
         <LoanDueInputs due={form.due} testID={testID} />
         {form.remove === null ? null : (
           <TextButton

@@ -45,6 +45,7 @@ import {
   goesThroughAccount,
   hasCategory,
   isCashOut,
+  movesOut,
 } from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
@@ -487,10 +488,18 @@ export function useCashMove(
     }
     const saved = (): void => {
       toast?.({
-        message: tm('money.move.saved', {
-          kind: tm(moveLabel(kind, via !== null)),
-          amount: formatMoney(amount),
-        }),
+        // No drawer on the page changes with money through an account, so the account is named.
+        message:
+          via === null
+            ? tm('money.move.saved', {
+                kind: tm(moveLabel(kind, false)),
+                amount: formatMoney(amount),
+              })
+            : tm(movesOut(kind) ? 'money.move.savedOutOf' : 'money.move.savedInto', {
+                kind: tm(moveLabel(kind, true)),
+                amount: formatMoney(amount),
+                account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
+              }),
       });
       onDone();
     };
