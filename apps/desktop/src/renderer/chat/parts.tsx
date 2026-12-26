@@ -1,5 +1,6 @@
 // What the chat's page and its dialogs both draw.
 import type { ChatFace } from '@bolusi/device/models/chat/rules';
+import type { ChatTick } from '@bolusi/device/models/chat/view';
 import { t } from '@bolusi/i18n';
 import { cardKindName, fileSize, voiceLength } from '@bolusi/device/models/chat/words';
 import {
@@ -24,7 +25,10 @@ import { Avatar, PhotoFace, PhotoViewer, Spinner, type PhotoLabels } from '@bolu
 import { clsx } from 'clsx';
 import {
   Check,
+  CheckCheck,
   ChevronRight,
+  CircleAlert,
+  Clock,
   Download,
   FileText,
   Lock,
@@ -481,5 +485,28 @@ export function MessageVoice({
         </span>
       </span>
     </span>
+  );
+}
+
+const TICK_ICON: Record<ChatTick, LucideIcon> = {
+  waiting: Clock,
+  uploading: Clock,
+  sent: Check,
+  read: CheckCheck,
+  refused: CircleAlert,
+};
+
+/** How far the person's own message got. */
+export function Tick({ tick }: { readonly tick: ChatTick }): React.JSX.Element {
+  const Mark = TICK_ICON[tick];
+  return (
+    <Mark
+      size={14}
+      aria-hidden
+      className={clsx(
+        'shrink-0',
+        tick === 'read' ? 'text-primary' : tick === 'refused' ? 'text-danger' : 'text-text-muted',
+      )}
+    />
   );
 }

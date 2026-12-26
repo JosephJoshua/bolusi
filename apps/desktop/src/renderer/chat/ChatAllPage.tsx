@@ -326,7 +326,7 @@ function Reading({
               </div>
             ) : null}
             {entries.map((entry) =>
-              entry.kind === 'day' ? (
+              entry.kind === 'day' || entry.kind === 'new' ? (
                 <p key={entry.key} className="flex justify-center py-2">
                   <span className="rounded-full bg-surface-alt px-3 py-0.5 text-small font-semibold text-text-muted">
                     {entry.text}

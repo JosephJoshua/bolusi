@@ -1009,14 +1009,18 @@ export async function sendChatMessage(
     messageId: string;
     /** The message was made a task for this person: they alone are told, in a task's words. */
     taskFor?: string | undefined;
+    /** The message says these people were added to a group: they alone are told, of that. */
+    added?: readonly string[] | undefined;
   },
 ): Promise<void> {
   try {
     const messages = await deps.forTenant(params.tenantId, async (db) => {
       const targets =
-        params.taskFor === undefined
-          ? await chatPushTargets(db, params.messageId)
-          : [{ userId: params.taskFor, about: 'task' as const }];
+        params.taskFor !== undefined
+          ? [{ userId: params.taskFor, about: 'task' as const }]
+          : params.added !== undefined
+            ? params.added.map((userId) => ({ userId, about: 'added' as const }))
+            : await chatPushTargets(db, params.messageId);
       if (targets.length === 0) return [];
       const people = await currentPeople(db, deps.now());
       return targets.flatMap((target) =>

@@ -37,6 +37,10 @@ export const CHAT_MESSAGE_STEPS = [
   'react',
   'reply',
   'copy',
+  'forward',
+  'pin',
+  'unpin',
+  'info',
   'edit',
   'history',
   'delete',
@@ -55,6 +59,12 @@ export interface ChatMessageStepContext {
   readonly voice: boolean;
   /** It is an announcement, which its readers confirm. */
   readonly announcement?: boolean | undefined;
+  /** It was sent on from another chat: nobody changes what it says. */
+  readonly forwarded?: boolean | undefined;
+  /** It is kept at the top of its conversation. */
+  readonly pinned?: boolean | undefined;
+  /** Its conversation is a store's or a group's: several people read it. */
+  readonly shared?: boolean | undefined;
 }
 
 /**
@@ -69,8 +79,12 @@ export function chatMessageStep(
   if (context.voice && (step === 'copy' || step === 'edit' || step === 'history')) {
     return 'impossible';
   }
+  if (context.forwarded === true && step === 'edit') return 'impossible';
   // Only a reader confirms, and only an announcement.
   if (step === 'ack' && (context.mine || context.announcement !== true)) return 'impossible';
+  if (step === (context.pinned === true ? 'pin' : 'unpin')) return 'impossible';
+  // Who has read a message is its author's to see, where more than one person reads it.
+  if (step === 'info' && !(context.mine && context.shared === true)) return 'impossible';
   switch (stage) {
     case 'note':
       return 'impossible';
@@ -80,6 +94,9 @@ export function chatMessageStep(
         step === 'ack' ||
         step === 'react' ||
         step === 'reply' ||
+        step === 'forward' ||
+        step === 'pin' ||
+        step === 'unpin' ||
         step === 'history' ||
         step === 'delete'
         ? 'deleted'
@@ -94,6 +111,10 @@ export function chatMessageStep(
         case 'react':
         case 'reply':
         case 'copy':
+        case 'forward':
+        case 'pin':
+        case 'unpin':
+        case 'info':
           return null;
         case 'history':
           return context.edited ? null : 'impossible';

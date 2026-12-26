@@ -1,7 +1,7 @@
 // The words of the chat screens (product-scope.md, "Internal chat"), said once for the phone and
 // the PC: what a conversation is called, what its newest line reads in the list, how a line the
 // app wrote itself reads, and how a moment is told (a time today, "Kemarin", else the date).
-import { formatDate, formatNumber, formatTime, t } from '@bolusi/i18n';
+import { formatDate, formatDayTimeInText, formatNumber, formatTime, t } from '@bolusi/i18n';
 import {
   storeDayBounds,
   storeDayOf,
@@ -9,19 +9,30 @@ import {
   type ChatCardKind,
   type ChatConversation,
   type ChatEvent,
+  type ChatPresence,
+  type ChatQuote,
   type ChatRefusal,
 } from '@bolusi/schemas';
 
 import { aiDayName } from '../ai-limits/model.js';
 
+import { linkParts } from './links.js';
 import { mentionParts, type ChatBodyPart, type ChatMentionPerson } from './mentions.js';
-import { lineAcks, type ChatLineAction } from './rules.js';
-import type { ChatState } from './state.js';
+import {
+  forwardGone,
+  lineAcks,
+  memberRows,
+  messageReaders,
+  peerGone,
+  titleMatches,
+  type ChatLineAction,
+} from './rules.js';
+import { stagedIn, unsentWords, type ChatState } from './state.js';
 import { taskMark, type ChatTaskMark } from './tasks.js';
 import { drawnText } from './text.js';
 
 export { drawnText };
-import { inboxOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
+import { inboxOf, pinsOf, timelineOf, type ChatLine, type ChatTick } from './view.js';
 
 /** The names the words are made of, from the device's own directory. */
 export interface ChatNames {
@@ -79,6 +90,8 @@ export function eventText(
       return t('auth.chat.event.removed', { name, person: nameOf(names, me, event.userId) });
     case 'left':
       return t('auth.chat.event.left', { name });
+    case 'pinned':
+      return t('auth.chat.event.pinned', { name });
   }
 }
 
@@ -128,7 +141,9 @@ export function tickLabel(tick: ChatTick, line: ChatLine): string {
 
 /** What sending a refused message again is called: without its answer when that is what failed. */
 export function retryLabel(line: ChatLine): string {
-  return t(line.refused === 'notFound' ? 'auth.chat.retryPlain' : 'auth.chat.retry');
+  return t(
+    line.refused === 'notFound' && !line.forwarded ? 'auth.chat.retryPlain' : 'auth.chat.retry',
+  );
 }
 
 /** What an action on a message is called in its menu. */
@@ -224,6 +239,23 @@ export interface ChatInboxEntry {
   readonly muted: boolean;
   /** An unseen message here names the person. */
   readonly mentioned: boolean;
+  /** Marked unread, or they were just added: a dot where the count would stand. */
+  readonly marked: boolean;
+}
+
+/** What waits in a conversation's field, in one line: its words, else what is with them. */
+function draftText(state: ChatState, conversationId: string, now: number): string | null {
+  const { staged } = stagedIn(state, conversationId, now);
+  const words = unsentWords(state.drafts.get(conversationId), staged);
+  const said = saidOf(
+    words ?? '',
+    staged.photos.length,
+    false,
+    staged.video !== null,
+    staged.file?.name ?? null,
+    staged.card === null ? null : { ...staged.card, storeId: null },
+  );
+  return said === '' ? null : said;
 }
 
 export function inboxEntries(
@@ -231,7 +263,7 @@ export function inboxEntries(
   names: ChatNames,
   now: number,
 ): readonly ChatInboxEntry[] {
-  return inboxOf(state).map(({ conversation, last, unread, mentioned }) => {
+  return inboxOf(state).map(({ conversation, last, unread, mentioned, marked }) => {
     let preview = '';
     if (last !== null) {
       const text = lineText(last, state.userId, names);
@@ -253,13 +285,14 @@ export function inboxEntries(
       title: conversationTitle(conversation, state.userId, names),
       preview,
       previewQuiet: last !== null && (last.deleted || last.event !== null),
-      draft: state.drafts.get(conversation.id)?.replace(/\s+/g, ' ').trim() ?? null,
+      draft: draftText(state, conversation.id, now),
       tick: last?.tick ?? null,
       tickLabel: last === null || last.tick === null ? null : tickLabel(last.tick, last),
       time: last === null ? '' : listTime(last.arrivedAt, now),
       unread,
       muted: conversation.muted,
       mentioned: mentioned > 0,
+      marked: marked && unread === 0,
     };
   });
 }
@@ -267,6 +300,8 @@ export function inboxEntries(
 /** What one conversation's screen draws, top to bottom. */
 export type ChatEntry =
   | { readonly kind: 'day'; readonly key: string; readonly text: string }
+  /** "Pesan baru", over the first message not read when the conversation was opened. */
+  | { readonly kind: 'new'; readonly key: string; readonly text: string }
   | { readonly kind: 'note'; readonly key: string; readonly text: string }
   | {
       readonly kind: 'message';
@@ -283,7 +318,10 @@ export type ChatEntry =
       readonly announcement: ChatAnnouncement | null;
       /** The task the message was made into, in words; null for none. */
       readonly task: ChatTaskMark | null;
-      /** `text` cut at the people it names ("@Ani Wijayanti"), for the screen to mark them. */
+      /**
+       * `text` cut at the people it names ("@Ani Wijayanti"), web addresses and phone numbers, for
+       * the screen to mark them.
+       */
       readonly parts: readonly ChatBodyPart[];
       /** The message in one line for a reader or a bar over the field: the text, else "Foto". */
       readonly said: string;
@@ -328,11 +366,129 @@ export function announcementReaders(
   };
 }
 
+/** Who has read one of the person's own messages, by name, for "Info pesan". */
+export function readerNames(
+  state: ChatState,
+  line: ChatLine,
+  names: ChatNames,
+): { readonly read: readonly string[]; readonly waiting: readonly string[] } {
+  const { read, waiting } = messageReaders(state, line);
+  const named = (userIds: readonly string[]): readonly string[] =>
+    userIds
+      .map((userId) => nameOf(names, state.userId, userId))
+      .sort((a, b) => a.localeCompare(b, 'id'));
+  return { read: named(read), waiting: named(waiting) };
+}
+
+/** A quoted message in one line. */
+function quoteText(quote: ChatQuote): string {
+  return quote.deleted
+    ? t('auth.chat.deleted')
+    : drawnText(saidOf(quote.body, quote.photos, quote.voice, quote.video, quote.file, quote.card));
+}
+
+/** One message kept at the top of a conversation, in words. */
+export interface ChatPinEntry {
+  readonly messageId: string;
+  /** Its place, to go to it as a find is gone to. */
+  readonly seq: number;
+  readonly author: string;
+  readonly text: string;
+}
+
+/** What the bar under a conversation's title cycles through, the last pinned first. */
+export function pinEntries(
+  state: ChatState,
+  conversationId: string,
+  names: ChatNames,
+): readonly ChatPinEntry[] {
+  return pinsOf(state, conversationId).map(({ seq, message }) => ({
+    messageId: message.id,
+    seq,
+    author: nameOf(names, state.userId, message.authorId),
+    text: quoteText(message),
+  }));
+}
+
+/**
+ * The conversations a message can be sent on to, as rows in the list's own order: every one the
+ * person can still write in whose name has what was typed.
+ */
+export function forwardTargets(
+  state: ChatState,
+  names: ChatNames,
+  query: string,
+  now: number,
+): readonly ChatInboxEntry[] {
+  const closed = new Set(
+    [...state.conversations.values()].filter((one) => peerGone(state, one)).map(({ id }) => id),
+  );
+  return inboxEntries(state, names, now).filter(
+    (entry) => !closed.has(entry.id) && titleMatches(entry.title, query),
+  );
+}
+
+/** The first of a person's names: the line about who types is short. */
+const firstNameOf = (names: ChatNames, userId: string): string =>
+  names.person(userId)?.trim().split(/\s+/)[0] ?? '…';
+
+/** Who types in a conversation, in words; null when nobody does. */
+export function typingText(
+  typing: readonly string[],
+  kind: ChatConversation['kind'],
+  names: ChatNames,
+): string | null {
+  const [first, second, ...more] = typing;
+  if (first === undefined) return null;
+  if (kind === 'direct') return t('auth.chat.presence.typing');
+  const name = firstNameOf(names, first);
+  if (second === undefined) return t('auth.chat.presence.typingOne', { name });
+  if (more.length === 0) {
+    return t('auth.chat.presence.typingTwo', { name, other: firstNameOf(names, second) });
+  }
+  return t('auth.chat.presence.typingMany', { count: typing.length });
+}
+
+/**
+ * The line under an open conversation's title about who is there now: who types, else whether the
+ * other person of a one-to-one chat is here or when they last were. Null when neither is known.
+ */
+export function presenceText(
+  presence: ChatPresence | null,
+  kind: ChatConversation['kind'],
+  names: ChatNames,
+  now: number,
+): string | null {
+  if (presence === null) return null;
+  const typing = typingText(presence.typing, kind, names);
+  if (typing !== null) return typing;
+  if (presence.peer === null) return null;
+  return presence.peer.online
+    ? t('auth.chat.presence.online')
+    : t('auth.chat.presence.last', { when: formatDayTimeInText(presence.peer.seenAt, now) });
+}
+
+/** Plain words cut at what can be pressed. An address is drawn as typed, never with other dashes. */
+function linkedParts(words: string): readonly ChatBodyPart[] {
+  return linkParts(words).map(({ text, link }) =>
+    link === null
+      ? { text: drawnText(text), mention: false }
+      : {
+          // A number stays whole on one line.
+          text: link.kind === 'web' ? text : drawnText(text).replace(/ /g, '\u00a0'),
+          mention: false,
+          link,
+        },
+  );
+}
+
 export function conversationEntries(
   state: ChatState,
   conversationId: string,
   names: ChatNames,
   now: number,
+  /** The message "Pesan baru" stands over (view.ts `firstUnread`), or null for no such line. */
+  newFrom: string | null = null,
 ): readonly ChatEntry[] {
   const conversation = state.conversations.get(conversationId);
   const named = conversation !== undefined && conversation.kind !== 'direct';
@@ -346,6 +502,10 @@ export function conversationEntries(
       day = lineDay;
       previous = null;
       entries.push({ kind: 'day', key: `day:${lineDay}`, text: dayHeading(line.arrivedAt, now) });
+    }
+    if (line.id === newFrom) {
+      entries.push({ kind: 'new', key: 'new', text: t('auth.chat.newLine') });
+      previous = null;
     }
     if (line.event !== null) {
       entries.push({
@@ -387,9 +547,9 @@ export function conversationEntries(
       parts: line.deleted
         ? [{ text: t('auth.chat.deleted'), mention: false }]
         : mentionParts(
-            drawnText(line.body),
+            line.body,
             line.mentions.flatMap((userId) => names.person(userId) ?? []),
-          ).map((part) =>
+          ).flatMap((part) =>
             part.mention
               ? {
                   // A name stays whole on one line.
@@ -400,7 +560,7 @@ export function conversationEntries(
                     part.text.slice(1).toLocaleLowerCase('id') ===
                       (names.person(state.userId) ?? '').trim().toLocaleLowerCase('id'),
                 }
-              : part,
+              : linkedParts(part.text),
           ),
       said: line.deleted
         ? t('auth.chat.deleted')
@@ -422,22 +582,16 @@ export function conversationEntries(
           : {
               messageId: line.quote.id,
               author: nameOf(names, state.userId, line.quote.authorId),
-              text: line.quote.deleted
-                ? t('auth.chat.deleted')
-                : drawnText(
-                    saidOf(
-                      line.quote.body,
-                      line.quote.photos,
-                      line.quote.voice,
-                      line.quote.video,
-                      line.quote.file,
-                      line.quote.card,
-                    ),
-                  ),
+              text: quoteText(line.quote),
             },
       time: lineTime(line, now),
       tickLabel: line.tick === null ? null : tickLabel(line.tick, line),
-      refusal: line.refused === null ? null : refusalText(line.refused),
+      refusal:
+        line.refused === null
+          ? null
+          : forwardGone(line)
+            ? t('auth.chat.refused.forwardGone')
+            : refusalText(line.refused),
     });
     previous = line;
   }
@@ -453,15 +607,15 @@ export function fileSize(sizeBytes: number): string {
 
 /** The people who can be named in a conversation: everyone in it but the person, where it is not one to one. */
 export function mentionPeople(
+  state: ChatState,
   conversation: ChatConversation,
-  me: string,
-  names: ChatNames,
 ): readonly ChatMentionPerson[] {
   if (conversation.kind === 'direct') return [];
-  const people: ChatMentionPerson[] = [];
-  for (const member of conversation.members) {
-    const name = member.userId === me ? null : names.person(member.userId);
-    if (name !== null && name.trim() !== '') people.push({ userId: member.userId, name });
-  }
-  return people;
+  const rows = new Map(memberRows(state, conversation).map((row) => [row.userId, row]));
+  return conversation.members.flatMap(({ userId }) => {
+    const row = rows.get(userId);
+    return row === undefined || row.me || !state.people.has(userId) || row.name.trim() === ''
+      ? []
+      : [{ userId, name: row.name, about: row.about }];
+  });
 }
