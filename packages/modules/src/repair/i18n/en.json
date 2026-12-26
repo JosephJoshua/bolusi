@@ -1666,6 +1666,14 @@
     "recurring": {
       "title": "Regular costs to record"
     },
+    "handover": {
+      "title": "Cash for the owner",
+      "ask": "Did you receive it?"
+    },
+    "handoverMissing": {
+      "title": "Cash not received",
+      "flagged": "Money not received yet."
+    },
     "thr": {
       "title": "THR",
       "what": "THR for {name}"

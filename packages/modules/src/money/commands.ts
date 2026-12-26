@@ -45,6 +45,7 @@ import { feeRateSetPayload } from './bank-fees.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import {
   zAccountRef,
+  zSettledFrom,
   zAmount,
   zSlipTotal,
   zPaymentAccountRef,
@@ -396,7 +397,8 @@ export const checkPaymentInput = z
   .strict();
 
 /**
- * An owner ticks a non-cash payment off against the statement, or flags it as not there; `null`
+ * An owner ticks a non-cash payment off against the statement, or flags it as not there, or says
+ * whether cash handed to them reached them; `null`
  * takes an answer back (Batalkan), so the payment waits for a check again.
  */
 export function checkPaymentHandler(
@@ -410,12 +412,13 @@ export function checkPaymentHandler(
 }
 
 export const writeOffDepositInput = z
-  .object({ depositId: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .object({ depositId: zUuid, amount: zAmount, account: zSettledFrom, reason: zReason })
   .strict();
 
 /**
- * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement as the
- * store's loss. Its amount and bank account are the deposit's, as the rule checks.
+ * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement, or cash
+ * handed to them that never came, as the store's loss. Its amount and account are the deposit's
+ * (`settledFrom`), as the rule checks.
  */
 export function writeOffDepositHandler(
   input: z.output<typeof writeOffDepositInput>,

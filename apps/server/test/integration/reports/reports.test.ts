@@ -3853,6 +3853,207 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
   expect(audit).toHaveLength(6);
 });
 
+test('Pajak counts omzet before discounts, and nothing that was returned, cancelled or given back', async () => {
+  h.clock.set(Date.UTC(2026, 0, 1, 1));
+  const { p, storeA, line, report } = await setup();
+  h.clock.set(Date.UTC(2026, 2, 3, 1));
+  await h.idb.db
+    .insertInto('taxSettings')
+    .values({
+      tenantId: p.tenantId,
+      form: 'personalPt',
+      pkp: false,
+      finalUntil: null,
+      updatedAt: '0',
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  const scope = { tenantId: p.tenantId, storeId: storeA };
+  const day = (month: number, date: number) => Date.UTC(2026, month - 1, date, 2);
+  let n = 100;
+  /** A money record on a document with its two lines: the debit and the credit account. */
+  const entry = async (
+    kind: string,
+    document: { kind: string; id: string },
+    at: number,
+    amount: number,
+    [debit, credit]: readonly [string, string],
+  ) => {
+    const id = uuidv7(at + (n += 1));
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        ...scope,
+        id,
+        kind,
+        documentKind: document.kind,
+        documentId: document.id,
+        account: kind === 'charge_recorded' ? credit : null,
+        amount: String(amount),
+        createdAt: String(at),
+        createdBy: p.ownerUserId,
+      })
+      .execute();
+    await line(storeA, debit, at, amount, 0, document.id, id);
+    await line(storeA, credit, at, 0, amount, document.id, id);
+  };
+  const SOLD = ['receivable', 'sales_revenue'] as const;
+  const OFF_SALE = ['sales_revenue', 'receivable'] as const;
+  const BILLED = ['receivable', 'service_revenue'] as const;
+  const OFF_BILL = ['revenue_adjustment', 'receivable'] as const;
+  const REFUND = ['receivable', 'cash'] as const;
+
+  /** Four of one item at 25.000 with 10.000 off and a paket saving 10.000: 80.000 to pay. */
+  const item = uuidv7(day(1, 1));
+  const sale = async (at: number, cancelledAt?: number) => {
+    const id = uuidv7(at + (n += 1));
+    await h.idb.db
+      .insertInto('salesSales')
+      .values({
+        ...scope,
+        id,
+        saleNumber: `J-${String(n)}`,
+        customerId: null,
+        categoryId: p.tenantId,
+        total: '80000',
+        discount: '10000',
+        pieces: 4,
+        soldBy: p.ownerUserId,
+        soldAt: String(at),
+        ...(cancelledAt === undefined
+          ? {}
+          : { cancelledBy: p.ownerUserId, cancelledAt: String(cancelledAt) }),
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('salesSaleLines')
+      .values({
+        ...scope,
+        saleId: id,
+        position: 0,
+        itemId: item,
+        name: '',
+        qty: 4,
+        unitPrice: '25000',
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('salesSalePakets')
+      .values({
+        ...scope,
+        saleId: id,
+        position: 0,
+        paketId: uuidv7(at),
+        name: 'Paket',
+        count: 2,
+        saving: '5000',
+      })
+      .execute();
+    const document = { kind: 'sales.sale', id };
+    await entry('charge_recorded', document, at, 80_000, SOLD);
+    return document;
+  };
+  const ticket = async (at: number, outcome: 'repaired' | 'cancelled', discount: number) => {
+    const id = uuidv7(at + (n += 1));
+    await h.idb.db
+      .insertInto('repairTickets')
+      .values({
+        ...scope,
+        id,
+        ticketNumber: `K-${String(n)}`,
+        customerId: uuidv7(at),
+        deviceBrand: 'Samsung',
+        deviceModel: 'A55',
+        deviceColor: '',
+        complaint: 'LCD',
+        intakeNotes: '',
+        checklistJson: '[]',
+        peripheralsJson: '[]',
+        location: 'returned',
+        outcome,
+        quoteTotal: String(300_000 - discount),
+        createdAt: String(at),
+        createdBy: p.ownerUserId,
+        updatedAt: String(at),
+      })
+      .execute();
+    for (const [kind, amount, status] of [
+      ['labour', 300_000, 'intake'],
+      ['discount', -discount, 'applied'],
+      ['discount', -7_000, 'declined'],
+    ] as const) {
+      await h.idb.db
+        .insertInto('repairQuoteLines')
+        .values({
+          ...scope,
+          id: uuidv7(at + (n += 1)),
+          ticketId: id,
+          kind,
+          description: '',
+          amount: String(amount),
+          status,
+          createdBy: p.ownerUserId,
+          createdAt: String(at),
+        })
+        .execute();
+    }
+    return { kind: 'repair.ticket', id };
+  };
+  const omzet = async () => {
+    const { body } = await report(p.ownerUserId, {
+      report: 'tax',
+      from: '2026-01-01',
+      to: '2026-02-28',
+    });
+    return body.tables[0]!.rows.map((row) => row.values[0]);
+  };
+
+  // January: a sale of 100.000 before what was taken off it, and a servisan of 300.000.
+  const sold = await sale(day(1, 10));
+  const repaired = await ticket(day(1, 11), 'repaired', 40_000);
+  await entry('charge_recorded', repaired, day(1, 11), 260_000, BILLED);
+  expect(await omzet()).toEqual([400_000, 0]);
+
+  // One of the four comes back in February: 25.000 less omzet, though 20.000 of it was charged.
+  const back = uuidv7(day(2, 2));
+  await h.idb.db
+    .insertInto('salesReturns')
+    .values({
+      ...scope,
+      id: back,
+      saleId: sold.id,
+      amount: '20000',
+      reason: 'Salah tipe',
+      returnedBy: p.ownerUserId,
+      returnedAt: String(day(2, 2)),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('salesReturnLines')
+    .values({ ...scope, returnId: back, saleId: sold.id, itemId: item, qty: 1, damaged: 0 })
+    .execute();
+  await entry('charge_reduced', sold, day(2, 2), 20_000, OFF_SALE);
+  expect(await omzet()).toEqual([400_000, -25_000]);
+
+  // Taken off a bill later is a discount too; money given back with it is not.
+  await entry('charge_reduced', repaired, day(2, 3), 15_000, OFF_BILL);
+  await entry('charge_reduced', sold, day(2, 4), 5_000, OFF_SALE);
+  expect(await omzet()).toEqual([400_000, -25_000]);
+  await entry('charge_reduced', repaired, day(2, 5), 30_000, OFF_BILL);
+  await entry('refund_paid', repaired, day(2, 5), 30_000, REFUND);
+  expect(await omzet()).toEqual([400_000, -55_000]);
+
+  // A sale cancelled the month after is omzet of neither month in the end, and a cancelled
+  // servisan counts its fee only.
+  const cancelled = await sale(day(1, 20), day(2, 6));
+  await entry('charge_reduced', cancelled, day(2, 6), 80_000, OFF_SALE);
+  expect(await omzet()).toEqual([500_000, -155_000]);
+  const stopped = await ticket(day(2, 7), 'cancelled', 40_000);
+  await entry('charge_recorded', stopped, day(2, 7), 50_000, ['receivable', 'cancel_fee_revenue']);
+  await entry('charge_reduced', stopped, day(2, 8), 20_000, OFF_BILL);
+  expect(await omzet()).toEqual([500_000, -125_000]);
+});
+
 /** The op that made (or with `voided` cancelled) a record, as the server took it at `receivedAt`. */
 let opSeq = 0;
 async function took(

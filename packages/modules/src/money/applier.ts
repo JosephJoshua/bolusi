@@ -662,8 +662,8 @@ export const bookVoidedApplier: ProjectionApplier<MoneyDatabase> = async (db, op
 };
 
 /**
- * A payment, a bank deposit or a card settlement ticked off against the statement: the latest check stands, and a
- * null one takes the answer back. A check on a payment this
+ * A payment, a bank deposit or a card settlement ticked off against the statement, or cash an owner
+ * says was handed to them or not: the latest check stands, and a null one takes the answer back. A check on a payment this
  * store does not have changes nothing; the rule refuses it.
  */
 export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
@@ -680,7 +680,7 @@ export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db
     .where((eb) =>
       eb.or([
         eb('kind', 'in', ['payment_received', 'card_settled']),
-        eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', '=', 'deposit')]),
+        eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', 'in', ['deposit', 'withdrawal'])]),
       ]),
     )
     .execute();

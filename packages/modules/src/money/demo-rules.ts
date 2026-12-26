@@ -22,6 +22,7 @@ import {
   DEPOSIT_SETTLING_KINDS,
   DRAWER_KIND,
   goesThroughAccount,
+  handedToOwner,
   hasCategory,
   isCashOut,
   MONEY_PERMISSION,
@@ -705,7 +706,25 @@ function refundMoney(book: DemoBook, input: Input): void {
   );
 }
 
+/** An owner's answer to cash handed to them, as the rule judges it. */
+function answerHandover(book: DemoBook, entry: DemoEntry, outcome: unknown): void {
+  if (!book.isOwner(book.actor())) {
+    throw MONEY_REFUSALS.refuse('depositOwnersOnly', { code: 'PERMISSION_DENIED' });
+  }
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  if (entry.drawer !== null && kindOf(book, entry.drawer, true) !== DRAWER_KIND) {
+    throw MONEY_REFUSALS.refuse('notCheckable');
+  }
+  if (entry.createdBy === book.actor()) throw refuse('ownEntry');
+  if (entry.checkedOutcome === outcome) throw MONEY_REFUSALS.refuse('alreadyChecked');
+  if (settledDeposits(book).has(entry.id)) {
+    throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+  }
+}
+
 function checkPayment(book: DemoBook, input: Input): void {
+  const handed = book.entries.find((e) => e.id === input['entryId'] && handedToOwner(e));
+  if (handed !== undefined) return answerHandover(book, handed, input['outcome']);
   const entry = book.entries.find((e) => e.id === input['entryId'] && statementChecked(e));
   if (entry === undefined) throw refuse('paymentNotFound');
   if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');

@@ -1941,7 +1941,7 @@
         "person": "Omzet sampai Rp 500 juta setahun tidak kena pajak, dihitung sejak Januari.",
         "final": "PPh final 0,5% dari omzet, disetor paling lambat tanggal 15 bulan berikutnya.",
         "general": "Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.",
-        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
+        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko, sebelum diskon."
       }
     },
     "busiest": "Paling ramai pukul {hour}.",

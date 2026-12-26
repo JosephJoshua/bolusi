@@ -1941,7 +1941,7 @@
         "person": "The first Rp 500 million of turnover each year is tax-free, counted from January.",
         "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
-        "omzet": "Turnover is repair income, goods sold and other income from every store."
+        "omzet": "Turnover is repair income, goods sold and other income from every store, before discounts."
       }
     },
     "busiest": "Busiest at {hour}.",

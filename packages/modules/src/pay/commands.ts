@@ -11,7 +11,8 @@ import { zMediaRef, zStoreDay } from '@bolusi/schemas';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 import { seesExpected } from '../money/kas.js';
-import { MONEY_ENTRY_ENTITY, MONEY_OP, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { MONEY_ENTRY_ENTITY, MONEY_OP, movesNoStoreMoney } from '../money/constants.js';
+import { zSettledFrom } from '../money/operations.js';
 import { drawerForMoveQuery } from '../money/queries.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import { zOptionalText } from '../shared/optional-text.js';
@@ -53,7 +54,7 @@ import {
   type TaxContext,
   type TaxMethod,
 } from './pph21.js';
-import { zAdvanceAccount, zPayAccount, zPayOutAccount } from './operations.js';
+import { zGivenAccount, zPayAccount, zPayOutAccount } from './operations.js';
 import {
   zAttendanceKind,
   zGraceMinutes,
@@ -82,7 +83,7 @@ async function requireCashInDrawer(
   account: string,
   amount: number,
 ): Promise<void> {
-  if (account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance) return;
+  if (movesNoStoreMoney(account)) return;
   if (
     !seesExpected(
       (permission) => ctx.colleagueHasPermission(ctx.userId, permission),
@@ -412,7 +413,7 @@ export const giveAdvanceInput = z
   .object({
     userId: zUserId,
     amount: zAmount,
-    account: zAdvanceAccount,
+    account: zGivenAccount,
     reason: zReason,
     installment: zAmount,
   })
@@ -449,16 +450,16 @@ export const kasbonFromDepositInput = z
     /** Whoever deposited it, who owes it now. */
     userId: zUserId,
     amount: zAmount,
-    /** The deposit's bank account, which the kasbon takes it back off. */
-    account: zPayAccount,
+    /** Where the deposit was said to be (money's `settledFrom`), which the kasbon takes it off. */
+    account: zSettledFrom,
     reason: zReason,
   })
   .strict();
 
 /**
- * "Jadikan kasbon": a deposit an owner found missing from the statement becomes a kasbon for
- * whoever deposited it, owed back whole. One unit (core op-units.ts): the kasbon's money off the
- * bank account, its record in Gaji, and the note on its money naming the deposit it settles.
+ * "Jadikan kasbon": a deposit an owner found missing from the statement, or cash handed to them that
+ * never came, becomes a kasbon for whoever deposited it, owed back whole. One unit (core
+ * op-units.ts): the kasbon's money off where the deposit was said to be, its record in Gaji, and the note on its money naming the deposit it settles.
  */
 export function kasbonFromDepositHandler(
   input: z.output<typeof kasbonFromDepositInput>,

@@ -1,7 +1,8 @@
 // Pajak (product-scope.md, "Laporan and Pembukuan"; optional, off by default): each month of the
 // year's omzet and the PPh final 0.5% on it (PP 55/2022 as changed by PP 20/2026), paid by the
-// 15th of the month after. Omzet is what Laba rugi counts as earned: servis, goods sold and other
-// income, every store together, since the business is one taxpayer. An individual's first
+// 15th of the month after. Omzet is what Laba rugi counts as earned before discounts
+// (tax-discounts.ts): servis, goods sold and other income, every store together, since the business
+// is one taxpayer. An individual's first
 // Rp 500 juta of a year is free, counted from January. A CV, PT or koperasi past its last year of
 // PPh final pays the general rate, which is not counted here: the table shows its omzet only.
 import {
@@ -25,6 +26,7 @@ import { sql } from 'kysely';
 import { ALL_STORES, standingCloses } from './months.js';
 import { summed } from './profit.js';
 import { periodsOf, type ReportScope } from './tables.js';
+import { discountsOf } from './tax-discounts.js';
 
 const REVENUE_ACCOUNTS = [...PROFIT_ACCOUNTS].flatMap(([account, line]) =>
   line === 'revenue' ? [account] : [],
@@ -96,7 +98,8 @@ export async function saveTaxSettings(
 }
 
 /**
- * What came in over the days, as the tax counts it: servisan, sales and other income. A phone one
+ * What came in over the days, as the tax counts it: servisan, sales and other income, before
+ * discounts. A phone one
  * of the business's stores repaired for another is billed between the two, which is no omzet: the
  * customer's own servisan is counted at the store that took it in.
  */
@@ -125,7 +128,8 @@ async function omzetOf(
     (lines.get('revenue') ?? 0) -
     Number(between.amount) +
     (lines.get('sales') ?? 0) +
-    (lines.get('otherIncome') ?? 0)
+    (lines.get('otherIncome') ?? 0) +
+    (await discountsOf(db, allStores, period))
   );
 }
 

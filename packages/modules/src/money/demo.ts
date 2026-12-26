@@ -63,6 +63,8 @@ import {
   SYSTEM_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_SETTLING_KINDS,
+  handedToOwner,
+  settledFrom,
   isCashOut,
   MONEY_CONFLICT_KEY,
   MONEY_PERMISSION,
@@ -548,6 +550,27 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             receipt: demoSlip(lastNight),
           }),
         ]),
+    // Cash taken out for the owner: one the owner has yet to say they got, one they say never came.
+    entry({
+      kind: 'cash_moved',
+      subKind: 'withdrawal',
+      amount: 750_000,
+      reason: 'Dititip ke pemilik',
+      createdBy: 'u-siti',
+      createdAt: lastNight - 4 * HOUR,
+    }),
+    entry({
+      kind: 'cash_moved',
+      subKind: 'withdrawal',
+      amount: 400_000,
+      reason: 'Diantar ke rumah',
+      createdBy: 'u-siti',
+      createdAt: lastNight - 52 * HOUR,
+      checkedOutcome: 'missing',
+      checkedBy: 'u-andi',
+      checkedByName: options.nameOf?.('u-andi') ?? null,
+      checkedAt: lastNight - 28 * HOUR,
+    }),
     entry({
       id: DEMO_COST_ENTRY_ID,
       kind: 'cash_moved',
@@ -1032,7 +1055,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     const deposit = entries.find((e) => e.id === depositId);
     if (
       deposit?.kind !== 'cash_moved' ||
-      deposit.subKind !== 'deposit' ||
+      (deposit.subKind !== 'deposit' && !handedToOwner(deposit)) ||
       deposit.voidedAt !== null ||
       deposit.checkedOutcome !== 'missing'
     ) {
@@ -1041,7 +1064,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     if (depositSettled(depositId)) {
       throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
     }
-    if (deposit.amount !== settles.amount || deposit.account !== settles.account) {
+    if (deposit.amount !== settles.amount || settledFrom(deposit) !== settles.account) {
       throw MONEY_REFUSALS.refuse('depositMismatch', { code: 'VALIDATION_FAILED' });
     }
     return deposit;
@@ -1663,6 +1686,22 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               .map(rowOf),
           );
         }
+        case 'cashHandovers':
+          // As the query: cash for the owner out of a drawer, not the reader's own, still to answer.
+          return page(
+            entries
+              .filter(
+                (e) =>
+                  handedToOwner(e) &&
+                  e.voidedAt === null &&
+                  e.createdBy !== options.actor() &&
+                  e.checkedOutcome !== 'matched' &&
+                  drawerRows.some((row) => row.ref === (e.drawer ?? CASH_ACCOUNT)) &&
+                  !depositSettled(e.id),
+              )
+              .sort((a, b) => a.createdAt - b.createdAt)
+              .map(rowOf),
+          );
         case 'drawerUntouched':
           return page([{ untouched: drawer(String(input['drawer'])).untouched }]);
         case 'cardMachines':
@@ -1999,7 +2038,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const entryId = add({
             kind: 'deposit_loss_recorded',
             amount: deposit.amount,
-            account: deposit.account,
+            account: settledFrom(deposit),
             reason: String(input['reason']).trim(),
             relatedEntryId: deposit.id,
           });

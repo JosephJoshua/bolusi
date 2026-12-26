@@ -97,6 +97,7 @@ import {
   createOpenBalancesQuery,
   paymentAccountsQuery,
   paymentChecksQuery,
+  cashHandoversQuery,
   storeStartQuery,
   paidTwiceQuery,
 } from './queries.js';
@@ -392,6 +393,7 @@ function moneyManifest(
       depositUses: depositUsesQuery,
       moneyEntries: createMoneyEntriesQuery(payouts),
       paymentChecks: paymentChecksQuery,
+      cashHandovers: cashHandoversQuery,
       cardMachines: cardMachinesQuery,
       cardSettlements: cardSettlementsQuery,
       cardPayments: cardPaymentsQuery,

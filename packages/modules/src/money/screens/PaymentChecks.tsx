@@ -391,7 +391,8 @@ const SETTLE_LABEL = {
  * Selesaikan setoran: a deposit the owner found missing becomes a kasbon for whoever deposited it,
  * or the store's loss, with why. It asks once more before it is recorded.
  */
-function SettleDepositStep({
+/** An owner settles a deposit found missing, or cash that never reached them. */
+export function SettleDepositStep({
   chrome,
   entry,
   accounts,

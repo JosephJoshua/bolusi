@@ -147,6 +147,7 @@
     "cashIn": "Cash · {drawer}",
     "ownerFunds": "Owner’s own money",
     "beforeBolusi": "Owed before Bolusi",
+    "handedToOwner": "Cash handed to the owner",
     "fromSalary": "Taken off pay",
     "writtenOff": "Written off by the owner",
     "customerDeposits": "Deposit",
@@ -670,6 +671,19 @@
     "openHintBlind": "QRIS, EDC and transfer",
     "banks": "Account balances by Bolusi",
     "banksHint": "Includes QRIS not paid out yet. Check it with the bank file."
+  },
+  "handover": {
+    "received": "I got it",
+    "notYet": "Not yet",
+    "doneReceived": "{amount} received.",
+    "doneNotYet": "{amount} not received yet.",
+    "kasbonHint": "{name} owes the store {amount}.",
+    "lossHint": "{amount} is recorded as a store loss.",
+    "ask": "Did you receive this money?",
+    "on": "Handed over",
+    "flagged": "Marked as not received",
+    "settle": "Money is lost",
+    "about": "Note"
   },
   "checks": {
     "title": "Check statement",

@@ -4478,7 +4478,7 @@ export function demoRepairRuntime(
       statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
-      colleagueHasPermission: () => false,
+      colleagueHasPermission: may,
       limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `m-new-${String(Math.random()).slice(2, 10)}`,
       stores: () => Promise.resolve(DEMO_STORES),

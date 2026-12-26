@@ -393,7 +393,8 @@ const SETTLE_LABEL = {
  * Selesaikan setoran: a deposit the owner found missing becomes a kasbon for whoever deposited it,
  * or the store's loss, with why; asked once more before it is recorded.
  */
-function SettleDepositDialog({
+/** An owner settles a deposit found missing, or cash that never reached them. */
+export function SettleDepositDialog({
   entry,
   accounts,
   onClose,
@@ -435,7 +436,7 @@ function SettleDepositDialog({
             testId={`${testId}.choice`}
           />
         )}
-        <p className="text-body text-text" data-testid={`${testId}.hint`}>
+        <p className="text-body text-text" data-testid={`${testId}.effect`}>
           {form.hint}
         </p>
         <TextArea

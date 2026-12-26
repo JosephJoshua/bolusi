@@ -147,6 +147,7 @@
     "cashIn": "Tunai · {drawer}",
     "ownerFunds": "Uang pribadi pemilik",
     "beforeBolusi": "Sudah ada sebelum Bolusi",
+    "handedToOwner": "Uang yang disetor ke pemilik",
     "fromSalary": "Dipotong dari gaji",
     "writtenOff": "Dihapus pemilik",
     "customerDeposits": "Titipan",
@@ -670,6 +671,19 @@
     "openHintBlind": "QRIS, EDC, dan transfer",
     "banks": "Saldo rekening menurut Bolusi",
     "banksHint": "Termasuk QRIS yang belum masuk rekening. Cocokkan dengan file mutasi."
+  },
+  "handover": {
+    "received": "Sudah terima",
+    "notYet": "Belum",
+    "doneReceived": "{amount} sudah diterima.",
+    "doneNotYet": "{amount} belum diterima.",
+    "kasbonHint": "{name} berutang {amount} ke toko.",
+    "lossHint": "{amount} dicatat sebagai kerugian toko.",
+    "ask": "Uang ini sudah Anda terima?",
+    "on": "Disetor",
+    "flagged": "Ditandai belum diterima",
+    "settle": "Uang hilang",
+    "about": "Keterangan"
   },
   "checks": {
     "title": "Cocokkan mutasi",

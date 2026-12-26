@@ -8,7 +8,13 @@ import { formatDayInText, formatDayTime, formatMoney, joinFactsWhole } from '@bo
 import { useState } from 'react';
 
 import type { CardSettlementRow } from './card-settlements.js';
-import { MONEY_PERMISSION, type PaymentCheckOutcome } from './constants.js';
+import {
+  CASH_ACCOUNT,
+  handedToOwner,
+  MONEY_PERMISSION,
+  settledFrom,
+  type PaymentCheckOutcome,
+} from './constants.js';
 import { tm } from './i18n.js';
 import { accountLabel, CASH_MOVE_LABEL, firstSlipLine } from './kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
@@ -205,9 +211,18 @@ export function checkLine(
   customer: string | null,
 ): CheckLine {
   const state = entry.checkedOutcome ?? 'open';
-  const method = accountLabel(entry.account ?? '', accounts, []);
+  // Cash handed to the owner came out of a drawer; everything else went into an account.
+  const handed = handedToOwner(entry);
+  const method = accountLabel(
+    handed ? (entry.drawer ?? CASH_ACCOUNT) : (entry.account ?? ''),
+    accounts,
+    [],
+  );
   const deposit = entry.kind === 'cash_moved';
-  const title = customer ?? entry.documentLabel ?? (deposit ? tm(CASH_MOVE_LABEL.deposit) : method);
+  const title =
+    customer ??
+    entry.documentLabel ??
+    (deposit ? tm(handed ? CASH_MOVE_LABEL.withdrawal : CASH_MOVE_LABEL.deposit) : method);
   const facts = [
     joinFactsWhole(present([title === method ? null : method, formatDayTime(entry.createdAt)])),
     joinFactsWhole(
@@ -526,7 +541,10 @@ export function cardPaymentLine(
   };
 }
 
-/** How an owner settles a deposit found missing: a kasbon for whoever deposited it, or a loss. */
+/**
+ * How an owner settles a deposit found missing, or cash handed to them that never came: a kasbon
+ * for whoever deposited it, or a loss.
+ */
 export type DepositSettlement = 'kasbon' | 'loss';
 
 /** A deposit flagged missing on the statement, which an owner may settle. */
@@ -584,7 +602,17 @@ export function useSettleDeposit(
   const [confirming, setConfirming] = useState(false);
   const name = entry.createdByName ?? '';
   const amount = formatMoney(entry.amount);
-  const account = accountLabel(entry.account ?? '', accounts, []);
+  const from = settledFrom(entry);
+  const account = accountLabel(from ?? '', accounts, []);
+  const handed = handedToOwner(entry);
+  const hint =
+    choice === 'kasbon'
+      ? handed
+        ? tm('money.handover.kasbonHint', { name, amount })
+        : tm('money.checks.settle.kasbonHint', { name, amount, account })
+      : handed
+        ? tm('money.handover.lossHint', { amount })
+        : tm('money.checks.settle.lossHint', { amount, account });
   const gap = reason.trim() === '' ? tm('money.checks.settle.reasonFirst') : null;
   return {
     choices,
@@ -592,21 +620,18 @@ export function useSettleDeposit(
     setChoice,
     reason,
     setReason,
-    hint:
-      choice === 'kasbon'
-        ? tm('money.checks.settle.kasbonHint', { name, amount, account })
-        : tm('money.checks.settle.lossHint', { amount, account }),
+    hint,
     gap,
     confirm:
       choice === 'kasbon'
         ? {
             title: tm('money.checks.settle.confirmKasbon', { name, amount }),
-            message: tm('money.checks.settle.confirmMessage'),
+            message: handed ? hint : tm('money.checks.settle.confirmMessage'),
             label: tm('money.checks.settle.kasbon'),
           }
         : {
             title: tm('money.checks.settle.confirmLoss', { amount }),
-            message: tm('money.checks.settle.confirmMessage'),
+            message: handed ? hint : tm('money.checks.settle.confirmMessage'),
             label: tm('money.checks.settle.loss'),
           },
     confirming,
@@ -617,9 +642,9 @@ export function useSettleDeposit(
     runner,
     save: () => {
       setConfirming(false);
-      if (gap !== null || entry.account === null) return;
+      if (gap !== null || from === null) return;
       const depositId = entry.id;
-      const settle = { amount: entry.amount, account: entry.account, reason: reason.trim() };
+      const settle = { amount: entry.amount, account: from, reason: reason.trim() };
       void runner
         .run(async () => {
           if (choice === 'kasbon' && kasbon !== undefined) {

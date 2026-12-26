@@ -2264,7 +2264,7 @@ const source = {
             general:
               'Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.',
             omzet:
-              'Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko.',
+              'Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko, sebelum diskon.',
           },
         },
         busiest: 'Paling ramai pukul {hour}.',
@@ -5427,7 +5427,8 @@ export const resources = {
               final: 'PPh final is 0.5% of turnover, paid by the 15th of the next month.',
               general:
                 'This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.',
-              omzet: 'Turnover is repair income, goods sold and other income from every store.',
+              omzet:
+                'Turnover is repair income, goods sold and other income from every store, before discounts.',
             },
           },
           busiest: 'Busiest at {hour}.',

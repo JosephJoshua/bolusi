@@ -247,3 +247,83 @@ test('a missing deposit written off as a loss, by an owner only, closes it', asy
     [BANK, 0, 300_000],
   ]);
 });
+
+test('cash handed to the owner is answered by an owner only, never their own, and settled off what they took', async () => {
+  const { owner, cashier, manager } = await missingDeposit(7403);
+  const HANDED = 0xa0;
+  const handed = (n: number) =>
+    money(
+      'money.cash_moved',
+      n,
+      {
+        kind: 'withdrawal',
+        amount: 250_000,
+        reason: 'Untuk pemilik',
+        account: null,
+        category: null,
+        receipt: null,
+      },
+      3,
+    );
+  const answer = (n: number, outcome: string | null) =>
+    money('money.payment_checked', n, { outcome });
+  expect(await cashier.push([handed(HANDED)])).toEqual([accepted]);
+  // A Manajer given Cocokkan mutasi received nothing, and an owner does not confirm their own.
+  expect(await manager.push([answer(HANDED, 'matched')])).toEqual([
+    rejected('money.refusal.depositOwnersOnly'),
+  ]);
+  expect(await owner([handed(0xa1)])).toEqual([accepted]);
+  expect(await owner([answer(0xa1, 'matched')])).toEqual([rejected('money.refusal.ownEntry')]);
+
+  const off = (n: number, account: string) =>
+    money(
+      'money.deposit_loss_recorded',
+      n,
+      { deposit: id(HANDED), amount: 250_000, account, reason: 'Hilang' },
+      2,
+    );
+  expect(await owner([off(0xa2, 'owner_draw')])).toEqual([
+    rejected('money.refusal.depositNotMissing'),
+  ]);
+  expect(await owner([answer(HANDED, 'missing')])).toEqual([accepted]);
+  expect(await manager.push([off(0xa3, 'owner_draw')])).toEqual([
+    rejected('money.refusal.depositOwnersOnly'),
+  ]);
+  // The drawer already gave it: it comes off what the owner took, whole, and once.
+  expect(await owner([off(0xa4, 'cash')])).toEqual([rejected('money.refusal.depositMismatch')]);
+  const kasbonOf = (n: number): OpSpec[] => [
+    money('money.kasbon_granted', n, { amount: 250_000, account: 'owner_draw' }, 4),
+    {
+      type: 'pay.advance_granted',
+      entityType: 'pay_advance',
+      entityId: id(n),
+      schemaVersion: 5,
+      payload: {
+        userId: cashier.userId,
+        amount: 250_000,
+        account: 'owner_draw',
+        reason: 'Uang tidak sampai',
+        installment: 250_000,
+      },
+    },
+    money('money.deposit_kasbon_recorded', n, { deposit: id(HANDED) }),
+  ];
+  expect(await manager.push(kasbonOf(0xa5))).not.toContainEqual(accepted);
+  expect(await owner(kasbonOf(0xa6))).toEqual([accepted, accepted, accepted]);
+  expect(await owner([off(0xa7, 'owner_draw')])).toEqual([
+    rejected('money.refusal.depositSettled'),
+  ]);
+  const { net } = await db
+    .selectFrom('moneyLines')
+    .select(sql<string>`SUM(debit - credit)`.as('net'))
+    .where('account', '=', 'owner_draw')
+    .where('entryId', 'in', [id(HANDED), id(0xa6)])
+    .executeTakeFirstOrThrow();
+  const inOwners = await db
+    .selectFrom('moneyOwnerLines')
+    .select(sql<string>`COALESCE(SUM(debit - credit), 0)`.as('net'))
+    .where('account', '=', 'owner_draw')
+    .where('entryId', '=', id(0xa6))
+    .executeTakeFirstOrThrow();
+  expect(Number(net) + Number(inOwners.net)).toBe(0);
+});
