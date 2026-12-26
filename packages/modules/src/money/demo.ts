@@ -76,6 +76,7 @@ import {
   type PaymentCheckOutcome,
   type PaymentProvider,
 } from './constants.js';
+import type { BankAccount } from './operations.js';
 import { openingOfCounts } from './count-checks.js';
 import { asReaderMaySee, BUILT_IN_CATEGORY_LISTS, dayStart, seesExpected } from './kas.js';
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
@@ -1810,14 +1811,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           if (backed > credit) {
             add({ kind: 'charge_reduced', amount: backed - credit, ...fields });
           }
-          add({
+          const entryId = add({
             kind: 'refund_paid',
             account: String(input['account']),
             amount,
             reference: (input['reference'] as string | null) ?? null,
             ...fields,
           });
-          return Promise.resolve(null);
+          return Promise.resolve({ entryIds: [entryId] });
         }
         case 'reduceCharge': {
           const doc = input['document'] as MoneyDocument;
@@ -1834,6 +1835,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'saveAccount':
         case 'saveCentralAccount': {
           const accountId = (input['accountId'] as string | undefined) ?? `a-${String((ids += 1))}`;
+          const at = accounts.findIndex((row) => row.id === accountId);
+          const bank =
+            input['bank'] === undefined
+              ? accounts[at]?.bank
+              : (input['bank'] as BankAccount | null);
           const saved: PaymentAccountRow = {
             id: accountId,
             kind: input['kind'] as PaymentAccountRow['kind'],
@@ -1841,8 +1847,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             active: input['active'] !== false,
             central: name === 'saveCentralAccount',
             storeIds: (input['storeIds'] as string[] | undefined) ?? [],
+            ...(bank === null || bank === undefined ? {} : { bank }),
           };
-          const at = accounts.findIndex((row) => row.id === accountId);
           if (at === -1) accounts.push(saved);
           else accounts[at] = saved;
           accounts.sort((a, b) => a.name.localeCompare(b.name));

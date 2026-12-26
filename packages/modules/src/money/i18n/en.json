@@ -431,6 +431,18 @@
     "exampleTransfer": "E.g. Transfer BCA",
     "connectAndSave": "Connect and save"
   },
+  "bank": {
+    "title": "Bank account",
+    "hint": "Written on bills, invoices and quotes, so customers know where to transfer.",
+    "bank": "Bank",
+    "bankPlaceholder": "Example: BCA",
+    "bankRequired": "Enter the bank’s name.",
+    "number": "Account number",
+    "numberInvalid": "Enter 6 to 20 digits.",
+    "holder": "Account holder",
+    "holderRequired": "Enter the account holder’s name.",
+    "line": "{bank} {number} ({holder})"
+  },
   "fee": {
     "title": "Bank fee",
     "hint": "Bolusi records the bank’s fee every night. Ask your bank for the percentage.",

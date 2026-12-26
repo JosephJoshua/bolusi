@@ -66,7 +66,7 @@ import {
   depositHeld,
   depositLeft,
 } from './rules.js';
-import { zAccountRef } from './operations.js';
+import { zAccountRef, type BankAccount } from './operations.js';
 import type { MoneyDatabase } from './schema.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { customerRecords, underKept } from '../shared/same-customer.js';
@@ -89,6 +89,8 @@ export interface PaymentAccountRow {
   readonly central: boolean;
   /** Central accounts: the stores that use it, empty for every store. */
   readonly storeIds: readonly string[];
+  /** Transfer methods: the bank account a customer pays into; absent while not filled in. */
+  readonly bank?: BankAccount | undefined;
 }
 
 export const paymentAccountsInput = z
@@ -126,6 +128,7 @@ export async function paymentAccountsHandler(
       active: Number(row.active) === 1,
       central: row.storeId === null,
       storeIds: row.storeId === null ? centralStoreIds(row.storeIdsJson) : [],
+      ...(row.bankJson === null ? {} : { bank: JSON.parse(row.bankJson) as BankAccount }),
     }))
     // Own accounts are this store's by the query; central ones only where they are shared.
     .filter(

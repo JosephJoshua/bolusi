@@ -5,6 +5,8 @@
 import type { PrintBlock, PrintDocument, PrintField, PrintHeader } from '@bolusi/core';
 import { formatMoney, formatPhone } from '@bolusi/i18n';
 
+import { bankAccountText } from '../money/bank-account.js';
+import type { BankAccount } from '../money/operations.js';
 import { tsales } from './i18n.js';
 import type { SalePaket } from './paket.js';
 import { paketRows, warrantyLine } from './receipt.js';
@@ -42,6 +44,8 @@ export interface InvoiceSale {
   readonly owed: number;
   /** When what is still owed falls due; null when nothing is owed. */
   readonly dueAt: number | null;
+  /** Where what is still owed can be transferred to. */
+  readonly payTo: readonly BankAccount[];
 }
 
 /** Who bought and who sold, at the top of a paper for the buyer. */
@@ -57,6 +61,14 @@ export function buyerFields(
       ? []
       : [{ label: tsales('sales.invoice.seller'), value: sale.sellerName }]),
   ];
+}
+
+/** "Transfer ke BCA 1234567890 a.n. Bolusi Cell", for each account; nothing where there is none. */
+export function payToBlocks(accounts: readonly BankAccount[]): readonly PrintBlock[] {
+  return accounts.map((account) => ({
+    kind: 'paragraph',
+    text: tsales('sales.bill.payTo', { account: bankAccountText(account) }),
+  }));
 }
 
 /** The line's name, with how long its warranty lasts when it has one. */
@@ -153,7 +165,7 @@ export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDo
     reference: sale.saleNumber,
     meta: [tsales('sales.invoice.date', { date: paperDate(sale.soldAt) })],
     // The money follows the lines at full width, never beside them: a long list needs the room.
-    blocks: [buyer, table, money],
+    blocks: [buyer, table, money, ...(sale.owed > 0 ? payToBlocks(sale.payTo) : [])],
     aside: [],
     closing: [
       {

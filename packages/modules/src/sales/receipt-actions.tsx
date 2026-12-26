@@ -8,6 +8,7 @@ import type { DocumentPrinter, ReceiptPrinter } from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { tsales } from './i18n.js';
+import { payableTo } from '../money/bank-account.js';
 import { deliveryNoteDocument } from './delivery-note.js';
 import { invoiceDocument, type InvoiceSale } from './invoice.js';
 import { usePaperOutput, type PageAction, type PaperActions } from './paper-output.js';
@@ -18,26 +19,17 @@ import {
   saleOwing,
   splitSalePayments,
   type ReceiptSale,
+  type SaleSince,
 } from './receipt.js';
 import { useSalesQuery } from './runtime.js';
-
-/** A bon payment taken after the sale, from the customer's page or Kas. */
-export interface BonPayment {
-  readonly at: number;
-  readonly method: string;
-  readonly amount: number;
-}
 
 export interface SaleReceipt extends PaperActions {
   /** Null until the sale and its payments are read. Its payments are the ones made at the sale. */
   readonly sale: ReceiptSale | null;
   /** What was paid off its bon since, oldest first. */
-  readonly bonPaid: readonly BonPayment[];
+  readonly bonPaid: SaleSince['bonPaid'];
   /** Cash or money given back on it since (a return, a cancel), oldest first. */
-  readonly refunds: readonly (BonPayment & {
-    /** Not money out: the worth of goods brought back, paying what replaced them. */
-    readonly moved: boolean;
-  })[];
+  readonly refunds: SaleSince['refunds'];
   /**
    * What is still owed on it now, whether it was left on bon or a payment of it was cancelled
    * since.
@@ -109,6 +101,37 @@ export function useSaleReceipt(
           paid?.balance ?? 0,
           terms.status === 'ready' ? (terms.data?.bonDays ?? null) : null,
         );
+  const refunds = (paid?.entries ?? [])
+    .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
+    .map((entry) => ({
+      at: entry.createdAt,
+      method: methodOf(entry.account),
+      amount: entry.amount,
+      moved: entry.account === SYSTEM_ACCOUNT.exchangedSale,
+    }))
+    .sort((a, b) => a.at - b.at);
+  const bonPaid = later.map((entry) => ({
+    at: entry.createdAt,
+    method: methodOf(entry.account),
+    amount: entry.amount,
+  }));
+  const reducedAmount =
+    read === null ? 0 : Math.max(0, read.total - read.returnedAmount - read.left);
+  const cancelledAt = read?.cancelled?.at ?? null;
+  const since: SaleSince | null =
+    read === null ||
+    (cancelledAt === null &&
+      read.returnedAmount + reducedAmount + refunds.length + bonPaid.length === 0)
+      ? null
+      : {
+          cancelledAt,
+          returnedAmount: read.returnedAmount,
+          // A cancel takes the whole bill off, which "Dibatalkan" says.
+          reducedAmount: cancelledAt === null ? reducedAmount : 0,
+          bonPaid,
+          refunds,
+          left: owing?.left ?? 0,
+        };
   const sale: ReceiptSale | null =
     read === null ||
     paid === null ||
@@ -131,22 +154,8 @@ export function useSaleReceipt(
           dueAt: owing.dueAt,
           payments,
           depositLeft: fromDeposit ? read.depositAfter : null,
+          since,
         };
-  const refunds = (paid?.entries ?? [])
-    .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
-    .map((entry) => ({
-      at: entry.createdAt,
-      method: methodOf(entry.account),
-      amount: entry.amount,
-      moved: entry.account === SYSTEM_ACCOUNT.exchangedSale,
-    }))
-    .sort((a, b) => a.at - b.at);
-  const bonPaid = later.map((entry) => ({
-    at: entry.createdAt,
-    method: methodOf(entry.account),
-    amount: entry.amount,
-  }));
-
   const invoiceSale: InvoiceSale | null =
     read === null ||
     read.customerName === null ||
@@ -167,9 +176,10 @@ export function useSaleReceipt(
           rounding: read.rounding,
           pakets: read.pakets,
           returnedAmount: read.returnedAmount,
-          reducedAmount: Math.max(0, read.total - read.returnedAmount - read.left),
+          reducedAmount,
           owed: owing.left,
           dueAt: owing.leftDueAt,
+          payTo: payableTo(paid?.accounts ?? []),
         };
   // Full pages go to a named buyer, for a sale that still stands.
   const carried = (invoiceSale?.lines ?? [])

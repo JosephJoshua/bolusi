@@ -44,6 +44,7 @@ import {
   zAccountRef,
   zAmount,
   zSlipTotal,
+  zMethodBank,
   zPaymentAccountRef,
   zReason,
   zRoleId,
@@ -197,6 +198,7 @@ export const saveAccountInput = z
     roleIds: z.array(zRoleId).max(MAX_DRAWER_ROLES).default([]),
     /** Drawers only: the most one cash-out takes without a store owner; null for the default. */
     cashOutLimit: zCashOutLimit,
+    bank: zMethodBank,
   })
   .strict();
 
@@ -256,6 +258,7 @@ function savedAccount(
           ...(input.kind === DRAWER_KIND
             ? { roleIds: [...new Set(input.roleIds)].sort(), cashOutLimit: input.cashOutLimit }
             : {}),
+          ...(input.bank === undefined ? {} : { bank: input.bank }),
         },
       }),
     ],
@@ -326,7 +329,7 @@ export function saveDrawerHandler(
 }
 
 export const saveCentralAccountInput = z
-  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]) })
+  .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]), bank: zMethodBank })
   .strict();
 
 export async function saveCentralAccountHandler(
@@ -346,6 +349,7 @@ export async function saveCentralAccountHandler(
           name: input.name,
           active: input.active,
           storeIds: [...new Set(input.storeIds)].sort(),
+          ...(input.bank === undefined ? {} : { bank: input.bank }),
         },
       }),
     ],
@@ -493,7 +497,7 @@ export type RefundInput = z.input<typeof refundInput>;
 export async function refundHandler(
   input: z.output<typeof refundInput>,
   ctx: CommandContext,
-): Promise<CommandHandlerResult<null>> {
+): Promise<CommandHandlerResult<{ entryIds: string[] }>> {
   const { kind, id } = input.document;
   const money = (await ctx.query(documentMoneyQuery, { kind, id })).rows[0]!;
   const credit = Math.max(0, -money.balance);
@@ -515,7 +519,10 @@ export async function refundHandler(
     reference: input.reference,
     ...(reduction === null ? {} : { reducedBy: reduction.entityId }),
   });
-  return { ops: reduction === null ? [refund] : [reduction, refund], result: null };
+  return {
+    ops: reduction === null ? [refund] : [reduction, refund],
+    result: { entryIds: [refund.entityId] },
+  };
 }
 
 export const reduceChargeInput = z

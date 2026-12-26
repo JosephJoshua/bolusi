@@ -431,6 +431,18 @@
     "exampleTransfer": "Contoh: Transfer BCA",
     "connectAndSave": "Hubungkan dan simpan"
   },
+  "bank": {
+    "title": "Rekening bank",
+    "hint": "Ditulis di tagihan, faktur, dan penawaran agar pelanggan tahu harus transfer ke mana.",
+    "bank": "Bank",
+    "bankPlaceholder": "Contoh: BCA",
+    "bankRequired": "Isi nama bank.",
+    "number": "Nomor rekening",
+    "numberInvalid": "Isi 6 sampai 20 angka.",
+    "holder": "Atas nama",
+    "holderRequired": "Isi nama pemilik rekening.",
+    "line": "{bank} {number} a.n. {holder}"
+  },
   "fee": {
     "title": "Biaya bank",
     "hint": "Bolusi mencatat biaya bank setiap malam. Tanyakan persennya ke bank Anda.",

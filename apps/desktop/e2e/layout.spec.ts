@@ -680,6 +680,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('radio', { name: 'Tunai' }).first().click();
     await check(`pelanggan-pay-${size}`);
     await page.getByTestId('money.desk.receive.submit').click();
+    // The proof of it, to print or send.
+    await expect(page.getByTestId('sales.desk.proof')).toContainText('350.000');
+    await check(`pelanggan-proof-${size}`);
+    await page.getByTestId('sales.desk.proof.done').click();
     await expect(page.getByTestId('sales.desk.customers.pane.owed')).toHaveCount(0);
     // A purchase opens its sale in Riwayat penjualan, and the sale opens its buyer again.
     await page

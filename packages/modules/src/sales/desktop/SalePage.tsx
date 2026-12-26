@@ -1214,6 +1214,7 @@ function CartPane({
                 customerId={sale.customer.id}
                 customerName={sale.customer.name}
                 saleId={null}
+                onOpenSettings={onOpenSettings}
                 onClose={() => setPayingOld(false)}
               />
             ) : null}

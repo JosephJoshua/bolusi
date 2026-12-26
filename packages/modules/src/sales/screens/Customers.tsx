@@ -319,6 +319,7 @@ export function CustomersSurface({
       return (
         <PayStep
           chrome={chrome}
+          printer={receiptPrinter}
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.pay`}
@@ -328,6 +329,7 @@ export function CustomersSurface({
       return (
         <DepositTakeStep
           chrome={chrome}
+          printer={receiptPrinter}
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.depositTake`}
@@ -337,6 +339,7 @@ export function CustomersSurface({
       return (
         <DepositBackStep
           chrome={chrome}
+          printer={receiptPrinter}
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.depositBack`}
@@ -1302,11 +1305,13 @@ function OrderLinkFact({
 function PayStep({
   chrome,
   customerId,
+  printer,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
+  readonly printer: ReceiptPrinter | null;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1319,6 +1324,8 @@ function PayStep({
       chrome={chrome}
       owed={name === '' ? { status: 'loading' } : owed}
       money={money}
+      customerId={customerId}
+      printer={printer}
       onDone={onDone}
       testID={testID}
     />

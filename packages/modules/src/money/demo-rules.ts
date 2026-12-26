@@ -833,6 +833,7 @@ function saveAccount(book: DemoBook, input: Input, central: boolean): void {
   const saved = book.accounts.find((row) => row.id === input['accountId']);
   if (saved !== undefined && saved.central !== central) throw refuse('notThisStore');
   if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
+  if (input['bank'] != null && input['kind'] !== 'transfer') throw refuse('accountNotUsable');
   if (input['active'] === false) return;
   if (
     methodNamed(book.accounts, {

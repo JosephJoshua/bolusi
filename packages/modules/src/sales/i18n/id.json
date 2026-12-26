@@ -461,7 +461,14 @@
     "bluetoothDialog": "Pilih printer.",
     "printerSummary": "Printer Bluetooth untuk struk penjualan",
     "sampleSent": "Contoh struk terkirim ke printer.",
-    "testPrintShort": "Cetak contoh"
+    "testPrintShort": "Cetak contoh",
+    "returned": "Retur",
+    "reduced": "Potongan",
+    "bonPaid": "Bon dibayar {date} {method}",
+    "refunded": "Dikembalikan {date} {method}",
+    "leftNow": "Sisa bon",
+    "returnedPieces": "Diretur {count}",
+    "cancelled": "Dibatalkan"
   },
   "bon": {
     "title": "Bon",
@@ -473,8 +480,7 @@
     "raise": "Pemilik bisa menaikkan batas bon di halaman pelanggan.",
     "overdue": "Bon {amount} lewat jatuh tempo. Lunasi dulu untuk bon baru.",
     "overdueAllowed": "Bon {amount} lewat jatuh tempo. Bon baru masuk ke Perlu dicek.",
-    "payOld": "Lunasi bon",
-    "oldPaid": "Pembayaran bon diterima."
+    "payOld": "Lunasi bon"
   },
   "history": {
     "bonOwed": "Bon {amount}",
@@ -816,6 +822,7 @@
     "line": "{what}: {amount}",
     "dueLine": "{what}: {amount}, jatuh tempo {date}",
     "total": "Total: {amount}",
+    "payTo": "Transfer ke {account}",
     "thanks": "Terima kasih."
   },
   "approval": {
@@ -876,9 +883,23 @@
     "title": "Terima titipan",
     "amountHint": "Isi jumlah yang dititipkan.",
     "save": "Simpan titipan {amount}",
-    "saveEmpty": "Simpan titipan",
-    "taken": "Titipan {amount} diterima.",
-    "givenBack": "{amount} dikembalikan ke pelanggan."
+    "saveEmpty": "Simpan titipan"
+  },
+  "proof": {
+    "title": {
+      "depositTaken": "Titipan diterima",
+      "depositBack": "Titipan dikembalikan",
+      "debtPaid": "Pembayaran diterima"
+    },
+    "message": {
+      "depositTaken": "Titipan Anda di {store} sudah kami terima: {amount}",
+      "depositBack": "Titipan Anda di {store} sudah kami kembalikan: {amount}",
+      "debtPaid": "Pembayaran Anda di {store} sudah kami terima: {amount}"
+    },
+    "owed": "Sisa tagihan",
+    "done": "Selesai",
+    "balance": "Saldo titipan",
+    "paidBy": "Dibayar {method}"
   },
   "refused": {
     "sale": "Penjualan {number} · {amount}",

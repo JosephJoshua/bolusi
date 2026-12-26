@@ -547,6 +547,9 @@ export const MAX_REASON = 500;
 export const MAX_REFERENCE = 100;
 export const MAX_DOCUMENT_LABEL = 80;
 export const MAX_ACCOUNT_NAME = 60;
+/** A bank account's number: digits alone. */
+export const BANK_NUMBER = /^\d{6,20}$/;
+export const MAX_BANK_HOLDER = 100;
 
 /**
  * The reason a refund made at handover records: a code, so the history reads it in each reader's

@@ -7,6 +7,7 @@ import { initI18n } from '@bolusi/i18n';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '../src/sales/i18n.js';
+import { proofMessage, proofReceipt, type MoneyProof } from '../src/sales/proof.js';
 import {
   receiptChange,
   receiptDocument,
@@ -33,6 +34,7 @@ const sale: ReceiptSale = {
       unitPrice: 380_000,
       service: false,
       warrantyDays: 0,
+      returned: 0,
     },
     {
       name: 'Softcase Apple iPhone 13 Biru',
@@ -40,6 +42,7 @@ const sale: ReceiptSale = {
       unitPrice: 150_000,
       service: false,
       warrantyDays: 0,
+      returned: 0,
     },
   ],
   total: 910_000,
@@ -51,6 +54,7 @@ const sale: ReceiptSale = {
   unpaid: 0,
   dueAt: null,
   depositLeft: null,
+  since: null,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
     { method: 'Tunai', amount: 500_000, tendered: 600_000 },
@@ -106,6 +110,7 @@ describe('receiptDocument', () => {
           unitPrice: 150_000,
           service: false,
           warrantyDays: 0,
+          returned: 0,
         },
       ],
       payments: [
@@ -222,6 +227,7 @@ test('the pieces to take home leave Jasa out', () => {
     unitPrice: 20_000,
     service: true,
     warrantyDays: 0,
+    returned: 0,
   };
   const label = (lines: ReceiptSale['lines']) =>
     receiptDocument({ ...sale, lines }, header, null).totals[0];
@@ -293,5 +299,124 @@ describe('a bon paid off later', () => {
     const { atSale, later } = splitSalePayments([record('a', 5), record('b', 9)], null);
     expect(atSale).toHaveLength(2);
     expect(later).toEqual([]);
+  });
+});
+
+describe('what happened after the counter', () => {
+  const at = Date.UTC(2026, 11, 12, 3, 0);
+  const none = {
+    cancelledAt: null,
+    returnedAmount: 0,
+    reducedAmount: 0,
+    bonPaid: [],
+    refunds: [],
+    left: 0,
+  };
+  const totals = (of: ReceiptSale) =>
+    receiptDocument(of, header, null).totals.map((row) => [row.label, row.amount]);
+
+  test('a return names the pieces, what it took off and the money given back', () => {
+    const returned: ReceiptSale = {
+      ...sale,
+      lines: [
+        { ...sale.lines[0]!, returned: 1, warrantyDays: 30 },
+        { ...sale.lines[1]!, returned: 1, warrantyDays: 30 },
+      ],
+      since: {
+        ...none,
+        returnedAmount: 530_000,
+        refunds: [{ at, method: 'Tunai', amount: 530_000, moved: false }],
+      },
+    };
+    const doc = receiptDocument(returned, header, null);
+    expect(doc.items.map((item) => item.note)).toEqual([
+      'Diretur 1. Garansi sampai 08/01/2027',
+      'Diretur 1',
+    ]);
+    expect(totals(returned).slice(-2)).toEqual([
+      ['Retur', '-Rp\u00a0530.000'],
+      ['Dikembalikan 12/12/2026 Tunai', 'Rp\u00a0530.000'],
+    ]);
+    expect(receiptMessage(returned, 'Toko', null)).toContain(
+      'Dikembalikan 12/12/2026 Tunai: Rp\u00a0530.000',
+    );
+  });
+
+  test('a bon paid later says when, how and what is still owed', () => {
+    const bon: ReceiptSale = {
+      ...sale,
+      payments: [],
+      bon: 910_000,
+      since: { ...none, bonPaid: [{ at, method: 'QRIS BCA', amount: 400_000 }], left: 510_000 },
+    };
+    expect(totals(bon).slice(-3)).toEqual([
+      ['Bon', 'Rp\u00a0910.000'],
+      ['Bon dibayar 12/12/2026 QRIS BCA', 'Rp\u00a0400.000'],
+      ['Sisa bon', 'Rp\u00a0510.000'],
+    ]);
+  });
+
+  test('a cancelled sale says so and promises no return days', () => {
+    const doc = receiptDocument({ ...sale, since: { ...none, cancelledAt: at } }, header, null);
+    expect(doc.meta.at(-1)).toEqual({ label: 'Dibatalkan', value: '12/12/2026 12.00' });
+    expect(doc.footer).toEqual(['Terima kasih.']);
+  });
+
+  test('money paid twice and given back is on it once', () => {
+    const twice: ReceiptSale = {
+      ...sale,
+      payments: [...sale.payments, { method: 'QRIS BCA', amount: 410_000, tendered: null }],
+      since: { ...none, refunds: [{ at, method: 'Tunai', amount: 410_000, moved: false }] },
+    };
+    expect(totals(twice).filter(([label]) => label?.startsWith('Dikembalikan'))).toHaveLength(1);
+  });
+});
+
+describe('the proof of money with no sale of its own', () => {
+  const proof: MoneyProof = {
+    kind: 'debtPaid',
+    at: Date.UTC(2026, 11, 12, 3, 0),
+    byName: 'Siti Rahayu',
+    customerName: 'Yohanis Wenda',
+    debts: [
+      { label: 'Penjualan J-1', amount: 300_000 },
+      { label: 'Servisan S-1', amount: 50_000 },
+    ],
+    payments: [
+      { method: 'Tunai', amount: 200_000 },
+      { method: 'QRIS BCA', amount: 150_000 },
+    ],
+    amount: 350_000,
+    left: 100_000,
+  };
+
+  test('a payment names each debt it paid, how it came in and what is still owed', () => {
+    const doc = proofReceipt(proof, header);
+    expect(doc.items.map((item) => [item.name, item.amount])).toEqual([
+      ['Penjualan J-1', 'Rp\u00a0300.000'],
+      ['Servisan S-1', 'Rp\u00a050.000'],
+    ]);
+    expect(doc.totals.map((row) => [row.label, row.amount])).toEqual([
+      ['Pembayaran diterima', 'Rp\u00a0350.000'],
+      ['Dibayar Tunai', 'Rp\u00a0200.000'],
+      ['Dibayar QRIS BCA', 'Rp\u00a0150.000'],
+      ['Sisa tagihan', 'Rp\u00a0100.000'],
+    ]);
+    expect(doc.barcode).toBeUndefined();
+  });
+
+  test('Titipan given back says so and what stays', () => {
+    const back: MoneyProof = {
+      ...proof,
+      kind: 'depositBack',
+      debts: [],
+      payments: [{ method: 'Tunai', amount: 350_000 }],
+    };
+    expect(proofReceipt(back, header).items[0]?.name).toBe('Titipan dikembalikan');
+    const text = proofMessage(back, 'Toko Sorong Kota');
+    expect(text).toContain(
+      'Titipan Anda di Toko Sorong Kota sudah kami kembalikan: Rp\u00a0350.000',
+    );
+    expect(text).toContain('Sisa titipan: Rp\u00a0100.000');
   });
 });

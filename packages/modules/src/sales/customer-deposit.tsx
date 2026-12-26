@@ -21,6 +21,7 @@ import {
 } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import { methodsByHand, useXenditMethods } from '../money/qris-hooks.js';
+import type { MoneyDone } from '../money/receive-debt.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
@@ -59,7 +60,10 @@ export interface DepositTake {
 }
 
 /** Money left with the store: how it came in, each method with its amount; they add up to it. */
-export function useDepositTake(customerId: string, onDone: (amount: number) => void): DepositTake {
+export function useDepositTake(
+  customerId: string,
+  onDone: (taken: MoneyDone) => void,
+): DepositTake {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
@@ -117,7 +121,12 @@ export function useDepositTake(customerId: string, onDone: (amount: number) => v
           .then((result) => {
             if (result === undefined) return;
             if (input.payments.some((payment) => payment.account === drawer.ref)) drawer.open();
-            onDone(amount);
+            onDone({
+              documents: [input.document],
+              entryIds: result.entryIds,
+              qr: [],
+              at: Date.now(),
+            });
           });
       });
     },

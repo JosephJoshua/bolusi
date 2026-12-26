@@ -137,6 +137,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
                   unitPrice: 25_000,
                   service: false,
                   warrantyDays: 0,
+                  returned: 0,
                 },
               ],
               total: 50_000,
@@ -148,6 +149,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
               unpaid: 0,
               dueAt: null,
               depositLeft: null,
+              since: null,
               payments: [
                 { method: tsales('sales.receipt.sampleMethod'), amount: 50_000, tendered: null },
               ],

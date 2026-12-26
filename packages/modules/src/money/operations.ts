@@ -34,7 +34,9 @@ import {
   CASH_MOVE_KINDS,
   CASH_MOVE_KINDS_V1,
   CATEGORY_KINDS,
+  BANK_NUMBER,
   MAX_ACCOUNT_NAME,
+  MAX_BANK_HOLDER,
   MAX_AMOUNT,
   MAX_DRAWER_ROLES,
   MAX_REASON,
@@ -120,6 +122,19 @@ const accountFields = {
   active: z.boolean(),
 };
 
+/** The bank account behind a transfer method, as a customer's bill names it. */
+export const zBankAccount = z
+  .object({
+    bank: z.string().trim().min(1).max(MAX_ACCOUNT_NAME),
+    /** Digits alone: how they are grouped is the reader's. */
+    number: z.string().regex(BANK_NUMBER),
+    holder: z.string().trim().min(1).max(MAX_BANK_HOLDER),
+  })
+  .strict();
+export type BankAccount = z.output<typeof zBankAccount>;
+/** Transfer methods only; null to take it off, absent to leave it as it was. */
+export const zMethodBank = zBankAccount.nullable().optional();
+
 /** A store's own account: a payment method, or one of its cash drawers. */
 export const accountSavedPayload = z
   .object({
@@ -132,6 +147,7 @@ export const accountSavedPayload = z
      * owner; null or absent for the default (`DEFAULT_CASH_OUT_LIMIT`).
      */
     cashOutLimit: zMoneyIdr.min(0).max(MAX_AMOUNT).nullable().optional(),
+    bank: zMethodBank,
   })
   .strict();
 /** Central accounts are payment methods: a drawer is always one store's. */
@@ -140,6 +156,7 @@ export const centralAccountSavedPayload = z
     ...accountFields,
     /** The stores that use it; empty for every store. */
     storeIds: z.array(zUuid).max(500),
+    bank: zMethodBank,
   })
   .strict();
 

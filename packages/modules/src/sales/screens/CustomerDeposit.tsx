@@ -11,17 +11,21 @@ import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { depositDocument } from '../../money/constants.js';
 import { RefundStep } from '../../money/screens/KasSteps.js';
 import { ChangeCheckSheet, PaymentLines } from '../../money/screens/PaymentLines.js';
-import { useDoneNote } from '../../screen-kit/index.js';
+import type { MoneyDone } from '../../money/receive-debt.js';
+import type { ReceiptPrinter } from '../../screen-kit/index.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
 import { useDepositTake } from '../customer-deposit.js';
 import { useCustomer } from '../customer-page.js';
 import { tsales } from '../i18n.js';
 import { KtpLine, KtpStep } from './CustomerKtp.js';
+import { ProofStep } from './ProofStep.js';
 
 interface DepositStepProps {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
+  /** Prints the proof of it; null where this device prints none. */
+  readonly printer: ReceiptPrinter | null;
   readonly onDone: () => void;
   readonly testID: string;
 }
@@ -36,16 +40,32 @@ export function DepositTakeStep(props: DepositStepProps): React.JSX.Element {
   );
 }
 
-function TakeStep({ chrome, customerId, onDone, testID }: DepositStepProps): React.JSX.Element {
-  const { say } = useDoneNote();
+function TakeStep({
+  chrome,
+  customerId,
+  printer,
+  onDone,
+  testID,
+}: DepositStepProps): React.JSX.Element {
+  const [taken, setTaken] = useState<MoneyDone | null>(null);
   const customer = useCustomer(customerId);
   const name = customer.status === 'ready' ? (customer.data?.name ?? null) : null;
-  const form = useDepositTake(customerId, (amount) => {
-    say(tsales('sales.deposit.taken', { amount: formatMoney(amount) }));
-    onDone();
-  });
+  const form = useDepositTake(customerId, setTaken);
   // Over the deposit being filled in, which is there again after it.
   const [readingKtp, setReadingKtp] = useState(false);
+  if (taken !== null) {
+    return (
+      <ProofStep
+        chrome={chrome}
+        kind="depositTaken"
+        done={taken}
+        customerId={customerId}
+        printer={printer}
+        onDone={onDone}
+        testID={`${testID}.proof`}
+      />
+    );
+  }
   if (readingKtp) {
     return (
       <KtpStep
@@ -116,22 +136,40 @@ export function DepositBackStep(props: DepositStepProps): React.JSX.Element {
   );
 }
 
-function BackStep({ chrome, customerId, onDone, testID }: DepositStepProps): React.JSX.Element {
-  const { say } = useDoneNote();
+function BackStep({
+  chrome,
+  customerId,
+  printer,
+  onDone,
+  testID,
+}: DepositStepProps): React.JSX.Element {
+  const [given, setGiven] = useState<MoneyDone | null>(null);
   const customer = useCustomer(customerId);
   const name = customer.status === 'ready' ? (customer.data?.name ?? null) : null;
   const target = useMemo(
     () => ({ document: depositDocument(customerId), customer: name }),
     [customerId, name],
   );
+  if (given !== null) {
+    return (
+      <ProofStep
+        chrome={chrome}
+        kind="depositBack"
+        done={given}
+        customerId={customerId}
+        printer={printer}
+        onDone={onDone}
+        testID={`${testID}.proof`}
+      />
+    );
+  }
   return (
     <RefundStep
       chrome={chrome}
       target={target}
-      onDone={(amount) => {
-        say(tsales('sales.deposit.givenBack', { amount: formatMoney(amount) }));
-        onDone();
-      }}
+      onDone={(_amount, entryIds) =>
+        setGiven({ documents: [target.document], entryIds, qr: [], at: Date.now() })
+      }
       onAsked={onDone}
       onCancel={onDone}
       testID={testID}

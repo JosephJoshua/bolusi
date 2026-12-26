@@ -1393,6 +1393,13 @@ checked by the server, and the whole sale works offline.
   asked for. "Surat jalan" lists the goods without prices, for the buyer to sign. Pelanggan
   adds a customer with the till's own form, under the same right. Laporan opens "Hari ini"
   and "Kemarin" too.
+- **Proof of money** (Joseph, 2026-12-26): Titipan taken or given back and a payment of a
+  customer's debts end on a step that says what was recorded, to print or send by WhatsApp
+  ("Cetak struk", "Kirim struk"). A sale's own struk says what happened since: pieces returned,
+  bon payments, money given back, what is still owed, or that it was cancelled.
+- **The store's bank account** (Joseph, 2026-12-26): a transfer method can hold its bank, number
+  and holder. "Kirim tagihan", Faktur and penawaran then say where to transfer, while something
+  is owed. Whoever may change payment methods sets it.
 - **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
   or chat screenshot. The model only copies lines, quantities and colours; the
   device matches them with Bolusi's search and learns each buyer's words; a line that is

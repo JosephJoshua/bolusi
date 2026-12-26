@@ -880,9 +880,7 @@ function SalePane({
               )}
             </ul>
           </section>
-          {cancel.cancelled === null ? (
-            <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
-          ) : null}
+          <ReceiptButtons receipt={receipt} onOpenSettings={onOpenSettings} testId={pane} />
           {giveBackGoods.done.length === 0 ? null : (
             <section>
               <h3 className="pb-1 text-heading font-semibold text-text">
@@ -974,11 +972,12 @@ function SalePane({
           />
         </div>
       ) : null}
-      {over === 'pay' && sale !== null && takesBon ? (
+      {over === 'pay' && sale !== null ? (
         <BonPayDialog
           customerId={receipt.customerId!}
           customerName={sale.customerName ?? ''}
           saleId={saleId}
+          onOpenSettings={onOpenSettings}
           onClose={() => setOver(null)}
         />
       ) : null}

@@ -103,9 +103,12 @@ test('an owner sees what a customer still owes and takes it from their page', as
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await shoot(page, 'pay');
   await tap(page, 'sales.customers.pay.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran diterima.',
-  );
+  // What was recorded, to print or send, before going back to them.
+  await expect(page.getByTestId('sales.customers.pay.proof.outcome')).toContainText('350.000');
+  await expect(page.getByTestId('sales.customers.pay.proof.left')).toContainText(/Rp\s0/);
+  await expect(page.getByTestId('sales.customers.pay.proof.send')).toBeEnabled();
+  await shoot(page, 'proof');
+  await tap(page, 'sales.customers.pay.proof.primary');
   await expect(page.getByTestId('sales.customers.page.owed')).toHaveCount(0);
   await shoot(page, 'paid');
 });
@@ -235,9 +238,8 @@ test('a sale still owing on bon says when it falls due and takes its payment', a
   await expect(page.getByTestId('sales.history.sale.pay.owed').first()).toContainText('350.000');
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await tap(page, 'sales.history.sale.pay.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran bon diterima.',
-  );
+  await expect(page.getByTestId('sales.history.sale.pay.proof.left')).toContainText(/Rp\s0/);
+  await tap(page, 'sales.history.sale.pay.proof.primary');
   await expect(page.getByTestId('sales.history.sale.primary')).toHaveCount(0);
   await shoot(page, 'sale-bon-paid');
 });

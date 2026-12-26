@@ -373,9 +373,10 @@ function SaleDetail({
   // "Terima pembayaran" for what is still owed on its bon, the page's main step while it is.
   const takesBon =
     canTake && receipt.bonLeft > 0 && receipt.customerId !== null && cancel.cancelled === null;
-  if (over === 'pay' && sale !== null && takesBon) {
+  if (over === 'pay' && sale !== null) {
     return (
       <SaleBonPayStep
+        printer={printer}
         chrome={chrome}
         customerId={receipt.customerId!}
         customerName={sale.customerName ?? ''}
@@ -702,7 +703,7 @@ function SaleDetail({
               )}
             </Rows>
           </Section>
-          {cancel.cancelled === null ? <ReceiptActions receipt={receipt} testID={testID} /> : null}
+          <ReceiptActions receipt={receipt} testID={testID} />
           <SaleReturns returns={giveBackGoods.done} onOpenSale={onOpenSale} testID={testID} />
           <SaleClaims claims={claim.done} testID={testID} />
           {/* Apart from the receipt and its money, as a transfer's cancel is. */}
@@ -755,6 +756,7 @@ function SaleBonPayStep({
   customerId,
   customerName,
   saleId,
+  printer,
   onBack,
   testID,
 }: {
@@ -762,6 +764,7 @@ function SaleBonPayStep({
   readonly customerId: string;
   readonly customerName: string;
   readonly saleId: string;
+  readonly printer: ReceiptPrinter | null;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -775,7 +778,8 @@ function SaleBonPayStep({
           : owed
       }
       money={null}
-      doneNote={tsales('sales.bon.oldPaid')}
+      customerId={customerId}
+      printer={printer}
       onDone={onBack}
       testID={testID}
     />

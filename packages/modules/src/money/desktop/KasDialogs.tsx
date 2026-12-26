@@ -2,7 +2,7 @@
 // into the drawer, an owner settling a counted difference, a customer paying a debt, money going
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
 import { SpendWarningNote } from './SpendWarningNote.js';
-import { useReceiveDebt } from '../receive-debt.js';
+import { useReceiveDebt, type MoneyDone } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
@@ -605,16 +605,19 @@ export function SettleCountDialog({
 export function ReceiveDebtDialog({
   balances,
   onDone,
+  onPaid = onDone,
   onAsked,
   onClose,
 }: TaskProps & {
   /** One debt, or several of one customer paid together, oldest first. */
   readonly balances: readonly NamedBalance[];
+  /** The payment landed, where what was recorded is shown next; else `onDone`. */
+  readonly onPaid?: ((paid: MoneyDone) => void) | undefined;
   /** Lowering the bill beyond a manager's limit asked an owner instead. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onPaid);
   const { entry, inputs, qris } = receipt;
   const balance = balances[0]!;
   const heading = debtsHeading(balances);
@@ -714,7 +717,7 @@ export function RefundDialog({
 }: Omit<TaskProps, 'onDone'> & {
   readonly target: MoneyTarget;
   /** With the amount given back. */
-  readonly onDone: (amount: number) => void;
+  readonly onDone: (amount: number, entryIds: readonly string[]) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {

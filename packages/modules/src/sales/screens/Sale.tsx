@@ -340,6 +340,7 @@ export function SaleSurface({
   if (shown === 'payBon' && sale.customer !== null) {
     return (
       <OldBonStep
+        printer={receiptPrinter}
         chrome={chrome}
         customer={sale.customer}
         onDone={() => setView('checkout')}
@@ -1108,11 +1109,13 @@ function CustomerStep({
 function OldBonStep({
   chrome,
   customer,
+  printer,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customer: SaleCustomerRow;
+  readonly printer: ReceiptPrinter | null;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1122,7 +1125,8 @@ function OldBonStep({
       chrome={chrome}
       owed={owed}
       money={null}
-      doneNote={tsales('sales.bon.oldPaid')}
+      customerId={customer.id}
+      printer={printer}
       onDone={onDone}
       testID={testID}
     />

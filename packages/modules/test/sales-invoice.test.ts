@@ -1,5 +1,8 @@
 // A sale's invoice for a business buyer (Faktur penjualan): the buyer, every line with its amount,
 // what was paid and what is still owed on bon with its due date, on the store's document paper.
+import { registerMoneyCatalog } from '../src/money/i18n.js';
+import moneyEn from '../src/money/i18n/en.json' with { type: 'json' };
+import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
 import { writeFileSync } from 'node:fs';
 
 import { PAPER_PRESETS, layoutGrid, renderHtml, type PaperSettings } from '@bolusi/core';
@@ -47,10 +50,12 @@ const SALE: InvoiceSale = {
   reducedAmount: 0,
   owed: 330_000,
   dueAt: Date.UTC(2026, 11, 23, 1, 30),
+  payTo: [{ bank: 'BCA', number: '1234567890', holder: 'Bolusi Cell' }],
 };
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
+  registerMoneyCatalog({ id: moneyId, en: moneyEn });
   registerSalesCatalog({ id: idCatalog, en: enCatalog });
 });
 
@@ -131,6 +136,7 @@ describe('the sale’s invoice', () => {
       'Rp 330.000',
       'Jatuh tempo',
       '23/12/2026',
+      'Transfer ke BCA 1234567890 a.n. Bolusi Cell',
       'Penerima',
     ]) {
       expect(printed.replace(/ /g, ' ')).toContain(words);
@@ -152,6 +158,7 @@ describe('the sale’s invoice', () => {
     // 550.000 less 50.000 returned: 500.000 paid.
     expect(printed).toContain('Rp 500.000');
     expect(printed).not.toContain('Jatuh tempo');
+    expect(printed).not.toContain('Transfer ke');
     expect(printed).not.toContain('Diskon');
   });
 

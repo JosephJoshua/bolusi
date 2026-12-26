@@ -82,8 +82,8 @@ export interface MoneyAsk {
 
 /** What a form does once saved: `onAsked` is set where it may ask an owner instead. */
 export interface MoneyFormDone {
-  /** With the amount saved, for the done note. */
-  readonly onDone: (amount: number) => void;
+  /** With the amount saved, for the done note, and a refund's record in Kas. */
+  readonly onDone: (amount: number, entryIds: readonly string[]) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
 }
@@ -113,7 +113,10 @@ function useSaveOrAsk<I extends { readonly amount: number }>(
       if (ask !== null && done.onAsked !== undefined) done.onAsked();
       else {
         if (ask === null && input !== null) onSaved(input);
-        done.onDone(input?.amount ?? 0);
+        done.onDone(
+          input?.amount ?? 0,
+          (result as { readonly entryIds?: readonly string[] } | null)?.entryIds ?? [],
+        );
       }
     });
   };

@@ -21,6 +21,7 @@ import { stockText } from '../inventory/labels.js';
 import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
+import { useBankAccounts } from '../money/bank-account-form.js';
 import { tsales, type SalesKey } from './i18n.js';
 import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.js';
 import { quoteAllows, quoteLive } from './machine.js';
@@ -275,7 +276,8 @@ export function useQuoteView(
   const [problem, setProblem] = useState<string | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const { note, say } = useDoneNote();
-  const paper: QuotePaper | null = quote;
+  const payTo = useBankAccounts();
+  const paper: QuotePaper | null = quote === null ? null : { ...quote, payTo };
   const live = quote !== null && quoteLive(quote.status);
   return {
     query,

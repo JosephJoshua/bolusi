@@ -104,7 +104,9 @@ import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
+import type { MoneyDone } from '../../money/receive-debt.js';
 import { DepositDialog } from './CustomerDeposit.js';
+import { ProofDialog } from './ProofDialog.js';
 import { KtpDialog, KtpFact, KtpViewDialog } from './CustomerKtp.js';
 import { useCanAddCustomer, useNewCustomer } from '../sale.js';
 import { NewCustomerFields } from './NewCustomerFields.js';
@@ -571,6 +573,7 @@ function CustomerPane({
   const owes = canTake && owedRows.length > 0;
   const money = useCustomerMoneyRuntime();
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
+  const [paid, setPaid] = useState<MoneyDone | null>(null);
   const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
   const [task, setTask] = useState<
     | 'none'
@@ -1099,16 +1102,26 @@ function CustomerPane({
                   }}
                 />
               ) : null}
-              {paying === null ? null : (
+              {paying === null && paid === null ? null : (
                 <MoneyRuntimeProvider runtime={money}>
-                  <ReceiveDebtDialog
-                    balances={paying}
-                    onDone={() => {
-                      setPaying(null);
-                      say(tsales('sales.customerList.paid'));
-                    }}
-                    onClose={() => setPaying(null)}
-                  />
+                  {paid !== null ? (
+                    <ProofDialog
+                      kind="debtPaid"
+                      done={paid}
+                      customerId={row.id}
+                      onClose={() => setPaid(null)}
+                    />
+                  ) : paying !== null ? (
+                    <ReceiveDebtDialog
+                      balances={paying}
+                      onDone={() => setPaying(null)}
+                      onPaid={(done) => {
+                        setPaying(null);
+                        setPaid(done);
+                      }}
+                      onClose={() => setPaying(null)}
+                    />
+                  ) : null}
                 </MoneyRuntimeProvider>
               )}
               {task === 'depositTake' || task === 'depositBack' ? (
@@ -1117,17 +1130,6 @@ function CustomerPane({
                   customer={row}
                   left={row.deposit}
                   onClose={() => setTask('none')}
-                  onDone={(amount) => {
-                    say(
-                      tsales(
-                        task === 'depositTake' ? 'sales.deposit.taken' : 'sales.deposit.givenBack',
-                        {
-                          amount: formatMoney(amount),
-                        },
-                      ),
-                    );
-                    setTask('none');
-                  }}
                 />
               ) : null}
               {task === 'ktp' ? (

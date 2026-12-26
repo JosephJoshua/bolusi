@@ -404,6 +404,7 @@ const DEMO_ACCOUNTS = [
     active: true,
     central: true,
     storeIds: [DEMO_STORE_ID],
+    bank: { bank: 'BRI', number: '003201009876543', holder: 'Bolusi Cell' },
   },
   {
     id: DEMO_CLOSED_ACCOUNT_ID,

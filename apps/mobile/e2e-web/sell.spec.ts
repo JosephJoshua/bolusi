@@ -532,9 +532,7 @@ test('a customer whose bon is past due gets no new bon until it is paid, paid fr
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await shoot(page, 'bon-overdue-pay');
   await tap(page, 'sales.sell.payBon.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Pembayaran bon diterima.',
-  );
+  await tap(page, 'sales.sell.payBon.proof.primary');
   await expect(page.getByTestId('sales.sell.checkout.bon.overdue')).toHaveCount(0);
   await expect(page.getByTestId('sales.sell.checkout.bon.toggle').first()).toBeVisible();
   await page.getByTestId('sales.sell.checkout.bon.toggle').first().scrollIntoViewIfNeeded();

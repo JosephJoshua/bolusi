@@ -5,7 +5,7 @@
  * owner lowering a bill.
  */
 import { SpendWarningNote } from './SpendWarningNote.js';
-import { useReceiveDebt } from '../receive-debt.js';
+import { useReceiveDebt, type MoneyDone } from '../receive-debt.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
 import { formatMoney, formatTime } from '@bolusi/i18n';
@@ -713,6 +713,7 @@ export function ReceiveDebtStep({
   chrome,
   balances,
   onDone,
+  onPaid = onDone,
   onCancel,
   testID = 'money.receive',
   onRegisterDiscardGuard,
@@ -720,12 +721,14 @@ export function ReceiveDebtStep({
 }: StepProps & {
   /** One debt, or several of one customer paid together, oldest first. */
   readonly balances: readonly NamedBalance[];
+  /** The payment landed, where what was recorded is shown next; else `onDone`. */
+  readonly onPaid?: ((paid: MoneyDone) => void) | undefined;
   /** An owner lowers the bill instead (absent: not offered). */
   readonly onReduce?: (() => void) | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { receipt, runner, changeCheck, submit } = useReceiveDebt(balances, onPaid);
   const { entry, inputs, qris } = receipt;
   const heading = debtsHeading(balances);
   const leave = useStepLeave(
@@ -834,7 +837,7 @@ export function RefundStep({
 }: Omit<StepProps, 'onDone'> & {
   readonly target: MoneyTarget;
   /** With the amount given back. */
-  readonly onDone: (amount: number) => void;
+  readonly onDone: (amount: number, entryIds: readonly string[]) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
   readonly testID?: string | undefined;
