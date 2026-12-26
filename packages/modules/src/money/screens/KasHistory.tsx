@@ -63,6 +63,7 @@ import {
   entryLink,
   voidAbilities,
   voidable,
+  voidLockText,
   type DocumentOpener,
   type HistoryLine,
   entryTime,
@@ -314,6 +315,7 @@ export function KasHistory({
         nextLabel={tm('money.history.nextDay')}
         onPrevious={() => goTo(shiftDay(day, -1))}
         onNext={day >= today ? null : () => goTo(shiftDay(day, 1))}
+        calendar={{ day, today, onPick: goTo }}
         testID={testID}
       />
       <QueryView
@@ -380,7 +382,7 @@ export function KasHistory({
                               setZoomed(false);
                               setOpened(entry);
                             }
-                          : !asked && voidable(entry, can)
+                          : !asked && (voidable(entry, can) || voidLockText(entry, can) !== null)
                             ? () => onVoid(entry, false)
                             : entryLink(entry, parties.get(entry.id), openDocument)?.open
                       }
@@ -466,14 +468,13 @@ export function VoidPaymentStep({
   const named = accounts.status === 'ready' ? accounts.data : [];
   const categories = useMoneyCategories();
   const runtime = useMoneyRuntime();
-  const mayCancel = voidable(
-    entry,
-    voidAbilities(
-      (id) => runtime.hasPermission(id),
-      (id) => runtime.limitOf(id),
-      runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
-    ),
+  const can = voidAbilities(
+    (id) => runtime.hasPermission(id),
+    (id) => runtime.limitOf(id),
+    runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
   );
+  const mayCancel = voidable(entry, can);
+  const locked = voidLockText(entry, can);
   const title = cancelling ? kind.title : recordTitle(entry);
 
   return (
@@ -525,6 +526,11 @@ export function VoidPaymentStep({
             testID={`${testID}.bill`}
           />
         </View>
+      )}
+      {locked === null ? null : (
+        <Text style={[styles.muted, styles.gap]} testID={`${testID}.locked`}>
+          {locked}
+        </Text>
       )}
       {!cancelling && !mayCancel ? null : !cancelling ? (
         <View style={styles.gap}>

@@ -492,7 +492,8 @@ export function useBookForm(
       : loan === undefined
         ? late.field
         : { ...late.field, min: Math.max(late.field.min, dayStart(storeDayOf(loan.createdAt))) },
-    summary,
+    // A missing answer may be scrolled out of sight, so it is said beside the save too.
+    summary: (tried ? problems.find((problem) => problem !== null) : null) ?? summary,
     saveLabel: tm(SAVE[kind]),
     dirty:
       name !== '' ||

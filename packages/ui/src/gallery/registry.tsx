@@ -482,6 +482,22 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
       ),
     },
   ],
+  MonthCalendar: [
+    {
+      id: 'chosen',
+      render: (l) => (
+        <componentInventory.MonthCalendar
+          value={GALLERY_NOW - 86_400_000}
+          max={GALLERY_NOW}
+          now={GALLERY_NOW}
+          say={() => l.primaryText}
+          labels={{ choose: l.fieldPlaceholder, previous: l.back, next: l.action }}
+          onChoose={() => undefined}
+          testID="gallery.month"
+        />
+      ),
+    },
+  ],
   DateField: [
     {
       id: 'empty',

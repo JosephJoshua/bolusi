@@ -58,6 +58,7 @@ import {
   settleState,
   splitOpenBalances,
   voidAbilities,
+  voidLockText,
   voidKind,
   recordTitle,
   voidable,
@@ -565,6 +566,31 @@ describe('history', () => {
     // Never counted as money in, never as a drawer move.
     expect(moneyIn([fromPay, writtenOff]).total).toBe(0);
     expect(drawerMoves([fromPay, writtenOff], 'cash', C)).toEqual([]);
+  });
+
+  test('a cancelled record says who cancelled it and why', () => {
+    const voided = { voidedAt: 5, voidedBy: 'u9', voidReason: 'Salah metode' };
+    const named = entry({ account: 'cash', ...voided, voidedByName: 'Budi' });
+    expect(historyLine(named, [], [], C).details).toContain('Dibatalkan oleh Budi: Salah metode');
+    // Someone this device does not know: the reason alone, as the title says it is cancelled.
+    const unknown = entry({ account: 'cash', ...voided, voidedByName: null });
+    expect(historyLine(unknown, [], [], C).details).toContain('Salah metode');
+  });
+
+  test('a record that can no longer be cancelled says why, to whoever could have', () => {
+    const owner = voidAbilities(
+      () => true,
+      () => null,
+    );
+    const nobody = voidAbilities(
+      () => false,
+      () => null,
+    );
+    const locked = entry({ kind: 'cash_moved', subKind: 'expense', voidLock: 'laterCountSettled' });
+    expect(voidable(locked, owner)).toBe(false);
+    expect(voidLockText(locked, owner)).toMatch(/^Hitungan kas berikutnya sudah beres/);
+    expect(voidLockText(locked, nobody)).toBeNull();
+    expect(voidLockText({ ...locked, voidLock: null }, owner)).toBeNull();
   });
 
   test('an account this device does not know never reads as its id', () => {

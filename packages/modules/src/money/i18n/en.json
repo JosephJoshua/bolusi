@@ -341,6 +341,7 @@
     "none": "Nothing recorded yet today.",
     "noneDay": "Nothing was recorded that day.",
     "voided": "Cancelled: {reason}",
+    "voidedBy": "Cancelled by {name}: {reason}",
     "fromAi": "Filled in by Tanya AI",
     "handoverRefund": "Money given back at pickup",
     "more": "Load more",
@@ -365,7 +366,7 @@
     },
     "searchHint": "Search ticket number, note or name",
     "searchShort": "Search records",
-    "noMatches": "No matching records.",
+    "noMatches": "No matching records on this date.",
     "sort": {
       "newest": "Newest",
       "oldest": "Oldest",
@@ -1115,6 +1116,7 @@
   },
   "late": {
     "day": "Date",
-    "recorded": "Recorded {date}"
+    "recorded": "Recorded {date}",
+    "saved": "See History, {date}."
   }
 }

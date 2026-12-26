@@ -795,7 +795,7 @@ export function historyLine(
       ? { ...own, label: moveLabel(entry.subKind as CashEntryKind, true) }
       : own;
   const voided = entry.voidedAt !== null;
-  // A cancelled payment says so in its title, so its line gives just the reason.
+  // A cancelled payment says so in its title.
   const voidedPayment = voided && entry.kind === 'payment_received';
   const label = voidedPayment
     ? 'money.opType.paymentVoided'
@@ -863,11 +863,16 @@ export function historyLine(
       ...(route === null ? [inDrawer, method] : [route]),
       move?.about ?? null,
       reasonText(entry.reason),
-      voidedPayment
-        ? entry.voidReason
-        : voided
-          ? tm('money.history.voided', { reason: entry.voidReason ?? '' })
-          : null,
+      !voided
+        ? null
+        : entry.voidedByName !== null
+          ? tm('money.history.voidedBy', {
+              name: entry.voidedByName,
+              reason: entry.voidReason ?? '',
+            })
+          : voidedPayment
+            ? entry.voidReason
+            : tm('money.history.voided', { reason: entry.voidReason ?? '' }),
       // A count that came out exact says so among its facts; one that was off has its own line.
       entry.countDifference === 0 ? differenceText(0) : null,
       entry.createdByName,
@@ -964,7 +969,18 @@ export function voidAbilities(
  * settlement, or money put in or taken out of the drawer by hand, not cancelled yet and not locked by its rule (`voidLock`).
  */
 export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
-  if (entry.voidedAt !== null || entry.voidLock !== null) return false;
+  return entry.voidLock === null && mayVoidUnlocked(entry, can);
+}
+
+/** Why a record this person could otherwise cancel no longer can be; null for any other. */
+export function voidLockText(entry: MoneyEntryRow, can: VoidAbilities): string | null {
+  return entry.voidLock !== null && mayVoidUnlocked(entry, can)
+    ? tm(`money.refusal.${entry.voidLock}`)
+    : null;
+}
+
+function mayVoidUnlocked(entry: MoneyEntryRow, can: VoidAbilities): boolean {
+  if (entry.voidedAt !== null) return false;
   if (isBankMove(entry.kind)) return can.bankMoves;
   if (entry.subKind === FROM_BANK && !can.bankMoves) return false;
   return entry.kind === 'payment_received'

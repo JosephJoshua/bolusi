@@ -82,7 +82,8 @@ export function amountOf(text: string): TypedAmount {
  * The amount after an edit of a field that showed `before`. Digits added to an amount the field
  * grouped itself, or one key taken from it, move its dots along ("1.500.000" and a 0 is
  * 15.000.000); anything else, such as "1.5" pasted over "1.500", is read as it stands. So is what
- * follows a unit just read (`unit`): "1jt500" is no billion. Null when it is too long to be money: the field keeps what it had.
+ * follows a unit just read (`unit`): "1jt500" is no billion. Null when it is too long to be money:
+ * the field keeps what it had.
  */
 export function editAmount(
   before: string,
@@ -123,5 +124,6 @@ export function caretIn(after: string, typed: string, caret: number): number {
     at -= 1;
     if (/\d/.test(after[at]!)) behind -= 1;
   }
-  return at;
+  // Before a dot, not after it: a backspace takes a digit, never the dot that would come right back.
+  return at > 0 && !/\d/.test(after[at - 1]!) ? at - 1 : at;
 }

@@ -184,6 +184,15 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.move.submit').click();
     await expect(move).toHaveCount(0);
 
+    // Its day in Riwayat, straight from the month.
+    await page.getByTestId('money.desk.kas.tabs.history').click();
+    await page.getByTestId('money.desk.history.day').click();
+    await check(`history-pick-day-${size}`);
+    await page.getByTestId('money.desk.history.day.month.previous').click();
+    await page.getByTestId('money.desk.history.day.month.day.28').click();
+    await expect(page.getByTestId('money.desk.history')).toContainText('Tambah modal');
+    await check(`history-late-day-${size}`);
+
     // A loan's monthly instalment, set with the loan or on it.
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     const loans = page.getByTestId('money.desk.books.loans');

@@ -1095,7 +1095,7 @@ function FlaggedPane({
           ))}
         </FactGrid>
       </div>
-      <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
+      <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-6 py-3">
         {opensFirst ? checkButton : null}
         {onOpenTicket === null ? null : (
           <Button

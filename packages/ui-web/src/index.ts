@@ -65,6 +65,7 @@ export {
 export { parseClipboardTable, rowFilled, toClipboardTable } from './components/grid-model.js';
 export {
   DateField,
+  DayPicker,
   MonthGrid,
   type DateFieldLabels,
   type MonthGridLabels,

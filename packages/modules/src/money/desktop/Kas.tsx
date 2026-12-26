@@ -15,6 +15,7 @@ import {
 import {
   Banner,
   Button,
+  DayPicker,
   Card,
   ConfirmDialog,
   OverflowText,
@@ -85,6 +86,7 @@ import {
   keepsBooks,
   voidAbilities,
   voidable,
+  voidLockText,
   voidKind,
   type NamedBalance,
   nothingInKey,
@@ -1008,6 +1010,14 @@ function History({
                   className="text-small text-text-muted"
                 />
               )}
+              {selected !== entry.id || voidLockText(entry, can) === null ? null : (
+                <span
+                  className="block text-small text-text-muted"
+                  data-testid={`${testId}.locked.${entry.id}`}
+                >
+                  {voidLockText(entry, can)}
+                </span>
+              )}
               {/* A recount's first figure on a line of its own, never part of the facts. */}
               {line.firstCount === null ? null : (
                 <span
@@ -1096,12 +1106,21 @@ function History({
           onClick={() => goTo(shiftDay(day, -1))}
           data-testid={`${testId}.previous`}
         />
-        <span
-          className="min-w-40 text-center text-body font-semibold text-text"
-          data-testid={`${testId}.day`}
-        >
-          {day === today ? tm('money.history.today') : formatDay(day, today)}
-        </span>
+        <DayPicker
+          label={day === today ? tm('money.history.today') : formatDay(day, today)}
+          value={day}
+          onChange={goTo}
+          max={today}
+          now={today}
+          say={(at) => formatDay(at, today)}
+          labels={{
+            choose: t('core.datePicker.choose'),
+            previous: t('core.datePicker.previous'),
+            next: t('core.datePicker.next'),
+          }}
+          className="min-w-40"
+          testId={`${testId}.day`}
+        />
         <Button
           label={tm('money.history.nextDay')}
           trailing={<ChevronRight size={16} aria-hidden />}

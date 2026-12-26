@@ -164,7 +164,7 @@ export function DateField({
         <Icon name={open ? 'collapse' : 'expand'} size={22} color={color.textMuted} />
       </Pressable>
       {open ? (
-        <Month
+        <MonthCalendar
           value={value}
           min={min}
           max={max}
@@ -191,7 +191,8 @@ export function DateField({
   );
 }
 
-function Month({
+/** The month alone, for a screen whose day is not a form field (a list paged by day). */
+export function MonthCalendar({
   value,
   min,
   max,
@@ -203,9 +204,9 @@ function Month({
   testID,
 }: {
   readonly value: number | null;
-  readonly min: number | null | undefined;
-  readonly max: number | null | undefined;
-  readonly closed: ((day: number) => boolean) | undefined;
+  readonly min?: number | null | undefined;
+  readonly max?: number | null | undefined;
+  readonly closed?: ((day: number) => boolean) | undefined;
   readonly now: number;
   readonly say: (at: number) => string;
   readonly labels: DateFieldLabels;
