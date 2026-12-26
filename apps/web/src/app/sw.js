@@ -2,7 +2,8 @@
 // files, so the app opens without internet as the PC app does, and shows the notifications the
 // server sends (apps/server push/web-push.ts); a click brings the app to the place one is about.
 // The build (vite.app.config.ts) puts in the build's id and the files it made: a new build is a new
-// worker, which keeps its own files and drops the last build's.
+// worker, which takes over once it holds all its own files. The last build's stay for the windows
+// still showing it; the ones before go.
 /* eslint-env serviceworker */
 
 const BUILD = '__BOLUSI_BUILD__';
@@ -10,8 +11,6 @@ const FILES = __BOLUSI_FILES__;
 const CACHE = `bolusi-app-${BUILD}`;
 const SCOPE = new URL(self.registration.scope);
 const PAGE = new URL('./', SCOPE).href;
-/** How long the server may take to answer for the page before the kept one opens instead. */
-const PAGE_WAIT_MS = 3_000;
 /** How long an open window may take to say whether it is showing a chat. */
 const SHOWING_WAIT_MS = 1_000;
 
@@ -22,7 +21,16 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      await cache.addAll([PAGE, ...FILES.map((file) => new URL(file, SCOPE).href)]);
+      try {
+        await cache.addAll([PAGE, ...FILES.map((file) => new URL(file, SCOPE).href)]);
+        // The page of a build published meanwhile asks for files that are not here.
+        const page = await (await cache.match(PAGE)).text();
+        const asked = [...page.matchAll(/assets\/[\w.-]+/g)].map(([file]) => file);
+        if (!asked.every((file) => FILES.includes(file))) throw new Error('another build');
+      } catch (error) {
+        await caches.delete(CACHE);
+        throw error;
+      }
       await self.skipWaiting();
     })(),
   );
@@ -31,23 +39,36 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) {
-        if (name.startsWith('bolusi-app-') && name !== CACHE) await caches.delete(name);
+      const others = (await caches.keys()).filter(
+        (name) => name.startsWith('bolusi-app-') && name !== CACHE,
+      );
+      const whole = [];
+      for (const name of others) {
+        if (await caches.match(PAGE, { cacheName: name })) whole.push(name);
       }
+      const last = whole.at(-1);
+      for (const name of others) if (name !== last) await caches.delete(name);
       await self.clients.claim();
     })(),
   );
 });
 
 /**
- * The page from the server when it answers in time (a new build shows at once), else the kept one:
- * without internet, on a line that hangs, or while the server is failing.
+ * The kept page, whose files are all here, so it opens on any line. The browser looks for a new
+ * worker at every visit; a new build's page opens on the visit after that one holds its files.
  */
 async function pageFor(request) {
-  const kept = await caches.match(PAGE);
-  if (kept === undefined) return fetch(request);
-  const answer = await Promise.race([fetch(request).catch(() => null), after(PAGE_WAIT_MS, null)]);
-  return answer === null || answer.status >= 500 ? kept : answer;
+  return (await caches.match(PAGE, { cacheName: CACHE })) ?? fetch(request);
+}
+
+/** A file as this build kept it, else as the last one did, for a window still showing that. */
+async function fileFor(request) {
+  const options = { ignoreSearch: true };
+  return (
+    (await caches.match(request, { ...options, cacheName: CACHE })) ??
+    (await caches.match(request, options)) ??
+    fetch(request)
+  );
 }
 
 // The page as `pageFor` finds it; the build's files, named by their content, from what was kept.
@@ -61,9 +82,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(pageFor(request));
     return;
   }
-  event.respondWith(
-    caches.match(request, { ignoreSearch: true }).then((kept) => kept ?? fetch(request)),
-  );
+  event.respondWith(fileFor(request));
 });
 
 /** Whether the window in front already shows the chat this push is about: the message is in view. */

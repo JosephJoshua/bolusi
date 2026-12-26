@@ -5,18 +5,17 @@ import { readFileSync } from 'node:fs';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-const SOURCE = readFileSync(new URL('../src/app/sw.js', import.meta.url), 'utf8').replace(
-  '__BOLUSI_FILES__',
-  '[]',
-);
+const SOURCE = readFileSync(new URL('../src/app/sw.js', import.meta.url), 'utf8');
 const SCOPE = 'https://bolusi.test/app/';
 const CHAT = { category: 'chat', route: 'chat', params: { conversationId: 'c1' } };
 
 type Listener = (event: Record<string, unknown>) => void;
 
 function worker(options: {
-  readonly fetch?: () => Promise<Response>;
-  readonly kept?: string;
+  readonly fetch?: (url: string) => Promise<Response>;
+  /** What the browser keeps, by cache name; shared between the workers of two builds. */
+  readonly store?: Map<string, Map<string, string>>;
+  readonly build?: string;
   readonly windows?: readonly {
     focused: boolean;
     postMessage: (m: unknown, t: unknown[]) => void;
@@ -32,16 +31,64 @@ function worker(options: {
         return Promise.resolve();
       },
     },
-    clients: { matchAll: () => Promise.resolve(options.windows ?? []) },
+    clients: {
+      matchAll: () => Promise.resolve(options.windows ?? []),
+      claim: () => Promise.resolve(),
+    },
+    skipWaiting: () => Promise.resolve(),
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
   };
+  const build = options.build ?? 'a';
+  const store = options.store ?? new Map<string, Map<string, string>>();
+  const urlOf = (request: string | { url: string }) =>
+    typeof request === 'string' ? request : request.url;
+  const found = (files: Map<string, string> | undefined, url: string) =>
+    files?.has(url) === true ? new Response(files.get(url)) : undefined;
   const caches = {
-    match: () =>
-      Promise.resolve(options.kept === undefined ? undefined : new Response(options.kept)),
+    keys: () => Promise.resolve([...store.keys()]),
+    delete: (name: string) => Promise.resolve(store.delete(name)),
+    match: (request: string | { url: string }, { cacheName }: { cacheName?: string } = {}) =>
+      Promise.resolve(
+        [...store]
+          .filter(([name]) => cacheName === undefined || name === cacheName)
+          .map(([, files]) => found(files, urlOf(request)))
+          .find((answer) => answer !== undefined),
+      ),
+    open: (name: string) => {
+      const files = store.get(name) ?? new Map<string, string>();
+      store.set(name, files);
+      return Promise.resolve({
+        match: (url: string) => Promise.resolve(found(files, url)),
+        addAll: async (urls: string[]) => {
+          const answers = await Promise.all(urls.map((url) => options.fetch!(url)));
+          if (answers.some((answer) => !answer.ok)) throw new TypeError('not all here');
+          for (const [at, url] of urls.entries()) files.set(url, await answers[at]!.text());
+        },
+      });
+    },
   };
-  new Function('self', 'caches', 'fetch', SOURCE)(self, caches, options.fetch);
+  const source = SOURCE.replace('__BOLUSI_BUILD__', build).replace(
+    '__BOLUSI_FILES__',
+    JSON.stringify([`assets/main-${build}.js`]),
+  );
+  new Function('self', 'caches', 'fetch', source)(self, caches, (request: { url: string }) =>
+    options.fetch!(urlOf(request)),
+  );
+  const lifecycle = (type: string): Promise<void> =>
+    new Promise((resolve) =>
+      listeners.get(type)!({ waitUntil: (work: Promise<void>) => resolve(work) }),
+    );
   return {
     shown,
+    install: () => lifecycle('install'),
+    activate: () => lifecycle('activate'),
+    file: (name: string): Promise<Response> =>
+      new Promise((resolve) =>
+        listeners.get('fetch')!({
+          request: { method: 'GET', mode: 'cors', url: `${SCOPE}${name}` },
+          respondWith: (answer: Promise<Response>) => resolve(answer),
+        }),
+      ),
     visit: (): Promise<Response> =>
       new Promise((resolve) =>
         listeners.get('fetch')!({
@@ -62,27 +109,71 @@ function worker(options: {
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout'] }));
 afterEach(() => vi.useRealTimers());
 
+/** A server holding one build: its page asks for its main file. */
+const serving = (build: string) => (url: string) =>
+  Promise.resolve(
+    url === SCOPE
+      ? new Response(`<script src="/app/assets/main-${build}.js">`)
+      : url.endsWith(`main-${build}.js`)
+        ? new Response(`code of ${build}`)
+        : new Response('', { status: 404 }),
+  );
+
 describe('opening the page', () => {
-  test('a server that answers gives its own page', async () => {
-    const { visit } = worker({ kept: 'kept', fetch: () => Promise.resolve(new Response('new')) });
-    expect(await (await visit()).text()).toBe('new');
+  const textOf = async (answer: Promise<Response>) => (await answer).text();
+
+  test('a first visit gets the server’s page', async () => {
+    expect(await textOf(worker({ fetch: serving('a') }).visit())).toContain('main-a.js');
   });
 
-  test('a line that never answers opens the kept page after a few seconds', async () => {
-    const { visit } = worker({ kept: 'kept', fetch: () => new Promise(() => undefined) });
-    const page = visit();
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(await (await page).text()).toBe('kept');
+  test('a new build’s page opens only once all its files are here', async () => {
+    const store = new Map<string, Map<string, string>>();
+    const old = worker({ store, fetch: serving('a') });
+    await old.install();
+    await old.activate();
+
+    // The new page answers; its main file hangs, then fails.
+    let fail: (reason: Error) => void = () => undefined;
+    const slow = (url: string) =>
+      url === SCOPE
+        ? serving('b')(url)
+        : new Promise<Response>((_, reject) => {
+            fail = reject;
+          });
+    const loading = worker({ store, build: 'b', fetch: slow });
+    const installing = loading.install();
+    const visitor = worker({ store, fetch: slow });
+    expect(await textOf(visitor.visit())).toContain('main-a.js');
+    expect(await textOf(visitor.file('assets/main-a.js'))).toBe('code of a');
+    await vi.waitFor(() => expect(store.size).toBe(2));
+    fail(new TypeError('dropped'));
+    await expect(installing).rejects.toThrow('dropped');
+    expect([...store.keys()]).toEqual(['bolusi-app-a']);
+
+    // The line is back: the new build takes over, and a window showing the old one still works.
+    const next = worker({ store, build: 'b', fetch: serving('b') });
+    await next.install();
+    await next.activate();
+    expect(await textOf(next.visit())).toContain('main-b.js');
+    expect(await textOf(next.file('assets/main-a.js'))).toBe('code of a');
+
+    // The build before the last goes.
+    const third = worker({ store, build: 'c', fetch: serving('c') });
+    await third.install();
+    await third.activate();
+    expect([...store.keys()]).toEqual(['bolusi-app-b', 'bolusi-app-c']);
   });
 
-  test('no internet or a failing server opens the kept page at once', async () => {
-    const offline = worker({ kept: 'kept', fetch: () => Promise.reject(new TypeError('offline')) });
-    expect(await (await offline.visit()).text()).toBe('kept');
-    const failing = worker({
-      kept: 'kept',
-      fetch: () => Promise.resolve(new Response('bad gateway', { status: 502 })),
+  test('a page of yet another build is not kept with these files', async () => {
+    const store = new Map<string, Map<string, string>>();
+    const mixed = worker({
+      store,
+      build: 'b',
+      fetch: (url) =>
+        url === SCOPE ? serving('c')(url) : Promise.resolve(new Response('code of b')),
     });
-    expect(await (await failing.visit()).text()).toBe('kept');
+    await expect(mixed.install()).rejects.toThrow('another build');
+    expect(store.size).toBe(0);
   });
 });
 
