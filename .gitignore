@@ -48,4 +48,6 @@ secrets.*
 
 # Playwright run output
 test-results/
+
+# ESLint run cache
 .eslintcache

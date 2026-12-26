@@ -1095,7 +1095,7 @@ export const APP_TOOLS = {
       rows.sort((a, b) => overdue.get(b.id)! - overdue.get(a.id)! || newestFirst(a, b));
       const detailed: EntryOf[] = [];
       for (const row of rows) {
-        const lines =
+        const order =
           rows.length > DETAILED_MAX
             ? undefined
             : (
@@ -1103,10 +1103,15 @@ export const APP_TOOLS = {
                   orderId: row.id,
                   now: on.now,
                 })
-              ).rows[0]?.lines;
+              ).rows[0];
         detailed.push({
           ...row,
-          lines: goods((lines ?? []).map((line) => `${pieces(line.qty)} ${line.name}`)),
+          lines: goods([
+            ...(order?.lines ?? []).map((line) => `${pieces(line.qty)} ${line.name}`),
+            ...(order?.unordered ?? []).map(
+              (line) => `${pieces(line.received)} ${line.name} (datang, tidak dipesan)`,
+            ),
+          ]),
         });
       }
       return entries(on, app, 'orders', detailed, {}, { found: count });

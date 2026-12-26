@@ -221,6 +221,10 @@
     "saveFailed": "Tanda tangan gagal disimpan. Coba lagi.",
     "notSaved": "Tanda tangan gagal disimpan."
   },
+  "refresh": {
+    "offline": "Tidak ada internet. Data belum diperbarui.",
+    "failed": "Data belum disinkronkan. Coba lagi."
+  },
   "handoff": {
     "usePhone": "Gunakan HP",
     "useWebcam": "Gunakan webcam",

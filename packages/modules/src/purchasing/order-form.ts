@@ -10,6 +10,7 @@ import { MAX_LINE_QTY, MAX_ORDER_LINES, buysParts, type OrderStage } from './con
 import { tp, type PurchasingKey } from './i18n.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import {
+  isUnordered,
   stillToCome,
   type OrderDetailRow,
   type OrderLineRow,
@@ -220,14 +221,16 @@ export function receiveStart(order: OrderDetailRow): Readonly<Record<string, num
  * or one that did not come, carries no price.
  */
 export function receiveInput(
-  order: OrderDetailRow,
+  orderId: string,
+  /** The order's parts, and those the person added that were never ordered. */
+  goods: readonly Pick<OrderLineRow, 'itemId'>[],
   counts: Readonly<Record<string, number>>,
   note: string,
   prices: Readonly<Record<string, string>> = {},
 ) {
   return {
-    orderId: order.id,
-    lines: order.lines.map((line) => {
+    orderId,
+    lines: goods.map((line) => {
       const qty = counts[line.itemId] ?? 0;
       const unitCost = qty > 0 ? parseRupiah(prices[line.itemId] ?? '', MAX_UNIT_COST) : null;
       return { itemId: line.itemId, qty, unitCost };
@@ -355,7 +358,9 @@ export function receiveLines<L extends Pick<OrderLineRow, 'itemId' | 'name' | 'q
   lines: readonly L[],
   counts: Readonly<Record<string, number>>,
 ): { readonly shown: readonly L[]; readonly complete: string | null } {
-  const shown = lines.filter((line) => line.received < line.qty || (counts[line.itemId] ?? 0) > 0);
+  const shown = lines.filter(
+    (line) => isUnordered(line) || line.received < line.qty || (counts[line.itemId] ?? 0) > 0,
+  );
   const done = lines.filter((line) => !shown.includes(line));
   return {
     shown,
@@ -370,6 +375,7 @@ export function receiveHint(
   line: Pick<OrderLineRow, 'qty' | 'received'> & { readonly inPack?: ItemPack | null },
   count: number,
 ): string {
+  if (isUnordered(line)) return tp('purchasing.order.unordered');
   const extra = line.received + count - line.qty;
   if (extra > 0) return tp('purchasing.receive.over', { extra });
   // Ordered in packs, the count still arrives in pieces: both are named.
@@ -402,13 +408,17 @@ export interface OrderHistoryEntry {
  * An order's deliveries, newest first, the same on phone and PC: each with a short title
  * ("Diterima: 7 barang"), when and by whom, then each part on its own line and the note. A
  * voided delivery keeps its entry, marked "Dibatalkan", and the void is an entry of its own at the
- * time it was made ("Penerimaan dibatalkan", who, and why).
+ * time it was made ("Penerimaan dibatalkan", who, and why). A part that was never ordered says so
+ * on its line, under who brought it in.
  */
-export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHistoryEntry[] {
+export function orderHistory(
+  order: Pick<OrderDetailRow, 'lines' | 'receipts'>,
+): readonly OrderHistoryEntry[] {
+  const ordered = new Set(order.lines.map((line) => line.itemId));
   const meta = (at: number, name: string | null): string =>
     [formatDayTime(at), name].filter((part): part is string => part !== null).join(' · ');
   const entries: (OrderHistoryEntry & { readonly at: number })[] = [];
-  for (const receipt of receipts) {
+  for (const receipt of order.receipts) {
     entries.push({
       at: receipt.at,
       key: receipt.id,
@@ -416,7 +426,12 @@ export function orderHistory(receipts: readonly ReceiptRow[]): readonly OrderHis
       meta: meta(receipt.at, receipt.userName),
       detail: [
         ...receipt.lines.map((line) =>
-          tp('purchasing.order.receiptLine', { name: line.name, qty: line.qty }),
+          tp(
+            ordered.has(line.itemId)
+              ? 'purchasing.order.receiptLine'
+              : 'purchasing.order.receiptLineUnordered',
+            { name: line.name, qty: line.qty },
+          ),
         ),
         ...(receipt.note === null ? [] : [receipt.note]),
       ].join('\n'),

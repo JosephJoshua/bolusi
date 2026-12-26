@@ -74,7 +74,7 @@ export interface OrderRow {
 export interface OrderLineRow {
   readonly itemId: string;
   readonly name: string;
-  /** Always pieces. */
+  /** Always pieces; 0 for a part that came without being ordered (`isUnordered`). */
   readonly qty: number;
   readonly received: number;
   /** Pieces sent back to the supplier from this order (returns/sent-back.ts). */
@@ -114,6 +114,11 @@ export interface OrderDetailRow extends OrderRow {
   readonly cancelledAt: number | null;
   readonly cancelReason: string | null;
   readonly lines: readonly OrderLineRow[];
+  /**
+   * Parts its deliveries brought that were never ordered, each with a `qty` of 0. Kept apart from
+   * `lines`, so nothing that asks how the order stands counts them.
+   */
+  readonly unordered: readonly OrderLineRow[];
   /** Newest first. */
   readonly receipts: readonly ReceiptRow[];
   /** Photos of the supplier's nota taken while receiving it, newest first. */
@@ -155,6 +160,14 @@ export function extraPieces(line: {
 }): number {
   return line.received - (line.returned ?? 0) - line.qty;
 }
+
+/** Whether a part came with the order without being ordered: an ordered line is at least 1. */
+export const isUnordered = (line: Pick<OrderLineRow, 'qty'>): boolean => line.qty === 0;
+
+/** Every part of an order: what was ordered, then what came without being ordered. */
+export const orderGoods = (
+  order: Pick<OrderDetailRow, 'lines' | 'unordered'>,
+): readonly OrderLineRow[] => [...order.lines, ...order.unordered];
 
 /** How an order reads, from what it is and what has arrived on each of its lines. */
 export function orderStage(
@@ -264,12 +277,15 @@ async function sentBackHere(
   }
 }
 
-/** Each order's lines with what has arrived on each, by order id. */
-export async function linesOf(
+/**
+ * Each order's lines with what has arrived on each, by order id, and apart from them the parts its
+ * standing deliveries brought that it never asked for.
+ */
+export async function goodsOf(
   qctx: Qctx,
   orderIds: readonly string[],
-): Promise<Map<string, OrderLineRow[]>> {
-  const byOrder = new Map<string, OrderLineRow[]>();
+): Promise<Map<string, { lines: OrderLineRow[]; unordered: OrderLineRow[] }>> {
+  const byOrder = new Map<string, { lines: OrderLineRow[]; unordered: OrderLineRow[] }>();
   if (orderIds.length === 0) return byOrder;
   const lines = await qctx.db
     .selectFrom('purchasingOrderLines')
@@ -294,31 +310,51 @@ export async function linesOf(
   );
   const sentBack = await sentBackHere(qctx, orderIds);
   // In chunks: SQLite caps how many values one statement binds.
-  const itemIds = [...new Set(lines.map((line) => line.itemId))];
-  const itemPacks = new Map<string, ItemPack | null>();
+  const itemIds = [...new Set([...lines, ...received].map((line) => line.itemId))];
+  const items = new Map<string, { readonly name: string; readonly pack: ItemPack | null }>();
   for (let i = 0; i < itemIds.length; i += 500) {
     const page = await orderItemsHandler({ itemIds: itemIds.slice(i, i + 500) }, qctx);
-    for (const item of page.rows) itemPacks.set(item.id, item.pack);
+    for (const item of page.rows) items.set(item.id, item);
   }
+  const goodsIn = (orderId: string) => {
+    const goods = byOrder.get(orderId) ?? { lines: [], unordered: [] };
+    byOrder.set(orderId, goods);
+    return goods;
+  };
   for (const line of lines) {
-    const list = byOrder.get(line.orderId) ?? [];
-    list.push({
+    goodsIn(line.orderId).lines.push({
       itemId: line.itemId,
       name: line.itemName,
       qty: Number(line.qty),
       received: arrived.get(`${line.orderId}:${line.itemId}`) ?? 0,
       returned: sentBack.get(line.orderId)?.get(line.itemId) ?? 0,
       inPack: packOf(line),
-      itemPack: itemPacks.get(line.itemId) ?? null,
+      itemPack: items.get(line.itemId)?.pack ?? null,
     });
-    byOrder.set(line.orderId, list);
+  }
+  const ordered = new Set(lines.map((line) => `${line.orderId}:${line.itemId}`));
+  for (const row of received) {
+    if (ordered.has(`${row.orderId}:${row.itemId}`)) continue;
+    const item = items.get(row.itemId);
+    goodsIn(row.orderId).unordered.push({
+      itemId: row.itemId,
+      name: item?.name ?? '',
+      qty: 0,
+      received: Number(row.received),
+      returned: sentBack.get(row.orderId)?.get(row.itemId) ?? 0,
+      inPack: null,
+      itemPack: item?.pack ?? null,
+    });
+  }
+  for (const goods of byOrder.values()) {
+    goods.unordered.sort((a, b) => a.name.localeCompare(b.name, 'id'));
   }
   return byOrder;
 }
 
 /**
  * `totalsOf` each order's lines, summed in the database: a list of a year's orders reads a few
- * numbers per order, not every line. A delivery an owner voided no longer counts, as in `linesOf`.
+ * numbers per order, not every line. A delivery an owner voided no longer counts, as in `goodsOf`.
  */
 async function orderTotalsOf(
   qctx: Qctx,
@@ -367,7 +403,7 @@ async function orderTotalsOf(
     }
     // The few orders with pieces sent back count those too, from their lines.
     const returned = [...(await sentBackHere(qctx, ids)).keys()];
-    for (const [orderId, lines] of await linesOf(qctx, returned)) {
+    for (const [orderId, { lines }] of await goodsOf(qctx, returned)) {
       totals.set(orderId, totalsOf(lines));
     }
   }
@@ -607,10 +643,12 @@ export async function getOrderHandler(
 ): Promise<QueryPage<OrderDetailRow>> {
   const row = await storeOrders(qctx).where('o.id', '=', input.orderId).executeTakeFirst();
   if (row === undefined) return { rows: [], nextCursor: null };
-  const lines = (await linesOf(qctx, [row.id])).get(row.id) ?? [];
-  const orderLines = lines;
+  const { lines, unordered } = (await goodsOf(qctx, [row.id])).get(row.id) ?? {
+    lines: [],
+    unordered: [],
+  };
+  const goods = orderGoods({ lines, unordered });
   const [order] = await withOverdue(qctx, [toOrder(row, totalsOf(lines))], input.now);
-  const names = new Map(lines.map((line) => [line.itemId, line.name]));
   const receipts = await qctx.db
     .selectFrom('purchasingReceipts')
     .selectAll()
@@ -630,6 +668,13 @@ export async function getOrderHandler(
           .orderBy('receiptId')
           .orderBy('position')
           .execute();
+  const names = new Map(goods.map((line) => [line.itemId, line.name]));
+  // Goods never ordered whose every delivery was voided are on neither list.
+  const gone = [...new Set(receiptLines.map((line) => line.itemId))].filter((id) => !names.has(id));
+  for (let i = 0; i < gone.length; i += 500) {
+    const page = await orderItemsHandler({ itemIds: gone.slice(i, i + 500) }, qctx);
+    for (const item of page.rows) names.set(item.id, item.name);
+  }
   const people = await userNames(qctx.db, [
     row.createdBy,
     ...receipts.flatMap((r) => (r.voidedBy === null ? [r.userId] : [r.userId, r.voidedBy])),
@@ -670,6 +715,7 @@ export async function getOrderHandler(
         cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
         cancelReason: row.cancelReason,
         lines,
+        unordered,
         receipts: await Promise.all(
           receipts.map(async (receipt) => {
             const lines = receiptLines
@@ -689,7 +735,7 @@ export async function getOrderHandler(
               voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
               reversible:
                 receipt.voidedAt === null &&
-                voidCoversReturned(lines, orderLines) &&
+                voidCoversReturned(lines, goods) &&
                 (await isReversible(
                   qctx.db as unknown as Kysely<InventoryDatabase>,
                   { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
@@ -742,9 +788,11 @@ export async function orderCostsHandler(
         .on('m.useKind', '=', 'purchase_receipt')
         .on('m.kind', '=', 'received'),
     )
-    .innerJoin('purchasingOrderLines as l', (join) =>
+    // A part that came without being ordered has no line: it is named by the parts list.
+    .leftJoin('purchasingOrderLines as l', (join) =>
       join.onRef('l.orderId', '=', 'r.orderId').onRef('l.itemId', '=', 'm.itemId'),
     )
+    .innerJoin('inventoryItems as i', 'i.id', 'm.itemId')
     .leftJoin('inventoryCosts as c', 'c.movementId', 'm.id')
     .select([
       'r.id as receiptId',
@@ -752,7 +800,7 @@ export async function orderCostsHandler(
       'm.id as movementId',
       'm.itemId',
       'l.itemName',
-      'l.position',
+      'i.name as listName',
       'm.qty',
       'c.unitCost',
       'c.totalCost',
@@ -764,7 +812,9 @@ export async function orderCostsHandler(
     .where('r.voidedAt', 'is', null)
     .orderBy('r.at', 'desc')
     .orderBy('r.id', 'desc')
+    .orderBy((eb) => eb.case().when('l.position', 'is', null).then(1).else(0).end())
     .orderBy('l.position')
+    .orderBy('i.name')
     .execute();
   return {
     rows: rows.map((row) => ({
@@ -772,7 +822,7 @@ export async function orderCostsHandler(
       at: Number(row.at),
       movementId: row.movementId,
       itemId: row.itemId,
-      name: row.itemName,
+      name: row.itemName ?? row.listName,
       qty: Number(row.qty),
       unitCost: row.unitCost === null ? null : Number(row.unitCost),
       totalCost: row.totalCost === null ? null : Number(row.totalCost),
@@ -828,15 +878,17 @@ export async function repricedDeliveriesHandler(
     )
     .innerJoin('purchasingOrders as o', 'o.id', 'r.orderId')
     .innerJoin('purchasingSuppliers as s', 's.id', 'o.supplierId')
-    .innerJoin('purchasingOrderLines as l', (join) =>
+    .leftJoin('purchasingOrderLines as l', (join) =>
       join.onRef('l.orderId', '=', 'r.orderId').onRef('l.itemId', '=', 'm.itemId'),
     )
+    .innerJoin('inventoryItems as i', 'i.id', 'm.itemId')
     .select([
       'c.movementId',
       'o.id as orderId',
       'o.orderNumber',
       's.name as supplierName',
       'l.itemName',
+      'i.name as listName',
       'm.qty',
       'c.unitCost',
       'c.replacedCost',
@@ -858,7 +910,7 @@ export async function repricedDeliveriesHandler(
       orderId: row.orderId,
       orderNumber: row.orderNumber,
       supplierName: row.supplierName,
-      itemName: row.itemName,
+      itemName: row.itemName ?? row.listName,
       qty: Number(row.qty),
       unitCost: Number(row.unitCost),
       typedCost: Number(row.replacedCost),
