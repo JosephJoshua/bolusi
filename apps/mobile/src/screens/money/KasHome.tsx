@@ -61,7 +61,12 @@ type KasView =
     }
   | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
-  | { readonly kind: 'refund'; readonly target: MoneyTarget }
+  | {
+      readonly kind: 'refund';
+      readonly target: MoneyTarget;
+      /** As for `count`: back to the customer's page that opened it. */
+      readonly returns?: boolean | undefined;
+    }
   | {
       readonly kind: 'history';
       /** As for `count`: back to the Beranda card that opened it. */
@@ -314,9 +319,9 @@ export function KasHome({
             chrome={stepChrome}
             target={view.target}
             onRegisterDiscardGuard={registerGuard}
-            onDone={toBoard}
+            onDone={() => closeStep(view)}
             onAsked={askedFromBoard}
-            onCancel={toBoard}
+            onCancel={() => closeStep(view)}
           />
         );
       case 'history':

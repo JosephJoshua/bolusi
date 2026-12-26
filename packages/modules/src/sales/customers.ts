@@ -16,6 +16,7 @@ import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { userNames } from '../shared/user-names.js';
+import { bonDueAt } from './bon-due.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import type { JoinedRecord } from '../repair/queries.js';
 import { customerRecords, phoneOf, type CustomerRecords } from '../shared/same-customer.js';
@@ -376,7 +377,10 @@ export const customerSalesQuery = {
 export interface CustomerBonRow {
   readonly documentKind: string;
   readonly documentId: string;
-  /** A bon from before Bolusi falls due on the day the owner set; null for the others. */
+  /**
+   * A bon from before Bolusi falls due on the day the owner set, a servisan by the bon days from the
+   * day it last went home, as its own page says (repair/queries.ts `bonDue`); null for the others.
+   */
   readonly dueOn: number | null;
 }
 
@@ -393,6 +397,7 @@ async function customerBonsHandler(
   const mine = (await customerRecords(qctx.db, storeId)).all(input.customerId);
   const kept = mine[0] ?? input.customerId;
   const repairs = (await repairsOwed(qctx, storeId, mine)).filter((ticket) => ticket.bon);
+  const [terms] = repairs.length === 0 ? [] : await termsOfCustomers(qctx, [kept]);
   const sales = await qctx.db
     .selectFrom('salesSales')
     .select('id')
@@ -422,7 +427,7 @@ async function customerBonsHandler(
       ...repairs.map((ticket) => ({
         documentKind: REPAIR_DOCUMENT_KIND,
         documentId: ticket.ticketId,
-        dueOn: null,
+        dueOn: terms === undefined ? null : bonDueAt(ticket.since, terms.bonDays),
       })),
       { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: kept, dueOn: null },
     ],

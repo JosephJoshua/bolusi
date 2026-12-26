@@ -17,11 +17,13 @@ import {
   REVIEW_WINDOW_DAYS,
   WARRANTY_NOTICE_DAYS,
 } from './constants.js';
+import { greetingName } from './greeting.js';
 import { tn } from './i18n.js';
 import { MAX_WARRANTY_DAYS, warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import { claimedOn } from './queries.js';
 import { dayClock, storeDay } from './reminders.js';
 import type { RepairDatabase } from './schema.js';
+import { customerContacts, reachableSql } from '../shared/same-customer.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 
@@ -98,7 +100,7 @@ export async function listFollowUpsHandler(
     .where('t.claimOfTicketId', 'is', null)
     .where((eb) => eb.not(claimedOn(eb)))
     .where('t.returnedAt', '>=', since)
-    .where('c.phone', 'is not', null)
+    .where(reachableSql('c', qctx.storeId ?? ''))
     .orderBy('t.returnedAt')
     .orderBy('t.id')
     .execute();
@@ -114,9 +116,14 @@ export async function listFollowUpsHandler(
         .execute()
     ).map((event) => `${event.ticketId}:${event.kind}`),
   );
+  const contactOf = await customerContacts(qctx.db, qctx.storeId ?? '');
   const rows: FollowUpRow[] = [];
   for (const ticket of tickets) {
-    const phone = ticket.customerPhone;
+    const { name, phone } = contactOf({
+      customerId: ticket.customerId,
+      name: ticket.customerName,
+      phone: ticket.customerPhone,
+    });
     if (phone === null || whatsAppNumber(phone) === null || ticket.returnedAt === null) continue;
     const returnedAt = Number(ticket.returnedAt);
     const types = JSON.parse(ticket.repairTypesJson) as RecordedRepairType[];
@@ -129,7 +136,7 @@ export async function listFollowUpsHandler(
         ticketId: ticket.id,
         kind,
         customerId: ticket.customerId,
-        customerName: ticket.customerName,
+        customerName: name,
         customerPhone: phone,
         ticketNumber: ticket.ticketNumber,
         device: [ticket.deviceBrand.trim(), ticket.deviceModel.trim()]
@@ -170,7 +177,7 @@ export function followUpReason(
 /** The WhatsApp message, in the app's language like the slips; `storeName` null leaves it out. */
 export function followUpMessage(row: FollowUpRow, storeName: string | null): string {
   // "Kak Yakobus", not "Kak Yakobus Mandowen": the first name is how the counter greets them.
-  const name = row.customerName.trim().split(/\s+/)[0] ?? '';
+  const name = greetingName(row.customerName);
   const values = { name, device: row.device, store: storeName ?? '' };
   const opening =
     row.kind === 'warranty'

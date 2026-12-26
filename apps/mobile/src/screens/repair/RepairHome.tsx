@@ -543,6 +543,8 @@ export function RepairHome({
                 ...(view.returns === true ? { returns: true } : {}),
               })
             }
+            // The intake waits on this device meanwhile, and the board offers to carry on with it.
+            onOpenTicket={(ticketId) => setView({ kind: 'ticket', ticketId })}
             onCancel={() => closeTicket(view.returns === true)}
           />
         ) : null}

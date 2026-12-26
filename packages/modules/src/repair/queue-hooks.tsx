@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { useActionRunner, useDoneNote } from '../screen-kit/index.js';
 import { REPAIR_PERMISSION } from './constants.js';
-import { boardFilter, lateDays } from './flows.js';
+import { boardFilter, lateDays, takeableFilter } from './flows.js';
 import { tn } from './i18n.js';
 import { storeIntakeOptions } from './intake-options.js';
 import { optionLabel } from './labels.js';
@@ -38,7 +38,7 @@ export function useNextTicket(onTaken: (ticketId: string) => void) {
     if (!works) return null;
     const queue = (
       await rt.query('listTickets', {
-        filter: boardFilter('unassigned', rt.userId, 0),
+        filter: takeableFilter(rt.userId),
         sort: 'queue.asc',
         limit: NEXT_LOOKAHEAD,
       })

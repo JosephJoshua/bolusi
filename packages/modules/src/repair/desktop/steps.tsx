@@ -79,8 +79,8 @@ import {
   balanceLabelKey,
   capturedThumbnailRef,
   printableSlips,
-  signedAmount,
   toggled,
+  type DownPaymentMode,
   type PriceKind,
   type StaleStep,
 } from '../flows.js';
@@ -101,6 +101,7 @@ import {
   useUndoHandover,
   useWaitForParts,
   useWorkPhotos,
+  withPhotoAt,
 } from '../work-steps.js';
 import type { OutsideJob } from '../outside-jobs.js';
 import type { StoreJobOut } from '../store-jobs.js';
@@ -115,6 +116,7 @@ import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../pric
 import { tn, type RepairKey } from '../i18n.js';
 import {
   cancelFeeText,
+  DOWN_PAYMENT_AMOUNT_KEY,
   INTAKE_STEP_KEY,
   PRICE_KIND_KEY,
   optionLabel,
@@ -129,6 +131,7 @@ import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { usePartSearch } from '../../inventory/take-part.js';
 import { deskPapers, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
+import type { SmallPriceQuestion } from '../small-price-check.js';
 import { logSlipPrinted, outputSlip, type SlipOutcome } from '../slip-output.js';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -207,6 +210,39 @@ function StepDialog({
 /** "Kembali", never "Batal": beside "Batalkan servisan" a "Batal" reads as the same thing. */
 function CancelButton({ onClick }: { readonly onClick: () => void }): React.JSX.Element {
   return <Button label={t('core.action.back')} onClick={onClick} />;
+}
+
+/** A very small price's own two answers, in place of the step's: back to it, or yes, that much. */
+function SmallPriceAnswers({
+  small,
+  busy,
+  disabled,
+  testId,
+}: {
+  readonly small: SmallPriceQuestion;
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <Button
+        label={t('core.action.back')}
+        onClick={small.back}
+        disabled={busy}
+        data-testid={`${testId}.small.back`}
+      />
+      <Button
+        label={small.keepLabel}
+        variant="primary"
+        onClick={small.keep}
+        aria-describedby={`${testId}.question`}
+        busy={busy}
+        disabled={disabled}
+        data-testid={`${testId}.small.keep`}
+      />
+    </>
+  );
 }
 
 /** Leaving a step that holds photos or notes asks first, so a mis-click does not lose them. */
@@ -348,11 +384,7 @@ function WorkPhotoGrid({
       .capture(() => runtime.capturePhoto({ title: tn(shot, { n: index + 1 }) }))
       .then((captured) => {
         if (captured === undefined || captured === null) return;
-        setPhotos((current) =>
-          index < current.length
-            ? current.map((photo, i) => (i === index ? captured.mediaRef : photo))
-            : [...current, captured.mediaRef],
-        );
+        setPhotos((current) => withPhotoAt(current, index, captured.mediaRef));
       });
   };
   return (
@@ -614,8 +646,13 @@ export function RepairTypesDialog({
   stale,
   current,
   onDone,
+  onSkip,
   onClose,
-}: StepDialogProps & { readonly current: TicketDetailRow['repairTypes'] }): React.JSX.Element {
+}: StepDialogProps & {
+  readonly current: TicketDetailRow['repairTypes'];
+  /** Asked before Selesai or the handover: goes on to it with none picked. */
+  readonly onSkip?: (() => void) | undefined;
+}): React.JSX.Element {
   const {
     runner,
     settings,
@@ -627,7 +664,10 @@ export function RepairTypesDialog({
     pickGrade,
     gradeError,
     submit,
-  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onClose });
+    skip,
+    saveLabel,
+    hint,
+  } = useRepairTypesPick({ ticketId, current }, { onDone, onUnchanged: onClose, onSkip });
   return (
     <StepDialog
       title={tn('repair.repairTypes.title')}
@@ -636,15 +676,25 @@ export function RepairTypesDialog({
       onRequestClose={onClose}
       size="sm"
       testId="repair.desk.repairTypes"
+      note={hint}
       footer={
         <>
-          <CancelButton onClick={onClose} />
+          {skip === null ? (
+            <CancelButton onClick={onClose} />
+          ) : (
+            <Button
+              label={tn('repair.repairTypes.skip')}
+              onClick={skip}
+              disabled={runner.busy || stale !== null}
+              data-testid="repair.desk.repairTypes.skip"
+            />
+          )}
           <Button
-            label={tn('repair.repairTypes.save')}
+            label={saveLabel}
             variant="primary"
             onClick={submit}
             busy={runner.busy}
-            disabled={stale !== null}
+            disabled={hint !== null || stale !== null}
             data-testid="repair.desk.repairTypes.submit"
           />
         </>
@@ -1441,7 +1491,7 @@ export function ChangeCancelFeeDialog({
   return (
     <>
       <StepDialog
-        title={tn('repair.cancelFee.title')}
+        title={endFeeLabel(ticket)}
         description={form.explain}
         runner={form.runner}
         stale={stale}
@@ -1774,6 +1824,7 @@ export function PriceChangeDialog({
   stale,
   mode,
   discounted,
+  total,
   onDone,
   onAsked,
   onReduce,
@@ -1783,6 +1834,8 @@ export function PriceChangeDialog({
   readonly mode: 'change' | 'propose';
   /** What the discounts already on the servisan take off; a limit counts them too. */
   readonly discounted: number;
+  /** The agreed total now, which the line is added to. */
+  readonly total: number;
   /** Set where a discount may be asked of an owner (changing the price, not proposing it). */
   readonly onAsked?: (() => void) | undefined;
   /** Opens "Kurangi tagihan" for this servisan, offered when the new total is below its bill. */
@@ -1793,7 +1846,7 @@ export function PriceChangeDialog({
   const [amount, setAmount] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const form = usePriceChange(
-    { ticketId, mode, discounted },
+    { ticketId, mode, discounted, total },
     { kind, description, amount, reason },
     { onDone, onAsked, onReduce },
   );
@@ -1815,13 +1868,15 @@ export function PriceChangeDialog({
         note={
           form.reduce !== null
             ? null
-            : form.deciding
-              ? {
-                  id: `${testId}.question`,
-                  text: tn('repair.price.alreadyAgreed'),
-                  tone: 'question',
-                }
-              : form.hint
+            : form.small !== null
+              ? { id: `${testId}.question`, text: form.small.text, tone: 'question' }
+              : form.deciding
+                ? {
+                    id: `${testId}.question`,
+                    text: tn('repair.price.alreadyAgreed'),
+                    tone: 'question',
+                  }
+                : form.hint
         }
         footer={
           form.reduce !== null ? (
@@ -1835,6 +1890,13 @@ export function PriceChangeDialog({
                 data-testid={`${testId}.reduce`}
               />
             </>
+          ) : form.small !== null ? (
+            <SmallPriceAnswers
+              small={form.small}
+              busy={form.runner.busy}
+              disabled={blocked}
+              testId={testId}
+            />
           ) : form.deciding ? (
             <>
               <Button
@@ -1928,18 +1990,17 @@ export function PriceChangeDialog({
               data-testid={`${testId}.description`}
             />
             <MoneyField
-              // The field already shows "Rp", so the label does not repeat it.
-              label={tn(kind === 'discount' ? 'repair.price.kind.discount' : 'repair.desk.price')}
-              hint={
-                amount === null || kind !== 'discount'
-                  ? undefined
-                  : formatMoney(signedAmount(kind, amount))
-              }
+              label={form.amountLabel}
               value={amount}
               onChange={setAmount}
               data-testid={`${testId}.amount`}
             />
           </div>
+          {form.totalLine === null ? null : (
+            <p className="tabular font-semibold text-text" data-testid={`${testId}.newTotal`}>
+              {form.totalLine}
+            </p>
+          )}
           <TextArea
             label={tn('repair.price.reason')}
             rows={2}
@@ -1965,7 +2026,7 @@ export function PriceChangeDialog({
             <p className="text-small text-text-muted" data-testid={`${testId}.asks`}>
               {form.askedBecause}
             </p>
-          ) : mode === 'change' && form.belowBillLine === null ? (
+          ) : mode === 'change' && form.belowBillLine === null && form.small === null ? (
             <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
           ) : null}
         </div>
@@ -1992,7 +2053,7 @@ export function ProposalDialog({
   readonly total: number;
 }): React.JSX.Element {
   const [note, setNote] = useState('');
-  const { runner, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
+  const { runner, small, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
   const leave = useLeaveGuard(stale === null && note.trim() !== '', onClose);
   return (
     <>
@@ -2004,28 +2065,37 @@ export function ProposalDialog({
         testId="repair.desk.proposal"
         note={{
           id: 'repair.desk.proposal.question',
-          text: tn('repair.price.customerAgrees'),
+          text: small?.text ?? tn('repair.price.customerAgrees'),
           tone: 'question',
         }}
         footer={
-          <>
-            <Button
-              label={tn('repair.action.declinePrice')}
-              onClick={() => decide('declined')}
-              aria-describedby="repair.desk.proposal.question"
-              disabled={runner.busy || stale !== null}
-              data-testid="repair.desk.proposal.decline"
-            />
-            <Button
-              label={tn('repair.action.agreeApply')}
-              variant="primary"
-              onClick={() => decide('agreed')}
-              aria-describedby="repair.desk.proposal.question"
+          small !== null ? (
+            <SmallPriceAnswers
+              small={small}
               busy={runner.busy}
-              disabled={!mayApply || stale !== null}
-              data-testid="repair.desk.proposal.agree"
+              disabled={stale !== null}
+              testId="repair.desk.proposal"
             />
-          </>
+          ) : (
+            <>
+              <Button
+                label={tn('repair.action.declinePrice')}
+                onClick={() => decide('declined')}
+                aria-describedby="repair.desk.proposal.question"
+                disabled={runner.busy || stale !== null}
+                data-testid="repair.desk.proposal.decline"
+              />
+              <Button
+                label={tn('repair.action.agreeApply')}
+                variant="primary"
+                onClick={() => decide('agreed')}
+                aria-describedby="repair.desk.proposal.question"
+                busy={runner.busy}
+                disabled={!mayApply || stale !== null}
+                data-testid="repair.desk.proposal.agree"
+              />
+            </>
+          )
         }
       >
         <div className="rounded-sm bg-surface-alt p-4">
@@ -2091,6 +2161,7 @@ type HandoverDialogProps = StepDialogProps & {
     | 'cancelFee'
     | 'reduced'
     | 'downPayment'
+    | 'paymentsReadable'
     | 'customerId'
     | 'customerPhone'
     | 'refunds'
@@ -2490,7 +2561,7 @@ export function DownPaymentDialog({
 }: StepDialogProps & {
   readonly ticketNumber: string;
   readonly customerId: string | null;
-  readonly mode: 'record' | 'correct';
+  readonly mode: DownPaymentMode;
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
   readonly total: number;
@@ -2546,7 +2617,7 @@ export function DownPaymentDialog({
             form.submit();
           }}
         >
-          {correcting && current !== null ? (
+          {mode !== 'record' && current !== null ? (
             <div className="flex items-baseline justify-between gap-4 rounded-sm bg-surface-alt px-4 py-3">
               <span className="text-body text-text-muted">{tn('repair.downPayment.current')}</span>
               <span className="tabular text-body font-semibold text-text">
@@ -2555,7 +2626,7 @@ export function DownPaymentDialog({
             </div>
           ) : null}
           <MoneyField
-            label={tn(correcting ? 'repair.downPayment.newAmount' : 'repair.downPayment.amount')}
+            label={tn(DOWN_PAYMENT_AMOUNT_KEY[mode])}
             hint={
               form.amountError !== undefined
                 ? undefined
@@ -2595,6 +2666,20 @@ export function DownPaymentDialog({
               onClick={form.useQr}
               data-testid={`${testId}.useQr`}
             />
+          )}
+          {form.wrongPayment === null ? null : (
+            <div className="flex flex-col gap-1">
+              <p aria-hidden className="text-small font-semibold text-text">
+                {form.wrongPayment.label}
+              </p>
+              <Segmented
+                label={form.wrongPayment.label}
+                options={form.wrongPayment.options}
+                value={form.wrongPayment.value}
+                onChange={form.wrongPayment.onChange}
+                testId={`${testId}.wrongPayment`}
+              />
+            </div>
           )}
           {form.changeLine === null ? null : (
             <p className="text-small text-text-muted" data-testid={`${testId}.change`}>

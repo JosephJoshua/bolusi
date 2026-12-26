@@ -13,6 +13,7 @@ import {
   ti,
   type InventoryRuntime,
 } from '@bolusi/modules/inventory/screens';
+import type { KasOpenTarget } from '@bolusi/modules/money';
 import type { PlaceSections } from '@bolusi/modules/repair';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import {
@@ -75,6 +76,8 @@ export interface SellHomeProps {
   readonly onOpenTicket: (ticketId: string) => void;
   /** Takes in a phone of a customer's from their page; absent where this person takes none in. */
   readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
+  /** Opens Kas from a customer's page; absent where this person has no Kas here. */
+  readonly onOpenKas?: ((target: KasOpenTarget | null) => void) | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onOpenSyncStatus: () => void;
@@ -101,6 +104,7 @@ export function SellHome({
   repair,
   onOpenTicket,
   onNewServisan,
+  onOpenKas,
   openSale = null,
   openCustomer: customerAsked = null,
   onReturn,
@@ -361,6 +365,7 @@ export function SellHome({
                 place={place}
                 onOpenTicket={onOpenTicket}
                 onNewServisan={onNewServisan}
+                onOpenKas={onOpenKas}
                 onOpenQuote={shown.includes('quotes') ? openCustomerQuote : undefined}
                 now={now}
                 receiptPrinter={receiptPrinter}

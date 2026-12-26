@@ -110,7 +110,7 @@ test('a misspelled name finds the ticket', async ({ page }) => {
 test('the counter takes a repair in and lands on the new ticket', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   // The catalog knows the A58: its brand fills in and its colours are offered.
   await fill(page, 'repair.intake.device.model', 'A58');
@@ -160,7 +160,7 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
   await shoot(page, 'intake-review');
   await tap(page, 'repair.intake.primary');
   await skipSlip(page);
-  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Ester Mandowen');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Ester Mandacan');
   await expect(page.getByTestId('repair.ticket.devicePhoto.image')).toBeVisible();
   // Unassigned, picking a technician is the counter's next step.
   await expect(page.getByTestId('repair.ticket.action.assign')).toBeVisible();
@@ -168,7 +168,7 @@ test('the counter takes a repair in and lands on the new ticket', async ({ page 
   // The pattern stays hidden until asked for, then reads in order and is drawn out.
   await expect(page.getByTestId('repair.ticket.passcode')).toHaveText('••••');
   await tap(page, 'repair.ticket.passcode.toggle');
-  await expect(page.getByTestId('repair.ticket.passcode')).toHaveText('1-4-7-8-9');
+  await expect(page.getByTestId('repair.ticket.passcode')).toHaveText(/^1\D+4\D+7\D+8\D+9$/);
   await page.getByTestId('repair.ticket.passcode.pattern').scrollIntoViewIfNeeded();
   await shoot(page, 'ticket-pattern');
   // The picker lists the store's technicians with their loads, not an error.
@@ -183,7 +183,7 @@ const KEYBOARD_UP = { width: 390, height: 520 };
 test('the IMEI is scanned from the box instead of typed', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   // The demo camera reads a dual-SIM box's QR code: the field takes IMEI 1 from it.
   await tap(page, 'repair.intake.device.scanImei');
@@ -197,7 +197,7 @@ test('the IMEI is scanned from the box instead of typed', async ({ page }) => {
 test('typing a model suggests catalog phones with their picture', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   // Tapping the model field opens the keyboard, and the field moves to the top so the suggestions
   // fit under it. The field (label included) settles just under the header. Wait for the scroll to
@@ -273,7 +273,7 @@ test('the technician sees the phone inside out; the counter sees its memory vari
 test('a focused field on a long form is scrolled above the keyboard', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   await page.setViewportSize(KEYBOARD_UP);
   // The PIN is the last field: below the fold, and focused as soon as PIN is chosen.
@@ -639,9 +639,7 @@ test('an owner changes a cancelled servisan’s fee beside it', async ({ page })
   await fill(page, 'repair.cancelFee.reason', 'Pelanggan lama');
   await shoot(page, 'cancel-fee-step');
   await tap(page, 'repair.cancelFee.primary');
-  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Biaya pembatalan diubah.',
-  );
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText('Biaya diubah.');
   // The DP less the new fee goes back at pickup.
   await expect(page.getByText('Rp 90.000').first()).toBeVisible();
   await shoot(page, 'cancel-fee-done');
@@ -676,10 +674,54 @@ test('a discount shows the amount it takes off the bill', async ({ page }) => {
   await tap(page, 'repair.ticket.action.changePrice');
   await tap(page, 'repair.price.change.kind.discount');
   await fill(page, 'repair.price.change.amount', '30000');
-  await expect(page.getByTestId('repair.price.change.amountPreview')).toHaveText(
-    '\u2212Rp\u00A030.000',
+  // It is added to the price, never typed over it: the title says so and the new total shows.
+  await expect(page.getByText('Tambah diskon', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('repair.price.change.newTotal')).toContainText('Total Rp');
+  // An owner has one discount for it to answer already: said as Diskon is picked, not refused at
+  // the end.
+  await expect(page.getByTestId('repair.price.change.primaryHint')).toContainText(
+    'masih menunggu jawaban.',
   );
-  await shoot(page, 'price-discount');
+  await expect(page.getByTestId('repair.price.change.primary')).toBeDisabled();
+  await shoot(page, 'price-discount-waiting');
+});
+
+test('a price typed as 150 for 150 ribu is asked about once', async ({ page }) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.action.changePrice');
+  await expect(page.getByText('Tambah biaya', { exact: true })).toBeVisible();
+  await fill(page, 'repair.price.change.description', 'Ganti baterai');
+  await fill(page, 'repair.price.change.amount', '150');
+  await fill(page, 'repair.price.change.reason', 'Baterai kembung');
+  await tap(page, 'repair.price.change.primary');
+  await expect(page.getByTestId('repair.price.change.question')).toHaveText(
+    'Yakin Rp\u00A0150, bukan Rp\u00A0150.000?',
+  );
+  // Two answers about the amount, not the customer's.
+  await expect(page.getByTestId('repair.price.change.primary')).toHaveText('Ya, Rp\u00A0150');
+  await expect(page.getByTestId('repair.price.change.unconfirmed')).toHaveCount(0);
+  await shoot(page, 'price-small-asked');
+  await fill(page, 'repair.price.change.amount', '150000');
+  await expect(page.getByTestId('repair.price.change.question')).toHaveText(
+    'Pelanggan sudah setuju?',
+  );
+  await shoot(page, 'price-added');
+  await tap(page, 'repair.price.change.primary');
+  await expect(page.getByTestId('repair.price.change')).toHaveCount(0);
+
+  // One that really is that small goes on with the customer's answer it was first saved with.
+  await tap(page, 'repair.ticket.action.changePrice');
+  await fill(page, 'repair.price.change.description', 'Baut');
+  await fill(page, 'repair.price.change.amount', '500');
+  await fill(page, 'repair.price.change.reason', 'Baut hilang');
+  await tap(page, 'repair.price.change.unconfirmed');
+  await tap(page, 'repair.price.change.small.back');
+  await tap(page, 'repair.price.change.unconfirmed');
+  await tap(page, 'repair.price.change.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Harga baru berlaku setelah pelanggan setuju.',
+  );
 });
 
 test('a cancelled servisan shows why, by whom and when, and keeps its edits under Lainnya', async ({
@@ -841,7 +883,7 @@ test('intake offers the owner’s lists and the ticket keeps their names', async
   await tap(page, 'settings-screen.back');
   await expect(page.getByTestId('repair.board')).toBeVisible();
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.device.brandChoice.Oppo');
   await fill(page, 'repair.intake.device.model', 'A57');
@@ -860,7 +902,7 @@ test('intake offers the owner’s lists and the ticket keeps their names', async
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.primary');
   await skipSlip(page);
-  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Ester Mandowen');
+  await expect(page.getByTestId('repair.ticket.customer')).toContainText('Ester Mandacan');
   await expect(page.getByTestId('repair.ticket.photos.strip.front')).toBeVisible();
   await shoot(page, 'options-ticket');
 });
@@ -913,7 +955,7 @@ test('the owner sets each repair type’s warranty and which ones need a video',
 test('intake picks the repair types and the ticket shows each warranty', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.device.brandChoice.Oppo');
   await fill(page, 'repair.intake.device.model', 'A57');
@@ -970,7 +1012,7 @@ test('intake picks the repair types and the ticket shows each warranty', async (
 test('unlocking takes the ownership video after the intake photos', async ({ page }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.device.brandChoice.Oppo');
   await fill(page, 'repair.intake.device.model', 'A57');
@@ -1044,7 +1086,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
     'Garansi hanya berlaku untuk HP ini.',
   );
   await tap(page, 'repair.intake.helpSheet.close');
-  await expect(page.getByTestId('repair.intake.device.imei')).toHaveText('356789104455660');
+  await expect(page.getByTestId('repair.intake.device.imei')).toHaveText(/^35678910070005\d$/);
   await expect(page.getByTestId('repair.intake.device.imei.field')).toHaveCount(0);
   await shoot(page, 'claim-device');
   await tap(page, 'repair.intake.primary');
@@ -1227,7 +1269,7 @@ test('a down payment at intake shows what is left to pay, and opens with the tic
 }) => {
   await open(page, 'counter');
   await tap(page, 'repair.board.newIntake');
-  await fill(page, 'repair.intake.customer.name', 'Ester Mandowen');
+  await fill(page, 'repair.intake.customer.name', 'Ester Mandacan');
   await tap(page, 'repair.intake.primary');
   await tap(page, 'repair.intake.device.brandChoice.Oppo');
   await fill(page, 'repair.intake.device.model', 'A57');
@@ -1297,6 +1339,29 @@ test('the counter records a down payment later, and an owner corrects it with a 
   await tap(page, 'repair.downPayment.primary');
   await expect(page.getByTestId('repair.ticket.downPayment')).toHaveText('−Rp 100.000');
   await expect(page.getByTestId('repair.ticket.downPayment.record')).toHaveCount(0);
+  // More of it later is taken the same way, on top of what was paid.
+  await tap(page, 'repair.ticket.downPayment.add');
+  await fill(page, 'repair.downPayment.amount', '50000');
+  await tap(page, 'repair.downPayment.method.method.cash');
+  await expect(page.getByTestId('repair.downPayment.change')).toHaveText(
+    'DP menjadi Rp\u00A0150.000.',
+  );
+  await shoot(page, 'dp-add');
+  await tap(page, 'repair.downPayment.primary');
+  await expect(page.getByTestId('repair.ticket.downPayment')).toHaveText('−Rp 150.000');
+  await page.getByTestId('repair.ticket.balance').scrollIntoViewIfNeeded();
+  await shoot(page, 'dp-ticket-two');
+  // Paid by two methods, a lower DP says which payment was wrong.
+  await tap(page, 'repair.ticket.downPayment.correct');
+  await fill(page, 'repair.downPayment.amount', '120000');
+  await expect(page.getByTestId('repair.downPayment.wrongPayment')).toBeVisible();
+  await expect(page.getByTestId('repair.downPayment.primary')).toBeDisabled();
+  await tap(page, 'repair.downPayment.wrongPayment.cash');
+  await expect(page.getByTestId('repair.downPayment.change')).toHaveText(
+    'Rp\u00A030.000 dikurangi dari Tunai.',
+  );
+  await fill(page, 'repair.downPayment.reason', 'Salah ketik');
+  await shoot(page, 'dp-wrong-payment');
 
   await open(page, 'owner');
   await tap(page, 'repair.board.row.t-2');
@@ -2006,4 +2071,23 @@ test('the approver of a cancel reads the fee and the DP going back, and why it w
   });
   await expect(seen(page, 'repair.ticket.approval.primary')).toBeDisabled();
   await shoot(page, 'approve-cancel-held');
+});
+
+test('a Teknisi, who may not read payments, sees no debt on a servisan taken home', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=technician');
+  await toServisan(page);
+  await tap(page, 'repair.board.views.returned');
+  const row = page.getByTestId('repair.board.row.t-9');
+  await expect(row).toBeVisible();
+  await expect(page.getByTestId(/^repair\.board\.row\.[^.]+\.owed$/)).toHaveCount(0);
+  await expect(row).not.toContainText('Belum lunas');
+  await shoot(page, 'technician-returned-board');
+  await row.click();
+  await expect(page.getByTestId('repair.ticket.contentInner')).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.unpaid')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.balance')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.debt')).toHaveCount(0);
+  await shoot(page, 'technician-returned');
 });

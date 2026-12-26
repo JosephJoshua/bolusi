@@ -2,7 +2,7 @@
 // talk about: from the intake until a few days after the phone went home. An owner's own WhatsApp is
 // read here by that owner alone, and a message the customer deleted is not shown.
 import type { TenantDb } from '@bolusi/db-server';
-import { whatsAppNumber } from '@bolusi/modules/repair';
+import { customerContacts, whatsAppNumber } from '@bolusi/modules/repair';
 import type { CustomerReply } from '@bolusi/schemas';
 
 import { storeConnection } from './sends.js';
@@ -29,17 +29,17 @@ export async function repliedTicket(
   const row = await db
     .selectFrom('repairTickets as t')
     .innerJoin('repairCustomers as c', 'c.id', 't.customerId')
-    .select(['t.storeId', 'c.phone', 't.createdAt', 't.returnedAt'])
+    .select(['t.storeId', 't.customerId', 'c.name', 'c.phone', 't.createdAt', 't.returnedAt'])
     .where('t.id', '=', ticketId)
     .executeTakeFirst();
-  return row === undefined
-    ? undefined
-    : {
-        storeId: row.storeId,
-        phone: row.phone,
-        createdAt: Number(row.createdAt),
-        returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
-      };
+  if (row === undefined) return undefined;
+  const contactOf = await customerContacts(db, row.storeId);
+  return {
+    storeId: row.storeId,
+    phone: contactOf(row).phone,
+    createdAt: Number(row.createdAt),
+    returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
+  };
 }
 
 /** Oldest first. */

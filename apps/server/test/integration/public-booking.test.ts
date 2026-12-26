@@ -384,7 +384,9 @@ test('one number has a few requests waiting at most, however it is written', asy
   expect((await send({})).status).toBe(200);
   // The same hour again, from the same number written another way.
   expect(await reasonOf(await send({ phone: '+62 813 4455 6601' }))).toBe('alreadySent');
-  for (let n = 1; n < MAX_WAITING_PER_PHONE; n += 1) {
+  // Another phone brought at that same hour is a request of its own.
+  expect((await send({ brand: 'Oppo', model: 'A54' })).status).toBe(200);
+  for (let n = 2; n < MAX_WAITING_PER_PHONE; n += 1) {
     expect((await send({ at: TOMORROW + n * HOUR })).status).toBe(200);
   }
   expect(await reasonOf(await send({ at: TOMORROW + 8 * HOUR }))).toBe('alreadySent');

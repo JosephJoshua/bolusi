@@ -54,6 +54,17 @@ const CLAIM_AFTER_COPY = {
   hint: 'repair.work.afterClaimHint',
 } as const satisfies (typeof WORK_STAGE_COPY)['after'];
 
+/** The photos with one taken: in place of the one it retakes, or after the last. */
+export function withPhotoAt(
+  photos: readonly MediaRef[],
+  index: number,
+  taken: MediaRef,
+): readonly MediaRef[] {
+  return index < photos.length
+    ? photos.map((photo, i) => (i === index ? taken : photo))
+    : [...photos, taken];
+}
+
 /** At least one photo is required either way (owner decision, 2026-10-25), and a claim's reason. */
 export function useWorkPhotos(
   ticketId: string,
@@ -499,12 +510,17 @@ export function useMarkLost(
 
 /** What Buka lagi's confirm says: the cancellation bill it removes, if any, and where it returns. */
 export function reopenExplain(
-  ticket: Pick<TicketDetailRow, 'events' | 'workStarted' | 'cancelFee'>,
+  ticket: Pick<TicketDetailRow, 'events' | 'workStarted' | 'cancelFee' | 'unrepairableReason'>,
 ): string {
   const status = statusLabel(reopenTarget(ticket));
   const fee = ticket.cancelFee ?? 0;
   return fee > 0
-    ? tn('repair.reopen.explainFee', { amount: formatMoney(fee), status })
+    ? tn(
+        ticket.unrepairableReason === null
+          ? 'repair.reopen.explainFee'
+          : 'repair.reopen.explainCheckFee',
+        { amount: formatMoney(fee), status },
+      )
     : tn('repair.reopen.explain', { status });
 }
 
@@ -513,7 +529,10 @@ export function reopenExplain(
  * the servisan returns to.
  */
 export function useReopenCancelled(
-  ticket: Pick<TicketDetailRow, 'id' | 'events' | 'workStarted' | 'cancelFee'>,
+  ticket: Pick<
+    TicketDetailRow,
+    'id' | 'events' | 'workStarted' | 'cancelFee' | 'unrepairableReason'
+  >,
   onDone: () => void,
   pageRunner?: ActionRunner,
 ) {

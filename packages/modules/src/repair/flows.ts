@@ -4,7 +4,14 @@
 import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
 import { formatPhone } from '@bolusi/i18n';
 import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
-import { storeClock, storeDayBounds, storeTime, zMediaRef, zVideoRef } from '@bolusi/schemas';
+import {
+  storeClock,
+  storeDayBounds,
+  storeTime,
+  zMediaRef,
+  zVideoRef,
+  type StoreHours,
+} from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -41,6 +48,7 @@ import {
   LATE_OUTCOMES,
   MAX_LINE_AMOUNT,
   QUOTE_LINE_KINDS,
+  REPAIR_OP,
   REPAIR_PERMISSION,
   isOwnershipVideoSlot,
   workPhotoStage,
@@ -72,6 +80,7 @@ import type {
   TicketPhotoRow,
   TicketSummaryRow,
 } from './queries.js';
+import { currentHours, NO_HOURS_SET, openDayFrom, openOn } from './store-hours.js';
 
 // ── board ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -523,6 +532,11 @@ export function boardFilter(
   }
 }
 
+/** What "Ambil servisan berikutnya" may take: nobody's work, and in the store, as `claim` asks. */
+export function takeableFilter(userId: string): ListTicketsInput['filter'] {
+  return { ...boardFilter('unassigned', userId, 0), outside: false };
+}
+
 /** Technicians start on their own queue; everyone else on all active repairs. */
 export function defaultBoardView(can: RepairAbilities): BoardView {
   return can.work && !can.intake ? 'mine' : 'active';
@@ -552,6 +566,18 @@ export function customerTicketStatus(
 ): Exclude<TicketStatus, 'outside'> {
   if (ticket.location !== 'in_store') return ticket.location;
   return ticket.unrepairableReason === null ? ticket.outcome : 'unrepairable';
+}
+
+/**
+ * How the repair of a phone that has left the store ended, when it ended unrepaired: "returned"
+ * alone does not say why its price is the fee, or Rp 0. Null for every other servisan.
+ */
+export function endedUnrepaired(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'unrepairableReason'>,
+): 'cancelled' | 'unrepairable' | null {
+  if (ticket.outcome !== 'cancelled') return null;
+  if (ticket.location !== 'returned' && ticket.location !== 'released') return null;
+  return ticket.unrepairableReason === null ? 'cancelled' : 'unrepairable';
 }
 
 export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'danger' | 'success' {
@@ -775,6 +801,7 @@ export function ticketActions(
     | 'returnedAt'
     | 'readyAt'
     | 'claims'
+    | 'forStore'
   >,
   can: RepairAbilities,
   userId: string,
@@ -1025,25 +1052,56 @@ export function arrangeTicketActions(
   };
 }
 
+/** Recording the first down payment, more of it later, or putting a recorded one right. */
+export type DownPaymentMode = 'record' | 'add' | 'correct';
+
+export interface DownPaymentOffer {
+  /** Money the customer leaves now: the first ("Catat DP"), or more of it ("Tambah DP"). */
+  readonly take: 'record' | 'add' | null;
+  /**
+   * Putting the recorded one right: here ("Ubah"), or in Kas once the bill is recorded or part of it
+   * was given back, where each payment is put right by itself.
+   */
+  readonly fix: 'correct' | 'kas' | null;
+}
+
 /**
  * What this user may do about the down payment, shown beside it. Mirrors the commands: anyone at
- * the counter records one while the servisan is open and none is recorded; only an owner
- * changes one already recorded, since a lower figure is how cash would go missing, and the counter
- * asks one to.
+ * the counter takes one, or more of it up to the price, while the servisan is open; only an owner
+ * changes what is recorded, since a lower figure is how cash would go missing, and the counter asks
+ * one to.
  */
-export function downPaymentAction(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment' | 'quoteTotal'> &
-    Partial<Pick<TicketDetailRow, 'claimOfTicketId'>>,
+export function downPaymentActions(
+  ticket: Pick<
+    TicketSummaryRow,
+    'location' | 'outAt' | 'outcome' | 'downPayment' | 'paymentsReadable' | 'quoteTotal'
+  > &
+    Partial<Pick<TicketDetailRow, 'claimOfTicketId' | 'downPaymentSettled'>>,
   can: RepairAbilities,
-): 'record' | 'correct' | null {
+): DownPaymentOffer {
+  const none: DownPaymentOffer = { take: null, fix: null };
   // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit;
   // once let go of (Lepas HP) it stays with the store as it is.
-  if (ticket.location !== 'in_store') return null;
-  // The counter asks an owner to fix it (repair approval-kinds.ts).
-  if (ticket.downPayment !== null) return can.correctDownPayment || can.intake ? 'correct' : null;
+  if (ticket.location !== 'in_store') return none;
+  // Whether one was recorded already is not known.
+  if (!ticket.paymentsReadable) return none;
   // Nothing to pay ahead for on a free warranty claim.
-  if (ticket.claimOfTicketId != null && ticket.quoteTotal <= 0) return null;
-  return can.intake && stepAllowed('downPayment', ticket) ? 'record' : null;
+  const free = ticket.claimOfTicketId != null && ticket.quoteTotal <= 0;
+  const takes = can.intake && !free && stepAllowed('downPayment', ticket);
+  const paid = ticket.downPayment;
+  if (paid === null) return { take: takes ? 'record' : null, fix: null };
+  // With no price yet any amount may be left; with one, no more than it.
+  const room = ticket.quoteTotal <= 0 || paid < ticket.quoteTotal;
+  return {
+    take: takes && room ? 'add' : null,
+    // The counter asks an owner to fix it (repair approval-kinds.ts).
+    fix:
+      !can.correctDownPayment && !can.intake
+        ? null
+        : ticket.downPaymentSettled === true
+          ? 'kas'
+          : 'correct',
+  };
 }
 
 /** The servisan as the money ledger names it, and whose money goes back. */
@@ -1069,7 +1127,13 @@ export function ticketMoneyTarget(
 export function ticketMoneyActions(
   ticket: Pick<
     TicketSummaryRow,
-    'location' | 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
+    | 'location'
+    | 'outcome'
+    | 'cancelFee'
+    | 'quoteTotal'
+    | 'reduced'
+    | 'downPayment'
+    | 'paymentsReadable'
   >,
   hasPermission: (permission: string) => boolean,
 ): {
@@ -1468,16 +1532,23 @@ export interface Balance {
 /** What a servisan's balance is read from. */
 export type BalancedTicket = Pick<
   TicketSummaryRow,
-  'outcome' | 'location' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
+  | 'outcome'
+  | 'location'
+  | 'cancelFee'
+  | 'quoteTotal'
+  | 'reduced'
+  | 'downPayment'
+  | 'paymentsReadable'
 >;
 
 /**
  * What is left to pay on the bill, or what goes back, given what was paid so far. Null while there
  * is none to say: the work is open and not priced yet, so a DP is only held; or an owner let the
  * phone go (Lepas HP), so nothing is owed and the DP stays. A lost phone is charged nothing: all
- * that was paid on it goes back.
+ * that was paid on it goes back. Null too for a reader who may not read what was paid.
  */
 export function ticketBalance(ticket: BalancedTicket): Balance | null {
+  if (!ticket.paymentsReadable) return null;
   const paid = ticket.downPayment ?? 0;
   if (ticket.location === 'released') return null;
   if (ticket.location === 'lost') return paid > 0 ? { kind: 'refund', amount: paid } : null;
@@ -1492,7 +1563,10 @@ export function quoteBalance(total: number, paid: number): Balance | null {
   return total <= 0 ? null : balanceAfterDownPayment(total, paid);
 }
 
-/** What the customer still owes on a phone they took home (Bayar nanti, bon); 0 for any other. */
+/**
+ * What the customer still owes on a phone they took home (Bayar nanti, bon); 0 for any other, and
+ * for a reader who may not read what was paid.
+ */
 export function owedAfterPickup(ticket: BalancedTicket): number {
   const balance = ticket.location === 'returned' ? ticketBalance(ticket) : null;
   return balance?.kind === 'due' ? balance.amount : 0;
@@ -1564,12 +1638,16 @@ export function paidLabelKey(
 
 /** Why an open down payment step can no longer finish: what it would do is no longer offered. */
 export function downPaymentStale(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment' | 'quoteTotal'> &
-    Partial<Pick<TicketDetailRow, 'claimOfTicketId'>>,
+  ticket: Pick<
+    TicketSummaryRow,
+    'location' | 'outAt' | 'outcome' | 'downPayment' | 'paymentsReadable' | 'quoteTotal'
+  > &
+    Partial<Pick<TicketDetailRow, 'claimOfTicketId' | 'downPaymentSettled'>>,
   can: RepairAbilities,
-  mode: 'record' | 'correct',
+  mode: DownPaymentMode,
 ): StaleStep | null {
-  if (downPaymentAction(ticket, can) === mode) return null;
+  const { take, fix } = downPaymentActions(ticket, can);
+  if (take === mode || fix === mode) return null;
   return { kind: ticket.location === 'returned' ? 'returned' : 'changed' };
 }
 
@@ -1582,14 +1660,16 @@ export type DownPaymentGap =
   | 'reference'
   | 'correctAmount'
   | 'same'
-  | 'reason';
+  | 'reason'
+  | 'wrongPayment'
+  | 'wrongPaymentShort';
 
 /**
  * A down payment being recorded or corrected, as typed. A new one is at least Rp 1; a correction
  * may bring it to nothing (removing it) but must change it and say why. Never above the total.
  */
 export function downPaymentEntry(input: {
-  readonly mode: 'record' | 'correct';
+  readonly mode: DownPaymentMode;
   /** The typed amount; null when nothing is typed. */
   readonly typed: number | null;
   readonly reason: string;
@@ -1601,6 +1681,11 @@ export function downPaymentEntry(input: {
   readonly referenceMissing?: boolean;
   /** It is paid from the customer's deposit, and is more than they have left in it. */
   readonly depositExceeded?: boolean;
+  /**
+   * Lowering one paid by several methods: whether the wrong payment is still to be picked, or the
+   * picked one holds less than the drop.
+   */
+  readonly wrongPayment?: 'unsaid' | 'short' | null;
 }): {
   readonly amount: number | null;
   readonly aboveTotal: boolean;
@@ -1608,7 +1693,8 @@ export function downPaymentEntry(input: {
 } {
   const correcting = input.mode === 'correct';
   const amount = input.typed ?? (correcting ? null : 0);
-  const aboveTotal = amount !== null && input.total > 0 && amount > input.total;
+  const after = (amount ?? 0) + (input.mode === 'add' ? (input.current ?? 0) : 0);
+  const aboveTotal = amount !== null && input.total > 0 && after > input.total;
   const gap: DownPaymentGap | null = aboveTotal
     ? 'aboveTotal'
     : !correcting
@@ -1625,15 +1711,19 @@ export function downPaymentEntry(input: {
         ? 'correctAmount'
         : amount === input.current
           ? 'same'
-          : input.reason.trim() === ''
-            ? 'reason'
-            : amount > 0 && input.methodMissing === true
-              ? 'method'
-              : amount > 0 && input.depositExceeded === true
-                ? 'deposit'
-                : amount > 0 && input.referenceMissing === true
-                  ? 'reference'
-                  : null;
+          : amount > 0 && input.wrongPayment === 'unsaid'
+            ? 'wrongPayment'
+            : amount > 0 && input.wrongPayment === 'short'
+              ? 'wrongPaymentShort'
+              : input.reason.trim() === ''
+                ? 'reason'
+                : amount > 0 && input.methodMissing === true
+                  ? 'method'
+                  : amount > 0 && input.depositExceeded === true
+                    ? 'deposit'
+                    : amount > 0 && input.referenceMissing === true
+                      ? 'reference'
+                      : null;
   return { amount, aboveTotal, gap };
 }
 
@@ -1744,6 +1834,7 @@ export function staleStep(
     | 'returnedAt'
     | 'readyAt'
     | 'claims'
+    | 'forStore'
   >,
   can: RepairAbilities,
   userId: string,
@@ -1912,6 +2003,37 @@ export function cancelSubjectOf(
   };
 }
 
+/** An answered cancel as the servisan's history holds it: its fee, and opened again since. */
+export function cancelStanding(
+  /** The cancels and reopenings recorded with or after the answer, oldest first. */
+  events: readonly {
+    readonly kind: string;
+    readonly detail: Readonly<Record<string, unknown>>;
+  }[],
+): { readonly fee: number | null; readonly undone: boolean } | null {
+  const at = events.findIndex((event) => event.kind === REPAIR_OP.ticketCancelled);
+  const cancelled = events[at];
+  if (cancelled === undefined) return null;
+  const fee = cancelled.detail['fee'];
+  return {
+    fee: typeof fee === 'number' ? fee : null,
+    undone: events.slice(at + 1).some((event) => event.kind === REPAIR_OP.ticketReopened),
+  };
+}
+
+/** What an answered cancel reads: the fee it charged, never the store's fee as it is now. */
+export function cancelAnsweredSubject(
+  ticketNumber: string,
+  decided: ReturnType<typeof cancelStanding>,
+): ApprovalSubject {
+  return {
+    label: ticketNumber,
+    lines: [],
+    ...(decided === null || decided.fee === null ? {} : { cancel: { fee: decided.fee } }),
+    ...(decided?.undone === true ? { undone: true } : {}),
+  };
+}
+
 /**
  * Whether the counter may let the phone go unpaid now ("Bayar nanti"), and if not, where asking
  * stands. `requests` are the servisan's Bayar nanti requests, newest first.
@@ -1991,15 +2113,25 @@ export function belowBillBy(
 // store's current `IntakeOptionLists` (intake-options.ts), handed in by the screen. The draft keys
 // its answers by option id, so a list that syncs in mid-intake keeps whatever still applies.
 
+/** When a phone promised for a day is ready: five in the afternoon, or closing time where earlier. */
+const READY_MINUTES = 17 * 60;
+
 /**
- * End of the store day (17:00 on the store's clock) for a ready-by choice, or null when not known
- * yet. `ready` is a ready-by option id: its number of days.
+ * What a ready-by choice promises: 17.00 on the store's clock, or its closing hour where that is
+ * earlier; null when not known yet. `ready` is a ready-by option id: its number of days. A day the
+ * store is closed promises its next open day instead. Today stands: the phone is taken in on it.
  */
-export function readyAtFor(ready: string, now: number): number | null {
+export function readyAtFor(
+  ready: string,
+  now: number,
+  hours: StoreHours = currentHours(NO_HOURS_SET),
+): number | null {
   const days = readyDays(ready);
   if (days === null) return null;
   const today = storeClock(now);
-  const at = storeTime(today.year, today.month, today.day + days, 17);
+  const wanted = storeTime(today.year, today.month, today.day + days, 0);
+  const day = days === 0 ? wanted : openDayFrom(hours, wanted);
+  const at = day + Math.min(READY_MINUTES, openOn(hours, day)?.close ?? READY_MINUTES) * 60_000;
   // "Today" taken in after five still has to be later than now: a couple of hours, on the hour.
   return at > now ? at : storeTime(today.year, today.month, today.day, today.hours + 2);
 }
@@ -2609,6 +2741,8 @@ export function toOpenTicketInput(
   /** The drawer this device takes cash into: a cash DP goes there. */
   drawer: string,
   deposit: PaymentDeposit | null = null,
+  /** When the store is open: a phone is promised for an open day. */
+  hours?: StoreHours,
 ): OpenTicketInput {
   const downPayment = intakeDownPayment(draft);
   const method =
@@ -2662,7 +2796,7 @@ export function toOpenTicketInput(
       item: id,
       label,
     })),
-    estimatedReadyAt: readyAtFor(chosenReady(draft, options.readyBy), now),
+    estimatedReadyAt: readyAtFor(chosenReady(draft, options.readyBy), now, hours),
     quoteLines: quotedLines(draft).map((line) => ({
       kind: line.kind,
       description: line.description.trim(),

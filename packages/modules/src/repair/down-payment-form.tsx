@@ -6,13 +6,14 @@ import { QRIS_MIN_AMOUNT } from '@bolusi/schemas';
 import { useEffect, useRef, useState } from 'react';
 
 import { ta } from '../approvals/i18n.js';
+import { CASH_ACCOUNT } from '../money/constants.js';
 import { tm } from '../money/i18n.js';
 import { accountLabel } from '../money/kas.js';
 import {
   chosenMethod,
   depositExceeded,
   methodMissing,
-  offeredAccount,
+  NO_METHOD,
   paidByQr,
   type PaymentDeposit,
   type PaymentLine,
@@ -25,18 +26,20 @@ import { useActionRunner } from '../screen-kit/index.js';
 
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION } from './constants.js';
 import { useDownPaymentAsk } from './down-payment-ask.js';
-import { downPaymentEntry } from './flows.js';
+import { paidThroughEach } from './down-payment-fix.js';
+import { downPaymentEntry, type DownPaymentMode } from './flows.js';
 import { tn } from './i18n.js';
 import { DOWN_PAYMENT_GAP_KEY, downPaymentChangeLine, downPaymentTitleKey } from './labels.js';
 import {
   useCustomerDeposit,
-  useDownPaymentMethod,
+  useDownPaymentsTaken,
   usePaidFromDeposit,
   usePaymentAccounts,
   useRepairCashDrawer,
   useRepairDrawerHere,
   useRepairRuntime,
   useTicketQris,
+  type PaymentMethodChoice,
 } from './runtime.js';
 
 export interface DownPaymentFacts {
@@ -45,7 +48,7 @@ export interface DownPaymentFacts {
   readonly ticketNumber: string | null;
   /** Whose servisan it is: their deposit ("Titipan") may pay it. */
   readonly customerId: string | null;
-  readonly mode: 'record' | 'correct';
+  readonly mode: DownPaymentMode;
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
   /** What the customer owes, which a down payment never goes above. */
@@ -62,22 +65,41 @@ export function useDownPaymentForm(
   const runner = useActionRunner();
   const { ticketId, mode, current, total } = facts;
   const { typed, reason } = form;
-  const [method, pickMethod, original] = useDownPaymentMethod(ticketId, mode);
+  const correcting = mode === 'correct';
+  // More is taken on top of what was recorded; less comes off what was recorded.
+  const lowering = correcting && typed !== null && typed < (current ?? 0);
+  const raising = !correcting || (typed !== null && typed > (current ?? 0));
+  const taken = useDownPaymentsTaken(ticketId, correcting);
+  const each = paidThroughEach(taken);
+  // Paid by several methods: whoever lowers it says which payment was wrong.
+  const several = lowering && typed !== 0 && each.length > 1;
+  const [wrong, setWrong] = useState<string | null>(null);
+  const cash = useRepairCashDrawer();
+  const drawer = useRepairDrawerHere();
+  const drawers = cash.drawers;
+  // Money coming in has no method until one is picked; money lowered came by the one recorded.
+  const [picked, pickMethod] = useState<PaymentMethodChoice | null>(null);
+  const [first] = taken;
+  const original = each.length === 1 ? (first?.account ?? null) : null;
+  const method: PaymentMethodChoice =
+    picked ??
+    (lowering && original !== null
+      ? {
+          account: drawers.some((row) => row.ref === original) ? CASH_ACCOUNT : original,
+          reference: first?.reference ?? '',
+        }
+      : { account: NO_METHOD, reference: '' });
   // Until the store's methods load, a method picked earlier would read as cash.
   const loadedAccounts = usePaymentAccounts();
   const allAccounts = loadedAccounts ?? [];
   const left = useCustomerDeposit(facts.customerId)?.left ?? 0;
   const paidFromDeposit = usePaidFromDeposit(ticketId);
-  // More is taken on top of what was recorded; less puts what was recorded back first.
-  const raising = mode === 'record' || (typed !== null && typed > (current ?? 0));
-  const fromDeposit = raising
-    ? (typed ?? 0) - (mode === 'record' ? 0 : (current ?? 0))
-    : (typed ?? 0);
+  const fromDeposit =
+    raising && correcting ? (typed ?? 0) - (current ?? 0) : several ? 0 : (typed ?? 0);
   const deposit: PaymentDeposit | null =
     facts.customerId === null
       ? null
       : { customerId: facts.customerId, left: raising ? left : left + paidFromDeposit };
-  const correcting = mode === 'correct';
 
   // On a method through Xendit a new DP is paid like a bill: the customer scans its QR and the
   // server records it. A fix takes no money, so it shows no QR and cannot add through that method.
@@ -114,7 +136,7 @@ export function useDownPaymentForm(
   );
   const accounts = correcting ? byHand.accounts : allAccounts;
   const byQr = !correcting && paidByQr(line, qris.qrAccounts);
-  const setMethod: typeof pickMethod = (next) => {
+  const setMethod = (next: PaymentMethodChoice): void => {
     // Its QR, if one is open, stays open until it is cancelled (`QrisNotes`).
     if (next.account !== method.account) setShownQr({});
     pickMethod(next);
@@ -128,15 +150,24 @@ export function useDownPaymentForm(
   useEffect(() => {
     if (finished) onDone.current();
   }, [finished]);
+  const wrongPaid = each.find((one) => (one.account ?? CASH_ACCOUNT) === wrong);
   const { amount, aboveTotal, gap } = downPaymentEntry({
     mode,
     typed,
     reason,
     current,
     total,
-    methodMissing: methodMissing(method.account, accounts, deposit),
+    methodMissing: !several && methodMissing(method.account, accounts, deposit),
     depositExceeded: depositExceeded(method.account, fromDeposit, accounts, deposit),
-    referenceMissing: referenceMissing(method.account, method.reference, accounts, deposit),
+    referenceMissing:
+      !several && referenceMissing(method.account, method.reference, accounts, deposit),
+    wrongPayment: !several
+      ? null
+      : wrongPaid === undefined
+        ? 'unsaid'
+        : wrongPaid.amount < (current ?? 0) - typed
+          ? 'short'
+          : null,
   });
   // Wrong as typed, not merely unfinished, so it is said under the amount straight away.
   const amountError = aboveTotal
@@ -145,16 +176,29 @@ export function useDownPaymentForm(
       ? tm('money.pay.problem.deposit', { amount: formatMoney(deposit.left) })
       : undefined;
   const complete = gap === null && loadedAccounts !== null && !blocked;
-  const cash = useRepairCashDrawer();
-  const drawer = useRepairDrawerHere();
-  const drawers = cash.drawers;
-  const through = chosenMethod(method.account, method.reference, accounts, cash.ref, deposit);
+  const chosen = chosenMethod(method.account, method.reference, accounts, cash.ref, deposit);
+  // Cash lowered comes off the drawer it went into, wherever it is fixed.
+  const sameWay =
+    lowering &&
+    original !== null &&
+    (chosen.account === original ||
+      (method.account === CASH_ACCOUNT && drawers.some((row) => row.ref === original)));
+  const through = several
+    ? { account: wrong ?? NO_METHOD, reference: null }
+    : { ...chosen, ...(sameWay ? { account: original } : {}) };
+  const named = (account: string): string => accountLabel(account, allAccounts, drawers);
   const fix =
-    correcting && complete && amount !== null ? { ticketId, amount, reason, ...through } : null;
+    correcting && complete && amount !== null
+      ? { ticketId, amount, reason, ...(amount === 0 ? {} : through) }
+      : null;
   // Whether it goes to an owner shows as soon as the new amount is typed, before the reason.
   const typedFix =
     correcting && amount !== null && amount !== current && !aboveTotal && loadedAccounts !== null
-      ? { ticketId, amount, ...through }
+      ? amount === 0
+        ? { ticketId, amount }
+        : through.account === NO_METHOD || gap === 'wrongPaymentShort'
+          ? null
+          : { ticketId, amount, ...through }
       : null;
   const ask = useDownPaymentAsk(typedFix, current ?? 0);
   const asking = correcting && ask.asking;
@@ -198,7 +242,19 @@ export function useDownPaymentForm(
     complete,
     asking,
     /** The method is asked for unless a fix takes the down payment away. */
-    asksMethod: !correcting || (amount ?? 0) !== 0,
+    asksMethod: !correcting || (!several && (raising || lowering) && amount !== 0),
+    /** Which payment was wrong, asked instead of a method when several were used; else null. */
+    wrongPayment: !several
+      ? null
+      : {
+          label: tn('repair.downPayment.wrongPayment'),
+          options: each.map(({ account, amount: paidBy }) => ({
+            value: account ?? CASH_ACCOUNT,
+            label: `${named(account ?? CASH_ACCOUNT)} ${formatMoney(paidBy)}`,
+          })),
+          value: wrong,
+          onChange: setWrong,
+        },
     title: tn(
       downPaymentTitleKey(mode, runtime.hasPermission(REPAIR_PERMISSION.correctDownPayment)),
     ),
@@ -232,21 +288,35 @@ export function useDownPaymentForm(
         ? ta('approvals.action.ask')
         : tn('repair.downPayment.save'),
     gapHint:
-      gap !== null
-        ? tn(DOWN_PAYMENT_GAP_KEY[gap])
-        : blocked && qris.blocking > 0
-          ? tm('money.qris.blockedHint')
-          : null,
-    /** What a fix changes, through which method, once one is picked. */
+      gap === 'wrongPaymentShort' && wrongPaid !== undefined
+        ? tn('repair.problem.downPaymentWrongShort', {
+            method: named(wrongPaid.account ?? CASH_ACCOUNT),
+            amount: formatMoney(wrongPaid.amount),
+          })
+        : gap !== null
+          ? tn(DOWN_PAYMENT_GAP_KEY[gap])
+          : blocked && qris.blocking > 0
+            ? tm('money.qris.blockedHint')
+            : null,
+    /** What saving leaves recorded: the new sum, or what a fix changes and through which method. */
     changeLine:
-      !correcting || methodMissing(method.account, accounts, deposit)
-        ? null
-        : downPaymentChangeLine(
-            current,
-            amount,
-            accountLabel(offeredAccount(method.account, accounts, deposit), accounts, drawers),
-            through.account === DEPOSIT_METHOD,
-          ),
+      mode === 'add'
+        ? amount === null || amount <= 0 || aboveTotal
+          ? null
+          : tn('repair.downPayment.becomes', { amount: formatMoney((current ?? 0) + amount) })
+        : !correcting ||
+            gap === 'method' ||
+            gap === 'wrongPayment' ||
+            gap === 'wrongPaymentShort' ||
+            (amount !== 0 && through.account === NO_METHOD)
+          ? null
+          : downPaymentChangeLine({
+              paid: current ?? 0,
+              amount,
+              method: named(through.account),
+              deposit: through.account === DEPOSIT_METHOD,
+              moved: !several && !sameWay,
+            }),
     limitLine:
       !correcting || ask.limit === null
         ? null

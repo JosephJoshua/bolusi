@@ -107,17 +107,40 @@ test('says what they still hold at each store, and only to who may read it', asy
       createdBy: ownerId,
     })
     .execute();
+  const cashFor = (amount: string, voidedAt: string | null = null) => ({
+    tenantId,
+    storeId,
+    id: uuidv7(),
+    kind: 'cash_moved',
+    subKind: 'withdrawal',
+    amount,
+    createdAt: String(h.clock.now()),
+    createdBy: kasir,
+    voidedAt,
+  });
+  await h.db
+    .insertInto('moneyEntries')
+    .values([cashFor('300000'), cashFor('50000'), cashFor('900000', String(h.clock.now()))])
+    .execute();
   const holds = async () => {
     const res = await ask(h.controlAuth(tenantId, ownerId), kasir);
     return ((await res.json()) as { holds: unknown }).holds;
   };
   expect(await holds()).toEqual([
-    { storeId, storeName: expect.any(String), servisan: 0, kasbon: 200_000 },
+    { storeId, storeName: expect.any(String), servisan: 0, kasbon: 200_000, handedCash: 350_000 },
   ]);
   await h.db
     .deleteFrom('rolePermissions')
     .where('tenantId', '=', tenantId)
     .where('permissionId', '=', 'pay.advances')
+    .execute();
+  expect(await holds()).toEqual([
+    { storeId, storeName: expect.any(String), servisan: 0, kasbon: 0, handedCash: 350_000 },
+  ]);
+  await h.db
+    .deleteFrom('rolePermissions')
+    .where('tenantId', '=', tenantId)
+    .where('permissionId', '=', 'money.check_payments')
     .execute();
   expect(await holds()).toEqual([]);
 });

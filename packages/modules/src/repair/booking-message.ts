@@ -9,6 +9,7 @@ import { paperDate } from '../screen-kit/paper-dates.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { bookingStatus, isRequest } from './booking-machine.js';
 import type { BookingRow } from './bookings.queries.js';
+import { greetingName } from './greeting.js';
 import { tn } from './i18n.js';
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
@@ -40,7 +41,7 @@ function plain(text: string): string {
 function words(booking: BookingRow, storeName: string | null) {
   return {
     // "Yohana", not "Yohana Wenda": the first name is how the counter greets them.
-    name: plain(booking.customerName).split(/\s+/)[0] ?? '',
+    name: greetingName(plain(booking.customerName)),
     device: plain(bookingDevice(booking)),
     store: storeName ?? '',
     ...when(booking.at),
