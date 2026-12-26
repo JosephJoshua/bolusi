@@ -48,7 +48,13 @@ it('prints the sheet that failed again, and records a new one only after paper c
           opname={{ id: 'print-again', countedCount: 0 } as Props['opname']}
           lines={
             [
-              { itemId: 'lcd', name: 'LCD', counted: null, recount: false },
+              {
+                itemId: 'lcd',
+                name: 'LCD',
+                counted: null,
+                recount: false,
+                awaits: { stock: null, rusak: null },
+              },
             ] as unknown as Props['lines']
           }
           categories={[]}
