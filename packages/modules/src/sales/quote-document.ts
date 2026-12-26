@@ -10,6 +10,7 @@ import { tsales } from './i18n.js';
 import { payToBlocks } from './invoice.js';
 import { paketsSaving, type SalePaket } from './paket.js';
 import { paketRows } from './receipt.js';
+import { quoteLeft } from './quotes.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface QuotePaper {
@@ -57,7 +58,7 @@ function downPaymentRows(quote: QuotePaper): { label: string; amount: string }[]
     { label: tsales('sales.downPayment.label'), amount: `-${formatMoney(quote.downPaid)}` },
     {
       label: tsales('sales.downPayment.left'),
-      amount: formatMoney(quote.total - quote.downPaid),
+      amount: formatMoney(quoteLeft(quote)),
     },
   ];
 }

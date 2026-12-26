@@ -28,6 +28,7 @@ import {
   missesPeople,
   needsSync,
   olderBefore,
+  stagedIn,
   syncRequestOf,
   withChange,
   withDraft,
@@ -36,7 +37,9 @@ import {
   withoutSearches,
   withSearch,
   withPeople,
+  withRead,
   withRetry,
+  withStaged,
   withSyncResponse,
   type ChatState,
 } from '../models/chat/state.js';
@@ -90,6 +93,8 @@ export interface ChatSendMore {
 
 export interface ChatController {
   state(): ChatState;
+  /** Whether the server has answered since the app opened: before that, `state` is what was kept. */
+  fetched(): boolean;
   /**
    * Other people use this device too: what the person wrote goes out only while they are the one
    * signed in here.
@@ -114,8 +119,11 @@ export interface ChatController {
    * Returns the new messages' ids, none for a message that cannot be sent on.
    */
   forward(messageId: string, conversationIds: readonly string[]): readonly string[];
-  /** Keeps a message at the top of its conversation for everyone in it, or takes it from there. */
-  pin(messageId: string, pinned: boolean): void;
+  /**
+   * Keeps a message at the top of its conversation for everyone in it, or takes it from there.
+   * `undo` puts one just taken off back in its own place, with no line about it.
+   */
+  pin(messageId: string, pinned: boolean, undo?: boolean): void;
   /** Returns the new message's id. */
   send(
     conversationId: string,
@@ -133,6 +141,10 @@ export interface ChatController {
    * what is with them, left as it was when not given.
    */
   setDraft(conversationId: string, text: string, staged?: ChatStaged): void;
+  /** Adds to what is with those words once the conversation's screen is left. */
+  stage(conversationId: string, change: (was: ChatStaged) => Partial<ChatStaged>): void;
+  /** The device has deleted the files that wait in the conversation's field. */
+  filesGone(conversationId: string): boolean;
   remove(messageId: string): void;
   /** "Sudah dibaca" on an announcement. */
   ack(messageId: string): void;
@@ -149,7 +161,11 @@ export interface ChatController {
   /** The person marks a conversation unread for themselves, or takes that back. */
   markUnread(conversationId: string, marked: boolean): void;
   /** The person has the conversation open and has seen everything in it; its unread mark goes. */
-  markRead(conversationId: string): void;
+  /**
+   * Everything there is read, or with `throughSeq` what stands up to it: a notification may be of a
+   * message this device has not fetched yet.
+   */
+  markRead(conversationId: string, throughSeq?: number): void;
   /** Send a refused message again as it was. */
   retry(changeId: string): void;
   /** Drop a waiting or refused change. */
@@ -208,6 +224,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
   let queued: Promise<ChatSyncOutcome> | null = null;
   let saving: Promise<void> = Promise.resolve();
   let loading: Promise<void> | null = null;
+  let fetched = false;
   let peopleListedAt: number | null = null;
   let beating: ReturnType<typeof setInterval> | null = null;
   let typed: { readonly conversationId: string; readonly at: number } | null = null;
@@ -251,8 +268,13 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       const request = syncRequestOf(state);
       const answer = await deps.transport.sync(request);
       if (!answer.ok) return answer.reason;
-      set(withSyncResponse(state, request, answer.value));
-      if (!needsSync(state, answer.value)) break;
+      const next = withSyncResponse(state, request, answer.value);
+      const done = !needsSync(next, answer.value);
+      const first = done && !fetched;
+      fetched ||= done;
+      if (next !== state) set(next);
+      else if (first) for (const listener of listeners) listener();
+      if (done) break;
     }
     // Names for whoever the conversations mention; asked once per sync, never in a loop. Kept names
     // are asked again now and then, so a new colleague can be found and a changed name is read.
@@ -341,6 +363,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
 
   return {
     state: () => state,
+    fetched: () => fetched,
     shared: () => deps.cache.shared?.() ?? false,
     subscribe(listener) {
       listeners.add(listener);
@@ -419,8 +442,8 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       void sync();
       return changes.map((change) => change.messageId);
     },
-    pin(messageId, pinned) {
-      act((changeId) => ({ changeId, type: 'message.pin', messageId, pinned }));
+    pin(messageId, pinned, undo) {
+      act((changeId) => ({ changeId, type: 'message.pin', messageId, pinned, undo }));
     },
     edit(messageId, body) {
       act((changeId) => ({
@@ -434,6 +457,10 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     setDraft(conversationId, text, staged) {
       set(withDraft(state, conversationId, storableText(text), staged, deps.now()));
     },
+    stage(conversationId, change) {
+      set(withStaged(state, conversationId, change, deps.now()));
+    },
+    filesGone: (conversationId) => stagedIn(state, conversationId, deps.now()).filesGone,
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));
     },
@@ -459,8 +486,13 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       if (!state.conversations.has(conversationId)) return;
       act((changeId) => ({ changeId, type: 'unread', conversationId, marked }));
     },
-    markRead(conversationId) {
+    markRead(conversationId, throughSeq) {
       const conversation = state.conversations.get(conversationId);
+      if (throughSeq !== undefined && (conversation?.lastSeq ?? 0) < throughSeq) {
+        set(withRead(state, conversationId, throughSeq, deps.newId()));
+        void sync();
+        return;
+      }
       if (conversation === undefined) return;
       // As the person left it here: a mark they just made waits to be sent, and this ends it.
       const marked = conversationsOf(state).get(conversationId)?.marked === true;
@@ -474,12 +506,8 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
           change.throughSeq >= conversation.lastSeq,
       );
       if (waits) return;
-      act((changeId) => ({
-        changeId,
-        type: 'read',
-        conversationId,
-        throughSeq: conversation.lastSeq,
-      }));
+      set(withRead(state, conversationId, conversation.lastSeq, deps.newId()));
+      void sync();
     },
     retry(changeId) {
       set(withRetry(state, changeId));

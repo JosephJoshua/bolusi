@@ -26,7 +26,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
 import { navButton, onBoard, openPlace } from './desk.js';
@@ -568,5 +568,198 @@ describe('Kategori harga', () => {
     await waitFor(() =>
       expect(at('sales.desk.categories.rows').textContent).toContain('Teknisi luar'),
     );
+  });
+});
+
+describe('Jual: a line counted in boxes', () => {
+  const GLASS = /A14/i;
+  const count = (): string =>
+    at(lines()[0]!.dataset['testid']! + '.qty').getAttribute('value') ?? '';
+  const boxes = (name: string): void =>
+    void fireEvent.click(within(lines()[0]!).getByRole('radio', { name }));
+  const typeCount = (digits: string): void => {
+    for (let at = 1; at <= digits.length; at += 1) {
+      type(lines()[0]!.dataset['testid']! + '.qty', digits.slice(0, at));
+    }
+  };
+
+  it('counts in pieces once a loose one is added, whatever is typed after it', async () => {
+    await openJual();
+    type(`${SELL}.search`, '8992222053242');
+    await add(GLASS);
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    boxes('Pak isi 10');
+    typeCount('2');
+    expect(lines()[0]!.textContent).toContain('2 Pak = 20 pcs');
+    // One more from the list: 21 pieces, and 205 typed passes 20 on its way.
+    await add(GLASS);
+    expect(count()).toBe('21');
+    typeCount('205');
+    expect(count()).toBe('205');
+    expect(lines()[0]!.textContent).not.toContain('Pak = ');
+    // Boxes chosen again are made up to whole ones, and let go of untouched.
+    boxes('Pak isi 10');
+    expect(lines()[0]!.textContent).toContain('21 Pak = 210 pcs, tadinya 205 pcs');
+    boxes('Pcs');
+    expect(count()).toBe('205');
+  });
+});
+
+describe('Jual: a cart from a penawaran with a DP', () => {
+  const QUOTE = 'sales.desk.quotes';
+  const DEPOSIT = 'sales.desk.deposit';
+  // Only the clock: the layout the setup gives jsdom is a mock too.
+  const later: { mockRestore: () => void }[] = [];
+  afterEach(() => later.splice(0).forEach((clock) => clock.mockRestore()));
+
+  const openQuote = async (): Promise<void> => {
+    fireEvent.click(navButton('Pesanan'));
+    const table = await screen.findByTestId(`${QUOTE}.table`);
+    fireEvent.click(await within(table).findByText('Benny Kambu'));
+    await screen.findByTestId(`${QUOTE}.quote.facts`);
+  };
+  /** Benny's quote for an Oppo battery, with a DP of 50.000 handed over as a 100.000 note. */
+  const quoteWithDownPayment = async (): Promise<void> => {
+    await openJual();
+    await pickCustomer('Benny Kambu');
+    await add(OPPO);
+    await pressSoon(`${CART}.quoteOpen`);
+    await pressSoon(`${CART}.quoteSave.primary`);
+    await screen.findByTestId(`${CART}.quoteSaved`);
+    await openPlace('Jual');
+    await openQuote();
+    press(`${QUOTE}.quote.downPaymentOpen`);
+    fireEvent.click(
+      within(await screen.findByTestId(`${DEPOSIT}.pay.line0.methods`)).getByRole('radio', {
+        name: 'Tunai',
+      }),
+    );
+    type(`${DEPOSIT}.pay.line0.amount`, '50000');
+    type(`${DEPOSIT}.pay.line0.tendered`, '100000');
+    const save = await within(at(DEPOSIT)).findByRole('button', { name: /^Terima DP/ });
+    await waitFor(() => expect(save).toHaveProperty('disabled', false));
+    fireEvent.click(save);
+    expect((await screen.findByTestId('sales.desk.proof.change')).textContent).toMatch(/50\.000$/);
+    const done = at('sales.desk.proof.done');
+    await waitFor(() => expect(done).toHaveProperty('disabled', false), { timeout: 3_000 });
+    fireEvent.click(done);
+  };
+  const toCart = async (): Promise<void> => {
+    fireEvent.click(await screen.findByTestId(`${QUOTE}.quote.sell`));
+    await waitFor(() => expect(text(`${CART}.fromDeposit`)).toBe('Titipan−Rp50.000'));
+  };
+
+  it('asks for the total less the DP, which stays on it when its prices are let go of', async () => {
+    await quoteWithDownPayment();
+    await toCart();
+    const total = Number(text(`${CART}.total`).replace(/\D/g, ''));
+    expect(Number(text(`${CART}.due`).replace(/\D/g, ''))).toBe(total - 50_000);
+    press(`${CART}.quoteDetach`);
+    await waitFor(() => expect(screen.queryByTestId(`${CART}.quote`)).toBeNull());
+    expect(text(`${CART}.fromDeposit`)).toBe('Titipan−Rp50.000');
+  });
+
+  it('is sold with its quote also after its last day', async () => {
+    await quoteWithDownPayment();
+    const now = Date.now;
+    later.push(vi.spyOn(Date, 'now').mockImplementation(() => now() + 40 * 86_400_000));
+    await toCart();
+    expect(at(`${CART}.quote`).textContent).toContain('kedaluwarsa');
+    fireEvent.click(within(at(`${CART}.pay.line1.methods`)).getByRole('radio', { name: 'Tunai' }));
+    await waitFor(() => expect(at(`${CART}.save`)).toHaveProperty('disabled', false));
+    press(`${CART}.save`);
+    await screen.findByTestId(`${CART}.done`);
+    fireEvent.click(navButton('Pesanan'));
+    fireEvent.click(
+      within(await screen.findByTestId(`${QUOTE}.filter`)).getByRole('radio', { name: /^Terjual/ }),
+    );
+    await waitFor(() => expect(at(`${QUOTE}.table`).textContent).toContain('Benny Kambu'));
+  });
+});
+
+describe('Jual: pieces of a Paket swapped for the same product', () => {
+  const PAKET = 'paket-hp-baru';
+  /** The paket's two items. */
+  const GLASS = 'item-36';
+  const BLACK = 'item-44';
+  const total = (): string => text(`${CART}.total`);
+
+  const addPaket = async (): Promise<void> => {
+    press(`${SELL}.paketsOpen`);
+    await pressSoon(`${SELL}.pakets.${PAKET}`);
+    await waitFor(() => expect(lines().length).toBeGreaterThanOrEqual(2));
+  };
+  const addBlue = async (): Promise<void> => {
+    type(`${SELL}.search`, 'softcase iphone 13 biru');
+    await add(/Softcase.*Biru$/);
+    await waitFor(() => expect(at(CART).textContent).toContain('Softcase Apple iPhone 13 Biru'));
+  };
+  /** Opens "Tukar barang" on the sale of the paket and takes back the piece named. */
+  const swap = async (piece: string): Promise<void> => {
+    await openPlace('Jual');
+    fireEvent.click(navButton('Riwayat penjualan'));
+    const table = await screen.findByTestId('sales.desk.history.table');
+    fireEvent.click(await within(table).findByText(/Softcase.*Hitam/));
+    fireEvent.pointerDown(await screen.findByTestId(`${SALE}.more`), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Tukar barang' }));
+    await pressSoon(`${SALE}.exchange.line.${piece}.qty.increase`);
+    type(`${SALE}.exchange.reason`, 'Ganti warna');
+    await waitFor(() => expect(at(`${SALE}.exchange.primary`)).toHaveProperty('disabled', false));
+    press(`${SALE}.exchange.primary`);
+    await screen.findByTestId(`${CART}.exchange`);
+  };
+  const saveSwap = async (): Promise<void> => {
+    await waitFor(() => expect(at(`${CART}.save`)).toHaveProperty('disabled', false));
+    press(`${CART}.save`);
+    await screen.findByTestId(`${CART}.done`);
+  };
+
+  it('the last piece of a paket as dear as one of them is swapped for Rp 0', async () => {
+    await openJual('Andi Pratama');
+    fireEvent.click(screen.getByRole('button', { name: 'Pengaturan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Paket' }));
+    await pressSoon(`sales.desk.pakets.row.${PAKET}`);
+    await screen.findByTestId('sales.desk.pakets.edit.price');
+    type('sales.desk.pakets.edit.price', '380000');
+    press('sales.desk.pakets.edit.save');
+    await waitFor(() => expect(screen.queryByTestId('sales.desk.pakets.edit')).toBeNull());
+    fireEvent.click(navButton('Jual'));
+    await screen.findByTestId(`${SELL}.table`);
+    await addPaket();
+    await waitFor(() => expect(total()).toBe('TotalRp380.000'));
+    await sellForCash();
+
+    await swap(GLASS);
+    type(`${SELL}.search`, 'tempered glass a14');
+    await add(/Tempered glass 9D/);
+    await saveSwap();
+    await swap(BLACK);
+    await addBlue();
+    await waitFor(() => expect(total()).toBe('TotalRp0'));
+    // No way of paying is asked for: it was all paid with the paket.
+    expect(screen.queryByTestId(`${CART}.pay.line0.methods`)).toBeNull();
+    await saveSwap();
+    expect(text(`${CART}.done`)).toContain('Rp0');
+  });
+
+  it('comes to the same beside another paket, whichever was added first', async () => {
+    for (const goods of [
+      [addPaket, addBlue],
+      [addBlue, addPaket],
+    ]) {
+      await openJual();
+      await addPaket();
+      await sellForCash();
+      await swap(BLACK);
+      for (const put of goods) await put();
+      await waitFor(() => expect(lines()).toHaveLength(3));
+      await waitFor(() => expect(total()).toBe('TotalRp1.130.000'));
+      await waitFor(() => expect(text(`${CART}.due`)).toContain('750.000'));
+      cleanup();
+      window.localStorage.clear();
+    }
   });
 });

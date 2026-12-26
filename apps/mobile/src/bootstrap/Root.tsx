@@ -50,7 +50,7 @@ import {
 import { View } from 'react-native';
 
 import { bootstrapI18n, writeDeviceLocale, type LocaleStorePort } from '../i18n.js';
-import { defaultMuteState, type DeviceInfo } from '@bolusi/device/models/settings/model';
+import type { DeviceInfo } from '@bolusi/device/models/settings/model';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { startLocationWatcher } from '../ports/location.js';
 import { useLatestCallback } from '../hooks/useLatestCallback.js';
@@ -63,7 +63,6 @@ import { readSessionIdentity } from '@bolusi/device/bootstrap/notes';
 import { createUserLocaleWriter } from '@bolusi/device/bootstrap/user-locale';
 import { useApprovalPinHost } from './approval-pin-host.js';
 import type { UpdateCheckResult } from './app-updates.js';
-import { createNotificationChannels } from './notifications.js';
 import { BrandIntro } from './BrandIntro.js';
 import {
   answerNotificationAsk,
@@ -71,6 +70,8 @@ import {
   type NotificationPermissionPort,
   type PermissionPort,
 } from '../push/permission.js';
+import type { PhoneNotices } from '../push/notices.js';
+import { useChatTone, useNotices } from '../push/use-notices.js';
 import {
   registerPushTokenOnAppStart,
   registerPushTokenOnEnrollment,
@@ -329,6 +330,8 @@ export interface RootProps {
    * navigates nowhere.
    */
   readonly pushRouter?: PushRouterPort | undefined;
+  /** This phone's notifications (`push/notices.ts`); absent on the web and in most tests. */
+  readonly notices?: PhoneNotices | undefined;
   /**
    * The `POST /v1/users/:userId/pin-verifier` transport (api/02-auth §5.4; task 186a-2), injected for
    * the same reason as `createSync`/`postToken`: it binds the fetch wire + the SecureStore device
@@ -425,6 +428,7 @@ export function Root({
   timer,
   createPushRegistration,
   pushRouter,
+  notices,
   uploadPinVerifier,
   staffAdmin,
   aiLimits,
@@ -798,11 +802,10 @@ export function Root({
     };
 
     void (async () => {
-      // Order matters (08 §6.3). i18n FIRST, because the notification channels' NAMES are catalog
-      // strings and Android keeps whatever name it is first given.
+      // Order matters (08 §6.3). i18n FIRST: the notification channels' names are catalog strings.
       const booted = await bootstrapI18n(localeStore);
       setLocaleState(booted);
-      await createNotificationChannels(defaultMuteState());
+      void notices?.prepare();
       // Fire-and-forget: the watcher is telemetry (PRD-009 FR-802) and its port is NON-BLOCKING by
       // contract (ports/location.ts), so its START must never gate the shell. `await`-ing it here made
       // boot hostage to the location provider: on a device with no/ wedged Google fused provider (the
@@ -970,11 +973,13 @@ export function Root({
   useEffect(() => {
     void chat?.start();
   }, [chat]);
-  // The server's poke starts a sync cycle; the chats are fetched with each one that ends.
-  const lastSyncAt = sync?.syncState().lastSuccessfulSyncAt ?? null;
-  useEffect(() => {
-    if (lastSyncAt !== null) void chat?.sync();
-  }, [chat, lastSyncAt]);
+  useNotices({
+    notices,
+    chat,
+    lastSyncAt: sync?.syncState().lastSuccessfulSyncAt ?? null,
+    userId: sessionUserId,
+    personalDevice,
+  });
   // Said to be here only as the person who unlocked, with the app in front and a connection.
   const inFront = useSyncExternalStore(appState.subscribe, () => appState.current() === 'active');
   useStaffChatActive(chat ?? null, inFront && syncRef.current?.isOffline() !== true);
@@ -1217,7 +1222,7 @@ export function Root({
    * still boots and works (deliverable 3; §1 "push is best-effort and never load-bearing"). Gated on a
    * NON-null `deviceId` because an unenrolled device has no bearer to register with.
    */
-  useEffect(() => {
+  const registerForPush = useCallback(() => {
     if (createPushRegistration === undefined) return;
     if (app === null || app.deviceId === null || sessionUserId === null) return;
     // The factory may decline (a build with no EAS project id, api/04-push §7) — then push simply is
@@ -1225,6 +1230,8 @@ export function Root({
     const ports = createPushRegistration(app, sessionUserId);
     if (ports !== undefined) void registerPushTokenOnAppStart(ports);
   }, [app, sessionUserId, createPushRegistration]);
+  useEffect(registerForPush, [registerForPush]);
+  const chatTone = useChatTone(notices, registerForPush);
 
   /**
    * THE NOTIFICATION-TAP ROUTER (api/04-push §4/§6) — the production caller `resolvePushRoute` never
@@ -1779,6 +1786,8 @@ export function Root({
           void writeDeviceLocale(localeStore, next);
           // React state, for the active-row marker — the rendered STRINGS come from the apply above.
           setLocaleState(next);
+          // The channels and the buttons under a message are named in it too.
+          void notices?.prepare();
           // The DEVICE locale (above) applies immediately (07-i18n §1.2). The per-user PREFERENCE is a
           // signed, replicated op (§1.1, task 138 item 4) — best-effort: a stuck op-append must not block
           // the language switch the user just made, so a failure is surfaced to the diagnostics channel
@@ -1791,6 +1800,7 @@ export function Root({
           );
         }}
         locale={locale}
+        chatTone={chatTone}
         deviceInfo={deviceInfo}
         enrollment={enrollment?.controller ?? UNWIRED_ENROLLMENT}
         // The notification-tap deep link (api/04-push §4), or null until a tap resolves to a reachable

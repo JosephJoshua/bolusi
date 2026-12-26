@@ -39,6 +39,7 @@
     "dev:mobile": "pnpm --filter @bolusi/mobile dev",
     "dev:web": "pnpm --filter @bolusi/mobile web",
     "brand:assets": "node scripts/brand-assets.mjs",
+    "tones:make": "node scripts/chat-tones.mjs",
     "secrets:check": "gitleaks git --redact --no-banner",
     "chaos:extended": "tsc -b && CHAOS_NIGHTLY=1 CHAOS_SCALE=4 vitest run --project harness"
   },

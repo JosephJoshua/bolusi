@@ -646,7 +646,7 @@
     "pickHint": "Pilih barang yang ditukar.",
     "reasonOnlyHint": "Tulis alasan tukar.",
     "cart": "Tukar dari {number}, nilai {amount}.",
-    "paketBroken": "Potongan {name} {amount} hangus, kecuali ditukar warna atau tipe lain dari barang ini dengan harga sama.",
+    "paketBroken": "Potongan {name} {amount} hangus, kecuali ditukar dengan warna atau tipe lain dengan harga sama.",
     "paketKept": "Potongan paket tetap berlaku.",
     "cartBon": "Tukar dari {number}, bon berkurang {amount}.",
     "detach": "Batalkan tukar",
@@ -907,6 +907,7 @@
   "pack": {
     "qtyOf": "Jumlah {pack} {name}",
     "total": "{qty} {pack} = {pieces} pcs",
+    "totalBefore": "{qty} {pack} = {pieces} pcs, tadinya {before} pcs",
     "piece": "Pcs",
     "of": "{pack} isi {size}"
   },

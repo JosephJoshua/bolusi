@@ -4,9 +4,9 @@ import type { OpRuleContext } from '@bolusi/core';
 import type { Kysely } from 'kysely';
 
 import { documentTotal, unheardReductions } from '../money/rules.js';
-import { SALES_DOCUMENT_KIND } from './constants.js';
+import { SALES_DOCUMENT_KIND, SALES_OP } from './constants.js';
 import { salePaketsWithItems } from './paket.js';
-import { carriedPakets, NO_SWAPS, zKeptPieces, type SaleSwaps } from './returns.js';
+import { swapsOf, NO_SWAPS, zKeptPieces, type LinkedSale, type SaleSwaps } from './returns.js';
 import type { SalesDatabase } from './schema.js';
 
 type Db = Pick<Kysely<SalesDatabase>, 'selectFrom'>;
@@ -34,21 +34,23 @@ export interface SaleStanding {
   readonly pieces: ReadonlyMap<string, number>;
   /** What came off the sale for them. */
   readonly amount: number;
-  /** Its returns the phone had not heard of then. */
-  readonly hidden: ReadonlySet<string>;
+  /** What swaps did to its pakets. */
+  readonly swaps: SaleSwaps;
 }
 
 /**
  * Where a sale stands now, first, then as the op's phone may still have known it: before each
  * change another device made to it that the phone had not heard of (an owner's price drop, a piece
- * taken back at the other counter). Goods already handed over go by what the phone knew.
+ * taken back at the other counter), or to a sale its goods were swapped from or for. Goods already
+ * handed over go by what the phone knew.
  */
 export async function saleStandings(
   db: Db,
-  ctx: Pick<OpRuleContext<never>, 'unheard'>,
-  { tenantId, storeId }: SaleLookup,
+  ctx: Pick<OpRuleContext<never>, 'unheard' | 'unheardFrom'>,
+  lookup: SaleLookup,
   saleId: string,
 ): Promise<readonly SaleStanding[]> {
+  const { tenantId, storeId } = lookup;
   const document = { kind: SALES_DOCUMENT_KIND, id: saleId };
   const money = db as unknown as Parameters<typeof documentTotal>[0];
   const charged = await documentTotal(money, storeId, document, 'charge_recorded');
@@ -68,12 +70,22 @@ export async function saleStandings(
     .where('saleId', '=', saleId)
     .where('tenantId', '=', tenantId)
     .execute();
-  const unheard =
-    returns.length === 0 ? undefined : await ctx.unheard?.(returns.map((row) => row.id));
-  const unseen = returns.filter((row) => unheard?.has(row.id) === true);
+  const linked = await linkedSales(db, lookup, saleId);
+  const ids = new Set([...returns, ...linked.flatMap((sale) => sale.returns)].map((row) => row.id));
+  const unheard = ids.size === 0 ? undefined : await ctx.unheard?.([...ids]);
+  const unseen = [...returns, ...linked.flatMap((sale) => sale.returns)].filter(
+    (row) => unheard?.has(row.id) === true,
+  );
+  const cancels: { readonly id: string; readonly at: number }[] = [];
+  for (const { id, cancelled } of linked) {
+    const at = cancelled ? await ctx.unheardFrom?.([SALES_OP.saleCancelled], [id]) : null;
+    if (at != null) cancels.push({ id, at });
+  }
   /** Without what the phone had not heard of from `from` on. */
   const standing = (from: number): SaleStanding => {
-    const hidden = new Set(unseen.filter((row) => row.at >= from).map((row) => row.id));
+    const hidden = new Set(
+      [...unseen, ...cancels].filter((row) => row.at >= from).map((row) => row.id),
+    );
     const known = returns.filter((row) => !hidden.has(row.id));
     const pieces = new Map<string, number>();
     for (const line of lines) {
@@ -85,10 +97,17 @@ export async function saleStandings(
       left: Math.max(0, charged - (reduced - back)),
       pieces,
       amount: known.reduce((sum, row) => sum + row.amount, 0),
-      hidden,
+      swaps: swapsOf(
+        linked.map((sale) => ({
+          ...sale,
+          cancelled: sale.cancelled && !hidden.has(sale.id),
+          returns: sale.returns.filter((row) => !hidden.has(row.id)),
+        })),
+        saleId,
+      ),
     };
   };
-  const changed = new Set([...drops, ...unseen].map((row) => row.at));
+  const changed = new Set([...drops, ...unseen, ...cancels].map((row) => row.at));
   return [Infinity, ...[...changed].sort((a, b) => b - a)].map(standing);
 }
 
@@ -135,70 +154,84 @@ export async function linkedSwaps(
   return [...swaps.values()];
 }
 
-/**
- * What swaps for the same product did to a sale's pakets: its pieces that keep theirs, and those
- * its own goods carry from the sale they came from. A new sale since cancelled keeps none.
- */
-export async function saleSwaps(
-  db: Db,
-  tenantId: string,
-  saleId: string,
-  /** Swaps out of it left out, as its phone had not heard of them. */
-  hidden: ReadonlySet<string> = new Set(),
-): Promise<SaleSwaps> {
-  const swaps = await db
-    .selectFrom('salesReturns as back')
-    .innerJoin('salesSales as taken', 'taken.id', 'back.exchangeSaleId')
-    .select(['back.id', 'back.saleId', 'back.exchangeSaleId', 'back.kept'])
-    .where('back.tenantId', '=', tenantId)
-    .where('back.kept', 'is not', null)
-    .where('taken.cancelledAt', 'is', null)
-    .where((eb) => eb.or([eb('back.saleId', '=', saleId), eb('back.exchangeSaleId', '=', saleId)]))
-    .execute();
-  const kept = swaps
-    .filter((row) => row.saleId === saleId && !hidden.has(row.id))
-    .flatMap((row) => zKeptPieces.parse(JSON.parse(row.kept!)));
-  const into = swaps.find((row) => row.exchangeSaleId === saleId);
-  if (into === undefined) return kept.length === 0 ? NO_SWAPS : { kept, carried: [] };
-  const [from, lines, back, before] = await Promise.all([
+type LedgerSale = Omit<LinkedSale, 'returns'> & {
+  readonly returns: readonly (LinkedSale['returns'][number] & {
+    readonly id: string;
+    readonly at: number;
+  })[];
+};
+
+/** Every sale swaps link to this one, itself with them, with what came back; none without a swap. */
+async function linkedSales(db: Db, lookup: SaleLookup, saleId: string): Promise<LedgerSale[]> {
+  const ids = [
+    ...new Set((await linkedSwaps(db, lookup, saleId)).flatMap((swap) => [swap.from, swap.to])),
+  ];
+  if (ids.length === 0) return [];
+  const { tenantId } = lookup;
+  const [sales, lines, returns, returnLines] = await Promise.all([
     db
       .selectFrom('salesSales')
-      .select('soldAt')
-      .where('id', '=', into.saleId)
+      .select(['id', 'total', 'soldAt', 'cancelledAt'])
+      .where('id', 'in', ids)
       .where('tenantId', '=', tenantId)
-      .executeTakeFirstOrThrow(),
+      .execute(),
     db
       .selectFrom('salesSaleLines')
-      .select(['itemId', 'qty', 'unitPrice'])
-      .where('saleId', '=', into.saleId)
+      .select(['saleId', 'itemId', 'qty', 'unitPrice'])
+      .where('saleId', 'in', ids)
       .where('tenantId', '=', tenantId)
+      .execute(),
+    db
+      .selectFrom('salesReturns')
+      .select(['id', 'saleId', 'amount', 'returnedAt', 'exchangeSaleId', 'kept'])
+      .where('saleId', 'in', ids)
+      .where('tenantId', '=', tenantId)
+      .orderBy('returnedAt')
+      .orderBy('id')
       .execute(),
     db
       .selectFrom('salesReturnLines')
-      .select(['itemId', 'qty'])
-      .where('saleId', '=', into.saleId)
+      .select(['returnId', 'itemId', 'qty'])
+      .where('saleId', 'in', ids)
       .where('tenantId', '=', tenantId)
       .execute(),
-    // A sale is swapped into once and only from an older one, so this ends.
-    saleSwaps(db, tenantId, into.saleId),
   ]);
-  const sold = lines.map((line) => ({
-    itemId: line.itemId,
-    qty: Number(line.qty),
-    unitPrice: Number(line.unitPrice),
-  }));
-  const returned = new Map<string, number>();
-  for (const line of back) {
-    returned.set(line.itemId, (returned.get(line.itemId) ?? 0) + Number(line.qty));
-  }
-  const pakets = await salePaketsWithItems(db, tenantId, into.saleId, Number(from.soldAt), sold);
-  return {
-    kept,
-    carried: carriedPakets(
-      { lines: sold, pakets, swaps: before, returned },
-      zKeptPieces.parse(JSON.parse(into.kept!)),
-    ),
-  };
+  return Promise.all(
+    sales.map(async (sale) => {
+      const sold = lines
+        .filter((line) => line.saleId === sale.id)
+        .map((line) => ({
+          itemId: line.itemId,
+          qty: Number(line.qty),
+          unitPrice: Number(line.unitPrice),
+        }));
+      return {
+        id: sale.id,
+        total: Number(sale.total),
+        cancelled: sale.cancelledAt !== null,
+        lines: sold,
+        pakets: await salePaketsWithItems(db, tenantId, sale.id, Number(sale.soldAt), sold),
+        returns: returns
+          .filter((row) => row.saleId === sale.id)
+          .map((row) => ({
+            id: row.id,
+            at: Number(row.returnedAt),
+            amount: Number(row.amount),
+            to: row.exchangeSaleId,
+            kept: row.kept === null ? [] : zKeptPieces.parse(JSON.parse(row.kept)),
+            lines: returnLines
+              .filter((line) => line.returnId === row.id)
+              .map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),
+          })),
+      };
+    }),
+  );
+}
+
+/** What swaps for the same product did to a sale's pakets, as it stands (`swapsOf`). */
+export async function saleSwaps(db: Db, lookup: SaleLookup, saleId: string): Promise<SaleSwaps> {
+  const linked = await linkedSales(db, lookup, saleId);
+  return linked.length === 0 ? NO_SWAPS : swapsOf(linked, saleId);
 }
 
 /**

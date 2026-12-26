@@ -79,9 +79,15 @@ test('a free repair says whether to write why, to ask, to wait, or to call an ow
       photo: taken,
       signature: taken,
     });
-  const ask = { kind: 'ask', because: 'repair.approval.needsApproval', rejected: null } as const;
+  const ask = {
+    kind: 'ask',
+    because: 'repair.approval.needsApproval',
+    rejected: null,
+    asked: null,
+    payNow: 0,
+  } as const;
   expect(free(ask)).toBe('repair.hint.freeAsk');
   expect(free(ask, 'Pelanggan tetap')).toBe('repair.hint.freeAskNow');
-  expect(free({ kind: 'waiting' })).toBe('repair.hint.freeWaiting');
+  expect(free({ kind: 'waiting', payNow: 0, short: false })).toBe('repair.hint.freeWaiting');
   expect(free({ kind: 'none' })).toBe('repair.hint.handoverFree');
 });

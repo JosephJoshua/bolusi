@@ -1064,6 +1064,121 @@ test('one DP given back on two devices offline: both stand, and the second is fl
   expect(await s.pushPc(50, [cashBack(0x552, 100_000)])).toEqual(['money.refusal.refundAbovePaid']);
 });
 
+test('a DP given back that another device had cancelled stands only unheard, flagged', async () => {
+  const voided = {
+    type: 'money.payment_voided',
+    entityType: 'money_entry',
+    entityId: id(0x501),
+    payload: { reason: 'Salah catat' },
+  };
+  const s = await cancelledForFree(7548);
+  await s.pushPhone(10, [voided]);
+  expect(await s.pushPc(30, [cashBack(0x556, 100_000)])).toEqual(['accepted']);
+  expect(await drawer()).toBe(-100_000);
+  expect(await flags()).toEqual([{ key: MONEY_CONFLICT_KEY.refundedTooMuch, entityId: id(0x556) }]);
+  // Never twice, and not at all once heard of.
+  expect(await s.pushPc(31, [cashBack(0x557, 100_000)])).toEqual(['money.refusal.refundAbovePaid']);
+  await s.pcHears(40);
+  expect(await s.pushPc(50, [cashBack(0x558, 100_000)])).toEqual(['money.refusal.refundAbovePaid']);
+});
+
+test('a cancelled payment already pulled is not given back under an old stamp', async () => {
+  const s = await cancelledForFree(7549);
+  await s.pushPhone(10, [
+    {
+      type: 'money.payment_voided',
+      entityType: 'money_entry',
+      entityId: id(0x501),
+      payload: { reason: 'Salah catat' },
+    },
+  ]);
+  await s.pcHears(20);
+  const early = { ...cashBack(0x559, 100_000), timestamp: T0 + 7 * MINUTE };
+  expect(await s.pushPc(30, [early])).toEqual(['money.refusal.refundAbovePaid']);
+  expect(await drawer()).toBe(0);
+});
+
+test('an owner’s refund on a bill still partly paid is nothing to check', async () => {
+  const s = await store(7550);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await db.updateTable('repairTickets').set({ outcome: 'repaired' }).execute();
+  await s.pushPc(1, [
+    money(0x570, 'money.charge_recorded', { amount: 650_000, account: 'service_revenue' }),
+    cashIn(0x571, 400_000),
+  ]);
+  const goodwill = [
+    money(0x572, 'money.charge_reduced', { amount: 100_000, reason: 'Maaf', forRefund: true }),
+    cashBack(0x573, 100_000, { reducedBy: id(0x572) }),
+  ];
+  expect(await s.pushPc(30, goodwill)).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([]);
+});
+
+const picture = (world: ChainWorld, n: number) => ({
+  mediaId: id(n),
+  sha256: 'd'.repeat(64),
+  mime: 'image/jpeg',
+  type: 'image',
+  sizeBytes: 50_000,
+  capturedAt: T0,
+  location: null,
+  userId: world.userId,
+  deviceId: world.deviceId,
+});
+const handedOver = (world: ChainWorld): OpSpec => ({
+  ...onTicket('repair.device_returned', {
+    handoverPhoto: picture(world, 0x5f0),
+    signature: picture(world, 0x5f1),
+    note: '',
+    unpaidReason: null,
+    checklist: [],
+  }),
+  schemaVersion: 3,
+});
+
+test('a handover excuses only a payment cancelled unheard, never what it gave back itself', async () => {
+  const s = await store(7551);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await db.updateTable('repairTickets').set({ outcome: 'repaired' }).execute();
+  const together = (specs: OpSpec[]) => specs.map((spec) => ({ ...spec, timestamp: T0 + MINUTE }));
+  const charge = (n: number) =>
+    money(n, 'money.charge_recorded', { amount: 650_000, account: 'service_revenue' });
+  expect(
+    await s.pushPc(
+      2,
+      together([charge(0x580), cashIn(0x581, 1_300_000), cashBack(0x582, 650_000)]),
+    ),
+  ).toEqual([...ACCEPTED, 'accepted']);
+  await db.updateTable('repairTickets').set({ quoteTotal: 1_300_000n }).execute();
+  expect(await s.pushPc(3, together([charge(0x583), handedOver(s.pc)]))).toEqual([
+    'accepted',
+    'repair.refusal.notPaid',
+  ]);
+});
+
+test('a phone paid in full but for a payment cancelled unheard goes home, flagged', async () => {
+  const s = await store(7552);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await db.updateTable('repairTickets').set({ outcome: 'repaired' }).execute();
+  await s.pushPc(1, [cashIn(0x590, 100_000)]);
+  await s.pushPhone(10, [
+    {
+      type: 'money.payment_voided',
+      entityType: 'money_entry',
+      entityId: id(0x590),
+      payload: { reason: 'Salah catat' },
+    },
+  ]);
+  const results = await s.pushPc(30, [
+    money(0x591, 'money.charge_recorded', { amount: 650_000, account: 'service_revenue' }),
+    cashIn(0x592, 650_000),
+    cashBack(0x593, 100_000),
+    handedOver(s.pc),
+  ]);
+  expect(results).toEqual([...ACCEPTED, ...ACCEPTED]);
+  expect(await flags()).toEqual([{ key: MONEY_CONFLICT_KEY.refundedTooMuch, entityId: id(0x593) }]);
+});
+
 test('a counter offline gives back no more than it knew was left, and two parts of a DP are no double', async () => {
   const s = await cancelledForFree(7546);
   await s.pushPhone(10, [cashBack(0x553, 40_000)]);
@@ -1171,7 +1286,7 @@ test('two owners change the fee of a phone gone home: the first stands, fee and 
   expect(await s.pushPc(50, [newFee(80_000), feeCharge(0x522, 30_000)])).toEqual(ACCEPTED);
 });
 
-test('an owner’s refund of money another device voided leaves the bill as it was', async () => {
+test('an owner’s refund of money another device voided stands while unheard, flagged', async () => {
   const s = await store(7543);
   await seedRepairTicket(db, s.pc, TICKET);
   await db.updateTable('repairTickets').set({ outcome: 'repaired' }).execute();
@@ -1191,9 +1306,13 @@ test('an owner’s refund of money another device voided leaves the bill as it w
     money(n, 'money.charge_reduced', { amount: 100_000, reason: 'Batal', forRefund: true }),
     cashBack(n + 1, 100_000, { reducedBy: id(n) }),
   ];
-  const results = await s.pushPc(30, refund(0x532));
-  expect(results).not.toContain('accepted');
-  expect(results).toContain('money.refusal.refundAbovePaid');
+  expect(await s.pushPc(30, refund(0x532))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: MONEY_CONFLICT_KEY.refundedTooMuch, entityId: id(0x533) }]);
+  // Heard of, nobody gives it back, and the bill is as it was.
+  await s.pcHears(35);
+  const known = await s.pushPc(36, refund(0x53a));
+  expect(known).not.toContain('accepted');
+  expect(known).toContain('money.refusal.refundAbovePaid');
   // Paid again, the same refund stands whole; a half of it never does.
   await s.pushPc(40, [cashIn(0x534, 650_000)]);
   expect(await s.pushPc(41, refund(0x535).slice(0, 1))).not.toContain('accepted');

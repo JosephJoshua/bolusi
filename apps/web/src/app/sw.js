@@ -85,20 +85,16 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(fileFor(request));
 });
 
-/** Whether the window in front already shows the chat this push is about: the message is in view. */
-async function chatInView(data) {
-  if (data?.category !== 'chat') return false;
-  const windows = await self.clients.matchAll({ type: 'window' });
-  const front = windows.find((client) => client.focused);
-  if (front === undefined) return false;
+/** What an open window says of a chat push: its chat is on that page, and the page sounds for it. */
+async function asked(client, data) {
   const { port1, port2 } = new MessageChannel();
   const answer = new Promise((resolve) => {
-    port1.onmessage = (event) => resolve(event.data === true);
+    port1.onmessage = (event) => resolve(event.data);
   });
-  front.postMessage({ type: 'bolusi.push.showing', data }, [port2]);
-  const showing = await Promise.race([answer, after(SHOWING_WAIT_MS, false)]);
+  client.postMessage({ type: 'bolusi.push.showing', data }, [port2]);
+  const said = await Promise.race([answer, after(SHOWING_WAIT_MS, null)]);
   port1.close();
-  return showing;
+  return { shown: said?.shown === true, sounds: said?.sounds === true, front: client.focused };
 }
 
 self.addEventListener('push', (event) => {
@@ -113,12 +109,21 @@ self.addEventListener('push', (event) => {
   const params = data !== null && typeof data.params === 'object' ? data.params : {};
   event.waitUntil(
     (async () => {
-      if (await chatInView(data)) return;
+      const pages =
+        data?.category === 'chat'
+          ? await Promise.all(
+              (await self.clients.matchAll({ type: 'window' })).map((page) => asked(page, data)),
+            )
+          : [];
+      // In view already, in the window in front.
+      if (pages.some((page) => page.front && page.shown)) return;
       await self.registration.showNotification(message.title, {
         body: typeof message.body === 'string' ? message.body : '',
         data,
         icon: 'icon-192.png',
         lang: 'id',
+        // A page with someone signed in plays Chat's own sound, or none where they turned it off.
+        silent: pages.some((page) => page.sounds),
         // One notification per thing: a second push about it replaces the first.
         tag: [data?.category ?? 'bolusi', ...Object.values(params)].join(':'),
       });

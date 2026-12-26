@@ -1,14 +1,7 @@
 import { DEFAULT_LOCALE, LOCALES, SELECTABLE_LOCALES } from '@bolusi/i18n';
 import { describe, expect, test } from 'vitest';
 
-import {
-  categoryNameKey,
-  channelImportance,
-  defaultMuteState,
-  localeNameKey,
-  localeOptions,
-  MUTABLE_PUSH_CATEGORIES,
-} from './model.js';
+import { categoryNameKey, localeNameKey, localeOptions, MUTABLE_PUSH_CATEGORIES } from './model.js';
 
 describe('the language toggle offers exactly id/en — `zh` is absent (07-i18n §1)', () => {
   test('the options are id and en', () => {
@@ -63,31 +56,6 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
     // §3's table: sync's "Visible notification" column is "No". A mute toggle for a category that
     // never shows a notification is a control that lies about having an effect.
     expect(MUTABLE_PUSH_CATEGORIES as readonly string[]).not.toContain('sync');
-  });
-
-  test('nothing is muted by default — both categories are rare and actionable', () => {
-    expect(defaultMuteState()).toEqual({
-      conflict: false,
-      device: false,
-      summary: false,
-      approval: false,
-      part: false,
-      price: false,
-      order: false,
-      booking: false,
-      reorder: false,
-      ahead: false,
-      messages: false,
-      reminder: false,
-      chat: false,
-    });
-  });
-
-  test('mute maps to channel importance, never to dropping the payload (§5)', () => {
-    // `min` still delivers — it just does not interrupt — so the deep link keeps working for a user
-    // who muted the noise but not the information.
-    expect(channelImportance(true)).toBe('min');
-    expect(channelImportance(false)).toBe('default');
   });
 
   test('every category resolves a name key (T-14 denominator)', () => {

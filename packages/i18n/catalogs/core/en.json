@@ -103,7 +103,20 @@
     "notifyAhead": "Money expected to run short",
     "notifyMessages": "Automatic WhatsApp cost limit",
     "notifyChat": "New chat messages",
-    "notifyReminder": "Tanya AI reminders"
+    "notifyReminder": "Tanya AI reminders",
+    "chatTone": "Message tone",
+    "chatToneHint": "Tap one to hear and choose it.",
+    "tone": {
+      "phone": "Phone’s own",
+      "phoneNote": "Can’t be tried here",
+      "ting": "Ting",
+      "tetes": "Water drop",
+      "denting": "Chime",
+      "ketuk": "Knock",
+      "silent": "No sound",
+      "silentNote": "Still vibrates"
+    },
+    "chatSound": "Sound for new messages in Chat"
   },
   "language": {
     "id": "Bahasa Indonesia",

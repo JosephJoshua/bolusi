@@ -6,8 +6,10 @@ import {
   DEMO_CHAT_STORE,
   demoChatState,
 } from '@bolusi/device/models/chat/demo';
+import { stagedIn } from '@bolusi/device/models/chat/state';
 import { initI18n } from '@bolusi/i18n';
 import {
+  useStaffChat,
   useStaffChatRoom,
   type BroughtFile,
   type CapturedMedia,
@@ -287,4 +289,87 @@ it('a file let go where nothing takes it never opens in place of the app', () =>
   fireEvent(document.body, words);
   expect(words.defaultPrevented).toBe(false);
   stop();
+});
+
+describe('photos whose conversation is left while they are made ready', () => {
+  /** The open conversation as a screen draws it: what waits there comes from the controller. */
+  function opened(
+    chat: ReturnType<typeof createDemoChatController>,
+    at: () => number,
+    keepPhoto: () => Promise<CapturedMedia>,
+  ) {
+    return renderHook(() => {
+      const here = stagedIn(useStaffChat(chat), DEMO_CHAT_DIRECT, at());
+      return useStaffChatRoom({
+        actions: chat,
+        conversationId: DEMO_CHAT_DIRECT,
+        draft: chat.state().drafts.get(DEMO_CHAT_DIRECT) ?? '',
+        staged: here.staged,
+        filesGone: here.filesGone,
+        unread: 0,
+        lastSeq: 0,
+        seen: true,
+        keepPhoto,
+        keepFile: () => Promise.resolve(kept),
+      });
+    });
+  }
+  const settled = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
+
+  it('wait in its field, also when it was opened again and written in meanwhile', async () => {
+    const chat = createDemoChatController(demoChatState(NOW), () => NOW);
+    const coming: ((media: CapturedMedia) => void)[] = [];
+    const keep = () => new Promise<CapturedMedia>((done) => coming.push(done));
+    const first = opened(chat, () => NOW, keep);
+    act(() => first.result.current.bring(pictures(3)));
+    await settled();
+    coming[0]!(photo());
+    await settled();
+    expect(first.result.current.photos).toHaveLength(1);
+    first.unmount();
+    coming[1]!(photo());
+    await settled();
+    expect(stagedIn(chat.state(), DEMO_CHAT_DIRECT, NOW).staged.photos).toHaveLength(2);
+
+    const again = opened(chat, () => NOW, keep);
+    act(() => again.result.current.bring(pictures(1)));
+    act(() => again.result.current.setText('LCD-nya'));
+    act(() => again.result.current.reply({ messageId: 'x', author: 'Ani', text: 'Mana?' }));
+    coming[2]!(photo());
+    await settled();
+    expect(again.result.current.photos).toHaveLength(3);
+    coming[3]!(photo());
+    await settled();
+    expect(again.result.current.photos).toHaveLength(4);
+    expect(again.result.current.replying?.author).toBe('Ani');
+    again.unmount();
+    expect(stagedIn(chat.state(), DEMO_CHAT_DIRECT, NOW).staged.photos).toHaveLength(4);
+  });
+
+  it('are not sent, and said to be gone, once the device has deleted them', async () => {
+    let now = NOW;
+    const chat = createDemoChatController(demoChatState(NOW), () => now);
+    const send = vi.spyOn(chat, 'send');
+    const open = opened(
+      chat,
+      () => NOW,
+      () => Promise.resolve(photo()),
+    );
+    act(() => open.result.current.bring(pictures(1)));
+    await settled();
+    now += 20 * 60 * 60 * 1000;
+    // Kept again hours later: the photo's day still runs from when it was added.
+    act(() => open.result.current.reply({ messageId: 'x', author: 'Ani', text: 'Mana?' }));
+    now += 5 * 60 * 60 * 1000;
+    act(() => open.result.current.setText('Ini fotonya'));
+    act(() => open.result.current.submit());
+    expect(send).not.toHaveBeenCalled();
+    expect(open.result.current).toMatchObject({
+      photos: [],
+      photoNote: 'gone',
+      text: 'Ini fotonya',
+    });
+    act(() => open.result.current.submit());
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });

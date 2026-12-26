@@ -214,6 +214,28 @@ function pickOf(state: ChatState, person: ChatPerson, shared: ReadonlySet<string
   };
 }
 
+/** What tells the other person of a one-to-one chat apart where someone else has their name. */
+export function peerAbout(state: ChatState): (conversation: ChatConversation) => string | null {
+  const shared = sharedNames(state);
+  return (conversation) => {
+    if (conversation.kind !== 'direct') return null;
+    const peer = conversation.members.find((member) => member.userId !== state.userId);
+    const person = peer === undefined ? undefined : state.people.get(peer.userId);
+    return person === undefined ? null : pickOf(state, person, shared).about;
+  };
+}
+
+/** Who wrote a message, as it stands over it: with what they do where someone else has their name. */
+export function writerName(state: ChatState): (userId: string) => string {
+  const shared = sharedNames(state);
+  return (userId) => {
+    const person = state.people.get(userId);
+    if (person === undefined) return '…';
+    const { name, about } = pickOf(state, person, shared);
+    return about === null ? name : `${name} · ${about}`;
+  };
+}
+
 function storesOf(state: ChatState, person: ChatPerson): string {
   // Someone at every store (an owner) reads as that, not as a list of them all.
   return state.stores.size > 1 && person.storeIds.length >= state.stores.size

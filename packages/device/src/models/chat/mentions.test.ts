@@ -1,8 +1,13 @@
 import { expect, test } from 'vitest';
 
-import { demoChatState } from './demo.js';
+import { DEMO_CHAT_DIRECT, demoChatState } from './demo.js';
 import { mentionAsk, mentionChoices, mentionParts, mentionsIn, withMention } from './mentions.js';
-import { pickPeople } from './rules.js';
+import { namesOf, peerAbout, pickPeople } from './rules.js';
+import { findsOf } from './search.js';
+import { timelineOf } from './view.js';
+import { conversationEntries, forwardTargets, inboxEntries, readerNames } from './words.js';
+
+const NOW = Date.UTC(2026, 11, 16, 3);
 
 const PEOPLE = [
   { userId: 'ani', name: 'Ani Wijayanti' },
@@ -85,4 +90,49 @@ test('the words are cut at the names so a screen can mark them', () => {
     { text: 'Halo @Budi Santoso', mention: false },
   ]);
   expect(mentionParts('', ['Ani'])).toEqual([{ text: '', mention: false }]);
+});
+
+test('two people of one name are told apart wherever a chat or a reader is listed', () => {
+  const state = demoChatState(NOW);
+  const [ani, citra] = ['Ani Wijayanti', 'Citra Rumbiak'].map((name) =>
+    [...state.people.values()].find((person) => person.name === name)!,
+  );
+  const same = {
+    ...state,
+    people: new Map(state.people).set(citra!.userId, { ...citra!, name: ani!.name }),
+  };
+  const names = namesOf(same);
+  const about = 'Kasir ·\u00a0Bolusi Sorong';
+  const other = 'Teknisi ·\u00a0Bolusi Manokwari';
+  const direct = same.conversations.get(DEMO_CHAT_DIRECT)!;
+  const row = forwardTargets(same, names, ani!.name, NOW).find((one) => one.id === direct.id);
+  expect(row).toMatchObject({ title: ani!.name });
+  expect([about, other]).toContain(row?.about);
+  expect(peerAbout(same)(direct)).toBe(row?.about);
+  expect(inboxEntries(same, names, NOW).find((one) => one.id === direct.id)?.about).toBe(
+    row?.about,
+  );
+  // A name nobody else has needs nothing.
+  expect(forwardTargets(state, namesOf(state), '', NOW).every((one) => one.about === null)).toBe(
+    true,
+  );
+
+  const store = [...same.conversations.values()].find(
+    (one) => one.kind === 'group' && one.members.some((member) => member.userId === citra!.userId),
+  )!;
+  const mine = timelineOf(same, store.id).find((line) => line.event === null)!;
+  const written = conversationEntries(same, store.id, names, NOW).flatMap((entry) =>
+    entry.kind === 'message' && entry.author?.startsWith(ani!.name) === true ? [entry.author] : [],
+  );
+  expect(written.length).toBeGreaterThan(0);
+  for (const author of written) expect(author).toMatch(/ · (Kasir|Teknisi)/);
+  const theirs = timelineOf(same, store.id).filter((line) =>
+    [ani!.userId, citra!.userId].includes(line.authorId),
+  );
+  const held = same.messages.get(store.id)!.filter((one) => theirs.some(({ id }) => id === one.id));
+  const finds = findsOf(held, same, names, 'Anda', NOW);
+  expect(finds.length).toBeGreaterThan(0);
+  for (const find of finds) expect(find.author).toMatch(/ · (Kasir|Teknisi)/);
+  const { read, waiting } = readerNames(same, { ...mine, authorId: 'x' }, names);
+  expect([...read, ...waiting].find((one) => one.name === ani!.name)?.about).toBeTruthy();
 });

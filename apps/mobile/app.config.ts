@@ -103,6 +103,15 @@ const config: ExpoConfig = {
     'expo-image',
     'expo-background-task',
     'expo-status-bar',
+    // Chat's tones (scripts/chat-tones.mjs; schemas `chatToneFile`), where the system can play them.
+    [
+      'expo-notifications',
+      {
+        sounds: ['ting', 'tetes', 'denting', 'ketuk'].map(
+          (tone) => `./assets/sounds/chat_${tone}.wav`,
+        ),
+      },
+    ],
     // Enables `userInterfaceStyle: 'light'` (top of file) on Android — without this package that
     // option is a typed no-op the prebuild pipeline drops with a warning. Registered explicitly
     // (autolinking would also apply it once installed) so the enabling mechanism is visible beside

@@ -13,7 +13,9 @@ import { registerSalesCatalog } from '../src/sales/i18n.js';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { quoteShort, quoteShortItems } from '../src/sales/quote-list.js';
+import { quoteMessage } from '../src/sales/quote-document.js';
 import {
+  quoteLeft,
   quoteStatus,
   type QuoteDetail,
   type QuoteRow,
@@ -143,6 +145,7 @@ function sell(
     discount?: { amount: number; reason: string } | null;
     lines?: { itemId: string; qty: number }[];
     pakets?: { paketId: string; count: number }[];
+    quoteLapsed?: boolean;
   } = {},
 ) {
   return h.sales(
@@ -157,6 +160,7 @@ function sell(
       pakets: options.pakets ?? [],
       payments: [{ account: 'cash', amount }],
       quoteId,
+      quoteLapsed: options.quoteLapsed ?? false,
     },
     h.cashierId,
   ) as Promise<{ saleId: string; saleNumber: string; total: number }>;
@@ -309,8 +313,51 @@ describe('Penawaran', () => {
       'VALIDATION_FAILED',
       'sales.refusal.wrongPrice',
     );
-    // The cart lets go of a quote past its last day, and sells at the list.
-    expect((await sell(h, s, null, 910_000)).total).toBe(910_000);
+    // The cart names it still, at the list: it is sold, and never offered again.
+    const late = await sell(h, s, unsold.quoteId, 910_000, { quoteLapsed: true });
+    expect(late.total).toBe(910_000);
+    expect(await quote(h, unsold.quoteId)).toMatchObject({
+      status: 'sold',
+      saleNumber: late.saleNumber,
+    });
+  });
+
+  test('a cart paid by QR once its quote is past its last day sells the quote too', async () => {
+    const h = await harness(323);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId, { days: 1 });
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    h.advance(2 * DAY_MS);
+    const cart = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+      quoteId: written.quoteId,
+      quoteLapsed: true,
+      checkoutId: ids(),
+    };
+    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as {
+      saleNumber: string;
+      total: number;
+    };
+    expect(opened.total).toBe(910_000);
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: cart.checkoutId, label: opened.saleNumber },
+        payments: [{ account: 'cash', amount: 910_000 }],
+      },
+      h.cashierId,
+    );
+    await h.db
+      .updateTable('moneyEntries')
+      .set({ provider: 'xendit' })
+      .where('documentId', '=', cart.checkoutId)
+      .execute();
+    await h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
+    expect((await quote(h, written.quoteId)).status).toBe('sold');
   });
 
   test('a quote keeps its paket after the owner raises it or takes it off the list', async () => {
@@ -789,6 +836,57 @@ describe('a DP on a quote', () => {
       h.cashierId,
     );
     expect((await quote(h, quoteId)).downPaid).toBe(70_000);
+  });
+
+  test('Titipan left stands on one quote only, the oldest first', async () => {
+    const h = await harness(324);
+    const s = await shop(h);
+    const first = await writeQuote(h, s, h.cashierId);
+    h.advance(1_000);
+    const second = await writeQuote(h, s, h.cashierId);
+    await downPay(h, first.quoteId, 100_000);
+    await downPay(h, second.quoteId, 200_000);
+    await h.sales(
+      'recordSale',
+      {
+        customerId: s.customerId,
+        lines: [{ itemId: s.glass, qty: 10 }],
+        payments: [fromTitipan(s, 150_000)],
+      },
+      h.cashierId,
+    );
+    const both = async () => [
+      (await quote(h, first.quoteId)).downPaid,
+      (await quote(h, second.quoteId)).downPaid,
+    ];
+    expect(await both()).toEqual([100_000, 50_000]);
+    const listed = (await h.salesQuery('quotes', { now: h.now() }, h.cashierId)).rows as QuoteRow[];
+    expect(listed.map((row) => row.downPaid)).toEqual([50_000, 100_000]);
+    // Withdrawn, the first leaves its share to the other.
+    await h.sales('cancelQuote', { quoteId: first.quoteId, reason: 'Batal beli' }, h.cashierId);
+    expect(await both()).toEqual([0, 150_000]);
+  });
+
+  test('a DP above the quote leaves nothing to pay on its paper and message', () => {
+    initI18n({ locale: 'id' });
+    registerSalesCatalog({ id: idCatalog, en: enCatalog });
+    const paper = {
+      quoteNumber: 'P-K7Q-0001',
+      writtenAt: 0,
+      validUntil: DAY_MS,
+      writtenByName: null,
+      customerName: 'Toko Maju',
+      customerPhone: null,
+      lines: [{ name: 'Kaca', qty: 1, unitPrice: 50_000 }],
+      total: 50_000,
+      downPaid: 80_000,
+      discount: 0,
+      pakets: [],
+      note: null,
+      payTo: [],
+    };
+    expect(quoteLeft(paper)).toBe(0);
+    expect(quoteMessage(paper, 'Bolusi')).toMatch(/Sisa pembayaran: Rp\s0\n/);
   });
 
   test('only payments on the buyer’s own Titipan count, each for one quote', async () => {

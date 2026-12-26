@@ -7,7 +7,8 @@
 // `data.params` carries entity ids ONLY, and title/body are generic, localized sentences pulled from
 // the shared `@bolusi/i18n` `push.*` catalog — never a literal here (07-i18n §8). Because the
 // composers take only a category + entity id + locale, a business value is STRUCTURALLY unable to
-// enter the payload; the audit schema is the backstop that keeps it that way.
+// enter the payload; the audit schema is the backstop that keeps it that way. The one exception is
+// a chat message on someone's own phone (`composeChatWords`), which the fanout alone decides.
 //
 // LOCALE: title/body render in the recipient's last-synced `user_prefs.locale` (07-i18n §1.1, §8),
 // fallback `id` — the compose functions take a resolved `Locale`, never an `Accept-Language` header
@@ -136,13 +137,25 @@ export type MessagesPushData = {
 };
 
 /**
- * A new message waits in a chat: opens that conversation. Its id only, never a word of the
- * message, its writer or the conversation's name.
+ * A new message waits in a chat: opens that conversation. `seq` is where the message stands in it,
+ * said only to someone's own phone, so "Tandai dibaca" there reads no further than what it showed.
  */
 export type ChatPushData = {
   readonly category: 'chat';
   readonly route: 'chat';
-  readonly params: { readonly conversationId: string };
+  readonly params: { readonly conversationId: string; readonly seq?: number };
+};
+
+/**
+ * Unseen by the person, to someone's own Android phone: the app puts "Balas" and "Tandai dibaca"
+ * under the chat's notification (`actions`; Android draws a sent one without buttons), or takes it
+ * away once the chat was read elsewhere or its message deleted (`clear`).
+ */
+export type ChatWakePushData = {
+  readonly category: 'chatWake';
+  /** `clear`: read up to `seq`. `gone`: the message at `seq` was deleted. */
+  readonly want: 'actions' | 'clear' | 'gone';
+  readonly params: { readonly conversationId: string; readonly seq: number };
 };
 
 /** A reminder of the person's came: opens it in Tanya AI. Its conversation's id, never what it says. */
@@ -157,10 +170,11 @@ export type ReminderPushData = {
  * data-only — no `title`, `body`, or `channelId`; the visible categories carry all three, and
  * `channelId` is `bolusi.<category>` — the shared `pushChannelId` scheme (`@bolusi/schemas`) the
  * mobile app also creates its Android channels under, so a delivered notification always routes to
- * the channel the user can mute (api/04-push §4/§5; task 107).
+ * the channel the user can mute (api/04-push §4/§5; task 107). A phone that reported its chat tone
+ * has newer channels for what pops up; the fanout names those in `OutgoingPush.show`.
  */
 export type ComposedPush =
-  | { readonly data: SyncPushData }
+  | { readonly data: SyncPushData | ChatWakePushData }
   | {
       readonly data: ConflictPushData;
       readonly title: string;
@@ -253,6 +267,28 @@ export interface OutgoingPush {
     readonly p256dh: string;
     readonly auth: string;
   };
+  /** How a phone shows it; absent for a browser and for what is not shown. */
+  readonly show?: PhoneShow;
+  /**
+   * What goes instead when the first try failed. Who may read a message's words was decided for
+   * that try; by a later one they may have signed out, so it says only that one waits.
+   */
+  readonly retry?: ComposedPush;
+}
+
+/** The parts of a notification that are not its words (Expo push message fields). */
+export interface PhoneShow {
+  readonly channelId: string;
+  /** Pops up over the screen, and wakes a sleeping Android phone. */
+  readonly urgent: boolean;
+  /** An iPhone's sound: `default`, a file of the app's, or null for none. */
+  readonly sound: string | null;
+  /** An iPhone's number on the icon. */
+  readonly badge?: number;
+  /** One notification at a time carries it: a newer one takes its place. */
+  readonly tag?: string;
+  /** The actions under it, on an iPhone. */
+  readonly actions?: string;
 }
 
 // ── The SEC-RT-03 audit schema (api/04-push §4; security-guide §9.2) ─────────────────────────────
@@ -333,7 +369,13 @@ const zMessagesData = z.strictObject({
 const zChatData = z.strictObject({
   category: z.literal('chat'),
   route: z.literal('chat'),
-  params: z.strictObject({ conversationId: z.uuid() }),
+  params: z.strictObject({ conversationId: z.uuid(), seq: z.int().optional() }),
+});
+
+const zChatWakeData = z.strictObject({
+  category: z.literal('chatWake'),
+  want: z.enum(['actions', 'clear', 'gone']),
+  params: z.strictObject({ conversationId: z.uuid(), seq: z.int() }),
 });
 
 const zReminderData = z.strictObject({
@@ -344,6 +386,7 @@ const zReminderData = z.strictObject({
 
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
+  z.strictObject({ __kind: z.literal('chatWake'), data: zChatWakeData }),
   z.strictObject({
     __kind: z.literal('conflict'),
     data: zConflictData,
@@ -671,6 +714,28 @@ export function composeChat(
     body: pushString(locale, words[about][1]),
     channelId: pushChannelId('chat'),
   };
+}
+
+/** `chat` with its words, for someone's own phone (`chat/notice.ts` says them). */
+export function composeChatWords(
+  conversationId: string,
+  seq: number,
+  words: { readonly title: string; readonly body: string },
+): ComposedPush {
+  return {
+    data: { category: 'chat', route: 'chat', params: { conversationId, seq } },
+    title: words.title,
+    body: words.body,
+    channelId: pushChannelId('chat'),
+  };
+}
+
+/** `chatWake` — data-only, for the app on someone's own Android phone. */
+export function composeChatWake(
+  want: ChatWakePushData['want'],
+  params: ChatWakePushData['params'],
+): ComposedPush {
+  return { data: { category: 'chatWake', want, params } };
 }
 
 /** `reminder` — visible; a reminder of the person's came, deep link to it in Tanya AI. */

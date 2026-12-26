@@ -40,6 +40,7 @@ import {
   NO_LIVE_CONNECTIONS,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import type { ReceiptScheduler } from '../../../src/push/receipts.js';
 import { serverOpRegistry } from '../../../src/deps.js';
 import { makeSyncHarness, type SyncHarness } from '../sync/helpers.js';
@@ -334,6 +335,7 @@ describe('composed delivery through createApp (signed push path)', () => {
       pushPort: port,
       liveConnections: NO_LIVE_CONNECTIONS,
       coalescer: new InMemorySyncCoalescer(),
+      chatPacer: new ChatPacer(),
       receiptScheduler: scheduler,
       now: () => h.clock.now(),
     };

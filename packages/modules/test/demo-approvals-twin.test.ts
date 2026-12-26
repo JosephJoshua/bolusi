@@ -595,6 +595,23 @@ const STEPS: Readonly<Record<string, Step>> = {
     approve,
     over(unpaid, { payments: [{ account: 'cash', amount: 100_000 }] }),
   ),
+  'a debt asked with a part paid now, by a manager': then(
+    repaired,
+    over(askLater, { paidNow: PRICE - 80_000 }),
+    by(approve, 'manager'),
+  ),
+  'a debt approved with a part paid now, none paid': then(
+    repaired,
+    over(askLater, { paidNow: 100_000 }),
+    approve,
+    unpaid,
+  ),
+  'a debt approved with a part paid now, then paid': then(
+    repaired,
+    over(askLater, { paidNow: 100_000 }),
+    approve,
+    over(unpaid, { payments: [{ account: 'cash', amount: 100_000 }] }),
+  ),
   'a debt approved, a DP, then used': then(repaired, askLater, approve, dp, unpaid),
   'a debt approved, dearer since, then used': then(repaired, askLater, approve, change, unpaid),
   'a debt approved, then taken back': then(repaired, askLater, approve, withdraw),

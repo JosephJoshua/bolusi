@@ -55,8 +55,11 @@ export interface Races<R, S> {
   sharedBy?(h: RepairHarness, record: R): Promise<unknown>;
   /** Situations of one name are gone on from once. */
   situation(standing: S): string;
-  /** What is wrong with a record, which `step` brought from `before` to `standing`. */
-  wrongWith(standing: S, before: S, step: string): readonly string[];
+  /**
+   * What is wrong with a record, which `step` brought from `before` to `standing`. `flagged` are the
+   * refusals its ops stand despite, which an owner sees.
+   */
+  wrongWith(standing: S, before: S, step: string, flagged: ReadonlySet<string>): readonly string[];
   /** The projection tables every device must fold alike. */
   readonly tables: readonly string[];
 }
@@ -205,12 +208,14 @@ async function raceOn<R, S>(
   const judge = async (pushed: Ops, unheard: ReadonlySet<string>) => {
     const taken: SignedOperation[] = [];
     const verdicts: string[] = [];
+    const flagged = new Set<string>();
     const refusalOf = async (op: SignedOperation): Promise<string | null> => {
       try {
         await server.checkRule(op, undefined, {
           holdsPermission: async (userId, permission) => server.hasPermission(userId, permission),
           unheard: (ids) => Promise.resolve(new Set(ids.filter((id) => unheard.has(id)))),
           deviceSyncedAt: heard,
+          stands: (refusal) => void flagged.add(refusal),
         });
         return null;
       } catch (error) {
@@ -243,7 +248,7 @@ async function raceOn<R, S>(
       taken.push(...run);
       verdicts.push(...run.map((op) => op.type));
     }
-    return { taken, verdicts };
+    return { taken, verdicts, flagged };
   };
 
   // Taken back like everything else: each device is handed the ops it holds before its steps.
@@ -284,7 +289,9 @@ async function raceOn<R, S>(
               const signed = firstBy === early ? 'later' : 'earlier';
               const where = `${[...path, one].join(' > ')}, then unheard and signed ${signed} "${two}" (${verdicts})`;
               problems.push(
-                ...races.wrongWith(ended, after, two).map((wrong) => `${where}: ${wrong}`),
+                ...races
+                  .wrongWith(ended, after, two, followed.flagged)
+                  .map((wrong) => `${where}: ${wrong}`),
               );
 
               if (

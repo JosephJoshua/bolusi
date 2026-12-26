@@ -166,7 +166,7 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
-import { CHAT_VIDEO_MAX_SECONDS, REPORTS, type AppScreen } from '@bolusi/schemas';
+import { CHAT_VIDEO_MAX_SECONDS, phoneChannelId, REPORTS, type AppScreen } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
 import { BackToAnswer } from './src/screens/assistant/BackToAnswer.js';
@@ -222,11 +222,12 @@ import {
   type DeviceInfo,
   type MutablePushCategory,
 } from '@bolusi/device/models/settings/model';
-import { channelId } from './src/bootstrap/notifications.js';
 import {
   openAppNotificationSettings,
   openNotificationSettings,
 } from './src/push/notification-settings.js';
+import { DEFAULT_TONE } from './src/push/notices.js';
+import type { ChatToneChoice } from './src/push/use-notices.js';
 import type { PushRouteRequest } from './src/push/router.js';
 import { errorCodeOrUnexpected, PLATFORM_PERMISSION, type PinAttemptRow } from '@bolusi/core';
 import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
@@ -498,6 +499,8 @@ export interface AppProps {
   readonly deviceDrafts?: Readonly<Record<string, unknown>> | null;
   readonly onDeviceDraftChange?: ((moduleId: string, draft: unknown) => void) | undefined;
   readonly onSelectLocale: (locale: Locale) => void;
+  /** "Nada pesan" on this phone; absent where nothing notifies (web). */
+  readonly chatTone?: ChatToneChoice | undefined;
   /**
    * Change the signed-in user's PIN (api/02-auth §6.6; task 186a), driven by the session controller.
    * Resolves on success; REJECTS with the flow's DomainError so `ChangePinScreen` maps it to the pad.
@@ -3297,10 +3300,13 @@ function AppScreens(props: AppProps): React.JSX.Element {
                           <SettingsScreen
                             locale={props.locale}
                             onSelectLocale={props.onSelectLocale}
+                            chatTone={props.chatTone}
                             onOpenNotificationSettings={(category: MutablePushCategory | null) =>
                               category === null
                                 ? openAppNotificationSettings()
-                                : openNotificationSettings(channelId(category))
+                                : openNotificationSettings(
+                                    phoneChannelId(category, props.chatTone?.tone ?? DEFAULT_TONE),
+                                  )
                             }
                             // Data that needs an owner's decision is for whoever can decide it, and
                             // requests are for whoever asks or decides them; the evening summary is told to owners who

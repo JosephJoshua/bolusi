@@ -45,6 +45,7 @@ import {
   sha256Hex,
 } from '../helpers/media.js';
 import {
+  asDecider,
   asPerson,
   makeIdentityHarness,
   provision,
@@ -1832,7 +1833,7 @@ test('a change that commits while a call is being answered comes with the next c
         };
       },
     });
-    return syncChat(between, actor, request, h.clock.now());
+    return syncChat(between, actor, request, h.clock.now(), CHAT_LEVEL);
   });
   const next = await sync(ani, [], { cursor: answer.cursor });
   const unread = [...answer.conversations, ...next.conversations]
@@ -2418,4 +2419,146 @@ test('the other person of a one-to-one chat is online while they use the app, th
 
   // Said of nobody in a store's or a group's chat, nor to anyone else.
   expect((await tell(ani, '/presence', { conversationId: room })).status).toBe(404);
+});
+
+test('a pin taken off by mistake goes back to its place, and the chat says nothing', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  const lines = [id(), id(), id(), id()];
+  await sync(
+    budi,
+    lines.map((messageId, n) => send(room, `baris ${String(n)}`, messageId)),
+  );
+  const pin = (n: number, pinned = true, undo?: boolean): Draft => ({
+    type: 'message.pin',
+    messageId: lines[n]!,
+    pinned,
+    undo,
+  });
+  const seen = async () => {
+    const res = await sync(budi, [], { want: [room] });
+    return {
+      pins: res.conversations.find((one) => one.id === room)?.pins.map((one) => one.message.body),
+      notes: res.messages.filter((one) => one.event?.event === 'pinned').length,
+    };
+  };
+  await sync(budi, [pin(0), pin(1), pin(2)]);
+  await sync(ani, [pin(0, false)]);
+  await sync(ani, [pin(1, false)]);
+  expect(statuses(await sync(ani, [pin(1, true, true), pin(0, true, true)]))).toEqual(['ok', 'ok']);
+  expect(await seen()).toEqual({ pins: ['baris 2', 'baris 1', 'baris 0'], notes: 3 });
+  // The next one pinned takes the place of the oldest, not of the one put back.
+  await sync(ani, [pin(3)]);
+  expect(await seen()).toEqual({ pins: ['baris 3', 'baris 2', 'baris 1'], notes: 4 });
+  // Three newer ones stand by now: nothing is pushed out for it. One never pinned stays so.
+  await sync(ani, [pin(0, true, true)]);
+  expect(await seen()).toEqual({ pins: ['baris 3', 'baris 2', 'baris 1'], notes: 4 });
+
+  // Only the person who took it off puts it back quietly, and only soon after.
+  await sync(ani, [pin(2, false)]);
+  await sync(budi, [pin(2, true, true)]);
+  expect(await seen()).toEqual({ pins: ['baris 2', 'baris 3', 'baris 1'], notes: 5 });
+  await sync(ani, [pin(3, false)]);
+  h.clock.advance(6 * 60_000);
+  await sync(ani, [pin(3, true, true)]);
+  expect(await seen()).toEqual({ pins: ['baris 3', 'baris 2', 'baris 1'], notes: 6 });
+});
+
+test('a chat read offline before it was marked unread elsewhere stays marked', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'satu')]);
+  const of = async () =>
+    (await sync(ani, [], { want: [room] })).conversations.find((one) => one.id === room)!;
+  const throughSeq = (await of()).lastSeq;
+  const read = (mark?: number | null): Draft => ({
+    type: 'read',
+    conversationId: room,
+    throughSeq,
+    mark,
+  });
+  const unread: Draft = { type: 'unread', conversationId: room, marked: true };
+  await sync(ani, [unread]);
+  // Opened offline on a device that knew of no mark.
+  await sync(ani, [read(null)]);
+  expect(await of()).toMatchObject({ marked: true, unread: 0 });
+  // Opened offline while an earlier mark stood, which another device has since replaced.
+  const first = (await of()).markedAt!;
+  await sync(ani, [read(first)]);
+  expect(await of()).toMatchObject({ marked: false, markedAt: null });
+  h.clock.advance(1_000);
+  await sync(ani, [unread]);
+  await sync(ani, [read(first)]);
+  const second = await of();
+  expect(second.marked).toBe(true);
+  // Opened where the mark is seen, and by an app that does not say which it saw.
+  await sync(ani, [read(second.markedAt)]);
+  expect((await of()).marked).toBe(false);
+  await sync(ani, [unread, read()]);
+  expect((await of()).marked).toBe(false);
+});
+
+test('an app that cannot read the line about a pin still gets whole pages', async () => {
+  const { storeA, budi } = await setup();
+  const room = storeConversationId(storeA);
+  const lines = Array.from({ length: 40 }, () => id());
+  await sync(
+    budi,
+    lines.map((messageId, n) => send(room, `baris ${String(n)}`, messageId)),
+  );
+  await sync(
+    budi,
+    lines.slice(0, 10).map((messageId) => ({ type: 'message.pin', messageId, pinned: true })),
+  );
+  // The device takes a short first page for the whole chat.
+  const opening = await sync(budi, [], { want: [room], level: 0 });
+  expect(opening.messages).toHaveLength(CHAT_OPENING_PAGE);
+  expect(opening.messages.every((one) => one.event === null)).toBe(true);
+  const older = (await (
+    await get(budi, `/conversations/${room}/messages?before=999999&limit=5`)
+  ).json()) as { messages: unknown[]; hasMore: boolean };
+  expect(older).toMatchObject({ hasMore: true });
+  expect(older.messages).toHaveLength(5);
+});
+
+test('locking a shared device tells the others at once that the person left', async () => {
+  const { budi, ani, deviceA } = await setup();
+  const room = directConversationId(budi.userId, ani.userId);
+  await sync(budi, [{ type: 'direct.open', peerId: ani.userId }]);
+  const end = (headers: Record<string, string>) =>
+    h.app.request('http://srv.test/v1/sync/person-session', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${ani.token}`, ...headers },
+    });
+  await tell(ani, '/active', { active: true });
+  const here = await there(budi, room);
+  expect(here.peer?.online).toBe(true);
+  // An owner's PIN for one decision ends without anyone leaving, and so does an earlier sign-in.
+  await end(await asDecider(h, deviceA.token, ani.userId));
+  await end(await asPerson(h, deviceA.token, ani.userId));
+  expect((await there(budi, room)).peer?.online).toBe(true);
+
+  const waiting = there(budi, room, here.mark);
+  await held(1);
+  expect((await end(ani.headers)).status).toBe(204);
+  expect((await waiting).peer).toEqual({ online: false, seenAt: h.clock.now() });
+});
+
+test('someone coming or going does not end the wait of the list for who types', async () => {
+  const { budi, ani } = await setup();
+  const room = directConversationId(budi.userId, ani.userId);
+  await sync(budi, [{ type: 'direct.open', peerId: ani.userId }]);
+  const { mark } = await there(budi, null);
+  let answered = false;
+  const waiting = there(budi, null, mark).then((one) => {
+    answered = true;
+    return one;
+  });
+  await held(1);
+  await tell(ani, '/active', { active: true });
+  // It asks again and waits on.
+  await held(2);
+  expect(answered).toBe(false);
+  await tell(ani, '/typing', { conversationId: room, typing: true });
+  expect((await waiting).rooms).toEqual([{ conversationId: room, typing: [ani.userId] }]);
 });

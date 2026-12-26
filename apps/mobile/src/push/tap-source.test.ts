@@ -1,7 +1,14 @@
 // Taps are handed over once, and a notification shows over the open app unless it says nothing new.
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { createPushRouter, setConversationInFront, showsInFront } from './tap-source.js';
+import {
+  ACTION,
+  actionOf,
+  createPushRouter,
+  setConversationInFront,
+  showsInFront,
+  ticksInFront,
+} from './tap-source.js';
 
 const tap = (identifier: string) => ({
   notification: { request: { identifier, content: { data: { route: identifier } } } },
@@ -23,6 +30,9 @@ function device(launchedBy: ReturnType<typeof tap> | null = null) {
     tap(identifier: string) {
       last = tap(identifier);
       listener?.(last);
+    },
+    press(response: ReturnType<typeof tap>) {
+      listener?.(response);
     },
   };
 }
@@ -54,6 +64,19 @@ describe('taps', () => {
   });
 });
 
+test('an action under a message is no tap: it opens nothing', () => {
+  const native = device();
+  const handler = vi.fn();
+  createPushRouter(native).subscribeToResponses(handler);
+  const pressed = { ...tap('d'), actionIdentifier: ACTION.reply, userText: 'Siap' };
+  expect(actionOf(pressed)).toEqual({ action: ACTION.reply, text: 'Siap', data: { route: 'd' } });
+  native.press(pressed);
+  expect(handler).not.toHaveBeenCalled();
+  expect(
+    actionOf({ ...tap('e'), actionIdentifier: 'expo.modules.notifications.actions.DEFAULT' }),
+  ).toBeNull();
+});
+
 describe('a notification while the app is in front', () => {
   afterEach(() => setConversationInFront(null));
 
@@ -63,8 +86,11 @@ describe('a notification while the app is in front', () => {
     expect(showsInFront({ category: 'sync' })).toBe(false);
     expect(showsInFront(undefined)).toBe(false);
     expect(showsInFront(chat)).toBe(true);
+    expect(ticksInFront(chat)).toBe(false);
     setConversationInFront('k1');
     expect(showsInFront(chat)).toBe(false);
+    expect(ticksInFront(chat)).toBe(true);
+    expect(showsInFront({ category: 'chatWake', params: { conversationId: 'k2' } })).toBe(false);
     setConversationInFront('k2');
     expect(showsInFront(chat)).toBe(true);
   });

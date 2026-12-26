@@ -124,6 +124,12 @@ export interface OpRuleContext<DB> {
    */
   unheardFrom?(types: readonly string[], entityIds: readonly string[]): Promise<number | null>;
   /**
+   * The ops of `type` the op's device made before this one and the server refused by a rule in this
+   * very push, so its people had not heard: goods they took back, whose money they then handed over.
+   * Each author's right to decide it is proven, not their limit. Absent on a device.
+   */
+  refusedBefore?(type: string): Promise<readonly SignedOperation[]>;
+  /**
    * Whether the business's books still take records in this store month (`2026-11`): not one the
    * owner closed, nor one before the business began. A device answers from what it last heard.
    */

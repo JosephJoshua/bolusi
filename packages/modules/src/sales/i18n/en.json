@@ -907,6 +907,7 @@
   "pack": {
     "qtyOf": "{pack} count of {name}",
     "total": "{qty} {pack} = {pieces} pcs",
+    "totalBefore": "{qty} {pack} = {pieces} pcs, was {before} pcs",
     "piece": "Pcs",
     "of": "{pack} of {size}"
   },

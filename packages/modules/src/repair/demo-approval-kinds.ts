@@ -289,8 +289,10 @@ export function demoApprovalKinds(
       apply: (input) => run.repair('undoHandover', input),
     },
     [REPAIR_APPROVAL_KIND.payLater]: {
-      amount: onTicket((t) =>
-        readyToCollect(t) ? Math.max(0, handoverBalance(t, money(t.id), [])) : null,
+      amount: onTicket((t, input) =>
+        readyToCollect(t)
+          ? Math.max(0, handoverBalance(t, money(t.id), []) - Number(input['paidNow'] ?? 0))
+          : null,
       ),
       basis: onTicket(ticketBasis),
       subject: onTicket((t) =>

@@ -23,7 +23,9 @@ import {
   emptyChatState,
   forwardsOf,
   withChange,
+  stagedIn,
   withDraft,
+  withStaged,
   withoutPending,
   withoutSearches,
   withRetry,
@@ -641,6 +643,7 @@ export function createDemoChatController(
     for (const listener of listeners) listener();
   };
   return {
+    fetched: () => true,
     state: () => state,
     shared: () => false,
     subscribe(listener) {
@@ -741,6 +744,10 @@ export function createDemoChatController(
       state = withDraft(state, conversationId, text, staged, now());
       for (const listener of listeners) listener();
     },
+    stage(conversationId, change) {
+      set(withStaged(state, conversationId, change, now()));
+    },
+    filesGone: (conversationId) => stagedIn(state, conversationId, now()).filesGone,
     edit: (messageId, body) =>
       set(take(state, { changeId: next(), type: 'message.edit', messageId, body })),
     remove: (messageId) =>

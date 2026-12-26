@@ -75,6 +75,8 @@ interface AppShellBase {
    * bar has no room for both.
    */
   readonly titleChip?: ReactNode;
+  /** What tells this title apart from another that reads the same, on its own line under it. */
+  readonly subtitleAbout?: string | undefined;
   /** One quiet line under a plain title that changes while the screen is open ("Sedang aktif"). */
   readonly subtitle?: string | undefined;
   /** The subtitle is happening now ("mengetik…"): in the colour of what is live. */
@@ -308,6 +310,7 @@ export function AppShell({
   stampTitle = false,
   titleChip,
   subtitle,
+  subtitleAbout,
   subtitleLive = false,
   onBack,
   backLabel,
@@ -426,6 +429,11 @@ export function AppShell({
                     >
                       {title}
                     </Text>
+                    {subtitleAbout === undefined ? null : (
+                      <ValueText lines={1} style={styles.subtitle} testID={`${testID}.about`}>
+                        {subtitleAbout}
+                      </ValueText>
+                    )}
                     {subtitle === undefined ? null : (
                       <ValueText
                         lines={1}

@@ -46,6 +46,7 @@ import {
   paketSaving,
   paketsSaving,
   lentByQuote,
+  outsidePakets,
   withQuoted,
   type PaketItem,
   type SalePaket,
@@ -57,7 +58,7 @@ import {
   type OpenedTerms,
   type TermsHeld,
 } from './checkout-opened.js';
-import { quoteHolds } from './quotes.js';
+import { quoteHolds, shareDownPaid } from './quotes.js';
 import {
   priceCategoriesBasisOf,
   customerTermsRow,
@@ -88,7 +89,7 @@ import type { ChargedPrice } from '../inventory/commands.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { phoneOf } from '../shared/same-customer.js';
 import {
-  carriedPakets,
+  swapsOf,
   keptPieces,
   NO_SWAPS,
   returnAmount,
@@ -476,6 +477,23 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   };
   const quotes = new Map<string, DemoQuote>();
   let quoteCount = 0;
+  /** The DP on each open quote of this one's buyer, out of their Titipan (quotes.ts `downPaidOn`). */
+  const downPaidWith = (now: number, { customerId }: DemoQuote): ReadonlyMap<string, number> =>
+    shareDownPaid(
+      [...quotes.values()]
+        .filter(
+          (one) =>
+            keptOf(one.customerId) === keptOf(customerId) &&
+            one.saleId === null &&
+            one.cancelledAt === null,
+        )
+        .sort((a, b) => a.writtenAt - b.writtenAt)
+        .map((one) => ({
+          quoteId: one.id,
+          paid: deps.downPaid?.(one.customerId, one.downPayments ?? []) ?? 0,
+        })),
+      termsAt(customerId, now).deposit,
+    );
   const quoteNow = (now: number, id: string): QuoteDetail | null => {
     const quote = quotes.get(id);
     if (quote === undefined) return null;
@@ -483,13 +501,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     return {
       ...shown,
       pieces: quote.lines.reduce((sum, line) => sum + line.qty, 0),
-      downPaid:
-        quote.saleId === null && quote.cancelledAt === null
-          ? Math.min(
-              deps.downPaid?.(quote.customerId, downPayments) ?? 0,
-              termsAt(quote.customerId, now).deposit,
-            )
-          : 0,
+      downPaid: downPayments.length === 0 ? 0 : (downPaidWith(now, quote).get(id) ?? 0),
       status: quoteStatus(quote, now),
       lines: quote.lines.map((line) => ({
         ...line,
@@ -910,27 +922,34 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     }),
   });
 
-  /** A recorded sale with what Kas still bills on it. */
-  /** The pakets a sale's goods carry from the sale they were swapped from (`saleSwaps`). */
-  const carriedBy = (sale: SaleRow): SaleRow['swaps']['carried'] => {
-    const from = sale.exchangedFrom === null ? undefined : saleNow(sale.exchangedFrom.saleId);
-    const here = keptFor.get(sale.id);
-    return from === undefined || here === undefined
-      ? []
-      : carriedPakets(
-          { ...from, returned: new Map(from.lines.map((line) => [line.itemId, line.returned])) },
-          here,
-        );
-  };
   /** By the new sale: the pieces swapped into it that keep their paket. */
   const keptFor = new Map<string, readonly KeptPieces[]>();
+  /** What swaps did to a sale's pakets, as the real sale reads it (`saleSwaps`). */
+  const swapsNow = (sale: SaleRow): SaleRow['swaps'] =>
+    swapsOf(
+      [...recorded.values()].map((one) => ({
+        id: one.id,
+        total: one.total,
+        cancelled: one.cancelled !== null,
+        pakets: one.pakets,
+        lines: one.lines,
+        returns: one.returns.map((back) => ({
+          amount: back.amount,
+          lines: back.lines,
+          to: back.exchange?.saleId ?? null,
+          kept: keptFor.get(back.exchange?.saleId ?? '') ?? [],
+        })),
+      })),
+      sale.id,
+    );
+  /** A recorded sale with what Kas still bills on it. */
   const saleNow = (id: string): SaleRow | undefined => {
     const sale = recorded.get(id);
     return sale === undefined
       ? undefined
       : {
           ...sale,
-          swaps: { ...sale.swaps, carried: carriedBy(sale) },
+          swaps: keptFor.size === 0 ? NO_SWAPS : swapsNow(sale),
           left: deps.billedOn?.(id) ?? sale.total - sale.returnedAmount,
           depositAfter:
             sale.customerId === null || sale.settledAt === null
@@ -966,11 +985,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     }
     const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
     const productOf = new Map([...sale.lines, ...taken].map((one) => [one.itemId, one.productId]));
-    const kept = keptPieces(sale, lines, taken, (itemId) => productOf.get(itemId) ?? null);
+    const kept = keptPieces(sale, before, lines, taken, (itemId) => productOf.get(itemId) ?? null);
     const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount, kept);
     judgeSaleReturn(book, sale, amount, forGoods);
     if (!forGoods && amount > 0) deps.judgeReduction?.({ ...sale, total: amount });
-    return { sale, lines, amount, kept, saving: swapSaving(sale, before, lines, kept) };
+    return {
+      sale,
+      lines,
+      amount,
+      kept,
+      saving: swapSaving(sale, before, lines, sale.returnedAmount, kept),
+    };
   };
   /** Pieces off a recorded sale, for a return or an exchange. */
   const takeBack = (
@@ -1012,7 +1037,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           })),
         },
       ],
-      swaps: { ...sale.swaps, kept: [...sale.swaps.kept, ...kept] },
       returnedAmount: sale.returnedAmount + amount,
     });
     return { sale, amount, returnId };
@@ -1026,15 +1050,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const customerId = (sale['customerId'] as string | null | undefined) ?? null;
     const buysAs = customerId === null ? deps.tenantId : categoryOf(customerId);
     // Goods that make up a paket of their own save there, not in the one they replace a piece of.
-    const instead =
-      ((sale['pakets'] as readonly unknown[] | undefined) ?? []).length > 0
-        ? []
-        : (sale['lines'] as readonly { itemId: string; qty: number }[]).map(({ itemId, qty }) => ({
-            itemId,
-            qty,
-            unitPrice: pricesOf(itemId).find((one) => one.categoryId === buysAs)?.price ?? 0,
-            productId: deps.productOf?.(itemId) ?? null,
-          }));
+    const applied =
+      (sale['pakets'] as readonly { paketId: string; count: number }[] | undefined) ?? [];
+    const instead = outsidePakets(
+      (sale['lines'] as readonly { itemId: string; qty: number }[]).map(({ itemId, qty }) => ({
+        itemId,
+        qty,
+        unitPrice: pricesOf(itemId).find((one) => one.categoryId === buysAs)?.price ?? 0,
+        productId: deps.productOf?.(itemId) ?? null,
+      })),
+      applied.map(({ paketId, count }) => ({ items: pakets.get(paketId)?.items ?? [], count })),
+    );
     const { sale: given, amount, saving } = judgeBack(back, true, instead);
     const { refunds } = returnSplit(amount, Math.max(0, deps.owedOn?.(given.id) ?? 0));
     const sold = (await port.run('recordSale', {
@@ -2124,7 +2150,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               count,
               saving,
             })),
-            quoteId: cart.quoteId ?? null,
+            quoteId: heldQuote()?.id ?? null,
           },
         });
         return Promise.resolve({ saleNumber, total });
@@ -2161,6 +2187,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             reason: String(input['reason']),
           },
         });
+        // The quote it was made from may be sold again.
+        for (const quote of quotes.values()) {
+          if (quote.saleId === sale.id) {
+            quotes.set(quote.id, { ...quote, saleId: null, saleNumber: null });
+          }
+        }
         deps.notify();
         return Promise.resolve({ saleId: sale.id });
       }
@@ -2302,6 +2334,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           roundingStep,
           discount,
           gross: totalOf() + discount,
+          quote: heldQuote(),
         });
         deps.judgePayments?.(
           input['payments'] as DemoSale['payments'],

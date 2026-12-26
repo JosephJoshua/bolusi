@@ -303,7 +303,6 @@
     "payLater": "Pay later",
     "payNow": "Pay in full",
     "payPart": "Pay part of it now",
-    "partReason": "Pays {amount} now. {reason}",
     "payLaterReason": "Why pay later",
     "payLaterNote": "The remaining {amount} is recorded as the customer’s debt.",
     "bonReason": "On bon",
@@ -318,6 +317,9 @@
     "payLaterLimit": "Your pay-later limit is {amount}.",
     "payLaterPermitted": "Approved by {name}.",
     "payLaterWaiting": "Waiting for the store owner’s approval.",
+    "payLaterHolds": "It holds if {amount} is paid now.",
+    "payLaterOthers": "A colleague’s request is still waiting, with {amount} paid now. Wait for the answer, or pay {amount}.",
+    "payLaterAskAgain": "The request was for {amount} paid now. To pay less, ask again.",
     "payLaterRejected": "Rejected by {name}.",
     "payLaterRejectedNote": "Rejected by {name}: {note}",
     "title": "Phone pickup",
@@ -1295,6 +1297,7 @@
     "needsApproval": "Needs the store owner’s approval.",
     "overLimit": "Above your limit, so it needs approval.",
     "payLaterDebt": "Left to pay later",
+    "payLaterPaid": "Paid now: {amount}.",
     "payLaterAfter": "Once approved, the counter can hand the phone over unpaid.",
     "downPaymentNew": "Correct down payment",
     "downPaymentTakenOff": "Takes {amount} in total off the money taken in on this repair.",
@@ -1543,6 +1546,10 @@
     "takenOffTwice": {
       "title": "Bill lowered twice",
       "note": "Goods came back before the cashier knew the bill had been lowered. Check this sale."
+    },
+    "refundedTooMuch": {
+      "title": "More given back than the customer was owed",
+      "note": "The return, cancel or payment had changed on another device. Check the bill, then ask for the extra back."
     },
     "outsideJobMissing": {
       "title": "Outside payment not matched",

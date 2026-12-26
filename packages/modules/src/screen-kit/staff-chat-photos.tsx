@@ -81,13 +81,12 @@ export function usePhotoIntake(
       count(taken.length);
       for (const keep of taken) {
         queue.current = queue.current.then(async () => {
-          // The conversation was left: what is not kept yet is not wanted any more.
-          if (!live.current) return;
+          // Those not kept yet when the conversation is left are kept too: `add` puts them with
+          // what waits in its field.
           try {
-            const photo = await keep();
-            if (live.current) add(photo);
+            add(await keep());
           } catch {
-            if (live.current) onFailed();
+            onFailed();
           }
           count(-1);
         });
