@@ -2943,15 +2943,13 @@ export const ticketDetailsCorrectedRule: Rule = async (op, { db }) => {
       });
     }
   } else if (payload.customer !== undefined) {
-    // Without a move the servisan's customer is renamed in place, under the same rule as a rename.
-    const row = await db
-      .selectFrom('repairTickets')
-      .select('customerId')
-      .where('id', '=', op.entityId)
-      .where('tenantId', '=', op.tenantId)
-      .where('storeId', '=', storeOf(op))
-      .executeTakeFirstOrThrow();
-    await requireRenamable(db, op, row.customerId);
+    // Without a move their own customer is renamed in place, under the same rule as a rename: the
+    // one named, whoever the servisan has moved to on another device meanwhile.
+    const customerId = payload.customerOf ?? ticket.customerId;
+    if (!(await customerExists(db, op, customerId))) {
+      throw notFound(REPAIR_CUSTOMER_ENTITY, customerId);
+    }
+    await requireRenamable(db, op, customerId);
   }
   const lockedPhone = ticket.claimOfTicketId !== null || handedOver;
   if (lockedPhone && payload.device !== undefined) {

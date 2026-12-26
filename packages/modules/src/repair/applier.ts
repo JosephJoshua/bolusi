@@ -1937,8 +1937,10 @@ export function removedAccessories(
 /** What a correction of intake's record sets, as its op carries it. */
 interface DetailsCorrection {
   readonly customer?: { name?: string; phone?: string | null };
-  /** Since v2, what each part of a rename in place read before. */
+  /** What each part read before: of a rename in place since v2, of a move since v3. */
   readonly customerWas?: { name?: string; phone?: string | null };
+  /** Since v3, whose name and number they were. */
+  readonly customerOf?: string;
   readonly customerId?: string;
   readonly device?: { brand: string; model: string; color: string; imei: string | null };
   readonly passcode?: string | null;
@@ -1954,7 +1956,6 @@ async function correctDetails(
   db: Db,
   ticketId: string,
   storeId: string,
-  actorId: string,
   at: number,
   correction: DetailsCorrection,
 ): Promise<DetailChange[] | null> {
@@ -1969,7 +1970,15 @@ async function correctDetails(
   const note = (field: string, from: string | null, to: string | null): void => {
     if (from !== to) changes.push({ field, from, to });
   };
-  if (correction.customer !== undefined) {
+  // Another device moved the servisan meanwhile: to the same customer, or away from the one whose
+  // details this puts right. That says nothing of this servisan's customer then.
+  const { customerOf, customerId } = correction;
+  const elsewhere =
+    customerOf !== undefined &&
+    (customerId === undefined
+      ? customerOf !== ticket.customerId
+      : customerId === ticket.customerId);
+  if (correction.customer !== undefined && !elsewhere) {
     const { name, phone } = correction.customer;
     const row = await db
       .selectFrom('repairCustomers')
@@ -1977,7 +1986,8 @@ async function correctDetails(
       .where('id', '=', ticket.customerId)
       .where('storeId', '=', storeId)
       .executeTakeFirst();
-    // The customer's row may hold a later correction already, so v2 says what it was itself.
+    // The customer's row may hold a later correction already, or have none yet, so a newer change
+    // says what it was itself.
     const was = { name: row?.name ?? null, phone: row?.phone ?? null, ...correction.customerWas };
     if (name !== undefined) note('customerName', was.name, name);
     if (phone !== undefined) note('customerPhone', was.phone, phone);
@@ -2003,25 +2013,8 @@ async function correctDetails(
       removed.length === 0 ? { field: 'peripherals' } : { field: 'peripherals', removed },
     );
   }
-  // Without a move, the servisan's own customer is renamed: the rule allowed it only for a
-  // customer this servisan alone names.
-  if (correction.customer !== undefined && correction.customerId === undefined) {
-    const { name, phone } = correction.customer;
-    let rename = db
-      .updateTable('repairCustomers')
-      .set({
-        ...(name === undefined ? {} : { name }),
-        ...(phone === undefined ? {} : { phone }),
-        updatedBy: actorId,
-        updatedAt: at,
-      })
-      .where('id', '=', ticket.customerId)
-      .where('storeId', '=', storeId);
-    // Folded again after a later correction of the customer, it leaves that one standing: the
-    // customer's own entry of this rename has its place among theirs.
-    if (correction.customerWas !== undefined) rename = rename.where('updatedAt', '<=', at);
-    await rename.execute();
-  }
+  // Without a move, the customer's own entry of the same step renames them
+  // (`customerDetailsCorrected`), at every version.
   await db
     .updateTable('repairTickets')
     .set({
@@ -2052,14 +2045,7 @@ async function correctDetails(
  */
 export const ticketDetailsCorrectedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { reason, ...correction } = payloadOf<DetailsCorrection & { reason: string }>(op);
-  const changes = await correctDetails(
-    db,
-    op.entityId,
-    storeIdOf(op),
-    op.userId,
-    op.timestamp,
-    correction,
-  );
+  const changes = await correctDetails(db, op.entityId, storeIdOf(op), op.timestamp, correction);
   await recordEvent(
     db,
     op,
@@ -2076,14 +2062,13 @@ async function correctPending(
 ): Promise<void> {
   const event = await db
     .selectFrom('repairTicketEvents')
-    .select(['actorId', 'at'])
+    .select('at')
     .where('id', '=', eventId)
     .executeTakeFirstOrThrow();
   const changes = await correctDetails(
     db,
     op.entityId,
     storeIdOf(op),
-    event.actorId,
     Number(event.at),
     detail['pending'] as DetailsCorrection,
   );

@@ -919,6 +919,7 @@ describe('correcting a saved servisan', () => {
     expect(detail!.payload).toEqual({
       customer: { phone: '081311112222' },
       customerWas: { phone: '081244556677' },
+      customerOf: customerId,
       reason: '',
     });
     expect(customer!.payload).toEqual({ phone: '081311112222' });

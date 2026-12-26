@@ -913,7 +913,7 @@ export const ticketDetailsCorrectedPayloadV1 = z
  * v2: a customer renamed in place by only the name or the number that was corrected, with what each
  * read before (`customerWas`); a move (`customerId`) still names the customer whole.
  */
-export const ticketDetailsCorrectedPayload = ticketDetailsCorrectedPayloadV1
+export const ticketDetailsCorrectedPayloadV2 = ticketDetailsCorrectedPayloadV1
   .extend({
     customer: customerDetailsCorrectedPayload.optional(),
     customerWas: customerDetailsCorrectedPayload.optional(),
@@ -923,6 +923,25 @@ export const ticketDetailsCorrectedPayload = ticketDetailsCorrectedPayloadV1
     ({ customer, customerId, customerWas }) =>
       (customer !== undefined && customerId === undefined) === (customerWas !== undefined),
     { message: 'a rename in place says what it was before', path: ['customerWas'] },
+  );
+
+/**
+ * v3: every change of the customer names whose details they were (`customerOf`) and says what each
+ * read before, a move too: another device may have moved the servisan or renamed them meanwhile.
+ */
+export const ticketDetailsCorrectedPayload = ticketDetailsCorrectedPayloadV1
+  .extend({
+    customer: customerDetailsCorrectedPayload.optional(),
+    customerWas: customerDetailsCorrectedPayload.optional(),
+    customerOf: zUuid.optional(),
+  })
+  .strict()
+  .refine(
+    ({ customer, customerId, customerWas, customerOf }) =>
+      (customer === undefined) === (customerWas === undefined) &&
+      (customer === undefined) === (customerOf === undefined) &&
+      (customerId === undefined || customer !== undefined),
+    { message: 'a change of the customer says whose and what it was', path: ['customerOf'] },
   );
 
 /** Money the customer paid up front: a positive amount when received. */
@@ -1492,10 +1511,13 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     },
   },
   [REPAIR_OP.ticketDetailsCorrected]: {
-    // v2 says only which of the customer's name and number was corrected.
-    schemaVersion: 2,
+    // v2 says only which of the customer's name and number was corrected; v3 also whose they were.
+    schemaVersion: 3,
     payload: ticketDetailsCorrectedPayload,
-    payloadByVersion: { 1: ticketDetailsCorrectedPayloadV1 },
+    payloadByVersion: {
+      1: ticketDetailsCorrectedPayloadV1,
+      2: ticketDetailsCorrectedPayloadV2,
+    },
     reversal: 'Reversed by another repair.ticket_details_corrected with the earlier details.',
     apply: ticketDetailsCorrectedApplier,
     rule: ticketDetailsCorrectedRule,

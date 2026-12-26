@@ -1771,6 +1771,10 @@ export async function correctTicketDetailsHandler(
       }
     }
   }
+  if (changes['customer'] !== undefined) {
+    changes['customerOf'] = ticket.customerId;
+    changes['customerWas'] ??= said;
+  }
   if (input.device !== undefined) {
     const catalog = (
       await ctx.query(findDeviceModelQuery, {
@@ -1810,9 +1814,8 @@ export async function correctTicketDetailsHandler(
       reason: input.reason,
     }),
   );
-  // Without a move the servisan's entry renames its customer itself (its applier), so its history
-  // cannot say one thing and do another. The customer's own entry after it says the same, so the
-  // devices' customer search picks up the new name and number.
+  // Without a move the customer's own entry renames them, beside the servisan's, which only says it
+  // in the history: whatever servisan another device moves meanwhile, that customer alone changes.
   if (customerChanged && changes['customerId'] === undefined) {
     ops.push(
       ctx.op({
