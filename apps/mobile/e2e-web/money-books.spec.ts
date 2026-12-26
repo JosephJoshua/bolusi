@@ -32,9 +32,20 @@ test('an owner keeps equipment and a loan for Neraca', async ({ page }) => {
   await tap(page, 'money.bookForm.primary');
   await expect(page.getByTestId('money.books.equipment')).toContainText('Mikroskop servis');
 
+  await tap(page, 'money.books.loans.add');
+  await shoot(page, 'loan-form');
+  await tap(page, 'money.bookForm.back');
   await page.getByTestId('money.books.loans').getByText('KUR BRI').first().click();
   await expect(page.getByTestId('money.bookDetail.payments')).toBeVisible();
   await shoot(page, 'loan-detail');
+  await tap(page, 'money.bookDetail.due');
+  await fill(page, 'money.loanDue.dueDay', '40');
+  await tap(page, 'money.loanDue.primary');
+  await expect(page.getByText('Pilih tanggal 1 sampai 28.')).toBeVisible();
+  await fill(page, 'money.loanDue.dueDay', '12');
+  await shoot(page, 'loan-due');
+  await tap(page, 'money.loanDue.primary');
+  await expect(page.getByTestId('money.bookDetail')).toContainText(/12\u00a0/);
   await tap(page, 'money.bookDetail.primary');
   await fill(page, 'money.bookForm.amount', '2500000');
   await fill(page, 'money.bookForm.interest', '312500');

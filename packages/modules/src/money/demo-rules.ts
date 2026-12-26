@@ -20,6 +20,7 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   DEPOSIT_SETTLING_KINDS,
   DRAWER_KIND,
+  goesThroughAccount,
   hasCategory,
   isCashOut,
   MONEY_PERMISSION,
@@ -188,7 +189,7 @@ function moveCash(book: DemoBook, input: Input): void {
   if (
     movesOut(kind) &&
     seesExpected(book.holds, book.limitOf) &&
-    (drawer || !hasCategory(kind)) &&
+    (drawer || !goesThroughAccount(kind)) &&
     amount > book.drawer(from).expected
   ) {
     throw MONEY_REFUSALS.refuseOnDevice('moveAboveDrawer', { code: 'VALIDATION_FAILED' });
@@ -196,7 +197,7 @@ function moveCash(book: DemoBook, input: Input): void {
   if (typeof entryId === 'string' && book.entries.some((e) => e.id === entryId)) {
     throw refuse('alreadyRecorded');
   }
-  if (hasCategory(kind) && !drawer) {
+  if (goesThroughAccount(kind) && !drawer) {
     if (kindOf(book, from) !== 'transfer') throw refuse('accountNotUsable');
     if (!book.holds(MONEY_PERMISSION.recordAccountMoney)) throw refuse('accountMoneyNotAllowed');
   } else {
@@ -773,9 +774,7 @@ function recordBookEntry(book: DemoBook, input: Input): void {
   const standing = book.books.filter((row) => row.voidedAt === null);
   if (typed['kind'] === 'loan_paid') {
     const loanId = String(typed['loanId']);
-    if (!standing.some((row) => row.id === loanId && row.kind === 'loan_received')) {
-      throw refuse('loanNotFound');
-    }
+    requireLoan(book, loanId);
     if (Number(typed['amount']) > book.owedOn(loanId)) throw refuse('aboveLoan');
   }
   if (
@@ -783,6 +782,13 @@ function recordBookEntry(book: DemoBook, input: Input): void {
     standing.some((row) => row.kind === 'opening_balance' && row.account === account)
   ) {
     throw MONEY_REFUSALS.refuse('openingRecorded', { code: 'INVALID_TRANSITION' });
+  }
+}
+
+function requireLoan(book: DemoBook, loanId: string): void {
+  const loan = book.books.find((row) => row.id === loanId);
+  if (loan === undefined || loan.kind !== 'loan_received' || loan.voidedAt !== null) {
+    throw refuse('loanNotFound');
   }
 }
 
@@ -906,6 +912,8 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return voidBankMove(book, input);
     case 'recordBookEntry':
       return recordBookEntry(book, input);
+    case 'setLoanDue':
+      return requireLoan(book, String(input['loanId']));
     case 'voidBookEntry':
       return voidBookEntry(book, input);
     case 'saveCategory':

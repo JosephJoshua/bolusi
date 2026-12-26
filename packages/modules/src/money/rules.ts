@@ -43,6 +43,7 @@ import {
   NO_MONEY_ACCOUNTS,
   SYSTEM_ACCOUNT,
   drawerAccountId,
+  goesThroughAccount,
   hasCategory,
   type CashMoveKind,
   type CategoryKind,
@@ -2554,8 +2555,8 @@ export function createMoneyRules(
    * Cash moves in or out of a drawer its author uses. A deposit goes into one of the store's bank
    * accounts; a transfer into another drawer, which its author must use too, so nobody
    * pushes cash into a drawer they have no part in. Other moves touch only the one drawer, but a
-   * cost or other income may go through one of the store's bank accounts instead,
-   * by those allowed to (owners): no count ever checks an account.
+   * cost, other income or the owner's own money may go through one of the store's bank accounts
+   * instead, by those allowed to (owners): no count ever checks an account.
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
@@ -2570,12 +2571,12 @@ export function createMoneyRules(
     }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
-    if (hasCategory(kind) && !(await isDrawerAccount(db, op, from))) {
+    if (goesThroughAccount(kind) && !(await isDrawerAccount(db, op, from))) {
       // A bank account: QRIS and card machines only take customers' payments.
       if ((await requireAccountUsed(ctx, op, from)) !== 'transfer') {
         throw refuse('accountNotUsable', {
           code: 'VALIDATION_FAILED',
-          details: { field: 'drawer', issue: 'a cost or income goes through a bank account' },
+          details: { field: 'drawer', issue: `${kind} goes through a bank account` },
         });
       }
       if (!(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))) {
@@ -3452,6 +3453,25 @@ export async function loanOwed(db: Db, storeId: string, loanId: string): Promise
   return Number(row?.owed ?? 0);
 }
 
+/** A loan of this store that was not cancelled. */
+async function requireLoan(db: Db, op: SignedOperation, loanId: string): Promise<void> {
+  const loan = await db
+    .selectFrom('moneyOwnerEntries')
+    .select(['kind', 'voidedBy'])
+    .where('id', '=', loanId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (loan === undefined || loan.kind !== 'loan_received' || loan.voidedBy !== null) {
+    throw refuse('loanNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: MONEY_OWNER_ENTRY_ENTITY, entityId: loanId },
+    });
+  }
+}
+
+/** An instalment is set on a loan of this store that stands. */
+export const loanDueSetRule: Rule = async (op, { db }) => requireLoan(db, op, op.entityId);
+
 /**
  * A guided entry, once: through a bank account this store uses, a payment on a live loan of this
  * store for no more than is still owed on it, and one balance at the start per bank account.
@@ -3470,18 +3490,7 @@ export const bookRecordedRule: Rule = async (op, { db }) => {
     });
   }
   if (payload.kind === 'loan_paid' && payload.loanId !== undefined) {
-    const loan = await db
-      .selectFrom('moneyOwnerEntries')
-      .select(['kind', 'voidedBy'])
-      .where('id', '=', payload.loanId)
-      .where('storeId', '=', storeOf(op))
-      .executeTakeFirst();
-    if (loan === undefined || loan.kind !== 'loan_received' || loan.voidedBy !== null) {
-      throw refuse('loanNotFound', {
-        code: 'ENTITY_NOT_FOUND',
-        details: { entityType: MONEY_OWNER_ENTRY_ENTITY, entityId: payload.loanId },
-      });
-    }
+    await requireLoan(db, op, payload.loanId);
     if (payload.amount > (await loanOwed(db, storeOf(op), payload.loanId))) {
       throw refuse('aboveLoan', {
         code: 'VALIDATION_FAILED',

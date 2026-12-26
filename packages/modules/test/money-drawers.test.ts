@@ -568,7 +568,7 @@ describe('an adjustment names the drawer that was counted', () => {
   });
 });
 
-describe('costs and other income through a QRIS, EDC or bank account', () => {
+describe('money through a bank account', () => {
   async function bank(harness: RepairHarness): Promise<string> {
     const { accountId } = (await harness.money(
       'saveAccount',
@@ -618,6 +618,32 @@ describe('costs and other income through a QRIS, EDC or bank account', () => {
     await expectBalancedBooks(h);
   });
 
+  test('the owner takes money from the bank and puts money in: no drawer moves, and it is no income', async () => {
+    const harness = (h = await openRepairHarness(934));
+    const bca = await bank(harness);
+    const move = (kind: string, amount: number, reason: string, userId: string) =>
+      harness.money('moveCash', { kind, amount, reason, drawer: bca }, userId);
+    await move('float', 5_000_000, 'Tambah modal', h.ownerId);
+    await move('withdrawal', 2_000_000, 'Untuk keluarga', h.ownerId);
+    expect((await drawer(h, 'cash', h.ownerId))?.expected).toBe(0);
+    const rows = (await h.moneyQuery('moneyPositions', { from: 0, to: Date.now() + 1 }, h.ownerId))
+      .rows as { ref: string; in: number; out: number }[];
+    expect(rows.find((row) => row.ref === bca)).toMatchObject({ in: 5_000_000, out: 2_000_000 });
+    const lines = await h.db
+      .selectFrom('moneyLines')
+      .select(['account', 'debit', 'credit'])
+      .where('account', 'like', 'owner_%')
+      .orderBy('account')
+      .execute();
+    expect(lines).toEqual([
+      { account: 'owner_capital', debit: 0, credit: 5_000_000 },
+      { account: 'owner_draw', debit: 2_000_000, credit: 0 },
+    ]);
+    await expectBalancedBooks(h);
+    // Only for those who keep the accounts.
+    await expectRefused(move('withdrawal', 10_000, 'Ambil', h.managerId), 'accountMoneyNotAllowed');
+  });
+
   test('staff cannot record money through an account, nor read the owners’ records of it', async () => {
     h = await openRepairHarness(932);
     const bca = await bank(h);
@@ -658,16 +684,16 @@ describe('costs and other income through a QRIS, EDC or bank account', () => {
     expect(await out(h.cashierId)).toBe(0);
   });
 
-  test('only a cost or other income goes through an account; cash moves stay in a drawer', async () => {
+  test('money to the bank leaves a drawer, and only a bank account pays or takes in money', async () => {
     h = await openRepairHarness(933);
     const bca = await bank(h);
     await expectRefused(
       h.money(
         'moveCash',
-        { kind: 'float', amount: 10_000, reason: 'Modal', drawer: bca },
+        { kind: 'deposit', amount: 10_000, reason: 'Setor', drawer: bca },
         h.ownerId,
       ),
-      'notADrawer',
+      'moveAboveDrawer',
     );
     // QRIS and card machines only take customers' payments: nothing is paid out of them.
     const { accountId: qrisId } = (await h.money(

@@ -3,6 +3,7 @@ export { createMoneyModule, type MoneyModule } from './manifest.js';
 export * from './constants.js';
 export { categoryList, type MoneyCategory } from './categories.js';
 export {
+  builtInCategoryName,
   keepsBooks,
   managesCategories,
   managesPaymentMethods,
@@ -96,6 +97,7 @@ export type { DrawerRow } from './queries.js';
 export type { ReceiptReader, ReceiptReadOutcome } from './receipt-scan.js';
 export type { CostPrefill, DocumentOpener, KasOpenTarget } from './kas.js';
 export { registerMoneyCatalog, tm } from './i18n.js';
+export { loanInstallments } from './loan-due.js';
 export { recurringUntil } from './recurring.js';
 export {
   FORECAST_DAYS,

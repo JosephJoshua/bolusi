@@ -1371,7 +1371,7 @@ async function moneyEntriesHandler(
       ]),
     );
   }
-  // A cost or other income through a QRIS, EDC or bank account is the owners' own business: it
+  // A move through a bank account (`goesThroughAccount`) is the owners' own business: it
   // stays with those who may record one.
   if (!qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)) {
     query = query.where((eb) =>

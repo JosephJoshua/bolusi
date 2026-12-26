@@ -53,7 +53,6 @@ import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
 import {
-  CASH_MOVE_LABEL,
   COUNT_OUTCOME,
   OUTCOME_TONE,
   differenceLine,
@@ -355,7 +354,7 @@ export function MoveCashStep({
   const move = useCashMove(onDone, prefill);
   const { runner, kind, setKind, setAccount, digits, setDigits } = move;
   const { reason, setReason, banks, depositAccount, missing, submit } = move;
-  const { kinds, targets, to, categories, category, setCategory, ask, blocked } = move;
+  const { targets, to, categories, category, setCategory, ask, blocked } = move;
   const leave = useStepLeave(
     move.dirty,
     { chrome, onDone, onCancel, onRegisterDiscardGuard },
@@ -471,10 +470,7 @@ export function MoveCashStep({
       <View style={styles.gap} />
       <Text style={styles.fieldLabel}>{tm('money.move.kind')}</Text>
       <SegmentedControl
-        options={kinds.map((option) => ({
-          value: option,
-          label: tm(CASH_MOVE_LABEL[option]),
-        }))}
+        options={move.kindChoices}
         value={kind}
         onChange={setKind}
         size="compact"

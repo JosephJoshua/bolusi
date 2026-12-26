@@ -150,6 +150,8 @@ export const MONEY_OP = {
   bookRecorded: 'money.book_recorded',
   /** That entry cancelled, as a mistake. */
   bookVoided: 'money.book_voided',
+  /** A loan's monthly instalment and the day it is due, or neither any more (loan-due.ts). */
+  loanDueSet: 'money.loan_due_set',
   /** What the bank keeps of a store's own QRIS or card machine, from a day on ("Biaya bank"). */
   feeRateSet: 'money.fee_rate_set',
   /** The same for a method shared by stores. */
@@ -543,6 +545,14 @@ export const CATEGORY_KINDS = ['expense', 'income'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 export function hasCategory(kind: CashEntryKind): kind is CategoryKind {
   return kind === 'expense' || kind === 'income';
+}
+
+/**
+ * The moves an owner may make through a bank account instead of a drawer: a store cost, other
+ * income, and the owner's own money out of the business or into it.
+ */
+export function goesThroughAccount(kind: CashEntryKind): boolean {
+  return hasCategory(kind) || kind === 'withdrawal' || kind === 'float';
 }
 export const MAX_CATEGORIES = 50;
 export const MAX_CATEGORY_NAME = 40;

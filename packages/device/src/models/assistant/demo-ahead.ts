@@ -68,6 +68,7 @@ export function demoAhead(
     recurring('Listrik', 6, 850_000, SORONG.id),
     recurring('Internet', 11, 450_000, ABEPURA.id),
     recurring('Sewa ruko', 14, 2_500_000, SORONG.id),
+    { ...bill('l1', 'KUR BRI', 10, 1_250_000, SORONG.id), kind: 'loan' as const },
     ...[SORONG, ABEPURA].flatMap((store) =>
       paydaysToCome({
         payday: settings.payday ?? PAYDAY_MONTH_END,

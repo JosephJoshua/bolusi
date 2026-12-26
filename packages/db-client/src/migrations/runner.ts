@@ -132,6 +132,7 @@ import { repairSeparatedCustomersMigration } from './136-repair-separated-custom
 import { mediaReadingAskedMigration } from './137-media-reading-asked.js';
 import { purchasingReturnUndoneMigration } from './138-purchasing-return-undone.js';
 import { inventoryTransferDamageMigration } from './139-inventory-transfer-damage.js';
+import { moneyLoanDueMigration } from './140-money-loan-due.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -268,6 +269,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   mediaReadingAskedMigration,
   purchasingReturnUndoneMigration,
   inventoryTransferDamageMigration,
+  moneyLoanDueMigration,
 ];
 
 export interface RunMigrationsOptions {

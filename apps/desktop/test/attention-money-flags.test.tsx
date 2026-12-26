@@ -192,6 +192,47 @@ it('a payment two devices both recorded shows the other one and opens Kas to can
   expect(screen.queryByRole('tab', { name: /Pembayaran mungkin tercatat dua kali/ })).toBeNull();
 });
 
+it('money two devices both gave back shows the other one, with nothing to cancel', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const owed = (await runtime.money.query('openBalances', {} as never)).rows as readonly {
+    documentId: string;
+    documentKind: string;
+    documentLabel: string;
+    balance: number;
+  }[];
+  const bill = owed.find((row) => row.balance > 0)!;
+  const document = {
+    kind: bill.documentKind,
+    id: bill.documentId,
+    label: bill.documentLabel,
+  };
+  await runtime.money.run('receivePayments', {
+    document,
+    payments: [{ account: 'cash', amount: bill.balance, tendered: null }],
+  } as never);
+  for (const reason of ['Batal ganti LCD', 'Uang kembali']) {
+    await runtime.money.run('refund', {
+      document,
+      amount: 20_000,
+      account: 'cash',
+      reason,
+    } as never);
+  }
+  const money = await runtime.money.query('documentMoney', {
+    kind: document.kind,
+    id: document.id,
+  });
+  const second = (money.rows[0]!.entries as readonly MoneyEntryRow[]).find(
+    (entry) => entry.kind === 'refund_paid' && entry.reason === 'Uang kembali',
+  )!;
+  const pane = await openFlag(
+    flagged(runtime, MONEY_CONFLICT_KEY.refundedTwice, second.id),
+    /Uang dikembalikan dua kali/,
+  );
+  expect(pane).toMatch(/juga mengembalikan Rp 20\.000 \(.+\)\. Cek apakah pelanggan menerima/);
+  expect(screen.queryByTestId('repair.desk.attention.flagged.openEntry')).toBeNull();
+});
+
 it('cancelling a matched payment warns first, and Perlu dicek says who did it', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   const checks = await runtime.money.query('paymentChecks', {} as never);

@@ -9,6 +9,7 @@ import {
   reportPeriods,
   openableFigures,
   reportFigureTitle,
+  reportByYear,
   reportMonths,
   reportOpenOf,
   reportPeriodKey,
@@ -16,7 +17,7 @@ import {
   reportPeriodOf,
   reportStoreText,
   reportTakesDays,
-  taxYears,
+  reportYears,
   type ReportFigure,
   type ReportModel,
   type ReportMonthModel,
@@ -117,6 +118,20 @@ export function ReportsPage({
   };
   const monthForm = useMonthForm(controls.month, report.reload);
   const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
+  const storeSwitch =
+    stores.length > 1 ? (
+      <Segmented
+        options={[
+          { value: '', label: t('auth.overview.allStores') },
+          ...stores.map((store) => ({ value: store.id, label: store.name })),
+        ]}
+        value={report.storeId ?? ''}
+        onChange={(id) => report.setStoreId(id === '' ? null : id)}
+        label={t('auth.overview.storeLabel')}
+        crowded="menu"
+        testId={`${TEST_ID}.store`}
+      />
+    ) : null;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader title={t('auth.reports.title')} />
@@ -146,11 +161,11 @@ export function ReportsPage({
               }
             />
           )}
-          {report.report === 'tax' ? (
-            // Pajak counts a year: this one so far, or the whole of last year.
-            <div className="flex">
+          {reportByYear(report.report) ? (
+            // A year: this one so far, or the whole of last year. Pajak is every store's together.
+            <div className="flex flex-wrap items-center gap-3">
               <Segmented
-                options={taxYears(storeDayOf(Date.now())).map((year) => ({
+                options={reportYears(storeDayOf(Date.now())).map((year) => ({
                   value: year.key,
                   label: year.label,
                 }))}
@@ -159,6 +174,7 @@ export function ReportsPage({
                 label={t('auth.overview.periodLabel')}
                 testId={`${TEST_ID}.taxYear`}
               />
+              {report.report === 'tax' ? null : storeSwitch}
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
@@ -205,19 +221,7 @@ export function ReportsPage({
                   })),
                 ]}
               />
-              {stores.length > 1 ? (
-                <Segmented
-                  options={[
-                    { value: '', label: t('auth.overview.allStores') },
-                    ...stores.map((store) => ({ value: store.id, label: store.name })),
-                  ]}
-                  value={report.storeId ?? ''}
-                  onChange={(id) => report.setStoreId(id === '' ? null : id)}
-                  label={t('auth.overview.storeLabel')}
-                  crowded="menu"
-                  testId={`${TEST_ID}.store`}
-                />
-              ) : null}
+              {storeSwitch}
             </div>
           )}
           {shown?.headline == null ? null : (
@@ -745,6 +749,8 @@ function ReportTable({
   );
   const testId = `${TEST_ID}.table.${table.id}`;
   const narrow = table.columns.length <= 2;
+  // A year of months takes the page's whole width, its line names in sight while it scrolls.
+  const wide = table.id === 'months';
   const listed = useReportRows(table.rows);
   // Its headings stay in view wherever the table fits its column; a wider one scrolls sideways in
   // its own box, which would hold the headings back.
@@ -759,11 +765,15 @@ function ReportTable({
     observer.observe(element);
     return () => observer.disconnect();
   }, [listed.total, table]);
+  // The year opens on its latest months.
+  useLayoutEffect(() => {
+    if (wide && box.current !== null) box.current.scrollLeft = box.current.scrollWidth;
+  }, [wide, table]);
   const noteFirst = table.noteFirst && table.note !== null;
   // A narrow table keeps its figures near their names on a wide screen: a method and its amount
   // never sit a screen apart.
   return (
-    <div className={narrow ? 'max-w-3xl' : 'max-w-6xl'}>
+    <div className={narrow ? 'max-w-3xl' : wide ? undefined : 'max-w-6xl'}>
       <Section
         title={table.title}
         testId={testId}
@@ -807,6 +817,7 @@ function ReportTable({
             ) : null}
             <div
               ref={box}
+              data-scroll-x={wide ? '' : undefined}
               className={clsx(
                 'rounded-sm border border-border bg-surface',
                 listed.total === 0 && 'hidden',
@@ -826,6 +837,7 @@ function ReportTable({
                       scope="col"
                       className={clsx(
                         cellPad(table),
+                        wide && 'sticky left-0 bg-surface-alt',
                         'text-left text-small font-semibold text-text-muted',
                       )}
                     >
@@ -833,7 +845,7 @@ function ReportTable({
                     </th>
                     {table.columns.filter(ownColumn).map((column) => (
                       <th
-                        key={column.id}
+                        key={column.key}
                         scope="col"
                         className={clsx(
                           cellPad(table),
@@ -901,6 +913,8 @@ const ownColumn = (column: ReportTableModel['columns'][number]): boolean =>
  * last columns keep the usual room to the table's edge.
  */
 function cellPad(table: ReportTableModel): string {
+  // Twelve months scroll sideways anyway, so they keep room between them.
+  if (table.id === 'months') return 'px-2 py-2 first:pl-3 last:pr-3';
   if (table.columns.length > 10) return 'px-1 py-2 first:pl-3 last:pr-3';
   return table.columns.length > 7 ? 'px-1.5 py-2 first:pl-3 last:pr-3' : 'px-3 py-2';
 }
@@ -937,6 +951,7 @@ function Row({
               ? 'min-w-28'
               : 'min-w-40',
           'text-left align-top',
+          table.id === 'months' && ['sticky left-0', total ? 'bg-surface-alt' : 'bg-surface'],
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
       >

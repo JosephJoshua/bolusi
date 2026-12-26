@@ -170,6 +170,33 @@ for (const [width, height] of [
     await expect(drawerForm).toHaveCount(0);
     await nav('Kas');
 
+    // The owner's own money into the bank account: no drawer is asked for.
+    await page.getByTestId('money.desk.kas.move').click();
+    await move.getByText('Modal dari pemilik', { exact: true }).click();
+    await move.getByText('Transfer BRI', { exact: true }).click();
+    await page.getByTestId('money.desk.move.amount').fill('5000000');
+    await page.getByTestId('money.desk.move.reason').fill('Tambah modal');
+    await check(`owner-in-bank-${size}`);
+    await page.getByTestId('money.desk.move.submit').click();
+    await expect(move).toHaveCount(0);
+
+    // A loan's monthly instalment, set with the loan or on it.
+    await page.getByTestId('money.desk.kas.tabs.positions').click();
+    const loans = page.getByTestId('money.desk.books.loans');
+    await loans.scrollIntoViewIfNeeded();
+    await check(`loans-${size}`);
+    await page.getByTestId('money.desk.books.loans.add').click();
+    await check(`loan-form-${size}`);
+    await page.keyboard.press('Escape');
+    await loans.getByText('KUR BRI').click();
+    await check(`loan-detail-${size}`);
+    await page.getByTestId('money.desk.bookDetail.due').click();
+    await page.getByTestId('money.desk.loanDue.dueDay').fill('12');
+    await check(`loan-due-${size}`);
+    await page.getByTestId('money.desk.loanDue.submit').click();
+    await expect(page.getByTestId('money.desk.bookDetail')).toContainText(/12\s/);
+    await page.keyboard.press('Escape');
+
     // A supplier is paid from either drawer.
     await openPlace(page, 'Barang');
     await navButton(page, 'Belanja').first().click();

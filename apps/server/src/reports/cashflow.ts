@@ -78,7 +78,7 @@ export interface DayFlow {
   readonly flow: Flow;
   readonly amount: number;
   /**
-   * Paid for a Biaya rutin or an outside technician's repair, so known ahead rather than usual. A
+   * Paid for a Biaya rutin, a loan's monthly instalment or an outside technician's repair, so known ahead rather than usual. A
    * repair another of these stores did is neither: what one paid, the other took in.
    */
   readonly known: boolean;
@@ -120,6 +120,9 @@ export async function dayFlows(
       'm.day',
       'c.other',
       sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)
+        OR EXISTS (
+          SELECT 1 FROM money_owner_entries p JOIN money_owner_entries l ON l.id = p.loan_id
+          WHERE p.id = m.entry_id AND l.due_day IS NOT NULL)
         OR EXISTS (
           SELECT 1 FROM money_entries e
             JOIN repair_outside_jobs j ON j.id = e.related_entry_id

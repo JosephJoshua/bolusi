@@ -794,3 +794,79 @@ test('what one store owes another for a repair leaves that store, not the busine
   ]);
   expect((await shop.ahead(undefined, storeB)).body.owing).toEqual({ amount: 350_000, count: 1 });
 });
+
+test("a loan's instalments land on their days, and paying one is no usual cost", async () => {
+  const shop = await setup();
+  const { tenantId, storeA, id, p } = shop;
+  await usualWeeks(shop, storeA, 300_000, 100_000);
+  const usually = (await shop.ahead()).body.week;
+  const loan = id();
+  const entry = (fields: { id: string; kind: string; amount: string; at: number }) => ({
+    id: fields.id,
+    kind: fields.kind,
+    amount: fields.amount,
+    tenantId,
+    storeId: storeA,
+    account: 'owner_capital',
+    createdAt: String(fields.at),
+    createdBy: p.ownerUserId,
+  });
+  const lines = (entryId: string, at: number, paid: number, other: string) =>
+    [
+      { account: 'loan_payable', debit: String(paid), credit: '0' },
+      { account: other, debit: '0', credit: String(paid) },
+    ].map((line) => ({
+      id: id(),
+      tenantId,
+      storeId: storeA,
+      entryId,
+      at: String(at),
+      ...line,
+      ...(line.account === 'loan_payable' ? { documentKind: 'loan', documentId: loan } : {}),
+    }));
+  const taken = NOW - 90 * DAY;
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      ...entry({ id: loan, kind: 'loan_received', amount: '10000000', at: taken }),
+      name: 'KUR BRI',
+      dueDay: 5,
+      installment: '1200000',
+      dueFrom: '2026-10-01',
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('moneyOwnerLines')
+    .values(
+      lines(loan, taken, 10_000_000, 'opening_balance').map((line) => ({
+        ...line,
+        debit: line.credit,
+        credit: line.debit,
+      })),
+    )
+    .execute();
+  // November's is the last one paid: December's is late.
+  const paidAt = NOW - 48 * DAY;
+  const paid = id();
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      ...entry({ id: paid, kind: 'loan_paid', amount: '1200000', at: paidAt }),
+      loanId: loan,
+      interest: '0',
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('moneyOwnerLines')
+    .values(lines(paid, paidAt, 1_200_000, 'cash'))
+    .execute();
+
+  const { body } = await shop.ahead();
+  expect(body.week).toEqual(usually);
+  const line = { kind: 'loan', amount: 1_200_000, name: 'KUR BRI', count: 1, storeId: storeA };
+  expect(body.coming).toEqual([
+    { ...line, dueOn: '2026-12-05' },
+    { ...line, dueOn: '2027-01-05' },
+  ]);
+  expect(body.days[0]).toMatchObject({ out: 1_200_000 });
+});

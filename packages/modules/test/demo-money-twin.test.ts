@@ -750,6 +750,23 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     });
     return w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
   },
+  'a loan instalment set, on a loan cancelled': async (w) => {
+    const { id } = await w.money('owner').run('recordBookEntry', {
+      entry: { kind: 'loan_received', name: 'KUR', amount: 1_000_000, source: w.bank },
+      due: { day: 5, installment: 100_000 },
+    });
+    const set = (due: object | null) => w.money('owner').run('setLoanDue', { loanId: id, due });
+    await set(null);
+    await set({ day: 7, installment: 200_000 });
+    await w.money('owner').run('voidBookEntry', { entryId: id, reason: 'x' });
+    return set(null);
+  },
+  'the owner takes money from the bank, and puts money in': async (w) => {
+    await move(w, 'owner', { kind: 'float', amount: 50_000, drawer: w.bank });
+    await move(w, 'owner', { kind: 'withdrawal', amount: 90_000_000, drawer: w.bank });
+  },
+  'a cashier takes money from the bank': (w) =>
+    move(w, 'counter', { kind: 'withdrawal', amount: 10_000, drawer: w.bank }),
   'book void twice': async (w) => {
     const { id } = await w.money('owner').run('recordBookEntry', {
       entry: { kind: 'loan_received', name: 'KUR', amount: 1_000_000, source: w.bank },

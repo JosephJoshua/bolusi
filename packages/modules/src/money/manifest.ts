@@ -70,6 +70,8 @@ import {
   bookEntriesQuery,
   recordBookEntryHandler,
   recordBookEntryInput,
+  setLoanDueHandler,
+  setLoanDueInput,
   voidBookEntryHandler,
   voidBookEntryInput,
 } from './book-entries.js';
@@ -359,6 +361,11 @@ function moneyManifest(
         permission: MONEY_PERMISSION.recordAccountMoney,
         input: recordBookEntryInput,
         handler: recordBookEntryHandler,
+      },
+      setLoanDue: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: setLoanDueInput,
+        handler: setLoanDueHandler,
       },
       voidBookEntry: {
         permission: MONEY_PERMISSION.recordAccountMoney,

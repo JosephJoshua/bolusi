@@ -36,6 +36,7 @@
     "depositKasbonRecorded": "Setoran hilang dijadikan kasbon",
     "bookRecorded": "Pembukuan dicatat",
     "bookVoided": "Pembukuan dibatalkan",
+    "loanDueSet": "Cicilan pinjaman diatur",
     "feeRateSet": "Biaya bank diatur",
     "centralFeeRateSet": "Biaya bank pusat diatur",
     "bankFeeRecorded": "Biaya bank dicatat",
@@ -228,6 +229,8 @@
     "transferIn": "Pindah dari laci",
     "income": "Uang masuk lain",
     "fromBank": "Pindah dari rekening",
+    "ownerOut": "Diambil pemilik",
+    "ownerIn": "Modal dari pemilik",
     "bankCharge": "Biaya bank"
   },
   "count": {
@@ -263,6 +266,7 @@
     "note": "Keterangan (opsional)",
     "drawerUntouched": "Uang di laci kas tidak berubah.",
     "paidFrom": "Dibayar dari",
+    "takenFrom": "Diambil dari",
     "receivedIn": "Diterima di",
     "kind": "Jenis",
     "account": "Ke rekening",
@@ -910,7 +914,26 @@
       "payment": "Batalkan pembayaran",
       "bank": "Batalkan saldo awal"
     },
-    "allBanks": "Semua rekening bank sudah punya saldo awal."
+    "allBanks": "Semua rekening bank sudah punya saldo awal.",
+    "due": {
+      "set": "Atur cicilan bulanan",
+      "change": "Ubah cicilan bulanan",
+      "title": "Cicilan {name}",
+      "explain": "Cicilan masuk ke Perkiraan uang setiap bulan sampai pinjaman lunas.",
+      "amount": "Cicilan per bulan, termasuk bunga",
+      "amountOptional": "Cicilan per bulan, termasuk bunga (boleh kosong)",
+      "day": "Tanggal jatuh tempo",
+      "dayExample": "1 sampai 28",
+      "save": "Simpan cicilan",
+      "saved": "Cicilan bulanan disimpan.",
+      "remove": "Hapus cicilan bulanan",
+      "removed": "Cicilan bulanan dihapus.",
+      "fact": "Cicilan bulanan",
+      "nextFact": "Jatuh tempo",
+      "lateFact": "Terlambat sejak",
+      "next": "Cicilan {amount} jatuh tempo {date}",
+      "late": "Cicilan {amount} lewat jatuh tempo {date}"
+    }
   },
   "recurring": {
     "title": "Biaya rutin",
@@ -978,6 +1001,7 @@
       "salary": "Termasuk gaji {amount} {day}.",
       "thr": "Termasuk THR {amount} {day}.",
       "recurring": "Termasuk {name} {amount} {day}.",
+      "loan": "Termasuk cicilan {name} {amount} {day}.",
       "outside": "Termasuk servis luar {name} {amount} {day}."
     },
     "most": "Maksimal {amount} agar tetap aman.",

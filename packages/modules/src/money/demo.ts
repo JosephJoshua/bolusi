@@ -87,6 +87,7 @@ import {
   restartsRecurring,
   type RecurringSettled,
 } from './recurring-machine.js';
+import type { LoanDue } from './loan-due.js';
 import { PAYOUT_BOOK_OPS } from './payout-book.js';
 import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
@@ -352,6 +353,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     lifeMonths: null,
     loanId: null,
     owed: null,
+    due: null,
+    dueFrom: null,
     createdAt: now - 3 * MONTH,
     createdBy: 'u-andi',
     voidedAt: null,
@@ -383,6 +386,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       name: 'KUR BRI',
       amount: 25_000_000,
       owed: 22_500_000,
+      due: { day: 5, installment: 1_250_000 },
+      dueFrom: storeDayOf(now - 4 * MONTH),
       createdAt: now - 4 * MONTH,
     }),
     book({
@@ -1675,12 +1680,27 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               interest: Number(typed['interest'] ?? 0),
               lifeMonths: (typed['lifeMonths'] as number | undefined) ?? null,
               loanId,
+              due: (input['due'] as LoanDue | null | undefined) ?? null,
+              dueFrom: input['due'] == null ? null : storeDayOf(clock.now()),
               createdAt: clock.tick(),
               createdBy: options.actor(),
             }),
           );
           notify();
           return Promise.resolve({ id });
+        }
+        case 'setLoanDue': {
+          const at = books.findIndex((row) => row.id === input['loanId']);
+          const due = input['due'] as LoanDue | null;
+          if (at >= 0) {
+            books[at] = {
+              ...books[at]!,
+              due,
+              dueFrom: due === null ? null : (books[at]!.dueFrom ?? storeDayOf(clock.now())),
+            };
+          }
+          notify();
+          return Promise.resolve(null);
         }
         case 'voidBookEntry': {
           const at = books.findIndex((row) => row.id === input['entryId']);

@@ -2,8 +2,8 @@
 // each of the next 30 days. Pure: the server gathers what is known (reports/ahead.ts) and both the
 // owner's page and Tanya AI read what comes out of here.
 //
-// - What is known is taken on its day: supplier bills, pay, THR and Biaya rutin. What should have been
-//   paid already is taken today.
+// - What is known is taken on its day: supplier bills, pay, THR, Biaya rutin and loan
+//   instalments. What should have been paid already is taken today.
 // - What is usual is estimated from the last whole weeks, from tomorrow on: money in per weekday,
 //   leaning to a weak week; day-to-day costs; stock buying; what the owners take out.
 // - Bills are stock buying already done, so only usual buying beyond them is estimated, spread evenly.
@@ -22,6 +22,7 @@ export const FORECAST_OUTS = [
   'salary',
   'thr',
   'recurring',
+  'loan',
   'outside',
   'stock',
   'costs',
@@ -29,10 +30,11 @@ export const FORECAST_OUTS = [
 ] as const;
 export type ForecastOut = (typeof FORECAST_OUTS)[number];
 
-/** Something known to be paid: a supplier's bill, pay, THR, a Biaya rutin, or an outside technician. */
+/** Something known to be paid: a supplier's bill, pay, THR, a Biaya rutin, a loan's instalment, or an outside
+ * technician. */
 export interface KnownOut {
   readonly id: string;
-  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring' | 'outside';
+  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring' | 'loan' | 'outside';
   /** The store day it is due, `2026-12-31`; before today it should have been paid already. */
   readonly dueOn: string;
   readonly amount: number;
@@ -170,6 +172,7 @@ const NO_OUTS: Readonly<Record<ForecastOut, number>> = {
   salary: 0,
   thr: 0,
   recurring: 0,
+  loan: 0,
   outside: 0,
   stock: 0,
   costs: 0,
@@ -186,7 +189,7 @@ export function cashForecast(input: ForecastInput): Forecast {
   const known = new Map<string, Record<KnownOut['kind'], number>>();
   for (const one of input.known) {
     const day = one.dueOn < today ? today : one.dueOn;
-    const sums = known.get(day) ?? { bill: 0, salary: 0, thr: 0, recurring: 0, outside: 0 };
+    const sums = known.get(day) ?? { ...NO_OUTS };
     sums[one.kind] += one.amount;
     known.set(day, sums);
   }

@@ -259,6 +259,11 @@ step stay with whoever buys.
   supplier's credit, which pays their next bills by due date.
 - **Supplier payment:** recorded → voided (refused once a later count of its
   drawer was settled).
+- **A refund to a customer:** `money.refund_paid`; final. One made offline while another phone had
+  already given the same money back stands too (`rules.ts` `unheardOn`), and the server flags it
+  (`MONEY_CONFLICT_KEY.refundedTwice`).
+- **A loan's instalment:** none, or a day and an amount (`money.loan_due_set`, the latest stands).
+  Which due dates are still to pay is read from the payments (`loan-due.ts`), never stored.
 - **Money back from a supplier:** `money.supplier_refunded` (into a drawer) or
   `money.owner_supplier_refunded` (into a bank account, the owners' book), then
   `purchasing.supplier_refunded` under one id, one unit; final. Each book refuses

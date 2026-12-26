@@ -4237,3 +4237,131 @@ test('Kartu stok starts a part at its first count, and depreciation is dated in 
   const [record] = worn.body.tables[0]!.rows;
   expect(record!.values).toEqual([Date.UTC(2026, 10, 30, 15) - 1, expect.any(Number)]);
 });
+
+test('Untung rugi lists store costs by category beside the month before, adding up to Biaya toko', async () => {
+  const { p, storeA, line, report } = await setup();
+  const costOf = async (
+    at: number,
+    amount: number,
+    category: string | null,
+    account = 'expense',
+  ) => {
+    const id = uuidv7(at + amount);
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind: account === 'expense' ? 'cash_moved' : 'salary_paid',
+        subKind: account === 'expense' ? 'expense' : null,
+        amount: String(amount),
+        category,
+        reason: 'Nota',
+        createdAt: String(at),
+        createdBy: p.ownerUserId,
+      })
+      .execute();
+    await line(storeA, account, at, amount, 0, null, id);
+    await line(storeA, 'cash', at, 0, amount, null, id);
+  };
+  await costOf(OCT15, 900_000, 'rent');
+  await costOf(NOV15, 1_000_000, 'rent');
+  await costOf(NOV15 + HOUR, 250_000, 'utilities');
+  await costOf(NOV15 + 2 * HOUR, 40_000, null);
+  await costOf(NOV15 + 3 * HOUR, 2_000_000, null, 'salaries');
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA };
+  const costsOf = async (userId: string) => {
+    const { tables } = (await report(userId, { report: 'profit', ...november })).body;
+    const costs = tables.find((table) => table.id === 'costs')!;
+    return {
+      line: tables[0]!.rows.find((row) => row.term === 'line.costs')!.values[0],
+      total: costs.total!.values[0],
+      rows: costs.rows.map((row) => [row.key, row.term ?? null, row.values[0], row.before[0]]),
+    };
+  };
+  expect(await costsOf(p.ownerUserId)).toEqual({
+    line: -1_290_000,
+    total: -1_290_000,
+    rows: [
+      ['rent', null, -1_000_000, -900_000],
+      ['utilities', null, -250_000, 0],
+      ['none', 'cost.other', -40_000, 0],
+    ],
+  });
+  // A category opens its own records.
+  const opened = await report(p.ownerUserId, {
+    report: 'profit',
+    ...november,
+    open: { table: 'costs', column: 'amount', row: 'utilities' },
+  });
+  expect(opened.body.tables[0]!.rows.map((row) => row.values[1])).toEqual([-250_000]);
+  // Someone who reads profit but not pay finds pay in the last row, never apart.
+  const reader = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'R',
+    storeIds: [storeA],
+    roleKeys: ['manager'],
+  });
+  await h.idb.db
+    .insertInto('rolePermissions')
+    .values({
+      tenantId: p.tenantId,
+      roleId: await roleIdOf(h, p.tenantId, 'manager'),
+      permissionId: 'inventory.read_cost',
+    } as never)
+    .onConflict((oc) => oc.doNothing())
+    .execute();
+  const theirs = await costsOf(reader);
+  expect(theirs).toEqual({
+    line: -3_290_000,
+    total: -3_290_000,
+    rows: [
+      ['rent', null, -1_000_000, -900_000],
+      ['utilities', null, -250_000, 0],
+      ['none', 'cost.otherAndPay', -2_040_000, 0],
+    ],
+  });
+});
+
+test('Untung per bulan sets each month as Laba rugi shows it, late records in the first open one', async () => {
+  h.clock.set(Date.UTC(2026, 9, 1, 1));
+  const { p, storeA, line, report } = await setup();
+  const sold = async (at: number, amount: number) => {
+    const entryId = uuidv7(at + amount);
+    await line(storeA, 'cash', at, amount, 0, null, entryId);
+    await line(storeA, 'service_revenue', at, 0, amount, null, entryId);
+  };
+  await sold(OCT15, 300_000);
+  await sold(NOV15, 500_000);
+  h.clock.set(Date.UTC(2026, 11, 3, 1));
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const closed = await h.app.request('http://srv.test/v1/ai/reports/month', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${device.token}`,
+      ...(await asPerson(h, device.token, p.ownerUserId, { decides: true })),
+    },
+    body: JSON.stringify({ month: '2026-10', action: 'close' }),
+  });
+  expect(closed.status).toBe(200);
+  await sold(OCT15 + HOUR, 50_000);
+  const { tables } = (
+    await report(p.ownerUserId, { report: 'months', from: '2026-01-01', to: '2026-12-03' })
+  ).body;
+  expect(tables).toHaveLength(1);
+  // From the business's first month on, then the year.
+  expect(tables[0]!.columns.map((column) => column.month ?? column.id)).toEqual([
+    'line',
+    '2026-10',
+    '2026-11',
+    '2026-12',
+    'amount',
+  ]);
+  expect(tables[0]!.rows.map((row) => [row.term, ...row.values])).toEqual([
+    ['line.revenue', 300_000, 500_000, 0, 800_000],
+    ['line.correction', 0, 50_000, 0, 50_000],
+  ]);
+  expect(tables[0]!.total!.values).toEqual([300_000, 550_000, 0, 850_000]);
+});
