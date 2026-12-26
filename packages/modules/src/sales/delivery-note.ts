@@ -24,7 +24,15 @@ export function deliveryNoteDocument(sale: DeliveryNote, header: PrintHeader): P
     reference: sale.saleNumber,
     meta: [tsales('sales.invoice.date', { date: paperDate(sale.soldAt) })],
     blocks: [
-      { kind: 'fields', fields: buyerFields(sale) },
+      {
+        kind: 'fields',
+        // Who sold it signs below as "Pengirim".
+        fields: [
+          ...buyerFields({ ...sale, sellerName: null }),
+          // Bolusi keeps no address: a line to write it on.
+          { label: tsales('sales.delivery.address'), value: '_'.repeat(28) },
+        ],
+      },
       {
         kind: 'table',
         columns: [

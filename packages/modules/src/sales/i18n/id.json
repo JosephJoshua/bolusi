@@ -860,6 +860,7 @@
     "failed": "Surat jalan gagal dicetak. Coba lagi.",
     "jobName": "Surat jalan {number}",
     "title": "SURAT JALAN",
+    "address": "Alamat",
     "receivedBy": "Penerima",
     "carriedBy": "Pengantar",
     "sentBy": "Pengirim"

@@ -125,8 +125,11 @@ export function receiptRows(doc: ReceiptDocument, width: ReceiptWidth): ReceiptR
     rows.push({ kind: 'rule' });
     for (const line of doc.footer) centred(line);
   }
-  if (doc.barcode !== undefined)
+  if (doc.barcode !== undefined) {
     rows.push({ kind: 'blank' }, { kind: 'barcode', text: doc.barcode });
+    // Under it as text too, to type where a worn paper no longer scans.
+    centred(doc.barcode);
+  }
   return rows;
 }
 

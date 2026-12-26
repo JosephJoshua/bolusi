@@ -3,7 +3,7 @@
 // amount, the total, what was paid and what is still owed on bon with its due date. Built from the
 // sale as recorded, so a reprint matches the goods that left the store.
 import type { PrintBlock, PrintDocument, PrintField, PrintHeader } from '@bolusi/core';
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, formatPhone } from '@bolusi/i18n';
 
 import { tsales } from './i18n.js';
 import type { SalePaket } from './paket.js';
@@ -52,7 +52,7 @@ export function buyerFields(
     { label: tsales('sales.invoice.buyer'), value: sale.customerName },
     ...(sale.customerPhone === null
       ? []
-      : [{ label: tsales('sales.invoice.phone'), value: sale.customerPhone }]),
+      : [{ label: tsales('sales.invoice.phone'), value: formatPhone(sale.customerPhone) }]),
     ...(sale.sellerName === null
       ? []
       : [{ label: tsales('sales.invoice.seller'), value: sale.sellerName }]),

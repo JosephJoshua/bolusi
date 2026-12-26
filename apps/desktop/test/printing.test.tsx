@@ -414,7 +414,7 @@ describe('the printer reminder', () => {
     setBridge(fakePrinters());
     renderApp();
     const reminder = await screen.findByTestId('desktop.printerReminder');
-    expect(reminder.getAttribute('aria-label')).toBe('Printer belum dipilih');
+    expect(reminder.getAttribute('aria-label')).toBe('Printer nota belum dipilih');
     fireEvent.click(reminder);
     await screen.findByTestId('desktop.settings.computer');
     // Gone as soon as the choice is saved, still in Settings.

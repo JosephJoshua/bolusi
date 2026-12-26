@@ -20,7 +20,7 @@ const SALE: InvoiceSale = {
   soldAt: Date.UTC(2026, 11, 9, 1, 30),
   sellerName: 'Siti Rahayu',
   customerName: 'Toko Maju Jaya',
-  customerPhone: '081234567890',
+  customerPhone: '0812-3456-7890',
   lines: [
     {
       name: 'Tempered glass 9D Samsung Galaxy A14',
@@ -122,7 +122,7 @@ describe('the sale’s invoice', () => {
     const printed = text(SALE, PAPER_PRESETS.continuous_full);
     for (const words of [
       'Toko Maju Jaya',
-      '081234567890',
+      '0812-3456-7890',
       'Subtotal',
       'Diskon',
       'Dibayar',

@@ -48,7 +48,10 @@ test('a receipt ends with its number as a barcode, on the printer and on the pag
     footer: ['Terima kasih.'],
   };
   const withCode = { ...doc, barcode: 'J-K7Q-0042' };
-  expect(receiptRows(withCode, 58).at(-1)).toEqual({ kind: 'barcode', text: 'J-K7Q-0042' });
+  expect(receiptRows(withCode, 58).slice(-2)).toEqual([
+    { kind: 'barcode', text: 'J-K7Q-0042' },
+    expect.objectContaining({ text: '           J-K7Q-0042           ' }),
+  ]);
   expect(receiptRows(doc, 58)).toContainEqual(
     expect.objectContaining({ text: '  Garansi'.padEnd(32) }),
   );

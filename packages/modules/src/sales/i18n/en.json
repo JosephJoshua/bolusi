@@ -860,6 +860,7 @@
     "failed": "The delivery note did not print. Try again.",
     "jobName": "Delivery note {number}",
     "title": "DELIVERY NOTE",
+    "address": "Address",
     "receivedBy": "Received by",
     "carriedBy": "Carried by",
     "sentBy": "Sent by"
