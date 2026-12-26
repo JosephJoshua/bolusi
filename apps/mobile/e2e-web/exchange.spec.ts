@@ -119,12 +119,12 @@ test('a Kasir cannot save a cheaper swap, and may drop it', async ({ page }) => 
   await add(page, 'charger robot');
   await tap(page, 'sales.sell.cart.pay');
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toBeDisabled();
-  await expect(page.getByText(/Lebih\smurah\sRp/).first()).toBeVisible();
+  await expect(page.getByText(/lebih\smurah\sRp/).first()).toBeVisible();
   await shoot(page, 'cheaper-counter');
   await page
     .getByTestId('sales.sell.checkout.exchange')
     .first()
-    .getByText('Batalkan', { exact: true })
+    .getByText('Batalkan tukar', { exact: true })
     .click();
   await sheetUp(page, 'sales.sell.checkout.exchangeDrop');
   await shoot(page, 'drop');
