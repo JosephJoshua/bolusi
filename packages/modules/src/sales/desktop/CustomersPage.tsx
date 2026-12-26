@@ -31,7 +31,7 @@ import {
   type ColumnDef,
   type Crumb,
 } from '@bolusi/ui-web';
-import { CalendarClock, MessageCircle, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
+import { CalendarClock, MessageCircle, Plus, SearchX, Undo2, Users, Wrench, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CopyablePhone } from '../../repair/desktop/parts.js';
@@ -106,6 +106,8 @@ import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { DepositDialog } from './CustomerDeposit.js';
 import { KtpDialog, KtpFact, KtpViewDialog } from './CustomerKtp.js';
+import { useCanAddCustomer, useNewCustomer } from '../sale.js';
+import { NewCustomerFields } from './NewCustomerFields.js';
 import { SameNumber } from './SameNumber.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
@@ -171,6 +173,8 @@ export function CustomersPage({
     tableView<Readonly<Record<string, never>>, CustomerColumn>(NO_FACETS),
   );
   const [selectedId, setSelectedId] = useState<string | null>(openCustomerId ?? null);
+  const canAdd = useCanAddCustomer();
+  const [adding, setAdding] = useState(false);
   const how = useMemo(() => customerSearch(), []);
   const [which, setWhich] = useState<CustomersShown>(openList);
   const everyone = query.status === 'ready' ? query.data : null;
@@ -363,7 +367,22 @@ export function CustomersPage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
-      <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
+      <PageHeader
+        title={place.title}
+        trail={place.trail}
+        trailLabel={t('core.nav.trail')}
+        actions={
+          canAdd ? (
+            <Button
+              label={tsales('sales.customers.add')}
+              variant="secondary"
+              icon={Plus}
+              onClick={() => setAdding(true)}
+              data-testid={`${testId}.add`}
+            />
+          ) : undefined
+        }
+      >
         <SearchField
           value={view.text}
           onChange={(text) => setView(changeView(view, { text }))}
@@ -375,6 +394,16 @@ export function CustomersPage({
           testId={`${testId}.search`}
         />
       </PageHeader>
+      {adding ? (
+        <NewDialog
+          searched={view.text}
+          onClose={() => setAdding(false)}
+          onDone={(id) => {
+            setAdding(false);
+            setSelectedId(id);
+          }}
+        />
+      ) : null}
       <div className="flex min-h-0 flex-1 flex-col @container">
         <div className={listPaneGrid(selectedId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
@@ -1367,6 +1396,45 @@ function JoinDialog({
             )
           }
         </QueryPanel>
+      </div>
+    </TaskDialog>
+  );
+}
+
+/** "Tambah pelanggan": the till's own form, opening the customer beside the list once saved. */
+function NewDialog({
+  searched,
+  onClose,
+  onDone,
+}: {
+  readonly searched: string;
+  readonly onClose: () => void;
+  readonly onDone: (customerId: string) => void;
+}): React.JSX.Element {
+  const { say } = useDoneNote<string>((text) => text);
+  const form = useNewCustomer(
+    (customer) => onDone(customer.id),
+    () => say(tsales('sales.customers.added')),
+    searched,
+  );
+  return (
+    <TaskDialog
+      title={tsales('sales.customers.newTitle')}
+      runner={form.runner}
+      dirty={form.dirty}
+      discard={discard()}
+      onClose={onClose}
+      submitLabel={tsales('sales.customerList.save')}
+      onSubmit={form.save}
+      submitDisabled={!form.ready}
+      testId={`${testId}.new`}
+    >
+      <div className="flex flex-col gap-4">
+        <NewCustomerFields
+          form={form}
+          holderAction={(name) => tsales('sales.customers.openHolder', { name })}
+          testId={`${testId}.new`}
+        />
       </div>
     </TaskDialog>
   );

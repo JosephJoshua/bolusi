@@ -150,6 +150,7 @@
     "amount": "Jumlah",
     "unclear": "Jumlah belum jelas. Tulis lengkap, contoh 50.000.",
     "tendered": "Uang diterima",
+    "exact": "Uang pas",
     "change": "Kembalian",
     "approvalCode": "Kode approval",
     "reference": "No. referensi (opsional)",

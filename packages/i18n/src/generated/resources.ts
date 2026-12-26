@@ -1881,6 +1881,8 @@ const source = {
           tax: 'Pajak',
         },
         period: {
+          today: 'Hari ini',
+          yesterday: 'Kemarin',
           thisMonth: 'Bulan ini',
           lastMonth: 'Bulan lalu',
           last7: '7 hari terakhir',
@@ -4984,6 +4986,8 @@ export const resources = {
             tax: 'Tax',
           },
           period: {
+            today: 'Today',
+            yesterday: 'Yesterday',
             thisMonth: 'This month',
             lastMonth: 'Last month',
             last7: '7 days',

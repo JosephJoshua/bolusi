@@ -29,6 +29,7 @@ import { changeCheckCopy, type ChangeCheck } from '../change-check.js';
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
 import {
+  cashShortcuts,
   changeLooksWrong,
   lineKind,
   methodOffered,
@@ -223,6 +224,18 @@ export function PaymentLines({
                   }
                   testID={`${id}.tendered`}
                 />
+                {amount > 0 ? (
+                  <SegmentedControl
+                    size="compact"
+                    options={cashShortcuts(amount).map((shortcut) => ({
+                      value: shortcut.tendered,
+                      label: shortcut.label,
+                    }))}
+                    value={line.tendered}
+                    onChange={(typed) => set(line.key, { tendered: typed })}
+                    testID={`${id}.handed`}
+                  />
+                ) : null}
                 {/* Handed over exactly: no change to give, so nothing to say. Nor while the payment is short:
                     what is over goes to the rest first. */}
                 {(partial || entry.remaining === 0) &&

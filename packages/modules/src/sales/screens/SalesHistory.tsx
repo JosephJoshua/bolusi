@@ -60,11 +60,13 @@ import {
   useDayOfSale,
   useSalesDay,
   type SaleToOpen,
+  useSaleByNumber,
   useSalesSearch,
 } from '../history.js';
 import { tsales } from '../i18n.js';
 import { paketsSaving } from '../paket.js';
 import { paketLabel } from '../paket-copy.js';
+import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { takesPayments, useCustomerBonOwed } from '../customer-owed.js';
 import { useMoneyRuntime } from '../../money/runtime.js';
@@ -142,6 +144,8 @@ export function SalesHistorySurface({
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
   const search = useSalesSearch(history, text);
+  const openNumber = useSaleByNumber(setOpened);
+  const scan = useInventoryRuntime().scanCode;
   const rows = search.rows;
   const saleRow = (row: DaySaleRow, when: string, rowTestID: string) => (
     <AmountRow
@@ -197,7 +201,26 @@ export function SalesHistorySurface({
           onChangeText={setText}
           placeholder={tsales('sales.history.search')}
           clearLabel={t('core.action.clearSearch')}
-          actions={[]}
+          actions={
+            scan === undefined
+              ? []
+              : [
+                  {
+                    icon: 'scan',
+                    label: tsales('sales.history.scan'),
+                    onPress: () => {
+                      void scan()
+                        .then(async (code) => {
+                          if (code === null || code.trim() === '') return;
+                          if (!(await openNumber(code))) setText(code.trim());
+                        })
+                        // Nothing read: the search stays as it was.
+                        .catch(() => undefined);
+                    },
+                    testID: `${testID}.scan`,
+                  },
+                ]
+          }
           download={history.download(() => rows, search.on)}
           narrowed={text.trim() !== ''}
           testID={testID}

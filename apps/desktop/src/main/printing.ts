@@ -172,6 +172,10 @@ export function registerPrinting(
     if (typeof on !== 'boolean') throw new Error('printers:opens-drawer: bad value');
     await settings.update({ opensDrawer: on });
   });
+  handle('printers:receipt-prints-alone', async (_event, on) => {
+    if (typeof on !== 'boolean') throw new Error('printers:receipt-prints-alone: bad value');
+    await settings.update({ receiptPrintsAlone: on });
+  });
   // A sale receipt as ESC/POS, on the receipt printer: never the slip printer, which would print
   // the commands as text.
   handle('printers:receipt', async (event, bytes, jobName): Promise<PrintResult> => {

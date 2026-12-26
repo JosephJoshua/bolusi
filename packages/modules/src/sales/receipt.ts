@@ -9,6 +9,7 @@ import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
 import { paketsSaving, type SalePaket } from './paket.js';
 import { paketLabel } from './paket-copy.js';
+import { warrantyEnds } from './returns.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 /** A payment as the receipt names it. */
@@ -31,6 +32,8 @@ export interface ReceiptSale {
     readonly unitPrice: number;
     /** "Jasa": work, not a piece to take home. */
     readonly service: boolean;
+    /** Its warranty in days from the sale; 0 for none. */
+    readonly warrantyDays: number;
   }[];
   /** What the customer paid: the lines less the discount, with its rounding. */
   readonly total: number;
@@ -153,6 +156,18 @@ function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
   ];
 }
 
+/** "Garansi sampai 26/01/2027": the last day a line's warranty holds; null for none. */
+export function warrantyLine(
+  line: { readonly warrantyDays: number },
+  soldAt: number,
+): string | null {
+  return line.warrantyDays === 0
+    ? null
+    : tsales('sales.receipt.warranty', {
+        date: paperDate(warrantyEnds(soldAt, line.warrantyDays)),
+      });
+}
+
 function lineDetail(line: ReceiptSale['lines'][number]): string {
   return tsales('sales.receipt.lineDetail', { qty: line.qty, price: formatMoney(line.unitPrice) });
 }
@@ -226,6 +241,7 @@ export function receiptDocument(
       name: line.name,
       detail: lineDetail(line),
       amount: formatMoney(line.qty * line.unitPrice),
+      note: warrantyLine(line, sale.soldAt) ?? undefined,
     })),
     totals: [
       ...pieceRows(sale),
@@ -238,6 +254,7 @@ export function receiptDocument(
       ...backRows(sale),
     ],
     footer: closingLines(receiptNote, toPrinterAscii),
+    barcode: sale.saleNumber,
   };
 }
 
@@ -254,13 +271,17 @@ export function receiptMessage(
     tsales('sales.receipt.messageTitle', { number: sale.saleNumber, store: storeName }),
     paperDateTime(sale.soldAt),
     '',
-    ...sale.lines.map((line) =>
-      tsales('sales.receipt.messageLine', {
-        name: line.name,
-        detail: lineDetail(line),
-        amount: formatMoney(line.qty * line.unitPrice),
-      }),
-    ),
+    ...sale.lines.flatMap((line) => {
+      const warranty = warrantyLine(line, sale.soldAt);
+      return [
+        tsales('sales.receipt.messageLine', {
+          name: line.name,
+          detail: lineDetail(line),
+          amount: formatMoney(line.qty * line.unitPrice),
+        }),
+        ...(warranty === null ? [] : [warranty]),
+      ];
+    }),
     '',
     ...[...pieceRows(sale), ...discountRows(sale)].map((row) => `${row.label}: ${row.amount}`),
     `${tsales('sales.receipt.total')}: ${formatMoney(sale.total)}`,

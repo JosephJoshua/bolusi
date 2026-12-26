@@ -21,6 +21,12 @@ export function receiptPrinter(runtime: RepairRuntime): ReceiptPrinter | null {
         receiptNote: settings?.receiptNote ?? null,
       };
     },
+    async printsAlone() {
+      const direct = receipt.printers;
+      return (
+        direct !== undefined && (await direct.printsAlone()) && (await direct.chosen()) !== null
+      );
+    },
     async print(build) {
       try {
         return { kind: await outputReceipt(runtime, printing, receipt, build) };

@@ -281,7 +281,9 @@
     "phoneInvalid": "Check this phone number, for example 0812 3456 7890.",
     "sameNumber": "This number belongs to {name}.",
     "save": "Save and pick",
-    "pickHolder": "Pick {name}"
+    "pickHolder": "Pick {name}",
+    "openHolder": "Open {name}",
+    "added": "Customer added."
   },
   "held": {
     "open": "Held carts",
@@ -430,6 +432,9 @@
     "drawer": "Open the cash drawer on a cash sale",
     "drawerHint": "For a cash drawer connected to this receipt printer.",
     "drawerJob": "Open cash drawer",
+    "warranty": "Warranty until {date}",
+    "alone": "Print the receipt by itself",
+    "aloneHint": "The receipt prints as soon as the sale is saved.",
     "printerHint": "Sale receipts print on this thermal printer.",
     "failed": "The receipt did not print. Try again.",
     "printerGone": "{name} is no longer installed on this computer. Choose another receipt printer.",
@@ -478,6 +483,7 @@
     "today": "Today",
     "previousDay": "Previous",
     "nextDay": "Next",
+    "scan": "Scan the receipt barcode",
     "search": "Search item, customer, number",
     "noneToday": "No sales yet today.",
     "noneDay": "No sales on that day.",
@@ -847,6 +853,16 @@
     "issuedBy": "Issued by",
     "copyStore": "Store copy",
     "copyBuyer": "Buyer copy"
+  },
+  "delivery": {
+    "print": "Print delivery note",
+    "printed": "Delivery note printed.",
+    "failed": "The delivery note did not print. Try again.",
+    "jobName": "Delivery note {number}",
+    "title": "DELIVERY NOTE",
+    "receivedBy": "Received by",
+    "carriedBy": "Carried by",
+    "sentBy": "Sent by"
   },
   "deposit": {
     "label": "Deposit",

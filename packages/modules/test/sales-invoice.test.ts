@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
 import { registerSalesCatalog } from '../src/sales/i18n.js';
+import { deliveryNoteDocument } from '../src/sales/delivery-note.js';
 import { invoiceDocument, type InvoiceSale } from '../src/sales/invoice.js';
 import { saleOwing } from '../src/sales/receipt.js';
 
@@ -21,8 +22,22 @@ const SALE: InvoiceSale = {
   customerName: 'Toko Maju Jaya',
   customerPhone: '081234567890',
   lines: [
-    { name: 'Tempered glass 9D Samsung Galaxy A14', qty: 20, unitPrice: 15_000 },
-    { name: 'Softcase Apple iPhone 13 Biru', qty: 10, unitPrice: 25_000 },
+    {
+      name: 'Tempered glass 9D Samsung Galaxy A14',
+      qty: 20,
+      unitPrice: 15_000,
+      warrantyDays: 0,
+      service: false,
+      returned: 0,
+    },
+    {
+      name: 'Softcase Apple iPhone 13 Biru',
+      qty: 10,
+      unitPrice: 25_000,
+      warrantyDays: 0,
+      service: false,
+      returned: 0,
+    },
   ],
   total: 530_000,
   discount: 20_000,
@@ -46,7 +61,33 @@ function text(sale: InvoiceSale, paper: PaperSettings): string {
     .join('\n');
 }
 
+describe('the sale’s delivery note', () => {
+  it('lists the goods and how many, never a price, with room for three to sign', () => {
+    const doc = deliveryNoteDocument(SALE, HEADER);
+    const page = layoutGrid(doc, PAPER_PRESETS['a4'])
+      .pages.flat()
+      .flatMap((row) => (row.kind === 'text' ? [row.text] : []))
+      .join('\n');
+    expect(page).toContain('SURAT JALAN');
+    expect(page).toContain('Tempered glass 9D Samsung Galaxy A14');
+    expect(page).toMatch(/Jumlah barang\s+30/);
+    expect(page).not.toMatch(/Rp|15\.000|530\.000/);
+    for (const role of ['Penerima', 'Pengantar', 'Pengirim']) expect(page).toContain(role);
+  });
+});
+
 describe('the sale’s invoice', () => {
+  it('says how long a line’s warranty lasts beside its name', () => {
+    const [first, second] = SALE.lines;
+    const page = text(
+      { ...SALE, lines: [{ ...first!, warrantyDays: 7 }, second!] },
+      PAPER_PRESETS['a4'],
+    );
+    expect(page.replace(/\s+/g, ' ')).toContain('(Garansi sampai 16/12/2026)');
+    // Once on each of the two copies.
+    expect(page.match(/Garansi/g)).toHaveLength(2);
+  });
+
   it('never prints what was not paid as paid: a cancelled payment, or a bill an owner lowered', () => {
     const rows = (sale: InvoiceSale) => {
       const money = invoiceDocument(sale, HEADER).blocks.find((block) => block.kind === 'amounts');

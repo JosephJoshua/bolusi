@@ -1561,6 +1561,8 @@
       "tax": "Pajak"
     },
     "period": {
+      "today": "Hari ini",
+      "yesterday": "Kemarin",
       "thisMonth": "Bulan ini",
       "lastMonth": "Bulan lalu",
       "last7": "7 hari terakhir",

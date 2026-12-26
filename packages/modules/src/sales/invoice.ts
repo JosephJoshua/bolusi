@@ -2,12 +2,12 @@
 // printer (A4 or the dot-matrix form) like the repair slips: the buyer, every line with its
 // amount, the total, what was paid and what is still owed on bon with its due date. Built from the
 // sale as recorded, so a reprint matches the goods that left the store.
-import type { PrintBlock, PrintDocument, PrintHeader } from '@bolusi/core';
+import type { PrintBlock, PrintDocument, PrintField, PrintHeader } from '@bolusi/core';
 import { formatMoney } from '@bolusi/i18n';
 
 import { tsales } from './i18n.js';
 import type { SalePaket } from './paket.js';
-import { paketRows } from './receipt.js';
+import { paketRows, warrantyLine } from './receipt.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 
 export interface InvoiceSale {
@@ -20,6 +20,12 @@ export interface InvoiceSale {
     readonly name: string;
     readonly qty: number;
     readonly unitPrice: number;
+    /** Its warranty in days from the sale; 0 for none. */
+    readonly warrantyDays: number;
+    /** "Jasa": work, not a piece to take home. */
+    readonly service: boolean;
+    /** Pieces brought back since. */
+    readonly returned: number;
   }[];
   /** The lines less the discount, with its rounding. */
   readonly total: number;
@@ -38,22 +44,32 @@ export interface InvoiceSale {
   readonly dueAt: number | null;
 }
 
+/** Who bought and who sold, at the top of a paper for the buyer. */
+export function buyerFields(
+  sale: Pick<InvoiceSale, 'customerName' | 'customerPhone' | 'sellerName'>,
+): readonly PrintField[] {
+  return [
+    { label: tsales('sales.invoice.buyer'), value: sale.customerName },
+    ...(sale.customerPhone === null
+      ? []
+      : [{ label: tsales('sales.invoice.phone'), value: sale.customerPhone }]),
+    ...(sale.sellerName === null
+      ? []
+      : [{ label: tsales('sales.invoice.seller'), value: sale.sellerName }]),
+  ];
+}
+
+/** The line's name, with how long its warranty lasts when it has one. */
+function lineName(line: InvoiceSale['lines'][number], soldAt: number): string {
+  const warranty = warrantyLine(line, soldAt);
+  return warranty === null ? line.name : `${line.name} (${warranty})`;
+}
+
 export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDocument {
   // Total less returns, less what was taken off, less paid is what is owed, so the lines on paper always add up.
   const paid = Math.max(0, sale.total - sale.returnedAmount - sale.reducedAmount - sale.owed);
   const subtotal = sale.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
-  const buyer: PrintBlock = {
-    kind: 'fields',
-    fields: [
-      { label: tsales('sales.invoice.buyer'), value: sale.customerName },
-      ...(sale.customerPhone === null
-        ? []
-        : [{ label: tsales('sales.invoice.phone'), value: sale.customerPhone }]),
-      ...(sale.sellerName === null
-        ? []
-        : [{ label: tsales('sales.invoice.seller'), value: sale.sellerName }]),
-    ],
-  };
+  const buyer: PrintBlock = { kind: 'fields', fields: buyerFields(sale) };
   const table: PrintBlock = {
     kind: 'table',
     columns: [
@@ -68,7 +84,7 @@ export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDo
         title: null,
         rows: sale.lines.map((line, index) => [
           String(index + 1),
-          line.name,
+          lineName(line, sale.soldAt),
           String(line.qty),
           formatMoney(line.unitPrice),
           formatMoney(line.qty * line.unitPrice),

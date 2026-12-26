@@ -30,6 +30,7 @@ const bridge: DesktopBridge = {
     chooseReceipt: (printer) => electron.ipcRenderer.invoke('printers:choose-receipt', printer),
     setReceiptWidth: (width) => electron.ipcRenderer.invoke('printers:receipt-width', width),
     setOpensDrawer: (on) => electron.ipcRenderer.invoke('printers:opens-drawer', on),
+    setReceiptPrintsAlone: (on) => electron.ipcRenderer.invoke('printers:receipt-prints-alone', on),
     printReceipt: (bytes, jobName) =>
       electron.ipcRenderer.invoke('printers:receipt', bytes, jobName),
     pulseDrawer: (bytes, jobName) => electron.ipcRenderer.invoke('printers:drawer', bytes, jobName),

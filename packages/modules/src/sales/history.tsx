@@ -348,6 +348,25 @@ export interface SalesSearch {
  * customer who comes back without a receipt is found without stepping through the days. The day
  * shown is searched by its cashiers too.
  */
+/** Opens the sale whose number was scanned off its receipt; false when no sale here has it. */
+export function useSaleByNumber(
+  onSale: (saleId: string) => void,
+): (code: string) => Promise<boolean> {
+  const runtime = useSalesRuntime();
+  return async (code) => {
+    const number = code.trim().toUpperCase();
+    if (number === '' || number.length > 30) return false;
+    // The whole number comes first; part of one is for the search.
+    const [sale] = await runtime
+      .query('salesByNumber', { text: number, limit: 1 })
+      .then((page) => page.rows)
+      .catch(() => []);
+    if (sale?.saleNumber !== number) return false;
+    onSale(sale.id);
+    return true;
+  };
+}
+
 export function useSalesSearch(day: SalesDay, text: string): SalesSearch {
   const synonyms = useShopSynonyms();
   const wanted = text.trim();

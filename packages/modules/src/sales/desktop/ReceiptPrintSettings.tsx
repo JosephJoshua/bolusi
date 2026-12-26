@@ -79,6 +79,16 @@ export function ReceiptPrintSettings(): React.JSX.Element | null {
             testId={`${testId}.width`}
           />
         </div>
+        {settings.printsAlone === null ? null : (
+          <Switch
+            label={tsales('sales.receipt.alone')}
+            caption={tsales('sales.receipt.aloneHint')}
+            checked={settings.printsAlone}
+            onChange={settings.setPrintsAlone}
+            className="pb-2"
+            testId={`${testId}.alone`}
+          />
+        )}
         {settings.opensDrawer === null ? null : (
           <Switch
             label={tsales('sales.receipt.drawer')}

@@ -24,6 +24,8 @@ import {
 test('each quick period and a picked month cover store days up to today', () => {
   const today = '2026-12-09';
   const range = (key: string) => reportRange(reportPeriodOf(key), today);
+  expect(range('today')).toStrictEqual({ from: '2026-12-09', to: '2026-12-09' });
+  expect(range('yesterday')).toStrictEqual({ from: '2026-12-08', to: '2026-12-08' });
   expect(range('thisMonth')).toStrictEqual({ from: '2026-12-01', to: '2026-12-09' });
   expect(range('lastMonth')).toStrictEqual({ from: '2026-11-01', to: '2026-11-30' });
   expect(range('last7')).toStrictEqual({ from: '2026-12-03', to: '2026-12-09' });
@@ -409,7 +411,14 @@ test('Neraca saldo offers months and years, last year too, and a week open moves
     'thisYear',
     'lastYear',
   ]);
-  expect(reportPeriods('profit')).toStrictEqual(['thisMonth', 'lastMonth', 'last7', 'thisYear']);
+  expect(reportPeriods('profit')).toStrictEqual([
+    'today',
+    'yesterday',
+    'last7',
+    'thisMonth',
+    'lastMonth',
+    'thisYear',
+  ]);
   // In January an accountant asks for the whole year before.
   expect(reportRange(reportPeriodOf('lastYear'), '2027-01-08')).toStrictEqual({
     from: '2026-01-01',
@@ -419,6 +428,7 @@ test('Neraca saldo offers months and years, last year too, and a week open moves
   expect(reportPeriodFor('accountant', 'lastYear')).toBe('lastYear');
   expect(reportPeriodFor('profit', 'lastYear')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'last7')).toBe('thisMonth');
+  expect(reportPeriodFor('accountant', 'today')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'month:2026-10')).toBe('month:2026-10');
   expect(reportPeriodFor('profit', 'last7')).toBe('last7');
   // Any days: every report but those kept by month or year.

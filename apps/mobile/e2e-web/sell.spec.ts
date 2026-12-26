@@ -86,6 +86,10 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText('QR');
   const underQris = (await hold.boundingBox())!;
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  // One press is the exact cash; a note over it leaves its change.
+  await page.getByText('Uang pas', { exact: true }).first().click();
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.changeRow')).toHaveCount(0);
+  await shoot(page, 'checkout-exact');
   await fill(page, 'sales.sell.checkout.pay.line0.tendered', '1100000');
   const underCash = (await hold.boundingBox())!;
   expect([underCash.x, underCash.width]).toEqual([underQris.x, underQris.width]);
@@ -452,6 +456,18 @@ test('a Reseller takes goods on bon: part paid now, the rest owed and shown on t
   });
   await invoice.close();
   await shoot(page, 'history-invoice-printed');
+  const notePopup = page.waitForEvent('popup');
+  await tap(page, 'sales.history.sale.delivery');
+  const note = await notePopup;
+  await note.waitForLoadState();
+  await expect(note.getByText('SURAT JALAN').first()).toBeVisible();
+  await expect(note.getByText(/Rp\s?\d/)).toHaveCount(0);
+  await note.setViewportSize({ width: 900, height: 1200 });
+  await note.screenshot({
+    path: path.join(ARTIFACTS, `delivery-${test.info().project.name}.png`),
+    fullPage: true,
+  });
+  await note.close();
   // A return lowers the bon first: the form shows that part apart from what goes back.
   await tap(page, 'sales.history.sale.returnOpen');
   await page
@@ -926,7 +942,23 @@ test('the counter picks this phone’s Bluetooth receipt printer and prints a sa
   await expect(drawer.getByRole('switch')).not.toBeChecked();
   await drawer.click();
   await expect(drawer.getByRole('switch')).toBeChecked();
+  const alone = page.getByTestId('sales.receiptPrinter.alone').first();
+  await expect(alone.getByRole('switch')).not.toBeChecked();
+  await alone.click();
+  await expect(alone.getByRole('switch')).toBeChecked();
   await shoot(page, 'receipt-printer-picked');
+  // The next sale prints as it is saved: only a second copy is left to ask for.
+  await tap(page, 'sales.receiptPrinter.back');
+  await tap(page, 'settings-screen.back');
+  await tap(page, 'shell-tabs.sell');
+  await page
+    .getByTestId(/^sales\.sell\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.print').first()).toContainText('Cetak ulang');
 });
 
 test('the counter swaps a faulty tempered glass under warranty, and finds a past sale by its number', async ({

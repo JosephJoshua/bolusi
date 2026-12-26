@@ -112,6 +112,8 @@ import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
 import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
+import { useCanAddCustomer, useNewCustomer } from '../sale.js';
+import { NewCustomerFields } from './NewCustomerFields.js';
 import { SameNumber } from './SameNumber.js';
 import type { ExchangeStart } from '../sale-exchange.js';
 import { overSale, SaleDetailStep, type SaleStep } from './SalesHistory.js';
@@ -163,6 +165,7 @@ export interface CustomersSurfaceProps {
 
 type Shown =
   | { readonly kind: 'list' }
+  | { readonly kind: 'new'; readonly searched: string }
   | { readonly kind: 'pay'; readonly id: string }
   | { readonly kind: 'depositTake'; readonly id: string }
   | { readonly kind: 'depositBack'; readonly id: string }
@@ -233,7 +236,7 @@ export function CustomersSurface({
     }
     onRegisterStep?.({
       back: () =>
-        shown.kind === 'customer'
+        shown.kind === 'customer' || shown.kind === 'new'
           ? leavePage()
           : setShown(
               shown.kind === 'sale' && shown.over !== null
@@ -256,7 +259,18 @@ export function CustomersSurface({
           which={which}
           onWhich={setWhich}
           onOpen={(id) => setShown({ kind: 'customer', id })}
+          onNew={(searched) => setShown({ kind: 'new', searched })}
           testID={testID}
+        />
+      );
+    case 'new':
+      return (
+        <NewStep
+          chrome={chrome}
+          searched={shown.searched}
+          onBack={() => setShown({ kind: 'list' })}
+          onDone={(id) => setShown({ kind: 'customer', id })}
+          testID={`${testID}.new`}
         />
       );
     case 'customer':
@@ -390,6 +404,7 @@ function CustomerList({
   which,
   onWhich: setWhich,
   onOpen,
+  onNew,
   testID,
 }: {
   readonly chrome: ScreenChrome;
@@ -399,8 +414,11 @@ function CustomerList({
   readonly categories: readonly PriceCategoryRow[];
   readonly now: () => number;
   readonly onOpen: (customerId: string) => void;
+  /** "Tambah pelanggan", from what was searched for. */
+  readonly onNew: (searched: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
+  const canAdd = useCanAddCustomer();
   const followUps = useFollowUps(now);
   const dueRows = followUps.query.status === 'ready' ? followUps.query.data : NO_FOLLOW_UPS;
   const synonyms = useShopSynonyms();
@@ -493,7 +511,22 @@ function CustomerList({
   );
 
   return (
-    <AppShell title={place.title} syncChip={chrome.syncChip} avatar={chrome.avatar} testID={testID}>
+    <AppShell
+      title={place.title}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      bottomAction={
+        canAdd ? (
+          <Button
+            label={tsales('sales.customers.add')}
+            onPress={() => onNew(text)}
+            fill
+            testID={`${testID}.add`}
+          />
+        ) : undefined
+      }
+      testID={testID}
+    >
       {place.sections}
       <ListSearchBar
         value={text}
@@ -1399,6 +1432,49 @@ function JoinStep({
 }
 
 /** Fixing their name or number. */
+/** "Tambah pelanggan": the till's own form, opening the customer's page once saved. */
+function NewStep({
+  chrome,
+  searched,
+  onBack,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly searched: string;
+  readonly onBack: () => void;
+  readonly onDone: (customerId: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const { say } = useDoneNote();
+  const form = useNewCustomer(
+    (customer) => onDone(customer.id),
+    () => say(tsales('sales.customers.added')),
+    searched,
+  );
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.customers.newTitle')}
+      dirty={form.dirty}
+      onBack={onBack}
+      primaryLabel={tsales('sales.customerList.save')}
+      onPrimary={form.save}
+      primaryDisabled={!form.ready}
+      busy={form.runner.busy}
+      errorCode={form.runner.errorCode}
+      onClearError={form.runner.clearError}
+      testID={testID}
+    >
+      <NewCustomerFields
+        form={form}
+        holderAction={(name) => tsales('sales.customers.openHolder', { name })}
+        testID={testID}
+      />
+    </FlowScreen>
+  );
+}
+
 function EditStep({
   chrome,
   customerId,

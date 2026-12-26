@@ -34,12 +34,12 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { useMoneyRuntime } from '../../money/runtime.js';
 import { takesPayments } from '../customer-owed.js';
 import { BonPayDialog } from './BonPayDialog.js';
-import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel, useScanner } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import {
   useToastScope,
@@ -64,6 +64,7 @@ import {
   useDayOfSale,
   useSalesDay,
   type SaleToOpen,
+  useSaleByNumber,
   useSalesSearch,
   type SaleFlag,
 } from '../history.js';
@@ -72,7 +73,8 @@ import { roundingText } from '../cash-rounding.js';
 import { paketsSaving } from '../paket.js';
 import { hasAdjustments, paketLabel } from '../paket-copy.js';
 import { rowTime, type DaySaleRow } from '../queries.js';
-import { useSaleReceipt, type PrinterKind } from '../receipt-actions.js';
+import type { PrinterKind } from '../paper-output.js';
+import { useSaleReceipt } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
@@ -140,6 +142,21 @@ export function SalesHistoryPage({
     setChosen(next);
   });
   const search = useSalesSearch(history, view.text);
+  // A receipt's barcode opens its sale, wherever on the page the cursor stands.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const openNumber = useSaleByNumber((saleId) => {
+    setView(changeView(view, { text: '' }));
+    setSelected(saleId);
+  });
+  useScanner({
+    page: pageRef,
+    search: searchRef,
+    onScan: (code) => {
+      setView(changeView(view, { text: code }));
+      void openNumber(code);
+    },
+  });
   // A search has already picked its rows; the table only sorts and pages them.
   const searching = search.on;
   const listed = useMemo(() => (searching ? { ...view, text: '' } : view), [searching, view]);
@@ -255,10 +272,11 @@ export function SalesHistoryPage({
   );
 
   return (
-    <div className="flex min-h-0 flex-1" data-testid={testId}>
+    <div ref={pageRef} className="flex min-h-0 flex-1" data-testid={testId}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageHeader title={place.title} trail={place.trail} trailLabel={t('core.nav.trail')}>
           <SearchField
+            ref={searchRef}
             value={view.text}
             onChange={(text) => setView(changeView(view, { text }))}
             placeholder={tsales('sales.history.search')}

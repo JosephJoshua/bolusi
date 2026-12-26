@@ -1386,6 +1386,13 @@ checked by the server, and the whole sale works offline.
   later change covers only later sales. Riwayat penjualan opens any sale by its
   number. An approval for a return or cancel names the sale and its items, and the
   return shows who asked and who approved.
+- **At the till, and its papers** (Joseph, 2026-12-26): cash offers "Uang pas" and the next
+  notes up. The struk and Faktur name each item's last warranty day; the struk carries its sale
+  number as a barcode, which opens the sale when scanned in Riwayat penjualan. Each device
+  chooses whether a struk prints by itself after a sale (off at first); a reprint is always
+  asked for. "Surat jalan" lists the goods without prices, for the buyer to sign. Pelanggan
+  adds a customer with the till's own form, under the same right. Laporan opens "Hari ini"
+  and "Kemarin" too.
 - **AI order reading:** "Isi dari pesan" in the cart reads a pasted WhatsApp order
   or chat screenshot. The model only copies lines, quantities and colours; the
   device matches them with Bolusi's search and learns each buyer's words; a line that is

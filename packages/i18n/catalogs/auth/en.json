@@ -1561,6 +1561,8 @@
       "tax": "Tax"
     },
     "period": {
+      "today": "Today",
+      "yesterday": "Yesterday",
       "thisMonth": "This month",
       "lastMonth": "Last month",
       "last7": "7 days",

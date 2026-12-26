@@ -3672,6 +3672,7 @@ export function demoRepairRuntime(
   // reviewer sees the very page a phone would print. "Share" downloads the same page.
   let receiptPrinterId: string | null = null;
   let opensDrawer = false;
+  let printsAlone = false;
   let receiptWidth: 58 | 80 = 58;
   const labelSheets: LabelPrinter = {
     kind: 'sheet',
@@ -3737,6 +3738,11 @@ export function demoRepairRuntime(
         opensDrawer: () => Promise.resolve(opensDrawer),
         setOpensDrawer: (on) => {
           opensDrawer = on;
+          return Promise.resolve();
+        },
+        printsAlone: () => Promise.resolve(printsAlone),
+        setPrintsAlone: (on) => {
+          printsAlone = on;
           return Promise.resolve();
         },
         pulseDrawer: () => Promise.resolve(),

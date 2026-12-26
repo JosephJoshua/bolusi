@@ -28,6 +28,8 @@ export interface ReceiptStore {
 export interface ReceiptPrinter {
   /** The store as its receipts name it and their closing text, for a message that goes with one. */
   store(): Promise<ReceiptStore>;
+  /** "Cetak struk otomatis": a sale's receipt goes to the picked printer once it is saved. */
+  printsAlone(): Promise<boolean>;
   print(
     build: (header: PrintHeader, receiptNote: string | null) => ReceiptDocument,
   ): Promise<PrintResult>;

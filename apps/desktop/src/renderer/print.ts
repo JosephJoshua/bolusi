@@ -159,6 +159,8 @@ export function desktopPrinting(
         setWidth: (width) => printers.setReceiptWidth(width),
         opensDrawer: async () => (await printers.settings()).opensDrawer,
         setOpensDrawer: (on) => printers.setOpensDrawer(on),
+        printsAlone: async () => (await printers.settings()).receiptPrintsAlone,
+        setPrintsAlone: (on) => printers.setReceiptPrintsAlone(on),
         pulseDrawer: async (bytes, jobName) => {
           const result = await printers.pulseDrawer(bytes, jobName);
           if (!result.ok) throw new PrinterProblem(result.problem);

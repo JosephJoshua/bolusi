@@ -281,7 +281,9 @@
     "phoneInvalid": "Periksa nomor HP, contoh: 0812 3456 7890.",
     "save": "Simpan dan pilih",
     "sameNumber": "Nomor ini milik {name}.",
-    "pickHolder": "Pilih {name}"
+    "pickHolder": "Pilih {name}",
+    "openHolder": "Buka {name}",
+    "added": "Pelanggan ditambahkan."
   },
   "held": {
     "open": "Keranjang ditahan",
@@ -430,6 +432,9 @@
     "drawer": "Buka laci kas saat dibayar tunai",
     "drawerHint": "Untuk laci kas yang terhubung ke printer struk ini.",
     "drawerJob": "Buka laci kas",
+    "warranty": "Garansi sampai {date}",
+    "alone": "Cetak struk otomatis",
+    "aloneHint": "Struk langsung dicetak setelah penjualan disimpan.",
     "printerHint": "Struk penjualan dicetak di printer termal ini.",
     "failed": "Struk tidak tercetak. Coba lagi.",
     "printerGone": "{name} sudah tidak terpasang di komputer ini. Pilih printer struk lain.",
@@ -478,6 +483,7 @@
     "today": "Hari ini",
     "previousDay": "Sebelumnya",
     "nextDay": "Berikutnya",
+    "scan": "Pindai barcode struk",
     "search": "Cari nama atau nomor",
     "noneToday": "Belum ada penjualan hari ini.",
     "noneDay": "Tidak ada penjualan pada tanggal ini.",
@@ -847,6 +853,16 @@
     "issuedBy": "Hormat kami",
     "copyStore": "Untuk toko",
     "copyBuyer": "Untuk pembeli"
+  },
+  "delivery": {
+    "print": "Cetak surat jalan",
+    "printed": "Surat jalan dicetak.",
+    "failed": "Surat jalan gagal dicetak. Coba lagi.",
+    "jobName": "Surat jalan {number}",
+    "title": "SURAT JALAN",
+    "receivedBy": "Penerima",
+    "carriedBy": "Pengantar",
+    "sentBy": "Pengirim"
   },
   "deposit": {
     "label": "Titipan",

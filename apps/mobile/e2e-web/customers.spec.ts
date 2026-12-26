@@ -341,6 +341,32 @@ test('an order from their link is on the customer page, and back returns there',
   await expect(page.getByTestId('sales.sell.checkout.quote').first()).toBeVisible();
 });
 
+test('a new customer is added in Pelanggan, from what was searched for, and their page opens', async ({
+  page,
+}) => {
+  await openList(page, 'counter');
+  await page.getByTestId('sales.customers.search.field').first().fill('Yakobus Sroyer');
+  await tap(page, 'sales.customers.add');
+  await expect(page.getByTestId('sales.customers.new.name.field').first()).toHaveValue(
+    'Yakobus Sroyer',
+  );
+  // Someone here has the number already: their page is one tap away, and nobody is added twice.
+  await page.getByTestId('sales.customers.new.phone.field').first().fill('081299887766');
+  await expect(page.getByTestId('sales.customers.new.sameNumber').first()).toContainText(
+    'Yulianus Wenda',
+  );
+  await shoot(page, 'new-same-number');
+  await page.getByTestId('sales.customers.new.phone.field').first().fill('081234567890');
+  await shoot(page, 'new');
+  await tap(page, 'sales.customers.new.primary');
+  await expect(page.getByTestId('sales.customers.page').first()).toBeVisible();
+  await expect(page.getByText('Yakobus Sroyer').first()).toBeVisible();
+  await expect(
+    page.getByText('Pelanggan ditambahkan.').filter({ visible: true }).first(),
+  ).toBeVisible();
+  await shoot(page, 'new-page');
+});
+
 test('what a customer still comes for is on their page, and back from it returns there', async ({
   page,
 }) => {

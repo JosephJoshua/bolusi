@@ -67,12 +67,13 @@ import {
 import { PartForm } from '../../inventory/screens/PartForm.js';
 import { useNewItem } from '../new-item.js';
 import { PriceStep } from './ItemPrices.js';
+import { usePrintsAlone } from '../paper-output.js';
 import { useSaleReceipt } from '../receipt-actions.js';
 import { exchangeLine } from '../sale-exchange.js';
 import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from '../quote-list.js';
 import { QuoteActions } from './QuoteActions.js';
 import { ReceiptActions } from './ReceiptActions.js';
-import { SameNumber } from './SameNumber.js';
+import { NewCustomerFields } from './NewCustomerFields.js';
 import { BonSection } from './BonSection.js';
 import { KtpStep } from './CustomerKtp.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
@@ -1002,7 +1003,10 @@ function CustomerStep({
   const customers = useSaleCustomers(text.trim() === '' ? '' : settled);
   const rows = customers.status === 'ready' ? customers.data : [];
   const [adding, setAdding] = useState(false);
-  const form = useNewCustomer(sale, onDone);
+  const form = useNewCustomer((customer) => {
+    sale.setCustomer(customer);
+    onDone();
+  });
   if (adding) {
     return (
       <FlowScreen
@@ -1021,37 +1025,11 @@ function CustomerStep({
         onClearError={form.runner.clearError}
         testID={`${testID}.new`}
       >
-        <View style={styles.fields}>
-          <TextInput
-            label={tsales('sales.customers.name')}
-            value={form.name}
-            onChangeText={form.setName}
-            maxLength={200}
-            autoCapitalize="words"
-            autoFocus
-            testID={`${testID}.new.name`}
-          />
-          <View style={styles.phoneField}>
-            <TextInput
-              label={tsales('sales.customers.phone')}
-              value={form.phone}
-              onChangeText={form.setPhone}
-              keyboardType="phone-pad"
-              maxLength={40}
-              errorMessage={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
-              testID={`${testID}.new.phone`}
-            />
-            <Text style={styles.details}>{tsales('sales.customers.phoneHint')}</Text>
-          </View>
-          {form.holder === null ? null : (
-            <SameNumber
-              name={form.holder.name}
-              action={tsales('sales.customers.pickHolder', { name: form.holder.name })}
-              onAct={form.pickHolder}
-              testID={`${testID}.new.sameNumber`}
-            />
-          )}
-        </View>
+        <NewCustomerFields
+          form={form}
+          holderAction={(name) => tsales('sales.customers.pickHolder', { name })}
+          testID={`${testID}.new`}
+        />
       </FlowScreen>
     );
   }
@@ -1527,6 +1505,7 @@ function DoneStep({
   // Goods worth less than those brought back: the rest is handed over.
   const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
+  usePrintsAlone(done.saleId, receipt, printer);
   // It stands where the save was: the second tap of a double one must not take the change away
   // before it is read.
   const held = useJustOpened();
@@ -1724,7 +1703,6 @@ function QuoteSavedStep({
 }
 
 const styles = StyleSheet.create({
-  phoneField: { gap: space.xs },
   tools: { marginBottom: space.sm, gap: space.sm },
   quoteBanner: { marginBottom: space.md },
   quoteBuyer: { ...type.heading, color: color.text },
@@ -1801,7 +1779,6 @@ const styles = StyleSheet.create({
   // A list under a section's text, its rows' own padding lining their text up with it.
   bleed: { marginHorizontal: -space.lg },
   add: { marginTop: space.sm },
-  fields: { gap: space.lg },
   rowCategory: { ...type.caption, color: color.textMuted, fontWeight: '600' },
   line: { paddingVertical: space.md, gap: space.sm },
   lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },

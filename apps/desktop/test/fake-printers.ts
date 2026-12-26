@@ -25,6 +25,7 @@ export function fakePrinters(
   let receiptPrinter: string | null = null;
   let receiptWidth: 58 | 80 = 80;
   let opensDrawer = false;
+  let receiptPrintsAlone = false;
   const result = options.result ?? { ok: true };
   const installed = options.installed ?? ['EPSON LX-310', 'Microsoft Print to PDF'];
   return {
@@ -37,6 +38,7 @@ export function fakePrinters(
         receiptPrinter,
         receiptWidth,
         opensDrawer,
+        receiptPrintsAlone,
       }),
     choose: (name) => {
       printer = name;
@@ -63,6 +65,10 @@ export function fakePrinters(
     },
     setOpensDrawer: (on) => {
       opensDrawer = on;
+      return Promise.resolve();
+    },
+    setReceiptPrintsAlone: (on) => {
+      receiptPrintsAlone = on;
       return Promise.resolve();
     },
     printReceipt: vi.fn<PrintersBridge['printReceipt']>(() => Promise.resolve(result)),

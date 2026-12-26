@@ -27,8 +27,20 @@ const sale: ReceiptSale = {
   sellerName: 'Siti Rahayu',
   customerName: null,
   lines: [
-    { name: 'Tempered glass 9D Samsung Galaxy A14', qty: 2, unitPrice: 380_000, service: false },
-    { name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000, service: false },
+    {
+      name: 'Tempered glass 9D Samsung Galaxy A14',
+      qty: 2,
+      unitPrice: 380_000,
+      service: false,
+      warrantyDays: 0,
+    },
+    {
+      name: 'Softcase Apple iPhone 13 Biru',
+      qty: 1,
+      unitPrice: 150_000,
+      service: false,
+      warrantyDays: 0,
+    },
   ],
   total: 910_000,
   discount: 0,
@@ -69,12 +81,32 @@ describe('receiptDocument', () => {
     ]);
   });
 
+  test('says how long each line’s warranty lasts, and carries its number as a barcode', () => {
+    const covered: ReceiptSale = {
+      ...sale,
+      lines: [{ ...sale.lines[0]!, warrantyDays: 30 }, sale.lines[1]!],
+    };
+    const doc = receiptDocument(covered, header, null);
+    // Sold on 9 December, 19.53 in Papua: the last of the thirty days is 8 January.
+    expect(doc.items.map((item) => item.note)).toEqual(['Garansi sampai 08/01/2027', undefined]);
+    expect(doc.barcode).toBe('J-K7Q-0042');
+    const message = receiptMessage(covered, 'Toko Sorong Kota', null);
+    expect(message.match(/Garansi sampai/g)).toHaveLength(1);
+    expect(message).toContain('Rp\u00a0760.000\nGaransi sampai 08/01/2027');
+  });
+
   test('a QR paid twice shows both payments and the extra given back', () => {
     const twice: ReceiptSale = {
       ...sale,
       total: 150_000,
       lines: [
-        { name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000, service: false },
+        {
+          name: 'Softcase Apple iPhone 13 Biru',
+          qty: 1,
+          unitPrice: 150_000,
+          service: false,
+          warrantyDays: 0,
+        },
       ],
       payments: [
         { method: 'QRIS', amount: 150_000, tendered: null },
@@ -184,7 +216,13 @@ test('the store’s own closing text follows the return terms, which always stay
 });
 
 test('the pieces to take home leave Jasa out', () => {
-  const jasa = { name: 'Pasang tempered glass', qty: 1, unitPrice: 20_000, service: true };
+  const jasa = {
+    name: 'Pasang tempered glass',
+    qty: 1,
+    unitPrice: 20_000,
+    service: true,
+    warrantyDays: 0,
+  };
   const label = (lines: ReceiptSale['lines']) =>
     receiptDocument({ ...sale, lines }, header, null).totals[0];
   expect(label([...sale.lines, jasa])).toEqual({ label: 'Jumlah barang', amount: '3' });
