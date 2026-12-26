@@ -840,6 +840,66 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/search'),
   },
+  'POST /v1/chat/active': {
+    // Said and asked as the acting person, for a conversation that person is in.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/active',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ active: true }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/active'),
+  },
+  'POST /v1/chat/typing': {
+    // Said and asked as the acting person, for a conversation that person is in.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/typing',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({
+          conversationId: '00000000-0000-7000-8000-000000000001',
+          typing: true,
+        }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/typing'),
+  },
+  'POST /v1/chat/presence': {
+    // Said and asked as the acting person, for a conversation that person is in.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/presence',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ conversationId: '00000000-0000-7000-8000-000000000001' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/chat/presence'),
+  },
   'GET /v1/chat/people': {
     // Chat is read and written as the acting person; another business's person is not one of
     // this device's, so nothing of either business's talk is reached.

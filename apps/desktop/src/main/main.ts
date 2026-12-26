@@ -1,7 +1,7 @@
 // The Electron main process: one locked-down window for the counter screens (drawing its own title
 // bar, `window-chrome.ts`), and the offline core in its own utility process. The renderer gets no Node and no way to open other pages; the preload
-// gives it a few narrow calls (`bridge.ts`): printing, updates and a port to the core. Only `wa.me`
-// links open outside the app.
+// gives it a few narrow calls (`bridge.ts`): printing, updates and a port to the core. A web
+// address pressed in it opens in the PC's own browser.
 import {
   app,
   BrowserWindow,
@@ -100,7 +100,7 @@ function createWindow(): void {
   window.once('ready-to-show', () => window.show());
   reportFullscreen(window);
 
-  // The app is one page: nothing navigates it or opens another window. A link to a listed host
+  // The app is one page: nothing navigates it or opens another window. A web address
   // opens outside it, in the browser or the app that handles it (WhatsApp Desktop for wa.me).
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (opensExternally(url)) void shell.openExternal(url);

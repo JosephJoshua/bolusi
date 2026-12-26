@@ -38,7 +38,15 @@
  * capture wrapper resets the deadline on interaction so the lock fires on IDLE rather than on
  * elapsed time. The DECISION is still 14's — nothing here re-derives a deadline.
  */
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { View } from 'react-native';
 
 import { bootstrapI18n, writeDeviceLocale, type LocaleStorePort } from '../i18n.js';
@@ -129,6 +137,7 @@ import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 import type { LessonVoice, RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { ChatPhotoParts, StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import {
+  useStaffChatActive,
   useTick,
   type PhotoCapture,
   type ScanCode,
@@ -966,6 +975,9 @@ export function Root({
   useEffect(() => {
     if (lastSyncAt !== null) void chat?.sync();
   }, [chat, lastSyncAt]);
+  // Said to be here only as the person who unlocked, with the app in front and a connection.
+  const inFront = useSyncExternalStore(appState.subscribe, () => appState.current() === 'active');
+  useStaffChatActive(chat ?? null, inFront && syncRef.current?.isOffline() !== true);
 
   /**
    * The one-time notification ask: after someone unlocks on an enrolled device, so the sheet lands
