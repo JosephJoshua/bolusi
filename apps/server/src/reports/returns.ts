@@ -146,9 +146,10 @@ function ticketsOf(db: TenantDb, givenUp = false) {
       't.deviceImei',
       // Repaired by someone outside (Servis di luar), it is no technician of the store's own work.
       // One that came back free was not repaired there.
-      sql<string | null>`CASE WHEN EXISTS (
+      sql<boolean>`EXISTS (
         SELECT 1 FROM repair_outside_jobs j WHERE j.ticket_id = t.id AND (j.price IS NULL OR j.price > 0)
-      ) THEN NULL ELSE t.technician_id END`.as('technicianId'),
+      )`.as('doneOutside'),
+      't.technicianId',
       't.claimOfTicketId',
       't.outcome',
       't.createdAt',
@@ -167,7 +168,8 @@ type TicketRow = Awaited<ReturnType<ReturnType<typeof ticketsOf>['execute']>>[nu
 
 /**
  * Servisan as read, each held to whoever first finished it (as commission counts it): taking over a
- * phone already repaired takes neither the work nor its faults.
+ * phone already repaired takes neither the work nor its faults, and pressing Selesai on one repaired
+ * outside does not either.
  */
 async function finishedTickets(db: TenantDb, rows: readonly TicketRow[]): Promise<Ticket[]> {
   const finishers = await finishersOf(
@@ -176,6 +178,7 @@ async function finishedTickets(db: TenantDb, rows: readonly TicketRow[]): Promis
   );
   return rows.map((row) => {
     const ticket = ticketOf(row);
+    if (row.doneOutside) return ticket;
     return { ...ticket, technicianId: finishers.get(ticket.id) ?? ticket.technicianId };
   });
 }
@@ -194,7 +197,7 @@ function ticketOf(row: TicketRow): Ticket {
     brand: row.deviceBrand,
     model: row.deviceModel,
     imei: (row.deviceImei ?? '').trim(),
-    technicianId: row.technicianId,
+    technicianId: row.doneOutside ? null : row.technicianId,
     claimOf: row.claimOfTicketId,
     outcome: row.outcome,
     createdAt: Number(row.createdAt),
