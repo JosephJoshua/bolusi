@@ -1,7 +1,13 @@
 // Perkiraan uang over HTTP (reports/ahead.ts): what each module knows of money to come and go lands on
 // its day, only whoever keeps the books reads it, and the settings are the whole business's.
 import { NO_EXTRAS, payModule, payoutFigures } from '@bolusi/modules/pay';
-import type { AheadRes, AheadSettings, AheadSpendReq, AheadSpendRes } from '@bolusi/schemas';
+import {
+  storeDayOf,
+  type AheadRes,
+  type AheadSettings,
+  type AheadSpendReq,
+  type AheadSpendRes,
+} from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -897,4 +903,50 @@ test('one record written down late does not make a new store old enough to look 
   await late('moneyOwnerEntries');
   expect(before.ready).toBe(false);
   expect((await shop.ahead()).body).toMatchObject({ ready: false, weeks: before.weeks });
+});
+
+test('PPh final still to pay is counted on its day, for the whole business alone', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, storeB, by, id } = shop;
+  // Rp 1.000.000 a day at one store: November is Rp 30 juta, and December counts so far.
+  await usualWeeks(shop, storeA, 1_000_000, 200_000);
+  await usualWeeks(shop, storeB, 1_000, 1_000);
+  await h.idb.db
+    .insertInto('taxSettings')
+    .values({
+      tenantId,
+      form: 'personalPt',
+      pkp: false,
+      finalUntil: null,
+      updatedAt: String(NOW),
+      updatedBy: shop.p.ownerUserId,
+    })
+    .execute();
+  const taxes = async (storeId?: string) =>
+    (await shop.ahead(undefined, storeId)).body.coming.filter((one) => one.kind === 'tax');
+  const today = storeDayOf(NOW);
+  const soFar = Math.floor(((Number(today.slice(8)) - 1) * 1_001_000 * 5) / 1000);
+  const november = { kind: 'tax', name: null, count: 1, storeId: null, amount: 150_150 };
+  const december = { ...november, amount: soFar, dueOn: '2027-01-15' };
+  expect(await taxes()).toEqual([{ ...november, dueOn: '2026-12-15' }, december]);
+  // One store alone does not pay the business's tax.
+  expect(await taxes(storeA)).toEqual([]);
+
+  // Paid for November at either store: only December's is left.
+  const { createdAt, createdBy } = by(NOW - DAY);
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      id: id(),
+      tenantId,
+      storeId: storeB,
+      kind: 'tax_paid',
+      account: 'owner_capital',
+      amount: '150150',
+      taxMonth: '2026-11',
+      createdAt,
+      createdBy,
+    })
+    .execute();
+  expect(await taxes()).toEqual([december]);
 });

@@ -8,7 +8,7 @@ import { SYSTEM_ACCOUNT } from './constants.js';
  * The lines of a store's profit, in the order they are read: what came in (servisan charged, goods
  * sold at the counter, other money in, and what a Gudang earns on parts it sends at harga kirim),
  * then what it cost (parts used, goods sold, store costs, what banks kept of QRIS and card payments, pay, stock written off or found, cash
- * short or over at a count, equipment worn down over its months of use, and interest on loans).
+ * short or over at a count, equipment worn down over its months of use, interest on loans, and PPh final paid).
  */
 export const PROFIT_LINES = [
   'revenue',
@@ -24,6 +24,7 @@ export const PROFIT_LINES = [
   'cash',
   'depreciation',
   'interest',
+  'tax',
 ] as const;
 export type ProfitLine = (typeof PROFIT_LINES)[number];
 
@@ -44,6 +45,8 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.otherIncome]: 'otherIncome',
   // Store costs, and kasbon an owner wrote off.
   [SYSTEM_ACCOUNT.expense]: 'costs',
+  // Becomes a cost month by month (cost-months.ts).
+  [SYSTEM_ACCOUNT.prepaidCosts]: null,
   // Pay and commission, with what was held back of them for kasbon, when paid.
   [SYSTEM_ACCOUNT.salaries]: 'salaries',
   [SYSTEM_ACCOUNT.cashOverShort]: 'cash',
@@ -62,6 +65,7 @@ const LINE_OF_ACCOUNT = {
   [SYSTEM_ACCOUNT.loanPayable]: null,
   [SYSTEM_ACCOUNT.bankFees]: 'bankFees',
   [SYSTEM_ACCOUNT.interest]: 'interest',
+  [SYSTEM_ACCOUNT.incomeTax]: 'tax',
   [SYSTEM_ACCOUNT.openingBalance]: null,
   // Never posted to: a deposit payment's lines are on the deposit's and the sale's documents.
   [SYSTEM_ACCOUNT.customerDeposits]: null,

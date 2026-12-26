@@ -1152,6 +1152,16 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   await expect(page.getByTestId('reports-month')).toContainText('Belum ditutup');
 });
 
+test('Untuk akuntan: the jurnal and buku besar are one Excel file under the table', async ({
+  page,
+}) => {
+  await open(page, 'reports', 'accountant');
+  await page.getByTestId('reports-journal').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-journal');
+  await page.getByTestId('reports-journal-download').click();
+  await expect(page.getByText('disimpan di Unduhan')).toBeVisible();
+});
+
 test('Laporan: a report for a period and a store, each figure beside the period before', async ({
   page,
 }) => {
@@ -1248,7 +1258,10 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await page.getByTestId('beranda-sections').getByText('Untung per bulan').click();
   await expect(page.getByTestId('reports-table-months')).toContainText('Januari');
   await check(page, 'screens', 'reports-by-month');
-  await page.locator('[data-testid^="reports-table-months-"]').nth(1).click();
+  await page
+    .locator('[data-testid^="reports-table-months-"]:not([data-testid*="-download"])')
+    .nth(1)
+    .click();
   await expect(page.getByTestId('reports-month-lines')).toContainText('Laba bersih');
   await check(page, 'screens', 'reports-month-lines');
   await page.getByTestId('reports-month-lines.close').click();
@@ -1280,7 +1293,7 @@ test('Laporan: a report for a period and a store, each figure beside the period 
   await check(page, 'screens', 'reports-slow');
   // What went missing opens each count, lost Kiriman part and supplier credit.
   const loss = page
-    .locator('[data-testid^="reports-table-stockLosses-"]:not([data-testid$="-download"])')
+    .locator('[data-testid^="reports-table-stockLosses-"]:not([data-testid*="-download"])')
     .first();
   await loss.scrollIntoViewIfNeeded();
   await loss.click();

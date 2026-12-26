@@ -39,7 +39,7 @@ import {
   taxMethodOf,
 } from '@bolusi/modules/pay';
 import { AHEAD_PERMISSIONS, outsideJobsMoney } from '@bolusi/modules/repair';
-import { storeDayOf } from '@bolusi/schemas';
+import { monthBefore, storeDayOf } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
 import { readQuery, staffOf } from '../ai/app-reads.js';
@@ -51,6 +51,7 @@ import { dayFlows, moneyByAccount } from './cashflow.js';
 import { ledgerLines } from './ledger.js';
 import { customersOwing } from './reports.js';
 import { DAY_MS } from './tables.js';
+import { taxPayments } from './tax.js';
 
 /** A bill with no due date is expected this long after it was billed. */
 const NO_DUE_DAYS = 30;
@@ -111,7 +112,8 @@ const monthOfDay = (day: string): string => day.slice(0, 7);
 
 /** A known payment, with what the page says of it. */
 interface Coming extends KnownOut {
-  readonly storeId: string;
+  /** Null for what the business pays as one. */
+  readonly storeId: string | null;
   readonly name: string | null;
 }
 
@@ -364,6 +366,7 @@ async function recurringToCome(
         kind: 'recurring',
         dueOn,
         amount: cost.amount,
+        months: cost.everyMonths,
         storeId,
         name: cost.name,
       });
@@ -389,6 +392,28 @@ async function loansToCome(db: TenantDb, { storeIds, now }: Scope): Promise<Comi
     }
   }
   return coming;
+}
+
+/**
+ * The PPh final to pay by the days to come, the last month's late one included. The month still
+ * running owes what it comes to so far. It is the business's, so one store alone has none.
+ */
+async function taxToCome(db: TenantDb, { storeIds, now, whole }: Scope): Promise<Coming[]> {
+  if (!whole) return [];
+  const today = storeDayOf(now);
+  const until = addDays(today, FORECAST_DAYS);
+  // Older ones left unpaid stay on Pajak: they are no news of the coming days.
+  const from = monthBefore(monthOfDay(today));
+  return (await taxPayments(db, storeIds, today))
+    .filter((one) => one.paid === null && one.month >= from && one.dueOn <= until)
+    .map((one) => ({
+      id: `tax:${one.month}`,
+      kind: 'tax',
+      dueOn: one.dueOn,
+      amount: one.amount,
+      storeId: null,
+      name: null,
+    }));
 }
 
 /**
@@ -512,7 +537,9 @@ function comingLines(known: readonly Coming[], today: string): AheadRes['coming'
   for (const { kind, dueOn, amount, name, storeId, id } of known) {
     if (dueOn > until) continue;
     const key =
-      kind === 'recurring' || kind === 'loan' ? id : `${kind}:${dueOn}:${storeId}:${name ?? ''}`;
+      kind === 'recurring' || kind === 'loan'
+        ? id
+        : `${kind}:${dueOn}:${storeId ?? ''}:${name ?? ''}`;
     const line = lines.get(key);
     lines.set(key, {
       kind,
@@ -536,6 +563,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
     ...(await payToCome(db, scope, settings.payday ?? PAYDAY_MONTH_END)),
     ...(await recurringToCome(db, scope)),
     ...(await loansToCome(db, scope)),
+    ...(await taxToCome(db, scope)),
     ...(await outsideToPay(db, scope)),
   ];
   const input: ForecastInput = {
@@ -590,7 +618,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
           ...(bill?.name == null ? {} : { name: bill.name }),
           ...(step.until === undefined ? {} : { until: step.until }),
           storeIds:
-            bill !== undefined
+            bill !== undefined && bill.storeId !== null
               ? [bill.storeId]
               : step.kind === 'pickup' || step.kind === 'owing' || step.kind === 'idle'
                 ? largestFirst(lying[step.kind].byStore)
@@ -599,7 +627,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
       }),
       settings,
       whole: scope.whole,
-      suggestedSafe: scope.whole ? suggestedSafe(forecast) : null,
+      suggestedSafe: scope.whole ? suggestedSafe(forecast, known) : null,
     },
   };
 }
