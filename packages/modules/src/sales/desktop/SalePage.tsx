@@ -683,6 +683,11 @@ function DonePane({
         )}
         {done.bon > 0 ? (
           <p className="tabular text-body text-text" data-testid={`${pane}.bon`}>
+            {done.exchange === null && done.total > done.bon ? (
+              <span className="block font-semibold">
+                {tsales('sales.exchange.paid', { amount: formatMoney(done.total - done.bon) })}
+              </span>
+            ) : null}
             {tsales('sales.done.bon', {
               amount: formatMoney(done.bon),
               name: done.customerName ?? '',
@@ -961,9 +966,13 @@ function CartPane({
             </div>
           ) : null}
         </div>
-        <span className="text-body font-semibold text-primary">
-          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
-        </span>
+        {sale.heldByQr ? null : (
+          <span className="text-body font-semibold text-primary">
+            {tsales(
+              sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
+            )}
+          </span>
+        )}
       </button>
       {/* "Tukar barang": whose goods this cart replaces and what they are worth. */}
       {sale.exchange === null ? null : (
@@ -1168,7 +1177,20 @@ function CartPane({
                 data-testid={`${pane}.exchangePays`}
               >
                 <span className="text-text-muted">{tsales('sales.exchange.line')}</span>
-                <span className="tabular text-text">{`−${formatMoney(sale.exchange.pays)}`}</span>
+                <span className="tabular text-text">{`−${formatMoney(sale.exchange.pays + sale.exchange.left)}`}</span>
+              </div>
+            )}
+            {sale.exchange === null || sale.exchange.left === 0 || sale.exchange.blocked ? null : (
+              <div
+                className="flex items-baseline justify-between border-t border-border py-3"
+                data-testid={`${pane}.exchangeBack`}
+              >
+                <span className="text-body font-semibold text-text">
+                  {tsales('sales.exchange.doneBack')}
+                </span>
+                <span className="tabular text-body font-semibold text-text">
+                  {formatMoney(sale.exchange.left)}
+                </span>
               </div>
             )}
             {sale.exchange === null ||

@@ -239,7 +239,8 @@
   "hint": {
     "bonEmpty": "Isi jumlah bon.",
     "depositOver": "Kurangi pemakaian titipan.",
-    "cashBesideBon": "Uang tunai sudah diterima. Kurangi jumlah bon.",
+    "cashBesideBon": "Tunai sudah diterima. Ubah bon jadi {amount}.",
+    "cashNoBon": "Tunai sudah cukup. Matikan bon.",
     "overpaid": "Pembayaran melebihi total. Kurangi jumlahnya.",
     "bonTooLarge": "Bon melebihi sisa tagihan.",
     "bonOverRoom": "Bon melebihi sisa batas bon pelanggan.",
@@ -653,7 +654,7 @@
     "fromSale": "Pengganti barang dari {number}",
     "drop": "Batalkan tukar",
     "pick": "Pilih barang pengganti",
-    "cheaperWhat": "Barang baru lebih murah {amount}. Tambah barang, atau minta pemilik atau Manajer menyimpannya.",
+    "cheaperNext": "Tambah barang, atau minta pemilik atau Manajer menyimpan.",
     "dueNow": "Dibayar sekarang",
     "lessBy": "Lebih murah {amount}",
     "saved": "Tukar barang disimpan",

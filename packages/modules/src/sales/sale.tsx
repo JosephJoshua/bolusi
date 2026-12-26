@@ -1450,7 +1450,7 @@ export function saleHintKey(
       break;
   }
   // Neither is put right by the bon: said first.
-  if (sale.exchange?.blocked === true) return 'sales.exchange.cheaper';
+  if (sale.exchange?.blocked === true) return 'sales.exchange.cheaperNext';
   // A QR the customer can still pay: it is paid, or cancelled, before anything else.
   if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
   switch (sale.bon.status) {
@@ -1505,8 +1505,16 @@ export function saleHint(
   ) {
     return tsales('sales.hint.short', { amount: formatMoney(entry.remaining) });
   }
-  if (key === 'sales.exchange.cheaper') {
-    return tsales(key, { amount: formatMoney(sale.exchange?.rest ?? 0) });
+  if (key === 'sales.hint.cashBesideBon') {
+    // What is in hand beyond what the bon leaves to pay; cash counted out short of its line is only that.
+    const inHand = sale.payment.lines.reduce((sum, line) => {
+      const amount = rupiah(line.amount) ?? 0;
+      const cash = rupiah(line.tendered) ?? 0;
+      return sum + (cash > 0 && (amount === 0 || cash < amount) ? cash : amount);
+    }, 0);
+    const over = inHand - Math.max(0, entry.paid - entry.overpaid);
+    const bon = sale.bon.applied - over;
+    return bon > 0 ? tsales(key, { amount: formatMoney(bon) }) : tsales('sales.hint.cashNoBon');
   }
   return tsales(key);
 }

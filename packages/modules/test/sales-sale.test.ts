@@ -11,7 +11,10 @@ import { initI18n } from '@bolusi/i18n';
 import { cashBackAfter, handCashBack } from '../src/sales/sale-cancel.js';
 import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
 import { SALES_OP } from '../src/sales/constants.js';
-import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
+import enCatalog from '../src/sales/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/sales/i18n/id.json' with { type: 'json' };
+import { registerSalesCatalog } from '../src/sales/i18n.js';
+import { paidUpByQr, saleHint, saleHintKey } from '../src/sales/sale.js';
 import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '../src/money/constants.js';
 import { DEPOSIT_METHOD } from '../src/money/payment-entry.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
@@ -1114,7 +1117,9 @@ describe('a cart paid by QR before it is rung up', () => {
   });
 
   test('cash counted out beside a bon that takes everything asks for a smaller bon', () => {
-    const sale = (tendered: string, blocking = 0) =>
+    initI18n({ locale: 'id' });
+    registerSalesCatalog({ id: idCatalog, en: enCatalog });
+    const sale = (tendered: string, blocking = 0, amount = 0) =>
       ({
         lines: [{}],
         total: 70_000,
@@ -1123,14 +1128,18 @@ describe('a cart paid by QR before it is rung up', () => {
         payment: {
           paidByQr: 0,
           qris: { blocking, pending: 0 },
-          lines: [{ key: 'a', account: CASH_ACCOUNT, amount: '0', tendered }],
-          entry: { payments: [], paid: 0, overpaid: 0, problems: { a: 'amount' } },
+          lines: [{ key: 'a', account: CASH_ACCOUNT, amount: String(amount), tendered }],
+          entry: { payments: [], paid: amount, overpaid: amount, problems: { a: 'amount' } },
         },
         discount: { status: 'none' },
         bon: { status: 'ok', applied: 70_000 },
         exchange: null,
       }) as unknown as Parameters<typeof saleHintKey>[0];
     expect(saleHintKey(sale('50000'))).toBe('sales.hint.cashBesideBon');
+    expect(saleHint(sale('50000'))).toBe('Tunai sudah diterima. Ubah bon jadi Rp\u00a020.000.');
+    // The line may still stand at the whole total: only the cash counted out is in hand.
+    expect(saleHint(sale('50000', 0, 70_000))).toContain('Rp\u00a020.000');
+    expect(saleHint(sale('100000'))).toBe('Tunai sudah cukup. Matikan bon.');
     expect(saleHintKey(sale(''))).toBe('sales.hint.payment');
     // A QR the customer can still pay comes before any of it.
     expect(saleHintKey(sale('50000', 1))).toBe('sales.hint.qrOpen');

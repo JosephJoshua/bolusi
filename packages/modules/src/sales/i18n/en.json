@@ -239,7 +239,8 @@
   "hint": {
     "bonEmpty": "Enter the bon amount.",
     "depositOver": "Lower the amount from the deposit.",
-    "cashBesideBon": "Cash was received. Lower the bon amount.",
+    "cashBesideBon": "Cash was received. Change the bon to {amount}.",
+    "cashNoBon": "The cash is enough. Turn the bon off.",
     "overpaid": "Payments come to more than the total. Lower an amount.",
     "bonTooLarge": "Bon cannot be more than what is still due.",
     "bonOverRoom": "Bon is above what is left of the customer’s bon limit.",
@@ -653,7 +654,7 @@
     "fromSale": "Replaces goods from {number}",
     "drop": "Cancel exchange",
     "pick": "Pick replacement goods",
-    "cheaperWhat": "The new goods cost {amount} less. Add another item, or ask the owner or a manager to save this exchange.",
+    "cheaperNext": "Add items, or ask the owner or a Manajer to save.",
     "dueNow": "To pay now",
     "lessBy": "{amount} less",
     "saved": "Exchange saved",

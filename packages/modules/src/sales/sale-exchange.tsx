@@ -150,7 +150,7 @@ export function exchangeLine(exchange: CartExchange): {
   const { draft } = exchange;
   if (exchange.blocked) {
     return {
-      message: tsales('sales.exchange.cheaperWhat', { amount: formatMoney(exchange.rest) }),
+      message: tsales('sales.exchange.cheaper', { amount: formatMoney(exchange.rest) }),
       tone: 'warning',
     };
   }

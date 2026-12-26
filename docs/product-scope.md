@@ -1321,7 +1321,11 @@ checked by the server, and the whole sale works offline.
   none of it. Whoever sells may do it within the 7 days, since no money leaves the drawer; Jasa is
   never swapped. Goods worth less leave the rest on the old sale, so only an owner, or a Manajer
   within their refund limit, saves that swap; its cash goes back in the same step. The new goods
-  keep the 7 days of the first sale, and a refund limit counts what came off along the swaps.
+  keep the 7 days of the first sale, and a refund limit counts what came off along the swaps. (a
+  bon lowered by them too). A "Titipan" given back counts toward the limit per store day.
+  Recorded 2026-12-26: a penawaran already sold elsewhere still stands for a cart paid by QR before
+  that, or rung up on a phone that had not heard of it. Struk and Faktur name the money still to be
+  given back ("Belum dikembalikan").
   As built (gaps from the Olsera audit, 2026-12-10): a category is made "Kategori jasa" when
   it is created (fixed after); its items keep no stock, so they sell, cancel and return with
   no stock movement, never count in stock lists, opname, low stock or orders, and take no

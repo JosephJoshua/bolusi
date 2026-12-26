@@ -664,9 +664,11 @@ function CustomerLine({
           </Text>
         ) : null}
       </View>
-      <Text style={styles.customerAction}>
-        {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
-      </Text>
+      {sale.heldByQr ? null : (
+        <Text style={styles.customerAction}>
+          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -1419,9 +1421,17 @@ function CheckoutStep({
         {sale.exchange === null || sale.exchange.pays === 0 ? null : (
           <AmountRow
             label={tsales('sales.exchange.line')}
-            value={-sale.exchange.pays}
+            value={-(sale.exchange.pays + sale.exchange.left)}
             signed
             testID={`${testID}.exchangePays`}
+          />
+        )}
+        {sale.exchange === null || sale.exchange.left === 0 || sale.exchange.blocked ? null : (
+          <AmountRow
+            label={tsales('sales.exchange.doneBack')}
+            value={sale.exchange.left}
+            strong
+            testID={`${testID}.exchangeBack`}
           />
         )}
         {sale.exchange === null || sale.exchange.due === null || sale.exchange.due === 0 ? null : (
@@ -1572,6 +1582,9 @@ function DoneStep({
         )}
         {done.bon > 0 ? (
           <Text style={styles.bonLine} testID={`${testID}.bon`}>
+            {done.exchange === null && done.total > done.bon
+              ? `${tsales('sales.exchange.paid', { amount: formatMoney(done.total - done.bon) })}\n`
+              : null}
             {tsales('sales.done.bon', {
               amount: formatMoney(done.bon),
               name: done.customerName ?? '',
