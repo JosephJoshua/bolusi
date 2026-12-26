@@ -283,8 +283,10 @@ test('"Info pesan" names who has read and who has not, not someone who came late
       ),
     }),
   });
-  const readers = (state: ChatState) =>
-    readerNames(state, timelineOf(state, EARLY)[0]!, namesOf(state));
+  const readers = (state: ChatState) => {
+    const { read, waiting } = readerNames(state, timelineOf(state, EARLY)[0]!, namesOf(state));
+    return { read: read.map(({ name }) => name), waiting: waiting.map(({ name }) => name) };
+  };
   expect(readers(base)).toEqual({ read: ['Ani', 'Citra'], waiting: [] });
   expect(readers(at(4, 0))).toEqual({ read: ['Ani'], waiting: ['Citra'] });
   expect(readers(at(6, 6))).toEqual({ read: ['Ani'], waiting: [] });

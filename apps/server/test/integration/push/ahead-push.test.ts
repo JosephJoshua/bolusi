@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
 import { isSameShortage, sendDueMornings } from '../../../src/push/ahead-push.js';
 import { InMemorySyncCoalescer, NO_LIVE_CONNECTIONS } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import {
@@ -45,6 +46,7 @@ const sweep = (tenantId: string) =>
       pushPort: port,
       liveConnections: NO_LIVE_CONNECTIONS,
       coalescer: new InMemorySyncCoalescer(),
+      chatPacer: new ChatPacer(),
       receiptScheduler: { schedule: () => undefined },
       now: () => clock,
     },

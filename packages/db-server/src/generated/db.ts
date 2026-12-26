@@ -1768,6 +1768,7 @@ export interface PurchasingSupplierWords {
 }
 
 export interface PushTokens {
+  chatTone: string | null;
   deviceId: string;
   expoPushToken: string;
   id: string;

@@ -26,6 +26,8 @@ function actions() {
     send: vi.fn(() => 'm1'),
     edit: vi.fn(),
     setDraft: vi.fn(),
+    stage: vi.fn(),
+    filesGone: vi.fn(() => false),
     markRead: vi.fn(),
     typing: vi.fn(),
     loadOlder: vi.fn(() => Promise.resolve('none')),

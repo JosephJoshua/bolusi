@@ -682,11 +682,12 @@ function CounterPages({
   const unreadChats = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
     chat === undefined ? 0 : unreadTotal(chat.state()),
   );
+  // Null until fetched: what waited before they signed in is not new.
   const newMessages = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
-    chat === undefined ? 0 : unreadMessages(chat.state()),
+    chat?.fetched() === true ? unreadMessages(chat.state()) : null,
   );
   const groupsAdded = useSyncExternalStore(chat?.subscribe ?? NO_CHAT, () =>
-    chat === undefined ? 0 : newGroups(chat.state()).length,
+    chat?.fetched() === true ? newGroups(chat.state()).length : null,
   );
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
   const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
@@ -1460,6 +1461,7 @@ function CounterPages({
       }
     },
     practising,
+    page.kind === 'chat',
   );
   const pushNonce = pushOpened?.nonce ?? null;
   const storesReady = storeSwitch.list.status === 'ready';

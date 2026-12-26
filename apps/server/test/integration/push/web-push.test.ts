@@ -13,6 +13,7 @@ import {
   sendSyncWake,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import { deleteTokenForDevice } from '../../../src/push/receipts.js';
 import { readError } from '../../helpers/http.js';
@@ -48,6 +49,7 @@ function deps(): PushDeliveryDeps {
     pushPort: port,
     liveConnections: NO_LIVE_CONNECTIONS,
     coalescer: new InMemorySyncCoalescer(),
+    chatPacer: new ChatPacer(),
     receiptScheduler: { schedule: () => undefined },
     now: () => h.clock.now(),
   };

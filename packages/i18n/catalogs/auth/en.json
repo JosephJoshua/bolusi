@@ -2287,7 +2287,8 @@
       "taskTaken": "{name} already made this message a task.",
       "closed": "You are no longer in “{title}”.",
       "closedPlain": "You are no longer in one of your chats.",
-      "closedDraft": "Not sent: “{text}”."
+      "closedDraft": "Not sent: “{text}”.",
+      "closedFiles": "{what} had not been sent and has been deleted."
     },
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
     "older": "Show earlier messages",

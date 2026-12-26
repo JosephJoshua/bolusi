@@ -4,10 +4,12 @@
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import {
   faceOf,
+  forwardGone,
   lineActions,
   lineReacts,
   reactionCounts,
   namesOf,
+  peerAbout,
   peerGone,
   personFace,
   titleMatches,
@@ -880,6 +882,9 @@ function InboxRow({
               {entry.time}
             </span>
           </span>
+          {entry.about === null ? null : (
+            <OverflowText text={entry.about} className="text-small text-text-muted" />
+          )}
           <span className="flex items-center gap-1.5">
             {entry.tick === null || draft !== null || typing !== null ? null : (
               <Tick tick={entry.tick} />
@@ -1347,11 +1352,13 @@ function Room({
   if (conversation === undefined) return null;
   const title = conversationTitle(conversation, state.userId, names);
   // One short line: who is typing must not change the height of the header.
-  const subtitle =
+  const there =
     presenceText(presence, conversation.kind, names, now) ??
     (conversation.kind === 'direct'
       ? conversationSubtitle(conversation)
       : t('auth.chat.members', { count: conversation.members.length }));
+  const subtitle =
+    [peerAbout(talk)(conversation), there].filter((part) => part !== null).join(' · ') || null;
   const closed = peerGone(talk, conversation);
   const hasOlder = state.loaded.get(conversationId)?.hasOlder ?? false;
 
@@ -1363,7 +1370,7 @@ function Room({
   const unpin = (messageId: string): void => {
     controller.pin(messageId, false);
     say(t('auth.chat.pins.removed'), () => {
-      controller.pin(messageId, true);
+      controller.pin(messageId, true, true);
       return Promise.resolve();
     });
   };
@@ -2282,13 +2289,15 @@ function Bubble({
             <CircleAlert size={14} aria-hidden className="shrink-0" />
             {entry.refusal}
           </span>
-          <Button
-            label={retryLabel(line)}
-            variant="text"
-            size="sm"
-            edge="end"
-            onClick={() => onAct('retry', entry)}
-          />
+          {forwardGone(line) ? null : (
+            <Button
+              label={retryLabel(line)}
+              variant="text"
+              size="sm"
+              edge="end"
+              onClick={() => onAct('retry', entry)}
+            />
+          )}
           <Button
             label={t('auth.chat.discard')}
             variant="dangerText"

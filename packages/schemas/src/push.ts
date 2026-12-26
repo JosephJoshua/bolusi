@@ -22,3 +22,49 @@
 export function pushChannelId<C extends string>(category: C): `bolusi.${C}` {
   return `bolusi.${category}`;
 }
+
+/**
+ * What pops up over the screen with its sound: a message or a task in Chat, a request waiting for a
+ * decision, and a reminder the person asked for. Everything else arrives quietly in the list.
+ */
+export const URGENT_PUSH_CATEGORIES = ['chat', 'approval', 'reminder'] as const;
+export type UrgentPushCategory = (typeof URGENT_PUSH_CATEGORIES)[number];
+
+export function isUrgentPush(category: string): category is UrgentPushCategory {
+  return URGENT_PUSH_CATEGORIES.some((urgent) => urgent === category);
+}
+
+/** "Nada pesan": the phone's own sound, one of the app's, or none (it still vibrates). */
+export const CHAT_TONES = ['phone', 'ting', 'tetes', 'denting', 'ketuk', 'silent'] as const;
+export type ChatTone = (typeof CHAT_TONES)[number];
+
+/** The sound file the app carries for a tone (apps/mobile/assets/sounds); null for the two others. */
+export function chatToneFile(tone: ChatTone): string | null {
+  return tone === 'phone' || tone === 'silent' ? null : `chat_${tone}.wav`;
+}
+
+/**
+ * The channel a phone that reports its tone shows a category on. Android fixes a channel's
+ * importance and sound when it is made, so what pops up has its own id, apart from the quiet
+ * `pushChannelId` it replaced, and each chat tone is a channel of its own.
+ */
+export function phoneChannelId(category: string, tone: ChatTone): string {
+  if (category === 'chat') return `bolusi.chat.${tone}`;
+  return isUrgentPush(category) ? `bolusi.${category}.popup` : pushChannelId(category);
+}
+
+/**
+ * What marks the one notification a chat has on a phone, so a newer message takes its place and the
+ * app can take it away once the chat is read.
+ */
+export function chatNoticeTag(conversationId: string): string {
+  return `chat.${conversationId}`;
+}
+
+/** The chat a notification's tag or identifier stands for, or null for any other notification. */
+export function chatOfNoticeTag(tag: string): string | null {
+  return /^chat\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(tag)?.[1] ?? null;
+}
+
+/** The actions under a chat message on someone's own phone (expo-notifications category id). */
+export const CHAT_ACTIONS = 'chat_message';

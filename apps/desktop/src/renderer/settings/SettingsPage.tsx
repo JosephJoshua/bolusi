@@ -71,6 +71,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CounterPerson } from '../Counter.js';
 import { useToastScope } from '@bolusi/modules/screen-kit';
 import { MediaSettings } from '../media-choice.js';
+import { ChatSoundSwitch } from '../chat-sound.js';
 import { StartWithWindows } from '../startup.js';
 import { useAppVersion } from '../updates.js';
 import { BrowserAlertsSettings } from '../browser-push.js';
@@ -606,6 +607,7 @@ function ComputerPanel({
           <BrowserAlertsSettings alerts={alerts} />
         </Card>
       )}
+      <ChatSoundSwitch />
       <PrintSettings />
       <ReceiptPrintSettings />
       <MediaSettings />

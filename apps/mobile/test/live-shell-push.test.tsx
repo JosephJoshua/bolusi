@@ -131,6 +131,11 @@ function fakePushRegistration(): {
         lastRegistered = token;
         return Promise.resolve();
       },
+      phone: async () => ({
+        platform: 'android' as const,
+        chatTone: 'ting' as const,
+        personalUserId: null,
+      }),
       now: () => 1_726_000_000_000,
       postToken: (token) => {
         posts.push({ deviceId: app.deviceId, actingUserId, token });

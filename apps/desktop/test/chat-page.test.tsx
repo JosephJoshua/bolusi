@@ -24,6 +24,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -450,4 +451,36 @@ describe('a group the person was just added to, opened from its notice', () => {
     expect(screen.queryByTestId(`${T}.room`)).toBeNull();
     expect(screen.getByTestId(`${T}.list`)).toBeTruthy();
   });
+});
+
+it('a message sent on whose original was deleted is only thrown away, never sent again', () => {
+  const state = demoChatState(NOW);
+  const refused = (n: number, forwardOf: string | null) => ({
+    change: {
+      type: 'message.send' as const,
+      changeId: `c${String(n)}`,
+      messageId: `m${String(n)}`,
+      conversationId: DEMO_CHAT_DIRECT,
+      body: 'Nomor rekening toko',
+      media: [],
+      card: null,
+      replyTo: null,
+      mentions: [],
+      announcement: false,
+      forwardOf,
+      sentAt: NOW,
+    },
+    refused: 'notFound' as const,
+    title: null,
+  });
+  const buttons = (forwardOf: string | null) => {
+    page(controllerOf({ ...state, outbox: [refused(1, forwardOf)] }), DEMO_CHAT_DIRECT);
+    const names = within(screen.getByTestId(`${T}.refused`))
+      .getAllByRole('button')
+      .map((one) => one.textContent);
+    cleanup();
+    return names;
+  };
+  expect(buttons(null)).toHaveLength(2);
+  expect(buttons('gone')).toEqual(['Hapus']);
 });

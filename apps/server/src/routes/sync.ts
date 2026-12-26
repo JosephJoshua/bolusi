@@ -18,6 +18,8 @@ import {
 } from '@bolusi/schemas';
 
 import { requireDevice } from '../auth/principal.js';
+import { chatActive, type ChatTypingBoard } from '../chat/presence.js';
+import { directRooms } from '../chat/service.js';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import {
@@ -67,7 +69,11 @@ const DECOY_PIN_VERIFIER: PinVerifier = {
   asOf: { timestamp: 0, deviceId: '00000000-0000-4000-8000-000000000000', seq: 0 },
 };
 
-export function createSyncRouter(deps: ServerDeps) {
+export function createSyncRouter(
+  deps: ServerDeps,
+  /** Whoever waits on who is there in a chat hears of a person signing out. */
+  board: Pick<ChatTypingBoard, 'stir'>,
+) {
   return (
     new Hono<AppEnv>()
       .post('/push', zJson(zPushRequest), async (c) => {
@@ -364,9 +370,18 @@ export function createSyncRouter(deps: ServerDeps) {
         const device = requireDevice(c);
         const token = c.req.header(PERSON_SESSION_HEADER);
         if (token !== undefined) {
-          await deps.forTenant(device.tenantId, (db) =>
-            endPersonSession(db, { token, deviceId: device.deviceId, now: deps.now() }),
-          );
+          const rooms = await deps.forTenant(device.tenantId, async (db) => {
+            const now = deps.now();
+            const { tenantId, deviceId } = device;
+            const userId = await endPersonSession(db, { token, deviceId, now });
+            if (userId === null) return [];
+            // Locked, the device can no longer say as them that they left.
+            const actor = { tenantId, userId, deviceId };
+            return (await chatActive(db, actor, deviceId, false, now))
+              ? directRooms(db, userId)
+              : [];
+          });
+          for (const room of rooms) board.stir(room);
         }
         return c.body(null, 204);
       })

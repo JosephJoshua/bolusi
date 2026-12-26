@@ -21,6 +21,7 @@ import {
   sendSummaryReady,
   type PushDeliveryDeps,
 } from '../../../src/push/fanout.js';
+import { ChatPacer } from '../../../src/push/chat-pace.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
 import type { ReceiptScheduler } from '../../../src/push/receipts.js';
@@ -53,6 +54,7 @@ function deps(): PushDeliveryDeps {
     pushPort: port,
     liveConnections: NO_LIVE_CONNECTIONS,
     coalescer: new InMemorySyncCoalescer(),
+    chatPacer: new ChatPacer(),
     receiptScheduler: scheduler,
     now: () => h.clock.now(),
   };
