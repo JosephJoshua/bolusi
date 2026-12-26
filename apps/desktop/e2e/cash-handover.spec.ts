@@ -91,7 +91,7 @@ for (const [width, height] of [
     await check(`missing-${size}`);
     await page.getByTestId('repair.desk.attention.handover.open.settle').click();
     const dialog = 'money.desk.checks.settleDialog';
-    await expect(page.getByTestId(`${dialog}.effect`)).toContainText('kasbon');
+    await expect(page.getByTestId(`${dialog}.effect`)).toContainText('berutang');
     await check(`settle-${size}`);
     await page.getByTestId(`${dialog}.reason`).fill('Uang tidak sampai');
     await page.getByTestId(`${dialog}.submit`).click();
