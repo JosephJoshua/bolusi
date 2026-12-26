@@ -9,7 +9,7 @@ import { clsx } from 'clsx';
 import { RefreshCw, Smartphone } from 'lucide-react';
 
 import { CORE_EVENTS, type HandoffEvent, type HandoffOpened } from '../core/api.js';
-import type { Client } from '../main/rpc.js';
+import type { CoreClient } from './core-client.js';
 import { connectToCore, hasCoreBridge } from './core-client.js';
 
 /** The core's side of the phone handoff (core/handoff.ts), as the window calls it. */
@@ -34,7 +34,7 @@ export interface HandoffBridge {
 export function windowHandoff(): HandoffBridge | undefined {
   if (!hasCoreBridge()) return undefined;
   const live = connectToCore().then((core) => (core.mode === 'live' ? core.client : null));
-  const withClient = async <T,>(use: (client: Client) => Promise<T>, none: T): Promise<T> => {
+  const withClient = async <T,>(use: (client: CoreClient) => Promise<T>, none: T): Promise<T> => {
     const client = await live;
     return client === null ? none : use(client);
   };

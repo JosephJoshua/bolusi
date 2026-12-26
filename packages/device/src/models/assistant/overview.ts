@@ -68,15 +68,19 @@ export interface UnpricedParts {
  */
 export type OverviewPlace = CardPlace | 'price';
 
-/** Where a whole card opens; a part to price opens from the card's unpriced list instead. */
-export type CardPlace = 'kas' | 'board' | 'late' | 'parts' | 'low' | 'bills';
+/**
+ * Where a whole card opens; a part to price opens from the card's unpriced list instead. `history` is
+ * Kas on Riwayat, day by day, for money that moved over a week or a month.
+ */
+export type CardPlace = 'kas' | 'history' | 'board' | 'late' | 'parts' | 'low' | 'bills';
 
-function placeOf(card: OverviewCard): CardPlace | null {
+function placeOf(card: OverviewCard, period: OverviewPeriod): CardPlace | null {
   const warned = (card.aside?.total ?? 0) > 0;
   switch (card.id) {
     case 'payments':
-    case 'cash':
     case 'costs':
+      return period === 'today' ? 'kas' : 'history';
+    case 'cash':
       return 'kas';
     case 'open':
       return warned ? 'late' : 'board';
@@ -333,8 +337,10 @@ export function overviewModel(res: OverviewRes, period: OverviewPeriod): Overvie
         card.previous,
         card.previous === null ? '' : capitalized(than(period, card.previous)),
       );
-      const place = here ? placeOf(card) : there !== null && placeOf(card) === 'kas' ? 'kas' : null;
-      const store = place === 'kas' ? there : null;
+      const own = placeOf(card, period);
+      const inKas = own === 'kas' || own === 'history';
+      const place = here ? own : there !== null && inKas ? 'kas' : null;
+      const store = inKas ? there : null;
       return {
         id: card.id,
         figure: { ...figure, key: card.id },

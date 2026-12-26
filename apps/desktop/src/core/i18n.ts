@@ -16,6 +16,9 @@ import {
 import { registerInventoryCatalog } from '@bolusi/modules/inventory';
 import enInventoryCatalog from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
 import idInventoryCatalog from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
+import { registerMoneyCatalog } from '@bolusi/modules/money';
+import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
+import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '@bolusi/modules/purchasing';
 import enPurchasingCatalog from '@bolusi/modules/purchasing/i18n/en.json' with { type: 'json' };
 import idPurchasingCatalog from '@bolusi/modules/purchasing/i18n/id.json' with { type: 'json' };
@@ -37,6 +40,8 @@ export function initCoreI18n(): void {
   registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
   // So does a refused Kiriman, opname, order, bill or return ("Kiriman TR-…").
   registerInventoryCatalog({ id: idInventoryCatalog, en: enInventoryCatalog });
+  // Laporan names the store's built-in cost categories here ("Bensin & transportasi").
+  registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
   registerPurchasingCatalog({ id: idPurchasingCatalog, en: enPurchasingCatalog });
 }
 

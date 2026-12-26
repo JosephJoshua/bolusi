@@ -32,8 +32,8 @@ import type {
   CoreVideoOutcome,
   SessionView,
 } from '../core/api.js';
-import { CORE_EVENTS } from '../core/api.js';
-import type { Client } from '../main/rpc.js';
+import { CORE_EVENTS, type CoreMethod } from '../core/api.js';
+import type { CoreClient } from './core-client.js';
 
 import {
   compressPhoto,
@@ -68,10 +68,12 @@ function captured(outcome: CoreCaptureOutcome): CapturedMedia {
 }
 
 export function createCoreRepairRuntime(deps: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly session: Pick<SessionView, 'permissions' | 'colleaguePermissions' | 'limits'>;
   readonly userId: string;
   readonly storeName: string;
+  /** Another store open for a visit. */
+  readonly visiting: boolean;
   readonly capture: PcCapture;
   readonly statusSite: string;
   /**
@@ -85,7 +87,7 @@ export function createCoreRepairRuntime(deps: {
     deps.askDecision?.(about) ?? Promise.resolve(false);
   /** A module's `run`, through the core, asking for the approval PIN when a decision needs it. */
   const runVia =
-    (method: string) =>
+    (method: CoreMethod) =>
     (name: string, input: unknown, from?: CommandFrom): Promise<never> =>
       retryAfterDecision(
         () =>
@@ -99,7 +101,7 @@ export function createCoreRepairRuntime(deps: {
     const limit = deps.session.limits[permission];
     return limit === undefined ? 0 : limit;
   };
-  const call = <T>(method: string, ...args: readonly unknown[]): Promise<T> =>
+  const call = <T>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
     client.call<T>(method, userId, ...args);
 
   const printing: RepairPrinting = desktopPrinting(
@@ -292,6 +294,7 @@ export function createCoreRepairRuntime(deps: {
     sales,
     ticketSyncStatuses: (ticketIds) => call('repair.ticketSyncStatuses', ticketIds),
     technicians: () => call('repair.technicians'),
+    visiting: deps.visiting,
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
     automaticStatus: () => call('repair.automaticStatus'),
     customerReplies: (ticketId) => call('repair.customerReplies', ticketId),

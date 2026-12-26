@@ -26,6 +26,7 @@ import {
   attentionTime,
   describeAttentionRequest,
   readAttention,
+  requestsToAnswer,
 } from '../src/repair/attention.js';
 import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
 import { TWO_DEVICE_KEYS } from '../src/repair/below-list-flags.js';
@@ -72,6 +73,16 @@ function runtime(): { readonly rt: RepairRuntime; readonly pages: number[] } {
   } as unknown as RepairRuntime;
   return { rt, pages };
 }
+
+test('the count on Mulai leaves out a request above what this person may allow', () => {
+  const asked = [
+    { id: 'small', canDecide: true, limitedBy: 'p', counted: 40_000 },
+    { id: 'large', canDecide: true, limitedBy: 'p', counted: 60_000 },
+    { id: 'own', canDecide: false, limitedBy: 'p', counted: 10_000 },
+  ] as unknown as ApprovalRow[];
+  expect(requestsToAnswer(asked, () => 50_000).map((row) => row.id)).toEqual(['small']);
+  expect(requestsToAnswer(asked, () => 0)).toEqual([]);
+});
 
 describe('Perlu dicek', () => {
   test('reads the servisan of every request, a page of ids at a time', async () => {

@@ -7,7 +7,8 @@
 // apart; restock with and without a nota; supplier returns; a supplier's Titip jual counted in,
 // sold, lost, taken back, repriced and paid; store costs, owner's draws and their
 // voids; bank deposits found or missing on the statement; blind drawer counts that come out short
-// or over; kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
+// or over; phones repaired by someone outside; bank money moved to the drawer; loans and equipment;
+// kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
 // them counted in, short or whole, settles what never came, and is paid. Whatever the walk, the
 // books must hold together:
 //
@@ -138,6 +139,8 @@ interface Ticket {
   /** How the DP was paid: cash, or the customer's Titipan, where a cancel gives it back. */
   readonly dpFrom: 'cash' | 'customer_deposits';
   stage: 'received' | 'repaired' | 'cancelled' | 'done';
+  /** Repaired elsewhere first, which started the work. */
+  started: boolean;
   /** How it ended before it went home: what a handover taken back returns it to. */
   outcome: 'repaired' | 'cancelled';
   /** A handover taken back once: the next one charges nothing more. */
@@ -466,6 +469,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   /** Cash moves an owner may void, and bank deposits still to be found on the statement. */
   const moves: { id: string; kind: 'expense' | 'income' | 'withdrawal'; amount: number }[] = [];
   const banked: { id: string; amount: number }[] = [];
+  /** Bank money put in the drawer, which the owner may take back, and loans with what is still owed. */
+  const bankMoves: { id: string; amount: number; fee: number }[] = [];
+  const loans: { id: string; left: number }[] = [];
   let costsToday = 0;
   let receipts = 0;
   /** Who is signed in at the counter; nobody once the owner changed the Kasir's role there. */
@@ -1325,6 +1331,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           customerId,
           dpFrom,
           stage: 'received',
+          started: false,
           outcome: 'repaired',
           undone: false,
         });
@@ -1355,10 +1362,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           benchOnline = false;
         }
         await tech('repair')('claimTicket', { ticketId: ticket.id });
-        await tech('repair')('startWork', {
-          ticketId: ticket.id,
-          beforePhotos: [await photo(bench)],
-        });
+        const wasStarted = ticket.started;
+        if (!wasStarted) {
+          await tech('repair')('startWork', {
+            ticketId: ticket.id,
+            beforePhotos: [await photo(bench)],
+          });
+        }
         const part = rnd.pick(partItems);
         await tech('inventory')('takePart', {
           itemId: part.id,
@@ -1386,10 +1396,67 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           await bench.call('session.lock');
           await signIn(bench, technician, TECH_PIN);
           note(`  ${ticket.number} repaired${where}, role changed by ${how}, ${decision}`);
-          if (decision === 'decline') return true;
+          if (decision === 'decline') {
+            // The counter may take parts for a servisan in work, so the part stands on its own there.
+            if (wasStarted && how === 'person') stock.set(part.id, stock.get(part.id)! - 1);
+            return true;
+          }
         } else note(`  ${ticket.number} repaired with ${part.name}${where}`);
         stock.set(part.id, stock.get(part.id)! - 1);
         ticket.stage = 'repaired';
+        return true;
+      },
+    },
+    {
+      // Servis di luar: someone else repairs it, for a price said when it comes back or later, paid
+      // from the drawer in one go, in part or not yet.
+      name: 'send a phone out',
+      weight: 1.5,
+      async run() {
+        const here = tickets.filter((one) => one.stage === 'received');
+        if (here.length === 0) return false;
+        const ticket = rnd.pick(here);
+        await asCashier();
+        const repair = kasir('repair');
+        await repair('sendDeviceOut', {
+          ticketId: ticket.id,
+          to: 'Pak Budi',
+          note: 'IC power',
+          photo: await photo(counter),
+        });
+        ticket.started = true;
+        const price = rnd.int(1, 6) * 10_000;
+        const said = rnd.chance(0.5);
+        await repair('takeDeviceBack', { ticketId: ticket.id, price: said ? price : null });
+        const jobs = async () =>
+          (await read(counter, 'repair', 'outsideJobs', { ticketId: ticket.id })) as unknown as {
+            id: string;
+            price: number | null;
+            paid: number;
+          }[];
+        const job = (await jobs()).at(-1)!;
+        if (!said) {
+          await repair('priceOutsideJob', { ticketId: ticket.id, jobId: job.id, price });
+        }
+        const paid = rnd.pick([0, price / 2, price]);
+        if (paid > 0 && costsToday + paid <= 300_000 && cash >= paid) {
+          const { entryId } = (await kasir('money')('moveCash', {
+            kind: 'expense',
+            amount: paid,
+            reason: 'Servis luar Pak Budi',
+            account: null,
+            receipt: await photo(counter, (receipts += 1)),
+            outsideJob: job.id,
+          })) as { entryId: string };
+          moves.push({ id: entryId, kind: 'expense', amount: paid });
+          costsToday += paid;
+          cash -= paid;
+          const after = (await jobs()).find((one) => one.id === job.id)!;
+          if (after.price !== price || after.paid !== paid) {
+            surprises.push(`outside job ${JSON.stringify(after)}, not ${price} with ${paid} paid`);
+          }
+        }
+        note(`  ${ticket.number} out and back for ${String(price)}, paid ${String(paid)}`);
         return true;
       },
     },
@@ -2018,6 +2085,88 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
+      // The owner's money in the bank: into the drawer, or taken back out of it, with the bank's fee.
+      name: 'move bank money',
+      weight: 1,
+      async run() {
+        const last = bankMoves.pop();
+        await asOwner();
+        if (last !== undefined && cash >= last.amount && rnd.chance(0.4)) {
+          await ownerAt('money')('voidBankMove', { entryId: last.id, reason: 'Salah catat' });
+          cash -= last.amount;
+          inBank += last.amount + last.fee;
+          note(`  bank move ${String(last.amount)} voided`);
+          return true;
+        }
+        const amount = rnd.int(1, 5) * 100_000;
+        const fee = rnd.pick([0, 2_500, 6_500]);
+        const { id } = (await ownerAt('money')('moveBankMoney', {
+          from: bank,
+          to: 'cash',
+          amount,
+          fee,
+        })) as { id: string };
+        bankMoves.push({ id, amount, fee });
+        cash += amount;
+        inBank -= amount + fee;
+        note(`  ${String(amount)} from bank to drawer, fee ${String(fee)}`);
+        return true;
+      },
+    },
+    {
+      // Pinjaman and peralatan, entered in the owners' book and never on a store device.
+      name: 'loan or equipment',
+      weight: 0.7,
+      async run() {
+        await asOwner();
+        const record = async (entry: object) =>
+          (await ownerAt('money')('recordBookEntry', { entry })) as { id: string };
+        const loan = loans.find((one) => one.left > 0);
+        if (loan !== undefined && rnd.chance(0.7)) {
+          const amount = Math.min(loan.left, rnd.int(1, 4) * 250_000);
+          const interest = rnd.int(0, 3) * 10_000;
+          const own = rnd.chance(0.3);
+          await record({
+            kind: 'loan_paid',
+            loanId: loan.id,
+            amount,
+            interest,
+            source: own ? 'owner' : bank,
+          });
+          loan.left -= amount;
+          if (!own) inBank -= amount + interest;
+          note(
+            `  loan paid ${String(amount)} and ${String(interest)}${own ? ' by the owner' : ''}`,
+          );
+          return true;
+        }
+        if (rnd.chance(0.5)) {
+          const amount = rnd.int(2, 8) * 500_000;
+          const { id } = await record({
+            kind: 'loan_received',
+            name: 'KUR BRI',
+            amount,
+            source: bank,
+          });
+          loans.push({ id, left: amount });
+          inBank += amount;
+          note(`  borrowed ${String(amount)}`);
+          return true;
+        }
+        const amount = rnd.int(2, 9) * 100_000;
+        await record({
+          kind: 'equipment_bought',
+          name: 'Solder',
+          amount,
+          source: bank,
+          lifeMonths: 12,
+        });
+        inBank -= amount;
+        note(`  equipment ${String(amount)}`);
+        return true;
+      },
+    },
+    {
       name: 'void a cash move',
       weight: 1,
       async run() {
@@ -2072,6 +2221,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         // A void of a move from before the count would change what the count found: the walk
         // voids only moves the drawer has not been counted since.
         moves.length = 0;
+        bankMoves.length = 0;
         for (const sale of sales) sale.counted = true;
         note(`  counted ${String(counted)} (${String(off)})`);
         return true;
@@ -2877,4 +3027,5 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     Number(supplierBook['owed']) + titip.money.owed,
   );
   expect(assets['asset.advances'] ?? 0, breakdown).toBe(kasbon);
+  expect(debts['debt.loans'] ?? 0, breakdown).toBe(loans.reduce((sum, one) => sum + one.left, 0));
 }, 900_000);

@@ -140,6 +140,11 @@ export function KasHome({
       setView({ kind: 'void', entry: target.entry, cancelling: false });
       return;
     }
+    if (target.kind === 'history') {
+      setHistoryDay(null);
+      setView({ kind: 'history' });
+      return;
+    }
     setView({ ...target, returns: true });
   });
   const returnRef = useRef(onReturn);

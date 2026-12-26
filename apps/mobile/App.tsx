@@ -1952,6 +1952,15 @@ function AppScreens(props: AppProps): React.JSX.Element {
             <PracticeProgress userId={userId} name={name} ask={ask} />
           </RepairRuntimeProvider>
         );
+  /** Jual on its counter, whichever of its sections was left open. */
+  const openCounter = useCallback(
+    (returnTo: HomeTab | null = null): void => {
+      askNonce.current += 1;
+      setSellOpen({ nonce: askNonce.current, target: 'sale' });
+      selectTab('sell', returnTo);
+    },
+    [selectTab],
+  );
   const openStartJob = useCallback(
     (job: StartJob): void => {
       switch (job) {
@@ -1964,7 +1973,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
           openStartList('pickup');
           return;
         case 'sell':
-          selectTab('sell', 'start');
+          openCounter('start');
           return;
         case 'closeKas':
           askNonce.current += 1;
@@ -2732,6 +2741,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
       const nonce = askNonce.current;
       switch (place) {
         case 'kas':
+          selectTab('kas', 'beranda');
+          return;
+        case 'history':
+          setKasOpen({ nonce, target: { kind: 'history' } });
           selectTab('kas', 'beranda');
           return;
         case 'board':
@@ -4287,7 +4300,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                               runtime={moneyRuntime}
                                               now={props.clock ?? systemClock.now}
                                               cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
-                                              onOpenSell={() => selectTab('sell')}
+                                              onOpenSell={() => openCounter()}
                                               syncChip={homeSyncChip}
                                               avatar={storeAvatar}
                                               visiting={visiting}

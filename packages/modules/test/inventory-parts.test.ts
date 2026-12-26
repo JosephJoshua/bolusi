@@ -531,6 +531,50 @@ describe('the parts list and counts', () => {
     }
   });
 
+  test('a part taken or put back offline stands after the counter gave the servisan to someone else', async () => {
+    const { early, late, lcd, s, both } = await twoPhones(6317);
+    await early.runInventory('takePart', { itemId: lcd, qty: 2, use: s.use }, early.technicianId);
+    await early.runInventory(
+      'putBackPart',
+      { itemId: lcd, qty: 1, use: s.use },
+      early.technicianId,
+    );
+    const [take, back] = (await early.ownOps()).slice(-2);
+    await late.run(
+      'assignTechnician',
+      { ticketId: s.ticketId, technicianId: late.technician2Id },
+      late.cashierId,
+    );
+    const staff = { holdsPermission: () => Promise.resolve(false) };
+    // Made while it was theirs.
+    await expect(late.checkRule(take!, undefined, staff)).resolves.toBeUndefined();
+    // Made after it was given away: only a phone that had not heard of that may still say so.
+    const after = { ...take!, timestamp: Number.MAX_SAFE_INTEGER };
+    await expectRefused(
+      late.checkRule(after, undefined, staff),
+      'PERMISSION_DENIED',
+      'repair.refusal.partsNotYours',
+    );
+    const [given] = (await late.ownOps()).slice(-1);
+    const unheard = {
+      ...staff,
+      unheardFrom: (types: readonly string[]) =>
+        Promise.resolve(types.includes(given!.type) ? given!.timestamp : null),
+    };
+    await expect(late.checkRule(after, undefined, unheard)).resolves.toBeUndefined();
+    // Someone who never held it gains nothing by not having heard.
+    await expectRefused(
+      late.checkRule({ ...after, userId: late.zeroUserId }, undefined, unheard),
+      'PERMISSION_DENIED',
+      'repair.refusal.partsNotYours',
+    );
+    await late.deliverPulled(take!, 5000);
+    await expect(late.checkRule(back!, undefined, staff)).resolves.toBeUndefined();
+    await late.deliverPulled(back!, 5001);
+    await early.deliverPulled(given!, 5002);
+    expect(await both()).toStrictEqual([4, 4]);
+  });
+
   test('a part taken after Buka lagi stands once the servisan moved on; one after HP hilang does not', async () => {
     const h = await harness(6315);
     const lcd = await addItem(h, 'LCD', 5);

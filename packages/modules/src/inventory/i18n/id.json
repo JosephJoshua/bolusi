@@ -293,6 +293,7 @@
     "title": "Arsipkan barang ini?",
     "message": "Barang tidak bisa diambil lagi untuk servisan. Riwayatnya tetap ada.",
     "stock": "Barang ini masih punya stok: {stores}.",
+    "waited": "Barang ini masih ditunggu {count} pelanggan.",
     "here": "{count} di toko ini",
     "there": "{count} di {store}",
     "unread": "Stok di toko lain belum bisa dibaca.",

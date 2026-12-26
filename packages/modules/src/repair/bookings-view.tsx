@@ -4,7 +4,7 @@
 // form that makes or changes one. Screens only draw it.
 import { formatDay, formatDayInText, formatDayTimeInText, formatTime } from '@bolusi/i18n';
 import { storeDayBounds, type StoreHours } from '@bolusi/schemas';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import {
   useActionRunner,
@@ -350,12 +350,18 @@ export function useBookings(now: () => number, openedId: string | null = null): 
   const all = useWithParts(query.status === 'ready' ? query.data : NONE, now);
   const count = (one: BookingFilter): number =>
     all.filter((row) => FILTER_OF[row.status] === one).length;
+  // The list that held the booking when it was opened: answering or cancelling it moves the booking,
+  // not the person looking at it.
+  const openedIn = useRef<{ readonly id: string; readonly filter: BookingFilter } | null>(null);
   const opened = all.find((row) => row.id === openedId);
+  if (opened !== undefined && openedIn.current?.id !== opened.id) {
+    openedIn.current = { id: opened.id, filter: FILTER_OF[opened.status] };
+  }
   // Customers waiting for an answer come first, until someone looks elsewhere.
   const filter =
     picked ??
-    (opened !== undefined
-      ? FILTER_OF[opened.status]
+    (openedId !== null && openedIn.current?.id === openedId
+      ? openedIn.current.filter
       : count('requests') > 0
         ? 'requests'
         : 'upcoming');

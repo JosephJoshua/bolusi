@@ -214,8 +214,18 @@ describe('DeviceBundleSchema — the server→client bundle boundary (task 161; 
         rolesSnapshot: [{ ...VALID_BUNDLE.rolesSnapshot[0], permissionIds: ['NotAPermissionId'] }],
       }).success,
     ).toBe(false);
-    // .strict rejects an injected extra key on the top-level object.
-    expect(DeviceBundleSchema.safeParse({ ...VALID_BUNDLE, evil: '<script>' }).success).toBe(false);
+  });
+
+  test('a field from a newer server is dropped, not refused: the staff list still lands', () => {
+    const [user] = VALID_BUNDLE.users;
+    const parsed = DeviceBundleSchema.parse({
+      ...VALID_BUNDLE,
+      later: 'x',
+      store: { ...VALID_BUNDLE.store, later: 1 },
+      users: [{ ...user, later: { deep: true } }],
+      rolesSnapshot: [{ ...VALID_BUNDLE.rolesSnapshot[0], later: [] }],
+    });
+    expect(parsed).toStrictEqual(DeviceBundleSchema.parse(VALID_BUNDLE));
   });
 
   test('a limit set from before stock opname and kasbon reads both as Rp 0', () => {

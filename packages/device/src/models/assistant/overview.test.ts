@@ -148,6 +148,17 @@ test("this device's store opens its lists, another store only its Kas", () => {
   expect(every.cards.every((card) => card.store === null)).toBe(true);
 });
 
+test('money of a week or a month opens Riwayat, where past days are, not today', () => {
+  const store = overviewModel(demoOverview('week', null), 'week').stores.find(
+    (one) => one.name === 'Toko Sorong Kota',
+  )!;
+  for (const period of ['week', 'month'] as const) {
+    const { cards } = overviewModel(demoOverview(period, store.id), period);
+    const places = Object.fromEntries(cards.map((card) => [card.id, card.place]));
+    expect(places).toMatchObject({ payments: 'history', costs: 'history', cash: 'kas' });
+  }
+});
+
 test("at the Gudang, what the stores owe it opens nothing: it is no bill of the Gudang's", () => {
   const every = demoOverview('today', null);
   const sentani = overviewModel(every, 'today').stores.find((s) => s.name === 'Toko Sorong Kota')!;

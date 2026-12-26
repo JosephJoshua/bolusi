@@ -11,6 +11,7 @@ import { sql } from 'kysely';
 
 import { monthOf } from '../src/pay/index.js';
 import { readTakenBackStoreJobs } from '../src/repair/below-list-flags.js';
+import { claimPutIntoRusak } from '../src/repair/claim-reason.js';
 import { REPAIR_OP } from '../src/repair/constants.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -667,6 +668,38 @@ describe('what the other store hears after the phone is handed back', () => {
     await handedLater(second, theirs);
     await sync(second);
     expect((await ticketOf(first, ticketId)).storeJob).toMatchObject({ price: PRICE });
+  });
+
+  test('a failed part its own servisan put into Rusak counts for the first store’s claim', async () => {
+    const { first, second, server, sync, ticketId, theirs } = await handedBack(7221);
+    const { itemId } = (await second.runInventory(
+      'addItem',
+      { name: 'IC', code: null, fits: [] },
+      second.storeOwnerId,
+    )) as { itemId: string };
+    await second.runInventory(
+      'countStock',
+      { counts: [{ itemId, counted: 2 }] },
+      second.storeOwnerId,
+    );
+    const keep = () => claimPutIntoRusak(server.db, { tenantId: first.tenantId, ticketId });
+    expect(await keep()).toBe(false);
+    const { ticketNumber } = await ticketOf(second, theirs);
+    const use = { kind: 'repair_ticket', id: theirs, label: ticketNumber };
+    await second.run('undoHandover', { ticketId: theirs, reason: 'Salah' }, second.ownerId);
+    await second.run(
+      'startWork',
+      { ticketId: theirs, beforePhotos: [second.photo(31)] },
+      second.technicianId,
+    );
+    await second.runInventory('takePart', { itemId, qty: 1, use }, second.technicianId);
+    await second.runInventory(
+      'putBackPart',
+      { itemId, qty: 1, use, rusak: true, note: 'Mati', cause: 'supplier' },
+      second.technicianId,
+    );
+    await sync(second);
+    expect(await keep()).toBe(true);
   });
 
   test('a price typed while its bill was withdrawn stands again when a later bill is', async () => {

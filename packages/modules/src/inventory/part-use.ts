@@ -29,6 +29,8 @@ export interface PartUseCheck {
   readonly holdsPermission: OpRuleContext<unknown>['holdsPermission'];
   /** Up to when the op's device knew the server's records (`OpRuleContext.deviceSyncedAt`). */
   readonly deviceSyncedAt?: number | null;
+  /** When a change the op's device had not heard of was made (`OpRuleContext.unheardFrom`). */
+  readonly unheardFrom?: OpRuleContext<unknown>['unheardFrom'];
 }
 
 export interface PartUseTarget {

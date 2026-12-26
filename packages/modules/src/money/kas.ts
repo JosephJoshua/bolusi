@@ -1549,11 +1549,12 @@ export interface CostPrefill {
 }
 
 /**
- * What another place may open on Kas: Tutup kas, Uang keluar filled in (a Tanya AI draft), a
- * record to cancel (`void`), or one only to read (`record`).
+ * What another place may open on Kas: Tutup kas, Riwayat on today, Uang keluar filled in (a Tanya AI
+ * draft), a record to cancel (`void`), or one only to read (`record`).
  */
 export type KasOpenTarget =
   | { readonly kind: 'count' }
+  | { readonly kind: 'history' }
   | { readonly kind: 'move'; readonly prefill: CostPrefill }
   | { readonly kind: 'void'; readonly entry: MoneyEntryRow }
   | { readonly kind: 'record'; readonly entry: MoneyEntryRow };
