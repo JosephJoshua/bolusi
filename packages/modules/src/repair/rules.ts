@@ -132,7 +132,7 @@ import { openStoreJob, storeJobHere, storeJobPrice } from './store-jobs.js';
 import { statusCodeFor } from './status-link.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
-import { sameCustomerSql } from '../shared/same-customer.js';
+import { customerRecords, sameCustomerSql } from '../shared/same-customer.js';
 
 type Rule = OpRule<RepairDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -2956,7 +2956,8 @@ export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
  * model and IMEI stay as they are. A correction says what changed; moving the servisan to another
  * customer is a correction too, and like the rest it ends at pickup.
  */
-export const ticketDetailsCorrectedRule: Rule = async (op, { db }) => {
+export const ticketDetailsCorrectedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'correct', ticket, op.type);
   const payload = payloadOf<Payload<typeof ticketDetailsCorrectedPayload>>(op);
@@ -2990,6 +2991,33 @@ export const ticketDetailsCorrectedRule: Rule = async (op, { db }) => {
         code: 'VALIDATION_FAILED',
         details: { field: 'customer', issue: 'not the customer it moves to' },
       });
+    }
+    // Its "before" is the servisan's own customer, as their record reads: a move never hides whose
+    // servisan it was. Another device may have moved it or renamed them since this one heard.
+    const { customerOf, customerWas } = payload;
+    if (customerOf !== undefined) {
+      const from = refuse('customerMismatch', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'customerOf', issue: 'not the customer it moves from' },
+      });
+      if (customerOf !== ticket.customerId) await refuseUnlessUnheard(ctx, from, [op.entityId]);
+      if (!(await customerExists(db, op, customerOf))) {
+        throw notFound(REPAIR_CUSTOMER_ENTITY, customerOf);
+      }
+      // A servisan of joined records reads as the one kept (`customerContact`).
+      const records = [...(await customerRecords(db, storeOf(op))).all(customerOf)];
+      const read = await db
+        .selectFrom('repairCustomers')
+        .select(['name', 'phone'])
+        .where('storeId', '=', storeOf(op))
+        .where('id', 'in', records)
+        .execute();
+      if (
+        !read.some((row) => row.name === customerWas?.name) ||
+        !read.some((row) => row.phone === customerWas?.phone)
+      ) {
+        await refuseUnlessUnheard(ctx, from, records);
+      }
     }
   } else if (payload.customer !== undefined) {
     // Without a move their own customer is renamed in place, under the same rule as a rename: the

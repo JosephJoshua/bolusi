@@ -926,6 +926,24 @@ test('money given back at a cancel the server refused stands, and an owner is to
   expect(await flags()).toHaveLength(1);
 });
 
+test('a phone whose clock runs ahead tells an owner of the same refund', async () => {
+  const s = await store(7561);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await s.pushPc(1, [cashIn(0x501, 100_000)]);
+  await s.pushPhone(10, [onTicket('repair.technician_assigned', { technicianId: s.phone.userId })]);
+  // Refused for any reason: the cancel names a fee the store never had.
+  const ahead = { timestamp: T0 + 35 * MINUTE };
+  const [cancel, refund] = await s.pushPc(30, [
+    { ...CANCELLED, payload: { ...CANCELLED.payload, fee: -1 }, ...ahead },
+    { ...cashBack(0x510, 100_000), ...ahead },
+  ]);
+  expect(cancel).not.toBe('accepted');
+  expect(refund).toBe('accepted');
+  expect(await flags()).toEqual([
+    { key: MONEY_CONFLICT_KEY.refundedForRefused, entityId: id(0x510) },
+  ]);
+});
+
 test('two owners offline each give a whole bill back: both stand whole, flagged once', async () => {
   const s = await store(7547);
   await seedRepairTicket(db, s.pc, TICKET);

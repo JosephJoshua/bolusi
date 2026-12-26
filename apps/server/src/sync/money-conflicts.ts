@@ -147,6 +147,9 @@ export const MONEY_REFUNDED_TWICE: InvariantCheck = {
   fires: (db, op) => repeatsUnheard(db, op, otherRefundsOf),
 };
 
+/** How far apart the server hears the steps a device sends together, over a slow connection. */
+const SAME_PUSH_MS = 60_000;
+
 /**
  * Whether the server refused the cancel or the handover this refund was given back for, and the
  * servisan does not read as cancelled and gone by another way. Of the same device, and refused only
@@ -169,6 +172,13 @@ async function givenBackForRefused(db: TenantDb, op: SignedOperation): Promise<b
     ...(ticket.location === 'in_store' ? [REPAIR_OP.deviceReturned] : []),
   ];
   if (missing.length === 0) return false;
+  const logged = await db
+    .selectFrom('operations')
+    .select('receivedAt')
+    .where('id', '=', op.id)
+    .executeTakeFirst();
+  // A phone whose clock runs ahead dates the refund after the refusal of the step it came with.
+  const made = Math.min(op.timestamp, Number(logged?.receivedAt ?? op.timestamp) - SAME_PUSH_MS);
   const refused = await db
     .selectFrom('refusedOperations')
     .select('id')
@@ -176,7 +186,7 @@ async function givenBackForRefused(db: TenantDb, op: SignedOperation): Promise<b
     .where('entityId', '=', document.id)
     .where('type', 'in', missing)
     .where('code', '!=', 'DUPLICATE')
-    .where('receivedAt', '>=', String(op.timestamp))
+    .where('receivedAt', '>=', String(made))
     .executeTakeFirst();
   return refused !== undefined;
 }

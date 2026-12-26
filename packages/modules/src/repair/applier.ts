@@ -1999,6 +1999,10 @@ async function correctDetails(
     const was = { name: row?.name ?? null, phone: row?.phone ?? null, ...correction.customerWas };
     if (name !== undefined) note('customerName', was.name, name);
     if (phone !== undefined) note('customerPhone', was.phone, phone);
+    // Moved between two records that read the same: still said, for it is another customer.
+    if (customerId !== undefined && customerId !== ticket.customerId && changes.length === 0) {
+      changes.push({ field: 'customerName', from: was.name, to: name ?? null });
+    }
   }
   if (correction.device !== undefined) {
     note('brand', ticket.deviceBrand, correction.device.brand);

@@ -35,7 +35,9 @@ const bon = (id: string, balance: number): NamedBalance => ({
 /** Two bon on a device whose ledger another device's payments reach through `sync`. */
 function store(balances: Record<string, number>) {
   const listeners = new Set<() => void>();
-  const run = vi.fn<(name: string, input: unknown) => Promise<unknown>>(() => Promise.resolve({}));
+  const run = vi.fn<(name: string, input: unknown) => Promise<unknown>>(() =>
+    Promise.resolve({ entryIds: [] }),
+  );
   const rows = (name: string, input: { readonly id?: string }): unknown[] => {
     switch (name) {
       case 'openBalances':
@@ -77,16 +79,16 @@ const text = (id: string): string => screen.getByTestId(id).textContent!.replace
 const submit = () => screen.getByTestId<HTMLButtonElement>(`${testId}.submit`);
 
 async function open(runtime: MoneyRuntime, balances: readonly NamedBalance[]) {
-  const onDone = vi.fn();
+  const onPaid = vi.fn();
   render(
     <TooltipProvider>
       <MoneyRuntimeProvider runtime={runtime}>
-        <ReceiveDebtDialog balances={balances} onDone={onDone} onClose={vi.fn()} />
+        <ReceiveDebtDialog balances={balances} onPaid={onPaid} onClose={vi.fn()} />
       </MoneyRuntimeProvider>
     </TooltipProvider>,
   );
   await waitFor(() => expect(submit().disabled).toBe(false));
-  return onDone;
+  return onPaid;
 }
 
 const TWO = { a: 75_000, b: 75_000 };
@@ -115,7 +117,7 @@ it.each([
   '%s changed just before saving stops, shows the new amount and asks again',
   async (_, debts) => {
     const s = store({ ...TWO });
-    const onDone = await open(s.runtime, debts);
+    const onPaid = await open(s.runtime, debts);
     s.sync('a', 25_000, false);
     fireEvent.click(submit());
     await waitFor(() => expect(submit().disabled).toBe(false));
@@ -125,7 +127,7 @@ it.each([
     const left = debts.length === 2 ? '100.000' : '25.000';
     await waitFor(() => expect(text(`${testId}.changed`)).toContain(`Rp${left}`));
     fireEvent.click(submit());
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onPaid).toHaveBeenCalledTimes(1));
     expect(s.run).toHaveBeenCalledTimes(1);
     const { receipts } = s.run.mock.calls[0]![1] as {
       receipts: { payments: { amount: number }[] }[];
@@ -138,14 +140,14 @@ it.each([
 
 it('a payment over several debts is one change, so trying again after a failure pays each once', async () => {
   const s = store({ ...TWO });
-  const onDone = await open(s.runtime, two);
+  const onPaid = await open(s.runtime, two);
   s.run.mockRejectedValueOnce(new Error('disk'));
   fireEvent.click(submit());
   await waitFor(() => expect(s.run).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(submit().disabled).toBe(false));
-  expect(onDone).not.toHaveBeenCalled();
+  expect(onPaid).not.toHaveBeenCalled();
   fireEvent.click(submit());
-  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(onPaid).toHaveBeenCalledTimes(1));
   expect(s.run.mock.calls.map(([name]) => name)).toEqual(['receiveDebts', 'receiveDebts']);
   expect(s.run.mock.calls[1]![1]).toMatchObject({
     receipts: [{ document: { id: 'a' } }, { document: { id: 'b' } }],

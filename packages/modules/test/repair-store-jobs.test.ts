@@ -827,6 +827,29 @@ describe('what the other store hears after the phone is handed back', () => {
     expect(await owed(first, ticketId)).toEqual([]);
   });
 
+  test('a phone an older app took back and later lost owes that store its bill once', async () => {
+    const { first, second, server, unsent, sync } = await stores(7403);
+    const ticketId = await sent(first, second.storeId);
+    await sync(first);
+    const theirs = await taken(second);
+    await sync(second);
+    await repaired(second, theirs);
+    await handedLater(second, theirs);
+    await sync(second);
+    await first.run('takeDeviceBack', { ticketId, note: '' }, first.cashierId);
+    await first.run('markDeviceLost', { ticketId, reason: 'Hilang' }, first.ownerId);
+    // That app's return names no trip.
+    for (const [n, op] of (await unsent(first)).entries()) {
+      const { trip, ...older } = op.payload as { trip?: string };
+      await server.deliverPulled(
+        trip === undefined ? op : ({ ...op, schemaVersion: 3, payload: older } as typeof op),
+        900 + n,
+      );
+    }
+    expect(await owed(server, ticketId)).toHaveLength(1);
+    expect(await owed(server, ticketId)).toMatchObject([{ price: PRICE }]);
+  });
+
   test('a bill for a lost phone ends the same in whatever order the two stores are heard', async () => {
     const { first, second, unsent } = await stores(7411);
     const ticketId = await sent(first, second.storeId);

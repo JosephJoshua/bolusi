@@ -219,7 +219,7 @@ describe('counter app over demo data', () => {
     expect(document.activeElement).toBe(byTestId('repair.desk.intake.name'));
 
     fireEvent.change(byTestId('repair.desk.intake.name'), {
-      target: { value: 'Yakobus Mandowen' },
+      target: { value: 'Zadrak Rumbewas' },
     });
     fireEvent.change(byTestId('repair.desk.intake.phone'), { target: { value: '081344556677' } });
     fireEvent.click(screen.getByRole('button', { name: 'Samsung' }));
@@ -273,7 +273,7 @@ describe('counter app over demo data', () => {
 
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
     await waitFor(() =>
-      expect(byTestId('repair.desk.ticket.customer').textContent).toBe('Yakobus Mandowen'),
+      expect(byTestId('repair.desk.ticket.customer').textContent).toBe('Zadrak Rumbewas'),
     );
     expect(byTestId('repair.desk.ticket.phone').textContent).toContain('0813-4455-6677');
     expect(byTestId('repair.desk.ticket.total').textContent).toContain('1.250.000');
@@ -680,7 +680,7 @@ describe('counter app over demo data', () => {
     const imei = byTestId('repair.desk.intake.imei');
     expect(imei.tagName).not.toBe('INPUT');
     expect(imei.querySelector('input')).toBeNull();
-    expect(imei.textContent).toContain('356789104455660');
+    expect(imei.textContent).toContain('356789100700051');
   });
 
   it('lists the customer’s other servisan, and opens one from there', async () => {

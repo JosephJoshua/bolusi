@@ -81,18 +81,25 @@ async function readDebts(
     };
   }
   const open = (await runtime.query('openBalances', {})).rows;
+  // A QR paid on one of them and still on its way is not owed any more.
+  const pending = new Map<string, number>();
+  for (const { documentKind: kind, documentId: id } of balances) {
+    if (pendingQrPayments(id, null) === 0) continue;
+    const row = (await runtime.query('documentMoney', { kind, id })).rows[0];
+    pending.set(id, pendingQrPayments(id, new Set(row?.entries.map((entry) => entry.id))));
+  }
   return {
     balances: balances.map(
       (one) =>
-        open.find(
+        (open.find(
           (row) => row.documentKind === one.documentKind && row.documentId === one.documentId,
-        )?.balance ?? 0,
+        )?.balance ?? 0) - (pending.get(one.documentId) ?? 0),
     ),
     recorded: null,
   };
 }
 
-/** What is still to pay on each debt, less a QR payment on its way to one paid alone. */
+/** What is still to pay on each debt, less QR payments on their way. */
 function owesOf(read: DebtsRead, balances: readonly NamedBalance[]): readonly number[] {
   return read.balances.map((balance, index) =>
     Math.max(
@@ -128,7 +135,7 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
   // Live, so a payment that syncs in, by QR or from another device, lowers what is owed.
   const live = useMoneyQuery(
     (rt) => readDebts(rt, balances),
-    `debts:${balances.map((one) => one.documentId).join()}`,
+    `debts:${balances.map((one) => `${one.documentId}:${String(pendingQrPayments(one.documentId, null))}`).join()}`,
   );
   const documents = useMemo(
     () => balances.map((one) => ({ kind: one.documentKind, id: one.documentId })),

@@ -211,11 +211,20 @@ export async function settleLostBills(db: Db, ticketId: string, storeId: string)
       .where('ticketId', '=', ticketId)
       .where('storeId', '=', storeId)
       .where('kind', 'in', [REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack])
+      .orderBy('at')
+      .orderBy('id')
       .execute()
   ).map((event) => ({
     ...event,
     detail: JSON.parse(event.detailJson) as { sentTo?: string; trip?: string },
   }));
+  // A return says which trip it ended; one an older app signed does not, and ended the earliest left.
+  const backs = trips.filter((event) => event.kind === REPAIR_OP.deviceCameBack);
+  const named = new Set(backs.map((back) => back.detail.trip));
+  const unnamed = backs.filter((back) => back.detail.trip === undefined).length;
+  const open = trips
+    .filter((event) => event.kind === REPAIR_OP.deviceSentOut && !named.has(event.id))
+    .slice(unnamed);
   await db
     .deleteFrom('repairOutsideJobs')
     .where('ticketId', '=', ticketId)
@@ -228,10 +237,8 @@ export async function settleLostBills(db: Db, ticketId: string, storeId: string)
     .execute();
   if (ticket?.location !== 'lost') return;
   for (const job of jobs) {
-    const out = trips.find(
-      (trip) => trip.kind === REPAIR_OP.deviceSentOut && Number(trip.at) === Number(job.sentAt),
-    );
-    if (out === undefined || trips.some((trip) => trip.detail.trip === out.id)) continue;
+    const out = open.find((trip) => Number(trip.at) === Number(job.sentAt));
+    if (out === undefined) continue;
     if (job.price === null || job.returnedBy === null || job.returnedAt === null) continue;
     await db
       .insertInto('repairOutsideJobs')

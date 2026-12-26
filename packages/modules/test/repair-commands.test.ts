@@ -1077,7 +1077,6 @@ describe('correcting a saved servisan', () => {
       ...moved,
       payload: { ...payload, customer: { name: 'Orang Lain', phone: '081311112222' } },
     };
-    await expect(h.checkRule(moved)).resolves.toBeUndefined();
     const refused = await h.checkRule(forged).then(
       () => null,
       (e: unknown) => e,

@@ -61,6 +61,8 @@ async function devices(seed: number) {
   open.push(a, b, server, other);
   const delivered = new Map<RepairHarness, Set<string>>();
   const arrival = new Map<RepairHarness, number>();
+  /** What the server took, and from whom. */
+  const taken: { from: RepairHarness; op: SignedOperation }[] = [];
   /** Hands `to` every op of `from` it has not had yet, in `from`'s order. */
   const sync = async (from: RepairHarness, to: RepairHarness): Promise<SignedOperation[]> => {
     const seen = delivered.get(to) ?? new Set<string>();
@@ -71,7 +73,17 @@ async function devices(seed: number) {
       const n = (arrival.get(to) ?? 0) + 1;
       arrival.set(to, n);
       // The server runs each op's rule against its records before accepting it.
-      if (to === server) await server.checkRule(op);
+      if (to === server) {
+        await server.checkRule(op, undefined, {
+          unheard: (ids) => {
+            const heard = delivered.get(from);
+            const news = taken.filter((one) => one.from !== from && heard?.has(one.op.id) !== true);
+            const changed = new Set(news.map((one) => one.op.entityId));
+            return Promise.resolve(new Set(ids.filter((id) => changed.has(id))));
+          },
+        });
+        taken.push({ from, op });
+      }
       await to.deliverPulled(op, n);
     }
     return fresh;
