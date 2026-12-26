@@ -6,18 +6,20 @@
 // - nothing a screen offered is refused by the server;
 // - once everything is synced, both phones read every Kiriman the same, and every part is
 //   somewhere: on a shelf at either store, still on its way, or written off
-//   (stock A + stock B + Belum sampai + written off - found again == what A started with);
+//   (stock A + stock B + Belum sampai + written off - found again + borne broken == what A started
+//   with; what B pays for of broken pieces enters its Rusak by the server, which is not run here);
 // - settling everything left open closes every Kiriman;
 // - store B also asks A for parts (Permintaan); A answers with a Kiriman or declines, B takes one
 //   back. A request answered, declined and taken back on two phones offline ends one way on both
 //   phones, and a Kiriman sent for a request taken back meanwhile still goes (the parts left A).
 import { markSyncResult, refusalKeyOf } from '@bolusi/core';
-import type { SignedOperation } from '@bolusi/schemas';
+import type { MediaRef, SignedOperation } from '@bolusi/schemas';
 import { mulberry32 } from '@bolusi/test-support';
 import { afterEach, expect, test } from 'vitest';
 
 import { inventoryModule } from '../src/index.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
+import { stillToCome, unanswered } from '../src/inventory/transfers/state.js';
 import type { StockRequestRow } from '../src/inventory/transfers/requests.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -26,6 +28,17 @@ afterEach(async () => {
   for (const h of open.splice(0)) await h.close();
 });
 
+const PHOTO: MediaRef = {
+  mediaId: '01920000-0000-7000-8000-00000000f0f0',
+  sha256: 'a'.repeat(64),
+  mime: 'image/jpeg',
+  type: 'image',
+  sizeBytes: 1_000,
+  capturedAt: 1,
+  location: null,
+  userId: '01920000-0000-7000-8000-00000000f0f1',
+  deviceId: '01920000-0000-7000-8000-00000000f0f2',
+};
 const START = 12;
 const SEEDS = Number(process.env.TRANSFER_WALKS ?? 6);
 const FIRST_SEED = Number(process.env.TRANSFER_WALK_SEED ?? 5101);
@@ -44,6 +57,10 @@ const EXPECTED_REFUSALS = new Set([
   'inventory.transfer_cancelled: inventory.refusal.nothingToCancel',
   'inventory.transfer_settled: inventory.refusal.nothingToSettle',
   'inventory.stock_received: inventory.refusal.transferMismatch',
+  // A report taken back while the owner decided on it, or the other way round: the first stands.
+  'inventory.transfer_damage_withdrawn: inventory.refusal.damageDecided',
+  // Reported broken on a Kiriman cancelled meanwhile: the sender has its parts back on the shelf.
+  'inventory.transfer_damage_reported: inventory.refusal.transferCancelled',
   'inventory.stock_sent: inventory.refusal.transferMismatch',
 ]);
 
@@ -258,16 +275,36 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
         if (seen.length === 0) continue;
         const row = pick(seen);
         const lines = row.lines
-          .filter((line) => line.arrived < line.sent && prng() < 0.8)
-          .map((line) => ({ itemId: line.itemId, qty: upTo(line.sent - line.arrived) }));
+          .filter((line) => stillToCome(line) > 0 && prng() < 0.8)
+          .map((line) => ({ itemId: line.itemId, came: upTo(stillToCome(line)) }))
+          .map(({ itemId, came }) => ({
+            itemId,
+            came,
+            broken: prng() < 0.6 ? 0 : upTo(came),
+          }));
         if (lines.length === 0) continue;
+        const broken = lines.filter((line) => line.broken > 0);
         b.advance(1_000);
         await b.runInventory(
           'receiveTransfer',
-          { transferId: row.id, lines, note: null },
+          {
+            transferId: row.id,
+            lines: lines.map((line) => ({ itemId: line.itemId, qty: line.came - line.broken })),
+            note: null,
+            broken:
+              broken.length === 0
+                ? null
+                : {
+                    lines: broken.map((line) => ({ itemId: line.itemId, qty: line.broken })),
+                    photo: PHOTO,
+                    note: null,
+                  },
+          },
           b.storeOwnerId,
         );
-        path.push(`B receives ${row.transferNumber} ${lines.map((l) => l.qty).join('+')}`);
+        path.push(
+          `B receives ${row.transferNumber} ${lines.map((l) => `${l.came}(${l.broken} broken)`).join('+')}`,
+        );
       } else if (roll < 0.5) {
         const rows = (await Promise.all(transfers.map((id) => transferAt(a, id)))).filter(
           (row): row is TransferDetailRow => row !== null && row.can.cancel,
@@ -281,7 +318,42 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
           a.storeOwnerId,
         );
         path.push(`A cancels ${row.transferNumber}`);
-      } else if (roll < 0.55) {
+      } else if (roll < 0.53) {
+        const seen = (await Promise.all(transfers.map((id) => transferAt(b, id)))).flatMap((row) =>
+          (row?.damages ?? []).filter((one) => one.open).map((one) => ({ row: row!, one })),
+        );
+        if (seen.length === 0) continue;
+        const { row, one } = pick(seen);
+        b.advance(1_000);
+        await b.runInventory(
+          'withdrawTransferDamage',
+          { transferId: row.id, fromStoreId: a.storeId, damageId: one.id },
+          b.storeOwnerId,
+        );
+        path.push(`B takes back a report on ${row.transferNumber}`);
+      } else if (roll < 0.58) {
+        const rows = (await Promise.all(transfers.map((id) => transferAt(a, id)))).filter(
+          (row): row is TransferDetailRow => row !== null && row.can.decideBroken,
+        );
+        if (rows.length === 0) continue;
+        const row = pick(rows);
+        tick();
+        const lines = row.lines
+          .filter((line) => line.broken > 0)
+          .map((line) => ({
+            itemId: line.itemId,
+            qty: line.broken,
+            payer: prng() < 0.5 ? ('sender' as const) : ('receiver' as const),
+          }));
+        await a.runInventory(
+          'decideBroken',
+          { transferId: row.id, toStoreId: b.storeId, note: null, lines },
+          a.storeOwnerId,
+        );
+        path.push(
+          `A decides ${row.transferNumber} ${lines.map((l) => `${l.payer}${l.qty}`).join('+')}`,
+        );
+      } else if (roll < 0.62) {
         const seen = (await Promise.all(transfers.map((id) => transferAt(b, id)))).flatMap((row) =>
           (row?.arrivals ?? [])
             .filter((arrival) => arrival.voidedAt === null)
@@ -296,7 +368,7 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
           b.storeOwnerId,
         );
         path.push(`B voids an arrival of ${row.transferNumber}`);
-      } else if (roll < 0.65) {
+      } else if (roll < 0.7) {
         const rows = (await Promise.all(transfers.map((id) => transferAt(a, id)))).filter(
           (row): row is TransferDetailRow =>
             row !== null && (row.can.settleMissing || row.can.settleOver),
@@ -307,12 +379,12 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
         const lines = row.lines.flatMap((line): Settle[] => {
           if (line.missing < 0)
             return [{ itemId: line.itemId, outcome: 'arrived' as const, qty: -line.missing }];
-          if (line.missing === 0 || prng() < 0.3) return [];
+          if (unanswered(line) === 0 || prng() < 0.3) return [];
           return [
             {
               itemId: line.itemId,
               outcome: prng() < 0.5 ? ('back' as const) : ('lost' as const),
-              qty: upTo(line.missing),
+              qty: upTo(unanswered(line)),
             },
           ];
         });
@@ -326,13 +398,13 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
         path.push(
           `A settles ${row.transferNumber} ${lines.map((l) => `${l.outcome}${l.qty}`).join('+')}`,
         );
-      } else if (roll < 0.74) {
+      } else if (roll < 0.77) {
         await push(a);
         path.push('A pushes');
-      } else if (roll < 0.83) {
+      } else if (roll < 0.85) {
         await push(b);
         path.push('B pushes');
-      } else if (roll < 0.91) {
+      } else if (roll < 0.93) {
         await pull(a);
         path.push('A pulls');
       } else {
@@ -391,8 +463,12 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
           for (const line of (await transferAt(a, transferId))!.lines) {
             if (line.itemId !== itemId) continue;
             missing += line.missing;
-            writtenOff += line.lost - line.found;
+            writtenOff += line.lost - line.found + line.damaged;
           }
+          writtenOff += (await transferAt(a, transferId))!.settlements
+            .flatMap((each) => each.lines)
+            .filter((line) => line.itemId === itemId && line.outcome === 'charged')
+            .reduce((sum, line) => sum + line.qty, 0);
         }
         const total = (await onHand(a, itemId)) + (await onHand(b, itemId)) + missing + writtenOff;
         if (total !== START) {
@@ -405,8 +481,28 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
     await check('after the walk');
     if (problems.length > 0) break;
 
-    // The owner settles everything still open: what is over as arrived, the rest back on the shelf.
+    // The owner settles everything still open: who pays for broken pieces, then what is over as
+    // arrived and the rest back on the shelf.
     for (const transferId of transfers) {
+      const reported = (await transferAt(a, transferId))!;
+      if (reported.lines.some((line) => line.broken > 0)) {
+        if (!['partial', 'over'].includes(reported.stage) || !reported.can.decideBroken) {
+          problems.push(`seed ${seed}: ${path.join(' > ')} :: broken pieces nobody is asked about`);
+        }
+        tick();
+        await a.runInventory(
+          'decideBroken',
+          {
+            transferId,
+            toStoreId: b.storeId,
+            note: null,
+            lines: reported.lines
+              .filter((line) => line.broken > 0)
+              .map((line) => ({ itemId: line.itemId, qty: line.broken, payer: 'sender' })),
+          },
+          a.storeOwnerId,
+        );
+      }
       const row = (await transferAt(a, transferId))!;
       const lines = row.lines.flatMap((line) =>
         line.missing === 0

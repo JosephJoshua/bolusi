@@ -99,6 +99,10 @@ test('an owner records a bill on its own, with terms and ongkir', async ({ page 
   await page.getByTestId('purchasing.billForm.total').first().scrollIntoViewIfNeeded();
   await shoot(page, '03f-form-total');
   await page.getByText('Simpan tagihan', { exact: true }).last().click();
+  // A price far from the item's last one is asked about once, over the button.
+  await expect(page.getByTestId('purchasing.billForm.asks').last()).toBeVisible();
+  await shoot(page, 'odd-price-asked');
+  await page.getByText('Simpan tagihan', { exact: true }).last().click();
 
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Tagihan dicatat.',

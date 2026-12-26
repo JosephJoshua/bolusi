@@ -46,7 +46,11 @@ import {
 import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
+import {
+  INVENTORY_CONFLICT_KEY,
+  INVENTORY_PERMISSION,
+  type RusakCause,
+} from '../inventory/constants.js';
 import { ITEM_RECORD_KIND, TRANSFER_RECORD_KIND } from '../inventory/everywhere.js';
 import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { useRecordPress, type NamedRecordRef } from '../screen-kit/record-links.js';
@@ -57,9 +61,10 @@ import { claimReasonLabel, historyEntry, statusLabel, unrepairableReasonLabel } 
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
-import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
+import { readFlaggedCounts, type FlaggedCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
 import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js';
+import { readOddCosts, type OddCost } from '../purchasing/odd-costs.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import {
   readCountChanges,
@@ -368,6 +373,8 @@ export interface Attention {
    * settles them, so they wait on whoever may settle.
    */
   readonly transfersOver: number | null;
+  /** Kiriman this store sent with pieces reported broken: whoever may settle says who pays. */
+  readonly transfersBroken: number | null;
   /** Kiriman to or from this store still on their way after the day they should have arrived by. */
   readonly transfersLate: number | null;
   /** The store's stock opname, when its counting ended and it waits on this person to approve it. */
@@ -434,6 +441,7 @@ export const FLAGGED_KINDS = [
   'outsideJobMissing',
   'nota',
   'stock',
+  'oddCount',
   'rusak',
   'price',
   'noRepairType',
@@ -447,12 +455,14 @@ export const FLAGGED_KINDS = [
   'handoverPhoto',
   'order',
   'billPrice',
+  'oddCost',
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
   'payOffline',
   'transferLost',
   'arrivalVoided',
+  'rusakBack',
   'arrivedLate',
   'twoDevices',
 ] as const;
@@ -535,7 +545,7 @@ export interface FlaggedRow {
   readonly orderId?: string | undefined;
   /** The report that counts what the record is about, which the opened record offers to open. */
   readonly report?: ReportSpot | undefined;
-  /** What keeps coming back faulty, on a "Sering kembali rusak" row. */
+  /** What keeps coming back faulty, on a "Sering rusak" row. */
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
@@ -969,11 +979,12 @@ function worthText(worth: number | null): readonly string[] {
 }
 
 function stockRow(
-  { conflictId, movement }: LoweredCount,
+  { conflictId, movement }: FlaggedCount,
   readAt: number,
   worth: number | null,
 ): FlaggedRow {
   const counted = movement.counted ?? 0;
+  const more = movement.qty > 0;
   return {
     conflictId,
     entityId: movement.id,
@@ -984,7 +995,12 @@ function stockRow(
     stake: worth,
     line: {
       what: movement.itemName,
-      value: tn('repair.attention.loweredCounts.value', { count: -movement.qty }),
+      value: tn(
+        more ? 'repair.attention.oddCounts.value' : 'repair.attention.loweredCounts.value',
+        {
+          count: Math.abs(movement.qty),
+        },
+      ),
       on: [
         tn('repair.attention.loweredCounts.counted', {
           counted,
@@ -1594,6 +1610,37 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
 }
 
 /**
+ * A buy price typed far from the item's last one: both prices, then who typed it and when. The order
+ * it came in on opens to put it right.
+ */
+function oddCostRow(odd: OddCost, readAt: number): FlaggedRow {
+  return {
+    conflictId: odd.conflictId,
+    entityId: odd.movementId,
+    label: odd.itemName,
+    photo: null,
+    orderId: odd.orderId ?? undefined,
+    at: odd.typedAt,
+    stake: Math.abs(odd.unitCost - odd.lastCost) * odd.qty,
+    line: {
+      what: odd.itemName,
+      value: tn('repair.attention.billRepriced.value', { amount: formatMoney(odd.unitCost) }),
+      on: tn('repair.attention.oddCosts.last', { last: formatMoney(odd.lastCost) }),
+      note: null,
+      meta: metaLine(odd.typedBy, odd.typedAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.arrived'), value: String(odd.qty) },
+      { label: tn('repair.attention.fact.recordedAt'), value: factDateTime(odd.typedAt) },
+      ...(odd.typedBy === null
+        ? []
+        : [{ label: tn('repair.attention.fact.by'), value: odd.typedBy }]),
+    ],
+  };
+}
+
+/**
  * A flagged clock: who and how far, or how far its time was from when it reached the server; clock in
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
@@ -1822,13 +1869,14 @@ function kasbonOverpaidRow(
 }
 
 /**
- * A Kiriman flagged: the parts written off as lost, or those a voided arrival had counted in, with
- * how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
+ * A Kiriman flagged: the parts written off as lost, those a voided arrival had counted in, or broken ones
+ * another store sent back or charged to this one, with how many; the Kiriman; why; then who did it and when. A voided arrival also says who received it.
  */
 function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): FlaggedRow {
   const count = record.lines.reduce((sum, line) => sum + line.qty, 0);
   const parts = record.lines.map((line) => line.name).join(', ');
   const lost = record.kind === 'lost';
+  const voided = record.kind === 'arrivalVoided';
   return {
     conflictId,
     entityId: record.id,
@@ -1840,7 +1888,13 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
     line: {
       what: parts === '' ? record.transferNumber : parts,
       value: tn(
-        lost ? 'repair.attention.transferLost.value' : 'repair.attention.arrivalVoided.value',
+        lost
+          ? 'repair.attention.transferLost.value'
+          : voided
+            ? 'repair.attention.arrivalVoided.value'
+            : record.kind === 'rusakCharged'
+              ? 'repair.attention.rusakBack.charged'
+              : 'repair.attention.rusakBack.value',
         {
           count,
         },
@@ -1873,7 +1927,11 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
           ]),
       {
         label: tn(
-          lost ? 'repair.attention.transferLost.recordedAt' : 'repair.attention.fact.cancelledAt',
+          lost
+            ? 'repair.attention.transferLost.recordedAt'
+            : voided
+              ? 'repair.attention.fact.cancelledAt'
+              : 'repair.attention.fact.receivedAt',
         ),
         value: factDateTime(record.at),
       },
@@ -1882,7 +1940,11 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
         : [
             {
               label: tn(
-                lost ? 'repair.attention.fact.by' : 'repair.attention.arrivalVoided.cancelledBy',
+                lost
+                  ? 'repair.attention.fact.by'
+                  : voided
+                    ? 'repair.attention.arrivalVoided.cancelledBy'
+                    : 'repair.attention.arrivalVoided.receivedBy',
               ),
               value: record.userName,
             },
@@ -2003,6 +2065,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     outsideJobMissing,
     nota,
     stock,
+    oddCount,
     rusak,
     price,
     noRepairType,
@@ -2016,6 +2079,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     handoverPhoto,
     order,
     billPrice,
+    oddCost,
     clock,
     kasbon,
     commission,
@@ -2037,7 +2101,8 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.outsideJobMissing),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
-    readLoweredCounts(rt.inventory, rt.conflicts),
+    readFlaggedCounts(rt.inventory, rt.conflicts, INVENTORY_CONFLICT_KEY.stockLowered),
+    readFlaggedCounts(rt.inventory, rt.conflicts, INVENTORY_CONFLICT_KEY.oddCount),
     readIntoRusak(rt.inventory, rt.conflicts),
     readBelowList(rt, rt.conflicts),
     readNoRepairType(rt, rt.conflicts),
@@ -2055,6 +2120,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readRepricedDeliveries(rt.purchasing, rt.conflicts)
       : null,
+    readOddCosts(rt.inventory, rt.purchasing, rt.conflicts),
     readFarClocks(rt.pay, rt.conflicts),
     readOverpaidKasbon(rt.pay, rt.conflicts),
     readOverpaidCommission(rt.pay, rt.conflicts, now),
@@ -2065,7 +2131,9 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
   ]);
   const costs = await readPieceCosts(
     rt.inventory,
-    [...(stock ?? []), ...(rusak ?? [])].map(({ movement }) => movement.itemId),
+    [...(stock ?? []), ...(oddCount ?? []), ...(rusak ?? [])].map(
+      ({ movement }) => movement.itemId,
+    ),
   );
   const worth = ({ itemId, qty }: { readonly itemId: string; readonly qty: number }) => {
     const cost = costs.get(itemId);
@@ -2179,6 +2247,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       kind: 'billPrice',
       rows: byTime((billPrice ?? []).map((delivery) => billPriceRow(delivery, now))),
     },
+    { kind: 'oddCost', rows: byTime((oddCost ?? []).map((odd) => oddCostRow(odd, now))) },
     { kind: 'clock', rows: byTime((clock ?? []).map((far) => clockRow(far, now))) },
     {
       kind: 'kasbonOverpaid',
@@ -2199,6 +2268,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'arrivalVoided',
       rows: byTime((transfers?.arrivalVoided ?? []).map((one) => transferRow(one, now))),
+    },
+    {
+      kind: 'rusakBack',
+      rows: byTime((transfers?.rusakBack ?? []).map((one) => transferRow(one, now))),
     },
     {
       kind: 'arrivedLate',
@@ -2301,13 +2374,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     ordersOverdue = open.filter((order) => order.overdueDays !== null).length;
   }
 
-  // Only "over" waits on the sender: what is still on its way waits on the receiving store.
-  const transfersOver =
+  // Only "over" and broken pieces wait on the sender: what is still on its way waits on the
+  // receiving store.
+  const settled =
     inventory?.hasPermission(INVENTORY_PERMISSION.settleTransfer) === true
-      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows.filter(
-          (row) => row.stage === 'over',
-        ).length
+      ? (await inventory.query('listTransfers', { direction: 'out', filter: 'open' })).rows
       : null;
+  const transfersOver = settled?.filter((row) => row.stage === 'over').length ?? null;
+  const transfersBroken = settled?.filter((row) => row.brokenQty > 0).length ?? null;
 
   // Late ones wait on whoever sends or receives them: they chase the carrier or the other store.
   const transfersLate =
@@ -2366,6 +2440,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     partlyReceived,
     ordersOverdue,
     transfersOver,
+    transfersBroken,
     transfersLate,
     opnameWaiting,
     opnameUnapplied,
@@ -2519,6 +2594,7 @@ export const ATTENTION_COUNTS = [
   'ordersOverdue',
   'partlyReceived',
   'transfersOver',
+  'transfersBroken',
   'transfersLate',
   'opnameWaiting',
   'opnameUnapplied',
@@ -2537,6 +2613,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   ordersOverdue: 'repair.attention.ordersOverdue',
   partlyReceived: 'repair.attention.partlyReceived',
   transfersOver: 'repair.attention.transfersOver',
+  transfersBroken: 'repair.attention.transfersBroken',
   transfersLate: 'repair.attention.transfersLate',
   opnameWaiting: 'repair.attention.opnameWaiting',
   opnameUnapplied: 'repair.attention.opnameUnapplied',
@@ -2555,6 +2632,7 @@ export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> 
   ordersOverdue: 'repair.attention.counted.orders',
   partlyReceived: 'repair.attention.counted.orders',
   transfersOver: 'repair.attention.counted.transfers',
+  transfersBroken: 'repair.attention.counted.transfers',
   transfersLate: 'repair.attention.counted.transfers',
   opnameWaiting: 'repair.attention.counted.opnames',
   opnameUnapplied: 'repair.attention.counted.opnames',
@@ -2575,6 +2653,7 @@ export const VISIT_DECIDES: ReadonlySet<AttentionCount> = new Set<AttentionCount
   'opnameWaiting',
   'opnameUnapplied',
   'transfersOver',
+  'transfersBroken',
 ]);
 
 /** How many of `key` wait; `refused` is this person's own refused changes, which the shell knows. */
@@ -2594,6 +2673,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
       return attention.partlyReceived ?? 0;
     case 'transfersOver':
       return attention.transfersOver ?? 0;
+    case 'transfersBroken':
+      return attention.transfersBroken ?? 0;
     case 'transfersLate':
       return attention.transfersLate ?? 0;
     case 'opnameWaiting':
@@ -2648,7 +2729,7 @@ export function pricesWaitText(prices: {
     : unchecked;
 }
 
-/** Perlu dicek with how many came back beside each "Sering kembali rusak", once the server says. */
+/** Perlu dicek with how many came back beside each "Sering rusak", once the server says. */
 function useFaultyCounts(query: QueryState<Attention>): QueryState<Attention> {
   const { purchasing } = useRepairRuntime();
   const asks =
@@ -2846,6 +2927,7 @@ export const ATTENTION_SECTIONS = [
   'outsideJobMissing',
   'nota',
   'stock',
+  'oddCount',
   'rusak',
   'price',
   'noRepairType',
@@ -2860,12 +2942,14 @@ export const ATTENTION_SECTIONS = [
   'handoverPhoto',
   'order',
   'billPrice',
+  'oddCost',
   'clock',
   'kasbonOverpaid',
   'commissionOverpaid',
   'payOffline',
   'transferLost',
   'arrivalVoided',
+  'rusakBack',
   'arrivedLate',
   'twoDevices',
 ] as const;
@@ -2900,6 +2984,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
+  oddCount: { title: 'repair.attention.oddCounts.title', id: 'oddCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
   price: { title: 'repair.attention.belowList.title', id: 'belowList' },
   noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
@@ -2914,6 +2999,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },
   billPrice: { title: 'repair.attention.billRepriced.title', id: 'billRepriced' },
+  oddCost: { title: 'repair.attention.oddCosts.title', id: 'oddCost' },
   clock: { title: 'repair.attention.clockFar.title', id: 'clockFar' },
   kasbonOverpaid: { title: 'repair.attention.kasbonOverpaid.title', id: 'kasbonOverpaid' },
   commissionOverpaid: {
@@ -2923,6 +3009,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   payOffline: { title: 'repair.attention.payOffline.title', id: 'payOffline' },
   transferLost: { title: 'repair.attention.transferLost.title', id: 'transferLost' },
   arrivalVoided: { title: 'repair.attention.arrivalVoided.title', id: 'arrivalVoided' },
+  rusakBack: { title: 'repair.attention.rusakBack.title', id: 'rusakBack' },
   arrivedLate: { title: 'repair.attention.arrivedLate.title', id: 'arrivedLate' },
   twoDevices: { title: 'repair.attention.twoDevices.title', id: 'twoDevice' },
 };

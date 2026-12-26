@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 import { readIntoRusak } from '../src/inventory/into-rusak.js';
-import { readLoweredCounts } from '../src/inventory/lowered-counts.js';
+import { readFlaggedCounts } from '../src/inventory/lowered-counts.js';
 import { readOftenFaulty } from '../src/inventory/often-faulty.js';
 import { readFlaggedTransfers } from '../src/inventory/transfers/flags.js';
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from '../src/money/constants.js';
@@ -21,6 +21,7 @@ import {
   PURCHASING_PERMISSION,
   opensPurchasing,
 } from '../src/purchasing/constants.js';
+import { readOddCosts } from '../src/purchasing/odd-costs.js';
 import { readOverDeliveries } from '../src/purchasing/over-orders.js';
 import { readRepricedDeliveries } from '../src/purchasing/repriced.js';
 import {
@@ -62,7 +63,9 @@ async function listed(held: ReadonlySet<string>): Promise<ReadonlySet<string>> {
   } as unknown as RepairRuntime;
   await Promise.all([
     ...Object.values(MONEY_CONFLICT_KEY).map((key) => readCountChanges(rt.money, conflicts, key)),
-    readLoweredCounts(rt.inventory, conflicts),
+    readFlaggedCounts(rt.inventory, conflicts, INVENTORY_CONFLICT_KEY.stockLowered),
+    readFlaggedCounts(rt.inventory, conflicts, INVENTORY_CONFLICT_KEY.oddCount),
+    readOddCosts(rt.inventory, rt.purchasing, conflicts),
     readIntoRusak(rt.inventory, conflicts),
     readOftenFaulty(rt.inventory, rt.purchasing, conflicts),
     readFlaggedTransfers(rt.inventory, conflicts),

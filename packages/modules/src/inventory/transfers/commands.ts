@@ -17,13 +17,16 @@ import {
   INVENTORY_TRANSFER_TRACKING_ENTITY,
   MAX_MOVEMENT_QTY,
   MAX_TRANSFER_LINES,
+  STOCK_PLACES,
   type SettlementOutcome,
+  type StockPlace,
 } from '../constants.js';
 import type { zStockSink } from '../operations.js';
 import { getItemQuery } from '../queries.js';
+import { damageReportedOp, zBrokenPieces } from './damage.js';
 import { MAX_TRANSFER_NOTE } from './operations.js';
 import { unaskedPart, waitingRequest } from './requests.js';
-import { excessLines, settlementFits } from './state.js';
+import { excessLines, settlementFits, stillToCome } from './state.js';
 import { getTransferQuery, nextTransferNumberQuery, type TransferDetailRow } from './queries.js';
 import { MAX_BOXES, MAX_CARRIER, MAX_RESI, zTrackingDay } from './tracking.js';
 
@@ -31,19 +34,29 @@ function invalid(field: string, issue: string): DomainError {
   return new DomainError('VALIDATION_FAILED', { field, issue });
 }
 
+/** A movement op names its place only when that is Rusak. */
+const inPlace = (place: StockPlace): { readonly place?: 'rusak' } =>
+  place === 'rusak' ? { place } : {};
+
 function stockSentOp(
   ctx: CommandContext,
   sent: {
     readonly itemId: string;
     readonly qty: number;
     readonly sink: z.infer<typeof zStockSink>;
+    readonly place: StockPlace;
   },
 ): OpDraft {
   return ctx.op({
     type: INVENTORY_OP.stockSent,
     entityType: INVENTORY_MOVEMENT_ENTITY,
     entityId: ctx.newId(),
-    payload: { itemId: sent.itemId, qty: sent.qty, sink: sent.sink },
+    payload: {
+      itemId: sent.itemId,
+      qty: sent.qty,
+      sink: sent.sink,
+      ...inPlace(sent.place),
+    },
   });
 }
 
@@ -84,6 +97,8 @@ export const sendTransferInput = z
     toStoreId: z.string().min(1),
     note: zOptionalText(MAX_TRANSFER_NOTE),
     lines: zQtyLines,
+    /** Rusak when broken parts go back to a Gudang; they come into its Rusak. */
+    place: z.enum(STOCK_PLACES).default('stock'),
     /** The Permintaan barang this Kiriman answers, from the store it goes to; it closes it. */
     requestId: z.string().min(1).optional(),
     /** The id a Tanya AI draft is sent under, so it never becomes two transfers; else a new one. */
@@ -137,10 +152,13 @@ export async function sendTransferHandler(
           toStoreId: input.toStoreId,
           note: input.note,
           lines,
+          ...inPlace(input.place),
           ...(input.replaces.length === 0 ? {} : { replaces: input.replaces }),
         },
       }),
-      ...lines.map((line) => stockSentOp(ctx, { itemId: line.itemId, qty: line.qty, sink })),
+      ...lines.map((line) =>
+        stockSentOp(ctx, { itemId: line.itemId, qty: line.qty, sink, place: input.place }),
+      ),
       ...(request === null
         ? []
         : [
@@ -164,47 +182,66 @@ export const receiveTransferInput = z
     /** What arrived, per part; a part that did not come is left out or sent as 0. */
     lines: zQtyLines,
     note: zOptionalText(MAX_TRANSFER_NOTE),
+    /** Pieces that came in broken: reported, never counted in with the rest. */
+    broken: zBrokenPieces.nullable().default(null),
   })
   .strict();
 
-/** Record what arrived here from another store, and add it to this store's stock. */
+/**
+ * Record what arrived here from another store, and add it to this store's stock. Broken pieces are
+ * reported to the sender in the same save.
+ */
 export async function receiveTransferHandler(
   input: z.output<typeof receiveTransferInput>,
   ctx: CommandContext,
-): Promise<CommandHandlerResult<{ arrivalId: string }>> {
+): Promise<CommandHandlerResult<{ arrivalId: string | null }>> {
   const transfer = await loadTransfer(ctx, input.transferId);
   if (transfer.direction !== 'in') throw invalid('transferId', 'not sent to this store');
   if (!transfer.can.receive) throw invalid('transferId', `transfer is ${transfer.stage}`);
-  const arrived = counted(input.lines);
+  const { broken } = input;
+  // Everything that came may be broken: then there is nothing to count in.
+  const arrived =
+    broken !== null && input.lines.every((line) => line.qty === 0) ? [] : counted(input.lines);
+  const brokenOf = new Map(broken?.lines.map((line) => [line.itemId, line.qty]));
   const onTransfer = new Map(transfer.lines.map((line) => [line.itemId, line]));
   for (const line of arrived) {
     const sent = onTransfer.get(line.itemId);
     if (sent === undefined) throw invalid('lines', 'not on the transfer');
-    if (sent.arrived + line.qty > sent.sent) throw invalid('lines', 'more than was sent');
+    if (line.qty + (brokenOf.get(line.itemId) ?? 0) > stillToCome(sent)) {
+      throw invalid('lines', 'more than was sent');
+    }
   }
-  const arrivalId = ctx.newId();
-  const source = {
-    kind: 'transfer_arrival' as const,
-    id: arrivalId,
-    label: transfer.transferNumber,
-  };
+  const arrivalId = arrived.length === 0 ? null : ctx.newId();
+  const came =
+    arrivalId === null
+      ? []
+      : [
+          ctx.op({
+            type: INVENTORY_OP.transferReceived,
+            entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
+            entityId: arrivalId,
+            payload: {
+              transferId: transfer.id,
+              fromStoreId: transfer.fromStoreId,
+              note: input.note,
+              lines: arrived,
+            },
+          }),
+          ...arrived.map((line) =>
+            stockReceivedOp(ctx, {
+              itemId: line.itemId,
+              qty: line.qty,
+              source: {
+                kind: 'transfer_arrival',
+                id: arrivalId,
+                label: transfer.transferNumber,
+              },
+              ...inPlace(transfer.place),
+            }),
+          ),
+        ];
   return {
-    ops: [
-      ctx.op({
-        type: INVENTORY_OP.transferReceived,
-        entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
-        entityId: arrivalId,
-        payload: {
-          transferId: transfer.id,
-          fromStoreId: transfer.fromStoreId,
-          note: input.note,
-          lines: arrived,
-        },
-      }),
-      ...arrived.map((line) =>
-        stockReceivedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
-      ),
-    ],
+    ops: [...came, ...(broken === null ? [] : [damageReportedOp(ctx, transfer, broken)])],
     result: { arrivalId },
   };
 }
@@ -247,7 +284,12 @@ export async function voidTransferArrivalHandler(
     // The parts leave stock first: the void requires them (rules requireReversed).
     ops: [
       ...arrival.lines.map((line) =>
-        receiptReversedOp(ctx, { itemId: line.itemId, qty: line.qty, source }),
+        receiptReversedOp(ctx, {
+          itemId: line.itemId,
+          qty: line.qty,
+          source,
+          ...inPlace(transfer.place),
+        }),
       ),
       ctx.op({
         type: INVENTORY_OP.transferArrivalVoided,
@@ -289,7 +331,14 @@ export async function cancelTransferHandler(
       }),
       ...transfer.lines
         .filter((line) => line.sent > 0)
-        .map((line) => stockReceivedOp(ctx, { itemId: line.itemId, qty: line.sent, source })),
+        .map((line) =>
+          stockReceivedOp(ctx, {
+            itemId: line.itemId,
+            qty: line.sent,
+            source,
+            ...inPlace(transfer.place),
+          }),
+        ),
     ],
     result: { transferId: transfer.id },
   };
@@ -382,6 +431,7 @@ export async function settleTransferHandler(
           itemId: line.itemId,
           qty: line.qty,
           source: { kind: 'transfer_settlement', ...ref },
+          ...inPlace(transfer.place),
         }),
       );
     } else if (line.outcome === 'arrived') {
@@ -390,6 +440,7 @@ export async function settleTransferHandler(
           itemId: line.itemId,
           qty: line.qty,
           sink: { kind: 'transfer_settlement', ...ref },
+          place: transfer.place,
         }),
       );
     }

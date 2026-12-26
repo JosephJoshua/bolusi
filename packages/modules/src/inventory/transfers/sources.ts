@@ -17,7 +17,7 @@ import type { InventoryDatabase } from '../schema.js';
 import type { StockSourceTarget, SystemCostInput } from '../stock-source.js';
 import { costedItems } from '../use-costs.js';
 import { markupsAt } from './markups-at.js';
-import { loadTransferState } from './state.js';
+import { damageByOwner, loadTransferState } from './state.js';
 
 const { refuse } = INVENTORY_REFUSALS;
 
@@ -30,7 +30,13 @@ interface LineCheck {
   readonly qty: number;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
   readonly db: Kysely<any>;
+  /** The server writing it itself: what an owner decided about broken pieces (damage.ts). */
+  readonly bySystem?: boolean;
 }
+
+/** The place a movement op names: Rusak, or the usable stock. */
+const placeOf = (op: SignedOperation): string =>
+  (op.payload as { readonly place?: string }).place ?? 'stock';
 
 function mismatch(): Error {
   return refuse('transferMismatch', {
@@ -52,12 +58,12 @@ async function sentLine(
     .leftJoin('inventoryTransferLines as l', (join) =>
       join.onRef('l.transferId', '=', 't.id').on('l.itemId', '=', itemId),
     )
-    .select(['t.transferNumber', 't.toStoreId', 't.sentBy', 't.cancelledBy', 'l.qty'])
+    .select(['t.transferNumber', 't.toStoreId', 't.place', 't.sentBy', 't.cancelledBy', 'l.qty'])
     .where('t.id', '=', sourceId)
     .where('t.tenantId', '=', op.tenantId)
     .where('t.storeId', '=', op.storeId ?? '')
     .executeTakeFirst();
-  if (row === undefined || row.qty === null) throw mismatch();
+  if (row === undefined || row.qty === null || row.place !== placeOf(op)) throw mismatch();
   if (cancelled) {
     const line = (await loadTransferState(db as Db, op.tenantId, sourceId))?.lines.find(
       (candidate) => candidate.itemId === itemId,
@@ -85,7 +91,7 @@ async function arrivalLine({
     .leftJoin('inventoryTransferArrivalLines as l', (join) =>
       join.onRef('l.arrivalId', '=', 'a.id').on('l.itemId', '=', itemId),
     )
-    .select(['t.transferNumber', 'a.userId', 'l.qty'])
+    .select(['t.transferNumber', 't.place', 'a.settlementId', 'a.userId', 'l.qty'])
     .where('a.id', '=', sourceId)
     .where('a.tenantId', '=', op.tenantId)
     .where('a.storeId', '=', op.storeId ?? '')
@@ -94,7 +100,9 @@ async function arrivalLine({
     row === undefined ||
     row.qty === null ||
     Number(row.qty) !== qty ||
-    row.userId !== op.userId
+    row.userId !== op.userId ||
+    // Broken pieces this store pays for come into its Rusak, whatever place the Kiriman left from.
+    placeOf(op) !== (row.settlementId === null ? row.place : 'rusak')
   ) {
     throw mismatch();
   }
@@ -114,7 +122,7 @@ async function settlementLine(
         .on('l.itemId', '=', itemId)
         .on('l.outcome', '=', outcome),
     )
-    .select(['t.transferNumber', 's.userId', 'l.qty'])
+    .select(['t.transferNumber', 't.place', 's.userId', 'l.qty'])
     .where('s.id', '=', sourceId)
     .where('s.tenantId', '=', op.tenantId)
     .where('s.storeId', '=', op.storeId ?? '')
@@ -123,7 +131,9 @@ async function settlementLine(
     row === undefined ||
     row.qty === null ||
     Number(row.qty) !== qty ||
-    row.userId !== op.userId
+    // The server moves what an owner decided about broken pieces; every other move is the owner's.
+    (outcome !== 'damaged' && row.userId !== op.userId) ||
+    placeOf(op) !== (outcome === 'damaged' ? 'rusak' : row.place)
   ) {
     throw mismatch();
   }
@@ -318,9 +328,20 @@ export const TRANSFER_STOCK_SOURCES: Readonly<
         .executeTakeFirst();
       return arrival?.voidedBy ?? null;
     },
+    async checkVoid({ db, tenantId, sourceId }) {
+      const arrival = await (db as Db)
+        .selectFrom('inventoryTransferArrivals')
+        .select('settlementId')
+        .where('id', '=', sourceId)
+        .where('tenantId', '=', tenantId)
+        .executeTakeFirst();
+      if (arrival !== undefined && arrival.settlementId !== null) throw damageByOwner(sourceId);
+    },
   },
   transfer_cancel: { check: (input) => sentLine(input, true) },
-  transfer_settlement: { check: (input) => settlementLine(input, 'back') },
+  transfer_settlement: {
+    check: (input) => settlementLine(input, input.bySystem === true ? 'damaged' : 'back'),
+  },
 };
 
 /** Parts leaving a store's stock: sent on a transfer, or settled as arrived after being taken back. */

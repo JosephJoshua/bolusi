@@ -156,18 +156,25 @@ test('Terima barang: a count typed over the nota’s stays open to its last digi
     notaPhotos: [],
     supplierWords: [],
   } as unknown as ComponentProps<typeof ReceiveStep>['order'];
+  // Someone who sees no buy prices, so none is compared with the last one.
+  const inventory = {
+    hasPermission: () => false,
+    subscribe: () => () => undefined,
+  } as unknown as InventoryRuntime;
   const N = 'purchasing.receive.nota';
   const screen = render(
-    <PurchasingRuntimeProvider runtime={runtime}>
-      <LeftAsProvider personId="u">
-        <ReceiveStep
-          chrome={chrome}
-          order={order}
-          onDone={() => undefined}
-          onCancel={() => undefined}
-        />
-      </LeftAsProvider>
-    </PurchasingRuntimeProvider>,
+    <InventoryRuntimeProvider runtime={inventory}>
+      <PurchasingRuntimeProvider runtime={runtime}>
+        <LeftAsProvider personId="u">
+          <ReceiveStep
+            chrome={chrome}
+            order={order}
+            onDone={() => undefined}
+            onCancel={() => undefined}
+          />
+        </LeftAsProvider>
+      </PurchasingRuntimeProvider>
+    </InventoryRuntimeProvider>,
   );
   await settle();
   await press(screen, `${N}.take`);

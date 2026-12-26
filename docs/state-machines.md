@@ -155,8 +155,8 @@ the store's stock (`repair/awaited-part.ts`). One op carries one flag, so a corr
 below the list is flagged below the list. A **warranty claim** is a new servisan linking to a repaired one
 that went home; it runs the same machine. Its reason (`claim-reason.ts`) is read from its history: the last
 Selesai or correction not taken back. **Belum masuk Rusak** flags a Selesai blamed on a part
-while the claim put nothing into Rusak. **Sering kembali rusak** flags the part, or its supplier,
-once claims blamed on it are far more than usual (`apps/server/src/reports/often-faulty.ts`).
+while the claim put nothing into Rusak. **Sering rusak** flags the part, or its supplier,
+once claims blamed on it and pieces dead before they served are far more than usual (`apps/server/src/reports/often-faulty.ts`).
 
 **Price lines:** `intake` at opening; a technician's proposal or a counter
 change waiting for the customer is `proposed`, then `applied` or `declined`.
@@ -246,7 +246,7 @@ step stay with whoever buys.
   kept on the cost row and flagged `purchasing.bill_repriced`.
 - **Modal awal:** counted stock with no cost in its store gets one price
   from whoever reads costs, on its first count (`inventory.opening_cost_set`);
-  refused once the part has any cost there.
+  refused once the part has any cost there, except to correct the one typed before.
 - **Voiding a delivery:** an owner ("Batalkan penerimaan barang") voids any
   standing delivery whose parts are all still in stock, with a reason: one `inventory.receipt_reversed` per
   part first, then `purchasing.receipt_voided`, whose rule requires every
@@ -266,6 +266,8 @@ step stay with whoever buys.
   supplier's credit (`aboveCredit`) by the judging side's own balances.
 - **Return:** parts leave at once; each part is settled `replaced`, `refused` or
   `credited` (credit needs the bills permission) until nothing is still out.
+  An owner undoes `replaced` or `refused` (`purchasing.return_answer_voided`), in
+  one unit with its pieces leaving stock or Rusak again (`inventory.receipt_reversed`).
   Sending needs "Belanja sparepart" or the returns permission
   (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi
   photo are noted when sent or later (`purchasing.return_tracked`, latest wins).
@@ -277,7 +279,7 @@ step stay with whoever buys.
 
 ## Transfers between stores
 
-Folded per part: sent − arrived − back − written off + found. Parts written off or taken
+Folded per part: sent − arrived − back − written off + found − broken borne by the sender. Parts written off or taken
 back can still be counted in when they turn up. Stage:
 `sent` → `partial` → `done`, `cancelled` (only while untouched), or `over`
 (more accounted for than sent, after an offline arrival crossed a cancel or a
@@ -293,6 +295,13 @@ An owner of the receiving store can void an arrival with a reason
 longer counts as arrived, so the transfer goes back to `sent` or `partial` (a
 cancelled one too, when its arrival had already been settled), and
 its parts leave stock; refused once they moved on, as a delivery's void.
+
+Pieces that came in broken are reported instead (`transfers/damage.ts`): `open` until the store that
+reported them withdraws the report, or the sending owner decides per part with a settlement outcome
+`damaged` (the sender pays) or `charged` (the receiver pays). The Kiriman stays `partial` while any
+is open. The decision moves no stock itself: the server writes it (`brokenPiecesFollowUp`), into the
+sender's Rusak or as an arrival into the receiver's, which nobody there can void.
+A Kiriman with `place` `rusak` takes broken parts back to a Gudang, from Rusak into Rusak.
 
 ## Stock opname
 

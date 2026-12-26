@@ -22,13 +22,16 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import type { OpRule, OpRuleContext } from '@bolusi/core';
+import { requireReversed, requireVoidReason } from '../../inventory/rules.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import {
   PURCHASING_CREDIT_ENTITY,
   PURCHASING_ORDER_ENTITY,
   PURCHASING_PERMISSION,
   PURCHASING_RETURN_ENTITY,
+  PURCHASING_RETURN_SETTLEMENT_ENTITY,
   RETURN_SEND_PERMISSIONS,
+  type ReturnOutcome,
 } from '../constants.js';
 import { storeBalances } from '../payments/balances.js';
 import { requireBill } from '../payments/rules.js';
@@ -174,13 +177,25 @@ export const returnSentRule: Rule = async (op, { db, holdsPermission }) => {
   });
 };
 
+/** The op's answer, if an owner already undid it. */
+function undoneAnswer(db: Db, op: SignedOperation) {
+  return db
+    .selectFrom('purchasingReturnUndone')
+    .select('storeId')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+}
+
 export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
   const taken = await db
     .selectFrom('purchasingReturnSettlements')
     .select('id')
     .where('id', '=', op.entityId)
     .executeTakeFirst();
-  if (taken !== undefined) throw alreadyRecorded('settlementId');
+  if (taken !== undefined || (await undoneAnswer(db, op)) !== undefined) {
+    throw alreadyRecorded('settlementId');
+  }
   const payload = payloadOf<ReturnSettled>(op);
   const state = await requireReturn(db, op, payload.returnId);
   requireReturnStep(state, 'settle');
@@ -251,7 +266,7 @@ export const supplierCreditedRule: Rule = async (op, ctx) => {
 
 /**
  * A credit note's settlement voided with it (owner decision 2026-12-11): only a credited one of this
- * store, so replaced or refused parts, which moved stock, are never undone this way.
+ * store. Replaced or refused parts moved stock: `returnAnswerVoidedRule` undoes those.
  */
 export const returnSettlementVoidedRule: Rule = async (op, { db }) => {
   const settlement = await db
@@ -285,6 +300,69 @@ export const returnSettlementVoidedRule: Rule = async (op, { db }) => {
       details: { field: 'outcome', issue: `a ${settlement.outcome} settlement has no credit` },
     });
   }
+};
+
+/** Refuses undoing an answer that is not here, was undone already, or is a credit note's. */
+export function requireStandingAnswer(
+  settlementId: string,
+  answer: { readonly outcome: string } | undefined,
+  undone: boolean,
+): asserts answer is { readonly outcome: Exclude<ReturnOutcome, 'credited'> } {
+  if (undone) {
+    throw refuse('answerUndone', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'settlementId', issue: 'already undone' },
+    });
+  }
+  if (answer === undefined) {
+    throw refuse('answerNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY, entityId: settlementId },
+    });
+  }
+  if (answer.outcome === 'credited') {
+    throw refuse('answerIsCredit', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'outcome', issue: 'undone with its credit note' },
+    });
+  }
+}
+
+/**
+ * An answer entered wrong (Diganti for Ditolak, 3 for 2) is undone by an owner, once, with why,
+ * after the parts it brought in were taken back out of stock. A credited one goes with its credit
+ * note instead.
+ */
+export const returnAnswerVoidedRule: Rule = async (op, { db }) => {
+  requireVoidReason(op);
+  const answer = await db
+    .selectFrom('purchasingReturnSettlements')
+    .select(['outcome', 'at'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  const undone = await undoneAnswer(db, op);
+  requireStandingAnswer(op.entityId, answer, undone?.storeId === (op.storeId ?? ''));
+  // Changes are read in the order of their clocks: an undo dated before its answer would find
+  // nothing to undo, and leave the answer standing with its parts gone.
+  if (op.timestamp <= Number(answer.at)) {
+    throw refuse('answerBackdated', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'timestamp', issue: 'before the answer it undoes' },
+    });
+  }
+  const lines = await db
+    .selectFrom('purchasingReturnSettlementLines')
+    .select(['itemId', 'qty'])
+    .where('tenantId', '=', op.tenantId)
+    .where('settlementId', '=', op.entityId)
+    .execute();
+  await requireReversed(
+    db as unknown as Kysely<InventoryDatabase>,
+    op,
+    lines.map((line) => ({ itemId: line.itemId, qty: Number(line.qty) })),
+  );
 };
 
 /**

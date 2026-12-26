@@ -45,6 +45,7 @@ import type { ApprovalKinds } from './approvals/kinds.js';
 import { createApprovalsModule, type ApprovalsModule } from './approvals/manifest.js';
 import { defineInventoryModule, type InventoryModule } from './inventory/index.js';
 import { systemStockCost } from './inventory/system-cost.js';
+import { brokenPiecesFollowUp } from './inventory/transfers/damage.js';
 import { TRANSFER_STOCK_SOURCES } from './inventory/transfers/sources.js';
 import { createMoneyApprovalKinds } from './money/approval-kinds.js';
 import { createMoneyModule } from './money/manifest.js';
@@ -131,7 +132,9 @@ export function serverStockCost(
 
 /** Every record the server writes itself after a push (system-writes.ts), in the order it runs them. */
 export const SERVER_FOLLOW_UPS: readonly SystemFollowUp[] = [
-  // First: whose goods a movement was decides whether its cost is frozen below.
+  // First: the stock it writes is owned and priced by the two after it.
+  brokenPiecesFollowUp,
+  // Then: whose goods a movement was decides whether its cost is frozen below.
   stockOwnedFollowUp,
   stockPricingFollowUp((db, scope, movementId) =>
     serverStockCost(db as unknown as Parameters<typeof serverStockCost>[0], scope, movementId),

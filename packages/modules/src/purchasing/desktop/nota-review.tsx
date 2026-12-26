@@ -438,6 +438,7 @@ function NotaTableRow({
   const count = partId === null ? null : (form.counts[partId] ?? 0);
   const price = partId === null ? null : Number(form.prices[partId] ?? '') || null;
   const together = notaTogetherText(row);
+  const oddPrice = partId === null ? null : form.odd.noteOf(partId);
   const part = notaPartText(row);
   return (
     <div
@@ -526,6 +527,14 @@ function NotaTableRow({
             {count === null || price === null || count === 0 ? '–' : formatMoney(count * price)}
           </span>
         </>
+      )}
+      {oddPrice === null ? null : (
+        <span
+          className="col-start-2 col-end-[-1] pb-1 text-right text-small text-warning"
+          data-testid={`${testId}.odd`}
+        >
+          {oddPrice}
+        </span>
       )}
       {row.check ? (
         // Why it is marked and the ways to settle it, under the line across the table: the part it

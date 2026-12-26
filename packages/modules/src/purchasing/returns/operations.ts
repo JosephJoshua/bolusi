@@ -27,6 +27,7 @@ import {
 import type { PurchasingDatabase } from '../schema.js';
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
 import {
+  returnAnswerVoidedApplier,
   returnSentApplier,
   returnSettledApplier,
   returnSettlementVoidedApplier,
@@ -34,6 +35,7 @@ import {
   supplierCreditedApplier,
 } from './applier.js';
 import {
+  returnAnswerVoidedRule,
   returnSentRule,
   returnSettledRule,
   returnSettlementVoidedRule,
@@ -100,7 +102,7 @@ export const supplierCreditedPayload = z
   })
   .strict();
 
-/** Why a credit note entered wrong is voided, kept with it. */
+/** Why a credit note or an answer entered wrong is undone, kept with it. */
 export const creditVoidedPayload = z
   .object({ reason: z.string().trim().min(1).max(MAX_RETURN_REASON) })
   .strict();
@@ -123,7 +125,7 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
     [PURCHASING_OP.returnSettled]: {
       schemaVersion: 1,
       payload: returnSettledPayload,
-      reversal: 'Final: what the supplier did with the parts is what happened.',
+      reversal: 'Undone by purchasing.return_answer_voided, or with its voided credit note.',
       apply: returnSettledApplier,
       rule: returnSettledRule,
       permission: INVENTORY_PERMISSION.returnParts,
@@ -151,6 +153,19 @@ export const RETURN_OPERATIONS: Readonly<Record<string, OperationDeclaration<Pur
       apply: returnSettlementVoidedApplier,
       rule: returnSettlementVoidedRule,
       permission: P.bills,
+      read: P.buy,
+      entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
+    },
+    [PURCHASING_OP.returnAnswerVoided]: {
+      schemaVersion: 1,
+      // Closes the parts taken back out of stock before it (inventory.receipt_reversed).
+      unit: entityUnit('close'),
+      payload: creditVoidedPayload,
+      reversal: 'Final: the parts are out again and get the right answer.',
+      apply: returnAnswerVoidedApplier,
+      rule: returnAnswerVoidedRule,
+      // It takes parts out of stock, as voiding a delivery does.
+      permission: INVENTORY_PERMISSION.voidReceipt,
       read: P.buy,
       entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
     },

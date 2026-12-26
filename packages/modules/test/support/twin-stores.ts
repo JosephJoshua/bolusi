@@ -142,6 +142,9 @@ export class Told {
 }
 
 /** The business's other store as `realStore` has it: a phone of its own, pulling what reaches it. */
+/** A Gudang both stores know, which nothing is sent from. */
+export const GUDANG_ID = '01920000-0000-7000-8000-00000000b0b1';
+
 export async function otherStore(home: RepairHarness, seed: number) {
   const away = await openRepairHarness(seed, {
     tenantId: home.tenantId,
@@ -159,7 +162,10 @@ export async function otherStore(home: RepairHarness, seed: number) {
     .insertInto('metaKv')
     .values({
       key: 'auth.stores',
-      value: JSON.stringify([{ id: away.storeId, name: 'Toko Manokwari', kind: 'store' }]),
+      value: JSON.stringify([
+        { id: away.storeId, name: 'Toko Manokwari', kind: 'store' },
+        { id: GUDANG_ID, name: 'Gudang Sorong', kind: 'warehouse' },
+      ]),
     })
     .execute();
   const seen = new Set<string>();

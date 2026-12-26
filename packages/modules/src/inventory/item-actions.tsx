@@ -1,6 +1,6 @@
 // One item's actions on the phone and the PC: counting what is on the shelf (Koreksi stok), moving
 // damaged parts to Rusak and back, archiving or restoring the item, and its Modal awal. The screens only draw them.
-import { amountDigits } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -206,6 +206,12 @@ export function useArchiveItem(onDone: (archived: boolean) => void): {
   };
 }
 
+/** Under Modal awal's field: what the amount does, or the one it replaces. */
+export const openingNote = (saved: number | null): string =>
+  saved === null
+    ? ti('inventory.opening.note')
+    : ti('inventory.opening.was', { amount: formatMoney(saved) });
+
 export interface OpeningCostForm {
   readonly runner: ActionRunner;
   /** The typed amount, grouped as rupiah. */
@@ -213,16 +219,25 @@ export interface OpeningCostForm {
   readonly setText: (text: string) => void;
   /** The amount, or null while nothing usable is typed. */
   readonly unitCost: number | null;
+  /** Differs from what is saved. */
+  readonly dirty: boolean;
   /** A save was tried with no amount. */
   readonly missing: boolean;
   readonly save: () => void;
 }
 
-/** Modal awal: what the part's counted stock cost a piece, for an owner to type once. */
-export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostForm {
+/**
+ * Modal awal: what the part's counted stock cost a piece, typed by an owner. `saved` is the one
+ * typed before, to correct; null for the first.
+ */
+export function useOpeningCost(
+  itemId: string,
+  saved: number | null,
+  onDone: () => void,
+): OpeningCostForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
-  const [digits, setDigits] = useState('');
+  const [digits, setDigits] = useState(saved === null ? '' : String(saved));
   const [missing, setMissing] = useState(false);
   const unitCost = parseRupiah(digits, MAX_UNIT_COST);
   return {
@@ -234,10 +249,15 @@ export function useOpeningCost(itemId: string, onDone: () => void): OpeningCostF
       setMissing(false);
     },
     unitCost,
+    dirty: unitCost !== saved,
     missing,
     save: () => {
       if (unitCost === null) {
         setMissing(true);
+        return;
+      }
+      if (unitCost === saved) {
+        onDone();
         return;
       }
       void runner

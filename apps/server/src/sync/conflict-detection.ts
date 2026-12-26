@@ -124,6 +124,13 @@ export interface InvariantCheck {
     readonly entityId: string;
     readonly authors?: readonly string[];
   }>;
+  /**
+   * The earlier change its record names beside this one, so an op that already carries a flag of its
+   * own can raise this one too (one record per pair). It is a change of the same store that whoever
+   * reads this one reads as well: a device drops a record naming a change it does not hold. Null
+   * names this op alone.
+   */
+  after?(db: TenantDb, op: SignedOperation): Promise<string | null>;
 }
 
 /**
@@ -404,17 +411,18 @@ async function collectPairs(
       // here, broke this invariant". Pairing it with the archive op would be a guess about WHICH
       // archive (there may be several) and would make the pair's meaning "these two collided",
       // which is Rule 1's claim, not Rule 2's.
-      const key = pairKey(op.id, op.id);
+      const earlier = (await check.after?.(db, op)) ?? op.id;
+      const key = pairKey(earlier, op.id);
       if (seen.has(key)) continue;
       seen.add(key);
-      if (await alreadyRecorded(db, op.id, op.id)) continue;
+      if (await alreadyRecorded(db, earlier, op.id)) continue;
       const about: Awaited<ReturnType<NonNullable<InvariantCheck['entity']>>> =
         check.entity === undefined
           ? { entityType: op.entityType, entityId: op.entityId }
           : await check.entity(db, op);
 
       pairs.push({
-        opAId: op.id,
+        opAId: earlier,
         opBId: op.id,
         conflictKey: check.conflictKey,
         severity: check.severity,

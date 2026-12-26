@@ -46,6 +46,7 @@ const row = (over: Partial<ReturnDetailRow> = {}): ReturnDetailRow => ({
   sentByName: 'Andi',
   lines: [line()],
   settlements: [],
+  undone: [],
   ...over,
 });
 const credited = row({
@@ -59,6 +60,7 @@ const credited = row({
       userName: 'Andi',
       note: 'Sudah dikonfirmasi',
       lines: [{ itemId: 'lcd', name: 'LCD Redmi 9', qty: 3 }],
+      reversible: false,
     },
   ],
 });
@@ -185,4 +187,32 @@ test('a voided credit stays in the history, with why and by whom, and no move', 
   });
   expect(rows[0]?.detail).toMatch(/^Alasan: Salah jumlah\nDicatat Andi.*\nDibatalkan Siti/);
   expect(rows[0]?.action).toBeUndefined();
+});
+
+test('an owner may undo Diganti or Ditolak, and an undone one stays in the history', () => {
+  const answer = {
+    id: 'set-2',
+    outcome: 'replaced' as const,
+    at: TODAY,
+    userName: 'Andi',
+    note: null,
+    lines: [{ itemId: 'lcd', name: 'LCD Redmi 9', qty: 2 }],
+  };
+  const answered = row({ settlements: [{ ...answer, reversible: true }] });
+  expect(rowsOf(pageOf(answered), 'history').rows[0]?.action).toMatchObject({
+    label: 'Batalkan hasil retur',
+    move: { kind: 'undoAnswer', answer: { id: 'set-2' } },
+  });
+  const buyer = { hasPermission: (id: string) => id !== INVENTORY_PERMISSION.voidReceipt };
+  expect(rowsOf(pageOf(answered, { who: buyer }), 'history').rows[0]?.action).toBeUndefined();
+
+  const undone = row({
+    undone: [{ ...answer, undoneAt: TODAY, undoneByName: 'Siti', reason: 'Salah pilih' }],
+  });
+  const { rows } = rowsOf(pageOf(undone), 'history');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ title: 'Diganti, dibatalkan', amount: null, struck: true });
+  expect(rows[0]?.detail).toMatch(
+    /^LCD Redmi 9 \(2\)\nAlasan: Salah pilih\nDicatat Andi.*\nDibatalkan Siti/,
+  );
 });

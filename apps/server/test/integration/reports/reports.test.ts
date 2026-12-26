@@ -2740,6 +2740,53 @@ test('Neraca holds parts sent back to a supplier at their cost until the return 
     ['acct.returns', [200_000, 0]],
     ['acct.opening', [0, 1_000_000]],
   ]);
+
+  // In December an owner undoes that answer: the part leaves Rusak and is out again from then on,
+  // November stays as it was, and nothing is earned or lost.
+  const undoneAt = Date.UTC(2026, 11, 2);
+  await h.idb.db.deleteFrom('purchasingReturnSettlements').where('id', '=', settlementId).execute();
+  await h.idb.db
+    .insertInto('purchasingReturnUndone')
+    .values({
+      id: settlementId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      returnId,
+      outcome: 'refused',
+      note: null,
+      settledBy: p.ownerUserId,
+      settledAt: String(NOV15 + DAY),
+      undoneBy: p.ownerUserId,
+      undoneAt: String(undoneAt),
+      reason: 'Salah pilih',
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(undoneAt),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'reversed',
+      qty: -1,
+      place: 'rusak',
+      at: String(undoneAt),
+      userId: p.ownerUserId,
+      useKind: 'return_refused',
+      useId: settlementId,
+    })
+    .execute();
+  const december = { from: '2026-12-01', to: '2026-12-31', storeId: storeA } as const;
+  const [later, , ownersLater] = (await report(p.ownerUserId, { report: 'balance', ...december }))
+    .body.tables;
+  expect(later!.rows.map((row) => [row.term, row.values[0], row.before[0]])).toStrictEqual([
+    ['asset.money', 0, 0],
+    ['asset.stock', 700_000, 700_000],
+    ['asset.rusak', 0, 100_000],
+    ['asset.returns', 300_000, 200_000],
+  ]);
+  expect(ownersLater!.total).toMatchObject({ values: [1_000_000], before: [1_000_000] });
 });
 
 test('credits taken a few pieces at a time cost what the return held them at, to the rupiah', async () => {

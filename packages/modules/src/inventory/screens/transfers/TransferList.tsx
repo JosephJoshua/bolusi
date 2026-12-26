@@ -33,6 +33,7 @@ import {
   otherStoreId,
   otherStoreText,
   transferSearch,
+  transferSize,
   type KirimanView,
   type StoreChoice,
 } from '../../transfers/form.js';
@@ -352,7 +353,7 @@ const TransferListRow = memo(function TransferListRow({
     <RecordRow
       title={store}
       chip={{ label: chip.label, icon: chip.icon, tone: chip.tone }}
-      details={ti('inventory.transfer.list.parts', { count: row.lineCount })}
+      details={transferSize(row)}
       progress={{
         done: row.arrivedQty,
         total: row.sentQty,

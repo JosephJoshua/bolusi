@@ -348,6 +348,14 @@ export function removeBillLine(draft: BillDraft, itemId: string): BillDraft {
 export const linePrice = (line: Pick<BillDraftLine, 'price'>): number | null =>
   parseRupiah(line.price, MAX_UNIT_PRICE);
 
+/** What a piece costs by a line's price, whole rupiah: a pack's shared over its pieces. */
+export const draftUnitCost = (line: BillDraftLine): number | null => {
+  const price = linePrice(line);
+  return price === null || !line.inPacks || line.pack === null
+    ? price
+    : Math.round(price / line.pack.size);
+};
+
 export const chargesOf = (draft: Pick<BillDraft, 'charges'>): number =>
   parseRupiah(draft.charges, MAX_BILL_CHARGES) ?? 0;
 

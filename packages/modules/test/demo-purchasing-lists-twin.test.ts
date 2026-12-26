@@ -311,6 +311,12 @@ const STEPS: Steps<TwinStore> = {
       creditId: s['one credited'].settlementId,
       ...VOID,
     }),
+  'refusal undone': (w, s) =>
+    owner(w).run('undoReturnAnswer', {
+      returnId: s['returned'].returnId,
+      settlementId: s['one refused'].settlementId,
+      ...VOID,
+    }),
   'given back': (w, s) =>
     owner(w).run('receiveSupplierRefund', {
       supplierId: s['other supplier'].supplierId,

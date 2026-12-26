@@ -77,8 +77,12 @@ export type LotEvent = {
   readonly pieces: number;
 } & (
   | {
-      /** Off or onto the store's own shelf again, by the movement filed under `source`. */
+      /**
+       * Off or onto the store's own shelf again, by the movement filed under `source`; `undone`
+       * (pieces below zero) takes back the one that put them there.
+       */
       readonly kind: 'shelf';
+      readonly undone?: boolean;
       readonly source: { readonly kind: StockSourceKind; readonly id: string };
     }
   | {
@@ -226,12 +230,12 @@ export function stockJournal(input: {
             itemId,
           );
           const before = bySource.get(source) ?? 0;
-          bySource.set(source, before + rest);
           if (movement.kind === 'reversed') {
             // A voided receipt gives back what it brought; what the shelf lost past that counts.
             post({ ...entry, kind }, 'shelf', other, before);
             post({ ...entry, kind: 'repriced' }, 'stock', 'shelf', before + rest);
           } else {
+            bySource.set(source, before + rest);
             post({ ...entry, kind }, other, 'shelf', rest);
           }
           return;
@@ -272,8 +276,9 @@ export function stockJournal(input: {
         case 'shelf': {
           // The movement has put them on the shelf; what they come back at past what they left at.
           const { kind, id } = event.source;
-          const way = event.pieces < 0 ? 'out' : 'in';
-          const back = bySource.get(sourceKey(way, kind, id, itemId)) ?? 0;
+          const way = event.pieces < 0 && event.undone !== true ? 'out' : 'in';
+          const brought = bySource.get(sourceKey(way, kind, id, itemId)) ?? 0;
+          const back = event.undone === true ? -brought : brought;
           post(
             { ...entry, kind: 'repriced' },
             account,

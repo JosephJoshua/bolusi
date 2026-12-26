@@ -52,6 +52,7 @@ import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { limitText, useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
+import { OddCostNote } from '../../inventory/screens/OddCostNote.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
@@ -139,10 +140,14 @@ export function ReceiveStep({
       dirty={form.dirty}
       onBack={onCancel}
       primaryLabel={tp('purchasing.receive.save')}
-      onPrimary={saving.go}
+      // A price far from the last one is asked about first, then a page received before.
+      onPrimary={() => {
+        if (form.odd.passes()) saving.go();
+      }}
       primaryDisabled={form.total === 0 || form.waiting !== null}
       primaryHint={form.waiting ?? tp('purchasing.receive.nothing')}
       question={notaUnchecked(nota?.summary ?? null) ?? undefined}
+      asks={form.odd.message}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}
@@ -1182,17 +1187,20 @@ function PriceInput({
   readonly testID: string;
 }) {
   return (
-    <TextInput
-      label={tp('purchasing.receive.price')}
-      value={rupiahFieldText(form.prices[itemId] ?? '', MAX_UNIT_COST)}
-      onChangeText={(next) => {
-        if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-        form.setPrice(itemId, amountDigits(next));
-      }}
-      keyboardType="number-pad"
-      selectTextOnFocus
-      testID={testID}
-    />
+    <View>
+      <TextInput
+        label={tp('purchasing.receive.price')}
+        value={rupiahFieldText(form.prices[itemId] ?? '', MAX_UNIT_COST)}
+        onChangeText={(next) => {
+          if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
+          form.setPrice(itemId, amountDigits(next));
+        }}
+        keyboardType="number-pad"
+        selectTextOnFocus
+        testID={testID}
+      />
+      <OddCostNote text={form.odd.noteOf(itemId)} testID={`${testID}.odd`} />
+    </View>
   );
 }
 

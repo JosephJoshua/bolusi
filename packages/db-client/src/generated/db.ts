@@ -344,6 +344,7 @@ export interface InventoryTransferArrivals {
   at: number;
   id: string | null;
   note: string | null;
+  settlementId: string | null;
   storeId: string;
   tenantId: string;
   transferId: string;
@@ -351,6 +352,28 @@ export interface InventoryTransferArrivals {
   voidedAt: number | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface InventoryTransferDamageLines {
+  damageId: string;
+  itemId: string;
+  position: number;
+  qty: number;
+  tenantId: string;
+  transferId: string;
+}
+
+export interface InventoryTransferDamages {
+  at: number;
+  id: string | null;
+  note: string | null;
+  photo: string;
+  storeId: string;
+  tenantId: string;
+  transferId: string;
+  userId: string;
+  withdrawnAt: number | null;
+  withdrawnBy: string | null;
 }
 
 export interface InventoryTransferLines {
@@ -378,6 +401,7 @@ export interface InventoryTransfers {
   cancelReason: string | null;
   id: string | null;
   note: string | null;
+  place: Generated<string>;
   sentAt: number;
   sentBy: string;
   storeId: string;
@@ -1171,6 +1195,20 @@ export interface PurchasingReturnTracking {
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
+}
+
+export interface PurchasingReturnUndone {
+  id: string | null;
+  note: string | null;
+  outcome: string;
+  reason: string;
+  returnId: string;
+  settledAt: number;
+  settledBy: string;
+  storeId: string;
+  tenantId: string;
+  undoneAt: number;
+  undoneBy: string;
 }
 
 export interface PurchasingSuppliers {
@@ -1995,6 +2033,8 @@ export interface DB {
   inventoryStockRequests: InventoryStockRequests;
   inventoryTransferArrivalLines: InventoryTransferArrivalLines;
   inventoryTransferArrivals: InventoryTransferArrivals;
+  inventoryTransferDamageLines: InventoryTransferDamageLines;
+  inventoryTransferDamages: InventoryTransferDamages;
   inventoryTransferLines: InventoryTransferLines;
   inventoryTransferPrices: InventoryTransferPrices;
   inventoryTransfers: InventoryTransfers;
@@ -2059,6 +2099,7 @@ export interface DB {
   purchasingReturnSettlements: PurchasingReturnSettlements;
   purchasingReturnShipping: PurchasingReturnShipping;
   purchasingReturnTracking: PurchasingReturnTracking;
+  purchasingReturnUndone: PurchasingReturnUndone;
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;

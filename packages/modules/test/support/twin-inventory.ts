@@ -2,9 +2,21 @@
  * A store with stock of every kind, and Kiriman and requests on the road from and to another store,
  * the same in the real store and in the made-up one.
  */
-import { madeUpStore, otherStore, realStore, type TwinStore } from './twin-stores.js';
+import { GUDANG_ID, madeUpStore, otherStore, realStore, type TwinStore } from './twin-stores.js';
 
 type Fields = Readonly<Record<string, unknown>>;
+
+export const BROKEN_PHOTO = {
+  mediaId: '01920000-0000-7000-8000-00000000f0f0',
+  sha256: 'a'.repeat(64),
+  mime: 'image/jpeg',
+  type: 'image',
+  sizeBytes: 1_000,
+  capturedAt: 1,
+  location: null,
+  userId: '01920000-0000-7000-8000-00000000f0f1',
+  deviceId: '01920000-0000-7000-8000-00000000f0f2',
+};
 
 export interface OnTheRoad {
   /** From the other store: `first` (2 pieces) and `second` (5), none counted in. */
@@ -13,6 +25,10 @@ export interface OnTheRoad {
   readonly short: { readonly id: string; readonly missing: string; readonly whole: string };
   /** To the other store: 2 of `over.itemId` taken back here, then one counted in there. */
   readonly over: { readonly id: string; readonly itemId: string };
+  /** To the other store: 2 of `broken.itemId`, one of them reported broken there. */
+  readonly broken: { readonly id: string; readonly itemId: string };
+  /** A Gudang. */
+  readonly gudangId: string;
   /** Asked of this store by the other, three parts. */
   readonly asked: string;
   readonly first: string;
@@ -72,9 +88,11 @@ async function namesOf(
     missing: await item(road.short.missing),
     whole: await item(road.short.whole),
     over: await item(road.over.itemId),
+    broken: await item(road.broken.itemId),
     incoming: await sent(road.incoming),
     short: await sent(road.short.id),
     overSent: await sent(road.over.id),
+    brokenSent: await sent(road.broken.id),
   };
 }
 
@@ -87,6 +105,7 @@ async function stocked(store: TwinStore, road: Omit<OnTheRoad, 'names'>): Promis
     'Baterai jalan': road.short.missing,
     'Fleksibel jalan': road.over.itemId,
     'Kaca jalan': road.short.whole,
+    'Kabel jalan': road.broken.itemId,
     'Konektor jalan': road.second,
     'LCD jalan': road.first,
   })) {
@@ -152,12 +171,13 @@ export async function realInventory(seed: number): Promise<InventoryWorld> {
     return itemId;
   };
   // In the order the made-up store has them.
-  const [first, missing, second, flex, whole] = [
+  const [first, missing, second, flex, whole, cable] = [
     await add('LCD kirim', 1),
     await add('Baterai kirim', 8),
     await add('Konektor kirim', 6),
     await add('Fleksibel kirim', 5),
     await add('Kaca kirim', 9),
+    await add('Kabel kirim', 9),
   ];
   const send = async (lines: readonly Fields[]): Promise<string> =>
     (await owner.run('sendTransfer', { toStoreId: other.storeId, note: null, lines })).transferId;
@@ -181,6 +201,16 @@ export async function realInventory(seed: number): Promise<InventoryWorld> {
     lines: [{ itemId: flex, outcome: 'back', qty: 2 }],
   });
   await other.run('receiveTransfer', { transferId: over, lines: [{ itemId: flex, qty: 1 }] });
+  const broken = await send([{ itemId: cable, qty: 2 }]);
+  await other.run('receiveTransfer', {
+    transferId: broken,
+    lines: [{ itemId: cable, qty: 1 }],
+    broken: {
+      lines: [{ itemId: cable, qty: 1 }],
+      photo: BROKEN_PHOTO,
+      note: 'Kabelnya putus, dus penyok.',
+    },
+  });
   const short = await send([
     { itemId: missing, qty: 3 },
     { itemId: whole, qty: 4 },
@@ -209,8 +239,10 @@ export async function realInventory(seed: number): Promise<InventoryWorld> {
     second,
     short: { id: short, missing, whole },
     over: { id: over, itemId: flex },
+    broken: { id: broken, itemId: cable },
     asked: requestId,
     otherStoreId: other.storeId,
+    gudangId: GUDANG_ID,
   });
 }
 
@@ -219,14 +251,17 @@ export async function madeUpInventory(now?: number): Promise<InventoryWorld> {
   const store = await madeUpStore(false, now);
   const owner = store.inventory('owner');
   const { rows } = await owner.query('listTransfers', { filter: 'all' });
-  const at = async (stage: string, direction: string) => {
-    const id = rows.find((row) => row.stage === stage && row.direction === direction).id;
+  const at = async (stage: string, direction: string, broken = false) => {
+    const id = rows.find(
+      (row) => row.stage === stage && row.direction === direction && row.brokenQty > 0 === broken,
+    ).id;
     return (await owner.query('getTransfer', { transferId: id })).rows[0];
   };
-  const [incoming, short, over] = [
+  const [incoming, short, over, broken] = [
     await at('sent', 'in'),
     await at('partial', 'out'),
     await at('over', 'out'),
+    await at('partial', 'out', true),
   ];
   const requests = (await owner.query('listStockRequests', { now: store.now() })).rows;
   // What this store asked for itself before.
@@ -244,7 +279,9 @@ export async function madeUpInventory(now?: number): Promise<InventoryWorld> {
       whole: short.lines[1].itemId,
     },
     over: { id: over.id, itemId: over.lines[0].itemId },
+    broken: { id: broken.id, itemId: broken.lines[0].itemId },
     asked: asked.id,
     otherStoreId: asked.storeId,
+    gudangId: 'store-gudang',
   });
 }

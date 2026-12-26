@@ -27,6 +27,7 @@ import { sql } from 'kysely';
 
 import { costedMovements } from '../ai/profit.js';
 import { takenSuppliers } from '../stock/part-suppliers.js';
+import { readDeadPieces } from './dead-pieces.js';
 import { itemNames } from './stock.js';
 import {
   DAY_MS,
@@ -95,6 +96,9 @@ interface Returns {
   /** Pieces used in the days, by part and by supplier. */
   readonly used: ReadonlyMap<string, number>;
   readonly usedFrom: ReadonlyMap<string, number>;
+  /** Pieces bad before they served, by part and by supplier. */
+  readonly dead: ReadonlyMap<string, number>;
+  readonly deadFrom: ReadonlyMap<string, number>;
   /** What the claims' new parts cost, by reason; null once one has no buy price yet. */
   readonly costs: ReadonlyMap<ReasonRow, number | null>;
 }
@@ -265,9 +269,23 @@ export async function readClaims(
   );
   const reasons = await reasonsOf(db, claimed);
 
-  // The takes a failed part can be one of: its earlier servisan's, and the claims' on it before.
+  // Repairs another own store did for the first ("Servis di luar"): its servisan fitted the parts,
+  // and a claim sent on to it is a claim of its own there, which names the part itself.
+  const jobs = await db
+    .selectFrom('repairStoreJobs')
+    .select(['ticketId', 'takenTicketId'])
+    .where('ticketId', 'in', [...originalIds, ...claimed.map((claim) => claim.id)])
+    .where('takenTicketId', 'is not', null)
+    .execute();
+  const sentOn = new Set(jobs.map((job) => job.ticketId));
+
+  // The takes a failed part can be one of: its earlier servisan's, wherever it was done, and the
+  // claims' on it before.
   const chainOf = new Map<string, string>([
     ...originalIds.map((id) => [id, id] as const),
+    ...jobs.flatMap((job) =>
+      originals.has(job.ticketId ?? '') ? [[job.takenTicketId!, job.ticketId!] as const] : [],
+    ),
     ...(
       await db
         .selectFrom('repairTickets')
@@ -281,28 +299,47 @@ export async function readClaims(
       ? []
       : await db
           .selectFrom('inventoryMovements')
-          .select(['id', 'itemId', 'useId', 'at'])
+          .select(['id', 'itemId', 'useId', 'at', 'kind', 'qty'])
           .where('storeId', 'in', [...partStores])
-          .where('kind', '=', 'taken')
+          .where('kind', 'in', ['taken', 'put_back'])
           .where('useId', 'in', [...chainOf.keys()])
           .orderBy('at')
           .orderBy('id')
           .execute();
+  /**
+   * The part that failed: as named, or the one part another own store fitted, which the claim's own
+   * store cannot see to name.
+   */
+  const failedOn = (ticket: Ticket): string | null => {
+    const reason = reasons.get(ticket.id) ?? null;
+    if (!partStores.has(ticket.storeId) || reason?.reason !== 'part') return null;
+    if (reason.part !== null) return reason.part.itemId;
+    if (!sentOn.has(ticket.claimOf) || sentOn.has(ticket.id)) return null;
+    const on = new Map<string, number>();
+    for (const move of fitted) {
+      if (move.useId === ticket.id || chainOf.get(move.useId ?? '') !== ticket.claimOf) continue;
+      if (Number(move.at) <= ticket.createdAt) add(on, move.itemId, -Number(move.qty));
+    }
+    const [only, ...others] = [...on].filter(([, qty]) => qty > 0).map(([itemId]) => itemId);
+    return only !== undefined && others.length === 0 ? only : null;
+  };
+  const failures = new Map(claimed.map((ticket) => [ticket.id, failedOn(ticket)]));
   const suppliers = await takenSuppliers(db, [
-    ...new Set([...reasons.values()].flatMap((reason) => reason?.part?.itemId ?? [])),
+    ...new Set([...failures.values()].flatMap((itemId) => itemId ?? [])),
   ]);
   return claimed.flatMap((ticket): ReturnedClaim[] => {
     const original = originals.get(ticket.claimOf!);
     if (original === undefined) return [];
     const reason = reasons.get(ticket.id) ?? null;
-    const failed = partStores.has(ticket.storeId) ? (reason?.part ?? null) : null;
+    const failed = failures.get(ticket.id) ?? null;
     const piece =
       failed === null
         ? undefined
         : fitted
             .filter(
               (take) =>
-                take.itemId === failed.itemId &&
+                take.kind === 'taken' &&
+                take.itemId === failed &&
                 take.useId !== ticket.id &&
                 chainOf.get(take.useId ?? '') === original.id &&
                 Number(take.at) <= ticket.createdAt,
@@ -319,7 +356,7 @@ export async function readClaims(
           failed === null
             ? null
             : {
-                itemId: failed.itemId,
+                itemId: failed,
                 supplierId: piece === undefined ? null : (suppliers.get(piece.id) ?? null),
               },
       },
@@ -443,12 +480,22 @@ async function readReturns(
   const claims = await readClaims(db, stores, partStores, period);
   for (const claim of claims) named(claim);
   const pieces = await readUsedPieces(db, partStores, period);
-  const suppliers = await takenSuppliers(db, [...new Set(pieces.map((piece) => piece.itemId))]);
+  const deadPieces = await readDeadPieces(db, partStores, period);
+  const suppliers = await takenSuppliers(db, [
+    ...new Set([...pieces, ...deadPieces].map((piece) => piece.itemId)),
+  ]);
   const used = new Map<string, number>();
   const usedFrom = new Map<string, number>();
   for (const piece of pieces) {
     add(used, piece.itemId, piece.qty);
     add(usedFrom, suppliers.get(piece.takeId) ?? UNSURE, piece.qty);
+  }
+  const dead = new Map<string, number>();
+  const deadFrom = new Map<string, number>();
+  for (const piece of deadPieces) {
+    add(dead, piece.itemId, piece.qty);
+    const from = piece.takeId === null ? null : suppliers.get(piece.takeId);
+    add(deadFrom, from ?? UNSURE, piece.qty);
   }
 
   // What the claims' new parts cost the store, whenever they were taken: pieces put back on the
@@ -475,7 +522,7 @@ async function readReturns(
       costs.set(row, sum === null || move.value === null ? null : sum - move.value);
     }
   }
-  return { claims, anew, done, doneBy, typeNames, used, usedFrom, costs };
+  return { claims, anew, done, doneBy, typeNames, used, usedFrom, dead, deadFrom, costs };
 }
 
 const count = (id: ReportColumn['id']): ReportColumn => ({ id, unit: 'count', compares: true });
@@ -647,6 +694,7 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
       rowOf: (key: string) => { key: string; label: string; term?: ReportTerm },
       faults: readonly [ReadonlyMap<string, number>, ReadonlyMap<string, number>],
       pieces: readonly [ReadonlyMap<string, number>, ReadonlyMap<string, number>],
+      dead: readonly [ReadonlyMap<string, number>, ReadonlyMap<string, number>],
     ): ReportTable =>
       tableOf({
         id,
@@ -665,15 +713,23 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
             now: rates(faults[0], pieces[0]),
             before: rates(faults[1], pieces[1]),
           },
+          { column: count('dead'), now: filled(keys, dead[0]), before: filled(keys, dead[1]) },
         ],
       });
-    // Only parts that came back: a part with no fault has nothing to look at.
-    const partKeys = [...counts.parts.keys()].sort(
-      most(counts.parts, rates(counts.parts, now.used)),
+    // Only parts that failed: a part with no fault has nothing to look at.
+    const partKeys = [...new Set([...counts.parts.keys(), ...now.dead.keys()])].sort(
+      (a, b) =>
+        (counts.parts.get(b) ?? 0) - (counts.parts.get(a) ?? 0) ||
+        (now.dead.get(b) ?? 0) - (now.dead.get(a) ?? 0) ||
+        most(counts.parts, rates(counts.parts, now.used))(a, b),
     );
     const items = await itemNames(db, partKeys);
-    const supplierKeys = [...new Set([...counts.suppliers.keys(), ...now.usedFrom.keys()])]
-      .filter((key) => (counts.suppliers.get(key) ?? 0) > 0 || (now.usedFrom.get(key) ?? 0) > 0)
+    const supplierKeys = [
+      ...new Set([...counts.suppliers.keys(), ...now.usedFrom.keys(), ...now.deadFrom.keys()]),
+    ]
+      .filter((key) =>
+        [counts.suppliers, now.usedFrom, now.deadFrom].some((sums) => (sums.get(key) ?? 0) > 0),
+      )
       .sort(
         (a, b) =>
           Number(a === UNSURE) - Number(b === UNSURE) ||
@@ -692,6 +748,7 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
         (key) => ({ key, label: items.get(key) ?? '' }),
         [counts.parts, countsBefore.parts],
         [now.used, before.used],
+        [now.dead, before.dead],
       ),
       faultTable(
         'returnSuppliers',
@@ -703,6 +760,7 @@ export async function returnsReport(db: TenantDb, scope: ReportScope): Promise<R
             : { key, label: supplierNames.get(key) ?? '' },
         [counts.suppliers, countsBefore.suppliers],
         [now.usedFrom, before.usedFrom],
+        [now.deadFrom, before.deadFrom],
       ),
     );
   }

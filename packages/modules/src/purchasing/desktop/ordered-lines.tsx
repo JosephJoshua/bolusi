@@ -51,6 +51,8 @@ export function OrderedLines({
               value={parseRupiah(form.prices[line.itemId] ?? '', MAX_UNIT_COST)}
               onChange={(price) => form.setPrice(line.itemId, price === null ? '' : String(price))}
               max={MAX_UNIT_COST}
+              hint={form.odd.noteOf(line.itemId) ?? undefined}
+              hintTone="warning"
               disabled={(form.counts[line.itemId] ?? 0) === 0}
               data-testid={`${testId}.line.${line.itemId}.price`}
             />

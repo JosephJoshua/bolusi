@@ -21,6 +21,7 @@ export function PartSearch({
   label,
   onPick,
   withRusak = false,
+  from,
   onAddNew,
   owner = null,
   testId,
@@ -32,6 +33,8 @@ export function PartSearch({
   readonly onPick: (item: ItemRow) => void;
   /** Also shows the pieces kept in Rusak, for tasks that can take them (a supplier return). */
   readonly withRusak?: boolean | undefined;
+  /** Offers only the parts with pieces in Rusak, for sending broken parts back to a Gudang. */
+  readonly from?: 'rusak' | undefined;
   /** Offers to add what was searched for as a new item, for whoever may add one. */
   readonly onAddNew?: ((name: string) => void) | undefined;
   /**
@@ -57,10 +60,11 @@ export function PartSearch({
               filter: 'active',
               stockOnly: true,
               owner,
+              inRusak: from === 'rusak',
               limit: PICK_LIMIT,
             })
           ).rows,
-    `desk.pick:${searchText}:${owner ?? ''}:${String(reloadNonce)}`,
+    `desk.pick:${searchText}:${owner ?? ''}:${from ?? ''}:${String(reloadNonce)}`,
   );
   const pick = (item: ItemRow): void => {
     onPick(item);
@@ -72,7 +76,8 @@ export function PartSearch({
       .then((page) => page.rows)
       .catch(() => []);
     const only = found.length === 1 ? found[0] : undefined;
-    if (only !== undefined && !only.archived) pick(only);
+    const offered = only !== undefined && !only.archived && (from !== 'rusak' || only.rusak > 0);
+    if (offered) pick(only);
   };
   return (
     <div

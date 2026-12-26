@@ -159,7 +159,9 @@ describe('printing on the counter PC', () => {
       }),
     );
     await openPrintFor('Ester Mandowen');
-    expect(byTestId('repair.desk.print.paper').textContent).toContain('216 × 140 mm');
+    // The paper shows once the PC's printer settings are read.
+    const paper = await screen.findByTestId('repair.desk.print.paper');
+    expect(paper.textContent).toContain('216 × 140 mm');
     fireEvent.click(byTestId('repair.desk.print.submit'));
     await waitFor(() => expect(printers.printRaw).toHaveBeenCalledTimes(1));
   });

@@ -77,9 +77,15 @@ import { SupplierRefundStep } from './RefundStep.js';
 import { SupplierForm, SupplierPickStep } from './SupplierScreens.js';
 import { SupplierPage } from './SupplierPage.js';
 import { ClaimGroupScreen, ClaimListScreen, ShippingStep } from './ClaimScreens.js';
-import { ReturnDetail, ReturnForm, SettleReturnStep, VoidCreditStep } from './ReturnScreens.js';
+import {
+  ReturnDetail,
+  ReturnForm,
+  SettleReturnStep,
+  UndoAnswerStep,
+  VoidCreditStep,
+} from './ReturnScreens.js';
 import type { ReturnShippingRow } from '../claims/queries.js';
-import type { ReturnCreditRow, ReturnDetailRow } from '../returns/queries.js';
+import type { ReturnCreditRow, ReturnDetailRow, ReturnSettlementRow } from '../returns/queries.js';
 import {
   EMPTY_RETURN,
   addReturnLine,
@@ -160,6 +166,11 @@ type View =
     }
   | { readonly kind: 'returnSettle'; readonly row: ReturnDetailRow }
   | {
+      readonly kind: 'returnUndo';
+      readonly row: ReturnDetailRow;
+      readonly answer: ReturnSettlementRow;
+    }
+  | {
       readonly kind: 'returnVoidCredit';
       readonly row: ReturnDetailRow;
       readonly credit: ReturnCreditRow;
@@ -219,6 +230,7 @@ function shownRecord(view: View): string | null {
       return view.gudang.id;
     case 'returnSettle':
     case 'returnVoidCredit':
+    case 'returnUndo':
       return view.row.id;
     default:
       return null;
@@ -387,6 +399,7 @@ export function PurchasingSurface({
         case 'returnSettle':
         case 'returnShipping':
         case 'returnVoidCredit':
+        case 'returnUndo':
           setView({ kind: 'return', returnId: view.row.id });
           return;
         case 'billForm': {
@@ -650,6 +663,7 @@ export function PurchasingSurface({
         onSettle={(row) => setView({ kind: 'returnSettle', row })}
         onShipping={(row, shipping) => setView({ kind: 'returnShipping', row, shipping })}
         onVoidCredit={(row, credit) => setView({ kind: 'returnVoidCredit', row, credit })}
+        onUndoAnswer={(row, answer) => setView({ kind: 'returnUndo', row, answer })}
         notice={notice}
         onClearNotice={() => setNotice(null)}
       />
@@ -811,6 +825,16 @@ export function PurchasingSurface({
             chrome={chrome}
             row={view.row}
             onDone={() => openReturn(view.row.id, 'purchasing.return.done.settled')}
+            onCancel={() => setView({ kind: 'return', returnId: view.row.id })}
+          />
+        );
+      case 'returnUndo':
+        return (
+          <UndoAnswerStep
+            chrome={chrome}
+            row={view.row}
+            answer={view.answer}
+            onDone={() => openReturn(view.row.id, 'purchasing.return.done.undone')}
             onCancel={() => setView({ kind: 'return', returnId: view.row.id })}
           />
         );

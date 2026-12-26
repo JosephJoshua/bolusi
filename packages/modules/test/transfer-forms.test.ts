@@ -31,6 +31,7 @@ import {
   overSettleCaption,
   receiveCaption,
 } from '../src/inventory/transfers/view.js';
+import { decisionText, payerChoices } from '../src/inventory/transfers/damage-view.js';
 import type { StockRequestRow } from '../src/inventory/transfers/requests.js';
 
 beforeAll(() => {
@@ -41,7 +42,17 @@ beforeAll(() => {
 /** A Kiriman whose 4 LCDs never arrived. */
 const MISSING = {
   stage: 'missing',
-  lines: [{ itemId: 'lcd', name: 'LCD Redmi Note 10', sent: 4, arrived: 0, missing: 4 }],
+  lines: [
+    {
+      itemId: 'lcd',
+      name: 'LCD Redmi Note 10',
+      sent: 4,
+      arrived: 0,
+      broken: 0,
+      damaged: 0,
+      missing: 4,
+    },
+  ],
 } as unknown as TransferDetailRow;
 
 describe('Selesaikan kiriman', () => {
@@ -74,19 +85,46 @@ const part = (over: Partial<TransferLineState>): TransferLineState => ({
   lost: 0,
   found: 0,
   arrivedLate: 0,
+  broken: 0,
+  damaged: 0,
+  charged: 0,
   missing: 0,
   ...over,
 });
 const plain = (text: string) => text.replace(/\s+/gu, ' ');
+
+/** Sent from this store to Toko B, from its stock. */
+const KIRIMAN = {
+  place: 'stock',
+  direction: 'out',
+  fromStoreId: 'a',
+  toStoreId: 'b',
+} as const;
+const STORES = [
+  { id: 'a', name: 'Toko A' },
+  { id: 'b', name: 'Toko B' },
+] as unknown as Parameters<typeof lineProgress>[2];
 
 describe('parts that turned up late', () => {
   test('settled as arrived, they no longer read as lost or back in stock', () => {
     const found = part({ arrived: 4, lost: 2, found: 2 });
     expect(lineStatus(found, 'done')).toBeNull();
     const late = part({ arrived: 4, back: 4, arrivedLate: 4 });
-    expect(plain(lineProgress(late))).toBe('4 dari 4 sampai');
-    expect(plain(lineProgress(part({ arrived: 3, back: 2, arrivedLate: 1 })))).toBe(
-      '3 dari 4 sampai · 1 kembali ke stok',
+    expect(plain(lineProgress(late, KIRIMAN, STORES))).toBe('4 dari 4 sampai');
+    expect(
+      plain(lineProgress(part({ arrived: 3, back: 2, arrivedLate: 1 }), KIRIMAN, STORES)),
+    ).toBe('3 dari 4 sampai · 1 kembali ke stok');
+  });
+
+  test('broken pieces arrived too, and say which store pays for them', () => {
+    const waiting = part({ arrived: 3, broken: 1, missing: 1 });
+    expect(plain(lineProgress(waiting, KIRIMAN, STORES))).toBe('4 dari 4 sampai');
+    const settled = part({ sent: 6, arrived: 5, damaged: 1, charged: 1 });
+    expect(plain(lineProgress(settled, KIRIMAN, STORES))).toBe(
+      '6 dari 6 sampai · 1 rusak, ditanggung toko ini · 1 rusak, ditanggung Toko B',
+    );
+    expect(plain(lineProgress(settled, { ...KIRIMAN, direction: 'in' }, STORES))).toBe(
+      '6 dari 6 sampai · 1 rusak, ditanggung Toko A · 1 rusak, ditanggung toko ini',
     );
   });
 
@@ -110,13 +148,13 @@ describe('parts that turned up late', () => {
   test('settling an excess says what it takes off this stock: nothing for what was written off', () => {
     const lost = part({ arrived: 4, lost: 2, missing: -2 });
     expect(excessLines(lost, 2)).toEqual([{ outcome: 'found', qty: 2 }]);
-    expect(overSettleCaption(lost, 2)).toBe(
+    expect(overSettleCaption(lost, 2, 'stock')).toBe(
       'Sudah dicatat hilang, jadi stok toko ini tidak berubah',
     );
-    expect(overSettleCaption(part({ arrived: 4, back: 4, missing: -4 }), 4)).toBe(
+    expect(overSettleCaption(part({ arrived: 4, back: 4, missing: -4 }), 4, 'stock')).toBe(
       'Dikurangi dari stok toko ini',
     );
-    expect(overSettleCaption(part({ arrived: 4, back: 1, lost: 1, missing: -2 }), 2)).toBe(
+    expect(overSettleCaption(part({ arrived: 4, back: 1, lost: 1, missing: -2 }), 2, 'stock')).toBe(
       '1 dikurangi dari stok toko ini, sisanya sudah dicatat hilang',
     );
   });
@@ -224,5 +262,34 @@ describe('answering a Permintaan', () => {
       withdraw: true,
       nothingHere: false,
     });
+  });
+});
+
+describe('who pays for broken pieces', () => {
+  const said = (atGudang: boolean, worth: { cost: number | null; price: number | null }) =>
+    payerChoices({ toStoreId: 'b' }, STORES, atGudang, worth).map((choice) => plain(choice.hint));
+
+  test('each answer leads with the store that loses, and how much where it is known', () => {
+    expect(said(true, { cost: 100_000, price: 115_000 })).toEqual([
+      'Toko ini rugi Rp 100.000, Toko B tidak membayar. Barangnya masuk ke Rusak di sini.',
+      'Toko B tetap membayar Rp 115.000. Barangnya masuk ke Rusak di sana.',
+    ]);
+    expect(said(false, { cost: null, price: null })).toEqual([
+      'Toko ini yang rugi, Toko B tidak membayar. Barangnya masuk ke Rusak di sini.',
+      'Toko B yang rugi. Barangnya masuk ke Rusak di sana.',
+    ]);
+  });
+
+  test('what is about to stand names each store and its pieces', () => {
+    const transfer = {
+      toStoreId: 'b',
+      lines: [
+        part({ broken: 1, missing: 1 }),
+        part({ itemId: 'bat', name: 'Baterai', broken: 2, missing: 2 }),
+      ],
+    } as unknown as TransferDetailRow;
+    expect(plain(decisionText(transfer, { lcd: 'sender', bat: 'receiver' }, STORES))).toBe(
+      'Toko ini menanggung LCD Redmi Note 10 × 1. Toko B menanggung Baterai × 2. Keputusan ini tidak bisa diubah.',
+    );
   });
 });

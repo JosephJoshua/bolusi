@@ -337,7 +337,13 @@ function Block<Move>({
           {() => null}
         </QueryView>
       ) : block.kind === 'history' ? (
-        <Timeline entries={block.events} testID={`${testID}.timeline`} />
+        <Timeline
+          entries={block.events.map(({ open, ...event }) => ({
+            ...event,
+            ...(open === undefined ? {} : { onPress: () => drawing.onMove(open) }),
+          }))}
+          testID={`${testID}.timeline`}
+        />
       ) : block.kind === 'details' ? (
         block.details.length === 0 ? (
           <Text style={styles.detail}>{block.empty}</Text>

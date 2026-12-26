@@ -2,6 +2,7 @@
 // values and tags. Each app keeps one, so it outlives a trip into an item.
 import type { CategoryField } from './categories.js';
 import { INVENTORY_PERMISSION, TAG_FACET } from './constants.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
 import type { InventoryKey } from './i18n.js';
 import {
   CONSIGNED_GOODS,
@@ -96,12 +97,17 @@ export function listInput(
 
 /**
  * The stock views this person may pick. Stock below zero, archived items, slow parts and those not
- * ordered again are the owners' to sort out, so only someone who manages the list sees them.
+ * ordered again are the owners' to sort out, so only someone who manages the list sees them; items
+ * with no price show to whoever sets prices.
  */
 export function stockViews(hasPermission: (id: string) => boolean): readonly PartFilter[] {
+  const priced: readonly PartFilter[] =
+    hasPermission(SALES_PERMISSION.setPrices) || hasPermission(SALES_PERMISSION.setStorePrices)
+      ? ['unpriced']
+      : [];
   return hasPermission(INVENTORY_PERMISSION.manageItems)
-    ? ['active', 'low', 'outOfStock', 'slow', 'notOrdered', 'belowZero', 'archived']
-    : ['active', 'low', 'outOfStock'];
+    ? ['active', 'low', 'outOfStock', ...priced, 'slow', 'notOrdered', 'belowZero', 'archived']
+    : ['active', 'low', 'outOfStock', ...priced];
 }
 
 export const STOCK_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
@@ -112,6 +118,7 @@ export const STOCK_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   archived: 'inventory.filter.archived',
   slow: 'inventory.filter.slow',
   notOrdered: 'inventory.filter.notOrdered',
+  unpriced: 'inventory.filter.unpriced',
 };
 
 /** What an empty stock view lacks, said when nothing else narrows the list. */
@@ -123,6 +130,7 @@ export const EMPTY_VIEW_KEY: Readonly<Record<PartFilter, InventoryKey>> = {
   archived: 'inventory.list.noArchived',
   slow: 'inventory.list.noSlow',
   notOrdered: 'inventory.list.noNotOrdered',
+  unpriced: 'inventory.list.noUnpriced',
 };
 
 export interface FilterChoices {

@@ -43,13 +43,14 @@ import {
   type StockSinkKind,
   type StockSourceKind,
 } from './constants.js';
-import { costOnUse, openingCount } from './cost.js';
-import { loadTransferStates } from './transfers/state.js';
+import { costOnUse, openingCount, openingPriced } from './cost.js';
+import { loadTransferStates, unanswered } from './transfers/state.js';
 import type { InventoryDatabase } from './schema.js';
 import { itemSearchSource } from './search.js';
 import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
 import { cameBackReasons } from '../sales/came-back-reasons.js';
+import type { SalesDatabase } from '../sales/schema.js';
 import { slowItems, type SlowItem } from './slow-items.js';
 import { stockByPart } from './stock-sql.js';
 import { DAY_MS, REORDER_USE_DAYS } from './reorder.js';
@@ -486,6 +487,8 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
           .execute();
   const lotIds = new Set(lots.map((row) => row.id));
   const delivery = (row: MovementRecord) => ({ receiptId: row.useId!, at: Number(row.at) });
+  // Pieces a supplier was wrongly said to refuse never came back to Rusak.
+  const undone = new Set(moved.flatMap((row) => (row.kind === 'reversed' ? [row.useId] : [])));
   return items.map(toPart).map((item) => {
     const own = moved.filter((row) => row.itemId === item.id);
     return {
@@ -493,7 +496,7 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
       lots: named.filter((row) => row.itemId === item.id),
       moves: own.flatMap((row) => {
         const qty = placeQty({ ...row, qty: Number(row.qty) }, 'rusak');
-        if (qty === 0) return [];
+        if (qty === 0 || (row.useId !== null && undone.has(row.useId))) return [];
         const kind = lotIds.has(row.id)
           ? ('lot' as const)
           : row.kind === 'sent' && row.useKind === 'supplier_return'
@@ -520,7 +523,8 @@ export async function supplierFaultStock(qctx: Qctx): Promise<readonly SupplierF
  * `active`: on the list; `low`: "Perlu dipesan", to order now (`now` needed); `belowZero`: more
  * taken than the store had, for the owner to sort out; `outOfStock`: none here (below zero
  * included); `archived`: taken off the list; `slow`: on the shelf and not moved for `SLOW_DAYS`
- * (slow-items.ts, `now` needed); `notOrdered`: set to "Jangan dipesan lagi" at this store.
+ * (slow-items.ts, `now` needed); `notOrdered`: set to "Jangan dipesan lagi" at this store;
+ * `unpriced`: no Umum price here, so Jual cannot sell it.
  */
 export const PART_FILTERS = [
   'active',
@@ -530,6 +534,7 @@ export const PART_FILTERS = [
   'archived',
   'slow',
   'notOrdered',
+  'unpriced',
 ] as const;
 export type PartFilter = (typeof PART_FILTERS)[number];
 
@@ -560,6 +565,8 @@ const itemsNarrowing = z
     partsOnly: z.boolean().default(false),
     /** Only items that keep stock, leaving Jasa out (Kiriman, Belanja, labels). */
     stockOnly: z.boolean().default(false),
+    /** Only items with pieces in Rusak here (broken parts going back to a Gudang). */
+    inRusak: z.boolean().default(false),
     /**
      * Whose goods: `own` for the business's (what an order or a bill may list), `consigned` for any
      * supplier's Titip jual, or a supplier's id for that supplier's. Null lists both.
@@ -687,8 +694,11 @@ export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>>
   const out = new Map<string, number>();
   for (const state of states.values()) {
     if (state.stage !== 'sent' && state.stage !== 'partial') continue;
+    // Broken parts sent back to a Gudang never count as coming, nor pieces that arrived broken.
+    if (state.place === 'rusak') continue;
     for (const line of state.lines) {
-      if (line.missing > 0) out.set(line.itemId, (out.get(line.itemId) ?? 0) + line.missing);
+      const coming = unanswered(line);
+      if (coming > 0) out.set(line.itemId, (out.get(line.itemId) ?? 0) + coming);
     }
   }
   return out;
@@ -803,6 +813,29 @@ function filtered(
       ),
     );
   }
+  if (input.filter === 'unpriced') {
+    // As sales/pricing.ts: its own price or its product's, here or on the business's list.
+    const sales = qctx.db as unknown as ReadonlyProjectionDb<SalesDatabase>;
+    const onList = sales
+      .selectFrom('salesPrices')
+      .select('itemId')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('categoryId', '=', qctx.tenantId);
+    const here = sales
+      .selectFrom('salesStorePrices')
+      .select('itemId')
+      .where('tenantId', '=', qctx.tenantId)
+      .where('storeId', '=', qctx.storeId ?? '')
+      .where('categoryId', '=', qctx.tenantId);
+    query = query.where((eb) =>
+      eb.and(
+        [onList, here].flatMap((priced) => [
+          eb('p.id', 'not in', priced),
+          eb(eb.fn.coalesce('p.productId', 'p.id'), 'not in', priced),
+        ]),
+      ),
+    );
+  }
   if (input.categoryId === NO_CATEGORY) query = query.where('p.categoryId', 'is', null);
   else if (input.categoryId !== null) query = query.where('p.categoryId', '=', input.categoryId);
   if (input.partsOnly) query = onlyParts(query);
@@ -811,6 +844,14 @@ function filtered(
     query = query.where('p.consignmentSupplierId', 'is not', null);
   } else if (input.owner !== null) {
     query = query.where('p.consignmentSupplierId', '=', input.owner);
+  }
+  if (input.inRusak) {
+    query = query.where('p.id', 'in', (eb) =>
+      eb
+        .selectFrom(stockByPart(qctx, 'rusak').as('d'))
+        .select('d.itemId')
+        .where('d.onHand', '>', 0),
+    );
   }
   // Jasa never runs low, out or below zero: it keeps no stock.
   if (
@@ -1990,6 +2031,8 @@ export interface ItemCostRow {
    * a cost yet. Null once there is one, or with no counted stock.
    */
   readonly openingFrom: string | null;
+  /** The Modal awal typed for it, and the count it stands on, to correct a mistyped one. */
+  readonly opening: { readonly movementId: string; readonly unitCost: number } | null;
   /**
    * Titip jual: the supplier whose goods it is and what a piece pays them now ("harga setor"),
    * since when. Null for the business's own; `average` is then its buy cost.
@@ -2032,6 +2075,7 @@ export async function itemCostHandler(
       label: row.label,
     }));
   const firstCount = openingCount(rows, fold);
+  const opened = openingPriced(rows);
   const current = [...terms].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).at(-1);
   const consignment =
     current === undefined || current.supplierId === null || current.payout === null
@@ -2045,6 +2089,10 @@ export async function itemCostHandler(
         // Titip jual has no deliveries with a buy price.
         receipts: consignment === null ? receipts : [],
         openingFrom: consignment === null ? (firstCount?.id ?? null) : null,
+        opening:
+          consignment !== null || opened === undefined || opened.unitCost === null
+            ? null
+            : { movementId: opened.id, unitCost: opened.unitCost },
         consignment,
       },
     ],
@@ -2057,6 +2105,37 @@ export const itemCostQuery = {
   permission: INVENTORY_PERMISSION.readCost,
   input: itemCostInput,
   handler: itemCostHandler,
+} as const;
+
+// ── averageCosts ───────────────────────────────────────────────────────────────────────────────
+
+export const averageCostsInput = z
+  .object({ itemIds: z.array(z.string().min(1)).min(1).max(200) })
+  .strict();
+
+/** A part's average cost here per piece, as `itemCost` says it; null before any priced receipt. */
+export interface AverageCostRow {
+  readonly itemId: string;
+  readonly average: number | null;
+}
+
+/** What each of many parts costs this store now, beside the sell prices being typed for them. */
+export async function averageCostsHandler(
+  input: z.output<typeof averageCostsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<AverageCostRow>> {
+  const costed = await costedItems(qctx.db, costScope(qctx), input.itemIds);
+  return {
+    rows: [...costed].map(([itemId, { fold }]) => ({ itemId, average: fold.average })),
+    nextCursor: null,
+  };
+}
+
+export const averageCostsQuery = {
+  name: 'averageCosts',
+  permission: INVENTORY_PERMISSION.readCost,
+  input: averageCostsInput,
+  handler: averageCostsHandler,
 } as const;
 
 // ── useCost ────────────────────────────────────────────────────────────────────────────────────

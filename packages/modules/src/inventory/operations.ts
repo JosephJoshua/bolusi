@@ -258,8 +258,9 @@ export const zStockSource = z
   .strict();
 
 /**
- * Parts that arrived, and the receipt or transfer that brought them. Parts a supplier refused on a
- * return go back to Rusak when they left from there (`place`); everything else comes into stock.
+ * Parts that arrived, and the receipt or transfer that brought them. Broken parts come into Rusak
+ * (`place`): refused by a supplier on a return that left from there, sent back to a Gudang, or
+ * broken on a Kiriman. Everything else comes into stock.
  */
 export const stockReceivedPayload = z
   .object({
@@ -284,7 +285,15 @@ export const zStockSink = z.discriminatedUnion('kind', [
 ]);
 
 /** Parts that left the store, and the transfer (or settlement) that took them. */
-export const stockSentPayload = z.object({ itemId: zUuidV7, qty: zQty, sink: zStockSink }).strict();
+export const stockSentPayload = z
+  .object({
+    itemId: zUuidV7,
+    qty: zQty,
+    sink: zStockSink,
+    /** Broken parts sent back to a Gudang leave Rusak; usable stock otherwise. */
+    place: z.literal('rusak').optional(),
+  })
+  .strict();
 /** Parts sent back to a supplier, from stock or Rusak, and the return that took them. */
 export const stockReturnedPayload = z
   .object({
@@ -365,11 +374,13 @@ export const itemExchangedPayload = itemSaleReversedPayloadV1
     path: ['cause'],
   });
 
-/** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
+/** A voided receipt's parts back out: as they came, from where they came into, filed under it. */
 export const receiptReversedPayload = z
   .object({
     itemId: zUuidV7,
     qty: zQty,
+    /** Only for parts that came into Rusak; usable stock otherwise. */
+    place: z.literal('rusak').optional(),
     source: z
       .object({
         kind: z.enum(VOIDABLE_SOURCE_KINDS),
@@ -692,7 +703,7 @@ export function inventoryOperations(
     [INVENTORY_OP.openingCostSet]: {
       schemaVersion: 1,
       payload: stockCostedPayloadV1,
-      reversal: 'Final: the average then moves with each priced delivery after it.',
+      reversal: 'Corrected by another inventory.opening_cost_set for the same count.',
       // Kept beside a count's movement as a delivery's price is, so the average folds both alike.
       apply: stockCostedApplier,
       rule: openingCostSetRule,
