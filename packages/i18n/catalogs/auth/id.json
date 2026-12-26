@@ -652,6 +652,8 @@
     "offlineHint": "Daftar perangkat muncul saat ada internet.",
     "failure": {
       "offline": "Tidak ada internet. Daftar perangkat belum bisa dibuka.",
+      "offlineBlock": "Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.",
+      "offlineDecide": "Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.",
       "denied": "Hanya pemilik yang bisa memblokir perangkat.",
       "deniedDecide": "Hanya pemilik yang bisa menyetujui browser.",
       "rateLimited": "Terlalu banyak perangkat diblokir jam ini. Coba lagi nanti.",
@@ -1957,6 +1959,7 @@
     "deviceNameField": "Nama browser",
     "deviceNamePlaceholder": "Contoh: Chrome di laptop",
     "nameDeviceFirst": "Beri nama browser ini dulu.",
+    "renameTitle": "Ganti nama browser",
     "signOut": "Keluar",
     "thisBrowser": "Browser ini",
     "signOutTitle": "Keluar dari browser ini?",

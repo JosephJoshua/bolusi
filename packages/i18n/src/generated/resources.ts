@@ -1008,6 +1008,8 @@ const source = {
         offlineHint: 'Daftar perangkat muncul saat ada internet.',
         failure: {
           offline: 'Tidak ada internet. Daftar perangkat belum bisa dibuka.',
+          offlineBlock: 'Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.',
+          offlineDecide: 'Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.',
           denied: 'Hanya pemilik yang bisa memblokir perangkat.',
           deniedDecide: 'Hanya pemilik yang bisa menyetujui browser.',
           rateLimited: 'Terlalu banyak perangkat diblokir jam ini. Coba lagi nanti.',
@@ -2282,6 +2284,7 @@ const source = {
         deviceNameField: 'Nama browser',
         deviceNamePlaceholder: 'Contoh: Chrome di laptop',
         nameDeviceFirst: 'Beri nama browser ini dulu.',
+        renameTitle: 'Ganti nama browser',
         signOut: 'Keluar',
         thisBrowser: 'Browser ini',
         signOutTitle: 'Keluar dari browser ini?',
@@ -4115,6 +4118,8 @@ export const resources = {
           offlineHint: 'The device list opens once this phone is online.',
           failure: {
             offline: 'The device list needs the internet. Connect this device, then try again.',
+            offlineBlock: 'No internet. The device may already be blocked. Try again.',
+            offlineDecide: 'No internet. The decision may already be saved. Try again.',
             denied: 'Only the store owner can block devices.',
             deniedDecide: 'Only the store owner can approve browsers.',
             rateLimited: 'Too many devices blocked in one hour. Try again later.',
@@ -5402,6 +5407,7 @@ export const resources = {
           deviceNameField: 'Browser name',
           deviceNamePlaceholder: 'For example: Chrome on the laptop',
           nameDeviceFirst: 'Name this browser first.',
+          renameTitle: 'Rename browser',
           signOut: 'Sign out',
           thisBrowser: 'This browser',
           signOutTitle: 'Sign out of this browser?',
