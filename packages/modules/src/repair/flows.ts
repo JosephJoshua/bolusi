@@ -1,7 +1,7 @@
 // Pure decisions behind the repair screens on every client (phone today, desktop next): which
 // tickets a board view shows, what a user may do next on a ticket, and how an intake draft becomes
 // an `openTicket` input. Platform-free so each client reuses them and each rule is tested directly.
-import { AUTH_PERMISSION } from '@bolusi/core';
+import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
 import { formatPhone } from '@bolusi/i18n';
 import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
 import { storeClock, storeDayBounds, storeTime, zMediaRef, zVideoRef } from '@bolusi/schemas';
@@ -274,9 +274,14 @@ export function opensAttention(reader: { hasPermission(permissionId: string): bo
 /**
  * Who starts the day on Beranda: owners, who read what the stores owe their suppliers. A Manajer
  * still starts on Perlu dicek (owner decision 2026-12-05); everyone reaches Beranda from its tab.
+ * An accountant has nothing else to start on.
  */
 export function landsOnBeranda(reader: { hasPermission(permissionId: string): boolean }): boolean {
-  return reader.hasPermission(PURCHASING_PERMISSION.bills);
+  return (
+    reader.hasPermission(PURCHASING_PERMISSION.bills) ||
+    (reader.hasPermission(PLATFORM_PERMISSION.readBooks) &&
+      !reader.hasPermission(PLATFORM_PERMISSION.viewOverview))
+  );
 }
 
 /** Phones nobody collected are flagged to the counter and owners, who call the customer. */

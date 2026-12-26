@@ -3,6 +3,8 @@
 import {
   REPORT_MAX_DAYS,
   comparedPeriod,
+  monthEnd,
+  monthStart,
   type ReportColumn,
   type ReportTable,
   type ReportTableId,
@@ -42,6 +44,22 @@ export function periodsOf(from: string, to: string): { now: Period; before: Peri
   };
 }
 
+/**
+ * The days a report covers for someone shown pay as one total: its whole months, up to today, since
+ * the days around one payment would show what one person got.
+ */
+export function wholeMonthsOf(
+  from: string,
+  to: string,
+  today: string,
+): { from: string; to: string } {
+  const end = monthEnd(to.slice(0, 7));
+  return {
+    from: monthStart(from.slice(0, 7)),
+    to: to <= today && end > today ? today : end,
+  };
+}
+
 /** What a report is counted for: the stores, the periods, and where each permission reaches. */
 export interface ReportScope {
   readonly storeIds: readonly string[];
@@ -50,6 +68,8 @@ export interface ReportScope {
   readonly before: Period;
   /** The stores of `storeIds` where the person holds a permission. */
   readonly readable: (permission: string) => Promise<ReadonlySet<string>>;
+  /** Those whose books they read as an accountant does: buy prices counted in, pay as one total. */
+  readonly books: ReadonlySet<string>;
   readonly nowMs: number;
 }
 

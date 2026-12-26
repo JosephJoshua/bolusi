@@ -129,6 +129,14 @@ async function omzetOf(
   );
 }
 
+/** Whether the person reads every store's books: keeps them, or reads them as an accountant. */
+export const readsAllBooks = async (
+  readable: Parameters<typeof keepsAllBooks>[0],
+  books: ReadonlySet<string>,
+  stores: readonly string[],
+): Promise<boolean> =>
+  stores.every((id) => books.has(id)) || (await keepsAllBooks(readable, stores));
+
 /** A month as the tax counts it. */
 interface TaxedMonth {
   readonly month: string;
@@ -194,7 +202,7 @@ async function taxedMonths(
 
 /**
  * The year's months up to the period's end, each with its omzet, what of it is taxed and the PPh
- * final, and the year so far as the total. Empty while tax is off, or for anyone who does not keep
+ * final, and the year so far as the total. Empty while tax is off, or for anyone who does not read
  * every store's books.
  */
 export async function taxReport(
@@ -205,7 +213,7 @@ export async function taxReport(
   const settings = await taxSettings(db);
   if (settings === null || allStores.length === 0) return [];
   if (!allStores.every((id) => scope.storeIds.includes(id))) return [];
-  if (!(await keepsAllBooks(scope.readable, allStores))) return [];
+  if (!(await readsAllBooks(scope.readable, scope.books, allStores))) return [];
   const final = paysFinal(settings, Number(scope.now.to.slice(0, 4)));
   const months = await taxedMonths(db, settings, allStores, scope.now.to);
   const figures = (one: Omit<TaxedMonth, 'month'>) =>

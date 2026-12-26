@@ -1,4 +1,5 @@
 // Beranda and Tanya AI over the port to the core, which carries plain data only.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { createDemoAssistantControls } from '@bolusi/device/models/assistant/demo';
 import { initI18n } from '@bolusi/i18n';
 import { AHEAD_PERMISSIONS } from '@bolusi/modules/repair';
@@ -32,7 +33,7 @@ beforeEach(() => {
   core = new FakeCore(
     ready({
       session: session({
-        ...signedIn(OWNER, [...ALL, ...AHEAD_PERMISSIONS]),
+        ...signedIn(OWNER, [...ALL, PLATFORM_PERMISSION.viewOverview, ...AHEAD_PERMISSIONS]),
         canAskAi: true,
         canSeeOverview: true,
       }),

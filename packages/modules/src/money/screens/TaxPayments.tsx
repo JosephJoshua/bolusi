@@ -41,7 +41,8 @@ export function TaxPaymentList({
 }: {
   readonly payments: readonly TaxPayment[];
   readonly now: () => number;
-  readonly onOpen: (open: TaxPaymentOpen) => void;
+  /** Absent for someone who only reads them. */
+  readonly onOpen: ((open: TaxPaymentOpen) => void) | undefined;
 }): React.JSX.Element | null {
   const { books, rows, more } = useTaxPayments(payments, now());
   const stacked = useViewport().textScale > STACK_SCALE;
@@ -72,7 +73,7 @@ export function TaxPaymentList({
                 <Text style={[styles.status, { color: STATE_COLOR[row.state] }]}>{row.status}</Text>
               </View>
             </View>
-            {row.state !== 'paid' ? (
+            {onOpen === undefined ? null : row.state !== 'paid' ? (
               <Button
                 label={tm('money.book.tax.pay')}
                 variant="secondary"

@@ -25,6 +25,18 @@ export const REPORTS = [
 ] as const;
 export type ReportId = (typeof REPORTS)[number];
 
+/** The bookkeeping reports: what an accountant reads (`platform.read_books`). */
+export const BOOK_REPORTS = [
+  'profit',
+  'months',
+  'balance',
+  'cashflow',
+  'accountant',
+  'tax',
+] as const satisfies readonly ReportId[];
+export const isBookReport = (report: ReportId): boolean =>
+  (BOOK_REPORTS as readonly ReportId[]).includes(report);
+
 /** Every column a report can have; each names its heading (`reports.column.<id>`). */
 export const REPORT_COLUMNS = [
   'store',
@@ -683,6 +695,8 @@ export const ReportRes = z.object({
   /** Today as a store day, so a period still running says "sampai hari ini". */
   today: zStoreDay,
   tables: z.array(ReportTable),
+  /** Whether the figures open their records: not for someone who reads only the books. */
+  opens: z.boolean(),
   /** Records asked (`open`): more than `REPORT_MAX_RECORDS`, the oldest left out. */
   cut: z.boolean().optional(),
   /** Untuk akuntan: whether the person may take the jurnal, and the jurnal when it was asked. */

@@ -654,7 +654,8 @@ function reportRow(table: ReportTableModel, row: ReportTableModel['rows'][number
 }
 
 function reportList(source: Extract<AskSource, { kind: 'report' }>, today: string): AnswerList {
-  const model = reportModel({ ...source, today });
+  // An answer lists the figures; nothing in it opens.
+  const model = reportModel({ ...source, today, opens: false });
   const store = source.stores.find((one) => one.id === source.storeId);
   return {
     title: t('auth.assistant.list.report', { report: t(`auth.reports.tab.${source.report}`) }),

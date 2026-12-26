@@ -1689,6 +1689,13 @@ server from what the stores already record, never kept on a device.
   edited. It is a cost of its own in Laba rugi when paid, and its own line in Arus kas. While last
   month's is not recorded, whoever keeps every store's books is told on the 10th and the 15th
   (WIT morning), and Perkiraan uang of the whole business counts it, with this month's so far.
+- **Akuntan (owner, 2026-12-26):** a store role with one switch of its own, "Baca pembukuan". In each
+  store they are placed at they read Laba rugi, Untung per bulan, Neraca, Arus kas, Untuk akuntan
+  and Pajak, with the Excel files; the business as a whole, and Pajak, need every store. Nothing
+  opens behind a figure and nothing changes: no Beranda summary, Kas, servisan or stock, no closing
+  a month, no recording a tax payment. Pay is one total a store and month, never by person: their
+  reports go by whole months (the server widens any other days), and the jurnal enters pay and
+  kasbon once a month without a name.
 
 ## Switching over: debts from before Bolusi (2026-12-13)
 

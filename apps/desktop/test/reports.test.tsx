@@ -20,6 +20,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ReportsPage } from '../src/renderer/assistant/ReportsPage.js';
 import { ToastHost } from '../src/renderer/ToastHost.js';
 
+const reader = { saveFile: undefined, hasPermission: () => true };
+
 beforeEach(() => {
   initI18n({ locale: 'id' });
 });
@@ -28,7 +30,11 @@ afterEach(cleanup);
 test('only the reports the person reads are tabs', async () => {
   render(
     <TooltipProvider>
-      <ReportsPage controls={createDemoAssistantControls()} reports={['stores', 'sales']} />
+      <ReportsPage
+        controls={createDemoAssistantControls()}
+        reports={['stores', 'sales']}
+        {...reader}
+      />
     </TooltipProvider>,
   );
   await screen.findByTestId('desktop.reports.table.stores');
@@ -39,7 +45,11 @@ test('only the reports the person reads are tabs', async () => {
 test('in Kontrol staf a figure of nothing is not a link, except a cash difference', async () => {
   render(
     <TooltipProvider>
-      <ReportsPage controls={createDemoAssistantControls()} reports={['stores', 'staff']} />
+      <ReportsPage
+        controls={createDemoAssistantControls()}
+        reports={['stores', 'staff']}
+        {...reader}
+      />
     </TooltipProvider>,
   );
   fireEvent.click(await screen.findByRole('tab', { name: t('auth.reports.report.staff') }));

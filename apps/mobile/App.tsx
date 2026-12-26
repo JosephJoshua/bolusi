@@ -1602,11 +1602,18 @@ function AppScreens(props: AppProps): React.JSX.Element {
     storeSwitch.list.stores.length > 1;
   const reports = props.repair === undefined ? [] : readableReports(props.repair, otherStores);
   // The next person on this phone may not read what the last one left open.
-  const berandaSection =
-    pickedSection === 'summary' ||
-    (pickedSection === 'ahead' ? showsAhead : reports.includes(pickedSection))
-      ? pickedSection
-      : 'summary';
+  const showsSummary = shows(placesShown, 'beranda', 'summary');
+  const showsPicked =
+    pickedSection === 'summary'
+      ? showsSummary
+      : pickedSection === 'ahead'
+        ? showsAhead
+        : reports.includes(pickedSection);
+  const berandaSection = showsPicked
+    ? pickedSection
+    : showsSummary
+      ? 'summary'
+      : (reports[0] ?? 'summary');
   const [pickingStore, setPickingStore] = useState(false);
   // A tapped request of another store opens that store first (a store visit), then the request;
   // one that cannot be opened (offline, no longer theirs) is left to the store switch.
@@ -1813,6 +1820,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     <BerandaSections
       value={tab === 'attention' ? 'attention' : berandaSection}
       attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
+      summary={showsSummary}
       ahead={showsAhead}
       reports={reports}
       onChange={(next) => {
@@ -4176,6 +4184,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                                 sections={berandaSections}
                                                 report={berandaSection}
                                                 lead={reportLead}
+                                                saveFile={props.repair?.saveFile}
+                                                hasPermission={(id) =>
+                                                  props.repair?.hasPermission(id) === true
+                                                }
                                                 onTaxPayment={
                                                   canKeepBooks && !visiting
                                                     ? openTaxPayment

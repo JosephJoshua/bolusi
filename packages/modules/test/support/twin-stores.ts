@@ -75,6 +75,8 @@ export async function realStore(
     manager: harness.managerId,
     counter: harness.cashierId,
     technician: harness.technicianId,
+    // An accountant records nothing.
+    accountant: '01920000-0000-7000-8000-0000000ffffe',
   };
   const as =
     (module: ModuleOperations): As =>

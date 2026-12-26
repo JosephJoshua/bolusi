@@ -1533,6 +1533,22 @@ function withMonth(res: ReportRes, closed: readonly string[], scale: number): Re
   };
 }
 
+/** A report as an accountant reads it (`platform.read_books`). */
+export const withBooksOnly = (res: ReportRes): ReportRes => ({
+  ...res,
+  opens: false,
+  ...(res.tax === undefined ? {} : { tax: { ...res.tax, canChange: false } }),
+  ...(res.month === undefined
+    ? {}
+    : {
+        month: {
+          month: res.month.month,
+          ...(res.month.closed === undefined ? {} : { closed: res.month.closed }),
+          cannot: 'notOwner' as const,
+        },
+      }),
+});
+
 /** A demo report as the server would answer it, for every store or one. */
 export function demoReport(
   report: ReportId,
@@ -1641,6 +1657,7 @@ function taxReport(
     beforeTo: compared.to,
     stores: [...STORES].sort((a, b) => a.name.localeCompare(b.name)),
     today,
+    opens: true,
     tax: { settings, canChange: true, payments: [] },
   };
   if (settings === null) return { ...base, tables: [] };
@@ -1739,6 +1756,7 @@ function countedReport(
     beforeTo: compared.to,
     stores: [...stores].sort((a, b) => a.name.localeCompare(b.name)),
     today,
+    opens: true,
     tables: report === 'tax' || report === 'months' ? [] : tables[report](counted),
   };
 }

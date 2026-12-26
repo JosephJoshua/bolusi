@@ -202,7 +202,7 @@ export function createDemoWorkplaces(
 const NO_LIMITS = { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 };
 
 const DEMO_ROLES: StaffDirectory['roles'] = [
-  ...(['cashier', 'technician', 'manager'] as const).map((key) => ({
+  ...(['cashier', 'technician', 'manager', 'accountant'] as const).map((key) => ({
     id: `r-${key}`,
     key,
     custom: false,

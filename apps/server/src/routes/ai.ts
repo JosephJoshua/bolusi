@@ -55,6 +55,7 @@ import {
   AheadSpendReq,
   type AheadRes,
   ReportReq,
+  isBookReport,
   StatementElsewhereReq,
   StockElsewhereReq,
   type OftenFaultyRes,
@@ -189,7 +190,7 @@ export function createAiRouter(deps: ServerDeps) {
   const readFile = createFileReader();
 
   /** What the acting person may ask AI about (ai/asking.ts). */
-  async function askingScope(c: Context<AppEnv>, db: TenantDb, gate?: string) {
+  async function askingScope(c: Context<AppEnv>, db: TenantDb, gate?: string | readonly string[]) {
     const { userId, provesDecisions } = await resolveActingUser(c, db, deps.now());
     return scopeOf(db, { userId, tenantId: tenantIdFromContext(c), provesDecisions }, gate);
   }
@@ -685,20 +686,27 @@ export function createAiRouter(deps: ServerDeps) {
       )
       // Laporan (reports/reports.ts): a fixed report for a period beside the one before, counted
       // now as the person, in the stores where they may open Beranda; each column read only where
-      // they hold its own permission.
+      // they hold its own permission. The bookkeeping ones also open for whoever reads a store's books
+      // (`platform.read_books`), with nothing behind their figures.
       .post('/reports', zJson(ReportReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
-            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
+            const req = c.req.valid('json');
+            const asBooks = isBookReport(req.report) && req.open === undefined;
+            const scope = await askingScope(c, db, [
+              PLATFORM_PERMISSION.viewOverview,
+              ...(asBooks ? [PLATFORM_PERMISSION.readBooks] : []),
+            ]);
             const now = deps.now();
             return c.json(
               await runReport(
                 db,
-                c.req.valid('json'),
+                req,
                 scope.storeIds,
                 scope.readable,
                 now,
                 storeDayOf(now),
+                asBooks ? await scope.readable(PLATFORM_PERMISSION.readBooks) : [],
               ),
             );
           }),

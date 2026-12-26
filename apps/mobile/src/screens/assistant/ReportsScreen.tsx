@@ -36,11 +36,14 @@ import {
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
 import { formatTime, t } from '@bolusi/i18n';
+import { paysAsOneTotal } from '@bolusi/modules/repair';
 import {
   journalDownload,
   onPulled,
   reportDownload,
+  ReportDownloads,
   type ReportFile,
+  type SaveFile,
   tableFirst,
   useDaysForm,
   useListDownload,
@@ -101,6 +104,9 @@ export interface ReportsScreenProps {
   readonly lead?: string | undefined;
   /** Opens the step that records or cancels a month's PPh payment; it needs the Kas runtime. */
   readonly onTaxPayment?: ((open: TaxPaymentOpen) => void) | undefined;
+  /** How this device saves a download, and what the person may do, for `ReportDownloads`. */
+  readonly saveFile: SaveFile | undefined;
+  readonly hasPermission: (permissionId: string) => boolean;
 }
 
 export function ReportsScreen({
@@ -111,13 +117,20 @@ export function ReportsScreen({
   report: shownReport,
   lead,
   onTaxPayment,
+  saveFile,
+  hasPermission,
 }: ReportsScreenProps): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
+  const wholeMonths = paysAsOneTotal({ hasPermission });
+  const periodFor = useCallback(
+    (id: ReportId, period: string) => reportPeriodFor(id, period, undefined, wholeMonths),
+    [wholeMonths],
+  );
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
     load,
     shownReport,
     'thisMonth',
-    reportPeriodFor,
+    periodFor,
   );
   const [picking, setPicking] = useState<'period' | 'days' | null>(null);
   const { setReport, refresh } = report;
@@ -172,164 +185,164 @@ export function ReportsScreen({
     .filter((part) => part !== null)
     .join('\u00a0· ');
   return (
-    <AppShell
-      scrollable
-      title={t('auth.charts.title')}
-      syncChip={syncChip}
-      avatar={avatar}
-      banner={
-        failed === null ? undefined : (
-          <Banner
-            variant={failed === 'offline' ? 'warning' : 'danger'}
-            message={t(`auth.reports.failure.${failed}`)}
-            actionLabel={t('auth.charts.retry')}
-            onAction={report.reload}
-            testID="reports-failure"
-          />
-        )
-      }
-      overlay={
-        monthForm.asking !== null ? (
-          <MonthSheet form={monthForm} />
-        ) : monthTable !== undefined && monthColumn !== undefined ? (
-          <MonthLinesSheet
-            table={monthTable}
-            column={monthColumn}
-            onClose={() => setMonthShown(null)}
-          />
-        ) : records.figure !== null && shown !== null ? (
-          <RecordsSheet figure={records.figure} records={records} range={shown.range} />
-        ) : picking === 'period' ? (
-          <Sheet
-            title={t('auth.overview.periodLabel')}
-            closeLabel={t('core.action.close')}
-            onClose={() => setPicking(null)}
-            testID="reports-periods"
-          >
-            <Rows>
-              {reportPeriods(report.report).map(periodRow)}
-              {reportTakesDays(report.report) ? (
-                <ListRow
-                  primaryText={t('auth.reports.period.days')}
-                  selected={reportPeriodOf(report.period).kind === 'days'}
-                  onPress={() => setPicking('days')}
-                  testID="reports-period-days"
-                />
-              ) : null}
-              {months.map((month) =>
-                periodRow(reportPeriodKey({ kind: 'month', month: month.month })),
+    <ReportDownloads report={report.report} saveFile={saveFile} hasPermission={hasPermission}>
+      <AppShell
+        scrollable
+        title={t('auth.charts.title')}
+        syncChip={syncChip}
+        avatar={avatar}
+        banner={
+          failed === null ? undefined : (
+            <Banner
+              variant={failed === 'offline' ? 'warning' : 'danger'}
+              message={t(`auth.reports.failure.${failed}`)}
+              actionLabel={t('auth.charts.retry')}
+              onAction={report.reload}
+              testID="reports-failure"
+            />
+          )
+        }
+        overlay={
+          monthForm.asking !== null ? (
+            <MonthSheet form={monthForm} />
+          ) : monthTable !== undefined && monthColumn !== undefined ? (
+            <MonthLinesSheet
+              table={monthTable}
+              column={monthColumn}
+              onClose={() => setMonthShown(null)}
+            />
+          ) : records.figure !== null && shown !== null ? (
+            <RecordsSheet figure={records.figure} records={records} range={shown.range} />
+          ) : picking === 'period' ? (
+            <Sheet
+              title={t('auth.overview.periodLabel')}
+              closeLabel={t('core.action.close')}
+              onClose={() => setPicking(null)}
+              testID="reports-periods"
+            >
+              <Rows>
+                {reportPeriods(report.report, wholeMonths).map(periodRow)}
+                {reportTakesDays(report.report, wholeMonths) ? (
+                  <ListRow
+                    primaryText={t('auth.reports.period.days')}
+                    selected={reportPeriodOf(report.period).kind === 'days'}
+                    onPress={() => setPicking('days')}
+                    testID="reports-period-days"
+                  />
+                ) : null}
+                {months.map((month) =>
+                  periodRow(reportPeriodKey({ kind: 'month', month: month.month })),
+                )}
+              </Rows>
+            </Sheet>
+          ) : picking === 'days' ? (
+            <DaysSheet
+              onClose={() => setPicking(null)}
+              onShow={(days) => {
+                setPicking(null);
+                report.setPeriod(reportPeriodKey({ kind: 'days', ...days }));
+              }}
+            />
+          ) : (
+            storeChoice.sheet
+          )
+        }
+        testID="reports-screen"
+      >
+        <View style={styles.page}>
+          {sections}
+          {shown === null && stores.length === 0 ? null : reportByYear(report.report) ? (
+            // A year: this one so far, or the whole of last year. Pajak is every store's together.
+            <>
+              <SegmentedControl<string>
+                options={reportYears(storeDayOf(Date.now())).map((year) => ({
+                  value: year.key,
+                  label: year.label,
+                }))}
+                value={report.period}
+                onChange={report.setPeriod}
+                layout="fill"
+                size="compact"
+                testID="reports-tax-year"
+              />
+              {report.report === 'tax' || storeChoice.control === null ? null : (
+                <View style={styles.filters}>{storeChoice.control}</View>
               )}
-            </Rows>
-          </Sheet>
-        ) : picking === 'days' ? (
-          <DaysSheet
-            onClose={() => setPicking(null)}
-            onShow={(days) => {
-              setPicking(null);
-              report.setPeriod(reportPeriodKey({ kind: 'days', ...days }));
-            }}
-          />
-        ) : (
-          storeChoice.sheet
-        )
-      }
-      testID="reports-screen"
-    >
-      <View style={styles.page}>
-        {sections}
-        {shown === null && stores.length === 0 ? null : reportByYear(report.report) ? (
-          // A year: this one so far, or the whole of last year. Pajak is every store's together.
-          <>
-            <SegmentedControl<string>
-              options={reportYears(storeDayOf(Date.now())).map((year) => ({
-                value: year.key,
-                label: year.label,
-              }))}
-              value={report.period}
-              onChange={report.setPeriod}
-              layout="fill"
-              size="compact"
-              testID="reports-tax-year"
-            />
-            {report.report === 'tax' || storeChoice.control === null ? null : (
-              <View style={styles.filters}>{storeChoice.control}</View>
-            )}
-          </>
-        ) : (
-          // Offline before any report came, a period alone would pick nothing to show.
-          <View style={styles.filters} testID="reports-filters">
-            <ActionChip
-              label={reportPeriodLabel(report.period)}
-              icon="calendar"
-              active={report.period !== 'thisMonth'}
-              onPress={() => setPicking('period')}
-              testID="reports-period"
-            />
-            {storeChoice.control}
-          </View>
-        )}
-        {shown?.headline == null ? null : (
-          <CoachedView testID={`reports-headline-${shown.report}`}>
-            <Text style={styles.compared}>{shown.headline.label}</Text>
-            <Text style={styles.headline}>{shown.headline.cell.text}</Text>
-            {shown.headline.cell.change === null ? null : (
-              <Text style={styles.compared}>{shown.headline.cell.change}</Text>
-            )}
-          </CoachedView>
-        )}
-        {shown === null ? null : (
-          <View style={styles.rangeBlock} testID="reports-range">
-            <Text style={styles.range}>{shown.range}</Text>
-            {dated === '' ? null : <Text style={styles.compared}>{dated}</Text>}
-          </View>
-        )}
-        {monthForm.notice === null ? null : (
-          <Banner
-            variant={monthForm.notice.done ? 'info' : 'warning'}
-            message={monthForm.notice.text}
-            testID="reports-month-notice"
-          />
-        )}
-        {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
-        {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
-        {shown?.tax == null ||
-        shown.tax.payments.length === 0 ||
-        onTaxPayment === undefined ? null : (
-          <TaxPaymentList payments={shown.tax.payments} now={Date.now} onOpen={onTaxPayment} />
-        )}
-        {shown === null ? (
-          report.state.kind === 'loading' ? (
-            <LoadingState variant="skeleton" testID="reports-loading" />
-          ) : null
-        ) : shown.tables.length === 0 && shown.tax?.settings === null ? null : shown.tables
-            .length === 0 ? (
-          <EmptyState title={t('auth.reports.empty')} testID="reports-empty" />
-        ) : (
-          <View style={[styles.tables, report.state.kind === 'loading' && styles.stale]}>
-            {tableFirst(shown.tables, lead).map((table) => (
-              <ReportTable
-                key={`${shown.report}.${table.id}`}
-                table={table}
-                onOpen={openFigure}
-                onOpenMonth={setMonthShown}
-                file={{
-                  title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
-                  range: shown.range,
-                  store: reportStoreText(shown),
-                }}
+            </>
+          ) : (
+            // Offline before any report came, a period alone would pick nothing to show.
+            <View style={styles.filters} testID="reports-filters">
+              <ActionChip
+                label={reportPeriodLabel(report.period)}
+                icon="calendar"
+                active={report.period !== 'thisMonth'}
+                onPress={() => setPicking('period')}
+                testID="reports-period"
               />
-            ))}
-            {shown.journalHint === null ? null : (
-              <JournalSection
-                hint={shown.journalHint}
-                file={{ range: shown.range, store: reportStoreText(shown) }}
-                read={report.state.kind === 'listed' ? () => readJournal(load, report) : null}
-              />
-            )}
-          </View>
-        )}
-      </View>
-    </AppShell>
+              {storeChoice.control}
+            </View>
+          )}
+          {shown?.headline == null ? null : (
+            <CoachedView testID={`reports-headline-${shown.report}`}>
+              <Text style={styles.compared}>{shown.headline.label}</Text>
+              <Text style={styles.headline}>{shown.headline.cell.text}</Text>
+              {shown.headline.cell.change === null ? null : (
+                <Text style={styles.compared}>{shown.headline.cell.change}</Text>
+              )}
+            </CoachedView>
+          )}
+          {shown === null ? null : (
+            <View style={styles.rangeBlock} testID="reports-range">
+              <Text style={styles.range}>{shown.range}</Text>
+              {dated === '' ? null : <Text style={styles.compared}>{dated}</Text>}
+            </View>
+          )}
+          {monthForm.notice === null ? null : (
+            <Banner
+              variant={monthForm.notice.done ? 'info' : 'warning'}
+              message={monthForm.notice.text}
+              testID="reports-month-notice"
+            />
+          )}
+          {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
+          {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
+          {shown?.tax == null || shown.tax.payments.length === 0 ? null : (
+            <TaxPaymentList payments={shown.tax.payments} now={Date.now} onOpen={onTaxPayment} />
+          )}
+          {shown === null ? (
+            report.state.kind === 'loading' ? (
+              <LoadingState variant="skeleton" testID="reports-loading" />
+            ) : null
+          ) : shown.tables.length === 0 && shown.tax?.settings === null ? null : shown.tables
+              .length === 0 ? (
+            <EmptyState title={t('auth.reports.empty')} testID="reports-empty" />
+          ) : (
+            <View style={[styles.tables, report.state.kind === 'loading' && styles.stale]}>
+              {tableFirst(shown.tables, lead).map((table) => (
+                <ReportTable
+                  key={`${shown.report}.${table.id}`}
+                  table={table}
+                  onOpen={openFigure}
+                  onOpenMonth={setMonthShown}
+                  file={{
+                    title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
+                    range: shown.range,
+                    store: reportStoreText(shown),
+                  }}
+                />
+              ))}
+              {shown.journalHint === null ? null : (
+                <JournalSection
+                  hint={shown.journalHint}
+                  file={{ range: shown.range, store: reportStoreText(shown) }}
+                  read={report.state.kind === 'listed' ? () => readJournal(load, report) : null}
+                />
+              )}
+            </View>
+          )}
+        </View>
+      </AppShell>
+    </ReportDownloads>
   );
 }
 
@@ -1052,6 +1065,7 @@ export function BerandaSections({
   value,
   onChange,
   attentionLabel,
+  summary = true,
   ahead = false,
   reports,
 }: {
@@ -1059,6 +1073,8 @@ export function BerandaSections({
   readonly onChange: (section: BerandaSection) => void;
   /** Perlu dicek's name, where it is Beranda's first section. */
   readonly attentionLabel?: string | undefined;
+  /** Ringkasan is theirs to read. */
+  readonly summary?: boolean;
   /** Perkiraan uang is theirs to read. */
   readonly ahead?: boolean;
   /** The reports this person reads (`readableReports`). */
@@ -1068,7 +1084,7 @@ export function BerandaSections({
     ...(attentionLabel === undefined
       ? []
       : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
-    { value: 'summary' as BerandaSection, label: t('auth.reports.summary') },
+    ...(summary ? [{ value: 'summary' as BerandaSection, label: t('auth.reports.summary') }] : []),
     ...(ahead ? [{ value: 'ahead' as BerandaSection, label: t('auth.ahead.tab') }] : []),
     ...reports.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
   ];

@@ -167,7 +167,7 @@ export interface AppSessionSnapshot {
    */
   readonly canAskAi: boolean;
   /**
-   * Does the ACTIVE user hold `platform.view_overview` here? Gates Beranda's cards, which stay when
+   * May the ACTIVE user open Beranda here (`opensBeranda`)? Gates its cards and reports, which stay when
    * Tanya AI is off; the server counts only what they may read.
    */
   readonly canSeeOverview: boolean;
@@ -491,7 +491,9 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         canSetLimits: actingUserHolds(AUTH_PERMISSION.limitManage),
         canDecideConflicts: actingUserHolds(PLATFORM_PERMISSION.conflictAcknowledge),
         canAskAi: actingUserHolds(PLATFORM_PERMISSION.aiAsk),
-        canSeeOverview: actingUserHolds(PLATFORM_PERMISSION.viewOverview),
+        canSeeOverview:
+          actingUserHolds(PLATFORM_PERMISSION.viewOverview) ||
+          actingUserHolds(PLATFORM_PERMISSION.readBooks),
         canRenameDevice: actingUserHolds(AUTH_PERMISSION.deviceEnroll),
         canBlockDevices: actingUserHolds(AUTH_PERMISSION.deviceRevoke),
         tenantAdmin: actingUserHolds(AUTH_PERMISSION.roleManage),

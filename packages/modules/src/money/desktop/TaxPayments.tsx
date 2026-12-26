@@ -28,6 +28,7 @@ export function TaxPaymentList({
   readonly payments: readonly TaxPayment[];
   readonly now?: (() => number) | undefined;
 }): React.JSX.Element | null {
+  // Whether the person records payments, or only reads them.
   const records = keepsBooks(useMoneyRuntime());
   const { books, rows, more } = useTaxPayments(payments, now());
   const [open, setOpen] = useState<TaxPaymentOpen | null>(null);
@@ -40,7 +41,7 @@ export function TaxPaymentList({
     say(saved);
     setOpen(null);
   };
-  if (rows.length === 0 || !records) return null;
+  if (rows.length === 0) return null;
   return (
     <section className="flex flex-col gap-3" data-testid={TEST_ID}>
       <h2 className="text-heading font-semibold text-text">{tm('money.book.tax.title')}</h2>
@@ -74,24 +75,26 @@ export function TaxPaymentList({
               </span>
             </span>
             <span className="tabular shrink-0 text-body font-semibold text-text">{row.amount}</span>
-            <span className="flex w-40 shrink-0 justify-end">
-              {row.state !== 'paid' ? (
-                <Button
-                  label={tm('money.book.tax.pay')}
-                  variant="secondary"
-                  disabled={books === null}
-                  onClick={() => show({ kind: 'pay', payment: row.payment })}
-                  data-testid={`${TEST_ID}.${row.payment.month}.pay`}
-                />
-              ) : row.entry === null ? null : (
-                <Button
-                  label={tm('money.book.tax.cancel')}
-                  variant="dangerText"
-                  onClick={() => show({ kind: 'cancel', entry: row.entry! })}
-                  data-testid={`${TEST_ID}.${row.payment.month}.cancel`}
-                />
-              )}
-            </span>
+            {!records ? null : (
+              <span className="flex w-40 shrink-0 justify-end">
+                {row.state !== 'paid' ? (
+                  <Button
+                    label={tm('money.book.tax.pay')}
+                    variant="secondary"
+                    disabled={books === null}
+                    onClick={() => show({ kind: 'pay', payment: row.payment })}
+                    data-testid={`${TEST_ID}.${row.payment.month}.pay`}
+                  />
+                ) : row.entry === null ? null : (
+                  <Button
+                    label={tm('money.book.tax.cancel')}
+                    variant="dangerText"
+                    onClick={() => show({ kind: 'cancel', entry: row.entry! })}
+                    data-testid={`${TEST_ID}.${row.payment.month}.cancel`}
+                  />
+                )}
+              </span>
+            )}
           </li>
         ))}
       </ul>

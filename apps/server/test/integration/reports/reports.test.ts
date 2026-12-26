@@ -4,6 +4,8 @@ import { readableReports } from '@bolusi/modules/repair';
 import { permissionsFor, PRESET_ROLE_ABILITIES } from '@bolusi/modules';
 import type { TenantDb } from '@bolusi/db-server';
 import {
+  BOOK_REPORTS,
+  isBookReport,
   REPORT_DRILLS,
   REPORTS,
   type ReportId,
@@ -4664,4 +4666,111 @@ test('the jurnal enters each record with its two sides, by day over a year, for 
   expect(theirs.body.tables).toHaveLength(1);
   expect(theirs.body.readsJournal).toBe(false);
   expect((await report(manager, { ...november, journal: true })).status).toBe(403);
+});
+
+test('an accountant reads every book of their stores, pay as one total and nothing behind a figure', async () => {
+  const { p, storeA, storeB, manager, line, report } = await setup();
+  const accountant = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Rut',
+    storeIds: [storeA, storeB],
+    roleKeys: ['accountant'],
+  });
+  const paid = async (at: number, amount: number, kind: string, debit: string, label: string) => {
+    const id = uuidv7(at + amount);
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind,
+        amount: String(amount),
+        documentLabel: label,
+        reason: label,
+        createdAt: String(at),
+        createdBy: p.ownerUserId,
+      })
+      .execute();
+    await line(storeA, debit, at, amount, 0, null, id);
+    await line(storeA, 'cash', at, 0, amount, null, id);
+  };
+  await paid(NOV15, 2_300_000, 'salary_paid', 'salaries', 'Andi');
+  await paid(NOV15 + 5 * DAY, 1_700_000, 'salary_paid', 'salaries', 'Budi');
+  await paid(NOV15 + 6 * DAY, 400_000, 'kasbon_granted', 'staff_advances', 'Budi');
+  await paid(NOV15 + DAY, 90_000, 'cash_moved', 'expense', 'Lampu');
+  h.clock.set(Date.UTC(2026, 11, 3, 1));
+
+  const november = { from: '2026-11-01', to: '2026-11-30' };
+  for (const id of BOOK_REPORTS) {
+    const { status, body } = await report(accountant, { report: id, ...november });
+    expect([id, status, body.opens]).toEqual([id, 200, false]);
+    expect(body.stores).toHaveLength(2);
+    expect(JSON.stringify(body)).not.toMatch(/Andi|Budi/);
+  }
+  const salaries = (body: ReportRes) =>
+    body.tables[0]!.rows.find((row) => row.key === 'salaries')?.values[0];
+  const profit = await report(accountant, { report: 'profit', ...november });
+  expect(salaries(profit.body)).toBe(-4_000_000);
+  // The day one person was paid is counted as its whole month: no days single out a payment.
+  const day = await report(accountant, { report: 'profit', from: '2026-11-15', to: '2026-11-15' });
+  expect([day.body.from, day.body.to, salaries(day.body)]).toEqual([
+    '2026-11-01',
+    '2026-11-30',
+    -4_000_000,
+  ]);
+  const owners = await report(p.ownerUserId, {
+    report: 'profit',
+    from: '2026-11-15',
+    to: '2026-11-15',
+  });
+  expect([owners.body.from, salaries(owners.body), owners.body.opens]).toEqual([
+    '2026-11-15',
+    -2_300_000,
+    true,
+  ]);
+
+  // The jurnal holds pay as one entry a month, and every other record on its own.
+  const { journal } = (
+    await report(accountant, { report: 'accountant', ...november, journal: true })
+  ).body;
+  const entries = journal!.entries.map(({ kind, about, lines }) => [
+    kind,
+    about,
+    Math.max(...lines.map(([, amount]) => amount)),
+  ]);
+  expect(entries).toHaveLength(3);
+  expect(entries).toContainEqual(['salary_paid', null, 4_000_000]);
+  expect(entries).toContainEqual(['kasbon_granted', null, 400_000]);
+  expect(entries).toContainEqual(['cash_moved', expect.stringContaining('Lampu'), 90_000]);
+
+  // Nothing behind a figure, no other report, no other page of the business's.
+  const open = { table: 'profit', column: 'amount', row: 'salaries' };
+  expect((await report(accountant, { report: 'profit', ...november, open })).status).toBe(403);
+  for (const id of REPORTS.filter((one) => !isBookReport(one))) {
+    expect([id, (await report(accountant, { report: id, ...november })).status]).toEqual([id, 403]);
+  }
+  // Pajak is read, never changed; closing the month stays the owner's.
+  const tax = await report(accountant, { report: 'tax', ...november });
+  expect(tax.body.tax).toMatchObject({ canChange: false });
+  expect(profit.body.month).toMatchObject({ cannot: 'notOwner' });
+
+  // A Manajer gains nothing: no pay apart and no jurnal, as before.
+  expect((await report(manager, { report: 'accountant', ...november })).body.readsJournal).not.toBe(
+    true,
+  );
+  // At one store alone, the accountant reads that store and not the whole business's tax.
+  const local = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'Lena',
+    storeIds: [storeA],
+    roleKeys: ['accountant'],
+  });
+  expect(
+    (await report(local, { report: 'profit', ...november })).body.stores.map((one) => one.id),
+  ).toEqual([storeA]);
+  expect((await report(local, { report: 'profit', ...november, storeId: storeB })).status).toBe(
+    403,
+  );
+  expect((await report(local, { report: 'tax', ...november })).body.tables).toEqual([]);
 });

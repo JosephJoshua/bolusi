@@ -81,6 +81,7 @@ const COPY = {
       counter: 'Kasir',
       technician: 'Teknisi',
       manager: 'Manajer',
+      accountant: 'Akuntan',
     },
   },
   en: {
@@ -96,6 +97,7 @@ const COPY = {
       counter: 'Counter',
       technician: 'Technician',
       manager: 'Manager',
+      accountant: 'Accountant',
     },
   },
 } as const;
@@ -104,6 +106,7 @@ const ROLE_ORDER: readonly DemoRepairRole[] = [
   'counter',
   'technician',
   'manager',
+  'accountant',
   'storeOwner',
   'owner',
 ];

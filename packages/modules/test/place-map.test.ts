@@ -2,10 +2,11 @@
 // sections at each kind of store, so the PC sidebar and the phone tabs show the same.
 import { describe, expect, test } from 'vitest';
 
-import { REPORTS, type StoreKind } from '@bolusi/schemas';
+import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { BOOK_REPORTS, REPORTS, type StoreKind } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
-import { readableReports } from '../src/repair/ahead-access.js';
+import { opensBeranda, paysAsOneTotal, readableReports } from '../src/repair/ahead-access.js';
 import { placeMap, type Place } from '../src/repair/place-map.js';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '../src/role-abilities.js';
 
@@ -30,7 +31,7 @@ function mapOf(
     runtime: runtimeOf(preset),
     storeKind,
     visiting,
-    overview: preset === 'owner' || preset === 'manager',
+    overview: opensBeranda(runtimeOf(preset)),
     managesStaff: preset === 'owner',
     readsAudit: preset === 'owner',
     chat,
@@ -57,10 +58,21 @@ describe('readableReports', () => {
   });
 
   test('buy prices without account money open the books but not Pajak', () => {
-    const costs = { hasPermission: (id: string) => id === INVENTORY_PERMISSION.readCost };
+    const costs = {
+      hasPermission: (id: string) =>
+        id === INVENTORY_PERMISSION.readCost || id === PLATFORM_PERMISSION.viewOverview,
+    };
     const offered = readableReports(costs, false);
     expect(offered).toContain('accountant');
     expect(offered).not.toContain('tax');
+  });
+
+  test('an accountant is offered the bookkeeping reports alone, by whole months', () => {
+    expect(readableReports(runtimeOf('accountant'), true)).toEqual(BOOK_REPORTS);
+    expect(paysAsOneTotal(runtimeOf('accountant'))).toBe(true);
+    // An owner sees each payment of pay, so any days.
+    expect(paysAsOneTotal(runtimeOf('owner'))).toBe(false);
+    expect(readableReports(runtimeOf('cashier'), false)).toEqual([]);
   });
 });
 
@@ -146,6 +158,14 @@ describe('placeMap', () => {
     expect(jobs('repair.read', 'repair.intake', 'repair.work')).toEqual(['work', 'receive']);
     expect(jobs('repair.read', 'repair.intake')).toBeUndefined();
     expect(jobs('repair.read')).toBeUndefined();
+  });
+
+  test('an accountant reads the books: no summary, nothing to decide, no Kas', () => {
+    const map = mapOf('accountant');
+    expect(map['beranda']).toEqual(['reports']);
+    for (const place of ['kas', 'sales', 'repair', 'stock', 'attention']) {
+      expect(Object.keys(map)).not.toContain(place);
+    }
   });
 
   test('Servisan is not a place for someone who may not read it', () => {

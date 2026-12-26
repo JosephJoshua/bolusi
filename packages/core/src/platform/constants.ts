@@ -47,6 +47,11 @@ export const PLATFORM_PERMISSION = {
   aiAsk: 'platform.ai_ask',
   /** Beranda: the business's figures the person may read, counted without AI (Joseph 2026-12-09). */
   viewOverview: 'platform.view_overview',
+  /**
+   * Read a store's bookkeeping reports (`BOOK_REPORTS`) and take them to Excel, changing nothing: an
+   * accountant's. Pay shows as one total, and no figure opens its records (Joseph 2026-12-26).
+   */
+  readBooks: 'platform.read_books',
   /** Send an announcement in a chat: a message its readers confirm with "Sudah dibaca". */
   chatAnnounce: 'platform.chat_announce',
   /** Read every conversation of a store's people, deleted messages included (owners). */

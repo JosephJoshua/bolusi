@@ -42,10 +42,12 @@ export function reportByYear(report: ReportId): boolean {
 /**
  * The quick periods a report offers. Neraca saldo closes books by month or year, never by a week,
  * and Pajak and Untung per bulan by year alone; they offer the whole of last year, which is filed early in this one.
+ * `wholeMonths`: for someone shown pay as one total (`paysAsOneTotal`), every report goes by month.
  */
-export function reportPeriods(report: ReportId): readonly ReportPreset[] {
+export function reportPeriods(report: ReportId, wholeMonths = false): readonly ReportPreset[] {
   if (reportByYear(report)) return ['thisYear', 'lastYear'];
-  if (report === 'accountant') return ['thisMonth', 'lastMonth', 'thisYear', 'lastYear'];
+  if (report === 'accountant' || wholeMonths)
+    return ['thisMonth', 'lastMonth', 'thisYear', 'lastYear'];
   return ['thisMonth', 'lastMonth', 'last7', 'thisYear'];
 }
 
@@ -57,6 +59,7 @@ export function reportPeriodFor(
   report: ReportId,
   period: string,
   today: string = storeDayOf(Date.now()),
+  wholeMonths = false,
 ): string {
   const asked = reportPeriodOf(period);
   if (reportByYear(report)) {
@@ -64,14 +67,14 @@ export function reportPeriodFor(
   }
   const offered =
     asked.kind === 'preset'
-      ? reportPeriods(report).includes(asked.preset)
-      : asked.kind === 'month' || reportTakesDays(report);
+      ? reportPeriods(report, wholeMonths).includes(asked.preset)
+      : asked.kind === 'month' || reportTakesDays(report, wholeMonths);
   return offered ? period : 'thisMonth';
 }
 
 /** Whether a report counts any days picked: the books close by month or year. */
-export function reportTakesDays(report: ReportId): boolean {
-  return report !== 'accountant' && !reportByYear(report);
+export function reportTakesDays(report: ReportId, wholeMonths = false): boolean {
+  return !wholeMonths && report !== 'accountant' && !reportByYear(report);
 }
 
 /** A period as asked: a quick choice, a whole calendar month (`YYYY-MM`), or any store days. */
@@ -516,13 +519,15 @@ function rowModel(
   table: ReportTableId,
   row: ReportRow,
   columns: readonly ReportColumn[],
+  /** Whether the person may open records at all. */
+  opens: boolean,
 ): ReportRowModel {
   const figures = columns.slice(1);
   return {
     key: row.key,
     label: rowLabel(table, row),
     detail: table === 'records' ? recordDetail(row) : null,
-    opens: row.term === undefined || !NOT_OPENED.has(row.term),
+    opens: opens && (row.term === undefined || !NOT_OPENED.has(row.term)),
     cells: figures.map((column, index) => {
       const value = row.values[index] ?? null;
       const before = row.before[index] ?? null;
@@ -623,8 +628,9 @@ export function reportModel(res: ReportRes): ReportModel {
           table.snapshot && !standing ? t('auth.reports.asOf', { day: aiDayName(res.to) }) : null,
         label: label!,
         columns: figures,
-        rows: linesOf(table).map((row) => rowModel(table.id, row, table.columns)),
-        total: table.total === null ? null : rowModel(table.id, table.total, table.columns),
+        rows: linesOf(table).map((row) => rowModel(table.id, row, table.columns, res.opens)),
+        total:
+          table.total === null ? null : rowModel(table.id, table.total, table.columns, res.opens),
         note:
           [
             unpricedNote(table),
@@ -770,7 +776,7 @@ function headlineOf(res: ReportRes): ReportHeadline | null {
   // One row alone (a business of one store) has no total: it is the total.
   const row = table?.total ?? (table?.rows.length === 1 ? table.rows[0] : undefined);
   if (lead === undefined || table === undefined || row === undefined) return null;
-  const total = rowModel(table.id, row, table.columns);
+  const total = rowModel(table.id, row, table.columns, res.opens);
   const at =
     lead.column === undefined
       ? 0
