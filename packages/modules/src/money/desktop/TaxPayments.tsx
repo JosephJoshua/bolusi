@@ -1,9 +1,10 @@
 /**
  * "Pembayaran PPh final" over Pajak's table on the PC: each finished month's tax, paid or by when,
- * with "Sudah dibayar" on the ones to pay (tax-payments.tsx).
+ * with "Tandai dibayar" on the ones to pay (tax-payments.tsx).
  */
 import type { TaxPayment } from '@bolusi/schemas';
 import { Banner, Button } from '@bolusi/ui-web';
+import { CircleCheck, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -15,6 +16,7 @@ import { useTaxPayments, type TaxPaymentOpen } from '../tax-payments.js';
 import { BookFormDialog, BookVoidDialog } from './Books.js';
 
 const TEST_ID = 'money.desk.taxPayments';
+const STATE_TEXT = { due: 'text-text-muted', late: 'text-danger', paid: 'text-success' } as const;
 
 export function TaxPaymentList({
   payments,
@@ -58,11 +60,12 @@ export function TaxPaymentList({
           >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-body font-semibold text-text">{row.month}</span>
-              <span
-                className={
-                  row.state === 'late' ? 'text-small text-danger' : 'text-small text-text-muted'
-                }
-              >
+              <span className={`flex items-center gap-1 text-small ${STATE_TEXT[row.state]}`}>
+                {row.state === 'paid' ? (
+                  <CircleCheck size={16} aria-hidden className="shrink-0" />
+                ) : row.state === 'late' ? (
+                  <TriangleAlert size={16} aria-hidden className="shrink-0" />
+                ) : null}
                 {row.status}
               </span>
             </span>

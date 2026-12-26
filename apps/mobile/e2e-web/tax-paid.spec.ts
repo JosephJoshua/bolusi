@@ -16,7 +16,7 @@ test('an owner records a month’s PPh final as paid, and takes it back', async 
   await tap(page, 'reports-tax-form-personalPt');
   await tap(page, 'reports-tax-save');
   const list = page.getByTestId('money.taxPayments');
-  await expect(list).toContainText(/[Bb]atas/);
+  await expect(list).toContainText(/Lewat|Batas/);
   const month = list.locator('[data-testid$=".pay"]').first();
   const id = (await month.getAttribute('data-testid'))!.replace('.pay', '');
   await list.scrollIntoViewIfNeeded();

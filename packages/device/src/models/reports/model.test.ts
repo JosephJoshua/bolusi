@@ -570,7 +570,7 @@ test('Koreksi bulan lalu counts in the first open month and opens what came late
 test('Pajak names each month and what it counts, as the business is taxed', () => {
   const range = { from: '2026-01-01', to: '2026-11-30' };
   const off = reportModel(demoReport('tax', range, null, '2026-11-30'));
-  expect(off.tax).toStrictEqual({ settings: null, canChange: true, summary: null });
+  expect(off.tax).toStrictEqual({ settings: null, canChange: true, summary: null, payments: [] });
   expect(off.tables).toHaveLength(0);
 
   const person = reportModel(

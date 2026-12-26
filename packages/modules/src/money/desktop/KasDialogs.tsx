@@ -411,7 +411,7 @@ export function MoveCashDialog({
             />
           )}
           {move.months.starts.length === 0 ? null : (
-            <>
+            <div className="mt-2 flex flex-col gap-2">
               <span className="text-small font-semibold text-text">
                 {tm('money.costMonths.start')}
               </span>
@@ -422,7 +422,7 @@ export function MoveCashDialog({
                 onChange={move.months.setStart}
                 testId={`${testId}.monthsFrom`}
               />
-            </>
+            </div>
           )}
           {move.months.note === null ? null : (
             <span

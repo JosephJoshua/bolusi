@@ -1000,6 +1000,7 @@
       "title": "PPh final payments",
       "pay": "Mark as paid",
       "cancel": "Cancel",
+      "voidExplain": "PPh final for {month}, {amount}, will show as not paid.",
       "due": "Due {date}",
       "late": "Was due {date}",
       "paid": "Paid {date}",

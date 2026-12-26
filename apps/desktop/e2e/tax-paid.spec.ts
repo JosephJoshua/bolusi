@@ -80,7 +80,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.reports.tax.form.personalPt').click();
     await page.getByTestId('desktop.reports.tax.save').click();
     const list = page.getByTestId('money.desk.taxPayments');
-    await expect(list).toContainText(/[Bb]atas/);
+    await expect(list).toContainText(/Lewat|Batas/);
     await check(`to-pay-${size}`);
 
     const pay = list.locator('[data-testid$=".pay"]').first();

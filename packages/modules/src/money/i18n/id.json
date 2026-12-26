@@ -922,7 +922,7 @@
       "principal": "Pokok",
       "interest": "Bunga",
       "bank": "Saldo sebelum menggunakan Bolusi",
-      "tax": "Jumlah yang disetor"
+      "tax": "Jumlah yang dibayar"
     },
     "name": {
       "equipment": "Nama peralatan",
@@ -998,10 +998,11 @@
     },
     "tax": {
       "title": "Pembayaran PPh final",
-      "pay": "Sudah dibayar",
+      "pay": "Tandai dibayar",
       "cancel": "Batalkan",
-      "due": "Batas setor {date}",
-      "late": "Lewat batas {date}",
+      "voidExplain": "PPh final {month} sebesar {amount} akan tercatat belum dibayar.",
+      "due": "Batas bayar {date}",
+      "late": "Lewat {date}",
       "paid": "Dibayar {date}",
       "counted": "Dihitung Bolusi {amount}",
       "more": "Tampilkan {count} bulan lainnya"

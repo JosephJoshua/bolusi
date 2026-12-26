@@ -516,7 +516,6 @@ export function MoveCashStep({
               options={move.months.lengths}
               value={move.months.length}
               onChange={move.months.setLength}
-              layout="scroll"
               size="compact"
               testID={`${testID}.months`}
             />

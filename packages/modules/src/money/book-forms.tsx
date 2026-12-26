@@ -235,6 +235,15 @@ export function loanPayments(
     }));
 }
 
+/** What cancelling an entry does; a month's tax says which month and how much. */
+export const bookVoidExplain = (entry: BookEntryRow): string =>
+  entry.taxMonth === null
+    ? tm('money.book.voidExplain')
+    : tm('money.book.tax.voidExplain', {
+        month: monthText(entry.taxMonth),
+        amount: formatMoney(entry.amount),
+      });
+
 /** What cancelling an entry is called; one that others rest on (a loan with payments) has none. */
 export function bookVoidLabel(
   entry: BookEntryRow,

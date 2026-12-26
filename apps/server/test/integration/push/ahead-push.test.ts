@@ -189,7 +189,7 @@ test('PPh final not recorded as paid is told five days before it is due and on t
     await sweep(tenantId);
     return port.allSent.map(({ to, push }) => [to, 'body' in push ? push.body : null]);
   };
-  const soon = 'Batas setor PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.';
+  const soon = 'Batas bayar PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.';
   const today = 'Hari ini batas setor PPh bulan lalu. Ketuk untuk melihat jumlahnya.';
   expect(await morning(12, 9)).toEqual([]);
   expect(await morning(12, 10)).toEqual([[token, soon]]);

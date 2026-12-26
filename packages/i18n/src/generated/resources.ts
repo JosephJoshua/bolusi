@@ -3078,7 +3078,7 @@ const source = {
       },
       tax: {
         title: 'PPh final belum dibayar',
-        soonBody: 'Batas setor PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.',
+        soonBody: 'Batas bayar PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.',
         todayBody: 'Hari ini batas setor PPh bulan lalu. Ketuk untuk melihat jumlahnya.',
       },
       messages: {

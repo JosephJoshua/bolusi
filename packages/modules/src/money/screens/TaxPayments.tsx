@@ -1,16 +1,18 @@
 /**
  * "Pembayaran PPh final" over Pajak's table on the phone: each finished month's tax, paid or by
- * when, with "Sudah dibayar" on the ones to pay; and the step a press opens, over the owners'
+ * when, with "Tandai dibayar" on the ones to pay; and the step a press opens, over the owners'
  * book's own forms (tax-payments.tsx, Books.tsx).
  */
 import type { TaxPayment } from '@bolusi/schemas';
 import {
   Button,
+  Icon,
   Rows,
   Text,
   TextButton,
   color,
   numeric,
+  size,
   space,
   type,
   useViewport,
@@ -30,6 +32,7 @@ import { BookFormStep, BookVoidStep } from './Books.js';
 const TEST_ID = 'money.taxPayments';
 /** Past this font scale a month's button moves under its text. */
 const STACK_SCALE = 1.15;
+const STATE_COLOR = { due: color.textMuted, late: color.danger, paid: color.success } as const;
 
 export function TaxPaymentList({
   payments,
@@ -58,7 +61,16 @@ export function TaxPaymentList({
             <View style={stacked ? null : styles.about}>
               <Text style={styles.month}>{row.month}</Text>
               <Text style={styles.amount}>{row.amount}</Text>
-              <Text style={[styles.status, row.state === 'late' && styles.late]}>{row.status}</Text>
+              <View style={styles.statusLine}>
+                {row.state === 'due' ? null : (
+                  <Icon
+                    name={row.state === 'paid' ? 'check' : 'warning'}
+                    size={size.iconInline}
+                    color={STATE_COLOR[row.state]}
+                  />
+                )}
+                <Text style={[styles.status, { color: STATE_COLOR[row.state] }]}>{row.status}</Text>
+              </View>
             </View>
             {row.state !== 'paid' ? (
               <Button
@@ -150,7 +162,7 @@ export function TaxPaymentSurface({
 }
 
 const styles = StyleSheet.create({
-  list: { gap: space.md },
+  list: { gap: space.md, marginTop: space.md },
   title: { ...type.heading, color: color.text },
   row: {
     flexDirection: 'row',
@@ -162,6 +174,6 @@ const styles = StyleSheet.create({
   about: { flex: 1 },
   month: { ...type.body, fontWeight: '600', color: color.text },
   amount: { ...type.body, ...numeric, color: color.text },
-  status: { ...type.bodySm, color: color.textMuted },
-  late: { color: color.danger },
+  statusLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  status: { ...type.bodySm, flexShrink: 1 },
 });

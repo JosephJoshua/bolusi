@@ -35,6 +35,7 @@ import {
   bookFacts,
   bookHeadline,
   bookSections,
+  bookVoidExplain,
   bookVoidLabel,
   loanPayments,
   sourceLabel,
@@ -646,7 +647,7 @@ export function BookVoidStep({
       testID={testID}
     >
       <View style={styles.groups}>
-        <Text style={styles.body}>{tm('money.book.voidExplain')}</Text>
+        <Text style={styles.body}>{bookVoidExplain(entry)}</Text>
         <TextInput
           label={tm('money.book.voidReason')}
           value={form.reason}

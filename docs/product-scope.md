@@ -1674,7 +1674,7 @@ server from what the stores already record, never kept on a device.
   A repair one of the stores bills another is not omzet: only the customer's own bill is counted.
   A closed month keeps its row; omzet that reaches it late is added to the first open month.
   Paying it (owner, 2026-12-26): Pajak lists each finished month's PPh final with its last day, the
-  15th of the next month. "Sudah dibayar" records it once per month for the whole business, from a
+  15th of the next month. "Tandai dibayar" records it once per month for the whole business, from a
   bank account or the owner's own money, with the amount they may correct; it is cancelled, not
   edited. It is a cost of its own in Laba rugi when paid, and its own line in Arus kas. While last
   month's is not recorded, whoever keeps every store's books is told on the 10th and the 15th

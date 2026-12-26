@@ -39,7 +39,7 @@ export interface TaxPaymentRow {
   /** What was paid, else what is to pay. */
   readonly amount: string;
   readonly state: 'due' | 'late' | 'paid';
-  /** "Batas setor 15 Desember", or the day it was paid. */
+  /** "Batas bayar 15 Desember", or the day it was paid. */
   readonly status: string;
   /** The payment to cancel; null while unpaid, or when another store recorded it. */
   readonly entry: BookEntryRow | null;

@@ -15,6 +15,7 @@ import {
   bookFacts,
   bookHeadline,
   bookSections,
+  bookVoidExplain,
   bookVoidLabel,
   loanPayments,
   sourceLabel,
@@ -491,7 +492,7 @@ export function BookVoidDialog({
   return (
     <MoneyDialog
       title={label}
-      description={tm('money.book.voidExplain')}
+      description={bookVoidExplain(entry)}
       runner={form.runner}
       dirty={form.reason !== ''}
       onClose={onClose}
