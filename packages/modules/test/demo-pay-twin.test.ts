@@ -631,10 +631,31 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
 
 test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const { store } = await realStore(Object.keys(STEPS).indexOf(name) + 1);
-  // One time of day for both: before 04.00 a clock in continues the made-up store's last evening.
-  const now = store.now();
   const real = await ending(await staffed(store), step, read);
-  expect(await ending(await staffed(await madeUpStore(true, now)), step, read)).toBe(real);
+  expect(await ending(await staffed(await madeUpStore(true)), step, read)).toBe(real);
+});
+
+test('back after midnight, once home the evening before, is that same day in both stores', async () => {
+  const night = storeTime(2024, 9, 12, 0, 11);
+  const { store, harness } = await realStore(1);
+  const until = (at: number) => harness.advance(at - harness.now());
+  const real = await staffed(store);
+  until(storeTime(2024, 9, 11, 8, 4));
+  await clock(real, 'in');
+  until(storeTime(2024, 9, 11, 17, 20));
+  await clock(real, 'out');
+  until(night);
+  await clock(real, 'in');
+  // The made-up store stamps its clock in a minute on.
+  until(night + 120_000);
+  const madeUp = await staffed(await madeUpStore(true, night));
+  await clock(madeUp, 'in');
+  const day = async (w: World, at: number) =>
+    (await w.pay('owner').query('attendanceToday', { at })).rows[0].clocks
+      .filter((row: Fields) => row['userId'] === w.worker)
+      .map((row: Fields) => row['kind']);
+  expect(await day(real, night + 120_000)).toEqual(['in', 'out', 'in']);
+  expect(await day(madeUp, night + 120_000)).toEqual(['in', 'out', 'in']);
 });
 
 test('every command of Gaji is done in both stores', () => {
