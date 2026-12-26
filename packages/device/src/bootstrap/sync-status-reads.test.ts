@@ -1,6 +1,6 @@
 // The refused-changes list names what each change was about ("Servisan K7Q-0042") through the
 // module's subject reader, read against a REAL client DB with real migrations.
-import { insertOpLogRow, markSyncResult } from '@bolusi/core';
+import { insertOpLogRow, markSyncResult, replaceUsersDirectory } from '@bolusi/core';
 import { closeClientDb, openClientDb, runClientMigrations, type ClientDb } from '@bolusi/db-client';
 import { ChainBuilder, makeWorld, noblePort, nodeColumnAead, opRowOf } from '@bolusi/test-support';
 import idCatalog from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
@@ -156,6 +156,34 @@ test('only the person whose change was refused is asked about it, and nobody whi
   expect((await readSyncStatusRows(db.db, {}, null)).rejected).toEqual([]);
 });
 
+test('a colleague reads whose work was refused and how much, until its maker marks it checked', async () => {
+  const { userId, ids } = await refuseTwo(4409);
+  // Sealed at rest, as a device holds names.
+  await replaceUsersDirectory(db.db, [
+    { id: userId, name: 'Rina', photoMediaId: null, status: 'deactivated' },
+  ]);
+  const others = async (viewer: string | null) =>
+    (await readSyncStatusRows(db.db, {}, viewer)).colleagueRefusals;
+
+  // Who and how much, and nothing of what it was.
+  expect(await others('someone-else')).toEqual([{ userId, name: 'Rina', count: 2 }]);
+  // Its maker has the list itself, and a locked device says nothing.
+  expect(await others(userId)).toEqual([]);
+  expect(await others(null)).toEqual([]);
+
+  await markRejectionsHandled(db, userId, [ids[0]!], 10);
+  expect(await others('someone-else')).toEqual([{ userId, name: 'Rina', count: 1 }]);
+  await markRejectionsHandled(db, userId, ids, 11);
+  expect(await others('someone-else')).toEqual([]);
+});
+
+test('a maker this device no longer knows still counts, without a name', async () => {
+  const { userId } = await refuseTwo(4410);
+  expect((await readSyncStatusRows(db.db, {}, 'someone-else')).colleagueRefusals).toEqual([
+    { userId, name: null, count: 2 },
+  ]);
+});
+
 test('a refused sign-in is no change to redo, so it is not listed', async () => {
   const { userId, ids } = await refuseTwo(4408, undefined, 'auth.user_switched');
   expect((await readSyncStatusRows(db.db, {}, userId)).rejected.map((row) => row.opId)).toEqual([
@@ -211,6 +239,8 @@ test('work held for the owner is no refusal on its servisan, and still listed fo
   expect(listed.map((row) => row.opId).sort()).toEqual([...ids].sort());
   expect(heldForOwner({ rejected: listed })).toHaveLength(2);
   expect(refusedOps({ rejected: listed })).toEqual([]);
+  // The owner decides it, so to a colleague it is not refused either.
+  expect((await readSyncStatusRows(db.db, {}, 'someone-else')).colleagueRefusals).toEqual([]);
 });
 
 test('a refused charge shows on its servisan for the person who recorded it', async () => {
@@ -357,6 +387,9 @@ test('a refused intake is one row that says whose it was, with the reason of its
     [opened.id, 'Servisan XC9-0007 · Kembar Satu'],
   ]);
   expect(reads.rejected[1]!.rejectionReason).toBe('TIMESTAMP_AHEAD');
+  // A colleague is told the number its maker sees listed, not the number of refused records.
+  const seen = await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, 'someone-else');
+  expect(seen.colleagueRefusals.map(({ count }) => count)).toEqual([2]);
 
   await markRejectionsHandled(db, maker, refusedOpIds(refusedOps(reads)), 10);
   expect((await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected).toEqual([]);

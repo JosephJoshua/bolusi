@@ -85,6 +85,7 @@ function input(overrides: Partial<SyncStatusInput> = {}): SyncStatusInput {
     pendingOperationCount: 0,
     pendingMediaCount: 0,
     rejected: [],
+    colleagueRefusals: [],
     quarantined: [],
     media: [],
     isOffline: false,

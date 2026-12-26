@@ -52,6 +52,7 @@ export function syncInput(
     pendingOperationCount: reads.pendingOperationCount,
     pendingMediaCount: reads.pendingMediaCount,
     rejected: reads.rejected,
+    colleagueRefusals: reads.colleagueRefusals,
     quarantined: reads.quarantined,
     media: reads.media,
     isOffline,
