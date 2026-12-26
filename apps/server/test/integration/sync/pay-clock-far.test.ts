@@ -108,18 +108,18 @@ async function store(seed: number, now = T0 + 3_600_000) {
 }
 
 /** The store's start time and spot, as the setting's own op folds it (an owner's decision). */
-async function spotSet(world: ChainWorld): Promise<void> {
+async function spotSet(world: ChainWorld, over: { latE6?: number; at?: number } = {}) {
   await db
     .insertInto('payStoreAttendance')
     .values({
-      id: id(0x10),
+      id: id(0x10 + (over.at ?? 0)),
       tenantId: world.tenantId,
       storeId: world.storeId,
       startMinutes: 480,
-      latE6: -861_453,
+      latE6: over.latE6 ?? -861_453,
       lngE6: 134_062_042,
       setBy: world.userId,
-      setAt: BigInt(T0),
+      setAt: BigInt(T0 + (over.at ?? 0)),
     })
     .execute();
 }
@@ -175,6 +175,22 @@ test('a clock far from the store is accepted and flagged; near it, or with no pl
   ]);
   await s.pushPc([clocked(s.pc, 0x43, null)]);
   expect(await flagged()).toEqual([id(0x41)]);
+});
+
+test('a clock that arrives after the store moved is judged by where the store was', async () => {
+  const s = await store(7404);
+  await spotSet(s.pc);
+  // Moved about 5 km, after the first two and before the others; the last was made at the old place.
+  await spotSet(s.pc, { latE6: -911_453, at: 0x80 });
+  const old = { lat: -0.861453, lng: 134.062042, accuracyMeters: 15 };
+  const moved = { lat: -0.911453, lng: 134.062042, accuracyMeters: 15 };
+  await s.pushPhone([
+    clocked(s.phone, 0x70, old),
+    clocked(s.phone, 0x71, { ...old, lat: -1.5 }),
+    clocked(s.phone, 0x90, moved),
+    clocked(s.phone, 0x91, old),
+  ]);
+  expect(await flagged()).toEqual([id(0x71), id(0x91)]);
 });
 
 test('at a store with no spot set nothing is judged', async () => {

@@ -59,7 +59,7 @@ const ROLES: DeviceBundle['rolesSnapshot'] = [
     name: 'store_owner',
     scopeType: 'store',
     isSystemDefault: true,
-    permissionIds: ['auth.user_create', 'repair.read'],
+    permissionIds: ['auth.user_create', 'auth.user_edit', 'repair.read'],
   },
   {
     id: 'r-cashier',
@@ -107,6 +107,10 @@ async function seeded(users: BundleUser[]): Promise<Kysely<ClientDatabase>> {
   await applyBundle(db, {
     tenant: { id: 'tenant-1', name: 'T' },
     store: { id: STORE, name: 'S' },
+    stores: [
+      { id: STORE, name: 'S' },
+      { id: 'store-2', name: 'Toko Dua' },
+    ],
     settings: { idleLockSeconds: 300 },
     users,
     rolesSnapshot: ROLES,
@@ -172,6 +176,35 @@ describe('an owner at another store', () => {
     expect(await resolveDisplayRoleKeys(db, 'u-both')).toEqual(['cashier']);
     // This store's owner is not offered her PIN, which the server would refuse.
     expect(await mayManageOwnerPin(db, 'u-so', 'u-both')).toBe(false);
+  });
+});
+
+describe('someone who works at another store too', () => {
+  it('is only for who may change people at every store they work at', async () => {
+    const owner = (id: string, stores: string[]): BundleUser => ({
+      ...user(id, id, []),
+      grants: stores.map((storeId) => ({ roleId: 'r-store', storeId })),
+    });
+    const db = await seeded([
+      owner('u-here', [STORE]),
+      owner('u-two', [STORE, 'store-2']),
+      { ...user('u-ana', 'Ana', ['r-cashier']), alsoAt: ['store-2'] },
+      user('u-budi', 'Budi', ['r-cashier']),
+    ]);
+    await writeMeta(db, STORE_ID_META_KEY, STORE);
+    const { members } = await readStaffDirectory(db);
+    const may = (id: string, userId: string, tenantAdmin = false) =>
+      canManageMember(
+        members.find((m) => m.id === id)!,
+        { userId, tenantAdmin },
+      );
+
+    expect(members.find((m) => m.id === 'u-ana')?.elsewhere?.stores).toEqual(['Toko Dua']);
+    expect(may('u-ana', 'u-here')).toBe(false);
+    expect(may('u-ana', 'u-two')).toBe(true);
+    expect(may('u-ana', 'u-main', true)).toBe(true);
+    // Someone of this store only is any of its owners' to change.
+    expect(may('u-budi', 'u-here')).toBe(true);
   });
 });
 

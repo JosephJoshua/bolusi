@@ -7,6 +7,7 @@ import {
   ACCOUNT_PASSWORD_MIN,
   canManageMember,
   grantableRoles,
+  heldByOtherStores,
   staffDraftProblem,
   type StaffActor,
   type StaffAdminFailure,
@@ -27,6 +28,7 @@ import { formatDayTimeInText, t } from '@bolusi/i18n';
 import { leaverLines, type LeaverHolds } from '@bolusi/modules/repair';
 
 import type { StaffChange, StaffWorkplaces } from '../../bootstrap/staff.js';
+import { listed } from './listed.js';
 
 /** Where the owner is in the flow. */
 export type StaffStep =
@@ -36,6 +38,8 @@ export type StaffStep =
   | { readonly kind: 'edit'; readonly id: string }
   /** A deactivated person's page: reactivate. */
   | { readonly kind: 'inactive'; readonly id: string }
+  /** Someone who works at other stores too, whom this owner may only look at: who can change them. */
+  | { readonly kind: 'readOnly'; readonly id: string }
   /** An active person's "Akses web": give, change or take away their web sign-in. */
   | { readonly kind: 'web'; readonly id: string }
   /** People of the owner's other stores, to have one of them work here. */
@@ -52,8 +56,19 @@ export function staffStepPerson(step: StaffStep): string | null {
 
 /** The page a tap on a person opens, or null when this owner may not change them. */
 export function stepForMember(member: StaffMember, actor: StaffActor): StaffStep | null {
-  if (!canManageMember(member, actor)) return null;
+  if (!canManageMember(member, actor)) {
+    const opens = member.id !== actor.userId && !member.owner && heldByOtherStores(member, actor);
+    return opens ? { kind: 'readOnly', id: member.id } : null;
+  }
   return member.active ? { kind: 'edit', id: member.id } : { kind: 'inactive', id: member.id };
+}
+
+/** Why someone's page is only looked at, and who can change them. */
+export function readOnlyText(member: StaffMember): string {
+  return t('auth.staff.alsoAt', {
+    name: member.name,
+    stores: listed(member.elsewhere?.stores ?? []),
+  });
 }
 
 /** One row of the list: a person, or the heading over the deactivated ones. */
@@ -188,12 +203,6 @@ export function peopleElsewhere(
 /** `ids` by name, as one says them: "Toko A, Toko B dan Gudang". */
 export function storeNames(stores: readonly StoreName[], ids: readonly string[]): string {
   return listed(stores.filter((store) => ids.includes(store.id)).map((store) => store.name));
-}
-
-function listed(names: readonly string[]): string {
-  return names.length < 2
-    ? (names[0] ?? '')
-    : t('auth.staff.deviceList', { first: names.slice(0, -1).join(', '), last: names.at(-1)! });
 }
 
 /** The store of this device, or null while Tempat kerja has not been read or there is only one. */

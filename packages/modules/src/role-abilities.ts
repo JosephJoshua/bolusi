@@ -23,18 +23,18 @@ const M = MONEY_PERMISSION;
 const I = INVENTORY_PERMISSION;
 const N = NOTES_PERMISSION;
 
-export interface RoleAbility {
+export interface RoleAbility<Id extends string = string> {
   /** Its copy: `auth.roles.ability.<id>` and `…<id>Hint`. */
-  readonly id: string;
+  readonly id: Id;
   readonly permissionIds: readonly string[];
   /** Abilities this one needs (seeing what it acts on): switched on with it, off without them. */
   readonly requires?: readonly string[];
 }
 
-export interface RoleAbilityGroup {
+export interface RoleAbilityGroup<GroupId extends string = string, Id extends string = string> {
   /** Its heading: `auth.roles.group.<id>`. */
-  readonly id: string;
-  readonly abilities: readonly RoleAbility[];
+  readonly id: GroupId;
+  readonly abilities: readonly RoleAbility<Id>[];
 }
 
 export const ROLE_ABILITY_GROUPS = [
@@ -174,7 +174,12 @@ export const ROLE_ABILITY_GROUPS = [
   },
 ] as const satisfies readonly RoleAbilityGroup[];
 
+export type RoleGroupId = (typeof ROLE_ABILITY_GROUPS)[number]['id'];
 export type RoleAbilityId = (typeof ROLE_ABILITY_GROUPS)[number]['abilities'][number]['id'];
+
+/** The same list for a page that draws it: its ids stay known, so each has its copy or the build fails. */
+export const OFFERED_ABILITY_GROUPS: readonly RoleAbilityGroup<RoleGroupId, RoleAbilityId>[] =
+  ROLE_ABILITY_GROUPS;
 
 export const ROLE_ABILITIES: readonly RoleAbility[] = (
   ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[]

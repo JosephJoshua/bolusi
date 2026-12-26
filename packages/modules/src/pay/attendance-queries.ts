@@ -2,9 +2,10 @@
 //
 // - `attendanceSetting`: the store's start time and spot now, for whoever clocks or sets them.
 // - `attendance`: every clock of the working days (shifts.ts) between two moments, with how far each
-//   was from the spot now, and the ones added afterwards for who forgot. The clock screen reads
+//   was from the store (clockDistanceThen), and the ones added afterwards for who forgot. The clock screen reads
 //   today's; Gaji reads a month's.
 // - `schedules` and `unclosedDay`: each person's week, and the reader's days left open.
+// - `personClocks`: one person's clocks around a day, which one added for them has to fit.
 // - `leaveUntil`: the last day anyone has leave, which Absensi may be opened up to.
 import { z } from 'zod';
 
@@ -30,12 +31,14 @@ import { userNames } from '../shared/user-names.js';
 import {
   LATE_GRACE_MINUTES,
   LEAVE_KINDS,
-  clockDistance,
+  clockDistanceThen,
   type AttendanceKind,
   type LeaveKind,
   type ClockPlace,
   type Spot,
 } from './attendance.js';
+import { storeSpots } from './attendance-check.js';
+import { clocksAround } from './clock-records.js';
 import { PAY_PERMISSION } from './constants.js';
 import type { PayDatabase } from './schema.js';
 import { zWorkWeek, type ScheduleSet } from './schedule.js';
@@ -102,7 +105,7 @@ export interface ClockRow {
   readonly photo: MediaRef | null;
   /** Where the device was; null where it had no fix. */
   readonly place: ClockPlace | null;
-  /** How far from the store's spot now; null without a fix or a spot. */
+  /** How far from the store it was (clockDistanceThen); null without a fix or a spot. */
   readonly distance: { readonly meters: number; readonly far: boolean } | null;
   /** Added for them afterwards, by whom and why; null for a clock they made themselves. */
   readonly added: { readonly by: string; readonly note: string } | null;
@@ -286,6 +289,7 @@ async function attendanceHandler(
   const range = 'ids' in input ? null : shiftRange(input);
   const setting = await settingOf(qctx);
   const starts = await startsOf(qctx);
+  const spots = await storeSpots(qctx.db, { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' });
   const schedules = await schedulesOf(qctx);
   const hours = await readStoreHours(qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>, {
     tenantId: qctx.tenantId,
@@ -330,7 +334,7 @@ async function attendanceHandler(
       at: Number(row.at),
       photo: photoOf(row.photoJson),
       place,
-      distance: clockDistance(place, setting.spot),
+      distance: clockDistanceThen(place, spots, Number(row.at)),
       added: null,
     };
   });
@@ -397,6 +401,30 @@ export const schedulesQuery = {
   input: z.object({}).strict(),
   handler: async (_input: object, qctx: Qctx): Promise<QueryPage<ScheduleSet>> => ({
     rows: await schedulesOf(qctx),
+    nextCursor: null,
+  }),
+} as const;
+
+/**
+ * Someone's clocks around the day of a moment, for whoever adds one they forgot: the same the op's
+ * rule holds it to.
+ */
+export const personClocksQuery = {
+  name: 'personClocks',
+  permission: PAY_PERMISSION.clock,
+  input: z.object({ userId: zUuid, at: z.number().int() }).strict(),
+  handler: async (
+    input: { readonly userId: string; readonly at: number },
+    qctx: Qctx,
+  ): Promise<QueryPage<ShiftClock>> => ({
+    rows: [
+      ...(await clocksAround(
+        qctx.db,
+        { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+        input.userId,
+        input.at,
+      )),
+    ],
     nextCursor: null,
   }),
 } as const;

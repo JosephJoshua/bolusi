@@ -794,7 +794,7 @@ describe('queued PIN verifier uploads survive an app restart', () => {
         return Promise.resolve({ userId: args[0], applied: true });
       },
     };
-    await drainPendingVerifiers(opened.db.db, server);
+    await drainPendingVerifiers(opened.db.db, server, async () => {});
     // The reset is sent as the owner who made it, for the user it targets.
     expect(sent).toEqual([['user-2', 'ref-1', PENDING.verifier, 'user-1']]);
     expect(await readPendingVerifiers(opened.db.db)).toEqual([]);

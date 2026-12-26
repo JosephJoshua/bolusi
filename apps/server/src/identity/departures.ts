@@ -4,6 +4,7 @@
 // before leaving that reached the server only afterwards can be taken in by the owner
 // (oplog/steps/departed.ts). A row closes when the person is back at the store.
 import type { TenantDb } from '@bolusi/db-server';
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import type { StaffAway } from '@bolusi/schemas';
 
 /** One membership that ended: who, where, when, and the roles they held there. */
@@ -45,6 +46,7 @@ export async function recordDepartures(
     .where('userId', '=', params.userId)
     .where('storeId', 'in', [...params.storeIds])
     .execute();
+  const joined = await joinDates(db, params.userId);
   const roleIds = [...new Set(grants.map((grant) => grant.roleId))];
   const rights =
     roleIds.length === 0
@@ -63,6 +65,7 @@ export async function recordDepartures(
           tenantId: params.tenantId,
           userId: params.userId,
           storeId,
+          joinedAt: joined.get(storeId) ?? null,
           leftAt: params.at,
           roleIds: held,
           rolePermissions: JSON.stringify(
@@ -78,6 +81,19 @@ export async function recordDepartures(
       }),
     )
     .execute();
+}
+
+/** When `userId` joined each store they are at now; null where nothing says. */
+async function joinDates(
+  db: TenantDb,
+  userId: string,
+): Promise<ReadonlyMap<string, string | null>> {
+  const rows = await db
+    .selectFrom('userStores')
+    .select(['storeId', 'joinedAt'])
+    .where('userId', '=', userId)
+    .execute();
+  return new Map(rows.map((row) => [row.storeId, row.joinedAt]));
 }
 
 /** `userId` works at each of `storeIds` again from `at`: their open departures there close. */
@@ -116,11 +132,11 @@ export async function movedAwayFrom(db: TenantDb, storeId: string): Promise<read
   return rows.map((row) => row.userId);
 }
 
-/** When someone did not work at a store, or worked at another one too. */
+/** When someone did not work at a store, or its Absensi asks nothing of them. */
 export interface Whereabouts {
   readonly away?: StaffAway[];
-  /** The last moment they also worked at another store; null while they still do. */
-  readonly elsewhereUntil?: number | null;
+  /** When they worked at another store too, or all the time for an owner who left. */
+  readonly excused?: StaffAway[];
 }
 
 /**
@@ -135,7 +151,7 @@ export async function whereaboutsAt(
   if (userIds.length === 0) return new Map();
   const departures = await db
     .selectFrom('staffDepartures')
-    .select(['userId', 'storeId', 'leftAt', 'returnedAt'])
+    .select(['userId', 'storeId', 'joinedAt', 'leftAt', 'returnedAt', 'roleIds', 'rolePermissions'])
     .where('userId', 'in', [...userIds])
     // A change of roles closes at the moment it opened: they never left.
     .where((eb) => eb.or([eb('returnedAt', 'is', null), eb('returnedAt', '>', eb.ref('leftAt'))]))
@@ -143,10 +159,14 @@ export async function whereaboutsAt(
     .execute();
   const others = await db
     .selectFrom('userStores')
-    .select('userId')
+    .select(['userId', 'storeId', 'joinedAt'])
     .where('userId', 'in', [...userIds])
     .where('storeId', '!=', storeId)
     .execute();
+  const unpaid = await leftUnpaid(
+    db,
+    departures.filter((row) => row.storeId === storeId && row.returnedAt === null),
+  );
   const found = new Map<string, Whereabouts>();
   for (const userId of userIds) {
     const own = departures.filter((row) => row.userId === userId);
@@ -156,19 +176,89 @@ export async function whereaboutsAt(
         from: Number(row.leftAt),
         to: row.returnedAt === null ? null : Number(row.returnedAt),
       }));
-    const left = own.filter((row) => row.storeId !== storeId).map((row) => Number(row.leftAt));
-    const elsewhereUntil = others.some((row) => row.userId === userId)
-      ? null
-      : left.length > 0
-        ? Math.max(...left)
-        : undefined;
-    if (away.length === 0 && elsewhereUntil === undefined) continue;
+    const there = others.filter((row) => row.userId === userId);
+    const otherIds = new Set(
+      [...own, ...there].map((row) => row.storeId).filter((id) => id !== storeId),
+    );
+    const excused = unpaid.has(userId)
+      ? [{ from: 0, to: null }]
+      : [...otherIds]
+          .flatMap((id) =>
+            timesAt(
+              own.filter((row) => row.storeId === id),
+              there.find((row) => row.storeId === id),
+            ),
+          )
+          .sort((a, b) => a.from - b.from);
+    if (away.length === 0 && excused.length === 0) continue;
     found.set(userId, {
       ...(away.length === 0 ? {} : { away }),
-      ...(elsewhereUntil === undefined ? {} : { elsewhereUntil }),
+      ...(excused.length === 0 ? {} : { excused }),
     });
   }
   return found;
+}
+
+/**
+ * When someone was at a store, from their departures there (oldest first) and whether they are at it
+ * now. A start nobody recorded reads as always, so no day is held against them.
+ */
+function timesAt(
+  departures: readonly {
+    readonly joinedAt: string | null;
+    readonly leftAt: string;
+    readonly returnedAt: string | null;
+  }[],
+  now: { readonly joinedAt: string | null } | undefined,
+): StaffAway[] {
+  const times: StaffAway[] = [];
+  let back: string | null = null;
+  for (const row of departures) {
+    times.push({ from: Number(back ?? row.joinedAt ?? 0), to: Number(row.leftAt) });
+    back = row.returnedAt;
+  }
+  const last = departures.at(-1);
+  if (now !== undefined && (last === undefined || back !== null)) {
+    times.push({ from: Number(back ?? now.joinedAt ?? 0), to: null });
+  }
+  return times;
+}
+
+/**
+ * Whom Gaji did not pay at the store they left, by the roles they held there then: its owners, whom
+ * Absensi expects no more than it does an owner now.
+ */
+async function leftUnpaid(
+  db: TenantDb,
+  open: readonly {
+    readonly userId: string;
+    readonly roleIds: readonly string[];
+    readonly rolePermissions: unknown;
+  }[],
+): Promise<ReadonlySet<string>> {
+  // A departure from before rights were kept goes by its roles as they are now.
+  const asNow = [
+    ...new Set(open.filter((row) => row.rolePermissions === null).flatMap((row) => row.roleIds)),
+  ];
+  const now =
+    asNow.length === 0
+      ? []
+      : await db
+          .selectFrom('rolePermissions')
+          .select(['roleId', 'permissionId'])
+          .where('roleId', 'in', asNow)
+          .execute();
+  return new Set(
+    open
+      .filter((row) => {
+        const held =
+          row.rolePermissions === null
+            ? now.filter((one) => row.roleIds.includes(one.roleId)).map((one) => one.permissionId)
+            : Object.values(row.rolePermissions as Record<string, string[]>).flat();
+        return !held.includes(PAY_PERMISSION.own) || held.includes(PAY_PERMISSION.manage);
+      })
+      .map((row) => row.userId),
+  );
 }
 
 /** Every departure of `userId` from `storeId`, oldest first. */

@@ -158,10 +158,16 @@ describe('how a kasbon is paid off', () => {
       reason: 'Darurat',
       input: { installment: 200_000, reason: 'Darurat' },
     } as unknown as ApprovalRow;
-    const notes = describePayApproval(row, { from: 'Laci: Depan', cut: 550_000 }).notes.map(plain);
+    const notes = describePayApproval(row, {
+      from: 'Laci: Depan',
+      cut: 550_000,
+      salary: 500_000,
+    }).notes.map(plain);
     expect(notes).toContain('Total kasbon jika disetujui: Rp 1.400.000');
     expect(notes).toContain('Potongan gaji berikutnya jika disetujui: Rp 550.000');
     expect(notes).toContain('Laci: Depan');
+    // A cut of the whole salary leaves nothing to live on: said before the owner says yes.
+    expect(notes.some((note) => note.includes('Rp 500.000'))).toBe(true);
   });
 });
 

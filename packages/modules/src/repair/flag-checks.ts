@@ -6,7 +6,7 @@ import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { INVENTORY_CONFLICT_KEY, INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from '../money/constants.js';
 import { PAY_CONFLICT_KEY, PAY_PERMISSION } from '../pay/constants.js';
-import { EXTRA_STANDS, PAYOUT_STANDS, standsKey } from '../pay/stands-flags.js';
+import { ADVANCE_STANDS, EXTRA_STANDS, PAYOUT_STANDS, standsKey } from '../pay/stands-flags.js';
 import {
   opensPurchasing,
   PURCHASING_CONFLICT_KEY,
@@ -84,7 +84,7 @@ const CHECKS: ReadonlyMap<string, readonly string[]> = new Map([
   ...Object.entries(NEEDS),
   // Pay that stands although another device's change made it wrong.
   ...[...PAYOUT_STANDS, ...EXTRA_STANDS].map((why) => [standsKey(why), paidOut] as const),
-  [standsKey('overLimit'), [...paidOut, PAY_PERMISSION.advances]],
+  ...ADVANCE_STANDS.map((why) => [standsKey(why), [...paidOut, PAY_PERMISSION.advances]] as const),
 ]);
 
 const PURCHASING_KEYS: ReadonlySet<string> = new Set(Object.values(PURCHASING_CONFLICT_KEY));

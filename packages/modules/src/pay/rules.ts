@@ -9,8 +9,9 @@
 //   together. Kasbon comes back only up to what is open; writing it off is the owners'.
 // - Pay and kasbon are cash handed over, so what another device changed that the paying one had not
 //   heard of (the month paid there too, terms or a setting changed, kasbon given that takes the
-//   person past the limit) does not refuse them: they stand and an owner sees them in Perlu dicek
-//   (core `refuseUnlessUnheard`, stands-flags.ts).
+//   person past the limit, the person left the store) does not refuse them: they stand and an owner
+//   sees them in Perlu dicek (core `refuseUnlessUnheard`, `refuseUnlessLeftUnheard`,
+//   stands-flags.ts).
 // - One payout per person per month, for a month around now. Its salary is never more than the set
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
 //   never more than what is owed back. A phone that missed a change made on another device pays
@@ -26,8 +27,13 @@
 //   cancelled once a later count of that drawer was settled: the owner already put that book right.
 import type { Kysely } from 'kysely';
 
-import { defineRefusals, refuseUnlessUnheard, type OpRule } from '@bolusi/core';
-import { storeDayOf, storeMonth, type SignedOperation } from '@bolusi/schemas';
+import {
+  defineRefusals,
+  refuseUnlessLeftUnheard,
+  refuseUnlessUnheard,
+  type OpRule,
+} from '@bolusi/core';
+import { STORE_UTC_OFFSET_MS, storeDayOf, storeMonth, type SignedOperation } from '@bolusi/schemas';
 
 import {
   CLOCK_PHOTO_MAX_AGE_MS,
@@ -37,7 +43,7 @@ import {
   type AttendanceKind,
 } from './attendance.js';
 import { clocksAround } from './clock-records.js';
-import { clockProblem } from './shifts.js';
+import { clockProblem, workDayOf } from './shifts.js';
 
 import {
   CASH_ACCOUNT,
@@ -56,11 +62,13 @@ import {
   accountUsed,
 } from '../money/rules.js';
 import type { MoneyDatabase } from '../money/schema.js';
+import { approvedInput } from '../approvals/permits.js';
 import { advanceBalance } from './advances.js';
 import { commissionBalance, type CommissionDb } from './commission.js';
 import { commissionShown, type CommissionRange } from './commission-limit.js';
 import {
   MONTH_PATTERN,
+  PAY_APPROVAL_KIND,
   PAY_ADVANCE_ENTITY,
   PAY_LEAVE_ENTITY,
   PAY_CLOCK_CORRECTION_ENTITY,
@@ -71,13 +79,13 @@ import {
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
-import { heldBpjs } from './bpjs.js';
-import { bpjsMonthAt, salaryAt } from './bpjs-records.js';
+import { heldBpjs, NO_BPJS } from './bpjs.js';
+import { bpjsMonthAt, monthSalaries, salaryAt } from './bpjs-records.js';
 import { settledExtras, standingThr, thrTermsAt } from './extras-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
-import { taxMonthAt } from './pph21-records.js';
+import { taxMonthAt, yearPayouts } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
-import { addMonths, PAYABLE_MONTHS_BACK } from './payday.js';
+import { addMonths, monthEnd, PAYABLE_MONTHS_BACK } from './payday.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
@@ -163,12 +171,29 @@ function scopeOf(op: SignedOperation) {
   return { tenantId: op.tenantId, storeId: op.storeId ?? '' };
 }
 
+const notStaff = () =>
+  refuse('notStaff', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'userId', issue: 'does not work at this store' },
+  });
+
 /** Someone who works at this store: every role there holds `pay.own`. */
 async function requireStaff(ctx: Parameters<Rule>[1], userId: string): Promise<void> {
   if (await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false })) return;
-  throw refuse('notStaff', {
-    code: 'VALIDATION_FAILED',
-    details: { field: 'userId', issue: 'does not work at this store' },
+  throw notStaff();
+}
+
+/**
+ * Someone who works here, or did when cash was handed to them on a device that had not heard they
+ * left: the money is with them, so it stands as their debt and an owner is told (stands-flags.ts).
+ * Settings for someone who left hand nobody anything, so those ask `requireStaff`.
+ */
+async function requireStaffHanded(ctx: Parameters<Rule>[1], userId: string): Promise<void> {
+  if (await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false })) return;
+  await refuseUnlessLeftUnheard(ctx, notStaff(), {
+    userId,
+    permissionId: PAY_PERMISSION.own,
+    without: PAY_PERMISSION.manage,
   });
 }
 
@@ -191,11 +216,13 @@ async function requirePayee(
   ctx: Parameters<Rule>[1],
   op: SignedOperation,
   userId: string,
+  /** The op records money already in their hands (`requireStaffHanded`). */
+  handed = false,
 ): Promise<void> {
   if (await ctx.holdsPermission(userId, PAY_PERMISSION.own, { uses: false })) return;
   const db = ctx.db as unknown as CommissionDb;
   if ((await lastPayRecord(db, scopeOf(op), userId, op.timestamp)) !== null) return;
-  await requireStaff(ctx, userId);
+  await (handed ? requireStaffHanded : requireStaff)(ctx, userId);
 }
 
 function requireOther(op: SignedOperation, userId: string): void {
@@ -426,7 +453,7 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
   }>(op);
   await requireNew(ctx.db, 'payAdvances', op);
   requireOther(op, payload.userId);
-  await requireStaff(ctx, payload.userId);
+  await requireStaffHanded(ctx, payload.userId);
   await requireNotOwner(ctx, payload.userId);
   await requirePayAccount(ctx, op, payload.account, 'out');
   // What someone owed from before Bolusi is entered once per person: a sheet imported on two devices
@@ -750,13 +777,23 @@ export const paidRule: Rule = async (op, ctx) => {
   }
   // The salary, BPJS and PPh 21 it was paid on, as the paying device had them set.
   const setFor = [payload.userId, op.tenantId];
-  const salary = await currentSalary(db, op, payload.userId);
-  if (payload.salary > salary) {
+  const current = await currentSalary(db, op, payload.userId);
+  const set = await monthSalaries(db, scopeOf(op), payload.userId, payload.month);
+  // Someone who left is paid what still falls to them for a month they earned no salary in.
+  const unsalaried =
+    payload.salary === 0 &&
+    !(await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false })) &&
+    (set.length === 0 ||
+      (await ctx.goneSince?.(payload.userId, monthEnd(addMonths(payload.month, -1)))) !== false);
+  // The month's own salary, or today's when it was changed since: anything between is a cut with a note.
+  const most = Math.max(current, ...set);
+  const least = unsalaried ? 0 : Math.min(current, ...set);
+  if (payload.salary > most) {
     await refuseUnlessUnheard(
       ctx,
       refuse('salaryAboveTerms', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'salary', issue: `at most ${salary}` },
+        details: { field: 'salary', issue: `at most ${most}` },
       }),
       // A device behind on a pay cut pays what was set before it, never what nobody ever set.
       payload.salary <= (await highestSalarySet(db, op, payload.userId)) ? [payload.userId] : [],
@@ -764,7 +801,7 @@ export const paidRule: Rule = async (op, ctx) => {
   }
   // Less than the set salary (a month started late, days off unpaid) says why, so the shortfall is
   // on record rather than lost.
-  if (payload.salary < salary && (payload.note ?? '').trim() === '') {
+  if (payload.salary < least && (payload.note ?? '').trim() === '') {
     await refuseUnlessUnheard(
       ctx,
       refuse('salaryBelowTermsNote', {
@@ -819,7 +856,15 @@ export const paidRule: Rule = async (op, ctx) => {
   const pay = payload.salary + payload.commission + bonus;
   // BPJS as the business has it set for this person: the worker's share held back first, as far
   // as the pay goes, and the store's share recorded with it.
-  const bpjs = await bpjsMonthAt(db, scopeOf(op), payload.userId, op.timestamp);
+  const bpjs = unsalaried
+    ? NO_BPJS
+    : await bpjsMonthAt(
+        db,
+        scopeOf(op),
+        payload.userId,
+        op.timestamp,
+        payload.salary === current || set.includes(payload.salary) ? payload.salary : (set[0] ?? 0),
+      );
   const held = heldBpjs(bpjs.worker, pay);
   if (payload.bpjs !== held || payload.bpjsStore !== bpjs.store) {
     await refuseUnlessUnheard(
@@ -865,7 +910,13 @@ export const paidRule: Rule = async (op, ctx) => {
         code: 'VALIDATION_FAILED',
         details: { field: 'pph21', issue: `PPh 21 ${taxHeld} on ${tax.gross} (${tax.method})` },
       }),
-      setFor,
+      // A year settled counts its other months too: one paid or cancelled elsewhere changes it.
+      payload.taxMethod === 'year' || tax.method === 'year'
+        ? [
+            ...setFor,
+            ...(await yearPayouts(db, scopeOf(op), payload.userId, payload.month.slice(0, 4))),
+          ]
+        : setFor,
     );
   }
   if (payload.paid !== pay - payload.bpjs - payload.pph21 - payload.deduction || payload.paid < 0) {
@@ -941,7 +992,7 @@ export const extraRecordedRule: Rule = async (op, ctx) => {
   await requireNew(db, 'payExtras', op);
   requireOther(op, userId);
   // Someone who just left is still owed their THR, as their last pay.
-  await requirePayee(ctx, op, userId);
+  await requirePayee(ctx, op, userId, payload.account !== null);
   if (payload.account !== null) await requirePayAccount(ctx, op, payload.account, 'out');
   if (payload.kind !== 'thr' || holidayDay === null) return;
   if (!thrDayInRange(holidayDay, storeDayOf(op.timestamp))) {
@@ -1106,8 +1157,40 @@ export const scheduleSetRule: Rule = async (op, ctx) => {
 };
 
 /**
- * A clock added for someone who works at this store, by someone else: at a time already past, and
- * recent enough to remember. What they clocked themselves stays beside it, so it is neither one they
+ * Whether someone who no longer works at this store did so at the clock added for them: it is the
+ * one they asked for themselves while they did, or they clocked here that working day or later.
+ */
+async function workedHereThen(
+  op: SignedOperation,
+  db: Parameters<Rule>[1]['db'],
+  clock: { readonly userId: string; readonly kind: AttendanceKind; readonly at: number },
+): Promise<boolean> {
+  // Approving an ask adds the clock under the ask's own id.
+  const asked = (await approvedInput(db as unknown as Kysely<never>, {
+    ...scopeOf(op),
+    kind: PAY_APPROVAL_KIND.clockCorrection,
+    targetId: clock.userId,
+    requestId: op.entityId,
+  })) as Partial<typeof clock> | null;
+  if (asked?.userId === clock.userId && asked.kind === clock.kind && asked.at === clock.at) {
+    return true;
+  }
+  const day = workDayOf(await clocksAround(db, scopeOf(op), clock.userId, clock.at), clock);
+  const later = await db
+    .selectFrom('payAttendance')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', clock.userId)
+    .where('at', '>=', Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS)
+    .limit(1)
+    .executeTakeFirst();
+  return later !== undefined;
+}
+
+/**
+ * A clock added for someone who works at this store, or did then, by someone else: at a time already
+ * past, and recent enough to remember. What they clocked themselves stays beside it, so it is neither one they
  * have already, nor going home before that day's clock in.
  */
 export const clockCorrectedRule: Rule = async (op, ctx) => {
@@ -1135,7 +1218,7 @@ export const clockCorrectedRule: Rule = async (op, ctx) => {
       details: { field: 'at', issue: 'ahead, or too long ago' },
     });
   }
-  await requireStaff(ctx, userId);
+  if (!(await workedHereThen(op, ctx.db, { userId, kind, at }))) await requireStaff(ctx, userId);
   const problem = clockProblem(await clocksAround(ctx.db, scopeOf(op), userId, at), { kind, at });
   if (problem !== null) {
     throw refuse(problem, {

@@ -28,6 +28,7 @@ import {
   holdsMainOwnerRole,
   PIN_HOLDERS_META_KEY,
   readMeta,
+  readOtherStores,
   readStores,
   type StoreName,
 } from './repo.js';
@@ -72,6 +73,15 @@ export interface StaffMember {
   readonly owner: boolean;
   /** Has a PIN on this device; a new person has none until "PIN karyawan" makes one. */
   readonly hasPin: boolean;
+  /** They work at other stores too; absent for someone of this store only. */
+  readonly elsewhere?:
+    | {
+        /** Those stores, by name. */
+        readonly stores: readonly string[];
+        /** Who may change people at every one of them; a main owner always may. */
+        readonly managers: readonly string[];
+      }
+    | undefined;
 }
 
 export interface StaffDirectory {
@@ -197,13 +207,52 @@ export async function mayManageOwnerPin<DB>(
   return !(await holdsOwnerRole(db, targetUserId)) || holdsMainOwnerRole(db, actorUserId);
 }
 
+/**
+ * Whether this actor holds `permissionId` at every other store this person works at, as the server
+ * asks for changing them or their PIN. Someone of this store only: nothing more to hold. The owner
+ * rights at every store that answer it come with the bundle.
+ */
+export async function reachesEveryStoreOf<DB>(
+  db: Kysely<DB>,
+  who: { readonly actorUserId: string; readonly targetUserId: string },
+  permissionId: string,
+): Promise<boolean> {
+  const stores = (await readOtherStores(db)).get(who.targetUserId) ?? [];
+  if (stores.length === 0) return true;
+  return holdsAtEvery(await readGrantsOf(db, who.actorUserId), stores, permissionId);
+}
+
+interface HeldGrant extends Pick<RoleRow, 'permissionIds'> {
+  readonly storeId: string | null;
+}
+
+async function readGrantsOf<DB>(db: Kysely<DB>, userId: string): Promise<readonly HeldGrant[]> {
+  const held = await sql<HeldGrant>`
+    SELECT rd.permission_ids AS "permissionIds", urd.store_id AS "storeId"
+    FROM user_roles_directory urd JOIN roles_directory rd ON rd.id = urd.role_id
+    WHERE urd.user_id = ${userId}
+  `.execute(db);
+  return held.rows;
+}
+
+function holdsAtEvery(
+  grants: readonly HeldGrant[],
+  storeIds: readonly string[],
+  permissionId: string,
+): boolean {
+  const at = grants
+    .filter((grant) => permissionIdsOf(grant).includes(permissionId))
+    .map((grant) => grant.storeId);
+  return at.includes(null) || storeIds.every((storeId) => at.includes(storeId));
+}
+
 function isStaffRoleKey(name: string): name is StaffRoleKey {
   return (STAFF_ROLE_KEYS as readonly string[]).includes(name);
 }
 
 /** Read the staff list and the pickable roles from the bundle's directory mirrors. */
 export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirectory> {
-  const [roleRows, userRows, grantRows, pinHolders] = await Promise.all([
+  const [roleRows, userRows, grantRows, pinHolders, otherStores, stores] = await Promise.all([
     sql<RoleRow>`
       SELECT id, name, scope_type AS "scopeType", is_system_default AS "isSystemDefault",
         permission_ids AS "permissionIds", limits
@@ -215,13 +264,15 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
     `.execute(db),
     // `here`: a grant at this store or tenant-wide. The bundle also carries owner-role grants at
     // other stores, which make the person an owner but are not a role they hold here.
-    sql<{ userId: string; roleId: string; here: number }>`
-      SELECT user_id AS "userId", role_id AS "roleId",
+    sql<{ userId: string; roleId: string; here: number; at: string }>`
+      SELECT user_id AS "userId", role_id AS "roleId", json_group_array(store_id) AS "at",
         MAX(store_id IS NULL
           OR store_id = COALESCE((SELECT value FROM meta_kv WHERE key = ${STORE_ID_META_KEY}), store_id)) AS "here"
       FROM user_roles_directory GROUP BY user_id, role_id
     `.execute(db),
     readPinHolders(db),
+    readOtherStores(db),
+    readStores(db),
   ]);
   const roleById = new Map(roleRows.rows.map((role) => [role.id, role]));
 
@@ -234,6 +285,27 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
     .map(staffRoleOf)
     .sort((a, b) => a.key.localeCompare(b.key, 'id'));
   const roles = [...presets, ...made];
+
+  const grantsById = new Map<string, HeldGrant[]>();
+  for (const { userId, roleId, at } of grantRows.rows) {
+    const role = roleById.get(roleId);
+    if (role === undefined) continue;
+    const held = (JSON.parse(at) as (string | null)[]).map((storeId) => ({
+      permissionIds: role.permissionIds,
+      storeId,
+    }));
+    grantsById.set(userId, [...(grantsById.get(userId) ?? []), ...held]);
+  }
+  const elsewhereOf = (userId: string): StaffMember['elsewhere'] => {
+    const ids = otherStores.get(userId);
+    if (ids === undefined) return undefined;
+    return {
+      stores: stores.filter((store) => ids.includes(store.id)).map((store) => store.name),
+      managers: [...grantsById]
+        .filter(([, held]) => holdsAtEvery(held, ids, AUTH_PERMISSION.userEdit))
+        .map(([id]) => id),
+    };
+  };
 
   const members = userRows.rows.flatMap((user): readonly StaffMember[] => {
     const roleOf = (grant: { roleId: string }) => roleById.get(grant.roleId);
@@ -259,6 +331,7 @@ export async function readStaffDirectory<DB>(db: Kysely<DB>): Promise<StaffDirec
       }),
       // A personal device holds only its person's PIN; the bundle says who else has one.
       hasPin: Boolean(user.hasPin) || pinHolders.has(user.id),
+      elsewhere: elsewhereOf(user.id),
     };
     return [member];
   });
@@ -318,10 +391,20 @@ export function grantableRoles(
 
 /**
  * May this actor change this person? Not themselves (their own PIN is under "Ganti PIN", and an owner
- * who removes their own role or account locks themselves out), and an owner only for a main owner.
+ * who removes their own role or account locks themselves out), an owner only for a main owner, and
+ * someone who works at more stores only for who may change people at all of them.
  */
 export function canManageMember(member: StaffMember, actor: StaffActor): boolean {
-  return member.id !== actor.userId && (actor.tenantAdmin || !member.owner);
+  return (
+    member.id !== actor.userId &&
+    (actor.tenantAdmin || (!member.owner && !heldByOtherStores(member, actor)))
+  );
+}
+
+/** Whether this person is not this actor's to change because they also work at other stores. */
+export function heldByOtherStores(member: StaffMember, actor: StaffActor): boolean {
+  if (member.elsewhere === undefined || actor.tenantAdmin) return false;
+  return !member.elsewhere.managers.includes(actor.userId);
 }
 
 /**
