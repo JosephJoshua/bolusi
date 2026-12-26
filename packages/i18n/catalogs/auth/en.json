@@ -849,7 +849,7 @@
     "failure": {
       "offline": "Asking needs the internet. Connect to the internet, then try again.",
       "denied": "You may not use Ask AI yet. Ask the owner.",
-      "budget": "This month’s AI limit is used up.",
+      "budget": "This month’s AI limit is used up. The owner can raise it in Settings.",
       "off": "Tanya AI is not switched on for this business.",
       "unavailable": "AI cannot answer right now. Try again shortly."
     },
@@ -867,6 +867,8 @@
     "dayRowsHide": "Hide day by day",
     "peak": "Highest {amount} ({day})",
     "peakDay": "Highest · {day}",
+    "flat": "{amount} every day",
+    "flatDays": "Every day",
     "asOf": "As of {day}",
     "filter": {
       "brand": "Brand {words}",
@@ -986,7 +988,7 @@
         "tooLong": "The recording is too long. Say the question within 1 minute.",
         "unheard": "No words were heard. Try again closer to the microphone.",
         "offline": "Writing down speech needs the internet. Connect, then try again.",
-        "budget": "This month’s AI limit is used up.",
+        "budget": "This month’s AI limit is used up. The owner can raise it in Settings.",
         "denied": "You may not use Tanya AI yet. Ask the owner.",
         "off": "Tanya AI is not switched on for this business.",
         "unavailable": "The speech could not be written down. Try again shortly."
@@ -1260,10 +1262,10 @@
       }
     },
     "newerDraft": "Update the app to open this form.",
-    "dropped": "Not saved after all.",
+    "dropped": "Cancelled.",
     "drop": "Never mind",
-    "dropConfirm": "Not saving this after all?",
-    "dropConfirmBody": "After that, it can no longer be saved.",
+    "dropConfirm": "Cancel what was prepared?",
+    "dropConfirmBody": "Once cancelled, it can no longer be opened.",
     "dropFailed": {
       "offline": "No internet. This has not been cancelled.",
       "failed": "This has not been cancelled. Try again."

@@ -277,7 +277,7 @@ test('unpriced parts counted only in another store name that store, not this dev
   expect(profit.unpriced?.note).toBe(
     'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura.',
   );
-  // Counted here too: choosing this device's store opens them.
+  // Counted in both: each is named, since which part waits in which store is not told.
   const here = {
     ...res,
     cards: res.cards.map((card) =>
@@ -286,5 +286,16 @@ test('unpriced parts counted only in another store name that store, not this dev
   };
   expect(
     overviewModel(here, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
+  ).toBe(
+    'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura dan Toko Sorong Kota.',
+  );
+  const own = {
+    ...res,
+    cards: res.cards.map((card) =>
+      card.id === 'profit' ? { ...card, asideStoreIds: [res.deviceStoreId!] } : card,
+    ),
+  };
+  expect(
+    overviewModel(own, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
   ).toBe('Pilih Toko Sorong Kota untuk mengisi harga beli LCD iPhone 11 dan Konektor cas Type-C.');
 });

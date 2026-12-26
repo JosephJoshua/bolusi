@@ -229,6 +229,16 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
         ]),
       ]),
     )
+    // Intake photos still on their way from their device are waited for: until one is here there is
+    // nothing to hold the handover against.
+    .where(({ or, not, exists, selectFrom }) => {
+      const intake = selectFrom('repairTicketPhotos as i')
+        .leftJoin('media as im', 'im.id', 'i.mediaId')
+        .select('i.mediaId')
+        .whereRef('i.ticketId', '=', 'p.ticketId')
+        .where('i.slot', 'in', INTAKE_SLOT_ORDER);
+      return or([not(exists(intake)), exists(intake.where('im.status', '=', 'complete'))]);
+    })
     // Those tried before come last, so a pair no model can look at never holds up the rest.
     .orderBy(sql`coalesce(k.tries, 0)`)
     .orderBy('p.addedAt')

@@ -121,6 +121,11 @@ export interface OperationRegistry {
    * device of its scope receives them, or `undefined` when no module declares the type.
    */
   readPermissionFor(type: string): string | null | undefined;
+  /**
+   * The permission needed to open what an op type's ops name in media
+   * (`OperationDeclaration.mediaRead`, else `read`), as `readPermissionFor` answers.
+   */
+  mediaReadPermissionFor(type: string): string | null | undefined;
   /** The declared entity type for an op type (`OperationDeclaration.entityType`), or `undefined`. */
   entityTypeFor(type: string): string | undefined;
   /**
@@ -223,6 +228,7 @@ export function registerModules<DB>(
   const conflicts = new Map<string, ConflictDeclaration>();
   const opPermissions = new Map<string, string | null>();
   const readPermissions = new Map<string, string | null>();
+  const mediaReads = new Map<string, string>();
   const entityTypes = new Map<string, string>();
   const rules = new Map<string, OpRule<DB>>();
   const units = new Map<string, OperationUnit>();
@@ -234,6 +240,7 @@ export function registerModules<DB>(
       if (declaration.rule !== null) rules.set(type, declaration.rule);
       opPermissions.set(type, declaration.permission);
       readPermissions.set(type, declaration.read);
+      if (declaration.mediaRead !== undefined) mediaReads.set(type, declaration.mediaRead);
       entityTypes.set(type, declaration.entityType);
       // Default here, once, rather than at each reader: an absent `scope` means 'store' (01 §6),
       // and a reader that had to remember that is how the two answers drift apart.
@@ -275,6 +282,16 @@ export function registerModules<DB>(
     }
   }
 
+  // A device's read set holds only permissions some op type is read with, so any other would shut
+  // the media to everyone.
+  for (const [type, permission] of mediaReads) {
+    if (!reads.has(permission)) {
+      throw new ModuleRegistryError(
+        `${type} names mediaRead ${permission}, which no op type is read with.`,
+      );
+    }
+  }
+
   const operations: OperationRegistry = {
     schemaVersionFor: (type) => schemaVersions.get(type),
     // Keyed off `schemaVersions` membership, not off `scopes`, so an undeclared type answers
@@ -283,6 +300,7 @@ export function registerModules<DB>(
     conflictFor: (type) => conflicts.get(type),
     permissionFor: (type) => opPermissions.get(type),
     readPermissionFor: (type) => readPermissions.get(type),
+    mediaReadPermissionFor: (type) => mediaReads.get(type) ?? readPermissions.get(type),
     entityTypeFor: (type) => entityTypes.get(type),
     unitFor: (type) => units.get(type),
     anyStoreFor: (type) => anyStore.has(type),

@@ -12,7 +12,7 @@ import type { ClientDb } from '@bolusi/db-client';
 import { PHONE_MODELS_TABLE } from '@bolusi/modules/repair';
 import { zPhoneCatalogPage, type PhoneModel } from '@bolusi/schemas';
 
-import { toTransportError } from './transport.js';
+import { fetchWhole, SYNC_REQUEST_TIMEOUT_MS, toTransportError } from './transport.js';
 
 /** `meta_kv`: the highest catalog revision this device holds. */
 export const PHONE_CATALOG_REVISION_KEY = 'phoneCatalogRevision';
@@ -80,9 +80,12 @@ export function createPhoneCatalogRefresher(
       const token = await config.deviceToken();
       if (token === null) return outcome;
       const after = Number((await readMeta(config.db.db, PHONE_CATALOG_REVISION_KEY)) ?? 0);
-      const response = await doFetch(`${config.baseUrl}/v1/catalog/phones?after=${after}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await fetchWhole(
+        doFetch,
+        `${config.baseUrl}/v1/catalog/phones?after=${after}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        SYNC_REQUEST_TIMEOUT_MS,
+      );
       if (!response.ok) throw await toTransportError(response);
       const page = zPhoneCatalogPage.parse(await response.json());
       if (page.models.length > 0) {

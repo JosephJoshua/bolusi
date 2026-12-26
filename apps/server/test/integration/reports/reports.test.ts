@@ -6,6 +6,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import {
   REPORT_DRILLS,
   REPORTS,
+  type MeasureRes,
   type ReportId,
   type ReportJournal,
   type ReportRes,
@@ -151,7 +152,20 @@ async function setup() {
     }
     return answer;
   };
-  return { p, storeA, storeB, manager, line, payment, report };
+  /** One figure as Tanya AI and Beranda count it. */
+  const measure = async (userId: string, body: Record<string, unknown>) => {
+    const res = await h.app.request('http://srv.test/v1/ai/measure', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify(body),
+    });
+    return (await res.json()) as MeasureRes;
+  };
+  return { p, storeA, storeB, manager, line, payment, report, measure };
 }
 
 /** A part at storeA, ten bought on 1 Oct at 100.000 each. */
@@ -2251,7 +2265,7 @@ async function kiriman(
 
 test('Neraca of the whole business holds a Gudang’s parts at its cost, on the road too, as Laba rugi counts them', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
-  const { p, storeA, line, report } = await setup();
+  const { p, storeA, line, report, measure } = await setup();
   const by = p.ownerUserId;
   const gudang = uuidv7(OCT15 + 7);
   await h.idb.db
@@ -2331,6 +2345,15 @@ test('Neraca of the whole business holds a Gudang’s parts at its cost, on the 
   expect(terms(whole[1])['debt.gudang'] ?? 0).toBe(0);
   expect(whole[2]!.total).toMatchObject({ values: [900_000], before: [1_100_000] });
   expect(await profitOf()).toBe(-100_000);
+  // Tanya AI and Beranda say the same: the whole as one business, each store at what it paid.
+  const asked = { measure: 'money.profit', ...november };
+  expect((await measure(by, { ...asked, by: 'total' })).total).toBe(-100_000);
+  expect((await measure(by, { ...asked, by: 'line' })).total).toBe(-100_000);
+  const byStore = await measure(by, { ...asked, by: 'store' });
+  expect(byStore.total).toBe(-100_000);
+  expect(byStore.rows).toContainEqual(
+    expect.objectContaining({ key: storeA, value: await profitOf(storeA) }),
+  );
   const trialOf = async (storeId?: string) => {
     const [trial] = (
       await report(by, { report: 'accountant', ...november, ...(storeId ? { storeId } : {}) })

@@ -213,3 +213,20 @@ test('a narrowed figure says what it was narrowed to; one read at a day end says
     filter: 'Merek Samsung · Teknisi Andi',
   });
 });
+
+test('days that all stand at nothing name no highest day', () => {
+  const [figure] = drawn([
+    {
+      measure: 'money.payments',
+      unit: 'rupiah',
+      from: '2026-12-01',
+      to: '2026-12-03',
+      by: 'day',
+      stores: [{ id: STORE, name: 'Sorong Kota' }],
+      rows: [],
+      total: 0,
+    },
+  ]);
+  expect(figure?.days?.peak).toBe('Semua hari Rp\u00A00');
+  expect(figure?.days?.resting.title).toBe('Semua hari');
+});

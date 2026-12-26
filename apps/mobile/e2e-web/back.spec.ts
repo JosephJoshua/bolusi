@@ -263,3 +263,34 @@ test('without internet Tanya AI offers no microphone', async ({ page }) => {
   await expect(page.getByTestId('assistant-composer.speak')).toHaveCount(0);
   await shoot(page, 'assistant-offline');
 });
+
+test('Tanya AI keeps its send button in sight with photos waiting and the keyboard up', async ({
+  page,
+}) => {
+  await page.goto('/?screen=assistant&state=ready');
+  // The app has the whole window, as on a phone: the harness's own strip is taken out.
+  await page.addStyleTag({ content: '[data-testid="rnw-approx-label"] { display: none }' });
+  for (const source of ['file', 'document', 'document']) {
+    await tap(page, 'assistant-composer.attach');
+    await tap(page, `assistant-photo-source-${source}`);
+  }
+  await expect(page.getByTestId('assistant-composer.attach')).toHaveCount(0);
+  await page.getByTestId('assistant-composer.field').first().fill('Ini nota apa?\nCek harganya');
+  await page.setViewportSize({ width: 360, height: 360 });
+  await expect(page.getByTestId('assistant-composer.send').first()).toBeInViewport({ ratio: 1 });
+  // Staged with the keyboard already up as well.
+  await page.getByTestId('assistant-staged-file-remove-1').click();
+  await expect(page.getByTestId('assistant-composer.send').first()).toBeInViewport({ ratio: 1 });
+});
+
+test('back leaves ticking first, then the list as before', async ({ page }) => {
+  await owner(page);
+  await readKind(page, 'clock', 'Absen perlu dicek');
+  const row = page.getByTestId(/^attention\.clockFar\.[^.]+$/).first();
+  await row.scrollIntoViewIfNeeded();
+  await row.click({ delay: 700 });
+  await expect(page.getByTestId('attention.bulk')).toContainText('1 dipilih');
+  await back(page);
+  await expect(page.getByTestId('attention.bulk')).toHaveCount(0);
+  await expect(row).toBeVisible();
+});

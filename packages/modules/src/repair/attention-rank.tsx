@@ -144,13 +144,22 @@ function rowTicketNumber(row: RankedRow): string {
   return '';
 }
 
+/** An amount as the rows write it, with its sign for rupiah. */
+const AMOUNT = /Rp\s*\d[\d.]*/g;
+
 /** What a search of Perlu dicek reads of a row, the same on the phone and the PC. */
 export const RANKED_SEARCH = {
   id: rankedRowId,
-  document: (row: RankedRow) => ({
-    text: [kindTitle(row), row.line.what, row.line.on ?? '', row.line.note ?? '', row.line.meta],
-    codes: [rowTicketNumber(row)],
-  }),
+  document: (row: RankedRow) => {
+    const { what, value, on, note, meta } = row.line;
+    const said = [kindTitle(row), what, on ?? '', note ?? '', meta];
+    return {
+      // Amounts are matched whole, as numbers: split at their dots, "000" is in every one.
+      text: said.map((text) => text.replace(AMOUNT, ' ')),
+      numbers: [value ?? '', ...said].flatMap((text) => text.match(AMOUNT) ?? []),
+      codes: [rowTicketNumber(row)],
+    };
+  },
   value: () => null,
 };
 

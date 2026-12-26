@@ -92,6 +92,30 @@ export async function withDeadline<T>(
   }
 }
 
+/** Statuses that carry no body, which a `Response` may not be made with. */
+const NO_BODY = [204, 205, 304];
+
+/**
+ * A request whose whole answer arrives within `timeoutMs`, its body included: a weak signal can
+ * bring the headers and then nothing. Rejects when it does not, or when no answer comes back.
+ */
+export function fetchWhole(
+  doFetch: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  return withDeadline(timeoutMs, async (signal) => {
+    const response = await doFetch(url, { ...init, signal });
+    const { status, headers } = response;
+    if (NO_BODY.includes(status)) return response;
+    // Words are kept as words: not every phone's `Response` can read them back out of bytes.
+    const words = /json|text/.test(headers.get('Content-Type') ?? 'text');
+    const body = words ? await response.text() : await response.arrayBuffer();
+    return new Response(body, { status, headers });
+  });
+}
+
 /**
  * Parse an api/00 §7 error envelope out of a failed response.
  *

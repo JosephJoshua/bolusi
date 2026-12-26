@@ -16,6 +16,7 @@ import {
   type QrisChargeBody,
 } from '@bolusi/schemas';
 import { decisionRefusal } from './decision-refusal.js';
+import { fetchWhole } from './transport.js';
 
 export interface QrisTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -61,26 +62,26 @@ export function createFetchQris(config: QrisTransportConfig): (actingUserId: str
       const proof = (await config.personSession?.(actingUserId)) ?? null;
       if (token === null) throw new QrisError('unexpected');
       let response: Response;
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), QRIS_CALL_TIMEOUT_MS);
       try {
-        response = await doFetch(`${config.baseUrl}${BASE}${path}`, {
-          method,
-          signal: abort.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-            'X-Acting-User': actingUserId,
-            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        response = await fetchWhole(
+          doFetch,
+          `${config.baseUrl}${BASE}${path}`,
+          {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+              'X-Acting-User': actingUserId,
+              ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
+          QRIS_CALL_TIMEOUT_MS,
+        );
       } catch {
         // fetch rejects only when no answer came back: no connection, DNS, a dropped socket, or
         // no answer in time.
         throw new QrisError('offline');
-      } finally {
-        clearTimeout(timer);
       }
       if (!response.ok) {
         throw (await decisionRefusal(response)) ?? new QrisError(await failureOf(response));

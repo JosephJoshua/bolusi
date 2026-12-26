@@ -304,4 +304,12 @@ describe('a nota against the order', () => {
     expect(doubtful(one(match, 'bat')!)).toBe(true);
     expect(doubtful(one(match, 'box')!)).toBe(false);
   });
+
+  test('a unit in its own column marks the line as counted in packs, unless it is a piece', () => {
+    const units = ['lsn', 'dus', 'roll', 'pcs', 'Bh.', null];
+    const marked = units.map((unit) =>
+      one(matchNota(ORDER, [read([line('baterai samsung a55', { qty: 2, unit })])]), 'bat')!,
+    );
+    expect(marked.map((fill) => fill.packs)).toEqual([true, true, true, false, false, false]);
+  });
 });

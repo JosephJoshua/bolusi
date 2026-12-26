@@ -227,6 +227,12 @@ export interface OperationDeclaration<DB> {
    */
   readonly read: string | null;
   /**
+   * The permission needed to open the photos and files ops of this type name, where that is
+   * narrower than seeing the op: a supplier's nota shows buy prices, though whoever counts the
+   * delivery in sees the order it belongs to. Absent: `read`.
+   */
+  readonly mediaRead?: string;
+  /**
    * The kind of record every op of this type is about (`repair_ticket`, `note`, …). Fixed per type:
    * the projection engine re-folds a record by its entity type and id, so an op claiming another
    * type would be folded into the wrong record's history. Devices write it from here and the server

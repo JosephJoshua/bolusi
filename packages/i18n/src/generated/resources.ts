@@ -216,6 +216,7 @@ const source = {
       },
       refresh: {
         offline: 'Tidak ada internet. Data belum diperbarui.',
+        slow: 'Internet lambat. Data mungkin belum terbaru.',
         failed: 'Data belum disinkronkan. Coba lagi.',
       },
       handoff: {
@@ -1202,7 +1203,7 @@ const source = {
         failure: {
           offline: 'Tidak ada internet. Sambungkan dulu.',
           denied: 'Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.',
-          budget: 'Batas biaya AI bulan ini sudah habis.',
+          budget: 'Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.',
           off: 'Tanya AI belum aktif untuk usaha ini.',
           unavailable: 'AI sedang tidak bisa menjawab. Coba lagi nanti.',
         },
@@ -1220,6 +1221,8 @@ const source = {
         dayRowsHide: 'Tutup rincian',
         peak: 'Tertinggi {amount} ({day})',
         peakDay: 'Tertinggi · {day}',
+        flat: 'Semua hari {amount}',
+        flatDays: 'Semua hari',
         asOf: 'Per {day}',
         filter: {
           brand: 'Merek {words}',
@@ -1332,7 +1335,8 @@ const source = {
             tooLong: 'Maksimal 1 menit. Ucapkan lebih singkat.',
             unheard: 'Suara tidak terdengar. Dekatkan mikrofon.',
             offline: 'Tidak ada internet. Sambungkan dulu.',
-            budget: 'Batas biaya AI bulan ini sudah habis.',
+            budget:
+              'Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.',
             denied: 'Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.',
             off: 'Tanya AI belum aktif untuk usaha ini.',
             unavailable: 'Suara gagal dibaca. Coba lagi nanti.',
@@ -1597,10 +1601,10 @@ const source = {
           },
         },
         newerDraft: 'Perbarui aplikasi untuk membuka formulir ini.',
-        dropped: 'Tidak jadi disimpan.',
+        dropped: 'Dibatalkan.',
         drop: 'Tidak jadi',
-        dropConfirm: 'Tidak jadi menyimpan ini?',
-        dropConfirmBody: 'Setelah itu, ini tidak bisa disimpan lagi.',
+        dropConfirm: 'Batalkan yang sudah disiapkan ini?',
+        dropConfirmBody: 'Setelah dibatalkan, ini tidak bisa dibuka lagi.',
         dropFailed: {
           offline: 'Tidak ada internet. Ini belum dibatalkan.',
           failed: 'Ini belum dibatalkan. Coba lagi.',
@@ -3350,6 +3354,7 @@ export const resources = {
         },
         refresh: {
           offline: 'No internet. Nothing new was brought in.',
+          slow: 'The internet is slow. This may not be the latest.',
           failed: 'Not synced yet. Try again.',
         },
         handoff: {
@@ -4350,7 +4355,7 @@ export const resources = {
           failure: {
             offline: 'Asking needs the internet. Connect to the internet, then try again.',
             denied: 'You may not use Ask AI yet. Ask the owner.',
-            budget: 'This month’s AI limit is used up.',
+            budget: 'This month’s AI limit is used up. The owner can raise it in Settings.',
             off: 'Tanya AI is not switched on for this business.',
             unavailable: 'AI cannot answer right now. Try again shortly.',
           },
@@ -4368,6 +4373,8 @@ export const resources = {
           dayRowsHide: 'Hide day by day',
           peak: 'Highest {amount} ({day})',
           peakDay: 'Highest · {day}',
+          flat: '{amount} every day',
+          flatDays: 'Every day',
           asOf: 'As of {day}',
           filter: {
             brand: 'Brand {words}',
@@ -4483,7 +4490,7 @@ export const resources = {
               tooLong: 'The recording is too long. Say the question within 1 minute.',
               unheard: 'No words were heard. Try again closer to the microphone.',
               offline: 'Writing down speech needs the internet. Connect, then try again.',
-              budget: 'This month’s AI limit is used up.',
+              budget: 'This month’s AI limit is used up. The owner can raise it in Settings.',
               denied: 'You may not use Tanya AI yet. Ask the owner.',
               off: 'Tanya AI is not switched on for this business.',
               unavailable: 'The speech could not be written down. Try again shortly.',
@@ -4750,10 +4757,10 @@ export const resources = {
             },
           },
           newerDraft: 'Update the app to open this form.',
-          dropped: 'Not saved after all.',
+          dropped: 'Cancelled.',
           drop: 'Never mind',
-          dropConfirm: 'Not saving this after all?',
-          dropConfirmBody: 'After that, it can no longer be saved.',
+          dropConfirm: 'Cancel what was prepared?',
+          dropConfirmBody: 'Once cancelled, it can no longer be opened.',
           dropFailed: {
             offline: 'No internet. This has not been cancelled.',
             failed: 'This has not been cancelled. Try again.',

@@ -177,9 +177,16 @@ function dayColumns(result: MeasureRes): AssistantDays | null {
     }),
     kind: days.length > ASSISTANT_COLUMNS_MAX ? 'area' : 'columns',
     whole: result.unit !== 'rupiah',
-    peak: t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
+    // Days that all stand at nothing have no highest.
+    peak:
+      peak === 0
+        ? t('auth.assistant.flat', { amount: amount(result.unit, 0) })
+        : t('auth.assistant.peak', { amount: amount(result.unit, peak), day: shortDay(peakDay) }),
     resting: {
-      title: t('auth.assistant.peakDay', { day: dayName(peakDay) }),
+      title:
+        peak === 0
+          ? t('auth.assistant.flatDays')
+          : t('auth.assistant.peakDay', { day: dayName(peakDay) }),
       value: amount(result.unit, peak),
     },
   };

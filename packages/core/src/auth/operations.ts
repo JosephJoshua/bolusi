@@ -143,6 +143,7 @@ export const authOperationRegistry: OperationRegistry = {
   // Sign-in, PIN, lockout and device records: every device of the store needs them to let its
   // people sign in offline, whoever they are.
   readPermissionFor: (type) => (AUTH_OP_SCHEMA_VERSIONS.has(type) ? null : undefined),
+  mediaReadPermissionFor: (type) => (AUTH_OP_SCHEMA_VERSIONS.has(type) ? null : undefined),
   entityTypeFor: (type) =>
     AUTH_OP_SCHEMA_VERSIONS.has(type) ? AUTH_OP_ENTITY[type as AuthOpType] : undefined,
   types: () => [...AUTH_OP_SCHEMA_VERSIONS.keys()].sort(),

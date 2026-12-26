@@ -5,6 +5,8 @@
 import { monthOf, type OwnPayResult, type PayStatement } from '@bolusi/modules/pay';
 import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
 
+import { fetchWhole } from './transport.js';
+
 export interface OwnPayTransportConfig {
   /** Base URL of the server, no trailing slash. */
   readonly baseUrl: string;
@@ -39,22 +41,22 @@ export function createFetchOwnPay(
     const token = await config.deviceToken();
     if (token === null) return { ok: false, reason: 'failed' };
     const proof = (await config.personSession?.(actingUserId)) ?? null;
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), OWN_PAY_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await doFetch(`${config.baseUrl}/v1/pay/own?at=${Math.trunc(at)}`, {
-        signal: abort.signal,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+      response = await fetchWhole(
+        doFetch,
+        `${config.baseUrl}/v1/pay/own?at=${Math.trunc(at)}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
         },
-      });
+        OWN_PAY_TIMEOUT_MS,
+      );
     } catch {
       return { ok: false, reason: 'offline' };
-    } finally {
-      clearTimeout(timer);
     }
     if (!response.ok) return { ok: false, reason: 'failed' };
     const body: unknown = await response.json().catch(() => undefined);

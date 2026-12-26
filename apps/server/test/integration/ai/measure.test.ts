@@ -638,6 +638,31 @@ test('a saved chart is counted again each time it is opened, only for whoever sa
   expect((await charts(device.token, manager, 'DELETE', undefined, 'nope')).status).toBe(404);
 });
 
+test('a saved chart whose figures the person may no longer read says so, never a zero', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, device, manager } = await setup();
+  await payment(p.tenantId, storeA, manager, NOV30, 100_000);
+  const month = { measure: 'money.payments', by: 'day', period: { kind: 'month' } };
+  await charts(device.token, manager, 'POST', month);
+  const roles = await h.idb.db
+    .selectFrom('userRoles')
+    .select('roleId')
+    .where('userId', '=', manager)
+    .execute();
+  await h.idb.db
+    .deleteFrom('rolePermissions')
+    .where(
+      'roleId',
+      'in',
+      roles.map((row) => row.roleId),
+    )
+    .where('permissionId', '=', 'money.read')
+    .execute();
+  expect((await charts(device.token, manager)).body).toMatchObject({
+    charts: [{ spec: month, result: null }],
+  });
+});
+
 test('a chart that could not be counted is not kept, and a person keeps at most twelve', async () => {
   h.clock.set(NOV30);
   const { device, manager } = await setup();

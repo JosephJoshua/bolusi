@@ -94,6 +94,8 @@ export const NotaLine = z
   .object({
     text: z.string().min(1).max(200),
     qty: z.number().int().min(1).max(100_000).nullable(),
+    /** The count's unit as written ("pcs", "lsn"). Absent from readings kept before it was asked. */
+    unit: z.string().max(30).nullable().optional(),
     unitRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     lineRp: z.number().int().min(0).max(NOTA_MAX_RP).nullable(),
     sure: z.boolean(),

@@ -223,6 +223,7 @@
   },
   "refresh": {
     "offline": "No internet. Nothing new was brought in.",
+    "slow": "The internet is slow. This may not be the latest.",
     "failed": "Not synced yet. Try again."
   },
   "handoff": {

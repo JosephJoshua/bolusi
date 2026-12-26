@@ -61,6 +61,7 @@ import {
   type ReceiptCategoryChoice,
 } from '@bolusi/schemas';
 import { decisionRefusal } from './decision-refusal.js';
+import { fetchWhole } from './transport.js';
 
 export interface AiTransportConfig {
   /** Base URL of the server, no trailing slash. */
@@ -216,26 +217,26 @@ function aiReader<R>(
     const token = await config.deviceToken();
     if (token === null) return { kind: 'denied' };
     const proof = (await config.personSession?.(actingUserId)) ?? null;
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), AI_READ_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await doFetch(`${config.baseUrl}${path}`, {
-        method: 'POST',
-        signal: abort.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+      response = await fetchWhole(
+        doFetch,
+        `${config.baseUrl}${path}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
+          body: JSON.stringify(body),
         },
-        body: JSON.stringify(body),
-      });
+        AI_READ_TIMEOUT_MS,
+      );
     } catch {
       // No answer came back: no connection, a dropped socket, or no answer in time.
       return { kind: 'notYet' };
-    } finally {
-      clearTimeout(timer);
     }
     if (response.ok) {
       const parsed = schema.safeParse(await response.json().catch(() => null));
@@ -289,15 +290,20 @@ export function createFetchAiLimits(config: AiTransportConfig): AiLimitsPort {
     const proof = (await config.personSession?.(actingUserId)) ?? null;
     let response: Response;
     try {
-      response = await doFetch(`${config.baseUrl}${path}`, {
-        ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+      response = await fetchWhole(
+        doFetch,
+        `${config.baseUrl}${path}`,
+        {
+          ...init,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
         },
-      });
+        AI_READ_TIMEOUT_MS,
+      );
     } catch {
       throw new StaffAdminError('offline');
     }
@@ -547,25 +553,25 @@ function fetchTranscriber(config: AiTransportConfig): TranscriberPort {
     const token = await config.deviceToken();
     if (token === null) return { kind: 'denied' };
     const proof = (await config.personSession?.(actingUserId)) ?? null;
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), AI_TRANSCRIBE_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await doFetch(`${config.baseUrl}/v1/ai/transcribe`, {
-        method: 'POST',
-        signal: abort.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-          'X-Acting-User': actingUserId,
-          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+      response = await fetchWhole(
+        doFetch,
+        `${config.baseUrl}/v1/ai/transcribe`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'X-Acting-User': actingUserId,
+            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+          },
+          body: JSON.stringify({ mimeType, audio: base64 }),
         },
-        body: JSON.stringify({ mimeType, audio: base64 }),
-      });
+        AI_TRANSCRIBE_TIMEOUT_MS,
+      );
     } catch {
       return { kind: 'offline' };
-    } finally {
-      clearTimeout(timer);
     }
     if (response.ok) {
       const parsed = TranscribeRes.safeParse(await response.json().catch(() => null));
@@ -665,15 +671,20 @@ async function personCall(
   const proof = (await config.personSession?.(actingUserId)) ?? null;
   let response: Response;
   try {
-    response = await doFetch(`${config.baseUrl}/v1/ai${path}`, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        'X-Acting-User': actingUserId,
-        ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+    response = await fetchWhole(
+      doFetch,
+      `${config.baseUrl}/v1/ai${path}`,
+      {
+        ...init,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Acting-User': actingUserId,
+          ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+        },
       },
-    });
+      AI_READ_TIMEOUT_MS,
+    );
   } catch {
     return 'offline';
   }

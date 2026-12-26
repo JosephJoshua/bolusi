@@ -103,6 +103,8 @@ interface MeasureDef {
   readonly filters: readonly AiFilter[];
   /** What stood at the end of the last day (stock on hand), not what happened over the days. */
   readonly snapshot?: true;
+  /** The stores together are not the sum of each alone: the whole is counted by itself. */
+  readonly ownTotal?: true;
   readonly run: (db: TenantDb, args: MeasureArgs) => Promise<readonly RawRow[]>;
 }
 
@@ -1030,9 +1032,15 @@ async function owedToTheGudang(db: TenantDb, args: MeasureArgs): Promise<readonl
 const OWED_BREAKDOWNS = ['total', 'store', 'supplier'] as const;
 const PROFIT_BREAKDOWNS = ['total', 'store', 'line'] as const;
 
+/**
+ * Stores added up are one business, as in Laporan: a Gudang's margin on parts its stores still hold
+ * is no profit yet. Store by store, each keeps its own.
+ */
+const asOneBusiness = (args: MeasureArgs) => ({ combined: args.by !== 'store' });
+
 /** Each store's Laba rugi over the days (profit.ts), by store, by line, or in one figure. */
 async function profit(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
-  const profits = await storeProfits(db, args.storeIds, args);
+  const profits = await storeProfits(db, args.storeIds, args, asOneBusiness(args));
   // Where the person does not see pay, it is counted in Biaya toko (reports/profit.ts).
   const pay = new Set(await args.readable(PAY_PERMISSION.read));
   const sums = new Map<string, number>();
@@ -1051,7 +1059,7 @@ async function profit(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[
 
 /** Pieces counted in Laba rugi whose buy price is not known yet, so its figure is not complete. */
 async function unpricedParts(db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> {
-  const profits = await storeProfits(db, args.storeIds, args);
+  const profits = await storeProfits(db, args.storeIds, args, asOneBusiness(args));
   const sums = new Map<string, number>();
   for (const [storeId, one] of profits) {
     for (const [itemId, pieces] of one.unpricedItems) {
@@ -1217,6 +1225,7 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     permission: INVENTORY_PERMISSION.readCost,
     breakdowns: PROFIT_BREAKDOWNS,
     filters: [],
+    ownTotal: true,
     run: profit,
   },
   // What each store still owes the Gudangs at harga kirim: a buy price to the store.
@@ -1281,6 +1290,12 @@ export function dayStart(day: string): number {
   return Date.UTC(y, m - 1, d) - STORE_OFFSET_MS;
 }
 
+/** Whether a person may read a measure in any store at all: without one, its 0 would be no figure. */
+export const mayCount = async (
+  query: MeasureReq,
+  readable: (permission: string) => Promise<readonly string[]>,
+): Promise<boolean> => (await readable(MEASURES[query.measure].permission)).length > 0;
+
 /**
  * Runs one measure for one person: the stores asked must each be ones where they may read it, and
  * with none asked, every such store is taken. Names come from the directory the person can see.
@@ -1327,10 +1342,15 @@ export async function runMeasure(
             .execute()
         ).map((row) => row.id);
 
-  const raw =
+  const count = async (by: AiBreakdown): Promise<readonly RawRow[]> =>
     storeIds.length === 0
       ? []
-      : await def.run(db, { storeIds, fromMs, beforeMs, by: query.by, filter, readable, now });
+      : def.run(db, { storeIds, fromMs, beforeMs, by, filter, readable, now });
+  const raw = await count(query.by);
+  const whole =
+    def.ownTotal === true && query.by === 'store' && storeIds.length > 1
+      ? await count('total')
+      : raw;
   // Store ids are uuids: with none to read, nothing is asked.
   const stores =
     storeIds.length === 0
@@ -1366,7 +1386,7 @@ export async function runMeasure(
     ...(query.filter === undefined ? {} : { filter: query.filter }),
     ...(def.snapshot === true ? { snapshot: true } : {}),
     rows: foldTail(query.by, sorted),
-    total: raw.reduce((sum, row) => sum + row.value, 0),
+    total: whole.reduce((sum, row) => sum + row.value, 0),
   };
 }
 

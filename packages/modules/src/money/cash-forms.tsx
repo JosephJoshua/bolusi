@@ -56,7 +56,13 @@ import { recordTimes } from './late.js';
 import { keepsRecurringCosts } from './recurring-forms.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow, DrawerRow, PaymentAccountRow } from './queries.js';
-import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
+import {
+  receiptEmpty,
+  receiptFill,
+  receiptNote,
+  takenBack,
+  type ReceiptFill,
+} from './receipt-scan.js';
 import { useSpendWarning } from './spend-warning.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
@@ -438,6 +444,7 @@ export function useCashMove(
   // Each reading fills the form once, when it lands; what the person types after stays theirs.
   const [filled, setFilled] = useState<string | null>(null);
   const filledFrom = useRef<string | null>(null);
+  const filledWith = useRef<ReceiptFill>({});
   useEffect(() => {
     if (result === null || page === null || filledFrom.current === page.mediaId) return;
     filledFrom.current = page.mediaId;
@@ -453,6 +460,7 @@ export function useCashMove(
       const id = fill.category;
       setPicked((current) => ({ ...current, [kind]: id }));
     }
+    filledWith.current = fill;
     setFilled(Object.keys(fill).length > 0 ? page.mediaId : null);
   });
   const note = receiptNote(
@@ -470,6 +478,15 @@ export function useCashMove(
       .then((captured) => {
         if (captured === undefined || captured === null) return;
         if (receipt !== null) paper.remove(receipt.mediaId);
+        // What the photo before it filled goes with it, unless the person changed it.
+        const fill = filledWith.current;
+        filledWith.current = {};
+        setDigits((now) => takenBack(now, fill.digits) ?? '');
+        setReason((now) => takenBack(now, fill.reason) ?? '');
+        setPicked(({ [kind]: now, ...others }) => {
+          const kept = takenBack(now, fill.category);
+          return kept === undefined ? others : { ...others, [kind]: kept };
+        });
         setReceipt(captured.mediaRef);
         if (scans) paper.add(captured.mediaRef.mediaId, { kind: 'signed', ...captured.mediaRef });
       });

@@ -3,7 +3,7 @@
 // without a model, so it costs nothing and says only what the books hold.
 import type { TenantDb } from '@bolusi/db-server';
 import { formatMoney, formatNumber } from '@bolusi/i18n';
-import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { LATE_DAYS_BACK, MONEY_PERMISSION } from '@bolusi/modules/money';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import {
   storeDayOf,
@@ -74,6 +74,8 @@ interface Happened {
   readonly storeId: string;
   readonly at: number;
   readonly amount: number;
+  /** When the money moved, for one written down on a later day. */
+  readonly movedAt?: number;
   /** What it was on or for: a number, a category with its reason. */
   readonly about: string | null;
   /** A servisan closed because the phone could not be repaired, not cancelled. */
@@ -136,16 +138,20 @@ async function happened(
     }));
   }
 
+  // One recorded late stands on an earlier day (money/late.ts); it is news when written down.
+  const writtenDown = sql<string>`COALESCE(e.recorded_at, e.created_at)`;
   let entries = db
     .selectFrom('moneyEntries as e')
-    .select(['e.id', 'e.storeId', 'e.createdAt', 'e.amount', 'e.expectedSeen'])
+    .select(['e.id', 'e.storeId', 'e.createdAt', 'e.recordedAt', 'e.amount', 'e.expectedSeen'])
     .select(['e.documentLabel', 'e.category', 'e.reason'])
     .where('e.storeId', 'in', stores)
     .where('e.voidedAt', 'is', null)
-    .where('e.createdAt', '>=', since)
+    .where(writtenDown, '>=', since)
+    // The same rule by its indexed column: no late day lies further back.
+    .where('e.createdAt', '>=', String(Number(since) - (LATE_DAYS_BACK + 1) * DAY_MS))
     .where(untold('e.id'))
     .where(await openDrawers(db, stores, on.person))
-    .orderBy('e.createdAt');
+    .orderBy(writtenDown);
   if (record === 'cashDifference') {
     entries = entries
       .where('e.kind', '=', 'cash_counted')
@@ -191,7 +197,8 @@ async function happened(
   return rows.map((row) => ({
     id: row.id,
     storeId: row.storeId,
-    at: Number(row.createdAt),
+    at: Number(row.recordedAt ?? row.createdAt),
+    ...(row.recordedAt === null ? {} : { movedAt: Number(row.createdAt) }),
     amount: Number(row.amount) - (record === 'cashDifference' ? Number(row.expectedSeen) : 0),
     about:
       record === 'cost'
@@ -236,13 +243,17 @@ const RECORD_NEXT: Readonly<Record<ReminderRecord, readonly string[]>> = {
   ],
 };
 
+/** "28/11", a moment's store day. */
+function dayOfMonth(at: number): string {
+  const [, month, date] = storeDayOf(at).split('-').map(Number) as [number, number, number];
+  return `${String(date)}/${String(month)}`;
+}
+
 /** "hari ini pukul 14.05", or the day when a device sent it later. */
-function whenSaid(at: number, now: number): string {
-  const [day = '', time = ''] = clock(at).split(' ');
-  const said = `pukul ${time.replace(':', '.')}`;
-  if (day === storeDayOf(now)) return said;
-  const [, month, date] = day.split('-').map(Number) as [number, number, number];
-  return `${String(date)}/${String(month)} ${said}`;
+function whenSaid({ at, movedAt }: Happened, now: number): string {
+  if (movedAt !== undefined) return `tanggal ${dayOfMonth(movedAt)}, baru dicatat`;
+  const said = `pukul ${clock(at).slice(11).replace(':', '.')}`;
+  return storeDayOf(at) === storeDayOf(now) ? said : `${dayOfMonth(at)} ${said}`;
 }
 
 /** What happened that a reminder waits for; null when there is nothing new. */
@@ -258,7 +269,7 @@ export async function recordNews(
     .slice(0, TOLD_LISTED)
     .map(
       (one) =>
-        `${worded(when.record, one)} di ${on.storeNames.get(one.storeId) ?? ''}, ${whenSaid(one.at, on.now)}.`,
+        `${worded(when.record, one)} di ${on.storeNames.get(one.storeId) ?? ''}, ${whenSaid(one, on.now)}.`,
     );
   const more = all.length - lines.length;
   return {
