@@ -179,3 +179,15 @@ test('someone of another store is picked to work here too, not added again', asy
   await page.getByTestId('desktop.staff.edit.save').click();
   await expect(page.getByTestId('desktop.settings.staff.row.u-demo-away-1')).toBeVisible();
 });
+
+test('someone who also works at a store this owner does not run is only looked at', async () => {
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Yosua Wonda' }).click();
+  await openPlace(page, 'Tim');
+  await page.getByTestId('nav.team').click();
+  await page.getByTestId('desktop.settings.nav.staff').click();
+  await page.getByTestId('desktop.settings.staff.open.u-budi').click();
+  await expect(page.getByTestId('desktop.staff.readOnly')).toContainText('Toko Manokwari');
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'read-only.png') });
+});

@@ -384,6 +384,13 @@ const WATCHED: Readonly<Record<string, Read>> = {
     by: 'technician',
     input: (w) => ({ at: soon(w) + DAY }),
   },
+  personClocks: {
+    of,
+    query: 'personClocks',
+    // As the form reads them, by the person who clocked.
+    by: 'technician',
+    input: (w) => ({ userId: worker(w), at: soon(w) }),
+  },
   clocksById: {
     of,
     query: 'clocksById',

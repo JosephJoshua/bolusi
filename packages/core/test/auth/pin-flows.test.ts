@@ -18,6 +18,7 @@ import {
   setFirstPin,
   writeMeta,
   FIRST_PIN_USER_META_KEY,
+  STAFF_OTHER_STORES_META_KEY,
   firstPinUserOnThisDevice,
   verifyPin,
   writePinAttempt,
@@ -388,6 +389,81 @@ describe('SEC-AUTH-11 client arm — privileged-target PIN reset (api/02-auth §
     });
     const resets = (await s.pinOps()).filter((o) => o.type === 'auth.pin_reset');
     expect(resets.map((o) => o.userId)).toEqual([s.h.ownerId]);
+  });
+});
+
+describe('someone who works at another store too', () => {
+  const OTHER = 'c3333333-3333-7333-8333-333333333333';
+
+  /** Budi, locked out here, works at this store and OTHER. */
+  async function twoStores(seed: number): Promise<Setup> {
+    const s = await setup(seed, { staff: '482915' });
+    await writeMeta(
+      s.h.db,
+      STAFF_OTHER_STORES_META_KEY,
+      JSON.stringify({ [s.h.staffId]: [OTHER] }),
+    );
+    await writePinAttempt(s.h.db, {
+      userId: s.h.staffId,
+      deviceId: s.h.deviceId,
+      consecutiveFailures: 10,
+      windowStartedAt: 1,
+      notBefore: null,
+    });
+    return s;
+  }
+  const reset = (s: Setup, actorUserId: string) =>
+    resetPin(s.flowDeps(), { actorUserId, targetUserId: s.h.staffId, newPin: '593026' });
+  const unlock = (s: Setup, actorUserId: string) =>
+    clearPinLockoutFlow(s.flowDeps(), { actorUserId, targetUserId: s.h.staffId });
+
+  it('an owner of this store only changes nothing: not the PIN, the counter, or the queue', async () => {
+    const s = await twoStores(31);
+    const before = await readVerifier(s.h.db, s.h.staffId);
+    for (const flow of [reset, unlock]) {
+      await expectDomain(flow(s, s.h.storeOwnerId), 'PERMISSION_DENIED', 'restriction_violated');
+    }
+    expect(await readVerifier(s.h.db, s.h.staffId)).toEqual(before);
+    expect(await readPendingVerifiers(s.h.db)).toEqual([]);
+    expect((await readPinAttempt(s.h.db, s.h.staffId, s.h.deviceId))?.consecutiveFailures).toBe(10);
+    expect((await s.pinOps()).map((o) => o.type)).toEqual([
+      'auth.permission_denied',
+      'auth.permission_denied',
+    ]);
+  });
+
+  it('the main owner may, and so may an owner of both stores', async () => {
+    const main = await twoStores(32);
+    await unlock(main, main.h.ownerId);
+    await reset(main, main.h.ownerId);
+    await main.h.close();
+
+    const both = await twoStores(33);
+    // The bundle carries an owner's owner roles at every store.
+    await sql`
+      INSERT INTO user_roles_directory (user_id, role_id, store_id)
+      SELECT ${both.h.storeOwnerId}, id, ${OTHER} FROM roles_directory WHERE name = 'store_owner'
+    `.execute(both.h.db);
+    await unlock(both, both.h.storeOwnerId);
+    await reset(both, both.h.storeOwnerId);
+    expect(await readPendingVerifiers(both.h.db)).toHaveLength(1);
+  });
+
+  it('a PIN the server refuses is dropped here, after its full bundle was asked for', async () => {
+    const s = await setup(34, { staff: '482915' });
+    const made = await reset(s, s.h.storeOwnerId);
+    const seen: boolean[] = [];
+    await drainPendingVerifiers(
+      s.h.db,
+      { upload: (userId) => Promise.resolve({ userId, applied: false, refused: true }) },
+      async () => {
+        seen.push((await readVerifier(s.h.db, s.h.staffId)) !== null);
+      },
+    );
+    expect(made.userId).toBe(s.h.staffId);
+    expect(seen).toEqual([true]);
+    expect(await readVerifier(s.h.db, s.h.staffId)).toBeNull();
+    expect(await readPendingVerifiers(s.h.db)).toEqual([]);
   });
 });
 

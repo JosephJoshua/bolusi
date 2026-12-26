@@ -400,6 +400,70 @@ describe('Settings on the PC', () => {
     expect(callsTo('session.resetPin')).toEqual([[OWNER.id, TECH.id, '482915']]);
   });
 
+  it('offers nothing for someone who works at a store this owner does not run, and says who can', async () => {
+    core = new FakeCore(
+      ready({ session: session({ ...signedIn(OWNER, ALL), tenantAdmin: false }) }),
+    );
+    core.answers['session.listPinTargets'] = () =>
+      TARGETS.map((user) => (user.id === TECH.id ? { ...user, alsoAt: ['Toko Dua'] } : user));
+    core.answers['staff.list'] = () => ({
+      ...DIRECTORY,
+      members: DIRECTORY.members.map((one) =>
+        one.id === TECH.id ? { ...one, elsewhere: { stores: ['Toko Dua'], managers: [] } } : one,
+      ),
+    });
+    renderApp();
+    await openSettings('staffPins');
+    const row = await screen.findByTestId(`desktop.settings.staffPins.row.${TECH.id}`);
+    expect(within(row).queryByRole('button')).toBeNull();
+    expect(row.textContent).toContain('Hanya pemilik utama atau pemilik semua toko itu');
+
+    fireEvent.click(byTestId('desktop.settings.nav.staff'));
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+    const page = await screen.findByTestId('desktop.staff.readOnly');
+    expect(page.textContent).toContain('Hanya pemilik utama atau pemilik semua toko itu');
+    expect(screen.queryByTestId('desktop.staff.edit')).toBeNull();
+  });
+
+  it('asks before “Akses web”, a first PIN or another store drops changes not saved', async () => {
+    core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
+    core.answers['staff.list'] = () => ({
+      ...DIRECTORY,
+      members: DIRECTORY.members.map((one) =>
+        one.id === TECH.id ? { ...one, hasPin: false } : one,
+      ),
+    });
+    core.answers['staff.webLogin.read'] = () => null;
+    renderApp();
+    await openSettings('staff');
+    fireEvent.click(await screen.findByTestId(`desktop.settings.staff.open.${TECH.id}`));
+    const rename = (): void => {
+      fireEvent.change(byTestId('desktop.staff.edit.name'), { target: { value: 'Budi S.' } });
+    };
+    rename();
+    fireEvent.click(await screen.findByTestId('desktop.staff.edit.web.set'));
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.cancel'));
+    expect(screen.queryByTestId('desktop.staff.web')).toBeNull();
+    expect((byTestId('desktop.staff.edit.name') as HTMLInputElement).value).toBe('Budi S.');
+
+    fireEvent.click(byTestId('desktop.staff.edit.web.set'));
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
+    fireEvent.click(
+      within(await screen.findByTestId('desktop.staff.web')).getByRole('button', {
+        name: 'Kembali',
+      }),
+    );
+    // Back on the person's page, which holds what is saved.
+    const name = (await screen.findByTestId('desktop.staff.edit.name')) as HTMLInputElement;
+    expect(name.value).toBe(TECH.name);
+
+    rename();
+    fireEvent.click(byTestId('desktop.staff.edit.makePin'));
+    expect(screen.queryByTestId('desktop.resetPin')).toBeNull();
+    fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
+    await screen.findByTestId('desktop.resetPin');
+  });
+
   it('names a store device that has not synced since before deactivating someone, then goes ahead', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['staff.list'] = () => DIRECTORY;
@@ -485,7 +549,12 @@ describe('Settings on the PC', () => {
       renderApp();
       await openSettings('staff');
       fireEvent.click(await screen.findByTestId('desktop.settings.staff.add'));
+      // A name already typed is asked about first.
+      const name = await screen.findByTestId('desktop.staff.add.name');
+      fireEvent.change(name, { target: { value: 'Yuli' } });
       fireEvent.click(await screen.findByTestId('desktop.staff.elsewhere'));
+      expect(screen.queryByTestId('desktop.staff.elsewhere.u-far')).toBeNull();
+      fireEvent.click(await screen.findByTestId('desktop.staff.discard.confirm'));
       const row = await screen.findByTestId('desktop.staff.elsewhere.u-far');
       expect(row.textContent).toContain('Toko Manokwari');
       fireEvent.click(row);

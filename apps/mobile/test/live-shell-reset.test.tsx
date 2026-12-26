@@ -32,7 +32,14 @@ vi.mock('expo-location', () => ({
   watchPositionAsync: vi.fn(async () => ({ remove: () => undefined })),
 }));
 
-import { DomainError } from '@bolusi/core';
+import {
+  DomainError,
+  readMeta,
+  readVerifier,
+  STAFF_OTHER_STORES_META_KEY,
+  writeMeta,
+} from '@bolusi/core';
+import { BUNDLE_ETAG_META_KEY } from '@bolusi/device/bootstrap/bundle';
 import { sql } from 'kysely';
 import type { AppSessionController } from '@bolusi/device/bootstrap/session';
 import * as SecureStore from 'expo-secure-store';
@@ -173,6 +180,49 @@ describe('Owner Reset reaches the screen and POSTs the verifier as the OWNER (ta
     expect(uploads).toHaveLength(1);
     expect(uploads[0]?.userId).toBe(SECOND_USER_ID); // the reset target (the POST path)
     expect(uploads[0]?.actingUserId).toBe(fixture.userId); // the RESETTING OWNER (X-Acting-User)
+  });
+
+  test('someone who also works at a store this owner does not run is offered neither, over the whole stack', async () => {
+    fixture = await bootFixture();
+    await enrolledDevice(fixture);
+    await seedOwnerAndLockedTarget(fixture);
+    // As a bundle that says Budi works at another store too leaves it.
+    await writeMeta(
+      fixture.app.db.db,
+      STAFF_OTHER_STORES_META_KEY,
+      JSON.stringify({ [SECOND_USER_ID]: ['store-other'] }),
+    );
+    const screen = await mountRoot(fixture);
+    await signInAsOwner(screen);
+    await openTeam(screen);
+    fireOn(screen, 'team.staff.pins');
+    const targetRow = `staff-pin-target-${SECOND_USER_ID}`;
+    await waitUntil(() => screen.query(targetRow) !== null);
+    fireOn(screen, targetRow);
+    await settle();
+    expect(screen.query('staff-pin-person')).not.toBeNull();
+    expect(screen.query('staff-pin-unlock')).toBeNull();
+    expect(screen.query('staff-pin-reset')).toBeNull();
+  });
+
+  test('a PIN the server refuses signs nobody in here, and the next bundle is asked for in full', async () => {
+    let controller: AppSessionController | null = null;
+    fixture = await bootFixture();
+    await enrolledDevice(fixture);
+    await seedOwnerAndLockedTarget(fixture);
+    const screen = await mountRoot(fixture, {
+      onSessionController: (next) => {
+        controller = next;
+      },
+    });
+    await signInAsOwner(screen);
+    await writeMeta(fixture.app.db.db, BUNDLE_ETAG_META_KEY, 'etag-1');
+    await controller!.resetPin(SECOND_USER_ID, NEW_PIN);
+    await controller!.drainVerifiers({
+      upload: (userId) => Promise.resolve({ userId, applied: false, refused: true }),
+    });
+    expect(await readVerifier(fixture.app.db.db, SECOND_USER_ID)).toBeNull();
+    expect(await readMeta(fixture.app.db.db, BUNDLE_ETAG_META_KEY)).toBeNull();
   });
 
   test('CONTROL: a non-owner sees no staff PIN row — the canReset gate holds over the whole stack', async () => {

@@ -54,7 +54,7 @@ import {
   webLoginStatus,
   type WorkplacesRead,
 } from '@bolusi/device/models/staff/model';
-import { ElsewherePage, InactivePage, PersonForm, StaffShell } from './StaffPages.js';
+import { ElsewherePage, InactivePage, PersonForm, ReadOnlyPage, StaffShell } from './StaffPages.js';
 import { useWebLoginRead, WebLoginPage } from './WebLoginPage.js';
 
 export interface StaffScreenProps {
@@ -168,7 +168,10 @@ export function StaffScreen({
   // back to the list rather than a page about nobody.
   const missing =
     directory !== null &&
-    (step.kind === 'edit' || step.kind === 'inactive' || step.kind === 'web') &&
+    (step.kind === 'edit' ||
+      step.kind === 'readOnly' ||
+      step.kind === 'inactive' ||
+      step.kind === 'web') &&
     !directory.members.some((m) => m.id === step.id);
   useEffect(() => {
     if (!missing) return;
@@ -327,6 +330,10 @@ export function StaffScreen({
       />
     );
   }
+
+  // ── Someone who works at other stores too, not this owner's to change ───────────────────────────
+  const readOnly = step.kind === 'readOnly' ? member(step.id) : undefined;
+  if (readOnly !== undefined) return <ReadOnlyPage target={readOnly} onBack={() => finish(null)} />;
 
   // ── A deactivated person ───────────────────────────────────────────────────────────────────────
   const inactive = step.kind === 'inactive' ? member(step.id) : undefined;

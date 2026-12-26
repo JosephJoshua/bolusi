@@ -21,9 +21,12 @@ import {
 } from '@bolusi/modules/inventory';
 import {
   attendanceDays,
+  clocksNow,
   isDayOff,
   clockTimes,
+  everExpected,
   formerStillListed,
+  inNight,
   lateTallies,
   lateText,
   leaveKindText,
@@ -410,6 +413,7 @@ function daysAbout(from: string, to: string, now: number): string {
 /** How someone's day went, in a word or two. */
 function dayStatus(one: PersonDay): { readonly text: string; readonly alert: boolean } | null {
   if (one.late > 0) return { text: lateText(one.late), alert: true };
+  if (one.unclosed) return { text: tpay('pay.attendance.unclosed'), alert: true };
   if (one.leave !== null) return { text: leaveKindText(one.leave.kind), alert: false };
   if (one.dayOff) return { text: tpay('pay.schedule.dayOff'), alert: false };
   return one.absent ? { text: tpay('pay.attendance.absent'), alert: true } : null;
@@ -445,39 +449,52 @@ async function attendanceRows(
   asked: { readonly from: string; readonly to: string; readonly name?: string | undefined },
 ): Promise<AttendanceOf> {
   const today = storeDayOf(on.now);
+  // In the small hours the evening before may still be running: whoever is on it is here today.
+  const night = asked.from === today && inNight(on.now);
   const page = await app.read(payModule.queries.attendance, storeId, {
-    from: dayStart(asked.from),
+    from: dayStart(asked.from) - (night ? DAY_MS : 0),
     to: dayStart(asked.to) + DAY_MS,
   });
   const { schedules, hours } = page.rows[0]!;
   const paidHere = await staffOf(on.db, storeId);
+  const former = await formerStaff(on.db, storeId);
   const whereabouts = await whereaboutsAt(
     on.db,
     storeId,
-    paidHere.map((one) => one.id),
+    [...paidHere, ...former].map((one) => one.id),
   );
-  // Days at work in another store are read below; only those away from here need saying.
-  const staff = paidHere.map((one) => ({ ...one, away: whereabouts.get(one.id)?.away }));
-  const names = new Map(
-    [...(await formerStaff(on.db, storeId)), ...staff].map((one) => [one.id, one.name]),
-  );
+  const placed = (one: Staff) => ({ ...one, ...whereabouts.get(one.id) });
+  const staff = paidHere.map(placed);
+  const left = former.map(placed);
+  const names = new Map([...left, ...staff].map((one) => [one.id, one.name]));
   const accounted = await accountedFor(
     on.db,
     staff.map((one) => one.id),
     asked,
   );
-  const days = attendanceDays(page.rows[0]!, (id) => names.get(id) ?? null, [], {
-    firstDay: asked.from,
-    lastDay: asked.to,
-    today,
-    now: on.now,
-    staff,
-  }).map((of) => ({
-    ...of,
-    people: of.people.filter((one) => !one.absent || !accounted(one.userId, of.day)),
-  }));
+  const days = attendanceDays(
+    night ? { ...page.rows[0]!, clocks: clocksNow(page.rows[0]!.clocks, on.now) } : page.rows[0]!,
+    (id) => names.get(id) ?? null,
+    [],
+    {
+      firstDay: asked.from,
+      lastDay: asked.to,
+      today,
+      now: on.now,
+      staff: everExpected(staff, left),
+    },
+  );
   if (asked.from === asked.to) {
-    const people = days[0]?.people ?? [];
+    const evening = days
+      .filter((of) => of.day !== asked.from)
+      .flatMap((of) => of.people.filter((one) => one.clocks.length > 0));
+    const onShift = new Set(evening.map((one) => one.userId));
+    const people = [
+      ...evening,
+      ...(days.find((of) => of.day === asked.from)?.people ?? []).filter(
+        (one) => !onShift.has(one.userId),
+      ),
+    ];
     const here = new Set(people.map((one) => one.userId));
     const others = staff.filter((one) => !here.has(one.id));
     // Today is not over: whoever has not clocked in yet is not missing, only not here yet.
@@ -494,7 +511,11 @@ async function attendanceRows(
         storeId,
         title: one.name,
         status: dayStatus(one),
-        facts: facts(clockTimes(one), one.leave?.note),
+        facts: facts(
+          clockTimes(one),
+          one.unclosed && one.late > 0 ? tpay('pay.attendance.unclosed') : null,
+          one.leave?.note,
+        ),
       })),
       ...waited.map((one): EntryOf => ({
         id: `${storeId}:${one.id}`,

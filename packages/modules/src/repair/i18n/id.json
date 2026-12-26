@@ -1577,8 +1577,6 @@
       "title": "Absen perlu dicek",
       "photo": "Foto absen",
       "photoHint": "Foto absen · ketuk untuk memperbesar",
-      "timeOff": "{minutes} menit",
-      "timeOffNote": "Jam di HP berbeda dengan waktu diterima",
       "reachedAt": "Diterima"
     },
     "kasbonOverpaid": {
@@ -1609,6 +1607,8 @@
       "bpjsChanged": "Aturan BPJS berubah. Cek potongannya di Gaji.",
       "taxChanged": "Aturan PPh 21 berubah. Cek potongannya di Gaji.",
       "overLimit": "Kasbon jadi {amount}, melebihi batas Manajer. Cek di Gaji.",
+      "left": "Sudah tidak bekerja di toko ini saat catatan ini masuk. Cek di Gaji.",
+      "bonus": "Bonus",
       "thr": "THR",
       "bonusChanged": "Bonus sudah dibayar atau dibatalkan di perangkat lain. Cek di Gaji.",
       "thrPaid": "THR terbayar dua kali. Minta kembali uangnya, lalu batalkan satu di Gaji.",

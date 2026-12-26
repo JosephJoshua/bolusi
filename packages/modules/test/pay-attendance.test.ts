@@ -28,13 +28,14 @@ import idPayCatalog from '../src/pay/i18n/id.json' with { type: 'json' };
 import {
   CORRECTION_MAX_DAYS,
   clockDistance,
+  clockDistanceThen,
   inIndonesia,
   lateMinutes,
   parseSpot,
   parseStartTime,
   spotText,
 } from '../src/pay/attendance.js';
-import { attendanceDays, lateTallies } from '../src/pay/attendance-days.js';
+import { attendanceDays, everExpected, lateTallies } from '../src/pay/attendance-days.js';
 import {
   attendanceRows,
   attendanceSheet,
@@ -931,11 +932,68 @@ describe('a shift past midnight', () => {
 
   test('a time typed for that day after midnight is the night after its clock in', () => {
     const start = at(0, 0);
+    const later = at(12, 0) + DAY;
     const day = [{ kind: 'in' as const, at: at(15, 0) }];
-    expect(clockMoment(start, 30, 'out', day)).toBe(at(0, 30) + DAY);
-    expect(clockMoment(start, 17 * 60, 'out', day)).toBe(at(17, 0));
-    expect(clockMoment(start, 30, 'in', day)).toBe(at(0, 30));
-    expect(clockMoment(start, 30, 'out', [])).toBe(at(0, 30));
+    expect(clockMoment(start, 30, 'out', day, later)).toBe(at(0, 30) + DAY);
+    expect(clockMoment(start, 17 * 60, 'out', day, later)).toBe(at(17, 0));
+    expect(clockMoment(start, 30, 'in', day, later)).toBe(at(0, 30));
+    expect(clockMoment(start, 30, 'out', [], later)).toBe(at(0, 30));
+    // "Hari ini" at 01.00, asked at noon: this morning's, not tonight's.
+    expect(clockMoment(start, 60, 'out', [{ kind: 'in', at: at(10, 0) }], at(12, 0))).toBe(
+      at(1, 0),
+    );
+    // The day itself was closed, and the evening before it was not: the evening before is meant.
+    const eveningLeftOpen = [
+      { kind: 'in' as const, at: at(17, 0) - DAY },
+      { kind: 'in' as const, at: at(10, 0) },
+      { kind: 'out' as const, at: at(17, 0) },
+    ];
+    expect(clockMoment(start, 60, 'out', eveningLeftOpen, later)).toBe(at(1, 0));
+    // Every evening the same shift, both left open: the one of the day picked.
+    const everyEvening = [
+      { kind: 'in' as const, at: at(17, 0) - DAY },
+      { kind: 'in' as const, at: at(17, 0) },
+    ];
+    expect(clockMoment(start, 60, 'out', everyEvening, later)).toBe(at(1, 0) + DAY);
+  });
+
+  test('coming back in the small hours after going home is still that evening', () => {
+    const back = [
+      row('i', 'Ani', 'in', at(8, 0)),
+      row('o', 'Ani', 'out', at(23, 50)),
+      row('b', 'Ani', 'in', at(0, 5) + DAY),
+    ];
+    const morning = row('m', 'Ani', 'in', at(9, 0) + DAY);
+    const over = {
+      starts: [{ from: 0, startMinutes: 480, graceMinutes: 10 }],
+    };
+    // It opens no day, so nobody is missing from one, and leaves the evening not closed.
+    const alone = december(readOf(back, over));
+    expect(alone.map((one) => one.day)).toEqual(['2026-12-10']);
+    expect(alone[0]!.people[0]).toMatchObject({ userId: 'Ani', unclosed: true, inNow: false });
+    const home = row('h', 'Ani', 'out', at(2, 0) + DAY);
+    const both = december(readOf([...back, home, morning], over));
+    const ani = (day: string) =>
+      both.find((one) => one.day === day)!.people.find((one) => one.userId === 'Ani')!;
+    expect(ani('2026-12-10')).toMatchObject({ unclosed: false, late: 0, lastOut: { id: 'h' } });
+    expect(ani('2026-12-11')).toMatchObject({ firstIn: { id: 'm' }, late: 60 });
+    // On the clock screen: at work that night, not in yet the next morning.
+    const ids = (when: number) => clocksNow(back, when).map((one) => one.id);
+    expect(ids(at(0, 10) + DAY)).toEqual(['i', 'o', 'b']);
+    expect(ids(at(8, 0) + DAY)).toEqual([]);
+    expect(openDays(back, at(0, 10) + DAY)).toEqual([]);
+    expect(openDays(back, at(8, 0) + DAY)).toEqual([at(0, 5) + DAY]);
+    // Going home before that morning's clock in, and after the small hours, fits neither day.
+    expect(clockProblem([...back, morning], { kind: 'out', at: at(7, 0) + DAY })).toBe(
+      'clockBeforeIn',
+    );
+    expect(clockProblem([...back, morning], { kind: 'out', at: at(2, 0) + DAY })).toBeNull();
+    // From 04.00 on it is the next day's own.
+    const four = row('f', 'Ani', 'in', at(4, 0) + DAY);
+    expect(december(readOf([...back.slice(0, 2), four])).map((one) => one.day)).toEqual([
+      '2026-12-11',
+      '2026-12-10',
+    ]);
   });
 });
 
@@ -960,9 +1018,86 @@ describe('what a day counts', () => {
         staff: [{ id: 'Budi', name: 'Budi', ...budi }],
       }).flatMap((one) => (one.people.some((person) => person.absent) ? [one.day] : []));
     expect(missing({})).toEqual(['2026-12-11', '2026-12-10']);
-    expect(missing({ elsewhereUntil: null })).toEqual([]);
-    expect(missing({ elsewhereUntil: at(9, 0) })).toEqual(['2026-12-11']);
+    expect(missing({ excused: [{ from: 0, to: null }] })).toEqual([]);
+    expect(missing({ excused: [{ from: 0, to: at(9, 0) }] })).toEqual(['2026-12-11']);
+    // A second store from the 11th on says nothing of the 10th.
+    expect(missing({ excused: [{ from: at(8, 0) + DAY, to: null }] })).toEqual(['2026-12-10']);
     expect(missing({ away: [{ from: at(8, 0) - 5 * DAY, to: at(9, 0) }] })).toEqual(['2026-12-11']);
+  });
+
+  test('who left is judged up to that day, and nothing of theirs counts after it', () => {
+    const read = readOf(
+      [0, 1, 2, 3].map((n) => row(`i${String(n)}`, 'Ani', 'in', at(8, 0) + n * DAY)),
+      { leaves: [leaveRow('Budi', '2026-12-11', '2026-12-13')] },
+    );
+    const left = { from: at(9, 0) + 2 * DAY, to: null };
+    const month = (former: Parameters<typeof everExpected>[1]) =>
+      attendanceDays(read, () => null, [], {
+        firstDay: '2026-12-01',
+        lastDay: '2026-12-31',
+        today: '2026-12-14',
+        staff: everExpected([{ id: 'Ani', name: 'Ani' }], former),
+      });
+    const days = month([{ id: 'Budi', name: 'Budi', away: [left] }]);
+    // Missing the 10th; on leave the 11th and the day they left, the 12th.
+    expect(lateTallies(days).find((one) => one.userId === 'Budi')).toMatchObject({
+      absent: 1,
+      leave: { cuti: 2 },
+    });
+    const listed = attendanceRows(days).filter((one) => one.person.userId === 'Budi');
+    expect(listed.map((one) => one.day.day)).toEqual(['2026-12-12', '2026-12-11', '2026-12-10']);
+    // An owner who left, and one gone with no leaving known, are not accused of anything.
+    const others = [{ away: [left], excused: [{ from: 0, to: null }] }, {}];
+    for (const other of others) {
+      expect(month([{ id: 'Budi', name: 'Budi', ...other }]).at(-1)!.people).toHaveLength(1);
+    }
+  });
+
+  test('a day set as a day off after they came in is not late', () => {
+    const read = readOf([row('i', 'Ani', 'in', at(10, 0))], {
+      starts: [{ from: 0, startMinutes: 480, graceMinutes: 10 }],
+      schedules: [
+        { userId: 'Ani', from: 1, week: STORE_WEEK },
+        // The 10th is a Thursday; set at 11.00 that day.
+        {
+          userId: 'Ani',
+          from: at(11, 0),
+          week: STORE_WEEK.map((one, i) => (i === 3 ? 'off' : one)),
+        },
+      ],
+    });
+    expect(december(read)[0]!.people[0]!.late).toBe(0);
+    expect(december({ ...read, schedules: [] })[0]!.people[0]!.late).toBe(120);
+  });
+
+  test('a clock is judged by the spot when it was made, or the present one when nearer', () => {
+    const place = { spot: STORE, accuracyMeters: 10 };
+    const moved = { ...STORE, latE6: STORE.latE6 + 50_000 };
+    const spots = [
+      { from: at(6, 0), spot: STORE },
+      { from: at(12, 0), spot: moved },
+    ];
+    expect(clockDistanceThen(place, spots, at(8, 0))).toEqual({ meters: 0, far: false });
+    expect(clockDistanceThen(place, spots, at(13, 0))?.far).toBe(true);
+    // Typed wrong first, then corrected: the old clocks are cleared.
+    const corrected = [
+      { from: at(6, 0), spot: moved },
+      { from: at(12, 0), spot: STORE },
+    ];
+    expect(clockDistanceThen(place, corrected, at(8, 0))?.far).toBe(false);
+    // Before any spot was set nothing is far, whatever is set later.
+    expect(clockDistanceThen(place, [{ from: at(12, 0), spot: moved }], at(8, 0))).toBeNull();
+    // Taken away again: judged as it stood then.
+    expect(
+      clockDistanceThen(
+        place,
+        [
+          { from: at(6, 0), spot: moved },
+          { from: at(12, 0), spot: null },
+        ],
+        at(8, 0),
+      )?.far,
+    ).toBe(true);
   });
 
   test('leave counts only on days begun that they would have worked, and nobody is late on it', () => {
@@ -1150,6 +1285,75 @@ describe('leave and added clocks that do not fit', () => {
       h.managerId,
     );
     expect(await waiting()).toBe(1);
+  });
+
+  test('a night with both clocks forgotten is two asks, and approving one leaves the other', async () => {
+    for (const first of ['in', 'out']) {
+      const h = await harness(first === 'in' ? 9618 : 9619);
+      const evening = storeDayBounds(h.now()).end + 17 * 3_600_000;
+      h.advance(evening + DAY - h.now());
+      for (const [kind, when] of [
+        ['in', evening],
+        ['out', evening + 8 * 3_600_000],
+      ]) {
+        await h.approvals(
+          'requestApproval',
+          {
+            kind: 'pay.clockCorrection',
+            input: { userId: h.cashierId, kind, at: when, note: 'Lupa' },
+            reason: 'Lupa',
+          },
+          h.cashierId,
+        );
+      }
+      const waiting = async (): Promise<readonly { id: string; input: { kind: string } }[]> =>
+        (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows;
+      const asked = await waiting();
+      expect(asked).toHaveLength(2);
+      const one = asked.find((row) => row.input.kind === first)!;
+      await h.approvals('approveRequest', { requestId: one.id, note: null }, h.managerId);
+      const [left, ...none] = await waiting();
+      expect(none).toEqual([]);
+      await h.approvals('approveRequest', { requestId: left!.id, note: null }, h.managerId);
+      expect(await waiting()).toEqual([]);
+    }
+  });
+
+  test('a forgotten clock of someone who has since left is added for when they worked here', async () => {
+    const h = await harness(9620);
+    const input = { userId: h.cashierId, kind: 'in', at: h.now() - 3_600_000, note: 'Lupa' };
+    await h.approvals(
+      'requestApproval',
+      { kind: 'pay.clockCorrection', input, reason: 'Lupa' },
+      h.cashierId,
+    );
+    h.advance(3 * DAY);
+    h.deactivate(h.cashierId);
+    const [asked] = (await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows;
+    expect(asked).toMatchObject({ canDecide: true, held: null });
+    await h.approvals('approveRequest', { requestId: asked.id, note: null }, h.managerId);
+    expect((await h.approvalsQuery('approvalRequests', {}, h.managerId)).rows).toEqual([]);
+    // Any other time says nothing of having worked here.
+    const add = (when: number) => key(h.pay('correctClock', { ...input, at: when }, h.managerId));
+    expect(await add(h.now() - DAY)).toBe('pay.refusal.notStaff');
+  });
+
+  test('whoever keeps Absensi still adds the clock out of the last day someone worked', async () => {
+    const h = await harness(9621);
+    await h.pay('clock', { kind: 'in', photo: h.photo(1) }, h.cashierId);
+    const inAt = h.now();
+    h.advance(3 * DAY);
+    h.deactivate(h.cashierId);
+    const add = (when: number) =>
+      key(
+        h.pay(
+          'correctClock',
+          { userId: h.cashierId, kind: 'out', at: when, note: 'Lupa' },
+          h.managerId,
+        ),
+      );
+    expect(await add(inAt + DAY)).toBe('pay.refusal.notStaff');
+    expect(await add(inAt + 60_000)).toBeNull();
   });
 
   test('whoever approves a forgotten clock sees that day’s other clocks', async () => {

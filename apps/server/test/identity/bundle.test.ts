@@ -43,17 +43,22 @@ async function twoStoreTenant(): Promise<Provisioned> {
   return { tenantId: p.tenantId, s1: p.storeIds[0] as string, s2: p.storeIds[1] as string };
 }
 
-async function fetchBundle(token: string): Promise<{
+async function fetchBundle(
+  token: string,
+  query = '',
+): Promise<{
   users: Array<{
     id: string;
     status: string;
     grants: Array<{ roleId: string; storeId: string | null }>;
     pinVerifier: unknown;
     away?: Array<{ from: number; to: number | null }>;
+    excused?: Array<{ from: number; to: number | null }>;
     elsewhereUntil?: number | null;
+    alsoAt?: string[];
   }>;
 }> {
-  const res = await h.app.request('http://srv.test/v1/devices/me/bundle', {
+  const res = await h.app.request(`http://srv.test/v1/devices/me/bundle${query}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   expect(res.status).toBe(200);
@@ -125,6 +130,22 @@ test('an owner-role grant at another store reaches the device, so it knows whose
   const ana = (await fetchBundle(device.token)).users.find((u) => u.id === userId)!;
   const grantKeys = ana.grants.map((g) => `${g.roleId}:${g.storeId ?? 'null'}`).sort();
   expect(grantKeys).toEqual([`${cashierRole}:${s1}`, `${storeOwnerRole}:${s2}`].sort());
+});
+
+test('a device that knows it is told who works at another store too, an older one is not', async () => {
+  const { tenantId, s1, s2 } = await twoStoreTenant();
+  const seed = (name: string, storeIds: string[]) =>
+    seedUser(h, { tenantId, name, storeIds, roleKeys: ['cashier'] });
+  const both = await seed('Ana', [s1, s2]);
+  const here = await seed('Budi', [s1]);
+  const device = await seedDevice(h, { tenantId, storeId: s1 });
+
+  const res = await fetchBundle(device.token, '?excused=1');
+  expect(DeviceBundleSchema.safeParse(res).success).toBe(true);
+  expect(res.users.find((u) => u.id === both)?.alsoAt).toEqual([s2]);
+  expect(res.users.find((u) => u.id === here)).not.toHaveProperty('alsoAt');
+  const older = await fetchBundle(device.token);
+  expect(older.users.some((u) => 'alsoAt' in u)).toBe(false);
 });
 
 test('bundle verifier minimization: active in-store user carries the verifier; deactivated → null; out-of-store user absent', async () => {
@@ -317,4 +338,66 @@ test('someone moved to another store stays named in the old one, with no role an
   // Only at the old store again: when they last worked at the other one is still said.
   await work([s1]);
   expect((await inBundle(old))?.elsewhereUntil).toEqual(expect.any(Number));
+});
+
+test('a store is told from when to when someone also worked at another one', async () => {
+  const { tenantId, s1, s2 } = await twoStoreTenant();
+  const owner = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('tenantId', '=', tenantId)
+    .where('name', '=', 'Owner')
+    .executeTakeFirstOrThrow();
+  const token = await seedControlSession(h, { tenantId, userId: owner.id });
+  const device = await seedDevice(h, { tenantId, storeId: s1, enrolledBy: owner.id });
+  const send = async (path: string, method: string, body?: object) => {
+    h.clock.advance(60_000);
+    const res = await h.app.request(`http://srv.test/v1/users/${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    expect(res.status).toBe(200);
+    return h.clock.now();
+  };
+  const seed = (name: string, roleKeys: string[]) =>
+    seedUser(h, { tenantId, name, storeIds: [s1], roleKeys });
+  const seen = async (userId: string) =>
+    (await fetchBundle(device.token, '?excused=1')).users.find((user) => user.id === userId);
+  const rina = await seed('Rina', ['cashier']);
+  const works = (storeIds: string[]) => send(rina, 'PATCH', { storeIds });
+
+  // A second store ticked says nothing of the days before it; staying keeps when they joined.
+  const second = await works([s1, s2]);
+  expect((await seen(rina))?.excused).toEqual([{ from: second, to: null }]);
+  await works([s1, s2]);
+  expect((await seen(rina))?.excused).toEqual([{ from: second, to: null }]);
+  // Moved there and back.
+  const moved = await works([s2]);
+  const back = await works([s1]);
+  expect(await seen(rina)).toMatchObject({
+    away: [{ from: moved, to: back }],
+    excused: [{ from: second, to: back }],
+  });
+  // An app that does not know the key gets the bundle it can read.
+  const older = (await fetchBundle(device.token)).users.find((user) => user.id === rina);
+  expect(older).toMatchObject({ elsewhereUntil: back });
+  expect(older).not.toHaveProperty('excused');
+
+  // Someone who joined at a moment nobody recorded was always there, as far as anyone can say.
+  const long = await seedUser(h, {
+    tenantId,
+    name: 'Lama',
+    storeIds: [s1, s2],
+    roleKeys: ['cashier'],
+  });
+  expect((await seen(long))?.excused).toEqual([{ from: 0, to: null }]);
+
+  // Staff who left are judged up to then; an owner who left never is.
+  const left = await send(`${rina}/deactivate`, 'POST');
+  expect((await seen(rina))?.away?.at(-1)).toEqual({ from: left, to: null });
+  expect((await seen(rina))?.excused).toEqual([{ from: second, to: back }]);
+  const boss = await seed('Bos', ['store_owner']);
+  await send(`${boss}/deactivate`, 'POST');
+  expect((await seen(boss))?.excused).toEqual([{ from: 0, to: null }]);
 });

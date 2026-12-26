@@ -698,7 +698,7 @@ function PersonDayDialog({
   const photos = person.clocks.filter(
     (clock): clock is ClockRow & { photo: MediaRef } => clock.photo !== null,
   );
-  const notes = dayNotes(person);
+  const notes = dayNotes(person, true);
   const testId = 'pay.attendance.desk.day';
   return (
     <Dialog

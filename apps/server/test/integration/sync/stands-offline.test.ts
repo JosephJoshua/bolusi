@@ -12,6 +12,7 @@ import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
 import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
+import { recordDepartures } from '../../../src/identity/departures.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
@@ -428,6 +429,127 @@ test('kasbon that passes a Manajer’s limit only with one given elsewhere stand
   expect(await s.pushPc(40, kasbon(0x32, 600_000))).toContain('pay.refusal.overLimit');
   expect(await standing('payAdvances')).toEqual([id(0x30), id(0x31)]);
   expect(await flags()).toHaveLength(1);
+});
+
+/** STAFF stops working at the store at `minute`, as the owner's phone has it. */
+async function staffLeaves(s: Awaited<ReturnType<typeof store>>, minute: number): Promise<void> {
+  // A store grant, as staff have; the harness's grants are the whole business's.
+  await db
+    .updateTable('userRoles')
+    .set({ storeId: s.pc.storeId })
+    .where('userId', '=', STAFF)
+    .execute();
+  await forTenantOn(db)(s.pc.tenantId, (tenant) =>
+    recordDepartures(tenant, {
+      tenantId: s.pc.tenantId,
+      userId: STAFF,
+      storeIds: [s.pc.storeId],
+      at: T0 + minute * MINUTE,
+    }),
+  );
+  await db.updateTable('users').set({ status: 'deactivated' }).where('id', '=', STAFF).execute();
+}
+
+/** The PC read who works here at `minute`. */
+async function pcReadsStaff(s: Awaited<ReturnType<typeof store>>, minute: number): Promise<void> {
+  await db
+    .updateTable('devices')
+    .set({ lastSeenAt: BigInt(T0 + minute * MINUTE) })
+    .where('id', '=', s.pc.deviceId)
+    .execute();
+}
+
+const bonusCash = (n: number): OpSpec[] => [
+  {
+    type: 'pay.extra_recorded',
+    entityType: 'pay_extra',
+    entityId: id(n),
+    payload: {
+      kind: 'bonus',
+      userId: STAFF,
+      amount: 50_000,
+      account: 'cash',
+      holiday: null,
+      holidayDay: null,
+      note: 'Target',
+    },
+  },
+  {
+    type: 'money.salary_paid',
+    entityType: 'money_entry',
+    entityId: id(n),
+    payload: { amount: 50_000, account: 'cash' },
+  },
+];
+
+test('kasbon in cash to someone who had left, unheard, stands as their debt and is flagged', async () => {
+  const s = await store(7530);
+  await pcReadsStaff(s, 5);
+  await staffLeaves(s, 10);
+  // The store is quiet: the PC had pulled every change there was, but not that they left.
+  expect(await s.pushPc(30, kasbon(0x31, 300_000))).toEqual(ACCEPTED);
+  expect(await standing('payAdvances')).toEqual([id(0x31)]);
+  expect(await flags()).toEqual([{ key: standsKey('notStaff'), entityId: id(0x31) }]);
+});
+
+test('kasbon handed over before they left stands, though the PC read that first', async () => {
+  const s = await store(7534);
+  await staffLeaves(s, 10);
+  await pcReadsStaff(s, 20);
+  const before = kasbon(0x32, 100_000).map((spec) => ({ ...spec, timestamp: T0 + 8 * MINUTE }));
+  expect(await s.pushPc(30, before)).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: standsKey('notStaff'), entityId: id(0x32) }]);
+});
+
+test('kasbon to someone the device knew had left is refused, however it is stamped', async () => {
+  const s = await store(7531);
+  await staffLeaves(s, 10);
+  await pcReadsStaff(s, 20);
+  expect(await s.pushPc(30, kasbon(0x31, 300_000))).toContain('pay.refusal.notStaff');
+  // The PC recorded something after it heard, then stamps a kasbon before they left.
+  expect(await s.pushPc(40, [terms(1)])).toEqual(['pay.refusal.notStaff']);
+  allAccepted(await s.pushPc(41, [bank(true)]));
+  const stamped = kasbon(0x32, 300_000).map((spec) => ({ ...spec, timestamp: T0 + 5 * MINUTE }));
+  expect(await s.pushPc(50, stamped)).toContain('pay.refusal.notStaff');
+  expect(await standing('payAdvances')).toEqual([]);
+  expect(await flags()).toEqual([]);
+});
+
+test('a bonus handed over in cash to someone who had left, unheard, stands; one still to pay does not', async () => {
+  const s = await store(7532);
+  await staffLeaves(s, 10);
+  // Nothing was handed over yet, so nothing is lost by refusing it.
+  const unpaid = {
+    ...bonusCash(0x34)[0]!,
+    payload: { ...(bonusCash(0x34)[0]!.payload as object), account: null },
+  };
+  expect(await s.pushPc(29, [unpaid])).toEqual(['pay.refusal.notStaff']);
+  expect(await s.pushPc(30, bonusCash(0x33))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: standsKey('notStaff'), entityId: id(0x33) }]);
+});
+
+test('kasbon to someone who never worked here, or an owner who left, is refused', async () => {
+  const s = await store(7533);
+  const stranger = id(0x1fa);
+  await seedUser(db, s.pc.tenantId, stranger);
+  await db.deleteFrom('userStores').where('userId', '=', stranger).execute();
+  const to = (userId: string, n: number) =>
+    kasbon(n, 100_000).map((spec) =>
+      spec.type === 'pay.advance_granted'
+        ? { ...spec, payload: { ...(spec.payload as object), userId } }
+        : spec,
+    );
+  expect(await s.pushPc(30, to(stranger, 0x31))).toContain('pay.refusal.notStaff');
+  await db
+    .insertInto('rolePermissions')
+    .values({ roleId: id(0x1fe), permissionId: 'pay.manage', tenantId: s.pc.tenantId })
+    .execute();
+  await staffLeaves(s, 10);
+  expect(await s.pushPc(31, kasbon(0x32, 100_000))).toContain('pay.refusal.notStaff');
+  // Settings hand nobody anything, so they are refused as before.
+  expect(await s.pushPc(32, [terms(2_000_000)])).toEqual(['pay.refusal.notStaff']);
+  expect(await standing('payAdvances')).toEqual([]);
+  expect(await flags()).toEqual([]);
 });
 
 const BANK = id(0x70);

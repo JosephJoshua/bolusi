@@ -21,7 +21,7 @@ import {
   type PinVerifier,
 } from '@bolusi/schemas';
 import { limitsByStore } from '../auth/permissions.js';
-import { movedAwayFrom, whereaboutsAt } from './departures.js';
+import { movedAwayFrom, whereaboutsAt, type Whereabouts } from './departures.js';
 import { PERMISSIONS } from './permissions.js';
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
@@ -60,6 +60,22 @@ export function toVerifier(row: {
   };
 }
 
+/** Someone's whereabouts as a device reads them: for an older one, only when `excused` last ended. */
+function whereaboutsFor(
+  { away, excused }: Whereabouts = {},
+  knowsExcused: boolean,
+): Pick<DeviceBundle['users'][number], 'away' | 'excused' | 'elsewhereUntil'> {
+  const ends = (excused ?? []).map(({ to }) => to);
+  return {
+    ...(away === undefined ? {} : { away }),
+    ...(excused === undefined
+      ? {}
+      : knowsExcused
+        ? { excused }
+        : { elsewhereUntil: ends.includes(null) ? null : Math.max(...ends.map(Number)) }),
+  };
+}
+
 /**
  * Build the bundle for a device at `(tenantId, storeId)`, inside the caller's forTenant tx. A
  * personal device (`personalUserId`) still lists the store's people, whose names and roles its
@@ -74,6 +90,8 @@ export async function buildBundle(
   personalUserId: string | null = null,
   /** The person of a personal device no longer works here: it is told that, and of nobody else. */
   personLeft = false,
+  /** The device knows `excused` and `alsoAt`; an older one would refuse the whole bundle. */
+  knowsExcused = false,
 ): Promise<DeviceBundle> {
   const tenant = await db
     .selectFrom('tenants')
@@ -106,6 +124,17 @@ export async function buildBundle(
     : [...storeUsers.map((r) => r.userId), ...movedAway];
 
   const whereabouts = await whereaboutsAt(db, storeId, userIds);
+  // Who works at another store too: changing them or their PIN takes the right there as well.
+  const elsewhere =
+    knowsExcused && userIds.length > 0
+      ? await db
+          .selectFrom('userStores')
+          .select(['userId', 'storeId'])
+          .where('userId', 'in', userIds)
+          .where('storeId', '!=', storeId)
+          .orderBy('storeId')
+          .execute()
+      : [];
 
   const users =
     userIds.length > 0
@@ -174,6 +203,7 @@ export async function buildBundle(
   const bundleUsers = users
     .map((u) => {
       const verifierRow = verifierByUser.get(u.id);
+      const alsoAt = elsewhere.filter((row) => row.userId === u.id).map((row) => row.storeId);
       const status = u.status === 'deactivated' || movedAway.has(u.id) ? 'deactivated' : 'active';
       return {
         id: u.id,
@@ -196,7 +226,8 @@ export async function buildBundle(
           (personalUserId === null || personalUserId === u.id)
             ? toVerifier(verifierRow)
             : null,
-        ...whereabouts.get(u.id),
+        ...whereaboutsFor(whereabouts.get(u.id), knowsExcused),
+        ...(alsoAt.length === 0 ? {} : { alsoAt }),
       };
     })
     .sort((a, b) => a.id.localeCompare(b.id));

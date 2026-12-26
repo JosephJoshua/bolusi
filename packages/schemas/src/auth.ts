@@ -325,8 +325,15 @@ export const DeviceBundleSchema = z
           pinVerifier: BundlePinVerifierSchema.nullable(),
           // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
           away: z.array(StaffAwaySchema).optional(),
-          // The last moment they also worked at another store; null while they still do.
+          // When Absensi asks nothing of them at this store: at work in another one too, or an owner
+          // who left. Only for a device that asks for it, as an older app refuses a key it does not
+          // know; any other gets `elsewhereUntil`, the last moment they also worked at another
+          // store (null while they still do).
+          excused: z.array(StaffAwaySchema).optional(),
           elsewhereUntil: z.number().int().nullable().optional(),
+          // The other stores they work at, whose owners' say it takes to change them or their PIN.
+          // Only for a device that asks for `excused`, for the same reason.
+          alsoAt: z.array(zBundleId).optional(),
         })
         .strict(),
     ),

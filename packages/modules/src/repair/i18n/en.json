@@ -1577,8 +1577,6 @@
       "title": "Clocks to check",
       "photo": "Attendance photo",
       "photoHint": "Attendance photo · tap to enlarge",
-      "timeOff": "{minutes} min",
-      "timeOffNote": "The phone’s time does not match when it arrived",
       "reachedAt": "Received"
     },
     "kasbonOverpaid": {
@@ -1609,6 +1607,8 @@
       "bpjsChanged": "The BPJS settings had changed. Check what was held back in Pay.",
       "taxChanged": "The PPh 21 settings had changed. Check what was held back in Pay.",
       "overLimit": "Kasbon now {amount}, above the Manajer limit. Check it in Pay.",
+      "left": "They no longer worked at this store when this record came in. Check it in Pay.",
+      "bonus": "Bonus",
       "thr": "THR",
       "bonusChanged": "The bonus was already paid or cancelled on another device. Check it in Pay.",
       "thrPaid": "THR was paid twice. Get the money back, then cancel one of them in Pay.",

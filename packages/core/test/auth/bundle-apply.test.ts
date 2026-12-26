@@ -305,6 +305,7 @@ describe('applyBundle — §5.3 merge & §5.2 minimization', () => {
   it('a PIN change made here stops waiting once the server has a PIN at least as new', async () => {
     const k = await open();
     const made = await verifier('222222', { timestamp: 5000, deviceId: REAL_DEVICE, seq: 7 });
+    await writeMeta(k, DEVICE_ID_META_KEY, REAL_DEVICE);
     await writeVerifier(k, 'u-owner', made);
     await enqueuePendingVerifier(k, {
       userId: 'u-owner',
@@ -315,11 +316,26 @@ describe('applyBundle — §5.3 merge & §5.2 minimization', () => {
     const older = await verifier('111111', { timestamp: 1000, deviceId: NIL, seq: 0 });
     await applyBundle(k, bundle([mkUser('u-owner', older)]));
     expect(await hasPendingVerifier(k, 'u-owner')).toBe(true);
+    expect((await readVerifier(k, 'u-owner'))?.hashB64).toBe(made.hashB64);
 
     // An owner reset it from another device meanwhile: this one would never be taken any more.
     const reset = await verifier('333333', { timestamp: 9000, deviceId: NIL, seq: 0 });
     await applyBundle(k, bundle([mkUser('u-owner', reset)]));
     expect(await hasPendingVerifier(k, 'u-owner')).toBe(false);
+  });
+
+  it('a PIN made here that the server answered without taking gives way to the server’s', async () => {
+    const k = await open();
+    await writeMeta(k, DEVICE_ID_META_KEY, REAL_DEVICE);
+    // Newer than the server's, and nothing waits to be sent: the server refused it.
+    await writeVerifier(
+      k,
+      'u-owner',
+      await verifier('222222', { timestamp: 5000, deviceId: REAL_DEVICE, seq: 7 }),
+    );
+    const servers = await verifier('111111', { timestamp: 1000, deviceId: NIL, seq: 0 });
+    await applyBundle(k, bundle([mkUser('u-owner', servers)]));
+    expect((await readVerifier(k, 'u-owner'))?.hashB64).toBe(servers.hashB64);
   });
 
   it('a deactivated user (pinVerifier null) loses their verifier row', async () => {

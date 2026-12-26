@@ -57,6 +57,13 @@ export interface OpRuleContext<DB> {
    */
   rolesOf(userId: string): Promise<readonly string[]>;
   /**
+   * Whether `userId` held `permissionId` in the op's store until they stopped working there, when
+   * the op's device cannot have heard that they did: for what was already handed to them (a kasbon
+   * in cash). Absent on a device, which knows only its own directory. Rules ask through
+   * {@link refuseUnlessLeftUnheard}.
+   */
+  heldUntilLeaving?(userId: string, permissionId: string): Promise<boolean>;
+  /**
    * SHA-256 from the judging side's crypto port, for a value an op must have derived by hash (a
    * customer's status link code) rather than chosen.
    */
@@ -170,6 +177,27 @@ export async function refuseUnlessUnheard(
   because: readonly string[],
 ): Promise<void> {
   if (await isUnheard(ctx, because)) {
+    ctx.stands?.(refusal.refusal);
+    return;
+  }
+  throw refusal;
+}
+
+/**
+ * Refuse an op that hands something to `userId`, who does not hold `permissionId` here, unless they
+ * did until they stopped working here and the op's device had not heard. The cash is with them all
+ * the same: the op stands and is flagged, as with {@link refuseUnlessUnheard}. Someone who then also
+ * held `without` (an owner) is refused as before they left.
+ */
+export async function refuseUnlessLeftUnheard(
+  ctx: Pick<OpRuleContext<never>, 'heldUntilLeaving' | 'stands'>,
+  refusal: RuleRefusal,
+  who: { readonly userId: string; readonly permissionId: string; readonly without: string },
+): Promise<void> {
+  if (
+    (await ctx.heldUntilLeaving?.(who.userId, who.permissionId)) === true &&
+    (await ctx.heldUntilLeaving?.(who.userId, who.without)) === false
+  ) {
     ctx.stands?.(refusal.refusal);
     return;
   }

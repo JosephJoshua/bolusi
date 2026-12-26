@@ -863,6 +863,9 @@ const PIN_TARGETS: readonly PinTargetUser[] = [
   },
 ];
 
+/** The other stores of someone whom this store's owner may not manage. */
+const ALSO_AT = ['Toko Jayapura Abepura', 'Toko Manokwari'];
+
 /** A read whose data is not on the phone: "Perlu internet", or the PIN the server did not take. */
 function readScreen(state: 'notOnDevice' | 'pinRefused'): React.JSX.Element {
   const code = state === 'pinRefused' ? 'PIN_REFUSED' : 'NOT_ON_DEVICE';
@@ -1124,6 +1127,19 @@ export const ENTRIES: readonly HarnessEntry[] = [
     state: 'ready',
     render: () => staffPinScreen('ready', { canUnlock: true, canReset: true, users: PIN_TARGETS }),
   },
+  // Someone who works at other stores too: this owner may only see who can help.
+  {
+    screen: 'staff-pins',
+    state: 'elsewhere',
+    render: () =>
+      staffPinScreen('elsewhere', {
+        canUnlock: true,
+        canReset: true,
+        users: PIN_TARGETS.map((user) =>
+          user.id === 'u-ani' ? { ...user, alsoAt: ALSO_AT } : user,
+        ),
+      }),
+  },
   {
     screen: 'staff-pins',
     state: 'many',
@@ -1154,6 +1170,14 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['offline', { members: STAFF_DEMO, offline: true }],
       ['unreachable', { members: STAFF_DEMO, unreachable: true }],
       ['unsynced', { members: STAFF_DEMO, unsynced: true }],
+      [
+        'elsewhere',
+        {
+          members: STAFF_DEMO.map((m) =>
+            m.id === 'u-maria' ? { ...m, elsewhere: { stores: ALSO_AT, managers: [] } } : m,
+          ),
+        },
+      ],
     ] as const
   ).map(([state, props]) => ({
     screen: 'staff',

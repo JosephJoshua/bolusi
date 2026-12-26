@@ -572,6 +572,14 @@ test('an owner reads Absensi beside Gaji: late this month, a day, and the settin
   await expect(toast(page)).toContainText('sudah dicek');
   await expect(page.getByText('Pulang jauh dari toko')).toHaveCount(0);
   await shoot(page, '24b-attendance-checked');
+  // The other flag's day says why its time is to be checked, as Perlu dicek does.
+  await page.getByText('Jam absen masuk perlu dicek').first().click();
+  await sheetUp(page, 'pay.attendance.open');
+  await expect(page.getByTestId('pay.attendance.open')).toContainText(
+    'Jam di HP berbeda dengan waktu diterima',
+  );
+  await shoot(page, '24c-attendance-time-day');
+  await tap(page, 'pay.attendance.open.close');
   await page.getByTestId('pay.attendance.filter').getByText('Semua').click();
   await tap(page, 'pay.attendance.set');
   await expect(page.getByTestId('pay.attendanceSet.start')).toBeVisible();

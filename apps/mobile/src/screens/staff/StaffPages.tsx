@@ -21,6 +21,7 @@ import {
   Button,
   Chip,
   ConfirmSheet,
+  InlineAction,
   ListRow,
   SearchField,
   TextButton,
@@ -55,6 +56,7 @@ import {
   placeNote,
   placesLeft,
   PROBLEM_KEY,
+  readOnlyText,
   staffChange,
   staffDraftProblem,
   storeNames,
@@ -130,9 +132,9 @@ export function PersonForm({
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
-  const [sheet, setSheet] = useState<'discard' | 'deactivate' | 'move' | React.JSX.Element | null>(
-    null,
-  );
+  const [sheet, setSheet] = useState<'deactivate' | 'move' | React.JSX.Element | null>(null);
+  /** Where the owner was going when unsaved changes had to ask first. */
+  const [leavingFor, setLeavingFor] = useState<{ readonly go: () => void } | null>(null);
   // The confirm says the consequence at once; devices still holding unsynced work lead it once
   // the server answered. No answer (offline) leaves the plain consequence: deactivating fails too.
   const [leaving, setLeaving] = useState<Leaving>(NOTHING_KNOWN);
@@ -187,12 +189,18 @@ export function PersonForm({
         ? chosen !== null || staffChange(editing, draft) !== null
         : change !== null;
 
-  // The header arrow and Android's back both come here: unsaved changes ask first.
+  /** Every way off this form that is not saving it: unsaved changes ask first. */
+  const leaveFor = (go: () => void): void => {
+    if (busy) return;
+    if (dirty) setLeavingFor({ go });
+    else go();
+  };
+  // The header arrow and Android's back both come here.
   const leave = useLatestCallback(() => {
     if (busy) return;
-    if (sheet !== null) setSheet(null);
-    else if (dirty) setSheet('discard');
-    else onCancel();
+    if (leavingFor !== null) setLeavingFor(null);
+    else if (sheet !== null) setSheet(null);
+    else leaveFor(onCancel);
   });
   useEffect(() => {
     onRegisterBack(() => leave);
@@ -236,6 +244,7 @@ export function PersonForm({
     }
   };
 
+  const openWeb = web?.onOpen ?? null;
   const nameProblem =
     attempted && problem !== null && problem !== 'roleMissing'
       ? t(PROBLEM_KEY[problem])
@@ -309,17 +318,17 @@ export function PersonForm({
         />
       }
       overlay={
-        sheet === 'discard' ? (
+        leavingFor !== null ? (
           <ConfirmSheet
             title={t('auth.staff.discardTitle')}
             message={t('auth.staff.discardMessage')}
             confirmLabel={t('auth.staff.discard')}
             onConfirm={() => {
-              setSheet(null);
-              onCancel();
+              setLeavingFor(null);
+              leavingFor.go();
             }}
             cancelLabel={t('auth.staff.keepEditing')}
-            onCancel={() => setSheet(null)}
+            onCancel={() => setLeavingFor(null)}
             tone="destructive"
             testID={`${testID}-discard`}
           />
@@ -367,7 +376,7 @@ export function PersonForm({
             <ListRow
               primaryText={t('auth.staff.elsewhere')}
               secondaryText={t('auth.staff.elsewhereHint')}
-              onPress={busy ? undefined : onElsewhere}
+              onPress={busy ? undefined : () => leaveFor(onElsewhere)}
               showChevron
               testID="staff-elsewhere"
             />
@@ -419,18 +428,20 @@ export function PersonForm({
         {editing === null || bringing ? null : (
           <View style={styles.more}>
             {editing.hasPin || onMakePin === undefined ? null : (
-              <View style={styles.pinNote} testID="staff-edit-nopin">
-                <Text style={styles.hint}>{t('auth.staff.makePinHint')}</Text>
-                <View style={styles.edge}>
+              <InlineAction
+                testID="staff-edit-nopin"
+                action={
                   <TextButton
                     label={t('auth.staff.makePin')}
                     icon="pin"
-                    onPress={() => onMakePin(editing.id)}
+                    onPress={() => leaveFor(() => onMakePin(editing.id))}
                     disabled={busy}
                     testID="staff-edit-make-pin"
                   />
-                </View>
-              </View>
+                }
+              >
+                <Text style={styles.hint}>{t('auth.staff.makePinHint')}</Text>
+              </InlineAction>
             )}
             {practice?.(setSheet)}
             {web === undefined ? null : (
@@ -439,8 +450,8 @@ export function PersonForm({
                 <Rows style={styles.rows}>
                   <ListRow
                     primaryText={web.status}
-                    onPress={web.onOpen === null || busy ? undefined : web.onOpen}
-                    showChevron={web.onOpen !== null}
+                    onPress={openWeb === null || busy ? undefined : () => leaveFor(openWeb)}
+                    showChevron={openWeb !== null}
                     testID="staff-edit-web"
                   />
                 </Rows>
@@ -502,6 +513,29 @@ export function ElsewherePage({
           />
         ))}
       </Rows>
+    </StaffShell>
+  );
+}
+
+/** Someone who works at other stores too, whom this owner cannot change: who can. */
+export function ReadOnlyPage({
+  target,
+  onBack,
+}: {
+  readonly target: StaffMember;
+  readonly onBack: () => void;
+}): React.JSX.Element {
+  return (
+    <StaffShell title={t('auth.staff.title')} onBack={onBack}>
+      <View style={styles.person} testID="staff-read-only-page">
+        <PinPerson person={target} testID="staff-read-only-person" />
+        {target.active ? null : (
+          <View style={styles.centred}>
+            <Chip label={t('auth.staff.inactive')} icon="lock" />
+          </View>
+        )}
+        <Text style={styles.status}>{readOnlyText(target)}</Text>
+      </View>
     </StaffShell>
   );
 }
@@ -609,7 +643,6 @@ const styles = StyleSheet.create({
   // First on the page, under the header's own space.
   lead: { marginHorizontal: -space.lg, marginTop: -space.sm },
   more: { gap: space.lg },
-  pinNote: { gap: space.xs },
   // TextButtons carry their own padding; pull them back so the text lines up with the form's edge.
   edge: { alignItems: 'flex-start', marginLeft: -space.sm },
   danger: { marginTop: space.lg },

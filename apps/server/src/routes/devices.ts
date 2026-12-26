@@ -397,6 +397,7 @@ export function createDevicesRouter(deps: ServerDeps) {
               storeId,
               personalUserId,
               await ownerLeft(db, device.tenantId, { storeId, personalUserId }),
+              c.req.query('excused') === '1',
             );
             const etag = bundleEtag(bundle);
             if (c.req.header('If-None-Match') === etag) {

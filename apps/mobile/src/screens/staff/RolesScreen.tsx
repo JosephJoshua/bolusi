@@ -33,7 +33,7 @@ import {
   type RoleNameProblem,
 } from '@bolusi/device/models/staff/roles';
 import { t } from '@bolusi/i18n';
-import { ROLE_ABILITY_GROUPS, type RoleAbilityGroup } from '@bolusi/modules/roles';
+import { OFFERED_ABILITY_GROUPS } from '@bolusi/modules/roles';
 import { ROLE_NAME_MAX } from '@bolusi/schemas';
 import {
   Banner,
@@ -81,8 +81,6 @@ type Step =
   | { readonly kind: 'list' }
   | { readonly kind: 'add' }
   | { readonly kind: 'edit'; readonly roleId: string };
-
-const GROUPS = ROLE_ABILITY_GROUPS as readonly RoleAbilityGroup[];
 
 const FAILURE_KEY = {
   offline: 'auth.roles.failure.offline',
@@ -518,7 +516,7 @@ function RoleEditor({
             testID="roles-name"
           />
         ) : null}
-        {GROUPS.map((group) => (
+        {OFFERED_ABILITY_GROUPS.map((group) => (
           <View key={group.id} testID={`roles-group-${group.id}`}>
             <Text style={styles.label}>{groupTitle(group.id)}</Text>
             <View style={styles.switches}>

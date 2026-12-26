@@ -9,7 +9,7 @@
 import type { Kysely } from 'kysely';
 
 import { ReadNotHereError } from '@bolusi/core';
-import { storeDayBounds } from '@bolusi/schemas';
+import { addStoreDays, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
 import {
   approvalKind,
@@ -31,17 +31,21 @@ import {
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_OP, PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
 import type { PayDatabase } from './schema.js';
-import { clockProblem, shiftRange, workDayOf, type ShiftClock } from './shifts.js';
+import { clockProblem, inNight, shiftRange, type ShiftClock } from './shifts.js';
 
-/** What an ask for a forgotten clock stands on, with how many such clocks the day already had added. */
+/**
+ * What an ask for a forgotten clock stands on, with how many such clocks the day already had added.
+ * Told by its own time alone, so another clock added meanwhile never moves it: going home in the
+ * small hours is the evening before, and going home the evening after another ask.
+ */
 export function clockCorrectionBasis(
   input: { readonly userId: string; readonly kind: AttendanceKind; readonly at: number },
-  clocks: readonly ShiftClock[],
   added: readonly number[],
 ): string {
-  // By working day: going home after midnight and going home the evening after are two asks.
-  const day = workDayOf(clocks, input);
-  const counted = added.filter((at) => workDayOf(clocks, { kind: input.kind, at }) === day).length;
+  const dayOf = (at: number): string =>
+    input.kind === 'out' && inNight(at) ? addStoreDays(storeDayOf(at), -1) : storeDayOf(at);
+  const day = dayOf(input.at);
+  const counted = added.filter((at) => dayOf(at) === day).length;
   return `${input.userId}|${day}|${input.kind}|${String(counted)}`;
 }
 
@@ -150,7 +154,6 @@ export const payApprovalKinds: ApprovalKinds = {
         .execute();
       return clockCorrectionBasis(
         input,
-        await clocksOf(db, scope, input),
         added.map((clock) => Number(clock.at)),
       );
     },

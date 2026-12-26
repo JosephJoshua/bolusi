@@ -894,7 +894,7 @@ function PersonDaySheet({
       />
     );
   }
-  const notes = dayNotes(person);
+  const notes = dayNotes(person, true);
   const leave = person.leave;
   const running = [dayCheck.runner, ...runners];
   const errorCode = running.find((runner) => runner.errorCode !== null)?.errorCode ?? null;

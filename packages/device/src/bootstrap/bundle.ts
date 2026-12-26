@@ -85,7 +85,19 @@ export function createFetchBundleRefresh(config: BundleRefreshConfig): BundleRef
   // top of the one asked for after it.
   let last: Promise<unknown> = Promise.resolve();
 
+  const storedEtag = () => readMeta(config.db.db, BUNDLE_ETAG_META_KEY);
+
   const refresh = async (): Promise<BundleRefreshOutcome> => {
+    const outcome = await check();
+    const etag = await storedEtag();
+    await config.onBundleChecked?.();
+    // The server refused a PIN made here (session.ts `drainVerifiers`): its own is taken at once.
+    if (etag !== null && (await storedEtag()) === null) return check();
+    return outcome;
+  };
+
+  /** One GET, applied when the server sent a bundle. */
+  const check = async (): Promise<BundleRefreshOutcome> => {
     const token = await config.deviceToken();
     if (token === null) {
       // Fail closed, exactly as the sync transport does: no anonymous bundle GET. `AUTH_TOKEN_MISSING`
@@ -96,12 +108,13 @@ export function createFetchBundleRefresh(config: BundleRefreshConfig): BundleRef
       });
     }
 
-    const etag = await readMeta(config.db.db, BUNDLE_ETAG_META_KEY);
+    const etag = await storedEtag();
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
     if (etag !== null) headers['If-None-Match'] = etag;
 
     const body = await withDeadline(BUNDLE_REQUEST_TIMEOUT_MS, async (signal) => {
-      const response = await doFetch(`${config.baseUrl}/v1/devices/me/bundle`, {
+      // `excused=1`: this app reads `excused` and `alsoAt` on the bundle's people (schemas auth.ts).
+      const response = await doFetch(`${config.baseUrl}/v1/devices/me/bundle?excused=1`, {
         method: 'GET',
         headers,
         signal,
@@ -111,16 +124,12 @@ export function createFetchBundleRefresh(config: BundleRefreshConfig): BundleRef
       if (!response.ok) throw await toTransportError(response);
       return (await response.json()) as BundleResponseBody;
     });
-    if (body === null) {
-      await config.onBundleChecked?.();
-      return 'unchanged';
-    }
+    if (body === null) return 'unchanged';
     await config.db.transaction(async () => {
       await applyBundle(config.db.db, body.bundle);
       await writeMeta(config.db.db, BUNDLE_ETAG_META_KEY, body.etag);
     });
     await config.onBundleRefreshed?.();
-    await config.onBundleChecked?.();
     return 'refreshed';
   };
 

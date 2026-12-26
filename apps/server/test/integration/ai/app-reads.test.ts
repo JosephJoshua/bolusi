@@ -416,6 +416,92 @@ test('attendance: nobody is waited for on a closed date, and a late night is no 
   expect(today['counts']).toMatchObject({ 'Sorong Kota': { notInYet: 0 } });
 });
 
+test('attendance: who left is counted up to that day, and who joined another store from then on', async () => {
+  // Beni came on the 28th and today, and not on the 29th.
+  const month = async () =>
+    (await reads(shop.manager, 'attendance', { from: '2026-11-01', to: '2026-11-30' })).rows.find(
+      (row) => row['title'] === 'Beni',
+    )?.['Hari tidak masuk'];
+  const elsewhere = (joinedAt: number) =>
+    h.idb.db
+      .insertInto('userStores')
+      .values({
+        userId: staff[1],
+        storeId: shop.storeB,
+        tenantId: shop.tenantId,
+        joinedAt: String(joinedAt),
+      })
+      .onConflict((row) =>
+        row.columns(['userId', 'storeId']).doUpdateSet({ joinedAt: String(joinedAt) }),
+      )
+      .execute();
+  expect(await month()).toBe(1);
+  await elsewhere(NOV30);
+  expect(await month()).toBe(1);
+  // At both stores on the 29th: this one cannot say they were missing, as on Absensi.
+  await elsewhere(NOV30 - 2 * DAY);
+  expect(await month()).toBe(0);
+  await h.idb.db.deleteFrom('userStores').where('storeId', '=', shop.storeB).execute();
+
+  await h.idb.db
+    .updateTable('users')
+    .set({ status: 'deactivated' })
+    .where('id', '=', staff[1])
+    .execute();
+  const role = await h.idb.db
+    .selectFrom('userRoles')
+    .select('roleId')
+    .where('userId', '=', staff[1])
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('staffDepartures')
+    .values({
+      tenantId: shop.tenantId,
+      userId: staff[1],
+      storeId: shop.storeA,
+      leftAt: String(NOV30),
+      roleIds: [role.roleId],
+    })
+    .execute();
+  expect(await month()).toBe(1);
+  // Nobody waits for them any more.
+  const today = await reads(shop.manager, 'attendance', { from: '2026-11-30', to: '2026-11-30' });
+  expect(today['counts']).toMatchObject({ 'Sorong Kota': { notInYet: 2 } });
+});
+
+test('attendance: a day never closed says so, and after midnight the evening shift is still on', async () => {
+  const cashier = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('name', '=', 'K')
+    .executeTakeFirstOrThrow();
+  const clock = (kind: 'in' | 'out', at: string) => ({
+    id: uuidv7(),
+    tenantId: shop.tenantId,
+    storeId: shop.storeA,
+    userId: cashier.id,
+    kind,
+    at: String(Date.parse(at)),
+    photoJson: '{}',
+  });
+  await h.idb.db
+    .insertInto('payAttendance')
+    .values([clock('in', '2026-11-28T08:05:00+09:00'), clock('in', '2026-11-30T17:00:00+09:00')])
+    .execute();
+  const day = async (date: string) => {
+    const read = await reads(shop.manager, 'attendance', { from: date, to: date });
+    return { k: read.rows.find((row) => row['title'] === 'K'), counts: read['counts'] };
+  };
+  expect((await day('2026-11-28')).k).toMatchObject({ status: 'Belum absen pulang' });
+  h.clock.set(Date.parse('2026-12-01T01:00:00+09:00'));
+  const night = await day('2026-12-01');
+  expect(night.k?.['facts']).toEqual([expect.stringContaining('17.00')]);
+  // Whoever else did not clock out is no longer here.
+  expect(night.counts).toMatchObject({ 'Sorong Kota': { missing: 0 } });
+  h.clock.set(Date.parse('2026-12-01T09:00:00+09:00'));
+  expect((await day('2026-12-01')).k).toMatchObject({ status: 'Belum absen' });
+});
+
 test('a request to approve shows to who may answer it and who asked', async () => {
   const waiting = await reads(shop.owner, 'find_approvals', { which: 'waiting' });
   expect(waiting.rows).toEqual([

@@ -502,6 +502,8 @@
     "spotLine": "Clocks more than {distance} from the store location are flagged.",
     "timeOffIn": "Clock-in time to check",
     "timeOffOut": "Clock-out time to check",
+    "timeOffBy": "{minutes} min",
+    "timeOffWhy": "The phone’s time does not match when it arrived",
     "filterLate": "Late",
     "filterOpen": "Not checked",
     "emptyLate": "Nobody was late this month.",

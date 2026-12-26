@@ -502,6 +502,8 @@
     "spotLine": "Absen di luar {distance} dari toko akan ditandai.",
     "timeOffIn": "Jam absen masuk perlu dicek",
     "timeOffOut": "Jam absen pulang perlu dicek",
+    "timeOffBy": "{minutes} menit",
+    "timeOffWhy": "Jam di HP berbeda dengan waktu diterima",
     "filterLate": "Terlambat",
     "filterOpen": "Belum dicek",
     "emptyLate": "Tidak ada yang terlambat bulan ini.",

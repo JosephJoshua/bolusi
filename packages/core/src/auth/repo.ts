@@ -88,8 +88,14 @@ export const PIN_HOLDERS_META_KEY = 'auth.pinHolders';
  */
 export const STAFF_WHEREABOUTS_META_KEY = 'auth.staffWhereabouts';
 
+/**
+ * `meta_kv` key holding the other stores this store's people work at ({@link BundleUser} `alsoAt`),
+ * as JSON by id. Written by `applyBundle` alone; read through `readOtherStores`.
+ */
+export const STAFF_OTHER_STORES_META_KEY = 'auth.staffOtherStores';
+
 /** When someone did not work at this store, or worked at another one too. */
-export type StaffWhereabouts = Pick<BundleUser, 'away' | 'elsewhereUntil'>;
+export type StaffWhereabouts = Pick<BundleUser, 'away' | 'excused'>;
 
 /** Whose own device this is, or null for a shared one. */
 export async function readPersonalUserId<DB>(db: Kysely<DB>): Promise<string | null> {
@@ -553,13 +559,36 @@ export async function listDeactivatedUsers<DB>(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The other stores each of this store's people works at, for those who work at any. */
+export async function readOtherStores<DB>(
+  db: Kysely<DB>,
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const json = await readMeta(db, STAFF_OTHER_STORES_META_KEY);
+  if (json === null) return new Map();
+  return new Map(Object.entries(JSON.parse(json) as Record<string, readonly string[]>));
+}
+
 /** `STAFF_WHEREABOUTS_META_KEY` by person; whoever always worked only here is not in it. */
 export async function readStaffWhereabouts<DB>(
   db: Kysely<DB>,
 ): Promise<ReadonlyMap<string, StaffWhereabouts>> {
   const json = await readMeta(db, STAFF_WHEREABOUTS_META_KEY);
   if (json === null) return new Map();
-  return new Map(Object.entries(JSON.parse(json) as Record<string, StaffWhereabouts>));
+  const kept = JSON.parse(json) as Record<
+    string,
+    StaffWhereabouts & Pick<BundleUser, 'elsewhereUntil'>
+  >;
+  return new Map(
+    Object.entries(kept).map(([id, { away, excused, elsewhereUntil }]) => [
+      id,
+      {
+        away,
+        // `elsewhereUntil` says no start: all the time before it.
+        excused:
+          excused ?? (elsewhereUntil === undefined ? undefined : [{ from: 0, to: elsewhereUntil }]),
+      },
+    ]),
+  );
 }
 
 /**

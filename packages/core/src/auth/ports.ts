@@ -83,8 +83,12 @@ export interface BundleUser {
   readonly pinVerifier: PinVerifier | null;
   /** When they did not work at this store. */
   readonly away?: readonly StaffAway[] | undefined;
-  /** The last moment they also worked at another store; null while they still do. */
+  /** When Absensi asks nothing of them at this store: at work in another one too. */
+  readonly excused?: readonly StaffAway[] | undefined;
+  /** As a server or bundle from before `excused` says it: the last such moment, or null. */
   readonly elsewhereUntil?: number | null | undefined;
+  /** The other stores they work at; absent for someone of this store only, or an older server. */
+  readonly alsoAt?: readonly string[] | undefined;
 }
 
 export interface BundleRole {
@@ -144,6 +148,8 @@ export interface PinVerifierUploadResult {
   readonly userId: string;
   /** `false` ⇒ the server had a newer verifier; the POST was a stale no-op (§5.3). Terminal. */
   readonly applied: boolean;
+  /** The server will never take it (its maker may not make this person's PIN). Terminal. */
+  readonly refused?: true | undefined;
 }
 
 /**

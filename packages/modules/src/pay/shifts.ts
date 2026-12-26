@@ -1,5 +1,6 @@
 // Which working day each clock belongs to. A shift may run past midnight: going home in the small
-// hours closes the day that was started before it, for the screens, the rules and Tanya AI alike.
+// hours closes the day that was started before it, and coming back in them after going home that
+// evening is still that day, for the screens, the rules and Tanya AI alike.
 // NODE-SAFE.
 import { addStoreDays, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
@@ -26,11 +27,15 @@ export function inNight(at: number): boolean {
 
 /** Whether going home at `outAt` ends the day started at `inAt`. */
 export function closesShift(inAt: number, outAt: number): boolean {
-  if (outAt <= inAt) return false;
-  const day = storeDayOf(inAt);
+  return stillOn(storeDayOf(inAt), inAt, outAt);
+}
+
+/** Whether a moment after the clock at `from`, which is of the working day `day`, is still that day. */
+function stillOn(day: string, from: number, at: number): boolean {
+  if (at <= from) return false;
   return (
-    storeDayOf(outAt) === day ||
-    (inNight(outAt) && storeDayOf(outAt) === addStoreDays(day, 1) && outAt - inAt < SHIFT_MAX_MS)
+    storeDayOf(at) === day ||
+    (inNight(at) && storeDayOf(at) === addStoreDays(day, 1) && at - from < SHIFT_MAX_MS)
   );
 }
 
@@ -39,12 +44,18 @@ export function workDays<T extends ShiftClock>(
   clocks: readonly T[],
 ): ReadonlyMap<string, readonly T[]> {
   const days = new Map<string, T[]>();
-  let lastIn: number | null = null;
+  type Dated = ShiftClock & { readonly day: string };
+  let last: Dated | null = null;
+  let lastIn: Dated | null = null;
   for (const clock of [...clocks].sort((a, b) => a.at - b.at)) {
-    if (clock.kind === 'in') lastIn = clock.at;
-    const day = storeDayOf(
-      clock.kind === 'out' && lastIn !== null && closesShift(lastIn, clock.at) ? lastIn : clock.at,
-    );
+    // Going home belongs with the clock in before it, coming back with the going home before it.
+    const before: Dated | null = clock.kind === 'out' ? lastIn : last?.kind === 'out' ? last : null;
+    const day: string =
+      before !== null && stillOn(before.day, before.at, clock.at)
+        ? before.day
+        : storeDayOf(clock.at);
+    last = { kind: clock.kind, at: clock.at, day };
+    if (clock.kind === 'in') lastIn = last;
     const of = days.get(day) ?? [];
     days.set(day, of);
     of.push(clock);
@@ -107,14 +118,16 @@ export function clocksNow<T extends ShiftClock & { readonly userId: string }>(
       if (now !== undefined || !inNight(at)) return now ?? [];
       const before = days.get(yesterday) ?? [];
       const last = before.at(-1);
-      return last !== undefined && (last.at >= start || shiftRunning(last, at)) ? before : [];
+      return last !== undefined && (last.at >= start || shiftRunning(last, at, yesterday))
+        ? before
+        : [];
     })
     .sort((a, b) => a.at - b.at);
 }
 
-/** Whether someone whose last clock this is, is still at work at `at`. */
-export function shiftRunning(last: ShiftClock, at: number): boolean {
-  return last.kind === 'in' && (last.at === at || closesShift(last.at, at));
+/** Whether someone whose last clock this is, of the working day `day`, is still at work at `at`. */
+export function shiftRunning(last: ShiftClock, at: number, day = storeDayOf(last.at)): boolean {
+  return last.kind === 'in' && (last.at === at || stillOn(day, last.at, at));
 }
 
 /** One person's working days that began before today and were never closed, oldest first. */
@@ -122,7 +135,7 @@ export function openDays(clocks: readonly ShiftClock[], at: number): readonly nu
   const today = storeDayOf(at);
   return [...workDays(clocks)].flatMap(([day, of]) => {
     const last = of.at(-1);
-    return day < today && last?.kind === 'in' && !shiftRunning(last, at) ? [last.at] : [];
+    return day < today && last?.kind === 'in' && !shiftRunning(last, at, day) ? [last.at] : [];
   });
 }
 
@@ -145,9 +158,11 @@ export function clockProblem(
       ? 'clockBeforeIn'
       : null;
   }
-  const ins = clocks.filter((clock) => clock.kind === 'in');
-  if (ins.some((clock) => closesShift(clock.at, added.at))) return null;
-  return ins.some((clock) => storeDayOf(clock.at) === day) ? 'clockBeforeIn' : null;
+  const ins = [...workDays(clocks)].flatMap(([of, own]) =>
+    own.filter((clock) => clock.kind === 'in').map((clock) => ({ of, at: clock.at })),
+  );
+  if (ins.some((clock) => stillOn(clock.of, clock.at, added.at))) return null;
+  return ins.some((clock) => clock.of === day) ? 'clockBeforeIn' : null;
 }
 
 /** The working day a clock is, or would be, part of beside the person's others. */
@@ -172,23 +187,30 @@ function sameClock(a: ShiftClock, b: ShiftClock): boolean {
 }
 
 /**
- * When a clock said to be at a time of a working day was: going home in the small hours is the
- * night after that day's clock in.
+ * When a clock said to be at a time of a day was, by the person's clocks around it: going home in
+ * the small hours is the night after that day's clock in, unless that night is still to come or it
+ * is the day before that was left open.
  */
 export function clockMoment(
   dayStart: number,
   minutes: number,
   kind: AttendanceKind,
-  dayClocks: readonly ShiftClock[],
+  clocks: readonly ShiftClock[],
+  now: number,
 ): number {
   const at = dayStart + minutes * 60_000;
   const next = at + 24 * HOUR_MS;
-  return kind === 'out' &&
-    minutes * 60_000 < NIGHT_END_MS &&
-    dayClocks.some((clock) => clock.kind === 'in' && closesShift(clock.at, next)) &&
-    !dayClocks.some((clock) => clock.kind === 'in' && closesShift(clock.at, at))
-    ? next
-    : at;
+  if (kind === 'in' || !inNight(at) || next > now) return at;
+  const day = storeDayOf(dayStart);
+  const closes = (out: number): boolean =>
+    clocks.some(
+      (clock) => clock.kind === 'in' && storeDayOf(clock.at) === day && closesShift(clock.at, out),
+    );
+  const leftOpen = (out: number): boolean => {
+    const last = clocks.filter((clock) => clock.at < out).at(-1);
+    return last?.kind === 'in' && closesShift(last.at, out);
+  };
+  return closes(next) && !closes(at) && (leftOpen(next) || !leftOpen(at)) ? next : at;
 }
 
 function byPerson<T extends { readonly userId: string }>(clocks: readonly T[]): readonly T[][] {

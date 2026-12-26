@@ -2535,6 +2535,7 @@ export interface SearchWords {
 
 export interface StaffDepartures {
   id: Generated<string>;
+  joinedAt: Int8 | null;
   leftAt: Int8;
   returnedAt: Int8 | null;
   rightsChanged: Generated<boolean>;
@@ -2633,6 +2634,7 @@ export interface Users {
 }
 
 export interface UserStores {
+  joinedAt: Int8 | null;
   storeId: string;
   tenantId: string;
   userId: string;

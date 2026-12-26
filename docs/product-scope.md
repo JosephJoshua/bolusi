@@ -1086,6 +1086,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   Commission is kept only up to what a device that missed those changes can have shown;
   above it the pay is refused, also when it counted work the server refused (Joseph,
   2026-12-24).
+  Cash handed over as kasbon or bonus to someone who had left, unheard by that device, is kept
+  and shown the same way; a device that had read that they left is refused (2026-12-26).
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -1563,6 +1565,14 @@ Agreed with the owner on 2026-12-10.
   added by hand is refused when it puts "Pulang" before "Masuk" or repeats one at the same minute.
   "Tambah absen" also takes someone with no clock that day. On the PC the clock's photo comes from
   the webcam or a phone, never a file; without either, staff use "Lupa absen".
+- **Moves, leavers and corrections (2026-12-26):** a store asks nothing of the days someone also
+  worked at another store, from when they joined it to when they left it, and judges the days before
+  as always; where nobody recorded when they joined, all of the time before counts as there. Whoever
+  left, deactivated or moved, keeps their missing days and leave up to the day they left, and nothing
+  after it. A clock is far by the store's spot when it was made, or by the present spot where that is
+  nearer. A "Masuk" before 04.00 after a "Pulang" of the evening before, within 16 hours, is still
+  that evening. A day off is never late, also when it was set after they came in. A forgotten clock
+  someone asked for before they left can still be approved, and one of a day they worked still added.
 
 ## Bookings and the technician queue (2026-12-16)
 
@@ -2234,6 +2244,10 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
   their last pay as it does for someone deactivated, but expects neither attendance nor a month's pay
   for the time they work elsewhere. Their own phone gets nothing new from it. What they made there
   before leaving and synced later waits in Perlu dicek.
+- **Someone who works at several stores** is changed, and gets a PIN or an unlock, only from the main
+  owner or an owner of all those stores. Another owner sees their page with who can (2026-12-26).
+- **A discount made offline before a role change** waits for the owner like a sale does, whether the
+  right removed meanwhile was for the sale or only for the discount (2026-12-26).
 
 ## Barang, Belanja and Gudang: prices and losses (2026-12-25)
 

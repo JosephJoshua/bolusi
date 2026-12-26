@@ -3,7 +3,7 @@
 // The mirrors are OVERWRITTEN wholesale (users/roles/grants) — the bundle is the truth, no fold, no
 // merge, no conflicts (03-state-machines §6). The ONE exception is `user_pin_verifiers`, which
 // merges by the §5.3 greatest-`asOf` rule against any local write, so a PIN changed offline on this
-// device is not clobbered by a staler bundle snapshot. Verifier minimization is already done by the
+// device is not clobbered by a staler bundle snapshot while it waits to be sent. Verifier minimization is already done by the
 // server (bundle.ts) — only this store's active users carry a verifier — so this persists what the
 // bundle contains and DELETES the rest (deactivation / unassignment remove the verifier, §5.2).
 //
@@ -22,6 +22,7 @@ import {
   FIRST_PIN_USER_META_KEY,
   PERSONAL_USER_META_KEY,
   PIN_HOLDERS_META_KEY,
+  STAFF_OTHER_STORES_META_KEY,
   STAFF_WHEREABOUTS_META_KEY,
   readMeta,
   IDLE_LOCK_SECONDS_META_KEY,
@@ -37,7 +38,7 @@ import {
   writeVerifier,
   type DirectoryGrantRow,
 } from './repo.js';
-import { deletePendingVerifiers } from './pin-flows.js';
+import { deletePendingVerifiers, hasPendingVerifier } from './pin-flows.js';
 import {
   assertVerifierInBounds,
   chooseEffectiveVerifier,
@@ -113,8 +114,21 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
     JSON.stringify(
       Object.fromEntries(
         bundle.users
-          .filter((user) => user.away !== undefined || user.elsewhereUntil !== undefined)
-          .map(({ id, away, elsewhereUntil }) => [id, { away, elsewhereUntil }]),
+          .filter(
+            ({ away, excused, elsewhereUntil }) =>
+              away !== undefined || excused !== undefined || elsewhereUntil !== undefined,
+          )
+          .map(({ id, away, excused, elsewhereUntil }) => [id, { away, excused, elsewhereUntil }]),
+      ),
+    ),
+  );
+
+  await writeMeta(
+    db,
+    STAFF_OTHER_STORES_META_KEY,
+    JSON.stringify(
+      Object.fromEntries(
+        bundle.users.flatMap(({ id, alsoAt = [] }) => (alsoAt.length === 0 ? [] : [[id, alsoAt]])),
       ),
     ),
   );
@@ -158,6 +172,10 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
  * phone keeps it. That PIN has not reached the server yet (its upload waits for the next contact);
  * deleting it would leave the person with no PIN anywhere.
  *
+ * A PIN made here stands over the server's only while its upload waits. Once the server answered,
+ * its own is the PIN, even when it did not take a newer one from here: that one would keep this
+ * device apart from every other for good.
+ *
  * And once the server has a PIN for the owner who enrolled this phone, their right to make their own
  * first PIN here ends (`FIRST_PIN_USER_META_KEY`), so it cannot outlive its purpose.
  */
@@ -180,7 +198,9 @@ async function applyVerifiers<DB>(db: Kysely<DB>, bundle: DeviceBundle): Promise
     if (user.id === firstPinUser) await deleteMeta(db, FIRST_PIN_USER_META_KEY);
     assertVerifierInBounds(user.pinVerifier); // SEC-AUTH-01 — re-check on the device, defence in depth
     const existing = await readVerifier(db, user.id);
-    const winner = chooseEffectiveVerifier(existing, user.pinVerifier);
+    const answered =
+      existing?.asOf.deviceId === thisDevice && !(await hasPendingVerifier(db, user.id));
+    const winner = chooseEffectiveVerifier(answered ? null : existing, user.pinVerifier);
     if (winner !== null) {
       await writeVerifier(db, user.id, winner);
       keep.add(user.id);
