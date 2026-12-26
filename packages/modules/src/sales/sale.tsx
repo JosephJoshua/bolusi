@@ -16,7 +16,10 @@ import { tm } from '../money/i18n.js';
 import { cashRounding } from './cash-rounding.js';
 import {
   followDue,
+  holdsTyped,
+  moneyInHand,
   newPaymentLine,
+  NO_METHOD,
   paymentEntry,
   pickedAccount,
   rupiah,
@@ -24,7 +27,7 @@ import {
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
-import { qrAmountOk, useQrisCheckout, type QrisCheckout } from '../money/qris-hooks.js';
+import { qrAmountOk, qrStands, useQrisCheckout, type QrisCheckout } from '../money/qris-hooks.js';
 import { canSimulateQris, type QrisPort } from '../money/qris.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
@@ -148,7 +151,9 @@ export interface CartExchange {
   readonly left: number;
   /** What the customer pays for the rest of the cart, rounding in it; null while prices load. */
   readonly due: number | null;
-  /** `left` is more than this person may give back, so the cart cannot be saved yet. */
+  /** How much less than their worth the cart comes to, what came off a bon with it; 0 when none. */
+  readonly rest: number;
+  /** `rest` is more than this person may take off a sale, so the cart cannot be saved yet. */
   readonly blocked: boolean;
   /** Lets go of the exchange: an ordinary cart again. */
   readonly detach: () => void;
@@ -157,6 +162,11 @@ export interface CartExchange {
 export interface Sale {
   readonly customer: SaleCustomerRow | null;
   readonly setCustomer: (customer: SaleCustomerRow | null) => void;
+  /**
+   * Opens the customer pick, or says why it stays shut: another customer's prices would change the
+   * total under a QR already shown or paid.
+   */
+  readonly pickCustomer: (open: () => void) => void;
   /** The category the customer buys at, Umum's until the list loads. */
   readonly categoryId: string | null;
   readonly categoryName: string;
@@ -234,6 +244,8 @@ export interface Sale {
   readonly heldByQr: boolean;
   /** Paid or being paid by QR, or its discount waiting: no line may change. */
   readonly locked: boolean;
+  /** Why the cart takes no change now; null while it does. */
+  readonly lockedText: string | null;
   readonly accounts: readonly PaymentAccountRow[];
   /** Everything is in: a cart, every price, and payments of exactly the total. */
   readonly ready: boolean;
@@ -254,6 +266,8 @@ export interface Sale {
    * puts it back, for a barcode a scanner typed into one of those fields.
    */
   readonly mark: () => () => void;
+  /** Counts the times `mark` put the fields back, so each drops the text it was showing. */
+  readonly putBacks: number;
   /** Clears everything for the next customer. */
   readonly startNew: () => void;
   /** "Kosongkan keranjang": the cart wiped before it was paid, which stays on record. */
@@ -570,21 +584,36 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const swapped = Math.min(exchange?.credit ?? 0, Math.max(0, (total ?? 0) - paidByQr));
   const swapLeft =
     exchange === null || total === null || cart.length === 0 ? 0 : exchange.credit - swapped;
+  // Goods worth less than what came back take the difference off the old sale, whether it was paid
+  // or still on bon: the server weighs all of it as a refund (rules.ts, `requireSwapWithinLimit`).
+  const swapRest =
+    exchange === null || total === null || cart.length === 0
+      ? 0
+      : Math.max(0, exchange.credit + exchange.offBon - (exchange.rounding ?? 0) - total);
   const refunds = money.hasPermission(MONEY_PERMISSION.refund);
   const swapBlocked =
-    swapLeft > 0 &&
-    asksApproval(refunds, refunds ? money.limitOf(MONEY_PERMISSION.refund) : null, swapLeft);
-  // What the counter typed as paid now, or shows a QR for: money in hand, never let go for bon.
-  const typedPaid = (typedLines ?? [])
-    .filter((line) =>
-      line.qr === undefined ? line.amountTyped === true : recorded?.has(line.qr.id) !== true,
-    )
-    .reduce((sum, line) => sum + (rupiah(line.amount) ?? 0), 0);
+    swapRest > 0 &&
+    asksApproval(refunds, refunds ? money.limitOf(MONEY_PERMISSION.refund) : null, swapRest);
+  // "Titipan": what the customer left with this store pays like any method, up to what is left.
+  const deposit: PaymentDeposit | null =
+    customer !== null && termsNow !== null && termsNow.deposit > 0
+      ? { customerId: customer.id, left: termsNow.deposit }
+      : null;
+  // What the counter took now, or shows a QR for: money in hand, never let go for bon. Beside
+  // another line each amount was set on purpose, once its method is picked.
+  const beforeBon = Math.max(0, (total ?? 0) - paidByQr - swapped);
+  const typedPaid = (typedLines ?? []).reduce((sum, line) => {
+    const amount = rupiah(line.amount) ?? 0;
+    if (line.qr !== undefined && recorded?.has(line.qr.id) === true) return sum;
+    if (line.qr !== undefined && qrStands(checkout?.id, line.qr.id, recorded)) return sum + amount;
+    const set = typedLines !== null && typedLines.length > 1 && line.account !== NO_METHOD;
+    return sum + (set ? amount : moneyInHand(line, deposit, beforeBon));
+  }, 0);
   const bonNow = bonState(
     bonDraft,
     termsNow,
     customer !== null && (customer.phone ?? '').trim() !== '',
-    total === null ? null : Math.max(0, total - paidByQr - swapped),
+    total === null ? null : beforeBon,
     runtime.hasPermission(SALES_PERMISSION.setCustomerCategory),
     typedPaid,
   );
@@ -595,11 +624,6 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     bonNow.status === 'ok';
   const due = Math.max(0, (total ?? 0) - paidByQr - swapped - bonNow.applied);
 
-  // "Titipan": what the customer left with this store pays like any method, up to what is left.
-  const deposit: PaymentDeposit | null =
-    customer !== null && termsNow !== null && termsNow.deposit > 0
-      ? { customerId: customer.id, left: termsNow.deposit }
-      : null;
   // One line follows what is due as the cart changes, until its amount is typed (`followDue`).
   const qris = useQrisCheckout({
     port: money.qris,
@@ -651,9 +675,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     ? 'sales.checkout.lockedSaving'
     : !locked
       ? null
-      : heldByQr
-        ? 'sales.checkout.lockedPaid'
-        : 'sales.checkout.lockedDiscount';
+      : lockedKey(heldByQr, qris.blocking > 0);
   /** Puts goods in the cart; a locked one says why it cannot take them. */
   const putIn = (update: (all: readonly CartLine[]) => readonly CartLine[]): boolean => {
     if (lock.current !== null) {
@@ -1129,6 +1151,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     }
   };
 
+  const [putBacks, setPutBacks] = useState(0);
   const mark = (): (() => void) => {
     const kept = rung.current;
     return () => {
@@ -1137,13 +1160,19 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       setLines(typedLines);
       setDiscountDraft(discountDraft);
       setBonDraft(bonDraft);
+      setPutBacks((n) => n + 1);
     };
   };
 
   return {
     customer,
     // Only what the cart keeps: a row from the list carries its category's name besides.
+    pickCustomer: (open) => {
+      if (!heldByQr) open();
+      else toast?.({ message: tsales(lockedKey(true, qris.blocking > 0)), tone: 'neutral' });
+    },
     setCustomer: (picked) => {
+      if (heldByQr && picked?.id !== customer?.id) return;
       // Bon is the customer's own: another customer starts without it (as without a quote, which
       // `quoteShown` keeps to its own).
       if (picked?.id !== customer?.id) setBonDraft(NO_BON);
@@ -1170,7 +1199,16 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       limit: termsNow?.bonLimit ?? 0,
       owed: termsNow?.bonOwed ?? 0,
       overdue: termsNow?.bonOverdue ?? 0,
-      setOn: (on) => setBonDraft({ on, amount: null }),
+      // Beside cash or a code typed on a line that follows what is due, the bon keeps its amount
+      // while that is corrected: it would otherwise move with every key.
+      setOn: (on) =>
+        setBonDraft({
+          on,
+          amount:
+            on && holdsTyped(typedLines ?? []) && typedPaid > 0
+              ? Math.min(beforeBon - typedPaid, bonNow.room ?? 0) || null
+              : null,
+        }),
       setAmount: (amount) => setBonDraft({ on: true, amount }),
     },
     add: (pick) =>
@@ -1209,6 +1247,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     },
     heldByQr,
     locked,
+    lockedText: locked ? tsales(lockedKey(heldByQr, qris.blocking > 0)) : null,
     accounts,
     ready,
     touched: cart.length > 0 || customer !== null || exchange !== null,
@@ -1218,6 +1257,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     done,
     cartKey,
     mark,
+    putBacks,
     startNew,
     emptyCart,
     held,
@@ -1233,6 +1273,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             draft: exchange,
             pays: swapped,
             left: swapLeft,
+            rest: swapRest,
             due: total === null ? null : due + rounding,
             blocked: swapBlocked,
             detach: () => setExchange(null),
@@ -1244,6 +1285,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     quoteSaved,
     closeQuoteSaved: () => setQuoteSaved(null),
   };
+}
+
+/** Why a locked cart takes no change: a QR still to be paid, one paid, or a discount asked for. */
+function lockedKey(heldByQr: boolean, unpaidQr: boolean): SalesKey {
+  if (!heldByQr) return 'sales.checkout.lockedDiscount';
+  return unpaidQr ? 'sales.checkout.lockedQr' : 'sales.checkout.lockedPaid';
 }
 
 /** The discount a quote promised, as the cart starts from it. */
@@ -1297,43 +1344,78 @@ export function paidUpByQr(total: number | null, paidByQr: number, sameCart: boo
 }
 
 /**
- * The line over the save: the change to give, else what the customer pays now, so the amount and (for a QR) the way it is taken are
- * read where the button is pressed, never scrolled away above it.
+ * What stands over the save: what the customer pays now, what stays on bon and the change to give, or
+ * the way a QR is taken, so it is read where the button is pressed, never scrolled away above it. A
+ * line each, so an amount never breaks at a large font.
  */
 export function checkoutLine(sale: Sale): string | undefined {
   const swap = sale.exchange;
+  // What the customer does not hand over now: on bon, paid by QR already, or by goods brought back.
+  const beside = sale.bon.applied + sale.payment.paidByQr + (swap?.pays ?? 0);
+  const bon =
+    sale.bon.applied === 0
+      ? null
+      : tsales('sales.checkout.allBon', { amount: formatMoney(sale.bon.applied) });
+  const lines = (...facts: readonly (string | null)[]): string =>
+    facts.filter((fact) => fact !== null).join('\n');
   // The change to hand back, once it is all paid: said over the save so it is never below the fold.
   // With what it comes to, so the counter checks both as the money is handed back.
   if (sale.ready && sale.payment.entry.change > 0 && sale.total !== null) {
-    return joinFactsWhole([
-      tsales(swap === null ? 'sales.checkout.dueLine' : 'sales.checkout.dueNowLine', {
-        amount: formatMoney(sale.total + sale.rounding - (swap?.pays ?? 0)),
+    return lines(
+      tsales(beside === 0 ? 'sales.checkout.dueLine' : 'sales.checkout.dueNowLine', {
+        amount: formatMoney(sale.total + sale.rounding - beside),
       }),
+      bon,
       tsales('sales.checkout.changeLine', { amount: formatMoney(sale.payment.entry.change) }),
-    ]);
+    );
   }
   if (sale.total === null) return undefined;
+  if (cashBesideBon(sale)) return undefined;
   // Paid in full by QR already: the total stands in the cart and the hint says it is paid.
-  if (sale.ready && sale.payment.paidByQr === sale.total) return undefined;
+  if (sale.ready && sale.payment.paidByQr >= sale.total) return undefined;
   // Nothing to say of money until something replaces the goods brought back.
   if (swap !== null && sale.lines.length === 0) return undefined;
+  if (swap !== null && swap.blocked) return undefined;
   if (swap !== null && swap.left > 0) {
-    return swap.blocked
-      ? undefined
-      : tsales('sales.exchange.giveBack', { amount: formatMoney(swap.left) });
+    return tsales('sales.exchange.giveBack', { amount: formatMoney(swap.left) });
   }
-  const now = sale.total + sale.rounding - sale.bon.applied - (swap?.pays ?? 0);
-  if (swap !== null && now === 0) return tsales('sales.exchange.covered');
+  const { paidByQr } = sale.payment;
+  const now = Math.max(
+    0,
+    sale.total + sale.rounding - sale.bon.applied - (swap?.pays ?? 0) - paidByQr,
+  );
+  if (swap !== null && now === 0 && sale.bon.applied === 0) {
+    return tsales('sales.exchange.covered');
+  }
   const amount = formatMoney(now);
   const qrLine = sale.payment.lines.find((line) => line.key === sale.payment.nextQr);
   if (qrLine !== undefined) {
     const method =
       sale.accounts.find((account) => `account:${account.id}` === qrLine.account)?.name ?? 'QRIS';
-    return tsales('sales.checkout.qrLine', { amount, method: joinFactsWhole([method]) });
+    return tsales('sales.checkout.qrLine', {
+      // Its own part where the rest is paid another way.
+      amount: formatMoney(rupiah(qrLine.amount) ?? now),
+      method: joinFactsWhole([method]),
+    });
   }
-  return sale.bon.applied > 0 || (swap !== null && swap.pays > 0)
-    ? tsales('sales.checkout.dueNowLine', { amount })
+  if (now === 0 && bon !== null) return bon;
+  return beside > 0
+    ? lines(tsales('sales.checkout.dueNowLine', { amount }), bon)
     : tsales('sales.checkout.dueLine', { amount });
+}
+
+/**
+ * Cash is in the box while bon takes all there is to pay: that cash would be recorded nowhere, so
+ * the bon comes down first.
+ */
+function cashBesideBon(sale: Pick<Sale, 'payment' | 'bon' | 'ready'>): boolean {
+  const { lines, entry } = sale.payment;
+  return (
+    !sale.ready &&
+    sale.bon.applied > 0 &&
+    (entry.overpaid > 0 || entry.paid === 0) &&
+    lines.some((line) => (rupiah(line.tendered) ?? 0) > 0)
+  );
 }
 
 /** What saving does, where the cart does not show it: an exchange whose rest goes on bon. */
@@ -1367,6 +1449,10 @@ export function saleHintKey(
     default:
       break;
   }
+  // Neither is put right by the bon: said first.
+  if (sale.exchange?.blocked === true) return 'sales.exchange.cheaperNext';
+  // A QR the customer can still pay: it is paid, or cancelled, before anything else.
+  if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
   switch (sale.bon.status) {
     case 'empty':
       return 'sales.hint.bonEmpty';
@@ -1377,7 +1463,6 @@ export function saleHintKey(
     default:
       break;
   }
-  if (sale.exchange?.blocked === true) return 'sales.exchange.cheaper';
   if (sale.ready) {
     if (sale.payment.paidByQr > sale.total) return 'sales.hint.paidTwice';
     // Paid in full by QR already (a cart carried on, or paid here): nothing more is taken.
@@ -1385,13 +1470,12 @@ export function saleHintKey(
       return 'sales.hint.paidByQr';
     return readyHintKey(sale);
   }
-  // A QR the customer can still pay: it is paid, or cancelled, before anything else.
-  if (sale.payment.qris.blocking > 0) return 'sales.hint.qrOpen';
   if (sale.payment.qris.pending > 0) return 'sales.hint.qrComing';
   if (sale.total < sale.payment.paidByQr) return 'sales.hint.belowPaid';
   const problems = Object.values(sale.payment.entry.problems);
   if (problems.includes('pick')) return 'sales.hint.pick';
   if (problems.includes('deposit')) return 'sales.hint.depositOver';
+  if (cashBesideBon(sale)) return 'sales.hint.cashBesideBon';
   // Too much in: taking some off, not filling more in, is what is left to do.
   if (sale.payment.entry.overpaid > 0) return 'sales.hint.overpaid';
   if (problems.includes('qr')) return 'sales.hint.showQr';
@@ -1414,11 +1498,23 @@ export function saleHint(
   if (key === null || key === 'sales.hint.showQr') return null;
   const { entry } = sale.payment;
   // Something is in, not all of it: say how much is missing.
-  if (key === 'sales.hint.payment' && entry.remaining > 0 && entry.payments.length > 0) {
+  if (
+    key === 'sales.hint.payment' &&
+    entry.remaining > 0 &&
+    (entry.payments.length > 0 || sale.payment.paidByQr > 0)
+  ) {
     return tsales('sales.hint.short', { amount: formatMoney(entry.remaining) });
   }
-  if (key === 'sales.exchange.cheaper') {
-    return tsales(key, { amount: formatMoney(sale.exchange?.left ?? 0) });
+  if (key === 'sales.hint.cashBesideBon') {
+    // What is in hand beyond what the bon leaves to pay; cash counted out short of its line is only that.
+    const inHand = sale.payment.lines.reduce((sum, line) => {
+      const amount = rupiah(line.amount) ?? 0;
+      const cash = rupiah(line.tendered) ?? 0;
+      return sum + (cash > 0 && (amount === 0 || cash < amount) ? cash : amount);
+    }, 0);
+    const over = inHand - Math.max(0, entry.paid - entry.overpaid);
+    const bon = sale.bon.applied - over;
+    return bon > 0 ? tsales(key, { amount: formatMoney(bon) }) : tsales('sales.hint.cashNoBon');
   }
   return tsales(key);
 }
@@ -1587,7 +1683,7 @@ export function useNewCustomer(
 
 /**
  * The checkout's main button: what is left to do. A discount still to be asked for, then a QR still
- * to be shown, take the save's place; else it saves once everything is in.
+ * to be shown or paid, take the save's place; else it saves once everything is in.
  */
 export function saleNextStep(sale: Sale): {
   readonly label: string;
@@ -1597,10 +1693,24 @@ export function saleNextStep(sale: Sale): {
   if (sale.discount.needsAsk) {
     return { label: tsales('sales.discount.ask'), run: sale.discount.ask, disabled: false };
   }
-  const qr = sale.payment.nextQr;
-  if (qr !== null) {
-    return { label: tm('money.qris.show'), run: () => sale.payment.qris.show(qr), disabled: false };
-  }
+  const { nextQr, lines, entry, qris } = sale.payment;
+  // A QR the customer can still pay is seen to first, where it is also cancelled.
+  const waiting =
+    qris.blocking === 0
+      ? undefined
+      : lines.find(
+          (line) => entry.problems[line.key] === 'qr' && qris.qrAccounts.has(line.account ?? ''),
+        );
+  const stray = qris.blocking === 0 ? undefined : qris.unresolved.find((one) => !one.cancelling);
+  const show =
+    nextQr !== null
+      ? () => qris.show(nextQr)
+      : stray !== undefined
+        ? () => qris.showAgain(stray.charge.id)
+        : waiting !== undefined
+          ? () => qris.show(waiting.key)
+          : null;
+  if (show !== null) return { label: tm('money.qris.show'), run: show, disabled: false };
   return { label: tsales('sales.checkout.save'), run: sale.submit, disabled: !sale.ready };
 }
 

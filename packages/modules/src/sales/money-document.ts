@@ -36,6 +36,44 @@ function checkoutQuery(
     .executeTakeFirst();
 }
 
+/**
+ * The swaps ("Tukar barang") out of one sale, or the one that paid for another: what the pieces were
+ * worth, and how much less the goods taken instead cost. Weighed before cash rounding, which either
+ * sale may have had: a piece swapped for the same piece leaves nothing.
+ */
+export async function swapsOf(
+  db: Kysely<SalesDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  side: { readonly from: string } | { readonly to: string },
+): Promise<{ readonly from: string; readonly worth: number; readonly rest: number }[]> {
+  const rows = await db
+    .selectFrom('salesReturns as back')
+    .innerJoin('salesSales as taken', 'taken.id', 'back.exchangeSaleId')
+    .innerJoin('salesSales as given', 'given.id', 'back.saleId')
+    .select([
+      'back.saleId as from',
+      'back.amount as worth',
+      'taken.total as total',
+      'taken.rounding as rounding',
+      'given.rounding as givenRounding',
+    ])
+    .where('back.tenantId', '=', scope.tenantId)
+    .where('back.storeId', '=', scope.storeId)
+    .$if('from' in side, (qb) => qb.where('back.saleId', '=', (side as { from: string }).from))
+    .$if('to' in side, (qb) => qb.where('back.exchangeSaleId', '=', (side as { to: string }).to))
+    .execute();
+  return rows.map((row) => ({
+    from: row.from,
+    worth: Number(row.worth),
+    rest: Math.max(
+      0,
+      Number(row.worth) -
+        Math.max(0, Number(row.givenRounding)) -
+        (Number(row.total) - Number(row.rounding)),
+    ),
+  }));
+}
+
 export const salesMoneyDocument: MoneyDocumentSource = {
   entityType: SALES_SALE_ENTITY,
 
@@ -97,6 +135,13 @@ export const salesMoneyDocument: MoneyDocumentSource = {
       .where('exchangeSaleId', 'is not', null)
       .executeTakeFirst();
     return Number(row?.off ?? 0);
+  },
+
+  async exchangeRest(db, lookup) {
+    const swaps = await swapsOf(db as unknown as Kysely<SalesDatabase>, lookup, {
+      from: lookup.documentId,
+    });
+    return swaps.reduce((sum, swap) => sum + swap.rest, 0);
   },
 
   async exchangedFrom(db, lookup) {

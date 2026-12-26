@@ -1048,10 +1048,13 @@ async function overdrawnAccounts(
       net.set(row.account, Number(row.net));
     }
   }
+  // Goods brought back that paid for it have no account of their own: their worth goes back as cash,
+  // unless a later swap moved it on.
+  const swapped = await givenBackAndPaidIn(db, storeId, document, SYSTEM_ACCOUNT.exchangedSale);
   for (const { account, amount } of outgoing) net.set(account, (net.get(account) ?? 0) - amount);
   let overdrawn = 0;
   for (const value of net.values()) overdrawn += Math.max(0, -value);
-  return overdrawn;
+  return Math.max(0, overdrawn - Math.max(0, swapped.paidIn - swapped.refunded));
 }
 
 async function entryExists(db: Db, id: string): Promise<boolean> {
@@ -1438,6 +1441,14 @@ export interface TakenOffChange {
   readonly voiding?: { readonly id: string; readonly amount: number; readonly account: string };
 }
 
+interface TakenOffScope {
+  readonly tenantId: string;
+  readonly storeId: string;
+  readonly at: number;
+  /** Counts every refund of a deposit, not only those of the store day of `at`. */
+  readonly everyDay?: boolean;
+}
+
 /**
  * Everything taken off a document that its refund limit counts, `change` (the op being judged, at
  * `scope.at`) included: charge reductions, voided payments (`voidedOffDocument`) and refunds beyond what the
@@ -1451,7 +1462,7 @@ export interface TakenOffChange {
 export async function takenOffDocument(
   db: Db,
   sources: MoneyDocumentSources,
-  scope: { readonly tenantId: string; readonly storeId: string; readonly at: number },
+  scope: TakenOffScope,
   document: { readonly kind: string; readonly id: string },
   change: TakenOffChange,
 ): Promise<number> {
@@ -1484,11 +1495,38 @@ async function chargedInFull(
   return (await documentTotal(db, lookup.storeId, document, 'charge_recorded')) >= expected.amount;
 }
 
+/**
+ * What went back out of a customer's deposit in the store day of `at` (its last one with a refund
+ * when `at` is no moment, for a request). A customer keeps one deposit for good, so counting every
+ * refund it ever had would end a limited role's say on it.
+ */
+async function depositRefundsToday(
+  db: Db,
+  storeId: string,
+  documentId: string,
+  at: number,
+): Promise<number> {
+  const rows = await db
+    .selectFrom('moneyEntries')
+    .select(['amount', 'createdAt'])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'refund_paid')
+    .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
+    .where('documentId', '=', documentId)
+    .execute();
+  const last = Math.max(0, ...rows.map((row) => Number(row.createdAt)));
+  const { start } = storeDayBounds(at === Number.MAX_SAFE_INTEGER ? last : at);
+  return rows.reduce(
+    (sum, row) => (Number(row.createdAt) >= start ? sum + Number(row.amount) : sum),
+    0,
+  );
+}
+
 /** `takenOffDocument` for the one document, whatever it was swapped with. */
 async function takenOffAlone(
   db: Db,
   sources: MoneyDocumentSources,
-  scope: { readonly tenantId: string; readonly storeId: string; readonly at: number },
+  scope: TakenOffScope,
   document: { readonly kind: string; readonly id: string },
   change: TakenOffChange,
 ): Promise<number> {
@@ -1498,7 +1536,10 @@ async function takenOffAlone(
   const voided = change.voiding?.amount ?? 0;
   const source = sources[document.kind];
   const lookup = { tenantId: scope.tenantId, storeId: store, documentId: document.id };
-  const refunds = (await documentTotal(db, store, document, 'refund_paid')) + refunded;
+  const refunds =
+    (document.kind === DEPOSIT_DOCUMENT_KIND
+      ? await depositRefundsToday(db, store, document.id, scope.everyDay === true ? 0 : scope.at)
+      : await documentTotal(db, store, document, 'refund_paid')) + refunded;
   const balance = (await documentBalance(db, store, document)) - reduced + refunded + voided;
   const outgoing = [change.refund, change.voiding].filter((move) => move !== undefined);
   const refundsCounted =
@@ -1883,15 +1924,21 @@ export function createMoneyRules(
   }
 
   const takenOffBy = (
-    db: Db,
+    ctx: Pick<Parameters<Rule>[1], 'db' | 'deviceSyncedAt'>,
     op: SignedOperation,
     document: { readonly kind: string; readonly id: string },
     change: TakenOffChange,
   ) =>
     takenOffDocument(
-      db,
+      ctx.db,
       sources,
-      { tenantId: op.tenantId, storeId: storeOf(op), at: op.timestamp },
+      {
+        tenantId: op.tenantId,
+        storeId: storeOf(op),
+        at: op.timestamp,
+        // Stamped before the phone's last sync, a clock was turned back: no day of its own then.
+        everyDay: op.timestamp < (ctx.deviceSyncedAt ?? 0) - 86_400_000,
+      },
       document,
       change,
     );
@@ -1959,7 +2006,7 @@ export function createMoneyRules(
     if (ctx.bySystem === true) return;
     const unheard = happened ? await unheardReductions(db, ctx, store, document) : [];
     const takenOff =
-      (await takenOffBy(db, op, document, { reduced: amount })) -
+      (await takenOffBy(ctx, op, document, { reduced: amount })) -
       unheard.reduce((sum, row) => sum + row.amount, 0);
     await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff);
   };
@@ -2453,7 +2500,6 @@ export function createMoneyRules(
         details: { field: 'account', issue: 'no deposit paid this document' },
       });
     }
-    const waiting = await exchangeWaiting(db, op, document, { source, lookup });
     // Its value moving on to the goods taken instead: whoever sells does it, no money leaves.
     if (account === SYSTEM_ACCOUNT.exchangedSale || exchangeTo !== undefined) {
       if (account !== SYSTEM_ACCOUNT.exchangedSale) throw notExchanged(0);
@@ -2507,7 +2553,7 @@ export function createMoneyRules(
       }
       // Pieces came back to be swapped, and the new goods did not take all their value: handing
       // money out for them instead is a refund, decided as one.
-      if (waiting > 0) {
+      if (((await source.exchangeRest?.(db as unknown as Kysely<never>, lookup)) ?? 0) > 0) {
         return refuse('refundAboveCredit', {
           code: 'PERMISSION_DENIED',
           details: {
@@ -2557,7 +2603,7 @@ export function createMoneyRules(
     if (counterRefusal === null) return;
     if (!(await holdsPermission(op.userId, MONEY_PERMISSION.refund))) throw counterRefusal;
     // A limited role (a manager): everything taken off the document, this with it, within limit.
-    const takenOff = await takenOffBy(db, op, document, { refund: { account, amount } });
+    const takenOff = await takenOffBy(ctx, op, document, { refund: { account, amount } });
     await requireWithinLimit(op, ctx, MONEY_PERMISSION.refund, takenOff - unseen);
   };
 

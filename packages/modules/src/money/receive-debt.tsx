@@ -11,8 +11,18 @@ import type { MoneyDocument } from './documents.js';
 import type { NamedBalance } from './kas.js';
 import { allocatePayments, debtPayment, type DebtPayment } from './kas.js';
 import { tm } from './i18n.js';
-import { newPaymentLine, type PaymentDeposit, type PaymentLine } from './payment-entry.js';
-import { pendingQrPayments, useQrisCheckout, type QrisCheckout } from './qris-hooks.js';
+import {
+  newPaymentLine,
+  type PaymentDeposit,
+  type PaymentEntry,
+  type PaymentLine,
+} from './payment-entry.js';
+import {
+  pendingQrPayments,
+  useQrisCheckout,
+  useQrisConnections,
+  type QrisCheckout,
+} from './qris-hooks.js';
 import type { PaymentAccountRow } from './queries.js';
 import { useCashDrawer, useDrawerHere } from './drawers.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
@@ -52,8 +62,8 @@ export interface DebtReceipt extends DebtPayment {
 
 /**
  * Several debts of one customer are paid together, oldest first (`allocatePayments`). A QR from
- * Xendit pays one document, so over several a QRIS line is recorded by hand, as Cocokkan mutasi
- * then checks it; one debt keeps its QR.
+ * Xendit pays one document, so over several its methods are not offered: a payment nobody made would
+ * else be booked as received. One debt keeps its QR.
  */
 export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
   const runtime = useMoneyRuntime();
@@ -103,8 +113,12 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     recorded,
     newId: () => runtime.newId(),
   });
-  const accountRows: readonly PaymentAccountRow[] =
-    accounts.status === 'ready' ? accounts.data : [];
+  // Over several debts a method that takes a QR is left out: no QR could be shown for it.
+  const connections = useQrisConnections(several ? runtime.qris : undefined);
+  const byQr = connections.status === 'ready' ? connections.connections : [];
+  const accountRows: readonly PaymentAccountRow[] = (
+    accounts.status === 'ready' ? accounts.data : []
+  ).filter((row) => !byQr.some((one) => one.accountId === row.id));
   const payment = debtPayment(
     owed,
     qris.lines,
@@ -144,16 +158,19 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     inputs,
     hint:
       // Too much is said once, under the payment; a method still to pick, here.
-      paidByQr || inputs !== null || payment.entry.overpaid > 0
-        ? null
-        : Object.values(payment.entry.problems).includes('pick')
-          ? tm('money.pay.problem.pick')
-          : Object.values(payment.entry.problems).includes('qr')
-            ? tm('money.receive.waitQr')
-            : payment.entry.blocked
-              ? tm('money.qris.blockedHint')
-              : tm('money.receive.hint'),
+      paidByQr || inputs !== null || payment.entry.overpaid > 0 ? null : receiveHint(payment.entry),
   };
+}
+
+/** What to do next, one thing at a time, while the payment cannot be taken. */
+function receiveHint(entry: PaymentEntry): string {
+  const problems = Object.values(entry.problems);
+  if (problems.includes('pick')) return tm('money.pay.problem.pick');
+  if (problems.includes('qr')) return tm('money.receive.waitQr');
+  if (entry.blocked) return tm('money.qris.blockedHint');
+  if (problems.includes('tendered')) return tm('money.receive.tendered');
+  if (problems.includes('reference')) return tm('money.receive.reference');
+  return tm('money.receive.hint');
 }
 
 /**

@@ -181,6 +181,12 @@ const exchange = (w: World, saleId: string, role: DemoRepairRole, qty = 1) =>
       payments: cash(120_000 - qty * PRICE),
     },
   });
+/** One piece swapped for a charger that costs no more, so nothing is paid. */
+const exchangeFree = (w: World, saleId: string, role: DemoRepairRole) =>
+  w.sales(role).run('exchangeSale', {
+    back: { saleId, ...back(w, 1) },
+    sale: { customerId: null, lines: [{ itemId: w.charger, qty: 1 }], payments: [] },
+  });
 /** Money an owner hands back on a sale whose goods stay with the customer. */
 const goodwill = (w: World, sale: { saleId: string; saleNumber: string }, amount: number) =>
   w.money('owner').run('refund', {
@@ -566,6 +572,14 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       sale: { customerId: null, lines: [{ itemId: w.glass, qty: 2 }], payments: [] },
     });
     return giveBack(w, swapped.saleId, 1, 'manager');
+  },
+  'swapped for less by the counter': async (w) => {
+    await setPrice(w, w.charger, 20_000);
+    return exchangeFree(w, (await sell(w, 1)).saleId, 'counter');
+  },
+  'swapped for less by a manager': async (w) => {
+    await setPrice(w, w.charger, 20_000);
+    return exchangeFree(w, (await sell(w, 1)).saleId, 'manager');
   },
   'claimed with no warranty': async (w) => claim(w, (await sell(w, 2)).saleId, 1),
   claimed: async (w) => {

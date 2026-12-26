@@ -644,7 +644,7 @@ function CustomerLine({
   const name = sale.customer?.name ?? tsales('sales.sell.anyone');
   return (
     <Pressable
-      onPress={onPick}
+      onPress={() => sale.pickCustomer(onPick)}
       accessibilityRole="button"
       accessibilityLabel={`${tsales('sales.sell.customer')}: ${name}. ${tsales(
         sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
@@ -664,9 +664,11 @@ function CustomerLine({
           </Text>
         ) : null}
       </View>
-      <Text style={styles.customerAction}>
-        {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
-      </Text>
+      {sale.heldByQr ? null : (
+        <Text style={styles.customerAction}>
+          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -694,15 +696,17 @@ function CartBar({
             ? tsales(exchange === null ? 'sales.sell.cartEmpty' : 'sales.exchange.pick')
             : exchange === null
               ? tsales('sales.sell.cartSummary', { pieces: sale.pieces })
-              : tsales('sales.exchange.dueNow')}
+              : exchange.blocked
+                ? tsales('sales.sell.cartSummary', { pieces: sale.pieces })
+                : tsales(exchange.left > 0 ? 'sales.exchange.doneBack' : 'sales.exchange.dueNow')}
         </Text>
         {empty ? null : (
           <Text style={styles.cartTotal} testID={`${testID}.total`}>
-            {exchange !== null && exchange.left > 0
-              ? tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.left) })
+            {exchange?.blocked === true
+              ? tsales('sales.exchange.lessBy', { amount: formatMoney(exchange.rest) })
               : amount === null
                 ? '…'
-                : formatMoney(amount)}
+                : formatMoney(exchange === null || exchange.left === 0 ? amount : exchange.left)}
           </Text>
         )}
       </View>
@@ -1326,7 +1330,7 @@ function CheckoutStep({
       >
         {sale.locked ? (
           <Text style={styles.details} testID={`${testID}.locked`}>
-            {tsales(sale.heldByQr ? 'sales.checkout.lockedPaid' : 'sales.checkout.lockedDiscount')}
+            {sale.lockedText}
           </Text>
         ) : null}
         <Rows>
@@ -1417,9 +1421,17 @@ function CheckoutStep({
         {sale.exchange === null || sale.exchange.pays === 0 ? null : (
           <AmountRow
             label={tsales('sales.exchange.line')}
-            value={-sale.exchange.pays}
+            value={-(sale.exchange.pays + sale.exchange.left)}
             signed
             testID={`${testID}.exchangePays`}
+          />
+        )}
+        {sale.exchange === null || sale.exchange.left === 0 || sale.exchange.blocked ? null : (
+          <AmountRow
+            label={tsales('sales.exchange.doneBack')}
+            value={sale.exchange.left}
+            strong
+            testID={`${testID}.exchangeBack`}
           />
         )}
         {sale.exchange === null || sale.exchange.due === null || sale.exchange.due === 0 ? null : (
@@ -1570,6 +1582,9 @@ function DoneStep({
         )}
         {done.bon > 0 ? (
           <Text style={styles.bonLine} testID={`${testID}.bon`}>
+            {done.exchange === null && done.total > done.bon
+              ? `${tsales('sales.exchange.paid', { amount: formatMoney(done.total - done.bon) })}\n`
+              : null}
             {tsales('sales.done.bon', {
               amount: formatMoney(done.bon),
               name: done.customerName ?? '',

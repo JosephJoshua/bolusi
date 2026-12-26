@@ -55,6 +55,7 @@ const sale: ReceiptSale = {
   dueAt: null,
   depositLeft: null,
   since: null,
+  toGiveBack: 0,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
     { method: 'Tunai', amount: 500_000, tendered: 600_000 },
@@ -99,7 +100,7 @@ describe('receiptDocument', () => {
     expect(message).toContain('Rp\u00a0760.000\nGaransi sampai 08/01/2027');
   });
 
-  test('a QR paid twice shows both payments and the extra given back', () => {
+  test('a QR paid twice shows both payments and the extra still to be given back', () => {
     const twice: ReceiptSale = {
       ...sale,
       total: 150_000,
@@ -117,6 +118,7 @@ describe('receiptDocument', () => {
         { method: 'QRIS', amount: 150_000, tendered: null },
         { method: 'QRIS', amount: 150_000, tendered: null },
       ],
+      toGiveBack: 150_000,
     };
     expect(
       receiptDocument(twice, header, null).totals.map((row) => [row.label, row.amount]),
@@ -125,10 +127,10 @@ describe('receiptDocument', () => {
       ['Total', 'Rp\u00A0150.000'],
       ['QRIS', 'Rp\u00A0150.000'],
       ['QRIS', 'Rp\u00A0150.000'],
-      ['Dikembalikan', 'Rp\u00A0150.000'],
+      ['Belum dikembalikan', 'Rp\u00A0150.000'],
     ]);
     expect(receiptMessage(twice, 'Toko Sorong Kota', null)).toContain(
-      'Dikembalikan: Rp\u00A0150.000',
+      'Belum dikembalikan: Rp\u00A0150.000',
     );
   });
 
@@ -354,6 +356,21 @@ describe('what happened after the counter', () => {
       ['Bon dibayar 12/12/2026 QRIS BCA', 'Rp\u00a0400.000'],
       ['Sisa bon', 'Rp\u00a0510.000'],
     ]);
+  });
+
+  test('a return whose money is not handed back yet says so, on paper and in the message', () => {
+    const waits: ReceiptSale = {
+      ...sale,
+      since: { ...none, returnedAmount: 45_500 },
+      toGiveBack: saleOwing(sale, sale.payments, -45_500, null).toGiveBack,
+    };
+    expect(totals(waits).slice(-2)).toEqual([
+      ['Retur', '-Rp\u00a045.500'],
+      ['Belum dikembalikan', 'Rp\u00a045.500'],
+    ]);
+    expect(receiptMessage(waits, 'Toko Sorong Kota', null)).toContain(
+      'Belum dikembalikan: Rp\u00a045.500',
+    );
   });
 
   test('a cancelled sale says so and promises no return days', () => {

@@ -435,7 +435,7 @@ function SaleDetail({
     );
   }
   const giveBack = cancel.giveBack;
-  const after = sale === null ? null : saleAfterReturns(sale.total, giveBackGoods.done, cancel);
+  const after = sale === null ? null : saleAfterReturns(giveBackGoods.done, cancel);
   const cashBack = giveBack !== null && giveBack.cashTotal > 0;
   const dueText =
     receipt.bonDueAt === null
@@ -659,6 +659,14 @@ function SaleDetail({
                   detail={receipt.leftLabel === null ? dueText : undefined}
                   value={sale.bon}
                   testID={`${testID}.bon`}
+                />
+              ) : null}
+              {receipt.reducedAmount > 0 ? (
+                <AmountRow
+                  label={tsales('sales.receipt.reduced')}
+                  value={-receipt.reducedAmount}
+                  signed
+                  testID={`${testID}.reduced`}
                 />
               ) : null}
               {receipt.bonPaid.map((payment, index) => (

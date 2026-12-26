@@ -139,8 +139,35 @@ for (const [width, height] of [
     await check(`customer-found-${size}`);
     await page.getByTestId('sales.desk.sell.customers.search').press('Enter');
     await expect(page.getByTestId('sales.desk.sell.cart.customer')).toContainText('Agustina');
+    // Cleared to type another number, the count stays empty instead of jumping to 1.
+    await pieces.fill('');
+    await expect(pieces).toHaveValue('');
+    await pieces.pressSequentially('1');
+    await expect(pieces).toHaveValue('1');
+    // Cash counted out stays on the line when the rest goes on bon, also while it is corrected.
+    const bon = page.getByTestId('sales.desk.sell.cart.bon.toggle');
+    const cash = page.getByTestId('sales.desk.sell.cart.pay.line0.tendered');
+    await page.getByTestId('sales.desk.sell.cart.pay.line0.methods.cash').click();
+    // A code scanned while the cursor stands there is no money: the piece is added, nothing typed.
+    await cash.focus();
+    await scan('BN54');
+    await expect(pieces).toHaveValue('2');
+    await expect(cash).toHaveValue('');
     await pieces.fill('1');
-    await page.getByTestId('sales.desk.sell.cart.bon.toggle').click();
+    await cash.fill('100000');
+    await bon.click();
+    await expect(page.getByTestId('sales.desk.sell.cart.bon.amount')).toHaveValue('260.000');
+    await cash.fill('');
+    await cash.pressSequentially('120000');
+    await expect(page.getByTestId('sales.desk.sell.cart.bon.amount')).toHaveValue('260.000');
+    await expect(page.getByTestId('sales.desk.sell.cart.pay.line0.amount')).toHaveValue('100.000');
+    await expect(page.getByTestId('sales.desk.sell.cart')).toContainText(
+      'Dibayar sekarang Rp\u00a0100.000',
+    );
+    await check(`cash-and-bon-${size}`);
+    await cash.fill('');
+    await bon.click();
+    await bon.click();
     await expect(page.getByTestId('sales.desk.sell.cart.save')).toBeEnabled();
     await check(`all-on-bon-${size}`);
     await page.getByTestId('sales.desk.sell.cart.save').click();

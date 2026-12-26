@@ -16,6 +16,8 @@ import {
   DEPOSIT_METHOD,
   depositExceeded,
   followDue,
+  holdsTyped,
+  moneyInHand,
   lastLineNumber,
   LARGEST_NOTE,
   lineKind,
@@ -26,7 +28,7 @@ import {
   paymentEntry,
 } from '../src/money/payment-entry.js';
 import { methodsByHand } from '../src/money/qris-hooks.js';
-import type { PaymentAccountRow } from '../src/money/queries.js';
+import { methodNamed, type PaymentAccountRow } from '../src/money/queries.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -68,7 +70,11 @@ describe('followDue', () => {
 
   test('one line is all of what is due, its method and the cash handed over kept', () => {
     expect(followDue([cash], 250_000)).toEqual([{ ...cash, amount: '250000' }]);
-    expect(followDue([cash], 0)).toEqual([]);
+  });
+
+  test('nothing due drops a line, never one with money already handed over', () => {
+    expect(followDue([{ ...cash, tendered: '' }], 0)).toEqual([]);
+    expect(followDue([cash], 0)).toEqual([cash]);
   });
 
   test('an amount somebody typed stays, as does one its QR was made for, and a split', () => {
@@ -86,6 +92,26 @@ describe('followDue', () => {
       '150000',
     );
   });
+});
+
+test('cash counted out is all in hand, however little its line stood at', () => {
+  // Bon took the rest while a first digit was typed: the line shrank, the cash did not.
+  const line = { ...newPaymentLine('a', 1, CASH_ACCOUNT), tendered: '120000' };
+  expect(moneyInHand(line, null, 150_000)).toBe(120_000);
+  expect(moneyInHand(line, null, 100_000)).toBe(100_000);
+  // The bon box took all of it: the line is at 0 and the cash still is not.
+  expect(moneyInHand({ ...line, amount: '0' }, null, 150_000)).toBe(120_000);
+  expect(holdsTyped([line])).toBe(true);
+  expect(holdsTyped([{ ...line, tendered: '' }])).toBe(false);
+});
+
+test('a method takes no name the counter already reads on another choice', () => {
+  const taken = (name: string) =>
+    methodNamed([QRIS], { id: undefined, name, central: false, storeIds: [] })?.name;
+  expect(taken('qris  TOKO')).toBe('QRIS toko');
+  expect(taken('tunai')).toBe('Tunai');
+  expect(taken('Titipan')).toBe('Titipan');
+  expect(taken('Transfer BCA')).toBeUndefined();
 });
 
 describe('paymentEntry', () => {
