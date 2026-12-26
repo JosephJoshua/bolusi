@@ -139,7 +139,7 @@
     "monthClosed": "Bulan itu sudah ditutup di Laporan, atau belum menggunakan Bolusi. Pilih tanggal lain, atau buka lagi bulannya.",
     "beforeLoan": "Tanggal bayar tidak boleh sebelum pinjaman diterima.",
     "costMonths": "Bulan mulainya terlalu jauh dari hari bayar.",
-    "taxPaid": "PPh bulan ini sudah dicatat dibayar. Batalkan yang lama dulu.",
+    "taxPaid": "PPh bulan ini sudah dicatat dibayar. Batalkan dulu di toko yang mencatatnya.",
     "taxMonthAhead": "Bulan ini belum tiba. Cek tanggal perangkat."
   },
   "method": {
@@ -1019,6 +1019,7 @@
       "late": "Lewat {date}",
       "paid": "Dibayar {date}",
       "counted": "Dihitung Bolusi {amount}",
+      "recordedAt": "Dicatat di {store}",
       "more": "Tampilkan {count} bulan lainnya"
     }
   },

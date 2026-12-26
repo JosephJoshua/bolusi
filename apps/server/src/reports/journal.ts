@@ -15,6 +15,7 @@ import {
   CASH_ACCOUNT,
   DEPOSIT_DOCUMENT_KIND,
   DRAWER_KIND,
+  MONEY_PERMISSION,
   PROFIT_ACCOUNTS,
   SYSTEM_ACCOUNT,
   wornDown,
@@ -26,6 +27,7 @@ import { equipmentOf, stockJournalOf } from '../ai/profit.js';
 import { notasWithoutOrder, paidToGudangs } from './accountant.js';
 import { profitStores, seesEachPay, seesPay } from './profit.js';
 import { DAY_MS, type ReportScope } from './tables.js';
+import { monthWords } from '../words.js';
 
 /** The longest period whose charges and payments are entered one by one. */
 const ONE_BY_ONE_DAYS = 31;
@@ -271,9 +273,16 @@ function aboutOf(row: {
   readonly category: string | null;
   readonly name: string | null;
   readonly reason: string | null;
+  readonly taxMonth: string | null;
 }): string | null {
   return (
-    [row.documentLabel, row.name, row.category, row.reason]
+    [
+      row.documentLabel,
+      row.name,
+      row.category,
+      row.reason,
+      row.taxMonth === null ? null : monthWords(row.taxMonth),
+    ]
       .filter((part) => part !== null && part !== '')
       .join(' · ') || null
   );
@@ -286,6 +295,9 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
   const before = Math.min(scope.now.beforeMs, scope.nowMs);
   const daily = scope.now.beforeMs - fromMs > ONE_BY_ONE_DAYS * DAY_MS;
   const payTogether = !(await seesEachPay(scope));
+  // What the owners' book names (a loan, equipment) is for whoever records or reads that book.
+  const ownBooks = await scope.readable(MONEY_PERMISSION.recordAccountMoney);
+  const seesNames = (storeId: string) => ownBooks.has(storeId) || scope.books.has(storeId);
   const book = new Book();
 
   const opening = await db
@@ -323,6 +335,7 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
       'e.category',
       'e.reason',
       'o.name',
+      'o.taxMonth',
       sql<boolean>`COALESCE(l.at > COALESCE(e.created_at, o.created_at)
         AND l.at = COALESCE(e.voided_at, o.voided_at), false)`.as('reversed'),
     ])
@@ -358,6 +371,7 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
           ? null
           : aboutOf({
               ...row,
+              name: seesNames(row.storeId) ? row.name : null,
               category: row.category === null ? null : (names.get(row.category) ?? null),
             }),
       },

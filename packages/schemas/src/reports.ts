@@ -640,7 +640,15 @@ export const TaxPayment = z.object({
   month: zMonth,
   amount: z.number().int().min(0),
   dueOn: zStoreDay,
-  paid: z.object({ id: z.string().uuid(), amount: z.number().int(), on: zStoreDay }).nullable(),
+  paid: z
+    .object({
+      id: z.string().uuid(),
+      amount: z.number().int(),
+      on: zStoreDay,
+      /** The store that recorded it, where it is cancelled; null in a business of one store. */
+      store: z.string().nullable().default(null),
+    })
+    .nullable(),
 });
 export type TaxPayment = z.infer<typeof TaxPayment>;
 

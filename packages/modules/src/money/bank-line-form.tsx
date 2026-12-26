@@ -7,12 +7,14 @@ import { useState } from 'react';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { categoryChoices, useMoneyCategories } from './category-settings.js';
+import { useCostMonths } from './cost-months-form.js';
 import { hasCategory, MAX_BANK_LINE, MAX_REASON, paymentAccountRef } from './constants.js';
 import { tm } from './i18n.js';
 import { moveLabel } from './kas.js';
 import { bankDayOf, bankDayStart, type StatementLine } from './statement.js';
 import { lineWords } from './statement-check.js';
 import type { PaymentAccountRow } from './queries.js';
+import { keepsRecurringCosts } from './recurring-forms.js';
 import { useMoneyRuntime } from './runtime.js';
 import { storeDayOf } from '@bolusi/schemas';
 
@@ -44,6 +46,8 @@ export function useBankLineForm(
   const [kind, setKind] = useState<LineKind | null>(null);
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [reason, setReason] = useState(words.slice(0, MAX_REASON));
+  const costMonths = useCostMonths(null);
+  const paidAt = bankDayStart(line.day);
   const all = kind !== null && hasCategory(kind) ? categoryChoices(kind, lists) : [];
   const categories = [
     ...all.filter(({ id }) => BANK_CATEGORIES.includes(id)),
@@ -71,13 +75,20 @@ export function useBankLineForm(
     categories,
     category: picked,
     setCategory: setPicked,
+    /** The months a cost pays for, from the bank's day; null for anything but a cost. */
+    months:
+      kind === 'expense' ? costMonths.choice(paidAt, amount, keepsRecurringCosts(runtime)) : null,
     reason,
     setReason,
     missing,
     reasonLabel: tm('money.move.reason'),
     /** Money recorded on its own page instead, and where. */
     elsewhere: ELSEWHERE[way].map((what) => tm(`money.statement.line.${what}`)),
-    dirty: reason !== words.slice(0, MAX_REASON) || picked !== undefined || kind !== null,
+    dirty:
+      reason !== words.slice(0, MAX_REASON) ||
+      picked !== undefined ||
+      kind !== null ||
+      costMonths.dirty,
     submit: (): void => {
       if (missing !== null || kind === null) return;
       const today = line.day === bankDayOf(now());
@@ -89,7 +100,8 @@ export function useBankLineForm(
             reason,
             drawer: paymentAccountRef(account.id),
             category: picked ?? null,
-            on: today ? null : storeDayOf(bankDayStart(line.day)),
+            on: today ? null : storeDayOf(paidAt),
+            months: kind === 'expense' ? costMonths.at(paidAt) : null,
             bankLine: words,
           }),
         )

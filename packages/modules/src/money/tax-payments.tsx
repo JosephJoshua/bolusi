@@ -23,7 +23,8 @@ export function taxPaymentsNow(
     const entry =
       recorded.find((one) => one.taxMonth === payment.month && one.voidedAt === null) ?? null;
     if (entry !== null) {
-      const paid = { id: entry.id, amount: entry.amount, on: storeDayOf(entry.createdAt) };
+      const on = storeDayOf(entry.createdAt);
+      const paid = { id: entry.id, amount: entry.amount, on, store: null };
       return { payment: { ...payment, paid }, entry };
     }
     // The report still holds a payment cancelled here since it was counted.
@@ -39,7 +40,7 @@ export interface TaxPaymentRow {
   /** What was paid, else what is to pay. */
   readonly amount: string;
   readonly state: 'due' | 'late' | 'paid';
-  /** "Batas bayar 15 Desember", or the day it was paid. */
+  /** "Batas bayar 15 Desember", or the day it was paid and the store that recorded it. */
   readonly status: string;
   /** The payment to cancel; null while unpaid, or when another store recorded it. */
   readonly entry: BookEntryRow | null;
@@ -59,6 +60,9 @@ function rowOf(payment: TaxPayment, entry: BookEntryRow | null, now: number): Ta
         ? tm(late ? 'money.book.tax.late' : 'money.book.tax.due', { date: day(dueOn) })
         : [
             tm('money.book.tax.paid', { date: day(paid.on) }),
+            ...(entry !== null || paid.store === null
+              ? []
+              : [tm('money.book.tax.recordedAt', { store: paid.store })]),
             // Paid something else than Bolusi counts: both are said.
             ...(paid.amount === amount
               ? []

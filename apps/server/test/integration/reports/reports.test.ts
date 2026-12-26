@@ -3382,7 +3382,7 @@ test('Neraca owes parts counted in before their bill at what they added, then th
 
 test('Pembukuan reads the owners’ equipment, loans and starting balances in every report', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
-  const { p, storeA, report } = await setup();
+  const { p, storeA, manager, report } = await setup();
   let n = 0;
   /** One guided entry in the owners' book, with its lines as the money module posts them. */
   const book = async (
@@ -3410,6 +3410,7 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
         amount: String(fields.amount),
         name: fields.name ?? null,
         lifeMonths: fields.lifeMonths ?? null,
+        taxMonth: fields.taxMonth ?? null,
         loanId,
         createdBy: p.ownerUserId,
         createdAt: String(at),
@@ -3492,7 +3493,32 @@ test('Pembukuan reads the owners’ equipment, loans and starting balances in ev
   const drill = async (row: string) => (await drillRows(row)).map((one) => one.label);
   expect(await drill('depreciation')).toStrictEqual(['Mesin solder']);
   expect(await drill('interest')).toStrictEqual(['KUR BRI']);
-  expect((await drillRows('tax')).map((one) => one.term)).toStrictEqual(['line.tax']);
+  expect((await drillRows('tax')).map((one) => [one.term, one.detail])).toStrictEqual([
+    ['line.tax', 'Oktober 2026 · O'],
+  ]);
+  // The jurnal says which month's tax was paid. A loan's name is the owners' book's own: someone
+  // with pay and buy prices only takes the jurnal without it.
+  const about = async (userId: string) =>
+    (
+      await report(userId, { report: 'accountant', ...november, from: '2026-10-01', journal: true })
+    ).body.journal!.entries.flatMap((entry) => (entry.about === null ? [] : [entry.about]));
+  expect(await about(p.ownerUserId)).toEqual(
+    expect.arrayContaining(['Mesin solder', 'KUR BRI', 'Oktober 2026']),
+  );
+  await h.idb.db
+    .insertInto('rolePermissions')
+    .values(
+      await Promise.all(
+        ['inventory.read_cost', 'pay.read'].map(async (permissionId) => ({
+          tenantId: p.tenantId,
+          roleId: await roleIdOf(h, p.tenantId, 'manager'),
+          permissionId,
+        })),
+      ),
+    )
+    .onConflict((oc) => oc.doNothing())
+    .execute();
+  expect(await about(manager)).toEqual(['Oktober 2026']);
 
   const balance = await report(p.ownerUserId, { report: 'balance', ...november });
   const [assets, debts] = balance.body.tables;
@@ -3800,7 +3826,7 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
       createdAt: String(paidAt),
     })
     .execute();
-  const paid = { id: payment, amount: 490_000, on: '2026-03-02' };
+  const paid = { id: payment, amount: 490_000, on: '2026-03-02', store: 'Sentani' };
   expect((await report(p.ownerUserId, year)).body.tax?.payments).toEqual([{ ...february, paid }]);
   // The Manajer reads neither the amounts nor what was paid.
   expect((await report(manager, year)).body.tax?.payments).toEqual([]);
@@ -3844,13 +3870,69 @@ test('Pajak counts each month’s omzet and its PPh final once tax is on, for th
 
   // Off again: nothing counted; every change is in the audit.
   expect(await set(p.ownerUserId, null)).toBe(200);
-  expect((await report(p.ownerUserId, year)).body.tables).toEqual([]);
+  const stopped = (await report(p.ownerUserId, year)).body;
+  expect(stopped.tables).toEqual([]);
+  // What was paid while it was on stays listed, so it can still be cancelled.
+  expect(stopped.tax?.payments).toEqual([{ ...february, amount: 490_000, paid }]);
   const audit = await h.idb.db
     .selectFrom('identityAudit')
     .select('action')
     .where('entityType', '=', 'tax_settings')
     .execute();
   expect(audit).toHaveLength(6);
+});
+
+test('PPh final of last year left unpaid stays on Pajak after January', async () => {
+  h.clock.set(Date.UTC(2026, 10, 1, 1));
+  const { p, storeA, line, report } = await setup();
+  await h.idb.db
+    .insertInto('taxSettings')
+    .values({
+      tenantId: p.tenantId,
+      form: 'personalPt',
+      pkp: false,
+      finalUntil: null,
+      updatedAt: '0',
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  for (const month of [10, 11]) {
+    const at = Date.UTC(2026, month, 10, 2);
+    const entryId = uuidv7(at);
+    await line(storeA, 'cash', at, 10_000_000, 0, null, entryId);
+    await line(storeA, 'service_revenue', at, 0, 10_000_000, null, entryId);
+  }
+  const pay = async (taxMonth: string, at: number) =>
+    h.idb.db
+      .insertInto('moneyOwnerEntries')
+      .values({
+        id: uuidv7(at),
+        tenantId: p.tenantId,
+        storeId: storeA,
+        kind: 'tax_paid',
+        account: 'owner_capital',
+        amount: '50000',
+        taxMonth,
+        createdBy: p.ownerUserId,
+        createdAt: String(at),
+      })
+      .execute();
+  const listed = async (day: string) =>
+    (
+      await report(p.ownerUserId, { report: 'tax', from: `${day.slice(0, 7)}-01`, to: day })
+    ).body.tax!.payments.map((one) => [one.month, one.paid !== null]);
+  await pay('2026-11', Date.UTC(2026, 11, 12, 2));
+  h.clock.set(Date.UTC(2027, 0, 20, 1));
+  expect(await listed('2027-01-20')).toEqual([['2026-12', false]]);
+  h.clock.set(Date.UTC(2027, 1, 3, 1));
+  expect(await listed('2027-02-03')).toEqual([['2026-12', false]]);
+  // Paid, it is done: last year's list keeps it.
+  await pay('2026-12', Date.UTC(2027, 1, 3, 2));
+  expect(await listed('2027-02-03')).toEqual([]);
+  expect(await listed('2026-12-31')).toEqual([
+    ['2026-11', true],
+    ['2026-12', true],
+  ]);
 });
 
 test('Pajak counts omzet before discounts, and nothing that was returned, cancelled or given back', async () => {

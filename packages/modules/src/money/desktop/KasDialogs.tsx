@@ -2,6 +2,7 @@
 // into the drawer, an owner settling a counted difference, a customer paying a debt, money going
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
 import { DayField } from '../../screen-kit/desktop/day-field.js';
+import { CostMonthsField } from './CostMonthsField.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
@@ -398,42 +399,7 @@ export function MoveCashDialog({
           {day}
         </div>
       )}
-      {move.months === null ? null : (
-        <div className="flex flex-col gap-2">
-          <span className="text-small font-semibold text-text">{tm('money.costMonths.label')}</span>
-          {move.months.lengths.length === 0 ? null : (
-            <Segmented
-              label={tm('money.costMonths.label')}
-              options={move.months.lengths}
-              value={move.months.length}
-              onChange={move.months.setLength}
-              testId={`${testId}.months`}
-            />
-          )}
-          {move.months.starts.length === 0 ? null : (
-            <div className="mt-2 flex flex-col gap-2">
-              <span className="text-small font-semibold text-text">
-                {tm('money.costMonths.start')}
-              </span>
-              <Segmented
-                label={tm('money.costMonths.start')}
-                options={move.months.starts}
-                value={move.months.start}
-                onChange={move.months.setStart}
-                testId={`${testId}.monthsFrom`}
-              />
-            </div>
-          )}
-          {move.months.note === null ? null : (
-            <span
-              className="tabular text-small text-text-muted"
-              data-testid={`${testId}.monthsNote`}
-            >
-              {move.months.note}
-            </span>
-          )}
-        </div>
-      )}
+      <CostMonthsField months={move.months} testId={testId} />
       {categories.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>

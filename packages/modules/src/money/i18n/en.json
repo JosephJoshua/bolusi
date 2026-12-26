@@ -139,7 +139,7 @@
     "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
     "beforeLoan": "A payment can’t be dated before the loan.",
     "costMonths": "The first month is too far from the day it was paid.",
-    "taxPaid": "This month’s PPh is already recorded as paid. Cancel the old one first.",
+    "taxPaid": "This month’s PPh is already recorded as paid. Cancel it first at the store that recorded it.",
     "taxMonthAhead": "This month has not come yet. Check the device’s date."
   },
   "method": {
@@ -1019,6 +1019,7 @@
       "late": "Was due {date}",
       "paid": "Paid {date}",
       "counted": "Bolusi counted {amount}",
+      "recordedAt": "Recorded at {store}",
       "more": "{count, plural, one {Show # more month} other {Show # more months}}"
     }
   },
