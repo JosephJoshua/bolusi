@@ -42,6 +42,7 @@ import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/scree
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 
 import { MAX_REASON } from '../constants.js';
+import { monthsText } from '../cost-months-text.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -631,9 +632,15 @@ const styles = StyleSheet.create({
   gap: { marginTop: space.lg },
 });
 
-/** The line that names a receipt's record: its amount and reason. */
+/** The line that names a receipt's record: its amount, its reason and the months it pays for. */
 function receiptCaption(entry: MoneyEntryRow): string {
-  return [formatMoney(entry.amount), entry.reason ?? ''].filter((part) => part !== '').join(' · ');
+  return [
+    formatMoney(entry.amount),
+    entry.reason ?? '',
+    entry.months === null ? '' : tm('money.costMonths.for', { months: monthsText(entry.months) }),
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
 }
 
 /** How Riwayat searches and narrows a day's records, by each one's line. */

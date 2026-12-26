@@ -7,7 +7,11 @@
  * (permission-scoped sync): with no connection the screen says so and offers to try again. Owners
  * share each table as an Excel file.
  */
-import { reportLoader, type OverviewControls } from '@bolusi/device/bootstrap/assistant';
+import {
+  readJournal,
+  reportLoader,
+  type OverviewControls,
+} from '@bolusi/device/bootstrap/assistant';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
   reportPeriodFor,
@@ -33,6 +37,7 @@ import {
 } from '@bolusi/device/models/reports/model';
 import { formatTime, t } from '@bolusi/i18n';
 import {
+  journalDownload,
   onPulled,
   reportDownload,
   type ReportFile,
@@ -46,6 +51,7 @@ import {
   useTaxForm,
   type MonthForm,
   type TaxForm,
+  type JournalBook,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
 import { DayField } from '@bolusi/modules/screen-kit/screens/day-field';
@@ -79,6 +85,8 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { TaxPaymentList, type TaxPaymentOpen } from '@bolusi/modules/money/screens';
+
 import { useStoreChoice } from './store-choice.js';
 
 export interface ReportsScreenProps {
@@ -91,6 +99,8 @@ export interface ReportsScreenProps {
   readonly report: ReportId;
   /** The table of that report it was opened for, shown before the others. */
   readonly lead?: string | undefined;
+  /** Opens the step that records or cancels a month's PPh payment; it needs the Kas runtime. */
+  readonly onTaxPayment?: ((open: TaxPaymentOpen) => void) | undefined;
 }
 
 export function ReportsScreen({
@@ -100,6 +110,7 @@ export function ReportsScreen({
   sections,
   report: shownReport,
   lead,
+  onTaxPayment,
 }: ReportsScreenProps): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
@@ -281,6 +292,11 @@ export function ReportsScreen({
         )}
         {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
         {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
+        {shown?.tax == null ||
+        shown.tax.payments.length === 0 ||
+        onTaxPayment === undefined ? null : (
+          <TaxPaymentList payments={shown.tax.payments} now={Date.now} onOpen={onTaxPayment} />
+        )}
         {shown === null ? (
           report.state.kind === 'loading' ? (
             <LoadingState variant="skeleton" testID="reports-loading" />
@@ -303,6 +319,13 @@ export function ReportsScreen({
                 }}
               />
             ))}
+            {shown.journalHint === null ? null : (
+              <JournalSection
+                hint={shown.journalHint}
+                file={{ range: shown.range, store: reportStoreText(shown) }}
+                read={report.state.kind === 'listed' ? () => readJournal(load, report) : null}
+              />
+            )}
           </View>
         )}
       </View>
@@ -702,6 +725,43 @@ function MonthLinesSheet({
           ))}
       </Rows>
     </Sheet>
+  );
+}
+
+/** The jurnal and buku besar of the days on show, only as an Excel file. */
+function JournalSection({
+  hint,
+  file,
+  read,
+}: {
+  readonly hint: string;
+  readonly file: Omit<ReportFile, 'title'>;
+  /** Null while another period or store loads: the file would not be of the one on show. */
+  readonly read: (() => Promise<JournalBook>) | null;
+}): React.JSX.Element | null {
+  const download = useListDownload(
+    journalDownload(file, read ?? (() => Promise.reject(new Error('not loaded')))),
+    false,
+  );
+  if (download === null) return null;
+  return (
+    <View testID="reports-journal">
+      <View style={styles.tableHeader}>
+        <View style={styles.tableTitle}>
+          <Text style={styles.heading} accessibilityRole="header">
+            {t('auth.reports.journal.title')}
+          </Text>
+        </View>
+        <TextButton
+          label={download.label}
+          onPress={download.start}
+          disabled={download.busy || read === null}
+          edge="end"
+          testID="reports-journal-download"
+        />
+      </View>
+      <Text style={styles.compared}>{hint}</Text>
+    </View>
   );
 }
 

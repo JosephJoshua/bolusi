@@ -34,6 +34,7 @@ import { SEES_DRAWER } from '../auth/permissions.js';
 import { ApiError } from '../errors.js';
 import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
+import { journalOf, readsJournal } from './journal.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
 import { customersInDebt, customersOwing } from './owing.js';
@@ -64,7 +65,7 @@ export { customersInDebt, customersOwing };
 /** The months closed, oldest first, as the month rule takes them. */
 const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
 import { stockReport } from './stock.js';
-import { keepsAllBooks, taxReport, taxSettings } from './tax.js';
+import { keepsAllBooks, taxPayments, taxReport, taxSettings } from './tax.js';
 import {
   DAY_MS,
   byStore,
@@ -691,6 +692,18 @@ export async function reopenMonth(
     .execute();
 }
 
+/** Whether the person may take Untuk akuntan's jurnal, and the jurnal when it is asked. */
+async function journalPart(
+  db: TenantDb,
+  scope: ReportScope,
+  asked: boolean,
+): Promise<Pick<ReportRes, 'readsJournal' | 'journal'>> {
+  const reads = await readsJournal(scope);
+  if (!asked) return { readsJournal: reads };
+  if (!reads) throw new ApiError('PERMISSION_DENIED');
+  return { readsJournal: true, journal: await journalOf(db, scope) };
+}
+
 export async function runReport(
   db: TenantDb,
   req: ReportReq,
@@ -743,18 +756,33 @@ export async function runReport(
             ? await profitBooks(db, scope, req.open.table, req.open.row, key, closes, firstOpen)
             : { stretches: [now] },
         ).then(({ table, cut }) => ({ tables: [table], cut }))),
+    ...(req.report === 'accountant' ? await journalPart(db, scope, req.journal === true) : {}),
     ...(req.report === 'tax'
       ? {
-          tax: {
-            settings: await taxSettings(db),
-            canChange: await keepsAllBooks(readable, all),
-          },
+          tax: await taxPart(db, all, readable, now.to, today),
         }
       : {}),
     // A closed month keeps only these reports, so only they say whether it is closed.
     ...(month === null || req.open !== undefined || !isFrozen(req.report)
       ? {}
       : { month: await monthState(db, month, closes, firstOpen, today, readable, all) }),
+  };
+}
+
+/** Pajak beside its table: the settings, and the finished months to pay for whoever keeps the books. */
+async function taxPart(
+  db: TenantDb,
+  all: readonly string[],
+  readable: (permission: string) => Promise<readonly string[]>,
+  to: string,
+  today: string,
+): Promise<NonNullable<ReportRes['tax']>> {
+  const canChange = await keepsAllBooks(readable, all);
+  const payments = canChange ? await taxPayments(db, all, to) : [];
+  return {
+    settings: await taxSettings(db),
+    canChange,
+    payments: payments.filter(({ month }) => month < today.slice(0, 7)),
   };
 }
 

@@ -19,14 +19,18 @@ import { storeMonth, zMoneyIdr, zUuid, type SignedOperation } from '@bolusi/sche
 import { userNames } from '../shared/user-names.js';
 import { zCategoryId } from './categories.js';
 import { MAX_AMOUNT, MONEY_PERMISSION, MONEY_RECURRING_ENTITY } from './constants.js';
+import { zMonth } from './cost-months.js';
 import {
   addMonths,
+  RECURRING_EVERY,
   RECURRING_MONTHS_BACK,
   recurringDueOn,
   restartsRecurring,
   recurringMonthStage,
   recurringMonthStepRefusal,
   recurringNextMonth,
+  type RecurringEvery,
+  type RecurringEveryMonths,
   type RecurringSettled,
 } from './recurring-machine.js';
 import { MONEY_REFUSALS } from './rules.js';
@@ -38,17 +42,32 @@ export const RECURRING_DUE_DAY_MAX = 28;
 export const RECURRING_MAX = 50;
 export const MAX_RECURRING_NAME = 60;
 
-export const zMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+export const zRecurringEvery = z.literal(RECURRING_EVERY);
 
+const savedV1Fields = {
+  name: z.string().trim().min(1).max(MAX_RECURRING_NAME),
+  category: zCategoryId.nullable(),
+  amount: zMoneyIdr.min(1).max(MAX_AMOUNT),
+  dueDay: z.number().int().min(1).max(RECURRING_DUE_DAY_MAX),
+  active: z.boolean(),
+};
+export const recurringCostSavedPayloadV1 = z.object(savedV1Fields).strict();
+
+/** Only a cost not paid every month names a month it is paid in. */
+export const namesDueMonth = (cost: {
+  readonly everyMonths: number;
+  readonly dueMonth: string | null;
+}): boolean => (cost.everyMonths === 1) === (cost.dueMonth === null);
+export const DUE_MONTH_ISSUE = {
+  message: 'a cost not paid every month names a month it is paid in',
+  path: ['dueMonth'],
+};
+
+/** v2: a cost paid every 3, 6 or 12 months, with one of the months it falls due in. */
 export const recurringCostSavedPayload = z
-  .object({
-    name: z.string().trim().min(1).max(MAX_RECURRING_NAME),
-    category: zCategoryId.nullable(),
-    amount: zMoneyIdr.min(1).max(MAX_AMOUNT),
-    dueDay: z.number().int().min(1).max(RECURRING_DUE_DAY_MAX),
-    active: z.boolean(),
-  })
-  .strict();
+  .object({ ...savedV1Fields, everyMonths: zRecurringEvery, dueMonth: zMonth.nullable() })
+  .strict()
+  .refine(namesDueMonth, DUE_MONTH_ISSUE);
 
 export const recurringCostSettledPayload = z
   .object({ month: zMonth, entryId: zUuid.nullable() })
@@ -65,6 +84,8 @@ export const moneyRecurringCostsTable: ProjectionTableManifest = {
     category: 'text',
     amount: 'integer',
     due_day: 'integer',
+    every_months: 'integer',
+    due_month: 'text',
     active: 'integer',
     created_at: 'integer',
     updated_by: 'text',
@@ -96,12 +117,16 @@ export const moneyRecurringSettledTable: ProjectionTableManifest = {
 type Applier = ProjectionApplier<MoneyDatabase>;
 
 export const recurringCostSavedApplier: Applier = async (db, op) => {
-  const payload = op.payload as unknown as z.infer<typeof recurringCostSavedPayload>;
+  // An op from before a cost could skip months is paid every month.
+  const payload = op.payload as unknown as z.infer<typeof recurringCostSavedPayloadV1> &
+    Partial<RecurringEvery>;
   const values = {
     name: payload.name,
     category: payload.category,
     amount: payload.amount,
     dueDay: payload.dueDay,
+    everyMonths: payload.everyMonths ?? 1,
+    dueMonth: payload.dueMonth ?? null,
     active: payload.active ? 1 : 0,
     updatedBy: op.userId,
     updatedAt: op.timestamp,
@@ -159,13 +184,31 @@ const { refuse } = MONEY_REFUSALS;
 async function recurringOf(
   db: Parameters<Rule>[1]['db'],
   op: SignedOperation,
-): Promise<{ storeId: string; active: number; dueDay: number; createdAt: number } | undefined> {
-  return db
+): Promise<
+  | (RecurringEvery & {
+      readonly storeId: string;
+      readonly active: boolean;
+      readonly dueDay: number;
+      readonly createdAt: number;
+    })
+  | undefined
+> {
+  const row = await db
     .selectFrom('moneyRecurringCosts')
-    .select(['storeId', 'active', 'dueDay', 'createdAt'])
+    .select(['storeId', 'active', 'dueDay', 'everyMonths', 'dueMonth', 'createdAt'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
+  return row === undefined
+    ? undefined
+    : {
+        storeId: row.storeId,
+        active: Number(row.active) === 1,
+        dueDay: Number(row.dueDay),
+        everyMonths: Number(row.everyMonths) as RecurringEveryMonths,
+        dueMonth: row.dueMonth,
+        createdAt: Number(row.createdAt),
+      };
 }
 
 /** A monthly cost is the store's own: changed only at the store it was listed at. */
@@ -204,11 +247,7 @@ export const recurringCostSettledRule: Rule = async (op, ctx) => {
     });
   }
   const stage = recurringMonthStage({
-    cost: {
-      active: Number(saved.active) === 1,
-      dueDay: Number(saved.dueDay),
-      createdAt: Number(saved.createdAt),
-    },
+    cost: saved,
     month,
     settled:
       (await settledMonths(ctx.db, op.tenantId, op.storeId ?? '', month, [op.entityId]))
@@ -224,7 +263,7 @@ export const recurringCostSettledRule: Rule = async (op, ctx) => {
     });
   }
   if (entryId === null) return;
-  if (month > recurringNextMonth(Number(saved.dueDay), op.timestamp)) {
+  if (month > recurringNextMonth(saved, op.timestamp)) {
     throw refuse('recurringNotDue', {
       code: 'INVALID_TRANSITION',
       details: { entityType: MONEY_RECURRING_ENTITY, entityId: op.entityId, stage },
@@ -265,7 +304,7 @@ export const recurringCostSettledRule: Rule = async (op, ctx) => {
 
 type Qctx = QueryContext<MoneyDatabase>;
 
-export interface RecurringCost {
+export interface RecurringCost extends RecurringEvery {
   readonly id: string;
   readonly name: string;
   readonly category: string | null;
@@ -358,6 +397,8 @@ async function costsOf(qctx: RecurringScope): Promise<RecurringCost[]> {
     category: row.category,
     amount: Number(row.amount),
     dueDay: Number(row.dueDay),
+    everyMonths: Number(row.everyMonths) as RecurringEveryMonths,
+    dueMonth: row.dueMonth,
     active: Number(row.active) === 1,
     createdAt: Number(row.createdAt),
   }));

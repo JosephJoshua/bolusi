@@ -12,7 +12,7 @@ import {
   type Sheet,
 } from '../src/screen-kit/sheet.js';
 import { downloadsFor } from '../src/screen-kit/download.js';
-import { reportDownload } from '../src/screen-kit/reports.js';
+import { journalDownload, reportDownload } from '../src/screen-kit/reports.js';
 import {
   OWNER_ONLY_PERMISSIONS,
   PRESET_ROLE_ABILITIES,
@@ -146,6 +146,63 @@ describe('a report as a file', () => {
     expect(reportDownload(table, { ...file, cut: true }).remark).toBe(
       'Hanya 200 catatan terbaru yang ditampilkan.',
     );
+  });
+});
+
+describe('journalDownload', () => {
+  it('writes the accounts, the jurnal and each account’s balance after every entry', async () => {
+    const written = await journalDownload({ range: 'November 2026', store: 'Toko Abepura' }, () =>
+      Promise.resolve({
+        note: 'Stok dijumlahkan per hari',
+        accounts: [
+          { name: 'Kas', opening: 400_000 },
+          { name: 'Biaya toko', opening: 0 },
+          { name: 'Modal awal', opening: -400_000 },
+        ],
+        entries: [
+          {
+            day: '2026-11-15',
+            store: 'Toko Abepura',
+            what: 'Biaya toko · Sewa',
+            lines: [
+              [1, 90_000],
+              [0, -90_000],
+            ],
+          },
+        ],
+      }),
+    ).write('note');
+    expect(written.rows).toBe(1);
+    const files = parts(written.bytes);
+    for (const file of ['[Content_Types].xml', 'xl/_rels/workbook.xml.rels']) {
+      expect(files[file]).toContain('worksheets/sheet3.xml');
+    }
+    expect(
+      [...files['xl/workbook.xml']!.matchAll(/<sheet name="([^"]*)"/g)].map((m) => m[1]),
+    ).toEqual(['Ringkasan akun', 'Jurnal', 'Buku besar']);
+    const values = (sheet: string) =>
+      [...files[`xl/worksheets/${sheet}.xml`]!.matchAll(/<row [^>]*>(.*?)<\/row>/g)]
+        .slice(2)
+        .map((row) => [...row[1]!.matchAll(/<(?:t|v)>([^<]*)</g)].map((cell) => cell[1]));
+    expect(values('sheet1')).toEqual([
+      ['Kas', '400000', '0', '90000', '310000'],
+      ['Biaya toko', '0', '90000', '0', '90000'],
+      ['Modal awal', '-400000', '0', '0', '-400000'],
+      ['Total', '0', '90000', '90000', '0'],
+    ]);
+    expect(values('sheet2').map((row) => row.slice(-2))).toEqual([
+      ['Biaya toko', '90000'],
+      ['Kas', '90000'],
+      ['90000', '90000'],
+    ]);
+    // Kas opens with what it held, then has its entry and what was left.
+    expect(values('sheet3')).toEqual([
+      ['Kas', 'Saldo awal', '400000'],
+      ['Kas', '46341', '1', 'Toko Abepura', 'Biaya toko · Sewa', '90000', '310000'],
+      ['Biaya toko', 'Saldo awal', '0'],
+      ['Biaya toko', '46341', '1', 'Toko Abepura', 'Biaya toko · Sewa', '90000', '90000'],
+      ['Modal awal', 'Saldo awal', '-400000'],
+    ]);
   });
 });
 

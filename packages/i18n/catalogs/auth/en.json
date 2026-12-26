@@ -1425,7 +1425,8 @@
       "outside": "outside repairs",
       "stock": "buying stock",
       "costs": "daily costs",
-      "owner": "money taken by the owner"
+      "owner": "money taken by the owner",
+      "tax": "final income tax (PPh)"
     },
     "steps": "What you can do",
     "closes": "Covers what is missing",
@@ -1514,7 +1515,8 @@
     },
     "closesSafe": "Enough to reach the safe limit",
     "openAt": "See at {store}",
-    "loan": "Loan instalment"
+    "loan": "Loan instalment",
+    "tax": "Final income tax (PPh)"
   },
   "reports": {
     "title": "Reports",
@@ -1717,6 +1719,7 @@
         "unexplained": "Unexplained difference",
         "receivable": "Accounts receivable",
         "advances": "Staff advances",
+        "prepaid": "Prepaid costs",
         "stock": "Inventory",
         "rusak": "Damaged inventory",
         "returns": "Parts out on supplier returns",
@@ -1730,7 +1733,11 @@
         "customerDeposits": "Customer deposits",
         "gudang": "Owed to the Gudang",
         "equipment": "Equipment",
-        "loans": "Loans"
+        "loans": "Loans",
+        "customerNet": "Owed by customers (less down payments)",
+        "supplierNet": "Owed to suppliers (less paid ahead)",
+        "gudangNet": "Owed to the Gudang (net)",
+        "shelf": "Stock and Rusak"
       },
       "flow": {
         "opening": "Opening balance",
@@ -1749,12 +1756,14 @@
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
         "started": "Starting cash and bank balances",
-        "correction": "Correction to closed months"
+        "correction": "Correction to closed months",
+        "tax": "Tax paid"
       },
       "asset": {
         "money": "Money in drawers and accounts",
         "receivable": "Pay later still owed",
         "advances": "Staff advances",
+        "prepaid": "Prepaid costs",
         "stock": "Stock value",
         "rusak": "Rusak stock value",
         "returns": "Parts out on supplier returns",
@@ -1796,7 +1805,8 @@
         "cash": "Cash differences",
         "depreciation": "Equipment depreciation",
         "interest": "Loan interest",
-        "correction": "Correction to closed months"
+        "correction": "Correction to closed months",
+        "tax": "Final income tax (PPh)"
       },
       "method": {
         "cash": "Cash",
@@ -1846,7 +1856,9 @@
         "thr": "THR",
         "payKasbon": "Kasbon held back",
         "pay": "Pay is not shown",
-        "sinceClose": "Changed after the month was closed"
+        "sinceClose": "Changed after the month was closed",
+        "nota": "Bill without an order",
+        "gudangToOwner": "Gudang payment to the owner"
       },
       "automatic": "Done by Bolusi itself",
       "otherCustomers": "Other customers",
@@ -1937,7 +1949,32 @@
     "newShort": "From 0",
     "before": "Was {before}",
     "unpricedBoth": "Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.",
-    "monthsHint": "A closed month stays as it was when closed."
+    "monthsHint": "A closed month stays as it was when closed.",
+    "journal": {
+      "title": "Journal and ledger",
+      "hint": "One Excel file with every transaction: account summary, journal and ledger.",
+      "hintDaily": "One Excel file: account summary, journal and ledger. Charges and payments are added up by day.",
+      "hintClosed": "Records that came in after the month closed count on their own day.",
+      "file": "Journal and ledger",
+      "sheet": {
+        "accounts": "Account summary",
+        "journal": "Journal",
+        "ledger": "Ledger"
+      },
+      "column": {
+        "number": "No.",
+        "day": "Date",
+        "about": "Description",
+        "opening": "Opening balance",
+        "closing": "Closing balance",
+        "balance": "Balance"
+      },
+      "sides": "A balance below zero is a credit",
+      "stockDaily": "Stock is added up by day",
+      "allDaily": "Charges, payments and stock are added up by day",
+      "reversed": "Cancelled: {what}",
+      "openingRow": "Opening balance"
+    }
   },
   "web": {
     "push": {

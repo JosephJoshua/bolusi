@@ -21,6 +21,7 @@ import {
 import { heldIn, startedAccounts } from './bank-ledger.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
+import type { CostMonths } from './cost-months.js';
 import {
   BANK_FEE_KIND,
   CASH_ACCOUNT,
@@ -241,6 +242,8 @@ export interface MoneyEntryRow {
   readonly drawer: string | null;
   /** A cost's or other income's category; null for "Lainnya" and every other record. */
   readonly category: string | null;
+  /** The months a store cost pays for, when several; null for every other record. */
+  readonly months: CostMonths | null;
   /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
   readonly receipt: MediaRef | null;
   /** A cash count counted blind and again: the first figure checked; null for everything else. */
@@ -340,6 +343,10 @@ function entryRow(
     // A guided entry's name (books.ts) reads as a document's would.
     documentLabel: ((row['documentLabel'] ?? row['name']) as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
+    months:
+      row['costFrom'] == null
+        ? null
+        : { from: row['costFrom'] as string, count: Number(row['costMonths']) },
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
     checkedCount:

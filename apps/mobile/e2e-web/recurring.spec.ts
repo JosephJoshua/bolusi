@@ -94,4 +94,26 @@ test('an owner lists a monthly cost and stops one in Pengaturan', async ({ page 
   await expect(page.getByText('Wifi tidak diingatkan lagi.')).toBeVisible();
   await expect(page.getByTestId('money.recurring.row.rc-2')).toContainText('Berhenti');
   await shoot(page, 'stopped');
+
+  // Rent paid once a year says which month it is next paid in.
+  await tap(page, 'money.recurring.primary');
+  await fill(page, 'money.recurringForm.name', 'Kontrak ruko');
+  await fill(page, 'money.recurringForm.amount', '36000000');
+  await tap(page, 'money.recurringForm.every.12');
+  await tap(page, 'money.recurringForm.primary');
+  await expect(page.getByTestId('money.recurringForm.monthMissing')).toHaveText(
+    'Pilih bulan bayar berikutnya.',
+  );
+  const next = page.locator('[data-testid^="money.recurringForm.nextMonth.20"]').nth(2);
+  await next.scrollIntoViewIfNeeded();
+  await next.click();
+  const month = (await next.innerText()).trim();
+  await tap(page, 'money.recurringForm.category.rent');
+  await shoot(page, 'yearly-form');
+  await tap(page, 'money.recurringForm.primary');
+  await expect(page.getByText('Kontrak ruko ditambahkan.')).toBeVisible();
+  await expect(page.getByTestId('money.recurring.list')).toContainText(
+    `tiap 1 tahun, berikutnya 1 ${month}`,
+  );
+  await shoot(page, 'yearly-listed');
 });

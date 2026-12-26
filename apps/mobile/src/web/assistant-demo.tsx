@@ -8,6 +8,7 @@ import {
   createDemoVoiceRecorder,
 } from '@bolusi/device/models/assistant/demo';
 import type { DemoAhead } from '@bolusi/device/models/assistant/demo-ahead';
+import { DownloadProvider } from '@bolusi/modules/screen-kit';
 import { REPORTS, type ReportId } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
@@ -131,23 +132,26 @@ export function ReportsDemo({
       ? { ...demo, report: () => Promise.resolve({ kind: 'offline' as const }) }
       : demo;
   }, [offline]);
+  // An owner's: each table is offered as Excel.
   return (
-    <ReportsScreen
-      controls={controls}
-      report={report}
-      syncChip={null}
-      avatar={null}
-      sections={
-        <BerandaSections
-          value={report}
-          reports={REPORTS}
-          onChange={(section) => {
-            if (section !== 'summary' && section !== 'attention' && section !== 'ahead') {
-              setReport(section);
-            }
-          }}
-        />
-      }
-    />
+    <DownloadProvider save={() => Promise.resolve('saved')}>
+      <ReportsScreen
+        controls={controls}
+        report={report}
+        syncChip={null}
+        avatar={null}
+        sections={
+          <BerandaSections
+            value={report}
+            reports={REPORTS}
+            onChange={(section) => {
+              if (section !== 'summary' && section !== 'attention' && section !== 'ahead') {
+                setReport(section);
+              }
+            }}
+          />
+        }
+      />
+    </DownloadProvider>
   );
 }

@@ -70,7 +70,7 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   intakeOptions: 'the lists offered when a phone is taken in',
   paymentMethods: 'bank accounts, e-wallets and QRIS customers pay to',
   moneyCategories: 'categories of costs and other money in',
-  moneyRecurring: 'monthly costs',
+  moneyRecurring: 'regular costs (rent, electricity)',
   priceCategories: 'customer price categories and unpaid-sale limits',
   warranties: 'warranty days of sold items',
   pakets: 'items sold together at one price',

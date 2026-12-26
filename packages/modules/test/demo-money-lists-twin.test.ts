@@ -274,6 +274,8 @@ const STEPS: Steps<TwinStore> = {
       category: null,
       amount: 500_000,
       dueDay: dayOfMonth(w),
+      everyMonths: 12,
+      dueMonth: storeMonth(w.now()),
     }),
   internet: (w) =>
     owner(w).run('saveRecurringCost', {
@@ -288,6 +290,7 @@ const STEPS: Steps<TwinStore> = {
       amount: 500_000,
       reason: 'Sewa',
       receipt: w.receipt(),
+      months: { from: storeMonth(w.now()), count: 12 },
       recurring: { id: s['rent'].id, month: storeMonth(w.now()) },
     }),
   'rent paid again': (w, s) =>
@@ -409,6 +412,15 @@ const STEPS: Steps<TwinStore> = {
         loanId: s['loan'].id,
         amount: 400_000,
         interest: 30_000,
+        source: `account:${s['bank'].accountId}`,
+      },
+    }),
+  'PPh paid': (w, s) =>
+    owner(w).run('recordBookEntry', {
+      entry: {
+        kind: 'tax_paid',
+        taxMonth: storeMonth(w.now()),
+        amount: 125_000,
         source: `account:${s['bank'].accountId}`,
       },
     }),

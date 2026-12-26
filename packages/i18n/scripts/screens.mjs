@@ -35,7 +35,10 @@ const SCREEN_FILES = {
   ],
   summary: [[`${PHONE}/assistant/BerandaScreen.tsx`], [`${PC}/assistant/BerandaPage.tsx`]],
   ahead: [[`${PHONE}/assistant/AheadScreen.tsx`], [`${PC}/assistant/AheadPage.tsx`]],
-  reports: [[`${PHONE}/assistant/ReportsScreen.tsx`], [`${PC}/assistant/ReportsPage.tsx`]],
+  reports: [
+    [`${PHONE}/assistant/ReportsScreen.tsx`, `${MODULES}/money/screens/TaxPayments.tsx`],
+    [`${PC}/assistant/ReportsPage.tsx`, `${MODULES}/money/desktop/TaxPayments.tsx`],
+  ],
   sale: [[`${MODULES}/sales/screens/Sale.tsx`], [`${MODULES}/sales/desktop/SalePage.tsx`]],
   quotes: [[`${MODULES}/sales/screens/Quotes.tsx`], [`${MODULES}/sales/desktop/QuotesPage.tsx`]],
   priceCheck: [

@@ -24,8 +24,10 @@
 // `SHOP_FUZZ_SEED` replays one walk; `SHOP_FUZZ_STEPS` makes it longer.
 import { appendFileSync } from 'node:fs';
 import { HARNESS_XENDIT_KEY } from '@bolusi/harness';
+import { initI18n, t, type TranslationKey } from '@bolusi/i18n';
 import { abilitiesOf, permissionsFor } from '@bolusi/modules';
 import { costedItems } from '@bolusi/modules/inventory';
+import type { JournalBook } from '@bolusi/modules/screen-kit';
 import { storeDayBounds } from '@bolusi/schemas';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -96,9 +98,27 @@ function witDay(at = Date.now()): string {
 interface ReportTable {
   readonly id: string;
   readonly columns: readonly { readonly id: string }[];
-  readonly rows: readonly { readonly key: string; readonly cells: readonly { value: number }[] }[];
+  readonly rows: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly cells: readonly { value: number }[];
+  }[];
   readonly total: { readonly cells: readonly { value: number }[] } | null;
 }
+
+/** The Neraca saldo rows the jurnal keeps as one account. */
+const JOURNAL_NET: Readonly<Record<string, TranslationKey>> = {
+  receivable: 'auth.reports.row.acct.customerNet',
+  deposits: 'auth.reports.row.acct.customerNet',
+  suppliers: 'auth.reports.row.acct.supplierNet',
+  unbilled: 'auth.reports.row.acct.supplierNet',
+  supplierCredit: 'auth.reports.row.acct.supplierNet',
+  awaited: 'auth.reports.row.acct.supplierNet',
+  gudang: 'auth.reports.row.acct.gudangNet',
+  gudangOwed: 'auth.reports.row.acct.gudangNet',
+  stock: 'auth.reports.row.acct.shelf',
+  rusak: 'auth.reports.row.acct.shelf',
+};
 
 interface Item {
   readonly id: string;
@@ -1703,17 +1723,21 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         const amount = rnd.int(1, 8) * 5_000;
         if (costsToday + amount > 300_000 || cash < amount) return false;
         await asCashier();
+        // Some pay for months ahead: a cost of each, and until then the store's own.
+        const months =
+          rnd.int(0, 2) === 0 ? { from: witDay().slice(0, 7), count: rnd.pick([3, 6, 12]) } : null;
         const { entryId } = (await kasir('money')('moveCash', {
           kind: 'expense',
           amount,
           reason: 'Beli lakban dan tisu',
           account: null,
+          months,
           receipt: await photo(counter, (receipts += 1)),
         })) as { entryId: string };
         moves.push({ id: entryId, kind: 'expense', amount });
         costsToday += amount;
         cash -= amount;
-        note(`  cost ${amount}`);
+        note(`  cost ${amount}${months === null ? '' : ` for ${String(months.count)} months`}`);
         return true;
       },
     },
@@ -2703,18 +2727,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const range = { from: startedDay, to: witDay() };
   // Read again when the device's requests-per-minute cap answered instead of the report.
   // Every store the owner reads, as one business, unless one store is named.
-  const report = async (id: string, storeId: string | null = null) =>
+  const overview = async (id: string, storeId: string | null, open: 'journal' | null) =>
     (
       await until(
         async () => {
-          const answer = await counter.call<{ overview?: { tables: ReportTable[] } }>(
-            'assistant.report',
-            owner,
-            id,
-            range,
-            storeId,
-            null,
-          );
+          const answer = await counter.call<{
+            overview?: { tables: ReportTable[]; journal: JournalBook | null };
+          }>('assistant.report', owner, id, range, storeId, open);
           if (answer.overview === undefined) await new Promise((done) => setTimeout(done, 2_000));
           return answer;
         },
@@ -2722,7 +2741,9 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         `the ${id} report`,
         90_000,
       )
-    ).overview!.tables;
+    ).overview!;
+  const report = async (id: string, storeId: string | null = null) =>
+    (await overview(id, storeId, null)).tables;
   const rowsOf = (table: ReportTable | undefined) =>
     Object.fromEntries((table?.rows ?? []).map((row) => [row.key, row.cells[0]?.value ?? 0]));
   const profitTables = await report('profit');
@@ -2761,11 +2782,31 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       breakdown,
     },
   ];
+  initI18n({ locale: 'id' });
   // Untuk akuntan meets on its own, with nothing left to explain.
   for (const storeId of [null, lane.storeId, gudangId]) {
-    const trial = rowsOf((await report('accountant', storeId))[0]);
+    const { tables, journal } = await overview('accountant', storeId, 'journal');
+    const trial = rowsOf(tables[0]);
     expect(trial['unexplained'], `${why} ${JSON.stringify(trial, null, 1)}`).toBeUndefined();
     expect(trial['transfers'], `${why} ${JSON.stringify(trial, null, 1)}`).toBeUndefined();
+    // Its jurnal comes to the same, account by account.
+    const closing = journal!.accounts.map((account) => account.opening);
+    for (const entry of journal!.entries) {
+      for (const [at, amount] of entry.lines) closing[at]! += amount;
+    }
+    const sums = (rows: readonly (readonly [string, number])[]) => {
+      const all = new Map<string, number>();
+      for (const [name, amount] of rows) all.set(name, (all.get(name) ?? 0) + amount);
+      return Object.fromEntries([...all].filter(([, amount]) => amount !== 0).sort());
+    };
+    expect(sums(journal!.accounts.map(({ name }, at) => [name, closing[at]!])), why).toEqual(
+      sums(
+        tables[0]!.rows.map(({ key, label, cells }) => [
+          JOURNAL_NET[key] === undefined ? label : t(JOURNAL_NET[key]),
+          (cells[0]?.value ?? 0) - (cells[1]?.value ?? 0),
+        ]),
+      ),
+    );
   }
   // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
   // by its harga kirim margins and losses, less what it was paid (the owner's).
