@@ -1498,6 +1498,10 @@
       "title": "Fee not taken off",
       "note": "Money was given back before the cashier knew the fee had changed. Check this repair."
     },
+    "refundedForRefused": {
+      "title": "Money back, repair still open",
+      "note": "This cancel or handover was refused because the repair had changed. Check whether the phone is still in the store, then check the repair."
+    },
     "takenOffTwice": {
       "title": "Bill lowered twice",
       "note": "Goods came back before the cashier knew the bill had been lowered. Check this sale."

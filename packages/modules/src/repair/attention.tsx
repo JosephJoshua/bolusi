@@ -438,6 +438,7 @@ export const FLAGGED_KINDS = [
   'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
+  'refundedForRefused',
   'takenOffTwice',
   'outsideJobMissing',
   'nota',
@@ -902,6 +903,15 @@ function refundedUnheardRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.refundedUnheard.note'), noteWarns: true },
+  };
+}
+
+/** Money given back at a cancel or handover the server refused: the refund, and what to look for. */
+function refundedForRefusedRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.refundedForRefused.note'), noteWarns: true },
   };
 }
 
@@ -2080,6 +2090,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     cashOutBackdated,
     accountClosed,
     refundedUnheard,
+    refundedForRefused,
     takenOffTwice,
     outsideJobMissing,
     nota,
@@ -2118,6 +2129,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cashOutBackdated),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedForRefused),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.outsideJobMissing),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
@@ -2202,6 +2214,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'refundedUnheard',
       rows: byTime((refundedUnheard ?? []).map((change) => refundedUnheardRow(change, now))),
+    },
+    {
+      kind: 'refundedForRefused',
+      rows: byTime((refundedForRefused ?? []).map((change) => refundedForRefusedRow(change, now))),
     },
     {
       kind: 'takenOffTwice',
@@ -2948,6 +2964,7 @@ export const ATTENTION_SECTIONS = [
   'cashOutBackdated',
   'accountClosed',
   'refundedUnheard',
+  'refundedForRefused',
   'takenOffTwice',
   'outsideJobMissing',
   'nota',
@@ -3003,6 +3020,10 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cashOutBackdated: { title: 'repair.attention.cashOutBackdated.title', id: 'cashOutBackdated' },
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
+  refundedForRefused: {
+    title: 'repair.attention.refundedForRefused.title',
+    id: 'refundedForRefused',
+  },
   takenOffTwice: { title: 'repair.attention.takenOffTwice.title', id: 'takenOffTwice' },
   outsideJobMissing: {
     title: 'repair.attention.outsideJobMissing.title',

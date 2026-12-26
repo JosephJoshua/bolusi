@@ -65,6 +65,7 @@ import {
   MONEY_PAID_AFTER_CANCEL,
   MONEY_PAID_TWICE,
   MONEY_RECURRING_TWICE,
+  MONEY_REFUNDED_FOR_REFUSED,
   MONEY_REFUNDED_TWICE,
   MONEY_VOIDED_AFTER_MATCH,
 } from './money-conflicts.js';
@@ -211,6 +212,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_PAID_TWICE,
       // The same money handed out twice.
       MONEY_REFUNDED_TWICE,
+      MONEY_REFUNDED_FOR_REFUSED,
       // Before the count it may also move: its false date is why it does.
       MONEY_CASH_OUT_BACKDATED,
       MONEY_CHANGED_AFTER_COUNT,
