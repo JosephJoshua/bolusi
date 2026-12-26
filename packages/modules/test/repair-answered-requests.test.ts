@@ -98,3 +98,15 @@ test('it opens the servisan, sale or person asked about; a cart’s discount has
     MONEY_ENTRY_ENTITY,
   );
 });
+
+test('an approved cancel whose servisan was opened again is not told', () => {
+  const undone = request({
+    id: 'u1',
+    status: 'approved',
+    subject: { label: 'S-1', lines: [], undone: true },
+  });
+  expect(newlyAnswered([undone], new Set(['u1']))).toEqual([]);
+  // Control: the same answer still in force is.
+  const standing = { ...undone, subject: { label: 'S-1', lines: [] } };
+  expect(newlyAnswered([standing], new Set(['u1']))).toEqual([standing]);
+});

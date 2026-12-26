@@ -9,6 +9,7 @@ import { storeDayBounds } from '@bolusi/schemas';
 
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import { readCustomerStatus } from '../src/repair/customer-status.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 
 import { REPAIR_OP, REPAIR_PERMISSION } from '../src/repair/constants.js';
@@ -101,6 +102,34 @@ async function claim(
   )) as { ticketId: string };
   return ticketId;
 }
+
+test('the first slip’s status page leads to the claim while it has the phone', async () => {
+  const h = await harness(6231);
+  const original = await pickedUp(h);
+  const leadsTo = async () => {
+    const where = { tenantId: h.tenantId, storeId: h.storeId, ticketId: original };
+    const read = await readCustomerStatus(h.db as never, where, 'Bolusi', h.now());
+    return read.kind === 'found' ? read.status.claimCode : read.kind;
+  };
+  expect(await leadsTo()).toBeNull();
+  h.advance(5 * DAY);
+  const claimId = await claim(h, original, h.cashierId);
+  const { statusCode } = await ticket(h, claimId);
+  expect(statusCode).toBeTypeOf('string');
+  expect(await leadsTo()).toBe(statusCode);
+  await h.run('startWork', { ticketId: claimId, beforePhotos: [h.photo(5)] }, h.technicianId);
+  await h.run(
+    'markRepaired',
+    {
+      ticketId: claimId,
+      afterPhotos: [h.photo(6)],
+      claimReason: { reason: 'work', part: null },
+    },
+    h.technicianId,
+  );
+  await h.run('returnDevice', (await paidHandover(h, claimId, {}, [7, 8])) as never, h.cashierId);
+  expect(await leadsTo()).toBeNull();
+});
 
 describe('opening a claim', () => {
   test('the counter opens a free claim while the warranty runs; both servisan link to each other', async () => {

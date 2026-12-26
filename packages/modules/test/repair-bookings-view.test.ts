@@ -34,7 +34,7 @@ import {
   sameIntakeSource,
 } from '../src/repair/flows.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
-import { NO_HOURS_SET } from '../src/repair/store-hours.js';
+import { NO_HOURS_SET, type StoreHoursRecord } from '../src/repair/store-hours.js';
 
 beforeAll(async () => {
   await initI18n({ locale: 'id' });
@@ -93,6 +93,21 @@ describe('the step a row offers', () => {
     expect(next({ at: tomorrow, remindedAt: NOON })).toBeNull();
     expect(next({ at: tomorrow, customerPhone: null })).toBeNull();
     expect(next({ at: NOON + 2 * DAY })).toBeNull();
+  });
+
+  test('after closed days: the reminder is due on the last day the store is open before them', () => {
+    // NOON is a Tuesday; Wednesday and Thursday are closed.
+    const closed: StoreHoursRecord = {
+      ...HOURS,
+      closures: [{ id: 'c', note: null, addedAt: 0, fromDay: '2026-07-22', toDay: '2026-07-23' }],
+    };
+    const due = (at: number, now: number) => listedBooking(booking({ at }), now, closed).next;
+    const friday = NOON + 3 * DAY;
+    expect(due(friday, NOON)).toBe('remind');
+    expect(due(friday, NOON - DAY)).toBeNull();
+    expect(due(friday + DAY, NOON)).toBeNull();
+    // Somebody there on a closed day may still send it.
+    expect(due(friday, NOON + DAY)).toBe('remind');
   });
 
   test('not come: a message until someone wrote after the missed hour', () => {

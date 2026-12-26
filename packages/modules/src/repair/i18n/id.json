@@ -31,7 +31,7 @@
     "ticketRepairTypesChanged": "Jenis servisan diubah",
     "handoverReversed": "Penyerahan dibatalkan",
     "ticketDetailsCorrected": "Data servisan diubah",
-    "cancelFeeChanged": "Biaya pembatalan diubah",
+    "cancelFeeChanged": "Biaya diubah",
     "changeReverted": "Perubahan dibatalkan",
     "phonesChecked": "HP di toko dicek",
     "priceSaved": "Harga servisan disimpan",
@@ -110,7 +110,7 @@
     "more": "Lainnya",
     "correctDetails": "Ubah data",
     "undoHandover": "Batalkan penyerahan",
-    "changeCancelFee": "Ubah biaya pembatalan",
+    "changeCancelFee": "Ubah biaya",
     "release": "Lepas HP",
     "markLost": "Tandai HP hilang",
     "reopenCancelled": "Buka lagi",
@@ -257,6 +257,9 @@
     }
   },
   "customer": {
+    "sameTitle": "Pelanggan yang sama?",
+    "sameHint": "Nama ini sudah terdaftar. Pilih jika orangnya sama.",
+    "notSame": "Bukan, pelanggan baru",
     "change": "Ganti pelanggan",
     "changeShort": "Ganti",
     "existing": "Pelanggan terdaftar",
@@ -266,6 +269,8 @@
     "phoneOptional": "No. HP (opsional)"
   },
   "device": {
+    "stillHere": "HP ini masih di toko: {number}",
+    "openStillHere": "Buka servisan",
     "brand": "Merek",
     "color": "Warna",
     "imei": "IMEI",
@@ -428,7 +433,14 @@
     "billed": "Tagihan",
     "givenBack": "Sudah dikembalikan",
     "owedBack": "Lebih bayar",
-    "editTitle": "Harga baru",
+    "addDiscount": "Tambah diskon",
+    "added": "Biaya tambahan",
+    "proposeAdded": "Ajukan tambahan biaya",
+    "proposeDiscount": "Ajukan diskon",
+    "discountWaiting": "Permintaan diskon {amount} masih menunggu jawaban.",
+    "smallAsk": "{amount} atau {thousands}? Jika memang {amount}, tekan lagi.",
+    "smallSure": "Yakin {amount}, bukan {thousands}?",
+    "smallKeep": "Ya, {amount}",
     "listed": "Harga daftar {amount}",
     "toDiscount": "Jadikan diskon {amount}",
     "toDiscountShort": "Jadikan diskon",
@@ -450,6 +462,7 @@
     "deviceBrand": "Merek belum diisi.",
     "deviceModel": "Tipe belum diisi.",
     "photos": "Masih ada foto yang belum diambil.",
+    "emptyLine": "Isi keterangan dan harga.",
     "quoteLines": "Tambah minimal satu biaya.",
     "incompleteLine": "Isi keterangan untuk biaya ini.",
     "negativeTotal": "Diskon lebih besar dari total biaya.",
@@ -463,7 +476,8 @@
     "deviceImei": "IMEI salah. Samakan dengan 15 angka di *#06#.",
     "grade": "Pilih kualitas sparepart dulu.",
     "belowList": "Harga di bawah daftar harga.",
-    "messagesAgreed": "Tanyakan ke pelanggan, lalu pilih Ya atau Tidak."
+    "messagesAgreed": "Tanyakan ke pelanggan, lalu pilih Ya atau Tidak.",
+    "downPaymentWrongShort": "{method} hanya {amount}. Pilih yang lain, atau ubah satu per satu."
   },
   "ready": {
     "today": "Hari ini",
@@ -486,7 +500,8 @@
   "leaver": {
     "before": "Sebelumnya {name}",
     "servisan": "{count} servisannya masuk ke “Belum ada teknisi”.",
-    "kasbon": "Kasbon {amount} belum lunas."
+    "kasbon": "Kasbon {amount} belum lunas.",
+    "handedCash": "Uang {amount} yang disetor ke pemilik belum dikonfirmasi."
   },
   "ticket": {
     "history": "Riwayat",
@@ -524,7 +539,7 @@
   "done": {
     "claim": "Servisan ini menjadi tugas Anda.",
     "start": "Servisan mulai dikerjakan.",
-    "repaired": "Selesai. HP siap diambil.",
+    "repaired": "HP siap diambil.",
     "printed": "Nota dicetak.",
     "shared": "PDF nota terkirim.",
     "downPayment": "DP disimpan.",
@@ -533,11 +548,11 @@
     "handoverUndone": "Serah terima dibatalkan. HP tercatat kembali di toko.",
     "refund": "Uang sudah dikembalikan.",
     "reduce": "Tagihan sudah dikurangi.",
-    "repairedPriceWaiting": "Servis selesai. Tunggu pelanggan menyetujui harga baru.",
+    "repairedPriceWaiting": "Selesai, harga belum disetujui.",
     "priceProposed": "Perubahan harga diajukan.",
     "priceUnagreed": "Disimpan. Harga baru berlaku setelah pelanggan setuju.",
     "priceChanged": "Harga servisan diubah.",
-    "cancelFeeChanged": "Biaya pembatalan diubah.",
+    "cancelFeeChanged": "Biaya diubah.",
     "waitForParts": "Ditandai tunggu sparepart.",
     "assigned": "Teknisi ditunjuk.",
     "partGradesChecked": "Ditandai sudah dicek.",
@@ -560,12 +575,12 @@
     "claimReason": "Pilih alasannya dulu.",
     "claimPart": "Pilih dulu sparepart yang rusak.",
     "reason": "Tulis alasan dulu.",
-    "priceLine": "Isi keterangan, harga, dan alasan.",
+    "priceLine": "Isi keterangan, jumlah, dan alasan.",
     "priceDescription": "Isi keterangan dulu.",
-    "priceAmount": "Isi harga dulu.",
+    "priceAmount": "Isi jumlahnya dulu.",
     "belowList": "Jadikan diskon atau kembalikan harga.",
     "belowListRestore": "Kembalikan ke daftar harga.",
-    "cancelFee": "Isi biaya pembatalan dulu.",
+    "cancelFee": "Isi biayanya dulu.",
     "discountOwner": "Diskon hanya bisa disetujui pemilik.",
     "downPayment": "Isi jumlah DP dulu.",
     "downPaymentCorrect": "Isi dulu DP yang benar.",
@@ -585,7 +600,8 @@
     "handoverQrOpen": "Batalkan dulu QR yang belum dibayar.",
     "freeAsk": "Servisan gratis. Tulis alasan, lalu minta persetujuan.",
     "freeAskNow": "Servisan gratis. Minta persetujuan pemilik.",
-    "freeWaiting": "Menunggu persetujuan pemilik."
+    "freeWaiting": "Menunggu persetujuan pemilik.",
+    "downPaymentWrong": "Pilih pembayaran yang salah."
   },
   "discardPhotos": {
     "title": "Keluar tanpa menyimpan?",
@@ -822,7 +838,14 @@
     "replaced": "DP {current} dibatalkan, lalu {amount} dicatat lewat {method}.",
     "replacedDeposit": "DP {current} dibatalkan, lalu {amount} diambil dari titipan.",
     "raisedDeposit": "Tambahan {added} diambil dari titipan. DP {current} tetap.",
-    "askTitle": "Minta ubah DP"
+    "askTitle": "Minta ubah DP",
+    "addTitle": "Tambah DP",
+    "addAmount": "Tambahan DP",
+    "becomes": "DP menjadi {amount}.",
+    "lowered": "{less} dikurangi dari {method}.",
+    "loweredDeposit": "{less} dikembalikan ke titipan.",
+    "wrongPayment": "Pembayaran mana yang salah?",
+    "inKas": "Ubah DP lewat Kas."
   },
   "printSettings": {
     "title": "Tampilan nota dan struk",
@@ -882,7 +905,6 @@
     "useCustomer": "Gunakan",
     "copyFailed": "Nomor gagal disalin.",
     "incomplete": "Belum lengkap",
-    "price": "Harga",
     "filter": {
       "status": "Status",
       "technician": "Teknisi",
@@ -987,6 +1009,7 @@
     "belowList": "Harga di bawah daftar. Gunakan diskon untuk menurunkan harga.",
     "released": "HP ini sudah dilepas.",
     "notUncollected": "HP ini belum melewati batas hari tidak diambil.",
+    "otherStorePhone": "HP ini dikirim toko lain. Serahkan ke toko itu, atau tandai hilang.",
     "lost": "HP ini sudah ditandai hilang.",
     "closedDownPayment": "Servisan sudah ditutup. Kembalikan uang lewat Kas.",
     "claimNoFollowUp": "Klaim garansi tidak perlu dihubungi lagi.",
@@ -1016,7 +1039,10 @@
     "storeJobNotFound": "Kiriman HP ini tidak ditemukan. Sinkronkan, lalu coba lagi.",
     "storeJobTakenBack": "Toko asal sudah mengambil kembali HP ini.",
     "storeJobPrice": "Biaya untuk toko asal berbeda dengan tagihan ini. Buka lagi servisannya.",
-    "discountWaitsCustomer": "Diskon ini sudah disetujui dan menunggu jawaban pelanggan."
+    "discountWaitsCustomer": "Diskon ini sudah disetujui dan menunggu jawaban pelanggan.",
+    "downPaymentCharged": "Tagihan sudah tercatat. Ubah DP lewat Kas.",
+    "downPaymentMethodUnsaid": "DP dibayar dengan beberapa metode. Pilih pembayaran yang salah.",
+    "downPaymentMethodShort": "Pembayaran ini lebih kecil dari pengurangannya. Ubah satu per satu."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1112,7 +1138,9 @@
     "change": "Ubah",
     "choose": "Pilih",
     "title": "Jenis servisan",
-    "save": "Simpan"
+    "save": "Simpan",
+    "pickFirst": "Pilih yang diperbaiki. Garansi mengikuti pilihan ini.",
+    "skip": "Tanpa garansi"
   },
   "claimReason": {
     "title": "Alasan kembali",
@@ -1157,6 +1185,8 @@
     "repairWorks": "Bagian yang diperbaiki berfungsi"
   },
   "customerPage": {
+    "claimHere": "HP ini sedang di toko untuk klaim garansi.",
+    "claimOpen": "Lihat status klaim",
     "title": "Status servisan",
     "reference": "Servisan {number}",
     "step": {
@@ -1172,6 +1202,7 @@
       "finished": "Selesai diperbaiki"
     },
     "hint": {
+      "contactFirst": "Mohon hubungi toko sebelum datang.",
       "estimate": "Estimasi selesai {date}",
       "ready": "Mohon bawa nota saat mengambil HP.",
       "cancelled": "HP Anda bisa diambil di toko.",
@@ -1258,7 +1289,7 @@
   },
   "approval": {
     "discountAfter": "Setelah disetujui, pelanggan masih perlu konfirmasi diskon ini.",
-    "cancelBelow": "{amount} di bawah biaya pembatalan biasa.",
+    "cancelBelow": "{amount} di bawah biaya biasa.",
     "cancelBillDown": "Tagihan turun {amount}.",
     "cancelStoreFee": "Sesuai biaya pembatalan toko.",
     "askCancel": "Minta pembatalan",
@@ -1280,7 +1311,8 @@
     "undoHandoverAfter": "Setelah disetujui, HP kembali tercatat di toko dan pembayaran tetap ada.",
     "freeHandover": "Biaya yang digratiskan",
     "freeHandoverAfter": "Setelah disetujui, HP bisa diserahkan gratis.",
-    "discountTotal": "Total servisan dari {total} menjadi {after}."
+    "discountTotal": "Total servisan dari {total} menjadi {after}.",
+    "fromTo": "{from} → {to}"
   },
   "answered": {
     "approved": "Disetujui: {what}",
@@ -1335,6 +1367,7 @@
     "technician": "Teknisi: {name}",
     "fee": "Biaya pembatalan: {amount}",
     "noFee": "Tanpa biaya pembatalan",
+    "newFee": "Biaya baru: {amount}",
     "settlement": "Penyelesaian: {text}",
     "reopenedTo": "Kembali ke: {status}",
     "byCustomer": "Pelanggan, lewat halaman status",
@@ -1346,7 +1379,6 @@
     "byReply": "Pelanggan, lewat balasan WhatsApp"
   },
   "cancelFee": {
-    "title": "Biaya pembatalan",
     "paid": "Biaya sekarang {bill}, sudah dibayar {amount}.",
     "unpaid": "Biaya sekarang {bill}.",
     "refund": "Kelebihan {amount} perlu dikembalikan ke pelanggan.",
@@ -1481,7 +1513,7 @@
     "kasOpening": "Uang awal laci belum dikonfirmasi",
     "paidAfterCancel": {
       "title": "Dibayar setelah batal",
-      "note": "Atur biaya pembatalan atau kembalikan uangnya di servisan."
+      "note": "Atur biayanya atau kembalikan uangnya di servisan."
     },
     "paidTwice": {
       "title": "Pembayaran mungkin tercatat dua kali",
@@ -1506,6 +1538,10 @@
     "refundedUnheard": {
       "title": "Belum dipotong biaya",
       "note": "Uang dikembalikan sebelum kasir tahu biayanya berubah. Cek servisan ini."
+    },
+    "refundedForRefused": {
+      "title": "Uang kembali, belum selesai",
+      "note": "Servisan belum batal atau diserahkan. Cek HP dan servisannya."
     },
     "takenOffTwice": {
       "title": "Tagihan dipotong dua kali",
@@ -1535,7 +1571,7 @@
       "title": "Harga tanpa jenis perbaikan"
     },
     "cancelFeeLow": {
-      "title": "Biaya pembatalan di bawah normal",
+      "title": "Biaya di bawah normal",
       "price": "Harga servis {amount}",
       "storeFee": "Biaya normal {amount}"
     },
@@ -1757,7 +1793,8 @@
       "unpriced": "Biaya {name} belum diisi",
       "owed": "Belum bayar {name}",
       "overpaid": "{name} dibayar lebih",
-      "back": "HP kembali {day}"
+      "back": "HP kembali {day}",
+      "handed": "Diserahkan {day}"
     },
     "oddCosts": {
       "title": "Harga beli jauh berbeda",
@@ -2015,6 +2052,7 @@
     "title": "Buka lagi servisan?",
     "explain": "Kembalikan status servisan ke {status}.",
     "explainFee": "Biaya pembatalan {amount} dihapus dan status servisan menjadi {status}.",
+    "explainCheckFee": "Biaya cek {amount} dihapus dan status servisan menjadi {status}.",
     "reason": "Alasan",
     "done": "Servisan dibuka lagi."
   },
@@ -2025,7 +2063,7 @@
     "color": "Warna",
     "imei": "IMEI",
     "complaint": "Keluhan",
-    "cancelFee": "Biaya pembatalan",
+    "cancelFee": "Biaya batal atau cek",
     "note": "Catatan"
   },
   "everywhere": {
@@ -2241,6 +2279,9 @@
     "restarted": "Latihan {name} dimulai ulang."
   },
   "booking": {
+    "known": "Janji {name}: {device}, {time}.",
+    "useData": "Gunakan data janji",
+    "notThis": "Bukan janji ini",
     "section": "Janji",
     "title": "Janji servis",
     "new": "Janji baru",
@@ -2303,7 +2344,7 @@
       "status": "Status"
     },
     "whatsAppFailed": "WhatsApp tidak terbuka. Pasang WhatsApp di HP ini dulu.",
-    "fromBooking": "Data dari janji pelanggan. Periksa dulu sebelum lanjut.",
+    "fromBooking": "Data dari janji. Periksa dulu.",
     "queue": "Janji {time}",
     "discardTitle": "Keluar tanpa menyimpan?",
     "discardMessage": "Data yang sudah diisi akan hilang.",
@@ -3299,6 +3340,7 @@
     "paid": "Lunas",
     "overpaid": "Dibayar lebih {amount}",
     "doneBy": "{name} · kembali {day}",
+    "doneThere": "{name} · diserahkan {day}",
     "fillCost": "Isi biaya",
     "changeCost": "Ubah",
     "pay": "Bayar servis",

@@ -136,7 +136,7 @@ for (const [width, height] of [
           `input[data-testid="${id}"], [data-testid="${id}"] input, textarea[data-testid="${id}"], [data-testid="${id}"] textarea`,
         )
         .first();
-    await input('repair.desk.intake.name').fill('Ester Mandowen');
+    await input('repair.desk.intake.name').fill('Ester Mandacan');
     await input('repair.desk.intake.brand').fill('Samsung');
     await input('repair.desk.intake.model').fill('Galaxy A12');
     await input('repair.desk.intake.complaint').fill('Layar pecah');

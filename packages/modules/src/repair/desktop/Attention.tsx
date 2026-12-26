@@ -1105,12 +1105,9 @@ function FlaggedPane({
   const recordOf = useOpenRecord();
   const record = opensRecord ? recordOf(row) : null;
   const testId = `${TEST_ID}.flagged`;
-  const opensFirst =
-    (onOpenTicket !== null ||
-      onOpenPay !== null ||
-      onOpenEntry !== null ||
-      onOpenReport !== null) &&
-    recordLeads(row);
+  const opensOther =
+    onOpenTicket !== null || onOpenPay !== null || onOpenEntry !== null || onOpenReport !== null;
+  const opensFirst = (opensOther || record !== null) && recordLeads(row);
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
@@ -1252,7 +1249,7 @@ function FlaggedPane({
         {record === null ? null : (
           <Button
             label={record.label}
-            variant="secondary"
+            variant={opensFirst && !opensOther ? 'primary' : 'secondary'}
             onClick={record.open}
             data-testid={`${testId}.openRecord`}
           />

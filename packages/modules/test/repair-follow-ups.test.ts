@@ -198,3 +198,23 @@ describe('the message', () => {
     );
   });
 });
+
+test('a customer recorded twice is written to under the record kept', async () => {
+  const h = await harness(7631);
+  await wentHome(h, 1);
+  h.advance(27 * DAY);
+  const [before] = await due(h);
+  const { customerId: into } = (await h.run(
+    'registerCustomer',
+    { name: 'Ibu Ana Wanma', phone: null },
+    h.cashierId,
+  )) as { customerId: string };
+  await h.run('joinCustomers', { customerId: before!.customerId, into }, h.ownerId);
+  const [row] = await due(h);
+  // The record kept has no number, so theirs is the one on the other.
+  expect(row).toMatchObject({
+    customerName: 'Ibu Ana Wanma',
+    customerPhone: before!.customerPhone,
+  });
+  expect(followUpMessage(row!, null)).toContain('Ibu Ana,');
+});

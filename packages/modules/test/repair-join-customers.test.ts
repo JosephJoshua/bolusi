@@ -8,11 +8,13 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { DEPOSIT_DOCUMENT_KIND, depositDocument } from '../src/money/constants.js';
 import { allocatePayments, moneyInByMethod } from '../src/money/kas.js';
 import type { CustomerDepositRow, DocumentMoney } from '../src/money/queries.js';
-import type { CustomerRow as FoundCustomer } from '../src/repair/queries.js';
+import type { CustomerRow as FoundCustomer, TicketDetailRow } from '../src/repair/queries.js';
+import { dayClock } from '../src/repair/reminders.js';
 import type { CustomerListRow, CustomerRow } from '../src/sales/customers.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 const PRICE = 120_000;
+const DAY = 86_400_000;
 
 let h: RepairHarness;
 let itemId: string;
@@ -110,6 +112,84 @@ const list = async (): Promise<readonly CustomerListRow[]> =>
   (await h.salesQuery('customers', {}, h.managerId)).rows as CustomerListRow[];
 const page = async (customerId: string): Promise<CustomerRow> =>
   (await h.salesQuery('customer', { customerId }, h.managerId)).rows[0] as CustomerRow;
+
+describe('a servisan taken in under the record not kept', () => {
+  const read = async (ticketId: string): Promise<TicketDetailRow> =>
+    (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0] as unknown as TicketDetailRow;
+  const taken = async (customerId: string): Promise<string> =>
+    (
+      (await h.run('openTicket', { ...intake(h), customer: { customerId } }, h.cashierId)) as {
+        ticketId: string;
+      }
+    ).ticketId;
+  const repairedOf = async (ticketId: string): Promise<void> => {
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(1)] }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(2)] }, h.technicianId);
+  };
+  const found = async (text: string): Promise<readonly unknown[]> =>
+    (await h.query('searchTickets', { text }, h.cashierId)).rows.map((row) => row['id']);
+  const toTell = async (): Promise<readonly TicketDetailRow[]> => {
+    h.advance(4 * DAY);
+    return (
+      await h.query(
+        'listTickets',
+        {
+          filter: {
+            pickupDue: { days: [3], readyFrom: 0, readyBefore: h.now(), ...dayClock(h.now()) },
+          },
+        },
+        h.cashierId,
+      )
+    ).rows as unknown as TicketDetailRow[];
+  };
+
+  test('names the customer and their number as the record kept, and is found by either', async () => {
+    const ticketId = await taken(twice);
+    expect(await found('Kogoya')).toEqual([]);
+    await join();
+    const contact = { customerName: 'Yohanis Kogoya', customerPhone: '081234567890' };
+    expect(await read(ticketId)).toMatchObject({
+      ...contact,
+      customerId: twice,
+      keptCustomerId: kept,
+    });
+    expect(await found('Kogoya')).toEqual([ticketId]);
+    expect(await found('085298765432')).toEqual([ticketId]);
+    await repairedOf(ticketId);
+    expect(await toTell()).toMatchObject([{ id: ticketId, ...contact }]);
+
+    await separate();
+    expect(await read(ticketId)).toMatchObject({
+      customerName: 'Pak Yohanis',
+      customerPhone: '085298765432',
+    });
+    expect(await found('Kogoya')).toEqual([]);
+  });
+
+  test('reaches them on the other record’s number when the one kept has none', async () => {
+    const numberless = await register('Yohanis K', null);
+    const ticketId = await taken(numberless);
+    await repairedOf(ticketId);
+    expect(await toTell()).toEqual([]);
+    await join(twice, numberless);
+    expect(await toTell()).toMatchObject([
+      { id: ticketId, customerName: 'Yohanis K', customerPhone: '085298765432' },
+    ]);
+  });
+
+  test('a corrected name moves it to a new customer and renames neither record', async () => {
+    const ticketId = await taken(twice);
+    await join();
+    const customer = { name: 'Markus Wenda', phone: '081300001111' };
+    await h.run('correctTicketDetails', { ticketId, customer, reason: 'Salah orang' }, h.cashierId);
+    const now = await read(ticketId);
+    expect(now).toMatchObject({ customerName: 'Markus Wenda', customerPhone: '081300001111' });
+    expect([kept, twice]).not.toContain(now.customerId);
+    expect((await page(kept)).name).toBe('Yohanis Kogoya');
+    await separate();
+    expect((await page(twice)).name).toBe('Pak Yohanis');
+  });
+});
 
 describe('a customer recorded twice', () => {
   test('reads as one: servisan, purchases and Titipan together, and stands apart again', async () => {

@@ -229,6 +229,16 @@ test('a missing deposit becomes a kasbon for whoever deposited it, whole and onc
   ]);
 });
 
+test('money that never arrived is still owed by someone who no longer works here', async () => {
+  const { owner, cashier, manager } = await missingDeposit(7404);
+  await db.deleteFrom('userRoles').where('userId', '=', cashier.userId).execute();
+  await db.deleteFrom('userRoles').where('userId', '=', manager.userId).execute();
+  // Only theirs, and only what is missing: no other kasbon for someone gone.
+  expect(await owner(kasbon(0xb0, manager.userId))).toEqual(kasbonRefused('pay.refusal.notStaff'));
+  expect(await owner(kasbon(0xb1, cashier.userId, 200_000))).not.toContainEqual(accepted);
+  expect(await owner(kasbon(0xb2, cashier.userId))).toEqual([accepted, accepted, accepted]);
+});
+
 test('a missing deposit written off as a loss, by an owner only, closes it', async () => {
   const { owner, manager } = await missingDeposit(7402);
   expect(await manager.push([loss(0x90)])).toEqual([rejected('money.refusal.depositOwnersOnly')]);

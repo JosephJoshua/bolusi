@@ -9,6 +9,7 @@ import type { ItemPack } from '../inventory/item-pack.js';
 import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services.js';
 import type { RusakCause } from '../inventory/constants.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
+import { bonDueAt } from './bon-due.js';
 import {
   DAY_MS,
   DEFAULT_BON_DAYS,
@@ -1572,9 +1573,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve({
           rows: everyKept()
             .flatMap(({ id, name }) => {
-              const { bonOverdue, bonDueAt } = termsOf(id);
-              return bonOverdue > 0 && bonDueAt !== null
-                ? [{ customerId: id, name, bonOverdue, bonDueAt }]
+              const { bonOverdue, bonDueAt: earliest } = termsOf(id);
+              return bonOverdue > 0 && earliest !== null
+                ? [{ customerId: id, name, bonOverdue, bonDueAt: earliest }]
                 : [];
             })
             .sort((a, b) => a.bonDueAt - b.bonDueAt),
@@ -1645,10 +1646,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
               })),
             ...repairsOwed(customerId)
               .filter((one) => one.bon)
-              .map(({ documentId }) => ({
+              .map(({ documentId, soldAt }) => ({
                 documentKind: REPAIR_DOCUMENT_KIND,
                 documentId,
-                dueOn: null,
+                dueOn: bonDueAt(soldAt, termsAt(customerId, undefined).bonDays),
               })),
             { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: keptOf(customerId), dueOn: null },
           ],

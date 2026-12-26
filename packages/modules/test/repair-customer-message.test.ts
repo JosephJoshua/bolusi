@@ -12,6 +12,7 @@ import {
   whatsAppNumber,
   whatsAppUrl,
 } from '../src/repair/customer-message.js';
+import { greetingName } from '../src/repair/greeting.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { whatsAppAppUrl } from '../src/shared/whatsapp.js';
 
@@ -72,7 +73,26 @@ describe('the number WhatsApp opens', () => {
   });
 });
 
+describe('the name a message greets', () => {
+  it('is the first name, with the title before it kept', () => {
+    expect(greetingName('Yakobus Mandowen')).toBe('Yakobus');
+    expect(greetingName('Ibu Ana')).toBe('Ibu Ana');
+    expect(greetingName(' pak  Yohanis Wenda')).toBe('pak Yohanis');
+    expect(greetingName('Bpk. H. Rusli Amir')).toBe('Bpk. H. Rusli');
+    expect(greetingName('Ibu')).toBe('Ibu');
+    expect(greetingName('')).toBe('');
+  });
+});
+
 describe('which message the counter can send', () => {
+  it('tells nobody to come for a phone the latest check did not find', () => {
+    const missing = { ...repaired, missingSince: 1 };
+    expect(customerMessageKind(missing, COUNTER)).toBeNull();
+    expect(customerMessageKind({ ...missing, outcome: 'cancelled' }, COUNTER)).toBeNull();
+    // A price still waits for their answer, wherever the phone is.
+    expect(customerMessageKind({ ...missing, pendingProposals: 1 }, COUNTER)).toBe('priceChange');
+  });
+
   it('tells the customer a repaired or cancelled phone can be collected', () => {
     expect(customerMessageKind(repaired, COUNTER)).toBe('ready');
     expect(customerMessageKind({ ...repaired, outcome: 'cancelled' }, COUNTER)).toBe('ready');

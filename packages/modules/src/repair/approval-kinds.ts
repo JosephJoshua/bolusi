@@ -20,7 +20,13 @@ import {
   type DecisionBlock,
 } from '../approvals/kinds.js';
 import { documentBasis } from '../money/approval-kinds.js';
-import { CASH_ACCOUNT, MONEY_OP, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import {
+  CASH_ACCOUNT,
+  MONEY_OP,
+  MONEY_PERMISSION,
+  paymentAccountIdOf,
+  SYSTEM_ACCOUNT,
+} from '../money/constants.js';
 import {
   documentBalance,
   documentTotal,
@@ -38,7 +44,6 @@ import {
   changeQuoteInput,
   correctDownPaymentHandler,
   correctDownPaymentInput,
-  replacedPayment,
   undoHandoverHandler,
   undoHandoverInput,
 } from './commands.js';
@@ -48,7 +53,24 @@ import {
   REPAIR_PERMISSION,
   REPAIR_TICKET_ENTITY,
 } from './constants.js';
-import { cancelSubjectOf, discountSubjectOf, handoverSubjectOf } from './flows.js';
+import {
+  downPaymentBasis,
+  downPaymentFix,
+  downPaymentFixRefusal,
+  downPaymentSubject,
+  fixAsAsked,
+  fixCounted,
+  paymentsAskedOf,
+  type LivePayment,
+  type VoidsOfFix,
+} from './down-payment-fix.js';
+import {
+  cancelAnsweredSubject,
+  cancelStanding,
+  cancelSubjectOf,
+  discountSubjectOf,
+  handoverSubjectOf,
+} from './flows.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import { cancelBase, cancelDrop } from './queries.js';
 import {
@@ -59,6 +81,7 @@ import {
   findTicket,
   freeHandoverListPrice,
   handoverDebt,
+  REPAIR_REFUSALS,
   requireDiscountAskable,
   requireTicketStepAt,
   ticketApprovalBasis,
@@ -167,8 +190,12 @@ async function handoverSubject(
 }
 
 /** The servisan's payments that still count, oldest first, as its money reads them. */
-function livePayments(db: Kysely<never>, scope: ApprovalScope, ticketId: string) {
-  return (db as unknown as Kysely<MoneyDatabase>)
+async function livePayments(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  ticketId: string,
+): Promise<LivePayment[]> {
+  const rows = await (db as unknown as Kysely<MoneyDatabase>)
     .selectFrom('moneyEntries')
     .select(['id', 'account', 'amount'])
     .where('storeId', '=', scope.storeId)
@@ -179,35 +206,103 @@ function livePayments(db: Kysely<never>, scope: ApprovalScope, ticketId: string)
     .orderBy('createdAt')
     .orderBy('id')
     .execute();
+  return rows.map((row) => ({ ...row, amount: Number(row.amount) }));
 }
 
-/**
- * What fixing the down payment to `input.amount` takes off the servisan's money, as the voids it
- * makes count it (money `takenOffByVoids`): the DP's decrease through the same method, or all
- * of it through another. Null when there is nothing to fix.
- */
-async function downPaymentTakenOff(
+type DownPaymentInput = z.output<typeof correctDownPaymentInput>;
+
+/** What `voids` take off the servisan's money, as money's own rule counts them. */
+function takenOffByFix(
   db: Kysely<never>,
   scope: ApprovalScope,
-  input: z.output<typeof correctDownPaymentInput>,
-): Promise<number | null> {
-  const rows = await livePayments(db, scope, input.ticketId);
-  const live = rows.map((row) => ({ ...row, amount: Number(row.amount) }));
-  if (live.length === 0) return null;
-  const account = input.account ?? live[0]?.account ?? CASH_ACCOUNT;
-  const replaced = input.amount > 0 ? replacedPayment(live, account) : undefined;
+  input: DownPaymentInput,
+  voids: VoidsOfFix<LivePayment>,
+): Promise<number> {
   return takenOffByVoids(
     db as unknown as Kysely<MoneyDatabase>,
     scope.storeId,
-    { kind: REPAIR_DOCUMENT_KIND, id: input.ticketId },
+    ticketDocumentRef(input),
+    // Whenever it is made, the fix comes after everything recorded now.
+    { ...voids, at: Number.MAX_SAFE_INTEGER },
+  );
+}
+
+/** Why the fix cannot be made on the money as it stands (`downPaymentFixRefusal`). */
+async function downPaymentBlocked(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  input: DownPaymentInput,
+): Promise<DecisionBlock | null> {
+  const money = db as unknown as Kysely<MoneyDatabase>;
+  const document = ticketDocumentRef(input);
+  const refused = downPaymentFixRefusal(
+    downPaymentFix(await livePayments(db, scope, input.ticketId), input),
     {
-      voiding: live,
-      ...(replaced === undefined
-        ? {}
-        : { paying: { replaces: replaced.id, amount: input.amount } }),
-      // Whenever it is made, the fix comes after everything recorded now.
-      at: Number.MAX_SAFE_INTEGER,
+      charged: await documentTotal(money, scope.storeId, document, 'charge_recorded'),
+      refunded: (await documentTotal(money, scope.storeId, document, 'refund_paid')) > 0,
     },
+  );
+  return refused === null ? null : { refusal: REPAIR_REFUSALS.refuse(refused), forGood: true };
+}
+
+/** The down payment as the request was asked against, whatever was paid since. */
+async function downPaymentAsked(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  input: DownPaymentInput,
+  basis: string,
+): Promise<ApprovalSubject['downPayment']> {
+  const money = db as unknown as Kysely<MoneyDatabase>;
+  const ids = paymentsAskedOf(basis);
+  if (ids.length === 0) return undefined;
+  const rows = await money
+    .selectFrom('moneyEntries')
+    .select(['id', 'account', 'amount'])
+    .where('storeId', '=', scope.storeId)
+    .where('id', 'in', [...ids])
+    .orderBy('createdAt')
+    .orderBy('id')
+    .execute();
+  if (rows.length !== ids.length) return undefined;
+  const before = rows.map((row) => ({ ...row, amount: Number(row.amount) }));
+  const accountId = paymentAccountIdOf(input.account ?? before[0]?.account ?? CASH_ACCOUNT);
+  const named =
+    accountId === null
+      ? undefined
+      : await money
+          .selectFrom('moneyAccounts')
+          .select('name')
+          .where('tenantId', '=', scope.tenantId)
+          .where('id', '=', accountId)
+          .executeTakeFirst();
+  return downPaymentSubject(before, input, () => named?.name ?? null);
+}
+
+/**
+ * The fee an approved cancel charged and whether the servisan was opened again since, from its own
+ * history: the store's fee may be another by now.
+ */
+async function cancelDecided(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  ticketId: string,
+  decidedAt: number,
+): Promise<{ readonly fee: number | null; readonly undone: boolean } | null> {
+  const events = await (db as unknown as Kysely<RepairDatabase>)
+    .selectFrom('repairTicketEvents')
+    .select(['kind', 'detailJson', 'at'])
+    .where('storeId', '=', scope.storeId)
+    .where('ticketId', '=', ticketId)
+    .where('kind', 'in', [REPAIR_OP.ticketCancelled, REPAIR_OP.ticketReopened])
+    .where('at', '>=', decidedAt)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  return cancelStanding(
+    events.map(({ kind, detailJson }) => ({
+      kind,
+      detail: JSON.parse(detailJson) as Record<string, unknown>,
+    })),
   );
 }
 
@@ -312,8 +407,16 @@ export const repairApprovalKinds: ApprovalKinds = {
       return cancelDrop(basis, input.fee ?? basis.standard, await ticketDiscounts(at.db, at.ref));
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
-    subject: async (db, scope, input, may) => {
+    subject: async (db, scope, input, may, request) => {
       const at = ticketRef(db, scope, input.ticketId);
+      if (request.status !== 'waiting') {
+        const ticket = await ticketRow(db, scope, input.ticketId);
+        const decided =
+          request.status !== 'approved' || request.decidedAt === null
+            ? null
+            : await cancelDecided(db, scope, input.ticketId, request.decidedAt);
+        return ticket === undefined ? null : cancelAnsweredSubject(ticket.ticketNumber, decided);
+      }
       const [ticket, basis] = [
         await ticketRow(db, scope, input.ticketId),
         await cancelBasisOf(at.db, at.ref),
@@ -511,30 +614,30 @@ export const repairApprovalKinds: ApprovalKinds = {
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
   }),
   /**
-   * A down payment fixed to another amount or method. It voids the payments taken and records the
-   * right one, so what it is worth is what those voids take off, held to the refund limit.
+   * A down payment fixed to another amount or method (`downPaymentFix`). Its limit counts what the
+   * voids it makes take off, held to the refund limit: the drop through the same method, all of it
+   * through another, and nothing when more was paid.
    */
   [REPAIR_APPROVAL_KIND.downPayment]: approvalKind({
     id: REPAIR_APPROVAL_KIND.downPayment,
     input: correctDownPaymentInput,
     handler: correctDownPaymentHandler,
-    // More paid is the rest recorded; less is the payments voided and the right one recorded.
     records: async (db, scope, input) => {
-      const live = await livePayments(db, scope, input.ticketId);
-      const paid = live.reduce((sum, row) => sum + Number(row.amount), 0);
-      const payment = (amount: number): DecisionOp => ({
+      const fix = downPaymentFix(await livePayments(db, scope, input.ticketId), input);
+      const payment = (paying: { amount: number; account: string | null }): DecisionOp => ({
         type: MONEY_OP.paymentReceived,
         payload: {
           document: ticketDocumentRef(input),
-          amount,
-          account: input.account ?? live[0]?.account ?? CASH_ACCOUNT,
+          amount: paying.amount,
+          account: paying.account ?? CASH_ACCOUNT,
         },
       });
-      if (input.amount > paid) return { decision: [payment(input.amount - paid)] };
+      if (fix.kind === 'add') return { decision: [payment(fix)] };
+      if (fix.kind !== 'replace') return { decision: [] };
       return {
         decision: [
-          ...(input.amount > 0 ? [payment(input.amount)] : []),
-          ...live.map((row) => ({
+          ...(fix.paying === null ? [] : [payment(fix.paying)]),
+          ...fix.voiding.map((row) => ({
             type: MONEY_OP.paymentVoided,
             entityId: row.id,
             payload: { reason: input.reason },
@@ -548,16 +651,35 @@ export const repairApprovalKinds: ApprovalKinds = {
     askPermission: REPAIR_PERMISSION.intake,
     fits: () => true,
     target: ticketTarget,
-    amount: async (db, scope, input) =>
-      (await basisOf(db, scope, input.ticketId)) === null
-        ? null
-        : downPaymentTakenOff(db, scope, input),
+    amount: async (db, scope, input) => {
+      if ((await basisOf(db, scope, input.ticketId)) === null) return null;
+      const live = await livePayments(db, scope, input.ticketId);
+      return live.length === 0 ? null : takenOffByFix(db, scope, input, fixAsAsked(live, input));
+    },
+    counted: async (db, scope, input) => {
+      const live = await livePayments(db, scope, input.ticketId);
+      const voids = fixCounted(downPaymentFix(live, input));
+      return voids === null ? 0 : takenOffByFix(db, scope, input, voids);
+    },
     // The payments it voids are part of what it was asked against.
     basis: async (db, scope, input) => {
       const basis = await basisOf(db, scope, input.ticketId);
-      if (basis === null) return null;
-      const live = await livePayments(db, scope, input.ticketId);
-      return [basis, ...live.map((row) => row.id)].join('|');
+      return basis === null
+        ? null
+        : downPaymentBasis(basis, await livePayments(db, scope, input.ticketId));
     },
+    subject: async (db, scope, input, may, request) => {
+      const ticket = await ticketRow(db, scope, input.ticketId);
+      if (ticket === undefined) return null;
+      const asked = may(MONEY_PERMISSION.read)
+        ? await downPaymentAsked(db, scope, input, request.basis)
+        : undefined;
+      return {
+        label: ticket.ticketNumber,
+        lines: [],
+        ...(asked === undefined ? {} : { downPayment: asked }),
+      };
+    },
+    blocked: (db, scope, input) => downPaymentBlocked(db, scope, input),
   }),
 };

@@ -240,6 +240,12 @@ export const MONEY_CONFLICT_KEY = {
    */
   refundedUnheard: 'money.refusal.notCharged',
   /**
+   * Money given back on a servisan whose cancel or handover the server then refused: the cash is
+   * gone, so it stands, but the servisan reads as it did before (sync/money-conflicts.ts). An owner
+   * checks where the phone is and what the customer still owes.
+   */
+  refundedForRefused: 'money.refunded_for_refused',
+  /**
    * Goods brought back, swapped or cancelled on a phone that had not heard their bill was lowered:
    * more came off it than was charged. It stands (rules.ts `requireStillCharged`), under the
    * refusal's own key. An owner checks what the customer got back.

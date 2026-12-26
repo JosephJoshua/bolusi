@@ -70,7 +70,7 @@ import {
   useBookingForm,
   useBookingView,
   useBookings,
-  useBookingsToday,
+  type BookingsToday,
   useProposeTime,
   type BookingDay,
   type BookingFormPart,
@@ -1242,15 +1242,14 @@ function HourGrid({
 
 /** On the board: how many customers wait for an answer or still come today; a press opens "Janji". */
 export function BookingsTodayStrip({
-  now,
+  today,
   onOpen,
   testID,
 }: {
-  readonly now: () => number;
+  readonly today: BookingsToday;
   readonly onOpen: () => void;
   readonly testID: string;
 }): React.JSX.Element | null {
-  const today = useBookingsToday(now);
   const count = bookingsCount(today);
   if (count === null) return null;
   const { requests, next } = today;

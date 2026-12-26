@@ -2,6 +2,7 @@
 // whole debt and the counter lowers them for part of it (`debtPayment`). A QRIS line on a method
 // connected to Xendit is paid by its QR; the server records that payment, so what is left to record
 // here is the other lines, and with none left the step is simply done.
+import { formatMoney } from '@bolusi/i18n';
 import { useMemo, useRef, useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
@@ -25,7 +26,7 @@ import {
 } from './qris-hooks.js';
 import type { PaymentAccountRow } from './queries.js';
 import { useCashDrawer, useDrawerHere } from './drawers.js';
-import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
+import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 import type { ReceivePaymentsInput } from './commands.js';
 
 /** Money that just went in or out: its records in Kas, for the paper that proves it. */
@@ -48,6 +49,12 @@ export interface DebtReceipt extends DebtPayment {
   readonly qris: QrisCheckout;
   /** Still owed, as the ledger here says, less QR payments on their way. */
   readonly owed: number;
+  /** What each debt still owes, in the order they were opened with. */
+  readonly owes: readonly number[];
+  /** Those still owing something. */
+  readonly debts: readonly NamedBalance[];
+  /** What is owed changed since the payment was opened: paid or lowered on another device. */
+  readonly changed: boolean;
   /** The counter changed something. */
   readonly dirty: boolean;
   /** Lines to record, all complete. */
@@ -59,6 +66,63 @@ export interface DebtReceipt extends DebtPayment {
   /** Why it cannot be taken yet, under the button: a QR still unpaid, or the amounts. */
   readonly hint: string | null;
 }
+
+/** The debts as the ledger here has them now. */
+interface DebtsRead {
+  /** Each one's balance, in the order asked. */
+  readonly balances: readonly number[];
+  /** The payments recorded on a debt paid alone, by id; null for several. */
+  readonly recorded: ReadonlySet<string> | null;
+}
+
+/** Several are read off Kas's open balances, where one no longer listed is settled. */
+async function readDebts(
+  runtime: MoneyRuntime,
+  balances: readonly NamedBalance[],
+): Promise<DebtsRead> {
+  const [alone, ...others] = balances;
+  if (alone !== undefined && others.length === 0) {
+    const row = (
+      await runtime.query('documentMoney', { kind: alone.documentKind, id: alone.documentId })
+    ).rows[0];
+    return {
+      balances: [row?.balance ?? alone.balance],
+      recorded: row === undefined ? null : new Set(row.entries.map((entry) => entry.id)),
+    };
+  }
+  const open = (await runtime.query('openBalances', {})).rows;
+  // A QR paid on one of them and still on its way is not owed any more.
+  const pending = new Map<string, number>();
+  for (const { documentKind: kind, documentId: id } of balances) {
+    if (pendingQrPayments(id, null) === 0) continue;
+    const row = (await runtime.query('documentMoney', { kind, id })).rows[0];
+    pending.set(id, pendingQrPayments(id, new Set(row?.entries.map((entry) => entry.id))));
+  }
+  return {
+    balances: balances.map(
+      (one) =>
+        (open.find(
+          (row) => row.documentKind === one.documentKind && row.documentId === one.documentId,
+        )?.balance ?? 0) - (pending.get(one.documentId) ?? 0),
+    ),
+    recorded: null,
+  };
+}
+
+/** What is still to pay on each debt, less QR payments on their way. */
+function owesOf(read: DebtsRead, balances: readonly NamedBalance[]): readonly number[] {
+  return read.balances.map((balance, index) =>
+    Math.max(
+      0,
+      balances.length > 1
+        ? balance
+        : balance - pendingQrPayments(balances[index]!.documentId, read.recorded),
+    ),
+  );
+}
+
+const sameAmounts = (a: readonly number[], b: readonly number[]): boolean =>
+  a.length === b.length && a.every((amount, index) => amount === b[index]);
 
 /**
  * Several debts of one customer are paid together, oldest first (`allocatePayments`). A QR from
@@ -78,11 +142,10 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     async (rt) => (await rt.query('paymentAccounts', {})).rows,
     'accounts',
   );
-  // Live, so a QR payment that syncs in lowers what is owed.
-  const money = useMoneyQuery(
-    async (rt) =>
-      (await rt.query('documentMoney', { kind: document.kind, id: document.id })).rows[0] ?? null,
-    `documentMoney:${document.id}`,
+  // Live, so a payment that syncs in, by QR or from another device, lowers what is owed.
+  const live = useMoneyQuery(
+    (rt) => readDebts(rt, balances),
+    `debts:${balances.map((one) => `${one.documentId}:${String(pendingQrPayments(one.documentId, null))}`).join()}`,
   );
   const documents = useMemo(
     () => balances.map((one) => ({ kind: one.documentKind, id: one.documentId })),
@@ -93,18 +156,16 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     `customerDeposit:${documents.map((one) => one.id).join()}`,
   );
   const deposit = deposits.status === 'ready' ? deposits.data : null;
-  const ledger = money.status === 'ready' ? money.data : null;
-  const recorded = useMemo(
-    () => (ledger === null ? null : new Set(ledger.entries.map((entry) => entry.id))),
-    [ledger],
-  );
+  const read = live.status === 'ready' ? live.data : null;
+  const recorded = read?.recorded ?? null;
   const keys = useRef(0);
   // Null until the counter touches the lines: the first follows what is owed as it loads.
   const [typed, setLines] = useState<readonly PaymentLine[] | null>(null);
-  const ledgerBalance = ledger?.balance ?? balance.balance;
-  const owed = several
-    ? balances.reduce((sum, one) => sum + Math.max(0, one.balance), 0)
-    : Math.max(0, ledgerBalance - pendingQrPayments(document.id, recorded));
+  const owes = owesOf(
+    read ?? { balances: balances.map((one) => one.balance), recorded: null },
+    balances,
+  );
+  const owed = owes.reduce((sum, amount) => sum + amount, 0);
   const qris = useQrisCheckout({
     port: several ? undefined : runtime.qris,
     document,
@@ -113,6 +174,10 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     recorded,
     newId: () => runtime.newId(),
   });
+  // What was owed as the payment opened; a QR paid here since is this payment, not a change to it.
+  const owedNow = several ? owes : [owed + qris.received];
+  const opened = useRef<readonly number[] | null>(null);
+  if (read !== null) opened.current ??= owedNow;
   // Over several debts a method that takes a QR is left out: no QR could be shown for it.
   const connections = useQrisConnections(several ? runtime.qris : undefined);
   const byQr = connections.status === 'ready' ? connections.connections : [];
@@ -128,7 +193,11 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     qris.blocking,
     deposit,
   );
-  const ready = accounts.status === 'ready' && payment.taken !== null && payment.taken.complete;
+  const ready =
+    live.status !== 'loading' &&
+    accounts.status === 'ready' &&
+    payment.taken !== null &&
+    payment.taken.complete;
   const paidByQr = qris.received > 0 && qris.lines.length === 0;
   const inputs =
     !ready || payment.taken === null
@@ -138,7 +207,7 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
             payment.taken.payments,
             balances.map((one, index) => ({
               document: { kind: one.documentKind, id: one.documentId, label: one.documentLabel },
-              owed: Math.max(0, one.balance),
+              owed: owes[index]!,
               payer: deposit?.payers[index],
             })),
           )
@@ -152,6 +221,11 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     newKey: () => `line${String((keys.current += 1))}`,
     qris,
     owed,
+    owes,
+    debts: balances.flatMap((one, index) =>
+      owes[index]! > 0 ? [{ ...one, balance: owes[index]! }] : [],
+    ),
+    changed: opened.current !== null && !sameAmounts(owedNow, opened.current),
     dirty: typed !== null,
     ready,
     paidByQr,
@@ -174,8 +248,10 @@ function receiveHint(entry: PaymentEntry): string {
 }
 
 /**
- * Taking the payment: the lines are recorded, with a large change checked first. Paid by QR with
- * nothing else to record, the step is simply done.
+ * Taking the payment: the lines are recorded as one, with a large change checked first. What is owed
+ * is read again as it is saved: when another device took a payment meanwhile, nothing is recorded,
+ * and `notice` says the new amount for the counter to confirm. Paid by QR with nothing else to
+ * record, the step is simply done.
  */
 export function useReceiveDebt(
   balances: readonly NamedBalance[],
@@ -186,6 +262,8 @@ export function useReceiveDebt(
   const receipt = useDebtReceipt(balances);
   const drawer = useDrawerHere();
   const changeCheck = useChangeCheck();
+  // Its own payment lowers what is owed too, just before the step closes.
+  const saved = useRef(false);
   const done = (entryIds: readonly string[]): void =>
     onDone({
       documents: balances.map((balance) => ({
@@ -208,24 +286,32 @@ export function useReceiveDebt(
     changeCheck.guard(receipt.taken?.payments ?? [], () => {
       void runner
         .run(async () => {
-          let opens = false;
-          const entryIds: string[] = [];
-          try {
-            for (const input of inputs) {
-              const saved = await runtime.run('receivePayments', input);
-              entryIds.push(...saved.entryIds);
-              opens ||= input.payments.some((payment) => payment.account === drawer.ref);
-            }
-          } finally {
-            // Also when a later debt's part could not be recorded: this one's cash goes in.
-            if (opens) drawer.open();
+          const now = owesOf(await readDebts(runtime, balances), balances);
+          if (!sameAmounts(now, receipt.owes)) return undefined;
+          const { entryIds } = await runtime.run('receiveDebts', { receipts: [...inputs] });
+          saved.current = true;
+          if (inputs.some((one) => one.payments.some((paid) => paid.account === drawer.ref))) {
+            drawer.open();
           }
           return entryIds;
         })
-        .then((result) => {
-          if (result !== undefined) done(result);
+        .then((entryIds) => {
+          if (entryIds !== undefined) done(entryIds);
         });
     });
   };
-  return { receipt, runner, changeCheck, submit };
+  const settled = receipt.owed === 0 && !receipt.paidByQr;
+  return {
+    receipt: settled ? { ...receipt, hint: null } : receipt,
+    /** What is owed changed under the payment: the new amount, or that nothing is left. */
+    notice:
+      !receipt.changed || receipt.paidByQr || runner.busy || saved.current
+        ? null
+        : settled
+          ? tm('money.receive.settled')
+          : tm('money.receive.changed', { amount: formatMoney(receipt.owed) }),
+    runner,
+    changeCheck,
+    submit,
+  };
 }

@@ -93,8 +93,12 @@ export interface TicketStepFacts {
   readonly cancelFee: TicketStanding;
   /** Buka lagi. */
   readonly reopenCancelled: TicketStanding & HandedOver;
-  /** Lepas HP: finished before `waitedFrom` (the store's not-collected line). */
+  /**
+   * Lepas HP: finished before `waitedFrom` (the store's not-collected line), and a customer's own
+   * phone: one another store sent (`forStore`) goes back to that store, or is recorded lost.
+   */
   readonly release: TicketStanding & {
+    readonly forStore: object | null;
     readonly readyAt: number | null;
     readonly waitedFrom: number;
   };
@@ -290,6 +294,9 @@ const GUARDS: {
       : { reason: 'handedOverBefore', why: 'it was handed over before' }),
   release: (t) =>
     waitingPickup(t) ??
+    (t.forStore === null
+      ? null
+      : { reason: 'otherStorePhone', why: 'another store sent it here' }) ??
     (t.readyAt !== null && t.readyAt < t.waitedFrom
       ? null
       : { reason: 'notUncollected', why: 'not waited long enough' }),

@@ -20,11 +20,26 @@ import type { AttendanceKind } from '../pay/attendance.js';
 import { PAY_APPROVAL_KIND } from '../pay/constants.js';
 import type { ShiftClock } from '../pay/shifts.js';
 import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
-import { replacedPayment } from './commands.js';
 import { ticketBlocked } from './approval-kinds.js';
 import { REPAIR_APPROVAL_KIND, type QuoteLineKind } from './constants.js';
 import { demoStep, discountsStanding, handoverBalance, judgeDiscountAsk } from './demo-rules.js';
-import { cancelSubjectOf, discountSubjectOf, finishedRepair, handoverSubjectOf } from './flows.js';
+import {
+  downPaymentBasis,
+  downPaymentFix,
+  downPaymentFixRefusal,
+  downPaymentSubject,
+  fixAsAsked,
+  fixCounted,
+  paymentsAskedOf,
+} from './down-payment-fix.js';
+import {
+  cancelAnsweredSubject,
+  cancelStanding,
+  cancelSubjectOf,
+  discountSubjectOf,
+  finishedRepair,
+  handoverSubjectOf,
+} from './flows.js';
 import { readyToCollect, servisanOpen } from './machine.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import {
@@ -34,7 +49,7 @@ import {
   type CancelFees,
   type TicketDetailRow,
 } from './queries.js';
-import { freeHandoverNeedsOwner } from './rules.js';
+import { REPAIR_REFUSALS, freeHandoverNeedsOwner } from './rules.js';
 
 type Input = Readonly<Record<string, unknown>>;
 type Run = (name: string, input: Input) => unknown;
@@ -128,16 +143,22 @@ export function demoApprovalKinds(
     (money(id)?.entries ?? [])
       .filter((entry) => entry.kind === 'payment_received' && entry.voidedAt === null)
       .sort((a, b) => a.createdAt - b.createdAt);
-  const downPaymentTakenOff = (t: TicketDetailRow, input: Input): number | null => {
-    const live = livePayments(t.id);
-    if (live.length === 0) return null;
-    const amount = Number(input['amount']);
-    const account = (input['account'] as string | undefined) ?? live[0]?.account ?? CASH_ACCOUNT;
-    const replaced = amount > 0 ? replacedPayment(live, account) : undefined;
-    return facts.ledger().takenOff.byFix(t.id, {
-      voiding: live,
-      ...(replaced === undefined ? {} : { paying: { replaces: replaced.id, amount } }),
-    });
+  const fixOf = (input: Input) => ({
+    amount: Number(input['amount']),
+    account: input['account'] as string | undefined,
+  });
+  const downPaymentAsked = (t: TicketDetailRow, input: Input, basis: string) => {
+    const ids = new Set(paymentsAskedOf(basis));
+    const before = (money(t.id)?.entries ?? [])
+      .filter((entry) => ids.has(entry.id))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    return ids.size === 0 || before.length !== ids.size
+      ? {}
+      : {
+          downPayment: downPaymentSubject(before, fixOf(input), (account) =>
+            account === CASH_ACCOUNT ? null : (facts.methodName(account) ?? null),
+          ),
+        };
   };
 
   const documentOf = (input: Input): Document => input['document'] as Document;
@@ -213,9 +234,20 @@ export function demoApprovalKinds(
       amount: onTicket((t, input) => (servisanOpen(t) ? belowBase(t, input) : null)),
       counted: onTicket(dropWithDiscounts),
       basis: onTicket(ticketBasis),
-      subject: (input, may) => {
+      subject: (input, may, request) => {
         const t = facts.ticket(String(input['ticketId']));
-        if (t === undefined || !servisanOpen(t)) return null;
+        if (t === undefined) return null;
+        const { status, decidedAt } = request;
+        if (status !== 'waiting') {
+          const since = t.events
+            .filter((event) => decidedAt !== null && event.at >= decidedAt)
+            .map((event) => ({ kind: event.kind, detail: event.detail }));
+          return cancelAnsweredSubject(
+            t.ticketNumber,
+            status === 'approved' ? cancelStanding(since) : null,
+          );
+        }
+        if (!servisanOpen(t)) return null;
         const paid = may(MONEY_PERMISSION.read) ? Math.max(0, -(money(t.id)?.balance ?? 0)) : null;
         return cancelSubjectOf(t.ticketNumber, feeOf(t, input), paid);
       },
@@ -274,10 +306,33 @@ export function demoApprovalKinds(
       basis: onTicket(ticketBasis),
     },
     [REPAIR_APPROVAL_KIND.downPayment]: {
-      amount: onTicket(downPaymentTakenOff),
-      basis: onTicket((t) =>
-        [ticketBasis(t), ...livePayments(t.id).map((entry) => entry.id)].join('|'),
-      ),
+      amount: onTicket((t, input) => {
+        const live = livePayments(t.id);
+        return live.length === 0
+          ? null
+          : facts.ledger().takenOff.byFix(t.id, fixAsAsked(live, fixOf(input)));
+      }),
+      counted: onTicket((t, input) => {
+        const voids = fixCounted(downPaymentFix(livePayments(t.id), fixOf(input)));
+        return voids === null ? 0 : facts.ledger().takenOff.byFix(t.id, voids);
+      }),
+      basis: onTicket((t) => downPaymentBasis(ticketBasis(t), livePayments(t.id))),
+      subject: (input, may, request) => {
+        const t = facts.ticket(String(input['ticketId']));
+        if (t === undefined) return null;
+        const asked = may(MONEY_PERMISSION.read) ? downPaymentAsked(t, input, request.basis) : {};
+        return { label: t.ticketNumber, lines: [], ...asked };
+      },
+      blocked: onTicket((t, input) => {
+        const of = money(t.id);
+        const refused = downPaymentFixRefusal(downPaymentFix(livePayments(t.id), fixOf(input)), {
+          charged: of?.charged ?? 0,
+          refunded: (of?.entries ?? []).some((entry) => entry.kind === 'refund_paid'),
+        });
+        return refused === null
+          ? null
+          : { refusal: REPAIR_REFUSALS.refuse(refused), forGood: true };
+      }),
       apply: (input) => run.repair('correctDownPayment', input),
     },
     [MONEY_APPROVAL_KIND.voidPayment]: {

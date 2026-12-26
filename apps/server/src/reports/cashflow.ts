@@ -167,6 +167,34 @@ async function paidWithin(db: TenantDb, ids: readonly string[], period: Period):
   return Number(row?.paid ?? 0);
 }
 
+/**
+ * Cash said to be handed to the owner that never reached them, once it became a kasbon or a loss
+ * (money `settledFrom`): no drawer moves again, but what left it was for that, not for the owner.
+ */
+async function neverReachedOwner(
+  db: TenantDb,
+  ids: readonly string[],
+  period: Period,
+): Promise<{ readonly flow: Flow; readonly amount: number }[]> {
+  const owner = SYSTEM_ACCOUNT.ownerDraw;
+  const rows = await db
+    .selectFrom(ledgerLines(db))
+    .select([
+      sql<string>`SUM(credit - debit) FILTER (WHERE account = ${owner})`.as('amount'),
+      sql<string>`MIN(account) FILTER (WHERE account <> ${owner})`.as('other'),
+    ])
+    .where('storeId', 'in', [...ids])
+    .where('at', '>=', String(period.fromMs))
+    .where('at', '<', String(period.beforeMs))
+    .groupBy('entryId')
+    .having(sql<boolean>`BOOL_OR(account = ${owner}) AND NOT BOOL_OR${isMoney}`)
+    .execute();
+  return rows.map((row) => ({
+    flow: FLOW_OF_ACCOUNT[row.other] ?? 'flow.other',
+    amount: Number(row.amount),
+  }));
+}
+
 async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
   const flows = new Map<ReportTerm, number>(FLOWS.map((flow) => [flow, 0]));
   for (const { flow, amount } of await dayFlows(db, ids, period)) {
@@ -175,6 +203,10 @@ async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
   const drawn = await paidWithin(db, ids, period);
   flows.set('flow.gudang', flows.get('flow.gudang')! - drawn);
   flows.set('flow.ownerOut', flows.get('flow.ownerOut')! + drawn);
+  for (const { flow, amount } of await neverReachedOwner(db, ids, period)) {
+    flows.set('flow.ownerOut', flows.get('flow.ownerOut')! + amount);
+    flows.set(flow, flows.get(flow)! - amount);
+  }
   return flows;
 }
 

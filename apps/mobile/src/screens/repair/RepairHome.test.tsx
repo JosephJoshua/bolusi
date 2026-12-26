@@ -91,8 +91,13 @@ async function mount(
   return screen;
 }
 
-async function openTicket(harness: RepairHarness): Promise<string> {
-  const opened = (await harness.run('openTicket', intake(harness), harness.cashierId)) as {
+/** `repairTypes` none: Selesai or the handover asks for them first. */
+async function openTicket(
+  harness: RepairHarness,
+  repairTypes: readonly string[] = ['software'],
+): Promise<string> {
+  const input = { ...intake(harness), repairTypes: [...repairTypes] };
+  const opened = (await harness.run('openTicket', input, harness.cashierId)) as {
     ticketId: string;
   };
   return opened.ticketId;
@@ -435,7 +440,7 @@ describe('technician work', () => {
 
   test('starting needs a before photo and marking repaired needs an after photo', async () => {
     h = await openRepairScreenHarness(5201);
-    const ticketId = await openTicket(h);
+    const ticketId = await openTicket(h, []);
     const screen = await mount(h, h.technicianId);
 
     // A technician opens on their own queue; the unassigned ticket is under Unassigned.
@@ -455,6 +460,12 @@ describe('technician work', () => {
     expect(text(screen, 'repair.ticket.technician')).toContain(USER_NAMES.technician);
 
     await press(screen, 'repair.ticket.action.markRepaired');
+    // Taken in without its repair types, it asks for them first: the warranty comes from them.
+    expect(screen.query('repair.work.after')).toBeNull();
+    expect(screen.all('repair.repairTypes.primary')[0]!.props['disabled']).toBe(true);
+    await press(screen, 'repair.repairTypes.type.software');
+    await press(screen, 'repair.repairTypes.primary');
+    expect((await ticketRow(h, ticketId)).repairTypes).toHaveLength(1);
     await press(screen, 'repair.work.after.take.press');
     type(screen, 'repair.work.after.note', 'Ganti LCD');
     await press(screen, 'repair.work.after.primary');
@@ -802,7 +813,7 @@ describe('price changes and handover', () => {
     const repairedTicket = async (downPayment: number | null): Promise<string> => {
       const { ticketId } = (await h!.run(
         'openTicket',
-        intake(h!, downPayment === null ? {} : { downPayment }),
+        { ...intake(h!, downPayment === null ? {} : { downPayment }), repairTypes: ['software'] },
         h!.cashierId,
       )) as { ticketId: string };
       await h!.run('startWork', { ticketId, beforePhotos: [h!.photo(40)] }, h!.technicianId);

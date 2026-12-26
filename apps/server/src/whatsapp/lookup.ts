@@ -118,18 +118,20 @@ export async function partnerNames(
     storeIds.length === 0
       ? []
       : await db
-          .selectFrom('repairCustomers')
-          .select(['storeId', 'name', 'phone'])
-          .where('storeId', 'in', storeIds)
-          .where('phone', 'is not', null)
-          .where('joinedInto', 'is', null)
-          .orderBy('updatedAt', 'desc')
+          .selectFrom('repairCustomers as c')
+          // One recorded twice and joined goes by the name of the record kept, on either number.
+          .leftJoin('repairCustomers as k', 'k.id', 'c.joinedInto')
+          .select(['c.storeId', 'c.name', 'c.phone', 'k.name as keptName'])
+          .where('c.storeId', 'in', storeIds)
+          .where('c.phone', 'is not', null)
+          .orderBy(sql`c.joined_into IS NOT NULL`)
+          .orderBy('c.updatedAt', 'desc')
           .execute();
   const byPartner = new Map(contacts.map((one) => [partnerKey(one), one]));
   const byNumber = new Map<string, string[]>();
-  for (const { storeId, name, phone } of known) {
+  for (const { storeId, name, phone, keptName } of known) {
     const key = `${storeId} ${String(whatsAppNumber(phone))}`;
-    byNumber.set(key, [...(byNumber.get(key) ?? []), name]);
+    byNumber.set(key, [...(byNumber.get(key) ?? []), keptName ?? name]);
   }
   return (one) => {
     const contact = byPartner.get(partnerKey(one));

@@ -77,6 +77,19 @@ export function openOn({ week, closures }: StoreHours, at: number): OpenHours | 
   return closedOn(closures, day) ? null : (week[weekdayIndex(day)] ?? null);
 }
 
+/** The furthest ahead an open day is looked for: past the longest closures standing one after another. */
+const OPEN_DAY_SEARCH = 366;
+
+/** The start of the first day the store is open, from the day `at` falls on; that day itself when none is found. */
+export function openDayFrom(hours: StoreHours, at: number): number {
+  const { start } = storeDayBounds(at);
+  for (let n = 0; n < OPEN_DAY_SEARCH; n += 1) {
+    const day = start + n * 24 * HOUR_MS;
+    if (openOn(hours, day) !== null) return day;
+  }
+  return start;
+}
+
 /** Whether the hour that starts at `at` falls within that day's opening hours. */
 export function openForHour(hours: StoreHours, at: number): boolean {
   const open = openOn(hours, at);

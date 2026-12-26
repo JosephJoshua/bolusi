@@ -6,8 +6,10 @@ import type { ThumbnailRef } from '@bolusi/schemas';
 import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT, SENT_OUT_PHOTO_PREFIX } from './constants.js';
 import { customerMessageKind, type CustomerMessageKind } from './customer-message.js';
 import {
+  canSetRepairTypes,
   arrangeTicketActions,
   downPaymentStale,
+  type DownPaymentMode,
   photoInSlot,
   photoThumbnailRef,
   pricesOpen,
@@ -91,10 +93,35 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
   }
 }
 
+/** The steps a repair's "Jenis servisan" is asked before, while it has none. */
+export type AfterRepairTypes = 'after' | 'handover';
+
+/**
+ * The step `next` when "Jenis servisan" is asked before it: Selesai, or the handover of a repair
+ * finished without one, since the warranty comes from it and it cannot be set once the phone is
+ * home. Null when it goes straight on: a claim follows its servisan, a cancelled one has no warranty.
+ */
+export function asksRepairTypes(
+  next: TicketStep['kind'],
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outcome' | 'claimOfTicketId' | 'repairTypes'
+  >,
+  can: Pick<RepairAbilities, 'intake' | 'work'>,
+): AfterRepairTypes | null {
+  if (next !== 'after' && next !== 'handover') return null;
+  if (next === 'handover' && ticket.outcome !== 'repaired') return null;
+  return ticket.claimOfTicketId === null &&
+    ticket.repairTypes.length === 0 &&
+    canSetRepairTypes(ticket, can)
+    ? next
+    : null;
+}
+
 /** A step open on the page, as far as staleness goes: the ticket's steps and the two money ones. */
 export type OpenTicketStep =
   | TicketStep
-  | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
+  | { readonly kind: 'downPayment'; readonly mode: DownPaymentMode }
   | { readonly kind: 'repairTypes' }
   | { readonly kind: 'claimReason' }
   | { readonly kind: 'outsidePrice' }

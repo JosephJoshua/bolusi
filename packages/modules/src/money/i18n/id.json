@@ -331,7 +331,9 @@
     "tendered": "Uang diterima kurang. Untuk cicilan, ubah jumlahnya.",
     "reference": "Isi kode approval dari struk EDC.",
     "waitQr": "Menunggu pelanggan bayar lewat QR.",
-    "several": "{count} tagihan: {labels}"
+    "several": "{count} tagihan: {labels}",
+    "changed": "Tagihan berubah. Sekarang belum lunas {amount}. Periksa lagi jumlahnya.",
+    "settled": "Tagihan ini sudah lunas."
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",

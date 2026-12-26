@@ -285,6 +285,8 @@ test('a link code shows the customer their servisan, without a token', async () 
     ],
     unrepairableReason: null,
     warrantyClaim: false,
+    contactFirst: false,
+    claimCode: null,
     estimatedReadyAt: 1_726_200_000_000,
     money: { total: 650_000, paid: 100_000 },
     pendingPrices: [

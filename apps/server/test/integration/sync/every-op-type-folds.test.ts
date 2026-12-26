@@ -96,6 +96,12 @@ const CONSIGNED_PAYOUT = 12_000;
 
 const RELEASED_AT = 1_726_000_000_000 + 46 * 86_400_000;
 
+/** Recorded in the command of the change just before it, though the two are no unit. */
+const WITH_PREVIOUS: ReadonlySet<string> = new Set([
+  'repair.store_job_sent',
+  'repair.store_job_taken',
+]);
+
 /**
  * Signs the journey as a device would: the ops of one unit (core module/op-units.ts) come from one
  * command, so they carry its one stamp.
@@ -119,7 +125,7 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
     const previous = ops[index - 1];
     ops.push(
       builder.append(
-        (follows.has(index) || spec.type === 'repair.store_job_taken') && previous !== undefined
+        (follows.has(index) || WITH_PREVIOUS.has(spec.type)) && previous !== undefined
           ? { ...spec, timestamp: previous.timestamp }
           : withPaidMonth(withTrip(withCountTime(spec, ops), ops), previous),
       ),
@@ -1470,6 +1476,21 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     },
     {
+      type: 'repair.intake_options_changed',
+      entityType: 'repair_intake_options',
+      entityId: world.tenantId,
+      storeId: null,
+      schemaVersion: 5,
+      payload: {
+        list: 'brands',
+        items: [
+          { id: 'samsung', label: 'Samsung' },
+          { id: 'zte', label: 'ZTE' },
+        ],
+        before: [{ id: 'samsung', label: 'Samsung' }],
+      },
+    },
+    {
       type: 'repair.store_cancel_fees_changed',
       schemaVersion: 2,
       entityType: 'repair_store_cancel_fees',
@@ -1543,6 +1564,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: world.storeId,
       schemaVersion: 4,
       payload: { list: 'grades', hidden: ['copotan'] },
+    },
+    {
+      type: 'repair.store_intake_options_changed',
+      entityType: 'repair_store_intake_options',
+      entityId: world.storeId,
+      schemaVersion: 5,
+      payload: { list: 'brands', hidden: ['zte'], before: [] },
     },
     {
       type: 'repair.store_print_settings_changed',
@@ -1764,6 +1792,15 @@ function journey(world: ChainWorld): OpSpec[] {
         reason: '',
       }),
       schemaVersion: 2,
+    },
+    {
+      ...onTicket('repair.ticket_details_corrected', {
+        customer: { phone: '081234567890' },
+        customerWas: { phone: '081234567899' },
+        customerOf: customer,
+        reason: '',
+      }),
+      schemaVersion: 3,
     },
 
     // money: a DP, the charge, a split payment, an owner's refund, a void, and the drawer

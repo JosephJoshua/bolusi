@@ -314,6 +314,8 @@ function billOf(
       cancelFee: row.cancelFee === null ? null : Number(row.cancelFee),
       reduced: Number(row.reduced ?? 0),
       downPayment: paid,
+      // Read only for stores whose money the person may see (`where.moneyIds`).
+      paymentsReadable: true,
     }),
   };
 }

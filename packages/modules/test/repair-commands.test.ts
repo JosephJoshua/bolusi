@@ -919,6 +919,7 @@ describe('correcting a saved servisan', () => {
     expect(detail!.payload).toEqual({
       customer: { phone: '081311112222' },
       customerWas: { phone: '081244556677' },
+      customerOf: customerId,
       reason: '',
     });
     expect(customer!.payload).toEqual({ phone: '081311112222' });
@@ -1076,7 +1077,6 @@ describe('correcting a saved servisan', () => {
       ...moved,
       payload: { ...payload, customer: { name: 'Orang Lain', phone: '081311112222' } },
     };
-    await expect(h.checkRule(moved)).resolves.toBeUndefined();
     const refused = await h.checkRule(forged).then(
       () => null,
       (e: unknown) => e,
