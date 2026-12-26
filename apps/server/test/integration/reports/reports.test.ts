@@ -4667,6 +4667,37 @@ test('money a store paid its own Gudang is Ambilan pemilik once both are read to
   expect((await flows({ ...asked, storeId: storeA }))['flow.gudang']).toBe(-400_000);
 });
 
+test('cash that never reached the owner is a kasbon or a cost in Arus kas, not Ambilan pemilik', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, line, report } = await setup();
+  const entry = async (at: number, debit: string, credit: string, amount: number) => {
+    const id = uuidv7(at);
+    await line(storeA, debit, at, amount, 0, null, id);
+    await line(storeA, credit, at, 0, amount, null, id);
+  };
+  await entry(NOV15, 'cash', 'service_revenue', 1_000_000);
+  // Setor ke pemilik three times: one reached them, one became a kasbon, one was written off.
+  await entry(NOV15 + 1, 'owner_draw', 'cash', 300_000);
+  await entry(NOV15 + 2, 'owner_draw', 'cash', 150_000);
+  await entry(NOV15 + 3, 'owner_draw', 'cash', 50_000);
+  await entry(NOV15 + 4, 'staff_advances', 'owner_draw', 150_000);
+  await entry(NOV15 + 5, 'expense', 'owner_draw', 50_000);
+  const { body } = await report(p.ownerUserId, {
+    report: 'cashflow',
+    from: '2026-11-01',
+    to: '2026-11-30',
+  });
+  const flows = Object.fromEntries(body.tables[0]!.rows.map((row) => [row.term, row.values[0]]));
+  expect(flows).toEqual({
+    'flow.opening': 0,
+    'flow.customers': 1_000_000,
+    'flow.ownerOut': -300_000,
+    'flow.costs': -50_000,
+    'flow.advances': -150_000,
+  });
+  expect(body.tables[0]!.total!.values).toEqual([500_000]);
+});
+
 test('Kartu stok starts a part at its first count, and depreciation is dated in its own month', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();
