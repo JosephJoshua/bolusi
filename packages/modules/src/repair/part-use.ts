@@ -143,7 +143,9 @@ const HOLDER_KINDS = [
 /**
  * Whether the author held the servisan when the part left the shelf, though someone else holds it
  * now: by the time of the op, or because their phone had not heard of the change that took it from
- * them. The part is gone all the same, so refusing it would only leave the stock wrong.
+ * them, or gave a servisan nobody held to someone else first. The part is gone all the same, so
+ * refusing it would only leave the stock wrong. The time is the phone's word, so one that had pulled
+ * who holds it now is refused: it sends what it recorded before it pulls.
  */
 async function heldWhenMade(
   db: Kysely<RepairDatabase>,
@@ -154,8 +156,9 @@ async function heldWhenMade(
     readonly timestamp: number;
   },
   ticketId: string,
-  unheardFrom: PartUseCheck['unheardFrom'],
+  { unheardFrom, pulled }: Pick<PartUseCheck, 'unheardFrom' | 'pulled'>,
 ): Promise<boolean> {
+  if ((await pulled?.([ticketId], HOLDER_KINDS)) === true) return false;
   const steps = await db
     .selectFrom('repairTicketEvents')
     .select(['kind', 'actorId', 'at', 'detailJson'])
@@ -166,15 +169,17 @@ async function heldWhenMade(
     .orderBy('at')
     .orderBy('id')
     .execute();
-  const heldAt = (at: number) =>
-    workStateAfter(steps.filter((step) => Number(step.at) <= at)).technicianId === op.userId;
-  if (heldAt(op.timestamp)) return true;
+  const holderAt = (at: number) =>
+    workStateAfter(steps.filter((step) => Number(step.at) <= at)).technicianId ?? null;
+  if (holderAt(op.timestamp) === op.userId) return true;
   const missed = (await unheardFrom?.(HOLDER_KINDS, [ticketId])) ?? null;
-  return missed !== null && heldAt(Math.min(op.timestamp, missed - 1));
+  if (missed === null) return false;
+  const known = holderAt(Math.min(op.timestamp, missed - 1));
+  return known === null || known === op.userId;
 }
 
 export const repairPartUse: PartUseTarget = {
-  async check({ op, useId, db, holdsPermission, deviceSyncedAt, unheardFrom }) {
+  async check({ op, useId, db, holdsPermission, deviceSyncedAt, unheardFrom, pulled }) {
     const ticket = await (db as Kysely<RepairDatabase>)
       .selectFrom('repairTickets')
       .select(['ticketNumber', 'outcome', 'location', 'technicianId'])
@@ -224,7 +229,7 @@ export const repairPartUse: PartUseTarget = {
       ticket.technicianId !== op.userId &&
       !(await holdsPermission(op.userId, REPAIR_PERMISSION.assign)) &&
       !(await holdsPermission(op.userId, INVENTORY_PERMISSION.correctUse, { uses: false })) &&
-      !(await heldWhenMade(db as Kysely<RepairDatabase>, op, useId, unheardFrom))
+      !(await heldWhenMade(db as Kysely<RepairDatabase>, op, useId, { unheardFrom, pulled }))
     ) {
       throw refuse('partsNotYours', {
         code: 'PERMISSION_DENIED',

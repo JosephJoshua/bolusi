@@ -31,6 +31,8 @@ export interface PartUseCheck {
   readonly deviceSyncedAt?: number | null;
   /** When a change the op's device had not heard of was made (`OpRuleContext.unheardFrom`). */
   readonly unheardFrom?: OpRuleContext<unknown>['unheardFrom'];
+  /** Whether the op's device had pulled those changes before it sent the op (`OpRuleContext.pulled`). */
+  readonly pulled?: OpRuleContext<unknown>['pulled'];
 }
 
 export interface PartUseTarget {

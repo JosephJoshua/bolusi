@@ -295,7 +295,8 @@ export type StaffAway = z.infer<typeof StaffAwaySchema>;
 /**
  * What a device keeps of its store's staff list. The server is updated before the apps, so a field
  * this app does not know yet is dropped, never refused: a refused list would leave the device with
- * old roles and PINs, someone deactivated among them, until it is updated itself.
+ * old roles and PINs, someone deactivated among them, until it is updated itself. A PIN's verifier
+ * is the exception: every field of it says how the PIN is checked, so an unknown one is refused.
  */
 export const DeviceBundleSchema = z.object({
   tenant: z.object({ id: zBundleId, name: zDisplayName }),

@@ -353,6 +353,7 @@ export function useBookings(now: () => number, openedId: string | null = null): 
   // The list that held the booking when it was opened: answering or cancelling it moves the booking,
   // not the person looking at it.
   const openedIn = useRef<{ readonly id: string; readonly filter: BookingFilter } | null>(null);
+  if (openedId === null) openedIn.current = null;
   const opened = all.find((row) => row.id === openedId);
   if (opened !== undefined && openedIn.current?.id !== opened.id) {
     openedIn.current = { id: opened.id, filter: FILTER_OF[opened.status] };

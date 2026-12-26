@@ -81,8 +81,14 @@ describe('Tunggu sparepart naming a part', () => {
     h.advance(60_000);
     await move('takePart', {});
     expect(await waiting()).toBe(0);
-    await move('putBackPart', { rusak: true, note: 'Mati', cause: 'supplier' });
+    const dead = { rusak: true, note: 'Mati', cause: 'supplier' };
+    // The one from before the pause goes back: it has its new one still.
+    await move('putBackPart', dead);
+    expect(await waiting()).toBe(0);
+    await move('putBackPart', dead);
     expect(await waiting()).toBe(1);
+    await move('takePart', {});
+    expect(await waiting()).toBe(0);
   });
 
   test('a pause with only a note names no part, as before', async () => {

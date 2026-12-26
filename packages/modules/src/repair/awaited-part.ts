@@ -132,7 +132,7 @@ export async function ticketsWaitingForParts(
   if (named.length === 0) return [];
   const moved = await (db as unknown as ReadonlyProjectionDb<InventoryDatabase>)
     .selectFrom('inventoryMovements')
-    .select(['useId', 'itemId', 'qty', 'at'])
+    .select(['useId', 'itemId', 'kind', 'qty', 'at'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
     .where('kind', 'in', ['taken', 'put_back'])
@@ -143,17 +143,15 @@ export async function ticketsWaitingForParts(
     )
     .execute();
   return named
-    .filter(
-      ({ row, pausedAt }) =>
-        moved
-          .filter(
-            (move) =>
-              move.useId === row.ticketId &&
-              move.itemId === row.itemId &&
-              Number(move.at) >= pausedAt,
-          )
-          .reduce((onShelf, move) => onShelf + Number(move.qty), 0) >= 0,
-    )
+    .filter(({ row, pausedAt }) => {
+      const moves = moved.filter(
+        (move) => move.useId === row.ticketId && move.itemId === row.itemId,
+      );
+      // It has one once it took one since the pause and still holds one. A dead piece from before
+      // may go back before or after that, so what moved since the pause alone does not say.
+      const took = moves.some((move) => move.kind === 'taken' && Number(move.at) >= pausedAt);
+      return !took || moves.reduce((onShelf, move) => onShelf + Number(move.qty), 0) >= 0;
+    })
     .map(({ row }) => row);
 }
 

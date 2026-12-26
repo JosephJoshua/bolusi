@@ -562,6 +562,15 @@ describe('the parts list and counts', () => {
         Promise.resolve(types.includes(given!.type) ? given!.timestamp : null),
     };
     await expect(late.checkRule(after, undefined, unheard)).resolves.toBeUndefined();
+    // Nor may a clock set back to when it was theirs, once the phone had pulled who holds it now.
+    const pulled = () => Promise.resolve(true);
+    for (const op of [take!, after]) {
+      await expectRefused(
+        late.checkRule(op, undefined, { ...unheard, pulled }),
+        'PERMISSION_DENIED',
+        'repair.refusal.partsNotYours',
+      );
+    }
     // Someone who never held it gains nothing by not having heard.
     await expectRefused(
       late.checkRule({ ...after, userId: late.zeroUserId }, undefined, unheard),
