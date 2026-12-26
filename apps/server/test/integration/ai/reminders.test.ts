@@ -127,8 +127,16 @@ async function entry(values: {
   drawer?: string;
   expectedSeen?: number;
   relatedEntryId?: string;
+  recordedAt?: number;
 }): Promise<string> {
-  const { at = h.clock.now(), storeId = shop.storeA, amount, expectedSeen, ...rest } = values;
+  const {
+    at = h.clock.now(),
+    storeId = shop.storeA,
+    amount,
+    expectedSeen,
+    recordedAt,
+    ...rest
+  } = values;
   const id = uuidv7();
   await h.idb.db
     .insertInto('moneyEntries')
@@ -139,14 +147,17 @@ async function entry(values: {
       amount: String(amount),
       createdAt: String(at),
       createdBy: shop.owner,
+      ...(recordedAt === undefined ? {} : { recordedAt: String(recordedAt) }),
       ...(expectedSeen === undefined ? {} : { expectedSeen: String(expectedSeen) }),
       ...rest,
     })
     .execute();
   return id;
 }
-const refund = (amount: number, more: { at?: number; storeId?: string } = {}) =>
-  entry({ kind: 'refund_paid', account: 'cash', amount, ...more });
+const refund = (
+  amount: number,
+  more: { at?: number; storeId?: string; recordedAt?: number } = {},
+) => entry({ kind: 'refund_paid', account: 'cash', amount, ...more });
 
 test('nothing is on until the person says so; pressed twice it is one', async () => {
   model.script.push([['draft_reminder', WEEKLY]]);
@@ -332,6 +343,17 @@ test('a refund large enough is told once, however late its device sent it', asyn
     ].join('\n'),
   );
   expect(model.calls).toHaveLength(0);
+});
+
+test('money that moved on an earlier day is told when it is written down', async () => {
+  await setUp(shop.owner, REFUNDS);
+  h.clock.set(NOV30 + 6 * MINUTE);
+  // Kept at noon of two days ago, as Kas keeps a late record.
+  await refund(300_000, { at: NOV30 - 46 * HOUR, recordedAt: NOV30 + 5 * MINUTE });
+  await look();
+  expect((await told(shop.owner)).map((one) => one.answer)).toEqual([
+    'Pengembalian dana **Rp\u00a0300.000** di Sorong Kota, tanggal 28/11, baru dicatat.',
+  ]);
 });
 
 test('a manager is told of their own store only', async () => {

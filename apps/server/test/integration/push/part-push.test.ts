@@ -213,7 +213,7 @@ test('a customer’s price answer tells who asked for it and the technician, eac
   expect(() => validateComposedPush(push)).not.toThrow();
 });
 
-test('only a supplier delivery or a Kiriman arriving into stock counts as the part coming in', () => {
+test('only parts from a supplier or a Kiriman arriving into stock count as the part coming in', () => {
   const op = (kind: string, place?: 'rusak') => ({
     type: 'inventory.stock_received',
     payload: {
@@ -225,6 +225,8 @@ test('only a supplier delivery or a Kiriman arriving into stock counts as the pa
   });
   expect(arrivedPart(op('purchase_receipt'))).toBe('i');
   expect(arrivedPart(op('transfer_arrival'))).toBe('i');
+  expect(arrivedPart(op('consignment_receipt'))).toBe('i');
+  expect(arrivedPart(op('return_replacement'))).toBe('i');
   expect(arrivedPart(op('transfer_cancel'))).toBeNull();
   expect(arrivedPart(op('return_refused', 'rusak'))).toBeNull();
   expect(arrivedPart({ type: 'inventory.stock_taken', payload: { itemId: 'i' } })).toBeNull();

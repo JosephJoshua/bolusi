@@ -10,6 +10,8 @@ import { tm } from '../i18n.js';
 import type { PaymentAccountRow } from '../queries.js';
 import type { StatementLine } from '../statement.js';
 
+import { CostMonthsField } from './CostMonthsField.js';
+
 export function BankLineStep({
   chrome,
   line,
@@ -75,6 +77,7 @@ export function BankLineStep({
           />
         </>
       )}
+      <CostMonthsField months={form.months} testID={testID} />
       <View style={styles.reason}>
         <TextInput
           label={form.reasonLabel}
@@ -99,7 +102,7 @@ export function BankLineStep({
 const styles = StyleSheet.create({
   amount: { ...type.title, ...numeric, color: color.text },
   fact: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  label: { ...type.bodySm, color: color.textMuted, marginTop: space.lg, marginBottom: space.sm },
+  label: { ...type.caption, color: color.textMuted, marginTop: space.lg, marginBottom: space.sm },
   note: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs },
   where: { flexDirection: 'row', gap: space.sm },
   whereText: { flex: 1 },

@@ -67,7 +67,11 @@ type KasView =
       /** As for `count`: back to the customer's page that opened it. */
       readonly returns?: boolean | undefined;
     }
-  | { readonly kind: 'history' }
+  | {
+      readonly kind: 'history';
+      /** As for `count`: back to the Beranda card that opened it. */
+      readonly returns?: true;
+    }
   | {
       readonly kind: 'cards';
       /** Opened from Tutup kas, it goes back there, which may itself go back to Mulai. */
@@ -145,6 +149,9 @@ export function KasHome({
       setView({ kind: 'void', entry: target.entry, cancelling: false });
       return;
     }
+    if (target.kind === 'history') {
+      setHistoryDay(null);
+    }
     setView({ ...target, returns: true });
   });
   const returnRef = useRef(onReturn);
@@ -156,11 +163,7 @@ export function KasHome({
       return;
     }
     setView({ kind: step.kind === 'void' ? 'history' : 'board' });
-    if (
-      (step.kind === 'count' || step.kind === 'move' || step.kind === 'refund') &&
-      step.returns === true
-    )
-      returnRef.current?.();
+    if ('returns' in step && step.returns === true) returnRef.current?.();
   }, []);
   const askedFromBoard = (): void => {
     setBoardNotice(ta('approvals.done.asked'));
@@ -328,7 +331,7 @@ export function KasHome({
             now={now}
             day={historyDay}
             onDay={setHistoryDay}
-            onBack={toBoard}
+            onBack={() => closeStep(view)}
             onFilterStep={historyFilter.onStep}
             openDocument={openDocument}
             onVoid={(entry, cancelling) => {

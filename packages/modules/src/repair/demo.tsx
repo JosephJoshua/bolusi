@@ -297,6 +297,7 @@ export const DEMO_REPAIR_ROLES = {
       AUTH_PERMISSION.roleManage,
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.viewOverview,
+      PLATFORM_PERMISSION.readBooks,
     ],
   },
   counter: {
@@ -327,6 +328,12 @@ export const DEMO_REPAIR_ROLES = {
       [INVENTORY_PERMISSION.approveOpname]: 200_000,
       [PAY_PERMISSION.advances]: 1_000_000,
     },
+  },
+  /** The business's accountant: Laporan's bookkeeping, and nothing else of the store. */
+  accountant: {
+    userId: 'u-rut',
+    name: 'Rut Mandacan',
+    permissions: presetPermissions('accountant'),
   },
   /** A store owner: may choose what this store uses, not change the franchise's lists. */
   storeOwner: {
@@ -363,6 +370,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.chatAnnounce,
       PLATFORM_PERMISSION.chatReadAll,
       PLATFORM_PERMISSION.viewOverview,
+      PLATFORM_PERMISSION.readBooks,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],
@@ -4559,7 +4567,7 @@ export function demoRepairRuntime(
       statementQris,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
-      colleagueHasPermission: () => false,
+      colleagueHasPermission: may,
       limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `m-new-${String(Math.random()).slice(2, 10)}`,
       stores: () => Promise.resolve(DEMO_STORES),

@@ -136,6 +136,15 @@ describe('a nota read into an order', () => {
     expect(unknown[0]).toMatchObject({ item: null, check: true });
   });
 
+  test('a pack beside a part’s words does not hide the part from the search', async () => {
+    const strict: NotaOrderSources = {
+      ...sources(),
+      search: (text) => Promise.resolve(/lusin/.test(text) ? [] : PARTS),
+    };
+    const [found] = await matchNotaOrder([page([line('baterai samsung a55 1 lusin')])], strict);
+    expect(found).toMatchObject({ item: { id: 'bat' }, packs: true, check: true });
+  });
+
   test('a line read unclearly, or whose count was not read, is marked even when its part is sure', async () => {
     const lines = await matchNotaOrder(
       [

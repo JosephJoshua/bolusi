@@ -265,6 +265,8 @@ export const PURCHASING_OPERATIONS: Readonly<
     rule: notaPhotographedRule,
     permission: P.buy,
     read: I.receive,
+    // It prints what each part cost.
+    mediaRead: P.buy,
     entityType: PURCHASING_ORDER_ENTITY,
   },
   [PURCHASING_OP.supplierWordsKept]: {

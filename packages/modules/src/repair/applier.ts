@@ -1389,7 +1389,7 @@ export const technicianAssignedApplier: ProjectionApplier<RepairDatabase> = (db,
 };
 
 /** What a servisan's status and technician were after `events`, folded from its intake. */
-function workStateAfter(
+export function workStateAfter(
   events: readonly {
     readonly kind: string;
     readonly actorId: string;

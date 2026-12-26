@@ -7,7 +7,7 @@ import { storeClock, storeDayOf, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
-import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { MONEY_PERMISSION, movesNoStoreMoney, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
 import type { DocumentSettlement } from '../money/settlements.js';
@@ -695,8 +695,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     return done({ extraId: id });
   };
   /** Kasbon and salaries from the owner's own money, or owed from before Bolusi, are the owners'. */
-  const isOwn = (account: string): boolean =>
-    account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance;
+  const isOwn = (account: string): boolean => movesNoStoreMoney(account);
   const requireOwn = (account: string): void => {
     if (!isOwn(account) || can(MONEY_PERMISSION.recordAccountMoney)) return;
     throw MONEY_REFUSALS.refuse('payoutNotAllowed', { code: 'PERMISSION_DENIED' });

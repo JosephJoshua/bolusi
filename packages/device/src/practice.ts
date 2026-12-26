@@ -2,7 +2,8 @@
  * What Latihan's made-up store has besides the modules' own: its staff list and Beranda's figures,
  * held in memory. Each is there for whoever has it in the real store.
  */
-import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
+import { AUTH_PERMISSION } from '@bolusi/core';
+import { opensBeranda } from '@bolusi/modules/repair';
 import { DEMO_REPAIR_ROLES } from '@bolusi/modules/repair/demo';
 import { storeDayOf } from '@bolusi/schemas';
 
@@ -20,6 +21,7 @@ const ROLE_KEYS = {
   manager: 'manager',
   counter: 'cashier',
   technician: 'technician',
+  accountant: 'accountant',
 } as const;
 
 export function practiceControls({
@@ -75,7 +77,7 @@ export function practiceControls({
           },
         }
       : undefined,
-    overview: hasPermission(PLATFORM_PERMISSION.viewOverview)
+    overview: opensBeranda({ hasPermission })
       ? // The day Laporan opens on, which reads the device's own clock.
         createDemoAssistantControls({ today: storeDayOf(Date.now()) })
       : undefined,

@@ -163,6 +163,17 @@ test("this device's store opens its lists, another store only its Kas", () => {
   expect(every.cards.every((card) => card.store === null)).toBe(true);
 });
 
+test('money of a week or a month opens Riwayat, where past days are, not today', () => {
+  const store = overviewModel(demoOverview('week', null), 'week').stores.find(
+    (one) => one.name === 'Toko Sorong Kota',
+  )!;
+  for (const period of ['week', 'month'] as const) {
+    const { cards } = overviewModel(demoOverview(period, store.id), period);
+    const places = Object.fromEntries(cards.map((card) => [card.id, card.place]));
+    expect(places).toMatchObject({ payments: 'history', costs: 'history', cash: 'kas' });
+  }
+});
+
 test("at the Gudang, what the stores owe it opens nothing: it is no bill of the Gudang's", () => {
   const every = demoOverview('today', null);
   const sentani = overviewModel(every, 'today').stores.find((s) => s.name === 'Toko Sorong Kota')!;
@@ -277,7 +288,7 @@ test('unpriced parts counted only in another store name that store, not this dev
   expect(profit.unpriced?.note).toBe(
     'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura.',
   );
-  // Counted here too: choosing this device's store opens them.
+  // Counted in both: each is named, since which part waits in which store is not told.
   const here = {
     ...res,
     cards: res.cards.map((card) =>
@@ -286,5 +297,16 @@ test('unpriced parts counted only in another store name that store, not this dev
   };
   expect(
     overviewModel(here, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
+  ).toBe(
+    'Harga beli LCD iPhone 11 dan Konektor cas Type-C diisi dari perangkat Toko Abepura dan Toko Sorong Kota.',
+  );
+  const own = {
+    ...res,
+    cards: res.cards.map((card) =>
+      card.id === 'profit' ? { ...card, asideStoreIds: [res.deviceStoreId!] } : card,
+    ),
+  };
+  expect(
+    overviewModel(own, 'month').cards.find((card) => card.id === 'profit')!.unpriced?.note,
   ).toBe('Pilih Toko Sorong Kota untuk mengisi harga beli LCD iPhone 11 dan Konektor cas Type-C.');
 });

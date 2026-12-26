@@ -20,7 +20,13 @@ export {
   type PlaceMapInput,
   type PlaceSections,
 } from './place-map.js';
-export { AHEAD_PERMISSIONS, opensAhead, readableReports } from './ahead-access.js';
+export {
+  AHEAD_PERMISSIONS,
+  opensAhead,
+  opensBeranda,
+  paysAsOneTotal,
+  readableReports,
+} from './ahead-access.js';
 export * from './constants.js';
 export * from './intake-options.js';
 export { builtInLabel, statusLabel } from './labels.js';

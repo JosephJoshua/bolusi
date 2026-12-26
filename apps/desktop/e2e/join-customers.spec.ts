@@ -130,6 +130,16 @@ for (const [width, height] of [
     await page.getByTestId('nav.kas').click();
     await page.getByTestId('money.desk.kas.owed.t-9.receive').click();
     await page.getByRole('dialog').getByRole('radio', { name: 'Tunai' }).click();
+    // Tunai moves the keyboard on to the cash handed over; typing starts after it did.
+    await expect(
+      page
+        .locator(':focus')
+        .and(
+          page.locator(
+            '[data-testid="money.desk.receive.pay.line0.tendered"], [data-testid="money.desk.receive.pay.line0.tendered"] input',
+          ),
+        ),
+    ).toBeVisible();
     await page.getByTestId('money.desk.receive.pay.line0.amount').fill('200000');
     await page
       .getByRole('dialog')

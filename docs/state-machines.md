@@ -360,7 +360,10 @@ A deposit ticked `missing` is `open` → `settled` by an owner, once: a loss
 (`money.kasbon_granted`, `pay.advance_granted` and `money.deposit_kasbon_recorded`,
 one unit). The settling entry names the deposit in `related_entry_id`; while it
 stands, the deposit leaves Cocokkan mutasi and refuses a new tick or a cancel
-(`depositSettled`). Cancelling that kasbon opens it again. A bank deposit is
+(`depositSettled`). Cancelling that kasbon opens it again. Cash handed to the owner
+(`cash_moved` / `withdrawal` out of a drawer) runs through the same states: an owner who did not
+record it answers `matched` or `missing` in Perlu dicek, and a missing one is settled the same way,
+off `owner_draw` instead of a bank. A bank deposit is
 outside the cash-out day limit.
 
 A month of a monthly cost (Biaya rutin) is settled by the store cost recorded in the same

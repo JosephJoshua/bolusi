@@ -458,6 +458,31 @@ test('goods: the stock history, a Kiriman, an order, a return and a count', asyn
   expect(orders.rows).toEqual([
     expect.objectContaining({ title: 'Sumber Jaya', pieces: 10, lines: [`10 buah ${LCD}`] }),
   ]);
+  // Once some of it came, it is still told, with what may yet be undone looked up on the way.
+  const order = await h.idb.db.selectFrom('purchasingOrders').selectAll().executeTakeFirstOrThrow();
+  const ordered = await h.idb.db
+    .selectFrom('inventoryItems')
+    .select('id')
+    .where('name', '=', LCD)
+    .executeTakeFirstOrThrow();
+  const receiptId = uuidv7();
+  const received = { tenantId: shop.tenantId, orderId: order.id };
+  await h.idb.db
+    .insertInto('purchasingReceipts')
+    .values({
+      ...received,
+      id: receiptId,
+      storeId: order.storeId,
+      userId: shop.owner,
+      at: String(NOV30),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingReceiptLines')
+    .values({ ...received, receiptId, position: 0, itemId: ordered.id, qty: 4 })
+    .execute();
+  const came = await reads(shop.owner, 'find_orders', { which: 'open', words: 'sumber' });
+  expect(came.rows).toEqual([expect.objectContaining({ title: 'Sumber Jaya', pieces: 10 })]);
   const returns = await reads(shop.owner, 'find_returns', { which: 'open' });
   expect(returns.rows).toEqual([
     expect.objectContaining({

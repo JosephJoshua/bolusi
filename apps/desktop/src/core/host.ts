@@ -38,7 +38,7 @@ import {
   readDeviceInfo,
   renameDevice,
 } from '@bolusi/device/bootstrap/device-info';
-import { drawerChoiceStorage } from '@bolusi/device/bootstrap/drawer-choice';
+import { drawerChoiceStorage, statementQrisStorage } from '@bolusi/device/bootstrap/drawer-choice';
 import {
   createDeviceRequestTransport,
   createEnrollTransport,
@@ -252,9 +252,9 @@ export interface CoreHostDeps {
   readonly onBlocked?: () => void;
 }
 
-export interface CoreHost {
-  /** The calls the window may make. */
-  readonly handlers: Handlers;
+export interface CoreHost<M extends string = string> {
+  /** The calls the window may make, by name. */
+  readonly handlers: Readonly<Record<M, Handlers[string]>>;
   start(): Promise<void>;
   state(): CoreState;
   /** Fires with every new state; returns the unsubscribe. */
@@ -340,7 +340,13 @@ function parseAskedBrowser(raw: string | null): AskedBrowser | null {
   }
 }
 
-export function createCoreHost(deps: CoreHostDeps): CoreHost {
+/** The host typed by the names it answers, and no more of its handlers' types than that. */
+const namedHost = <M extends string>(host: CoreHost<M>): CoreHost<M> => host;
+
+/** Every call the window may make: one the host does not answer does not compile there. */
+export type CoreMethod = keyof ReturnType<typeof createCoreHost>['handlers'];
+
+export function createCoreHost(deps: CoreHostDeps) {
   initCoreI18n();
   const clock = deps.clock ?? systemClock;
   // The runtime stamps work with the server's time carried forward (ports/clock.ts).
@@ -2003,6 +2009,15 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       repairFor(userId);
       if (app !== null) await drawerChoiceStorage(app.db.db).write(drawer);
     },
+    // The bank account each QRIS is paid into, for checking a statement: the PC's own too.
+    'money.statementQris.read': async (userId: string) => {
+      repairFor(userId);
+      return app === null ? null : statementQrisStorage(app.db.db).read();
+    },
+    'money.statementQris.write': async (userId: string, paidInto: string) => {
+      repairFor(userId);
+      if (app !== null) await statementQrisStorage(app.db.db).write(paidInto);
+    },
     // QRIS through Xendit: server calls as the same person, made from here like the staff calls.
     'money.qris.connections': (userId: string) => qrisOf(userId).connections(),
     'money.qris.connect': (userId: string, accountId: string, secretKey: string) =>
@@ -2224,7 +2239,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   } satisfies Handlers;
   handlers satisfies PlainAnswers<typeof handlers>;
 
-  return {
+  return namedHost({
     handlers,
     start,
     requestSync: () => handlers['sync.requestManual'](),
@@ -2250,5 +2265,5 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       handoffListeners.add(listener);
       return () => handoffListeners.delete(listener);
     },
-  };
+  });
 }

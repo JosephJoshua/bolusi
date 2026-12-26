@@ -1703,6 +1703,14 @@
     "recurring": {
       "title": "Biaya rutin belum dicatat"
     },
+    "handover": {
+      "title": "Setoran ke pemilik",
+      "ask": "Sudah Anda terima?"
+    },
+    "handoverMissing": {
+      "title": "Setoran belum diterima",
+      "flagged": "Uang belum diterima."
+    },
     "thr": {
       "title": "THR",
       "what": "THR {name}"

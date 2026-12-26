@@ -51,10 +51,14 @@ import { PURCHASING_PERMISSION } from '../../src/purchasing/index.js';
 import { repairModule, REPAIR_PERMISSION } from '../../src/repair/index.js';
 import { salesModule, SALES_PERMISSION } from '../../src/sales/index.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../../src/repair/intake-options.js';
+import { permissionsFor, PRESET_ROLE_ABILITIES } from '../../src/role-abilities.js';
 import { SqliteOpStore } from './harness.js';
 
 const CASHIER_ROLE = 'role-cashier';
 const TECHNICIAN_ROLE = 'role-technician';
+const ACCOUNTANT_ROLE = 'role-accountant';
+/** The business's accountant, who only reads Laporan. */
+export const ACCOUNTANT_ID = '01920000-0000-7000-8000-0000000ffffe';
 const OWNER_ROLE = 'role-owner';
 const STORE_OWNER_ROLE = 'role-store-owner';
 const MANAGER_ROLE = 'role-manager';
@@ -356,6 +360,7 @@ export async function openRepairHarness(
       ownerId!,
       storeOwnerId!,
       MANAGER_ID,
+      ACCOUNTANT_ID,
     ].map((id) => [id, { status: 'active' }]),
   );
   const evaluator = new PermissionEvaluator(
@@ -404,6 +409,7 @@ export async function openRepairHarness(
               TECHNICIAN_ROLE,
               role([P.read, P.work, I.read, I.useParts, W.clock, PLATFORM_PERMISSION.setLocale]),
             ],
+            [ACCOUNTANT_ROLE, role([...permissionsFor(new Set(PRESET_ROLE_ABILITIES.accountant))])],
             [
               OWNER_ROLE,
               role(
@@ -505,6 +511,7 @@ export async function openRepairHarness(
             [cashierId!, [{ roleId: CASHIER_ROLE, storeId }]],
             [technicianId!, [{ roleId: TECHNICIAN_ROLE, storeId }]],
             [technician2Id!, [{ roleId: TECHNICIAN_ROLE, storeId }]],
+            [ACCOUNTANT_ID, [{ roleId: ACCOUNTANT_ROLE, storeId }]],
             [zeroUserId!, []],
             [ownerId!, [{ roleId: OWNER_ROLE, storeId: null }]],
             [storeOwnerId!, [{ roleId: STORE_OWNER_ROLE, storeId }]],

@@ -88,7 +88,7 @@ import { StoreSetupList } from './StoreSetupList.js';
 import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
 import { tn } from '../i18n.js';
 import { answersInPlace } from '../approval-copy.js';
-import { useRepairRuntime } from '../runtime.js';
+import { moneyRuntimeOf, useRepairRuntime } from '../runtime.js';
 import { photoLabels, usePhotoState } from './parts.js';
 import { capturedThumbnailRef, type ThumbnailRef } from '../../screen-kit/index.js';
 import type { MediaRef } from '@bolusi/schemas';
@@ -103,6 +103,15 @@ import {
   useSkipRecurringMonth,
   type RecurringDue,
 } from '../../money/recurring-forms.js';
+import {
+  HANDOVER_ANSWER_KEY,
+  handoverAnswers,
+  handoverCopy,
+  useHandoverAnswer,
+} from '../../money/handovers.js';
+import type { PaymentCheckOutcome } from '../../money/constants.js';
+import { MoneyRuntimeProvider } from '../../money/runtime.js';
+import { SettleDepositDialog } from '../../money/desktop/PaymentChecks.js';
 import { HeldWorkPanel } from './HeldWorkPanel.js';
 import { MarginPane } from './MarginPane.js';
 import { TicketPane } from './TicketPane.js';
@@ -399,6 +408,13 @@ export function AttentionPage({
     reload();
   });
   const skips = !visiting && keepsRecurringCosts(runtime.money);
+  // Cash handed to the owner: their answer, and the one that never came being settled.
+  const handover = useHandoverAnswer(runtime.money, () => {
+    setOpen(null);
+    reload();
+  });
+  const [settling, setSettling] = useState<MoneyEntryRow | null>(null);
+  const settleRuntime = useMemo(() => moneyRuntimeOf(runtime, () => null), [runtime]);
 
   const flaggedRows =
     current === null
@@ -797,6 +813,15 @@ export function AttentionPage({
                   onSkip={skips ? () => setSkipping(shownOpen.due) : null}
                   onClose={close}
                 />
+              ) : shownOpen.section === 'handover' || shownOpen.section === 'handoverMissing' ? (
+                <HandoverPane
+                  key={rankedRowId(shownOpen)}
+                  entry={shownOpen.entry}
+                  busy={handover.runner.busy}
+                  onAnswer={(outcome) => handover.answer(shownOpen.entry, outcome)}
+                  onSettle={() => setSettling(shownOpen.entry)}
+                  onClose={close}
+                />
               ) : shownOpen.section === 'margins' ? (
                 <MarginPane
                   key={rankedRowId(shownOpen)}
@@ -832,6 +857,21 @@ export function AttentionPage({
           )}
         </div>
       </div>
+      {settling === null ? null : (
+        <MoneyRuntimeProvider runtime={settleRuntime}>
+          <SettleDepositDialog
+            entry={settling}
+            accounts={[]}
+            onClose={() => setSettling(null)}
+            onDone={(note) => {
+              setSettling(null);
+              setOpen(null);
+              done.say(note);
+              reload();
+            }}
+          />
+        </MoneyRuntimeProvider>
+      )}
       <ConfirmDialog
         open={skipping !== null}
         title={
@@ -948,6 +988,78 @@ function RecurringPane({
           )}
         </footer>
       )}
+    </section>
+  );
+}
+
+/**
+ * Cash someone handed to the owner, open beside the table: how much, from whom and when, with the
+ * owner's answer. One already answered "Belum" can still come, or be settled.
+ */
+function HandoverPane({
+  entry,
+  busy,
+  onAnswer,
+  onSettle,
+  onClose,
+}: {
+  readonly entry: MoneyEntryRow;
+  readonly busy: boolean;
+  readonly onAnswer: (outcome: PaymentCheckOutcome) => void;
+  readonly onSettle: () => void;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const copy = handoverCopy(entry);
+  const testId = `${TEST_ID}.handover.open`;
+  return (
+    <section
+      aria-label={copy.title}
+      data-testid={testId}
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+    >
+      <header className="flex items-start gap-2 border-b border-border px-6 pb-4 pt-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="break-words text-title font-bold text-text">{copy.title}</h2>
+          <p className="mt-1 text-body text-text-muted">{copy.status}</p>
+        </div>
+        <Button
+          edge="end"
+          label={t('core.action.close')}
+          icon={X}
+          variant="text"
+          onClick={onClose}
+          data-testid={`${testId}.close`}
+        />
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
+        <FactGrid>
+          {copy.facts.map((fact) => (
+            <Fact key={fact.label} label={fact.label} value={fact.value} />
+          ))}
+        </FactGrid>
+      </div>
+      <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-3">
+        {copy.settles ? (
+          <Button
+            label={tm('money.handover.settle')}
+            variant="secondary"
+            disabled={busy}
+            onClick={onSettle}
+            data-testid={`${testId}.settle`}
+          />
+        ) : null}
+        {handoverAnswers(entry).map((outcome) => (
+          <Button
+            key={outcome}
+            label={tm(HANDOVER_ANSWER_KEY[outcome])}
+            variant={outcome === 'matched' ? 'primary' : 'secondary'}
+            disabled={busy}
+            onClick={() => onAnswer(outcome)}
+            data-testid={`${testId}.${outcome}`}
+          />
+        ))}
+      </footer>
     </section>
   );
 }
