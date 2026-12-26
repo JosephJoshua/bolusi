@@ -17,6 +17,13 @@ import {
   chatTaskStep,
   containsUnstorableText,
   CHAT_QUOTE_TEXT_MAX,
+  mapsUrl,
+  documentName,
+  type ChatLocation,
+  CHAT_LOCATION_WORDS,
+  CHAT_LEVEL,
+  CHAT_FILE_NAME_MAX,
+  CHAT_BODY_MAX,
   CHAT_SENT_LATE_MAX_MS,
   CHAT_TASK_DONE_KEPT_MS,
   CHAT_TASK_TEXT_MAX,
@@ -29,6 +36,7 @@ import {
   CHAT_PAGE_MAX,
   CHAT_PINS_MAX,
   CHAT_REACTIONS,
+  CHAT_TOPS_MAX,
   directConversationId,
   storeConversationId,
   zChatAttachment,
@@ -43,6 +51,7 @@ import {
   type ChatChange,
   type ChatChangeResult,
   type ChatConversation,
+  type ChatDayResponse,
   type ChatEvent,
   type ChatHistoryResponse,
   type ChatOverseeResponse,
@@ -449,6 +458,7 @@ async function addMessage(
     readonly replyTo: string | null;
     readonly sentAt: number;
     readonly card?: ChatCardRef | null;
+    readonly location?: ChatLocation | null;
     readonly announcement?: boolean;
     readonly forwarded?: boolean;
   },
@@ -468,6 +478,9 @@ async function addMessage(
       replyTo: message.replyTo,
       cardKind: message.card?.kind ?? null,
       cardId: message.card?.id ?? null,
+      locationLat: message.location?.lat ?? null,
+      locationLng: message.location?.lng ?? null,
+      locationAccuracy: message.location?.accuracyMeters ?? null,
       announcement: message.announcement ?? false,
       forwarded: message.forwarded ?? false,
       sentAt: String(sentTime(message.sentAt, now)),
@@ -857,6 +870,8 @@ async function applyChange(
   actor: ChatActor,
   now: number,
   change: ChatChange,
+  /** What the app it came from can read (schemas `CHAT_LEVEL`). */
+  level: number,
   onSent?: (sent: ChatSent) => void,
 ): Promise<void> {
   // Refused on its own: failing the whole call would hold back all the device sends after it.
@@ -994,6 +1009,38 @@ async function applyChange(
       if (await handOver(db, conversation.id, rest)) await touch(db, actor, conversation.id);
       return;
     }
+    case 'members.admin': {
+      const conversation = await mustRead(db, actor, change.conversationId);
+      const present = await membersOf(db, conversation.id);
+      const target = present.find((member) => member.userId === change.userId);
+      // Sent twice, what is already so is not refused.
+      if (conversation.kind === 'group' && target?.admin === change.admin) return;
+      await mustStep(db, actor, conversation, 'admin');
+      if (target === undefined) throw new Refused('unknownPerson');
+      const active = await activePeople(
+        db,
+        present.map((member) => member.userId),
+      );
+      if (change.admin && !active.has(target.userId)) throw new Refused('unknownPerson');
+      // A group always has someone who can manage it, and can come to it.
+      const others = present.filter(
+        (member) => member.admin && member.userId !== target.userId && active.has(member.userId),
+      );
+      if (!change.admin && others.length === 0) throw new Refused('notAllowed');
+      await db
+        .updateTable('chatMembers')
+        .set({ admin: change.admin })
+        .where('conversationId', '=', conversation.id)
+        .where('userId', '=', target.userId)
+        .execute();
+      await note(db, actor, now, conversation.id, {
+        event: 'admin',
+        userId: target.userId,
+        admin: change.admin,
+      });
+      await touch(db, actor, conversation.id);
+      return;
+    }
     case 'message.send': {
       const sent = await db
         .selectFrom('chatMessages')
@@ -1013,8 +1060,10 @@ async function applyChange(
       const original =
         change.forwardOf === null ? null : await mustForward(db, actor, change.forwardOf);
       const media = original?.media ?? sentWith(actor, change);
+      if (original === null) await mustBeUploaded(db, media);
       const body = original?.body ?? change.body;
       const card = original === null ? change.card : original.card;
+      const location = original === null ? change.location : original.location;
       if (card !== null) await mustSendCard(db, actor, card);
       // What is sent on is only that: no answer, no names and no confirming comes with it.
       if (
@@ -1043,6 +1092,7 @@ async function applyChange(
         replyTo,
         sentAt: change.sentAt,
         card,
+        location,
         announcement: change.announcement,
         forwarded: original !== null,
       });
@@ -1061,7 +1111,10 @@ async function applyChange(
               sha256: item.sha256,
               sizeBytes: String(item.sizeBytes),
               durationMs: item.kind === 'audio' || item.kind === 'video' ? item.durationMs : null,
-              name: item.kind === 'file' ? item.name : null,
+              name:
+                item.kind === 'file'
+                  ? documentName(item.name, item.mime, CHAT_FILE_NAME_MAX)
+                  : null,
             })),
           )
           .execute();
@@ -1100,11 +1153,18 @@ async function applyChange(
           'editedAt',
           'deletedAt',
           'forwarded',
+          ...LOCATION_COLUMNS,
         ])
         .where('id', '=', change.messageId)
         .executeTakeFirst();
       if (message === undefined) throw new Refused('notFound');
       await mustRead(db, actor, message.conversationId);
+      const body =
+        change.type === 'message.edit' && level < 2
+          ? await editedWords(db, message, change.body)
+          : change.type === 'message.edit'
+            ? change.body
+            : '';
       const mine = message.authorId === actor.userId;
       const stage = chatMessageStage({
         note: message.event !== null,
@@ -1113,8 +1173,7 @@ async function applyChange(
         refused: false,
       });
       // Sent twice, a change that already happened is not refused.
-      const done =
-        change.type === 'message.delete' ? stage === 'deleted' : message.body === change.body;
+      const done = change.type === 'message.delete' ? stage === 'deleted' : message.body === body;
       if (mine && stage !== 'note' && done) return;
       const voice = await db
         .selectFrom('chatMessageMedia')
@@ -1146,14 +1205,15 @@ async function applyChange(
         .execute();
       if (change.type === 'message.delete') {
         await db.deleteFrom('chatPins').where('messageId', '=', message.id).execute();
+        await db.deleteFrom('chatStars').where('messageId', '=', message.id).execute();
       }
       const seq = await nextSeq(db, actor.tenantId);
       await db
         .updateTable('chatMessages')
         .set(
           change.type === 'message.edit'
-            ? { body: change.body, editedAt: String(now), changeSeq: String(seq) }
-            : { body: '', deletedAt: String(now), deletedBy: actor.userId, changeSeq: String(seq) },
+            ? { body, editedAt: String(now), changeSeq: String(seq) }
+            : { body, deletedAt: String(now), deletedBy: actor.userId, changeSeq: String(seq) },
         )
         .where('id', '=', message.id)
         .execute();
@@ -1489,6 +1549,12 @@ async function applyChange(
       await note(db, actor, now, conversation.id, { event: 'pinned', messageId: message.id });
       return;
     }
+    case 'message.star':
+      await starMessage(db, actor, now, change.messageId, change.starred);
+      return;
+    case 'top':
+      await keepOnTop(db, actor, now, change.conversationId, change.top);
+      return;
     case 'unread': {
       const conversation = await mustRead(db, actor, change.conversationId);
       if (change.marked) {
@@ -1545,13 +1611,121 @@ async function applyChange(
   }
 }
 
+/** Stars a message for the person alone, or takes their star back. */
+async function starMessage(
+  db: TenantDb,
+  actor: ChatActor,
+  now: number,
+  messageId: string,
+  starred: boolean,
+): Promise<void> {
+  const message = await db
+    .selectFrom('chatMessages')
+    .select(['id', 'conversationId', 'authorId', 'event', 'editedAt', 'deletedAt', 'receivedAt'])
+    .where('id', '=', messageId)
+    .executeTakeFirst();
+  if (message === undefined) throw new Refused('notFound');
+  await mustRead(db, actor, message.conversationId);
+  const was = await db
+    .selectFrom('chatStars')
+    .select('messageId')
+    .where('messageId', '=', message.id)
+    .where('userId', '=', actor.userId)
+    .executeTakeFirst();
+  const stage = chatMessageStage({
+    note: message.event !== null,
+    deleted: message.deletedAt !== null,
+    taken: true,
+    refused: false,
+  });
+  // Sent twice, a star that already stands is not a change.
+  if (stage === 'sent' && (was !== undefined) === starred) return;
+  const refusal = chatMessageStep(stage, starred ? 'star' : 'unstar', {
+    mine: message.authorId === actor.userId,
+    edited: message.editedAt !== null,
+    age: now - Number(message.receivedAt),
+    voice: false,
+    starred: was !== undefined,
+  });
+  if (refusal !== null) throw new Refused(refusal === 'impossible' ? 'notAllowed' : refusal);
+  if (starred) {
+    await db
+      .insertInto('chatStars')
+      .values({
+        messageId: message.id,
+        userId: actor.userId,
+        tenantId: actor.tenantId,
+        starredAt: String(now),
+      })
+      .execute();
+  } else {
+    await db
+      .deleteFrom('chatStars')
+      .where('messageId', '=', message.id)
+      .where('userId', '=', actor.userId)
+      .execute();
+  }
+  // The person's other devices hear of it with the message; the others' see no difference in it.
+  await sendAgain(db, actor.tenantId, [message.id]);
+}
+
+/**
+ * Keeps a conversation at the top of the person's own list, or lets it go. One they may no longer
+ * read takes no place among the most they keep there.
+ */
+async function keepOnTop(
+  db: TenantDb,
+  actor: ChatActor,
+  now: number,
+  conversationId: string,
+  top: boolean,
+): Promise<void> {
+  const conversation = await mustRead(db, actor, conversationId);
+  const own = await ownConversations(db, actor.userId, await storesOf(db, actor.userId));
+  const rows = await db
+    .selectFrom('chatTops')
+    .select('conversationId')
+    .where('userId', '=', actor.userId)
+    .execute();
+  const kept = rows.map((row) => row.conversationId);
+  if (kept.includes(conversation.id) === top) return;
+  if (!top) {
+    await db
+      .deleteFrom('chatTops')
+      .where('conversationId', '=', conversation.id)
+      .where('userId', '=', actor.userId)
+      .execute();
+  } else {
+    const gone = kept.filter((id) => !own.has(id));
+    if (kept.length - gone.length >= CHAT_TOPS_MAX) throw new Refused('notAllowed');
+    if (gone.length > 0) {
+      await db
+        .deleteFrom('chatTops')
+        .where('userId', '=', actor.userId)
+        .where('conversationId', 'in', gone)
+        .execute();
+    }
+    await db
+      .insertInto('chatTops')
+      .values({
+        conversationId: conversation.id,
+        userId: actor.userId,
+        tenantId: actor.tenantId,
+        toppedAt: String(now),
+      })
+      .execute();
+  }
+  // The person's other devices hear of it with the conversation.
+  await touch(db, actor, conversation.id);
+}
+
 /**
  * Refuses a change to a conversation that the person's place in it does not allow (schemas
  * chat-machine.ts). Returns its present members, which the change goes on to use.
  */
 /**
  * What a message is sent with, each named once and bound to the device sending it. A message says
- * something: text, or at least one photo. A photo comes from a device, which uploads it, so a
+ * something: text, a card, a place, or at least one photo. A photo comes from a device, which uploads it, so a
  * browser session with no device sends text only.
  */
 function sentWith(
@@ -1560,10 +1734,16 @@ function sentWith(
     readonly body: string;
     readonly media: readonly ChatAttachment[];
     readonly card: ChatCardRef | null;
+    readonly location: ChatLocation | null;
   },
 ): (ChatAttachment & { readonly deviceId: string })[] {
+  // A place stands alone in its message, with words beside it or none.
+  if (change.location !== null && (change.media.length > 0 || change.card !== null)) {
+    throw new Refused('notAllowed');
+  }
   if (change.media.length === 0) {
-    if (change.body.trim() === '' && change.card === null) throw new Refused('notAllowed');
+    if (change.body.trim() === '' && change.card === null && change.location === null)
+      throw new Refused('notAllowed');
     return [];
   }
   // A card stands alone in its message, with words beside it or none.
@@ -1591,6 +1771,46 @@ function sentWith(
 }
 
 /**
+ * A message's file and the upload it names (`a`, `f`) are the same file: from one device, of one
+ * type, size and content. What a message calls a file is what its readers open it as.
+ */
+const SAME_FILE = sql<boolean>`
+  f.id = a.media_id AND f.device_id = a.device_id AND f.mime_type = a.mime
+  AND f.sha256 = a.sha256 AND f.byte_size = a.size_bytes
+`;
+
+/**
+ * Refuses a message that calls a file something else than its upload does, where that has begun. One
+ * uploaded later opens for nobody unless it is the file its message says (`SAME_FILE`).
+ */
+async function mustBeUploaded(
+  db: TenantDb,
+  media: readonly (ChatAttachment & { readonly deviceId: string })[],
+): Promise<void> {
+  if (media.length === 0) return;
+  const uploads = await db
+    .selectFrom('media')
+    .select(['id', 'deviceId', 'mimeType', 'sha256', 'byteSize'])
+    .where(
+      'id',
+      'in',
+      media.map((item) => item.mediaId),
+    )
+    .execute();
+  for (const item of media) {
+    const upload = uploads.find((row) => row.id === item.mediaId && row.deviceId === item.deviceId);
+    if (
+      upload !== undefined &&
+      (upload.mimeType !== item.mime ||
+        upload.sha256 !== item.sha256 ||
+        Number(upload.byteSize) !== item.sizeBytes)
+    ) {
+      throw new Refused('notAllowed');
+    }
+  }
+}
+
+/**
  * What a message sent on from another conversation carries: the original's own words, files and
  * card as they are now, read from the server's records and never from the device that asks. Only
  * someone who may read the original now sends it on, and not once it is deleted. Each file stays
@@ -1604,6 +1824,7 @@ async function mustForward(
   readonly body: string;
   readonly media: (ChatAttachment & { readonly deviceId: string })[];
   readonly card: ChatCardRef | null;
+  readonly location: ChatLocation | null;
 }> {
   const message = await db
     .selectFrom('chatMessages')
@@ -1616,6 +1837,7 @@ async function mustForward(
       'deletedAt',
       'cardKind',
       'cardId',
+      ...LOCATION_COLUMNS,
     ])
     .where('id', '=', messageId)
     .executeTakeFirst();
@@ -1649,6 +1871,7 @@ async function mustForward(
     body: message.body,
     media,
     card: kind === undefined || message.cardId === null ? null : { kind, id: message.cardId },
+    location: locationOf(message),
   };
 }
 
@@ -1796,6 +2019,8 @@ async function mustStep(
   return members;
 }
 
+const LOCATION_COLUMNS = ['locationLat', 'locationLng', 'locationAccuracy'] as const;
+
 export const MESSAGE_COLUMNS = [
   'id',
   'conversationId',
@@ -1813,31 +2038,108 @@ export const MESSAGE_COLUMNS = [
   'cardId',
   'announcement',
   'forwarded',
+  ...LOCATION_COLUMNS,
 ] as const;
+
+/** The first level of app (schemas `CHAT_LEVEL`) that can read each line the app writes itself. */
+const EVENT_LEVEL: Record<ChatEvent['event'], number> = {
+  created: 0,
+  renamed: 0,
+  added: 0,
+  removed: 0,
+  left: 0,
+  pinned: 1,
+  admin: 2,
+};
+const EVENTS = Object.keys(EVENT_LEVEL) as ChatEvent['event'][];
 
 /**
  * Whether an app of this level can read the line: asked in the query, so a page it reads holds as
  * many lines as it asked for. `readableAt` then cuts what the lines hold.
  */
-const lineReadableAt = (level: number) =>
-  level >= 1 ? sql<boolean>`true` : sql<boolean>`event ->> 'event' IS DISTINCT FROM 'pinned'`;
+const lineReadableAt = (level: number) => {
+  const beyond = EVENTS.filter((event) => EVENT_LEVEL[event] > level);
+  return beyond.length === 0
+    ? sql<boolean>`true`
+    : sql<boolean>`coalesce(event ->> 'event', '') <> ALL (${beyond}::text[])`;
+};
+
+/** Where the writer of a message was, as they sent it; null where it carries no place. */
+export function locationOf(row: {
+  readonly locationLat: number | null;
+  readonly locationLng: number | null;
+  readonly locationAccuracy: number | null;
+}): ChatLocation | null {
+  const { locationLat: lat, locationLng: lng, locationAccuracy: accuracyMeters } = row;
+  return lat === null || lng === null || accuracyMeters === null
+    ? null
+    : { lat, lng, accuracyMeters };
+}
 
 /** The messages an app of this level can read (schemas `CHAT_LEVEL`). */
-export function readableAt<M extends Pick<ChatMessage, 'event' | 'reactions'>>(
-  level: number,
-  messages: readonly M[],
-): M[] {
-  if (level >= 1) return [...messages];
-  return messages.flatMap((message) =>
-    message.event?.event === 'pinned'
-      ? []
-      : {
-          ...message,
-          reactions: message.reactions.filter(({ emoji }) =>
-            CHAT_REACTIONS.some((known) => known === emoji),
-          ),
-        },
-  );
+export function readableAt<
+  M extends Pick<ChatMessage, 'event' | 'reactions' | 'body' | 'media' | 'arriving' | 'location'>,
+>(level: number, messages: readonly M[]): M[] {
+  if (level >= CHAT_LEVEL) return [...messages];
+  const read = messages
+    .filter((message) => message.event === null || EVENT_LEVEL[message.event.event] <= level)
+    .map(inOlderWords);
+  if (level >= 1) return read;
+  return read.map((message) => ({
+    ...message,
+    reactions: message.reactions.filter(({ emoji }) =>
+      CHAT_REACTIONS.some((known) => known === emoji),
+    ),
+  }));
+}
+
+/** A message whose document or place an app below level 2 lacks, saying in words what it carries. */
+function inOlderWords<M extends Pick<ChatMessage, 'body' | 'media' | 'arriving' | 'location'>>(
+  message: M,
+): M {
+  const { media, location } = message;
+  const files = media.filter((item) => item.kind === 'file' && item.mime !== 'application/pdf');
+  if (files.length === 0 && location === null) return message;
+  const carried = [
+    ...files.map((item) => (item.kind === 'file' ? item.name : '')),
+    ...(location === null ? [] : [mapsUrl(location)]),
+  ];
+  const kept = media.filter((item) => !files.includes(item));
+  return {
+    ...message,
+    body: [message.body, ...carried]
+      .filter((part) => part !== '')
+      .join('\n')
+      .slice(0, CHAT_BODY_MAX),
+    media: kept,
+    arriving: message.arriving.filter((id) => kept.some((item) => item.mediaId === id)),
+    location: null,
+  };
+}
+
+/**
+ * The words of an edit as the person wrote them: an app below level 2 edits the words `inOlderWords`
+ * gave it, which end with the name or the link of what the message carries.
+ */
+async function editedWords(
+  db: TenantDb,
+  message: {
+    readonly id: string;
+    readonly deletedAt: string | null;
+    readonly body: string;
+  } & Parameters<typeof locationOf>[0],
+  words: string,
+): Promise<string> {
+  const was = {
+    body: message.body,
+    media: (await mediaOf(db, [message])).get(message.id) ?? [],
+    arriving: [],
+    location: locationOf(message),
+  };
+  const added = inOlderWords(was).body.slice(was.body.length).replace(/^\n/, '');
+  if (added === '') return words;
+  if (words === added) return '';
+  return words.endsWith(`\n${added}`) ? words.slice(0, -added.length - 1) : words;
 }
 
 /** What each of these messages was sent with, in order. A deleted message's is not read. */
@@ -1910,8 +2212,9 @@ export async function cardsOf(
 
 /**
  * Whether this person may open a file as something sent in chat: a message they may read now, not
- * deleted, names it, and it came from the device that uploaded the file. So a message naming a
- * photo another device took opens nothing, to its sender or anyone.
+ * deleted, names it as the file it is, and it came from the device that uploaded the file. So a
+ * message naming a photo another device took, or calling a file another kind, opens nothing, to its
+ * sender or anyone.
  */
 export async function chatMediaReadable(
   db: TenantDb,
@@ -1921,9 +2224,10 @@ export async function chatMediaReadable(
   const named = await db
     .selectFrom('chatMessageMedia as a')
     .innerJoin('chatMessages as m', 'm.id', 'a.messageId')
+    .innerJoin('media as f', (join) => join.on(SAME_FILE))
     .select(['m.conversationId', 'm.deletedAt'])
-    .where('a.mediaId', '=', media.id)
-    .where('a.deviceId', '=', media.deviceId)
+    .where('f.id', '=', media.id)
+    .where('f.deviceId', '=', media.deviceId)
     .execute();
   const live = named.filter((row) => row.deletedAt === null);
   for (const conversationId of new Set(live.map((row) => row.conversationId))) {
@@ -1952,9 +2256,10 @@ export async function chatMediaArrived(
   const named = await db
     .selectFrom('chatMessageMedia as a')
     .innerJoin('chatMessages as m', 'm.id', 'a.messageId')
+    .innerJoin('media as f', (join) => join.on(SAME_FILE))
     .select(['m.id', 'm.conversationId'])
-    .where('a.mediaId', '=', media.id)
-    .where('a.deviceId', '=', media.deviceId)
+    .where('f.id', '=', media.id)
+    .where('f.deviceId', '=', media.deviceId)
     .where('m.deletedAt', 'is', null)
     .execute();
   if (named.length === 0) return [];
@@ -2012,7 +2317,7 @@ export async function chatDevices(
   return [...new Set([...own, ...signedIn].map((row) => row.id))];
 }
 
-/** Which of these messages' files are not on the server yet. */
+/** Which of these messages' files are not on the server yet, or are not what the message says. */
 async function arrivingOf(
   db: TenantDb,
   rows: readonly { readonly id: string; readonly deletedAt: string | null }[],
@@ -2022,12 +2327,7 @@ async function arrivingOf(
   if (ids.length === 0) return found;
   const items = await db
     .selectFrom('chatMessageMedia as a')
-    .leftJoin('media as f', (join) =>
-      join
-        .onRef('f.id', '=', 'a.mediaId')
-        .onRef('f.deviceId', '=', 'a.deviceId')
-        .on('f.status', '=', 'complete'),
-    )
+    .leftJoin('media as f', (join) => join.on(SAME_FILE).on('f.status', '=', 'complete'))
     .select(['a.messageId', 'a.mediaId'])
     .where('a.messageId', 'in', ids)
     .where('f.id', 'is', null)
@@ -2076,7 +2376,17 @@ async function saidIn(
   if (messageIds.length === 0) return new Map();
   const rows = await db
     .selectFrom('chatMessages')
-    .select(['id', 'conversationId', 'seq', 'authorId', 'body', 'deletedAt', 'cardKind', 'cardId'])
+    .select([
+      'id',
+      'conversationId',
+      'seq',
+      'authorId',
+      'body',
+      'deletedAt',
+      'cardKind',
+      'cardId',
+      'locationLat',
+    ])
     .where('id', 'in', [...new Set(messageIds)])
     .execute();
   const [media, cards] = await Promise.all([mediaOf(db, rows), cardsOf(db, rows)]);
@@ -2093,6 +2403,7 @@ async function saidIn(
         video: carried.some((item) => item.kind === 'video'),
         file: carried.find((item) => item.kind === 'file')?.name ?? null,
         card: cards.get(row.id) ?? null,
+        location: !deleted && row.locationLat !== null,
         deleted,
       };
       return [row.id, { conversationId: row.conversationId, seq: Number(row.seq), quote }];
@@ -2132,10 +2443,13 @@ interface MessageParts {
   readonly quotes: ReadonlyMap<string, ChatQuote>;
   readonly media: ReadonlyMap<string, ChatAttachment[]>;
   readonly cards: ReadonlyMap<string, ChatCard>;
+  readonly locations: ReadonlyMap<string, ChatLocation>;
   readonly reactions: ReadonlyMap<string, ChatReaction[]>;
   readonly mentions: ReadonlyMap<string, string[]>;
   readonly acks: ReadonlyMap<string, string[]>;
   readonly tasks: ReadonlyMap<string, ChatTask>;
+  /** Those the reader starred; null where nobody's stars are asked for. */
+  readonly stars: ReadonlySet<string> | null;
 }
 
 /** The task each of these messages was made into. A deleted message's is not read. */
@@ -2289,20 +2603,56 @@ async function reactionsOf(
   return found;
 }
 
-type PartRow = Parameters<typeof cardsOf>[1][number] & Parameters<typeof quotesOf>[1][number];
+type PartRow = Parameters<typeof cardsOf>[1][number] &
+  Parameters<typeof quotesOf>[1][number] &
+  Parameters<typeof locationOf>[0];
 
-export async function partsOf(db: TenantDb, rows: readonly PartRow[]): Promise<MessageParts> {
-  const [media, arriving, quotes, cards, reactions, mentions, acks, tasks] = await Promise.all([
-    mediaOf(db, rows),
-    arrivingOf(db, rows),
-    quotesOf(db, rows),
-    cardsOf(db, rows),
-    reactionsOf(db, rows),
-    mentionsOf(db, rows),
-    acksOf(db, rows),
-    tasksOf(db, rows),
-  ]);
-  return { media, arriving, quotes, cards, reactions, mentions, acks, tasks };
+/** The messages among these that the person starred. A deleted one has no star. */
+async function starsOf(
+  db: TenantDb,
+  rows: readonly { readonly id: string }[],
+  readerId: string,
+): Promise<ReadonlySet<string>> {
+  if (rows.length === 0) return new Set();
+  const stars = await db
+    .selectFrom('chatStars')
+    .select('messageId')
+    .where('userId', '=', readerId)
+    .where(
+      'messageId',
+      'in',
+      rows.map((row) => row.id),
+    )
+    .execute();
+  return new Set(stars.map((star) => star.messageId));
+}
+
+export async function partsOf(
+  db: TenantDb,
+  rows: readonly PartRow[],
+  /** Whose stars the messages carry: who reads them as one of the conversation's people. */
+  readerId?: string,
+): Promise<MessageParts> {
+  const [media, arriving, quotes, cards, reactions, mentions, acks, tasks, stars] =
+    await Promise.all([
+      mediaOf(db, rows),
+      arrivingOf(db, rows),
+      quotesOf(db, rows),
+      cardsOf(db, rows),
+      reactionsOf(db, rows),
+      mentionsOf(db, rows),
+      acksOf(db, rows),
+      tasksOf(db, rows),
+      readerId === undefined ? null : starsOf(db, rows, readerId),
+    ]);
+  // A deleted message's is not read.
+  const locations = new Map(
+    rows.flatMap((row): [string, ChatLocation][] => {
+      const location = row.deletedAt === null ? locationOf(row) : null;
+      return location === null ? [] : [[row.id, location]];
+    }),
+  );
+  return { media, arriving, quotes, cards, locations, reactions, mentions, acks, tasks, stars };
 }
 
 export function wireMessage(
@@ -2321,7 +2671,18 @@ export function wireMessage(
     announcement: boolean;
     forwarded: boolean;
   },
-  { media, arriving, quotes, cards, reactions, mentions, acks, tasks }: MessageParts,
+  {
+    media,
+    arriving,
+    quotes,
+    cards,
+    locations,
+    reactions,
+    mentions,
+    acks,
+    tasks,
+    stars,
+  }: MessageParts,
 ): ChatMessage {
   return {
     id: row.id,
@@ -2332,11 +2693,13 @@ export function wireMessage(
     media: media.get(row.id) ?? [],
     arriving: arriving.get(row.id) ?? [],
     card: cards.get(row.id) ?? null,
+    location: locations.get(row.id) ?? null,
     event: row.event === null ? null : zChatEvent.parse(row.event),
     reactions: reactions.get(row.id) ?? [],
     mentions: mentions.get(row.id) ?? [],
     announcement: row.announcement,
     forwarded: row.forwarded,
+    ...(stars === null ? {} : { starred: stars.has(row.id) }),
     acks: acks.get(row.id) ?? [],
     task: tasks.get(row.id) ?? null,
     replyTo: row.replyTo,
@@ -2357,7 +2720,7 @@ export async function wireConversations(
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
   const storeIds = rows.flatMap((row) => (row.storeId === null ? [] : [row.storeId]));
-  const [members, staff, reads, unread, mutes, named, marks, pins] = await Promise.all([
+  const [members, staff, reads, unread, mutes, named, marks, pins, tops] = await Promise.all([
     // A one-to-one chat keeps both its people, who name it; a group lists who can still read it.
     db
       .selectFrom('chatMembers as m')
@@ -2425,10 +2788,17 @@ export async function wireConversations(
       .where('userId', '=', actor.userId)
       .execute(),
     pinsOf(db, ids),
+    db
+      .selectFrom('chatTops')
+      .select('conversationId')
+      .where('conversationId', 'in', ids)
+      .where('userId', '=', actor.userId)
+      .execute(),
   ]);
   const marked = new Map(marks.map((row) => [row.conversationId, Number(row.markedAt)]));
   const namedOf = new Map(named.map((row) => [row.conversationId, Number(row.n)]));
   const muted = new Set(mutes.map((row) => row.conversationId));
+  const topped = new Set(tops.map((row) => row.conversationId));
   const readOf = new Map(
     reads.map((row) => [
       `${row.conversationId}:${row.userId}`,
@@ -2462,12 +2832,22 @@ export async function wireConversations(
       lastSeq: row.lastSeq,
       unread: unreadOf.get(row.id) ?? 0,
       muted: muted.has(row.id),
+      top: topped.has(row.id),
       mentioned: namedOf.get(row.id) ?? 0,
       marked: marked.has(row.id),
       markedAt: marked.get(row.id) ?? null,
       pins: pins.get(row.id) ?? [],
     };
   });
+}
+
+/** Another value whenever a profile photo of the business was set or taken away. */
+async function photosMark(db: TenantDb): Promise<string> {
+  const row = await db
+    .selectFrom('userPhotos')
+    .select((eb) => [eb.fn.countAll<string>().as('count'), eb.fn.max('setAt').as('last')])
+    .executeTakeFirstOrThrow();
+  return `${row.count}:${String(row.last ?? 0)}`;
 }
 
 /**
@@ -2510,7 +2890,7 @@ export async function syncChat(
     await sql`SAVEPOINT chat_change`.execute(db);
     try {
       const fresh: ChatSent[] = [];
-      await applyChange(db, actor, now, change, (sent) => fresh.push(sent));
+      await applyChange(db, actor, now, change, level, (sent) => fresh.push(sent));
       await sql`RELEASE SAVEPOINT chat_change`.execute(db);
       for (const sent of fresh) onSent?.(sent);
       results.push({ changeId: change.changeId, status: 'ok' });
@@ -2547,7 +2927,7 @@ export async function syncChat(
   const cursor = hasMore && last !== undefined ? Number(last.changeSeq) : head;
 
   const messages = new Map<string, ChatMessage>();
-  const pageParts = await partsOf(db, page);
+  const pageParts = await partsOf(db, page, actor.userId);
   for (const row of page) messages.set(row.id, wireMessage(row, pageParts));
   for (const id of wanted) {
     const opening = await db
@@ -2559,7 +2939,7 @@ export async function syncChat(
       .orderBy('seq', 'desc')
       .limit(CHAT_OPENING_PAGE)
       .execute();
-    const openingParts = await partsOf(db, opening);
+    const openingParts = await partsOf(db, opening, actor.userId);
     for (const row of opening) messages.set(row.id, wireMessage(row, openingParts));
   }
 
@@ -2573,6 +2953,7 @@ export async function syncChat(
     messages: [...messages.values()],
     opened: wanted,
     tasks: await taskList(db, actor, ids, now),
+    photos: await photosMark(db),
     cursor,
     hasMore,
   };
@@ -2581,7 +2962,7 @@ export async function syncChat(
 /** An older page of a conversation the person may read, newest first. */
 /**
  * What a message is found by: its words, the name of a file it carries, the number or name of a
- * record it carries, in lowercase letters and digits; and, apart from it, what its photos show.
+ * record it carries, that it carries a place, in lowercase letters and digits; and, apart from it, what its photos show.
  * Written again whenever the message changes; a deleted message is found by nothing.
  */
 async function keepSearchText(db: TenantDb, messageId: string): Promise<void> {
@@ -2599,6 +2980,7 @@ async function keepSearchText(db: TenantDb, messageId: string): Promise<void> {
         || ' ' || coalesce((
           SELECT x.transfer_number FROM inventory_transfers x WHERE x.id = m.card_id
         ), '')
+        || CASE WHEN m.location_lat IS NULL THEN '' ELSE ${` ${CHAT_LOCATION_WORDS}`} END
       ), '[^a-z0-9]+', ' ', 'g'))
     END,
     photo_text = CASE WHEN m.deleted_at IS NOT NULL THEN '' ELSE coalesce((
@@ -2687,6 +3069,13 @@ export const hasWord = (word: string) =>
   )})`;
 
 /**
+ * Words that may hold a web address. Looser than what the screens make pressable (device
+ * models/chat/links.ts), which leave out what only looks like one.
+ */
+const HOLDS_LINK =
+  '(https?://|www[.]|[a-z0-9-][.](com|net|org|id|io|co|me|app|dev|shop|store|site|link|page|biz|xyz|asia|cloud|ai|tv|gl|ly|ee|be|gg|watch|google|cn|sg|my)([^a-z0-9]|$))';
+
+/**
  * Everything the person may read that fits the search, newest first. A message fits when each
  * typed word is in it, whole, as a part, or with a slip (pg_trgm word similarity); the spelling
  * folds of the shared search (Djoko and Joko) count as the same word. Only conversations the
@@ -2707,7 +3096,9 @@ export async function searchChat(
   if (within.length === 0) return { messages: [], hasMore: false };
   const typed = searchWords(request.text);
   // Only marks were typed ("?"): no word to look for, so nothing fits (as on the device, heldFinds).
-  if (typed.length === 0 && request.kinds.length === 0) return { messages: [], hasMore: false };
+  if (typed.length === 0 && request.kinds.length === 0 && !request.starred) {
+    return { messages: [], hasMore: false };
+  }
   await matchLoosely(db);
   let query = db
     .selectFrom('chatMessages as m')
@@ -2716,11 +3107,23 @@ export async function searchChat(
     .where('m.deletedAt', 'is', null)
     .where('m.event', 'is', null);
   for (const word of typed) query = query.where(hasWord(word));
+  if (request.starred) {
+    query = query.where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('chatStars as s')
+          .select('s.messageId')
+          .whereRef('s.messageId', '=', 'm.id')
+          .where('s.userId', '=', actor.userId),
+      ),
+    );
+  }
   if (request.kinds.length > 0) {
-    const media = request.kinds.filter((kind) => kind !== 'card');
+    const media = request.kinds.filter((kind) => kind !== 'card' && kind !== 'link');
     query = query.where((eb) =>
       eb.or([
         ...(request.kinds.includes('card') ? [eb('m.cardKind', 'is not', null)] : []),
+        ...(request.kinds.includes('link') ? [sql<boolean>`m.body ~* ${HOLDS_LINK}`] : []),
         ...(media.length > 0
           ? [
               eb.exists(
@@ -2741,7 +3144,7 @@ export async function searchChat(
     .limit(request.limit + 1)
     .execute();
   const page = rows.slice(0, request.limit);
-  const parts = await partsOf(db, page);
+  const parts = await partsOf(db, page, actor.userId);
   return {
     messages: page.map((row) => wireMessage(row, parts)),
     hasMore: rows.length > request.limit,
@@ -2766,10 +3169,38 @@ export async function chatHistory(
     .limit(limit + 1)
     .execute();
   const page = rows.slice(0, limit);
-  const parts = await partsOf(db, page);
+  const parts = await partsOf(db, page, actor.userId);
   return {
     messages: page.map((row) => wireMessage(row, parts)),
     hasMore: rows.length > limit,
+  };
+}
+
+/**
+ * Where a store day begins in a conversation: the first message people wrote at or after `from`,
+ * or null when none came since. A deleted one counts, since its line still stands there.
+ */
+export async function chatDay(
+  db: TenantDb,
+  actor: ChatActor,
+  conversationId: string,
+  from: number,
+): Promise<ChatDayResponse | null> {
+  if ((await readable(db, actor, conversationId)) === null) return null;
+  const row = await db
+    .selectFrom('chatMessages')
+    .select(['id', 'seq', 'receivedAt'])
+    .where('conversationId', '=', conversationId)
+    .where('event', 'is', null)
+    .where('receivedAt', '>=', String(from))
+    .orderBy('seq')
+    .limit(1)
+    .executeTakeFirst();
+  return {
+    message:
+      row === undefined
+        ? null
+        : { id: row.id, seq: Number(row.seq), receivedAt: Number(row.receivedAt) },
   };
 }
 
@@ -3002,10 +3433,11 @@ export async function chatPeople(db: TenantDb): Promise<ChatPeopleResponse> {
   const [users, links, stores, roles] = await Promise.all([
     db
       .selectFrom('users')
-      .select(['id', 'name', 'status'])
-      .where('isSystem', '=', false)
-      .orderBy('name')
-      .orderBy('id')
+      .leftJoin('userPhotos', 'userPhotos.userId', 'users.id')
+      .select(['users.id', 'users.name', 'users.status', 'userPhotos.version as photo'])
+      .where('users.isSystem', '=', false)
+      .orderBy('users.name')
+      .orderBy('users.id')
       .execute(),
     db.selectFrom('userStores').select(['userId', 'storeId']).orderBy('storeId').execute(),
     db.selectFrom('stores').select(['id', 'name']).orderBy('name').orderBy('id').execute(),
@@ -3028,6 +3460,7 @@ export async function chatPeople(db: TenantDb): Promise<ChatPeopleResponse> {
       storeIds: storesBy.get(user.id) ?? [],
       active: user.status === 'active',
       roles: roles.filter((role) => role.userId === user.id).map((role) => role.name),
+      ...(user.photo === null ? {} : { photo: user.photo }),
     })),
     stores,
   };

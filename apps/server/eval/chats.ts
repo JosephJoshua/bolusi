@@ -82,6 +82,7 @@ export async function seedChats(
           body,
           media: [],
           card: null,
+          location: null,
           replyTo: null,
           mentions: [],
           announcement,

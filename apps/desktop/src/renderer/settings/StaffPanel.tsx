@@ -89,6 +89,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { RemovePhotoButton } from '../PersonPhotoDialog.js';
 import { ResetPinDialog, roleText } from './StaffPinsPanel.js';
 import { useStaffWebLogin } from './StaffWebLogin.js';
 
@@ -615,7 +616,7 @@ function PersonDialog({
     editing === null || (choice === null && places.kind !== 'failed') ? null : (
       <fieldset className="flex flex-col gap-2" data-testid="desktop.staff.places">
         <legend className="text-small font-semibold text-text">{t('auth.staff.places')}</legend>
-        <p className="-mt-1 text-small text-text-muted">
+        <p className="text-small text-text-muted">
           {t(choice === null ? 'auth.staff.placesUnknown' : 'auth.staff.placesHint')}
         </p>
         {choice === null ? null : (
@@ -802,6 +803,9 @@ function PersonDialog({
           )}
           {editing === null || bringing ? null : (
             <PracticeProgress userId={editing.id} name={editing.name} />
+          )}
+          {editing === null || bringing ? null : (
+            <RemovePhotoButton userId={editing.id} name={editing.name} disabled={busy} />
           )}
           {web.row}
           {/* Enter in the name field saves, as in any form. */}

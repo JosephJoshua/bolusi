@@ -56,6 +56,9 @@ const RULE_QRIS_STORE =
  * prober's server-checked person session when it acts as itself (auth/acting-user.ts). Anyone else
  * is claimed bare, which the server refuses as unproven.
  */
+/** One JPEG of a single dot, as a profile photo is sent. */
+const TINY_JPEG = '/9j/wAALCAABAAEBAREA/9oACAEBAAA/AAD/2Q==';
+
 const actingHeaders = (ctx: ProbeContext, userId: string): Record<string, string> => ({
   Authorization: ctx.tenantAAuth,
   'X-Acting-User': userId,
@@ -935,6 +938,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       () => '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
     ),
   },
+  'GET /v1/chat/conversations/:id/day': {
+    // Chat is read and written as the acting person; another business's person is not one of
+    // this device's, so nothing of either business's talk is reached.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/day?day=2026-12-01',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: a conversation is reached by being in it, not by a store',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/chat/conversations/00000000-0000-7000-8000-000000000001/day?day=2026-12-01',
+    ),
+  },
   'GET /v1/chat/messages/:id/versions': {
     // Chat is read and written as the acting person; another business's person is not one of
     // this device's, so nothing of either business's talk is reached.
@@ -989,6 +1011,70 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticatedRequest: unauthLeg(
       'GET',
       () => '/v1/chat/all/00000000-0000-7000-8000-000000000001/messages?before=1&limit=1',
+    ),
+  },
+  'GET /v1/people/:id/photo': {
+    // Seen, set and removed as the acting person; another business's person is not one of this
+    // device's (people.test.ts covers whose photo each may see and remove).
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/people/00000000-0000-7000-8000-000000000001/photo',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: anyone in the business may see a photo, and each sets their own',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/people/00000000-0000-7000-8000-000000000001/photo',
+    ),
+  },
+  'PUT /v1/people/me/photo': {
+    // Seen, set and removed as the acting person; another business's person is not one of this
+    // device's (people.test.ts covers whose photo each may see and remove).
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/people/me/photo',
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ jpeg: TINY_JPEG }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: anyone in the business may see a photo, and each sets their own',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/people/me/photo'),
+  },
+  'DELETE /v1/people/:id/photo': {
+    // Seen, set and removed as the acting person; another business's person is not one of this
+    // device's (people.test.ts covers whose photo each may see and remove).
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/people/00000000-0000-7000-8000-000000000001/photo',
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'no scope parameter: anyone in the business may see a photo, and each sets their own',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'DELETE',
+      () => '/v1/people/00000000-0000-7000-8000-000000000001/photo',
     ),
   },
   'PUT /v1/ai/limits': {

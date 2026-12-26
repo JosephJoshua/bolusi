@@ -12,7 +12,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 
 import { OverflowText } from './OverflowText.js';
 import { Skeleton } from './States.js';
@@ -210,6 +210,7 @@ export function PhotoViewer({
   onClose,
   onDownload,
   notice = null,
+  actions,
   labels,
 }: {
   readonly photos: readonly ViewerPhoto[];
@@ -220,6 +221,8 @@ export function PhotoViewer({
   readonly onDownload?: ((photo: ViewerPhoto) => void) | undefined;
   /** A short message about the open photo, such as a save that failed. */
   readonly notice?: string | null | undefined;
+  /** More buttons for the open photo, beside the close button. */
+  readonly actions?: ReactNode;
   readonly labels: PhotoViewerLabels;
 }): React.JSX.Element {
   const portalHost = usePortalHost();
@@ -286,6 +289,7 @@ export function PhotoViewer({
                     {labels.download}
                   </button>
                 )}
+                {actions}
                 <RadixDialog.Close
                   aria-label={labels.close}
                   className="flex size-9 cursor-pointer items-center justify-center rounded-sm hover:bg-white/15"

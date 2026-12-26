@@ -58,6 +58,8 @@ function server() {
   const marks = new Set<string>();
   const pins = new Map<string, (typeof messages)[number][]>();
   const said: string[] = [];
+  let photos: string | undefined;
+  const days: string[] = [];
   const presence: { answers: ChatAnswer<ChatPresence>[]; known: (string | null)[] } = {
     answers: [],
     known: [],
@@ -107,6 +109,7 @@ function server() {
       body,
       media,
       card,
+      location: null,
       event: null,
       reactions: [],
       mentions,
@@ -285,6 +288,7 @@ function server() {
                 video: false,
                 file: null,
                 card: null,
+                location: false,
                 deleted: false,
               },
             })),
@@ -314,6 +318,7 @@ function server() {
                 ],
           ),
           opened: request.want,
+          ...(photos === undefined ? {} : { photos }),
           cursor: seq,
           hasMore: false,
         },
@@ -331,6 +336,10 @@ function server() {
     },
     versions: () => Promise.resolve({ ok: true, value: { versions: [] } }),
     search: () => Promise.resolve({ ok: true, value: { messages: [], hasMore: false } }),
+    day(conversationId, day) {
+      days.push(`${conversationId} ${day}`);
+      return Promise.resolve({ ok: true, value: { message: null } });
+    },
     oversee: () => Promise.resolve({ ok: false, reason: 'refused' }),
     overseeHistory: () => Promise.resolve({ ok: false, reason: 'gone' }),
     active: (active) => {
@@ -371,6 +380,7 @@ function server() {
     transport,
     calls,
     said,
+    days,
     presence,
     say: (body: string, conversationId = ROOM, mentions: string[] = [], announcement = false) =>
       add(
@@ -385,6 +395,9 @@ function server() {
       ),
     setOnline: (value: boolean) => {
       online = value;
+    },
+    setPhotos: (mark: string) => {
+      photos = mark;
     },
     removeRoom: (id: string) => conversations.delete(id),
     bodies: () => messages.map((m) => m.body),
@@ -652,6 +665,48 @@ test('names are read again after a while, not with every sync', async () => {
   await chat.sync();
   expect(people).toHaveBeenCalledTimes(1);
   expect(chat.state().people.get(ANI)).toMatchObject({ name: 'Ani Baru', active: false });
+});
+
+test('names are read again as soon as the server says a photo changed, once for each change', async () => {
+  const s = server();
+  const people = vi.spyOn(s.transport, 'people');
+  const chat = device(s);
+  s.setPhotos('0:0');
+  await chat.start();
+  await chat.sync();
+  expect(people).toHaveBeenCalledTimes(1);
+  s.setPhotos('1:5');
+  await chat.sync();
+  await chat.sync();
+  expect(people).toHaveBeenCalledTimes(2);
+});
+
+test('a list of people asked for before the person changed something in it is not taken', async () => {
+  const s = server();
+  const listed = await s.transport.people();
+  if (!listed.ok) throw new Error('offline');
+  const named = (name: string) => ({
+    ...listed,
+    value: {
+      ...listed.value,
+      people: listed.value.people.map((one) => (one.userId === ME ? { ...one, name } : one)),
+    },
+  });
+  let answer: (value: typeof listed) => void = () => undefined;
+  vi.spyOn(s.transport, 'people')
+    .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    .mockResolvedValueOnce(named('baru'));
+  const seen: (string | undefined)[] = [];
+  const chat = device(s);
+  chat.subscribe(() => seen.push(chat.state().people.get(ME)?.name));
+  const started = chat.start();
+  await settle();
+  chat.peopleChanged();
+  answer(named('lama'));
+  await started;
+  await chat.sync();
+  expect(chat.state().people.get(ME)?.name).toBe('baru');
+  expect(seen).not.toContain('lama');
 });
 
 let db: ClientDb;
@@ -1253,6 +1308,8 @@ test('a voice note stands as its own line: named in the list, with nothing to co
   expect(lineActions(line, line.sentAt + 1_000)).toEqual([
     'reply',
     'forward',
+    'select',
+    'star',
     'pin',
     'info',
     'delete',
@@ -1352,7 +1409,7 @@ test('a message is sent on with what it carries, waits offline, and holds no fil
   await chat.sync();
   const original = timelineOf(chat.state(), ROOM)[0]!;
   s.setOnline(false);
-  const [sentOn] = chat.forward(original.id, [other, other]);
+  const [sentOn] = chat.forward([original.id], [other, other]);
   expect(timelineOf(chat.state(), other)).toMatchObject([
     { id: sentOn, body: 'Rak dua kosong', forwarded: true, tick: 'waiting' },
   ]);
@@ -1367,11 +1424,29 @@ test('a message is sent on with what it carries, waits offline, and holds no fil
   const [line] = timelineOf(chat.state(), other);
   expect(lineActions(line!, line!.sentAt)).toContain('delete');
   expect(lineActions(line!, line!.sentAt)).not.toContain('edit');
-  expect(chat.forward('018f0000-0000-7000-8000-00000000ffff', [other])).toEqual([]);
+  expect(chat.forward(['018f0000-0000-7000-8000-00000000ffff'], [other])).toEqual([]);
   // Five conversations at most in one go.
   const many = Array.from({ length: 7 }, (_, n) => `018f0000-0000-7000-8000-0000000001${n}0`);
   s.setOnline(false);
-  expect(chat.forward(original.id, many)).toHaveLength(5);
+  expect(chat.forward([original.id], many)).toHaveLength(5);
+});
+
+test('a day is told from what the device holds, and asked of the server only beyond that', async () => {
+  const s = server();
+  for (let n = 0; n < 40; n += 1) s.say(`pesan ${String(n)}`);
+  const chat = device(s);
+  await chat.start();
+  // The newest page is held, all of it written in 1970: any later day has nothing after it.
+  expect(await chat.findDay(ROOM, '2026-12-01')).toEqual({ ok: true, value: { message: null } });
+  expect(s.days).toEqual([]);
+  await chat.findDay(ROOM, '1970-01-01');
+  expect(s.days).toEqual([`${ROOM} 1970-01-01`]);
+  // With all of it held, the device knows.
+  while ((await chat.loadOlder(ROOM)) === 'loaded');
+  expect(await chat.findDay(ROOM, '1970-01-01')).toMatchObject({
+    value: { message: { id: timelineOf(chat.state(), ROOM)[0]!.id } },
+  });
+  expect(s.days).toHaveLength(1);
 });
 
 test('a pin shows at once, only the last choice is sent, and a refused one goes quietly', async () => {

@@ -9,10 +9,13 @@ import {
   CHAT_TYPING_EVERY_MS,
   directConversationId,
   storableText,
+  storeDayStart,
   type ChatAttachment,
   type ChatSentCard,
+  type ChatLocation,
   type ChatStaged,
   type ChatChange,
+  type ChatDayResponse,
   type ChatPresence,
   type ChatReactionEmoji,
   type ChatSearchAsk,
@@ -22,6 +25,7 @@ import {
   type ChatOverseenHistoryResponse,
 } from '@bolusi/schemas';
 
+import { heldDay } from '../models/chat/day.js';
 import {
   emptyChatState,
   forwardsOf,
@@ -89,6 +93,8 @@ export interface ChatSendMore {
   readonly announcement?: boolean | undefined;
   /** The message's own id, where it is written once whoever sends it again; else a new one. */
   readonly messageId?: string | undefined;
+  /** Where the person is, alone in the message with the words or none. */
+  readonly location?: ChatLocation | undefined;
 }
 
 export interface ChatController {
@@ -106,6 +112,8 @@ export interface ChatController {
   start(): Promise<void>;
   /** Send what waits and fetch what changed. One runs at a time; a call during one joins it. */
   sync(): Promise<ChatSyncOutcome>;
+  /** The person changed something the list of people says: it is read again, never an answer older. */
+  peopleChanged(): void;
   /** The one-to-one conversation with `peerId`, opened if it is new. Returns its id. */
   openDirect(peerId: string): string;
   /** A new group with these people. Returns its id. */
@@ -114,16 +122,21 @@ export interface ChatController {
   addMembers(conversationId: string, userIds: readonly string[]): void;
   /** Take someone out of a group; the person themselves to leave it. */
   removeMember(conversationId: string, userId: string): void;
+  /** Makes someone in a group an admin of it, or no longer one. */
+  setAdmin(conversationId: string, userId: string, admin: boolean): void;
   /**
-   * Sends a held message on to other conversations (CHAT_FORWARD_MAX at most) with all it carries.
-   * Returns the new messages' ids, none for a message that cannot be sent on.
+   * Sends held messages (CHAT_SELECT_MAX at most) on to other conversations (CHAT_FORWARD_MAX at
+   * most) with all they carry, in the order they were written. Returns the new messages' ids, none
+   * for a message that cannot be sent on.
    */
-  forward(messageId: string, conversationIds: readonly string[]): readonly string[];
+  forward(messageIds: readonly string[], conversationIds: readonly string[]): readonly string[];
   /**
    * Keeps a message at the top of its conversation for everyone in it, or takes it from there.
    * `undo` puts one just taken off back in its own place, with no line about it.
    */
   pin(messageId: string, pinned: boolean, undo?: boolean): void;
+  /** Stars messages for the person alone, or takes their stars back. */
+  star(messageIds: readonly string[], starred: boolean): void;
   /** Returns the new message's id. */
   send(
     conversationId: string,
@@ -146,6 +159,8 @@ export interface ChatController {
   /** The device has deleted the files that wait in the conversation's field. */
   filesGone(conversationId: string): boolean;
   remove(messageId: string): void;
+  /** Deletes several of the person's own messages. */
+  removeAll(messageIds: readonly string[]): void;
   /** "Sudah dibaca" on an announcement. */
   ack(messageId: string): void;
   /** Makes a message a task for someone, or changes whose it is and the day it is due. */
@@ -158,6 +173,8 @@ export interface ChatController {
   react(messageId: string, emoji: ChatReactionEmoji | null): void;
   /** No notice of new messages here, and none counted on the chat place; the person's own choice. */
   mute(conversationId: string, muted: boolean): void;
+  /** Keeps a conversation at the top of the person's own list, or lets it go. */
+  keepTop(conversationId: string, top: boolean): void;
   /** The person marks a conversation unread for themselves, or takes that back. */
   markUnread(conversationId: string, marked: boolean): void;
   /** The person has the conversation open and has seen everything in it; its unread mark goes. */
@@ -176,6 +193,11 @@ export interface ChatController {
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
   /** Search the server's whole history, read live: the device holds only the newest messages. */
   search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
+  /**
+   * Where a store day (`YYYY-MM-DD`) begins in a conversation: its first message, or the next day's
+   * that has one. Said from what this device holds where that reaches back far enough.
+   */
+  findDay(conversationId: string, day: string): Promise<ChatAnswer<ChatDayResponse>>;
   /** The person opened a find of these words: kept among their recent searches. */
   rememberSearch(text: string): void;
   forgetSearches(): void;
@@ -226,6 +248,11 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
   let loading: Promise<void> | null = null;
   let fetched = false;
   let peopleListedAt: number | null = null;
+  /** Bumped by a change here to what the list of people says: a list asked before it is dropped. */
+  let peopleTurn = 0;
+  /** What the server last said of the photos, and what it said before the list held was asked. */
+  let photos: string | undefined;
+  let photosListed: string | undefined;
   let beating: ReturnType<typeof setInterval> | null = null;
   let typed: { readonly conversationId: string; readonly at: number } | null = null;
 
@@ -268,6 +295,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       const request = syncRequestOf(state);
       const answer = await deps.transport.sync(request);
       if (!answer.ok) return answer.reason;
+      photos = answer.value.photos;
       const next = withSyncResponse(state, request, answer.value);
       const done = !needsSync(next, answer.value);
       const first = done && !fetched;
@@ -277,12 +305,16 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       if (done) break;
     }
     // Names for whoever the conversations mention; asked once per sync, never in a loop. Kept names
-    // are asked again now and then, so a new colleague can be found and a changed name is read.
+    // are asked again now and then, so a new colleague can be found and a changed name is read; and
+    // as soon as the server says that a photo changed.
     const old = peopleListedAt === null || deps.now() - peopleListedAt >= PEOPLE_KEPT_MS;
-    if (old || missesPeople(state)) {
+    if (old || photos !== photosListed || missesPeople(state)) {
+      const turn = peopleTurn;
+      const asked = photos;
       const listed = await deps.transport.people();
-      if (listed.ok) {
+      if (listed.ok && turn === peopleTurn) {
         peopleListedAt = deps.now();
+        photosListed = asked;
         set(withPeople(state, listed.value));
       }
     }
@@ -375,6 +407,11 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       await sync();
     },
     sync,
+    peopleChanged() {
+      peopleTurn += 1;
+      peopleListedAt = null;
+      void sync();
+    },
     openDirect(peerId) {
       const id = directConversationId(deps.userId, peerId);
       if (!conversationsOf(state).has(id))
@@ -412,6 +449,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     removeMember(conversationId, userId) {
       act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
     },
+    setAdmin(conversationId, userId, admin) {
+      act((changeId) => ({ changeId, type: 'members.admin', conversationId, userId, admin }));
+    },
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = more.messageId ?? deps.newId();
       // The server ends it with the message.
@@ -427,6 +467,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
           item.kind === 'file' ? { ...item, name: storableText(item.name) } : item,
         ),
         card,
+        location: more.location ?? null,
         replyTo,
         mentions: [...(more.mentions ?? [])],
         announcement: more.announcement ?? false,
@@ -435,8 +476,8 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       }));
       return messageId;
     },
-    forward(messageId, conversationIds) {
-      const changes = forwardsOf(state, messageId, conversationIds, deps.newId, deps.now());
+    forward(messageIds, conversationIds) {
+      const changes = forwardsOf(state, messageIds, conversationIds, deps.newId, deps.now());
       if (changes.length === 0) return [];
       set(changes.reduce(withChange, state));
       void sync();
@@ -444,6 +485,17 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     pin(messageId, pinned, undo) {
       act((changeId) => ({ changeId, type: 'message.pin', messageId, pinned, undo }));
+    },
+    star(messageIds, starred) {
+      if (messageIds.length === 0) return;
+      set(
+        messageIds.reduce(
+          (next, messageId) =>
+            withChange(next, { changeId: deps.newId(), type: 'message.star', messageId, starred }),
+          state,
+        ),
+      );
+      void sync();
     },
     edit(messageId, body) {
       act((changeId) => ({
@@ -464,6 +516,17 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     remove(messageId) {
       act((changeId) => ({ changeId, type: 'message.delete', messageId }));
     },
+    removeAll(messageIds) {
+      if (messageIds.length === 0) return;
+      set(
+        messageIds.reduce(
+          (next, messageId) =>
+            withChange(next, { changeId: deps.newId(), type: 'message.delete', messageId }),
+          state,
+        ),
+      );
+      void sync();
+    },
     ack(messageId) {
       act((changeId) => ({ changeId, type: 'message.ack', messageId }));
     },
@@ -478,6 +541,9 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     mute(conversationId, muted) {
       act((changeId) => ({ changeId, type: 'mute', conversationId, muted }));
+    },
+    keepTop(conversationId, top) {
+      act((changeId) => ({ changeId, type: 'top', conversationId, top }));
     },
     react(messageId, emoji) {
       act((changeId) => ({ changeId, type: 'message.react', messageId, emoji }));
@@ -526,6 +592,12 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     },
     versions: (messageId) => deps.transport.versions(messageId),
     search: (request) => deps.transport.search(request),
+    async findDay(conversationId, day) {
+      const held = heldDay(state, conversationId, storeDayStart(day));
+      return held === undefined
+        ? deps.transport.day(conversationId, day)
+        : { ok: true, value: { message: held } };
+    },
     oversee: () => deps.transport.oversee(),
     overseeHistory: (conversationId, before) =>
       deps.transport.overseeHistory(conversationId, before, HISTORY_PAGE),

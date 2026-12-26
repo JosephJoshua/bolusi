@@ -214,6 +214,7 @@ export type { TabBarProps, TabBarTab } from './shell/TabBar.js';
 // Deliberately NOT re-exported through the component barrels: those are mapped over by the Gallery
 // state registry, and only things with visual states belong there.
 export { identityColor } from './components/Avatar.js';
+export { PersonPhotoProvider, usePersonPhoto, type PersonPhotoSource } from './person-photo.js';
 export { selectBanner } from './components/Banner.js';
 export { ICON_GLYPHS } from './components/Icon.js';
 export { LOADING_DELAY_MS, SKELETON_ROW_COUNT } from './components/LoadingState.js';

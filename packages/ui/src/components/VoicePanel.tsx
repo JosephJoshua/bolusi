@@ -21,7 +21,14 @@ export interface VoicePanelProps {
   readonly state: string;
   /** A quieter line under the title while recording (how long it may run). */
   readonly hint?: string | undefined;
-  readonly cancel: { readonly label: string; readonly onPress: () => void };
+  /** A quieter way to be done, beside the time (hear it before it goes). */
+  readonly aside?: { readonly label: string; readonly onPress: () => void } | undefined;
+  readonly cancel: {
+    readonly label: string;
+    readonly onPress: () => void;
+    /** It deletes what was said: red, with a bin. */
+    readonly discards?: boolean | undefined;
+  };
   readonly done: { readonly label: string; readonly onPress: () => void };
   readonly testID?: string;
 }
@@ -32,6 +39,7 @@ export function VoicePanel({
   title,
   state,
   hint,
+  aside,
   cancel,
   done,
   testID = 'ui.voicePanel',
@@ -53,7 +61,16 @@ export function VoicePanel({
           </Text>
           {recording && hint !== undefined ? <Text style={styles.hint}>{hint}</Text> : null}
         </View>
-        {recording ? null : (
+        {recording ? (
+          aside === undefined ? null : (
+            <TextButton
+              label={aside.label}
+              onPress={aside.onPress}
+              edge="end"
+              testID={`${testID}-aside`}
+            />
+          )
+        ) : (
           <TextButton
             label={cancel.label}
             onPress={cancel.onPress}
@@ -64,14 +81,24 @@ export function VoicePanel({
       </View>
       {recording ? (
         <View style={styles.actions}>
-          <View>
-            <Button
+          {cancel.discards === true ? (
+            <TextButton
               label={cancel.label}
-              variant="secondary"
+              icon="discard"
+              tone="danger"
               onPress={cancel.onPress}
               testID={`${testID}-cancel`}
             />
-          </View>
+          ) : (
+            <View>
+              <Button
+                label={cancel.label}
+                variant="secondary"
+                onPress={cancel.onPress}
+                testID={`${testID}-cancel`}
+              />
+            </View>
+          )}
           <View style={styles.action}>
             <Button label={done.label} onPress={done.onPress} fill testID={`${testID}-done`} />
           </View>
@@ -102,6 +129,6 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: space.xs },
   title: { ...type.bodyBold, color: color.text },
   hint: { ...type.caption, color: color.textMuted },
-  actions: { flexDirection: 'row', gap: space.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   action: { flex: 1 },
 });

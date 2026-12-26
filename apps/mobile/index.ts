@@ -1,5 +1,5 @@
 import { registerRootComponent } from 'expo';
-import { createElement } from 'react';
+import { createElement, useMemo } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -39,6 +39,8 @@ import { registeredTone, type PushRegistrationPorts } from './src/push/registrat
 import { createFetchPushTransport } from './src/push/transport.js';
 import { MeasuredBottomInset } from './src/bottom-inset.js';
 import { createChatController } from '@bolusi/device/bootstrap/chat';
+import { createPersonPhotoStore } from '@bolusi/device/bootstrap/person-photos';
+import { createPersonPhotos } from '@bolusi/device/models/person-photos';
 import { emptyChatState } from '@bolusi/device/models/chat/state';
 import { isOwnNotice } from '@bolusi/device/push/chat-notices';
 import { sendWaitingChats } from '@bolusi/device/bootstrap/chat-background';
@@ -99,15 +101,13 @@ import {
   readPrintedLines,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
-import { hushable } from '@bolusi/modules/screen-kit';
+import { createVoiceTuning, hushable, type VoiceRecorder } from '@bolusi/modules/screen-kit';
 import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { lessonVoice } from './src/practice/lesson-recordings.js';
-import { expoGallery } from './src/media/native-gallery.js';
-import {
-  expoChatDocuments,
-  pickQuestionFile,
-  pickSpreadsheet,
-} from './src/media/native-documents.js';
+import { expoGallery, expoPersonPhotoPicker } from './src/media/native-gallery.js';
+import { pickQuestionFile, pickSpreadsheet } from './src/media/native-documents.js';
+import { clearSentFiles, expoChatFiles } from './src/media/native-sent-files.js';
+import { expoShareIn, shareWaits } from './src/share-in/native-share-in.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createKtpTextReader } from '@bolusi/device/media/ktp-reader';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
@@ -873,8 +873,18 @@ const expoNotificationPermission: NotificationPermissionPort = {
  */
 let rootProps: RootProps | null = null;
 
+/** How fast voice notes play on this phone, whoever holds it. */
+const VOICE_RATE_KEY = 'voiceRate';
+
 function buildRootProps(): RootProps {
   const voiceDeck = hushable(createNativeVoiceDeck());
+  const useVoiceRecorder = (): VoiceRecorder | undefined => {
+    const recorder = useNativeVoiceRecorder();
+    return useMemo(
+      () => (recorder === undefined ? undefined : voiceDeck.quietFor(recorder)),
+      [recorder],
+    );
+  };
   return {
     checkForUpdate: expoUpdatesPort.isEnabled ? () => updateNow(expoUpdatesPort) : undefined,
     onDeviceBlocked: restartAfterBlock,
@@ -921,6 +931,23 @@ function buildRootProps(): RootProps {
       };
       return chat;
     },
+    // Profile photos, fetched as the signed-in person and kept small and sealed on this phone.
+    createPersonPhotos: (app, userId, chat) =>
+      createPersonPhotos({
+        userId,
+        store: createPersonPhotoStore(
+          {
+            baseUrl: apiBaseUrl(),
+            deviceToken: () => new SecureStoreKeyStore().loadDeviceToken(),
+            personSession,
+          },
+          userId,
+          app.db.db,
+        ),
+        people: chat,
+        now: () => systemClock.now(),
+      }),
+    personPhotoPicker: expoPersonPhotoPicker,
     notices,
     pushRouter: expoPushRouter,
     notificationPermission: expoNotificationPermission,
@@ -978,12 +1005,21 @@ function buildRootProps(): RootProps {
     capturePlatform: createExpoCapturePlatform(),
     scanPlatform: createExpoScanPlatform(),
     videoPlatform: createExpoVideoPlatform(),
-    useVoiceRecorder: useNativeVoiceRecorder,
+    useVoiceRecorder,
     fileBase64,
     pickQuestionFile,
     voiceDeck,
+    voiceTuning: createVoiceTuning({
+      store: {
+        read: () => fileLocaleStore.read(VOICE_RATE_KEY),
+        write: (value) => fileLocaleStore.write(VOICE_RATE_KEY, value),
+      },
+      ear: true,
+    }),
     lessonVoice: lessonVoice(voiceDeck),
-    chatDocuments: expoChatDocuments,
+    chatFiles: expoChatFiles,
+    chatLocation: expoLocationAccess,
+    shareIn: expoShareIn,
     cameraPermission: expoCameraPermission,
     localeStore: fileLocaleStore,
     // Synchronous, so the splash lets go on this frame even while loading keeps the JS thread busy.
@@ -1028,11 +1064,14 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 // The cover is the splash's exact twin, so the splash goes at once rather than with its default
 // 400 ms fade, which kept it on top of the cover's whole intro on Android.
 SplashScreen.setOptions({ duration: 0, fade: false });
+// A file opened from the chat before leaves no copy behind.
+clearSentFiles();
 // Over-the-air updates apply on a fresh start or after a long break (src/bootstrap/app-updates.ts).
 startAppUpdates({
   updates: expoUpdatesPort,
   appState: appStatePort,
   now: () => Date.now(),
+  holds: shareWaits,
   onError: (error) => consoleDiagnostics.warn('app update check failed', { error: String(error) }),
 });
 registerRootComponent(Bootstrapped);

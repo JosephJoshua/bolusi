@@ -1,6 +1,6 @@
 // Several photos at once for one staff chat message: chosen together, dropped or pasted. Each goes
 // through the device's own keeping, one after another, so a weak phone never holds ten full pictures.
-import { CHAT_MEDIA_MAX } from '@bolusi/schemas';
+import { CHAT_MEDIA_MAX, documentMimeOf } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CapturedMedia } from './media.js';
@@ -15,10 +15,10 @@ export type BroughtFile = Blob & { readonly name: string };
 export type StaffChatPhotoNote =
   /** More than a message holds: the first ones are kept. */
   | 'most'
-  /** Neither a picture nor a PDF. */
+  /** Not a kind of file the chat sends. */
   | 'notPhoto'
-  /** A PDF beside photos or another PDF: it goes alone. */
-  | 'onePdf'
+  /** A video or document beside photos or another one: it goes alone. */
+  | 'oneFile'
   /** The message holds something no photo goes with, or an earlier message is being changed. */
   | 'blocked'
   /** What was added before is no longer on the device. */
@@ -27,15 +27,34 @@ export type StaffChatPhotoNote =
 /** The pictures taken in, the same as the PC's file window offers. */
 const PICTURES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
 
-/** What was dropped or pasted, told apart. */
+/** Clips told by their type or, where the system knows none, by their name. */
+const VIDEO = /^video\//;
+const VIDEO_NAME = /\.(mp4|m4v|webm|mov|3gp|mkv|avi)$/i;
+
+/**
+ * What was dropped or pasted, told apart. A clip of a kind that is not sent is still a clip: what
+ * keeps it says why it is not taken.
+ */
 export function sortBrought(files: readonly BroughtFile[]): {
   readonly pictures: readonly BroughtFile[];
-  readonly pdfs: readonly BroughtFile[];
+  readonly videos: readonly BroughtFile[];
+  readonly documents: readonly BroughtFile[];
   readonly others: number;
 } {
   const pictures = files.filter((file) => PICTURES.includes(file.type));
-  const pdfs = files.filter((file) => file.type === 'application/pdf');
-  return { pictures, pdfs, others: files.length - pictures.length - pdfs.length };
+  const rest = files.filter((file) => !pictures.includes(file));
+  const videos = rest.filter(
+    (file) => VIDEO.test(file.type) || (file.type === '' && VIDEO_NAME.test(file.name)),
+  );
+  const documents = rest.filter(
+    (file) => !videos.includes(file) && documentMimeOf(file.name, file.type) !== null,
+  );
+  return {
+    pictures,
+    videos,
+    documents,
+    others: rest.length - videos.length - documents.length,
+  };
 }
 
 export interface PhotoIntake {
@@ -45,7 +64,7 @@ export interface PhotoIntake {
   readonly room: () => number;
   /** Keeps these in order, as many as there is room for; false when some had none. */
   readonly take: (keepers: readonly PhotoKeeper[]) => boolean;
-  /** The message waits for this too (a PDF being kept). */
+  /** The message waits for this too (a document or a video being kept). */
   readonly waitFor: (work: Promise<unknown>) => void;
 }
 

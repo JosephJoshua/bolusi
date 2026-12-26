@@ -2107,6 +2107,7 @@
       "userCreated": "Staff member added",
       "userUpdated": "Staff details changed",
       "userDeactivated": "Staff member deactivated",
+      "userPhotoRemoved": "Profile photo of a staff member removed",
       "userReactivated": "Staff member reactivated",
       "pinVerifierReplaced": "Staff PIN set",
       "approvalPinSet": "Approval PIN set",
@@ -2240,6 +2241,8 @@
       "added": "{name} added {people}",
       "removed": "{name} removed {person}",
       "left": "{name} left the group",
+      "madeAdmin": "{name} made {person} an admin",
+      "unmadeAdmin": "{name} removed {person} as admin",
       "pinned": "{name} pinned a message"
     },
     "day": {
@@ -2278,6 +2281,7 @@
       "rename": "Not saved: the group name “{title}”.",
       "add": "Not added to “{title}”: {names}.",
       "remove": "Not removed from “{title}”: {name}.",
+      "admin": "Could not change {name} as admin of “{title}”.",
       "leave": "You have not left “{title}”.",
       "open": "Not made: the chat with {name}.",
       "send": "Not sent: the message “{text}”. You are no longer in “{title}”.",
@@ -2288,7 +2292,8 @@
       "closed": "You are no longer in “{title}”.",
       "closedPlain": "You are no longer in one of your chats.",
       "closedDraft": "Not sent: “{text}”.",
-      "closedFiles": "{what} had not been sent and has been deleted."
+      "closedFiles": "{what} had not been sent and has been deleted.",
+      "top": "Not kept at the top: “{title}”. {count} chats at most."
     },
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
     "older": "Show earlier messages",
@@ -2315,7 +2320,7 @@
       "forgetTitle": "Clear recent searches?",
       "forgetBody": "Your chats and messages are not deleted.",
       "inChat": "Search this chat",
-      "inChatHint": "Type a word to search the messages in this chat.",
+      "inChatHint": "Type a word to look for, or choose the date of the message.",
       "scope": "Only in {title}",
       "scopeClear": "All chats"
     },
@@ -2357,6 +2362,23 @@
       "more": "More reactions",
       "less": "Back"
     },
+    "kept": {
+      "more": "Show older",
+      "info": "Chat info",
+      "open": "Photos, videos and files",
+      "tab": {
+        "media": "Photos and videos",
+        "file": "Files",
+        "link": "Links"
+      },
+      "none": {
+        "media": "No photos or videos yet",
+        "file": "No files yet",
+        "link": "No links yet"
+      },
+      "failed": "Could not load",
+      "failedHint": "Try again later."
+    },
     "newest": "Go to the newest message",
     "quoteOpen": "See the answered message",
     "action": {
@@ -2368,7 +2390,10 @@
       "forward": "Forward",
       "pin": "Pin",
       "unpin": "Unpin",
-      "info": "Message info"
+      "info": "Message info",
+      "select": "Pick several messages",
+      "star": "Star",
+      "unstar": "Unstar"
     },
     "replyingTo": "Replying to {name}",
     "editing": "Editing message",
@@ -2395,9 +2420,14 @@
       "create": "Create group",
       "needName": "Write a group name first.",
       "needPeople": "Pick at least one person.",
+      "role": "Position",
+      "place": "Store",
       "info": "Group info",
       "rename": "Rename",
       "add": "Add members",
+      "makeAdmin": "Make admin",
+      "takeAdmin": "Remove as admin",
+      "memberMore": "Choices for {name}",
       "admin": "Admin",
       "remove": "Remove",
       "leave": "Leave group",
@@ -2435,13 +2465,14 @@
       "gallery": "Choose a photo from the gallery",
       "computer": "Choose a photo from this computer",
       "most": "At most {count} photos in one message. The rest were not added.",
-      "notPhoto": "Only JPG, PNG or WebP photos and PDF documents can be added.",
-      "onePdf": "PDF documents are sent one at a time, without photos.",
+      "notPhoto": "Only photos, videos and documents (PDF, Excel, Word, PowerPoint, CSV, text) can be added.",
+      "oneFile": "Videos and documents are sent one at a time, without photos.",
       "blocked": "Photos cannot be added to this message now.",
       "full": "{count} photos already. Remove one first.",
-      "drop": "Drop photos or a PDF here",
+      "drop": "Drop photos, a video or a document here",
       "atMost": "{count} photos (the most)",
-      "gone": "The waiting photo or file was deleted. Add it again."
+      "gone": "The waiting photo or file was deleted. Add it again.",
+      "choose": "Choose photo"
     },
     "voice": {
       "name": "Voice note",
@@ -2455,6 +2486,13 @@
       "noMic": "No microphone was found.",
       "tooShort": "The recording is too short. Try again.",
       "tooLong": "The recording is too long.",
+      "speed": "Speed {rate}",
+      "ear": "Listen at the ear",
+      "seek": "Part of the voice message",
+      "listen": "Listen first",
+      "rate1": "1x",
+      "rate15": "1.5x",
+      "rate2": "2x",
       "notKept": "The recording could not be saved. Try again.",
       "unavailable": "Voice note not here yet",
       "mismatch": "Voice note is damaged",
@@ -2465,8 +2503,10 @@
         "title": "Discard this recording?",
         "body": "The voice note has not been sent.",
         "confirm": "Discard recording",
-        "keep": "Keep recording"
-      }
+        "keep": "Do not delete"
+      },
+      "heard": "Heard",
+      "atEar": "Playing at the ear"
     },
     "video": {
       "name": "Video",
@@ -2475,7 +2515,14 @@
       "hint": "Record a video to send. At most 1 minute.",
       "add": "Add a photo or a video",
       "remove": "Remove the video",
-      "failed": "The photo or video could not be added. Try again."
+      "failed": "The photo or video could not be added. Try again.",
+      "gallery": "Choose a video from the gallery",
+      "computer": "Choose a video from this computer",
+      "tooLong": "The video is too long. At most 1 minute.",
+      "tooLarge": "The video is too large. At most 48 MB.",
+      "notVideo": "Only MP4 videos can be sent.",
+      "notPc": "Only MP4 or WebM videos can be sent.",
+      "choose": "Choose video"
     },
     "card": {
       "ticket": "Repairs",
@@ -2493,18 +2540,21 @@
     },
     "file": {
       "name": "Document",
-      "pick": "Choose a PDF document",
-      "open": "Open the document",
+      "pick": "Choose a document",
       "remove": "Remove the document",
       "add": "Add to the message",
-      "kind": "PDF document",
+      "kind": {
+        "pdf": "PDF",
+        "sheet": "Excel",
+        "words": "Word",
+        "slides": "PowerPoint",
+        "text": "Text",
+        "csv": "CSV"
+      },
       "tooLarge": "The document is too large. At most 16 MB.",
       "notKept": "The document could not be added. Try again.",
-      "unavailable": "The document is not here yet. Try again later.",
-      "failed": "The document could not be opened.",
-      "opening": "Opening the document",
-      "save": "Save the document",
-      "saved": "Saved in Downloads."
+      "notAllowed": "This kind of file cannot be sent. Choose PDF, Excel, Word, PowerPoint (pptx), CSV or text.",
+      "notWhole": "This file is damaged, has a password or holds macros, so it cannot be sent."
     },
     "all": {
       "open": "All conversations",
@@ -2585,7 +2635,7 @@
       "typingTwo": "{name} and {other} are typing…",
       "typingMany": "{count} people are typing…",
       "online": "Active now",
-      "last": "Last active {when}"
+      "last": "Active {when}"
     },
     "newLine": "New messages",
     "forward": {
@@ -2596,6 +2646,7 @@
       "need": "Choose at least one chat.",
       "room": "{count} chats at most.",
       "search": "Search chats",
+      "chosen": "Chosen: {names}",
       "empty": "No chat matches.",
       "done": "Message forwarded."
     },
@@ -2620,6 +2671,128 @@
       "everyone": "Everyone has read it"
     },
     "rowMore": "Chat options",
-    "tooLong": "A message holds up to {count} letters. The rest was left out."
+    "tooLong": "A message holds up to {count} letters. The rest was left out.",
+    "location": {
+      "name": "Location",
+      "send": "Send my location",
+      "title": "Send your location?",
+      "body": "Only where you are now is sent. You are not followed.",
+      "finding": "Finding your location",
+      "accuracy": "Within about {metres} metres",
+      "accuracyKm": "Within about {km} kilometres",
+      "wide": "This place is not exact. Try again outdoors.",
+      "submit": "Send location",
+      "again": "Find again",
+      "denied": "Allow location for Bolusi in the phone settings, then try again.",
+      "off": "Location is off on this phone. Turn it on, then try again.",
+      "none": "Your location was not found. Try again outdoors.",
+      "open": "Open in Maps",
+      "failed": "Maps could not be opened."
+    },
+    "media": {
+      "open": "Open",
+      "save": "Save",
+      "share": "Share",
+      "savedGallery": "Saved in the gallery.",
+      "savedDownloads": "Saved in Downloads.",
+      "savedPlace": "File saved.",
+      "unavailable": "The file is not here yet. Try again later.",
+      "noApp": "No app here opens this file.",
+      "openFailed": "The file could not be opened. Try again.",
+      "saveFailed": "The file could not be saved. Try again.",
+      "saveDenied": "Allow Bolusi to save to the gallery in the phone settings, then try again.",
+      "saveDeniedFile": "Allow Bolusi to save to Downloads in the phone settings, then try again.",
+      "shareFailed": "The file could not be shared. Try again."
+    },
+    "shareIn": {
+      "title": "Send to a chat",
+      "words": "Add a message",
+      "submit": "Send",
+      "count": "Send ({count})",
+      "reading": "Getting it ready",
+      "photos": "{count, plural, one {# photo} other {# photos}}",
+      "nothing": "Nothing here can be sent.",
+      "refusedType": "{name} cannot be sent. This kind of file is not supported.",
+      "refusedTypePlain": "This file cannot be sent. Its kind is not supported.",
+      "refusedSize": "{name} is too large. At most {size} MB.",
+      "refusedLong": "{name} is too long. At most 1 minute.",
+      "refusedFormat": "The video format of {name} cannot be sent. Choose the video from inside the chat.",
+      "refusedTotal": "{name} is left out. At most {size} MB at a time.",
+      "refusedMany": "At most {count} files at once. The rest are left out.",
+      "refusedUnread": "{name} could not be read. Share it again.",
+      "noChat": "Chat is not available to you on this phone.",
+      "keepFailed": "It could not be prepared. Try again.",
+      "videos": "{count, plural, one {# video} other {# videos}}",
+      "files": "{count, plural, one {# file} other {# files}}"
+    },
+    "top": {
+      "on": "Keep at the top",
+      "off": "Take from the top",
+      "mark": "At the top",
+      "full": "{count} chats are at the top already. Take one off first."
+    },
+    "star": {
+      "title": "Starred messages",
+      "chip": "Starred",
+      "mark": "Starred",
+      "none": "No starred messages yet",
+      "noneHint": "Open a message’s menu, then choose the star.",
+      "given": "{count, plural, one {# message} other {# messages}} starred.",
+      "taken": "{count, plural, one {# message} other {# messages}} unstarred."
+    },
+    "onlyUnread": {
+      "chip": "Unread",
+      "none": "Every chat is read",
+      "all": "Show all chats"
+    },
+    "select": {
+      "count": "{count} picked",
+      "leave": "Done",
+      "many": "{count, plural, one {# message} other {# messages}}",
+      "full": "{count} messages at a time at most.",
+      "copied": "{count, plural, one {# message} other {# messages}} copied.",
+      "copiedSome": "{count, plural, one {# message} other {# messages}} copied. {skipped} without text left out.",
+      "forwarded": "{count, plural, one {# message} other {# messages}} forwarded.",
+      "deleteTitle": "Delete {count, plural, one {# message} other {# messages}}?",
+      "deleteSome": "{count, plural, one {# message} other {# messages}} by others will stay.",
+      "delete": "Delete",
+      "more": "More",
+      "star": "Star"
+    },
+    "date": {
+      "none": "No messages since {day}.",
+      "later": "{asked}: no messages. These are from {day}.",
+      "offline": "No internet yet. Connect first to see older messages.",
+      "failed": "The messages did not open. Try again.",
+      "noneToday": "No messages today yet.",
+      "open": "See messages from a date…"
+    }
+  },
+  "profilePhoto": {
+    "title": "Profile photo",
+    "hint": "Colleagues see this photo in chat and in Team.",
+    "camera": "Take a photo",
+    "gallery": "Choose from the gallery",
+    "file": "Choose from this computer",
+    "remove": "Remove photo",
+    "removeOf": "Remove profile photo",
+    "removeConfirm": {
+      "title": "Remove {name}’s profile photo?",
+      "body": "Their initials show again. {name} can set a new photo.",
+      "confirm": "Remove photo"
+    },
+    "crop": {
+      "title": "Adjust photo",
+      "hint": "Drag the photo to choose the part that shows.",
+      "zoom": "Zoom",
+      "save": "Use photo"
+    },
+    "problem": {
+      "offline": "No internet. The photo has not changed.",
+      "refused": "You cannot change this photo.",
+      "failed": "The photo has not changed. Try again.",
+      "camera": "The camera is not allowed yet. Open the phone’s settings to allow it.",
+      "unreadable": "This photo cannot be opened. Choose another one."
+    }
   }
 }

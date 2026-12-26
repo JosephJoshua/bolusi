@@ -12,7 +12,8 @@ export function PinsBar({
   onTall,
 }: {
   readonly pins: StaffChatPins<ChatPinEntry>;
-  readonly onUnpin: (messageId: string) => void;
+  /** Absent while messages are being ticked. */
+  readonly onUnpin: ((messageId: string) => void) | undefined;
   /** How much of the screen it takes. */
   readonly onTall: (height: number) => void;
 }): React.JSX.Element | null {
@@ -41,15 +42,17 @@ export function PinsBar({
             </ValueText>
           </View>
         </Pressable>
-        <View>
-          <ActionChip
-            icon="unpin"
-            label={t('auth.chat.action.unpin')}
-            labelShown={false}
-            onPress={() => onUnpin(shown.messageId)}
-            testID="chat-pin-remove"
-          />
-        </View>
+        {onUnpin === undefined ? null : (
+          <View>
+            <ActionChip
+              icon="unpin"
+              label={t('auth.chat.action.unpin')}
+              labelShown={false}
+              onPress={() => onUnpin(shown.messageId)}
+              testID="chat-pin-remove"
+            />
+          </View>
+        )}
       </View>
       <View style={styles.edge} />
     </View>

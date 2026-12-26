@@ -354,6 +354,7 @@ export function DayPicker({
   label,
   value,
   onChange,
+  min,
   max,
   now,
   say,
@@ -362,8 +363,10 @@ export function DayPicker({
   testId,
 }: {
   readonly label: string;
-  readonly value: number;
+  /** The day shown, or null for a page that shows none in particular. */
+  readonly value: number | null;
   readonly onChange: (day: number) => void;
+  readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
   readonly now: number;
   readonly say: SayDay;
@@ -378,7 +381,7 @@ export function DayPicker({
       <RadixPopover.Trigger asChild>
         <button
           type="button"
-          aria-label={`${label}, ${labels.choose}`}
+          aria-label={label === labels.choose ? label : `${label}, ${labels.choose}`}
           data-testid={testId}
           className={clsx(
             'inline-flex h-8 cursor-pointer items-center justify-center gap-2 rounded-sm px-2 text-body font-semibold text-text hover:bg-surface-alt',
@@ -399,7 +402,7 @@ export function DayPicker({
         >
           <MonthGrid
             value={value}
-            bounds={{ max }}
+            bounds={{ min, max }}
             now={now}
             onChoose={(day) => {
               setOpen(false);

@@ -4,14 +4,17 @@
  */
 import { t } from '@bolusi/i18n';
 import {
+  useStaffChatHand,
   useStaffChatPhoto,
-  type StaffChatPhotos,
+  type StaffChatHandoff,
   type ThumbnailLoader,
 } from '@bolusi/modules/screen-kit';
-import { ThumbnailView, tn } from '@bolusi/modules/repair/screens';
+import { ThumbnailView } from '@bolusi/modules/repair/screens';
 import type { ChatPhoto as ChatPhotoItem } from '@bolusi/schemas';
 import { PhotoViewer, Text, color, radius, space, type } from '@bolusi/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
+
+import { ChatHandRow } from './hand.js';
 
 /** One photo of a message, as far as this device has it. */
 export function ChatPhoto({
@@ -103,22 +106,23 @@ export function ChatPhotoGrid({
 export const CHAT_PHOTO_WIDTH = 240;
 const TILE_GAP = space.xs;
 
-/** The photos of one message, full screen: swiped through, and handed on where the phone can. */
+/** The photos of one message, full screen: swiped through, and kept or handed on. */
 export function ChatPhotoViewer({
   photos,
   initialIndex,
   from,
-  kit,
+  load,
+  handoff,
   onClose,
 }: {
   readonly photos: readonly ChatPhotoItem[];
   readonly initialIndex: number;
   /** Whose message they are from. */
   readonly from: string;
-  readonly kit: Pick<StaffChatPhotos, 'load' | 'share'>;
+  readonly load: ThumbnailLoader;
+  readonly handoff: StaffChatHandoff | undefined;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const { load, share } = kit;
   return (
     <PhotoViewer
       photos={photos.map((photo) => ({ key: photo.mediaId, label: from }))}
@@ -130,25 +134,37 @@ export function ChatPhotoViewer({
         );
       }}
       onClose={onClose}
-      onShare={
-        share === undefined
-          ? undefined
-          : (index) => {
-              const photo = photos[index];
-              if (photo === undefined) return Promise.resolve('failed');
-              const { mediaId, sha256, mime } = photo;
-              return share({ kind: 'signed', mediaId, sha256, mime });
-            }
-      }
+      footer={(index) => {
+        const photo = photos[index];
+        return photo === undefined ? null : (
+          <ViewerHand key={photo.mediaId} handoff={handoff} photo={photo} load={load} />
+        );
+      }}
       labels={{
         close: t('core.action.close'),
-        share: tn('repair.photo.share'),
+        share: t('auth.chat.media.share'),
         position: (index, total) => t('auth.chat.photo.position', { index, total }),
-        shareFailed: tn('repair.photo.shareFailed'),
+        shareFailed: t('auth.chat.media.shareFailed'),
       }}
       testID="chat-viewer"
     />
   );
+}
+
+/** Nothing is offered for a photo that is not here yet, or is not the one that was sent. */
+function ViewerHand({
+  handoff,
+  photo,
+  load,
+}: {
+  readonly handoff: StaffChatHandoff | undefined;
+  readonly photo: ChatPhotoItem;
+  readonly load: ThumbnailLoader;
+}): React.JSX.Element | null {
+  const hand = useStaffChatHand(handoff, photo);
+  return useStaffChatPhoto(load, photo).kind === 'ready' ? (
+    <ChatHandRow hand={hand} onDark testID="chat-viewer-hand" />
+  ) : null;
 }
 
 const styles = StyleSheet.create({

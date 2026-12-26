@@ -17,6 +17,11 @@ export function storeDayOf(at: number): string {
   return new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** The first millisecond of a store day written `YYYY-MM-DD`. */
+export function storeDayStart(day: string): number {
+  return Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS;
+}
+
 /** The store day `days` after `day` (`2026-12-31` + 1 is `2027-01-01`). */
 export function addStoreDays(day: string, days: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);

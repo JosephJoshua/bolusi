@@ -5,13 +5,23 @@
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import { faceOf, namesOf, titleMatches } from '@bolusi/device/models/chat/rules';
 import { refusedNotices } from '@bolusi/device/models/chat/refusals';
-import { CHAT_SEARCH_FILTERS, findsOf, type ChatFind } from '@bolusi/device/models/chat/search';
+import {
+  CHAT_SEARCH_FILTERS,
+  findsOf,
+  starredNow,
+  type ChatFind,
+} from '@bolusi/device/models/chat/search';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { openTaskCount } from '@bolusi/device/models/chat/tasks';
 import { inboxEntries, typingText, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
-import type { StaffChatSearch, StaffChatTyping } from '@bolusi/modules/screen-kit';
-import type { ChatSearchKind } from '@bolusi/schemas';
+import type {
+  StaffChatDay,
+  StaffChatSearch,
+  StaffChatTyping,
+  StaffChatUnread,
+} from '@bolusi/modules/screen-kit';
+import { CHAT_TOPS_MAX, type ChatSearchKind } from '@bolusi/schemas';
 import {
   AppShell,
   type AppShellBack,
@@ -44,6 +54,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { CARD_ICON } from './card.js';
 import { NotDoneBanner, WaitingBanner } from './banners.js';
+import { DaySheet, TopRow } from './lists.js';
 import { ChatFaceView, TickIcon } from './parts.js';
 
 /** What a kind of find is called on its chip, and pictured as beside a find. */
@@ -63,6 +74,8 @@ type Row =
   | { readonly kind: 'recents'; readonly key: string }
   | { readonly kind: 'find'; readonly key: string; readonly find: ChatFind }
   | { readonly kind: 'nothing'; readonly key: string }
+  /** After the unread chats: the way back to all of them. */
+  | { readonly kind: 'all'; readonly key: string }
   | { readonly kind: 'note'; readonly key: string; readonly text: string; readonly busy: boolean };
 
 export interface ChatInboxProps {
@@ -91,6 +104,10 @@ export interface ChatInboxProps {
   readonly onForget: () => void;
   /** Mutes a conversation or sounds it again. */
   readonly onMute: (conversationId: string, muted: boolean) => void;
+  /** Keeps a conversation at the top of the list, or lets it go; absent on the search of one. */
+  readonly onTop?: ((conversationId: string, top: boolean) => void) | undefined;
+  /** Only the unread chats; absent on the search of one. */
+  readonly unreadOnly?: StaffChatUnread | undefined;
   /** Marks a conversation unread for the person, or read; absent on the search of one. */
   readonly onMark?: ((conversationId: string, unread: boolean) => void) | undefined;
   /** Who types in which conversation now. */
@@ -98,7 +115,17 @@ export interface ChatInboxProps {
   /** The person has read that a change of theirs was refused. */
   readonly onSeen: (changeId: string) => void;
   /** Searching one conversation only: the screen is that search and nothing else. */
-  readonly scope?: { readonly title: string; readonly onBack: () => void } | undefined;
+  readonly scope?:
+    | {
+        readonly conversationId: string;
+        readonly title: string;
+        readonly onBack: () => void;
+        /** Goes to the first message of a day. */
+        readonly day: StaffChatDay;
+        /** When the conversation was made: no day before it has a message. */
+        readonly since: number | undefined;
+      }
+    | undefined;
 }
 
 export function ChatInbox({
@@ -118,16 +145,21 @@ export function ChatInbox({
   recent,
   onForget,
   onMute,
+  onTop,
+  unreadOnly,
   onMark,
   typing,
   onSeen,
   scope,
 }: ChatInboxProps): React.JSX.Element {
+  const searchedId = scope?.conversationId ?? null;
   const query = search.text;
   const tasks = useMemo(() => openTaskCount(state), [state]);
   // The recent searches show once the person goes to the field, and stay while nothing is asked.
   const [wantsRecent, setWantsRecent] = useState(scope !== undefined);
   const [forgetting, setForgetting] = useState(false);
+  const [pickingDay, setPickingDay] = useState(false);
+  const onlyUnread = unreadOnly?.on === true;
   /** The conversation whose own choices are open (a long press on its row). */
   const [menuOf, setMenuOf] = useState<string | null>(null);
   const names = useMemo(() => namesOf(state), [state]);
@@ -142,24 +174,57 @@ export function ChatInbox({
     () =>
       scope !== undefined
         ? []
-        : query.trim() === ''
-          ? entries
-          : entries.filter((e) => titleMatches(e.title, query)),
-    [entries, query, scope],
+        : onlyUnread
+          ? entries.filter((entry) => entry.unread > 0 || entry.marked)
+          : query.trim() === ''
+            ? entries
+            : entries.filter((e) => titleMatches(e.title, query)),
+    [entries, query, scope, onlyUnread],
   );
   // Nothing from the server yet: with no connection the list cannot be known to be empty.
   const unknown = state.cursor === 0 && entries.length === 0;
   const searching = search.stage !== 'idle';
   const finds = useMemo(
-    () => findsOf(search.finds, state, names, t('auth.chat.you'), now, query),
-    [search.finds, state, names, now, query],
+    () =>
+      findsOf(
+        starredNow(
+          search.finds,
+          state,
+          {
+            text: query,
+            kinds: [...search.kinds],
+            starred: search.starred,
+            conversationId: searchedId,
+          },
+          search.hasMore,
+        ),
+        state,
+        names,
+        t('auth.chat.you'),
+        now,
+        query,
+      ),
+    [
+      search.finds,
+      search.kinds,
+      search.starred,
+      search.hasMore,
+      state,
+      names,
+      now,
+      query,
+      searchedId,
+    ],
   );
   const rows = useMemo((): readonly Row[] => {
-    const named: Row[] = (query.trim() === '' && searching ? [] : shown).map((entry) => ({
-      kind: 'conversation',
-      key: entry.id,
-      entry,
-    }));
+    const named: Row[] = ((query.trim() === '' && searching) || search.starred ? [] : shown).map(
+      (entry) => ({
+        kind: 'conversation',
+        key: entry.id,
+        entry,
+      }),
+    );
+    if (onlyUnread) return named.length === 0 ? [] : [...named, { kind: 'all', key: 'all' }];
     if (!searching) {
       if (!wantsRecent || recent.length === 0) return named;
       return [
@@ -182,7 +247,13 @@ export function ChatInbox({
     // Within one conversation every find is a message: the heading would say nothing.
     const heading: readonly Row[] =
       scope === undefined
-        ? [{ kind: 'heading', key: 'h-finds', text: t('auth.chat.find.messages') }]
+        ? [
+            {
+              kind: 'heading',
+              key: 'h-finds',
+              text: t(search.starred ? 'auth.chat.star.title' : 'auth.chat.find.messages'),
+            },
+          ]
         : [];
     const held: Row[] =
       search.stage === 'held'
@@ -215,6 +286,8 @@ export function ChatInbox({
     searching,
     shown,
     finds,
+    onlyUnread,
+    search.starred,
     search.stage,
     search.loadingMore,
     search.hasMore,
@@ -234,7 +307,15 @@ export function ChatInbox({
               ? { title: t('auth.chat.find.inChatHint') }
               : entries.length === 0
                 ? { title: t('auth.chat.empty.title'), hint: t('auth.chat.empty.body') }
-                : { title: t('auth.chat.pick.empty') },
+                : onlyUnread
+                  ? {
+                      title: t('auth.chat.onlyUnread.none'),
+                      createLabel: t('auth.chat.onlyUnread.all'),
+                      onCreate: unreadOnly?.off,
+                      ctaVariant: 'secondary',
+                      testID: 'chat-unread-none',
+                    }
+                  : { title: t('auth.chat.pick.empty') },
         }
       : { kind: 'ready', items: rows };
 
@@ -246,6 +327,9 @@ export function ChatInbox({
     [search, onOpen],
   );
   const setText = search.setText;
+  const unreadOff = unreadOnly?.off;
+  // Nothing starred at all, rather than nothing among it that fits.
+  const noStars = search.starred && query.trim() === '' && search.kinds.length === 0;
   const renderRow = useCallback(
     (row: Row) => {
       if (row.kind === 'recents') {
@@ -297,11 +381,22 @@ export function ChatInbox({
           </View>
         );
       }
+      if (row.kind === 'all') {
+        return (
+          <View style={styles.note}>
+            <TextButton
+              label={t('auth.chat.onlyUnread.all')}
+              onPress={() => unreadOff?.()}
+              testID="chat-unread-all"
+            />
+          </View>
+        );
+      }
       if (row.kind === 'nothing') {
         return (
           <EmptyState
-            title={t('auth.chat.find.none')}
-            hint={t('auth.chat.find.noneHint')}
+            title={t(noStars ? 'auth.chat.star.none' : 'auth.chat.find.none')}
+            hint={t(noStars ? 'auth.chat.star.noneHint' : 'auth.chat.find.noneHint')}
             testID="chat-find-none"
           />
         );
@@ -341,7 +436,18 @@ export function ChatInbox({
         />
       );
     },
-    [conversations, names, onOpen, openFind, setText, scope, state.userId, typing],
+    [
+      conversations,
+      names,
+      noStars,
+      onOpen,
+      openFind,
+      setText,
+      scope,
+      state.userId,
+      typing,
+      unreadOff,
+    ],
   );
 
   const back: AppShellBack =
@@ -362,6 +468,16 @@ export function ChatInbox({
             testID="chat-row-menu"
           >
             <View style={styles.menu}>
+              {onTop === undefined ? null : (
+                <TopRow
+                  top={menu.top}
+                  full={!menu.top && entries.filter((entry) => entry.top).length >= CHAT_TOPS_MAX}
+                  onTop={(top) => {
+                    onTop(menu.id, top);
+                    setMenuOf(null);
+                  }}
+                />
+              )}
               {onMark === undefined ? null : (
                 <ListRow
                   primaryText={t(
@@ -399,6 +515,13 @@ export function ChatInbox({
               />
             </View>
           </Sheet>
+        ) : scope !== undefined && pickingDay ? (
+          <DaySheet
+            day={scope.day}
+            since={scope.since}
+            now={now}
+            onClose={() => setPickingDay(false)}
+          />
         ) : forgetting ? (
           <ConfirmSheet
             title={t('auth.chat.find.forgetTitle')}
@@ -458,6 +581,22 @@ export function ChatInbox({
                 testID="chat-search"
               />
               <ChipRow bleed testID="chat-find-kinds">
+                {unreadOnly === undefined ? null : (
+                  <ToggleChip
+                    label={t('auth.chat.onlyUnread.chip')}
+                    icon="markUnread"
+                    selected={onlyUnread}
+                    onToggle={unreadOnly.toggle}
+                    testID="chat-only-unread"
+                  />
+                )}
+                <ToggleChip
+                  label={t('auth.chat.star.chip')}
+                  icon="star"
+                  selected={search.starred}
+                  onToggle={search.toggleStarred}
+                  testID="chat-find-starred"
+                />
                 {CHAT_SEARCH_FILTERS.map((kind) => (
                   <ToggleChip
                     key={kind}
@@ -469,7 +608,26 @@ export function ChatInbox({
                   />
                 ))}
               </ChipRow>
-              {searching || scope !== undefined || onTasks === undefined ? null : (
+              {searching || scope === undefined ? null : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('auth.chat.date.open')}
+                  onPress={() => setPickingDay(true)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    styles.place,
+                    pressed ? styles.pressed : null,
+                  ]}
+                  testID="chat-day-open"
+                >
+                  <View style={styles.tasksFace}>
+                    <Icon name="calendar" size={size.iconInline} color={color.primary} />
+                  </View>
+                  <Text style={styles.title}>{t('auth.chat.date.open')}</Text>
+                  <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
+                </Pressable>
+              )}
+              {searching || onlyUnread || scope !== undefined || onTasks === undefined ? null : (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={[
@@ -496,7 +654,7 @@ export function ChatInbox({
                   <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
                 </Pressable>
               )}
-              {searching || scope !== undefined || onAll === undefined ? null : (
+              {searching || onlyUnread || scope !== undefined || onAll === undefined ? null : (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`${t('auth.chat.all.open')}, ${t('auth.chat.all.openHint')}`}
@@ -613,6 +771,7 @@ const InboxRow = memo(function InboxRow({
       accessibilityLabel={[
         entry.title,
         entry.about,
+        entry.top ? t('auth.chat.top.mark') : null,
         unread ? t('auth.chat.unread', { count: entry.unread }) : null,
         entry.marked ? t('auth.chat.mark.dot') : null,
         entry.muted ? t('auth.chat.mute.mark') : null,
@@ -636,6 +795,14 @@ const InboxRow = memo(function InboxRow({
           >
             {entry.title}
           </ValueText>
+          {entry.top ? (
+            <Icon
+              name="pinned"
+              size={size.iconInline}
+              color={color.textMuted}
+              testID="chat-top-mark"
+            />
+          ) : null}
           {entry.muted ? (
             <Icon name="muted" size={size.iconInline} color={color.textMuted} />
           ) : null}

@@ -22,9 +22,12 @@ export type TranslationValues = Record<string, string | number>;
 export function t(key: TranslationKey, values?: TranslationValues): string {
   const i18n = getI18nInstance();
   const locale = getLocale();
+  // A plain string: compared key by key with i18next's branded type, a catalog of this size passes
+  // the limit of what TypeScript compares.
+  const probe: string = key;
 
   // `id` is complete by definition (§7.1), so the probe is skipped in the default case.
-  if (locale !== DEFAULT_LOCALE && !i18n.exists(key, { lng: locale, fallbackLng: false })) {
+  if (locale !== DEFAULT_LOCALE && !i18n.exists(probe, { lng: locale, fallbackLng: false })) {
     warnOnce(
       `fallback:${locale}:${key}`,
       `i18n: key '${key}' is missing in '${locale}'; rendering the '${DEFAULT_LOCALE}' value`,

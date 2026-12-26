@@ -401,7 +401,8 @@ function Reading({
             photos={viewing.photos}
             initialIndex={viewing.index}
             from={viewing.from}
-            kit={photos}
+            load={photos.load}
+            handoff={files?.handoff}
             onClose={() => setViewing(null)}
           />
         ) : (

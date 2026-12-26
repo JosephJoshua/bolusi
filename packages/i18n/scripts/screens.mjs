@@ -152,7 +152,10 @@ const SCREEN_FILES = {
   limits: [[`${PHONE}/staff/LimitsScreen.tsx`], [`${PC}/settings/LimitsPanel.tsx`]],
   roles: [[`${PHONE}/staff/RolesScreen.tsx`], [`${PC}/settings/RolesPanel.tsx`]],
   audit: [[`${MODULES}/audit/screens/AuditLog.tsx`], [`${MODULES}/audit/desktop/AuditPage.tsx`]],
-  chat: [[`${PHONE}/chat/ChatHome.tsx`], [`${PC}/chat/ChatPage.tsx`]],
+  chat: [
+    [`${PHONE}/chat/ChatHome.tsx`, `${PHONE}/chat/ShareInSheet.tsx`],
+    [`${PC}/chat/ChatPage.tsx`],
+  ],
   clock: [
     [`${MODULES}/pay/screens/Attendance.tsx#ClockScreen`],
     [`${MODULES}/pay/desktop/AttendancePage.tsx#ClockDialog`],
@@ -180,8 +183,9 @@ const SCREEN_FILES = {
       `${PHONE}/pin/ChangePinScreen.tsx`,
       `${PHONE}/pin/ApprovalPinScreen.tsx`,
       `${PHONE}/settings/ChangePasswordScreen.tsx`,
+      `${PHONE}/PersonPhotoSheet.tsx`,
     ],
-    [`${PC}/settings/AccountPanel.tsx`, `${PC}/approval-pin.tsx`],
+    [`${PC}/settings/AccountPanel.tsx`, `${PC}/approval-pin.tsx`, `${PC}/PersonPhotoDialog.tsx`],
   ],
   intakeOptions: [
     [`${MODULES}/repair/screens/IntakeOptionsScreen.tsx`],

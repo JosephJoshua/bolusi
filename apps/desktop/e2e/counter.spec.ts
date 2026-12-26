@@ -409,7 +409,7 @@ test('a phone nobody collected shows in its own list, and the message opens What
   expect(app.windows()).toHaveLength(1);
 });
 
-test('the page gets only the narrow print, update, startup, camera, window and core calls, through the real preload', async () => {
+test('the page gets only the narrow print, update, startup, camera, chat file, window and core calls, through the real preload', async () => {
   const shape = await page.evaluate(() => {
     const bridge = (window as { bolusi?: Record<string, Record<string, unknown>> }).bolusi;
     return {
@@ -419,12 +419,14 @@ test('the page gets only the narrow print, update, startup, camera, window and c
       window: bridge?.['window'] === undefined ? null : Object.keys(bridge['window']).sort(),
       startup: bridge?.['startup'] === undefined ? null : Object.keys(bridge['startup']).sort(),
       media: bridge?.['media'] === undefined ? null : Object.keys(bridge['media']).sort(),
+      sentFiles:
+        bridge?.['sentFiles'] === undefined ? null : Object.keys(bridge['sentFiles']).sort(),
       node: typeof (window as { require?: unknown }).require,
       process: typeof (window as { process?: unknown }).process,
     };
   });
   expect(shape).toEqual({
-    keys: ['core', 'media', 'printers', 'startup', 'updates', 'window'],
+    keys: ['core', 'media', 'printers', 'sentFiles', 'startup', 'updates', 'window'],
     printers: [
       'choose',
       'chooseLabel',
@@ -446,6 +448,7 @@ test('the page gets only the narrow print, update, startup, camera, window and c
     window: ['bringForward', 'fullscreen', 'onFullscreenChange'],
     startup: ['get', 'set'],
     media: ['choices', 'choose'],
+    sentFiles: ['clear', 'open', 'saveAs'],
     node: 'undefined',
     process: 'undefined',
   });

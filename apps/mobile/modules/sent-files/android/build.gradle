@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.sentfiles'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.sentfiles"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // FileProvider, which hands the one file to the app that opens it.
+  implementation 'androidx.core:core:1.17.0'
+}

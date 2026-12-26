@@ -55,6 +55,7 @@ export function lineActions(
     age: now - line.sentAt,
     voice: line.voice !== null,
     pinned: line.pinned,
+    starred: line.starred,
     shared: line.shared,
     forwarded: line.forwarded,
   }).filter(
@@ -67,6 +68,28 @@ export function lineActions(
   );
   // Photos sent with no text leave nothing to copy.
   return line.body.trim() === '' ? steps.filter((step) => step !== 'copy') : steps;
+}
+
+const RARE: readonly ChatLineAction[] = ['select', 'pin', 'unpin', 'info', 'history'];
+const LAST: readonly ChatLineAction[] = ['delete', 'discard'];
+
+/**
+ * How a message's menu is laid out, so its end is never past the bottom of a small screen: what is
+ * done often, the rest behind "Lainnya", and deleting at the very end.
+ */
+export function lineMenu(actions: readonly ChatLineAction[]): {
+  readonly usual: readonly ChatLineAction[];
+  readonly rare: readonly ChatLineAction[];
+  readonly last: readonly ChatLineAction[];
+} {
+  const rare = actions.filter((action) => RARE.includes(action));
+  // One alone is no shorter behind "Lainnya".
+  const folded = rare.length > 1 ? rare : [];
+  return {
+    usual: actions.filter((action) => !folded.includes(action) && !LAST.includes(action)),
+    rare: folded,
+    last: actions.filter((action) => LAST.includes(action)),
+  };
 }
 
 /** Whether the person can react to this line now: any message the server has, not deleted. */
@@ -167,6 +190,27 @@ export function runsGroup(conversation: ChatConversation, me: string): boolean {
   return groupAllows(conversation, me, 'rename');
 }
 
+/** What an admin can do about someone in the group, themselves too, in menu order. */
+export type ChatMemberStep = 'makeAdmin' | 'takeAdmin' | 'remove';
+
+export function memberSteps(
+  conversation: ChatConversation,
+  me: string,
+  userId: string,
+): readonly ChatMemberStep[] {
+  if (!groupAllows(conversation, me, 'admin')) return [];
+  const member = conversation.members.find((one) => one.userId === userId);
+  if (member === undefined) return [];
+  const steps: ChatMemberStep[] = [];
+  if (!member.admin) steps.push('makeAdmin');
+  // The last admin who still works here stays one, as on the server; leaving passes the group on.
+  else if (conversation.members.some((one) => one.admin && one.active && one.userId !== userId)) {
+    steps.push('takeAdmin');
+  }
+  if (userId !== me) steps.push('remove');
+  return steps;
+}
+
 /** Lower case with accents and punctuation dropped, so "Sorong" finds "SORONG" and "So-rong". */
 function plain(text: string): string {
   return text
@@ -233,6 +277,21 @@ export function writerName(state: ChatState): (userId: string) => string {
     if (person === undefined) return '…';
     const { name, about } = pickOf(state, person, shared);
     return about === null ? name : `${name} · ${about}`;
+  };
+}
+
+/** The other person of a one-to-one chat, for its info: what they do and where; null in others. */
+export function peerOf(
+  state: ChatState,
+  conversation: ChatConversation,
+): (ChatPick & { readonly roles: string }) | null {
+  if (conversation.kind !== 'direct') return null;
+  const peer = conversation.members.find((member) => member.userId !== state.userId);
+  const person = peer === undefined ? undefined : state.people.get(peer.userId);
+  if (person === undefined) return null;
+  return {
+    ...pickOf(state, person, new Set()),
+    roles: person.roles.map((role) => translateRoleKey(role)).join(', '),
   };
 }
 

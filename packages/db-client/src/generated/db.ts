@@ -912,6 +912,12 @@ export interface PendingPinVerifiers {
   verifierRef: string | null;
 }
 
+export interface PersonPhotos {
+  body: string;
+  userId: string | null;
+  version: string;
+}
+
 export interface PhoneModels {
   announcedYear: number | null;
   brand: string;
@@ -2111,6 +2117,7 @@ export interface DB {
   payTerms: PayTerms;
   payThrTerms: PayThrTerms;
   pendingPinVerifiers: PendingPinVerifiers;
+  personPhotos: PersonPhotos;
   phoneModels: PhoneModels;
   pinAttemptState: PinAttemptState;
   pinLockoutEvents: PinLockoutEvents;

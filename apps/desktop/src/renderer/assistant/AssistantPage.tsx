@@ -80,7 +80,6 @@ import {
   Switch,
   ToggleChip,
   ChatComposer,
-  useWebVoiceRecorder,
   VoiceBar as SharedVoiceBar,
 } from '@bolusi/ui-web';
 import {
@@ -110,6 +109,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { useWindowVoiceRecorder } from '../window-voice.js';
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 import { AskedFiles, Attach, StagedFiles, StagedNotes, takeIn } from './QuestionFiles.js';
 import { AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
@@ -1097,7 +1097,7 @@ function Conversation({
   const [dropping, setDropping] = useState(false);
   const { question, setQuestion } = chat;
   const voice = useVoice({
-    recorder: useWebVoiceRecorder(),
+    recorder: useWindowVoiceRecorder(),
     transcribe,
     textOf: transcribedText,
     // The words join what is typed, for the person to check and then ask.

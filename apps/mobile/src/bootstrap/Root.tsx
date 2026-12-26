@@ -136,8 +136,15 @@ import {
 } from '@bolusi/core';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 import type { LessonVoice, RepairRuntime } from '@bolusi/modules/repair/screens';
-import type { ChatPhotoParts, StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
+import type { PersonPhotoPicker } from '../media/person-photo-picker.js';
+import type {
+  ChatPhotoParts,
+  PersonPhotoControls,
+  StoreVisits,
+  VisitStore,
+} from '@bolusi/modules/screen-kit';
 import {
+  useOnLeave,
   useStaffChatActive,
   useTick,
   type PhotoCapture,
@@ -147,13 +154,15 @@ import {
   type VideoPlayback,
   type VoiceClip,
   type HushableVoiceDeck,
+  type VoiceTuning,
   type VoiceRecorder,
   voicePlaybackOf,
-  type StaffChatPickedFile,
+  type LocationAccess,
 } from '@bolusi/modules/screen-kit';
-import type { ChatDocumentPlatform } from '../media/native-documents.js';
+import { createPhoneChatFiles, type ChatFilePlatform } from '../media/chat-files.js';
+import { createShareKeeper, type PhoneShareIn } from '../share-in/keeper.js';
+import { useSharedIn } from '../share-in/use-shared-in.js';
 import { AppWithPractice } from '../practice/AppWithPractice.js';
-import { CHAT_FILE_NAME_MAX } from '@bolusi/schemas';
 
 /** How often the sync line's age is read again without anything else moving. */
 const SYNC_AGE_REFRESH_MS = 30_000;
@@ -360,6 +369,11 @@ export interface RootProps {
         holdMedia: NonNullable<ChatControllerDeps['holdMedia']>,
       ) => ChatController)
     | undefined;
+  /** Profile photos for one signed-in person, following who has one from their chats. */
+  readonly createPersonPhotos?:
+    ((app: Bootstrapped, userId: string, chat: ChatController) => PersonPhotoControls) | undefined;
+  /** This phone's camera and gallery for the person's own profile photo. */
+  readonly personPhotoPicker?: PersonPhotoPicker | undefined;
   /** "Tanya AI" on the server, as the signed-in person. */
   readonly assistant?: AssistantPort | undefined;
   /** Beranda's saved charts on the server, as the signed-in person. */
@@ -388,10 +402,16 @@ export interface RootProps {
   readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
   readonly voiceDeck?: HushableVoiceDeck | undefined;
+  /** How this phone plays voice notes: the speed it remembers, and the ear until it locks. */
+  readonly voiceTuning?: VoiceTuning | undefined;
   /** The recordings of Latihan, played on the same one player. */
   readonly lessonVoice?: LessonVoice | undefined;
-  /** Chat: the phone's file picker for a PDF and its "open with" sheet; absent on the web. */
-  readonly chatDocuments?: ChatDocumentPlatform | undefined;
+  /** Chat: the phone's file and video pickers, and what it does with a sent file; absent on the web. */
+  readonly chatFiles?: ChatFilePlatform | undefined;
+  /** Chat: reads where the phone is, for "Kirim lokasi saya". */
+  readonly chatLocation?: LocationAccess | undefined;
+  /** What other apps share in; absent where nothing can. */
+  readonly shareIn?: PhoneShareIn | undefined;
   /**
    * The notification permission (Android 13+ POST_NOTIFICATIONS), bound over `expo-notifications` at
    * index.ts. `undefined` ⇒ never asked (tests, web). See `push/permission.ts` for when it asks.
@@ -433,6 +453,8 @@ export function Root({
   staffAdmin,
   aiLimits,
   createChat,
+  createPersonPhotos,
+  personPhotoPicker,
   assistant,
   charts,
   conversations,
@@ -443,8 +465,11 @@ export function Root({
   fileBase64,
   pickQuestionFile,
   voiceDeck,
+  voiceTuning,
   lessonVoice,
-  chatDocuments,
+  chatFiles: chatFilePlatform,
+  chatLocation,
+  shareIn,
   notificationPermission,
   hideSplash,
   checkForUpdate,
@@ -951,7 +976,12 @@ export function Root({
   const sessionUserId = sessionSnapshot?.session?.userId ?? null;
   const unlocked = sessionUserId !== null && !(sessionSnapshot?.locked ?? false);
   // A locked phone falls silent: a voice note playing stops, and one still loading never starts.
-  useEffect(() => voiceDeck?.hush(!unlocked), [voiceDeck, unlocked]);
+  useEffect(() => {
+    voiceDeck?.hush(!unlocked);
+    if (!unlocked) voiceTuning?.setEar(false);
+  }, [voiceDeck, voiceTuning, unlocked]);
+  // What they opened from a chat goes with them.
+  useOnLeave(unlocked ? sessionUserId : null, chatFilePlatform?.forget);
 
   // The signed-in person's chats: made at unlock, dropped at lock or a switch of person, so on a
   // shared device nothing of one person's talk is in memory for the next.
@@ -973,6 +1003,13 @@ export function Root({
   useEffect(() => {
     void chat?.start();
   }, [chat]);
+  const personPhotos = useMemo(
+    () =>
+      app === null || chat === undefined || sessionUserId === null
+        ? undefined
+        : createPersonPhotos?.(app, sessionUserId, chat),
+    [app, chat, sessionUserId, createPersonPhotos],
+  );
   useNotices({
     notices,
     chat,
@@ -1146,35 +1183,37 @@ export function Root({
         ? undefined
         : {
             keep: (clip: VoiceClip) => media.keepVoice(voiceIdentity, clip),
-            usePlayback: voicePlaybackOf(voiceDeck),
+            usePlayback: voicePlaybackOf(voiceDeck, voiceTuning),
           },
-    [media, voiceDeck, voiceIdentity],
+    [media, voiceDeck, voiceTuning, voiceIdentity],
   );
 
-  // A PDF in chat: chosen with the phone's file picker, kept by the media client under the
-  // signed-in person, and handed to the app that opens it.
+  // A document or a saved video in chat: chosen with the phone's own pickers, kept by the media
+  // client under the signed-in person, and a sent one handed to what the phone opens it with.
   const chatFiles = useMemo(
     () =>
-      chatDocuments === undefined || media === null || voiceIdentity === null
+      chatFilePlatform === undefined || media === null || voiceIdentity === null
+        ? undefined
+        : createPhoneChatFiles({ platform: chatFilePlatform, media, identity: voiceIdentity }),
+    [chatFilePlatform, media, voiceIdentity],
+  );
+  const sharedIn = useSharedIn(shareIn, voiceIdentity?.userId ?? null);
+  const shareInParts = useMemo(
+    () =>
+      shareIn === undefined
         ? undefined
         : {
-            pick: async (): Promise<StaffChatPickedFile> => {
-              const picked = await chatDocuments.pick();
-              if (picked === null) return null;
-              const kept = await media.keepPickedDocument(voiceIdentity, {
-                uri: picked.uri,
-                mime: 'application/pdf',
-              });
-              if (kept === 'tooLarge' || kept === 'notKept') return kept;
-              return {
-                kind: 'file',
-                ...kept,
-                name: picked.name.trim().slice(0, CHAT_FILE_NAME_MAX) || 'PDF',
-              };
-            },
-            hand: chatDocuments.hand,
+            port: shareIn,
+            keeper:
+              media === null || voiceIdentity === null
+                ? undefined
+                : createShareKeeper({
+                    media,
+                    identity: voiceIdentity,
+                    photo: shareIn.photo,
+                  }),
           },
-    [chatDocuments, media, voiceIdentity],
+    [media, shareIn, voiceIdentity],
   );
   // Short videos in chat: the recorder and player the servisan ownership video uses.
   const chatVideos = useMemo(
@@ -1521,6 +1560,12 @@ export function Root({
 
   const shell = resolveShellInputs(app, sync, systemClock.now(), syncReads);
   const openSession = sessionSnapshot?.session ?? null;
+  // The person signed in has their places, and the new phone's setup is over: what waits for them
+  // from outside the app (a tapped notification, something shared in) can be shown.
+  const settled =
+    openSession !== null &&
+    (createNotes === undefined || notes?.userId === openSession.userId) &&
+    setupFor !== openSession.userId;
   if (openSession === null) readBeyond.current = null;
   const keepsThroughLock = openSession !== null && readBeyond.current !== openSession.userId;
   /**
@@ -1718,9 +1763,15 @@ export function Root({
         assistant={assistantControls}
         overview={overview}
         chat={chat}
+        personPhotos={personPhotos}
+        personPhotoPicker={personPhotoPicker}
         chatVoices={chatVoices}
         chatVideos={chatVideos}
         chatFiles={chatFiles}
+        chatLocation={chatLocation}
+        shareIn={shareInParts}
+        sharedIn={settled ? sharedIn.share : null}
+        onSharedInDone={sharedIn.done}
         useVoiceRecorder={useVoiceRecorder}
         fileBase64={fileBase64}
         pickQuestionFile={pickQuestionFile}
@@ -1805,14 +1856,7 @@ export function Root({
         enrollment={enrollment?.controller ?? UNWIRED_ENROLLMENT}
         // The notification-tap deep link (api/04-push §4), or null until a tap resolves to a reachable
         // route. `App` applies it via `setRoute`; the gate still decides what actually shows.
-        // Held until the person signed in has their places, and the new phone's setup is over.
-        pushRoute={
-          openSession !== null &&
-          (createNotes === undefined || notes?.userId === openSession.userId) &&
-          setupFor !== openSession.userId
-            ? pushRoute
-            : null
-        }
+        pushRoute={settled ? pushRoute : null}
         onPushRouteTaken={forgetPushRoute}
         onAnswerNotifications={notificationAsk ? answerNotifications : null}
         setupPending={setupFor !== null && setupFor === sessionUserId}

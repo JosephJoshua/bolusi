@@ -6,6 +6,7 @@ import {
   faceOf,
   forwardGone,
   lineActions,
+  lineMenu,
   lineReacts,
   reactionCounts,
   namesOf,
@@ -20,10 +21,19 @@ import {
   CHAT_SEARCH_FILTERS,
   findsOf,
   heldFinds,
+  starredNow,
   type ChatFind,
 } from '@bolusi/device/models/chat/search';
+import { dayLaterText } from '@bolusi/device/models/chat/day';
 import { chatNaming } from '@bolusi/device/models/chat/mentions';
 import { refusedNotices } from '@bolusi/device/models/chat/refusals';
+import {
+  copiedText,
+  lineSelects,
+  selectedLines,
+  selectionOffers,
+  type ChatSelectionOffer,
+} from '@bolusi/device/models/chat/selection';
 import {
   openTaskCount,
   taskActionLabel,
@@ -31,7 +41,12 @@ import {
   type ChatTaskAction,
 } from '@bolusi/device/models/chat/tasks';
 import { sameTalk, stagedIn, waiting, type ChatState } from '@bolusi/device/models/chat/state';
-import { conversationsOf, firstUnread, readUpTo } from '@bolusi/device/models/chat/view';
+import {
+  conversationsOf,
+  endsWithOwn,
+  firstUnread,
+  readUpTo,
+} from '@bolusi/device/models/chat/view';
 import {
   actionLabel,
   announcementReaders,
@@ -55,20 +70,25 @@ import {
   ARRIVED_MS,
   useDoneNote,
   useStaffChat,
+  useStaffChatDay,
   useStaffChatPins,
   useStaffChatPresence,
+  fileTroubleText,
   useStaffChatRoom,
   useStaffChatSearch,
+  useStaffChatSelection,
   useStaffChatStart,
   useStaffChatStartOlder,
   useStaffChatTalk,
   useStaffChatTask,
   useStaffChatTyping,
+  useStaffChatUnread,
   useVoiceLevel,
   type OverseenStart,
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotoSource,
+  type StaffChatMediaVisit,
   type StaffChatPhotos,
   type StaffChatPins,
   type StaffChatRoom,
@@ -83,6 +103,8 @@ import {
   CHAT_PINS_MAX,
   CHAT_REACTIONS,
   CHAT_REACTIONS_ALL,
+  CHAT_SELECT_MAX,
+  CHAT_TOPS_MAX,
   type ChatReactionEmoji,
   type ChatSearchAsk,
   type ChatSearchKind,
@@ -94,6 +116,7 @@ import {
   ChatComposer,
   ConfirmDialog,
   IconButton,
+  ScrollRow,
   identityColor,
   Menu,
   OverflowText,
@@ -118,7 +141,6 @@ import {
   CheckCheck,
   CircleAlert,
   CircleCheck,
-  ChevronRight,
   Eye,
   ClipboardCheck,
   ClipboardPen,
@@ -128,13 +150,18 @@ import {
   Forward,
   Pin,
   PinOff,
+  Ellipsis,
   EllipsisVertical,
   MessageSquareDot,
+  Headphones,
   History,
   Megaphone,
   FileText,
+  FileVideo,
+  MapPin,
   Mic,
   ImagePlus,
+  Info,
   MessageSquarePlus,
   MessagesSquare,
   Search,
@@ -148,6 +175,9 @@ import {
   WifiOff,
   SearchX,
   SmilePlus,
+  Star,
+  StarOff,
+  ListChecks,
   ClipboardList,
   Undo2,
   X,
@@ -156,9 +186,12 @@ import {
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatAllPage } from './ChatAllPage.js';
+import { MessagePlace } from './hand.js';
 import { PhotoNotes, useIncomingFiles } from './incoming.js';
 import { MessageLink } from './links.js';
+import { DaySearch, UnreadEnd } from './lists.js';
 import { useWindowInFront } from './presence.js';
+import { DeleteTickedDialog, SelectBar, Tickable, type Ticks } from './select.js';
 import {
   ForwardDialog,
   GroupInfoDialog,
@@ -170,6 +203,7 @@ import {
   VersionsDialog,
   type PeopleStep,
 } from './ChatDialogs.js';
+import { ChatMediaDialog } from './ChatMediaDialog.js';
 import {
   CARD_ICON,
   ChatFaceMark,
@@ -178,12 +212,15 @@ import {
   MessagePhotos,
   MessagePhotoViewer,
   MessageVideo,
-  MessageVoice,
   StagedFile,
   StagedPhoto,
   Tick,
 } from './parts.js';
+import { HeldVoiceBar, MessageVoice } from './voice.js';
 
+/** What is always reached from above the list, in one low row. */
+const SHORTCUT =
+  'inline-flex h-8 min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border border-border px-1.5 text-small font-semibold text-text transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary';
 const TEST_ID = 'desktop.chat';
 
 type MessageEntry = Extract<ChatEntry, { kind: 'message' }>;
@@ -238,6 +275,8 @@ export interface ChatPageProps {
 /** A message to show in the conversation opened for it; asked for again, it is a new one. */
 interface Find {
   readonly messageId: string;
+  /** Said as it opens: what was asked for is not quite what opened. */
+  readonly note?: string | undefined;
 }
 
 export function ChatPage({
@@ -288,6 +327,9 @@ export function ChatPage({
     conversationId: scope,
   });
   const query = search.text;
+  const unreadOnly = useStaffChatUnread(search);
+  // A chat opened from the unread ones stays among them while it is open, though it is read now.
+  const [keptUnread, setKeptUnread] = useState<string | null>(null);
   // The recent searches show once the person goes to the field, and stay while nothing is asked.
   const [wantsRecent, setWantsRecent] = useState(false);
   const [forgetting, setForgetting] = useState(false);
@@ -298,6 +340,7 @@ export function ChatPage({
   );
   const [people, setPeople] = useState<PeopleStep | null>(null);
   const [infoOf, setInfoOf] = useState<string | null>(null);
+  const [mediaOf, setMediaOf] = useState<StaffChatMediaVisit | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   // An owner reading every conversation: it takes the page until they go back.
   const [overseeing, setOverseeing] = useState(overseenStart !== undefined);
@@ -326,10 +369,22 @@ export function ChatPage({
     const go = (): void => {
       setFinding(find);
       setOpenId(conversationId);
+      setKeptUnread(unreadOnly.on ? conversationId : null);
     };
     if (conversationId === openId) go();
     else leave(go);
   };
+  const day = useStaffChatDay({
+    conversationId: scope,
+    find: controller.findDay,
+    onFound: (messageId, asked, later) => {
+      if (scope === null) return;
+      open(scope, {
+        messageId,
+        note: later === null ? undefined : dayLaterText(asked, later, now()),
+      });
+    },
+  });
   const openTasks = useMemo(() => openTaskCount(state), [state]);
   // Who types is asked only while the person is looking at the list.
   const typing = useStaffChatTyping(controller, useWindowInFront() && !offline && !overseeing);
@@ -367,16 +422,57 @@ export function ChatPage({
 
   const entries = useMemo(() => inboxEntries(state, names, at), [state, names, at]);
   const shown = useMemo(
-    () => (scope === null ? entries.filter((entry) => titleMatches(entry.title, query)) : []),
-    [entries, query, scope],
+    () =>
+      scope !== null
+        ? []
+        : unreadOnly.on
+          ? entries.filter(
+              (entry) =>
+                entry.unread > 0 ||
+                entry.marked ||
+                (entry.id === keptUnread && entry.id === openId),
+            )
+          : entries.filter((entry) => titleMatches(entry.title, query)),
+    [entries, query, scope, unreadOnly.on, keptUnread, openId],
   );
-  const recent = search.stage === 'idle' && wantsRecent ? state.searches : [];
+  const recent = search.stage === 'idle' && wantsRecent && !unreadOnly.on ? state.searches : [];
   const finds = useMemo(
-    () => findsOf(search.finds, state, names, t('auth.chat.you'), at, search.text),
-    [search.finds, state, names, at, search.text],
+    () =>
+      findsOf(
+        starredNow(
+          search.finds,
+          state,
+          {
+            text: search.text,
+            kinds: [...search.kinds],
+            starred: search.starred,
+            conversationId: scope,
+          },
+          search.hasMore,
+        ),
+        state,
+        names,
+        t('auth.chat.you'),
+        at,
+        search.text,
+      ),
+    [
+      search.finds,
+      search.kinds,
+      search.starred,
+      search.hasMore,
+      state,
+      names,
+      at,
+      search.text,
+      scope,
+    ],
   );
   const searching = search.stage !== 'idle';
-  const named = query.trim() === '' && searching ? [] : shown;
+  const named = (query.trim() === '' && searching) || search.starred ? [] : shown;
+  // Nothing starred at all, rather than nothing among it that fits.
+  const noStars = search.starred && query.trim() === '' && search.kinds.length === 0;
+  const tops = entries.filter((entry) => entry.top).length;
   const held = waiting(state).filter((change) => change.type === 'message.send').length;
   const opened = openId === null ? undefined : conversationsOf(state).get(openId);
 
@@ -461,12 +557,12 @@ export function ChatPage({
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        {/* A short window, zoomed in, has no height left for the list: the whole column scrolls. */}
+        {/* Zoomed in, a window has no height left for the list: the whole column scrolls. */}
         <aside
           onScroll={moreNearEnd}
-          className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border max-[800px]:w-60 xl:w-90 [@media(max-height:480px)]:overflow-y-auto"
+          className="flex min-h-0 w-76 shrink-0 flex-col border-r border-border max-[800px]:w-60 xl:w-90 [@media(max-height:440px)]:overflow-y-auto"
         >
-          <div className="flex flex-col gap-3 p-3 pt-4">
+          <div className="flex shrink-0 flex-col gap-2 p-3 pb-2">
             <div className="flex items-center gap-2 pl-1">
               {onReturn === undefined ? null : (
                 <IconButton
@@ -490,34 +586,41 @@ export function ChatPage({
                 data-testid={`${TEST_ID}.new`}
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setTasksOpen(true)}
-              data-testid={`${TEST_ID}.tasksOpen`}
-              className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-sm border border-border px-3 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <ClipboardCheck size={18} aria-hidden className="shrink-0 text-primary" />
-              <span className="min-w-0 flex-1 text-body font-semibold text-text">
-                {openTasks > 0
-                  ? t('auth.chat.task.count', { count: openTasks })
-                  : t('auth.chat.task.title')}
-              </span>
-              <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
-            </button>
-            {canOversee ? (
-              <button
-                type="button"
-                onClick={() => leave(() => setOverseeing(true))}
-                data-testid={`${TEST_ID}.allOpen`}
-                className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-sm border border-border px-3 py-1.5 text-left transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-primary"
-              >
-                <Eye size={18} aria-hidden className="shrink-0 text-primary" />
-                <span className="min-w-0 flex-1 text-body font-semibold text-text">
-                  {t('auth.chat.all.open')}
-                </span>
-                <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
-              </button>
-            ) : null}
+            {scope !== null ? null : (
+              // Each keeps its whole word: where they do not fit beside each other, one goes under.
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  aria-label={
+                    openTasks > 0
+                      ? t('auth.chat.task.count', { count: openTasks })
+                      : t('auth.chat.task.title')
+                  }
+                  onClick={() => setTasksOpen(true)}
+                  data-testid={`${TEST_ID}.tasksOpen`}
+                  className={SHORTCUT}
+                >
+                  <ClipboardCheck size={16} aria-hidden className="shrink-0 text-primary" />
+                  {t('auth.chat.task.title')}
+                  {openTasks > 0 ? (
+                    <span className="tabular rounded-full bg-primary px-1.5 text-small text-white">
+                      {openTasks}
+                    </span>
+                  ) : null}
+                </button>
+                {canOversee ? (
+                  <button
+                    type="button"
+                    onClick={() => leave(() => setOverseeing(true))}
+                    data-testid={`${TEST_ID}.allOpen`}
+                    className={SHORTCUT}
+                  >
+                    <Eye size={16} aria-hidden className="shrink-0 text-primary" />
+                    {t('auth.chat.all.open')}
+                  </button>
+                ) : null}
+              </div>
+            )}
             <div onFocus={() => setWantsRecent(true)}>
               <SearchField
                 ref={searchField}
@@ -549,8 +652,30 @@ export function ChatPage({
                 />
               </div>
             )}
+            {scoped === undefined || searching ? null : (
+              <DaySearch day={day} since={scoped.createdAt} now={at} />
+            )}
           </div>
-          <div className="flex flex-wrap gap-1.5 px-3 pb-2" data-testid={`${TEST_ID}.kinds`}>
+          <ScrollRow className="px-3 pb-2" testId={`${TEST_ID}.kinds`}>
+            {scope !== null ? null : (
+              <ToggleChip
+                label={t('auth.chat.onlyUnread.chip')}
+                icon={MessageSquareDot}
+                selected={unreadOnly.on}
+                onToggle={() => {
+                  setKeptUnread(null);
+                  unreadOnly.toggle();
+                }}
+                testId={`${TEST_ID}.onlyUnread`}
+              />
+            )}
+            <ToggleChip
+              label={t('auth.chat.star.chip')}
+              icon={Star}
+              selected={search.starred}
+              onToggle={search.toggleStarred}
+              testId={`${TEST_ID}.starredOnly`}
+            />
             {CHAT_SEARCH_FILTERS.map((kind) => (
               <ToggleChip
                 key={kind}
@@ -561,8 +686,8 @@ export function ChatPage({
                 testId={`${TEST_ID}.kind.${kind}`}
               />
             ))}
-          </div>
-          {!searching && shown.length === 0 && recent.length === 0 ? (
+          </ScrollRow>
+          {!searching && !unreadOnly.on && shown.length === 0 && recent.length === 0 ? (
             <p className="px-4 py-6 text-center text-body text-text-muted">
               {scope !== null
                 ? t('auth.chat.find.inChatHint')
@@ -574,7 +699,7 @@ export function ChatPage({
             </p>
           ) : (
             <ul
-              className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [@media(max-height:480px)]:flex-none [@media(max-height:480px)]:overflow-visible"
+              className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 [@media(max-height:440px)]:flex-none [@media(max-height:440px)]:overflow-visible"
               data-testid={`${TEST_ID}.list`}
               onScroll={moreNearEnd}
             >
@@ -628,10 +753,15 @@ export function ChatPage({
                     unread ? controller.markUnread(entry.id, true) : controller.markRead(entry.id)
                   }
                   onMute={() => controller.mute(entry.id, !entry.muted)}
+                  topFull={!entry.top && tops >= CHAT_TOPS_MAX}
+                  onTop={() => controller.keepTop(entry.id, !entry.top)}
                   open={entry.id === openId}
                   onOpen={() => open(entry.id, null)}
                 />
               ))}
+              {unreadOnly.on ? (
+                <UnreadEnd none={named.length === 0} onAll={unreadOnly.off} />
+              ) : null}
               {searching && search.stage === 'held' ? (
                 <li className="px-2 pt-2 pb-1 text-small text-text-muted">
                   {t('auth.chat.find.held')}
@@ -646,9 +776,9 @@ export function ChatPage({
                 named.length > 0 ? null : (
                   <li className="px-2 py-8" data-testid={`${TEST_ID}.findNone`}>
                     <StatePanel
-                      icon={SearchX}
-                      title={t('auth.chat.find.none')}
-                      hint={t('auth.chat.find.noneHint')}
+                      icon={noStars ? Star : SearchX}
+                      title={t(noStars ? 'auth.chat.star.none' : 'auth.chat.find.none')}
+                      hint={t(noStars ? 'auth.chat.star.noneHint' : 'auth.chat.find.noneHint')}
                     />
                   </li>
                 )
@@ -657,7 +787,7 @@ export function ChatPage({
                   {/* Within one conversation every find is a message: no heading is needed. */}
                   {scope !== null ? null : (
                     <li className="px-2 pt-3 pb-1 text-small font-semibold text-text-muted">
-                      {t('auth.chat.find.messages')}
+                      {t(search.starred ? 'auth.chat.star.title' : 'auth.chat.find.messages')}
                     </li>
                   )}
                   {finds.map((find) => (
@@ -793,13 +923,29 @@ export function ChatPage({
           }}
         />
       )}
-      {infoOf === null || people !== null ? null : (
+      {mediaOf === null ? null : (
+        <ChatMediaDialog
+          controller={controller}
+          state={state}
+          visit={mediaOf}
+          now={at}
+          loadPhoto={photos?.load}
+          onClose={() => setMediaOf(null)}
+          onOpen={(messageId) => {
+            setMediaOf(null);
+            setInfoOf(null);
+            open(mediaOf.conversationId, { messageId });
+          }}
+        />
+      )}
+      {infoOf === null || people !== null || mediaOf !== null ? null : (
         <GroupInfoDialog
           controller={controller}
           state={state}
           conversationId={infoOf}
           onClose={() => setInfoOf(null)}
           onAdd={() => setPeople({ kind: 'add', conversationId: infoOf })}
+          onMedia={() => setMediaOf({ conversationId: infoOf })}
           onLeft={() => {
             setInfoOf(null);
             setOpenId(null);
@@ -818,6 +964,8 @@ function InboxRow({
   onOpen,
   onMark,
   onMute,
+  topFull,
+  onTop,
 }: {
   readonly entry: ChatInboxEntry;
   /** Who types in it now, in place of its newest line; null when nobody does. */
@@ -825,6 +973,9 @@ function InboxRow({
   /** Marks it unread for the person, or read. */
   readonly onMark: (unread: boolean) => void;
   readonly onMute: () => void;
+  /** As many chats as fit are at the top already, and this one is not among them. */
+  readonly topFull: boolean;
+  readonly onTop: () => void;
   readonly face: ChatFace;
   readonly open: boolean;
   readonly onOpen: () => void;
@@ -862,6 +1013,16 @@ function InboxRow({
                 waits ? 'font-bold' : 'font-semibold',
               )}
             />
+            {entry.top ? (
+              <span
+                className="inline-flex shrink-0 self-center text-text-muted"
+                role="img"
+                aria-label={t('auth.chat.top.mark')}
+                data-testid={`${TEST_ID}.topMark`}
+              >
+                <Pin size={16} strokeWidth={2.25} aria-hidden />
+              </span>
+            ) : null}
             {entry.muted ? (
               <span
                 className="inline-flex shrink-0 self-center text-text-muted"
@@ -968,6 +1129,15 @@ function InboxRow({
           }
           items={[
             {
+              key: 'top',
+              label: t(entry.top ? 'auth.chat.top.off' : 'auth.chat.top.on'),
+              detail: topFull ? t('auth.chat.top.full', { count: CHAT_TOPS_MAX }) : undefined,
+              icon: entry.top ? PinOff : Pin,
+              disabled: topFull,
+              onSelect: onTop,
+              testId: `${TEST_ID}.rowTop`,
+            },
+            {
               key: 'mark',
               label: t(waits ? 'auth.chat.mark.off' : 'auth.chat.mark.on'),
               icon: waits ? CheckCheck : MessageSquareDot,
@@ -990,6 +1160,9 @@ function InboxRow({
 
 const ACTION_ICON: Record<ChatLineAction, LucideIcon> = {
   forward: Forward,
+  select: ListChecks,
+  star: Star,
+  unstar: StarOff,
   pin: Pin,
   unpin: PinOff,
   info: CheckCheck,
@@ -1128,7 +1301,7 @@ function Room({
   const start = useStaffChatStart(
     readUpTo(state, conversationId),
     (after) => firstUnread(state, conversationId, after),
-    find !== null,
+    find !== null || endsWithOwn(talk, conversationId),
     () => controller.sync(),
   );
   const { newFrom, placed, known: toPlace } = start;
@@ -1196,6 +1369,8 @@ function Room({
     keepPhoto: photos?.keep,
     voices,
     recordVideo: videos?.record,
+    pickVideo: files?.pickVideo,
+    keepVideo: files?.keepVideo,
     pickFile: files?.pick,
     keepFile: files?.keep,
     canCard: cards !== undefined && cards.sources.length > 0,
@@ -1224,7 +1399,36 @@ function Room({
   const infoEntry = entries.find(
     (entry): entry is MessageEntry => entry.kind === 'message' && entry.line.id === infoOf,
   );
-  const [forwarding, setForwarding] = useState<MessageEntry | null>(null);
+  /** What is being sent on, and how it is named over the choice of chats. */
+  const [forwarding, setForwarding] = useState<{
+    readonly ids: readonly string[];
+    readonly said: string;
+  } | null>(null);
+  const lines = useMemo(
+    () => entries.flatMap((entry) => (entry.kind === 'message' ? entry.line : [])),
+    [entries],
+  );
+  const selection = useStaffChatSelection({
+    stands: useCallback(
+      (chosen: ReadonlySet<string>) => selectedLines(lines, chosen).map((line) => line.id),
+      [lines],
+    ),
+    most: CHAT_SELECT_MAX,
+  });
+  const { active: selecting, chosen, toggle: toggleSelection } = selection;
+  const firstBox = useRef<HTMLElement>(null);
+  const ticks = useMemo(
+    (): Ticks | null => (selecting ? { chosen, onTick: toggleSelection, first: firstBox } : null),
+    [selecting, chosen, toggleSelection],
+  );
+  const endSelection = selection.leave;
+  const leaveSelection = useCallback(() => {
+    endSelection();
+    // The field is back once this is drawn.
+    requestAnimationFrame(() => field.current?.focus());
+  }, [endSelection]);
+  const ticked = selecting ? selectedLines(lines, chosen) : [];
+  const [deletingAll, setDeletingAll] = useState<ChatSelectionOffer | null>(null);
   const nowRef = useRef(now);
   nowRef.current = now;
   const taskForm = useStaffChatTask({
@@ -1277,7 +1481,10 @@ function Room({
   // one after another until it is here, then it is brought into view and marked for a moment.
   const [seeking, setSeeking] = useState(find?.messageId ?? null);
   const [marked, setMarked] = useState<string | null>(null);
-  useEffect(() => setSeeking(find?.messageId ?? null), [find]);
+  useEffect(() => {
+    setSeeking(find?.messageId ?? null);
+    if (find?.note !== undefined) say(find.note);
+  }, [find, say]);
   useEffect(() => {
     if (marked === null) return undefined;
     const timer = setTimeout(() => setMarked(null), ARRIVED_MS);
@@ -1385,7 +1592,14 @@ function Room({
         else unpin(entry.line.id);
         return;
       case 'forward':
-        setForwarding(entry);
+        setForwarding({ ids: [entry.line.id], said: entry.said });
+        return;
+      case 'select':
+        selection.start(entry.line.id);
+        return;
+      case 'star':
+      case 'unstar':
+        controller.star([entry.line.id], action === 'star');
         return;
       case 'info':
         setInfoOf(entry.line.id);
@@ -1409,6 +1623,40 @@ function Room({
         setDiscarding(entry);
         return;
     }
+  };
+
+  const together = (offer: ChatSelectionOffer): void => {
+    const count = offer.ids.length;
+    switch (offer.step) {
+      case 'forward': {
+        const only = entries.find((entry) => entry.key === offer.ids[0]);
+        setForwarding({
+          ids: offer.ids,
+          said:
+            count === 1 && only?.kind === 'message'
+              ? only.said
+              : t('auth.chat.select.many', { count }),
+        });
+        return;
+      }
+      case 'delete':
+        setDeletingAll(offer);
+        return;
+      case 'copy':
+        copyWords(copiedText(talk, names, ticked, offer.ids));
+        say(
+          offer.skipped === 0
+            ? t('auth.chat.select.copied', { count })
+            : t('auth.chat.select.copiedSome', { count, skipped: offer.skipped }),
+        );
+        break;
+      case 'star':
+      case 'unstar':
+        controller.star(offer.ids, offer.step === 'star');
+        say(t(offer.step === 'star' ? 'auth.chat.star.given' : 'auth.chat.star.taken', { count }));
+        break;
+    }
+    leaveSelection();
   };
 
   const runTask = (action: ChatTaskAction, entry: MessageEntry): void => {
@@ -1437,8 +1685,8 @@ function Room({
       className="relative flex min-h-0 min-w-0 flex-1 flex-col"
       data-testid={`${TEST_ID}.room`}
       data-conversation={conversationId}
-      // Its bottom is written in: a toast shows at the top of the window instead.
-      data-toasts="top"
+      // Its bottom is written in: a toast shows over the list of chats instead.
+      data-toasts="aside"
       {...incoming.handlers}
     >
       {incoming.area}
@@ -1496,23 +1744,23 @@ function Room({
             data-testid={`${TEST_ID}.mute`}
           />
         </Tooltip>
-        {conversation.kind === 'direct' ? null : (
-          <Button
-            edge="end"
-            label={
-              conversation.kind === 'group'
-                ? t('auth.chat.group.info')
+        <Button
+          edge="end"
+          label={
+            conversation.kind === 'group'
+              ? t('auth.chat.group.info')
+              : conversation.kind === 'direct'
+                ? t('auth.chat.kept.info')
                 : t('auth.chat.group.people')
-            }
-            icon={Users}
-            variant="text"
-            size="sm"
-            onClick={onInfo}
-            data-testid={`${TEST_ID}.info`}
-          />
-        )}
+          }
+          icon={conversation.kind === 'direct' ? Info : Users}
+          variant="text"
+          size="sm"
+          onClick={onInfo}
+          data-testid={`${TEST_ID}.info`}
+        />
       </header>
-      <PinsBar pins={pins} onUnpin={unpin} />
+      <PinsBar pins={pins} onUnpin={selecting ? undefined : unpin} />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scroller}
@@ -1533,7 +1781,8 @@ function Room({
           className="flex min-h-0 flex-1 flex-col scroll-pane-6 py-4"
           data-testid={`${TEST_ID}.lines`}
         >
-          <div className="mx-auto mt-auto flex w-full max-w-4xl flex-col gap-1">
+          {/* Its right side is kept free for the way back down, which then covers nothing. */}
+          <div className="mx-auto mt-auto flex w-full max-w-4xl flex-col gap-1 pr-7">
             {hasOlder ? (
               <div className="flex flex-col items-center gap-1 pb-2">
                 {room.older === 'loading' ? (
@@ -1568,6 +1817,10 @@ function Room({
               names={names}
               me={state.userId}
               field={field}
+              ticks={ticks}
+              firstBox={firstBox}
+              // While a voice note is being recorded its bar keeps the field's place.
+              selects={!room.voice.busy}
               onAct={act}
               onTask={actTask}
               onQuote={setSeeking}
@@ -1583,23 +1836,33 @@ function Room({
             />
           </div>
         </div>
-        {away ? (
-          <Button
-            label={
-              unread > 0 ? t('auth.chat.newestCount', { count: unread }) : t('auth.chat.newest')
-            }
-            icon={ArrowDown}
-            variant="secondary"
-            size="sm"
-            className="absolute right-6 bottom-3 shadow-md"
-            onClick={() => {
-              shownPlace.current = null;
-              follow(true);
-              const box = scroller.current;
-              if (box !== null) box.scrollTop = box.scrollHeight;
-            }}
-            data-testid={`${TEST_ID}.newest`}
-          />
+        {away && !selecting ? (
+          // At the side and round, so the words behind it stay readable.
+          <span className="absolute right-3 bottom-3 rounded-full bg-surface shadow-md">
+            <IconButton
+              icon={ArrowDown}
+              label={
+                unread > 0 ? t('auth.chat.newestCount', { count: unread }) : t('auth.chat.newest')
+              }
+              tooltipSide="left"
+              className="rounded-full! border border-border"
+              onClick={() => {
+                shownPlace.current = null;
+                follow(true);
+                const box = scroller.current;
+                if (box !== null) box.scrollTop = box.scrollHeight;
+              }}
+              data-testid={`${TEST_ID}.newest`}
+            />
+            {unread > 0 ? (
+              <span
+                aria-hidden
+                className="tabular pointer-events-none absolute -top-2 -right-1 min-w-5 rounded-full bg-primary px-1.5 text-center text-small font-semibold text-white"
+              >
+                {unread}
+              </span>
+            ) : null}
+          </span>
         ) : null}
       </div>
       {doneNote === null ? null : (
@@ -1607,7 +1870,15 @@ function Room({
           {doneNote}
         </p>
       )}
-      {closed ? (
+      {selecting ? (
+        <SelectBar
+          count={ticked.length}
+          offers={selectionOffers(ticked)}
+          full={selection.full}
+          onStep={together}
+          onLeave={leaveSelection}
+        />
+      ) : closed ? (
         <p
           className="flex items-center justify-center gap-2 border-t border-border px-6 py-4 text-body text-text-muted"
           data-testid={`${TEST_ID}.closed`}
@@ -1621,6 +1892,7 @@ function Room({
           field={field}
           loadPhoto={loadPhoto}
           canVideo={videos?.record !== undefined}
+          voices={voices}
           canAnnounce={canAnnounce && conversation.kind !== 'direct'}
         />
       )}
@@ -1642,6 +1914,7 @@ function Room({
           index={viewing.index}
           load={loadPhoto}
           title={viewing.title}
+          handoff={files?.handoff}
           onIndexChange={(index) => setViewing({ ...viewing, index })}
           onClose={() => setViewing(null)}
         />
@@ -1660,6 +1933,15 @@ function Room({
         }}
         onCancel={() => setDeleting(null)}
         testId={`${TEST_ID}.delete`}
+      />
+      <DeleteTickedDialog
+        offer={deletingAll}
+        onDelete={(ids) => {
+          controller.removeAll(ids);
+          setDeletingAll(null);
+          leaveSelection();
+        }}
+        onClose={() => setDeletingAll(null)}
       />
       <ConfirmDialog
         open={discarding !== null}
@@ -1713,9 +1995,17 @@ function Room({
           now={now}
           said={forwarding.said}
           onForward={(conversationIds) => {
-            const sent = controller.forward(forwarding.line.id, conversationIds);
+            const count = forwarding.ids.length;
+            const sent = controller.forward(forwarding.ids, conversationIds);
             setForwarding(null);
-            if (sent.length > 0) say(t('auth.chat.forward.done'));
+            if (selecting) leaveSelection();
+            if (sent.length > 0) {
+              say(
+                count === 1
+                  ? t('auth.chat.forward.done')
+                  : t('auth.chat.select.forwarded', { count }),
+              );
+            }
           }}
           onClose={() => setForwarding(null)}
         />
@@ -1754,7 +2044,8 @@ function PinsBar({
   onUnpin,
 }: {
   readonly pins: StaffChatPins<ChatPinEntry>;
-  readonly onUnpin: (messageId: string) => void;
+  /** Absent while messages are being ticked. */
+  readonly onUnpin: ((messageId: string) => void) | undefined;
 }): React.JSX.Element | null {
   const { shown, position, total } = pins;
   if (shown === null) return null;
@@ -1782,13 +2073,15 @@ function PinsBar({
           <OverflowText text={shown.text} className="text-small text-text" />
         </span>
       </button>
-      <IconButton
-        icon={PinOff}
-        label={t('auth.chat.action.unpin')}
-        size="sm"
-        onClick={() => onUnpin(shown.messageId)}
-        data-testid={`${TEST_ID}.pinRemove`}
-      />
+      {onUnpin === undefined ? null : (
+        <IconButton
+          icon={PinOff}
+          label={t('auth.chat.action.unpin')}
+          size="sm"
+          onClick={() => onUnpin(shown.messageId)}
+          data-testid={`${TEST_ID}.pinRemove`}
+        />
+      )}
     </div>
   );
 }
@@ -1804,6 +2097,9 @@ const Lines = memo(function Lines({
   names,
   me,
   field,
+  ticks,
+  firstBox,
+  selects,
   onAct,
   onTask,
   onQuote,
@@ -1818,6 +2114,10 @@ const Lines = memo(function Lines({
   cards,
 }: Omit<BubbleProps, 'entry' | 'marked' | 'actions' | 'nameOf' | 'readOnly' | 'removed'> & {
   readonly entries: readonly ChatEntry[];
+  /** Several messages are being ticked; null while none are. */
+  readonly ticks: Ticks | null;
+  /** Ticking may start from a message's menu. */
+  readonly selects: boolean;
   /** The message just found. */
   readonly marked: string | null;
   readonly minute: number;
@@ -1849,27 +2149,39 @@ const Lines = memo(function Lines({
             {entry.text}
           </p>
         ) : (
-          <Bubble
+          <Tickable
             key={entry.key}
-            entry={entry}
-            marked={entry.line.id === marked}
-            actions={lineActions(entry.line, minute, closed)}
-            onAct={onAct}
-            field={field}
-            onQuote={onQuote}
-            onTask={onTask}
-            me={me}
-            nameOf={nameOf}
-            onReact={onReact}
-            onAck={onAck}
-            onReaders={onReaders}
-            loadPhoto={loadPhoto}
-            voices={voices}
-            videos={videos}
-            files={files}
-            cards={cards}
-            onOpenPhoto={onOpenPhoto}
-          />
+            id={entry.line.id}
+            ticks={ticks}
+            can={lineSelects(entry.line)}
+            label={[entry.author, entry.said, entry.time]
+              .filter((part) => part !== null)
+              .join(', ')}
+          >
+            <Bubble
+              entry={entry}
+              marked={entry.line.id === marked}
+              actions={lineActions(entry.line, minute, closed).filter(
+                (action) => action !== 'select' || selects,
+              )}
+              firstBox={firstBox}
+              onAct={onAct}
+              field={field}
+              onQuote={onQuote}
+              onTask={onTask}
+              me={me}
+              nameOf={nameOf}
+              onReact={onReact}
+              onAck={onAck}
+              onReaders={onReaders}
+              loadPhoto={loadPhoto}
+              voices={voices}
+              videos={videos}
+              files={files}
+              cards={cards}
+              onOpenPhoto={onOpenPhoto}
+            />
+          </Tickable>
         ),
       )}
     </>
@@ -1884,6 +2196,7 @@ function Bubble({
   actions,
   onAct,
   field,
+  firstBox,
   onQuote,
   onTask,
   loadPhoto,
@@ -1909,6 +2222,8 @@ function Bubble({
   readonly onAct: (action: ChatLineAction, entry: MessageEntry) => void;
   /** Where an answer or a rewrite is typed. */
   readonly field?: React.RefObject<HTMLTextAreaElement | null> | undefined;
+  /** The box of the message ticking starts with. */
+  readonly firstBox?: React.RefObject<HTMLElement | null> | undefined;
   /** Brings the message a quote is of into view. */
   readonly onQuote?: ((messageId: string) => void) | undefined;
   /** What the person does about the message's task. */
@@ -1937,23 +2252,44 @@ function Bubble({
   const hasVideo = line.video !== null && playVideo !== undefined;
   const hasPhotos = line.media.length > 0 && loadPhoto !== undefined;
   const hasFile = line.file !== null && files !== undefined;
-  const items: MenuItem[] = actions.map((action) => ({
+  const itemOf = (action: ChatLineAction): MenuItem => ({
     key: action,
     label: actionLabel(action, line),
     icon: ACTION_ICON[action],
     tone: action === 'delete' || action === 'discard' ? 'danger' : 'plain',
     onSelect: () => onAct(action, entry),
     ...(action === 'reply' || action === 'edit' ? { thenFocus: field } : {}),
+    ...(action === 'select' ? { thenFocus: firstBox } : {}),
+  });
+  const taskItems = (readOnly ? [] : taskActions(line, me)).map((action): MenuItem => ({
+    key: `task-${action}`,
+    label: taskActionLabel(action),
+    icon: TASK_ICON[action],
+    tone: action === 'remove' ? 'danger' : 'plain',
+    onSelect: () => onTask(action, entry),
   }));
-  for (const action of readOnly ? [] : taskActions(line, me)) {
-    items.push({
-      key: `task-${action}`,
-      label: taskActionLabel(action),
-      icon: TASK_ICON[action],
-      tone: action === 'remove' ? 'danger' : 'plain',
-      onSelect: () => onTask(action, entry),
-    });
-  }
+  const { usual, rare, last } = lineMenu(actions);
+  const first = [...usual.map(itemOf), ...taskItems.filter((item) => item.tone !== 'danger')];
+  // What takes something away comes last, whatever the message offers.
+  const taking = [...taskItems.filter((item) => item.tone === 'danger'), ...last.map(itemOf)];
+  const items: MenuItem[] = [
+    ...first,
+    ...(rare.length === 0
+      ? []
+      : [
+          {
+            key: 'rare',
+            label: t('auth.chat.select.more'),
+            icon: Ellipsis,
+            onSelect: () => undefined,
+            items: rare.map(itemOf),
+            testId: `${TEST_ID}.moreRare`,
+          },
+        ]),
+    ...taking.map((item, at) =>
+      at === 0 && first.length > 0 ? { ...item, separated: true } : item,
+    ),
+  ];
   return (
     <div
       className={clsx(
@@ -2036,12 +2372,20 @@ function Bubble({
               onPlay={() => {
                 if (line.video !== null) playVideo(line.video, entry.said);
               }}
+              handoff={files?.handoff}
               testId={`${TEST_ID}.video.${line.id}`}
             />
           ) : null}
-          {line.file !== null && files !== undefined ? (
-            <MessageFile file={line.file} open={files.open} testId={`${TEST_ID}.file.${line.id}`} />
+          {line.file !== null && files?.handoff !== undefined ? (
+            <MessageFile
+              file={line.file}
+              handoff={files.handoff}
+              testId={`${TEST_ID}.file.${line.id}`}
+            />
           ) : null}
+          {line.location === null ? null : (
+            <MessagePlace place={line.location} testId={`${TEST_ID}.place.${line.id}`} />
+          )}
           {line.card === null ? null : (
             <MessageCard
               card={line.card}
@@ -2071,7 +2415,12 @@ function Bubble({
             ) : (
               <span className="min-w-0 flex-auto text-body break-words whitespace-pre-wrap text-text">
                 {entry.text === ''
-                  ? hasPhotos || hasVoice || hasVideo || hasFile || line.card !== null
+                  ? hasPhotos ||
+                    hasVoice ||
+                    hasVideo ||
+                    hasFile ||
+                    line.card !== null ||
+                    line.location !== null
                     ? ''
                     : entry.said
                   : entry.parts.map((part, at) =>
@@ -2105,6 +2454,16 @@ function Bubble({
               {line.tick === 'waiting' || line.tick === 'uploading' ? (
                 <span>{`${entry.tickLabel} ·`}</span>
               ) : null}
+              {line.starred ? (
+                <span
+                  className="inline-flex"
+                  role="img"
+                  aria-label={t('auth.chat.star.mark')}
+                  data-testid={`${TEST_ID}.starred`}
+                >
+                  <Star size={12} fill="currentColor" aria-hidden />
+                </span>
+              ) : null}
               <span>{entry.time}</span>
               {line.tick === null || line.deleted ? null : (
                 <span className="inline-flex" role="img" aria-label={entry.tickLabel ?? undefined}>
@@ -2119,7 +2478,7 @@ function Bubble({
             icon={SmilePlus}
             label={t('auth.chat.reaction.pick')}
             size="sm"
-            className="shrink-0"
+            className="shrink-0 in-data-ticking:invisible"
             aria-expanded={reacting !== 'no'}
             onClick={() => setReacting((was) => (was === 'no' ? 'usual' : 'no'))}
             data-testid={`${TEST_ID}.react`}
@@ -2127,13 +2486,15 @@ function Bubble({
         ) : null}
         {items.length === 0 ? null : (
           <Menu
-            align={line.mine ? 'end' : 'start'}
+            // Beside the message, so it is plain which one it is for.
+            side={line.mine ? 'left' : 'right'}
+            align="start"
             trigger={
               <IconButton
                 icon={EllipsisVertical}
                 label={t('auth.chat.more')}
                 size="sm"
-                className="shrink-0"
+                className="shrink-0 in-data-ticking:invisible"
                 data-testid={`${TEST_ID}.more`}
               />
             }
@@ -2197,7 +2558,7 @@ function Bubble({
               icon={Check}
               variant="secondary"
               size="sm"
-              className="shrink-0"
+              className="shrink-0 in-data-ticking:hidden"
               onClick={() => onTask('done', entry)}
               data-testid={`${TEST_ID}.task.done`}
             />
@@ -2315,8 +2676,10 @@ const PHOTO_SOURCE: Record<StaffChatPhotoSource, { icon: LucideIcon; label: () =
   camera: { icon: Camera, label: () => t('auth.chat.photo.camera') },
   file: { icon: ImagePlus, label: () => t('auth.chat.photo.computer') },
   video: { icon: Video, label: () => t('auth.chat.video.record') },
+  savedVideo: { icon: FileVideo, label: () => t('auth.chat.video.computer') },
   pdf: { icon: FileText, label: () => t('auth.chat.file.pick') },
   card: { icon: ClipboardList, label: () => t('auth.chat.card.pick') },
+  location: { icon: MapPin, label: () => t('auth.chat.location.send') },
 };
 
 const VOICE_PROBLEM = {
@@ -2331,8 +2694,11 @@ function Composer({
   field,
   loadPhoto,
   canVideo,
+  voices,
   canAnnounce,
 }: {
+  /** The player a recording is heard with before it is sent. */
+  readonly voices: Pick<StaffChatVoices, 'usePlayback'> | undefined;
   /** The person may announce in this conversation: the adding menu then offers it. */
   readonly canAnnounce: boolean;
   /** The PC can record a video: the words about adding then name one. */
@@ -2445,9 +2811,12 @@ function Composer({
           </ul>
         )}
         {room.video === null ? null : (
-          <div className="flex w-fit items-center gap-2" data-testid={`${TEST_ID}.staged`}>
+          <div
+            className="relative flex w-fit max-w-full items-center rounded-md border border-border bg-surface py-2 pr-8 pl-3"
+            data-testid={`${TEST_ID}.staged`}
+          >
             <MessageVideo video={room.video} testId={`${TEST_ID}.staged.video`} />
-            <span>
+            <span className="absolute -top-2 -right-2 rounded-full bg-surface shadow-sm">
               <IconButton
                 icon={X}
                 label={t('auth.chat.video.remove')}
@@ -2460,11 +2829,11 @@ function Composer({
         )}
         {room.file === null ? null : (
           <div
-            className="flex w-fit max-w-full items-center gap-2 rounded-lg bg-surface-alt py-2 pr-1 pl-3"
+            className="relative flex w-fit max-w-full items-center rounded-md border border-border bg-surface py-2 pr-8 pl-3"
             data-testid={`${TEST_ID}.staged`}
           >
             <StagedFile file={room.file} testId={`${TEST_ID}.staged.file`} />
-            <span>
+            <span className="absolute -top-2 -right-2 rounded-full bg-surface shadow-sm">
               <IconButton
                 icon={X}
                 label={t('auth.chat.file.remove')}
@@ -2477,7 +2846,7 @@ function Composer({
         )}
         {room.card === null ? null : (
           <div
-            className="flex w-fit max-w-full items-center gap-2"
+            className="relative flex w-fit max-w-full items-center"
             data-testid={`${TEST_ID}.staged`}
           >
             <MessageCard
@@ -2487,7 +2856,7 @@ function Composer({
               }}
               testId={`${TEST_ID}.staged.card`}
             />
-            <span>
+            <span className="absolute -top-2 -right-2 rounded-full bg-surface shadow-sm">
               <IconButton
                 icon={X}
                 label={t('auth.chat.card.remove')}
@@ -2500,7 +2869,7 @@ function Composer({
         )}
         {room.fileTrouble === null ? null : (
           <p className="text-small text-danger" data-testid={`${TEST_ID}.file.trouble`}>
-            {t(`auth.chat.file.${room.fileTrouble}`)}
+            {fileTroubleText(room.fileTrouble, true)}
           </p>
         )}
         {room.photoFailed ? (
@@ -2560,7 +2929,9 @@ function Composer({
             ))}
           </ul>
         )}
-        {room.voice.busy ? (
+        {room.held !== null && voices !== undefined ? (
+          <HeldVoiceBar held={room.held} usePlayback={voices.usePlayback} />
+        ) : room.voice.busy ? (
           <VoiceBar
             recording={room.voice.state.kind === 'recording'}
             level={voiceLevel}
@@ -2572,7 +2943,16 @@ function Composer({
                   ? t('auth.chat.voice.keeping')
                   : t('auth.chat.voice.record')
             }
-            cancel={{ label: t('auth.chat.voice.cancel'), onClick: room.voice.cancel }}
+            aside={{
+              label: t('auth.chat.voice.listen'),
+              onClick: room.listenFirst,
+              icon: Headphones,
+            }}
+            cancel={{
+              label: t('auth.chat.voice.cancel'),
+              onClick: room.voice.cancel,
+              discards: true,
+            }}
             done={{ label: t('auth.chat.composer.send'), onClick: room.voice.finish, icon: Send }}
             testId={`${TEST_ID}.recording`}
           />
@@ -2618,6 +2998,7 @@ function Composer({
                             key: 'announce',
                             label: t('auth.chat.announce.send'),
                             icon: Megaphone,
+                            thenFocus: field,
                             onSelect: () => room.announce(true),
                           },
                         ]

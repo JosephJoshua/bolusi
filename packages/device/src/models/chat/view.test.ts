@@ -9,9 +9,16 @@ import {
 } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { lineActions, namesOf, peerGone } from './rules.js';
+import { lineActions, lineMenu, namesOf, peerGone } from './rules.js';
 import { emptyChatState, withChange, type ChatState } from './state.js';
-import { inboxOf, newGroups, timelineOf, unreadMessages, unreadTotal } from './view.js';
+import {
+  endsWithOwn,
+  inboxOf,
+  newGroups,
+  timelineOf,
+  unreadMessages,
+  unreadTotal,
+} from './view.js';
 import {
   conversationEntries,
   forwardTargets,
@@ -45,6 +52,7 @@ const message = (
   media: [],
   arriving: [],
   card: null,
+  location: null,
   event: null,
   reactions: [],
   mentions: [],
@@ -120,6 +128,7 @@ test('the chat a message came into last is on top, however long the message wait
     body: 'Siap',
     media: [],
     card: null,
+    location: null,
     replyTo: null,
     mentions: [],
     announcement: false,
@@ -168,6 +177,7 @@ test('an answer shows what the server says it answers until the device holds tha
     video: false,
     file: null,
     card: null,
+    location: false,
     deleted: false,
   };
   const answer = message(EARLY, 90, NOON, { replyTo: quote.id, quote });
@@ -308,6 +318,7 @@ test('a pin reads as the message does now, or as the server told of one not held
     video: false,
     file: null,
     card: null,
+    location: false,
     deleted: false,
   });
   const state: ChatState = {
@@ -342,6 +353,7 @@ test('a message sent on whose original is gone says so, and is not offered again
     body: 'Siap',
     media: [],
     card: null,
+    location: null,
     replyTo: null,
     mentions: [],
     announcement: false,
@@ -389,8 +401,31 @@ test('who is there is said in words, and nothing is said of someone never seen',
   expect(say([ANI], { online: true, seenAt: NOON })).toBe('Sedang mengetik…');
   expect(say([], { online: true, seenAt: NOON })).toBe('Sedang aktif');
   expect(say([], { online: false, seenAt: NOON - HOUR })?.replace(/\u00a0/g, ' ')).toBe(
-    'Terakhir aktif hari ini 11.00',
+    'Aktif 11.00',
   );
+  expect(say([], { online: false, seenAt: NOON - 24 * HOUR })).toMatch(/^Aktif kemarin/);
+});
+
+test('a message menu ends with what deletes, and folds what is seldom done', () => {
+  const own = stateOf([message(EARLY, 1, NOON, { authorId: ME })]);
+  const menu = lineMenu(lineActions(timelineOf(own, EARLY)[0]!, NOON));
+  expect(menu.last).toEqual(['delete']);
+  expect(menu.rare).toEqual(expect.arrayContaining(['select', 'pin', 'info']));
+  expect(menu.usual).toEqual(expect.arrayContaining(['reply', 'copy', 'forward', 'edit']));
+  // One alone is no shorter behind "Lainnya".
+  expect(lineMenu(['reply', 'select'])).toEqual({
+    usual: ['reply', 'select'],
+    rare: [],
+    last: [],
+  });
+});
+
+test('a chat opens at its end where the person wrote last, unread messages or not', () => {
+  const theirs = message(LATE, 1, NOON);
+  const mine = message(LATE, 2, NOON, { authorId: ME });
+  expect(endsWithOwn(stateOf([theirs, mine]), LATE)).toBe(true);
+  expect(endsWithOwn(stateOf([mine, message(LATE, 3, NOON)]), LATE)).toBe(false);
+  expect(endsWithOwn(stateOf([]), LATE)).toBe(false);
 });
 
 test('"Pesan baru" stands over the message it is asked for', () => {

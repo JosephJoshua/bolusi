@@ -5,6 +5,8 @@
 import {
   app,
   BrowserWindow,
+  dialog,
+  ipcMain,
   Menu,
   screen,
   session,
@@ -13,7 +15,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { quitAfter, registerCore } from './core-process.js';
@@ -23,6 +25,7 @@ import { opensExternally } from './external-links.js';
 import { registerMediaChoice } from './media-choice.js';
 import { registerPrinting } from './printing.js';
 import { serverAddress } from './server-address.js';
+import { createSentFiles } from './sent-files.js';
 import { registerStartup } from './startup.js';
 import { registerUpdates } from './updater.js';
 import {
@@ -179,6 +182,37 @@ void app.whenReady().then(() => {
     );
   });
   registerDownloads(session.defaultSession, () => app.getPath('downloads'));
+  const sentFiles = createSentFiles({
+    folder: join(app.getPath('temp'), 'bolusi-chat'),
+    windows: process.platform === 'win32',
+    openPath: (path) => shell.openPath(path),
+    askPath: async (name) => {
+      const kind = extname(name).slice(1);
+      const options = {
+        defaultPath: join(app.getPath('downloads'), name),
+        filters: [{ name: kind.toUpperCase(), extensions: [kind] }],
+      };
+      const [window] = counterWindows;
+      const { canceled, filePath } =
+        window === undefined
+          ? await dialog.showSaveDialog(options)
+          : await dialog.showSaveDialog(window, options);
+      return canceled || filePath === '' ? null : filePath;
+    },
+  });
+  void sentFiles.clear();
+  ipcMain.handle('sent-files:open', (event, name: unknown, bytes: unknown) => {
+    if (!trusted(event)) throw new Error('sent-files:open: refused');
+    return sentFiles.open(name, bytes);
+  });
+  ipcMain.handle('sent-files:save', (event, name: unknown, bytes: unknown) => {
+    if (!trusted(event)) throw new Error('sent-files:save: refused');
+    return sentFiles.saveAs(name, bytes);
+  });
+  ipcMain.handle('sent-files:clear', (event) => {
+    if (!trusted(event)) throw new Error('sent-files:clear: refused');
+    return sentFiles.clear();
+  });
   // One file object, so the printer's and the camera's writes queue behind each other.
   const deviceSettings = new DeviceSettingsFile(app.getPath('userData'));
   const printing = registerPrinting(deviceSettings, trusted);

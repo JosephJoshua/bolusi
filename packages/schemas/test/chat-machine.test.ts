@@ -31,7 +31,15 @@ describe('a chat message as one machine', () => {
 
   it('leaves a voice note nothing to copy or to change', () => {
     const voice = { ...fresh, voice: true };
-    expect(chatMessageSteps('sent', voice)).toEqual(['react', 'reply', 'forward', 'pin', 'delete']);
+    expect(chatMessageSteps('sent', voice)).toEqual([
+      'react',
+      'reply',
+      'forward',
+      'select',
+      'star',
+      'pin',
+      'delete',
+    ]);
     expect(chatMessageSteps('waiting', voice)).toEqual(['discard']);
     expect(chatMessageSteps('refused', voice)).toEqual(['retry', 'discard']);
     expect(chatMessageStep('sent', 'edit', voice)).toBe('impossible');
@@ -45,6 +53,8 @@ describe('a chat message as one machine', () => {
       'reply',
       'copy',
       'forward',
+      'select',
+      'star',
       'pin',
       'edit',
       'delete',
@@ -55,6 +65,8 @@ describe('a chat message as one machine', () => {
       'reply',
       'copy',
       'forward',
+      'select',
+      'star',
       'pin',
     ]);
     expect(chatMessageSteps('deleted', fresh)).toEqual([]);
@@ -77,6 +89,20 @@ describe('a chat message as one machine', () => {
     expect(chatMessageStep('deleted', 'pin', fresh)).toBe('deleted');
     expect(chatMessageStep('deleted', 'forward', fresh)).toBe('deleted');
     expect(chatMessageStep('waiting', 'forward', fresh)).toBe('impossible');
+  });
+
+  it('stars, and ticks among others, only a message everyone has, whoever wrote it', () => {
+    const other = { ...fresh, mine: false };
+    expect(chatMessageStep('sent', 'star', other)).toBeNull();
+    expect(chatMessageStep('sent', 'unstar', other)).toBe('impossible');
+    expect(chatMessageStep('sent', 'unstar', { ...other, starred: true })).toBeNull();
+    expect(chatMessageStep('sent', 'star', { ...other, starred: true })).toBe('impossible');
+    expect(chatMessageStep('deleted', 'star', other)).toBe('deleted');
+    expect(chatMessageStep('waiting', 'star', fresh)).toBe('impossible');
+    expect(chatMessageStep('sent', 'select', other)).toBeNull();
+    for (const stage of ['note', 'waiting', 'refused', 'deleted'] as const) {
+      expect(chatMessageStep(stage, 'select', fresh)).toBe('impossible');
+    }
   });
 
   it('closes the edit after the window and says why', () => {
@@ -113,14 +139,16 @@ describe("a person's place in a conversation as one machine", () => {
     expect(chatMemberStage({ admin: true })).toBe('admin');
   });
 
-  it('lets any member add and leave, and only an admin rename and take out', () => {
+  it('lets any member add and leave, and only an admin rename, take out and name admins', () => {
     expect(CHAT_GROUP_STEPS.map((step) => chatGroupStep('group', 'member', step))).toEqual([
       'notAllowed',
       null,
       'notAllowed',
       null,
+      'notAllowed',
     ]);
     expect(CHAT_GROUP_STEPS.map((step) => chatGroupStep('group', 'admin', step))).toEqual([
+      null,
       null,
       null,
       null,

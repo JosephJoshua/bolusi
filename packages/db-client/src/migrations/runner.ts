@@ -140,6 +140,7 @@ import { moneyTaxPaidMigration } from './144-money-tax-paid.js';
 import { moneyBankAccountsMigration } from './145-money-bank-accounts.js';
 import { salesQuoteDownPaymentsMigration } from './146-sales-quote-down-payments.js';
 import { visitedPeopleMigration } from './147-visited-people.js';
+import { personPhotosMigration } from './148-person-photos.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -284,6 +285,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   moneyBankAccountsMigration,
   salesQuoteDownPaymentsMigration,
   visitedPeopleMigration,
+  personPhotosMigration,
 ];
 
 export interface RunMigrationsOptions {

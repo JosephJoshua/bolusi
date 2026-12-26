@@ -3,6 +3,9 @@
 // pins their exact behavior at the class level (T-12): every mime, a mismatch, and a short file.
 import { describe, expect, test } from 'vitest';
 import { createHash } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
+
+import { OFFICE_PARTS, zipOf } from '@bolusi/test-support';
 
 import { assembleChunks, isAllowedMime, magicBytesMatch } from './assemble.js';
 
@@ -62,6 +65,28 @@ describe('magicBytesMatch (the whole allowlist — T-12)', () => {
     // "ftyp" at the start is not an mp4: the box size comes first.
     expect(magicBytesMatch(bytes(MP4.slice(4), 20), 'video/mp4')).toBe(false);
     expect(magicBytesMatch(Uint8Array.from(MP4.slice(0, 7)), 'video/mp4')).toBe(false);
+  });
+
+  test('a packed Office file is read inside: a renamed program is still named as one there', () => {
+    const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const pack = (parts: Record<string, string>): Uint8Array => zipOf(parts, deflateRawSync);
+    expect(magicBytesMatch(pack(OFFICE_PARTS.xlsx), XLSX)).toBe(true);
+    const withMacros = (type: string): Uint8Array =>
+      pack({
+        ...OFFICE_PARTS.xlsx,
+        '[Content_Types].xml': `<Types><Override PartName="/xl/gambar.bin" ContentType="${type}"/></Types>`,
+        'xl/gambar.bin': 'x',
+      });
+    expect(magicBytesMatch(withMacros('application/vnd.ms-office.vbaProject'), XLSX)).toBe(false);
+    expect(
+      magicBytesMatch(withMacros('application/vnd.ms-excel.sheet.macroEnabled.main+xml'), XLSX),
+    ).toBe(false);
+    // A list that unpacks to far more than any real one is not unpacked to the end.
+    const huge = pack({
+      ...OFFICE_PARTS.xlsx,
+      '[Content_Types].xml': ' '.repeat(5 * 1024 * 1024),
+    });
+    expect(magicBytesMatch(huge, XLSX)).toBe(false);
   });
 
   test('a file shorter than the signature never matches', () => {

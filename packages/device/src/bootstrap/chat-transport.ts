@@ -7,6 +7,7 @@ import {
   CHAT_LEVEL_HEADER,
   CHAT_PRESENCE_HOLD_MS,
   PERSON_SESSION_HEADER,
+  zChatDayResponse,
   zChatHistoryResponse,
   zChatOverseeResponse,
   zChatOverseenHistoryResponse,
@@ -16,6 +17,7 @@ import {
   zChatSearchResponse,
   zChatTold,
   zChatVersionsResponse,
+  type ChatDayResponse,
   type ChatHistoryResponse,
   type ChatOverseeResponse,
   type ChatOverseenHistoryResponse,
@@ -59,6 +61,8 @@ export interface ChatTransport {
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
   /** Everything the person may read that fits, from the server's whole history. */
   search(request: ChatSearchAsk): Promise<ChatAnswer<ChatSearchResponse>>;
+  /** Where the store day (`YYYY-MM-DD`) begins in a conversation. */
+  day(conversationId: string, day: string): Promise<ChatAnswer<ChatDayResponse>>;
   people(): Promise<ChatAnswer<ChatPeopleResponse>>;
   /** Every conversation the person may look over as an owner; `refused` for anyone else. */
   oversee(): Promise<ChatAnswer<ChatOverseeResponse>>;
@@ -146,6 +150,8 @@ export function createChatTransport(
         ),
       versions: (messageId) => call(`/messages/${messageId}/versions`, zChatVersionsResponse),
       search: (request) => call('/search', zChatSearchResponse, request),
+      day: (conversationId, day) =>
+        call(`/conversations/${conversationId}/day?day=${day}`, zChatDayResponse),
       people: () => call('/people', zChatPeopleResponse),
       oversee: () => call('/all', zChatOverseeResponse),
       overseeHistory: (conversationId, before, limit) =>

@@ -68,6 +68,9 @@ describe('audit lines', () => {
     expect(auditChanges(entry)).toEqual([
       expect.objectContaining({ field: 'status', before: 'Aktif', after: 'Nonaktif' }),
     ]);
+    expect(auditTitle({ ...entry, type: 'user.photo_removed' })).toBe(
+      'Foto profil karyawan dihapus',
+    );
     // Made on the server through someone's account, not on a device; with nobody, by Bolusi.
     expect(madeOn(entry)).toBe('Lewat akun, tanpa perangkat');
     expect(madeOn({ ...entry, userId: null })).toBe('Otomatis oleh Bolusi');

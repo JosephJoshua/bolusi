@@ -189,7 +189,8 @@ async function walk(seed: number): Promise<void> {
       'forward',
       (phone) => {
         const rooms = [pick(roomsOf(phone)).id, pick(roomsOf(phone)).id];
-        for (const id of phone.chat.forward(pick(messagesOf(phone)).id, rooms)) sent.set(id, phone);
+        for (const id of phone.chat.forward([pick(messagesOf(phone)).id], rooms))
+          sent.set(id, phone);
       },
     ],
     [4, 'pin', (phone) => phone.chat.pin(pick(messagesOf(phone)).id, chance(0.7))],
@@ -213,6 +214,14 @@ async function walk(seed: number): Promise<void> {
       (phone) => {
         const room = pick(groupsOf(phone));
         phone.chat.removeMember(room.id, chance(0.4) ? phone.userId : pick(room.members).userId);
+      },
+    ],
+    [
+      1,
+      'admin',
+      (phone) => {
+        const room = pick(groupsOf(phone));
+        phone.chat.setAdmin(room.id, pick(room.members).userId, chance(0.6));
       },
     ],
     [

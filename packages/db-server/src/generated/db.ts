@@ -341,6 +341,9 @@ export interface ChatMessages {
   event: Json | null;
   forwarded: Generated<boolean>;
   id: string;
+  locationAccuracy: number | null;
+  locationLat: number | null;
+  locationLng: number | null;
   photoText: Generated<string>;
   receivedAt: Int8;
   replyTo: string | null;
@@ -401,6 +404,13 @@ export interface ChatReads {
   userId: string;
 }
 
+export interface ChatStars {
+  messageId: string;
+  starredAt: Int8;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ChatTasks {
   assigneeId: string;
   conversationId: string;
@@ -411,6 +421,13 @@ export interface ChatTasks {
   dueDay: string | null;
   messageId: string;
   tenantId: string;
+}
+
+export interface ChatTops {
+  conversationId: string;
+  tenantId: string;
+  toppedAt: Int8;
+  userId: string;
 }
 
 export interface ChatUnreadMarks {
@@ -2644,6 +2661,14 @@ export interface UserApprovalPins {
   userId: string;
 }
 
+export interface UserPhotos {
+  bytes: Buffer;
+  setAt: Int8;
+  tenantId: string;
+  userId: string;
+  version: string;
+}
+
 export interface UserPinVerifiers {
   algo: Generated<string>;
   asOfDeviceId: string;
@@ -2825,7 +2850,9 @@ export interface DB {
   chatPins: ChatPins;
   chatPresence: ChatPresence;
   chatReads: ChatReads;
+  chatStars: ChatStars;
   chatTasks: ChatTasks;
+  chatTops: ChatTops;
   chatUnreadMarks: ChatUnreadMarks;
   conflicts: Conflicts;
   controlSessions: ControlSessions;
@@ -3010,6 +3037,7 @@ export interface DB {
   tenantOpCounters: TenantOpCounters;
   tenants: Tenants;
   userApprovalPins: UserApprovalPins;
+  userPhotos: UserPhotos;
   userPinVerifiers: UserPinVerifiers;
   userPrefs: UserPrefs;
   userRoles: UserRoles;

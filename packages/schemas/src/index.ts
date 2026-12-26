@@ -35,3 +35,4 @@ export * from './held-work.js';
 export * from './audit.js';
 export * from './chat.js';
 export * from './chat-machine.js';
+export * from './person-photo.js';

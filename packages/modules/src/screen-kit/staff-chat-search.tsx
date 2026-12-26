@@ -17,7 +17,7 @@ export const CHAT_SEARCH_PAUSE_MS = 300;
 const PAGE = 30;
 
 export type StaffChatSearchStage =
-  /** Nothing asked: no words and no kind. */
+  /** Nothing asked: no words, no kind and no star. */
   | 'idle'
   | 'searching'
   /** The finds are the server's: everything that fits, as far as loaded. */
@@ -31,6 +31,9 @@ export interface StaffChatSearch {
   readonly setText: (text: string) => void;
   readonly kinds: readonly ChatSearchKind[];
   readonly toggleKind: (kind: ChatSearchKind) => void;
+  /** Only messages the person starred. */
+  readonly starred: boolean;
+  readonly toggleStarred: () => void;
   readonly stage: StaffChatSearchStage;
   readonly finds: readonly ChatMessage[];
   /** Older finds remain on the server. */
@@ -64,6 +67,7 @@ export function useStaffChatSearch({
 }): StaffChatSearch {
   const [text, setText] = useState('');
   const [kinds, setKinds] = useState<readonly ChatSearchKind[]>([]);
+  const [starred, setStarred] = useState(false);
   const [stage, setStage] = useState<StaffChatSearchStage>('idle');
   const [finds, setFinds] = useState<readonly ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -73,7 +77,7 @@ export function useStaffChatSearch({
   const heldNow = useRef(held);
   heldNow.current = held;
   const typed = text.trim();
-  const asking = typed !== '' || kinds.length > 0;
+  const asking = typed !== '' || kinds.length > 0 || starred;
 
   useEffect(() => {
     asked.current += 1;
@@ -89,7 +93,7 @@ export function useStaffChatSearch({
     setFinds([]);
     setHasMore(false);
     setStage('searching');
-    const ask = { text: typed, kinds: [...kinds], conversationId, limit: PAGE };
+    const ask = { text: typed, kinds: [...kinds], starred, conversationId, limit: PAGE };
     const timer = setTimeout(() => {
       void search(ask).then((answer) => {
         if (asked.current !== mine) return;
@@ -109,7 +113,7 @@ export function useStaffChatSearch({
       });
     }, CHAT_SEARCH_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [search, typed, kinds, conversationId, asking]);
+  }, [search, typed, kinds, starred, conversationId, asking]);
 
   const more = useCallback(() => {
     const last = finds[finds.length - 1];
@@ -119,6 +123,7 @@ export function useStaffChatSearch({
     void search({
       text: typed,
       kinds: [...kinds],
+      starred,
       conversationId,
       limit: PAGE,
       before: last.seq,
@@ -129,16 +134,18 @@ export function useStaffChatSearch({
       setFinds((was) => [...was, ...answer.value.messages]);
       setHasMore(answer.value.hasMore);
     });
-  }, [search, finds, stage, hasMore, loadingMore, typed, kinds, conversationId]);
+  }, [search, finds, stage, hasMore, loadingMore, typed, kinds, starred, conversationId]);
 
   const toggleKind = useCallback(
     (kind: ChatSearchKind) =>
       setKinds((was) => (was.includes(kind) ? was.filter((k) => k !== kind) : [...was, kind])),
     [],
   );
+  const toggleStarred = useCallback(() => setStarred((was) => !was), []);
   const clear = useCallback(() => {
     setText('');
     setKinds([]);
+    setStarred(false);
   }, []);
 
   const keep = useCallback(() => {
@@ -150,6 +157,8 @@ export function useStaffChatSearch({
     setText,
     kinds,
     toggleKind,
+    starred,
+    toggleStarred,
     stage,
     finds,
     hasMore,

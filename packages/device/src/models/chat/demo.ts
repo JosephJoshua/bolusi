@@ -6,10 +6,12 @@ import {
   directConversationId,
   storeConversationId,
   storeDayOf,
+  storeDayStart,
   type ChatConversation,
   type ChatAttachment,
   type ChatCard,
   type ChatChange,
+  type ChatLocation,
   type ChatMessage,
   type ChatOverseenConversation,
   type ChatOverseenMessage,
@@ -19,6 +21,7 @@ import {
 
 import type { ChatController } from '../../bootstrap/chat.js';
 
+import { heldDay } from './day.js';
 import {
   emptyChatState,
   forwardsOf,
@@ -42,7 +45,8 @@ export const DEMO_CHAT_ME = id(1);
 export const DEMO_CHAT_ANI = id(2);
 const ANI = DEMO_CHAT_ANI;
 const CITRA = id(3);
-const JOSEPH = id(4);
+export const DEMO_CHAT_JOSEPH = id(4);
+const JOSEPH = DEMO_CHAT_JOSEPH;
 const DEWI = id(5);
 const EKO = id(6);
 const FITRI = id(7);
@@ -100,6 +104,23 @@ export const DEMO_CHAT_FILE: ChatAttachment = {
   mime: 'application/pdf',
   sizeBytes: 420_000,
   name: 'Daftar harga LCD Desember.pdf',
+};
+
+/** An Excel file that stands in for a sent one. */
+export const DEMO_CHAT_SHEET: ChatAttachment = {
+  kind: 'file',
+  mediaId: '01920000-0000-7000-8000-0000000000c2',
+  sha256: 'c2'.padStart(64, 'd'),
+  mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  sizeBytes: 86_000,
+  name: 'Isi kiriman Desember.xlsx',
+};
+
+/** The harbour of Sorong, where a colleague waits for a kiriman. */
+export const DEMO_CHAT_PLACE: ChatLocation = {
+  lat: -0.876_31,
+  lng: 131.247_82,
+  accuracyMeters: 14,
 };
 
 /**
@@ -211,6 +232,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       media: [],
       arriving: [],
       card: null,
+      location: null,
       event: null,
       reactions: [],
       mentions: [],
@@ -265,6 +287,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     DEMO_CHAT_ME,
     25 * HOUR,
     'Pernah. Jumper dari kapasitor di sebelahnya, nanti saya kirim fotonya.',
+    { starred: true },
   );
   say(DEMO_CHAT_GROUP, DEMO_CHAT_ME, 24 * HOUR, 'Ini jalurnya.', { media: [demoChatPhoto(1)] });
   say(DEMO_CHAT_GROUP, EKO, 23 * HOUR, '', {
@@ -288,6 +311,10 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
   });
   say(direct3, DEWI, 27 * HOUR - 30 * MIN, 'Tagihannya sudah masuk ke Pak Joseph.', {
     card: DEMO_CHAT_CARDS.bill,
+  });
+  say(direct3, DEWI, 27 * HOUR - 32 * MIN, '', { media: [DEMO_CHAT_SHEET] });
+  say(direct3, DEWI, 27 * HOUR - 34 * MIN, 'Kirimannya dijemput di sini.', {
+    location: DEMO_CHAT_PLACE,
   });
   say(direct3, DEWI, 26 * HOUR, '', { card: DEMO_CHAT_CARDS.item });
 
@@ -413,6 +440,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
       video: false,
       file: null,
       card: message.card,
+      location: false,
       deleted: false,
     },
   });
@@ -453,6 +481,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
         storeId: SORONG,
         unread: 2,
         mentioned: 1,
+        top: true,
         // As many as a chat keeps: one more asks to take the oldest's place.
         pins: [pin(customer), pin(opening), pin(asked)],
       },
@@ -464,7 +493,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     conversation(
       DEMO_CHAT_GROUP,
       'group',
-      [member(CITRA, true, seq), member(DEMO_CHAT_ME, false, seq), member(EKO, false, seq)],
+      [member(CITRA, true, seq), member(DEMO_CHAT_ME, true, seq), member(EKO, false, seq)],
       { title: 'Teknisi Papua Barat', pins: [pin(jumper)] },
     ),
     conversation(
@@ -515,6 +544,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: 'Fotonya menyusul.',
     media: [],
     card: null,
+    location: null,
     mentions: [],
     announcement: false,
     forwardOf: null,
@@ -551,6 +581,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     body: 'Notanya saya cetak sekarang.',
     media: [],
     card: null,
+    location: null,
     mentions: [],
     announcement: false,
     forwardOf: null,
@@ -581,6 +612,7 @@ export function demoOverseen(now: number): {
     media: [],
     arriving: [],
     card: null,
+    location: null,
     event: null,
     reactions: [],
     mentions: [],
@@ -654,6 +686,7 @@ export function createDemoChatController(
     },
     start: () => Promise.resolve(),
     sync: () => Promise.resolve('offline'),
+    peopleChanged: () => undefined,
     openDirect(peerId) {
       const conversationId = directConversationId(state.userId, peerId);
       if (!state.conversations.has(conversationId)) {
@@ -677,6 +710,9 @@ export function createDemoChatController(
     renameGroup: () => undefined,
     addMembers: () => undefined,
     removeMember: () => undefined,
+    setAdmin(conversationId, userId, admin) {
+      set(take(state, { changeId: next(), type: 'members.admin', conversationId, userId, admin }));
+    },
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = more.messageId ?? next();
       set(
@@ -688,6 +724,7 @@ export function createDemoChatController(
           body,
           media: [...media],
           card,
+          location: more.location ?? null,
           replyTo,
           mentions: [...(more.mentions ?? [])],
           announcement: more.announcement ?? false,
@@ -697,13 +734,37 @@ export function createDemoChatController(
       );
       return messageId;
     },
-    forward(messageId, conversationIds) {
-      const changes = forwardsOf(state, messageId, conversationIds, next, now());
+    forward(messageIds, conversationIds) {
+      const changes = forwardsOf(state, messageIds, conversationIds, next, now());
       if (changes.length > 0) set(changes.reduce(take, state));
       return changes.map((change) => change.messageId);
     },
     pin: (messageId, pinned) =>
       set(take(state, { changeId: next(), type: 'message.pin', messageId, pinned })),
+    star(messageIds, starred) {
+      const changes = messageIds.map((messageId): ChatChange => ({
+        changeId: next(),
+        type: 'message.star',
+        messageId,
+        starred,
+      }));
+      set(changes.reduce(take, state));
+    },
+    keepTop: (conversationId, top) =>
+      set(take(state, { changeId: next(), type: 'top', conversationId, top })),
+    removeAll(messageIds) {
+      const changes = messageIds.map((messageId): ChatChange => ({
+        changeId: next(),
+        type: 'message.delete',
+        messageId,
+      }));
+      set(changes.reduce(take, state));
+    },
+    findDay: (conversationId, day) =>
+      Promise.resolve({
+        ok: true,
+        value: { message: heldDay(state, conversationId, storeDayStart(day)) ?? null },
+      }),
     markUnread: (conversationId, marked) =>
       set(take(state, { changeId: next(), type: 'unread', conversationId, marked })),
     setActive: () => undefined,

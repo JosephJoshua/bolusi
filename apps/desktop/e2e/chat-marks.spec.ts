@@ -110,20 +110,21 @@ for (const [width, height] of [
     await check(page, `pins-${size}`);
     const nota = room.getByTestId('desktop.chat.message').filter({ hasText: 'Mohon cetak ulang' });
     await nota.getByTestId('desktop.chat.more').click();
+    await page.getByRole('menuitem', { name: 'Lainnya' }).click();
     await page.getByRole('menuitem', { name: 'Sematkan' }).click();
     await expect(page.getByRole('dialog')).toContainText('Ganti pesan yang disematkan?');
     await check(page, `pins-full-${size}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Ganti', exact: true }).click();
     await expect(pins).toContainText('Mohon cetak ulang');
-    // Taken off by a slip of the hand, it is put back; the note covers neither list nor field.
+    // Taken off by a slip of the hand, it is put back; the note is over the list of chats.
     await page.getByTestId('desktop.chat.pinRemove').click();
     await expect(pins).not.toContainText('Mohon cetak ulang');
     const toast = page.getByTestId('toast');
     await expect(toast).toContainText('Sematan dilepas.');
     await check(page, `unpinned-${size}`);
-    const field = await room.getByRole('textbox').boundingBox();
+    const beside = await room.boundingBox();
     const said = await toast.boundingBox();
-    expect(said!.y + said!.height).toBeLessThan(field!.y - 200);
+    expect(said!.x + said!.width).toBeLessThanOrEqual(beside!.x);
     await toast.getByRole('button', { name: 'Batalkan' }).click();
     await expect(pins).toContainText('Mohon cetak ulang');
 
@@ -132,6 +133,7 @@ for (const [width, height] of [
       .getByTestId('desktop.chat.message')
       .filter({ hasText: 'Rp\u00a085.000 sebuah' });
     await own.getByTestId('desktop.chat.more').click();
+    await page.getByRole('menuitem', { name: 'Lainnya' }).click();
     await page.getByRole('menuitem', { name: 'Info pesan' }).click();
     await expect(page.getByTestId('desktop.chat.messageInfo.read')).toContainText('Dibaca (2)');
     await expect(page.getByTestId('desktop.chat.messageInfo.waiting')).toContainText('Joseph');

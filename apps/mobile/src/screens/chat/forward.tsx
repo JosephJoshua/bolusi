@@ -2,7 +2,7 @@
 import { faceOf } from '@bolusi/device/models/chat/rules';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
-import { forwardTargets, type ChatNames } from '@bolusi/device/models/chat/words';
+import { chosenTitles, forwardTargets, type ChatNames } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
 import { useStaffChatPicker } from '@bolusi/modules/screen-kit';
 import { CHAT_FORWARD_MAX } from '@bolusi/schemas';
@@ -77,6 +77,7 @@ export function ForwardSheet({
         clearLabel={t('core.action.clearSearch')}
         testID="chat-forward-search"
       />
+      <ChosenChats titles={chosenTitles(state, names, chosen, now)} testID="chat-forward-chosen" />
       <View style={styles.list}>
         {targets.length === 0 ? (
           <Text style={styles.empty}>{t('auth.chat.forward.empty')}</Text>
@@ -109,8 +110,24 @@ export function ForwardSheet({
   );
 }
 
+/** Who it goes to, over the list: a search hides the ticked rows, and the button only counts them. */
+export function ChosenChats({
+  titles,
+  testID,
+}: {
+  readonly titles: string;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  return titles === '' ? null : (
+    <Text style={styles.chosen} accessibilityLiveRegion="polite" testID={testID}>
+      {t('auth.chat.forward.chosen', { names: titles })}
+    </Text>
+  );
+}
+
 const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg, paddingTop: space.sm },
+  chosen: { ...type.bodySm, color: color.text, paddingTop: space.sm },
   empty: { ...type.body, color: color.textMuted, padding: space.lg, textAlign: 'center' },
   foot: { gap: space.sm },
   note: { ...type.bodySm, color: color.textMuted },

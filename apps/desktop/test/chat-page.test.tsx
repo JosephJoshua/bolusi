@@ -154,7 +154,7 @@ describe('nothing being written is dropped unasked', () => {
     const shown = () => screen.getByTestId(`${T}.room`).dataset['conversation'];
     open(DEMO_CHAT_DIRECT);
     expect(shown()).toBe(DEMO_CHAT_GROUP);
-    fireEvent.click(screen.getByRole('button', { name: 'Lanjutkan merekam' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jangan hapus' }));
     // Another place of the app asks the same.
     const elsewhere = vi.fn();
     act(() => (guard.mock.lastCall![0] as (go: () => void) => void)(elsewhere));
@@ -464,6 +464,7 @@ it('a message sent on whose original was deleted is only thrown away, never sent
       body: 'Nomor rekening toko',
       media: [],
       card: null,
+      location: null,
       replyTo: null,
       mentions: [],
       announcement: false,

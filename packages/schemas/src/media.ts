@@ -105,10 +105,22 @@ export const VOICE_NOTE_MAX_SECONDS = 300;
 export const AUDIO_MAX_SIZE_BYTES = 8 * 1024 * 1024;
 
 /**
- * A document sent in the staff chat (docs/product-scope.md "Internal chat"): a PDF, kept and
- * uploaded as it is. Never part of a signed `mediaRef`: it rides a chat message, not an op.
+ * A document sent in the staff chat (docs/product-scope.md "Internal chat"): a PDF, an Office file
+ * or plain text, kept and uploaded as it is. Never one that runs or can hold a program: no app, no
+ * web page or SVG, no archive, no Office file with macros, and no old PowerPoint (ppt), whose macros
+ * cannot be told from its slides. Never part of a signed `mediaRef`: it
+ * rides a chat message, not an op.
  */
-export const DOCUMENT_MIMES = ['application/pdf'] as const;
+export const DOCUMENT_MIMES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/csv',
+  'text/plain',
+] as const;
 export const zDocumentMime = z.enum(DOCUMENT_MIMES);
 export type DocumentMime = z.infer<typeof zDocumentMime>;
 
@@ -144,7 +156,65 @@ export const MEDIA_EXTENSION: Readonly<Record<MediaMime, string>> = {
   'audio/mp4': 'm4a',
   'audio/webm': 'weba',
   'application/pdf': 'pdf',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'text/csv': 'csv',
+  'text/plain': 'txt',
 };
+
+/** The kinds of document a person knows apart, whichever Office version wrote the file. */
+export type DocumentKind = 'pdf' | 'sheet' | 'text' | 'words' | 'slides';
+export function documentKind(mime: DocumentMime): DocumentKind {
+  switch (MEDIA_EXTENSION[mime]) {
+    case 'xlsx':
+    case 'xls':
+    case 'csv':
+      return 'sheet';
+    case 'docx':
+    case 'doc':
+      return 'words';
+    case 'pptx':
+      return 'slides';
+    case 'txt':
+      return 'text';
+    default:
+      return 'pdf';
+  }
+}
+
+/**
+ * Which document a chosen file is, by the end of its name, else by the type its app gave it; null
+ * for one that is not sent in chat. What it really is, its bytes say (core `isDocumentContent`).
+ */
+export function documentMimeOf(name: string, mime?: string | null): DocumentMime | null {
+  const end = name.trim().toLowerCase();
+  const named = DOCUMENT_MIMES.find((known) => end.endsWith(`.${MEDIA_EXTENSION[known]}`));
+  return named ?? (typeof mime === 'string' && isDocumentMime(mime) ? mime : null);
+}
+
+// Marks a name may not hold: ones that break a path, that no screen draws, and that turn the
+// reading direction, by which "nota\u202Efdp.exe" would read as a PDF.
+
+const NOT_IN_A_NAME = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+
+/** A document's name, safe to save a file under, ending as its type does. */
+export function documentName(name: string, mime: DocumentMime, most: number): string {
+  const extension = `.${MEDIA_EXTENSION[mime]}`;
+  const clean = name
+    .replace(NOT_IN_A_NAME, '')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .trim()
+    .replace(/^\.+/, '');
+  const bare = clean.toLowerCase().endsWith(extension) ? clean.slice(0, -extension.length) : clean;
+  const kept = [...bare].reduce(
+    (all, char) => (all.length + char.length > most - extension.length ? all : all + char),
+    '',
+  );
+  return `${kept.trim() || 'Dokumen'}${extension}`;
+}
 
 /**
  * A video clip's cap: a 60 s ownership video at 720p is about 15 to 25 MB from a phone or a
@@ -215,9 +285,9 @@ export type ThumbnailRef =
       readonly mediaId: string;
       readonly sha256: string;
       /**
-       * A picture, or a voice note or a document the same checked download fetches for its player
-       * or for the app that opens it.
+       * A picture, or a voice note, a clip or a document the same checked download fetches for its
+       * player or for the app that opens it.
        */
-      readonly mime: MediaRefMime | AudioMime | DocumentMime;
+      readonly mime: MediaMime;
     }
   | { readonly kind: 'legacy'; readonly mediaId: string };

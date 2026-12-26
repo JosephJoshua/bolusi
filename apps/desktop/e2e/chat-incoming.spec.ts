@@ -122,8 +122,8 @@ for (const [width, height] of [
     const pictures = await drawPictures(page, dataDir, 12);
     const pdf = path.join(dataDir, 'Nota supplier.pdf');
     writeFileSync(pdf, '%PDF-1.4\n%%EOF\n');
-    const sheet = path.join(dataDir, 'stok.xlsx');
-    writeFileSync(sheet, 'PK');
+    const program = path.join(dataDir, 'hadiah.exe');
+    writeFileSync(program, 'MZ');
 
     // Let go where nothing takes it, a file does nothing: the app stays.
     await (await drag(page, pictures.slice(0, 1), { x: 500, y: 300 })).drop();
@@ -164,9 +164,11 @@ for (const [width, height] of [
     await pointerAway(page);
     await check(page, `staged-${size}`);
 
-    // Neither a picture nor a PDF is refused; a PDF beside photos too.
-    await (await drag(page, [sheet], middle)).drop();
-    await expect(page.getByTestId('desktop.chat.photo.note')).toContainText('Hanya foto');
+    // A kind the chat does not send is refused; a document beside photos too.
+    await (await drag(page, [program], middle)).drop();
+    await expect(page.getByTestId('desktop.chat.photo.note')).toContainText(
+      'Hanya foto, video, dan dokumen',
+    );
     await (await drag(page, [pdf], middle)).drop();
     await expect(page.getByTestId('desktop.chat.photo.note')).toContainText('satu per satu');
 

@@ -80,11 +80,16 @@ import {
 } from './import.js';
 import { attachMediaToOperation } from './queue.js';
 import {
+  CHAT_VIDEO_MAX_SECONDS,
+  chatVideoTrouble,
   isAudioMime,
   isDocumentMime,
   MEDIA_EXTENSION,
+  type ChatVideo,
+  type ChatVideoTrouble,
   type DocumentRef,
   type MediaRef,
+  type VideoMime,
   type VoiceRef,
 } from '@bolusi/schemas';
 import {
@@ -98,6 +103,7 @@ import { type PadSize, type SignatureStroke } from './signature-png.js';
 import { createMediaTriggers, type MediaTriggers } from './triggers.js';
 import type { AppStatePort, NetInfoPort } from '../bootstrap/triggers.js';
 import type { MediaClientTransport } from './transport.js';
+import { clipLengthMs } from './video-length.js';
 
 /** Cap on the retained surfacing buffer — a device running for a week must not grow it unbounded. */
 const SURFACE_BUFFER_MAX = 100;
@@ -171,7 +177,13 @@ export type KeptVoice = Pick<VoiceRef, 'mediaId' | 'sha256' | 'mime' | 'sizeByte
 export type KeptDocument = Pick<DocumentRef, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes'>;
 
 /** Why a chosen document was not kept: it is too big to send, or it could not be stored. */
-export type DocumentKeeping = KeptDocument | 'tooLarge' | 'notKept';
+/** A clip already on the device, kept for sending, or why it is not. */
+export type VideoKeeping =
+  | Pick<ChatVideo, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes' | 'durationMs'>
+  | ChatVideoTrouble
+  | 'videoNotKept';
+
+export type DocumentKeeping = KeptDocument | 'tooLarge' | 'notKept' | 'notWhole';
 
 export interface MediaClient {
   start(): Promise<MediaStartReport>;
@@ -210,6 +222,14 @@ export interface MediaClient {
    * message to name.
    */
   keepPickedDocument(identity: CaptureIdentity, picked: PickedDocument): Promise<DocumentKeeping>;
+  /**
+   * Keeps a clip the person already had, from a copy in the cache, which is gone afterwards. Its
+   * length is read from the file where whoever handed it over does not say.
+   */
+  keepSavedVideo(
+    identity: CaptureIdentity,
+    clip: { readonly uri: string; readonly mime: VideoMime; readonly durationMs: number | null },
+  ): Promise<VideoKeeping>;
   /** The same for a document handed over as bytes (base64), as the PC's window does. */
   keepDocument(identity: CaptureIdentity, file: VoiceClipBytes): Promise<DocumentKeeping>;
   /** 04 §5.1 step 5 — the command runtime's attach. Task 25 drives it from a real command. */
@@ -434,9 +454,44 @@ class MediaClientImpl implements MediaClient {
     const outcome = await importDocument(this.importDeps(identity), picked).catch(() => null);
     if (outcome === null) return 'notKept';
     if (outcome.kind === 'refused_too_large') return 'tooLarge';
+    if (outcome.kind === 'refused_content') return 'notWhole';
     if (outcome.kind !== 'imported') return 'notKept';
     const { mediaId, sha256, mime, sizeBytes } = outcome.ref;
     return { mediaId, sha256, mime, sizeBytes };
+  }
+
+  async keepSavedVideo(
+    identity: CaptureIdentity,
+    clip: { readonly uri: string; readonly mime: VideoMime; readonly durationMs: number | null },
+  ): Promise<VideoKeeping> {
+    const { files } = this.deps;
+    const drop = (): Promise<void> => files.deleteFile(clip.uri).catch(() => undefined);
+    try {
+      const sizeBytes = await files.sizeOf(clip.uri);
+      const durationMs =
+        clip.durationMs ??
+        (await clipLengthMs((from, length) => files.readChunk(clip.uri, from, length), sizeBytes));
+      const trouble = chatVideoTrouble({ mime: clip.mime, sizeBytes, durationMs });
+      if (trouble !== null || durationMs === null) {
+        await drop();
+        return trouble ?? 'notVideo';
+      }
+      const outcome = await importVideo(this.importDeps(identity), clip);
+      if (outcome.kind === 'refused_too_large') return 'videoTooLarge';
+      if (outcome.kind !== 'imported') return 'videoNotKept';
+      const { mediaId, sha256 } = outcome.ref;
+      const most = CHAT_VIDEO_MAX_SECONDS * 1000;
+      return {
+        mediaId,
+        sha256,
+        mime: clip.mime,
+        sizeBytes: outcome.ref.sizeBytes,
+        durationMs: Math.min(Math.max(1, Math.round(durationMs)), most),
+      };
+    } catch {
+      await drop();
+      return 'videoNotKept';
+    }
   }
 
   keepDocument(identity: CaptureIdentity, file: VoiceClipBytes): Promise<DocumentKeeping> {

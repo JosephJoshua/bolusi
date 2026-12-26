@@ -38,10 +38,16 @@ export interface EmptyStateProps {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  root: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: space.lg,
+    paddingHorizontal: space.xl,
+  },
   title: { ...type.heading, color: color.text, textAlign: 'center', marginTop: space.lg },
   hint: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginTop: space.sm },
-  cta: { marginTop: space.xl, alignSelf: 'stretch' },
+  cta: { marginTop: space.lg, alignSelf: 'stretch' },
 });
 
 export function EmptyState({

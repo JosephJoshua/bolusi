@@ -85,8 +85,8 @@ export const expoLocationPort: LocationPort = {
 };
 
 /**
- * "Absen" asks here, in context, the one place the app needs the device's location (owner decision
- * 2026-12-10). Once allowed, the watcher above starts, and `fix` takes one fresh reading for the
+ * "Absen" (owner decision 2026-12-10) and "Kirim lokasi saya" in a chat ask here, in context, the
+ * only places the app needs the device's location. Once allowed, the watcher above starts, and `fix` takes one fresh reading for the
  * clock about to be recorded, which `getBestFix` then stamps on its op. It never holds the clock up
  * for long: whatever has not come by `timeoutMs` is left out, and the clock is recorded without it.
  */

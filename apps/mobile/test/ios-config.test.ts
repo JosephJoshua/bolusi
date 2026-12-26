@@ -67,7 +67,7 @@ const REQUIRED_IOS_USAGE_DESCRIPTIONS: Record<string, Readonly<Record<string, st
   // Foreground only — `ports/location.ts` reads a foreground grant, never `Always`.
   'expo-location': {
     NSLocationWhenInUseUsageDescription:
-      'Izinkan aplikasi menggunakan lokasi untuk mencatat tempat absen dan pekerjaan.',
+      'Izinkan aplikasi menggunakan lokasi untuk mencatat tempat absen dan pekerjaan, dan mengirim lokasi Anda di chat.',
   },
   // Photos, and the ownership video with its sound.
   'expo-camera': {
@@ -77,7 +77,8 @@ const REQUIRED_IOS_USAGE_DESCRIPTIONS: Record<string, Readonly<Record<string, st
   },
   // The store logo, picked from the gallery (repair print settings).
   'expo-image-picker': {
-    NSPhotoLibraryUsageDescription: 'Izinkan aplikasi membuka galeri untuk memilih logo toko.',
+    NSPhotoLibraryUsageDescription:
+      'Izinkan aplikasi membuka galeri untuk memilih logo toko, foto, dan video.',
     NSCameraUsageDescription: 'Izinkan aplikasi menggunakan kamera untuk mengambil foto dan video.',
   },
 };
@@ -107,6 +108,7 @@ interface PrebuildExp {
   readonly ios?: {
     readonly bundleIdentifier?: string;
     readonly infoPlist?: Record<string, unknown>;
+    readonly entitlements?: Record<string, unknown>;
   };
   readonly plugins?: readonly unknown[];
 }
@@ -212,6 +214,19 @@ describe('iOS usage descriptions (task 87): the generated Info.plist carries del
         `${key} is declared but the app never requests it — set it \`false\` in app.config.ts (autolinked default re-adds it otherwise)`,
       ).toBeUndefined();
     }
+  });
+
+  test('keeping a photo or a video from the chat asks to add to Photos, in Indonesian', () => {
+    // `modules/sent-files` is a local module, so it is in no dependency list above.
+    expect(infoPlist['NSPhotoLibraryAddUsageDescription']).toBe(
+      'Izinkan aplikasi menyimpan foto dan video dari chat ke galeri.',
+    );
+  });
+
+  test('the share extension hands over through the app group', () => {
+    expect(exp.ios?.entitlements?.['com.apple.security.application-groups']).toEqual([
+      'group.com.bolusi.app',
+    ]);
   });
 
   test('no shipped usage description is a library English default', () => {

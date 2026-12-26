@@ -6,3 +6,12 @@ export function openLink(url: string): void {
   if (heldInPractice('message')) return;
   window.open(url, '_blank', 'noopener');
 }
+
+/** Shows a file in a tab of its own; false where the browser held it back. */
+export function openInTab(file: Blob): boolean {
+  if (heldInPractice('message')) return true;
+  const url = URL.createObjectURL(file);
+  // Kept a while: the new tab reads it after this returns.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return window.open(url, '_blank') !== null;
+}

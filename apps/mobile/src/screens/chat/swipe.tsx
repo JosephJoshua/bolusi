@@ -19,15 +19,18 @@ const DISC = 36;
 
 export function SwipeToReply({
   onReply,
+  still = false,
   children,
 }: {
   /** Absent for a line that cannot be answered: the row then never moves. */
   readonly onReply: (() => void) | undefined;
+  /** The row stays where it is; what it holds is not drawn anew as this changes. */
+  readonly still?: boolean;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const x = useRef(new Animated.Value(0)).current;
   const reply = useRef(onReply);
-  reply.current = onReply;
+  reply.current = still ? undefined : onReply;
   const past = useRef(false);
   // In a browser the press of what lies under the finger arrives as a click after the release,
   // whoever took the touch: the click that ends a swipe stops here.

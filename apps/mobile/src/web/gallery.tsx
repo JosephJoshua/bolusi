@@ -108,7 +108,14 @@ import {
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, AheadDemo, ReportsDemo } from './assistant-demo.js';
-import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat, demoJpeg } from './chat-demo.js';
+import {
+  CHAT_DEMO_STATES,
+  ChatDemo,
+  createDemoShellChat,
+  demoJpeg,
+  demoPersonPhotos,
+  DEMO_PHOTO_PICKER,
+} from './chat-demo.js';
 import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -471,6 +478,7 @@ function AppMode({
   );
   // "Switch user" works: any PIN opens the chosen person, who acts on the same demo tickets.
   const [current, setCurrent] = useState(session);
+  const personPhotos = useMemo(() => demoPersonPhotos(current?.userId ?? ''), [current?.userId]);
   const [setupPending, setSetupPending] = useState(setup);
   // `?store=warehouse` or `?store=warehouse_only` shows what a Gudang offers.
   const [deviceInfo, setDeviceInfo] = useState(() =>
@@ -609,6 +617,8 @@ function AppMode({
       assistant={assistant}
       overview={overview}
       chat={chat}
+      personPhotos={personPhotos}
+      personPhotoPicker={DEMO_PHOTO_PICKER}
       staff={staff}
     />
   );

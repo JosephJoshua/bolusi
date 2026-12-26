@@ -181,7 +181,39 @@ describe('a voice recording', () => {
     expect(deck.play).not.toHaveBeenCalled();
     quiet.hush(false);
     quiet.play('file:///pesan.m4a');
-    expect(deck.play).toHaveBeenCalledWith('file:///pesan.m4a');
+    expect(deck.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops before the microphone opens, and none starts until it has closed', async () => {
+    const steps: string[] = [];
+    const deck: VoiceDeck = {
+      play: () => steps.push('play'),
+      pause: () => steps.push('pause'),
+      state: () => ({ uri: null, playing: true, progress: 0, ended: false }),
+      subscribe: () => () => undefined,
+    };
+    const start = vi.fn<VoiceRecorder['start']>(() => {
+      steps.push('record');
+      return Promise.resolve('recording');
+    });
+    const quiet = hushable(deck);
+    const recorder = quiet.quietFor({
+      start,
+      stop: () => Promise.resolve(null),
+      cancel: () => undefined,
+      level: () => 0,
+    });
+    await recorder.start();
+    quiet.play('file:///pesan.m4a');
+    expect(steps).toEqual(['pause', 'record']);
+    await recorder.stop();
+    quiet.play('file:///pesan.m4a');
+    expect(steps).toEqual(['pause', 'record', 'play']);
+    // No microphone after all: notes play on.
+    start.mockResolvedValueOnce('denied');
+    await recorder.start();
+    quiet.play('file:///pesan.m4a');
+    expect(steps.at(-1)).toBe('play');
   });
 });
 

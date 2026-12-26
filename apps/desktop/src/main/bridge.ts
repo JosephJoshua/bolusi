@@ -129,6 +129,19 @@ export interface MediaBridge {
   choose(kind: 'camera' | 'microphone', choice: MediaInputChoice | null): Promise<void>;
 }
 
+/** What became of a sent file handed to this PC. */
+export type SentFileOutcome = 'opened' | 'saved' | 'cancelled' | 'noApp' | 'failed';
+
+/** A file sent in the chat, handed to the program that opens it or to a place the person picks. */
+export interface SentFilesBridge {
+  /** Opens a copy in the PC's own program for its kind. */
+  open(name: string, bytes: Uint8Array): Promise<SentFileOutcome>;
+  /** Asks where to save it, in Windows' own window. */
+  saveAs(name: string, bytes: Uint8Array): Promise<SentFileOutcome>;
+  /** The person locked or left: the opened copies are deleted. */
+  clear(): Promise<void>;
+}
+
 export interface DesktopBridge {
   readonly printers: PrintersBridge;
   readonly media: MediaBridge;
@@ -136,6 +149,8 @@ export interface DesktopBridge {
   readonly window: WindowBridge;
   readonly startup: StartupBridge;
   readonly core: CoreBridge;
+  /** The web app has none: a browser downloads. */
+  readonly sentFiles?: SentFilesBridge;
   /** A browser's notifications: the web app gives its window this; the PC app has none. */
   readonly browserPush?: BrowserPushBridge;
 }
