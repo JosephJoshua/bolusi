@@ -227,7 +227,9 @@ describe('Jual: paying', () => {
     await pickCustomer('Benny Kambu');
     fireEvent.click(await screen.findByTestId(`${CART}.bon.toggle`));
     await waitFor(() => expect(at(`${CART}.bon.amount`)).toHaveProperty('value', '320.000'));
-    expect(at(CART).textContent!.match(/Dibayar sekarang/g)).toHaveLength(1);
+    // Nothing is paid now, so only what goes on bon is said, once.
+    expect(at(CART).textContent!.match(/Jadi bon Rp/g)).toHaveLength(1);
+    expect(at(CART).textContent).not.toContain('Dibayar sekarang');
     expect(at(`${CART}.save`)).toHaveProperty('disabled', false);
     press(`${CART}.save`);
     const done = await screen.findByTestId(`${CART}.done`);

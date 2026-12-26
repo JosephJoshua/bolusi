@@ -252,7 +252,7 @@ export interface SaleAfterReturns {
   /** "Retur barang", "Tukar barang" or both. */
   readonly label: string;
   readonly returned: number;
-  /** The sale's total less everything that came back. */
+  /** What is still billed: the total less what came back and what an owner took off. */
   readonly left: number;
   /** Paid for what came back and still to be given to the customer; 0 when nothing waits. */
   readonly toGiveBack: number;
@@ -260,16 +260,15 @@ export interface SaleAfterReturns {
 
 /** Null for a sale nothing came back from, and for a cancelled one, which stands for nothing. */
 export function saleAfterReturns(
-  total: number,
   returns: readonly Pick<SaleReturnRow, 'exchange' | 'amount'>[],
-  { cancelled, giveBack }: Pick<SaleCancel, 'cancelled' | 'giveBack'>,
+  { cancelled, giveBack, left }: Pick<SaleCancel, 'cancelled' | 'giveBack' | 'left'>,
 ): SaleAfterReturns | null {
   if (returns.length === 0 || cancelled !== null) return null;
   const returned = returns.reduce((sum, row) => sum + row.amount, 0);
   return {
     label: returnsTitle(returns),
     returned,
-    left: total - returned,
+    left,
     toGiveBack: giveBack === null ? 0 : giveBack.cashTotal + giveBack.other,
   };
 }
