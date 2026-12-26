@@ -1028,13 +1028,18 @@ export function arrangeTicketActions(
  * asks one to.
  */
 export function downPaymentAction(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment' | 'quoteTotal'> &
+  ticket: Pick<
+    TicketSummaryRow,
+    'location' | 'outAt' | 'outcome' | 'downPayment' | 'paymentsReadable' | 'quoteTotal'
+  > &
     Partial<Pick<TicketDetailRow, 'claimOfTicketId'>>,
   can: RepairAbilities,
 ): 'record' | 'correct' | null {
   // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit;
   // once let go of (Lepas HP) it stays with the store as it is.
   if (ticket.location !== 'in_store') return null;
+  // Whether one was recorded already is not known.
+  if (!ticket.paymentsReadable) return null;
   // The counter asks an owner to fix it (repair approval-kinds.ts).
   if (ticket.downPayment !== null) return can.correctDownPayment || can.intake ? 'correct' : null;
   // Nothing to pay ahead for on a free warranty claim.
@@ -1065,7 +1070,13 @@ export function ticketMoneyTarget(
 export function ticketMoneyActions(
   ticket: Pick<
     TicketSummaryRow,
-    'location' | 'outcome' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
+    | 'location'
+    | 'outcome'
+    | 'cancelFee'
+    | 'quoteTotal'
+    | 'reduced'
+    | 'downPayment'
+    | 'paymentsReadable'
   >,
   hasPermission: (permission: string) => boolean,
 ): {
@@ -1464,16 +1475,23 @@ export interface Balance {
 /** What a servisan's balance is read from. */
 export type BalancedTicket = Pick<
   TicketSummaryRow,
-  'outcome' | 'location' | 'cancelFee' | 'quoteTotal' | 'reduced' | 'downPayment'
+  | 'outcome'
+  | 'location'
+  | 'cancelFee'
+  | 'quoteTotal'
+  | 'reduced'
+  | 'downPayment'
+  | 'paymentsReadable'
 >;
 
 /**
  * What is left to pay on the bill, or what goes back, given what was paid so far. Null while there
  * is none to say: the work is open and not priced yet, so a DP is only held; or an owner let the
  * phone go (Lepas HP), so nothing is owed and the DP stays. A lost phone is charged nothing: all
- * that was paid on it goes back.
+ * that was paid on it goes back. Null too for a reader who may not read what was paid.
  */
 export function ticketBalance(ticket: BalancedTicket): Balance | null {
+  if (!ticket.paymentsReadable) return null;
   const paid = ticket.downPayment ?? 0;
   if (ticket.location === 'released') return null;
   if (ticket.location === 'lost') return paid > 0 ? { kind: 'refund', amount: paid } : null;
@@ -1488,7 +1506,10 @@ export function quoteBalance(total: number, paid: number): Balance | null {
   return total <= 0 ? null : balanceAfterDownPayment(total, paid);
 }
 
-/** What the customer still owes on a phone they took home (Bayar nanti, bon); 0 for any other. */
+/**
+ * What the customer still owes on a phone they took home (Bayar nanti, bon); 0 for any other, and
+ * for a reader who may not read what was paid.
+ */
 export function owedAfterPickup(ticket: BalancedTicket): number {
   const balance = ticket.location === 'returned' ? ticketBalance(ticket) : null;
   return balance?.kind === 'due' ? balance.amount : 0;
@@ -1560,7 +1581,10 @@ export function paidLabelKey(
 
 /** Why an open down payment step can no longer finish: what it would do is no longer offered. */
 export function downPaymentStale(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment' | 'quoteTotal'> &
+  ticket: Pick<
+    TicketSummaryRow,
+    'location' | 'outAt' | 'outcome' | 'downPayment' | 'paymentsReadable' | 'quoteTotal'
+  > &
     Partial<Pick<TicketDetailRow, 'claimOfTicketId'>>,
   can: RepairAbilities,
   mode: 'record' | 'correct',

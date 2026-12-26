@@ -61,6 +61,42 @@ function serverAnswering(status: number, body: unknown) {
 /** Text without spaces: amounts put "Rp" and the figure apart. */
 const squashed = (el: HTMLElement): string => el.textContent!.replace(/\s/g, '');
 
+describe('what the store tells the customer first', () => {
+  test('a phone to be asked about says to contact the store, never why', async () => {
+    const asked: PublicRepairStatus = {
+      ...IN_REPAIR,
+      status: 'repaired',
+      pendingPrices: [],
+      contactFirst: true,
+    };
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, asked)} />);
+    expect(await screen.findByText('Mohon hubungi toko sebelum datang.')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/siap diambil|tidak ditemukan/i);
+  });
+
+  test('the slip of a phone back for a warranty claim leads to the claim', async () => {
+    const claimed: PublicRepairStatus = {
+      ...IN_REPAIR,
+      status: 'returned',
+      returnedAt: Date.UTC(2026, 9, 27, 8),
+      claimCode: 'P3QWX8ZK2MNA',
+    };
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, claimed)} />);
+    const line = await screen.findByTestId('status-claim-here');
+    expect(line.textContent).toContain('HP ini sedang di toko untuk klaim garansi.');
+    expect(line.querySelector('a')!.getAttribute('href')).toBe('/c/P3QWX8ZK2MNA');
+    cleanup();
+    render(
+      <StatusPage
+        code="K7M2Q9XA4BRS"
+        fetcher={serverAnswering(200, { ...claimed, claimCode: null })}
+      />,
+    );
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByTestId('status-claim-here')).toBeNull();
+  });
+});
+
 describe('a servisan in the store', () => {
   test('shows the technician’s note in plain words when the server wrote one', async () => {
     const explanation = 'Layar HP Anda perlu diganti dan sparepartnya sedang dipesan.';

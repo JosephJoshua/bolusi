@@ -1153,6 +1153,8 @@
     "repairWorks": "The repaired part works"
   },
   "customerPage": {
+    "claimHere": "This phone is at the store for a warranty claim.",
+    "claimOpen": "See the claim status",
     "title": "Repair status",
     "reference": "Repair {number}",
     "step": {
@@ -1168,6 +1170,7 @@
       "finished": "Repair finished"
     },
     "hint": {
+      "contactFirst": "Please contact the store before you come.",
       "estimate": "Expected by {date}",
       "ready": "Please bring the slip when you collect it.",
       "cancelled": "You can collect your phone at the store.",

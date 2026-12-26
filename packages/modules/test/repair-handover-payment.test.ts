@@ -27,7 +27,7 @@ import {
 } from '../src/repair/flows.js';
 import { readCustomerStatus } from '../src/repair/customer-status.js';
 import { handoverSlip } from '../src/repair/print.js';
-import type { TicketDetailRow } from '../src/repair/queries.js';
+import type { TicketDetailRow, TicketSummaryRow } from '../src/repair/queries.js';
 import {
   accessoriesBack,
   openRepairHarness,
@@ -612,6 +612,7 @@ describe('the DP once the phone went home', () => {
       outcome: 'repaired';
       outAt: null;
       downPayment: number;
+      paymentsReadable: boolean;
       deposit: null;
       quoteTotal: number;
     };
@@ -717,6 +718,32 @@ describe('money after the phone went home', () => {
   const document = (ticketId: string) => ({ kind: 'repair.ticket', id: ticketId, label: 'x' });
   const may = (harness: RepairHarness, userId: string) => (permission: string) =>
     harness.hasPermission(userId, permission);
+
+  test('a paid servisan is no debt to a technician, who may not read what was paid', async () => {
+    h = await openRepairHarness(7609);
+    const ticketId = await repaired(h);
+    await h.run(
+      'returnDevice',
+      handover(h, ticketId, { payments: [{ account: 'cash', amount: TOTAL }] }),
+      h.cashierId,
+    );
+    const seenBy = async (userId: string) => {
+      const [listed] = (await h!.query('listTickets', { filter: { ids: [ticketId] } }, userId))
+        .rows as TicketSummaryRow[];
+      const [read] = (await h!.query('getTicket', { ticketId }, userId)).rows as TicketDetailRow[];
+      return [listed!, read!];
+    };
+    for (const row of await seenBy(h.cashierId)) {
+      expect(row).toMatchObject({ paymentsReadable: true, downPayment: TOTAL });
+      expect(ticketBalance(row)).toEqual({ kind: 'due', amount: 0 });
+    }
+    for (const row of await seenBy(h.technicianId)) {
+      expect(row).toMatchObject({ paymentsReadable: false, downPayment: null });
+      expect(ticketBalance(row)).toBeNull();
+      expect(owedAfterPickup(row)).toBe(0);
+      expect(rowBalance(row)).toBeNull();
+    }
+  });
 
   test('the counter gives back an overpayment, and the servisan reads paid in full again', async () => {
     h = await openRepairHarness(7601);

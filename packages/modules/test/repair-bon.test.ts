@@ -251,6 +251,9 @@ describe('a repaired phone on bon', () => {
 
     const { bonDueAt } = await terms(customerId);
     expect(bonDueAt).toBe(before.bonDueAt);
+    const read = async (id: string) =>
+      (await h.query('getTicket', { ticketId: id }, h.cashierId)).rows[0] as TicketDetailRow;
+    expect((await read(ticketId)).bill).toEqual({ dueAt: before.bonDueAt });
     expect(await terms(customerId, bonDueAt!)).toMatchObject({
       bonLimit: 0,
       bonOwed: PRICE,
@@ -268,6 +271,9 @@ describe('a repaired phone on bon', () => {
     const next = await repaired(customerId);
     expect(await later(next, 0, h.ownerId)).toBeNull();
     expect(await terms(customerId)).toMatchObject({ bonOwed: PRICE, owed: 2 * PRICE });
+    // Nor does a limit given later make it one.
+    await h.sales('setCustomerBonLimit', { customerId, bonLimit: 1_000_000 }, h.ownerId);
+    expect((await read(next)).bill).toEqual({ dueAt: null });
   });
 
   test('a category without bon leaves the bon owed under the one before', async () => {
@@ -343,6 +349,9 @@ describe('a repaired phone on bon', () => {
     expect(again.since).toBeGreaterThanOrEqual(first.since + 40 * DAY);
     const { bonDueAt, bonDays } = await terms(customerId);
     expect(bonDueAt).toBe(storeDayBounds(again.since).end + bonDays * DAY - 1);
+    // The servisan and its nota say the same day as Kas and Pelanggan.
+    const { rows } = await h.query('getTicket', { ticketId }, h.cashierId);
+    expect(rows[0]).toMatchObject({ handedOverAt: again.since, bill: { dueAt: bonDueAt } });
     expect(await money()).toMatchObject({ paid: 100_000 });
   });
 });

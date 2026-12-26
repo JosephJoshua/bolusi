@@ -11,6 +11,7 @@ import {
   formatTicketNumber,
   readCustomerStatus,
   statusCodeFor,
+  ticketsMessagedAt,
 } from '@bolusi/modules/repair';
 import { storeTime, type MediaRef } from '@bolusi/schemas';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
@@ -472,6 +473,61 @@ describe('a phone that is ready', () => {
     clock += MINUTE;
     await s.look();
     expect(templates()).toEqual(['servisan_siap_diambil']);
+  });
+
+  test('waits for the next open day when the store is closed, by its week or a closed date', async () => {
+    const s = await shop();
+    await repaired(s);
+    // 10 December 2026 is a Thursday.
+    await s.counter({
+      type: REPAIR_OP.storeClosureAdded,
+      entityType: 'repair_store_closure',
+      entityId: '01920000-0000-7000-8000-00000000c0a1',
+      payload: { fromDay: '2026-12-10', toDay: '2026-12-11', note: null },
+    });
+    clock += 3 * HOUR;
+    await s.look();
+    clock += DAY;
+    await s.look();
+    expect(whatsapp.sent).toEqual([]);
+    clock += DAY;
+    await s.look();
+    expect(templates()).toEqual(['servisan_siap_diambil']);
+  });
+
+  test('goes to the customer under the record they are kept under, and a stop on either holds', async () => {
+    const s = await shop();
+    const kept = '01920000-0000-7000-8000-00000000c0b1';
+    await s.counter(
+      {
+        type: 'repair.customer_registered',
+        entityType: 'repair_customer',
+        entityId: kept,
+        payload: { name: 'Ibu Ana Wanma', phone: '081355556666' },
+      },
+      {
+        ...s.onTicket('repair.customer_joined', { into: kept }),
+        entityType: 'repair_customer',
+        entityId: (
+          await db.selectFrom('repairTickets').select('customerId').executeTakeFirstOrThrow()
+        ).customerId,
+      },
+    );
+    await repaired(s);
+    clock += 3 * HOUR;
+    await s.look();
+    expect(whatsapp.sent.map(({ to, values }) => [to, values[0]])).toEqual([
+      ['6281355556666', 'Ibu Ana'],
+    ]);
+
+    const from = { tenantId: s.world.tenantId, storeId: s.world.storeId, writtenAt: clock };
+    const at = (number: string) =>
+      s.deps.forTenant(from.tenantId, (tdb) =>
+        ticketsMessagedAt(tdb as never, from, number, clock),
+      );
+    expect(await at('6281355556666')).toEqual([s.ticketId]);
+    expect(await stopIfAsked(s.deps, { ...from, from: '6281234567890', text: 'BERHENTI' })).toBe(1);
+    expect(await at('6281355556666')).toEqual([]);
   });
 
   test('says what the customer gets back when the deposit is above the bill', async () => {

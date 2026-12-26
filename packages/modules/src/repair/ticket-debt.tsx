@@ -4,12 +4,10 @@
 import { formatDayInText } from '@bolusi/i18n';
 
 import type { NamedBalance } from '../money/kas.js';
-import { bonDueAt } from '../sales/bon-due.js';
 import { tsales } from '../sales/i18n.js';
 import { owedAfterPickup } from './flows.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { TicketDetailRow } from './queries.js';
-import { useRepairQuery } from './runtime.js';
 
 export interface TicketDebt {
   readonly balance: NamedBalance;
@@ -25,28 +23,11 @@ export function useTicketDebt(
 ): TicketDebt | null {
   const owed = ticket === undefined ? 0 : owedAfterPickup(ticket);
   const owing = ticket !== undefined && owed > 0 ? ticket : null;
-  // A phone taken in for another store is billed to that store, never on a customer's bon.
-  const customerId = owing === null || owing.forStore !== null ? null : owing.customerId;
-  const ticketId = owing?.id ?? '';
-  // Bon or an owner's one-off word, as it was at the handover, whatever the limit is today.
-  const bon = useRepairQuery(
-    async (rt): Promise<{ readonly days: number } | null> => {
-      if (customerId === null || rt.sales === undefined) return null;
-      // Someone who may not read Jual only sees since when it is owed.
-      const { rows: bons } = await rt.sales
-        .query('customerBons', { customerId })
-        .catch(() => ({ rows: [] }));
-      if (!bons.some((row) => row.documentId === ticketId)) return null;
-      const terms = await rt.sales.query('handoverBon', { customerId, ticketId, now: now() });
-      const days = terms.rows[0]?.bonDays;
-      return days === undefined ? null : { days };
-    },
-    `ticketDebt:${ticketId}:${customerId ?? ''}`,
-  );
   if (owing === null) return null;
-  const since = owing.returnedAt ?? owing.updatedAt;
-  const terms = bon.status === 'ready' ? bon.data : null;
-  const due = terms === null ? null : bonDueAt(since, terms.days);
+  const since = owing.handedOverAt ?? owing.updatedAt;
+  // Bon, or an owner's one-off word, as it was at the handover, whatever the limit is today. A phone
+  // taken in for another store is billed to that store, never on a customer's bon.
+  const due = owing.forStore === null ? (owing.bill?.dueAt ?? null) : null;
   const overdue = due !== null && due < now();
   return {
     balance: {

@@ -1153,6 +1153,8 @@
     "repairWorks": "Bagian yang diperbaiki berfungsi"
   },
   "customerPage": {
+    "claimHere": "HP ini sedang di toko untuk klaim garansi.",
+    "claimOpen": "Lihat status klaim",
     "title": "Status servisan",
     "reference": "Servisan {number}",
     "step": {
@@ -1168,6 +1170,7 @@
       "finished": "Selesai diperbaiki"
     },
     "hint": {
+      "contactFirst": "Mohon hubungi toko sebelum datang.",
       "estimate": "Estimasi selesai {date}",
       "ready": "Mohon bawa nota saat mengambil HP.",
       "cancelled": "HP Anda bisa diambil di toko.",

@@ -1742,18 +1742,22 @@ export async function correctTicketDetailsHandler(
   const said: CustomerSaid = { name: ticket.customerName, phone: ticket.customerPhone };
   if (customerChanged) {
     const known = await findSameCustomer(ctx, customer);
-    if (known !== null && known.id !== ticket.customerId) {
+    // Joined into another record: theirs is no record this servisan alone may rename.
+    const joined = ticket.keptCustomerId !== ticket.customerId;
+    if (known !== null && known.id !== ticket.keptCustomerId) {
       // Moved to the customer the details name, the history says them as their record reads.
-      changes['customer'] = { name: known.name, phone: known.phone };
+      const record = (await ctx.query(getCustomerQuery, { customerId: known.id })).rows[0]!;
+      changes['customer'] = { name: record.name, phone: record.phone };
       changes['customerId'] = known.id;
-    } else {
+    } else if (known === null || !joined) {
       changes['customer'] = customer;
       // Spelled the way this record already is: renamed in place. Otherwise a shared record moves
       // this servisan to a new customer, made like at intake.
       const shared =
         known === null &&
-        (await ctx.query(countTicketsQuery, { filter: { customerId: ticket.customerId } })).rows[0]!
-          .count > 1;
+        (joined ||
+          (await ctx.query(countTicketsQuery, { filter: { customerId: ticket.customerId } }))
+            .rows[0]!.count > 1);
       if (shared) {
         const customerId = ctx.newId();
         changes['customerId'] = customerId;

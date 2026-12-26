@@ -2090,6 +2090,7 @@ type HandoverDialogProps = StepDialogProps & {
     | 'cancelFee'
     | 'reduced'
     | 'downPayment'
+    | 'paymentsReadable'
     | 'customerId'
     | 'customerPhone'
     | 'refunds'

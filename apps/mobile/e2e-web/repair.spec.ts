@@ -1981,3 +1981,22 @@ test('the approver of a cancel reads the fee and the DP going back, and why it w
   await expect(seen(page, 'repair.ticket.approval.primary')).toBeDisabled();
   await shoot(page, 'approve-cancel-held');
 });
+
+test('a Teknisi, who may not read payments, sees no debt on a servisan taken home', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=technician');
+  await toServisan(page);
+  await tap(page, 'repair.board.views.returned');
+  const row = page.getByTestId('repair.board.row.t-9');
+  await expect(row).toBeVisible();
+  await expect(page.getByTestId(/^repair\.board\.row\.[^.]+\.owed$/)).toHaveCount(0);
+  await expect(row).not.toContainText('Belum lunas');
+  await shoot(page, 'technician-returned-board');
+  await row.click();
+  await expect(page.getByTestId('repair.ticket.contentInner')).toBeVisible();
+  await expect(page.getByTestId('repair.ticket.unpaid')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.balance')).toHaveCount(0);
+  await expect(page.getByTestId('repair.ticket.debt')).toHaveCount(0);
+  await shoot(page, 'technician-returned');
+});

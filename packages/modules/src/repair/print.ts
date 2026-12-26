@@ -383,8 +383,8 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
 export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext): PrintDocument {
   const cancelled = ticket.outcome === 'cancelled';
   const meta = [tn('repair.slip.received', { date: paperDateTime(ticket.createdAt) })];
-  if (ticket.returnedAt !== null) {
-    meta.push(tn('repair.slip.returned', { date: paperDateTime(ticket.returnedAt) }));
+  if (ticket.handedOverAt !== null) {
+    meta.push(tn('repair.slip.returned', { date: paperDateTime(ticket.handedOverAt) }));
   }
   const fields = customerFields(ticket);
   if (ticket.technicianName !== null) {

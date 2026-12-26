@@ -54,7 +54,14 @@ import {
   type RecordedRepairType,
 } from './intake-options.js';
 import { approvedRequestIds } from '../approvals/permits.js';
-import { customerRecords, phoneOf, sameCustomerSql } from '../shared/same-customer.js';
+import {
+  customerContacts,
+  customerRecords,
+  phoneOf,
+  reachableSql,
+  sameCustomerSql,
+  type CustomerContact,
+} from '../shared/same-customer.js';
 import { highestRefusedCounter } from '../shared/refused-numbers.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
@@ -68,13 +75,13 @@ import { depositLeft, refundSplit } from '../money/rules.js';
 import { amountOwed, pricesOpen } from './flows.js';
 import { readyToCollect, standingOf, stepAllowed } from './machine.js';
 import type { MoneyDatabase } from '../money/schema.js';
-import { REPAIR_DOCUMENT_KIND } from './money-document.js';
+import { latestHandovers, REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { OutsideJob } from './outside-jobs.js';
 import { openStoreJob, storeJobHere, type StoreJobHere, type StoreJobOut } from './store-jobs.js';
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
 import { bonDueAt } from '../sales/bon-due.js';
-import { handoverBonTerms } from '../sales/queries.js';
+import { repairsOwed, termsOfCustomers } from '../sales/queries.js';
 import { deviceCode } from './ticket-number.js';
 import { DEFAULT_REMINDER_SETTINGS, type ReminderSettings } from './reminders.js';
 
@@ -134,8 +141,13 @@ export interface TicketSummaryRow {
   readonly cancelledByName: string | null;
   readonly cancelledAt: number | null;
   /**
+   * Whether this reader may read what was paid (money.read). When false, `downPayment` and `reduced`
+   * say nothing was, because it is not known: no balance is worked out from them.
+   */
+  readonly paymentsReadable: boolean;
+  /**
    * Integer IDR the customer has paid so far, less what went back (the money ledger): the DP
-   * before handover. Null when nothing was.
+   * before handover. Null when nothing was, or it may not be read.
    */
   readonly downPayment: number | null;
   /** What an owner took off the bill after it was charged (the money ledger); 0 when nothing. */
@@ -239,6 +251,8 @@ export interface TicketRefund {
 }
 
 export interface TicketDetailRow extends TicketSummaryRow {
+  /** The record its customer is kept under: `customerId` itself unless it was joined into another. */
+  readonly keptCustomerId: string;
   readonly devicePasscode: string | null;
   readonly intakeNotes: string;
   readonly checklist: readonly (RecordedOption & { state: ChecklistState; note: string })[];
@@ -263,7 +277,13 @@ export interface TicketDetailRow extends TicketSummaryRow {
   readonly createdByName: string | null;
   readonly returnedBy: string | null;
   readonly returnedByName: string | null;
+  /** When the phone first went home: the warranty counts from it, also after an undone handover. */
   readonly returnedAt: number | null;
+  /**
+   * When the phone last went home, which what is owed on it counts from (`latestHandovers`, as Kas
+   * and Pelanggan read it too); null while it is not with its owner.
+   */
+  readonly handedOverAt: number | null;
   /** A technician has started work on it at least once, so the after-work cancellation fee applies. */
   readonly workStarted: boolean;
   /** How many times each slip was printed or shared, so the next one is marked as a reprint. */
@@ -346,16 +366,7 @@ function summaryQuery(qctx: Qctx) {
         ? reducedOnDocumentSql(REPAIR_DOCUMENT_KIND, 't.id', 't.storeId').as('reduced')
         : sql<number | string | null>`NULL`.as('reduced'),
       't.readyAt',
-      eb
-        .selectFrom('repairPhoneCheckItems as i')
-        .select('i.checkedAt')
-        .whereRef('i.ticketId', '=', 't.id')
-        .where('i.storeId', '=', qctx.storeId)
-        .where('i.found', '=', 0)
-        .where((inner) => inner.not(inner.exists(laterWord(inner))))
-        .orderBy('i.checkedAt', 'desc')
-        .limit(1)
-        .as('missingSince'),
+      notFoundCheck(eb, qctx.storeId ?? '').as('missingSince'),
       eb
         .selectFrom('repairTicketEvents as r')
         .select(eb.fn.countAll<number>().as('n'))
@@ -426,6 +437,22 @@ export function laterWord(
     );
 }
 
+/** The latest check of the phone of servisan row `t`, when it did not find it. */
+export function notFoundCheck(
+  eb: ExpressionBuilder<RepairDatabase & { t: RepairDatabase['repairTickets'] }, 't'>,
+  storeId: string,
+) {
+  return eb
+    .selectFrom('repairPhoneCheckItems as i')
+    .select('i.checkedAt')
+    .whereRef('i.ticketId', '=', 't.id')
+    .where('i.storeId', '=', storeId)
+    .where('i.found', '=', 0)
+    .where((inner) => inner.not(inner.exists(laterWord(inner))))
+    .orderBy('i.checkedAt', 'desc')
+    .limit(1);
+}
+
 /** Whether the phone of servisan row `t` came back under its warranty since. */
 export function claimedOn(
   eb: ExpressionBuilder<RepairDatabase & { t: RepairDatabase['repairTickets'] }, 't'>,
@@ -464,13 +491,18 @@ type SummaryFrom = RepairDatabase & {
 
 type RawSummary = Awaited<ReturnType<ReturnType<typeof summaryQuery>['execute']>>[number];
 
-function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRow {
+function toSummary(
+  row: RawSummary,
+  names: Map<string, string>,
+  paymentsReadable: boolean,
+  contact: CustomerContact,
+): TicketSummaryRow {
   return {
     id: row.id,
     ticketNumber: row.ticketNumber,
     customerId: row.customerId,
-    customerName: row.customerName,
-    customerPhone: row.customerPhone,
+    customerName: contact.name,
+    customerPhone: contact.phone,
     deviceBrand: row.deviceBrand,
     deviceModel: row.deviceModel,
     deviceColor: row.deviceColor,
@@ -497,6 +529,7 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     cancelledBy: row.cancelledBy,
     cancelledByName: row.cancelledBy === null ? null : (names.get(row.cancelledBy) ?? null),
     cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
+    paymentsReadable,
     downPayment:
       row.downPayment === null || Number(row.downPayment) === 0 ? null : Number(row.downPayment),
     reduced: Number(row.reduced ?? 0),
@@ -524,10 +557,22 @@ function failedMessageOf(row: RawSummary): MessageFailure | null {
   }
   return row.failedReason != null &&
     readyToCollect(standing) &&
+    row.missingSince == null &&
     row.readyAt !== null &&
     Number(row.failedAt) >= Number(row.readyAt)
     ? (row.failedReason as MessageFailure)
     : null;
+}
+
+/** The customer of a servisan row: named and reached under the record they are kept under. */
+async function contactsOf(
+  qctx: Qctx,
+): Promise<
+  (row: Pick<RawSummary, 'customerId' | 'customerName' | 'customerPhone'>) => CustomerContact
+> {
+  const contactOf = await customerContacts(qctx.db, qctx.storeId ?? '');
+  return ({ customerId, customerName: name, customerPhone: phone }) =>
+    contactOf({ customerId, name, phone });
 }
 
 async function toSummaries(qctx: Qctx, rows: readonly RawSummary[]): Promise<TicketSummaryRow[]> {
@@ -535,7 +580,9 @@ async function toSummaries(qctx: Qctx, rows: readonly RawSummary[]): Promise<Tic
     qctx.db,
     rows.flatMap((row) => [row.technicianId, row.cancelledBy, row.outBy]),
   );
-  return rows.map((row) => toSummary(row, names));
+  const readable = qctx.hasPermission(MONEY_PERMISSION.read);
+  const contactOf = await contactsOf(qctx);
+  return rows.map((row) => toSummary(row, names, readable, contactOf(row)));
 }
 
 // ── listTickets ────────────────────────────────────────────────────────────────────────────────
@@ -736,24 +783,14 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   }
   if (filter.outBefore !== undefined) query = query.where('t.outAt', '<', filter.outBefore);
   if (filter.missing === true) {
-    query = query.where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom('repairPhoneCheckItems as i')
-          .select('i.checkId')
-          .whereRef('i.ticketId', '=', 't.id')
-          .where('i.storeId', '=', qctx.storeId)
-          .where('i.found', '=', 0)
-          .where((inner) => inner.not(inner.exists(laterWord(inner)))),
-      ),
-    );
+    query = query.where((eb) => eb.exists(notFoundCheck(eb, qctx.storeId ?? '')));
   }
   if (filter.readyFrom !== undefined) {
     query = query.where('t.readyAt', '>=', filter.readyFrom);
   }
   const { pickupDue, reviewDue } = filter;
   if (pickupDue !== undefined) {
-    query = query.where('c.phone', 'is not', null).where((eb) => {
+    query = query.where(reachableSql('c', qctx.storeId ?? '')).where((eb) => {
       const ready = dayOf(eb.ref('t.readyAt'), pickupDue.offsetMs);
       const last = sql<number>`coalesce(${dayOf(lastPickupReminder(eb), pickupDue.offsetMs)}, -1)`;
       return eb.or([
@@ -762,6 +799,8 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
           eb('t.outcome', 'in', ['repaired', 'cancelled']),
           eb('t.readyAt', '>=', pickupDue.readyFrom),
           eb('t.readyAt', '<', pickupDue.readyBefore),
+          // Not on its shelf at the latest check: it is looked for before anyone is told to come.
+          eb.not(eb.exists(notFoundCheck(eb, qctx.storeId ?? ''))),
           eb.or([
             ...pickupDue.days.map(
               (day) =>
@@ -799,7 +838,7 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
       .where('t.outcome', '=', 'repaired')
       .where('t.claimOfTicketId', 'is', null)
       .where((eb) => eb.not(claimedOn(eb)))
-      .where('c.phone', 'is not', null)
+      .where(reachableSql('c', qctx.storeId ?? ''))
       .where(sql<boolean>`${returned} + ${reviewDue.days} <= ${reviewDue.today}`)
       .where(
         sql<boolean>`${returned} + ${reviewDue.days + REVIEW_WINDOW_DAYS} > ${reviewDue.today}`,
@@ -1226,9 +1265,9 @@ async function ticketMoney(
     )
     .reduce((sum, entry) => sum + entry.amount, 0);
   const charge = entries.find((entry) => entry.kind === 'charge_recorded');
-  const onBon = ticket.location === 'returned' && credit < 0 && charge !== undefined;
+  const owing = ticket.location === 'returned' && credit < 0 && charge !== undefined;
   return {
-    bill: { dueAt: onBon ? await bonDue(qctx, ticket, Number(charge.createdAt)) : null },
+    bill: { dueAt: owing ? await bonDue(qctx, ticket) : null },
     refunds: split.map(named),
     givenBack: back.map(named),
     deposit:
@@ -1241,15 +1280,18 @@ async function ticketMoney(
   };
 }
 
-/** When a servisan charged at `since` falls due: by the bon days of a customer with a bon limit. */
-async function bonDue(
-  qctx: Qctx,
-  { id, customerId }: TicketSummaryRow,
-  since: number,
-): Promise<number | null> {
-  const sales = qctx as unknown as Parameters<typeof handoverBonTerms>[0];
-  const [terms] = await handoverBonTerms(sales, customerId, id);
-  return terms === undefined || terms.bonLimit <= 0 ? null : bonDueAt(since, terms.bonDays);
+/**
+ * When what is still owed on a servisan falls due, as Pelanggan reads it: by the customer's bon days,
+ * from the day it last went home, if they had a bon limit then.
+ */
+async function bonDue(qctx: Qctx, { id, customerId }: TicketSummaryRow): Promise<number | null> {
+  const sales = qctx as unknown as Parameters<typeof repairsOwed>[0];
+  const owed = (await repairsOwed(sales, qctx.storeId ?? '', [customerId])).find(
+    (row) => row.ticketId === id,
+  );
+  if (owed === undefined || !owed.bon) return null;
+  const [terms] = await termsOfCustomers(sales, [customerId]);
+  return terms === undefined ? null : bonDueAt(owed.since, terms.bonDays);
 }
 
 export async function getTicketHandler(
@@ -1363,8 +1405,17 @@ export async function getTicketHandler(
   ]);
   // Money records are read with money.read: a technician's servisan shows none, and a store device
   // whose people may not read them may not hold them.
-  const { refunds, givenBack, deposit, bill } = qctx.hasPermission(MONEY_PERMISSION.read)
-    ? await ticketMoney(qctx, toSummary(summary, names))
+  const paymentsReadable = qctx.hasPermission(MONEY_PERMISSION.read);
+  const returnedAt = detail.returnedAt === null ? null : Number(detail.returnedAt);
+  const handedOverAt =
+    summary.location === 'returned'
+      ? ((await latestHandovers(qctx.db, here.storeId, [input.ticketId])).get(input.ticketId) ??
+        returnedAt)
+      : null;
+  const contact = (await contactsOf(qctx))(summary);
+  const row = toSummary(summary, names, paymentsReadable, contact);
+  const { refunds, givenBack, deposit, bill } = paymentsReadable
+    ? await ticketMoney(qctx, row)
     : { refunds: [], givenBack: [], deposit: null, bill: null };
   const approved = await approvedRequestIds(qctx.db as unknown as Kysely<never>, {
     tenantId: qctx.tenantId,
@@ -1387,7 +1438,8 @@ export async function getTicketHandler(
   return {
     rows: [
       {
-        ...toSummary(summary, names),
+        ...row,
+        keptCustomerId: contact.keptId,
         devicePasscode: detail.devicePasscode,
         intakeNotes: detail.intakeNotes,
         checklist: parseJson<{ state: ChecklistState; note: string }[]>(
@@ -1417,7 +1469,8 @@ export async function getTicketHandler(
         createdByName: names.get(detail.createdBy) ?? null,
         returnedBy: detail.returnedBy,
         returnedByName: detail.returnedBy === null ? null : (names.get(detail.returnedBy) ?? null),
-        returnedAt: detail.returnedAt === null ? null : Number(detail.returnedAt),
+        returnedAt,
+        handedOverAt,
         workStarted: events.some(
           (event) => WORK_START_KINDS.includes(event.kind) && !undone.has(event.id),
         ),

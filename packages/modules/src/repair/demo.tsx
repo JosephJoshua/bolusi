@@ -16,6 +16,7 @@ import {
 import { awaitedPart } from './awaited-part.js';
 import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
 import { warrantyUntil } from './intake-options.js';
+import { phoneOf } from '../shared/same-customer.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { standsKey } from '../pay/stands-flags.js';
 import {
@@ -678,6 +679,9 @@ function ticket(spec: {
         : spec.returnedHoursAgo === undefined
           ? createdAt + 40 * HOUR
           : HARNESS_NOW - spec.returnedHoursAgo * HOUR,
+    keptCustomerId: spec.customerId ?? `c-${spec.id}`,
+    handedOverAt: null,
+    paymentsReadable: true,
     downPayment: spec.downPayment ?? null,
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
@@ -1877,20 +1881,25 @@ export function demoRepairRuntime(
       .reduce((sum, e) => sum + e.amount, 0);
     return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
   };
+  /** As getTicket reads it: when the phone last went home. */
+  const handedOverAt = (t: TicketDetailRow): number | null =>
+    t.location === 'returned'
+      ? (t.events.filter((e) => e.kind === REPAIR_OP.deviceReturned).at(-1)?.at ?? t.returnedAt)
+      : null;
   /** As getTicket reads it: when a phone taken home on bon is to be paid. */
   const ticketBill = (t: TicketDetailRow): TicketDetailRow['bill'] => {
     if (!permitted.has(M.read)) return null;
-    const charged = ledger
-      .documentMoney(t.id)
-      ?.entries.find((e) => e.kind === 'charge_recorded')?.createdAt;
+    const charged = ledger.documentMoney(t.id)?.entries.some((e) => e.kind === 'charge_recorded');
     const terms = salesDemo?.handoverBon(t.customerId, t.id);
+    const since = handedOverAt(t);
     const onBon =
       t.location === 'returned' &&
       amountOwed(t) > (t.downPayment ?? 0) &&
-      charged !== undefined &&
+      charged &&
+      since !== null &&
       terms !== undefined &&
       terms.bonLimit > 0;
-    return { dueAt: onBon ? bonDueAt(charged, terms.bonDays) : null };
+    return { dueAt: onBon ? bonDueAt(since, terms.bonDays) : null };
   };
   /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
   const claimPartTaken =
@@ -1908,9 +1917,11 @@ export function demoRepairRuntime(
     return {
       ...t,
       ...summary(t),
+      keptCustomerId: keptOf(t.customerId),
       photos: [...t.photos].sort((a, b) => (a.slot < b.slot ? -1 : 1)),
       deposit: ticketDeposit(t),
       bill: ticketBill(t),
+      handedOverAt: handedOverAt(t),
       claimOf:
         claimed === undefined
           ? null
@@ -2039,6 +2050,17 @@ export function demoRepairRuntime(
     }
     return ticketIndex.index;
   };
+  /** Its customer as the record they are kept under names them, with a number of any of theirs. */
+  const contactOf = (
+    t: TicketDetailRow,
+  ): Pick<TicketDetailRow, 'customerName' | 'customerPhone'> => {
+    const { customerName, customerPhone } = t;
+    const records = recordsOf(t.customerId);
+    if (records.length === 1) return { customerName, customerPhone };
+    const known = people();
+    const mine = records.flatMap((id) => known.get(id) ?? []);
+    return { customerName: mine[0]?.name ?? customerName, customerPhone: phoneOf(mine) };
+  };
   /** A servisan as a list shows it, without what only its page reads. */
   const summary = (t: TicketDetailRow): TicketSummaryRow => {
     const seesMoney = permitted.has(M.read);
@@ -2046,8 +2068,7 @@ export function demoRepairRuntime(
       id: t.id,
       ticketNumber: t.ticketNumber,
       customerId: t.customerId,
-      customerName: t.customerName,
-      customerPhone: t.customerPhone,
+      ...contactOf(t),
       deviceBrand: t.deviceBrand,
       deviceModel: t.deviceModel,
       deviceColor: t.deviceColor,
@@ -2073,6 +2094,7 @@ export function demoRepairRuntime(
       cancelledBy: t.cancelledBy,
       cancelledByName: t.cancelledByName,
       cancelledAt: t.cancelledAt,
+      paymentsReadable: seesMoney,
       downPayment: seesMoney ? t.downPayment : null,
       reduced: seesMoney ? t.reduced : 0,
       readyAt: t.readyAt,
@@ -2146,6 +2168,7 @@ export function demoRepairRuntime(
           (t.customerPhone !== null &&
             ((t.failedMessage !== null && t.readyAt === null) ||
               (t.readyAt !== null &&
+                t.missingSince === null &&
                 t.readyAt >= pickupDue.readyFrom &&
                 t.readyAt < pickupDue.readyBefore &&
                 (t.failedMessage !== null ||

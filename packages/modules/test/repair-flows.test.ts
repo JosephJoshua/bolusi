@@ -836,6 +836,7 @@ describe('down payment and slips', () => {
       cancelFee: null,
       quoteTotal: 0,
       reduced: 0,
+      paymentsReadable: true,
       downPayment: 500_000,
     };
     expect(ticketBalance(ticket)).toBeNull();
