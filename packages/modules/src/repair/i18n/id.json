@@ -1500,7 +1500,7 @@
       "note": "Uang dikembalikan sebelum kasir tahu biayanya berubah. Cek servisan ini."
     },
     "refundedForRefused": {
-      "title": "Uang kembali, servisan masih terbuka",
+      "title": "Uang kembali, belum selesai",
       "note": "Pembatalan atau serah terima ini ditolak karena servisan sudah berubah. Cek apakah HP masih di toko, lalu cek servisannya."
     },
     "takenOffTwice": {

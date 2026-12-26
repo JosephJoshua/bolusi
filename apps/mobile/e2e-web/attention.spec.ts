@@ -73,6 +73,16 @@ test('an owner sees a DP given back before the counter heard of a new fee', asyn
   await shoot(page, 'phone-refunded-unheard');
 });
 
+test('an owner sees a DP given back for a cancel the server refused', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  await readKind(page, 'refundedForRefused', 'Uang kembali, belum selesai');
+  const row = page.getByTestId('attention.refundedForRefused.m-refunded-for-refused');
+  await expect(row).toContainText(/K7Q-\u2060?0004/);
+  await expect(row).toContainText('Cek apakah HP masih di toko');
+  await shoot(page, 'phone-refunded-for-refused');
+});
+
 test('an owner marks a cash record that changed a count as checked', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');

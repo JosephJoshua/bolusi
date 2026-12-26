@@ -997,6 +997,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: /Belum dipotong biaya/ }).click();
     await page.getByTestId('repair.desk.attention.refundedUnheards').waitFor();
     await check(`perlu-dicek-refunded-unheard-${size}`);
+    // A DP given back for a cancel the server refused.
+    await page.getByRole('tab', { name: /Uang kembali, belum selesai/ }).click();
+    await page.getByTestId('repair.desk.attention.refundedForRefuseds').waitFor();
+    await check(`perlu-dicek-refunded-for-refused-${size}`);
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
     await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
     await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();
