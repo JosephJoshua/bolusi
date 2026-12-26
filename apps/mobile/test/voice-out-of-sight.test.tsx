@@ -75,7 +75,7 @@ test('a chat message is thrown away', async () => {
   await recordThenLock(
     (useRecorder) => (
       <ChatRoom
-        controller={nothing<ChatController>()}
+        controller={nothing<ChatController>({ watchPresence: () => () => undefined })}
         state={emptyChatState('u-1')}
         conversationId="c-1"
         now={0}

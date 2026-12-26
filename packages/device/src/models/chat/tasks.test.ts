@@ -111,6 +111,7 @@ test('a message sent as a task shows it while both still wait', () => {
     replyTo: null,
     mentions: [],
     announcement: false,
+    forwardOf: null,
     sentAt: NOW,
   });
   const asked = withChange(sent, {

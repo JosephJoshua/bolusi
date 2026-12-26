@@ -26,7 +26,7 @@
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActionSlotContext } from '../fresh-action.js';
-import { AnimatedText, Text } from '../text.js';
+import { AnimatedText, Text, ValueText } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
 import { useScreenBack } from '../back.js';
@@ -75,6 +75,10 @@ interface AppShellBase {
    * bar has no room for both.
    */
   readonly titleChip?: ReactNode;
+  /** One quiet line under a plain title that changes while the screen is open ("Sedang aktif"). */
+  readonly subtitle?: string | undefined;
+  /** The subtitle is happening now ("mengetik…"): in the colour of what is live. */
+  readonly subtitleLive?: boolean | undefined;
   /** The title lands like a stamp: the number of a servisan that was just opened. */
   readonly stampTitle?: boolean | undefined;
   /** §8.1: always present. Supply a `<SyncChip />`. */
@@ -201,6 +205,8 @@ const styles = StyleSheet.create({
   stampDetail: { ...type.heading, color: color.text, transformOrigin: 'left center' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: touch.gap },
   help: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
+  subtitle: { ...type.caption, color: color.textMuted },
+  subtitleLive: { color: color.primary },
   helpText: { ...type.body, color: color.text, paddingBottom: space.xl },
   content: { flex: 1 },
   /**
@@ -301,6 +307,8 @@ export function AppShell({
   titleVariant: titleVariantProp,
   stampTitle = false,
   titleChip,
+  subtitle,
+  subtitleLive = false,
   onBack,
   backLabel,
   syncChip,
@@ -418,6 +426,15 @@ export function AppShell({
                     >
                       {title}
                     </Text>
+                    {subtitle === undefined ? null : (
+                      <ValueText
+                        lines={1}
+                        style={[styles.subtitle, subtitleLive ? styles.subtitleLive : null]}
+                        testID={`${testID}.subtitle`}
+                      >
+                        {subtitle}
+                      </ValueText>
+                    )}
                   </View>
                 ) : (
                   <View style={[styles.titleWithChip, ...titleEdges]}>

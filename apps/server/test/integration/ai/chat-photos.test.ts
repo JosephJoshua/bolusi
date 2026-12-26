@@ -123,6 +123,7 @@ async function send(
       replyTo: null,
       mentions: [],
       announcement: false,
+      forwardOf: null,
       sentAt: NOV30,
     },
     deviceId,
