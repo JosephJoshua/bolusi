@@ -1,5 +1,5 @@
 /**
- * "Potongan bank" on a QRIS or card machine's form: what the bank keeps of each payment, set once, so
+ * "Biaya bank" on a QRIS or card machine's form: what the bank keeps of each payment, set once, so
  * the server records it every night. A QRIS picks one of the official fees or "Isi sendiri".
  */
 import { SegmentedControl, Text, TextInput, color, space, type } from '@bolusi/ui';

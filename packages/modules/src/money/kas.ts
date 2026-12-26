@@ -20,6 +20,7 @@ import {
   hasCategory,
   movesOut,
   BANK_FEE_KIND,
+  DEPOSIT_DOCUMENT_KIND,
   PAYOUT_DIRECTION,
   paymentAccountIdOf,
   PAYOUT_KINDS,
@@ -936,7 +937,7 @@ export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
  * becomes of the drawer only for a record that moved one.
  */
 export function voidKind(
-  entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'drawer'>,
+  entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'documentKind' | 'drawer'>,
   drawers: readonly DrawerRow[] = [],
 ): {
   readonly command: 'voidPayment' | 'voidCashMove' | 'voidBankMove' | 'voidCardSettlement';
@@ -973,7 +974,10 @@ export function voidKind(
         command: 'voidPayment',
         title: 'money.void.title',
         save: 'money.void.save',
-        explain: 'money.void.explain',
+        explain:
+          entry.documentKind === DEPOSIT_DOCUMENT_KIND
+            ? 'money.void.depositExplain'
+            : 'money.void.explain',
         label: 'money.history.voidLabel',
       };
 }

@@ -256,7 +256,7 @@ function MethodRow({
   readonly name: string;
   /** Absent for a drawer, which is always cash: the name takes its column. */
   readonly kind?: string | undefined;
-  /** What its bank keeps of each payment ("Potongan 0,7%"), or that its QR is Xendit's. */
+  /** What its bank keeps of each payment ("Biaya bank 0,7%"), or that its QR is Xendit's. */
   readonly fee?: string | null | undefined;
   readonly active: boolean;
   readonly usedAt: string;

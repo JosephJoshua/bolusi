@@ -239,7 +239,7 @@ export const SHOP_TOOLS = {
               title: account.name,
               facts: facts(
                 rate === undefined
-                  ? 'Potongan bank belum diatur'
+                  ? 'Biaya bank belum diatur'
                   : `Potongan ${(rate.percent / 100).toLocaleString('id-ID')}% dari setiap pembayaran`,
                 rate === undefined || rate.freeUpTo === 0
                   ? null
@@ -334,7 +334,7 @@ export const SHOP_TOOLS = {
           title:
             row.kind === 'bank_moved'
               ? `${nameOf(row.account)} ke ${nameOf(row.toAccount)}`
-              : `${row.kind === 'bank_fee' ? 'Potongan bank' : 'Biaya bank'} ${nameOf(row.account)}`,
+              : `Biaya bank ${nameOf(row.account)}`,
           at: Number(row.createdAt),
           value: { value: Number(row.amount), unit: 'rp' },
           facts: facts(shortDay(Number(row.createdAt), on.now), row.name),

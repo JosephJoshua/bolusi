@@ -26,7 +26,7 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
   'money.costs':
     'rupiah the stores spent from Kas on running costs (Biaya toko: electricity, fuel, meals, supplies, paying outside technicians). It leaves out staff pay (staff_pay), what the bank keeps (money.bankFees) and supplier bills',
   'money.bankFees':
-    'rupiah the banks kept: fees on QRIS, card (EDC) and transfer payments (Potongan bank) and charges on moving money (Biaya bank). Bolusi counts these by itself every night, so nobody records them as Biaya toko: that would count them twice',
+    'rupiah the banks kept: fees on QRIS, card (EDC) and transfer payments and charges on moving money, both called Biaya bank. Bolusi counts these by itself every night, so nobody records them as Biaya toko: that would count them twice',
   'money.income': 'rupiah of other money in that is not a customer payment (scrap sold, cashback)',
   'inventory.used':
     'number of spare parts used in repairs (taken out of stock, less those put back)',

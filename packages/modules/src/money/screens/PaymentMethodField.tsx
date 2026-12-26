@@ -48,15 +48,18 @@ export function PaymentMethodField({
   return (
     <View style={styles.field} testID={testID}>
       {methods.length === 1 ? null : (
-        <SegmentedControl
-          options={methods.map((method) => ({
-            value: method.account,
-            label: method.label,
-          }))}
-          value={chosen}
-          onChange={(picked) => onChange({ account: picked, reference: '' })}
-          testID={`${testID}.method`}
-        />
+        <View>
+          <Text style={styles.label}>{tm('money.pay.method')}</Text>
+          <SegmentedControl
+            options={methods.map((method) => ({
+              value: method.account,
+              label: method.label,
+            }))}
+            value={chosen}
+            onChange={(picked) => onChange({ account: picked, reference: '' })}
+            testID={`${testID}.method`}
+          />
+        </View>
       )}
       {error === undefined ? null : (
         <Text style={styles.error} testID={`${testID}.error`}>
@@ -85,6 +88,7 @@ export function PaymentMethodField({
 
 const styles = StyleSheet.create({
   field: { gap: space.md },
+  label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   note: { ...type.bodySm, color: color.textMuted },
   error: { ...type.bodySm, color: color.danger },
 });
