@@ -240,7 +240,8 @@ export type PutBackCondition = (typeof PUT_BACK_CONDITIONS)[number];
 export function usePutBack(
   use: PartUse,
   part: UsedPartRow,
-  onDone: () => void,
+  /** `said`: what the page says it did, back on the shelf or into Rusak. */
+  onDone: (said: string) => void,
 ): {
   readonly qty: number;
   readonly setQty: (qty: number) => void;
@@ -318,7 +319,8 @@ export function usePutBack(
           }),
         )
         .then((result) => {
-          if (result !== undefined) onDone();
+          if (result === undefined) return;
+          onDone(ti(rusak ? 'inventory.rusak.toRusak.done' : 'inventory.done.putBack'));
         });
     },
     runner,

@@ -450,7 +450,7 @@ export interface PutBackStepProps {
   readonly chrome: ScreenChrome;
   readonly use: PartUse;
   readonly part: UsedPartRow;
-  readonly onDone: () => void;
+  readonly onDone: (said: string) => void;
   readonly onCancel: () => void;
   readonly testID?: string | undefined;
 }
