@@ -7,6 +7,7 @@ import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
 import {
+  useDropBooking,
   useKnownBookings,
   useOfferedCustomers,
   usePhoneStillHere,
@@ -229,6 +230,7 @@ export function IntakePage({
   const ready = useReadyChoices(draft, options.readyBy, now());
   const same = useSameCustomerAsk(draft);
   const bookings = useKnownBookings(draft, setDraft, options, now);
+  const dropBooking = useDropBooking(draft, setDraft, options);
   const stillHere = usePhoneStillHere(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
@@ -410,7 +412,7 @@ export function IntakePage({
                       <Button
                         label={tn('repair.booking.notThis')}
                         size="sm"
-                        onClick={() => update({ bookingId: null })}
+                        onClick={dropBooking}
                         data-testid="repair.desk.intake.booking.drop"
                       />
                     }
@@ -1013,46 +1015,49 @@ export function DeviceFields({
                 />
               )}
             </div>
-            {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
-            {fixedImei === '' ? (
-              <TextField
-                label={tn('repair.device.imeiField')}
-                value={device.imei}
-                onChange={(event) => set({ imei: imeiInput(event.target.value) })}
-                inputMode="numeric"
-                error={imeiError}
-                autoComplete="off"
-                inputClassName="tabular"
-                data-testid="repair.desk.intake.imei"
-              />
-            ) : (
-              <dl>
-                <Fact
-                  label={tn('repair.device.imei')}
-                  value={<span className="tabular">{fixedImei}</span>}
-                  testId="repair.desk.intake.imei"
+            <div className="flex flex-col gap-2">
+              {/* A claim's phone keeps the IMEI its servisan wrote down: shown, never retyped. */}
+              {fixedImei === '' ? (
+                <TextField
+                  label={tn('repair.device.imeiField')}
+                  value={device.imei}
+                  onChange={(event) => set({ imei: imeiInput(event.target.value) })}
+                  inputMode="numeric"
+                  error={imeiError}
+                  autoComplete="off"
+                  inputClassName="tabular"
+                  data-testid="repair.desk.intake.imei"
                 />
-              </dl>
-            )}
-          </div>
-          {stillHere === null ? null : (
-            <div data-testid="repair.desk.intake.stillHere">
-              <Banner
-                tone="warning"
-                message={stillHere.message}
-                action={
-                  onOpenTicket === undefined ? undefined : (
-                    <Button
-                      label={tn('repair.device.openStillHere')}
-                      size="sm"
-                      onClick={() => onOpenTicket(stillHere.ticketId)}
-                      data-testid="repair.desk.intake.stillHere.open"
-                    />
-                  )
-                }
-              />
+              ) : (
+                <dl>
+                  <Fact
+                    label={tn('repair.device.imei')}
+                    value={<span className="tabular">{fixedImei}</span>}
+                    testId="repair.desk.intake.imei"
+                  />
+                </dl>
+              )}
+              {/* Right under the number that says so, not past the colours. */}
+              {stillHere === null ? null : (
+                <div data-testid="repair.desk.intake.stillHere">
+                  <Banner
+                    tone="warning"
+                    message={stillHere.message}
+                    action={
+                      onOpenTicket === undefined ? undefined : (
+                        <Button
+                          label={tn('repair.device.openStillHere')}
+                          size="sm"
+                          onClick={() => onOpenTicket(stillHere.ticketId)}
+                          data-testid="repair.desk.intake.stillHere.open"
+                        />
+                      )
+                    }
+                  />
+                </div>
+              )}
             </div>
-          )}
+          </div>
           <ScreenLockFields
             kind={device.lockKind}
             value={device.passcode}
@@ -1701,6 +1706,8 @@ function PriceFields({
                 : index === 0
                   ? emptyError
                   : undefined;
+          // Nothing priced at all: the amount is missing as much as what it is for.
+          const unpriced = incomplete !== undefined && line.amount === 0;
           return (
             <div key={index} className="border-b border-border py-2">
               <div className={`grid ${columns} items-center gap-x-3`}>
@@ -1749,7 +1756,8 @@ function PriceFields({
                       }
                     }}
                     data-testid={`repair.desk.intake.line.${String(index)}.amount`}
-                    className={`${controlClass(false)} tabular h-9 pl-10 text-right`}
+                    aria-invalid={unpriced || undefined}
+                    className={`${controlClass(unpriced)} tabular h-9 pl-10 text-right`}
                   />
                 </div>
                 {/* A list line may go even alone: the customer may want it checked first. */}
@@ -1786,7 +1794,9 @@ function PriceFields({
                 />
               </div>
               {incomplete === undefined ? null : (
-                <p className="mt-1 text-small text-danger">{incomplete}</p>
+                <div className={`mt-1 grid ${columns} gap-x-3`}>
+                  <p className="col-span-2 col-start-2 text-small text-danger">{incomplete}</p>
+                </div>
               )}
             </div>
           );

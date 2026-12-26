@@ -162,11 +162,11 @@ export function usePriceChange(
     `waitingDiscount:${ticketId}`,
   );
   const waiting = asking && waitingDiscount.status === 'ready' ? waitingDiscount.data : null;
-  const small = useSmallPriceCheck([amount]);
+  const small = useSmallPriceCheck<boolean>([amount]);
 
   const submit = (customerAgreed: boolean): void => {
     if (!complete || amount === null || belowBill || waiting !== null) return;
-    if (!small.passes()) return;
+    if (!small.passes(customerAgreed)) return;
     const line = { ticketId, kind, description, amount: signedAmount(kind, amount), reason };
     void runner
       .run<unknown>(() =>
@@ -212,8 +212,8 @@ export function usePriceChange(
                 ? tn('repair.hint.priceAmount')
                 : tn('repair.hint.reason'),
     asking,
-    /** What the first save of a price typed very small asks; null otherwise. */
-    asks: small.message,
+    /** What the first save of a price typed very small asks, with its own answers; null otherwise. */
+    small: small.question(submit),
     /** The save is the customer's answer: agreed, or applied before they answer. Asking skips it. */
     deciding: mode === 'change' && !asking && !belowBill,
     /** The bill already recorded on a servisan taken back, while it has one. */
@@ -272,9 +272,9 @@ export function useDecideProposal(
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const { ticketId, line } = facts;
-  const small = useSmallPriceCheck([line.amount]);
+  const small = useSmallPriceCheck<'agreed'>([line.amount]);
   const decide = (decision: 'agreed' | 'declined'): void => {
-    if (decision === 'agreed' && !small.passes()) return;
+    if (decision === 'agreed' && !small.passes(decision)) return;
     void runner
       .run(() =>
         decision === 'declined'
@@ -287,8 +287,8 @@ export function useDecideProposal(
   };
   return {
     runner,
-    /** What the first yes to a very small price asks; null otherwise. */
-    asks: small.message,
+    /** What the first yes to a very small price asks, with its own answers; null otherwise. */
+    small: small.question(decide),
     // A line that lowers the price is an owner's to apply, unless one approved this very discount:
     // then only the customer's yes is left. Anyone deciding may still decline it.
     mayApply:

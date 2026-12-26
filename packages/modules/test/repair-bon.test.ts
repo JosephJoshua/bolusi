@@ -90,7 +90,11 @@ describe('a repaired phone on bon', () => {
     });
     // "Lunasi bon" from the cart settles it like goods.
     const bons = (await h.salesQuery('customerBons', { customerId }, h.cashierId)).rows;
-    expect(bons).toContainEqual({ documentKind: 'repair.ticket', documentId: first, dueOn: null });
+    expect(bons).toContainEqual({
+      documentKind: 'repair.ticket',
+      documentId: first,
+      dueOn: (await terms(customerId)).bonDueAt,
+    });
 
     // The next phone's screen reads what is owed besides itself.
     const second = await repaired(customerId);
@@ -265,7 +269,8 @@ describe('a repaired phone on bon', () => {
     expect(bons).toContainEqual({
       documentKind: 'repair.ticket',
       documentId: ticketId,
-      dueOn: null,
+      // The day its own page says.
+      dueOn: before.bonDueAt,
     });
     // What they take home next, with an owner's word, is not bon.
     const next = await repaired(customerId);

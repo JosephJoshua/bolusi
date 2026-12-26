@@ -246,6 +246,8 @@ export function AttentionList({
   } | null>(null);
   // What was said of the row before goes when another opens: it would read as said of this one.
   useToastScope(opened === null ? null : `flagged:${opened.row.conflictId}`, { over: true });
+  const openRecord = useOpenRecord();
+  const recordOpened = opened === null ? null : openRecord(opened.row);
   const recordFirst =
     opened !== null &&
     (opened.row.report !== undefined
@@ -254,10 +256,12 @@ export function AttentionList({
         ? onOpenPay
         : opened.row.kasEntry !== undefined
           ? onOpenEntry
-          : onOpenTicket) !== undefined &&
+          : opened.row.ticketId !== undefined
+            ? onOpenTicket
+            : visiting || recordOpened === null
+              ? undefined
+              : recordOpened.open) !== undefined &&
     recordLeads(opened.row);
-  const openRecord = useOpenRecord();
-  const recordOpened = opened === null ? null : openRecord(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
   // Which of a pair of photos (intake's, the handover's) the viewer opens on.

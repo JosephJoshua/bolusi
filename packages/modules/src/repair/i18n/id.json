@@ -435,6 +435,8 @@
     "proposeDiscount": "Ajukan diskon",
     "discountWaiting": "Permintaan diskon {amount} masih menunggu jawaban.",
     "smallAsk": "{amount} atau {thousands}? Jika memang {amount}, tekan lagi.",
+    "smallSure": "Yakin {amount}, bukan {thousands}?",
+    "smallKeep": "Ya, {amount}",
     "listed": "Harga daftar {amount}",
     "toDiscount": "Jadikan diskon {amount}",
     "toDiscountShort": "Jadikan diskon",
@@ -540,7 +542,7 @@
     "handoverUndone": "Serah terima dibatalkan. HP tercatat kembali di toko.",
     "refund": "Uang sudah dikembalikan.",
     "reduce": "Tagihan sudah dikurangi.",
-    "repairedPriceWaiting": "Harga belum disetujui.",
+    "repairedPriceWaiting": "Selesai, harga belum disetujui.",
     "priceProposed": "Perubahan harga diajukan.",
     "priceUnagreed": "Disimpan. Harga baru berlaku setelah pelanggan setuju.",
     "priceChanged": "Harga servisan diubah.",
@@ -567,9 +569,9 @@
     "claimReason": "Pilih alasannya dulu.",
     "claimPart": "Pilih dulu sparepart yang rusak.",
     "reason": "Tulis alasan dulu.",
-    "priceLine": "Isi keterangan, harga, dan alasan.",
+    "priceLine": "Isi keterangan, jumlah, dan alasan.",
     "priceDescription": "Isi keterangan dulu.",
-    "priceAmount": "Isi harga dulu.",
+    "priceAmount": "Isi jumlahnya dulu.",
     "belowList": "Jadikan diskon atau kembalikan harga.",
     "belowListRestore": "Kembalikan ke daftar harga.",
     "cancelFee": "Isi biayanya dulu.",
@@ -1531,7 +1533,7 @@
     },
     "refundedForRefused": {
       "title": "Uang kembali, belum selesai",
-      "note": "Pembatalan atau serah terima ini ditolak karena servisan sudah berubah. Cek apakah HP masih di toko, lalu cek servisannya."
+      "note": "Servisan belum batal atau diserahkan. Cek HP dan servisannya."
     },
     "takenOffTwice": {
       "title": "Tagihan dipotong dua kali",
@@ -1557,7 +1559,7 @@
       "title": "Harga tanpa jenis perbaikan"
     },
     "cancelFeeLow": {
-      "title": "Biaya batal atau cek di bawah normal",
+      "title": "Biaya di bawah normal",
       "price": "Harga servis {amount}",
       "storeFee": "Biaya normal {amount}"
     },
@@ -2320,7 +2322,7 @@
       "status": "Status"
     },
     "whatsAppFailed": "WhatsApp tidak terbuka. Pasang WhatsApp di HP ini dulu.",
-    "fromBooking": "Data dari janji pelanggan. Periksa dulu sebelum lanjut.",
+    "fromBooking": "Data dari janji. Periksa dulu.",
     "queue": "Janji {time}",
     "discardTitle": "Keluar tanpa menyimpan?",
     "discardMessage": "Data yang sudah diisi akan hilang.",

@@ -88,6 +88,57 @@ export function withBooking(
   };
 }
 
+/**
+ * "Bukan janji ini": the intake without the booking, and without the phone, complaint and repairs it
+ * filled in. What the counter changed since stands, and so does the customer, who is in sight.
+ */
+export function withoutBooking(
+  draft: IntakeDraft,
+  booking: BookingRow,
+  options: Pick<IntakeOptionLists, 'repairTypes'> | null,
+): IntakeDraft {
+  const booked = bookingIntakeDraft(booking, options);
+  const { device } = draft;
+  const samePhone = device.brand === booked.device.brand && device.model === booked.device.model;
+  const sameTypes =
+    draft.repairTypes.length === booked.repairTypes.length &&
+    draft.repairTypes.every((type) => booked.repairTypes.includes(type));
+  return {
+    ...draft,
+    device: samePhone ? { ...device, brand: '', model: '' } : device,
+    complaint: draft.complaint === booked.complaint ? '' : draft.complaint,
+    repairTypes: sameTypes ? [] : draft.repairTypes,
+    bookingId: null,
+  };
+}
+
+/** Takes the booking off the intake (`withoutBooking`). */
+export function useDropBooking(
+  draft: IntakeDraft,
+  setDraft: (change: (draft: IntakeDraft) => IntakeDraft) => void,
+  options: Pick<IntakeOptionLists, 'repairTypes'>,
+): () => void {
+  const runtime = useRepairRuntime();
+  const { bookingId } = draft;
+  return () => {
+    if (bookingId === null) return;
+    void Promise.resolve()
+      .then(() => runtime.query('getBooking', { bookingId }))
+      .then(({ rows }) => rows[0] ?? null)
+      // A booking that cannot be read still comes off.
+      .catch(() => null)
+      .then((booking) =>
+        setDraft((current) =>
+          current.bookingId !== bookingId
+            ? current
+            : booking === null
+              ? { ...current, bookingId: null }
+              : withoutBooking(current, booking, options),
+        ),
+      );
+  };
+}
+
 export interface KnownBooking {
   readonly id: string;
   /** "Janji Maria: Samsung Galaxy A14, besok jam 10.00". */

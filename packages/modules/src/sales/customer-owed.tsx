@@ -54,7 +54,7 @@ async function ticketIdsOf(rt: RepairRuntime, customerId: string): Promise<Set<s
 
 /** One of a customer's debts; a bon from before Bolusi carries the day it falls due. */
 export interface CustomerDebt extends NamedBalance {
-  /** Set for a bon from before Bolusi; a sale's bon falls due by its category's days. */
+  /** Set for a bon from before Bolusi and a servisan; a sale's falls due by its category's days. */
   readonly dueOn: number | null;
   /** On bon, so it falls due; false for a servisan an owner let go unpaid once. */
   readonly bon: boolean;
@@ -141,6 +141,8 @@ export interface OwedBackLine {
   readonly label: string;
   /** Not to be given back yet, and why; null when it may be. */
   readonly note: string | null;
+  /** Whose money it is and where it goes, so it never reads as a debt of theirs. */
+  readonly detail: string;
   readonly amount: number;
   /** What Kas opens on: giving it back, or its board for whoever may not do that. */
   readonly inKas: KasOpenTarget | null;
@@ -161,6 +163,7 @@ export function owedBackLine(
         ? debtLabel(row, true)
         : keepCodeWhole(row.documentLabel),
     note: owedBackNote(row),
+    detail: tsales('sales.customerList.giveBack'),
     amount: -row.balance,
     inKas: gives ? { kind: 'refund', target: targetOf(row) } : null,
   };
@@ -215,11 +218,11 @@ export interface OwedLine {
 type DueTerms = Pick<CustomerRow, 'bonDays'>;
 
 /**
- * When a debt falls due: a bon from before Bolusi on its day, a sale or servisan on bon by
- * `bonDays`. Titipan spent past what was in it has no day.
+ * When a debt falls due: a bon from before Bolusi and a servisan on their day (`customerBons`), a
+ * sale by `bonDays`. Titipan spent past what was in it has no day.
  */
 function dueOf(debt: CustomerDebt, { bonDays }: DueTerms): number | null {
-  if (debt.documentKind === OPENING_BON_DOCUMENT_KIND) return debt.dueOn;
+  if (debt.dueOn !== null) return debt.dueOn;
   const dated = debt.bon && debt.documentKind !== DEPOSIT_DOCUMENT_KIND;
   return dated ? bonDueAt(debt.since, bonDays) : null;
 }

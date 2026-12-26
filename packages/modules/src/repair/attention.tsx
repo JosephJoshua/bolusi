@@ -589,7 +589,7 @@ export function useOpenRecord(): (
 }
 
 /**
- * Something on the servisan or in someone's pay is still to be put right, so opening it leads and
+ * Something on the servisan, a record or in someone's pay is still to be put right, so opening it leads and
  * "Tandai sudah dicek" stands second: checked first, the flag would go with nothing done about it.
  */
 export function recordLeads(row: FlaggedRow): boolean {
@@ -597,7 +597,8 @@ export function recordLeads(row: FlaggedRow): boolean {
     (row.ticketId !== undefined ||
       row.payUserId !== undefined ||
       row.report !== undefined ||
-      row.kasEntry !== undefined) &&
+      row.kasEntry !== undefined ||
+      row.record !== undefined) &&
     row.line.noteWarns === true
   );
 }

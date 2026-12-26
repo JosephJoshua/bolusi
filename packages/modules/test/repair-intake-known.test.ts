@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import type { BookingRow } from '../src/repair/bookings.queries.js';
 import { emptyIntakeDraft, type IntakeDraft } from '../src/repair/flows.js';
-import { sameNamed, stillHere, withBooking } from '../src/repair/intake-known.js';
+import { sameNamed, stillHere, withBooking, withoutBooking } from '../src/repair/intake-known.js';
 import type { CustomerRow, TicketSummaryRow } from '../src/repair/queries.js';
 
 import {
@@ -106,6 +106,23 @@ describe('a booking used for an intake already begun', () => {
       downPayment: '50000',
     };
     expect(withBooking(draft, booking, null)).toEqual({ ...draft, bookingId: 'b-1' });
+  });
+
+  test('taken off again, it leaves with what it filled in and nothing the counter typed', () => {
+    const empty = emptyIntakeDraft();
+    const draft: IntakeDraft = {
+      ...empty,
+      customer: { kind: 'new', name: 'Yohana', phone: '0813-4455-6601' },
+      device: { ...empty.device, color: 'Hitam' },
+    };
+    const used = withBooking(draft, booking, null);
+    expect(withoutBooking(used, booking, null)).toEqual(draft);
+    const retyped = { ...used, complaint: 'Tidak bisa mengisi daya', repairTypes: ['charging'] };
+    expect(withoutBooking(retyped, booking, null)).toEqual({
+      ...draft,
+      complaint: 'Tidak bisa mengisi daya',
+      repairTypes: ['charging'],
+    });
   });
 });
 

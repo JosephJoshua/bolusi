@@ -669,15 +669,33 @@ test('a price typed as 150 for 150 ribu is asked about once', async ({ page }) =
   await fill(page, 'repair.price.change.amount', '150');
   await fill(page, 'repair.price.change.reason', 'Baterai kembung');
   await tap(page, 'repair.price.change.primary');
-  await expect(page.getByTestId('repair.price.change.asks')).toHaveText(
-    'Rp\u00A0150 atau Rp\u00A0150.000? Jika memang Rp\u00A0150, tekan lagi.',
+  await expect(page.getByTestId('repair.price.change.question')).toHaveText(
+    'Yakin Rp\u00A0150, bukan Rp\u00A0150.000?',
   );
+  // Two answers about the amount, not the customer's.
+  await expect(page.getByTestId('repair.price.change.primary')).toHaveText('Ya, Rp\u00A0150');
+  await expect(page.getByTestId('repair.price.change.unconfirmed')).toHaveCount(0);
   await shoot(page, 'price-small-asked');
   await fill(page, 'repair.price.change.amount', '150000');
-  await expect(page.getByTestId('repair.price.change.asks')).toHaveCount(0);
+  await expect(page.getByTestId('repair.price.change.question')).toHaveText(
+    'Pelanggan sudah setuju?',
+  );
   await shoot(page, 'price-added');
   await tap(page, 'repair.price.change.primary');
   await expect(page.getByTestId('repair.price.change')).toHaveCount(0);
+
+  // One that really is that small goes on with the customer's answer it was first saved with.
+  await tap(page, 'repair.ticket.action.changePrice');
+  await fill(page, 'repair.price.change.description', 'Baut');
+  await fill(page, 'repair.price.change.amount', '500');
+  await fill(page, 'repair.price.change.reason', 'Baut hilang');
+  await tap(page, 'repair.price.change.unconfirmed');
+  await tap(page, 'repair.price.change.small.back');
+  await tap(page, 'repair.price.change.unconfirmed');
+  await tap(page, 'repair.price.change.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Harga baru berlaku setelah pelanggan setuju.',
+  );
 });
 
 test('a cancelled servisan shows why, by whom and when, and keeps its edits under Lainnya', async ({

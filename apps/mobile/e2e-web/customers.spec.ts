@@ -143,7 +143,7 @@ test('a number another customer has is said, and two alike are told apart at int
   await tap(page, 'sales.customers.edit.sameNumber.act');
   await page
     .getByTestId('sales.customers.edit.join.confirm')
-    .getByText('Gabungkan', { exact: true })
+    .getByText('Lanjut', { exact: true })
     .click();
   await expect(
     page
@@ -424,7 +424,7 @@ test('a search with no match in a narrowed list finds the customer outside it, a
   await page.getByTestId('sales.customers.shown').getByText('Belum lunas', { exact: true }).click();
   await search.fill('yohanis wenda');
   await expect(page.getByTestId('sales.customers.outside').first()).toContainText(
-    'Tidak ada yang cocok di Belum lunas.',
+    'Tidak ada di Belum lunas.',
   );
   await shoot(page, 'search-outside');
   await page.getByText('Cari di semua pelanggan', { exact: true }).first().click();

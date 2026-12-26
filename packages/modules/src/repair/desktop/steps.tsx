@@ -130,6 +130,7 @@ import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { usePartSearch } from '../../inventory/take-part.js';
 import { deskPapers, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
+import type { SmallPriceQuestion } from '../small-price-check.js';
 import { logSlipPrinted, outputSlip, type SlipOutcome } from '../slip-output.js';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -208,6 +209,39 @@ function StepDialog({
 /** "Kembali", never "Batal": beside "Batalkan servisan" a "Batal" reads as the same thing. */
 function CancelButton({ onClick }: { readonly onClick: () => void }): React.JSX.Element {
   return <Button label={t('core.action.back')} onClick={onClick} />;
+}
+
+/** A very small price's own two answers, in place of the step's: back to it, or yes, that much. */
+function SmallPriceAnswers({
+  small,
+  busy,
+  disabled,
+  testId,
+}: {
+  readonly small: SmallPriceQuestion;
+  readonly busy: boolean;
+  readonly disabled: boolean;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <Button
+        label={t('core.action.back')}
+        onClick={small.back}
+        disabled={busy}
+        data-testid={`${testId}.small.back`}
+      />
+      <Button
+        label={small.keepLabel}
+        variant="primary"
+        onClick={small.keep}
+        aria-describedby={`${testId}.question`}
+        busy={busy}
+        disabled={disabled}
+        data-testid={`${testId}.small.keep`}
+      />
+    </>
+  );
 }
 
 /** Leaving a step that holds photos or notes asks first, so a mis-click does not lose them. */
@@ -1833,8 +1867,8 @@ export function PriceChangeDialog({
         note={
           form.reduce !== null
             ? null
-            : form.asks !== null
-              ? { id: `${testId}.question`, text: form.asks, tone: 'question' }
+            : form.small !== null
+              ? { id: `${testId}.question`, text: form.small.text, tone: 'question' }
               : form.deciding
                 ? {
                     id: `${testId}.question`,
@@ -1855,6 +1889,13 @@ export function PriceChangeDialog({
                 data-testid={`${testId}.reduce`}
               />
             </>
+          ) : form.small !== null ? (
+            <SmallPriceAnswers
+              small={form.small}
+              busy={form.runner.busy}
+              disabled={blocked}
+              testId={testId}
+            />
           ) : form.deciding ? (
             <>
               <Button
@@ -1984,7 +2025,7 @@ export function PriceChangeDialog({
             <p className="text-small text-text-muted" data-testid={`${testId}.asks`}>
               {form.askedBecause}
             </p>
-          ) : mode === 'change' && form.belowBillLine === null ? (
+          ) : mode === 'change' && form.belowBillLine === null && form.small === null ? (
             <p className="text-small text-text-muted">{tn('repair.price.waitsHint')}</p>
           ) : null}
         </div>
@@ -2011,7 +2052,7 @@ export function ProposalDialog({
   readonly total: number;
 }): React.JSX.Element {
   const [note, setNote] = useState('');
-  const { runner, asks, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
+  const { runner, small, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
   const leave = useLeaveGuard(stale === null && note.trim() !== '', onClose);
   return (
     <>
@@ -2023,28 +2064,37 @@ export function ProposalDialog({
         testId="repair.desk.proposal"
         note={{
           id: 'repair.desk.proposal.question',
-          text: asks ?? tn('repair.price.customerAgrees'),
+          text: small?.text ?? tn('repair.price.customerAgrees'),
           tone: 'question',
         }}
         footer={
-          <>
-            <Button
-              label={tn('repair.action.declinePrice')}
-              onClick={() => decide('declined')}
-              aria-describedby="repair.desk.proposal.question"
-              disabled={runner.busy || stale !== null}
-              data-testid="repair.desk.proposal.decline"
-            />
-            <Button
-              label={tn('repair.action.agreeApply')}
-              variant="primary"
-              onClick={() => decide('agreed')}
-              aria-describedby="repair.desk.proposal.question"
+          small !== null ? (
+            <SmallPriceAnswers
+              small={small}
               busy={runner.busy}
-              disabled={!mayApply || stale !== null}
-              data-testid="repair.desk.proposal.agree"
+              disabled={stale !== null}
+              testId="repair.desk.proposal"
             />
-          </>
+          ) : (
+            <>
+              <Button
+                label={tn('repair.action.declinePrice')}
+                onClick={() => decide('declined')}
+                aria-describedby="repair.desk.proposal.question"
+                disabled={runner.busy || stale !== null}
+                data-testid="repair.desk.proposal.decline"
+              />
+              <Button
+                label={tn('repair.action.agreeApply')}
+                variant="primary"
+                onClick={() => decide('agreed')}
+                aria-describedby="repair.desk.proposal.question"
+                busy={runner.busy}
+                disabled={!mayApply || stale !== null}
+                data-testid="repair.desk.proposal.agree"
+              />
+            </>
+          )
         }
       >
         <div className="rounded-sm bg-surface-alt p-4">

@@ -9,7 +9,12 @@ import { formatPhone, joinFactsWhole } from '@bolusi/i18n';
 
 import { useReadyChoices } from '../ready-choices.js';
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
-import { useKnownBookings, usePhoneStillHere, useSameCustomerAsk } from '../intake-known.js';
+import {
+  useDropBooking,
+  useKnownBookings,
+  usePhoneStillHere,
+  useSameCustomerAsk,
+} from '../intake-known.js';
 import { useIntakeHints } from '../intake-hints-view.js';
 import { useIntakeLastPaid } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
@@ -157,6 +162,7 @@ export function IntakeWizard({
   const ready = useReadyChoices(draft, options.readyBy, now());
   const same = useSameCustomerAsk(draft);
   const bookings = useKnownBookings(draft, setDraft, options, now);
+  const dropBooking = useDropBooking(draft, setDraft, options);
   const stillHere = usePhoneStillHere(draft);
   const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
@@ -424,7 +430,7 @@ export function IntakeWizard({
                   variant="info"
                   message={tn('repair.booking.fromBooking')}
                   actionLabel={tn('repair.booking.notThis')}
-                  onAction={() => update({ bookingId: null })}
+                  onAction={dropBooking}
                   testID={`${testID}.booking`}
                 />
               </View>

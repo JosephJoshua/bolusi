@@ -79,7 +79,7 @@ test('an owner sees a DP given back for a cancel the server refused', async ({ p
   await readKind(page, 'refundedForRefused', 'Uang kembali, belum selesai');
   const row = page.getByTestId('attention.refundedForRefused.m-refunded-for-refused');
   await expect(row).toContainText(/K7Q-\u2060?0004/);
-  await expect(row).toContainText('Cek apakah HP masih di toko');
+  await expect(row).toContainText('Servisan belum batal atau diserahkan.');
   await shoot(page, 'phone-refunded-for-refused');
 });
 
@@ -206,7 +206,7 @@ test('an owner sees a cancel that charged less than the store fee, by whom and w
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'cancelFee', 'Biaya batal atau cek di bawah normal');
+  await readKind(page, 'cancelFee', 'Biaya di bawah normal');
   await expect(page.getByTestId('attention.cancelFeeLows')).toBeVisible();
   const row = page.getByTestId('attention.cancelFeeLow.t-6');
   await expect(row).toContainText('Rp\u00A00');

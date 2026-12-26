@@ -867,11 +867,11 @@ function CustomerPane({
                                 <span className="break-words text-body text-text">
                                   {line.label}
                                 </span>
-                                {line.note === null ? null : (
-                                  <span className="text-small font-semibold text-warning">
-                                    {line.note}
-                                  </span>
-                                )}
+                                <span
+                                  className={`text-small font-semibold ${line.note !== null ? 'text-warning' : line.inKas === null ? 'text-text-muted' : 'text-primary'}`}
+                                >
+                                  {line.note ?? line.detail}
+                                </span>
                               </span>
                               <span className="tabular whitespace-nowrap text-body font-semibold text-text">
                                 {formatMoney(line.amount)}
@@ -1416,7 +1416,10 @@ function JoinDialog({
 }): React.JSX.Element {
   const joining = useJoinCustomers();
   const picker = useJoinPicker(row, find);
-  const [picked, setPicked] = useState<CustomerListRow | null>(null);
+  const [chosen, setChosen] = useState<CustomerListRow | null | undefined>(undefined);
+  // Come from a number typed that one other record has: that record is the one meant.
+  const [only, ...more] = find !== '' && picker.found.status === 'ready' ? picker.found.data : [];
+  const picked = chosen !== undefined ? chosen : more.length === 0 ? (only ?? null) : null;
   const ask = picked === null || picker.mine === null ? null : joinAsk(picker.mine, picked);
   // What joining means stands under the list: a pick brings it into sight in a small window.
   const facts = useRef<HTMLDivElement>(null);
@@ -1428,7 +1431,7 @@ function JoinDialog({
       title={tsales('sales.join.action')}
       description={tsales('sales.join.pickHint', { name: row.name })}
       runner={joining.runner}
-      dirty={picked !== null}
+      dirty={chosen !== undefined && chosen !== null}
       discard={discard()}
       onClose={onClose}
       submitLabel={tsales('sales.join.confirm')}
@@ -1444,7 +1447,7 @@ function JoinDialog({
           value={picker.text}
           onChange={(text) => {
             picker.setText(text);
-            setPicked(null);
+            setChosen(null);
           }}
           placeholder={tsales('sales.customerList.search')}
           label={t('core.action.search')}
@@ -1470,7 +1473,7 @@ function JoinDialog({
                     detail: joinOptionFacts(one, categories),
                   }))}
                   value={picked?.id ?? null}
-                  onChange={(id) => setPicked(rows.find((one) => one.id === id) ?? null)}
+                  onChange={(id) => setChosen(rows.find((one) => one.id === id) ?? null)}
                   visibleRows={4}
                   testIdPerOption
                   testId={`${testId}.join.option`}
@@ -1595,7 +1598,7 @@ function EditDialog({
         open={joinAsked}
         title={tsales('sales.join.leaveTitle')}
         message={tsales('sales.join.leaveHint')}
-        confirmLabel={tsales('sales.join.confirm')}
+        confirmLabel={tsales('sales.join.leaveConfirm')}
         cancelLabel={tsales('sales.customerList.discard.keep')}
         closeLabel={t('core.action.close')}
         onConfirm={() => onJoin?.(form.phone.trim())}

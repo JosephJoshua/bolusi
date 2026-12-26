@@ -435,6 +435,8 @@
     "proposeDiscount": "Propose a discount",
     "discountWaiting": "A discount request of {amount} is still waiting for an answer.",
     "smallAsk": "{amount} or {thousands}? If it really is {amount}, press again.",
+    "smallSure": "Really {amount}, not {thousands}?",
+    "smallKeep": "Yes, {amount}",
     "listed": "List price {amount}",
     "toDiscount": "Make {amount} a discount",
     "toDiscountShort": "Make it a discount",
@@ -540,7 +542,7 @@
     "handoverUndone": "Handover undone. The phone is back in the store.",
     "refund": "Money given back.",
     "reduce": "Bill lowered.",
-    "repairedPriceWaiting": "Price not agreed yet.",
+    "repairedPriceWaiting": "Finished. The customer has not agreed to the price yet.",
     "priceProposed": "Price change proposed.",
     "priceUnagreed": "Price change saved. The new price counts once the customer agrees.",
     "priceChanged": "Repair price changed.",
@@ -569,7 +571,7 @@
     "reason": "Write the reason first.",
     "priceLine": "Fill in the description, amount and reason.",
     "priceDescription": "Fill in the description first.",
-    "priceAmount": "Fill in the price first.",
+    "priceAmount": "Fill in the amount first.",
     "belowList": "Make it a discount or put the price back.",
     "belowListRestore": "Put the list price back.",
     "cancelFee": "Enter the fee first.",
@@ -1531,7 +1533,7 @@
     },
     "refundedForRefused": {
       "title": "Money back, repair still open",
-      "note": "This cancel or handover was refused because the repair had changed. Check whether the phone is still in the store, then check the repair."
+      "note": "The repair is not cancelled or handed over yet. Check the phone and the repair."
     },
     "takenOffTwice": {
       "title": "Bill lowered twice",
@@ -1557,7 +1559,7 @@
       "title": "Price with no repair type"
     },
     "cancelFeeLow": {
-      "title": "Cancellation or check fee below normal",
+      "title": "Fee below normal",
       "price": "Repair price {amount}",
       "storeFee": "Usual fee {amount}"
     },
@@ -2320,7 +2322,7 @@
       "status": "Status"
     },
     "whatsAppFailed": "WhatsApp did not open. Install WhatsApp on this phone first.",
-    "fromBooking": "From the customer’s booking. Check the details, then go on.",
+    "fromBooking": "From the booking. Check it first.",
     "queue": "Booked {time}",
     "discardTitle": "Discard this booking?",
     "discardMessage": "What you entered will be lost.",

@@ -178,9 +178,12 @@ for (const [width, height] of [
     await page.getByTestId(`sales.desk.customers.edit.sameNumber.act`).click();
     await page
       .getByTestId('sales.desk.customers.edit.join.confirm')
-      .getByRole('button', { name: 'Gabungkan', exact: true })
+      .getByRole('button', { name: 'Lanjut', exact: true })
       .click();
-    await expect(page.getByTestId('sales.desk.customers.join')).toContainText('Yulianus Wenda');
+    // The one who has the number is picked already, and what joining means says so.
+    await expect(page.getByTestId('sales.desk.customers.join.summary')).toContainText(
+      'Yulianus Wenda',
+    );
     await check(`edit-to-join-${size}`);
     await page.keyboard.press('Escape');
     await page.getByTestId(`${pane}.edit`).click();
@@ -195,7 +198,7 @@ for (const [width, height] of [
     await views.getByText('Belum lunas', { exact: true }).click();
     await search.fill('petrus yikwa');
     await expect(page.getByTestId('sales.desk.customers.outside')).toContainText(
-      'Tidak ada yang cocok di Belum lunas.',
+      'Tidak ada di Belum lunas.',
     );
     await check(`search-outside-${size}`);
     await page.getByTestId('sales.desk.customers.searchAll').click();

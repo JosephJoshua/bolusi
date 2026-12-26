@@ -71,9 +71,7 @@ describe('the customer list', () => {
   test('says when only customers outside the narrowed list match', () => {
     const outside = (which: 'all' | 'owing', text: string) =>
       foundOutside(rows, which, text, NO_SYNONYMS);
-    expect(outside('owing', 'debora')).toBe(
-      'Tidak ada yang cocok di Belum lunas. 1 pelanggan lain cocok.',
-    );
+    expect(outside('owing', 'debora')).toBe('Tidak ada di Belum lunas. 1 pelanggan lain cocok.');
     expect(outside('owing', 'nobody')).toBeNull();
     expect(outside('owing', ' ')).toBeNull();
     expect(outside('all', 'debora')).toBeNull();

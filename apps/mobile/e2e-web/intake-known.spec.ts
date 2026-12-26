@@ -112,7 +112,7 @@ test('a work photo is taken again, and finishing says so in few lines', async ({
   await page.setViewportSize({ width: 320, height: 568 });
   await tap(page, 'repair.work.after.primary');
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
-    'Harga belum disetujui.',
+    'Selesai, harga belum disetujui.',
   );
   await shoot(page, 'finished');
 });

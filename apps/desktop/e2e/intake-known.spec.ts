@@ -89,8 +89,14 @@ for (const [width, height] of [
     await expect(field('name')).toHaveValue('Yohana');
     await expect(field('model')).toHaveValue('Galaxy A14');
     await check(`${size}-booking-used`);
+    // Not theirs after all: the phone it filled in leaves with it.
     await field('booking.drop').click();
+    await expect(field('model')).toHaveValue('');
 
+    await expect(field('complaint')).toHaveValue('');
+    await field('model').fill('Galaxy A14');
+    await field('complaint').fill('Layar retak');
+    await field('repairTypes').getByText('Ganti layar', { exact: true }).click();
     await field('name').fill('Yohanis Wenda');
     await field('phone').fill('');
     await field('imei').fill('356789100700127');

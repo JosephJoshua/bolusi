@@ -1854,31 +1854,40 @@ export function PriceChangeStep({
       // Agreement often comes later, by phone: the header's help says "Belum" is not a dead end,
       // without a hint row under the form (design guide §4).
       help={
-        mode === 'change' && form.belowBillLine === null ? tn('repair.price.waitsHint') : undefined
+        mode === 'change' && form.belowBillLine === null && form.small === null
+          ? tn('repair.price.waitsHint')
+          : undefined
       }
-      question={form.deciding ? tn('repair.price.alreadyAgreed') : undefined}
+      question={form.small?.text ?? (form.deciding ? tn('repair.price.alreadyAgreed') : undefined)}
       // Below a charged bill, the way on is lowering the bill itself.
       primaryLabel={
         form.reduce !== null
           ? form.reduceLabel
-          : form.deciding
-            ? tn('repair.action.agreedYes')
-            : form.sendLabel
+          : form.small !== null
+            ? form.small.keepLabel
+            : form.deciding
+              ? tn('repair.action.agreedYes')
+              : form.sendLabel
       }
-      onPrimary={form.reduce ?? (() => form.submit(true))}
+      onPrimary={form.reduce ?? form.small?.keep ?? (() => form.submit(true))}
       secondary={
-        form.deciding
+        form.small !== null
           ? {
-              label: tn('repair.action.applyUnconfirmed'),
-              onPress: () => form.submit(false),
-              disabled: !form.complete,
-              testID: `${testID}.unconfirmed`,
+              label: t('core.action.back'),
+              onPress: form.small.back,
+              testID: `${testID}.small.back`,
             }
-          : undefined
+          : form.deciding
+            ? {
+                label: tn('repair.action.applyUnconfirmed'),
+                onPress: () => form.submit(false),
+                disabled: !form.complete,
+                testID: `${testID}.unconfirmed`,
+              }
+            : undefined
       }
       primaryDisabled={form.reduce === null && !form.complete}
       primaryHint={form.hint ?? undefined}
-      asks={form.asks}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
       stale={stale}
@@ -1998,7 +2007,7 @@ export function ProposalStep({
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const [note, setNote] = useState('');
-  const { runner, asks, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
+  const { runner, small, mayApply, decide } = useDecideProposal({ ticketId, line }, note, onDone);
   const discard = useDiscardConfirm({
     dirty: stale === null && note.trim() !== '',
     onRegisterDiscardGuard,
@@ -2012,17 +2021,24 @@ export function ProposalStep({
       dirty="asks"
       onBack={() => discard.requestLeave(onCancel)}
       overlay={discard.overlay}
-      question={tn('repair.price.customerAgrees')}
-      asks={asks}
-      primaryLabel={tn('repair.action.agreeApply')}
-      onPrimary={() => decide('agreed')}
+      question={small?.text ?? tn('repair.price.customerAgrees')}
+      primaryLabel={small?.keepLabel ?? tn('repair.action.agreeApply')}
+      onPrimary={small?.keep ?? (() => decide('agreed'))}
       primaryDisabled={!mayApply}
       primaryHint={mayApply ? undefined : tn('repair.hint.discountOwner')}
-      secondary={{
-        label: tn('repair.action.declinePrice'),
-        onPress: () => decide('declined'),
-        testID: `${testID}.decline`,
-      }}
+      secondary={
+        small === null
+          ? {
+              label: tn('repair.action.declinePrice'),
+              onPress: () => decide('declined'),
+              testID: `${testID}.decline`,
+            }
+          : {
+              label: t('core.action.back'),
+              onPress: small.back,
+              testID: `${testID}.small.back`,
+            }
+      }
       busy={runner.busy}
       errorCode={runner.errorCode}
       stale={stale}

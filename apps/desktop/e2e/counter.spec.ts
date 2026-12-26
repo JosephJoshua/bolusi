@@ -964,9 +964,9 @@ test('a price is added to the total, more DP is taken, and a lower DP names the 
   await input(`${change}.reason`).fill('Baterai kembung');
   await page.getByTestId(`${change}.agreed`).click();
   // "150" for 150 ribu is asked about once.
-  await expect(page.getByTestId(change)).toContainText(
-    'Rp\u00A0150 atau Rp\u00A0150.000? Jika memang Rp\u00A0150, tekan lagi.',
-  );
+  await expect(page.getByTestId(change)).toContainText('Yakin Rp\u00A0150, bukan Rp\u00A0150.000?');
+  await expect(page.getByTestId(`${change}.small.keep`)).toHaveText('Ya, Rp\u00A0150');
+  await expect(page.getByTestId(`${change}.unconfirmed`)).toHaveCount(0);
   await shoot(page, { path: join(shots, 'price-small.png') });
   await input(`${change}.amount`).fill('150000');
   await expect(page.getByTestId(`${change}.newTotal`)).toContainText('Total Rp');

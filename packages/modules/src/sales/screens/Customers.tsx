@@ -1161,6 +1161,7 @@ function CustomerBody({
                 <AmountRow
                   key={line.id}
                   label={line.label}
+                  detail={line.note === null ? line.detail : undefined}
                   flag={line.note === null ? null : { text: line.note, tone: 'warning' }}
                   detailWide
                   value={line.amount}

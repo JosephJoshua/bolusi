@@ -285,6 +285,12 @@ export function CustomerStep({
                     ...(alike.has(row.id) ? [alike.get(row.id)!] : []),
                   ].join('\n') || undefined
                 }
+                // The other answer to the question, so it says what a press does.
+                trailing={
+                  asked === null ? undefined : (
+                    <Text style={styles.useRow}>{tn('repair.desk.useCustomer')}</Text>
+                  )
+                }
                 onPress={() => {
                   update({
                     customer: {
@@ -1552,6 +1558,7 @@ const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
   messages: { marginTop: space.xl },
+  useRow: { ...type.bodyBold, color: color.primary },
   messagesQuestion: {
     ...type.body,
     fontWeight: '600',
