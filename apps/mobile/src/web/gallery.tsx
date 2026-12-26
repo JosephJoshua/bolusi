@@ -432,6 +432,10 @@ function AppMode({
 }): React.JSX.Element {
   const [, force] = useReducer((n: number) => n + 1, 0);
   const [assistant] = useState(() => (withAssistant ? createDemoAssistantControls() : undefined));
+  // An accountant's app is Laporan alone.
+  const [overview] = useState(() =>
+    repairRole === 'accountant' ? createDemoAssistantControls({ booksOnly: true }) : assistant,
+  );
   const [chat] = useState(createDemoShellChat);
   // One runtime per mount, so a create/edit interaction accumulates instead of resetting each render.
   const [notes] = useState(() => demoNotesRuntime());
@@ -592,7 +596,7 @@ function AppMode({
       cameraPermission={camera}
       notificationPermission={notifications}
       assistant={assistant}
-      overview={assistant}
+      overview={overview}
       chat={chat}
       staff={staff}
     />

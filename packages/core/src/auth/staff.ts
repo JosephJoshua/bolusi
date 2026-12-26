@@ -41,6 +41,7 @@ export const STAFF_ROLE_KEYS = [
   'cashier',
   'technician',
   'manager',
+  'accountant',
   'staff',
   'store_owner',
 ] as const;

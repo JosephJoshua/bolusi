@@ -19,7 +19,7 @@ import type {
   ChatVersionsResponse,
 } from '@bolusi/schemas';
 
-import type { Client } from '../../main/rpc.js';
+import type { CoreClient } from '../core-client.js';
 
 const OFFLINE = { ok: false, reason: 'offline' } as const;
 
@@ -34,7 +34,7 @@ function answered<T>(call: Promise<ChatAnswer<T> | undefined>): Promise<ChatAnsw
   );
 }
 
-export function createWindowChat(client: Client, userId: string): ChatController {
+export function createWindowChat(client: CoreClient, userId: string): ChatController {
   const transport: ChatTransport = {
     sync: (request) =>
       answered(client.call<ChatAnswer<ChatSyncResponse> | undefined>('chat.sync', userId, request)),

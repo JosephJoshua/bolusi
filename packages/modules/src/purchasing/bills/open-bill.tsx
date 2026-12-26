@@ -1,6 +1,9 @@
 // The bill form opened on an order, on the phone and the PC alike.
+import type { ReadNotaRes } from '@bolusi/schemas';
+
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
+import { repeatedPages } from '../nota-match.js';
 import { orderGoods, type OrderDetailRow } from '../queries.js';
 import type { PurchasingRuntime } from '../runtime.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
@@ -62,6 +65,29 @@ async function orderPacks(
 }
 
 /**
+ * What the pages print beside their lines, added up. A page photographed twice, or two photos that
+ * overlap, print it once: whichever of them shows it.
+ */
+function addsOnce(pages: readonly ReadNotaRes[]): {
+  readonly shippingRp: number;
+  readonly discountRp: number;
+} {
+  const repeatOf = new Map(repeatedPages(pages).map(({ page, of }) => [page, of]));
+  const first = (page: number): number => {
+    const of = repeatOf.get(page);
+    return of === undefined ? page : first(of);
+  };
+  const sum = (key: 'shippingRp' | 'discountRp'): number => {
+    const shown = new Map<number, number>();
+    pages.forEach(({ reading }, at) => {
+      shown.set(first(at), Math.max(shown.get(first(at)) ?? 0, reading[key] ?? 0));
+    });
+    return [...shown.values()].reduce((total, one) => total + one, 0);
+  };
+  return { shippingRp: sum('shippingRp'), discountRp: sum('discountRp') };
+}
+
+/**
  * The ongkir and the discount printed on the order's nota, when every page of it has been read and
  * the answer comes in time; null otherwise, and the person types them from the paper.
  */
@@ -77,14 +103,8 @@ async function notaAdds(
   });
   const read = Promise.all(order.notaPhotos.map((photo) => readNota(photo.mediaId)))
     .then((pages) => {
-      let shippingRp = 0;
-      let discountRp = 0;
-      for (const page of pages) {
-        if (page.kind !== 'read') return null;
-        shippingRp += page.result.reading.shippingRp ?? 0;
-        discountRp += page.result.reading.discountRp ?? 0;
-      }
-      return { shippingRp, discountRp };
+      const read = pages.flatMap((page) => (page.kind === 'read' ? [page.result] : []));
+      return read.length < pages.length ? null : addsOnce(read);
     })
     .catch(() => null);
   try {

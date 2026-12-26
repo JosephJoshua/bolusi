@@ -290,9 +290,10 @@
     "increase": "Tambah"
   },
   "archive": {
-    "title": "Arsipkan barang ini?",
+    "title": "Arsipkan {name}?",
     "message": "Barang tidak bisa diambil lagi untuk servisan. Riwayatnya tetap ada.",
     "stock": "Barang ini masih punya stok: {stores}.",
+    "waited": "Ada {count} servisan atau janji yang menunggu barang ini.",
     "here": "{count} di toko ini",
     "there": "{count} di {store}",
     "unread": "Stok di toko lain belum bisa dibaca.",

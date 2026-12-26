@@ -175,7 +175,7 @@ async function store(seed: number) {
   /** Servisan `n` taken in, repaired, paid and handed back with its photos. */
   const servisan = async (
     n: number,
-    photos: { intake?: 'uploaded' | 'pending' | 'none'; handover?: 'uploaded' | 'pending' } = {},
+    photos: { intake?: 'uploaded' | 'pending'; handover?: 'uploaded' | 'pending' } = {},
   ) => {
     const ticketId = id(n * 0x10);
     const ticketNumber = formatTicketNumber(world.deviceId, n);
@@ -252,7 +252,7 @@ async function store(seed: number) {
         3,
       ),
     ]);
-    if (photos.intake !== 'none') await upload(intake[0]!.ref, photos.intake ?? 'uploaded');
+    await upload(intake[0]!.ref, photos.intake ?? 'uploaded');
     await upload(handover, photos.handover ?? 'uploaded');
     return { ticketId, handover, front: intake[0]!.ref, onTicket };
   };
@@ -338,19 +338,29 @@ test('another phone and new damage are flagged on the servisan; the same phone i
   expect(await s.flags()).toHaveLength(2);
 });
 
-test('a handover whose photos are still uploading waits; one with no intake photo is left', async () => {
+test('a handover whose photo is still uploading waits', async () => {
   const s = await store(5102);
   const waiting = await s.servisan(1, { handover: 'pending' });
-  const bare = await s.servisan(2, { intake: 'none' });
 
   await s.run();
   expect(s.calls).toHaveLength(0);
-  expect(await s.outcomes()).toEqual({ [bare.ticketId]: 'unread' });
+  expect(await s.outcomes()).toEqual({});
 
   await s.finish(waiting.handover);
   await s.run();
   expect(s.calls).toHaveLength(1);
-  expect(await s.outcomes()).toEqual({ [bare.ticketId]: 'unread', [waiting.ticketId]: 'fine' });
+  expect(await s.outcomes()).toEqual({ [waiting.ticketId]: 'fine' });
+});
+
+test('a handover whose intake photo is still on its way from another device waits for it', async () => {
+  const s = await store(5108);
+  const one = await s.servisan(1, { intake: 'pending' });
+  await s.run();
+  expect(await s.outcomes()).toEqual({});
+  await s.finish(one.front);
+  await s.run();
+  expect(s.calls).toHaveLength(1);
+  expect(await s.outcomes()).toEqual({ [one.ticketId]: 'fine' });
 });
 
 test('a spent budget leaves the handover for a later run', async () => {

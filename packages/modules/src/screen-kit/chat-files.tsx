@@ -12,6 +12,7 @@ import {
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
+import { useLeftAs } from './left-as.js';
 
 /** A file the person chose; `bytes` null when it is larger than a question carries. */
 export interface PickedFile {
@@ -108,17 +109,44 @@ export function useShare(places: Places): Places & { readonly clear: () => void 
   return useMemo(() => ({ take, give, clear }), [clear, give, take]);
 }
 
+/**
+ * What is staged for the next question, there again when the person comes back from another screen
+ * as their half-typed words are; what was kept takes its places first.
+ */
+export function useStaged<T>(
+  key: string,
+  share: Pick<Places, 'take'>,
+): readonly [readonly T[], (change: (was: readonly T[]) => readonly T[]) => void] {
+  const [staged, setKept] = useLeftAs<readonly T[]>(key, []);
+  const now = useRef(staged);
+  const placed = useRef(false);
+  if (!placed.current) {
+    placed.current = true;
+    staged.forEach(() => share.take());
+  }
+  const setStaged = useCallback(
+    (change: (was: readonly T[]) => readonly T[]) => {
+      now.current = change(now.current);
+      setKept(now.current);
+    },
+    [setKept],
+  );
+  return [staged, setStaged];
+}
+
+/** Told apart from every file staged since the app opened, those left waiting too. */
+let filesStaged = 0;
+
 export function useHeldFiles(places: Places): HeldFiles {
   const share = useShare(places);
-  const [staged, setStaged] = useState<readonly QuestionFile[]>([]);
+  const [staged, setStaged] = useStaged<QuestionFile>('assistant.files', share);
   const [coming, setComing] = useState(0);
   const [trouble, setTrouble] = useState<AskFileTrouble | null>(null);
   const live = useLive();
   // Bumped when they are cleared: one still being read then belongs to no question.
   const generation = useRef(0);
-  const keys = useRef(0);
   // As they stand now, for two brought at once.
-  const sizes = useRef(new Map<string, number>());
+  const sizes = useRef(new Map(staged.map((file) => [file.key, file.sizeBytes])));
 
   const take = useCallback(
     (read: () => Promise<PickedFile | null>) => {
@@ -146,8 +174,8 @@ export function useHeldFiles(places: Places): HeldFiles {
             setTrouble('unreadable');
             return;
           }
-          keys.current += 1;
-          const key = `file:${String(keys.current)}`;
+          filesStaged += 1;
+          const key = `file:${String(filesStaged)}`;
           const name = shortName(picked.name);
           sizes.current.set(key, bytes.length);
           const file: QuestionFile = {
@@ -170,7 +198,7 @@ export function useHeldFiles(places: Places): HeldFiles {
         });
       return true;
     },
-    [live, share],
+    [live, setStaged, share],
   );
   const remove = useCallback(
     (key: string) => {
@@ -178,16 +206,16 @@ export function useHeldFiles(places: Places): HeldFiles {
       setTrouble(null);
       setStaged((was) => was.filter((file) => file.key !== key));
     },
-    [share],
+    [setStaged, share],
   );
   const clear = useCallback(() => {
     generation.current += 1;
     share.clear();
     sizes.current.clear();
-    setStaged([]);
+    setStaged(() => []);
     setComing(0);
     setTrouble(null);
-  }, [share]);
+  }, [setStaged, share]);
   return {
     staged,
     held: staged.length + coming,

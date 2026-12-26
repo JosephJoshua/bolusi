@@ -33,9 +33,10 @@ import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/a
 import { kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
-import type { ApprovalDescription } from '../approvals/copy.js';
+import { approvalBeyondLimit, type ApprovalDescription } from '../approvals/copy.js';
 import {
   accountLabel,
+  CASH_MOVE_LABEL,
   dayStart as storeDayStart,
   differenceToSettle,
   isOpeningMoney,
@@ -164,6 +165,7 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
+import { readHandovers } from '../money/handovers.js';
 import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
@@ -185,6 +187,13 @@ export async function readApprovals(
 
 const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
 
+/** Those this person may allow. One above their limit waits for an owner: they may only refuse it. */
+export const requestsToAnswer = (
+  requests: readonly ApprovalRow[],
+  limitOf: RepairRuntime['approvals']['limitOf'],
+): readonly ApprovalRow[] =>
+  requests.filter((row) => row.canDecide && approvalBeyondLimit(row, limitOf) === null);
+
 /**
  * How many approval requests wait for this person's answer, kept live: the count on Perlu dicek,
  * shown wherever they are in the app, since a colleague and a customer wait at the counter for it.
@@ -195,7 +204,8 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
     async () =>
       runtime === null
         ? 0
-        : (await readApprovals(runtime, Date.now())).filter((row) => row.canDecide).length,
+        : requestsToAnswer(await readApprovals(runtime, Date.now()), runtime.approvals.limitOf)
+            .length,
     'requestsWaiting',
   );
   return state.status === 'ready' ? state.data : 0;
@@ -399,6 +409,11 @@ export interface Attention {
    * for whoever does not record store costs. A state too: each leaves once recorded or skipped.
    */
   readonly recurring: readonly RecurringDue[] | null;
+  /**
+   * Cash handed to the owner ("Setor ke pemilik") that no owner said they got, and what they said
+   * they did not; null for whoever is no owner. A state: each leaves once received or settled.
+   */
+  readonly handovers: readonly MoneyEntryRow[] | null;
   /**
    * THR near its last day or past it, the soonest first; null for whoever does not pay it. A state:
    * each leaves once paid.
@@ -2482,6 +2497,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     ? ((await rt.money.query('recurringDue', { at: now })).rows as readonly RecurringDue[])
     : null;
 
+  const handovers = await readHandovers(rt.money);
   const thr = await readThrToPay(rt.pay, now);
 
   const lostCarts =
@@ -2514,6 +2530,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     lostCarts,
     bon,
     recurring,
+    handovers,
     thr,
     kasDifference: kasDifference?.drawers ?? null,
     kasDifferenceAmount: kasDifference?.amount ?? null,
@@ -2834,6 +2851,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     (attention.bon ?? []).length === 0 &&
     (attention.outsidePay ?? []).length === 0 &&
     (attention.recurring ?? []).length === 0 &&
+    (attention.handovers ?? []).length === 0 &&
     (attention.thr ?? []).length === 0 &&
     (attention.claims?.claims ?? []).length === 0 &&
     (attention.claims?.unanswered ?? []).length === 0 &&
@@ -2967,12 +2985,29 @@ export function ticketLine(
     .join(' · ');
 }
 
+/** Cash someone handed to the owner: who, how much and when, and whether it is still missing. */
+function handoverLine(entry: MoneyEntryRow, readAt: number): AttentionLine {
+  const missing = entry.checkedOutcome === 'missing';
+  return {
+    what: entry.createdByName ?? tm(CASH_MOVE_LABEL.withdrawal),
+    value: formatMoney(entry.amount),
+    on: null,
+    note: tn(
+      missing ? 'repair.attention.handoverMissing.flagged' : 'repair.attention.handover.ask',
+    ),
+    meta: attentionTime(entry.createdAt, readAt),
+    tone: missing ? 'warning' : 'text',
+  };
+}
+
 /**
  * The kinds of row in Perlu dicek, in the order the phone and the PC offer them to read one at a
  * time. All of them together are ranked by `rankedAttention`.
  */
 export const ATTENTION_SECTIONS = [
   'requests',
+  'handover',
+  'handoverMissing',
   'wrongGrades',
   'bon',
   'outsidePay',
@@ -3032,6 +3067,8 @@ export const ATTENTION_SECTION_COPY: Readonly<
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
   outsidePay: { title: 'repair.attention.outsidePay.title', id: 'outsidePay' },
   recurring: { title: 'repair.attention.recurring.title', id: 'recurringCost' },
+  handover: { title: 'repair.attention.handover.title', id: 'handover' },
+  handoverMissing: { title: 'repair.attention.handoverMissing.title', id: 'handoverMissing' },
   thr: { title: 'repair.attention.thr.title', id: 'thr' },
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
@@ -3130,6 +3167,18 @@ type AttentionRecord =
       readonly id: string;
       readonly line: AttentionLine;
       readonly due: RecurringDue;
+    }
+  | {
+      readonly section: 'handover';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly entry: MoneyEntryRow;
+    }
+  | {
+      readonly section: 'handoverMissing';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly entry: MoneyEntryRow;
     }
   | {
       readonly section: 'thr';
@@ -3426,6 +3475,19 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         due,
       })),
     },
+    ...(['handover', 'handoverMissing'] as const).map((section) => ({
+      section,
+      items: (attention.handovers ?? [])
+        .filter((entry) => (entry.checkedOutcome === 'missing') === (section === 'handoverMissing'))
+        .map((entry) => ({
+          section,
+          id: entry.id,
+          line: handoverLine(entry, readAt),
+          stake: entry.amount,
+          since: entry.createdAt,
+          entry,
+        })),
+    })),
     {
       section: 'thr',
       items: (attention.thr ?? []).map((row) => ({

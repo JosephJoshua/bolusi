@@ -202,11 +202,12 @@ test('only whoever may check a flag does, and once', async () => {
   expect(answers).toContain('INVALID_TRANSITION');
 });
 
-test('Perlu dicek opens for everyone, with all they may check', async () => {
+test('Perlu dicek opens for everyone who has it, with all they may check', async () => {
   initI18n({ locale: 'id' });
   const now = Date.parse('2026-12-22T09:00:00+09:00');
   for (const volume of ['sample', 'store'] as const) {
-    for (const role of ROLES) {
+    // An accountant has Laporan alone.
+    for (const role of ROLES.filter((one) => one !== 'accountant')) {
       const runtime = demoRepairRuntime(role, { now, volume, busyAttention: true });
       await expect(readAttention(runtime, now), `${role} ${volume}`).resolves.toBeDefined();
     }

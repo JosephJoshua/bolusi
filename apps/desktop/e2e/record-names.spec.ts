@@ -204,6 +204,13 @@ for (const [width, height] of [
     const waited = page.getByTestId('inventory.desk.part.waited');
     await waited.scrollIntoViewIfNeeded();
     await check(`item-waited-${size}`);
+    // Archiving it says so too.
+    await page.getByTestId('inventory.desk.part.archive').click();
+    await expect(page.getByRole('dialog')).toContainText(
+      'Ada 1 servisan atau janji yang menunggu barang ini.',
+    );
+    await check(`item-waited-archive-${size}`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();
     await waited.getByRole('button').first().click();
     await expect(page.getByTestId('repair.desk.ticket.customer')).toBeVisible();
 
@@ -213,5 +220,21 @@ for (const [width, height] of [
     await page.getByTestId('nav.transfers').click();
     await expect(page.getByRole('tab', { name: /^Permintaan/ })).toContainText('1');
     await check(`kiriman-asked-${size}`);
+
+    // A month's money on Beranda opens Riwayat, where past days are; today's opens Kas.
+    await openPlace(page, 'Beranda');
+    await nav('Ringkasan');
+    await page.getByTestId('desktop.beranda.store').getByText('Toko Sorong Kota').click();
+    const money = page.getByTestId('desktop.beranda.card.payments.open');
+    await page.getByTestId('desktop.beranda.period').getByText('Bulan ini').click();
+    await expect(money).toHaveText('Lihat kas per hari');
+    await money.scrollIntoViewIfNeeded();
+    await check(`beranda-month-money-${size}`);
+    await money.click();
+    await expect(page.getByRole('tab', { name: 'Riwayat' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await check(`beranda-history-${size}`);
   });
 }

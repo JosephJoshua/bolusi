@@ -41,6 +41,9 @@ ${LEGIBLE_RULE}
   "rb" or "k" means thousand: "125rb" is 125000. Never include "Rp".
 - "qty" is the count of pieces, "unitRp" the price of one piece, "lineRp" the line's amount.
   Use null for any number that is not on the paper or that you cannot read.
+- "unit" is the unit written with the count, wherever it stands on the line or in a column of its
+  own, as written: "pcs", "bh", "lsn", "dus", "pak", "box". "2 lsn" is qty 2, unit "lsn": never
+  multiply it out. Use null when no unit is written.
 - "sure" is false when any part of the line is blurred, cut off, crossed out or ambiguous.
 - "top" is where the middle of the line's text sits down the photo, in thousandths of the photo's
   height: 0 at the top edge, 1000 at the bottom edge, for example 420. Use null if you cannot tell.
@@ -83,10 +86,11 @@ const SCHEMA: Record<string, unknown> = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['text', 'qty', 'unitRp', 'lineRp', 'sure', 'top'],
+        required: ['text', 'qty', 'unit', 'unitRp', 'lineRp', 'sure', 'top'],
         properties: {
           text: { type: 'string' },
           qty: { type: ['integer', 'null'] },
+          unit: { type: ['string', 'null'] },
           unitRp: { type: ['integer', 'null'] },
           lineRp: { type: ['integer', 'null'] },
           sure: { type: 'boolean' },
@@ -140,6 +144,7 @@ export function parseNota(text: string): NotaReading {
         {
           text: said === '' ? '?' : said,
           ...numbers,
+          unit: textOrNull(line['unit'], 30),
           sure: legible && line['sure'] === true && said !== '' && allUsed(line, numbers),
           top: topOf(line['top']),
         },

@@ -49,12 +49,13 @@ export interface AskingScope {
 export async function scopeOf(
   db: TenantDb,
   actor: Actor,
-  gate: string = PLATFORM_PERMISSION.aiAsk,
+  gate: string | readonly string[] = PLATFORM_PERMISSION.aiAsk,
 ): Promise<AskingScope> {
   const { userId, tenantId } = actor;
   const held = async (permissionId: string) =>
     (await storesGranting(db, { userId, tenantId, permissionId })).storeIds;
-  const storeIds = await held(gate);
+  const gates = typeof gate === 'string' ? [gate] : gate;
+  const storeIds = [...new Set((await Promise.all(gates.map(held))).flat())];
   if (storeIds.length === 0) throw new ApiError('PERMISSION_DENIED');
   return {
     userId,
