@@ -265,7 +265,7 @@ describe('the work queue', () => {
   test('deactivating someone says what they still hold here', async () => {
     initI18n({ locale: 'id' });
     registerRepairCatalog({ id: idCatalog, en: enCatalog });
-    const runtime = (servisan: number, kasbon: number) =>
+    const runtime = (servisan: number, kasbon: number, cash: readonly number[] = []) =>
       ({
         hasPermission: () => true,
         query: () => Promise.resolve({ rows: [{ count: servisan }] }),
@@ -273,12 +273,20 @@ describe('the work queue', () => {
           hasPermission: () => true,
           query: () => Promise.resolve({ rows: [{ balance: kasbon }] }),
         },
+        money: {
+          userId: 'u-owner',
+          hasPermission: () => true,
+          colleagueHasPermission: (userId: string) => userId === 'u-owner',
+          query: () =>
+            Promise.resolve({ rows: cash.map((amount) => ({ amount, createdBy: 'u-budi' })) }),
+        },
       }) as never;
     const budi = { id: 'u-budi' };
     expect(leaverLines(await leaverHolds(runtime(0, 0), budi))).toEqual([]);
-    expect(leaverLines(await leaverHolds(runtime(3, 200_000), budi))).toEqual([
+    expect(leaverLines(await leaverHolds(runtime(3, 200_000, [300_000, 50_000]), budi))).toEqual([
       '3 servisannya masuk ke “Belum ada teknisi”.',
       'Kasbon Rp\u00a0200.000 belum lunas.',
+      'Uang Rp\u00a0350.000 yang disetor ke pemilik belum dikonfirmasi.',
     ]);
   });
 });

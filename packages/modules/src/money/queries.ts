@@ -1666,16 +1666,18 @@ export const paymentChecksQuery = {
   handler: paymentChecksHandler,
 } as const;
 
+export const cashHandoversInput = z.object({ createdBy: zUuid.optional() }).strict();
+
 /** The most handovers read at once: what one owner can work through on Perlu dicek. */
 const HANDOVERS_MAX = 200;
 
 /**
  * Cash handed to the owner out of a drawer ("Setor ke pemilik") that waits for an owner to say it
  * reached them, or that they said did not and is not settled yet, oldest first. Not the reader's
- * own: nobody confirms their own record.
+ * own: nobody confirms their own record. `createdBy` keeps those of one person.
  */
 async function cashHandoversHandler(
-  _input: Record<string, never>,
+  input: z.output<typeof cashHandoversInput>,
   qctx: Qctx,
 ): Promise<QueryPage<MoneyEntryRow>> {
   const rows = await qctx.db
@@ -1686,6 +1688,7 @@ async function cashHandoversHandler(
     .where('subKind', '=', 'withdrawal')
     .where('voidedAt', 'is', null)
     .where('createdBy', '!=', qctx.userId)
+    .$if(input.createdBy !== undefined, (query) => query.where('createdBy', '=', input.createdBy!))
     .where((eb) => eb.or([eb('checkedOutcome', 'is', null), eb('checkedOutcome', '=', 'missing')]))
     .where((eb) =>
       eb.or([
@@ -1714,7 +1717,7 @@ async function cashHandoversHandler(
 export const cashHandoversQuery = {
   name: 'cashHandovers',
   permission: MONEY_PERMISSION.checkPayments,
-  input: z.object({}).strict(),
+  input: cashHandoversInput,
   handler: cashHandoversHandler,
 } as const;
 

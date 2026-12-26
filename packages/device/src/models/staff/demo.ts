@@ -141,6 +141,7 @@ export function demoHeldElsewhere(userId: string): LeavingCheck['holds'] {
           storeName: 'Toko Jayapura Abepura',
           servisan: 2,
           kasbon: 350_000,
+          handedCash: 500_000,
         },
       ]
     : [];
