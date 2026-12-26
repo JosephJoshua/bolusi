@@ -6,6 +6,7 @@ import { CircleCheck, TriangleAlert } from 'lucide-react';
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 
 import { tm } from '../i18n.js';
+import { caretIn } from '../amount-text.js';
 import { useAmountText } from '../amount-text-field.js';
 
 /** One task over the Kas page, in the frame every desktop task shares. */
@@ -53,7 +54,17 @@ export function AmountField({
       selectOnFocus
       inputClassName="tabular text-right"
       value={field.value}
-      onChange={(event) => field.onChangeText(event.target.value)}
+      onChange={(event) => {
+        const input = event.target;
+        const { value: typed, selectionStart } = input;
+        field.onChangeText(typed);
+        // The dots just moved: the caret stays by the digit typed, not at the end.
+        queueMicrotask(() => {
+          if (selectionStart === null || selectionStart === typed.length) return;
+          const at = caretIn(input.value, typed, selectionStart);
+          input.setSelectionRange(at, at);
+        });
+      }}
       data-testid={testId}
     />
   );

@@ -210,6 +210,8 @@ export const REPORT_TERMS = [
   'record.payKasbon',
   /** What a closed month's records come to now beyond what it closed with, with no record of its own. */
   'record.sinceClose',
+  /** Pay counted in the figure, for someone who may not read how much. */
+  'record.pay',
   'line.revenue',
   'line.sales',
   'line.otherIncome',

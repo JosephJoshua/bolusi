@@ -298,7 +298,8 @@ export function useCashMove(
   );
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
-  const [kind, setKind] = useState<CashEntryKind>(prefill ? 'expense' : 'withdrawal');
+  // Opened on what a store records most: a cost left on "Setor ke pemilik" would read as the owner's.
+  const [kind, setKind] = useState<CashEntryKind>('expense');
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);

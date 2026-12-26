@@ -417,7 +417,13 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
 
 /** Columns and totals that are a result, better when higher whatever side of zero it is on. */
 const RESULT_COLUMNS: ReadonlySet<ReportColumnId> = new Set(['profit', 'margin']);
-const RESULT_TERMS: ReadonlySet<string> = new Set(['netProfit', 'flow.closing', 'equity.owner']);
+const RESULT_TERMS: ReadonlySet<string> = new Set([
+  'netProfit',
+  'flow.closing',
+  'equity.owner',
+  'asset.money',
+  'assetsTotal',
+]);
 /** How far a drawer was off: neither up nor down is better, whichever side of zero it is on. */
 const OFF_COLUMNS: ReadonlySet<ReportColumnId> = new Set(['cashDifference']);
 const OFF_TERMS: ReadonlySet<string> = new Set(['line.cash', 'flow.cash']);

@@ -91,9 +91,9 @@ export function figuresKey(
 ): string | null {
   if (asked !== undefined) return asked;
   const read = new Set(scope.storeIds);
-  return allStores.length === read.size && allStores.every((id) => read.has(id))
-    ? ALL_STORES
-    : null;
+  if (allStores.length === read.size && allStores.every((id) => read.has(id))) return ALL_STORES;
+  // Someone whose reports cover one store of several reads that store's own.
+  return read.size === 1 ? scope.storeIds[0]! : null;
 }
 
 /**

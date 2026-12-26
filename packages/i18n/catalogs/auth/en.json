@@ -1748,7 +1748,7 @@
         "closing": "Closing balance",
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
-        "started": "Starting bank balances entered",
+        "started": "Starting cash and bank balances",
         "correction": "Correction to closed months"
       },
       "asset": {
@@ -1845,6 +1845,7 @@
         "bonus": "Bonus",
         "thr": "THR",
         "payKasbon": "Kasbon held back",
+        "pay": "Pay is not shown",
         "sinceClose": "Changed after the month was closed"
       },
       "automatic": "Done by Bolusi itself",

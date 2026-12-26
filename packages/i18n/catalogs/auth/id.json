@@ -1748,7 +1748,7 @@
         "closing": "Saldo akhir",
         "equipment": "Beli peralatan",
         "loans": "Pinjaman dan bunga",
-        "started": "Saldo awal rekening",
+        "started": "Saldo awal kas dan rekening",
         "correction": "Koreksi bulan lalu"
       },
       "asset": {
@@ -1845,6 +1845,7 @@
         "bonus": "Bonus",
         "thr": "THR",
         "payKasbon": "Potongan kasbon",
+        "pay": "Gaji tidak ditampilkan",
         "sinceClose": "Perubahan setelah bulan ditutup"
       },
       "automatic": "Otomatis oleh Bolusi",

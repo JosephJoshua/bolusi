@@ -2080,7 +2080,7 @@ const source = {
             closing: 'Saldo akhir',
             equipment: 'Beli peralatan',
             loans: 'Pinjaman dan bunga',
-            started: 'Saldo awal rekening',
+            started: 'Saldo awal kas dan rekening',
             correction: 'Koreksi bulan lalu',
           },
           asset: {
@@ -2167,6 +2167,7 @@ const source = {
             bonus: 'Bonus',
             thr: 'THR',
             payKasbon: 'Potongan kasbon',
+            pay: 'Gaji tidak ditampilkan',
             sinceClose: 'Perubahan setelah bulan ditutup',
           },
           automatic: 'Otomatis oleh Bolusi',
@@ -5199,7 +5200,7 @@ export const resources = {
               closing: 'Closing balance',
               equipment: 'Equipment bought',
               loans: 'Loans and interest',
-              started: 'Starting bank balances entered',
+              started: 'Starting cash and bank balances',
               correction: 'Correction to closed months',
             },
             asset: {
@@ -5286,6 +5287,7 @@ export const resources = {
               bonus: 'Bonus',
               thr: 'THR',
               payKasbon: 'Kasbon held back',
+              pay: 'Pay is not shown',
               sinceClose: 'Changed after the month was closed',
             },
             automatic: 'Done by Bolusi itself',

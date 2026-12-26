@@ -448,16 +448,22 @@ async function tablesOf(
   if (kept !== undefined && readsKept) return kept;
   const tables = await REPORTS[report](db, scope);
   const read =
-    key === null || !readsKept || !opensBooks(scope, firstOpen)
+    key === null || !readsKept || !opensBooks(scope.now, firstOpen)
       ? tables
       : await withCorrection(db, report, tables, scope, key, closes);
-  const before = keptIn(scope.before);
-  return before === undefined || !readsKept ? read : besideKept(read, before);
+  if (!readsKept) return read;
+  // The period before stands as its own report shows it: as kept, or with the correction it carries.
+  const before =
+    keptIn(scope.before) ??
+    (key !== null && scope.before !== scope.now && opensBooks(scope.before, firstOpen)
+      ? await tablesOf(db, report, { ...scope, now: scope.before }, key, closes, firstOpen)
+      : undefined);
+  return before === undefined ? read : besideKept(read, before);
 }
 
 /** Whether the period is the first open month, or its first days: it carries Koreksi bulan lalu. */
-function opensBooks(scope: ReportScope, firstOpen: string): boolean {
-  return scope.now.from === monthStart(firstOpen) && scope.now.to <= monthEnd(firstOpen);
+function opensBooks(period: Period, firstOpen: string): boolean {
+  return period.from === monthStart(firstOpen) && period.to <= monthEnd(firstOpen);
 }
 
 /** What Koreksi bulan lalu counts in a period; null for one that carries none. */
@@ -470,7 +476,7 @@ function lateRecords(
   const month = wholeMonth(period.from, period.to);
   const at = closes.findIndex((close) => close.month === month);
   if (at >= 0) return correctedBy(closes.slice(0, at), closes[at]!.closedAt);
-  return period === scope.now && opensBooks(scope, firstOpen) ? correctedBy(closes) : null;
+  return period === scope.now && opensBooks(period, firstOpen) ? correctedBy(closes) : null;
 }
 
 /**
@@ -494,7 +500,7 @@ async function profitBooks(
   const kept = closes[at] ?? null;
   // An open month's own lines are counted from their records as they are now.
   const corrected = table === 'profit' && (row === '' || row === 'correction');
-  if (kept === null && !(corrected && opensBooks(scope, firstOpen))) return plain;
+  if (kept === null && !(corrected && opensBooks(scope.now, firstOpen))) return plain;
   const own: Stretch = kept === null ? scope.now : { ...scope.now, upTo: kept.closedAt };
   const late = lateRecords(scope, scope.now, closes, firstOpen);
   const profit = (await tablesOf(db, 'profit', scope, key, closes, firstOpen)).find(
