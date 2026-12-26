@@ -37,7 +37,6 @@ export interface PinSetupScreenProps {
   readonly onBack: () => void;
   readonly syncChip: SyncChipState;
   readonly pendingCount: number;
-  readonly onOpenSync: () => void;
 }
 
 type SetupPhase =
@@ -53,7 +52,6 @@ export function PinSetupScreen({
   onBack,
   syncChip,
   pendingCount,
-  onOpenSync,
 }: PinSetupScreenProps): React.JSX.Element {
   const [phase, setPhase] = useState<SetupPhase>({
     kind: 'entering',
@@ -97,7 +95,6 @@ export function PinSetupScreen({
           state={syncChip}
           pendingCount={pendingCount}
           accessibilityLabels={syncChipAccessibilityLabels({ pendingCount })}
-          onPress={onOpenSync}
         />
       }
       avatar={<View testID="pin-setup-no-avatar" />}

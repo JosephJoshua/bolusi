@@ -253,7 +253,6 @@ function PinInteractive(): React.JSX.Element {
         onSwitchUser={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
       />
       {submitted ? <Text testID="pin-submitted">PIN submitted (value never rendered)</Text> : null}
     </View>
@@ -494,7 +493,7 @@ function AppMode({
     };
   }, [repairRole, visit]);
   // `?tap=<requestId>@<storeId>`: the app opened from that request's notification.
-  const [pushRoute] = useState(() => {
+  const [pushRoute, setPushRoute] = useState(() => {
     const tap = /[?&]tap=([^&@]+)@([^&]+)/.exec(window.location.search);
     return tap === null
       ? null
@@ -504,6 +503,14 @@ function AppMode({
           params: { requestId: tap[1], storeId: tap[2] },
         });
   });
+  // A `demo-tap` event is a notification tapped while the app is open; its detail is the payload.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onTap = (event: Event): void =>
+      setPushRoute(resolvePushRequest((event as CustomEvent<unknown>).detail));
+    window.addEventListener('demo-tap', onTap);
+    return () => window.removeEventListener('demo-tap', onTap);
+  }, []);
   // `?new=1`: a store before its first day, its Manajer's limits still at Rp 0.
   // `?held=1`: a former cashier's changes wait in the owner's Perlu dicek.
   const [staff] = useState(() =>
@@ -555,6 +562,7 @@ function AppMode({
       fileBase64={demoJpeg}
       stores={stores}
       pushRoute={pushRoute}
+      onPushRouteTaken={() => setPushRoute(null)}
       devices={devices}
       locked={false}
       sync={demoSyncInput()}
@@ -706,7 +714,6 @@ function pinScreen(
         onSwitchUser={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
       />
     </ApproxFrame>
   );
@@ -814,7 +821,6 @@ function switcherScreen(
         onUnauthorizedBack={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
         currentUserId={mode === 'lock' ? null : 'u-andi'}
         lockedUserIds={locked}
       />
@@ -965,7 +971,6 @@ function pinSetupScreen(state: string): React.JSX.Element {
         onBack={noop}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={noop}
       />
     </ApproxFrame>
   );

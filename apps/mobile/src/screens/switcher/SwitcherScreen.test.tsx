@@ -44,7 +44,6 @@ function renderSwitcher(
       onUnauthorizedBack={vi.fn()}
       syncChip={chip.syncChip ?? 'synced'}
       pendingCount={chip.pendingCount ?? 0}
-      onOpenSync={vi.fn()}
     />,
   );
 }
@@ -67,7 +66,6 @@ describe('the idle-lock banner is wired to `mode` (design-system §8.2 / SEC-AUT
           onUnauthorizedBack={vi.fn()}
           syncChip="synced"
           pendingCount={0}
-          onOpenSync={vi.fn()}
           {...props}
         />,
       );
@@ -125,7 +123,6 @@ describe("the card shows the user's role line, driven by roleKeys (design-system
         onUnauthorizedBack={vi.fn()}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={vi.fn()}
       />,
     );
   }
@@ -161,7 +158,6 @@ describe('each row says what will happen before the tap', () => {
         onUnauthorizedBack={vi.fn()}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={vi.fn()}
         currentUserId={over.currentUserId ?? null}
         lockedUserIds={over.lockedUserIds ?? new Set<string>()}
       />,
@@ -210,7 +206,6 @@ describe('search appears only for a long roster, and narrows it', () => {
         onUnauthorizedBack={vi.fn()}
         syncChip="synced"
         pendingCount={0}
-        onOpenSync={vi.fn()}
       />,
     );
   }

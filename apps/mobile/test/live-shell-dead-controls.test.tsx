@@ -103,6 +103,7 @@ import {
   type VirtualTimer,
 } from './live-shell-support.js';
 import { fire, textsIn, type RenderResult } from '../../../packages/ui/test/render.js';
+import type { PushResponse as PushTap } from '../src/push/router.js';
 import { __emitHardwareBack } from './doubles/react-native.js';
 
 const MEDIA_ID = '01920000-0000-7000-8000-0000000130a1';
@@ -884,6 +885,39 @@ describe('the in-app camera entry point (06 §2.1) and §7 storage bands', () =>
       );
     });
     expect(saved, 'the saved note does not carry the captured photo').toBe(true);
+  });
+
+  test('a notification tapped while the camera is open waits for the photo, then asks', async () => {
+    let tap: ((response: PushTap) => void) | null = null;
+    const screen = await mountRoot(fixture, {
+      createMedia: () => fakeMediaClient({ band: 'normal', shot: CAPTURED_REF }),
+      capturePlatform: fakeCapturePlatform(),
+      pushRouter: {
+        subscribeToResponses: (next) => {
+          tap = next;
+          return () => undefined;
+        },
+        getInitialResponse: () => Promise.resolve(null),
+      },
+    });
+    await signIn(screen);
+    fireCreateNote(screen);
+    await settle();
+    fireOn(screen, 'notes.editor.attach');
+    expect(await waitUntil(() => screen.query('capture-shutter') !== null)).toBe(true);
+
+    await act(async () => {
+      tap?.({ data: { category: 'ahead', route: 'ahead', params: {} } });
+    });
+    await settle();
+    expect(screen.query('capture-shutter')).not.toBeNull();
+    expect(screen.query('notes.editor.discard')).toBeNull();
+
+    fireOn(screen, 'capture-shutter');
+    expect(await waitUntil(() => screen.query('capture-use') !== null)).toBe(true);
+    fireOn(screen, 'capture-use');
+    // Nothing was typed: the question is about the photo, which is in the note by then.
+    expect(await waitUntil(() => screen.query('notes.editor.discard') !== null)).toBe(true);
   });
 
   test('06 §7: a `warning` band renders the low-storage banner over the viewfinder', async () => {
