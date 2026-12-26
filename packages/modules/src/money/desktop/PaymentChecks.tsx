@@ -36,6 +36,7 @@ import {
   itemLine,
   liveSet,
   settlesAsDeposit,
+  takesFile,
   useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
@@ -395,8 +396,8 @@ export function PaymentChecks({
             view={view}
             onViewChange={setView}
             lead={
-              // The list by hand is for what the file leaves over.
-              !byFile || (loaded?.rows.length ?? 0) + (loaded?.days.length ?? 0) === 0 ? null : (
+              // The list by hand is for what the file leaves over; the file also checks the balance.
+              !byFile || loaded === null || !takesFile(loaded) ? null : (
                 <Button
                   label={tm('money.statement.action')}
                   icon={FileCheck}
@@ -481,7 +482,8 @@ const SETTLE_LABEL = {
  * Selesaikan setoran: a deposit the owner found missing becomes a kasbon for whoever deposited it,
  * or the store's loss, with why; asked once more before it is recorded.
  */
-function SettleDepositDialog({
+/** An owner settles a deposit found missing, or cash that never reached them. */
+export function SettleDepositDialog({
   entry,
   accounts,
   onClose,
@@ -523,7 +525,7 @@ function SettleDepositDialog({
             testId={`${testId}.choice`}
           />
         )}
-        <p className="text-body text-text" data-testid={`${testId}.hint`}>
+        <p className="text-body text-text" data-testid={`${testId}.effect`}>
           {form.hint}
         </p>
         <TextArea

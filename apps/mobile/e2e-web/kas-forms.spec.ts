@@ -63,7 +63,17 @@ test('the owner puts money into the bank account, and takes some out', async ({ 
   await shoot(page, 'owner-in-bank');
   await tap(page, 'money.move.primary');
   await expect(page.getByTestId('money.move')).toHaveCount(0);
+  await expect(page.getByText('dicatat untuk 28 Jun').filter({ visible: true })).toBeVisible();
   await shoot(page, 'owner-in-bank-saved');
+  // Its day in Riwayat, straight from the month.
+  await tap(page, 'money.kas.history');
+  await tap(page, 'money.history.pick');
+  await shoot(page, 'history-pick-day');
+  await tap(page, 'money.history.month.previous');
+  await tap(page, 'money.history.month.day.28');
+  await expect(page.getByTestId('money.history')).toContainText('Tambah modal');
+  await shoot(page, 'history-late-day');
+  await tap(page, 'money.history.back');
   await tap(page, 'money.kas.positions');
   await expect(page.getByTestId('money.positions.banks')).toContainText('Transfer BRI');
   await shoot(page, 'positions-banks');

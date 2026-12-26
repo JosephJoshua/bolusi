@@ -1,5 +1,6 @@
 // What Tanya AI reads of a store beside its servisan, sales and pay (ai/shop-tools.ts): what Bolusi
 // records is never denied, never read past the person's own rights, and a word somebody wrote is data.
+import { REPAIR_DOCUMENT_KIND } from '@bolusi/modules/repair';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import {
@@ -131,6 +132,42 @@ test('a phone outside says who has it since when, and what is still owed for the
   });
   expect(JSON.stringify(owed)).toContain(String(SHOP_MONEY.outsidePrice - SHOP_MONEY.outsidePaid));
   expect(JSON.stringify(owed)).toContain('Bayar servis');
+});
+
+test('a servisan still in the shop tells what is paid and left to pay, not that nothing is owed', async () => {
+  const { id } = await h.idb.db
+    .updateTable('repairTickets')
+    .set({ quoteTotal: '1250000' })
+    .where('ticketNumber', '=', SHOP_TICKETS.complaint)
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(),
+      tenantId: shop.tenantId,
+      storeId: shop.storeA,
+      kind: 'payment_received',
+      documentKind: REPAIR_DOCUMENT_KIND,
+      documentId: id,
+      amount: '200000',
+      createdAt: String(NOW),
+      createdBy: shop.owner,
+    })
+    .execute();
+  const words = SHOP_TICKETS.complaint;
+  const { read } = await reads(shop.owner, 'find_repairs', { words });
+  expect(read.rows).toMatchObject([{ price: 1_250_000, paid: 200_000, leftToPay: 1_050_000 }]);
+
+  // Closed with nothing to charge: the down payment goes back.
+  await h.idb.db
+    .updateTable('repairTickets')
+    .set({ outcome: 'cancelled', cancelFee: '0', cancelledAt: String(NOW) })
+    .where('id', '=', id)
+    .execute();
+  const { read: cancelled } = await reads(shop.owner, 'find_repairs', { words });
+  expect(cancelled.rows).toMatchObject([{ paid: 200_000, goesBackToCustomer: 200_000 }]);
+  expect(cancelled.rows[0]).not.toHaveProperty('leftToPay');
 });
 
 test('paying an outside technician is never filled in as a plain store cost', async () => {

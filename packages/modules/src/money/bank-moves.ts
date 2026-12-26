@@ -4,6 +4,8 @@
 //
 // - Into a drawer it is a cash move of that drawer (`FROM_BANK`), so whoever counts it sees it.
 // - Into another account it sits in the owners' book, which store devices never hold.
+// - The owner's own money into or out of one ("Modal dari pemilik", "Diambil pemilik") sits there too
+//   (`recordOwnerMoney`): it touches no drawer, so no store device needs it.
 // - The bank's charge is a record of its own in the owners' book, as the bank statement lists it,
 //   and names the move: cancelling the move cancels its charge.
 //
@@ -24,6 +26,7 @@ import {
   CASH_ACCOUNT,
   FROM_BANK,
   MAX_AMOUNT,
+  MAX_BANK_LINE,
   MAX_REASON,
   MONEY_ENTRY_ENTITY,
   MONEY_OP,
@@ -34,8 +37,19 @@ import {
 import { recordTimes, zLateDay } from './late.js';
 import type { MoneyDatabase } from './schema.js';
 
-/** How the two stand in the owners' book (`money_owner_entries.kind`). */
-export const BANK_MOVE_KINDS = ['bank_moved', 'bank_charged'] as const;
+/** The owner's own money through a bank account, as it stands in the owners' book. */
+export const OWNER_MONEY_KIND = { withdrawal: 'owner_out', float: 'owner_in' } as const;
+/** What of `cash_moved`'s kinds is the owner's own money. */
+export type OwnerMoneyMove = keyof typeof OWNER_MONEY_KIND;
+export const isOwnerMoney = (kind: string): kind is OwnerMoneyMove => kind in OWNER_MONEY_KIND;
+
+/** How they stand in the owners' book (`money_owner_entries.kind`). */
+export const BANK_MOVE_KINDS = [
+  'bank_moved',
+  'bank_charged',
+  OWNER_MONEY_KIND.withdrawal,
+  OWNER_MONEY_KIND.float,
+] as const;
 export type BankMoveKind = (typeof BANK_MOVE_KINDS)[number];
 export const isBankMove = (kind: string): kind is BankMoveKind =>
   (BANK_MOVE_KINDS as readonly string[]).includes(kind);
@@ -78,6 +92,22 @@ export const bankChargedPayloadV1 = z.object(bankChargedFields).strict();
 export const bankChargedPayload = z.object({ ...bankChargedFields, on: zLateDay }).strict();
 type BankCharged = z.output<typeof bankChargedPayload>;
 
+/**
+ * The owner's own money out of a bank account (`withdrawal`) or into it (`float`), and what for;
+ * `bankLine` is the statement line it was recorded from, in the bank's words.
+ */
+export const ownerMoneyMovedPayload = z
+  .object({
+    kind: z.enum(['withdrawal', 'float']),
+    account: zAccount,
+    amount: zPositive,
+    reason: z.string().trim().min(1).max(MAX_REASON),
+    on: zLateDay,
+    bankLine: z.string().trim().min(1).max(MAX_BANK_LINE).nullable(),
+  })
+  .strict();
+type OwnerMoneyMoved = z.output<typeof ownerMoneyMovedPayload>;
+
 /** A charged move's unit with its charge (core op-units.ts); one without a charge stands alone. */
 export const bankMoveUnit: OperationUnit = {
   key: (op) =>
@@ -94,12 +124,14 @@ export const bankChargeUnit: OperationUnit = {
 type Applier = ProjectionApplier<MoneyDatabase>;
 
 function ownerApplier(
-  kind: BankMoveKind,
   read: (payload: unknown) => {
+    readonly kind: BankMoveKind;
     readonly account: string;
     readonly amount: number;
     /** The account the money went to: the other bank account, or what banks cost. */
     readonly debit: string;
+    /** The account it came from. */
+    readonly credit: string;
     readonly name: string | null;
     readonly toAccount: string | null;
     readonly moveId: string | null;
@@ -107,7 +139,7 @@ function ownerApplier(
   },
 ): Applier {
   return async (db, op) => {
-    const { account, amount, debit, name, toAccount, moveId, on } = read(op.payload);
+    const { kind, account, amount, debit, credit, name, toAccount, moveId, on } = read(op.payload);
     const times = recordTimes(op.timestamp, on);
     const own = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
     await db
@@ -142,23 +174,52 @@ function ownerApplier(
       .insertInto('moneyOwnerLines')
       .values([
         { ...line, id: `${op.entityId}:0`, account: debit, debit: amount, credit: 0 },
-        { ...line, id: `${op.entityId}:1`, account, debit: 0, credit: amount },
+        { ...line, id: `${op.entityId}:1`, account: credit, debit: 0, credit: amount },
       ])
       .execute();
   };
 }
 
-export const bankMovedApplier = ownerApplier('bank_moved', (payload) => {
+export const bankMovedApplier = ownerApplier((payload) => {
   const { account, amount, to, note, on } = payload as BankMoved;
-  return { account, amount, debit: to, name: note, toAccount: to, moveId: null, on };
+  return {
+    kind: 'bank_moved',
+    account,
+    amount,
+    debit: to,
+    credit: account,
+    name: note,
+    toAccount: to,
+    moveId: null,
+    on,
+  };
 });
 
-export const bankChargedApplier = ownerApplier('bank_charged', (payload) => {
+export const ownerMoneyMovedApplier = ownerApplier((payload) => {
+  const { kind, account, amount, reason, on, bankLine } = payload as OwnerMoneyMoved;
+  const out = kind === 'withdrawal';
+  return {
+    kind: OWNER_MONEY_KIND[kind],
+    account,
+    amount,
+    debit: out ? SYSTEM_ACCOUNT.ownerDraw : account,
+    credit: out ? account : SYSTEM_ACCOUNT.ownerCapital,
+    // The bank's words stay findable where the owner wrote their own.
+    name: bankLine === null || bankLine.startsWith(reason) ? reason : `${reason} · ${bankLine}`,
+    toAccount: null,
+    moveId: null,
+    on,
+  };
+});
+
+export const bankChargedApplier = ownerApplier((payload) => {
   const { account, amount, moveId, on } = payload as BankCharged;
   return {
+    kind: 'bank_charged',
     account,
     amount,
     debit: SYSTEM_ACCOUNT.bankFees,
+    credit: account,
     name: null,
     toAccount: null,
     moveId,
@@ -166,7 +227,7 @@ export const bankChargedApplier = ownerApplier('bank_charged', (payload) => {
   };
 });
 
-/** Either cancelled as a mistake: marked, and its lines turned around as of the record. */
+/** Any of them cancelled as a mistake: marked, and its lines turned around as of the record. */
 export const bankMoveVoidedApplier: Applier = async (db, op) => {
   const entry = await db
     .selectFrom('moneyOwnerEntries')
@@ -315,7 +376,7 @@ export const voidBankMoveInput = z
   .object({ entryId: zUuid, reason: z.string().trim().min(1).max(MAX_REASON) })
   .strict();
 
-/** Cancels a move between accounts with its charge, or a charge alone. */
+/** Cancels a move between accounts with its charge, a charge alone, or the owner's own money. */
 export async function voidBankMoveHandler(
   input: z.output<typeof voidBankMoveInput>,
   ctx: CommandContext,

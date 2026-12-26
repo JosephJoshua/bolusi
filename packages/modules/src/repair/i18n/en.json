@@ -1592,8 +1592,6 @@
       "title": "Clocks to check",
       "photo": "Attendance photo",
       "photoHint": "Attendance photo · tap to enlarge",
-      "timeOff": "{minutes} min",
-      "timeOffNote": "The phone’s time does not match when it arrived",
       "reachedAt": "Received"
     },
     "kasbonOverpaid": {
@@ -1624,6 +1622,8 @@
       "bpjsChanged": "The BPJS settings had changed. Check what was held back in Pay.",
       "taxChanged": "The PPh 21 settings had changed. Check what was held back in Pay.",
       "overLimit": "Kasbon now {amount}, above the Manajer limit. Check it in Pay.",
+      "left": "They no longer worked at this store when this record came in. Check it in Pay.",
+      "bonus": "Bonus",
       "thr": "THR",
       "bonusChanged": "The bonus was already paid or cancelled on another device. Check it in Pay.",
       "thrPaid": "THR was paid twice. Get the money back, then cancel one of them in Pay.",
@@ -1674,6 +1674,14 @@
     },
     "recurring": {
       "title": "Regular costs to record"
+    },
+    "handover": {
+      "title": "Cash for the owner",
+      "ask": "Did you receive it?"
+    },
+    "handoverMissing": {
+      "title": "Cash not received",
+      "flagged": "Money not received yet."
     },
     "thr": {
       "title": "THR",
@@ -1730,6 +1738,7 @@
     "cashOutBackdated": {
       "title": "Wrong date",
       "note": "The date on {name}’s device was wrong, and the cash taken out is above the daily limit. Check the cash in the drawer.",
+      "count": "The clock on {name}’s device was set back, so cash taken after that time was left out. Check the cash in the drawer.",
       "someone": "an employee"
     },
     "unrepairable": {

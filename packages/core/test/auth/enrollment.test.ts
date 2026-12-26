@@ -41,6 +41,8 @@ import {
   readStoreId,
   readTenantId,
   runEnrollment,
+  readStaffWhereabouts,
+  STAFF_OTHER_STORES_META_KEY,
   STAFF_WHEREABOUTS_META_KEY,
   STORE_ID_META_KEY,
   STORE_NAME_META_KEY,
@@ -560,7 +562,7 @@ describe('device identity persistence (task 88; 10-db §9; api/02-auth §4.1/§7
     expect(await readStoreId(restarted)).toBe(fx.params.storeId);
   });
 
-  it('after enrollment meta_kv holds EXACTLY {deviceSetup, firstPinUserId, idleLockSeconds, staffWhereabouts, storeName, stores, tenantName, deviceId, storeId, tenantId} — the draft is spent (T-14)', async () => {
+  it('after enrollment meta_kv holds EXACTLY {deviceSetup, firstPinUserId, idleLockSeconds, staffOtherStores, staffWhereabouts, storeName, stores, tenantName, deviceId, storeId, tenantId} — the draft is spent (T-14)', async () => {
     // A presence spot-check would pass on a row that also wrote keys nobody declared; assert the whole
     // set. deviceId/storeId are task 88's; tenantId, the store/tenant DISPLAY NAMES and (task 133) the
     // tenant's idleLockSeconds are applyBundle's — every one of them re-delivered on each refresh, so
@@ -572,6 +574,7 @@ describe('device identity persistence (task 88; 10-db §9; api/02-auth §4.1/§7
       DEVICE_SETUP_META_KEY,
       FIRST_PIN_USER_META_KEY,
       IDLE_LOCK_SECONDS_META_KEY,
+      STAFF_OTHER_STORES_META_KEY,
       STAFF_WHEREABOUTS_META_KEY,
       STORE_NAME_META_KEY,
       STORES_META_KEY,
@@ -615,6 +618,7 @@ describe('device identity persistence (task 88; 10-db §9; api/02-auth §4.1/§7
       'auth.enrollment_draft',
       FIRST_PIN_USER_META_KEY,
       IDLE_LOCK_SECONDS_META_KEY,
+      STAFF_OTHER_STORES_META_KEY,
       STAFF_WHEREABOUTS_META_KEY,
       STORE_NAME_META_KEY,
       STORES_META_KEY,
@@ -622,6 +626,42 @@ describe('device identity persistence (task 88; 10-db §9; api/02-auth §4.1/§7
       DEVICE_ID_META_KEY,
       STORE_ID_META_KEY,
       'tenantId',
+    ]);
+  });
+
+  it('keeps when people were not expected here, reading an older server’s end as no start known', async () => {
+    const { db, deps, params, tenantId } = (fx = await fixture(15));
+    await runEnrollment(deps, params);
+    const person = (name: string, over: object) => ({
+      id: deps.idSource(),
+      name,
+      photoMediaId: null,
+      status: 'active' as const,
+      grants: [],
+      pinVerifier: null,
+      ...over,
+    });
+    const period = { from: 5, to: 9 };
+    const users = [
+      person('Baru', { away: [period], excused: [period] }),
+      person('Lama', { elsewhereUntil: 7 }),
+      person('Masih', { elsewhereUntil: null }),
+      person('Tetap', {}),
+    ];
+    await applyBundle(db, {
+      tenant: { id: tenantId, name: 'Bolusi Papua' },
+      store: { id: params.storeId, name: 'Toko' },
+      settings: { idleLockSeconds: 300 },
+      users,
+      rolesSnapshot: [],
+      permissionsSnapshot: [],
+    });
+    const kept = await readStaffWhereabouts(db);
+    expect(users.map((user) => kept.get(user.id))).toEqual([
+      { away: [period], excused: [period] },
+      { away: undefined, excused: [{ from: 0, to: 7 }] },
+      { away: undefined, excused: [{ from: 0, to: null }] },
+      undefined,
     ]);
   });
 

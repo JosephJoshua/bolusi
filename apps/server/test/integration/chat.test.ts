@@ -277,6 +277,25 @@ test('reading moves the ticks: the writer sees who has read how far', async () =
   expect(members.find((m) => m.userId === budi.userId)?.readSeq).toBe(last);
 });
 
+test('writing reads nothing: what others wrote before it stays unread', async () => {
+  const { storeA, budi, ani } = await setup();
+  const room = storeConversationId(storeA);
+  await sync(budi, [send(room, 'Kunci etalase di mana?')]);
+  // Ani wrote hers offline, before Budi's reached her phone.
+  const mine = await sync(ani, [send(room, 'Saya datang jam 9')], { want: [room] });
+  expect(mine.conversations.find((c) => c.id === room)?.unread).toBe(1);
+  const seen = await sync(budi, [], { want: [room] });
+  const members = seen.conversations.find((c) => c.id === room)?.members ?? [];
+  const first = Math.min(...seen.messages.map((m) => m.seq));
+  expect(members.find((m) => m.userId === ani.userId)?.readSeq ?? 0).toBeLessThan(first);
+
+  // Deleted before she read it, it holds nothing back.
+  const question = seen.messages.find((m) => m.seq === first)!.id;
+  await sync(budi, [{ type: 'message.delete', messageId: question }]);
+  const next = await sync(ani, [send(room, 'Sudah di toko')], { want: [room] });
+  expect(next.conversations.find((c) => c.id === room)?.unread).toBe(0);
+});
+
 test('two people who each open their one-to-one chat offline write into one conversation', async () => {
   const { budi, ani, citra } = await setup();
   const room = directConversationId(budi.userId, citra.userId);

@@ -922,7 +922,7 @@
     "savedTitle": "Order {number}",
     "noSupplier": "No supplier picked yet",
     "line": "{qty} × {name}",
-    "unmatched": "Not ordered, not on the parts list yet:",
+    "unmatched": "Not ordered, unclear which part:",
     "finish": "Add in Purchasing",
     "placed": "Recorded",
     "kept": "Kept as a draft",

@@ -30,12 +30,13 @@ import {
   type CashOutPlaces,
 } from './approval-copy.js';
 import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
-import { kasbonWith } from '../pay/forms.js';
+import { kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
-import type { ApprovalDescription } from '../approvals/copy.js';
+import { approvalBeyondLimit, type ApprovalDescription } from '../approvals/copy.js';
 import {
   accountLabel,
+  CASH_MOVE_LABEL,
   dayStart as storeDayStart,
   differenceToSettle,
   isOpeningMoney,
@@ -68,6 +69,7 @@ import { readOddCosts, type OddCost } from '../purchasing/odd-costs.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import {
   readCountChanges,
+  readCountsShrunk,
   readPaidTwice,
   readRecurringTwice,
   type CountChange,
@@ -79,6 +81,7 @@ import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
 import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
 import {
   readStandingPay,
+  type AdvanceStands,
   type ExtraStands,
   type PayoutStands,
   type StandingPay,
@@ -89,7 +92,7 @@ import type { ThrToPayRow } from '../pay/queries.js';
 import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
-import { clockFarCopy } from '../pay/attendance-view.js';
+import { clockFarCopy, timeOffWhy } from '../pay/attendance-view.js';
 import {
   CASH_ACCOUNT,
   MONEY_APPROVAL_KIND,
@@ -162,6 +165,7 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
+import { readHandovers } from '../money/handovers.js';
 import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
@@ -183,6 +187,13 @@ export async function readApprovals(
 
 const NO_SOURCE: LiveSource = { subscribe: () => () => undefined };
 
+/** Those this person may allow. One above their limit waits for an owner: they may only refuse it. */
+export const requestsToAnswer = (
+  requests: readonly ApprovalRow[],
+  limitOf: RepairRuntime['approvals']['limitOf'],
+): readonly ApprovalRow[] =>
+  requests.filter((row) => row.canDecide && approvalBeyondLimit(row, limitOf) === null);
+
 /**
  * How many approval requests wait for this person's answer, kept live: the count on Perlu dicek,
  * shown wherever they are in the app, since a colleague and a customer wait at the counter for it.
@@ -193,7 +204,8 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
     async () =>
       runtime === null
         ? 0
-        : (await readApprovals(runtime, Date.now())).filter((row) => row.canDecide).length,
+        : requestsToAnswer(await readApprovals(runtime, Date.now()), runtime.approvals.limitOf)
+            .length,
     'requestsWaiting',
   );
   return state.status === 'ready' ? state.data : 0;
@@ -322,6 +334,9 @@ async function kasbonsAsked(
         amount: request.amount,
         installment: Number(request.input['installment'] ?? 0),
       }).installment,
+      salary: pay.hasPermission(PAY_PERMISSION.read)
+        ? await salaryNow(pay, request.targetId)
+        : null,
     });
   }
   return out;
@@ -394,6 +409,11 @@ export interface Attention {
    * for whoever does not record store costs. A state too: each leaves once recorded or skipped.
    */
   readonly recurring: readonly RecurringDue[] | null;
+  /**
+   * Cash handed to the owner ("Setor ke pemilik") that no owner said they got, and what they said
+   * they did not; null for whoever is no owner. A state: each leaves once received or settled.
+   */
+  readonly handovers: readonly MoneyEntryRow[] | null;
   /**
    * THR near its last day or past it, the soonest first; null for whoever does not pay it. A state:
    * each leaves once paid.
@@ -833,20 +853,27 @@ function recurringTwiceRow(
   };
 }
 
-/** Cash taken out under a clock set back: the cash-out, and what to look at. */
+/** Cash taken out, or a drawer counted, under a clock set back: the record, and what to look at. */
 function cashOutBackdatedRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
   // Put right already: cancelled.
   if (change.line.voided) return row;
   return {
     ...row,
+    // A count's amount is all the drawer held, not what may be missing from it.
+    stake: change.entry.kind === 'cash_counted' ? null : row.stake,
     kasEntry: change.entry,
     kasFor: 'read',
     line: {
       ...row.line,
-      note: tn('repair.attention.cashOutBackdated.note', {
-        name: change.entry.createdByName ?? tn('repair.attention.cashOutBackdated.someone'),
-      }),
+      note: tn(
+        change.entry.kind === 'cash_counted'
+          ? 'repair.attention.cashOutBackdated.count'
+          : 'repair.attention.cashOutBackdated.note',
+        {
+          name: change.entry.createdByName ?? tn('repair.attention.cashOutBackdated.someone'),
+        },
+      ),
       noteWarns: true,
     },
   };
@@ -1702,13 +1729,11 @@ function oddCostRow(odd: OddCost, readAt: number): FlaggedRow {
  * A flagged clock: who and how far, or how far its time was from when it reached the server; clock in
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
-function clockRow(
-  { conflictIds, clock, why, detectedAt, syncedAt }: FarClock,
-  readAt: number,
-): FlaggedRow {
+function clockRow(flag: FarClock, readAt: number): FlaggedRow {
+  const { conflictIds, clock, why, detectedAt, syncedAt } = flag;
   const [conflictId = '', ...otherConflictIds] = conflictIds;
   const copy = clockFarCopy(clock);
-  const off = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
+  const timeOff = why === 'timeOff' ? timeOffWhy(flag) : null;
   return {
     conflictId,
     otherConflictIds,
@@ -1720,12 +1745,9 @@ function clockRow(
     stake: null,
     line: {
       what: copy.name,
-      value:
-        why === 'timeOff'
-          ? tn('repair.attention.clockFar.timeOff', { minutes: off })
-          : copy.distance,
+      value: timeOff?.value ?? copy.distance,
       on: copy.kind,
-      note: why === 'timeOff' ? tn('repair.attention.clockFar.timeOffNote') : null,
+      note: timeOff?.note ?? null,
       meta: metaLine(null, clock.at, readAt),
       tone: 'text',
     },
@@ -1800,13 +1822,15 @@ const PAY_OFFLINE_NOTE = {
   bonusNotOpen: 'repair.attention.payOffline.bonusChanged',
   thrPaid: 'repair.attention.payOffline.thrPaid',
   thrChangedNote: 'repair.attention.payOffline.thrChanged',
-} as const satisfies Record<PayoutStands | ExtraStands, RepairKey>;
+  overLimit: 'repair.attention.payOffline.overLimit',
+  notStaff: 'repair.attention.payOffline.left',
+} as const satisfies Record<PayoutStands | ExtraStands | AdvanceStands, RepairKey>;
 
 /** The rupiah handed out beyond what was due, when one figure says it. */
 function payOfflineStake(one: StandingPay): number | null {
   if (one.kind === 'advance') return one.advance.voidedAt === null ? one.advance.amount : null;
   if (one.kind === 'extra') {
-    return one.why === 'thrPaid' && one.extra.voidedAt === null ? one.extra.amount : null;
+    return one.why !== 'thrChangedNote' && one.extra.voidedAt === null ? one.extra.amount : null;
   }
   const { paid, salary, salarySet, voidedAt } = one.payout;
   if (voidedAt !== null) return null;
@@ -1855,7 +1879,11 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
               amount: formatMoney(one.payout.paid),
             })
           : one.kind === 'extra'
-            ? tn('repair.attention.payOffline.thr')
+            ? tn(
+                one.extra.kind === 'thr'
+                  ? 'repair.attention.payOffline.thr'
+                  : 'repair.attention.payOffline.bonus',
+              )
             : tn('repair.attention.payOffline.kasbon'),
       ...(voided
         ? { note: null }
@@ -1867,7 +1895,7 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
                   })
                 : one.kind === 'extra'
                   ? tn(PAY_OFFLINE_NOTE[one.why])
-                  : tn('repair.attention.payOffline.overLimit', {
+                  : tn(PAY_OFFLINE_NOTE[one.why], {
                       amount: formatMoney(one.advance.balance),
                     }),
             noteWarns: true as const,
@@ -2152,7 +2180,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readPaidTwice(rt.money, rt.conflicts),
     readPaidTwice(rt.money, rt.conflicts, 'refundedTwice'),
     readCountChanges(rt.money, rt.conflicts),
-    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
+    readCountsShrunk(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.voidedAfterMatch),
     readRecurringTwice(rt.money, rt.conflicts),
@@ -2485,6 +2513,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     ? ((await rt.money.query('recurringDue', { at: now })).rows as readonly RecurringDue[])
     : null;
 
+  const handovers = await readHandovers(rt.money);
   const thr = await readThrToPay(rt.pay, now);
 
   const lostCarts =
@@ -2517,6 +2546,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     lostCarts,
     bon,
     recurring,
+    handovers,
     thr,
     kasDifference: kasDifference?.drawers ?? null,
     kasDifferenceAmount: kasDifference?.amount ?? null,
@@ -2837,6 +2867,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     (attention.bon ?? []).length === 0 &&
     (attention.outsidePay ?? []).length === 0 &&
     (attention.recurring ?? []).length === 0 &&
+    (attention.handovers ?? []).length === 0 &&
     (attention.thr ?? []).length === 0 &&
     (attention.claims?.claims ?? []).length === 0 &&
     (attention.claims?.unanswered ?? []).length === 0 &&
@@ -2970,12 +3001,29 @@ export function ticketLine(
     .join(' · ');
 }
 
+/** Cash someone handed to the owner: who, how much and when, and whether it is still missing. */
+function handoverLine(entry: MoneyEntryRow, readAt: number): AttentionLine {
+  const missing = entry.checkedOutcome === 'missing';
+  return {
+    what: entry.createdByName ?? tm(CASH_MOVE_LABEL.withdrawal),
+    value: formatMoney(entry.amount),
+    on: null,
+    note: tn(
+      missing ? 'repair.attention.handoverMissing.flagged' : 'repair.attention.handover.ask',
+    ),
+    meta: attentionTime(entry.createdAt, readAt),
+    tone: missing ? 'warning' : 'text',
+  };
+}
+
 /**
  * The kinds of row in Perlu dicek, in the order the phone and the PC offer them to read one at a
  * time. All of them together are ranked by `rankedAttention`.
  */
 export const ATTENTION_SECTIONS = [
   'requests',
+  'handover',
+  'handoverMissing',
   'wrongGrades',
   'bon',
   'outsidePay',
@@ -3036,6 +3084,8 @@ export const ATTENTION_SECTION_COPY: Readonly<
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
   outsidePay: { title: 'repair.attention.outsidePay.title', id: 'outsidePay' },
   recurring: { title: 'repair.attention.recurring.title', id: 'recurringCost' },
+  handover: { title: 'repair.attention.handover.title', id: 'handover' },
+  handoverMissing: { title: 'repair.attention.handoverMissing.title', id: 'handoverMissing' },
   thr: { title: 'repair.attention.thr.title', id: 'thr' },
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
@@ -3137,6 +3187,18 @@ type AttentionRecord =
       readonly due: RecurringDue;
     }
   | {
+      readonly section: 'handover';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly entry: MoneyEntryRow;
+    }
+  | {
+      readonly section: 'handoverMissing';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly entry: MoneyEntryRow;
+    }
+  | {
       readonly section: 'thr';
       readonly id: string;
       readonly line: AttentionLine;
@@ -3196,7 +3258,12 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
                 : [description.title, ...description.notes].join(' · '))),
     // The reason is what the owner decides on, so it reads in text colour, not with who and when.
     note: request.reason,
-    meta: metaLine(request.requestedByName, request.requestedAt, readAt),
+    // A forgotten clock is its own person's ask, named in what it is about already.
+    meta: metaLine(
+      isClockApproval(request) ? null : request.requestedByName,
+      request.requestedAt,
+      readAt,
+    ),
     tone: 'text',
   };
 }
@@ -3426,6 +3493,19 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         due,
       })),
     },
+    ...(['handover', 'handoverMissing'] as const).map((section) => ({
+      section,
+      items: (attention.handovers ?? [])
+        .filter((entry) => (entry.checkedOutcome === 'missing') === (section === 'handoverMissing'))
+        .map((entry) => ({
+          section,
+          id: entry.id,
+          line: handoverLine(entry, readAt),
+          stake: entry.amount,
+          since: entry.createdAt,
+          entry,
+        })),
+    })),
     {
       section: 'thr',
       items: (attention.thr ?? []).map((row) => ({

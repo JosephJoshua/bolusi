@@ -41,9 +41,10 @@
     "centralFeeRateSet": "Biaya bank pusat diatur",
     "bankFeeRecorded": "Biaya bank dicatat",
     "bankCashTaken": "Tarik tunai ke laci kas",
+    "ownerMoneyMoved": "Uang pemilik lewat rekening",
     "bankMoved": "Pindah antarrekening",
     "bankCharged": "Biaya bank",
-    "bankMoveVoided": "Pindah rekening dibatalkan",
+    "bankMoveVoided": "Catatan rekening dibatalkan",
     "recurringCostSaved": "Biaya rutin diatur",
     "recurringCostSettled": "Biaya rutin dicatat",
     "chargeExchanged": "Tagihan dikurangi (tukar barang)",
@@ -140,7 +141,7 @@
     "monthClosed": "Bulan itu sudah ditutup di Laporan, atau belum menggunakan Bolusi. Pilih tanggal lain, atau buka lagi bulannya.",
     "beforeLoan": "Tanggal bayar tidak boleh sebelum pinjaman diterima.",
     "costMonths": "Bulan mulainya terlalu jauh dari hari bayar.",
-    "taxPaid": "PPh bulan ini sudah dicatat dibayar. Batalkan yang lama dulu.",
+    "taxPaid": "PPh bulan ini sudah dicatat dibayar. Batalkan dulu di toko yang mencatatnya.",
     "taxMonthAhead": "Bulan ini belum tiba. Cek tanggal perangkat."
   },
   "method": {
@@ -148,6 +149,7 @@
     "cashIn": "Tunai · {drawer}",
     "ownerFunds": "Uang pribadi pemilik",
     "beforeBolusi": "Sudah ada sebelum Bolusi",
+    "handedToOwner": "Uang yang disetor ke pemilik",
     "fromSalary": "Dipotong dari gaji",
     "writtenOff": "Dihapus pemilik",
     "customerDeposits": "Titipan",
@@ -313,6 +315,7 @@
     "countedBy": "Dihitung oleh {name}, {time}",
     "reason": "Alasan",
     "save": "Selesaikan selisih",
+    "changed": "Selisih ini berubah karena ada catatan yang terlambat masuk.",
     "saveOpening": "Simpan sebagai uang awal",
     "openingHint": "Uang ini sudah ada di laci sebelum toko mulai menggunakan Bolusi, jadi tidak dihitung sebagai laba.",
     "hint": "Tulis alasan dulu.",
@@ -347,6 +350,7 @@
     "none": "Belum ada catatan hari ini.",
     "noneDay": "Tidak ada catatan pada tanggal itu.",
     "voided": "Dibatalkan: {reason}",
+    "voidedBy": "Dibatalkan oleh {name}: {reason}",
     "fromAi": "Diisi Tanya AI",
     "handoverRefund": "Uang dikembalikan saat HP diambil",
     "more": "Muat lagi",
@@ -371,7 +375,7 @@
     },
     "searchHint": "Cari servisan, catatan, atau nama",
     "searchShort": "Cari catatan",
-    "noMatches": "Tidak ada catatan yang cocok.",
+    "noMatches": "Tidak ada catatan yang cocok pada tanggal ini.",
     "sort": {
       "newest": "Terbaru",
       "oldest": "Terlama",
@@ -687,6 +691,19 @@
     "banks": "Saldo rekening menurut Bolusi",
     "banksHint": "Termasuk QRIS yang belum masuk rekening. Cocokkan dengan file mutasi."
   },
+  "handover": {
+    "received": "Sudah terima",
+    "notYet": "Belum",
+    "doneReceived": "{amount} sudah diterima.",
+    "doneNotYet": "{amount} belum diterima.",
+    "kasbonHint": "{name} berutang {amount} ke toko.",
+    "lossHint": "{amount} dicatat sebagai kerugian toko.",
+    "ask": "Uang ini sudah Anda terima?",
+    "on": "Disetor",
+    "flagged": "Ditandai belum diterima",
+    "settle": "Uang hilang",
+    "about": "Keterangan"
+  },
   "checks": {
     "title": "Cocokkan mutasi",
     "summary": "{count} belum dicek",
@@ -778,7 +795,7 @@
     "absent": "Tidak ada di mutasi",
     "absentHint": "Sudah 4 hari uang belum masuk. Tanyakan ke karyawan yang menerima.",
     "rest": "Belum pasti",
-    "restHint": "Cek manual di mutasi. Untuk transaksi baru, coba lagi beberapa hari ke depan.",
+    "restHint": "Cek manual di mutasi. Untuk transaksi baru, cocokkan lagi beberapa hari kemudian.",
     "save": "Tandai {count} cocok",
     "saving": "{done} dari {count}",
     "saved": "{count} transaksi ditandai cocok.",
@@ -840,7 +857,11 @@
       "title": "Belum dicatat di Bolusi",
       "hint": "Catat agar saldo dan laporan benar.",
       "note": "Catat",
-      "noteLabel": "Catat {text}, {amount}"
+      "noteLabel": "Catat {text}, {amount}",
+      "payout": "Uang dari mesin EDC atau QRIS. Catat di Kas, Pindah dari rekening.",
+      "counted": "Potongan bank ini sudah dihitung otomatis.",
+      "maybe": "Mungkin sudah dicatat {day}. Cek di Kas dulu.",
+      "closed": "Bulan ini sudah ditutup. Buka lagi di Laporan untuk mencatatnya."
     },
     "line": {
       "title": "Catat transaksi bank",
@@ -940,6 +961,7 @@
       "amount": "Isi jumlah.",
       "months": "Isi 1 sampai {max} bulan.",
       "source": "Pilih sumbernya.",
+      "into": "Pilih uangnya masuk ke mana.",
       "reason": "Isi alasan."
     },
     "amount": {
@@ -1033,6 +1055,7 @@
       "late": "Lewat {date}",
       "paid": "Dibayar {date}",
       "counted": "Dihitung Bolusi {amount}",
+      "recordedAt": "Dicatat di {store}",
       "more": "Tampilkan {count} bulan lainnya"
     }
   },
@@ -1150,7 +1173,8 @@
   },
   "late": {
     "day": "Tanggal",
-    "recorded": "Dicatat {date}"
+    "recorded": "Dicatat {date}",
+    "saved": "{kind} {amount} dicatat untuk {date}."
   },
   "costMonths": {
     "label": "Untuk berapa lama?",

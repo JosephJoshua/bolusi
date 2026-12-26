@@ -38,6 +38,9 @@ ${LEGIBLE_RULE}
   Use null for an empty box. A dash or a zero written in a box is 0.
 - "sure" is false when a written number is blurred, crossed out, overwritten, between two rows, or
   could be read two ways (1 or 7, 4 or 9). Give your best reading in that case, never skip it.
+- "corrected" is true when a number in the row was crossed out, scribbled over, overwritten or
+  written a second time, even when the final one is clear. Then give only the number that stands:
+  a crossed-out number is never part of it, so 12 crossed out beside 10 is 10, not 1210.
 - "top" is where the middle of the row sits down the photo, in thousandths of the photo's height:
   0 at the top edge, 1000 at the bottom edge. Use null if you cannot tell.
 - "reference" is the opname number printed at the top of the sheet (for example "OP-W4M-0003"),
@@ -58,12 +61,13 @@ const SCHEMA: Record<string, unknown> = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['row', 'name', 'count', 'damaged', 'sure', 'top'],
+        required: ['row', 'name', 'count', 'damaged', 'corrected', 'sure', 'top'],
         properties: {
           row: { type: 'integer' },
           name: { type: 'string' },
           count: { type: ['integer', 'null'] },
           damaged: { type: ['integer', 'null'] },
+          corrected: { type: 'boolean' },
           sure: { type: 'boolean' },
           top: { type: ['integer', 'null'] },
         },
@@ -104,7 +108,9 @@ export function parseCountSheet(text: string): CountSheetReading {
           row,
           name: textOf(line['name'], 200),
           ...boxes,
-          sure: legible && line['sure'] === true && allUsed(line, boxes),
+          // One written over is always looked at: its digits may have run into the ones struck out.
+          sure:
+            legible && line['sure'] === true && line['corrected'] !== true && allUsed(line, boxes),
           top: topOf(line['top']),
         },
       ];

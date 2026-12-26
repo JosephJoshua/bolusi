@@ -472,8 +472,36 @@ async function addMessage(
     .set({ lastSeq: String(seq), changeSeq: String(seq) })
     .where('id', '=', message.conversationId)
     .execute();
-  // What a person wrote they have also seen, with everything before it.
-  if (message.event === null) await markRead(db, actor, message.conversationId, seq);
+  if (message.event === null && !(await hasUnread(db, actor, message.conversationId, seq))) {
+    await markRead(db, actor, message.conversationId, seq);
+  }
+}
+
+/**
+ * Whether something others wrote before `seq` is unread by the person. Writing does not read it: a
+ * message written offline, or sent from Tanya AI, goes out after ones its writer never saw.
+ */
+async function hasUnread(
+  db: TenantDb,
+  actor: ChatActor,
+  conversationId: string,
+  seq: number,
+): Promise<boolean> {
+  const row = await db
+    .selectFrom('chatMessages as m')
+    .leftJoin('chatReads as r', (join) =>
+      join.onRef('r.conversationId', '=', 'm.conversationId').on('r.userId', '=', actor.userId),
+    )
+    .select('m.id')
+    .where('m.conversationId', '=', conversationId)
+    .where('m.authorId', '<>', actor.userId)
+    .where('m.event', 'is', null)
+    .where('m.deletedAt', 'is', null)
+    .where('m.seq', '<', String(seq))
+    .where((eb) => eb('m.seq', '>', eb.fn.coalesce('r.readSeq', sql<string>`0`)))
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
 }
 
 function note(

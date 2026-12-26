@@ -223,6 +223,7 @@
   },
   "refresh": {
     "offline": "Tidak ada internet. Data belum diperbarui.",
+    "slow": "Internet lambat. Data mungkin belum terbaru.",
     "failed": "Data belum disinkronkan. Coba lagi."
   },
   "handoff": {

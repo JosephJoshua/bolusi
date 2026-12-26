@@ -68,6 +68,7 @@ export const DEMO_PEOPLE: readonly DemoPerson[] = [
   { role: 'storeOwner', userId: 'u-yosua', name: 'Yosua Wonda', roleKey: 'store_owner' },
   { role: 'technician', userId: 'u-budi', name: 'Budi Santoso', roleKey: 'technician' },
   { role: 'manager', userId: 'u-maria', name: 'Maria Kogoya', roleKey: 'manager' },
+  { role: 'accountant', userId: 'u-rut', name: 'Rut Mandacan', roleKey: 'accountant' },
 ];
 
 // Captures live only in this window's memory: the demo has no media store. The real build hands
@@ -231,7 +232,23 @@ export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
       },
     ],
   });
-  return { ...demoStaff, tenantAdmin: person.role === 'owner' };
+  if (person.role === 'owner') return { ...demoStaff, tenantAdmin: true };
+  // The technician also works at a store this owner does not run.
+  const { load } = demoStaff;
+  return {
+    ...demoStaff,
+    tenantAdmin: false,
+    load: async () => {
+      const directory = await load();
+      const elsewhere = { stores: ['Toko Manokwari'], managers: [] };
+      return {
+        ...directory,
+        members: directory.members.map((one) =>
+          one.id === 'u-budi' ? { ...one, elsewhere } : one,
+        ),
+      };
+    },
+  };
 }
 
 const HOUR = 3_600_000;

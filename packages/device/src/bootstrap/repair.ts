@@ -274,6 +274,7 @@ export function createSessionRepairRuntime(deps: {
     readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),
     statusSite: deps.statusSite ?? null,
+    visiting: visit !== undefined,
     scanCode: deps.scanCode,
     // A visit acts on another store from afar: nobody clocks in there from here.
     ...(deps.location === undefined || visit !== undefined ? {} : { location: deps.location }),

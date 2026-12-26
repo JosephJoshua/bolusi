@@ -3,7 +3,15 @@
 // by hand, and cancelling a mistake. The rules and the form state are the phone's (../forms.tsx);
 // only the layout differs.
 import { formatMoney, t } from '@bolusi/i18n';
-import { Banner, ChipGrid, ConfirmDialog, Segmented, Switch, TextField } from '@bolusi/ui-web';
+import {
+  Banner,
+  Button,
+  ChipGrid,
+  ConfirmDialog,
+  Segmented,
+  Switch,
+  TextField,
+} from '@bolusi/ui-web';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
@@ -26,10 +34,12 @@ import {
   type PayAccountChoice,
   percentFault,
   percentTyped,
+  statementFor,
   usePersonName,
   type PayUndo,
   type StoreRates,
 } from '../forms.js';
+import { cutAboveSalary } from '../approval-copy.js';
 import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, PayStatement } from '../queries.js';
 import { BPJS_PROGRAMMES } from '../bpjs.js';
@@ -38,7 +48,9 @@ import { usePayRuntime } from '../runtime.js';
 import {
   adjustCopy,
   holidayName,
+  kasbonLimitText,
   kasbonPlanText,
+  salaryChoices,
   monthText,
   nameWhole,
   taxHowLine,
@@ -161,6 +173,8 @@ export function KasbonDialog({
   const runtime = usePayRuntime();
   const chosen = form.userId === null ? null : runtime.nameOf(form.userId);
   const testId = 'pay.desk.kasbon';
+  const limit = kasbonLimitText(form.limit, form.current, form.amount);
+  const tooMuch = cutAboveSalary(form.plan?.installment ?? null, form.salary);
   return (
     <PayDialog
       title={
@@ -212,16 +226,13 @@ export function KasbonDialog({
           onChange={form.setDigits}
           testId={`${testId}.amount`}
         />
-        {form.limit === null ? null : form.overLimit ? (
+        {limit === null ? null : limit.over ? (
           <div className="mt-1" data-testid={`${testId}.limit`}>
-            <Banner
-              tone="warning"
-              message={tpay('pay.kasbon.overLimit', { limit: formatMoney(form.limit) })}
-            />
+            <Banner tone="warning" message={limit.text} />
           </div>
         ) : (
           <p className="text-small text-text-muted" data-testid={`${testId}.limit`}>
-            {tpay('pay.kasbon.limit', { limit: formatMoney(form.limit) })}
+            {limit.text}
           </p>
         )}
       </div>
@@ -232,9 +243,16 @@ export function KasbonDialog({
           onChange={form.setInstallmentDigits}
           testId={`${testId}.installment`}
         />
-        <p className="text-small text-text-muted" data-testid={`${testId}.plan`}>
-          {kasbonPlanText(form.current, form.plan)}
-        </p>
+        {/* A cut above the salary is not paid off that fast: the warning stands instead. */}
+        {tooMuch === null ? (
+          <p className="text-small text-text-muted" data-testid={`${testId}.plan`}>
+            {kasbonPlanText(form.current, form.plan)}
+          </p>
+        ) : (
+          <div className="mt-1" data-testid={`${testId}.cutAboveSalary`}>
+            <Banner tone="warning" message={tooMuch} />
+          </div>
+        )}
       </div>
       <AccountChoice
         label={tpay('pay.kasbon.from')}
@@ -322,9 +340,12 @@ export function PayMonthDialog({
   name,
   at,
   onDone,
+  onPayInstead,
   onClose,
 }: TaskProps & {
   readonly statement: PayStatement;
+  /** An earlier month this one would close is paid first. */
+  readonly onPayInstead: (statement: PayStatement) => void;
   /** Who is paid, named in the title so the wrong person is never paid. */
   readonly name: string;
   readonly at: number;
@@ -348,6 +369,39 @@ export function PayMonthDialog({
       testId={testId}
     >
       <p className="text-heading font-semibold text-text">{monthText(statement.month)}</p>
+      {form.closes === null ? null : (
+        <div data-testid={`${testId}.closes`}>
+          <Banner
+            tone="warning"
+            message={tpay('pay.payout.closes', {
+              open: monthText(form.closes.month),
+              month: monthText(statement.month),
+            })}
+            action={
+              <Button
+                label={tpay('pay.person.payMonth', { month: monthText(form.closes.month) })}
+                size="sm"
+                onClick={() => onPayInstead(statementFor(statement, form.closes!))}
+                data-testid={`${testId}.closes.action`}
+              />
+            }
+          />
+        </div>
+      )}
+      {form.salaries.length === 0 ? null : (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-small font-semibold text-text">
+            {tpay('pay.payout.salaryChanged')}
+          </legend>
+          <Segmented
+            options={salaryChoices(statement.month, form.salaries)}
+            value={String(form.salary)}
+            onChange={(value) => form.setSalary(Number(value))}
+            label={tpay('pay.payout.salaryChanged')}
+            testId={`${testId}.salaries`}
+          />
+        </fieldset>
+      )}
       {/* The kasbon taken this month first: the sum below follows it. */}
       {form.kasbon.balance > 0 ? (
         <div className="flex flex-col gap-1">

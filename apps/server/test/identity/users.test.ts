@@ -1,7 +1,7 @@
 // User management (§5.4): LAST_ADMIN_PROTECTED (crown jewel), create validation, and the
 // pin-verifier door (§5.3 bounds + greatest-asOf merge). Auth is a control session (the acting
 // user is the session user) except where a device + X-Acting-User is needed.
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import {
   asDecider,
@@ -1128,4 +1128,44 @@ test('a store owner cannot move their staff into a store that is not theirs, nor
     });
     expect(res.status).toBe(403);
   }
+});
+
+test('two changes of someone’s stores at once: the second starts from what the first left', async () => {
+  const s = await twoStores();
+  const token = await seedControlSession(h, { tenantId: s.tenantId, userId: s.ownerUserId });
+  const userId = await seedUser(h, {
+    tenantId: s.tenantId,
+    name: 'Ani',
+    storeIds: [s.storeA, s.storeB],
+    roleKeys: ['cashier'],
+  });
+  const patch = (storeIds: string[]) =>
+    h.app.request(`http://srv.test/v1/users/${userId}`, {
+      method: 'PATCH',
+      headers: bearer(token),
+      body: JSON.stringify({ storeIds }),
+    });
+
+  // The quota is asked once a change has read where they work. Each change waits there for the
+  // other, which cannot come while the person is held by the first.
+  let arrived = 0;
+  let meet = (): void => undefined;
+  const met = new Promise<void>((resolve) => (meet = resolve));
+  const hit = h.rateStore.hit.bind(h.rateStore);
+  vi.spyOn(h.rateStore, 'hit').mockImplementation(async (key, ...rest) => {
+    if (key.startsWith('users:')) {
+      arrived += 1;
+      if (arrived === 2) meet();
+      await Promise.race([met, new Promise((resolve) => setTimeout(resolve, 500))]);
+    }
+    return hit(key, ...rest);
+  });
+  const answers = await Promise.all([patch([s.storeA]), patch([s.storeB])]);
+  expect(answers.map((res) => res.status)).toEqual([200, 200]);
+
+  const read = (table: 'userStores' | 'userRoles') =>
+    h.idb.db.selectFrom(table).select('storeId').where('userId', '=', userId).execute();
+  const stores = await read('userStores');
+  expect(stores).toHaveLength(1);
+  expect(await read('userRoles')).toEqual(stores);
 });

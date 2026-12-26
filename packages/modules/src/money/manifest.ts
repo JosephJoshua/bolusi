@@ -100,7 +100,9 @@ import {
   createOpenBalancesQuery,
   paymentAccountsQuery,
   paymentChecksQuery,
+  cashHandoversQuery,
   storeStartQuery,
+  countsShrunkQuery,
   paidTwiceQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
@@ -386,6 +388,7 @@ function moneyManifest(
       recurringCosts: recurringCostsQuery,
       recurringDue: recurringDueQuery,
       recurringTwice: recurringTwiceQuery,
+      countsShrunk: countsShrunkQuery,
       paidTwice: paidTwiceQuery,
       paymentAccounts: paymentAccountsQuery,
       documentMoney: documentMoneyQuery,
@@ -400,6 +403,7 @@ function moneyManifest(
       depositUses: depositUsesQuery,
       moneyEntries: createMoneyEntriesQuery(payouts),
       paymentChecks: paymentChecksQuery,
+      cashHandovers: cashHandoversQuery,
       cardMachines: cardMachinesQuery,
       cardSettlements: cardSettlementsQuery,
       cardPayments: cardPaymentsQuery,

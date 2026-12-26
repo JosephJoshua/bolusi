@@ -11,10 +11,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { MonthGrid, type SayDay } from './DateField.js';
 import { OverflowText } from './OverflowText.js';
 import { Tooltip } from './Tooltip.js';
+import { POPOVER } from './popover.js';
 import { usePortalHost } from './PortalHost.js';
-
-const POPOVER =
-  'z-50 origin-(--radix-popover-content-transform-origin) rounded-sm border border-border bg-surface shadow-lg focus:outline-none data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out';
 
 /**
  * A facet's button and popover. Empty, it reads as the facet's name; with a choice, it shows the

@@ -32,6 +32,23 @@ describe('a count-sheet reply', () => {
     expect(read('poor').map((row) => row[3])).toEqual([false, false, false]);
   });
 
+  test('a row with a number written over is always marked to look at', () => {
+    const rows = parseCountSheet(
+      JSON.stringify({
+        legible: 'clear',
+        reference: null,
+        lines: [
+          { ...line(1, 10), corrected: true },
+          { ...line(2, 7), corrected: false },
+        ],
+      }),
+    ).lines;
+    expect(rows.map((row) => [row.count, row.sure])).toEqual([
+      [10, false],
+      [7, true],
+    ]);
+  });
+
   test('a row number read twice is marked, the rest kept as read', () => {
     const reading = parseCountSheet(
       JSON.stringify({

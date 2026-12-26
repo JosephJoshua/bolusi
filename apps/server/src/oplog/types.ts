@@ -204,6 +204,11 @@ export interface DeviceRecord {
   readonly lastSyncAt: number | null;
   /** The serverSeq the device had pulled through at its last pull (0: never recorded). */
   readonly lastPullCursor: number;
+  /**
+   * When the device last read who works here (its bundle, `devices.last_seen_at`, written at most
+   * every 5 minutes, so it may have read it a little later), or was enrolled with it.
+   */
+  readonly directoryHeardAt: number;
 }
 
 /** The batch being processed, ascending by per-device seq (api/01 §3). */

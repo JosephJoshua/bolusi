@@ -117,6 +117,24 @@ const STEPS: Steps<TwinStore> = {
     owner(w).run('moveCash', { kind: 'withdrawal', amount: 30_000, reason: 'Ambil' }),
   'withdrawal cancelled': (w, s) =>
     owner(w).run('voidCashMove', { entryId: s['withdrawal'].entryId, reason: 'Salah ketik' }),
+  'cash for the owner': (w) =>
+    counter(w).run('moveCash', { kind: 'withdrawal', amount: 20_000, reason: 'Untuk pemilik' }),
+  'more cash for the owner': (w) =>
+    counter(w).run('moveCash', { kind: 'withdrawal', amount: 15_000, reason: 'Lagi' }),
+  'cash for the owner came': (w, s) =>
+    owner(w).run('checkPayment', { entryId: s['cash for the owner'].entryId, outcome: 'matched' }),
+  'cash for the owner did not come': (w, s) =>
+    owner(w).run('checkPayment', {
+      entryId: s['more cash for the owner'].entryId,
+      outcome: 'missing',
+    }),
+  'cash for the owner written off': (w, s) =>
+    owner(w).run('writeOffDeposit', {
+      depositId: s['more cash for the owner'].entryId,
+      amount: 15_000,
+      account: 'owner_draw',
+      reason: 'Tidak sampai',
+    }),
   glass: async (w) => {
     const { itemId } = await w.inventory('owner').run('addItem', { name: 'Kaca uji', fits: [] });
     await w.inventory('owner').run('countStock', { counts: [{ itemId, counted: 5 }] });
@@ -387,6 +405,10 @@ const STEPS: Steps<TwinStore> = {
       entryId: s['more change, a mistake'].entryId,
       reason: 'Salah catat',
     }),
+  'count, shorter than the one after it': async (w) => {
+    const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
+    return owner(w).run('countCash', { counted: expected - 9_000, note: 'Kurang' });
+  },
   count: async (w) => {
     const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
     return counter(w).run('countCash', { counted: expected - 5_000, note: 'Kurang' });
@@ -486,6 +508,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     input: (_, s) =>
       s['bon paid off in part'] && { entryId: s['bon paid off in part'].entryIds[0] },
   },
+  countsShrunk: {
+    of,
+    query: 'countsShrunk',
+    input: (_, s) => s['count'] && { countIds: [s['count'].entryId] },
+  },
   paidTwice: {
     of,
     query: 'paidTwice',
@@ -539,6 +566,7 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'documentMoney',
     input: (_, s) => s['customer'] && { kind: 'customer_deposit', id: s['customer'].customerId },
   },
+  cashHandovers: { of, query: 'cashHandovers', input: () => ({}) },
   'paymentChecks, open': { of, query: 'paymentChecks', input: () => ({ open: true, limit: 200 }) },
   paymentChecks: {
     of,

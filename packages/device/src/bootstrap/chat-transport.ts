@@ -22,6 +22,8 @@ import {
   type ChatVersionsResponse,
 } from '@bolusi/schemas';
 
+import { fetchWhole } from './transport.js';
+
 export interface ChatTransportConfig {
   /** Base URL of the server, no trailing slash. */
   readonly baseUrl: string;
@@ -86,25 +88,25 @@ export function createChatTransport(
       } catch {
         return { ok: false, reason: 'offline' };
       }
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), CHAT_TIMEOUT_MS);
       let response: Response;
       try {
-        response = await doFetch(`${config.baseUrl}/v1/chat${path}`, {
-          method: body === undefined ? 'GET' : 'POST',
-          signal: abort.signal,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'X-Acting-User': actingUserId,
-            ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        response = await fetchWhole(
+          doFetch,
+          `${config.baseUrl}/v1/chat${path}`,
+          {
+            method: body === undefined ? 'GET' : 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'X-Acting-User': actingUserId,
+              ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+              ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
           },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
+          CHAT_TIMEOUT_MS,
+        );
       } catch {
         return { ok: false, reason: 'offline' };
-      } finally {
-        clearTimeout(timer);
       }
       if (response.status === 401 || response.status === 403)
         return { ok: false, reason: 'refused' };

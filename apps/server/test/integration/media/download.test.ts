@@ -4,6 +4,10 @@
 // 404 is believed — an empty store would pass the 404 legs vacuously (testing-guide T-14b).
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
+import type { TenantDb } from '@bolusi/db-server';
+
+import { mayReadMedia } from '../../../src/media/reads.js';
+import { serverModuleRegistry } from '../../../src/deps.js';
 import {
   buildImage,
   detUuidV7,
@@ -166,6 +170,38 @@ describe('download is limited to who may read a change naming it (audit 2026-12-
     // Also named by a change every device reads: now it is the store's.
     await named(owners.mediaId, 'platform.conflict_detected');
     expect((await h.app.request(downloadReq(owners.mediaId, other.auth))).status).toBe(200);
+  });
+
+  test("a supplier's nota, which prints buy prices, opens for who buys, not for who receives", async () => {
+    const registry = serverModuleRegistry.operations;
+    const receives = [registry.readPermissionFor('purchasing.nota_photographed')!];
+    const uploader = await h.seedDevice('dl-nota-up');
+    const { mediaId } = await h.seedCompleteMedia({
+      tenantId: uploader.tenantId,
+      storeId: uploader.storeId,
+      deviceId: uploader.deviceId,
+      userId: uploader.userId,
+      bytes: buildImage(300, 'image/jpeg', 'dl-nota'),
+      seed: 'dl-nota',
+    });
+    await h.db
+      .insertInto('mediaReads')
+      .values({
+        tenantId: uploader.tenantId,
+        mediaId,
+        opType: 'purchasing.nota_photographed',
+        deviceId: uploader.deviceId,
+      })
+      .execute();
+    const may = (readSet: readonly string[]) =>
+      mayReadMedia(
+        h.db as unknown as TenantDb,
+        registry,
+        { id: mediaId, deviceId: uploader.deviceId },
+        { deviceId: uploader.deviceId, readSet },
+      );
+    expect(await may(receives)).toBe(false);
+    expect(await may([...receives, 'purchasing.buy'])).toBe(true);
   });
 });
 

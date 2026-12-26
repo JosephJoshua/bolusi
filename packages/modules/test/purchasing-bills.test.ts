@@ -942,6 +942,49 @@ describe('a bill opened on an order', () => {
     expect(billedBeforeText(last)).toMatch(/sudah ada di tagihan lain/);
   });
 
+  test('a nota page photographed twice brings its ongkir and discount once', async () => {
+    const page = (at: string) => ({
+      kind: 'read' as const,
+      result: {
+        reading: {
+          supplier: null,
+          number: null,
+          date: null,
+          // "close": the end of the first page taken closer, whose top shows no ongkir.
+          lines: (at === 'top' ? ['LCD A', 'Baterai B', 'Kamera C'] : ['LCD A', 'Baterai B']).map(
+            (text) => ({
+              text: at === 'other' ? `${text} lain` : text,
+              qty: 1,
+              unitRp: 1_000,
+              lineRp: 1_000,
+              sure: true,
+            }),
+          ),
+          totalRp: null,
+          shippingRp: at === 'top' ? null : 25_000,
+          discountRp: at === 'top' ? null : 10_000,
+        },
+        lineChecks: [true, true],
+        totalCheck: null,
+      },
+    });
+    const opened = (pages: readonly string[]) =>
+      billDraftForOrder(
+        {
+          hasPermission: () => true,
+          query: () => Promise.resolve({ rows: [] }),
+          readNota: (mediaId: string) => Promise.resolve(page(mediaId)),
+        } as unknown as PurchasingRuntime,
+        {
+          ...order,
+          notaPhotos: pages.map((mediaId) => ({ mediaId })),
+        } as unknown as OrderDetailRow,
+      );
+    expect(await opened(['one', 'again'])).toMatchObject({ charges: '25.000', discount: '10.000' });
+    expect(await opened(['top', 'close'])).toMatchObject({ charges: '25.000', discount: '10.000' });
+    expect(await opened(['one', 'other'])).toMatchObject({ charges: '50.000', discount: '20.000' });
+  });
+
   test('without costs every price starts empty', () => {
     expect(billDraftFromOrder(order).lines.every((line) => line.price === '')).toBe(true);
   });

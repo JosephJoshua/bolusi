@@ -37,6 +37,7 @@ export function useAmountText(
   readonly unclear: string | undefined;
 } {
   const [kept, setKept] = useState<string | null>(null);
+  const [unit, setUnit] = useState<{ readonly text: string; readonly digits: string } | null>(null);
   const [rested, setRested] = useState<string | null>(null);
   // Once the form holds another amount than the kept text stands for, the form's shows.
   const value = kept !== null && amountOf(kept).digits === digits ? kept : digitsText(digits);
@@ -50,8 +51,14 @@ export function useAmountText(
   return {
     value,
     onChangeText: (text) => {
-      const typed = editAmount(value, digits, text);
+      const typed = editAmount(
+        value,
+        digits,
+        text,
+        unit?.digits === digits ? unit.text : undefined,
+      );
       if (typed === null) return;
+      setUnit(typed.unit === undefined ? null : { text: typed.unit, digits: typed.digits });
       setKept(typed.keep);
       onChange(typed.digits);
     },

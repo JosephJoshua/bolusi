@@ -6,7 +6,7 @@ import { STORE_UTC_OFFSET_MS, storeDayBounds, storeDayOf, type MediaRef } from '
 
 import {
   LATE_GRACE_MINUTES,
-  clockDistance,
+  clockDistanceThen,
   spotOf,
   correctableAt,
   leaveLastDay,
@@ -14,6 +14,7 @@ import {
   type ClockPlace,
   type LeaveKind,
   type Spot,
+  type SpotSet,
 } from './attendance.js';
 import type {
   AttendanceRead,
@@ -26,7 +27,7 @@ import { PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
 import { NO_HOURS_SET, type StoreHoursRecord } from '../repair/store-hours.js';
 import { STORE_WEEK, type ScheduleSet, type WorkWeek } from './schedule.js';
-import { clockProblem, clocksNow, clocksWithin, openDays } from './shifts.js';
+import { clockProblem, clocksNow, clocksWithin, openDays, shiftRange } from './shifts.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
 export const DEMO_FAR_CLOCK_ID = 'att-far';
@@ -113,6 +114,7 @@ export function demoAttendance(options: {
     spot: STORE_SPOT,
   };
   // Set long before the demo's month, so every demo day is judged by it.
+  const spots: SpotSet[] = [{ from: 0, spot: setting.spot }];
   const starts: StartTimeSet[] = [
     { from: 0, startMinutes: setting.startMinutes, graceMinutes: setting.graceMinutes },
   ];
@@ -233,7 +235,7 @@ export function demoAttendance(options: {
   const rowOf = (clock: DemoClock): ClockRow => ({
     ...clock,
     name: options.nameOf?.(clock.userId) ?? null,
-    distance: clockDistance(clock.place, setting.spot),
+    distance: clockDistanceThen(clock.place, spots, clock.at),
     added: null,
   });
   const allClocks = (): readonly ClockRow[] =>
@@ -310,6 +312,14 @@ export function demoAttendance(options: {
       at,
     ).map((inAt) => ({ inAt }));
   };
+  queries['personClocks'] = (input) => {
+    require(PAY_PERMISSION.clock);
+    const { start, end } = storeDayBounds(Number(input['at']));
+    const { from, to } = shiftRange({ from: start, to: end });
+    return allClocks()
+      .filter((clock) => clock.userId === input['userId'] && clock.at >= from && clock.at < to)
+      .map(({ kind, at }) => ({ kind, at }));
+  };
   queries['leaveUntil'] = (input) => {
     require(PAY_PERMISSION.attendance);
     const toDay = leaves
@@ -353,7 +363,12 @@ export function demoAttendance(options: {
       if (!correctableAt(at, now + ticks * MINUTE)) {
         throw PAY_REFUSALS.refuse('clockTime', { code: 'VALIDATION_FAILED' });
       }
-      requireStaff(userId);
+      // Whoever left still gets a clock of a day they worked here.
+      if (
+        !clocks.some((clock) => clock.userId === userId && clock.at >= storeDayBounds(at).start)
+      ) {
+        requireStaff(userId);
+      }
       const kind = input['kind'] as AttendanceKind;
       const problem = clockProblem(clocksOf(userId), { kind, at });
       if (problem !== null) throw PAY_REFUSALS.refuse(problem, { code: 'VALIDATION_FAILED' });
@@ -411,8 +426,10 @@ export function demoAttendance(options: {
         graceMinutes: (input['graceMinutes'] as number | undefined) ?? LATE_GRACE_MINUTES,
         spot: (input['spot'] as Spot | null) ?? null,
       };
+      const from = now + (ticks += 1) * MINUTE;
+      spots.push({ from, spot: setting.spot });
       starts.push({
-        from: now + (ticks += 1) * MINUTE,
+        from,
         startMinutes: setting.startMinutes,
         graceMinutes: setting.graceMinutes,
       });

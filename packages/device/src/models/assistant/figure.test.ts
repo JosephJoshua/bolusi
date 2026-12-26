@@ -127,7 +127,7 @@ test('a row of none and the folded tail are named by the app, whatever the serve
         total: 1,
       },
     ])[0]!.rows[0]!.label;
-  expect(rows('technician', '')).toBe('Belum ada teknisi');
+  expect(rows('technician', '')).toBe('Tanpa teknisi');
   expect(rows('brand', '')).toBe('Tanpa merek');
   expect(rows('brand', AI_REST_ROW_KEY, { folded: 3 })).toBe('3 merek lain');
   // From a server that does not say how many it folded.
@@ -212,4 +212,21 @@ test('a narrowed figure says what it was narrowed to; one read at a day end says
     period: 'Per 30 November 2026',
     filter: 'Merek Samsung · Teknisi Andi',
   });
+});
+
+test('days that all stand at nothing name no highest day', () => {
+  const [figure] = drawn([
+    {
+      measure: 'money.payments',
+      unit: 'rupiah',
+      from: '2026-12-01',
+      to: '2026-12-03',
+      by: 'day',
+      stores: [{ id: STORE, name: 'Sorong Kota' }],
+      rows: [],
+      total: 0,
+    },
+  ]);
+  expect(figure?.days?.peak).toBe('Semua hari Rp\u00A00');
+  expect(figure?.days?.resting.title).toBe('Semua hari');
 });

@@ -34,6 +34,10 @@ test('an owner keeps equipment and a loan for Neraca', async ({ page }) => {
 
   await tap(page, 'money.books.loans.add');
   await shoot(page, 'loan-form');
+  // Saved with nothing filled in: what is missing is said beside the save, too.
+  await tap(page, 'money.bookForm.primary');
+  await expect(page.getByTestId('money.bookForm.question')).toBeVisible();
+  await shoot(page, 'loan-form-missing');
   await tap(page, 'money.bookForm.back');
   await page.getByTestId('money.books.loans').getByText('KUR BRI').first().click();
   await expect(page.getByTestId('money.bookDetail.payments')).toBeVisible();

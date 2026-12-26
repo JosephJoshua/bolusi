@@ -43,7 +43,7 @@ import { AGES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
-import { lineTakenAt, takenAt, takenIn, type Stretch } from './months.js';
+import { lineTakenAt, payIn, takenAt, takenIn, type Stretch } from './months.js';
 import {
   COUNTED_AT,
   NOT_PRICE_DROPS,
@@ -52,6 +52,7 @@ import {
   saleReturnedFor,
 } from './staff.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
+import { monthWords } from '../words.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
 type Open = NonNullable<ReportReq['open']>;
@@ -59,7 +60,7 @@ type Open = NonNullable<ReportReq['open']>;
 /** One record behind a figure. */
 interface Found {
   readonly key: string;
-  /** Null for what has no moment of its own (`sinceClose`). */
+  /** Null for what has no moment of its own (`sinceClose`, `pay`). */
   readonly at: number | null;
   /** Its number or name ("K-0123", a part), or, with none, what it is (`term`). A claim has both: why it came back. */
   readonly label: string;
@@ -948,6 +949,22 @@ async function profitLines(
             values: [missing],
           },
         ];
+  // Someone who does not see pay reads it inside Biaya toko: the list says it is there, not how much.
+  const holdsPay = open.row === '' || open.row === (open.table === 'costs' ? NO_CATEGORY : 'costs');
+  if (holdsPay && !(await seesPay(scope))) {
+    const paid = await Promise.all(stretches.map((stretch) => payIn(db, ids, stretch)));
+    if (paid.some((amount) => amount !== 0)) {
+      rest.push({
+        key: 'pay',
+        at: null,
+        label: '',
+        term: 'record.pay',
+        store: '',
+        person: null,
+        values: [null],
+      });
+    }
+  }
   // First, so a list cut short still says it.
   return { figures: [rupiah('amount')], found: [...rest, ...found].slice(0, LIMIT) };
 }
@@ -1041,6 +1058,7 @@ async function profitRecords(
               'l.storeId',
               sql<string | null>`COALESCE(loan.name, e.name, method.name)`.as('name'),
               'e.kind',
+              'e.taxMonth',
               personName.as('person'),
               sql<string>`MAX(l.at)`.as('at'),
               sql<string>`SUM(l.credit) - SUM(l.debit)`.as('amount'),
@@ -1054,6 +1072,7 @@ async function profitRecords(
           .groupBy([
             'l.entryId',
             'l.storeId',
+            'e.taxMonth',
             'loan.name',
             'e.name',
             'method.name',
@@ -1154,7 +1173,8 @@ async function profitRecords(
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       ...paid.get(row.entryId),
-      what: null,
+      // The month a tax payment settles, which may be long before the day it was paid.
+      what: row.taxMonth === null ? null : monthWords(row.taxMonth),
       values: [Number(row.amount)],
     })),
     ...worn.map(({ id, storeId, name, amount }) => ({

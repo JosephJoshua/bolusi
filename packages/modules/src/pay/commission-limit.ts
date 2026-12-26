@@ -70,8 +70,8 @@ async function missedBy(
       eb.or([
         eb('storeId', 'is', null),
         eb('storeId', '=', op.storeId ?? ''),
-        // What another store of the business charges for a phone this one sent it.
-        eb('type', '=', REPAIR_OP.storeJobReturned),
+        // What another store of the business charges for a phone this one sent it, or took back.
+        eb('type', 'in', [REPAIR_OP.storeJobReturned, REPAIR_OP.storeJobWithdrawn]),
       ]),
     )
     .where('deviceId', '!=', op.deviceId)
