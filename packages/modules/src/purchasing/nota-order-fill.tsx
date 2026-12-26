@@ -5,11 +5,8 @@
 // counts and prices against the same nota. Each app only draws it.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import type { MediaRef, ReadNotaRes } from '@bolusi/schemas';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { itemOwnership, ownershipAllows } from '../inventory/ownership-machine.js';
-import { OWN_GOODS, type ItemRow } from '../inventory/queries.js';
-import { useInventoryRuntime } from '../inventory/runtime.js';
 import {
   useActionRunner,
   useCapture,
@@ -20,7 +17,7 @@ import {
 
 import { MAX_NOTA_PAGES, MAX_ORDER_LINES, buysParts } from './constants.js';
 import { tp } from './i18n.js';
-import { MAX_NOTA_WORD, notaWord } from './nota-match.js';
+import { MAX_NOTA_WORD } from './nota-match.js';
 import {
   chooseNotaOrderItem,
   matchNotaOrder,
@@ -29,6 +26,7 @@ import {
   type NotaOrderItem,
   type NotaOrderLine,
 } from './nota-order.js';
+import { useNotaSources } from './nota-sources.js';
 import type { DraftLine, OrderDraft } from './order-form.js';
 import type { SupplierRow } from './queries.js';
 import {
@@ -39,9 +37,6 @@ import {
   type NotaRepeat,
 } from './receive-form.js';
 import { usePurchasingRuntime } from './runtime.js';
-
-/** Parts the search offers for a nota line; the best is taken, the rest are there to change to. */
-export const NOTA_SEARCH_LIMIT = 8;
 
 /** What the reviewed nota gives the order form. */
 export interface NotaOrderResult {
@@ -91,39 +86,15 @@ export function useNotaOrderOffered(): boolean {
   );
 }
 
-const ofRow = (row: ItemRow): NotaOrderItem => ({ id: row.id, name: row.name, pack: row.pack });
-
-/** Parts to change a nota line to, as the person types: the parts list's own search. */
-export function useNotaPartSearch(): (typed: string) => Promise<readonly NotaOrderItem[]> {
-  const inventory = useInventoryRuntime();
-  return useCallback(
-    async (typed: string) =>
-      typed.trim() === ''
-        ? []
-        : (
-            await inventory.query('listItems', {
-              text: typed,
-              filter: 'active',
-              stockOnly: true,
-              // Titip jual is never ordered: its supplier leaves it at the store.
-              owner: OWN_GOODS,
-              limit: NOTA_SEARCH_LIMIT,
-            })
-          ).rows.map(ofRow),
-    [inventory],
-  );
-}
-
 /**
  * `supplierId` is the order's supplier when it already has one: the nota's lines are then matched
  * by that supplier's own words first.
  */
 export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
   const runtime = usePurchasingRuntime();
-  const inventory = useInventoryRuntime();
+  const sources = useNotaSources();
   const runner = useActionRunner();
   const { capture } = useCapture(runner);
-  const search = useNotaPartSearch();
   const { capturePhoto, readNota } = runtime;
   const paper = usePaperPages(readNota, (result) => result.reading.lines.length === 0);
   const photos = useRef(new Map<string, MediaRef>());
@@ -155,33 +126,13 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
       const suppliers = (await runtime.query('listSuppliers', {})).rows;
       const supplier = supplierId === null ? notaSupplier(results, suppliers) : null;
       const from = supplierId ?? supplier?.id ?? null;
-      const words =
-        from === null
-          ? []
-          : (
-              await runtime.query('supplierWords', {
-                supplierId: from,
-                words: [
-                  ...new Set(
-                    results.flatMap((page) =>
-                      page.reading.lines
-                        .map((line) => notaWord(line.text))
-                        .filter((word) => word !== ''),
-                    ),
-                  ),
-                ],
-              })
-            ).rows;
-      const lines = await matchNotaOrder(results, {
-        words: new Map(words.map((row) => [row.word, row.itemId])),
-        item: async (itemId) => {
-          const row = (await inventory.query('getItem', { itemId })).rows[0];
-          return row === undefined || row.archived || !ownershipAllows(itemOwnership(row), 'buy')
-            ? null
-            : ofRow(row);
-        },
-        search,
-      });
+      const lines = await matchNotaOrder(
+        results,
+        await sources(
+          from,
+          results.flatMap((page) => page.reading.lines.map((line) => line.text)),
+        ),
+      );
       if (!live) return;
       // A line is known by its photo, so taking a page away never renames the others.
       setMatched(
@@ -200,7 +151,7 @@ export function useNotaOrderFill(supplierId: string | null): NotaOrderFill {
       live = false;
     };
     // `pagesRef` follows `readKey`: a new reading, not a stage change, matches again.
-  }, [readKey, supplierId, runtime, inventory, search]);
+  }, [readKey, supplierId, runtime, sources]);
 
   // In the nota's order, as the order's lines are written.
   const inOrder = picks.reduce(

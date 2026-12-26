@@ -9,13 +9,14 @@ import { FileUp } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { useActionRunner, useDoneNote, useListDownload } from '../../screen-kit/index.js';
-import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
+import { ActionError, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 
 import { tn } from '../i18n.js';
 import {
   OPENING_KIND_LABEL,
   openingEntryFigure,
   plannedNote,
+  useOpeningAnswer,
   useOpeningCancel,
   useOpeningImport,
   useOpeningKit,
@@ -36,6 +37,7 @@ const discardCopy = (): DiscardCopy => ({
 export function OpeningKitPanel(): React.JSX.Element {
   const state = useOpeningKit();
   const importer = useOpeningImport();
+  const answer = useOpeningAnswer();
   const [open, setOpen] = useState<Open | null>(null);
   const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'repair.desk.opening';
@@ -57,14 +59,17 @@ export function OpeningKitPanel(): React.JSX.Element {
           <h2 className="text-title font-bold text-text">{tn('repair.opening.title')}</h2>
           <p className="text-body text-text-muted">{tn('repair.opening.help')}</p>
         </header>
-        <Button
-          label={tn('repair.opening.import')}
-          icon={FileUp}
-          variant="secondary"
-          className="shrink-0"
-          onClick={() => show({ kind: 'import' })}
-          data-testid={`${testId}.import`}
-        />
+        {/* While the page asks, bringing them in is the "yes" beside the question. */}
+        {answer.asks || answer.answeredBy !== null ? null : (
+          <Button
+            label={tn('repair.opening.import')}
+            icon={FileUp}
+            variant="secondary"
+            className="shrink-0"
+            onClick={() => show({ kind: 'import' })}
+            data-testid={`${testId}.import`}
+          />
+        )}
       </div>
       {notice === null ? null : (
         <Banner
@@ -74,7 +79,42 @@ export function OpeningKitPanel(): React.JSX.Element {
           dismissLabel={t('core.action.close')}
         />
       )}
-      {state.status === 'ready' && state.data.length === 0 ? (
+      <ActionError errorCode={answer.runner.errorCode} onDismiss={answer.runner.clearError} />
+      {answer.asks ? (
+        <div className="flex flex-wrap items-center gap-3" data-testid={`${testId}.ask`}>
+          <p className="mr-1 text-body font-semibold text-text">
+            {tn('repair.opening.answer.ask')}
+          </p>
+          <Button
+            label={tn('repair.opening.answer.some')}
+            icon={FileUp}
+            variant="secondary"
+            onClick={() => show({ kind: 'import' })}
+            data-testid={`${testId}.import`}
+          />
+          <Button
+            label={tn('repair.opening.answer.none')}
+            variant="secondary"
+            disabled={answer.runner.busy}
+            onClick={() => answer.answer(true)}
+            data-testid={`${testId}.answerNone`}
+          />
+        </div>
+      ) : answer.answeredBy !== null ? (
+        <div className="flex items-center gap-4" data-testid={`${testId}.answered`}>
+          <p className="min-w-0 text-body text-text">
+            <span className="block font-semibold">{tn('repair.opening.answer.stands')}</span>
+            <span className="block text-small text-text-muted">{answer.answeredBy}</span>
+          </p>
+          <Button
+            label={tn('repair.opening.answer.change')}
+            variant="text"
+            disabled={answer.runner.busy}
+            onClick={() => answer.answer(false)}
+            data-testid={`${testId}.answerChange`}
+          />
+        </div>
+      ) : state.status === 'ready' && state.data.length === 0 ? (
         <p className="text-body text-text-muted" data-testid={`${testId}.none`}>
           {tn('repair.opening.none')}
         </p>

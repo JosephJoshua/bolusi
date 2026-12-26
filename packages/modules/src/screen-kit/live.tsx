@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { errorCodeOrUnexpected, isNotHereCode } from '@bolusi/core';
+import { onPulled } from './pulled.js';
 import type { QueryState } from './query-state.js';
 
 /** Anything that can report projection changes. Every module runtime port has this. */
@@ -77,8 +78,11 @@ export function useLiveQuery<R extends LiveSource, TData>(
 
     execute();
     const unsubscribe = runtime.subscribe(execute);
+    // Another store's records, read from the server, report no change of their own.
+    const stopPulled = onPulled(execute);
     return () => {
       active = false;
+      stopPulled();
       unsubscribe();
     };
   }, [runtime, key]);

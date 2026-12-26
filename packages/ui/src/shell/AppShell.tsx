@@ -39,6 +39,7 @@ import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.
 import { useKeptScroll, type PageScroll } from './kept-scroll.js';
 import { ScrollLockContext } from './scroll-lock.js';
 import { useViewport } from '../viewport.js';
+import { PullRefreshProvider, pullControl, usePullRefresh } from './pull-refresh.js';
 import {
   ShellBannerProvider,
   ShellTabsProvider,
@@ -355,6 +356,9 @@ export function AppShell({
   const banner = ownBanner ?? lastingBanner;
   const tabs = keyboard.lift === 0 ? placeTabs : null;
   const toast = useShellToast();
+  const pull = usePullRefresh();
+  // Only a place's top level is pulled down: its own page, or the list inside it.
+  const pagePull = onBack === undefined ? pull : null;
   // A sheet open over the screen covers the dock: it takes the toast and shows it above its own
   // action, and gives it back to the dock when it closes.
   const [sheets, setSheets] = useState(0);
@@ -465,8 +469,9 @@ export function AppShell({
                   style={styles.content}
                   contentContainerStyle={styles.scrollContainer}
                   // The header/action bar are fixed chrome; only this slot scrolls, so a bounce at the edges
-                  // would read as the whole screen coming loose.
-                  bounces={false}
+                  // would read as the whole screen coming loose, except to pull it down.
+                  bounces={pagePull !== null}
+                  refreshControl={pullControl(pagePull)}
                   keyboardShouldPersistTaps="handled"
                   // A drag inside the content (reordering a list) holds the page still until it ends.
                   scrollEnabled={locks === 0}
@@ -499,7 +504,7 @@ export function AppShell({
               ) : (
                 <View testID={`${testID}.content`} style={styles.contentFixed}>
                   <View style={[styles.column, styles.columnFill, wide ? styles.columnWide : null]}>
-                    {children}
+                    <PullRefreshProvider value={pagePull}>{children}</PullRefreshProvider>
                   </View>
                 </View>
               )}
@@ -532,7 +537,9 @@ export function AppShell({
 
               {/* Outside the content slot on purpose — see the `overlay` prop docs. Last, so it paints over
           the header, the action bar and the tabs the way a modal must. */}
-              <OverlayToastProvider value={overlayToast}>{overlay}</OverlayToastProvider>
+              <OverlayToastProvider value={overlayToast}>
+                <PullRefreshProvider value={null}>{overlay}</PullRefreshProvider>
+              </OverlayToastProvider>
               {help === undefined || !helpOpen ? null : (
                 <Sheet
                   title={title}

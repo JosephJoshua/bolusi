@@ -119,6 +119,22 @@ export async function matchNotaOrder(
   return markRepeats(lines);
 }
 
+/** The one part each line's words plainly are, by those words; a guess, or none, is left out. */
+export async function plainItems(
+  texts: readonly string[],
+  sources: NotaOrderSources,
+): Promise<ReadonlyMap<string, NotaOrderItem>> {
+  const found = await Promise.all(
+    texts.map(async (text) => {
+      const { offers, found } = await offersFor(text, sources);
+      const [best] = offers;
+      const item = best?.sure === true ? found.find((one) => one.id === best.id) : undefined;
+      return item === undefined ? null : ([text, item] as const);
+    }),
+  );
+  return new Map(found.filter((one) => one !== null));
+}
+
 /** Marks the first line of each part whose lines say the same on two pages, until it is settled. */
 function markRepeats(lines: readonly NotaOrderLine[]): NotaOrderLine[] {
   return lines.map((line) => {
