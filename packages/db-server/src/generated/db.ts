@@ -982,6 +982,8 @@ export interface MoneyEntries {
   checkedAt: Int8 | null;
   checkedBy: string | null;
   checkedOutcome: string | null;
+  costFrom: string | null;
+  costMonths: number | null;
   createdAt: Int8;
   createdBy: string;
   documentId: string | null;
@@ -1049,6 +1051,7 @@ export interface MoneyOwnerEntries {
   name: string | null;
   recordedAt: Int8 | null;
   storeId: string;
+  taxMonth: string | null;
   tenantId: string;
   toAccount: string | null;
   voidedAt: Int8 | null;
@@ -1075,6 +1078,8 @@ export interface MoneyRecurringCosts {
   category: string | null;
   createdAt: Int8;
   dueDay: number;
+  dueMonth: string | null;
+  everyMonths: Generated<number>;
   id: string;
   name: string;
   storeId: string;

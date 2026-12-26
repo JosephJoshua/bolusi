@@ -64,6 +64,11 @@
     "title": "Uang diperkirakan kurang",
     "body": "Uang mungkin kurang dalam 30 hari ke depan. Ketuk untuk melihat saran."
   },
+  "tax": {
+    "title": "PPh final belum dibayar",
+    "soonBody": "Batas bayar PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.",
+    "todayBody": "Hari ini batas setor PPh bulan lalu. Ketuk untuk melihat jumlahnya."
+  },
   "messages": {
     "title": "Batas biaya WhatsApp otomatis",
     "nearBody": "Biaya bulan ini sudah lewat 80% batas. Ketuk untuk mengatur batas.",

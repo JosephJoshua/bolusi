@@ -4,7 +4,7 @@
 //
 // A month is upcoming until its due day, then due until a store cost is recorded for it or an owner
 // skips it. A cost cancelled later makes the month due again (its stage is read from what stands).
-// Months before the cost was listed (or last switched on again), or older than the reminder window, were paid outside Bolusi;
+// Months it does not fall due in (rent paid every 12), before the cost was listed (or last switched on again), or older than the reminder window, were paid outside Bolusi;
 // a stopped cost reminds of nothing.
 import { storeDayOf, storeMonth } from '@bolusi/schemas';
 
@@ -52,10 +52,46 @@ export function recurringDueOn(month: string, dueDay: number): string {
   return `${month}-${String(dueDay).padStart(2, '0')}`;
 }
 
-/** The cost's next month to pay at `at`: this month until its due day has come, then the one after. */
-export function recurringNextMonth(dueDay: number, at: number): string {
-  const thisMonth = storeMonth(at);
-  return recurringDueOn(thisMonth, dueDay) > storeDayOf(at) ? thisMonth : addMonths(thisMonth, 1);
+/** How many months may lie from one payment to the next. */
+export const RECURRING_EVERY = [1, 3, 6, 12] as const;
+export type RecurringEveryMonths = (typeof RECURRING_EVERY)[number];
+
+/** How often a cost is paid: how many months apart, and one of the months it falls due in. */
+export interface RecurringEvery {
+  readonly everyMonths: RecurringEveryMonths;
+  /** Null when every month is one. */
+  readonly dueMonth: string | null;
+}
+
+/** Whole months from one month to another. */
+function monthsBetween(from: string, to: string): number {
+  const index = (month: string): number => {
+    const [year = 0, of = 1] = month.split('-').map(Number);
+    return year * 12 + of;
+  };
+  return index(to) - index(from);
+}
+
+/** Whether a cost falls due in `month` at all. */
+export function recurringFallsIn(
+  { everyMonths, dueMonth }: RecurringEvery,
+  month: string,
+): boolean {
+  return dueMonth === null || monthsBetween(dueMonth, month) % everyMonths === 0;
+}
+
+/**
+ * The cost's next month to pay at `at`: of the months it falls due in, the first whose due day has
+ * not come yet.
+ */
+export function recurringNextMonth(
+  cost: RecurringEvery & { readonly dueDay: number },
+  at: number,
+): string {
+  let month = storeMonth(at);
+  if (recurringDueOn(month, cost.dueDay) <= storeDayOf(at)) month = addMonths(month, 1);
+  while (!recurringFallsIn(cost, month)) month = addMonths(month, 1);
+  return month;
 }
 
 /**
@@ -71,7 +107,7 @@ export function restartsRecurring(
 
 /** Where `month` of `cost` stands at `at`. */
 export function recurringMonthStage(input: {
-  readonly cost: {
+  readonly cost: RecurringEvery & {
     readonly active: boolean;
     readonly dueDay: number;
     readonly createdAt: number;
@@ -83,6 +119,7 @@ export function recurringMonthStage(input: {
   const { cost, month, settled, at } = input;
   if (settled !== null) return settled;
   if (!cost.active) return 'stopped';
+  if (!recurringFallsIn(cost, month)) return 'outside';
   const day = recurringDueOn(month, cost.dueDay);
   if (day > storeDayOf(at)) return 'upcoming';
   if (day < storeDayOf(cost.createdAt)) return 'outside';

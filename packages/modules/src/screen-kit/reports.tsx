@@ -7,7 +7,13 @@ import { REPORT_MAX_DAYS, REPORT_MAX_RECORDS, storeDayOf } from '@bolusi/schemas
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useOverview, type Overview } from './charts.js';
-import { listDownload, type ListDownload, type SheetColumn } from './sheet.js';
+import {
+  listDownload,
+  worksheet,
+  writeBook,
+  type ListDownload,
+  type SheetColumn,
+} from './sheet.js';
 import { useShopSynonyms } from './shop-words.js';
 import { useDoneNote, useToastScope } from './toast.js';
 
@@ -183,6 +189,173 @@ export function reportDownload(table: ReportSheetTable, file: ReportFile): ListD
     },
     () => Promise.resolve(table.rows),
   );
+}
+
+/** The jurnal behind Neraca saldo, in words, as the device model gives it. */
+export interface JournalBook {
+  /** What its entries add up ("Stok dijumlahkan per hari"). */
+  readonly note: string;
+  /** Each account with what it held before the days: a debit above zero, a credit below. */
+  readonly accounts: readonly { readonly name: string; readonly opening: number }[];
+  /** In the order of their days. */
+  readonly entries: readonly {
+    readonly day: string;
+    readonly store: string;
+    readonly what: string;
+    /** Each account by its place in `accounts`, with its debit, or its credit below zero. */
+    readonly lines: readonly (readonly [account: number, amount: number])[];
+  }[];
+}
+
+interface JournalRow {
+  readonly number: number | null;
+  readonly day: string | null;
+  readonly store: string | null;
+  readonly what: string;
+  readonly account: string;
+  readonly debit: number | null;
+  readonly credit: number | null;
+  readonly balance: number | null;
+}
+
+const sides = (amount: number) => ({
+  debit: amount > 0 ? amount : null,
+  credit: amount < 0 ? -amount : null,
+});
+
+/**
+ * The jurnal as one Excel file for the accountant, read when it is asked for: each account's
+ * opening, moves and closing, every entry, and each account's entries with its balance after them.
+ */
+export function journalDownload(
+  file: Omit<ReportFile, 'title'>,
+  read: () => Promise<JournalBook>,
+): ListDownload {
+  const text = (header: string, value: (row: JournalRow) => string | null) =>
+    ({ kind: 'text', header, value }) as const;
+  const rp = (header: string, value: (row: JournalRow) => number | null) =>
+    ({ kind: 'rp', header, value }) as const;
+  const number = {
+    kind: 'count',
+    header: t('auth.reports.journal.column.number'),
+    value: (row: JournalRow) => row.number,
+  } as const;
+  const day = {
+    kind: 'day',
+    header: t('auth.reports.journal.column.day'),
+    value: (row: JournalRow) => row.day,
+  } as const;
+  const store = text(t('auth.reports.column.store'), (row) => row.store);
+  const what = text(t('auth.reports.journal.column.about'), (row) => row.what);
+  const account = text(t('auth.reports.column.account'), (row) => row.account);
+  const debit = rp(t('auth.reports.column.debit'), (row) => row.debit);
+  const credit = rp(t('auth.reports.column.credit'), (row) => row.credit);
+  return {
+    title: t('auth.reports.journal.file'),
+    about: [file.range, file.store],
+    write: async (said) => {
+      const book = await read();
+      const note = `${said} · ${book.note} · ${t('auth.reports.journal.sides')}`;
+      const blank: JournalRow = {
+        number: null,
+        day: null,
+        store: null,
+        what: '',
+        account: '',
+        debit: null,
+        credit: null,
+        balance: null,
+      };
+      const journal: JournalRow[] = [];
+      // One account after another, each opening with what it held.
+      const ledger = book.accounts.map((one): JournalRow[] => [
+        {
+          ...blank,
+          account: one.name,
+          what: t('auth.reports.journal.openingRow'),
+          balance: one.opening,
+        },
+      ]);
+      const totals = book.accounts.map((one) => ({ ...one, debit: 0, credit: 0 }));
+      book.entries.forEach((entry, at) => {
+        for (const [index, amount] of entry.lines) {
+          const row = {
+            number: at + 1,
+            day: entry.day,
+            store: entry.store,
+            what: entry.what,
+            account: book.accounts[index]!.name,
+            ...sides(amount),
+          };
+          const total = totals[index]!;
+          total.debit += row.debit ?? 0;
+          total.credit += row.credit ?? 0;
+          const balance = total.opening + total.debit - total.credit;
+          journal.push({ ...row, balance: null });
+          ledger[index]!.push({ ...row, balance });
+        }
+      });
+      const debits = totals.reduce((sum, one) => sum + one.debit, 0);
+      const credits = totals.reduce((sum, one) => sum + one.credit, 0);
+      const total = t('auth.reports.row.total');
+      type Total = (typeof totals)[number];
+      const figure = (header: string, value: (row: Total) => number) =>
+        ({ kind: 'rp', header, value }) as const;
+      return {
+        bytes: writeBook([
+          worksheet<Total>({
+            sheet: {
+              title: t('auth.reports.journal.sheet.accounts'),
+              columns: [
+                {
+                  kind: 'text',
+                  header: t('auth.reports.column.account'),
+                  value: (row) => row.name,
+                },
+                figure(t('auth.reports.journal.column.opening'), (row) => row.opening),
+                figure(t('auth.reports.column.debit'), (row) => row.debit),
+                figure(t('auth.reports.column.credit'), (row) => row.credit),
+                figure(
+                  t('auth.reports.journal.column.closing'),
+                  (row) => row.opening + row.debit - row.credit,
+                ),
+              ],
+              total: { name: total, opening: 0, debit: debits, credit: credits },
+            },
+            rows: totals,
+            note,
+          }),
+          worksheet<JournalRow>({
+            sheet: {
+              title: t('auth.reports.journal.sheet.journal'),
+              columns: [number, day, store, what, account, debit, credit],
+              total: { ...blank, what: total, debit: debits, credit: credits },
+            },
+            rows: journal,
+            note,
+          }),
+          worksheet<JournalRow>({
+            sheet: {
+              title: t('auth.reports.journal.sheet.ledger'),
+              columns: [
+                account,
+                day,
+                number,
+                store,
+                what,
+                debit,
+                credit,
+                rp(t('auth.reports.journal.column.balance'), (row) => row.balance),
+              ],
+            },
+            rows: ledger.flat(),
+            note,
+          }),
+        ]),
+        rows: book.entries.length,
+      };
+    },
+  };
 }
 
 /** Past this many rows a report table is searched and shown a part at a time. */
