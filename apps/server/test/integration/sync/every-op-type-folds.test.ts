@@ -2813,6 +2813,12 @@ function journey(world: ChainWorld): OpSpec[] {
         ],
       },
     },
+    {
+      type: 'sales.opening_answered',
+      entityType: 'sales_opening_answer',
+      entityId: world.storeId,
+      payload: { none: true },
+    },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.
     {

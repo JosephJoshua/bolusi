@@ -16,6 +16,7 @@ import {
   type StockPlace,
 } from '../constants.js';
 import type { InventoryDatabase } from '../schema.js';
+import { loadTransferStates } from '../transfers/state.js';
 import {
   adjustmentOf,
   averageCosts,
@@ -231,6 +232,8 @@ export interface OpnameSheetLine {
   readonly recountFrom: string | null;
   /** Whose count was sent back: they count it no more in this opname, the recount done or not. */
   readonly sentBackFrom: string | null;
+  /** Broken pieces of a Kiriman here that belong to neither store yet: not to be counted. */
+  readonly undecided: number;
 }
 
 /** A part's line on the count sheet, from the opname's counts: blind, never what it should have. */
@@ -244,6 +247,7 @@ export function toSheetLine(
   recounts: ReadonlyMap<string, OpnameRecount>,
   awaited: ReadonlyMap<string, AwaitedCount>,
   nameOf: (userId: string) => string | null,
+  undecided = 0,
 ): OpnameSheetLine {
   const last = counts.byPart.get(item.id);
   const recount = awaited.has(item.id);
@@ -264,7 +268,34 @@ export function toSheetLine(
     awaits: awaited.get(item.id) ?? { stock: null, rusak: null },
     recountFrom: recount ? (recounts.get(item.id)?.fromUser ?? null) : null,
     sentBackFrom: recounts.get(item.id)?.fromUser ?? null,
+    undecided,
   };
+}
+
+/** Per part, pieces reported broken on Kiriman to this store that wait for the sender's decision. */
+async function undecidedPieces(qctx: Qctx, storeId: string): Promise<ReadonlyMap<string, number>> {
+  const reported = await qctx.db
+    .selectFrom('inventoryTransferDamages as d')
+    .innerJoin('inventoryTransfers as t', 't.id', 'd.transferId')
+    .select('d.transferId')
+    .distinct()
+    .where('d.tenantId', '=', qctx.tenantId)
+    .where('t.toStoreId', '=', storeId)
+    .where('d.withdrawnAt', 'is', null)
+    .execute();
+  const pieces = new Map<string, number>();
+  if (reported.length === 0) return pieces;
+  const states = await loadTransferStates(
+    qctx.db,
+    qctx.tenantId,
+    reported.map((row) => row.transferId),
+  );
+  for (const { lines } of states.values()) {
+    for (const { itemId, broken } of lines) {
+      if (broken > 0) pieces.set(itemId, (pieces.get(itemId) ?? 0) + broken);
+    }
+  }
+  return pieces;
 }
 
 /** The sheet's counts by part: of its stock, of its Rusak pieces, and the last of either. */
@@ -313,9 +344,17 @@ export async function opnameSheetHandler(
         .execute()
     ).map((row) => [row.id, row.name]),
   );
+  const undecided = await undecidedPieces(qctx, head.storeId);
   const lines = listedOf(head, shelf, counts.byPart)
     .map((item) =>
-      toSheetLine(item, counts, recounts, awaited, (userId) => names.get(userId) ?? null),
+      toSheetLine(
+        item,
+        counts,
+        recounts,
+        awaited,
+        (userId) => names.get(userId) ?? null,
+        undecided.get(item.id),
+      ),
     )
     .sort((a, b) => {
       const ca = a.categoryId === null ? '￿' : (categoryNames.get(a.categoryId) ?? '');

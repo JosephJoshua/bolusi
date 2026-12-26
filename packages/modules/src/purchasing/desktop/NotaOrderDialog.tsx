@@ -17,9 +17,9 @@ import {
   notaOrderSkippedNote,
   notaOrderStatus,
   useNotaOrderFill,
-  useNotaPartSearch,
   type NotaOrderResult,
 } from '../nota-order-fill.js';
+import { useNotaPartSearch } from '../nota-sources.js';
 import type { NotaOrderItem, NotaOrderLine } from '../nota-order.js';
 import { useRemovePage } from './remove-page.js';
 import { RepeatNotice, useRepeatAsk } from './repeat-page.js';

@@ -394,6 +394,11 @@ export interface AppProps {
   readonly sync: SyncStatusInput;
   readonly onSyncNow: () => void;
   /**
+   * Syncs for a page pulled down: settles with what it failed with, or null once through. Absent
+   * where nothing syncs (Latihan): pages are not pulled down.
+   */
+  readonly onPullSync?: (() => Promise<string | null>) | undefined;
+  /**
    * 06 §5.2 (e)'s "manual retry from the sync-status screen" — `MediaClient.requestManual()` (task 130).
    *
    * A SEPARATE PROP FROM `onSyncNow`, because they are separate loops. FR-1138 makes the media drain
@@ -2929,7 +2934,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
           // A note stays with the place that raised it: another tab or Pengaturan drops it.
           place={route === 'home' ? tab : route}
         >
-          <ToastHost signInAgain={signInAgain}>
+          <ToastHost signInAgain={signInAgain} pullSync={props.onPullSync}>
             {zone.kind === 'shell' && currentUser !== null && props.repair !== undefined ? (
               <AnsweredRequests
                 runtime={props.repair}

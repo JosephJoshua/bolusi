@@ -866,6 +866,7 @@
       "countedBy": "Dihitung {name}",
       "recount": "Hitung ulang",
       "notYou": "Dihitung ulang oleh orang lain",
+      "undecided": "{count} rusak dari Kiriman belum diputuskan. Jangan ikut dihitung.",
       "empty": "Tidak ada barang yang cocok.",
       "nothing": "Tidak ada barang untuk dihitung.",
       "hint": "Tekan Enter untuk simpan dan lanjut",

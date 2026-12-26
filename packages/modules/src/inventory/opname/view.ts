@@ -248,6 +248,10 @@ export function sheetEntries(
   ]);
 }
 
+/** Broken pieces of a Kiriman nobody decided on yet, said where the part is counted. */
+export const undecidedText = (count: number): string =>
+  ti('inventory.opname.sheet.undecided', { count });
+
 /** When a paper sheet was printed, short: its time today, else its date and time. */
 export function sheetPrintedText(printedAt: number, now: number): string {
   return storeDayOf(printedAt) === storeDayOf(now)

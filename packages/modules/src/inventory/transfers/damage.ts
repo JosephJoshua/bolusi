@@ -480,7 +480,7 @@ export const brokenPiecesFollowUp: SystemFollowUp = {
             type: INVENTORY_OP.transferReceived,
             entityType: INVENTORY_TRANSFER_ARRIVAL_ENTITY,
             entityId: null,
-            schemaVersion: 1,
+            schemaVersion: 2,
             payload: {
               transferId: settled.transferId,
               fromStoreId: settled.fromStoreId,

@@ -148,6 +148,7 @@ const SPEC_TABLES = [
   'sales_customer_ktp_marks',
   'sales_customer_ktps',
   'sales_emptied_carts',
+  'sales_opening_answers',
   'sales_opening_bons',
   'sales_order_links',
   'sales_order_words',
@@ -294,6 +295,7 @@ const SPEC_INDEXES = [
   'idx_sales_customer_categories_customer',
   'idx_sales_customer_ktp_marks_customer',
   'idx_sales_customer_ktps_customer',
+  'idx_sales_opening_answers_store',
   'idx_sales_opening_bons_customer',
   'idx_sales_order_words_said',
   'idx_sales_paket_versions_paket',
@@ -400,7 +402,7 @@ describe('runClientMigrations against a fresh database', () => {
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
       122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
-      141,
+      141, 142,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -541,6 +543,7 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 139, name: 'inventory_transfer_damage', applied_at: 1_700_000_000_000 },
       { version: 140, name: 'money_loan_due', applied_at: 1_700_000_000_000 },
       { version: 141, name: 'money_late_records', applied_at: 1_700_000_000_000 },
+      { version: 142, name: 'sales_opening_answers', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -557,12 +560,12 @@ describe('runner is idempotent', () => {
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
       103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
       122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,
-      141,
+      141, 142,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 134 }]);
+    expect(rows.rows).toEqual([{ c: 135 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

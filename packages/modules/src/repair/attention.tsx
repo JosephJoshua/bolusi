@@ -565,7 +565,13 @@ export interface FlaggedRow {
    * A move into Rusak: why the parts broke as recorded (null on a move made before causes were
    * asked), and whether this person may say otherwise (an owner).
    */
-  readonly rusak?: { readonly cause: RusakCause | null; readonly mayChange: boolean } | undefined;
+  readonly rusak?:
+    | {
+        readonly cause: RusakCause | null;
+        readonly mayChange: boolean;
+        readonly movementIds: readonly string[];
+      }
+    | undefined;
 }
 
 const OPEN_RECORD: Readonly<Record<string, RepairKey>> = {
@@ -1055,7 +1061,7 @@ function rusakRow(
     (movement.kind === 'put_back' || movement.kind === 'sold') && movement.useLabel !== null;
   const cause = movement.rusakCause;
   return {
-    rusak: { cause, mayChange },
+    rusak: { cause, mayChange, movementIds: [movement.id] },
     conflictId,
     entityId: movement.id,
     record: { kind: ITEM_RECORD_KIND, id: movement.itemId },
@@ -1548,6 +1554,7 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
   const { receipt, over } = delivery;
   const extra = over.reduce((sum, line) => sum + line.extra, 0);
   const parts = over.map((line) => line.name).join(', ');
+  const sentBack = over.reduce((sum, line) => sum + line.returned, 0);
   return {
     conflictId: delivery.conflictId,
     entityId: receipt.id,
@@ -1560,9 +1567,16 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
       what: parts,
       value: tn('repair.attention.orderOver.value', { count: extra }),
       on: `${delivery.orderNumber} · ${delivery.supplierName}`,
-      note: delivery.cancelled
-        ? [tn('repair.attention.orderOver.cancelled'), receipt.note].filter(Boolean).join(' ')
-        : receipt.note,
+      note:
+        [
+          delivery.cancelled ? tn('repair.attention.orderOver.cancelled') : null,
+          sentBack === 0
+            ? null
+            : tn('repair.attention.orderOver.sentBackNote', { count: sentBack }),
+          receipt.note,
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
       meta: metaLine(receipt.userName, receipt.at, readAt),
       tone: 'text',
     },
@@ -1570,15 +1584,37 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
       // One part over (the usual case) reads as two short facts; several name each part.
       ...(over.length === 1
         ? [
-            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.ordered) },
+            {
+              label: tn('repair.attention.fact.ordered'),
+              value:
+                over[0]!.ordered === 0
+                  ? tn('repair.attention.orderOver.never')
+                  : String(over[0]!.ordered),
+            },
             { label: tn('repair.attention.fact.arrived'), value: String(over[0]!.received) },
+            ...(over[0]!.returned === 0
+              ? []
+              : [
+                  {
+                    label: tn('repair.attention.fact.sentBack'),
+                    value: String(over[0]!.returned),
+                  },
+                ]),
           ]
         : over.map((line) => ({
             label: line.name,
-            value: tn('repair.attention.orderOver.arrived', {
-              received: line.received,
-              ordered: line.ordered,
-            }),
+            value:
+              line.ordered === 0
+                ? [
+                    tn('repair.attention.orderOver.unordered', { received: line.received }),
+                    ...(line.returned === 0
+                      ? []
+                      : [tn('repair.attention.orderOver.sentBack', { count: line.returned })]),
+                  ].join(', ')
+                : tn('repair.attention.orderOver.arrived', {
+                    received: line.received,
+                    ordered: line.ordered,
+                  }),
           }))),
       { label: tn('repair.attention.fact.receivedAt'), value: factDateTime(receipt.at) },
       ...(receipt.userName === null
@@ -2299,7 +2335,21 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     },
     {
       kind: 'rusakBack',
-      rows: byTime((transfers?.rusakBack ?? []).map((one) => transferRow(one, now))),
+      rows: byTime(
+        (transfers?.rusakBack ?? []).map((one) => ({
+          ...transferRow(one, now),
+          // What came broken from another store is claimed here, so its owner says why it broke.
+          ...(one.record.rusak === null
+            ? {}
+            : {
+                rusak: {
+                  ...one.record.rusak,
+                  mayChange:
+                    rt.inventory?.hasPermission(INVENTORY_PERMISSION.restoreRusak) === true,
+                },
+              }),
+        })),
+      ),
     },
     {
       kind: 'arrivedLate',
@@ -2858,8 +2908,12 @@ export function useChangeRusakCause(onDone: () => void): {
     const inventory = runtime.inventory;
     const before = shown(row);
     if (inventory === undefined || cause === before) return;
-    const record = (to: RusakCause) =>
-      inventory.run('changeRusakCause', { movementId: row.entityId, cause: to });
+    const record = async (to: RusakCause): Promise<true> => {
+      for (const movementId of row.rusak?.movementIds ?? []) {
+        await inventory.run('changeRusakCause', { movementId, cause: to });
+      }
+      return true;
+    };
     void runner
       .run(() => record(cause))
       .then((done) => {

@@ -850,6 +850,32 @@ describe('pieces reported broken', () => {
       .sort((one, other) => one.at - other.at)
       .map(({ open: whole, waits }) => ({ open: whole, waits }));
 
+  test('the count sheet says which broken pieces belong to nobody yet', async () => {
+    const { a, b, sync } = await twoStores(7376);
+    const lcd = await addItem(a, 'LCD', 5);
+    const { transferId } = (await a.runInventory(
+      'sendTransfer',
+      { toStoreId: b.storeId, lines: [{ itemId: lcd, qty: 4 }], note: null },
+      a.storeOwnerId,
+    )) as { transferId: string };
+    await sync(a, b);
+    await report(b, transferId, lcd, 2, 2);
+    const { opnameId } = (await b.runInventory(
+      'startOpname',
+      { categoryIds: null, note: null },
+      b.storeOwnerId,
+    )) as { opnameId: string };
+    const undecided = async () =>
+      (await b.queryInventory('opnameSheet', { opnameId }, b.storeOwnerId)).rows[0].lines.map(
+        (line: { undecided: number }) => line.undecided,
+      );
+    expect(await undecided()).toEqual([2]);
+    await sync(b, a);
+    await decide(a, b.storeId, transferId, lcd, 2);
+    await sync(a, b);
+    expect(await undecided()).toEqual([0]);
+  });
+
   test('a decision answers the oldest report first; only one not answered can be taken back', async () => {
     const { a, b, sync, lcd, transferId } = await sent(7361);
     await report(b, transferId, lcd, 1);
@@ -959,6 +985,51 @@ describe('broken parts back to a Gudang', () => {
       'VALIDATION_FAILED',
       'inventory.refusal.moreThanInRusak',
     );
+  });
+
+  test('a supplier fault stays claimable after a cancel, and at the Gudang once its owner says so', async () => {
+    const { a, b, sync } = await twoStores(7375);
+    const lcd = await addItem(a, 'LCD', 5);
+    const lots = async (h: RepairHarness) =>
+      ((await h.purchasingQuery('claimable', {}, h.ownerId)).rows as { qty: number }[]).map(
+        (lot) => lot.qty,
+      );
+    await a.runInventory(
+      'moveToRusak',
+      { itemId: lcd, qty: 2, note: 'Retak', cause: 'supplier' },
+      a.storeOwnerId,
+    );
+    expect(await lots(a)).toEqual([2]);
+    a.advance(1_000);
+    const first = await back(a, b.storeId, lcd, 2);
+    expect(await lots(a)).toEqual([]);
+    a.advance(1_000);
+    await a.runInventory(
+      'cancelTransfer',
+      { transferId: first.transferId, reason: null },
+      a.storeOwnerId,
+    );
+    expect(await lots(a)).toEqual([2]);
+
+    a.advance(1_000);
+    const { transferId } = await back(a, b.storeId, lcd, 2);
+    await sync(a, b);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 2 }], note: null },
+      b.storeOwnerId,
+    );
+    expect(await lots(b)).toEqual([]);
+    const [arrival] = (await transfer(b, transferId)).arrivals;
+    const flagged = async () =>
+      (await b.queryInventory('flaggedTransferRecords', { ids: [arrival!.id] }, b.storeOwnerId))
+        .rows[0].rusak as { movementIds: string[]; cause: string | null };
+    expect(await flagged()).toMatchObject({ cause: null });
+    for (const movementId of (await flagged()).movementIds) {
+      await b.runInventory('changeRusakCause', { movementId, cause: 'supplier' }, b.storeOwnerId);
+    }
+    expect((await flagged()).cause).toBe('supplier');
+    expect(await lots(b)).toEqual([2]);
   });
 
   test('a part taken off the list still goes back from Rusak, never from stock', async () => {

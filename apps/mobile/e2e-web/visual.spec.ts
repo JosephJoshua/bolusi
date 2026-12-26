@@ -990,6 +990,9 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // One store's cards only.
   await page.getByTestId('beranda-store').getByText('Toko Sorong Kota').click();
   await expect(page.getByTestId('assistant-figure-cash')).not.toContainText('Toko Abepura');
+  await expect(page.getByTestId('assistant-aside-payments')).toHaveText(
+    'Rp\u00a0150.000 dikembalikan ke pelanggan',
+  );
   // This device's own store: each card opens the list it counts.
   await check(page, 'screens', 'beranda-store');
   // One store reads its month line by line.

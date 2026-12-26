@@ -1506,13 +1506,14 @@ export function stockReturnedRule(sinks: StockSinkTargets): Rule {
 }
 
 /**
- * Only a move into Rusak of this store has a cause to change: parts set aside, put back damaged or
- * come back faulty from a sale. Parts a supplier refused, or a count of Rusak, have none.
+ * Only a move into Rusak of this store has a cause to change: parts set aside, put back damaged,
+ * come back faulty from a sale, or broken on a Kiriman from another store. Parts a supplier refused,
+ * or a count of Rusak, have none.
  */
 export const rusakCauseChangedRule: Rule = async (op, { db }) => {
   const movement = await db
     .selectFrom('inventoryMovements')
-    .select(['kind', 'place', 'qty'])
+    .select(['kind', 'place', 'qty', 'useKind'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', op.storeId ?? '')
@@ -1521,7 +1522,10 @@ export const rusakCauseChangedRule: Rule = async (op, { db }) => {
     movement === undefined ||
     movement.place !== 'rusak' ||
     Number(movement.qty) <= 0 ||
-    !(INTO_RUSAK_KINDS as readonly string[]).includes(movement.kind)
+    !(
+      (INTO_RUSAK_KINDS as readonly string[]).includes(movement.kind) ||
+      (movement.kind === 'received' && movement.useKind === 'transfer_arrival')
+    )
   ) {
     throw refuse('notIntoRusak', {
       code: 'ENTITY_NOT_FOUND',

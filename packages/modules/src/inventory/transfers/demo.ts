@@ -675,6 +675,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
             at: one.at,
             arrivedByName: null,
             arrivedAt: null,
+            rusak: null,
           })),
       );
       const voided: FlaggedTransferRecord[] = transfers.flatMap((t) =>
@@ -693,6 +694,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
                   at: one.voided.at,
                   arrivedByName: one.by.name,
                   arrivedAt: one.at,
+                  rusak: null,
                 },
               ],
         ),
@@ -713,6 +715,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
                   at: one.at,
                   arrivedByName: null,
                   arrivedAt: null,
+                  rusak: null,
                 },
               ],
         ),
@@ -1072,6 +1075,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
           source: { kind: 'store' as const, id: r.asked },
           askedAt: r.at,
           arrivedAt: null,
+          rusak: null,
           lines: r.lines.map((line) => ({ itemId: line.itemId, coming: line.qty, drafted: 0 })),
         })),
     ];

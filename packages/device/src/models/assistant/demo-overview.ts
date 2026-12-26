@@ -49,6 +49,12 @@ function paymentsOn(day: string, store: number): number {
   return Math.round(((base + swing) * busy) / 5_000) * 5_000;
 }
 
+/** Money given back to customers, by day, at each store: Abepura's is the one its summary asks about. */
+const DEMO_REFUNDS: Readonly<Record<string, readonly [number, number]>> = {
+  '2026-11-30': [750_000, 0],
+  '2026-11-17': [0, 150_000],
+};
+
 function receivedOn(day: string, store: number): number {
   const date = new Date(`${day}T00:00:00Z`);
   return (
@@ -231,13 +237,28 @@ export function demoOverview(
       total: scaled.reduce((sum, row) => sum + row.value, 0),
     };
   };
+  const refundsIn = (from: string, to: string): MeasureRes => {
+    const value = daysBetween(from, to).reduce(
+      (sum, day) =>
+        stores.reduce((all, store) => all + (DEMO_REFUNDS[day]?.[index(store.id)] ?? 0), sum),
+      0,
+    );
+    return {
+      ...base('money.refunds', 'rupiah'),
+      from,
+      to,
+      by: 'total',
+      rows: [{ key: '', label: 'Total', value }],
+      total: value,
+    };
+  };
   const span = daysBetween(days.from, days.to).length;
   const cards: OverviewCard[] = [
     {
       id: 'payments',
       current: daily('money.payments', 'rupiah', paymentsOn, days.from, days.to),
       previous: daily('money.payments', 'rupiah', paymentsOn, days.before.from, days.before.to),
-      aside: null,
+      aside: refundsIn(days.from, days.to),
     },
     {
       id: 'open',

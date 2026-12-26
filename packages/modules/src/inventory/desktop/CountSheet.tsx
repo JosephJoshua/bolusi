@@ -36,6 +36,7 @@ import {
   sheetLinesShown,
   sheetNumbers,
   shownCount,
+  undecidedText,
   type SheetEntry,
   type SheetFilter,
 } from '../opname/view.js';
@@ -349,6 +350,11 @@ function CountRow({
           ) : null}
           {blocked ? <span>{ti('inventory.opname.sheet.notYou')}</span> : null}
         </p>
+        {line.undecided === 0 ? null : (
+          <p className="text-small text-warning" data-testid={`${testId}.undecided`}>
+            {undecidedText(line.undecided)}
+          </p>
+        )}
       </div>
       <span className="flex w-5 justify-center" aria-hidden>
         {state === 'saving' ? (

@@ -413,9 +413,15 @@ export interface PrintSheetForm {
   readonly print: () => void;
 }
 
+/** A recorded sheet that did not come out of the printer is printed again for this long. */
+const REPRINT_MS = 15 * 60_000;
+/** Per opname, the sheet recorded here whose print failed or was cancelled. */
+const unprinted = new Map<string, { readonly sheetId: string; readonly at: number }>();
+
 /**
  * Records a paper sheet, so counts typed from it are judged as of now, then prints it. A sheet
- * whose print is cancelled stays on record; nothing is counted from it unless someone types it in.
+ * whose print failed or was cancelled is the one printed next, so trying again does not leave a
+ * list of sheets nobody holds.
  */
 export function usePrintOpnameSheet(
   opname: OpnameRow,
@@ -440,11 +446,16 @@ export function usePrintOpnameSheet(
       setProblem(null);
       void runner
         .run(async () => {
-          const { sheetId } = await runtime.run('printOpnameSheet', { opnameId: opname.id });
+          const again = unprinted.get(opname.id);
+          const { sheetId } =
+            again !== undefined && Date.now() - again.at < REPRINT_MS
+              ? again
+              : await runtime.run('printOpnameSheet', { opnameId: opname.id });
           const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];
           const chosen = sheetLinesShown(lines, which, '', NO_SYNONYMS);
           const at = sheet?.printedAt ?? Date.now();
-          return printer.print((header) =>
+          unprinted.set(opname.id, { sheetId, at });
+          const result = await printer.print((header) =>
             opnameSheetDocument(
               header,
               opname,
@@ -454,6 +465,8 @@ export function usePrintOpnameSheet(
               sheetNumbers(lines, at),
             ),
           );
+          if (result.kind === 'done' || result.kind === 'unconfirmed') unprinted.delete(opname.id);
+          return result;
         })
         .then((result) => {
           if (result === undefined || result.kind === 'cancelled') return;

@@ -20,7 +20,7 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 
 import { tn, type RepairKey } from './i18n.js';
-import { canUseOpeningKit, hasOpenings } from './opening-kit.js';
+import { canUseOpeningKit, openingsAnswered } from './opening-kit.js';
 import type { StorePlaces } from './places.js';
 import { useRepairQuery, type RepairRuntime } from './runtime.js';
 import { STORE_BASIC_KEY, readStoreBasics, type StoreBasic } from './store-basics.js';
@@ -138,8 +138,11 @@ async function readStoreSetup(
   if (counter && !money.cashCounted && rt.money.hasPermission(MONEY_PERMISSION.countCash)) {
     missing.push('cash');
   }
-  // What was owed before Bolusi is written down before the first sale; after it, none was.
-  if (counter && money.firstPaidAt === null && !(await hasOpenings(rt))) missing.push('oldDebts');
+  // What was owed before Bolusi is written down before the first sale, or an owner says there was
+  // none; after that sale, none was.
+  if (counter && money.firstPaidAt === null && !(await openingsAnswered(rt))) {
+    missing.push('oldDebts');
+  }
   if (counter) missing.push(...(await readStoreBasics(rt)));
   return { steps: missing, limitRoles };
 }

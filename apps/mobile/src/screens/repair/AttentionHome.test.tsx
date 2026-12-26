@@ -1,12 +1,13 @@
 // Perlu dicek over a real runtime, beside Servisan as the shell puts them: the owner sees the
 // counter's request with its servisan, a tap opens the answer itself, and backing out of the
 // servisan comes back to Perlu dicek with the request gone.
+import { DomainError } from '@bolusi/core';
 import { DEFAULT_LOCALE, setLocale, t } from '@bolusi/i18n';
 import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
-import type { PlaceOpen } from '@bolusi/modules/screen-kit';
+import { ToastProvider, usePullToRefresh, type PlaceOpen } from '@bolusi/modules/screen-kit';
 import {
   tn,
   type HeldWorkPort,
@@ -15,19 +16,22 @@ import {
 } from '@bolusi/modules/repair/screens';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { setDataArriving } from '@bolusi/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { __emitAppState } from '../../../test/doubles/react-native.js';
 import {
   ensureRepairCatalog,
+  fire,
   intake,
   openRepairScreenHarness,
   press,
   render,
   repairRuntimeFor,
   settle,
+  settleTyping,
   text,
+  type,
   USER_NAMES,
   type RepairHarness,
   waitUntil,
@@ -307,6 +311,102 @@ describe('Perlu dicek', () => {
   });
 });
 
+/** Pulls a page down on a phone whose sync gets through. */
+async function pull(): Promise<void> {
+  const through = () => Promise.resolve(null);
+  function Pulled(): React.JSX.Element {
+    const { onRefresh } = usePullToRefresh(through)!;
+    useEffect(onRefresh, [onRefresh]);
+    return <></>;
+  }
+  const page = render(
+    <ToastProvider>
+      <Pulled />
+    </ToastProvider>,
+  );
+  await settle();
+  page.unmount();
+}
+
+describe('searching and ticking', () => {
+  /** The made-up store; `refusesFirst` turns down the first record marked checked, and only it. */
+  const madeUp = (harness: RepairHarness, refusesFirst = false) =>
+    mount(harness, harness.storeOwnerId, {
+      wrap: () => {
+        const demo = demoRepairRuntime('owner', { now: NOW });
+        const conflicts = demo.conflicts!;
+        let refuses = refusesFirst;
+        const run: typeof conflicts.run = (name, input) => {
+          if (!refuses) return conflicts.run(name, input);
+          refuses = false;
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        };
+        return { ...demo, conflicts: { ...conflicts, run } };
+      },
+    });
+  type Screen = Awaited<ReturnType<typeof mount>>;
+  const rowsOf = (screen: Screen, id: string) =>
+    screen.container.queryAll((node) =>
+      new RegExp(`^attention\\.${id}\\.[^.]+$`).test(String(node.props['testID'])),
+    );
+
+  test('a search finds a record past a typo among every kind, or in the kind picked', async () => {
+    h = await openRepairScreenHarness(7311);
+    const screen = await madeUp(h);
+    expect(await waitUntil(() => screen.query('attention.kinds') !== null)).toBe(true);
+    const all = text(screen, 'attention.kinds.all');
+    type(screen, 'attention.search', 'xiomi redmi note');
+    await settleTyping();
+    expect(rowsOf(screen, 'loweredCount')).toHaveLength(1);
+    expect(rowsOf(screen, 'countChange')).toHaveLength(0);
+    expect(screen.query('attention.band.waiting')).toBeNull();
+    // Each kind counts what the search left of it.
+    expect(text(screen, 'attention.kinds.all')).not.toBe(all);
+    expect(text(screen, 'attention.kinds.cash')).toMatch(/\D0$/);
+
+    await press(screen, 'attention.kinds.cash');
+    expect(screen.query('attention.noMatches')).not.toBeNull();
+    type(screen, 'attention.search', '');
+    await settleTyping();
+    expect(rowsOf(screen, 'countChange')).toHaveLength(1);
+  });
+
+  test('ticked records are marked checked each by itself, the refused one named and kept', async () => {
+    h = await openRepairScreenHarness(7312);
+    const screen = await madeUp(h, true);
+    expect(await waitUntil(() => screen.query('attention.kinds') !== null)).toBe(true);
+    // Among every kind a row only opens.
+    expect(screen.query('attention.bulk')).toBeNull();
+    await press(screen, 'attention.kinds.clock');
+    const [one, two] = rowsOf(screen, 'clockFar');
+    expect(two).toBeDefined();
+    fire(one!, 'onLongPress');
+    await settle();
+    expect(text(screen, 'attention.bulk.count')).toContain('1');
+    fire(rowsOf(screen, 'clockFar')[1]!, 'onPress');
+    await settle();
+    expect(text(screen, 'attention.bulk.count')).toContain('2');
+    // Another kind starts with nothing ticked.
+    await press(screen, 'attention.kinds.cash');
+    await press(screen, 'attention.kinds.clock');
+    expect(screen.query('attention.bulk')).toBeNull();
+
+    const kept = String(one!.props['testID']);
+    const checked = String(two!.props['testID']);
+    fire(screen.get(kept), 'onLongPress');
+    await settle();
+    fire(screen.get(checked), 'onPress');
+    await settle();
+    await press(screen, 'attention.bulk.check');
+    await press(screen, 'attention.clockFars.checkAllAsk.confirm');
+    await settle();
+    expect(screen.query(checked)).toBeNull();
+    expect(screen.query(kept)).not.toBeNull();
+    expect(screen.query('attention.clockFars.refused')).not.toBeNull();
+    expect(screen.query('attention.bulk')).toBeNull();
+  });
+});
+
 describe('Catatan tertahan', () => {
   const GROUP: HeldWorkGroup = {
     deviceId: '00000000-0000-4000-8000-0000000000d1',
@@ -373,6 +473,16 @@ describe('Catatan tertahan', () => {
     expect(screen.query(ROW)).toBeNull();
   });
 
+  test('pulling the page down reads them again', async () => {
+    h = await openRepairScreenHarness(7307);
+    const held = port();
+    const screen = await mount(h, h.storeOwnerId, { heldWork: held });
+    expect(await waitUntil(() => screen.query(ROW) !== null)).toBe(true);
+    const reads = vi.mocked(held.list).mock.calls.length;
+    await pull();
+    expect(vi.mocked(held.list).mock.calls.length).toBeGreaterThan(reads);
+  });
+
   test('turning them down asks first, then sends the decline for THAT person and device', async () => {
     h = await openRepairScreenHarness(7306);
     const held = port();
@@ -428,6 +538,10 @@ describe('Browsers waiting for approval', () => {
     list = asked([]);
     __emitAppState('active');
     expect(await waitUntil(() => screen.query('attention.browsers.r-0') === null)).toBe(true);
+    // Pulling the page down asks too.
+    list = asked(['Rina']);
+    await pull();
+    expect(await waitUntil(() => screen.query('attention.browsers.r-0') !== null)).toBe(true);
   });
 
   test('each waiting browser is a row; none, or a list that cannot be read, shows nothing', async () => {

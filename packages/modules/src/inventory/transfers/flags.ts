@@ -17,8 +17,14 @@ import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import { userNames } from '../../shared/user-names.js';
-import { INVENTORY_CONFLICT_KEY, INVENTORY_OP, INVENTORY_PERMISSION } from '../constants.js';
+import {
+  INVENTORY_CONFLICT_KEY,
+  INVENTORY_OP,
+  INVENTORY_PERMISSION,
+  type RusakCause,
+} from '../constants.js';
 import type { InventoryModule } from '../manifest.js';
+import { causeOf } from '../queries.js';
 import type { InventoryDatabase } from '../schema.js';
 
 /** Whether a settlement writes any part off as lost on the way. */
@@ -70,6 +76,11 @@ export interface FlaggedTransferRecord {
   /** For a voided arrival: who had counted it in, and when. */
   readonly arrivedByName: string | null;
   readonly arrivedAt: number | null;
+  /** Broken pieces that came into this store's Rusak: their moves, and why they broke if said. */
+  readonly rusak: {
+    readonly movementIds: readonly string[];
+    readonly cause: RusakCause | null;
+  } | null;
 }
 
 export const flaggedTransferRecordsInput = z
@@ -171,6 +182,32 @@ export async function flaggedTransferRecordsHandler(
             .execute()
         ).map((row) => [row.id, row] as const),
   );
+  const intoRusak =
+    arrivals.length === 0
+      ? []
+      : await db
+          .selectFrom('inventoryMovements')
+          .select(['id', 'useId', 'rusakCause'])
+          .where('tenantId', '=', qctx.tenantId)
+          .where('storeId', '=', qctx.storeId)
+          .where('kind', '=', 'received')
+          .where('place', '=', 'rusak')
+          .where(
+            'useId',
+            'in',
+            arrivals.map((row) => row.id),
+          )
+          .orderBy('id')
+          .execute();
+  const rusakOf = (arrivalId: string): FlaggedTransferRecord['rusak'] => {
+    const moves = intoRusak.filter((row) => row.useId === arrivalId);
+    if (moves.length === 0) return null;
+    const [cause = null, ...others] = new Set(moves.map((row) => causeOf(row.rusakCause)));
+    return {
+      movementIds: moves.map((row) => row.id),
+      cause: others.length === 0 ? cause : null,
+    };
+  };
   const names = await userNames(db, [
     ...[...decided.values()].map((row) => row.userId),
     ...settlements.map((row) => row.userId),
@@ -190,6 +227,7 @@ export async function flaggedTransferRecordsHandler(
       at: Number(row.at),
       arrivedByName: null,
       arrivedAt: null,
+      rusak: null,
     })),
     ...arrivals.map((row) => {
       const record = {
@@ -211,6 +249,7 @@ export async function flaggedTransferRecordsHandler(
           at: Number(decision.at),
           arrivedByName: null,
           arrivedAt: null,
+          rusak: rusakOf(row.id),
         };
       }
       return row.voidedAt === null
@@ -222,6 +261,7 @@ export async function flaggedTransferRecordsHandler(
             at: Number(row.at),
             arrivedByName: null,
             arrivedAt: null,
+            rusak: rusakOf(row.id),
           }
         : {
             ...record,
@@ -231,6 +271,7 @@ export async function flaggedTransferRecordsHandler(
             at: Number(row.voidedAt),
             arrivedByName: receivedBy,
             arrivedAt: Number(row.at),
+            rusak: null,
           };
     }),
   ];

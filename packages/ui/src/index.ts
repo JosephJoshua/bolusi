@@ -192,6 +192,12 @@ export {
   useShellTabs,
   useShellToast,
 } from './shell/shell-tabs.js';
+export {
+  PullRefreshProvider,
+  pullControl,
+  usePullRefresh,
+  type PullRefresh,
+} from './shell/pull-refresh.js';
 export { RevealWhen, useRevealOnMount } from './shell/keyboard.js';
 export type { AvatarButtonProps } from './shell/AvatarButton.js';
 export type { SyncChipProps, SyncChipState } from './shell/SyncChip.js';

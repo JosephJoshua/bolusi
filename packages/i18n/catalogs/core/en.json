@@ -221,6 +221,10 @@
     "saveFailed": "Couldn’t save the signature. Try again.",
     "notSaved": "The signature could not be saved."
   },
+  "refresh": {
+    "offline": "No internet. Nothing new was brought in.",
+    "failed": "Not synced yet. Try again."
+  },
   "handoff": {
     "usePhone": "Use a phone",
     "useWebcam": "Use the webcam",

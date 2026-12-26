@@ -9,6 +9,7 @@ import {
   LoadingState,
   Rows,
   Text,
+  TextButton,
   TextInput,
   color,
   numeric,
@@ -26,6 +27,7 @@ import {
   OPENING_KIND_LABEL,
   openingEntryFigure,
   plannedNote,
+  useOpeningAnswer,
   useOpeningCancel,
   useOpeningImport,
   useOpeningKit,
@@ -52,6 +54,7 @@ export function OpeningKitScreen({
 }: OpeningKitScreenProps): React.JSX.Element {
   const state = useOpeningKit();
   const importer = useOpeningImport();
+  const answer = useOpeningAnswer();
   const [view, setView] = useState<View_>({ kind: 'list' });
   const { note: notice, say: setNotice } = useDoneNote();
   const toList = useCallback(() => {
@@ -107,72 +110,97 @@ export function OpeningKitScreen({
       onBack={onClose}
       notice={notice}
       onClearNotice={() => setNotice(null)}
-      {...(importer.canPick
+      {...(importer.canPick && answer.answeredBy === null
         ? {
-            primaryLabel: tn('repair.opening.import'),
+            primaryLabel: tn(answer.asks ? 'repair.opening.answer.some' : 'repair.opening.import'),
             onPrimary: () => {
               setNotice(null);
               setView({ kind: 'import' });
             },
           }
         : {})}
-      busy={false}
-      errorCode={state.status === 'error' ? state.code : null}
-      onClearError={() => undefined}
+      {...(answer.asks
+        ? {
+            question: tn('repair.opening.answer.ask'),
+            secondary: {
+              label: tn('repair.opening.answer.none'),
+              onPress: () => answer.answer(true),
+              testID: `${testID}.answerNone`,
+            },
+          }
+        : {})}
+      busy={answer.runner.busy}
+      errorCode={state.status === 'error' ? state.code : answer.runner.errorCode}
+      onClearError={answer.runner.clearError}
       testID={testID}
     >
       {state.status !== 'ready' ? (
         <LoadingState testID={`${testID}.loading`} />
-      ) : state.data.length === 0 ? (
+      ) : state.data.length === 0 && answer.answeredBy === null ? (
         <Text style={styles.empty} testID={`${testID}.none`}>
           {tn('repair.opening.none')}
         </Text>
       ) : (
-        state.data.map((section, index) => (
-          <Section
-            key={section.kind}
-            first={index === 0}
-            title={section.title}
-            action={
-              section.standing === null ? undefined : (
-                <Text style={styles.standing} testID={`${testID}.${section.kind}.standing`}>
-                  {section.standing}
-                </Text>
-              )
-            }
-            testID={`${testID}.${section.kind}`}
-          >
-            {section.entries.length === 0 ? (
-              <Text style={styles.empty}>{tn('repair.opening.empty')}</Text>
-            ) : (
-              <View style={styles.list}>
-                <Rows>
-                  {section.entries.map((entry) => (
-                    <ListRow
-                      key={entry.id}
-                      primaryText={entry.name}
-                      {...(entry.facts === '' ? {} : { secondaryText: entry.facts })}
-                      trailing={
-                        <Text style={entry.state === 'owed' ? styles.figure : styles.figureDone}>
-                          {openingEntryFigure(entry)}
-                        </Text>
-                      }
-                      {...(entry.canCancel
-                        ? {
-                            onPress: () => {
-                              setNotice(null);
-                              setView({ kind: 'cancel', entry });
-                            },
-                          }
-                        : {})}
-                      testID={`${testID}.row.${entry.id}`}
-                    />
-                  ))}
-                </Rows>
-              </View>
-            )}
-          </Section>
-        ))
+        <>
+          {answer.answeredBy === null ? null : (
+            <View testID={`${testID}.answered`}>
+              <Text style={styles.answered}>{tn('repair.opening.answer.stands')}</Text>
+              <Text style={styles.answeredBy}>{answer.answeredBy}</Text>
+              <TextButton
+                label={tn('repair.opening.answer.change')}
+                onPress={() => answer.answer(false)}
+                disabled={answer.runner.busy}
+                edge="start"
+                testID={`${testID}.answerChange`}
+              />
+            </View>
+          )}
+          {state.data.map((section, index) => (
+            <Section
+              key={section.kind}
+              first={index === 0 && answer.answeredBy === null}
+              title={section.title}
+              action={
+                section.standing === null ? undefined : (
+                  <Text style={styles.standing} testID={`${testID}.${section.kind}.standing`}>
+                    {section.standing}
+                  </Text>
+                )
+              }
+              testID={`${testID}.${section.kind}`}
+            >
+              {section.entries.length === 0 ? (
+                <Text style={styles.empty}>{tn('repair.opening.empty')}</Text>
+              ) : (
+                <View style={styles.list}>
+                  <Rows>
+                    {section.entries.map((entry) => (
+                      <ListRow
+                        key={entry.id}
+                        primaryText={entry.name}
+                        {...(entry.facts === '' ? {} : { secondaryText: entry.facts })}
+                        trailing={
+                          <Text style={entry.state === 'owed' ? styles.figure : styles.figureDone}>
+                            {openingEntryFigure(entry)}
+                          </Text>
+                        }
+                        {...(entry.canCancel
+                          ? {
+                              onPress: () => {
+                                setNotice(null);
+                                setView({ kind: 'cancel', entry });
+                              },
+                            }
+                          : {})}
+                        testID={`${testID}.row.${entry.id}`}
+                      />
+                    ))}
+                  </Rows>
+                </View>
+              )}
+            </Section>
+          ))}
+        </>
       )}
     </FlowScreen>
   );
@@ -416,6 +444,8 @@ const styles = StyleSheet.create({
   list: { marginHorizontal: -space.lg },
   groups: { gap: space.lg },
   empty: { ...type.bodySm, color: color.textMuted },
+  answered: { ...type.bodyBold, color: color.text },
+  answeredBy: { ...type.caption, color: color.textMuted },
   standing: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
   figure: { ...type.bodySm, ...numeric, fontWeight: '600', color: color.text },
   figureDone: { ...type.bodySm, color: color.textMuted },

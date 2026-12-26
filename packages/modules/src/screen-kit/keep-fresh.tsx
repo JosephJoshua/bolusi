@@ -5,6 +5,7 @@ import { storeDayOf } from '@bolusi/schemas';
 import { useEffect, useRef } from 'react';
 
 import type { LiveSource } from './live.js';
+import { onPulled } from './pulled.js';
 
 /** How old figures may get before coming back to them counts again, and how often changes may. */
 export const FRESH_MS = 60_000;
@@ -43,8 +44,8 @@ const old = (askedAt: number): boolean => Date.now() - askedAt >= FRESH_MS;
 /**
  * Asks again: when the connection is back, when the app comes in front with figures over a minute
  * old, on a new store day, after a failure (soon where the server was
- * not reached, else each minute), and at most once a minute while records
- * change. Never while the app is out of sight.
+ * not reached, else each minute), when the page is pulled down, and at most once a minute while
+ * records change. Never while the app is out of sight.
  */
 export function useKeepFresh(live: PageLive, front: FrontPort, asks: FreshAsks): void {
   const now = useRef({ asks, offline: live.offline });
@@ -96,11 +97,13 @@ export function useKeepFresh(live: PageLive, front: FrontPort, asks: FreshAsks):
       else if (moved.current) soon();
     });
     const stopChanges = changes?.subscribe(soon);
+    const stopPulled = onPulled(all);
     return () => {
       if (timer !== null) clearTimeout(timer);
       clearInterval(beat);
       stopFront();
       stopChanges?.();
+      stopPulled();
     };
   }, [changes, front, all]);
 

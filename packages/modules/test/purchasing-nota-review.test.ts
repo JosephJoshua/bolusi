@@ -171,9 +171,9 @@ describe('where the nota stands', () => {
       total: 'Rp\u00a0600.000',
       match: true,
       off: null,
-      outside: 'Rp\u00a0200.000 tidak masuk barang pesanan',
+      outside: 'Rp\u00a0200.000 tidak ikut diterima',
     });
-    expect(notaGap(view.summary)).toBe('Rp\u00a0200.000 tidak masuk barang pesanan');
+    expect(notaGap(view.summary)).toBe('Rp\u00a0200.000 tidak ikut diterima');
     expect(notaUnchecked(view.summary)).toBe('3 baris belum dicek');
   });
 
@@ -255,7 +255,7 @@ describe('why a line is marked', () => {
     expect([row.itemId, row.check]).toEqual([null, true]);
     expect(row.why).toEqual(['Kurang jelas di foto']);
     // With no part, its reading alone never settles it: only saying it is no part does.
-    expect(notaConfirmLabel(row)).toBe('Memang bukan pesanan');
+    expect(notaConfirmLabel(row)).toBe('Tidak diterima');
     expect(notaPartText(row)).toEqual({ text: 'Pilih barang pesanan', pick: true });
     // The one ordered part no line took, still to come in the line's count, is offered.
     expect(row.suggest).toEqual({ itemId: 'bat', name: 'Baterai Samsung A55' });
@@ -264,7 +264,7 @@ describe('why a line is marked', () => {
     expect([said.check, said.suggest, notaPartText(said).text]).toEqual([
       false,
       null,
-      'Bukan barang pesanan',
+      'Tidak diterima',
     ]);
   });
 
@@ -298,7 +298,7 @@ describe('why a line is marked', () => {
       new Set(),
     ).rows[0]!;
     expect(row.why).toEqual(['Tidak dipesan']);
-    expect(notaConfirmLabel(row)).toBe('Memang bukan pesanan');
+    expect(notaConfirmLabel(row)).toBe('Tidak diterima');
     // Read clearly and on no part: it is not offered an ordered part, even one still to come.
     expect(row.suggest).toBeNull();
   });
@@ -474,6 +474,33 @@ describe('what the form is filled with', () => {
       wordsToKeep(match, new Set(confirmed), []).map((word) => word.text);
     expect(texts([])).toEqual(['lcd iphone 11 incell hitam']);
     expect(texts(['a.1'])).toEqual(['lcd iphone 11 incell hitam', 'batre samsung a55 ori']);
+  });
+});
+
+describe('goods never ordered', () => {
+  const lines = [line('lcd iphone 11 incell hitam'), line('tempered glass a14', { qty: 5 })];
+  const read = [{ mediaId: 'a', result: page(lines) }];
+  const glass = { id: 'glass', name: 'Tempered glass 9D A14' };
+
+  test('a line is one only where a person put it there, and then fills its count and price', () => {
+    const goods = [...ORDER, { ...part('glass', glass.name), qty: 0 }];
+    // Added for another line, it is never guessed onto this one.
+    expect(matchPages(ORDER, read, [], [], [glass])!.fills['glass']).toBeUndefined();
+    const match = matchPages(ORDER, read, [], [['a.1', 'glass']], [glass])!;
+    const { counts, prices } = filledBy(goods, match, { lcd: 2 });
+    expect([counts['glass'], prices['glass']]).toEqual([5, '100000']);
+    const view = notaView(goods, pages('read'), match, new Set(), counts);
+    expect(view.rows[1]).toMatchObject({
+      itemId: 'glass',
+      partName: glass.name,
+      unordered: true,
+      ordered: null,
+      over: false,
+      check: false,
+    });
+    // Every rupiah of the nota is counted in now.
+    expect(notaTotals(view.summary)?.outside ?? null).toBeNull();
+    expect(view.missing.map((one) => one.itemId)).not.toContain('glass');
   });
 });
 

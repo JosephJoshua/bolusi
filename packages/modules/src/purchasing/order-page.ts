@@ -29,7 +29,13 @@ import {
   unpricedCount,
   standingReceipts,
 } from './order-form.js';
-import { cameOver, type OrderDetailRow, type ReceiptCostRow, type ReceiptRow } from './queries.js';
+import {
+  cameOver,
+  orderGoods,
+  type OrderDetailRow,
+  type ReceiptCostRow,
+  type ReceiptRow,
+} from './queries.js';
 
 export type OrderMove =
   | { readonly kind: 'place' }
@@ -116,14 +122,20 @@ export function orderPage(
     lead: null,
     when: orderDates(order).join(' · '),
     facts: orderFacts(order),
-    warning: cameOver(order.lines)
+    warning: cameOver(orderGoods(order))
       ? {
           id: 'overHint',
-          text: tp('purchasing.order.overHint'),
+          text: tp(
+            cameOver(order.lines) ? 'purchasing.order.overHint' : 'purchasing.order.unorderedHint',
+          ),
           action: sendsReturns(who)
             ? {
                 id: 'returnOver',
-                label: tp('purchasing.order.returnOver'),
+                label: tp(
+                  cameOver(order.lines)
+                    ? 'purchasing.order.returnOver'
+                    : 'purchasing.order.returnUnordered',
+                ),
                 move: { kind: 'returnOver' },
               }
             : null,
@@ -162,7 +174,7 @@ export function orderPage(
               id: 'receipts',
               title: tp('purchasing.order.receipts'),
               beside: true,
-              events: orderHistory(order.receipts),
+              events: orderHistory(order),
             },
           ]),
     ],
@@ -256,23 +268,34 @@ function linesBlock(order: OrderDetailRow): RecordBlock<OrderMove> {
     kind: 'rows',
     id: 'lines',
     title: tp('purchasing.order.lines'),
-    rows: order.lines.map((line) => ({
-      id: `line.${line.itemId}`,
-      title: line.name,
-      detail: null,
-      // As on its bill: what is still to come, once some of the order has.
-      warning:
-        counted && order.stage !== 'cancelled' && line.received < line.qty
-          ? tp('purchasing.bill.notArrived', { count: line.qty - line.received })
-          : null,
-      amount: null,
-      count: {
-        text: counted
-          ? tp('purchasing.order.receivedOf', { received: line.received, qty: line.qty })
-          : orderedQtyText(line),
-        over: counted && line.received > line.qty,
-      },
-    })),
+    rows: [
+      ...order.lines.map((line) => ({
+        id: `line.${line.itemId}`,
+        title: line.name,
+        detail: null,
+        // As on its bill: what is still to come, once some of the order has.
+        warning:
+          counted && order.stage !== 'cancelled' && line.received < line.qty
+            ? tp('purchasing.bill.notArrived', { count: line.qty - line.received })
+            : null,
+        amount: null,
+        count: {
+          text: counted
+            ? tp('purchasing.order.receivedOf', { received: line.received, qty: line.qty })
+            : orderedQtyText(line),
+          over: counted && line.received > line.qty,
+        },
+      })),
+      // What came without being ordered, after what was: it fills no ordered line.
+      ...order.unordered.map((line) => ({
+        id: `line.${line.itemId}`,
+        title: line.name,
+        detail: null,
+        warning: tp('purchasing.order.unordered'),
+        amount: null,
+        count: { text: tp('purchasing.order.qty', { qty: line.received }), over: false },
+      })),
+    ],
     totals: [],
   };
 }

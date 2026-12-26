@@ -167,8 +167,10 @@ export interface SyncClient {
    * headless background pass (a killed app woken by the OS), which `requestBackground` then drives.
    */
   startForBackgroundPass(): Promise<void>;
-  /** (e) pull-to-refresh. */
+  /** (e) "Sinkronkan sekarang". */
   requestManual(): void;
+  /** (e) the same for a page pulled down: settles with what it failed with, or null once through. */
+  syncNow(): Promise<string | null>;
   /**
    * Bring the server's directory (people, roles, stores) here now, after a change to it made
    * online, and let a cycle fetch the rest behind it: the person who made the change does not wait
@@ -364,11 +366,15 @@ class SyncClientImpl implements SyncClient {
   }
 
   requestManual(): void {
+    void this.syncNow();
+  }
+
+  syncNow(): Promise<string | null> {
     this.manualPresses += 1;
     const press = this.manualPresses;
     this.manual = { busy: true, error: null };
     this.triggers.requestManual();
-    void this.afterManual(press);
+    return this.afterManual(press);
   }
 
   async refreshDirectory(): Promise<void> {
@@ -464,17 +470,17 @@ class SyncClientImpl implements SyncClient {
    * Once the press's attempt (and a retry it asked for) has settled: through unless the loop backed
    * off, in which case the error it recorded.
    */
-  private async afterManual(press: number): Promise<void> {
+  private async afterManual(press: number): Promise<string | null> {
     await this.loop.settle().catch(() => undefined);
     const state = await readSyncState(this.deps.db.db).catch(() => this.currentSyncState);
-    if (press !== this.manualPresses) return;
     const failed = this.loop.state === 'backoff' && !state.syncDisabled;
-    this.manual = {
-      busy: false,
-      error: failed ? (state.lastSyncError ?? MANUAL_SYNC_FALLBACK_ERROR) : null,
-    };
-    this.adopt(state);
-    this.notify();
+    const error = failed ? (state.lastSyncError ?? MANUAL_SYNC_FALLBACK_ERROR) : null;
+    if (press === this.manualPresses) {
+      this.manual = { busy: false, error };
+      this.adopt(state);
+      this.notify();
+    }
+    return error;
   }
 
   /**

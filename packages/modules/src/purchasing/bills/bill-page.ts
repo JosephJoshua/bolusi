@@ -139,7 +139,10 @@ function partsBlock(bill: BillDetailRow): RecordBlock<BillMove> {
     rows: bill.lines.map((line) => ({
       id: `line.${line.itemId}`,
       title: line.name,
-      detail: billLineText(line),
+      detail:
+        line.received !== null && line.ordered === null && line.received > 0
+          ? `${billLineText(line)} · ${tp('purchasing.order.unordered')}`
+          : billLineText(line),
       // A voided bill waits for nothing.
       warning: open ? billLineHint(line) : null,
       amount: line.amount,

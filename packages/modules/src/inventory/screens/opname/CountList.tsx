@@ -40,6 +40,7 @@ import {
   sheetLinesShown,
   sheetNumbers,
   sheetPrintedText,
+  undecidedText,
   shownCount,
   type SheetEntry,
   type SheetFilter,
@@ -325,6 +326,11 @@ const CountRow = memo(function CountRow({
       <View style={styles.rowText}>
         <Text style={styles.name}>{line.name}</Text>
         {details.length === 0 ? null : <Text style={styles.meta}>{details.join(' · ')}</Text>}
+        {line.undecided === 0 ? null : (
+          <Text style={styles.undecided} testID={`${testID}.undecided`}>
+            {undecidedText(line.undecided)}
+          </Text>
+        )}
         {line.recount || blocked ? (
           <View style={styles.chips}>
             {line.recount ? (
@@ -400,6 +406,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: space.xs },
   name: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted },
+  undecided: { ...type.bodySm, color: color.warning },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   count: {
     ...type.heading,

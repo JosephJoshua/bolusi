@@ -55,6 +55,7 @@ import {
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
   SALES_CASH_ROUNDING_ENTITY,
+  SALES_OPENING_ANSWER_ENTITY,
   WARRANTY_SINK_KIND,
   OPENING_BON_DOCUMENT_KIND,
   SALES_OPENING_BON_ENTITY,
@@ -65,6 +66,7 @@ import {
 } from './constants.js';
 import {
   customerKtpRecordedPayload,
+  openingAnsweredPayload,
   openingBonRecordedPayload,
   cartEmptiedPayload,
   openingBonVoidedPayload,
@@ -317,6 +319,27 @@ export function recordOpeningBonHandler(
       chargeOp(ctx, openingBonDocument(bonId), input.amount, SYSTEM_ACCOUNT.openingBalance),
     ],
     result: { bonId },
+  };
+}
+
+export const answerOpeningInput = openingAnsweredPayload;
+
+/** "Tidak ada": nothing was owed before Bolusi, or that answer taken back. Nothing else changes. */
+export function answerOpeningHandler(
+  input: z.output<typeof answerOpeningInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  requireStore(ctx, 'none');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.openingAnswered,
+        entityType: SALES_OPENING_ANSWER_ENTITY,
+        entityId: ctx.storeId!,
+        payload: { none: input.none },
+      }),
+    ],
+    result: null,
   };
 }
 

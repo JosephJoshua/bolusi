@@ -866,6 +866,7 @@
       "countedBy": "Counted by {name}",
       "recount": "Recount",
       "notYou": "Recounted by someone else",
+      "undecided": "{count} broken from a transfer not decided yet. Leave them out of the count.",
       "empty": "No items match.",
       "nothing": "Nothing to count.",
       "hint": "Enter saves and moves on",
