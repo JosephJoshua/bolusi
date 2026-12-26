@@ -503,6 +503,52 @@ test('a Reseller takes all of it on bon and pays nothing now', async ({ page }) 
   await shoot(page, 'bon-all-done');
 });
 
+test('cash already handed over stays when the rest goes on bon, and a cancelled QR lets it all go there', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  const first = page.getByTestId(/^sales\.sell\.row\.[^.]+$/).first();
+  const saved = page.getByTestId('sales.sell.done.primary').first();
+  const toCheckout = async () => {
+    await first.click();
+    await tap(page, 'sales.sell.customer');
+    await page.getByText('Agustina Rumbiak', { exact: true }).first().click();
+    await tap(page, 'sales.sell.cart.pay');
+  };
+
+  await toCheckout();
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await fill(page, 'sales.sell.checkout.pay.line0.tendered', '50000');
+  await tap(page, 'sales.sell.checkout.bon.toggle');
+  await expect(
+    page.getByTestId('sales.sell.checkout.pay.line0.tendered.field').first(),
+  ).toHaveValue('50.000');
+  await expect(page.getByTestId('sales.sell.checkout.actionBar').first()).toContainText(
+    'Dibayar sekarang Rp\u00a050.000',
+  );
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(saved).toBeVisible();
+  await saved.click();
+
+  await toCheckout();
+  await page.getByText('QRIS Xendit', { exact: true }).first().click();
+  await tap(page, 'sales.sell.checkout.pay.line0.showQr');
+  // Closed while the customer looks for their phone: the main button brings the QR back.
+  await tap(page, 'sales.sell.qris.back');
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
+    'Tampilkan QR',
+  );
+  await tap(page, 'sales.sell.checkout.primary');
+  await tap(page, 'sales.sell.qris.cancelQr');
+  await tap(page, 'sales.sell.checkout.bon.toggle');
+  await expect(page.getByTestId('sales.sell.checkout.actionBar').first()).toContainText('Jadi bon');
+  await shoot(page, 'bon-after-qr');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(saved).toBeVisible();
+});
+
 test('a customer whose bon is past due gets no new bon until it is paid, paid from the checkout', async ({
   page,
 }) => {

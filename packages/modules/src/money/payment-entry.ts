@@ -372,8 +372,42 @@ export function referenceMissing(
 }
 
 /**
+ * Money the counter has in hand by a line, which is never dropped because the rest became bon or
+ * goods brought back cover it: an amount somebody typed, or up to `due` (all there is to pay) by cash
+ * counted out, an approval code off the card machine, or the customer's deposit. Nothing for a line
+ * that only stands at what is due.
+ */
+export function moneyInHand(
+  line: PaymentLine,
+  deposit: PaymentDeposit | null = null,
+  due: number = rupiah(line.amount) ?? 0,
+): number {
+  const amount = rupiah(line.amount) ?? 0;
+  // Typed down to nothing, the cash counted out beside it is still in the drawer.
+  if (line.amountTyped === true && (amount > 0 || line.tendered === '')) return amount;
+  if (line.tendered !== '') return Math.min(due, rupiah(line.tendered) ?? 0);
+  if (line.reference.trim() !== '') return Math.min(due, amount);
+  if (line.account === DEPOSIT_METHOD && depositOffered(deposit)) {
+    return Math.min(due, deposit.left);
+  }
+  return 0;
+}
+
+/** Whether one line that follows what is due holds money by what is typed beside its amount. */
+export function holdsTyped(lines: readonly PaymentLine[]): boolean {
+  const [line] = lines;
+  return (
+    lines.length === 1 &&
+    line !== undefined &&
+    line.amountTyped !== true &&
+    (line.tendered !== '' || line.reference.trim() !== '')
+  );
+}
+
+/**
  * A payment on one line is all of what is due, so it follows it as the cart changes, its method and
- * the cash handed over kept, until somebody types its amount or its QR is shown. From the customer's
+ * the cash handed over kept, until somebody types its amount or its QR is shown. With nothing due it
+ * goes, unless it holds money in hand (`moneyInHand`), which the counter lowers. From the customer's
  * deposit it takes at most what is left.
  */
 export function followDue(
@@ -384,7 +418,7 @@ export function followDue(
   const [line] = lines;
   if (lines.length !== 1 || line === undefined) return lines;
   if (line.amountTyped === true || line.qr !== undefined) return lines;
-  if (due <= 0) return [];
+  if (due <= 0) return moneyInHand(line, deposit) > 0 ? lines : [];
   const amount = String(
     line.account === DEPOSIT_METHOD && depositOffered(deposit) ? Math.min(due, deposit.left) : due,
   );
