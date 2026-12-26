@@ -41,8 +41,6 @@ import {
   MAX_PAYMENT_REFERENCE,
   MAX_PURCHASING_NOTE,
   MAX_RETURN_REASON,
-  RETURN_OUTCOMES,
-  type ReturnOutcome,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
@@ -466,9 +464,6 @@ export function SettleReturnStep({
   const form = useSettleReturn(row, onDone);
   const { draft } = form;
   const lines = openReturnLines(row);
-  const outcomes: readonly ReturnOutcome[] = RETURN_OUTCOMES.filter(
-    (outcome) => outcome !== 'credited' || form.canCredit,
-  );
 
   return (
     <FlowScreen
@@ -491,7 +486,7 @@ export function SettleReturnStep({
       <Section title={tp('purchasing.return.settle.outcome')} testID={`${testID}.outcome`}>
         {/* Each answer says what it does with the parts, so the choice is made knowing it. */}
         <Rows style={styles.bleed}>
-          {outcomes.map((outcome) => (
+          {form.outcomes.map((outcome) => (
             <ListRow
               key={outcome}
               primaryText={tp(OUTCOME_LABEL[outcome])}

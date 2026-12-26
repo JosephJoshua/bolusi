@@ -152,6 +152,7 @@ export function ReceiveStep({
       <PartForm
         chrome={chrome}
         name={adding.text}
+        arriving
         onDone={(id, name) => add({ id, name })}
         onCancel={() => setAdding({ ...adding, isNew: false })}
         testID={`${testID}.newPart`}

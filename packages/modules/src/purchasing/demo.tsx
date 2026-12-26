@@ -154,6 +154,7 @@ interface DemoBill {
   status: BillStatus;
   by: Person;
   createdAt: number;
+  updatedAt: number;
   voidedAt: number | null;
   voidedBy: Person | null;
   voidReason: string | null;
@@ -646,6 +647,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     billedOn: bill.billedOn,
     dueOn: bill.dueOn,
     status: bill.status,
+    createdAt: bill.createdAt,
+    updatedAt: bill.updatedAt,
   });
   const requireSupplier = (supplierId: unknown): void => {
     if (suppliers.some((s) => s.id === supplierId)) return;
@@ -836,8 +839,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       );
   const landedOf = (orderId: string) =>
     storableCosts(bills.filter((bill) => bill.orderId === orderId && bill.status === 'open'));
-  /** Deliveries whose price a bill set after they came in. */
-  const pricedLater = new Set<string>();
+  /** Deliveries whose price a bill set after they came in, with when a bill last changed. */
+  const pricedByBills = new Map<string, number>();
   /** What the order's standing bills say its deliveries cost, as `priceDeliveriesOps` writes it. */
   const bringToBills = (orderId: string | null, wanted?: ReadonlySet<string>): void => {
     const order = orders.find((one) => one.id === orderId);
@@ -849,7 +852,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (was?.unitCost === priced.unitCost && was.totalCost === priced.totalCost) continue;
       inventory.priceDemoStock(movementId, priced);
       // Named deliveries are priced as they are counted in.
-      if (wanted === undefined) pricedLater.add(movementId);
+      if (wanted === undefined)
+        pricedByBills.set(movementId, Math.max(...bills.map((bill) => bill.updatedAt)));
     }
   };
   const priceDeliveries: typeof bringToBills = (orderId, wanted) => {
@@ -1292,8 +1296,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           qty: line.qty,
           unitCost: inventory.demoCostOf(line.movementId)?.unitCost ?? null,
           totalCost: inventory.demoCostOf(line.movementId)?.totalCost ?? null,
-          pricedOnArrival:
-            inventory.demoCostOf(line.movementId) !== null && !pricedLater.has(line.movementId),
+          pricedAt:
+            pricedByBills.get(line.movementId) ?? inventory.demoCostOf(line.movementId)?.at ?? null,
         }),
       );
       return Promise.resolve({ rows, nextCursor: null });
@@ -1431,13 +1435,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const fields = await billFields(input);
       if (notaTwice(fields, null))
         throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
+      const at = clock();
       const bill: DemoBill = {
         id: newId('bill'),
         billNumber: nextBillNumber(),
         ...fields,
         status: 'open',
         by: person(),
-        createdAt: clock(),
+        createdAt: at,
+        updatedAt: at,
         voidedAt: null,
         voidedBy: null,
         voidReason: null,
@@ -1450,6 +1456,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       requireSupplier(input['supplierId']);
       const ref = typeof input['supplierRef'] === 'string' ? input['supplierRef'].trim() : '';
       const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
+      const at = clock();
       const bill: DemoBill = {
         id: newId('bill'),
         billNumber: nextBillNumber(),
@@ -1463,7 +1470,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         note: note === '' ? null : note,
         status: 'open',
         by: person(),
-        createdAt: clock(),
+        createdAt: at,
+        updatedAt: at,
         voidedAt: null,
         voidedBy: null,
         voidReason: null,
@@ -1482,7 +1490,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (notaTwice(fields, bill.id))
         throw PURCHASING_REFUSALS.refuse('notaUsed', { code: 'VALIDATION_FAILED' });
       const before = bill.orderId;
-      Object.assign(bill, fields);
+      Object.assign(bill, fields, { updatedAt: clock() });
       priceDeliveries(bill.orderId);
       if (before !== bill.orderId) priceDeliveries(before);
       return { billId: bill.id };
@@ -1616,6 +1624,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       }
       bill.status = 'void';
       bill.voidedAt = clock();
+      bill.updatedAt = bill.voidedAt;
       bill.voidedBy = person();
       bill.voidReason = String(input['reason']).trim();
       priceDeliveries(bill.orderId);
@@ -1802,7 +1811,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     const bill = (
       fields: Omit<
         DemoBill,
-        'id' | 'billNumber' | 'by' | 'createdAt' | 'voidedAt' | 'voidedBy' | 'voidReason' | 'status'
+        | 'id'
+        | 'billNumber'
+        | 'by'
+        | 'createdAt'
+        | 'updatedAt'
+        | 'voidedAt'
+        | 'voidedBy'
+        | 'voidReason'
+        | 'status'
       >,
       status: BillStatus = 'open',
     ): void => {
@@ -1813,6 +1830,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         status,
         by: DEMO_OWNER,
         createdAt: fields.billedOn + 10 * 3_600_000,
+        updatedAt: fields.billedOn + (status === 'void' ? 11 : 10) * 3_600_000,
         voidedBy: status === 'void' ? DEMO_OWNER : null,
         voidedAt: status === 'void' ? fields.billedOn + 11 * 3_600_000 : null,
         voidReason: status === 'void' ? 'Nota dicatat dua kali' : null,

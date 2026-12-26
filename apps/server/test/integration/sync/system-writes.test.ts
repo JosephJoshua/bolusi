@@ -449,6 +449,8 @@ async function kiriman(
   };
   const bChain = new ChainBuilder(b, serverCryptoPort, T0);
   await seedDevice(db, b, { lastSeq: 1, lastHash: bChain.genesis().hash });
+  // Last heard from the server before any of this.
+  await db.updateTable('devices').set({ lastSyncAt: 1n }).where('id', '=', b.deviceId).execute();
 
   const count = id(0x60);
   const transfer = id(0x61);

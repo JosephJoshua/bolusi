@@ -340,6 +340,10 @@ describe('moving a product to another category', () => {
     }[];
     expect(prices.map((row) => row.prices[0]!.price)).toEqual([50_000, 50_000]);
 
+    // Added offline in the old category, an option still belongs, and no value stands twice.
+    expect((await read(h, await option('Merah'))).productId).toBe(PRODUCT);
+    await expect(option('Hitam')).rejects.toBeInstanceOf(DomainError);
+
     // Batalkan: the same way back.
     await move(h, after, before[0]!.category!);
     expect((await Promise.all(ids.map((id) => read(h, id)))).map(itemDetails)).toEqual(

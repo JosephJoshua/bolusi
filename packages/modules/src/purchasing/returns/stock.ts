@@ -14,7 +14,7 @@ import type {
 } from '../../inventory/stock-source.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import { costedItems } from '../../inventory/use-costs.js';
-import type { ReturnOutcome } from '../constants.js';
+import type { StockOutcome } from '../constants.js';
 import { PURCHASING_REFUSALS } from '../rules.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { requireMaySendReturn } from './rules.js';
@@ -65,7 +65,7 @@ export const supplierReturnSink: StockSourceTarget = {
 };
 
 /** Parts coming in on a settlement: the same part, in its quantity, to the place it belongs. */
-function settlementSource(outcome: Exclude<ReturnOutcome, 'credited'>): StockSourceTarget {
+function settlementSource(outcome: StockOutcome): StockSourceTarget {
   return {
     // A refusal brings back the very pieces, a replacement their like-for-like swap: either way at
     // what the pieces left at.

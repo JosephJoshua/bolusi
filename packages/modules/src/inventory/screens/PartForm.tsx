@@ -47,6 +47,8 @@ export interface PartFormProps {
   readonly categoryId?: string | null | undefined;
   /** For a new item: the name searched for and not found. */
   readonly name?: string | undefined;
+  /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
+  readonly arriving?: boolean | undefined;
   readonly onDone: (itemId: string, name: string) => void;
   readonly onCancel: () => void;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
@@ -63,6 +65,7 @@ export function PartForm({
   optionOf,
   categoryId,
   name,
+  arriving,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -71,7 +74,7 @@ export function PartForm({
   testID = 'inventory.form',
 }: PartFormProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const form = useItemForm({ part, optionOf, categoryId, name });
+  const form = useItemForm({ part, optionOf, categoryId, name, arriving });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, runner, category, categories, fields, autoName, builtName, nameMissing } =

@@ -447,8 +447,12 @@ export function usePrintOpnameSheet(
       void runner
         .run(async () => {
           const again = unprinted.get(opname.id);
+          // One recorded before a part was sent back to count again would not carry that count.
+          const stands = (at: number): boolean =>
+            Date.now() - at < REPRINT_MS &&
+            lines.every(({ awaits }) => (awaits.stock ?? 0) < at && (awaits.rusak ?? 0) < at);
           const { sheetId } =
-            again !== undefined && Date.now() - again.at < REPRINT_MS
+            again !== undefined && stands(again.at)
               ? again
               : await runtime.run('printOpnameSheet', { opnameId: opname.id });
           const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];

@@ -153,6 +153,7 @@ export function useItemForm({
   optionOf = null,
   categoryId: startCategory = null,
   name: startName = '',
+  arriving = false,
 }: {
   /** The item being edited; absent to add one. */
   readonly part?: ItemDetailRow | undefined;
@@ -162,11 +163,13 @@ export function useItemForm({
   readonly categoryId?: string | null | undefined;
   /** For a new item: the name searched for and not found, typed in already (a scanned code fills the barcode). */
   readonly name?: string | undefined;
+  /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
+  readonly arriving?: boolean | undefined;
 }): ItemForm {
   const runtime = useInventoryRuntime();
   const runner = useActionRunner();
   const adding = part === undefined;
-  const canCount = adding && runtime.hasPermission(INVENTORY_PERMISSION.count);
+  const canCount = adding && !arriving && runtime.hasPermission(INVENTORY_PERMISSION.count);
   const [draft, setDraft] = useState<ItemDraft>(() => {
     if (optionOf === null) {
       const start = draftOf(part, startCategory);

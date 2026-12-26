@@ -38,6 +38,7 @@ export type StockEntryKind =
   | 'lost'
   | 'found'
   | 'credit'
+  | 'unbilled'
   | 'shipped';
 
 export interface StockEntry {
@@ -95,7 +96,7 @@ export type LotEvent = {
       readonly inside: boolean;
       readonly voided: boolean;
     }
-  | { readonly kind: 'lost' | 'found' | 'credit' }
+  | { readonly kind: 'lost' | 'found' | 'credit' | 'unbilled' }
 );
 
 /** One part sent out on one Kiriman or supplier return, and what became of its pieces. */
@@ -319,6 +320,11 @@ export function stockJournal(input: {
           else post({ ...entry, kind: 'credit' }, account, 'suppliers', slice);
           break;
         }
+        // Gone back, and never billed: what the store owed for them on their delivery goes too.
+        case 'unbilled':
+          if (slice === null) uncosted();
+          else post({ ...entry, kind: 'unbilled' }, account, 'suppliers', slice);
+          break;
       }
     }
   }

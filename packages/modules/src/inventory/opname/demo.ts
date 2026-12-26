@@ -76,6 +76,8 @@ export interface DemoOpnamesOptions {
   };
   readonly items: () => readonly DemoItem[];
   readonly movements: () => readonly Movement[];
+  /** Broken pieces of its Kiriman that nobody has decided on yet. */
+  readonly undecided: (itemId: string) => number;
   readonly costOf: (
     movementId: string,
   ) => { readonly unitCost: number; readonly totalCost: number | null } | null;
@@ -281,7 +283,9 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const counts = sheetCounts(opname.counts);
       const awaited = awaitedRecounts(opname.recounts, opname.counts, movesOf(opname.counts));
       const sheetLines = listed(opname)
-        .map((item) => toSheetLine(item, counts, opname.recounts, awaited, nameOf))
+        .map((item) =>
+          toSheetLine(item, counts, opname.recounts, awaited, nameOf, options.undecided(item.id)),
+        )
         .sort(
           (a, b) =>
             // By category, the parts filed under none last.

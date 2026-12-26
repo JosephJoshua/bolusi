@@ -262,6 +262,49 @@ export function billDraftOf(bill: BillDetailRow, now: number): BillDraft {
   };
 }
 
+/**
+ * A bill typed again after `voided` was cancelled: its nota, ongkir and prices as they were, for the
+ * goods as they are now. What came since is on it, and what went back to the supplier, or left with
+ * a voided delivery, is not. A nota ahead of its goods keeps counting what is still to come.
+ */
+export function billDraftAgain(
+  voided: BillDetailRow,
+  order: OrderDetailRow,
+  packs: ReadonlyMap<string, ItemPack>,
+  now: number,
+): BillDraft {
+  const typed = billDraftOf(voided, now);
+  const before = new Map(voided.lines.map((line) => [line.itemId, line]));
+  const goods = new Map(orderGoods(order).map((line) => [line.itemId, line]));
+  const draft = billDraftFromOrder(order, [], packs);
+  const lines = draft.lines.map((line): BillDraftLine => {
+    const was = before.get(line.itemId);
+    if (was === undefined) return line;
+    const { qty: ordered, returned } = goods.get(line.itemId)!;
+    const now = line.qty * (line.inPacks ? line.pack!.size : 1);
+    const pieces = returned > 0 ? now : Math.max(now, Math.min(was.pieces, ordered));
+    const size = was.pack?.size ?? 1;
+    // The nota's own unit, while the part is still sold in that pack.
+    if (was.pack === null || (line.pack?.size === size && pieces % size === 0)) {
+      return {
+        ...line,
+        qty: pieces / size,
+        price: groupedRupiah(String(was.unitPrice)),
+        inPacks: was.pack !== null,
+      };
+    }
+    return {
+      ...line,
+      qty: pieces,
+      price: was.unitPrice % size === 0 ? groupedRupiah(String(was.unitPrice / size)) : '',
+      inPacks: false,
+    };
+  });
+  // Parts the nota names that the order never did stay, marked on the form as never come.
+  const added = typed.lines.filter(({ itemId }) => !goods.has(itemId));
+  return { ...typed, lines: [...lines, ...added] };
+}
+
 /** A line's count within what a bill holds: MAX_LINE_QTY of its unit, MAX_LINE_PIECES pieces. */
 const clampQty = (qty: number, line: Pick<BillDraftLine, 'pack' | 'inPacks'>): number =>
   Math.min(

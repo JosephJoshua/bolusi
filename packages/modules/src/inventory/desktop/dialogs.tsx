@@ -44,6 +44,8 @@ export interface PartDialogProps {
   readonly categoryId?: string | null | undefined;
   /** For a new item: the name searched for and not found. */
   readonly name?: string | undefined;
+  /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
+  readonly arriving?: boolean | undefined;
   readonly onClose: () => void;
   /** Saved; a new item opens beside the list, or joins the order it was added from. */
   readonly onDone: (itemId: string, name: string) => void;
@@ -60,11 +62,12 @@ export function PartDialog({
   optionOf,
   categoryId,
   name,
+  arriving,
   onClose,
   onDone,
   saveLabel,
 }: PartDialogProps): React.JSX.Element {
-  const form = useItemForm({ part, optionOf, categoryId, name });
+  const form = useItemForm({ part, optionOf, categoryId, name, arriving });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, category, categories, fields, autoName, builtName, nameMissing } = form;

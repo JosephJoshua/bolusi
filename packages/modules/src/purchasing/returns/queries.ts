@@ -18,7 +18,7 @@ import { deviceCode } from '../../shared/device-code.js';
 import { isReversible } from '../../inventory/rules.js';
 import type { InventoryDatabase } from '../../inventory/schema.js';
 import { userNames } from '../../shared/user-names.js';
-import { PURCHASING_PERMISSION, type ReturnOutcome } from '../constants.js';
+import { bringsStock, PURCHASING_PERMISSION, type ReturnOutcome } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { answerStock, loadReturnState, type ReturnLineState } from './state.js';
 
@@ -264,12 +264,17 @@ export async function getReturnHandler(
               note: settlement.note,
               lines,
               reversible:
-                outcome !== 'credited' &&
-                (await isReversible(
-                  qctx.db as unknown as Kysely<InventoryDatabase>,
-                  { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '', sourceId: settlement.id },
-                  answerStock(outcome, lines, state.lines),
-                )),
+                outcome === 'unbilled' ||
+                (bringsStock(outcome) &&
+                  (await isReversible(
+                    qctx.db as unknown as Kysely<InventoryDatabase>,
+                    {
+                      tenantId: qctx.tenantId,
+                      storeId: qctx.storeId ?? '',
+                      sourceId: settlement.id,
+                    },
+                    answerStock(outcome, lines, state.lines),
+                  ))),
             };
           }),
         ),

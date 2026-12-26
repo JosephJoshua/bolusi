@@ -1105,10 +1105,19 @@ export function demoTransfers(options: DemoTransfersOptions) {
     return line;
   };
 
+  /** As the count sheet's `undecidedPieces`: broken here, and nobody has said who pays. */
+  const undecided = (itemId: string): number =>
+    transfers
+      .filter((t) => t.to === DEMO_STORE_ID)
+      .flatMap((t) => states(t).lines)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + Math.max(0, line.broken), 0);
+
   return {
     queries,
     commands,
     onTheWay,
+    undecided,
     supplies,
     sentLine,
     otherStores: () => Promise.resolve(DEMO_OTHER_STORES),

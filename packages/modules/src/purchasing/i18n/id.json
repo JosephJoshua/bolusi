@@ -143,7 +143,6 @@
     "created": "Dibuat {date}",
     "ordered": "Dipesan {date}",
     "fromAi": "Diisi Tanya AI",
-    "overHint": "Datang lebih dari pesanan. Retur ke supplier atau catat di tagihan.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} dari {qty}",
     "receiptTitle": "Diterima: {count} barang",
@@ -161,9 +160,14 @@
     "voidReason": "Alasan: {reason}",
     "packQty": "{packs} {pack} ({qty} pcs)",
     "unordered": "Tidak dipesan",
-    "unorderedHint": "Ada barang datang yang tidak dipesan. Retur ke supplier atau catat di tagihan.",
     "receiptLineUnordered": "{name} × {qty} (tidak dipesan)",
-    "returnUnordered": "Retur barang"
+    "returnUnordered": "Retur barang",
+    "over": "Datang lebih dari pesanan.",
+    "cameUnordered": "Ada barang datang yang tidak dipesan.",
+    "overReturn": "Retur ke supplier.",
+    "overReturnOrBill": "Retur ke supplier atau catat di tagihan.",
+    "overBill": "Catat di tagihan.",
+    "sentBack": "{qty} pcs dikirim balik ke supplier"
   },
   "cancel": {
     "title": "Batalkan pesanan ini?",
@@ -555,7 +559,8 @@
       "replaced": "Diganti {qty}",
       "refused": "Ditolak {qty}",
       "credited": "Dikredit {qty}",
-      "open": "{qty} masih di supplier"
+      "open": "{qty} masih di supplier",
+      "unbilled": "Tidak ditagih {qty}"
     },
     "place": {
       "stock": "Stok",
@@ -564,7 +569,8 @@
     "outcome": {
       "replaced": "Diganti",
       "refused": "Ditolak",
-      "credited": "Dikredit"
+      "credited": "Dikredit",
+      "unbilled": "Tidak ditagih"
     },
     "history": "Hasil retur",
     "historyTitle": "{outcome}: {count} pcs",
@@ -619,7 +625,8 @@
       "pickOutcome": "Pilih hasil retur dulu.",
       "nothing": "Isi jumlah barang dulu.",
       "tooMany": "Melebihi jumlah yang masih di supplier.",
-      "needAmount": "Isi nilai kredit dulu."
+      "needAmount": "Isi nilai kredit dulu.",
+      "unbilledHint": "Barang sudah di supplier dan tidak ada di tagihan, jadi tidak perlu dibayar."
     },
     "pickPart": "Pilih barang",
     "pickOne": "Pilih retur untuk melihat detailnya.",
@@ -634,7 +641,8 @@
     "undoReplaced": "Barang pengganti keluar dari stok dan retur kembali menunggu jawaban supplier.",
     "undoRefused": "Barang keluar dari toko dan retur kembali menunggu jawaban supplier.",
     "undoBlocked": "Barangnya sudah keluar atau kurang saat dihitung, jadi hasil retur ini tidak bisa dibatalkan. Koreksi stoknya jika jumlahnya salah.",
-    "undone": "{outcome}, dibatalkan"
+    "undone": "{outcome}, dibatalkan",
+    "undoUnbilled": "Retur kembali menunggu jawaban supplier."
   },
   "receiptVoid": {
     "choice": "{when} · {count} barang",

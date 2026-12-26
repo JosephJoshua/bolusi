@@ -276,9 +276,10 @@ step stay with whoever buys.
   `purchasing.supplier_refunded` under one id, one unit; final. Each book refuses
   the other's (`wrongBook`). Refused above the
   supplier's credit (`aboveCredit`) by the judging side's own balances.
-- **Return:** parts leave at once; each part is settled `replaced`, `refused` or
-  `credited` (credit needs the bills permission) until nothing is still out.
-  An owner undoes `replaced` or `refused` (`purchasing.return_answer_voided`), in
+- **Return:** parts leave at once; each part is settled `replaced`, `refused`,
+  `credited` or `unbilled` (sent back before a bill counted it, so nothing is owed or
+  credited) until nothing is still out. The last two need the bills permission. An
+  owner undoes `unbilled` alone, and `replaced` or `refused` (`purchasing.return_answer_voided`), in
   one unit with its pieces leaving stock or Rusak again (`inventory.receipt_reversed`).
   Sending needs "Belanja sparepart" or the returns permission
   (`requireMaySendReturn`); settling stays with returns. Courier, resi and a resi

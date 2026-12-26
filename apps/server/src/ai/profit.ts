@@ -894,14 +894,16 @@ export async function stockJournalOf(
     lotOf(row.returnId, row.itemId)?.events.push(
       outcome === 'credited'
         ? { ...event, kind: 'credit' }
-        : {
-            ...event,
-            kind: 'shelf',
-            source: {
-              kind: outcome === 'refused' ? 'return_refused' : 'return_replacement',
-              id: row.id,
+        : outcome === 'unbilled'
+          ? { ...event, kind: 'unbilled' }
+          : {
+              ...event,
+              kind: 'shelf',
+              source: {
+                kind: outcome === 'refused' ? 'return_refused' : 'return_replacement',
+                id: row.id,
+              },
             },
-          },
     );
   }
   // An answer an owner undid: its pieces came onto the shelf, and went off it again when undone.
@@ -912,6 +914,14 @@ export async function stockJournalOf(
     .where('u.storeId', 'in', stores)
     .execute();
   for (const row of undone) {
+    if ((row.outcome as ReturnOutcome) === 'unbilled') {
+      const pieces = Number(row.qty);
+      lotOf(row.returnId, row.itemId)?.events.push(
+        { kind: 'unbilled', id: row.id, at: Number(row.settledAt), pieces },
+        { kind: 'unbilled', id: row.id, at: Number(row.undoneAt), pieces: -pieces },
+      );
+      continue;
+    }
     const source = {
       kind:
         row.outcome === 'refused' ? ('return_refused' as const) : ('return_replacement' as const),

@@ -11,6 +11,7 @@
 import { z } from 'zod';
 
 import {
+  isUnheard,
   type CommandContext,
   type CommandHandlerResult,
   type OperationDeclaration,
@@ -72,7 +73,8 @@ export const transferDamageWithdrawnPayload = z
 // ── rules ──────────────────────────────────────────────────────────────────────────────────────
 
 /** Reported by the receiving store, for pieces sent and not counted in or reported yet. */
-export const transferDamageReportedRule: OpRule<InventoryDatabase> = async (op, { db }) => {
+export const transferDamageReportedRule: OpRule<InventoryDatabase> = async (op, ctx) => {
+  const { db } = ctx;
   const taken = await db
     .selectFrom('inventoryTransferDamages')
     .select('id')
@@ -98,6 +100,9 @@ export const transferDamageReportedRule: OpRule<InventoryDatabase> = async (op, 
       code: 'VALIDATION_FAILED',
       details: { field: 'transferId', issue: 'not a transfer of whole parts from that store' },
     });
+  }
+  if (state.cancelled && !(await isUnheard(ctx, [state.id]))) {
+    throw refuse('transferCancelled', { details: { entityId: state.id } });
   }
   // Reported on a phone that had not heard of a cancel, it stands as an arrival does: the pieces are
   // here, the sending owner says who pays, and settles what the cancel put back as arrived.

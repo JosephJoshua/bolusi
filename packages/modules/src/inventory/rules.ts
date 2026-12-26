@@ -313,18 +313,20 @@ async function requireCategoryOf(db: Db, op: SignedOperation): Promise<void> {
 
 /**
  * An option of a product: its category has a stocked field and the option names one value of it,
- * no other option of the product holds that value, and they all share the category. A product id is
- * never an item's own id, so a sell price set on the product never lands on one option.
+ * no other option of the product holds that value, and their categories tell options apart by the
+ * same field ("Warna"). They move to another category one by one (`moveOptions`), and one added
+ * offline in the old category still belongs, so a product may stand in two such categories. A
+ * product id is never an item's own id, so a sell price set on the product never lands on one option.
  */
 export function checkOption(
-  item: { readonly categoryId: string | null; readonly values: FieldValues },
+  item: { readonly values: FieldValues },
   product: {
     /** The fields of the item's category; null when it has none. */
     readonly fields: readonly CategoryField[] | null;
     readonly idIsAnItem: boolean;
-    /** Its other options on the list. */
+    /** Its other options on the list, each with its category's fields. */
     readonly others: readonly {
-      readonly categoryId: string | null;
+      readonly fields: readonly CategoryField[] | null;
       readonly values: FieldValues;
     }[];
   },
@@ -337,8 +339,11 @@ export function checkOption(
   if (value.length !== 1) throw invalid('one option value');
   if (product.idIsAnItem) throw invalid('product id is an item');
   for (const other of product.others) {
-    if (other.categoryId !== item.categoryId) throw invalid('options share a category');
-    const held = other.values[field.id] ?? [];
+    const theirs = other.fields === null ? null : stockedField({ fields: other.fields });
+    if (theirs === null || valueKey(theirs.label) !== valueKey(field.label)) {
+      throw invalid('options told apart by one field');
+    }
+    const held = other.values[theirs.id] ?? [];
     if (held.some((v) => valueKey(v) === valueKey(value[0]!))) {
       throw refuse('optionTaken', {
         code: 'VALIDATION_FAILED',
@@ -355,6 +360,8 @@ async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
     values: FieldValues;
   }>(op);
   if (productId === undefined || productId === null) return;
+  const fieldsOf = (fields: string | null | undefined) =>
+    fields == null ? null : (JSON.parse(fields) as CategoryField[]);
   const category = await db
     .selectFrom('inventoryCategories')
     .select('fields')
@@ -368,20 +375,21 @@ async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
     .where('id', '=', productId)
     .executeTakeFirst();
   const others = await db
-    .selectFrom('inventoryItems')
-    .select(['categoryId', 'fieldValues'])
-    .where('tenantId', '=', op.tenantId)
-    .where('productId', '=', productId)
-    .where('id', '!=', op.entityId)
-    .where('archived', '=', 0)
+    .selectFrom('inventoryItems as i')
+    .leftJoin('inventoryCategories as c', 'c.id', 'i.categoryId')
+    .select(['c.fields', 'i.fieldValues'])
+    .where('i.tenantId', '=', op.tenantId)
+    .where('i.productId', '=', productId)
+    .where('i.id', '!=', op.entityId)
+    .where('i.archived', '=', 0)
     .execute();
   checkOption(
-    { categoryId, values },
+    { values },
     {
-      fields: category === undefined ? null : (JSON.parse(category.fields) as CategoryField[]),
+      fields: fieldsOf(category?.fields),
       idIsAnItem: clash !== undefined,
       others: others.map((other) => ({
-        categoryId: other.categoryId,
+        fields: fieldsOf(other.fields),
         values: JSON.parse(other.fieldValues) as FieldValues,
       })),
     },
@@ -972,13 +980,21 @@ async function countedDownSince(
   const latest = counts
     .map((row) => ({ ...row, at: Number(row.at) }))
     .sort((a, b) => (after(a, b) ? -1 : 1))[0];
-  const waiting =
-    latest === undefined
-      ? null
-      : { at: Number(latest.countedAt), id: latest.id, counted: Number(latest.counted) };
+  if (latest !== undefined) {
+    ordered.push({
+      id: latest.id,
+      kind: 'counted',
+      qty: 0,
+      place,
+      fromPlace: null,
+      counted: Number(latest.counted),
+      at: Number(latest.countedAt),
+      useId: null,
+    });
+    ordered.sort((a, b) => (after(a, b) ? 1 : -1));
+  }
   let onHand = 0;
   let net = 0;
-  let heldWhenCounted = 0;
   for (const row of ordered) {
     if (row.kind === 'counted') {
       if (row.place === place) {
@@ -989,9 +1005,7 @@ async function countedDownSince(
     } else {
       onHand += placeQty({ qty: row.qty, place: row.place, fromPlace: row.fromPlace }, place);
     }
-    if (waiting !== null && !after(row, waiting)) heldWhenCounted = onHand;
   }
-  if (waiting !== null && after(waiting, came)) net += waiting.counted - heldWhenCounted;
   return Math.max(0, -net);
 }
 

@@ -147,6 +147,7 @@ export async function standingsAt(
   const helds = await heldPartsAt(db, ids, moments, { combined });
   const deliveries = await openDeliveriesAt(db, ids, moments, { combined });
   const { entries } = await stockJournalOf(db, ids, { combined });
+  const neverBilled = entries.filter((entry) => entry.kind === 'unbilled');
   const out: Standing[] = [];
   for (const [index, period] of periods.entries()) {
     const at = moments[index]!;
@@ -189,8 +190,12 @@ export async function standingsAt(
       ]),
       debts: new Map<ReportTerm, number>([
         ['debt.suppliers', bills],
-        // Parts counted in whose nota is not recorded yet: bought, so owed, at what they added.
-        ['debt.unbilled', deliveries[index]!.unbilled],
+        // Parts counted in whose nota is not recorded yet: bought, so owed, at what they added, less
+        // those that went back and are never billed.
+        [
+          'debt.unbilled',
+          Math.max(0, deliveries[index]!.unbilled - heldIn(neverBilled, 'suppliers', at)),
+        ],
         ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
         ['debt.deposits', owedBy.ahead],
         ['debt.customerDeposits', owedBy.held],

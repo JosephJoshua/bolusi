@@ -87,6 +87,7 @@ const STOCK_TERM: Readonly<Record<StockEntry['kind'], ReportTerm>> = {
   lost: 'record.lost',
   found: 'record.found',
   credit: 'record.credit',
+  unbilled: 'record.supplierReturn',
   shipped: 'record.transferOut',
 };
 

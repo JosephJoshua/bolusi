@@ -534,8 +534,7 @@ export const moveOptionsInput = z
 
 /**
  * Move a product's options to another category together, so they stay one product and keep its
- * prices. Options share a category (rules.ts checkOption), judged change by change: the active ones
- * but the first leave the product, the first moves, and the rest join it there.
+ * prices. Each keeps its product as it goes, so one the server refuses is only left where it was.
  */
 export async function moveOptionsHandler(
   input: z.output<typeof moveOptionsInput>,
@@ -559,11 +558,7 @@ export async function moveOptionsHandler(
         archived,
       },
     });
-  const active = parts.filter((part) => !part.archived);
   const ops: OpDraft[] = [];
-  for (const part of active.slice(1)) {
-    ops.push(await edited(part.id, { ...itemDetails(part), productId: null }, false));
-  }
   for (const { itemId, archived, ...details } of input.options) {
     ops.push(await edited(itemId, { ...details, categoryId: category.id, productId }, archived));
   }

@@ -273,12 +273,14 @@ test('with two deliveries standing, the owner picks which one to void', async ({
   await tap(page, 'purchasing.order.more.open');
   await expect(page.getByTestId('purchasing.order.more.voidReceipt')).toHaveCount(1);
   await tap(page, 'purchasing.order.more.voidReceipt');
-  // Each delivery named by when it came and how many, newest first, what it brought under it.
+  // Each delivery named by when it came, how many and who received it, newest first, what it brought under it.
   const sheet = page.getByTestId('purchasing.order.voidChoice.sheet');
   const choices = sheet.locator('[data-testid$=".primary"]');
   await expect(choices).toHaveCount(2);
-  await expect(choices.first()).toHaveText(/^[^ ]+\u00a0\d\d\.\d\d\u00a0· 1\u00a0barang$/);
-  await expect(choices.nth(1)).toHaveText(/\s· 2\u00a0barang$/);
+  await expect(choices.first()).toHaveText(
+    /^[^ ]+\u00a0\d\d\.\d\d\u00a0· 1\u00a0barang\u00a0· .+$/,
+  );
+  await expect(choices.nth(1)).toHaveText(/\s· 2\u00a0barang\u00a0· .+$/);
   await expect(sheet.locator('[data-testid$=".secondary"]').nth(1)).toHaveText(/×\u00a02$/);
   await shoot(page, 'void-receipt-choice');
   await choices.nth(1).click();

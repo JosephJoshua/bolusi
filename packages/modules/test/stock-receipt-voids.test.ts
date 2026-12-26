@@ -13,6 +13,7 @@ import enCatalog from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { inventoryModule } from '../src/index.js';
 import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
+import { requireReversible } from '../src/inventory/rules.js';
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import type { FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
@@ -196,9 +197,12 @@ describe('voiding a delivery', () => {
     expect(standingReceipts(both, owner).map((r) => r.id)).toEqual([receiptId, firstReceipt]);
     // The choice names each by when it came and how many it brought, the date and time unsplit.
     expect(both.receipts.map(receiptChoiceLabel)).toEqual([
-      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 3\u00a0barang$/),
-      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 2\u00a0barang$/),
+      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d\u00a0· 3\u00a0barang$/),
+      expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d\u00a0· 2\u00a0barang$/),
     ]);
+    expect(receiptChoiceLabel({ ...both.receipts[0]!, userName: 'Maria Kogoya' })).toMatch(
+      /barang\u00a0· Maria\u00a0Kogoya$/,
+    );
     expect(standingReceipts(both, manager)).toEqual([]);
 
     // 7 on the shelf counted down to 2, after both came in: pieces of either may be the missing ones.
@@ -285,6 +289,8 @@ describe('voiding a delivery', () => {
     // All 4 are there.
     await count(4);
     expect(await reversible(firstReceipt)).toBe(true);
+    const beforeCounts = h.now();
+    h.advance(1_000);
     // Counted at 2: approving would take the other 2 off, so voiding may not as well.
     await count(2);
     expect(await reversible(firstReceipt)).toBe(false);
@@ -297,6 +303,16 @@ describe('voiding a delivery', () => {
       'VALIDATION_FAILED',
       'inventory.refusal.stockMovedOn',
     );
+    // Voided offline before that count, it stands: the count found what was left after it.
+    const judged = (timestamp: number) =>
+      requireReversible(
+        h.db as never,
+        { tenantId: h.tenantId, storeId: h.storeId, timestamp, entityId: 'zz' },
+        firstReceipt,
+        [{ itemId: lcd, qty: 2 }],
+      );
+    await judged(beforeCounts);
+    await expectRefused(judged(h.now()), 'VALIDATION_FAILED');
     // One that comes in after the count is no part of it.
     const { receiptId } = (await h.purchasing(
       'receiveOrder',

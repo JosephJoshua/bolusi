@@ -427,10 +427,18 @@ async function collectPairs(
           ? { entityType: op.entityType, entityId: op.entityId }
           : await check.entity(db, op);
       const { conflictKey } = check;
-      if (
-        check.onePerRecord === true &&
-        pairs.some((pair) => pair.conflictKey === conflictKey && pair.entityId === about.entityId)
-      ) {
+      const same =
+        check.onePerRecord === true
+          ? pairs.findIndex(
+              (pair) => pair.conflictKey === conflictKey && pair.entityId === about.entityId,
+            )
+          : -1;
+      if (same >= 0) {
+        // The latest author's work is what stands, so they never check it themselves. A pair holds
+        // two authors at most.
+        const kept = pairs[same]!;
+        const authors = [...new Set([...kept.authors.filter((id) => id !== op.userId), op.userId])];
+        pairs[same] = { ...kept, authors: authors.slice(-2) };
         continue;
       }
 

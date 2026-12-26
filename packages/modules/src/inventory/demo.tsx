@@ -678,6 +678,7 @@ export interface DemoCost {
   /** All its pieces together, when that is no whole price a piece. */
   readonly totalCost: number | null;
   readonly by: string;
+  readonly at: number;
   readonly replaced: { readonly unitCost: number; readonly by: string } | null;
 }
 
@@ -736,6 +737,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       unitCost,
       totalCost,
       by: actor().name,
+      at: clock.tick(),
       replaced:
         before === undefined || before.unitCost === unitCost
           ? null
@@ -1116,9 +1118,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     checkOption(item, {
       fields: categoryOf(item.categoryId)?.fields ?? null,
       idIsAnItem: items.some((one) => one.id === item.productId),
-      others: items.filter(
-        (one) => one.productId === item.productId && one.id !== item.id && !one.archived,
-      ),
+      others: items
+        .filter((one) => one.productId === item.productId && one.id !== item.id && !one.archived)
+        .map((one) => ({
+          fields: categoryOf(one.categoryId)?.fields ?? null,
+          values: one.values,
+        })),
     });
   };
   /** Every item a person adds, one at a time as the rules take them. */
@@ -1901,7 +1906,6 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (productId === null || moving.some((item) => item.productId !== productId)) {
         throw new DomainError('VALIDATION_FAILED', { field: 'options' });
       }
-      for (const item of moving) if (!item.archived) item.productId = null;
       options.forEach((option, i) =>
         save(moving[i]!, {
           ...details({ ...option, categoryId: input['categoryId'] }),
@@ -2171,6 +2175,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     items: () => items,
     movements: () => movements,
+    undecided: transfers.undecided,
     costOf: (movementId) => costs.get(movementId) ?? null,
     termsOf,
     record: (itemId, kind, qty, extra) => record(itemId, kind, qty, extra),
@@ -2359,7 +2364,13 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
               item: row(item),
               lots,
               moves: own.flatMap((m) => {
-                const undone = own.some((r) => r.kind === 'reversed' && r.useId === m.useId);
+                const undone = own.some(
+                  (r) =>
+                    r.useId === m.useId &&
+                    (r.kind === 'reversed' ||
+                      r.useKind === 'transfer_cancel' ||
+                      (m.useKind === 'transfer_cancel' && r.kind === 'sent')),
+                );
                 const qty = undone ? 0 : placeQty(m, 'rusak');
                 const kind = lots.includes(m)
                   ? ('lot' as const)

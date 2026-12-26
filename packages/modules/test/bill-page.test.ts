@@ -67,6 +67,7 @@ const bill: BillDetailRow = {
   paid: 200_000,
   balance: 320_000,
   opening: false,
+  updatedAt: TODAY - DAY,
   charges: 30_000,
   discount: 10_000,
   note: null,

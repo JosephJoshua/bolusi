@@ -2276,6 +2276,10 @@ and cost are not left out.
   ("Retur barang"), and a new bill leaves out what went back.
 - Every such delivery is flagged in Perlu dicek with who received it, until it is marked checked,
   also when the goods went back since. A voided delivery keeps its place in the order's history.
+- Sent back before any bill counts them, their return is closed as "Tidak ditagih": no credit and no
+  stock, and the store no longer owes for them in Neraca. Whoever may give credit chooses it.
+- An item made Titip jual while the receiving phone was offline comes in all the same, flagged like
+  the rest, so the ordered goods of that delivery are not refused with it.
 - Devices need the update to add them; deliveries already saved are read the same way.
 
 ## Barang, Belanja and Gudang: prices and losses (2026-12-25)

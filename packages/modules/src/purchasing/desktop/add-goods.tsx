@@ -31,6 +31,7 @@ export function AddGoodsDialog({
     return (
       <PartDialog
         name={adding}
+        arriving
         onClose={() => setAdding(null)}
         onDone={(id, name) => onPick({ id, name })}
       />

@@ -922,7 +922,10 @@ describe('pieces reported broken', () => {
     // B's phone had not heard of the cancel: 3 came good, 2 broken.
     b.advance(a.now() - b.now() + 10 * 60_000);
     await report(b, transferId, lcd, 2, 3);
-    await a.checkRule(await lastOp(b, 'inventory.transfer_damage_reported'));
+    const reported = await lastOp(b, 'inventory.transfer_damage_reported');
+    await a.checkRule(reported, undefined, { unheard: (ids) => Promise.resolve(new Set(ids)) });
+    // One that had heard of it reports nothing broken from a Kiriman that never came.
+    await expectRefused(a.checkRule(reported), 'INVALID_TRANSITION');
     await sync(b, a);
     a.advance(b.now() - a.now() + 60_000);
     expect(await transfer(a, transferId)).toMatchObject({ stage: 'over', brokenQty: 2 });

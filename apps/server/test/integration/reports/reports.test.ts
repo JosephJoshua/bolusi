@@ -3260,6 +3260,68 @@ test('Neraca owes parts counted in before their bill at what they added, then th
     ],
     equity: 1_000_000,
   });
+  // Two go back, and the supplier never bills them: neither here nor owed, nothing gained or lost.
+  const returnId = uuidv7(NOV15 + DAY);
+  const settlementId = uuidv7(NOV15 + 2 * DAY);
+  const at = { tenantId: p.tenantId, storeId: storeA };
+  const goneBack = uuidv7(NOV15 + DAY + 1);
+  await h.idb.db
+    .insertInto('purchasingReturns')
+    .values({
+      ...at,
+      id: returnId,
+      returnNumber: 'RT-1',
+      supplierId,
+      orderId,
+      reason: 'Tidak dipesan',
+      sentBy: by,
+      sentAt: String(NOV15 + DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      ...at,
+      id: goneBack,
+      itemId,
+      kind: 'sent',
+      qty: -2,
+      at: String(NOV15 + DAY),
+      userId: by,
+      useKind: 'supplier_return',
+      useId: returnId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingReturnSettlements')
+    .values({
+      ...at,
+      id: settlementId,
+      returnId,
+      outcome: 'unbilled',
+      userId: by,
+      at: String(NOV15 + 2 * DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('purchasingReturnSettlementLines')
+    .values({ settlementId, tenantId: p.tenantId, itemId, qty: 2 })
+    .execute();
+  expect(await standing()).toStrictEqual({
+    stock: 1_300_000,
+    debts: [
+      ['debt.suppliers', 0],
+      ['debt.unbilled', 300_000],
+    ],
+    equity: 1_000_000,
+  });
+  // Without that return again, for what follows.
+  await h.idb.db
+    .deleteFrom('purchasingReturnSettlementLines')
+    .where('settlementId', '=', settlementId)
+    .execute();
+  await h.idb.db.deleteFrom('purchasingReturnSettlements').where('id', '=', settlementId).execute();
+  await h.idb.db.deleteFrom('inventoryMovements').where('id', '=', goneBack).execute();
   // The nota comes on 20 Nov at 90.000 a piece: owed on the bill now, and the parts are worth it.
   const billId = uuidv7(NOV15 + 5 * DAY);
   await h.idb.db

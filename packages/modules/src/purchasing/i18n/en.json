@@ -143,7 +143,6 @@
     "created": "Created {date}",
     "ordered": "Ordered {date}",
     "fromAi": "Filled in by Tanya AI",
-    "overHint": "More came than ordered. Return it or add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
     "receiptTitle": "Received: {count} items",
@@ -161,9 +160,14 @@
     "voidReason": "Reason: {reason}",
     "packQty": "{packs} {pack} ({qty} pcs)",
     "unordered": "Not ordered",
-    "unorderedHint": "Items came that were not ordered. Return them to the supplier or put them on the bill.",
     "receiptLineUnordered": "{name} × {qty} (not ordered)",
-    "returnUnordered": "Return goods"
+    "returnUnordered": "Return goods",
+    "over": "More came than was ordered.",
+    "cameUnordered": "Something came that was never ordered.",
+    "overReturn": "Send it back to the supplier.",
+    "overReturnOrBill": "Send it back to the supplier or add it to a bill.",
+    "overBill": "Add it to a bill.",
+    "sentBack": "{qty} sent back to the supplier"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -555,7 +559,8 @@
       "replaced": "Replaced {qty}",
       "refused": "Refused {qty}",
       "credited": "Credited {qty}",
-      "open": "{qty} still with the supplier"
+      "open": "{qty} still with the supplier",
+      "unbilled": "Not billed {qty}"
     },
     "place": {
       "stock": "Stock",
@@ -564,7 +569,8 @@
     "outcome": {
       "replaced": "Replaced",
       "refused": "Refused",
-      "credited": "Credited"
+      "credited": "Credited",
+      "unbilled": "Not billed"
     },
     "history": "Outcomes",
     "historyTitle": "{outcome}: {count} pcs",
@@ -619,7 +625,8 @@
       "pickOutcome": "Pick the outcome first.",
       "nothing": "Fill in a quantity first.",
       "tooMany": "That is more than is still with the supplier.",
-      "needAmount": "Fill in the credit amount first."
+      "needAmount": "Fill in the credit amount first.",
+      "unbilledHint": "The supplier has the parts and no bill counts them, so there is nothing to pay."
     },
     "pickPart": "Pick an item",
     "pickOne": "Pick a return to see it.",
@@ -634,7 +641,8 @@
     "undoReplaced": "The replacement leaves stock and the return waits for the supplier’s answer again.",
     "undoRefused": "The items leave the store and the return waits for the supplier’s answer again.",
     "undoBlocked": "These items already left, or a count since found fewer, so this return result cannot be undone. Correct the stock if its count is wrong.",
-    "undone": "{outcome}, undone"
+    "undone": "{outcome}, undone",
+    "undoUnbilled": "The return waits for the supplier again."
   },
   "receiptVoid": {
     "choice": "{when} · {count} items",

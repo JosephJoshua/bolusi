@@ -147,8 +147,8 @@ export interface ReceiptCostRow {
   readonly unitCost: number | null;
   /** What all its pieces cost, when that is not `unitCost` times them (inventory `totalCost`). */
   readonly totalCost: number | null;
-  /** Its price was typed as it was counted in, not set later by a bill (which adds its ongkir). */
-  readonly pricedOnArrival: boolean;
+  /** When its price was set. A bill that set it carries the same time (bills/open-bill.tsx). */
+  readonly pricedAt: number | null;
 }
 
 /**
@@ -829,8 +829,7 @@ export async function orderCostsHandler(
       qty: Number(row.qty),
       unitCost: row.unitCost === null ? null : Number(row.unitCost),
       totalCost: row.totalCost === null ? null : Number(row.totalCost),
-      // A command stamps all it records with one time.
-      pricedOnArrival: row.pricedAt !== null && Number(row.pricedAt) === Number(row.at),
+      pricedAt: row.pricedAt === null ? null : Number(row.pricedAt),
     })),
     nextCursor: null,
   };
