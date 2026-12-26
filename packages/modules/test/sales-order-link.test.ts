@@ -197,6 +197,7 @@ describe('link orders in Pesanan', () => {
     customerPhone: null,
     origin: 'store',
     total: 100_000,
+    downPaid: 0,
     pieces: 4,
     validUntil: 0,
     writtenAt: 0,

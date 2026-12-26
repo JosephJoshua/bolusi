@@ -81,7 +81,7 @@ export function useSaleReceipt(
         : ((await rt.query('customerTerms', { customerIds: [customerId] })).rows[0] ?? null),
     `saleTerms:${customerId ?? ''}`,
   );
-  const paper = usePaperOutput(printer, documents);
+  const paper = usePaperOutput(`sale:${saleId ?? ''}`, printer, documents);
 
   const read = row.status === 'ready' ? row.data : null;
   const paid = money.status === 'ready' ? money.data : null;

@@ -101,3 +101,58 @@ test('a quote no longer wanted is withdrawn with a reason', async ({ page }) => 
   await expect(page.getByTestId('sales.quotes.quote.cancelled').first()).toBeVisible();
   await shoot(page, 'cancelled');
 });
+
+test('a DP on a quote pays part of its sale', async ({ page }) => {
+  await quoteForAgustina(page);
+  await tap(page, 'sell.sections.quotes');
+  const row = page.getByTestId(/^sales\.quotes\.row\.[^.]+$/).first();
+  await row.click();
+  await page.getByTestId('sales.quotes.quote.downPaymentOpen').first().scrollIntoViewIfNeeded();
+  await tap(page, 'sales.quotes.quote.downPaymentOpen');
+  await tap(page, 'sales.quotes.quote.downPayment.pay.line0.method.cash');
+  await fill(page, 'sales.quotes.quote.downPayment.pay.line0.amount', '50000');
+  await shoot(page, 'dp');
+  await tap(page, 'sales.quotes.quote.downPayment.primary');
+  await expect(page.getByTestId('sales.quotes.quote.downPayment.proof').first()).toContainText(
+    '50.000',
+  );
+  await page.waitForTimeout(800);
+  await shoot(page, 'dp-proof');
+  await tap(page, 'sales.quotes.quote.downPayment.proof.primary');
+  await page.getByTestId('sales.quotes.quote.downPaid').first().scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('sales.quotes.quote.downPaid').first()).toContainText('50.000');
+  await shoot(page, 'dp-detail');
+
+  await tap(page, 'sales.quotes.quote.primary');
+  await page.getByTestId('sales.sell.checkout.pay.line0.amount').first().scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.amount.field').first()).toHaveValue(
+    '50.000',
+  );
+  await expect(page.getByText(/untuk sisa Rp.970\.000/).first()).toBeVisible();
+  await shoot(page, 'dp-sale');
+  await tap(page, 'sales.sell.checkout.pay.line1.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await expect(page.getByTestId('sales.sell.done.primary').first()).toBeVisible();
+  await shoot(page, 'dp-done');
+});
+
+test('a withdrawn quote says its DP stays Titipan', async ({ page }) => {
+  await quoteForAgustina(page);
+  await tap(page, 'sell.sections.quotes');
+  await page
+    .getByTestId(/^sales\.quotes\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.quotes.quote.downPaymentOpen');
+  await tap(page, 'sales.quotes.quote.downPayment.pay.line0.method.cash');
+  await fill(page, 'sales.quotes.quote.downPayment.pay.line0.amount', '50000');
+  await tap(page, 'sales.quotes.quote.downPayment.primary');
+  await tap(page, 'sales.quotes.quote.downPayment.proof.primary');
+  await page.getByTestId('sales.quotes.quote.cancelOpen').first().scrollIntoViewIfNeeded();
+  await tap(page, 'sales.quotes.quote.cancelOpen');
+  await expect(page.getByTestId('sales.quotes.quote.cancel').first()).toContainText('titipan');
+  await fill(page, 'sales.quotes.quote.cancel.reason', 'Pelanggan tidak jadi pesan');
+  await shoot(page, 'dp-cancel');
+});

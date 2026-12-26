@@ -748,7 +748,7 @@
     "qris": {
       "arrives": "About {amount} arrives after the bank’s fee",
       "named": "{name} {date}",
-      "ask": "Flag the payment that is not on the statement.",
+      "ask": "Only this store’s payments. Flag the payment that is not on the statement.",
       "empty": "No payment left to check here.",
       "view": "See",
       "fee": "Estimated bank fee",

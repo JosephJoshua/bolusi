@@ -1442,7 +1442,7 @@
     "defaultName": "Dus",
     "name": "Nama satuan beli",
     "size": "Isi (satuan)",
-    "hint": "Stok dan penjualan tetap dihitung per satuan.",
+    "hint": "Digunakan saat membeli dan menjual. Stok tetap dihitung per satuan.",
     "nameMissing": "Isi nama kemasan.",
     "badSize": "Isi minimal 2, paling banyak 10.000.",
     "save": "Simpan",

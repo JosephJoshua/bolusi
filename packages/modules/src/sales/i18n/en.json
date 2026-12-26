@@ -22,6 +22,7 @@
     "openingAnswered": "Answer on debts from before Bolusi changed",
     "quoteIssued": "Quotation written",
     "quoteCancelled": "Quotation cancelled",
+    "quoteDownPaid": "Quotation down payment taken",
     "quoteOrdered": "Order from the link",
     "quoteAgreed": "Quotation agreed by the customer",
     "orderLinkSet": "Order link changed",
@@ -91,6 +92,7 @@
     "wrongLinkCode": "This link code is not for this customer in this store.",
     "quoteNotAgreeable": "This quotation is no longer waiting for the customer.",
     "quoteClosed": "This quotation was already sold or is past its last day.",
+    "downPaymentNotTheirs": "This down payment is not the quotation customer’s deposit.",
     "wrongNik": "This NIK is not right. Compare the 16 digits with the KTP.",
     "ktpNotKept": "This customer’s KTP is not kept yet. Take the KTP photo again."
   },
@@ -637,6 +639,8 @@
     "pickHint": "Pick the goods to exchange.",
     "reasonOnlyHint": "Write why they are exchanged.",
     "cart": "Exchange from {number}, worth {amount}.",
+    "paketBroken": "The {amount} off for {name} no longer applies, unless it is swapped for another option of the same item at the same price.",
+    "paketKept": "The paket saving still applies.",
     "cartBon": "Exchange from {number}, credit down by {amount}.",
     "detach": "Cancel exchange",
     "line": "Value of the old goods",
@@ -893,14 +897,34 @@
     "save": "Save deposit {amount}",
     "saveEmpty": "Save deposit"
   },
+  "pack": {
+    "qtyOf": "{pack} count of {name}",
+    "total": "{qty} {pack} = {pieces} pcs",
+    "piece": "Pcs",
+    "of": "{pack} of {size}"
+  },
+  "downPayment": {
+    "take": "Take down payment",
+    "save": "Take down payment {amount}",
+    "amountHint": "Enter the down payment.",
+    "tooMuch": "The down payment is at most {amount}.",
+    "for": "Quotation {number}, {amount} left",
+    "label": "Down payment",
+    "left": "Left to pay",
+    "mark": "Down payment {amount}",
+    "pickRest": "DP {paid} is in. Pick a method for the {left} left.",
+    "cancelWhat": "The down payment of {amount} becomes the customer’s deposit."
+  },
   "proof": {
     "title": {
       "depositTaken": "Deposit received",
+      "downPayment": "Down payment received",
       "depositBack": "Deposit given back",
       "debtPaid": "Payment received"
     },
     "message": {
       "depositTaken": "We received your deposit at {store}: {amount}",
+      "downPayment": "We have received your down payment at {store}: {amount}",
       "depositBack": "We gave back your deposit at {store}: {amount}",
       "debtPaid": "We received your payment at {store}: {amount}"
     },
@@ -934,6 +958,7 @@
     "send": "Send by WA",
     "new": "New sale",
     "holdsUntil": "Quoted prices hold until {date}.",
+    "overQuoted": "The quoted price is for {count} {name}. The rest are at today’s price.",
     "lapsed": "The quote has run out. Prices are back to normal.",
     "withdrawn": "The quote was withdrawn. Prices are back to normal.",
     "soldAlready": "The quote was already sold. Prices are back to normal.",
