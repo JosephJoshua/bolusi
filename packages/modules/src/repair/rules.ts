@@ -464,7 +464,8 @@ export async function pricedWithoutRepairType(db: Db, op: SignedOperation): Prom
  * servisan was finished and the fee is below its price. The owners' list of cancels flags only a fee
  * unlike the one recorded beside it, and the device writing the cancel names that one. Not refused,
  * since a phone without internet may honestly have known older fees or not known work started; the
- * server flags it for an owner in Perlu dicek. Read after the push is folded.
+ * server flags it for an owner in Perlu dicek. The same for a phone given back as beyond repair below
+ * the store's fee for it. Read after the push is folded.
  */
 export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<boolean> {
   const row = await db
@@ -509,6 +510,8 @@ export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<b
     },
     inForce,
   );
+  // Beyond repair it costs the store's fee, finished once before or not.
+  if (op.type === REPAIR_OP.unrepairableMarked) return charged < standard;
   const base = cancelBase({
     standard,
     finished: await finishedOf(db, op, ticket),

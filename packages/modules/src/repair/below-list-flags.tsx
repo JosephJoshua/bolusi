@@ -345,7 +345,9 @@ export async function readCancelFeesLow(
     flagged.map(async ({ conflict, ticket }) => {
       const detail = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0];
       const event = detail?.events.find((row) => row.id === conflict.opAId);
-      const finished = detail !== undefined && finishedRepair(detail);
+      // Beyond repair it costs the store's fee, finished once before or not.
+      const finished =
+        detail !== undefined && detail.unrepairableReason === null && finishedRepair(detail);
       const standard = detail === undefined ? 0 : standardCancelFee(detail, fees);
       return {
         conflictId: conflict.id,
