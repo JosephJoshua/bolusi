@@ -113,10 +113,35 @@ export function paketSaving(
 }
 
 /**
- * The pakets a quote holds, as they stood when it was written: a sale made from it takes these in
- * place of the list's of the same id, as it takes the quote's prices.
+ * What a quote lends a cart: its price for an item up to as many as it quoted, and its pakets as
+ * they stood when it was written, in place of the list's of the same id. More of an item than
+ * quoted is at the list, all of it: a quote for one does not sell forty at an old price.
  */
-export function quotedPakets(quote: {
+export function lentByQuote(
+  quote: {
+    readonly pakets: readonly SalePaketWithItems[];
+    readonly lines: readonly {
+      readonly itemId: string;
+      readonly qty: number;
+      readonly unitPrice: number;
+    }[];
+  },
+  cart: readonly { readonly itemId: string; readonly qty: number }[],
+): { readonly prices: ReadonlyMap<string, number>; readonly pakets: readonly Paket[] } {
+  const within = quote.lines.filter(
+    ({ itemId, qty }) =>
+      cart.reduce((sum, line) => sum + (line.itemId === itemId ? line.qty : 0), 0) <= qty,
+  );
+  const prices = new Map(within.map((line) => [line.itemId, line.unitPrice]));
+  return {
+    prices,
+    pakets: quotedPakets(quote).filter((paket) =>
+      paket.items.every((item) => prices.has(item.itemId)),
+    ),
+  };
+}
+
+function quotedPakets(quote: {
   readonly pakets: readonly SalePaketWithItems[];
   readonly lines: readonly { readonly itemId: string; readonly unitPrice: number }[];
 }): Paket[] {

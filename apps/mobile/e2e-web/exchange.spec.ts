@@ -148,3 +148,46 @@ test('an owner swaps for a cheaper piece and gives the rest back in cash', async
   await page.waitForTimeout(800);
   await shoot(page, 'done-cheaper');
 });
+
+test('a paket piece swapped for another colour keeps the paket’s saving', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=counter');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sales.sell.paketsOpen');
+  await tap(page, 'sales.sell.pakets.paket-hp-baru');
+  await tap(page, 'sales.sell.cart.pay');
+  await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
+  await tap(page, 'sales.sell.checkout.primary');
+  const changeCheck = page.getByTestId('sales.sell.checkout.changeCheck.confirm');
+  if (await changeCheck.isVisible().catch(() => false)) await changeCheck.click();
+  await tap(page, 'sales.sell.done.primary');
+  await tap(page, 'sell.sections.history');
+  await page
+    .getByTestId(/^sales\.history\.row\.[^.]+$/)
+    .first()
+    .click();
+  await tap(page, 'sales.history.sale.exchangeOpen');
+  await page
+    .getByTestId(/^sales\.history\.sale\.exchange\.line\.[^.]+$/)
+    .filter({ hasText: 'Softcase' })
+    .first()
+    .getByTestId(/\.qty\.increase$/)
+    .click();
+  await fill(page, 'sales.history.sale.exchange.reason', 'Ganti warna');
+  const note = page.getByTestId('sales.history.sale.exchange.paketBroken').first();
+  await expect(note).toContainText('kecuali ditukar');
+  await note.scrollIntoViewIfNeeded();
+  await shoot(page, 'paket-form');
+  await tap(page, 'sales.history.sale.exchange.primary');
+  await fill(page, 'sales.sell.search', 'softcase iphone 13 biru');
+  await page.getByRole('button', { name: /^Tambah Softcase.*Biru$/ }).click();
+  await tap(page, 'sales.sell.cart.pay');
+  // Nothing is left to pay: no way of paying is asked for.
+  await expect(page.getByTestId('sales.sell.checkout.pay.line0.method.cash')).toHaveCount(0);
+  await expect(page.getByText(/Potongan paket tetap berlaku/).first()).toBeVisible();
+  await shoot(page, 'paket-checkout');
+  await tap(page, 'sales.sell.checkout.primary');
+  await expect(page.getByTestId('sales.sell.done.exchange').first()).toBeVisible();
+  await page.waitForTimeout(800);
+  await shoot(page, 'paket-done');
+});

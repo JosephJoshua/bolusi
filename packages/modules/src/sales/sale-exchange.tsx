@@ -12,7 +12,7 @@ import { tsales } from './i18n.js';
 import { saleAllows, saleStage } from './machine.js';
 import type { CartExchange } from './sale.js';
 import type { SaleCustomerRow, SaleRef, SaleRow } from './queries.js';
-import { returnAmount, returnSplit } from './returns.js';
+import { keptPieces, returnAmount, returnSplit, type TakenLine } from './returns.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
 import { useMoneyBack } from './sale-cancel.js';
 import { usePiecesBack, type PiecesForm } from './sale-return.js';
@@ -38,6 +38,7 @@ export function useSaleExchange(saleId: string, now: number): SaleExchange {
   const { sale, back, form } = usePiecesBack(saleId, now, {
     worth: tsales('sales.exchange.goods'),
     left: tsales('sales.exchange.worth'),
+    broken: 'sales.exchange.paketBroken',
   });
   const { fields, chosen } = form(null);
   // Jasa cannot be handed back, so it is never swapped.
@@ -86,21 +87,30 @@ export function useSaleExchange(saleId: string, now: number): SaleExchange {
 /** What a cart's pieces brought back are worth on their sale as it stands, `owed` still on it. */
 export function exchangeWorth(
   lines: readonly Pick<ExchangeDraft['lines'][number], 'itemId' | 'qty'>[],
-  sale: Pick<SaleRow, 'total' | 'left' | 'lines' | 'pakets' | 'returnedAmount'>,
+  sale: Pick<SaleRow, 'total' | 'left' | 'lines' | 'pakets' | 'swaps' | 'returnedAmount'>,
   step: number,
   owed: number,
-): Pick<ExchangeDraft, 'credit' | 'offBon'> {
+  /** The goods picked instead of them so far. */
+  taken: readonly TakenLine[] = [],
+): Pick<ExchangeDraft, 'credit' | 'offBon' | 'paketKept'> {
   const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
-  const amount = returnAmount(sale, before, lines, step, sale.returnedAmount);
+  const productOf = new Map([...sale.lines, ...taken].map((one) => [one.itemId, one.productId]));
+  const kept = keptPieces(sale, lines, taken, (itemId) => productOf.get(itemId) ?? null);
+  const amount = returnAmount(sale, before, lines, step, sale.returnedAmount, kept);
   const { refunds, reduces } = returnSplit(amount, owed);
-  return { credit: refunds, offBon: reduces };
+  const broken = returnAmount(sale, before, lines, step, sale.returnedAmount);
+  return { credit: refunds, offBon: reduces, ...(amount > broken ? { paketKept: true } : {}) };
 }
 
 /**
  * A cart's exchange at what its pieces are worth now: the sale they came from may have been paid,
- * lowered or taken back in part since the cart was started or set aside.
+ * lowered or taken back in part since the cart was started or set aside, and pieces replaced by the
+ * same product keep their paket.
  */
-export function useExchangeNow(draft: ExchangeDraft | null): ExchangeDraft | null {
+export function useExchangeNow(
+  draft: ExchangeDraft | null,
+  taken: readonly TakenLine[],
+): ExchangeDraft | null {
   const saleId = draft?.saleId ?? '';
   const read = useSalesQuery(async (rt) => {
     if (saleId === '') return null;
@@ -116,15 +126,19 @@ export function useExchangeNow(draft: ExchangeDraft | null): ExchangeDraft | nul
   const worth =
     draft === null || now === null || !back.known
       ? draft
-      : exchangeWorth(draft.lines, now.sale, now.step, back.owed);
+      : exchangeWorth(draft.lines, now.sale, now.step, back.owed, taken);
   const credit = worth?.credit ?? 0;
   const offBon = worth?.offBon ?? 0;
+  const paketKept = worth?.paketKept === true;
   return useMemo(
     () =>
-      draft === null || (draft.credit === credit && draft.offBon === offBon)
+      draft === null ||
+      (draft.credit === credit &&
+        draft.offBon === offBon &&
+        (draft.paketKept ?? false) === paketKept)
         ? draft
-        : { ...draft, credit, offBon },
-    [draft, credit, offBon],
+        : { ...draft, credit, offBon, paketKept },
+    [draft, credit, offBon, paketKept],
   );
 }
 
@@ -155,11 +169,12 @@ export function exchangeLine(exchange: CartExchange): {
     };
   }
   const onBon = draft.credit === 0 && draft.offBon > 0;
+  const line = tsales(onBon ? 'sales.exchange.cartBon' : 'sales.exchange.cart', {
+    number: keepCodeWhole(draft.saleNumber),
+    amount: formatMoney(onBon ? draft.offBon : draft.credit),
+  });
   return {
-    message: tsales(onBon ? 'sales.exchange.cartBon' : 'sales.exchange.cart', {
-      number: keepCodeWhole(draft.saleNumber),
-      amount: formatMoney(onBon ? draft.offBon : draft.credit),
-    }),
+    message: draft.paketKept === true ? `${line} ${tsales('sales.exchange.paketKept')}` : line,
     tone: 'info',
   };
 }

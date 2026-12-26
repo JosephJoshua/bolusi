@@ -31,6 +31,7 @@ import {
   Send,
   ShoppingBag,
   ThumbsUp,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -45,7 +46,9 @@ import {
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import { whatsAppUrl } from '../../shared/whatsapp.js';
+import type { DownPaymentFor } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
+import { DepositDialog } from './CustomerDeposit.js';
 import { paketLabel } from '../paket-copy.js';
 import { paketsSaving } from '../paket.js';
 import {
@@ -53,6 +56,7 @@ import {
   QUOTE_ROWS,
   quoteFilterLabel,
   quoteBuyerLines,
+  quoteCancelWhat,
   quoteFlag,
   quoteMarks,
   quoteStatusLabel,
@@ -266,6 +270,8 @@ export function QuotesPage({
   );
 }
 
+const MARK_ICON = { link: Link, agreed: ThumbsUp, downPaid: Wallet } as const;
+
 /** Until when a listed quote holds, or what became of it. */
 function QuoteState({ row }: { readonly row: QuoteRow }): React.JSX.Element {
   const flag = quoteFlag(row.status);
@@ -276,7 +282,7 @@ function QuoteState({ row }: { readonly row: QuoteRow }): React.JSX.Element {
         <Chip
           key={mark.kind}
           label={mark.text}
-          icon={mark.kind === 'link' ? Link : ThumbsUp}
+          icon={MARK_ICON[mark.kind]}
           tone={mark.kind === 'link' ? 'info' : 'success'}
         />
       ))}
@@ -313,6 +319,8 @@ function QuotePane({
 }): React.JSX.Element {
   const view = useQuoteView(quoteId, now, printer, documents);
   const [cancelling, setCancelling] = useState(false);
+  /** "Terima DP", kept as it was opened: its proof still shows once all of it is paid. */
+  const [downPayment, setDownPayment] = useState<DownPaymentFor | null>(null);
   const quote = view.quote;
   const shortItems = quote === null ? null : quoteShortItems(quote);
   const pane = `${testId}.quote`;
@@ -435,6 +443,17 @@ function QuotePane({
                   </ul>
                 )}
                 <QuoteLinesList quote={quote} testId={pane} />
+                {view.downPayment === null ? null : (
+                  <div className="flex">
+                    <Button
+                      label={tsales('sales.downPayment.take')}
+                      icon={Wallet}
+                      variant="secondary"
+                      onClick={() => setDownPayment(view.downPayment)}
+                      data-testid={`${pane}.downPaymentOpen`}
+                    />
+                  </div>
+                )}
                 {quote.note === null ? null : (
                   <div data-testid={`${pane}.note`}>
                     <div className="text-small font-semibold text-text-muted">
@@ -448,6 +467,14 @@ function QuotePane({
           }
         </QueryPanel>
       </div>
+      {downPayment !== null && quote !== null ? (
+        <DepositDialog
+          mode="take"
+          customer={{ id: quote.customerId, name: quote.customerName }}
+          quote={downPayment}
+          onClose={() => setDownPayment(null)}
+        />
+      ) : null}
       {cancelling && view.canCancel ? (
         <QuoteCancelDialog
           view={view}
@@ -546,6 +573,24 @@ export function QuoteLinesList({
           {formatMoney(quote.total)}
         </span>
       </div>
+      {quote.downPaid === 0 ? null : (
+        <>
+          <div
+            className="flex items-baseline justify-between pt-1 text-body"
+            data-testid={`${id}.downPaid`}
+          >
+            <span className="text-text-muted">{tsales('sales.downPayment.label')}</span>
+            <span className="tabular text-text">{`−${formatMoney(quote.downPaid)}`}</span>
+          </div>
+          <div
+            className="flex items-baseline justify-between pt-1 text-body font-semibold text-text"
+            data-testid={`${id}.left`}
+          >
+            <span>{tsales('sales.downPayment.left')}</span>
+            <span className="tabular">{formatMoney(quote.total - quote.downPaid)}</span>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -695,7 +740,9 @@ function QuoteCancelDialog({
             {`${view.quote.quoteNumber} · ${view.quote.customerName} · ${formatMoney(view.quote.total)}`}
           </p>
         )}
-        <p className="text-body text-text">{tsales('sales.quote.cancelWhat')}</p>
+        <p className="text-body text-text">
+          {view.quote === null ? tsales('sales.quote.cancelWhat') : quoteCancelWhat(view.quote)}
+        </p>
         <TextField
           label={tsales('sales.quote.cancelReason')}
           value={view.cancelReason}

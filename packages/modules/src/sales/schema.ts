@@ -257,6 +257,8 @@ export interface SalesReturnsTable {
   returnedAt: number;
   /** "Tukar barang": the sale of the goods taken instead, which their value paid; else null. */
   exchangeSaleId: string | null;
+  /** JSON of its pieces swapped for the same product (`zKeptPieces`), whose paket stays; else null. */
+  kept: string | null;
 }
 
 /** One item of a return: how many came back and whether they went to Rusak. */
@@ -456,6 +458,15 @@ export interface SalesQuoteLinesTable {
   unitPrice: number;
 }
 
+/** A payment left on a quote as its DP; the money is on the customer's deposit (`moneyEntries`). */
+export interface SalesQuoteDownPaymentsTable {
+  /** The payment in the money ledger. */
+  entryId: string;
+  tenantId: string;
+  storeId: string;
+  quoteId: string;
+}
+
 export interface SalesDatabase {
   salesPriceCategories: SalesPriceCategoriesTable;
   salesCustomerCategories: SalesCustomerCategoriesTable;
@@ -485,6 +496,7 @@ export interface SalesDatabase {
   salesCustomerKtpMarks: SalesCustomerKtpMarksTable;
   salesEmptiedCarts: SalesEmptiedCartsTable;
   salesQuoteLines: SalesQuoteLinesTable;
+  salesQuoteDownPayments: SalesQuoteDownPaymentsTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */

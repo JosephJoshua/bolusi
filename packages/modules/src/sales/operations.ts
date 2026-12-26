@@ -26,6 +26,7 @@ import {
   openingBonVoidedApplier,
   quoteWrittenApplier,
   quoteCancelledApplier,
+  quoteDownPaidApplier,
   quoteOrderedApplier,
   quoteAgreedApplier,
   orderLinkSetApplier,
@@ -38,8 +39,10 @@ import {
   priceRulesSetApplier,
 } from './applier.js';
 import { MAX_KTP_NAME } from './ktp.js';
+import { zKeptPieces } from './returns.js';
 import {
   MAX_DISCOUNT_REASON,
+  MAX_DOWN_PAYMENTS,
   MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
   MAX_SALE_QTY,
@@ -106,6 +109,7 @@ import {
   paketSetRule,
   quoteWrittenRule,
   quoteCancelledRule,
+  quoteDownPaidRule,
   quoteOrderedRule,
   quoteAgreedRule,
   orderLinkSetRule,
@@ -356,6 +360,12 @@ export const quoteCancelledPayload = z
   .strict();
 export type QuoteCancelledPayload = z.infer<typeof quoteCancelledPayload>;
 
+/** "Terima DP": the payments on the buyer's deposit left for this quote. */
+export const quoteDownPaidPayload = z
+  .object({ entryIds: z.array(zUuid).min(1).max(MAX_DOWN_PAYMENTS) })
+  .strict();
+export type QuoteDownPaidPayload = z.infer<typeof quoteDownPaidPayload>;
+
 /**
  * A reseller's order from their link, written by the server: their goods at their category's
  * prices then, with no discount or paket, held for the store to confirm until `validUntil`.
@@ -453,7 +463,13 @@ export const saleReturnedPayload = z
 export type SaleReturnedPayload = z.infer<typeof saleReturnedPayload>;
 
 /** As a return, naming the sale of the goods taken instead, which its unit shares. */
-export const saleExchangedPayload = saleReturnedPayload.extend({ exchangeTo: zUuidV7 }).strict();
+export const saleExchangedPayload = saleReturnedPayload
+  .extend({
+    exchangeTo: zUuidV7,
+    /** The pieces swapped for the same product at the same price, which keep their paket whole. */
+    kept: zKeptPieces.optional(),
+  })
+  .strict();
 export type SaleExchangedPayload = z.infer<typeof saleExchangedPayload>;
 
 /** "Pembulatan tunai": the step a store rounds a cash sale to from now on. Id = the store id. */
@@ -851,6 +867,18 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     reversal: 'Not reversible: a new quote is written.',
     apply: quoteCancelledApplier,
     rule: quoteCancelledRule,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_QUOTE_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.quoteDownPaid]: {
+    schemaVersion: 1,
+    payload: quoteDownPaidPayload,
+    reversal: 'The payment is cancelled in Kas (money.payment_voided).',
+    apply: quoteDownPaidApplier,
+    rule: quoteDownPaidRule,
+    // Only names the quote: the payments are judged as any Titipan, under the money permissions.
     permission: P.sell,
     read: P.read,
     entityType: SALES_QUOTE_ENTITY,

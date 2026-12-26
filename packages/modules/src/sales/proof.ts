@@ -8,8 +8,8 @@ import { formatMoney } from '@bolusi/i18n';
 import { paperDateTime } from '../screen-kit/paper-dates.js';
 import { tsales } from './i18n.js';
 
-/** Money left as Titipan, given back from it, or paid towards debts. */
-export type ProofKind = 'depositTaken' | 'depositBack' | 'debtPaid';
+/** Money left as Titipan, as a DP for a penawaran, given back from it, or paid towards debts. */
+export type ProofKind = 'depositTaken' | 'downPayment' | 'depositBack' | 'debtPaid';
 
 export interface MoneyProof {
   readonly kind: ProofKind;
@@ -21,7 +21,7 @@ export interface MoneyProof {
   readonly debts: readonly { readonly label: string; readonly amount: number }[];
   readonly payments: readonly { readonly method: string; readonly amount: number }[];
   readonly amount: number;
-  /** Left in their Titipan, or still owed on what was paid. */
+  /** Left in their Titipan, still owed on what was paid, or still to pay on the penawaran. */
   readonly left: number;
 }
 
@@ -37,6 +37,7 @@ export function proofTitle(kind: ProofKind): string {
 
 const LEFT_KEY = {
   depositTaken: 'sales.proof.balance',
+  downPayment: 'sales.downPayment.left',
   depositBack: 'sales.receipt.depositLeft',
   debtPaid: 'sales.proof.owed',
 } as const;
@@ -48,7 +49,7 @@ export function proofRows(proof: MoneyProof): readonly ProofRow[] {
       key: `paid:${payment.method}`,
       // Under the debts it paid, a bare method would read as one more of them.
       label:
-        proof.kind === 'debtPaid'
+        proof.debts.length > 0
           ? tsales('sales.proof.paidBy', { method: payment.method })
           : payment.method,
       value: payment.amount,

@@ -26,6 +26,8 @@ export interface QuotePaper {
   }[];
   /** The lines less pakets and the discount. */
   readonly total: number;
+  /** The DP paid ahead on it, 0 when none. */
+  readonly downPaid: number;
   readonly discount: number;
   readonly pakets: readonly Pick<SalePaket, 'name' | 'count' | 'saving'>[];
   readonly note: string | null;
@@ -45,6 +47,18 @@ function discountRows(quote: QuotePaper): { label: string; amount: string }[] {
     ...(quote.discount === 0
       ? []
       : [{ label: tsales('sales.invoice.discount'), amount: `-${formatMoney(quote.discount)}` }]),
+  ];
+}
+
+/** "DP" and what is left to pay, under the total. */
+function downPaymentRows(quote: QuotePaper): { label: string; amount: string }[] {
+  if (quote.downPaid === 0) return [];
+  return [
+    { label: tsales('sales.downPayment.label'), amount: `-${formatMoney(quote.downPaid)}` },
+    {
+      label: tsales('sales.downPayment.left'),
+      amount: formatMoney(quote.total - quote.downPaid),
+    },
   ];
 }
 
@@ -88,6 +102,7 @@ export function quoteDocument(quote: QuotePaper, header: PrintHeader): PrintDocu
     rows: discountRows(quote),
     totals: [
       { label: tsales('sales.invoice.total'), amount: formatMoney(quote.total), strong: true },
+      ...downPaymentRows(quote),
       { label: tsales('sales.quote.paperValid'), amount: paperDate(quote.validUntil) },
     ],
   };
@@ -134,6 +149,7 @@ export function quoteMessage(quote: QuotePaper, storeName: string): string {
     '',
     ...discountRows(quote).map((row) => `${row.label}: ${row.amount}`),
     `${tsales('sales.invoice.total')}: ${formatMoney(quote.total)}`,
+    ...downPaymentRows(quote).map((row) => `${row.label}: ${row.amount}`),
     tsales('sales.quote.validUntil', { date: paperDate(quote.validUntil) }),
     ...quote.payTo.map((account) =>
       tsales('sales.bill.payTo', { account: bankAccountText(account) }),

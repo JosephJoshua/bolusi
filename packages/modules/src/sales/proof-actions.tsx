@@ -1,13 +1,17 @@
 // The proof of money just taken or given back, read from Kas once it is recorded, with the same
 // print and send actions as a sale's receipt. The phone's step and the PC's dialog only draw it.
+import { keepCodeWhole } from '@bolusi/i18n';
+
 import { accountLabel } from '../money/kas.js';
 import type { MoneyDone } from '../money/receive-debt.js';
 import { useMoneyQuery } from '../money/runtime.js';
 import type { ReceiptPrinter } from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { debtLabel } from './customer-owed.js';
+import type { DownPaymentFor } from './customer-deposit.js';
 import { useCustomer } from './customer-page.js';
 import { usePaperOutput, type PaperActions } from './paper-output.js';
+import { tsales } from './i18n.js';
 import { proofMessage, proofReceipt, type MoneyProof, type ProofKind } from './proof.js';
 
 export interface ProofPaper extends PaperActions {
@@ -20,9 +24,11 @@ export function useProofPaper(
   done: MoneyDone,
   customerId: string,
   printer: ReceiptPrinter | null,
+  quote: DownPaymentFor | null = null,
 ): ProofPaper {
   const read = useCustomer(customerId);
   const customer = read.status === 'ready' ? read.data : null;
+  const proofId = `proof:${done.entryIds.join()}:${done.qr.map((qr) => qr.id).join()}`;
   const query = useMoneyQuery(
     async (rt): Promise<Omit<MoneyProof, 'customerName' | 'left'> & { readonly owed: number }> => {
       const [accounts, drawers, ...money] = await Promise.all([
@@ -83,16 +89,33 @@ export function useProofPaper(
         owed: documents.reduce((sum, one) => sum + Math.max(0, one.balance), 0),
       };
     },
-    `proof:${done.entryIds.join()}:${done.qr.map((qr) => qr.id).join()}`,
+    proofId,
   );
-  const paper = usePaperOutput(printer, null);
+  const paper = usePaperOutput(proofId, printer, null);
   const proof: MoneyProof | null =
     query.status === 'ready' && customer !== null
       ? {
           ...query.data,
           customerName: customer.name,
+          ...(quote === null
+            ? {}
+            : {
+                debts: [
+                  {
+                    label: tsales('sales.quote.jobName', {
+                      number: keepCodeWhole(quote.quoteNumber),
+                    }),
+                    amount: query.data.amount,
+                  },
+                ],
+              }),
           // Their Titipan under every record joined as them, as their page says it.
-          left: kind === 'debtPaid' ? query.data.owed : customer.deposit,
+          left:
+            quote !== null
+              ? quote.open - query.data.amount
+              : kind === 'debtPaid'
+                ? query.data.owed
+                : customer.deposit,
         }
       : null;
   return {

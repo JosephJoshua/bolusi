@@ -17,6 +17,8 @@ const zCartLine = z
     name: z.string().max(400),
     qty: z.number().int().min(1).max(MAX_SALE_QTY),
     onHand: z.number().int().nullable(),
+    /** Counted in the item's pack (cart-packs.ts). */
+    inPacks: z.boolean().optional(),
   })
   .strict();
 
@@ -46,11 +48,13 @@ const zExchange = z
     offBon: z.number().int().min(0),
     /** What the old sale was rounded up by, which is no worth of its goods. */
     rounding: z.number().int().min(0).optional(),
+    /** The goods picked instead keep the paket of those brought back, as the cart stands. */
+    paketKept: z.boolean().optional(),
   })
   .strict();
 export type ExchangeDraft = z.infer<typeof zExchange>;
 const zTakenOffLine = zCartLine
-  .omit({ onHand: true })
+  .omit({ onHand: true, inPacks: true })
   .extend({ unitPrice: z.number().int().nullable() })
   .strict();
 export type TakenOffLine = z.infer<typeof zTakenOffLine>;

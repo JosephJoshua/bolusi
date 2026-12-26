@@ -734,3 +734,101 @@ describe('Tukar barang', () => {
     expect(sale.total).toBe(35_000);
   });
 });
+
+describe('a paket piece swapped for another option of its product', () => {
+  const PRODUCT = '01890000-0000-7000-8000-00000000aa01';
+
+  /** "Paket LCD": the LCD and a black glass for Rp 350.000 in place of 365.000, sold once. */
+  async function sold(seed: number) {
+    h = await openRepairHarness(seed);
+    const { cable } = await shop();
+    const add = async (name: string, price: number, option: boolean) => {
+      const { itemId } = (await h.runInventory('addItem', { name, fits: [] }, h.storeOwnerId)) as {
+        itemId: string;
+      };
+      if (option) {
+        await h.db
+          .updateTable('inventoryItems')
+          .set({ productId: PRODUCT })
+          .where('id', '=', itemId)
+          .execute();
+      }
+      await h.runInventory('countStock', { counts: [{ itemId, counted: 5 }] }, h.storeOwnerId);
+      await h.sales(
+        'setPrices',
+        { itemId, prices: [{ categoryId: h.tenantId, price }] },
+        h.ownerId,
+      );
+      return itemId;
+    };
+    const lcd = await add('LCD Samsung A14', 350_000, false);
+    const black = await add('Kaca film Hitam', 15_000, true);
+    const white = await add('Kaca film Putih', 15_000, true);
+    const other = await add('Lap layar', 15_000, false);
+    const items = [
+      { itemId: lcd, qty: 1 },
+      { itemId: black, qty: 1 },
+    ];
+    const { paketId } = (await h.sales(
+      'setPaket',
+      { paketId: null, name: 'Paket LCD', items, price: 350_000, archived: false },
+      h.ownerId,
+    )) as { paketId: string };
+    const sale = await sell({
+      lines: items,
+      pakets: [{ paketId, count: 1 }],
+      payments: [cash(350_000)],
+    });
+    return { sale, lcd, black, white, other, cable };
+  }
+
+  const one = (itemId: string, paid = 0) => ({
+    lines: [{ itemId, qty: 1 }],
+    payments: paid === 0 ? [] : [cash(paid)],
+  });
+
+  const bring = async (saleId: string, itemId: string): Promise<number> =>
+    (
+      (await h.sales('returnSale', back(saleId, itemId), h.ownerId)) as {
+        amount: number;
+      }
+    ).amount;
+
+  test('costs nothing, and every rupiah comes back when all of it does', async () => {
+    const s = await sold(7420);
+    const swapped = await swap(back(s.sale.saleId, s.black), one(s.white));
+    expect(swapped).toMatchObject({ total: 15_000, left: 0 });
+    expect((await money(s.sale.saleId)).balance).toBe(0);
+    expect((await money(swapped.saleId)).balance).toBe(0);
+    expect(await drawer()).toBe(350_000);
+    // The LCD back breaks the paket: the glass stays at its own price.
+    expect(await bring(s.sale.saleId, s.lcd)).toBe(335_000);
+    expect(await bring(swapped.saleId, s.white)).toBe(15_000);
+  });
+
+  test('the new piece still belongs to the paket: back for money it is worth nothing', async () => {
+    const s = await sold(7421);
+    const swapped = await swap(back(s.sale.saleId, s.black), one(s.white));
+    // Swapped on, it still costs nothing.
+    const again = await swap(back(swapped.saleId, s.white), one(s.black));
+    expect(again).toMatchObject({ total: 15_000, left: 0 });
+    // For another product at the same price the saving is lost, as it is for money.
+    await expect(swap(back(again.saleId, s.black), one(s.other))).rejects.toBeInstanceOf(
+      DomainError,
+    );
+    expect(await bring(again.saleId, s.black)).toBe(0);
+    expect(await drawer()).toBe(350_000);
+  });
+
+  test('for another product the saving is lost, whatever the phone says', async () => {
+    const s = await sold(7422);
+    const other = await swap(back(s.sale.saleId, s.black), one(s.other, 15_000));
+    expect(other.total).toBe(15_000);
+    const [exchanged] = await ops('sales.sale_exchanged');
+    const kept = [{ itemId: s.black, by: s.other, qty: 1 }];
+    await expectRefused(
+      saleExchangeWhole(withPayload(exchanged!, { kept }), h.db),
+      'sales.refusal.wrongReturnAmount',
+    );
+  });
+});

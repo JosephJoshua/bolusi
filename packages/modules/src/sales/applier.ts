@@ -36,6 +36,7 @@ import type {
   CheckoutOpenedPayload,
   CheckoutOpenedPayloadV1,
   SaleRecordedPayload,
+  SaleExchangedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
   OrderWordLearnedPayload,
@@ -45,6 +46,7 @@ import type {
   OpeningAnsweredPayload,
   OpeningBonRecordedPayload,
   QuoteCancelledPayload,
+  QuoteDownPaidPayload,
   QuoteWrittenPayload,
   QuoteOrderedPayload,
   OrderLinkSetPayload,
@@ -342,6 +344,7 @@ export const salesReturnsTable: ProjectionTableManifest = {
     returned_by: 'text',
     returned_at: 'integer',
     exchange_sale_id: 'text',
+    kept: 'text',
   },
   primaryKey: ['id'],
   entityType: SALES_RETURN_ENTITY,
@@ -853,7 +856,8 @@ export const saleSettledApplier: Applier = async (db, op) => {
  * the sale of the goods taken instead when they were swapped.
  */
 export const saleReturnedApplier: Applier = async (db, op) => {
-  const payload = op.payload as unknown as SaleReturnedPayload & { readonly exchangeTo?: string };
+  const payload = op.payload as unknown as SaleReturnedPayload &
+    Partial<Pick<SaleExchangedPayload, 'exchangeTo' | 'kept'>>;
   const store = storeOf(op);
   await db
     .insertInto('salesReturns')
@@ -867,6 +871,7 @@ export const saleReturnedApplier: Applier = async (db, op) => {
       returnedBy: op.userId,
       returnedAt: op.timestamp,
       exchangeSaleId: payload.exchangeTo ?? null,
+      kept: payload.kept === undefined ? null : canonicalJson(payload.kept),
     })
     .execute();
   await db
@@ -1062,6 +1067,19 @@ export const salesQuoteLinesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const salesQuoteDownPaymentsTable: ProjectionTableManifest = {
+  columns: {
+    entry_id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    quote_id: 'text',
+  },
+  primaryKey: ['entry_id'],
+  entityType: SALES_QUOTE_ENTITY,
+  entityIdColumn: 'quote_id',
+  projectionVersion: 1,
+};
+
 export const salesOrderLinksTable: ProjectionTableManifest = {
   columns: {
     customer_id: 'text',
@@ -1240,6 +1258,23 @@ export const quoteCancelledApplier: Applier = async (db, op) => {
     .set({ cancelledBy: op.userId, cancelledAt: op.timestamp, cancelReason: reason })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+/** "Terima DP": which of the buyer's deposit payments were left for this quote. */
+export const quoteDownPaidApplier: Applier = async (db, op) => {
+  const { entryIds } = payloadOf<QuoteDownPaidPayload>(op);
+  await db
+    .insertInto('salesQuoteDownPayments')
+    .values(
+      entryIds.map((entryId) => ({
+        entryId,
+        tenantId: op.tenantId,
+        storeId: storeOf(op),
+        quoteId: op.entityId,
+      })),
+    )
+    .onConflict((oc) => oc.column('entryId').doNothing())
     .execute();
 };
 

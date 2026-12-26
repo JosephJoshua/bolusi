@@ -38,7 +38,7 @@ import {
 } from './machine.js';
 import { INVENTORY_OP } from '../inventory/constants.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
-import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
   documentBalance,
   documentTotal,
@@ -72,8 +72,8 @@ import {
 import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
-import { returnAmount, withinReturnDays } from './returns.js';
-import { returnDaysFrom, saleStandings, stillBilled } from './sale-ledger.js';
+import { returnAmount, sameProduct, withinReturnDays } from './returns.js';
+import { returnDaysFrom, saleStandings, saleSwaps, stillBilled } from './sale-ledger.js';
 import { pricesSince, sellPrice } from './pricing.js';
 import {
   openedTerms,
@@ -98,6 +98,7 @@ import type {
   OpeningBonRecordedPayload,
   QuoteWrittenPayload,
   QuoteOrderedPayload,
+  QuoteDownPaidPayload,
   OrderLinkSetPayload,
   CustomerKtpRecordedPayload,
 } from './operations.js';
@@ -113,7 +114,7 @@ import {
   paketSaving,
   paketVersionsSince,
   paketsSaving,
-  quotedPakets,
+  lentByQuote,
   salePaketsWithItems,
   type Paket,
   type PaketSetPayload,
@@ -186,6 +187,7 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'wrongLinkCode',
   'quoteNotAgreeable',
   'quoteClosed',
+  'downPaymentNotTheirs',
   'wrongNik',
   'ktpNotKept',
 ] as const);
@@ -739,7 +741,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   const quote =
     payload.quoteId == null
       ? null
-      : await quoteHeld(ctx, op, payload.quoteId, payload.customerId, since, openedAt);
+      : await quoteHeld(ctx, op, payload.quoteId, payload, since, openedAt);
   await requireListedLines(
     ctx,
     op,
@@ -953,7 +955,7 @@ async function quoteHeld(
   { db, unheard }: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   quoteId: string,
-  customerId: string | null,
+  { customerId, lines }: Pick<SaleRecordedPayload, 'customerId' | 'lines'>,
   since: number,
   /** When the cart was opened, for one paid by QR: the quote held then. */
   openedAt: number | null,
@@ -1005,8 +1007,7 @@ async function quoteHeld(
   );
   const discount = Number(quote.discount);
   return {
-    prices: new Map(terms.lines.map((line) => [line.itemId, line.unitPrice])),
-    pakets: quotedPakets(terms),
+    ...lentByQuote(terms, lines),
     discount,
     gross: Number(quote.total) + discount,
   };
@@ -1246,6 +1247,50 @@ export const quoteCancelledRule: Rule = async (op, { db }) => {
     throw refuse(refusal, {
       code: refusal === 'quoteCancelled' ? 'VALIDATION_FAILED' : 'INVALID_TRANSITION',
       details: { field: 'entityId', issue: 'no longer open' },
+    });
+  }
+};
+
+/**
+ * "Terima DP": payments standing on the deposit of the quote's own buyer, each left for one quote.
+ * A quote sold or withdrawn on another device meanwhile takes it too: the money is the buyer's
+ * Titipan either way, and it is in the drawer.
+ */
+export const quoteDownPaidRule: Rule = async (op, { db }) => {
+  const { entryIds } = payloadOf<QuoteDownPaidPayload>(op);
+  const quote = await db
+    .selectFrom('salesQuotes')
+    .select('customerId')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (quote === undefined) {
+    throw refuse('quoteNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: SALES_QUOTE_ENTITY, entityId: op.entityId },
+    });
+  }
+  const paid = await (db as unknown as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('id', 'in', entryIds)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('kind', '=', 'payment_received')
+    .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
+    .where('documentId', '=', quote.customerId)
+    .execute();
+  const taken = await db
+    .selectFrom('salesQuoteDownPayments')
+    .select('entryId')
+    .where('entryId', 'in', entryIds)
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+  if (new Set(paid.map((row) => row.id)).size !== entryIds.length || taken.length > 0) {
+    throw refuse('downPaymentNotTheirs', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'entryIds', issue: 'not payments on the buyer deposit, each named once' },
     });
   }
 };
@@ -1712,6 +1757,7 @@ export async function saleExchangeWhole(
 ): Promise<void> {
   const { saleId, exchangeTo } = op.payload as SaleExchangedPayload;
   await goodsBackWhole(op, db, saleId);
+  await requireKeptBySwap(op, db);
   const sale = await requireSale(db as Kysely<SalesDatabase> as unknown as Db, op, exchangeTo);
   const store = op.storeId ?? '';
   const money = db as Parameters<typeof documentTotal>[0];
@@ -1729,6 +1775,68 @@ export async function saleExchangeWhole(
     throw refuse('notPaid', {
       code: 'VALIDATION_FAILED',
       details: { field: 'payments', issue: 'the exchange did not pay the new sale' },
+    });
+  }
+}
+
+/**
+ * Pieces an exchange says keep their paket really came back, and as many of the same product were
+ * taken for them on the new sale at the price they had.
+ */
+async function requireKeptBySwap(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  const { saleId, exchangeTo, lines, kept } = op.payload as SaleExchangedPayload;
+  if (kept === undefined) return;
+  const sold = await (db as Kysely<SalesDatabase>)
+    .selectFrom('salesSaleLines')
+    .select(['saleId', 'itemId', 'qty', 'unitPrice'])
+    .where('saleId', 'in', [saleId, exchangeTo])
+    .where('tenantId', '=', op.tenantId)
+    .execute();
+  const products = new Map(
+    (
+      await (db as Kysely<InventoryDatabase>)
+        .selectFrom('inventoryItems')
+        .select(['id', 'productId'])
+        .where('tenantId', '=', op.tenantId)
+        .where(
+          'id',
+          'in',
+          kept.flatMap((one) => [one.itemId, one.by]),
+        )
+        .execute()
+    ).map((row) => [row.id, row.productId]),
+  );
+  const lineOf = (sale: string, itemId: string) =>
+    sold.find((line) => line.saleId === sale && line.itemId === itemId);
+  const qtyOf = (side: 'itemId' | 'by', itemId: string): number =>
+    kept.reduce((sum, one) => sum + (one[side] === itemId ? one.qty : 0), 0);
+  const wrong = kept.find(({ itemId, by }) => {
+    const back = lines.find((line) => line.itemId === itemId);
+    const taken = lineOf(exchangeTo, by);
+    return (
+      back === undefined ||
+      taken === undefined ||
+      qtyOf('itemId', itemId) > back.qty ||
+      qtyOf('by', by) > Number(taken.qty) ||
+      Number(lineOf(saleId, itemId)?.unitPrice) !== Number(taken.unitPrice) ||
+      !sameProduct(itemId, by, (id) => products.get(id) ?? null)
+    );
+  });
+  // Goods that make up a paket of their own save there, not in the one they replace a piece of.
+  const paket = await (db as Kysely<SalesDatabase>)
+    .selectFrom('salesSalePakets')
+    .select('paketId')
+    .where('saleId', '=', exchangeTo)
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (wrong !== undefined || paket !== undefined) {
+    throw refuse('wrongReturnAmount', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'kept', issue: 'not the same product at its price' },
     });
   }
 }
@@ -1911,11 +2019,15 @@ async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]):
     op.timestamp,
   );
   const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);
-  const amounts = standings.flatMap(({ left, pieces, amount }) =>
-    steps.map((step) =>
-      returnAmount({ total: sale.total, left, lines, pakets }, pieces, payload.lines, step, amount),
-    ),
-  );
+  const kept = (op.payload as Partial<SaleExchangedPayload>).kept ?? [];
+  const amounts: number[] = [];
+  for (const { left, pieces, amount: refunded, hidden } of standings) {
+    const swaps = await saleSwaps(db, op.tenantId, payload.saleId, hidden);
+    const now = { total: sale.total, left, lines, pakets, swaps };
+    for (const step of steps) {
+      amounts.push(returnAmount(now, pieces, payload.lines, step, refunded, kept));
+    }
+  }
   const amount = amounts.includes(payload.amount) ? payload.amount : amounts[0]!;
   if (payload.amount !== amount) {
     throw refuse('wrongReturnAmount', {

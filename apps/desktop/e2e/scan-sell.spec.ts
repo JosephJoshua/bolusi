@@ -132,6 +132,19 @@ for (const [width, height] of [
     await expect(pieces).toHaveValue('4');
     await check(`scanned-in-quantity-${size}`);
 
+    // Goods that come in a pack are counted by the pack: two of 10 are 20 pieces.
+    await search.fill('8992222053242');
+    await search.press('Enter');
+    const packed = page
+      .getByTestId(/^sales\.desk\.sell\.cart\.line\.[^.]+$/)
+      .filter({ hasText: 'Pak isi 10' });
+    await packed.getByText('Pak isi 10', { exact: true }).click();
+    await packed.getByRole('textbox').fill('2');
+    await expect(packed).toContainText('2 Pak = 20 pcs');
+    await packed.scrollIntoViewIfNeeded();
+    await check(`by-the-pack-${size}`);
+    await packed.getByRole('button', { name: /^Hapus/ }).click();
+
     // The whole sale on bon needs no way of paying.
     await page.getByTestId('sales.desk.sell.cart.customer').click();
     await page.getByTestId('sales.desk.sell.customers.search').fill('Agustina');

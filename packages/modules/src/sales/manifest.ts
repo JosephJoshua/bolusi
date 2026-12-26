@@ -27,6 +27,7 @@ import {
   salesOrderWordsTable,
   salesQuotesTable,
   salesQuoteLinesTable,
+  salesQuoteDownPaymentsTable,
   salesOrderLinksTable,
   salesCustomerKtpMarksTable,
   salesCustomerKtpsTable,
@@ -92,6 +93,8 @@ import {
   writeQuoteInput,
   cancelQuoteHandler,
   cancelQuoteInput,
+  takeQuoteDownPaymentHandler,
+  takeQuoteDownPaymentInput,
 } from './commands.js';
 import { nextQuoteNumberQuery, quoteQuery, quotesQuery } from './quotes.js';
 import { SALES_MODULE_ID, SALES_PERMISSION, SALES_TABLE } from './constants.js';
@@ -233,6 +236,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.openingAnswers]: salesOpeningAnswersTable,
       [SALES_TABLE.quotes]: salesQuotesTable,
       [SALES_TABLE.quoteLines]: salesQuoteLinesTable,
+      [SALES_TABLE.quoteDownPayments]: salesQuoteDownPaymentsTable,
       [SALES_TABLE.orderLinks]: salesOrderLinksTable,
       [SALES_TABLE.customerKtps]: salesCustomerKtpsTable,
       [SALES_TABLE.customerKtpMarks]: salesCustomerKtpMarksTable,
@@ -374,6 +378,11 @@ export const salesModuleManifest = {
       permission: P.sell,
       input: cancelQuoteInput,
       handler: cancelQuoteHandler,
+    },
+    takeQuoteDownPayment: {
+      permission: P.sell,
+      input: takeQuoteDownPaymentInput,
+      handler: takeQuoteDownPaymentHandler,
     },
   },
 

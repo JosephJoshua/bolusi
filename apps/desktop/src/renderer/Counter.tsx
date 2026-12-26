@@ -2152,6 +2152,12 @@ function CounterPages({
               documentPrinter={documentPrinter}
               onOpenPrinterSettings={setPrinterAsked}
               sellTo={page.sellTo ?? null}
+              onOpenSale={
+                showsSalesRecords
+                  ? (saleId, soldAt) =>
+                      jump(() => go({ kind: 'salesHistory', open: { saleId, soldAt } }))
+                  : undefined
+              }
             />
           </SalesRuntimeProvider>
         </InventoryRuntimeProvider>
