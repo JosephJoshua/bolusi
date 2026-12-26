@@ -3,7 +3,15 @@
 // by hand, and cancelling a mistake. The rules and the form state are the phone's (../forms.tsx);
 // only the layout differs.
 import { formatMoney, t } from '@bolusi/i18n';
-import { Banner, ChipGrid, ConfirmDialog, Segmented, Switch, TextField } from '@bolusi/ui-web';
+import {
+  Banner,
+  Button,
+  ChipGrid,
+  ConfirmDialog,
+  Segmented,
+  Switch,
+  TextField,
+} from '@bolusi/ui-web';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
@@ -26,6 +34,7 @@ import {
   type PayAccountChoice,
   percentFault,
   percentTyped,
+  statementFor,
   usePersonName,
   type PayUndo,
   type StoreRates,
@@ -234,10 +243,12 @@ export function KasbonDialog({
           onChange={form.setInstallmentDigits}
           testId={`${testId}.installment`}
         />
-        <p className="text-small text-text-muted" data-testid={`${testId}.plan`}>
-          {kasbonPlanText(form.current, form.plan)}
-        </p>
-        {tooMuch === null ? null : (
+        {/* A cut above the salary is not paid off that fast: the warning stands instead. */}
+        {tooMuch === null ? (
+          <p className="text-small text-text-muted" data-testid={`${testId}.plan`}>
+            {kasbonPlanText(form.current, form.plan)}
+          </p>
+        ) : (
           <div className="mt-1" data-testid={`${testId}.cutAboveSalary`}>
             <Banner tone="warning" message={tooMuch} />
           </div>
@@ -329,9 +340,12 @@ export function PayMonthDialog({
   name,
   at,
   onDone,
+  onPayInstead,
   onClose,
 }: TaskProps & {
   readonly statement: PayStatement;
+  /** An earlier month this one would close is paid first. */
+  readonly onPayInstead: (statement: PayStatement) => void;
   /** Who is paid, named in the title so the wrong person is never paid. */
   readonly name: string;
   readonly at: number;
@@ -360,9 +374,17 @@ export function PayMonthDialog({
           <Banner
             tone="warning"
             message={tpay('pay.payout.closes', {
-              open: monthText(form.closes),
+              open: monthText(form.closes.month),
               month: monthText(statement.month),
             })}
+            action={
+              <Button
+                label={tpay('pay.person.payMonth', { month: monthText(form.closes.month) })}
+                size="sm"
+                onClick={() => onPayInstead(statementFor(statement, form.closes!))}
+                data-testid={`${testId}.closes.action`}
+              />
+            }
           />
         </div>
       )}

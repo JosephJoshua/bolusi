@@ -324,18 +324,15 @@ describe('applyBundle — §5.3 merge & §5.2 minimization', () => {
     expect(await hasPendingVerifier(k, 'u-owner')).toBe(false);
   });
 
-  it('a PIN made here that the server answered without taking gives way to the server’s', async () => {
+  it('a PIN sent while an older bundle was on its way stays', async () => {
     const k = await open();
     await writeMeta(k, DEVICE_ID_META_KEY, REAL_DEVICE);
-    // Newer than the server's, and nothing waits to be sent: the server refused it.
-    await writeVerifier(
-      k,
-      'u-owner',
-      await verifier('222222', { timestamp: 5000, deviceId: REAL_DEVICE, seq: 7 }),
-    );
+    // The server took it after it read this bundle, so nothing waits to be sent.
+    const made = await verifier('222222', { timestamp: 5000, deviceId: REAL_DEVICE, seq: 7 });
+    await writeVerifier(k, 'u-owner', made);
     const servers = await verifier('111111', { timestamp: 1000, deviceId: NIL, seq: 0 });
     await applyBundle(k, bundle([mkUser('u-owner', servers)]));
-    expect((await readVerifier(k, 'u-owner'))?.hashB64).toBe(servers.hashB64);
+    expect((await readVerifier(k, 'u-owner'))?.hashB64).toBe(made.hashB64);
   });
 
   it('a deactivated user (pinVerifier null) loses their verifier row', async () => {

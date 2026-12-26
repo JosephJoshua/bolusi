@@ -663,7 +663,7 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
         return Promise.resolve({ userId, applied: false }); // server already has a newer verifier
       },
     };
-    const first = await drainPendingVerifiers(s.h.db, staleServer);
+    const first = await drainPendingVerifiers(s.h.db, staleServer, async () => {});
     expect(first[0]).toMatchObject({
       verifierRef: pending.verifierRef,
       sent: true,
@@ -676,7 +676,7 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
     ).toHaveLength(0);
 
     // Draining again sends nothing (no retry loop, no rollback).
-    const second = await drainPendingVerifiers(s.h.db, staleServer);
+    const second = await drainPendingVerifiers(s.h.db, staleServer, async () => {});
     expect(second).toHaveLength(0);
     expect(sent).toHaveLength(1);
   });
@@ -710,9 +710,9 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
         return Promise.resolve({ userId, applied: true });
       },
     };
-    await drainPendingVerifiers(s.h.db, flaky); // throws internally → stays queued
+    await drainPendingVerifiers(s.h.db, flaky, async () => {}); // throws internally → stays queued
     expect(await readPendingVerifiers(s.h.db)).toHaveLength(1);
-    const retry = await drainPendingVerifiers(s.h.db, flaky); // idempotent replay converges
+    const retry = await drainPendingVerifiers(s.h.db, flaky, async () => {}); // idempotent replay converges
     expect(retry[0]).toMatchObject({ sent: true, result: { applied: true } });
     expect(await readPendingVerifiers(s.h.db)).toHaveLength(0);
   });
@@ -736,7 +736,7 @@ describe('verifier-POST queue (api/02-auth §5.4)', () => {
           ? Promise.reject(new Error('HTTP 500'))
           : Promise.resolve({ userId, applied: true }),
     };
-    const outcomes = await drainPendingVerifiers(s.h.db, server);
+    const outcomes = await drainPendingVerifiers(s.h.db, server, async () => {});
     expect(outcomes.map((o) => [o.verifierRef, o.sent])).toEqual([
       [failing.verifierRef, false],
       [later.verifierRef, true],

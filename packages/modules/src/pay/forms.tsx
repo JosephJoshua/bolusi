@@ -793,14 +793,13 @@ export function statementFor(statement: PayStatement, unpaid: UnpaidMonth): PayS
  * The first unpaid month that paying this one closes: with PPh 21 on, December settles the year, so
  * a month of it still open can no longer be paid (`unpaidMonths`).
  */
-function closedBy(statement: PayStatement): string | null {
+function closedBy(statement: PayStatement): UnpaidMonth | null {
   if (!statement.taxOn || !settlesYear(statement.month)) return null;
   const year = statement.month.slice(0, 4);
   return (
     statement.unpaid
-      .map((one) => one.month)
-      .filter((month) => month.startsWith(year) && month < statement.month)
-      .sort()[0] ?? null
+      .filter(({ month }) => month.startsWith(year) && month < statement.month)
+      .sort((a, b) => a.month.localeCompare(b.month))[0] ?? null
   );
 }
 

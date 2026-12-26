@@ -260,7 +260,8 @@ export async function deletePendingVerifiers<DB>(db: Kysely<DB>, userId: string)
 export async function drainPendingVerifiers<DB>(
   db: Kysely<DB>,
   upload: PinVerifierUploadPort,
-  onRefused: () => Promise<void> = () => Promise.resolve(),
+  /** The server's own PIN must come back: the next bundle is asked for in full. */
+  onRefused: () => Promise<void>,
 ): Promise<DrainOutcome[]> {
   const outcomes: DrainOutcome[] = [];
   for (const item of await readPendingVerifiers(db)) {

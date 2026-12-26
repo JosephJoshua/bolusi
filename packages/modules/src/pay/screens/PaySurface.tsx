@@ -278,6 +278,8 @@ export function PaySurface({
       case 'payout':
         return (
           <PayMonthStep
+            key={view.statement.month}
+            onPayInstead={(statement) => setView({ ...view, statement })}
             chrome={chrome}
             statement={view.statement}
             name={name(view.userId)}

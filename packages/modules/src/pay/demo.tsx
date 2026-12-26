@@ -3,6 +3,7 @@
  * demo beside its ledger. Uses the module's own pure pieces (the payout figures, the commission on
  * a profit) and mirrors the rules closely enough that a reviewer sees the same flow and refusals.
  */
+import type { StaffAway } from '@bolusi/schemas';
 import { storeClock, storeDayOf, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
@@ -61,8 +62,8 @@ import type {
 } from './queries.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
-import type { MonthPay } from './bpjs-records.js';
-import { monthEnd, payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
+import { NO_MONTH_PAY, type MonthPay } from './bpjs-records.js';
+import { awayAllMonth, monthEnd, payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
 import { PAY_REFUSALS, payableMonth } from './rules.js';
 import {
   extrasFor,
@@ -211,10 +212,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       salary,
     );
   /** The salaries a month may be paid at, as `monthPays` reads them. */
+  const awayOf = (id: string): readonly StaffAway[] | undefined =>
+    (options.former ?? []).find((person) => person.id === id)?.away;
   const paysOf = (id: string, month: string): readonly MonthPay[] => {
+    if (awayAllMonth(awayOf(id), month)) return [NO_MONTH_PAY];
     const set = terms.get(id) ?? [];
     const now = set.at(-1);
-    if (now === undefined) return [];
+    if (now === undefined) return awayOf(id) === undefined ? [] : [NO_MONTH_PAY];
     const then = set.filter((one) => one.at < monthEnd(month)).at(-1) ?? now;
     return [...new Set([then.salary, now.salary])].map((salary) => ({
       salary,
@@ -574,6 +578,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const first = (terms.get(id) ?? [])[0];
     return {
       since: first === undefined ? null : storeDayOf(first.at),
+      away: awayOf(id),
+      owed: awayOf(id) !== undefined && commission(id).owed > 0,
       paid: payouts
         .filter((row) => row.userId === id && row.voidedAt === null)
         .map((row) => ({ month: row.month, paidOn: storeDayOf(row.createdAt) })),

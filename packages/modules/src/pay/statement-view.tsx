@@ -253,6 +253,8 @@ export function monthPayable(statement: PayStatement): boolean {
     figures.commission !== 0 ||
     figures.bonus !== 0 ||
     figures.pph21 !== 0 ||
+    // The store's own share is still to be recorded for someone paid no salary.
+    statement.bpjs.store !== 0 ||
     statement.extras.ids.length > 0
   );
 }

@@ -983,6 +983,11 @@ describe('a shift past midnight', () => {
     expect(ids(at(8, 0) + DAY)).toEqual([]);
     expect(openDays(back, at(0, 10) + DAY)).toEqual([]);
     expect(openDays(back, at(8, 0) + DAY)).toEqual([at(0, 5) + DAY]);
+    // Going home at 05.00 still ends the evening, and nothing opens the day after.
+    const early = december(readOf([...back, row('e', 'Ani', 'out', at(5, 0) + DAY)], over));
+    expect(early.map((one) => one.day)).toEqual(['2026-12-10']);
+    expect(early[0]!.people[0]).toMatchObject({ unclosed: false, lastOut: { id: 'e' } });
+    expect(ids(at(5, 0) + DAY)).toEqual(['i', 'o', 'b']);
     // Going home before that morning's clock in, and after the small hours, fits neither day.
     expect(clockProblem([...back, morning], { kind: 'out', at: at(7, 0) + DAY })).toBe(
       'clockBeforeIn',

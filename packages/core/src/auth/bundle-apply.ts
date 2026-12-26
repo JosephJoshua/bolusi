@@ -38,7 +38,7 @@ import {
   writeVerifier,
   type DirectoryGrantRow,
 } from './repo.js';
-import { deletePendingVerifiers, hasPendingVerifier } from './pin-flows.js';
+import { deletePendingVerifiers } from './pin-flows.js';
 import {
   assertVerifierInBounds,
   chooseEffectiveVerifier,
@@ -172,9 +172,8 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
  * phone keeps it. That PIN has not reached the server yet (its upload waits for the next contact);
  * deleting it would leave the person with no PIN anywhere.
  *
- * A PIN made here stands over the server's only while its upload waits. Once the server answered,
- * its own is the PIN, even when it did not take a newer one from here: that one would keep this
- * device apart from every other for good.
+ * A newer PIN made here stands over the server's: this bundle may have been read before it arrived.
+ * One the server refused is gone from here already (pin-flows.ts `drainPendingVerifiers`).
  *
  * And once the server has a PIN for the owner who enrolled this phone, their right to make their own
  * first PIN here ends (`FIRST_PIN_USER_META_KEY`), so it cannot outlive its purpose.
@@ -198,9 +197,7 @@ async function applyVerifiers<DB>(db: Kysely<DB>, bundle: DeviceBundle): Promise
     if (user.id === firstPinUser) await deleteMeta(db, FIRST_PIN_USER_META_KEY);
     assertVerifierInBounds(user.pinVerifier); // SEC-AUTH-01 — re-check on the device, defence in depth
     const existing = await readVerifier(db, user.id);
-    const answered =
-      existing?.asOf.deviceId === thisDevice && !(await hasPendingVerifier(db, user.id));
-    const winner = chooseEffectiveVerifier(answered ? null : existing, user.pinVerifier);
+    const winner = chooseEffectiveVerifier(existing, user.pinVerifier);
     if (winner !== null) {
       await writeVerifier(db, user.id, winner);
       keep.add(user.id);

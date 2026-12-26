@@ -85,7 +85,7 @@ import { settledExtras, standingThr, thrTermsAt } from './extras-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
 import { taxMonthAt, yearPayouts } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
-import { addMonths, PAYABLE_MONTHS_BACK } from './payday.js';
+import { addMonths, monthEnd, PAYABLE_MONTHS_BACK } from './payday.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
@@ -782,7 +782,9 @@ export const paidRule: Rule = async (op, ctx) => {
   // Someone who left is paid what still falls to them for a month they earned no salary in.
   const unsalaried =
     payload.salary === 0 &&
-    !(await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false }));
+    !(await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false })) &&
+    (set.length === 0 ||
+      (await ctx.goneSince?.(payload.userId, monthEnd(addMonths(payload.month, -1)))) !== false);
   // The month's own salary, or today's when it was changed since: anything between is a cut with a note.
   const most = Math.max(current, ...set);
   const least = unsalaried ? 0 : Math.min(current, ...set);

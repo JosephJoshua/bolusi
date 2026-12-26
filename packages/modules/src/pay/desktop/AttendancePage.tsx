@@ -162,7 +162,11 @@ function ClockToday({
       onSubmit={clock.done ? onClose : clock.clock}
       submitDisabled={phase !== 'idle' || today.status !== 'ready'}
       hint={phase === 'locating' ? tpay('pay.clock.locating') : null}
-      summary={<span className="text-small text-text-muted">{tpay('pay.clock.hintPc')}</span>}
+      summary={
+        clock.done ? undefined : (
+          <span className="text-small text-text-muted">{tpay('pay.clock.hintPc')}</span>
+        )
+      }
       testId={testId}
     >
       <QueryPanel query={today} onRetry={clock.retry}>

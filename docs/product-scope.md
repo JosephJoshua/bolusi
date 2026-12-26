@@ -1587,7 +1587,7 @@ Agreed with the owner on 2026-12-10.
   left, deactivated or moved, keeps their missing days and leave up to the day they left, and nothing
   after it. A clock is far by the store's spot when it was made, or by the present spot where that is
   nearer. A "Masuk" before 04.00 after a "Pulang" of the evening before, within 16 hours, is still
-  that evening. A day off is never late, also when it was set after they came in. A forgotten clock
+  that evening, and going home from it ends that evening until 06.00. A day off is never late, also when it was set after they came in. A forgotten clock
   someone asked for before they left can still be approved, and one of a day they worked still added.
 
 ## Bookings and the technician queue (2026-12-16)

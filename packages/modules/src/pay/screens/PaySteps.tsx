@@ -42,6 +42,7 @@ import {
   type PayAccountChoice,
   percentFault,
   percentTyped,
+  statementFor,
   usePersonName,
   type PayUndo,
   type StoreRates,
@@ -282,10 +283,12 @@ export function KasbonStep({
           onChange={form.setInstallmentDigits}
           testID={`${testID}.installment`}
         />
-        <Text style={styles.hint} testID={`${testID}.plan`}>
-          {kasbonPlanText(form.current, form.plan)}
-        </Text>
-        {tooMuch === null ? null : (
+        {/* A cut above the salary is not paid off that fast: the warning stands instead. */}
+        {tooMuch === null ? (
+          <Text style={styles.hint} testID={`${testID}.plan`}>
+            {kasbonPlanText(form.current, form.plan)}
+          </Text>
+        ) : (
           <View style={styles.warn}>
             <Banner variant="warning" message={tooMuch} testID={`${testID}.cutAboveSalary`} />
           </View>
@@ -393,6 +396,7 @@ export function PayMonthStep({
   name,
   at,
   onDone,
+  onPayInstead,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'pay.payout',
@@ -403,6 +407,8 @@ export function PayMonthStep({
   /** When the figures were read: commission is counted up to then. */
   readonly at: number;
   readonly onDone: (paid: number) => void;
+  /** An earlier month this one would close is paid first. */
+  readonly onPayInstead: (statement: PayStatement) => void;
 }): React.JSX.Element {
   const form = usePayMonthForm(statement, at, onDone);
   const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
@@ -434,9 +440,11 @@ export function PayMonthStep({
           <Banner
             variant="warning"
             message={tpay('pay.payout.closes', {
-              open: monthText(form.closes),
+              open: monthText(form.closes.month),
               month,
             })}
+            actionLabel={tpay('pay.person.payMonth', { month: monthText(form.closes.month) })}
+            onAction={() => onPayInstead(statementFor(statement, form.closes!))}
             testID={`${testID}.closes`}
           />
         </View>

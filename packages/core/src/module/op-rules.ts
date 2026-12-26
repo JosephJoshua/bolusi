@@ -64,6 +64,11 @@ export interface OpRuleContext<DB> {
    */
   heldUntilLeaving?(userId: string, permissionId: string): Promise<boolean>;
   /**
+   * Whether `userId` had stopped working in the op's store before `at` and has not come back.
+   * Absent on a device, whose screens go by the same dates from its staff list.
+   */
+  goneSince?(userId: string, at: number): Promise<boolean>;
+  /**
    * SHA-256 from the judging side's crypto port, for a value an op must have derived by hash (a
    * customer's status link code) rather than chosen.
    */

@@ -256,6 +256,11 @@ export async function checkRules(
           permissionId,
         }).allowed;
       },
+      goneSince: async (userId, at) => {
+        if (storeId === null) return false;
+        const last = (await departuresOf(db, userId, storeId)).at(-1);
+        return last !== undefined && last.returnedAt === null && last.leftAt < at;
+      },
       sha256: (data) => crypto.sha256(data),
       // The roles the user holds at this store by the server's directory; none for someone who
       // does not work here.

@@ -948,6 +948,8 @@ function PersonPane({
         />
       ) : task.kind === 'payout' ? (
         <PayMonthDialog
+          key={task.statement.month}
+          onPayInstead={(earlier) => setTask({ ...task, statement: earlier })}
           statement={task.statement}
           name={title}
           at={task.at}

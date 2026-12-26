@@ -252,9 +252,11 @@ function ClockToday({
             ) : null}
             {start === null ? null : <Text style={styles.muted}>{start}</Text>}
             {/* What clocking takes, said quietly: the button is the screen's one step. */}
-            <Text style={styles.caption} testID={`${testID}.hint`}>
-              {tpay('pay.clock.hint')}
-            </Text>
+            {clock.done ? null : (
+              <Text style={styles.caption} testID={`${testID}.hint`}>
+                {tpay('pay.clock.hint')}
+              </Text>
+            )}
           </View>
           {forgotten.asks.length === 0 ? null : (
             <Section title={tpay('pay.correction.mine')} testID={`${testID}.asks`}>

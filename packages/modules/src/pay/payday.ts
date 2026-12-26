@@ -105,18 +105,29 @@ export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
  * is the one to pay while it is unpaid, and stays the one shown once paid this month. A month
  * before their pay was first set owes them nothing, nor does one they spent away from the store:
  * then it is the running one, or the last they worked in for whoever has not come back. Commission
- * or a bonus that falls to someone gone after that month was paid is settled in the month due, with
- * no salary (`monthPays`).
+ * or a bonus that falls to someone gone after that month was paid is settled in the first month due
+ * since they left, with no salary (`monthPays`).
  */
 export function dueMonth(today: string, history: PayHistory): string {
+  const worked = workedMonthDue(today, history);
+  const isPaid = (month: string): boolean => history.paid.some((one) => one.month === month);
+  if (history.owed !== true || !isPaid(worked)) return worked;
+  const running = today.slice(0, 7);
+  return (
+    [dueByDay(today, history), addMonths(running, -1), running].find(
+      (month) => awayAllMonth(history.away, month) && !isPaid(month),
+    ) ?? worked
+  );
+}
+
+function workedMonthDue(today: string, history: PayHistory): string {
   const due = dueByDay(today, history);
   if (!awayAllMonth(history.away, due)) return due;
   const running = today.slice(0, 7);
   const worked = Array.from({ length: PAYABLE_MONTHS_BACK + 1 }, (_, back) =>
     addMonths(running, -back),
   ).find((month) => !awayAllMonth(history.away, month));
-  if (worked === undefined) return due;
-  return history.owed === true && history.paid.some((one) => one.month === worked) ? due : worked;
+  return worked ?? due;
 }
 
 function dueByDay(today: string, { since, paid }: PayHistory): string {
@@ -150,9 +161,10 @@ export function payMonthDue(
 ): PayMonthDue {
   const due = (id: string): string => dueMonth(today, histories.get(id) ?? NO_PAY_HISTORY);
   const month = active.map(due).reduce((a, b) => (b < a ? b : a), today.slice(0, 7));
-  const people = [...histories].map(([userId, { paid }]) => ({
+  const people = [...histories].map(([userId, { paid, owed }]) => ({
     userId,
-    month: paid.some((one) => one.month === month) ? month : due(userId),
+    // Someone gone who is still owed is not settled by the month they were paid with the rest.
+    month: owed !== true && paid.some((one) => one.month === month) ? month : due(userId),
   }));
   return { month, people };
 }

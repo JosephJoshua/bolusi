@@ -585,7 +585,11 @@ test('someone who left is paid their commission with no salary and no note', asy
   expect((await s.pushPc(5, only(0x21)))[0]).toBe('pay.refusal.salaryBelowTermsNote');
   await staffLeaves(s, 10);
   await pcReadsStaff(s, 20);
-  expect(await s.pushPc(30, only(0x22))).toEqual(ACCEPTED);
+  // A month they worked in is not closed at nothing in silence, though they left since.
+  expect((await s.pushPc(30, only(0x22)))[0]).toBe('pay.refusal.salaryBelowTermsNote');
+  const october = Math.ceil((Date.UTC(2024, 9, 3) - T0) / MINUTE);
+  const since = paid(0x23, 0, { month: '2024-10', commission: 150_000, paid: 150_000 });
+  expect(await s.pushPc(october, since)).toEqual(ACCEPTED);
   expect(await flags()).toEqual([]);
 });
 

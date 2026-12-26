@@ -11,6 +11,9 @@ const HOUR_MS = 3_600_000;
 /** Until 04.00 store time, going home closes the day before. */
 export const NIGHT_END_MS = 4 * HOUR_MS;
 
+/** Until 06.00 store time, whoever came back after midnight goes home from the day before. */
+const BACK_END_MS = 6 * HOUR_MS;
+
 /** A shift is never this long: a clock in still open after it was forgotten, not still running. */
 export const SHIFT_MAX_MS = 16 * HOUR_MS;
 
@@ -39,6 +42,18 @@ function stillOn(day: string, from: number, at: number): boolean {
   );
 }
 
+/**
+ * Whether going home at `outAt` ends the working day of the clock in before it. Whoever came back
+ * after midnight still ends that day until 06.00: later, they forgot, and the day begins anew.
+ */
+function goesHomeFrom(day: string, inAt: number, outAt: number): boolean {
+  const cameBack = storeDayOf(inAt) > day && storeDayOf(inAt) === storeDayOf(outAt);
+  return (
+    stillOn(day, inAt, outAt) ||
+    (cameBack && outAt > inAt && outAt - storeDayBounds(outAt).start < BACK_END_MS)
+  );
+}
+
 /** One person's clocks by working day, oldest day and clock first. */
 export function workDays<T extends ShiftClock>(
   clocks: readonly T[],
@@ -51,7 +66,8 @@ export function workDays<T extends ShiftClock>(
     // Going home belongs with the clock in before it, coming back with the going home before it.
     const before: Dated | null = clock.kind === 'out' ? lastIn : last?.kind === 'out' ? last : null;
     const day: string =
-      before !== null && stillOn(before.day, before.at, clock.at)
+      before !== null &&
+      (clock.kind === 'out' ? goesHomeFrom : stillOn)(before.day, before.at, clock.at)
         ? before.day
         : storeDayOf(clock.at);
     last = { kind: clock.kind, at: clock.at, day };
@@ -74,7 +90,7 @@ export function withWorkDay<T extends ShiftClock & { readonly userId: string }>(
 
 /**
  * The clocks of the working days from `from` until `to`, out of clocks read from the day before to
- * the small hours after (`shiftRange`).
+ * the early morning after (`shiftRange`).
  */
 export function clocksWithin<T extends ShiftClock & { readonly userId: string }>(
   clocks: readonly T[],
@@ -97,7 +113,7 @@ export function shiftRange({ from, to }: { readonly from: number; readonly to: n
   readonly from: number;
   readonly to: number;
 } {
-  return { from: from - 24 * HOUR_MS, to: to + NIGHT_END_MS };
+  return { from: from - 24 * HOUR_MS, to: to + BACK_END_MS };
 }
 
 /**
@@ -115,10 +131,11 @@ export function clocksNow<T extends ShiftClock & { readonly userId: string }>(
     .flatMap((own) => {
       const days = workDays(own);
       const now = days.get(today);
-      if (now !== undefined || !inNight(at)) return now ?? [];
+      if (now !== undefined) return now;
       const before = days.get(yesterday) ?? [];
       const last = before.at(-1);
-      return last !== undefined && (last.at >= start || shiftRunning(last, at, yesterday))
+      return last !== undefined &&
+        ((inNight(at) && last.at >= start) || shiftRunning(last, at, yesterday))
         ? before
         : [];
     })
@@ -127,7 +144,7 @@ export function clocksNow<T extends ShiftClock & { readonly userId: string }>(
 
 /** Whether someone whose last clock this is, of the working day `day`, is still at work at `at`. */
 export function shiftRunning(last: ShiftClock, at: number, day = storeDayOf(last.at)): boolean {
-  return last.kind === 'in' && (last.at === at || stillOn(day, last.at, at));
+  return last.kind === 'in' && (last.at === at || goesHomeFrom(day, last.at, at));
 }
 
 /** One person's working days that began before today and were never closed, oldest first. */
@@ -161,7 +178,7 @@ export function clockProblem(
   const ins = [...workDays(clocks)].flatMap(([of, own]) =>
     own.filter((clock) => clock.kind === 'in').map((clock) => ({ of, at: clock.at })),
   );
-  if (ins.some((clock) => stillOn(clock.of, clock.at, added.at))) return null;
+  if (ins.some((clock) => goesHomeFrom(clock.of, clock.at, added.at))) return null;
   return ins.some((clock) => clock.of === day) ? 'clockBeforeIn' : null;
 }
 

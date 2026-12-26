@@ -168,6 +168,19 @@ describe('someone who left, their last month paid', () => {
   });
 });
 
+test('someone paid commission only still has the store’s BPJS share to record', async () => {
+  const s = await shop(9709, '2026-04-05');
+  await s.set(0);
+  await s.h.pay('setBpjs', { on: true, rates: BPJS_DEFAULT_RATES }, s.h.ownerId);
+  expect(monthPayable(await s.read('2026-04'))).toBe(false);
+  await s.h.pay(
+    'setBpjsTerms',
+    { userId: s.h.technicianId, programmes: ['jkk'], wage: 3_000_000 },
+    s.h.storeOwnerId,
+  );
+  expect(monthPayable(await s.read('2026-04'))).toBe(true);
+});
+
 test('PTKP changed in January leaves December as the year ended', async () => {
   const s = await shop(9707, '2025-12-05');
   await s.set(12_000_000);
