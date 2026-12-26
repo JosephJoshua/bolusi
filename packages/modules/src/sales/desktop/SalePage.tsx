@@ -15,7 +15,6 @@ import {
   Segmented,
   StatePanel,
   TextArea,
-  TextField,
   Tooltip,
   type Crumb,
 } from '@bolusi/ui-web';
@@ -35,9 +34,10 @@ import { useEffect, useRef, useState } from 'react';
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { StockFigure } from '../../inventory/desktop/StockFigure.js';
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
-import { useSaleReceipt, type PrinterKind } from '../receipt-actions.js';
+import { usePrintsAlone, type PrinterKind } from '../paper-output.js';
+import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
-import { SameNumber } from './SameNumber.js';
+import { NewCustomerFields } from './NewCustomerFields.js';
 import { BonPanel } from './BonPanel.js';
 import { KtpDialog } from './CustomerKtp.js';
 import { OrderFillDialog } from './OrderFillDialog.js';
@@ -623,6 +623,7 @@ function DonePane({
   // The change, or what goods worth less leave of those brought back: handed over either way.
   const back = done.exchange?.cashBack ?? 0;
   const receipt = useSaleReceipt(done.saleId, printer, documents);
+  usePrintsAlone(done.saleId, receipt, printer);
   // It stands where the save was: the second press of a double one must not take the change away
   // before it is read. Then the cursor goes on it, unless it is already somewhere.
   const held = useJustOpened();
@@ -638,7 +639,7 @@ function DonePane({
           {tsales(done.exchange === null ? 'sales.done.title' : 'sales.exchange.saved')}
         </h2>
       </div>
-      <div className="flex flex-1 flex-col gap-4 px-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-1">
         <p className="tabular text-body text-text-muted">
           {tsales('sales.done.summary', {
             number: done.saleNumber,
@@ -1213,6 +1214,7 @@ function CartPane({
                 customerId={sale.customer.id}
                 customerName={sale.customer.name}
                 saleId={null}
+                onOpenSettings={onOpenSettings}
                 onClose={() => setPayingOld(false)}
               />
             ) : null}
@@ -1514,7 +1516,7 @@ function CustomerDialog({
     onClose();
   };
   const [adding, setAdding] = useState(false);
-  const form = useNewCustomer(sale, onClose);
+  const form = useNewCustomer(pick);
   const dialog = `${testId}.customers`;
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -1593,32 +1595,11 @@ function CustomerDialog({
           data-testid={`${dialog}.new`}
         >
           <ActionError errorCode={form.runner.errorCode} onDismiss={form.runner.clearError} />
-          <TextField
-            label={tsales('sales.customers.name')}
-            value={form.name}
-            onChange={(event) => form.setName(event.target.value)}
-            maxLength={200}
-            autoFocus
-            data-testid={`${dialog}.new.name`}
+          <NewCustomerFields
+            form={form}
+            holderAction={(name) => tsales('sales.customers.pickHolder', { name })}
+            testId={`${dialog}.new`}
           />
-          <TextField
-            label={tsales('sales.customers.phone')}
-            hint={tsales('sales.customers.phoneHint')}
-            error={form.phoneWrong ? tsales('sales.customers.phoneInvalid') : undefined}
-            value={form.phone}
-            onChange={(event) => form.setPhone(event.target.value)}
-            inputMode="tel"
-            maxLength={40}
-            data-testid={`${dialog}.new.phone`}
-          />
-          {form.holder === null ? null : (
-            <SameNumber
-              name={form.holder.name}
-              action={tsales('sales.customers.pickHolder', { name: form.holder.name })}
-              onAct={form.pickHolder}
-              testId={`${dialog}.new.sameNumber`}
-            />
-          )}
         </form>
       ) : (
         <>

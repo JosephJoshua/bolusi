@@ -13,6 +13,7 @@ import { changeCheckCopy, type ChangeCheck } from '../change-check.js';
 import { referenceRequired } from '../constants.js';
 import { tm } from '../i18n.js';
 import {
+  cashShortcuts,
   changeLooksWrong,
   lineKind,
   methodOffered,
@@ -255,6 +256,21 @@ export function PaymentLines({
                 )}
               </div>
             )}
+            {kind === 'cash' && !unpicked && offered && amount > 0 ? (
+              <div className="mt-2 flex">
+                <Segmented
+                  label={tm('money.pay.tendered')}
+                  size="sm"
+                  options={cashShortcuts(amount).map((shortcut) => ({
+                    value: shortcut.tendered,
+                    label: shortcut.label,
+                  }))}
+                  value={line.tendered}
+                  onChange={(typed) => set(line.key, { tendered: typed })}
+                  testId={`${id}.handed`}
+                />
+              </div>
+            ) : null}
             <div className="mt-2 flex items-center justify-between gap-3">
               {lines.length > 1 ? (
                 <Button

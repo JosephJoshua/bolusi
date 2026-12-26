@@ -116,6 +116,15 @@ export function ReceiptPrinterScreen({
               />
             )}
           </View>
+          {settings.printsAlone === null ? null : (
+            <SwitchRow
+              label={tsales('sales.receipt.alone')}
+              caption={tsales('sales.receipt.aloneHint')}
+              value={settings.printsAlone}
+              onValueChange={settings.setPrintsAlone}
+              testID={`${testID}.alone`}
+            />
+          )}
           {settings.opensDrawer === null ? null : (
             <SwitchRow
               label={tsales('sales.receipt.drawer')}

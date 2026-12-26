@@ -269,7 +269,10 @@ export function ReportsScreen({
           </View>
         )}
         {shown?.headline == null ? null : (
-          <CoachedView testID={`reports-headline-${shown.report}`}>
+          <CoachedView
+            testID={`reports-headline-${shown.report}`}
+            style={report.state.kind === 'loading' && styles.stale}
+          >
             <Text style={styles.compared}>{shown.headline.label}</Text>
             <Text style={styles.headline}>{shown.headline.cell.text}</Text>
             {shown.headline.cell.change === null ? null : (
@@ -278,7 +281,10 @@ export function ReportsScreen({
           </CoachedView>
         )}
         {shown === null ? null : (
-          <View style={styles.rangeBlock} testID="reports-range">
+          <View
+            style={[styles.rangeBlock, report.state.kind === 'loading' && styles.stale]}
+            testID="reports-range"
+          >
             <Text style={styles.range}>{shown.range}</Text>
             {dated === '' ? null : <Text style={styles.compared}>{dated}</Text>}
           </View>

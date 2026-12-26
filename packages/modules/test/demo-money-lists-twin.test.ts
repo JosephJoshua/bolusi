@@ -345,6 +345,21 @@ const STEPS: Steps<TwinStore> = {
       entryId: s['paid by card'].entryIds[1],
       outcome: 'missing',
     }),
+  'paid by QRIS': (w, s) =>
+    counter(w).run('receivePayments', {
+      document: { kind: 'customer_deposit', id: s['customer'].customerId, label: 'Uji Coba' },
+      payments: [110_000, 5_000, 7_000, 9_000].map((amount) => ({
+        account: `account:${s['qris'].accountId}`,
+        amount,
+      })),
+    }),
+  'QRIS found': (w, s) =>
+    owner(w).run('checkPayments', {
+      entryIds: s['paid by QRIS'].entryIds.slice(1, 3),
+      outcome: 'matched',
+    }),
+  'QRIS payment missing': (w, s) =>
+    owner(w).run('checkPayment', { entryId: s['paid by QRIS'].entryIds[3], outcome: 'missing' }),
   'paid by card later': (w, s) =>
     counter(w).run('receivePayments', {
       document: { kind: 'customer_deposit', id: s['customer'].customerId, label: 'Uji Coba' },
@@ -442,6 +457,8 @@ const STEPS: Steps<TwinStore> = {
 /** The made-up store has a card machine of its own; the steps add these two to both. */
 const testedMachine = (row: Readonly<Record<string, unknown>>) =>
   row['name'] === 'EDC uji' || row['name'] === 'EDC toko uji';
+
+const testedQris = (row: Readonly<Record<string, unknown>>) => row['name'] === 'QRIS uji';
 
 const of = 'money';
 const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
@@ -562,6 +579,28 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       s['card machine'] && {
         account: `account:${s['card machine'].accountId}`,
         settlementId: null,
+      },
+  },
+  qrisDays: { of, query: 'qrisDays', rows: testedQris },
+  'qrisDays, found': {
+    of,
+    query: 'qrisDays',
+    input: (w) => ({ matchedSince: today(w) }),
+    rows: testedQris,
+  },
+  qrisDayPayments: {
+    of,
+    query: 'qrisDayPayments',
+    input: (w, s) => s['qris'] && { account: `account:${s['qris'].accountId}`, day: today(w) },
+  },
+  'qrisDayPayments, found': {
+    of,
+    query: 'qrisDayPayments',
+    input: (w, s) =>
+      s['qris'] && {
+        account: `account:${s['qris'].accountId}`,
+        day: today(w),
+        matchedSince: today(w),
       },
   },
   openBalances: { of, query: 'openBalances' },

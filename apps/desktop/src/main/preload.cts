@@ -25,11 +25,13 @@ const bridge: DesktopBridge = {
     setPaper: (paper) => electron.ipcRenderer.invoke('printers:set-paper', paper),
     printRaw: (bytes, jobName) => electron.ipcRenderer.invoke('printers:raw', bytes, jobName),
     printPage: (html, paper) => electron.ipcRenderer.invoke('printers:page', html, paper),
+    pagePdf: (html, paper) => electron.ipcRenderer.invoke('printers:pdf', html, paper),
     chooseLabel: (printer) => electron.ipcRenderer.invoke('printers:choose-label', printer),
     printLabels: (bytes, jobName) => electron.ipcRenderer.invoke('printers:labels', bytes, jobName),
     chooseReceipt: (printer) => electron.ipcRenderer.invoke('printers:choose-receipt', printer),
     setReceiptWidth: (width) => electron.ipcRenderer.invoke('printers:receipt-width', width),
     setOpensDrawer: (on) => electron.ipcRenderer.invoke('printers:opens-drawer', on),
+    setReceiptPrintsAlone: (on) => electron.ipcRenderer.invoke('printers:receipt-prints-alone', on),
     printReceipt: (bytes, jobName) =>
       electron.ipcRenderer.invoke('printers:receipt', bytes, jobName),
     pulseDrawer: (bytes, jobName) => electron.ipcRenderer.invoke('printers:drawer', bytes, jobName),

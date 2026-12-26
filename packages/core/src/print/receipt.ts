@@ -2,6 +2,7 @@
 // two ways: ESC/POS bytes for the receipt printer, and an HTML page of the same rows for the system
 // print dialog, a PDF or a preview. The module builds the document with every string already in
 // the reader's language; this file owns no copy and no business rules.
+import { barcodeBitmap, barcodeSvg } from './barcode.js';
 import type { MonoBitmap } from './bitmap.js';
 import type { PrintAmountRow, PrintField, PrintImage } from './document.js';
 import { center, padLeft, padRight, toPrinterAscii, wrapText } from './text.js';
@@ -30,6 +31,8 @@ export interface ReceiptItem {
   readonly name: string;
   readonly detail: string;
   readonly amount: string;
+  /** A line under it, such as how long its warranty lasts. */
+  readonly note?: string | undefined;
 }
 
 export interface ReceiptDocument {
@@ -48,13 +51,16 @@ export interface ReceiptDocument {
   readonly totals: readonly PrintAmountRow[];
   /** Thanks and the return terms, centred. */
   readonly footer: readonly string[];
+  /** Printed last as a barcode, to scan the paper back to its record; left out when it has none. */
+  readonly barcode?: string | undefined;
 }
 
 export type ReceiptRow =
   | { readonly kind: 'text'; readonly text: string; readonly bold: boolean; readonly tall: boolean }
   | { readonly kind: 'rule' }
   | { readonly kind: 'blank' }
-  | { readonly kind: 'image'; readonly image: PrintImage };
+  | { readonly kind: 'image'; readonly image: PrintImage }
+  | { readonly kind: 'barcode'; readonly text: string };
 
 const text = (value: string, bold = false, tall = false): ReceiptRow => ({
   kind: 'text',
@@ -103,6 +109,10 @@ export function receiptRows(doc: ReceiptDocument, width: ReceiptWidth): ReceiptR
     for (const line of split(ascii(item.detail), ascii(item.amount), columns, '  ')) {
       rows.push(text(line));
     }
+    if (item.note !== undefined) {
+      for (const line of wrapText(ascii(item.note), columns - 2))
+        rows.push(text(padRight(`  ${line}`, columns)));
+    }
   }
   rows.push({ kind: 'rule' });
   for (const total of doc.totals) {
@@ -115,6 +125,11 @@ export function receiptRows(doc: ReceiptDocument, width: ReceiptWidth): ReceiptR
     rows.push({ kind: 'rule' });
     for (const line of doc.footer) centred(line);
   }
+  if (doc.barcode !== undefined) {
+    rows.push({ kind: 'blank' }, { kind: 'barcode', text: doc.barcode });
+    // Under it as text too, to type where a worn paper no longer scans.
+    centred(doc.barcode);
+  }
   return rows;
 }
 
@@ -123,6 +138,8 @@ const GS = 0x1d;
 const LF = 0x0a;
 /** Lines fed after the last row so it clears the cutter. */
 const FEED_BEFORE_CUT = 4;
+/** A barcode's bars, 8 mm tall. */
+const BARCODE_DOTS = 64;
 
 function pushAscii(value: string, out: number[]): void {
   for (let i = 0; i < value.length; i += 1) {
@@ -160,7 +177,7 @@ function rasterBytes(bitmap: MonoBitmap, maxDots: number, out: number[]): void {
 /**
  * The receipt as one ESC/POS job: reset, the rows in the standard font, a feed and a partial cut.
  * Only commands every ESC/POS clone takes: ESC @, ESC E (bold), GS ! (double height), ESC a
- * (alignment, for the logo), GS v 0 (raster image) and GS V (cut).
+ * (alignment, for pictures), GS v 0 (raster image: the logo and the barcode) and GS V (cut).
  */
 export function renderEscPos(doc: ReceiptDocument, width: ReceiptWidth): Uint8Array {
   const out: number[] = [ESC, 0x40];
@@ -176,6 +193,11 @@ export function renderEscPos(doc: ReceiptDocument, width: ReceiptWidth): Uint8Ar
       case 'image':
         if (row.image.mono !== null) rasterBytes(row.image.mono, RECEIPT_DOTS[width], out);
         break;
+      case 'barcode': {
+        const bars = barcodeBitmap(row.text, RECEIPT_DOTS[width], BARCODE_DOTS);
+        if (bars !== null) rasterBytes(bars, RECEIPT_DOTS[width], out);
+        break;
+      }
       case 'text':
         if (row.bold) out.push(ESC, 0x45, 1);
         if (row.tall) out.push(GS, 0x21, 0x01);
@@ -207,6 +229,7 @@ const LINE_HEIGHT_EM = 1.25;
 const PAGE_MARGIN_MM = 12;
 const LOGO_MM = 20;
 const LOGO_GAP_MM = 2;
+const BARCODE_MM = 8;
 
 /**
  * The same rows as a page the width of the roll, in a monospaced font sized so a row fills the
@@ -222,6 +245,7 @@ export function renderReceiptHtml(doc: ReceiptDocument, width: ReceiptWidth): st
   const lineMm = Number(fontMm) * LINE_HEIGHT_EM;
   const heightMm = rows.reduce((sum, row) => {
     if (row.kind === 'image') return sum + LOGO_MM + LOGO_GAP_MM;
+    if (row.kind === 'barcode') return sum + BARCODE_MM;
     return sum + (row.kind === 'text' && row.tall ? 2 : 1) * lineMm;
   }, PAGE_MARGIN_MM);
   // Never wider than tall, which a print dialog would turn on its side.
@@ -237,6 +261,8 @@ export function renderReceiptHtml(doc: ReceiptDocument, width: ReceiptWidth): st
           return SAFE_IMAGE.test(row.image.dataUri)
             ? `<div class="logo"><img src="${row.image.dataUri}" alt=""></div>`
             : '';
+        case 'barcode':
+          return barcodeSvg(row.text) ?? '';
         case 'text':
           return `<div class="r${row.bold ? ' b' : ''}${row.tall ? ' t' : ''}">${esc(row.text)}</div>`;
       }
@@ -249,6 +275,7 @@ html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 .r { white-space: pre; text-rendering: geometricPrecision; }
 .b { font-weight: 700; }
 .t { transform: scaleY(2); transform-origin: top; margin-bottom: ${String(LINE_HEIGHT_EM)}em; }
+.barcode { display: block; width: 100%; max-width: 48mm; height: ${String(BARCODE_MM)}mm; margin: 0 auto; }
 .logo { text-align: center; padding-bottom: ${String(LOGO_GAP_MM)}mm; }
 .logo img { max-width: 100%; max-height: ${String(LOGO_MM)}mm; display: block; margin: 0 auto; }
 </style></head><body><div class="receipt">${body}</div></body></html>`;
