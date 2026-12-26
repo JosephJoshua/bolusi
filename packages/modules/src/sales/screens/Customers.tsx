@@ -1608,7 +1608,7 @@ function EditStep({
           <ConfirmSheet
             title={tsales('sales.join.leaveTitle')}
             message={tsales('sales.join.leaveHint')}
-            confirmLabel={tsales('sales.join.confirm')}
+            confirmLabel={tsales('sales.join.leaveConfirm')}
             tone="primary"
             onConfirm={() => onJoin(form.phone.trim())}
             cancelLabel={tsales('sales.customerList.discard.keep')}
