@@ -21,6 +21,7 @@ import {
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { technicianLabel } from '../labels.js';
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { ticketStatus } from '../flows.js';
 import { tn } from '../i18n.js';
@@ -178,7 +179,7 @@ export function PhoneCheck({
                     const device = [row.deviceBrand, row.deviceModel]
                       .filter((part) => part !== '')
                       .join(' ');
-                    const holder = row.technicianName ?? tn('repair.ticket.unassigned');
+                    const holder = technicianLabel(row);
                     return (
                       <ListRow
                         key={row.id}

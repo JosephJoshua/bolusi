@@ -15,6 +15,7 @@ import {
   type BleError,
   type Characteristic,
   type Device,
+  type Service,
 } from 'react-native-ble-plx';
 
 /** How long a search looks before it lists what answered. */
@@ -93,9 +94,33 @@ async function ready(): Promise<BleManager> {
   return radio;
 }
 
-/** The characteristic a printer takes print data on: the first one that accepts writes. */
+/** The full form of a 16-bit Bluetooth id. */
+const uuid16 = (short: string): string => `0000${short}-0000-1000-8000-00805f9b34fb`;
+
+/** The services receipt printers take print data on, the usual ones for cheap 58 mm printers. */
+const PRINT_SERVICES: readonly string[] = [
+  uuid16('18f0'),
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  uuid16('ff00'),
+  uuid16('ffe0'),
+];
+/** What every device has beside its own work: its name, its links, about it, its battery. */
+const NOT_FOR_PRINTING: readonly string[] = ['1800', '1801', '180a', '180f'].map(uuid16);
+
+/**
+ * The characteristic a printer takes print data on: one that accepts writes, on a known print
+ * service first, and never on a service every device has, where a receipt would become its name.
+ */
 async function printChannel(device: Device): Promise<Characteristic> {
-  for (const service of await device.services()) {
+  const rank = (service: Service): number => {
+    const at = PRINT_SERVICES.indexOf(service.uuid.toLowerCase());
+    return at === -1 ? PRINT_SERVICES.length : at;
+  };
+  const services = (await device.services())
+    .filter((service) => !NOT_FOR_PRINTING.includes(service.uuid.toLowerCase()))
+    .sort((a, b) => rank(a) - rank(b));
+  for (const service of services) {
     for (const one of await service.characteristics()) {
       if (one.isWritableWithResponse || one.isWritableWithoutResponse) return one;
     }

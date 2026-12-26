@@ -35,6 +35,14 @@ describe('SyncChip a11y label derives from state (§6.3/§6.4)', () => {
     expect(r.get('ui.syncChip').props['accessibilityLabel']).toBe(LABELS[state]);
   });
 
+  test('with nowhere to open it only shows the state: no button to press', () => {
+    const chip = render(<SyncChip state="synced" accessibilityLabels={LABELS} />).get(
+      'ui.syncChip',
+    );
+    expect(chip.props['accessibilityLabel']).toBe(LABELS.synced);
+    expect([chip.props['accessibilityRole'], chip.props['onPress']]).toEqual(['image', undefined]);
+  });
+
   test('two states of the SAME map announce different labels — state-invariance cannot pass this', () => {
     const synced = render(
       <SyncChip state="synced" accessibilityLabels={LABELS} onPress={vi.fn()} />,

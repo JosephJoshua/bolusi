@@ -27,6 +27,7 @@ import {
   PURCHASING_RETURN_ENTITY,
   PURCHASING_RETURN_SETTLEMENT_ENTITY,
   RETURN_OUTCOMES,
+  bringsStock,
 } from '../constants.js';
 import { requireStandingAnswer } from './rules.js';
 import { answerStock } from './state.js';
@@ -187,7 +188,10 @@ export async function settleReturnHandler(
   if (credited !== (input.credit !== null)) {
     throw invalid('credit', credited ? 'the credit note is missing' : 'only for credited parts');
   }
-  if (credited && !ctx.colleagueHasPermission(ctx.userId, PURCHASING_PERMISSION.bills)) {
+  if (
+    !bringsStock(input.outcome) &&
+    !ctx.colleagueHasPermission(ctx.userId, PURCHASING_PERMISSION.bills)
+  ) {
     throw new DomainError('PERMISSION_DENIED', { permissionId: PURCHASING_PERMISSION.bills });
   }
   const settlementId = ctx.newId();
@@ -223,7 +227,7 @@ export async function settleReturnHandler(
       }),
     );
   }
-  if (input.outcome !== 'credited') {
+  if (bringsStock(input.outcome)) {
     for (const { kind, ...line } of answerStock(input.outcome, lines, found.lines)) {
       ops.push(
         stockReceivedOp(ctx, {
@@ -245,7 +249,7 @@ export const undoReturnAnswerInput = z
   .strict();
 
 /**
- * Undo an answer entered wrong, Diganti or Ditolak (owners): what it brought in leaves stock (or
+ * Undo an answer entered wrong, Diganti, Ditolak or Tidak ditagih (owners): what it brought in leaves stock (or
  * Rusak) again and the parts are out at the supplier, to be answered anew. The rules refuse it once
  * the parts moved on.
  */
@@ -257,7 +261,8 @@ export async function undoReturnAnswerHandler(
   const answer = found.settlements.find((row) => row.id === input.settlementId);
   const undone = found.undone.some((row) => row.id === input.settlementId);
   requireStandingAnswer(input.settlementId, answer, undone);
-  const lines = answerStock(answer.outcome, answer.lines, found.lines);
+  const unbilled = answer.outcome === 'unbilled';
+  const lines = unbilled ? [] : answerStock(answer.outcome, answer.lines, found.lines);
   return {
     // The parts leave stock first: the undo requires them (rules requireReversed).
     ops: [
@@ -271,7 +276,7 @@ export async function undoReturnAnswerHandler(
         type: PURCHASING_OP.returnAnswerVoided,
         entityType: PURCHASING_RETURN_SETTLEMENT_ENTITY,
         entityId: input.settlementId,
-        payload: { reason: input.reason },
+        payload: { reason: input.reason, ...(unbilled ? { unbilled: true } : {}) },
       }),
     ],
     result: { settlementId: input.settlementId },

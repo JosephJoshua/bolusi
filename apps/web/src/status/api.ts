@@ -3,6 +3,8 @@
 // out of a page customers load over mobile data.
 import type { PublicRepairStatus } from '@bolusi/schemas';
 
+import { fetchInTime } from '../in-time.js';
+
 export type StatusResult =
   | { readonly kind: 'found'; readonly status: PublicRepairStatus }
   | { readonly kind: 'notFound' }
@@ -15,7 +17,7 @@ export async function fetchStatus(
   fetcher: typeof fetch = fetch,
 ): Promise<StatusResult> {
   try {
-    const res = await fetcher(`/v1/public/status/${encodeURIComponent(code)}`, {
+    const res = await fetchInTime(fetcher, `/v1/public/status/${encodeURIComponent(code)}`, {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
     });
@@ -51,7 +53,8 @@ export async function answerPrice(
   fetcher: typeof fetch = fetch,
 ): Promise<PriceAnswerResult> {
   try {
-    const res = await fetcher(
+    const res = await fetchInTime(
+      fetcher,
       `/v1/public/status/${encodeURIComponent(code)}/prices/${encodeURIComponent(lineId)}`,
       {
         method: 'POST',

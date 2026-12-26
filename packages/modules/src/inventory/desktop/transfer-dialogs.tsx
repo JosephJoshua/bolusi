@@ -111,7 +111,11 @@ export function SendDialog({
       submitLabel={ti(asking ? 'inventory.request.form.send' : 'inventory.transfer.form.send')}
       onSubmit={send}
       submitDisabled={!ready || low.busy}
-      hint={sendBlocker(draft, asking) ?? sendConsequence(draft, asking, stores)}
+      hint={
+        sendBlocker(draft, asking) ??
+        (asking ? null : sending.asks(draft)) ??
+        sendConsequence(draft, asking, stores)
+      }
       size="lg"
       testId={testId}
     >

@@ -44,6 +44,8 @@ export interface PartDialogProps {
   readonly categoryId?: string | null | undefined;
   /** For a new item: the name searched for and not found. */
   readonly name?: string | undefined;
+  /** Added while it is being received: the delivery counts it in, so its stock is not asked too. */
+  readonly arriving?: boolean | undefined;
   readonly onClose: () => void;
   /** Saved; a new item opens beside the list, or joins the order it was added from. */
   readonly onDone: (itemId: string, name: string) => void;
@@ -60,11 +62,12 @@ export function PartDialog({
   optionOf,
   categoryId,
   name,
+  arriving,
   onClose,
   onDone,
   saveLabel,
 }: PartDialogProps): React.JSX.Element {
-  const form = useItemForm({ part, optionOf, categoryId, name });
+  const form = useItemForm({ part, optionOf, categoryId, name, arriving });
   const { optionField } = form;
   const catalog = useInventoryCatalog();
   const { draft, set, category, categories, fields, autoName, builtName, nameMissing } = form;
@@ -108,7 +111,10 @@ export function PartDialog({
       dirty={form.dirty}
       discard={discardCopy()}
       onClose={onClose}
-      submitLabel={saveLabel ?? ti('inventory.action.save')}
+      hint={form.asksName ? ti('inventory.form.nameAsk') : undefined}
+      submitLabel={
+        form.asksName ? ti('inventory.form.saveAnyway') : (saveLabel ?? ti('inventory.action.save'))
+      }
       onSubmit={() => save(false)}
       // Added from an order's search, the one item goes back to the order: no "Tambah lagi".
       secondary={
@@ -257,6 +263,11 @@ export function PartDialog({
           )}
         </div>
       )}
+      {form.nameNote === null ? null : (
+        <p className="text-small text-warning" role="status" data-testid={`${testId}.nameUsed`}>
+          {form.nameNote}
+        </p>
+      )}
       {form.options.length === 0 || nameMissing ? null : (
         <div data-testid={`${testId}.newItems`}>
           <p className="mb-1 text-small font-semibold text-text">
@@ -270,11 +281,6 @@ export function PartDialog({
             ))}
           </ul>
         </div>
-      )}
-      {form.nameNote === null ? null : (
-        <p className="text-small text-warning" role="status" data-testid={`${testId}.nameUsed`}>
-          {form.nameNote}
-        </p>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField

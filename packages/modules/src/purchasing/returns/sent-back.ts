@@ -31,7 +31,7 @@ export async function sentBackOf(
     .select(['r.orderId', 'l.itemId', (eb) => eb.fn.sum<number | string>('l.qty').as('qty')])
     .where('r.tenantId', '=', tenantId)
     .where('r.orderId', 'in', orderIds)
-    .where('s.outcome', '<>', 'credited')
+    .where('s.outcome', 'in', ['replaced', 'refused'])
     .groupBy(['r.orderId', 'l.itemId'])
     .execute();
   const came = new Map(back.map((row) => [`${row.orderId}:${row.itemId}`, Number(row.qty)]));

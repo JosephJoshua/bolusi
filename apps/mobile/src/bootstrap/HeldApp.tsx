@@ -11,7 +11,7 @@
 import { Shown } from '@bolusi/ui';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 
-import App, { type AppProps } from '../../App.js';
+import App, { type AppProps, type ShownPage } from '../../App.js';
 
 interface Person {
   readonly userId: string;
@@ -30,7 +30,7 @@ interface Slots {
   } | null;
   /** Whose held screens are in front again, until the ones made for this sign-in are ready. */
   readonly back: Person | null;
-  /** The last lock dropped what was open. */
+  /** The last lock dropped the page that was open. */
   readonly dropped: boolean;
 }
 
@@ -58,6 +58,26 @@ function whileLocked(props: AppProps): AppProps {
         }),
   };
 }
+
+/** Pages the shell leaves at any lock: a typed PIN or password, and the person's own pay. */
+const LEFT_AT_LOCK: ReadonlySet<ShownPage> = new Set<ShownPage>([
+  'changePin',
+  'changePassword',
+  'staffPins',
+  'ownPay',
+]);
+/** Pages drawn from what `whileLocked` takes off a shared phone. */
+const LEFT_ON_SHARED: ReadonlySet<ShownPage> = new Set<ShownPage>([
+  'chat',
+  'beranda',
+  'assistant',
+  'staff',
+  'roles',
+  'limits',
+  'stores',
+  'devices',
+  'aiLimits',
+]);
 
 export function HeldApp({
   keepsThroughLock,
@@ -89,6 +109,11 @@ export function HeldApp({
         : { userId: signedIn, props: live, keeps: keepsThroughLock && live.repair !== undefined };
   });
 
+  const page = useRef<ShownPage>('home');
+  const [onPageShown] = useState(() => (shown: ShownPage): void => {
+    page.current = shown;
+  });
+
   let now = slots;
   if (signedIn !== null) {
     if (now.held !== null) {
@@ -113,7 +138,9 @@ export function HeldApp({
         front: now.front + 1,
         held: { key: now.front, person, screens },
         back: null,
-        dropped: false,
+        dropped:
+          LEFT_AT_LOCK.has(page.current) ||
+          (person.props.ownPhone !== true && LEFT_ON_SHARED.has(page.current)),
       };
     } else if (!now.dropped && person.props.repair !== undefined) {
       now = { ...now, back: null, dropped: true };
@@ -132,7 +159,12 @@ export function HeldApp({
               </Shown>,
             ]),
         <Shown key={slots.front} when>
-          <App {...live} keepsThroughLock={keepsThroughLock} lockDropped={slots.dropped} />
+          <App
+            {...live}
+            keepsThroughLock={keepsThroughLock}
+            lockDropped={slots.dropped}
+            onPageShown={signedIn === null ? undefined : onPageShown}
+          />
         </Shown>,
       ]}
     </>

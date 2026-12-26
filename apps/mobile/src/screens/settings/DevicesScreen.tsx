@@ -146,7 +146,7 @@ export function DevicesScreen({
         setBusy(false);
         setNotice({
           tone: reason === 'offline' ? 'warning' : 'danger',
-          message: devicesFailureMessage(reason),
+          message: devicesFailureMessage(reason, 'block'),
         });
       },
     );

@@ -4,7 +4,12 @@
 // it. What a role may do is set through the role editor's switches (@bolusi/modules role-abilities),
 // and nothing else is taken. Online only, like every directory change: devices get the change with
 // their next bundle.
-import { abilitiesOf, normalizeRolePermissions, permissionsFor } from '@bolusi/modules';
+import {
+  abilitiesOf,
+  flipSwitches,
+  normalizeRolePermissions,
+  permissionsFor,
+} from '@bolusi/modules';
 import { CreateRoleReq, UpdateRoleReq } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { Hono } from 'hono';
@@ -198,6 +203,7 @@ export function createRolesRouter(deps: ServerDeps) {
           await withTenant(c, async (db) => {
             const acting = await resolveActingUser(c, db, deps.now());
             await requireMainOwner(db, acting);
+            // Read under the directory's lock, so switches flipped here meet another owner's.
             const role = await loadEditableRole(db, roleId);
             const changes: Record<string, unknown> = {};
 
@@ -209,8 +215,12 @@ export function createRolesRouter(deps: ServerDeps) {
               await requireFreeName(db, body.name, role.id);
               changes['name'] = body.name;
             }
-            if (body.permissionIds !== undefined) {
-              const permissionIds = normalizeRolePermissions(body.permissionIds);
+            const { switchOn = [], switchOff = [] } = body;
+            if (body.permissionIds !== undefined || switchOn.length + switchOff.length > 0) {
+              const permissionIds =
+                body.permissionIds === undefined
+                  ? flipSwitches(role.permissionIds, { on: switchOn, off: switchOff })
+                  : normalizeRolePermissions(body.permissionIds);
               if (permissionIds === null) {
                 throw new ApiError('VALIDATION_FAILED', {
                   field: 'permissionIds',

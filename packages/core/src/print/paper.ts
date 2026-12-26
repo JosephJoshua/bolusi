@@ -100,7 +100,11 @@ export interface TextGeometry {
   readonly pitch: Pitch;
   /** Characters per line. */
   readonly columns: number;
-  /** Characters skipped from the print head's leftmost position. */
+  /**
+   * Characters skipped from the print head's leftmost position. None on tractor-feed paper: the head
+   * starts past the punched strip already, and an 80-column printer (Epson LQ-310, LX-310) has no
+   * room for a margin and 80 columns.
+   */
   readonly leftMargin: number;
   readonly linesPerInch: LinesPerInch;
   /** Lines between perforations. */
@@ -132,7 +136,7 @@ export function textGeometry(paper: PaperSettings, linesPerInch: LinesPerInch = 
   return {
     pitch,
     columns: Math.floor(printable * cpi),
-    leftMargin: Math.round(margin * cpi),
+    leftMargin: paper.continuous ? 0 : Math.round(margin * cpi),
     linesPerInch,
     pageLines: Math.min(
       127,

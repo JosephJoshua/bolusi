@@ -4,7 +4,7 @@ import { FieldFrame, IconButton, ToggleChip, controlClass, useSelectOnFocus } fr
 import { Minus, Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import { limitText } from '../../screen-kit/index.js';
+import { useCountText } from '../../screen-kit/count-text.js';
 import { MAX_FIELD_VALUE } from '../categories.js';
 import { ti } from '../i18n.js';
 import { fitKey, fitLabel, useModelOptions, type ModelCatalog } from '../model-options.js';
@@ -215,9 +215,8 @@ export function ModelsPicker({
 }
 
 /**
- * A whole number with a step either side; typing works too. With `onInvalid`, anything typed that is
- * no number up to `max` (a scanned barcode, an emptied box) stays in the box and is reported, never
- * turned into the nearest number.
+ * A whole number with a step either side; typing works too. What a typed text means is
+ * `useCountText`'s: one that is no count up to `max` (a scanned barcode) holds the save back.
  */
 export function QtyField({
   label,
@@ -252,51 +251,24 @@ export function QtyField({
 }): React.JSX.Element {
   const id = useId();
   const select = useSelectOnFocus<HTMLInputElement>({});
-  // Which limit the last typed number was changed to, until the count changes again.
-  const [limited, setLimited] = useState<'most' | 'least' | null>(null);
-  const clamp = (n: number): number => Math.min(max, Math.max(min, n));
-  const step = (by: number): void => {
-    setLimited(null);
-    setEmptied(false);
-    onChange(clamp((value ?? min) + by));
-  };
-  // What is typed while it is no usable number; the value says the rest.
-  const [unusable, setUnusable] = useState('');
-  // Emptied to type another number: it stays empty until then, or shows the count again when left.
-  const [emptied, setEmptied] = useState(false);
-  const type = (text: string): void => {
-    const digits = text.replace(/\D/g, '');
-    setEmptied(onInvalid === undefined && digits === '');
-    if (onInvalid === undefined) {
-      // Nothing changes until another number is typed; left empty, the count shows again.
-      if (digits === '') return setLimited(null);
-      const wanted = Number(digits);
-      const next = clamp(wanted);
-      setLimited(wanted > next ? 'most' : wanted < next ? 'least' : null);
-      onChange(next);
-    } else if (digits === '' || digits !== text.trim() || Number(digits) > max) {
-      setUnusable(text);
-      onInvalid(text);
-    } else {
-      onChange(Math.max(min, Number(digits)));
-    }
-  };
+  const count = useCountText({ value, onChange, onInvalid, min, max });
+  const wrong = error ?? count.problem ?? undefined;
   return (
     <FieldFrame
       id={id}
       label={label}
-      // The limit says it better than a quiet "Dikirim 2" beside it.
-      hint={limited !== null && hintTone !== 'warning' ? undefined : hint}
+      // Why a number was changed says it better than a quiet "Dikirim 2" beside it.
+      hint={count.raised !== null && hintTone !== 'warning' ? undefined : hint}
       hintTone={hintTone}
-      error={error}
-      warning={limited === null ? undefined : limitText(limited === 'most' ? max : min, limited)}
+      error={wrong}
+      warning={count.raised ?? undefined}
       labelHidden={labelHidden}
     >
       <div className="flex items-center gap-2">
         <IconButton
           icon={Minus}
           label={ti('inventory.stepper.decrease')}
-          onClick={() => step(-1)}
+          onClick={() => count.onStep(-1)}
           disabled={value === null || value <= min}
           data-testid={`${testId}.decrease`}
         />
@@ -304,17 +276,17 @@ export function QtyField({
           id={id}
           autoFocus={autoFocus}
           inputMode="numeric"
-          value={emptied ? '' : value === null ? unusable : String(value)}
-          onChange={(event) => type(event.target.value)}
-          onBlur={() => setEmptied(false)}
+          value={count.text}
+          onChange={(event) => count.onChangeText(event.target.value)}
+          onBlur={count.onBlur}
           {...select}
-          className={`${controlClass(error !== undefined)} tabular h-9 max-w-32 text-right`}
+          className={`${controlClass(wrong !== undefined)} tabular h-9 max-w-32 text-right`}
           data-testid={testId}
         />
         <IconButton
           icon={Plus}
           label={ti('inventory.stepper.increase')}
-          onClick={() => step(1)}
+          onClick={() => count.onStep(1)}
           disabled={value !== null && value >= max}
           data-testid={`${testId}.increase`}
         />

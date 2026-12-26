@@ -84,7 +84,7 @@ test('the owners’ roles are listed as fixed and open nothing', async () => {
 });
 
 describe('a role’s switches', () => {
-  test('a switch brings what it needs, and saving sends the permissions behind them', async () => {
+  test('a switch brings what it needs, and saving sends the switches flipped', async () => {
     const { screen, props, press, on } = setup();
     await flush();
     press('roles-role-r-tech');
@@ -94,9 +94,8 @@ describe('a role’s switches', () => {
     press('roles-save');
     await flush();
     const [, change] = vi.mocked(props.onUpdate).mock.calls[0]!;
-    expect(change.permissionIds).toEqual(
-      expect.arrayContaining(['repair.discount', 'repair.quote_change', 'repair.work']),
-    );
+    expect(change.switchOn).toEqual(['repairDiscount', 'repairPrice']);
+    expect(change.switchOff).toBeUndefined();
     expect(textsIn(screen.get('roles-notice')).join(' ')).toContain(
       t('auth.roles.saved', { role: t('role.technician.name') }),
     );

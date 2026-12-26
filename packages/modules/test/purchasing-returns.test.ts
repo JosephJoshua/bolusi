@@ -634,7 +634,8 @@ describe('undoing an answer entered wrong', () => {
     await expectRefused(undo(h.managerId), 'PERMISSION_DENIED');
     await h.runInventory(
       'countStock',
-      { counts: [{ itemId, counted: 1 }], note: 'Hilang' },
+      // Of 7, one is missing: 2 are still there, but a wrong answer's pieces already left with it.
+      { counts: [{ itemId, counted: 6 }], note: 'Hilang' },
       h.storeOwnerId,
     );
     expect((await returned(h, returnId)).settlements).toMatchObject([{ reversible: false }]);

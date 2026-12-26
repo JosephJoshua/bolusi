@@ -99,7 +99,7 @@ describe('paper geometry', () => {
     expect(textGeometry(PAPER_PRESETS.continuous_full)).toEqual({
       pitch: 10,
       columns: 80,
-      leftMargin: 8,
+      leftMargin: 0,
       linesPerInch: 6,
       pageLines: 66,
     });
@@ -168,6 +168,37 @@ describe('text-mode layout', () => {
     ).toBe(true);
     // A continuation page says which document it belongs to.
     expect(pages[1]?.[1]).toMatch(/K7Q-0042 \(2\)$/);
+  });
+
+  it('never parts the totals across two forms, wherever the page ends', () => {
+    const totals = ['Total', 'Sudah dibayar', 'Sisa bayar'];
+    let long = 0;
+    for (let items = 20; items < 60; items += 1) {
+      const pages = textRows(
+        PAPER_PRESETS.continuous_full,
+        sampleDoc({
+          blocks: [
+            {
+              kind: 'amounts',
+              rows: Array.from({ length: items }, (_, i) => ({
+                label: `Barang ${i + 1}`,
+                amount: 'Rp 100.000',
+              })),
+              totals: totals.map((label) => ({ label, amount: 'Rp 950.000' })),
+            },
+            ...Array.from({ length: 40 }, () => ({ kind: 'paragraph' as const, text: 'Garansi' })),
+          ],
+          aside: [],
+        }),
+      );
+      if (pages.length > 1) long += 1;
+      const at = totals.map((label) =>
+        pages.findIndex((rows) => rows.some((r) => r.includes(`${label} `))),
+      );
+      expect(at, `${items} items`).not.toContain(-1);
+      expect(new Set(at).size, `${items} items`).toBe(1);
+    }
+    expect(long).toBeGreaterThan(20);
   });
 
   it('sets the money and terms beside the body on landscape paper, and under it on portrait', () => {
@@ -488,6 +519,15 @@ describe('HTML', () => {
     expect(html).toContain('Untuk pelanggan');
   });
 
+  it('names the document in the margin of every sheet, as text whatever it holds', () => {
+    const margin = (overrides: Partial<PrintDocument>) =>
+      /@bottom-right \{ content: "([^"]*)";/.exec(
+        renderHtml(sampleDoc(overrides), PAPER_PRESETS.a4),
+      )?.[1];
+    expect(margin({ title: 'NOTA', reference: 'K7Q 0042' })).toBe('NOTA \\b7  K7Q 0042');
+    expect(margin({ title: '"; } </style><b>', reference: 'x' })).not.toMatch(/[<>;{}/]/);
+  });
+
   it('escapes text and only embeds inline images', () => {
     const html = renderHtml(
       sampleDoc({
@@ -570,12 +610,12 @@ describe('a table to write in', () => {
     const long = lines.findIndex((line) => line.includes('Baterai Samsung'));
     expect(lines[long]).not.toContain('_');
     expect(lines[long + 1]).toMatch(/_{10}$/);
-    // Both sections share the columns: names start at the same place, under one set of labels.
+    // Both sections share the columns: names start at the same place, under the same labels on each form.
     const starts = new Set(
       lines.filter((l) => /^ *\d+ {2}BN/.test(l)).map((l) => l.indexOf('Baterai')),
     );
     expect(starts.size).toBe(1);
-    expect(lines.filter((l) => l.includes('Nama barang'))).toHaveLength(1);
+    expect(lines.filter((l) => l.includes('Nama barang'))).toHaveLength(pages.length);
     expect(lines).toContain('LCD');
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(geometry.columns);
     expect(pages.length).toBeGreaterThan(1);

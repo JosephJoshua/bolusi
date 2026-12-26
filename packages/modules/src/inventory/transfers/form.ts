@@ -193,6 +193,10 @@ export function unaskedLine(draft: SendDraft): SendLine | null {
 export const overRusakLine = (draft: SendDraft): SendLine | null =>
   draft.place === 'rusak' ? (draft.lines.find((line) => line.qty > line.onHand) ?? null) : null;
 
+/** Goods that leave more than the stock here holds; allowed, since a count can be behind. */
+export const overStockLines = (draft: SendDraft): readonly SendLine[] =>
+  draft.place === 'rusak' ? [] : draft.lines.filter((line) => line.qty > Math.max(0, line.onHand));
+
 export function canSend(draft: SendDraft): boolean {
   return (
     draft.toStoreId !== null &&

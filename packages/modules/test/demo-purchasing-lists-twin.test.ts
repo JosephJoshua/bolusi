@@ -476,6 +476,12 @@ const WATCHED: Readonly<Record<string, Read>> = {
   'getBill, cancelled': one('getBill', 'billId', 'second bill', 'billId'),
   orderBills: one('orderBills', 'orderId', 'draft', 'orderId'),
   supplierPayment: one('supplierPayment', 'paymentId', 'bill paid in part', 'paymentId'),
+  supplierPaymentGivenBack: one(
+    'supplierPaymentGivenBack',
+    'paymentId',
+    'bill paid in part',
+    'paymentId',
+  ),
   'supplierPayment, cancelled': one(
     'supplierPayment',
     'paymentId',
@@ -498,6 +504,13 @@ const WATCHED: Readonly<Record<string, Read>> = {
     'supplierId',
     'other supplier',
     'supplierId',
+  ),
+  'supplierConsignment, behind what is owed': one(
+    'supplierConsignment',
+    'supplierId',
+    'supplier',
+    'supplierId',
+    { since: 'unpaid' },
   ),
   'supplierConsignment, from the start': one(
     'supplierConsignment',

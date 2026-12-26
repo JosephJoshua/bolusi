@@ -45,6 +45,8 @@ describe('held work', () => {
     expect(heldKindOf('repair.ticket_opened')).toBe('repair');
     expect(heldKindOf('money.payment_received')).toBe('money');
     expect(heldKindOf('pay.advance_granted')).toBe('money');
+    expect(heldKindOf('pay.attendance_clocked')).toBe('attendance');
+    expect(heldKindOf('pay.clock_corrected')).toBe('attendance');
     expect(heldKindOf('sales.sale_recorded')).toBe('money');
     expect(heldKindOf('inventory.item_taken')).toBe('stock');
     expect(heldKindOf('purchasing.order_received')).toBe('stock');
@@ -93,7 +95,7 @@ describe('held work', () => {
     expect(line.value).toBe('2 catatan');
     expect(line.on).toBe('HP Kasir');
     expect(line.note).toBe('2 servisan');
-    expect(line.meta).toBe('Nonaktif hari ini 08.30');
+    expect(line.meta).toBe('Keluar dari toko ini hari ini 08.30');
     expect(heldLine(group(['repair.ticket_opened'], null), NOW).on).toBe('Perangkat tanpa nama');
   });
 });

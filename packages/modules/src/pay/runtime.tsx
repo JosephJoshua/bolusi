@@ -65,6 +65,8 @@ export interface PayRuntime extends PayPort, LiveSource {
   readonly location?: LocationAccess | undefined;
   /** The clocks the server flagged, which Absensi marks checked; absent where nobody checks. */
   readonly conflicts?: ConflictsPort | undefined;
+  /** Another store open for a visit: its money is given and taken there. */
+  readonly visiting?: boolean | undefined;
 }
 
 const PayRuntimeContext = createRuntimeContext<PayRuntime>('pay');

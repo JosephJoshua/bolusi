@@ -66,7 +66,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
   );
 
   const byId = useMemo(() => new Map(rows.map((row, i) => [row.id, read[i]])), [rows, read]);
-  const columns: GridColumn[] = entry.columns.map((column: BulkColumn) => {
+  const columns: GridColumn[] = entry.columns.map((column: BulkColumn, index) => {
     const list =
       column.kind === 'tags' ||
       column.kind === 'fits' ||
@@ -77,6 +77,7 @@ export function BulkAddPage({ onBack, onRegisterLeaveGuard }: BulkAddPageProps):
       label: column.label,
       aliases: column.aliases,
       width: WIDTH[column.kind],
+      pinned: index === 0,
       numeric: column.kind === 'stock' || column.kind === 'cost' || column.kind === 'price',
       multiple: list,
       maxLength: MAX_LENGTH[column.kind] ?? (column.kind === 'field' ? MAX_FIELD_VALUE : undefined),

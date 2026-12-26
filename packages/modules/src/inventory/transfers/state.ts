@@ -122,6 +122,39 @@ export const cameIn = (line: Pick<TransferLineState, 'arrived' | 'broken' | 'dam
 export const unanswered = (line: Pick<TransferLineState, 'missing' | 'broken'>): number =>
   Math.max(0, line.missing - line.broken);
 
+/** A report of broken pieces that was not taken back. */
+export interface StandingReport {
+  readonly id: string;
+  readonly at: number;
+  readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
+}
+
+/**
+ * How far the sending owner's decisions got through the reports of broken pieces. A decision covers
+ * so many pieces of a part, not one report, so the oldest report is answered first. `open`: none of
+ * its pieces are decided, so it can be taken back; `waits`: some still wait for the owner.
+ */
+export function reportProgress(
+  reports: readonly StandingReport[],
+  lines: readonly Pick<TransferLineState, 'itemId' | 'damaged' | 'charged'>[],
+): ReadonlyMap<string, { readonly open: boolean; readonly waits: boolean }> {
+  const decided = new Map(lines.map((line) => [line.itemId, line.damaged + line.charged]));
+  const oldestFirst = [...reports].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  return new Map(
+    oldestFirst.map((report) => {
+      let open = true;
+      let waits = false;
+      for (const { itemId, qty } of report.lines) {
+        const answered = Math.min(qty, decided.get(itemId) ?? 0);
+        decided.set(itemId, (decided.get(itemId) ?? 0) - answered);
+        if (answered > 0) open = false;
+        if (answered < qty) waits = true;
+      }
+      return [report.id, { open, waits }] as const;
+    }),
+  );
+}
+
 /** What can still be counted in of a part: sent, less what arrived whole or broken. */
 export const stillToCome = (
   line: Pick<TransferLineState, 'sent' | 'arrived' | 'broken' | 'damaged'>,

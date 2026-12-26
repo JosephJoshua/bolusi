@@ -1,5 +1,5 @@
 // "Catatan tertahan" in Perlu dicek (owner decision 2026-12-09): changes someone made
-// before they were deactivated or moved away, which reached the server only afterwards. The server
+// before they were deactivated or moved to another store, which reached the server only afterwards. The server
 // refused them and keeps them for the owner (server oplog/steps/departed.ts). Each person's changes
 // from one device are taken in ("Terima") or turned down ("Tolak") together, online, so a payment
 // and the servisan it belongs to are never split. Taken in, they are checked again by every rule
@@ -31,7 +31,7 @@ export interface HeldWorkPort {
 const HELD_REREAD_MS = 60_000;
 
 /** What a held change is about, by the module that wrote it. */
-export type HeldKind = 'repair' | 'money' | 'stock' | 'other';
+export type HeldKind = 'repair' | 'money' | 'stock' | 'attendance' | 'other';
 
 const KIND_OF_MODULE: Readonly<Record<string, HeldKind>> = {
   repair: 'repair',
@@ -41,9 +41,12 @@ const KIND_OF_MODULE: Readonly<Record<string, HeldKind>> = {
   inventory: 'stock',
   purchasing: 'stock',
 };
-const KIND_ORDER: readonly HeldKind[] = ['repair', 'money', 'stock', 'other'];
+const KIND_ORDER: readonly HeldKind[] = ['repair', 'money', 'stock', 'attendance', 'other'];
+/** Pay records of when someone works, not of money: absen, its corrections, days off, hours. */
+const ATTENDANCE_TYPE = /^pay\.(attendance|clock|leave|schedule)_/;
 
 export function heldKindOf(type: string): HeldKind {
+  if (ATTENDANCE_TYPE.test(type)) return 'attendance';
   return KIND_OF_MODULE[type.slice(0, type.indexOf('.'))] ?? 'other';
 }
 
@@ -86,7 +89,7 @@ export function heldLine(group: HeldWorkGroup, readAt: number): AttentionLine {
         : group.rolesChanged === true
           ? 'repair.attention.heldWork.rolesChanged'
           : 'repair.attention.heldWork.left',
-      // Inside the sentence: "Nonaktif kemarin 21.48", not "Kemarin".
+      // Inside the sentence: "Keluar dari toko ini kemarin 21.48", not "Kemarin".
       { time: inSentence(attentionTime(group.leftAt, readAt)) },
     ),
     tone: 'text',

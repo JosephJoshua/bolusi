@@ -9,7 +9,6 @@ import {
   AmountRow,
   Banner,
   color,
-  QuantityStepper,
   Rows,
   SegmentedControl,
   space,
@@ -21,10 +20,11 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
+import type { DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { OddCostNote } from '../../inventory/screens/OddCostNote.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -331,7 +331,6 @@ export function BillForm({
                     max={MAX_LINE_QTY}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
-                    limitLabel={limitText}
                     testID={`${testID}.line.${line.itemId}.qty`}
                   />
                   {pieces === null ? null : (

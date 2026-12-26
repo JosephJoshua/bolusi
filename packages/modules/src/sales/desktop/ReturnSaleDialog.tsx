@@ -8,6 +8,7 @@ import { QtyField } from '../../inventory/desktop/fields.js';
 import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { useToastScope } from '../../screen-kit/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { tsales } from '../i18n.js';
 import {
   pickedLine,
@@ -19,15 +20,26 @@ import {
 } from '../sale-return.js';
 import { ReturnStatus } from './CancelStatus.js';
 
-export function ReturnSaleDialog({
-  sale,
-  onClose,
-  testId,
-}: {
+interface ReturnSaleDialogProps {
   readonly sale: SaleReturn;
   readonly onClose: () => void;
   readonly testId: string;
-}): React.JSX.Element {
+}
+
+export function ReturnSaleDialog(props: ReturnSaleDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <ReturnSaleDialogFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function ReturnSaleDialogFrame({
+  sale,
+  onClose,
+  testId,
+}: ReturnSaleDialogProps): React.JSX.Element {
+  const unread = useHasUnread();
   const waiting = sale.status === 'waiting';
   // Another's ask is this person's to answer first: the pieces can be picked, not asked for.
   const held = waiting || sale.status === 'answerFirst';
@@ -69,7 +81,7 @@ export function ReturnSaleDialog({
             <Button
               label={returnActionLabel(sale)}
               variant="primary"
-              disabled={!sale.ready}
+              disabled={!sale.ready || unread}
               busy={sale.runner.busy}
               onClick={() => sale.run(onClose)}
               data-testid={`${testId}.primary`}

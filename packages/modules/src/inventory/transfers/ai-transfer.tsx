@@ -203,6 +203,7 @@ export function useTransferDraftForm(
   // Kept until the card has read the transfer back, so its button is never pressable in between.
   const [landed, setLanded] = useState(false);
   const sending = useSendTransfer(() => setLanded(true));
+  const asks = sending.asks(send);
   const [editing, setEditing] = useState(false);
   // What it held as its fields were opened, to go back to.
   const [before, setBefore] = useState(start);
@@ -242,9 +243,10 @@ export function useTransferDraftForm(
         : answersLine({ ...send, requestId: answers.id, requestedAt: answers.createdAt }, [
             { id: draft.toStoreId, name: draft.toStoreName },
           ]),
-    /** Goods that store asked for apart from this, else what the button does. */
+    /** What the press asks first, goods that store asked for apart from this, or what it does. */
     hint:
-      asked === undefined
+      asks ??
+      (asked === undefined
         ? ti('inventory.transfer.form.stockLeaves')
         : ti('inventory.transfer.ai.requested', {
             store: draft.toStoreName,
@@ -252,7 +254,8 @@ export function useTransferDraftForm(
               .filter((line) => askedFor(asked, line) > 0)
               .map((line) => line.name)
               .join(', '),
-          }),
+          })),
+    hintWarns: asks !== null || asked !== undefined,
     /** The request to send from instead. */
     requestId: asked?.id ?? null,
     ready: canSend(send),

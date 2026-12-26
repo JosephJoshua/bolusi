@@ -308,7 +308,7 @@ export async function requirePermission(
  * One change to the business-wide directory (its main owners, roles and stores) at a time, to the
  * end of the transaction: what a change checked still holds when it writes.
  */
-async function lockDirectory(db: TenantDb, tenantId: string): Promise<void> {
+export async function lockDirectory(db: TenantDb, tenantId: string): Promise<void> {
   await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`directory:${tenantId}`}, 0))`.execute(
     db,
   );

@@ -7,7 +7,6 @@ import { amountDigits, formatMoney } from '@bolusi/i18n';
 import {
   Banner,
   ListRow,
-  QuantityStepper,
   Rows,
   SegmentedControl,
   Text,
@@ -20,9 +19,10 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText, type DiscardGuard } from '../../screen-kit/index.js';
+import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -41,8 +41,6 @@ import {
   MAX_PAYMENT_REFERENCE,
   MAX_PURCHASING_NOTE,
   MAX_RETURN_REASON,
-  RETURN_OUTCOMES,
-  type ReturnOutcome,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
@@ -219,7 +217,6 @@ export function ReturnForm({
                     max={Math.max(1, returnLineMax(line))}
                     decreaseLabel={tp('purchasing.form.decrease')}
                     increaseLabel={tp('purchasing.form.increase')}
-                    limitLabel={limitText}
                     caption={
                       held === 0
                         ? tp('purchasing.return.form.noneHere')
@@ -467,9 +464,6 @@ export function SettleReturnStep({
   const form = useSettleReturn(row, onDone);
   const { draft } = form;
   const lines = openReturnLines(row);
-  const outcomes: readonly ReturnOutcome[] = RETURN_OUTCOMES.filter(
-    (outcome) => outcome !== 'credited' || form.canCredit,
-  );
 
   return (
     <FlowScreen
@@ -492,7 +486,7 @@ export function SettleReturnStep({
       <Section title={tp('purchasing.return.settle.outcome')} testID={`${testID}.outcome`}>
         {/* Each answer says what it does with the parts, so the choice is made knowing it. */}
         <Rows style={styles.bleed}>
-          {outcomes.map((outcome) => (
+          {form.outcomes.map((outcome) => (
             <ListRow
               key={outcome}
               primaryText={tp(OUTCOME_LABEL[outcome])}
@@ -568,7 +562,6 @@ export function SettleReturnStep({
                 max={line.open}
                 decreaseLabel={tp('purchasing.form.decrease')}
                 increaseLabel={tp('purchasing.form.increase')}
-                limitLabel={limitText}
                 caption={tp('purchasing.return.settle.open', { count: line.open })}
                 testID={`${testID}.line.${line.itemId}.qty`}
               />

@@ -20,7 +20,7 @@ export const DECLINED_BY_OWNER_REASON = 'core.refusal.declinedByOwner';
  * a rule after all. Its device's own pull carries it, so the change shows there as refused like any
  * other, no longer as waiting for the owner.
  */
-export const zHeldRefusal = z.strictObject({
+export const zHeldRefusal = z.object({
   opId: zUuid,
   code: z.string().min(1).max(64),
   reason: z.string().min(1).max(512),

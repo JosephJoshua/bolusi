@@ -6,7 +6,6 @@
  */
 import {
   PhotoSlot,
-  QuantityStepper,
   Rows,
   Text,
   TextButton,
@@ -18,7 +17,7 @@ import {
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText } from '../../../screen-kit/index.js';
+import { QuantityStepper } from '../../../screen-kit/screens/quantity-stepper.js';
 import { FlowScreen, type ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { ti, type InventoryKey } from '../../i18n.js';
 import { useReceiveTransfer } from '../../transfers/actions.js';
@@ -81,7 +80,6 @@ export function ReceiveTransferStep({
                 max={toCome}
                 decreaseLabel={ti('inventory.stepper.decrease')}
                 increaseLabel={ti('inventory.stepper.increase')}
-                limitLabel={limitText}
                 caption={receiveCaption(line, count)}
                 testID={`${testID}.line.${line.itemId}.qty`}
               />
@@ -94,7 +92,6 @@ export function ReceiveTransferStep({
                   max={count}
                   decreaseLabel={ti('inventory.stepper.decrease')}
                   increaseLabel={ti('inventory.stepper.increase')}
-                  limitLabel={limitText}
                   caption={brokenCaption(count, broken.of(line.itemId))}
                   testID={`${testID}.line.${line.itemId}.broken`}
                 />

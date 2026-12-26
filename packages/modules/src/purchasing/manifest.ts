@@ -52,6 +52,7 @@ import {
   supplierCreditQuery,
   paymentPartiesQuery,
   supplierRefundsQuery,
+  supplierPaymentGivenBackQuery,
   supplierPaymentQuery,
 } from './payments/queries.js';
 import {
@@ -335,6 +336,7 @@ export const purchasingModuleManifest = {
     billItems: billItemsQuery,
     orderBills: orderBillsQuery,
     supplierPayment: supplierPaymentQuery,
+    supplierPaymentGivenBack: supplierPaymentGivenBackQuery,
     paymentParties: paymentPartiesQuery,
     supplierCredit: supplierCreditQuery,
     supplierRefunds: supplierRefundsQuery,

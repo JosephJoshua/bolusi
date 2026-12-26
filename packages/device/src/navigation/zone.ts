@@ -124,9 +124,16 @@ export interface ZoneInput {
    * beside `device`. It is read INSIDE the `session === null` branch and AFTER `locked`/`pinFor`, so:
    * a revoked or unenrolled device still routes to the FORCED wizard at step 1 (device status is
    * terminal and beats everything), an idle lock beats it, and a pending PIN beats it. Anywhere
-   * earlier and setting this before a lock would render the wizard over a locked device.
+   * earlier and setting this before a lock would render the wizard over a locked device. The one lock
+   * that gives way is one nobody is left to open (`nobodyLeft`).
    */
   readonly reenrolling: boolean;
+  /**
+   * The people list was read and is empty: the last person who could sign in here was deactivated or
+   * moved to another store, which also locks the device. No PIN opens that lock and there is no one's
+   * session behind it, so re-enrolment is honoured over it.
+   */
+  readonly nobodyLeft: boolean;
   /**
    * A session is open and the user asked for the switcher — the voluntary quick-switch (PRD-011 §6.1;
    * api/02-auth §6.2/§6.3). This is the field task 124 could not add without redesigning the model:
@@ -167,9 +174,9 @@ export function resolveZone(input: ZoneInput): Zone {
     const mode: SwitcherMode = input.locked ? 'lock' : 'choose';
     if (input.pinFor !== null) return { kind: 'pin', userId: input.pinFor, mode };
     // Voluntary re-enrolment (task 168), reachable ONLY here: the device is `active` (status was
-    // checked first), no session is open, no lock ended one, and no PIN is pending. A lock therefore
-    // beats it — `mode` is already 'lock' in that case and the switcher-as-lock-screen wins below.
-    if (input.reenrolling && !input.locked) {
+    // checked first), no session is open and no PIN is pending. A lock someone here can open beats it:
+    // `mode` is already 'lock' in that case and the switcher-as-lock-screen wins below.
+    if (input.reenrolling && (!input.locked || input.nobodyLeft)) {
       return { kind: 'enrollment', revoked: false, voluntary: true };
     }
     return { kind: 'switcher', mode, origin: input.route };

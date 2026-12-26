@@ -132,10 +132,14 @@ export async function storeBalances(
   qctx: BalanceScope,
   supplierIds: readonly string[] | null = null,
   /**
-   * `withoutCredit`: read as if that credit note were voided, to judge voiding it. `beforeMs`: as
-   * the books stood then, for a report.
+   * `withoutCredit`, `withoutPayment`: read as if that credit note or payment were voided, to judge
+   * voiding it. `beforeMs`: as the books stood then, for a report.
    */
-  options: { readonly withoutCredit?: string; readonly beforeMs?: number } = {},
+  options: {
+    readonly withoutCredit?: string;
+    readonly withoutPayment?: string;
+    readonly beforeMs?: number;
+  } = {},
 ): Promise<Balances & { readonly bills: readonly BillToPay[] }> {
   if (supplierIds !== null && supplierIds.length === 0) {
     return {
@@ -188,6 +192,9 @@ export async function storeBalances(
   if (options.withoutCredit !== undefined) {
     creditQuery = creditQuery.where('id', '!=', options.withoutCredit);
   }
+  if (options.withoutPayment !== undefined) {
+    paymentQuery = paymentQuery.where('id', '!=', options.withoutPayment);
+  }
   const { beforeMs } = options;
   let refundQuery = qctx.db
     .selectFrom('purchasingRefunds')
@@ -230,6 +237,14 @@ export async function storeBalances(
     })),
   ];
   return { ...allocate(bills, payments), bills };
+}
+
+/**
+ * Whether cancelling a payment takes away credit the supplier already gave back: `without` it,
+ * less credit is left than nothing, and less than is left `now`.
+ */
+export function takesCreditGivenBack(now: number, without: number): boolean {
+  return without < 0 && without < now;
 }
 
 /** One supplier's Titip jual at a store: what the pieces gone come to, and what was paid for them. */

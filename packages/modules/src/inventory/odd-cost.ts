@@ -3,16 +3,14 @@
 // the owner (server sync/inventory-conflicts.ts), both by the rule here. Never refused: prices do
 // jump.
 import type { QueryContext, QueryPage, ReadonlyProjectionDb } from '@bolusi/core';
+import type { ExpressionBuilder } from 'kysely';
 import { z } from 'zod';
 
 import { userNames } from '../shared/user-names.js';
-import { INVENTORY_PERMISSION } from './constants.js';
+import { FAR_TIMES, INVENTORY_PERMISSION, MAX_PRICED_LINES } from './constants.js';
 import type { InventoryDatabase } from './schema.js';
 
 type Db = ReadonlyProjectionDb<InventoryDatabase>;
-
-/** How many times the last price, or how small a part of it, is asked about. */
-const FAR_TIMES = 2;
 
 export function costFar(cost: number, last: number): boolean {
   return last > 0 && (cost >= FAR_TIMES * last || cost * FAR_TIMES <= last);
@@ -35,9 +33,25 @@ const priceTyped = (movement: {
   movement.kind === 'counted' ||
   (movement.kind === 'received' && movement.useKind === 'purchase_receipt');
 
+/** Not a movement of a delivery taken back since: recorded by mistake, it never was one. */
+const stands = (
+  eb: ExpressionBuilder<InventoryDatabase & { m: InventoryDatabase['inventoryMovements'] }, 'm'>,
+) =>
+  eb.not(
+    eb.exists(
+      eb
+        .selectFrom('inventoryMovements as undone')
+        .select('undone.id')
+        .whereRef('undone.tenantId', '=', 'm.tenantId')
+        .whereRef('undone.itemId', '=', 'm.itemId')
+        .whereRef('undone.useId', '=', 'm.useId')
+        .where('undone.kind', '=', 'reversed'),
+    ),
+  );
+
 /**
  * What a piece of each item cost this store at its last priced delivery (or Modal awal), before
- * `before` when given. A delivery recorded by mistake never was one.
+ * `before` when given.
  */
 export async function lastCostsOf(
   db: Db,
@@ -56,19 +70,7 @@ export async function lastCostsOf(
     .where('m.tenantId', '=', scope.tenantId)
     .where('m.storeId', '=', scope.storeId)
     .where('m.itemId', 'in', [...itemIds])
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('inventoryMovements as undone')
-            .select('undone.id')
-            .whereRef('undone.tenantId', '=', 'm.tenantId')
-            .whereRef('undone.itemId', '=', 'm.itemId')
-            .whereRef('undone.useId', '=', 'm.useId')
-            .where('undone.kind', '=', 'reversed'),
-        ),
-      ),
-    )
+    .where(stands)
     .execute();
   const latest = new Map<string, Moment>();
   for (const row of rows.filter(priceTyped)) {
@@ -102,7 +104,7 @@ export interface OddCostRow {
   readonly typedAt: number;
 }
 
-/** Of these priced movements, the ones whose price stands far from the one before it. */
+/** Of these priced movements still standing, those whose price is far from the one before it. */
 export async function oddCostsOf(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
@@ -120,6 +122,7 @@ export async function oddCostsOf(
     .where('m.tenantId', '=', scope.tenantId)
     .where('m.storeId', '=', scope.storeId)
     .where('m.id', 'in', [...movementIds])
+    .where(stands)
     .execute();
   const out: OddCostRow[] = [];
   for (const row of rows.filter(priceTyped)) {
@@ -152,7 +155,7 @@ const scopeOf = (qctx: Qctx) => ({ tenantId: qctx.tenantId, storeId: qctx.storeI
 
 export const lastCostsInput = z
   .object({
-    itemIds: z.array(z.string().min(1)).max(200),
+    itemIds: z.array(z.string().min(1)).max(MAX_PRICED_LINES),
     /** The delivered part being priced: only what came before it counts. */
     beforeMovementId: z.string().min(1).nullable().default(null),
   })

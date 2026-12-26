@@ -8,7 +8,7 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { paperDate } from '../screen-kit/paper-dates.js';
 
-import type { SupplierConsignmentRow } from './consignment/queries.js';
+import type { ConsignmentItemRow, SupplierConsignmentRow } from './consignment/queries.js';
 import { tp } from './i18n.js';
 
 export interface StatementInput {
@@ -50,6 +50,39 @@ export function statementMoneyLines(money: NonNullable<SupplierConsignmentRow['m
   ];
 }
 
+/** Pieces gone, by how: missing ones (at a count, or on a Kiriman) are never called sold. */
+export function piecesGone(item: Pick<ConsignmentItemRow, 'gone' | 'missing'>): {
+  readonly sold: number;
+  readonly lost: number;
+} {
+  const gone = item.gone ?? 0;
+  const lost = Math.min(gone, Math.max(0, item.missing ?? 0));
+  return { sold: gone - lost, lost };
+}
+
+/** What the pieces gone come to: sold, or lost at the store, which it owes for as well. */
+function goneLine(item: ConsignmentItemRow, rupiah: number): string {
+  const { sold, lost } = piecesGone(item);
+  const amount = formatMoney(rupiah);
+  if (sold > 0 && lost > 0) {
+    return tp('purchasing.consignment.message.soldLost', { qty: sold, lost, amount });
+  }
+  const qty = sold + lost;
+  // Pieces that went at more than one payout: the sum says it.
+  if (item.payout === null || qty * item.payout !== rupiah) {
+    return tp(
+      lost > 0
+        ? 'purchasing.consignment.message.lostMixed'
+        : 'purchasing.consignment.message.soldMixed',
+      { qty, amount },
+    );
+  }
+  return tp(
+    lost > 0 ? 'purchasing.consignment.message.lost' : 'purchasing.consignment.message.sold',
+    { qty, price: formatMoney(item.payout), amount },
+  );
+}
+
 export function statementMessage(input: StatementInput): string {
   const { statement } = input;
   const store = input.storeName?.trim() ?? '';
@@ -81,17 +114,7 @@ export function statementMessage(input: StatementInput): string {
               qty: -gone,
               amount: formatMoney(-amount),
             })
-          : item.payout !== null && gone * item.payout === amount
-            ? tp('purchasing.consignment.message.sold', {
-                qty: gone,
-                price: formatMoney(item.payout),
-                amount: formatMoney(amount),
-              })
-            : // Pieces went at more than one payout: the sum says it.
-              tp('purchasing.consignment.message.soldMixed', {
-                qty: gone,
-                amount: formatMoney(amount),
-              }),
+          : goneLine(item, amount),
     );
     if (item.takenBack > 0) {
       lines.push(tp('purchasing.consignment.message.takenBack', { qty: item.takenBack }));

@@ -67,6 +67,7 @@
     "categoryInvalid": "Kolom atau format nama kategori ini belum benar.",
     "optionInvalid": "Pilih kategori dengan kolom stok per pilihan, lalu isi satu nilainya.",
     "optionTaken": "Barang ini sudah punya pilihan tersebut.",
+    "optionsNeedField": "Barang ini punya pilihan, seperti warna. Kategori tujuan harus punya kolom stok per pilihan yang sama.",
     "wrongSource": "Data pesanan tidak sesuai.",
     "transferNotFound": "Kiriman ini tidak ditemukan di toko ini.",
     "transferMismatch": "Data kiriman tidak sesuai.",
@@ -104,7 +105,7 @@
     "notCounted": "Harga modal awal hanya untuk stok hasil hitung.",
     "openingCostTaken": "Barang ini sudah punya modal di toko ini.",
     "openingCostSentOn": "Barang sudah dikirim atau diretur dengan modal lama. Modal awal tidak bisa diubah.",
-    "stockMovedOn": "Sebagian barang sudah keluar. Penerimaan tidak bisa dibatalkan.",
+    "stockMovedOn": "Sebagian barang sudah keluar atau kurang saat dihitung. Penerimaan tidak bisa dibatalkan.",
     "notReversed": "Barang dari penerimaan ini belum dikeluarkan dari stok.",
     "alreadyVoided": "Penerimaan ini sudah dibatalkan.",
     "priceAfterArrival": "Barang sudah diterima. Harga kirim tidak bisa diubah.",
@@ -221,7 +222,9 @@
     "optionsNames": "Barang yang dibuat",
     "nameUsed": "“{name}” sudah ada di daftar. Untuk menambah stoknya, buka barang itu.",
     "barcodeShared": "Semua pilihan mendapat barcode ini. Saat dipindai, pilih salah satunya.",
-    "productName": "Nama produk"
+    "productName": "Nama produk",
+    "nameAsk": "Nama ini sudah ada di daftar. Tetap simpan?",
+    "saveAnyway": "Tetap simpan"
   },
   "count": {
     "title": "Koreksi stok",
@@ -530,7 +533,9 @@
     "far": "Harga lama {amount}. Periksa lagi.",
     "doubtful": "{count} harga perlu diperiksa",
     "noCost": "Belum ada",
-    "repeated": "{names} ada lebih dari sekali dengan harga berbeda, jadi dilewati."
+    "repeated": "{names} ada lebih dari sekali dengan harga berbeda, jadi dilewati.",
+    "unknownColumns": "Kolom {names} tidak dikenal, jadi dilewati.",
+    "needsHeadings": "Belum ada harga yang masuk. Beri judul di baris pertama, misalnya “Nama” dan “Harga Umum”, lalu tempel lagi."
   },
   "transfer": {
     "section": "Kiriman",
@@ -538,7 +543,7 @@
       "new": "Kirim ke toko lain",
       "open": "Berjalan",
       "all": "Semua",
-      "emptyOpen": "Semua kiriman sudah selesai.",
+      "emptyOpen": "Tidak ada kiriman yang berjalan.",
       "emptyAll": "Belum ada kiriman antar toko.",
       "to": "Ke {store}",
       "from": "Dari {store}",
@@ -614,6 +619,8 @@
       "send": "Kirim",
       "pickFirst": "Pilih toko tujuan dan barang dulu.",
       "stockLeaves": "Stok toko ini langsung berkurang.",
+      "overAsk": "Stok {name} di sini {onHand}. Benar kirim {count}? Tekan lagi untuk mengirim.",
+      "overAskMany": "{count} barang melebihi stok di sini. Sudah benar? Tekan lagi untuk mengirim.",
       "goesTo": "Dikirim ke {store}. Stok toko ini langsung berkurang."
     },
     "receive": {
@@ -710,7 +717,7 @@
     "broken": {
       "chip": "Ada yang rusak",
       "add": "Ada yang rusak",
-      "remove": "Hapus catatan rusak",
+      "remove": "Tidak ada yang rusak",
       "qty": "Rusak",
       "rest": "{count} masuk ke stok",
       "all": "Semua rusak, tidak masuk ke stok",
@@ -860,6 +867,7 @@
       "countedBy": "Dihitung {name}",
       "recount": "Hitung ulang",
       "notYou": "Dihitung ulang oleh orang lain",
+      "undecided": "{count} rusak dari Kiriman belum diputuskan. Jangan ikut dihitung.",
       "empty": "Tidak ada barang yang cocok.",
       "nothing": "Tidak ada barang untuk dihitung.",
       "hint": "Tekan Enter untuk simpan dan lanjut",
@@ -922,7 +930,9 @@
       "action": "Setujui",
       "title": "Setujui opname",
       "missingAsZero": "Jadikan 0 stok yang belum dihitung",
-      "missingAsZeroCaption": "{count} barang belum dihitung dan masih ada stok. Jika dipilih, stoknya jadi 0.",
+      "missingAsZeroCaption": "Jika dipilih, semuanya jadi 0.",
+      "leftStock": "{count} barang belum dihitung dan masih ada stok.",
+      "leftRusak": "Rusak pada {count} barang belum dihitung.",
       "adjust": "{count} barang disesuaikan ke hasil hitung.",
       "adjustNone": "Tidak ada selisih. Stok tetap.",
       "note": "Catatan (opsional)",
@@ -938,7 +948,8 @@
       "serverJudges": "Nilai barang yang kurang tidak bisa dilihat di sini. Server memeriksanya dengan batas Anda, {amount}. Jika lebih, pemilik toko perlu menyetujui.",
       "unpriced": "Sebagian barang yang kurang belum punya harga beli, jadi nilainya belum termasuk.",
       "refused": "Persetujuan ditolak. {reason}",
-      "zeroed": "{count} barang yang belum dihitung menjadi 0."
+      "zeroed": "{count} barang yang belum dihitung menjadi 0.",
+      "zeroedRusak": "Rusak pada {count} barang yang belum dihitung menjadi 0."
     },
     "reject": {
       "action": "Batalkan opname",
@@ -1275,6 +1286,8 @@
     "section": "Permintaan",
     "new": "Minta barang",
     "qty": "{count} pcs",
+    "qtyOf": "{sent} dari {count} pcs",
+    "sentOf": "{sent} dari {count} pcs dikirim",
     "asked": "Diminta {date} oleh {name}",
     "askedOn": "Diminta {date}",
     "closed": {
@@ -1448,10 +1461,14 @@
     "never": "Jangan dipesan lagi",
     "unused": "Tidak terpakai {days} hari terakhir",
     "enough": "Stok cukup",
+    "notYetUsed": "Belum pernah terpakai",
+    "coming": "{count} sedang datang",
+    "comingEnough": "Cukup dengan {count} yang sedang datang",
     "daysLeft": "Cukup {count} hari lagi",
     "lastDay": "Habis hari ini",
     "used": "Terpakai {count} dalam {days} hari",
     "from": "Dari {name}, {arrives}",
+    "fromUnknown": "Pesanan biasanya {arrives}",
     "arrives": "datang dalam sekitar {count} hari",
     "arrivesSet": "datang dalam {count} hari",
     "orderAt": "Pesan saat sisa {count}",

@@ -136,15 +136,22 @@ export function blockConsequence(row: DeviceRow): string {
     : t('auth.devices.blockBody', { time: formatDayTimeInText(row.lastSyncAt) });
 }
 
+const OFFLINE_KEY = {
+  load: 'auth.devices.failure.offline',
+  block: 'auth.devices.failure.offlineBlock',
+  decide: 'auth.devices.failure.offlineDecide',
+} as const;
+
 /** Why loading or blocking failed, in the owner's words. */
 export function devicesFailureMessage(
   reason: StaffAdminFailure,
-  /** Blocking a device (the default), or deciding on a browser someone asked for. */
-  action: 'block' | 'decide' = 'block',
+  /** Opening the list, blocking a device, or deciding on a browser someone asked for. */
+  action: 'load' | 'block' | 'decide' = 'load',
 ): string {
   return t(
     reason === 'offline'
-      ? 'auth.devices.failure.offline'
+      ? // The answer to a change may be what was lost, so it may be done; asking again is safe.
+        OFFLINE_KEY[action]
       : reason === 'denied'
         ? action === 'decide'
           ? 'auth.devices.failure.deniedDecide'

@@ -68,7 +68,7 @@ export function SupplierStandingDialog({
   const { query, credit, today, payFirst } = useSupplierPage(supplierId, retry);
   const buys = buysParts(usePurchasingRuntime());
   const [task, setTask] = useState<'none' | 'edit' | 'refund' | ConsignmentTask>('none');
-  const titip = useSupplierConsignment(supplierId, 'lastPayment', retry);
+  const titip = useSupplierConsignment(supplierId, 'unpaid', retry);
   const consignment = titip.query.status === 'ready' ? titip.query.data : null;
   const done = useDoneNote();
   const standing = query.status === 'ready' ? query.data : null;

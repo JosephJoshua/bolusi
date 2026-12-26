@@ -268,6 +268,8 @@ export function PurchasingSurface({
   const [returnDraft, setReturnDraft] = useState<ReturnDraft | null>(null);
   // The supplier page an order, bill or return was opened from, which back returns to.
   const [fromSupplier, setFromSupplier] = useState<string | null>(null);
+  // The bill opened from its order, or just written there, and the order back returns to.
+  const [fromOrder, setFromOrder] = useState<{ billId: string; orderId: string } | null>(null);
   const inventory = useInventoryRuntime();
   const runtime = usePurchasingRuntime();
   const notaOffered = useNotaOrderOffered();
@@ -315,6 +317,7 @@ export function PurchasingSurface({
   usePlaceOpen(showBill, (billId) => {
     if (writing === null && billWriting === null && returnDraft === null) {
       setFromSupplier(null);
+      setFromOrder(null);
       // Back from the bill is the Tagihan view of the list.
       setFilter('bills');
       setView({ kind: 'bill', billId });
@@ -479,6 +482,7 @@ export function PurchasingSurface({
     view,
     split,
     fromSupplier,
+    fromOrder,
     closeForm,
     closeBillForm,
     closeReturnForm,
@@ -561,7 +565,9 @@ export function PurchasingSurface({
       onOpenBill={(billId) =>
         leaveStep(() => {
           setFromSupplier(null);
-          if (billId !== openId) openBill(billId);
+          if (billId === openId) return;
+          setFromOrder(null);
+          openBill(billId);
         })
       }
       onNewBill={() => leaveStep(() => writeBill({ from: EMPTY_BILL }))}
@@ -605,11 +611,17 @@ export function PurchasingSurface({
     />
   );
 
-  // An order, bill or return opened from a supplier's page goes back there.
-  const leaveRecord = (): void =>
+  // An order, bill or return opened from a supplier's page goes back there, and a bill opened from
+  // its order back to that order.
+  const leaveRecord = (): void => {
+    if (view.kind === 'bill' && fromOrder?.billId === view.billId) {
+      setNotice(null);
+      return setView({ kind: 'order', orderId: fromOrder.orderId });
+    }
     setView(
       fromSupplier === null ? { kind: 'list' } : { kind: 'supplierPage', supplierId: fromSupplier },
     );
+  };
   const detail =
     view.kind === 'order' ? (
       <OrderDetail
@@ -628,7 +640,10 @@ export function PurchasingSurface({
             writeBill({ orderId: order.id, from }),
           )
         }
-        onOpenBill={(billId) => openBill(billId)}
+        onOpenBill={(billId) => {
+          setFromOrder({ billId, orderId: view.orderId });
+          openBill(billId);
+        }}
         onReturnOver={(order) => {
           void overReturnFor(inventory, order).then((draft) => {
             setReturnDraft(draft);
@@ -716,6 +731,7 @@ export function PurchasingSurface({
         }}
         onOpenBill={(billId) => {
           setFromSupplier(view.supplierId);
+          setFromOrder(null);
           openBill(billId);
         }}
         onOpenReturn={(returnId) => {
@@ -870,6 +886,9 @@ export function PurchasingSurface({
             onPickSupplier={() => setView({ kind: 'billSupplier' })}
             onDone={(billId) => {
               const edited = billWriting?.billId !== undefined;
+              if (billWriting?.orderId !== undefined) {
+                setFromOrder({ billId, orderId: billWriting.orderId });
+              }
               setBillWriting(null);
               openBill(
                 billId,

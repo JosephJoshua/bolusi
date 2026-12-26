@@ -36,6 +36,7 @@ import {
 } from '../src/inventory/reorder-supplies.js';
 import { SLOW_DAYS } from '../src/inventory/slow-items.js';
 import {
+  reorderLines,
   AUTO_SOURCE,
   sourceOptions,
   stockViewFacts,
@@ -613,5 +614,58 @@ describe('Lama tidak keluar and Tidak dipesan lagi', () => {
     expect(notOrdered.get(once)).not.toContain('Tidak dipesan lagi');
     // Other views say nothing.
     expect((await stockViewFacts(runtime, 'active', rows, h.now())).size).toBe(0);
+  });
+});
+
+describe('what a part’s reordering says', () => {
+  const row: ReorderRow = {
+    itemId: 'p',
+    onHand: 3,
+    coming: 0,
+    drafted: 0,
+    used: 0,
+    shelfDays: 2,
+    perDay: 0,
+    set: null,
+    source: null,
+    archivedPin: null,
+    lastSource: null,
+    arrival: { days: 14, safety: 7, from: 'default', orders: 0 },
+    orderEveryDays: 7,
+    packSize: null,
+    worked: 0,
+    orderAt: 0,
+    target: 0,
+    qty: 0,
+    needed: false,
+    daysLeft: null,
+    runsOutFirst: false,
+  } as unknown as ReorderRow;
+
+  test('a new item has not been used yet, and waits for no order', () => {
+    expect(reorderLines(row, null)).toEqual({ value: 'Belum pernah terpakai', facts: [] });
+    // On the shelf all along, it is unused and says since when.
+    expect(reorderLines({ ...row, shelfDays: 60 }, null).value).toBe(
+      'Tidak terpakai 60 hari terakhir',
+    );
+  });
+
+  test('how long an order takes says whose days they are', () => {
+    expect(reorderLines({ ...row, used: 4, perDay: 0.1, daysLeft: 30 }, null).facts).toEqual([
+      'Terpakai 4 dalam 60 hari',
+      'Pesanan biasanya datang dalam sekitar 14 hari',
+    ]);
+  });
+
+  test('enough only with what is on its way says how much that is', () => {
+    const low = { ...row, onHand: 1, set: 5, orderAt: 5, coming: 10 };
+    expect(reorderLines(low, null)).toEqual({
+      value: 'Cukup dengan 10 yang sedang datang',
+      facts: ['Pesan saat sisa 5'],
+    });
+    expect(reorderLines({ ...low, onHand: 0 }, null)).toEqual({
+      value: 'Stok habis',
+      facts: ['10 sedang datang', 'Pesan saat sisa 5'],
+    });
   });
 });

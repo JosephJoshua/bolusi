@@ -39,7 +39,14 @@ import {
 } from '../src/pay/statement-view.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
-const OWNER_CAN = { view: true, kasbon: true, pay: true, manage: true, bpjs: true };
+const OWNER_CAN = {
+  view: true,
+  kasbon: true,
+  givesKasbon: true,
+  pay: true,
+  manage: true,
+  bpjs: true,
+};
 /** What people read, with the hard spaces that keep names and dates whole as plain ones. */
 const plain = (text: string): string => text.replace(/\u00A0/g, ' ');
 

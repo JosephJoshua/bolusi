@@ -17,7 +17,7 @@ import type { MoneyDatabase } from '../../money/schema.js';
 import { userNames } from '../../shared/user-names.js';
 import { OWNER_FUNDS, PURCHASING_PERMISSION } from '../constants.js';
 import type { PurchasingDatabase } from '../schema.js';
-import { storeBalances } from './balances.js';
+import { storeBalances, takesCreditGivenBack } from './balances.js';
 import { countSettledSince, settledCountsThrough } from '../../money/rules.js';
 
 type Qctx = QueryContext<PurchasingDatabase>;
@@ -184,6 +184,35 @@ export const supplierPaymentQuery = {
     rows: await paymentRows(qctx, { paymentId: input.paymentId }),
     nextCursor: null,
   }),
+} as const;
+
+// ── supplierPaymentGivenBack ───────────────────────────────────────────────────────────────────
+
+/**
+ * Whether the supplier already gave back credit this payment made: without it, more would have come
+ * back than the store ever had with them. Titip jual money makes no credit.
+ */
+export const supplierPaymentGivenBackQuery = {
+  name: 'supplierPaymentGivenBack',
+  permission: PURCHASING_PERMISSION.bills,
+  input: supplierPaymentInput,
+  handler: async (
+    input: z.output<typeof supplierPaymentInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly givenBack: boolean }>> => {
+    const payment = (await paymentRows(qctx, { paymentId: input.paymentId }))[0];
+    if (payment === undefined || payment.consignment) return { rows: [], nextCursor: null };
+    const { supplierId } = payment;
+    const [now, without] = await Promise.all([
+      storeBalances(qctx, [supplierId]),
+      storeBalances(qctx, [supplierId], { withoutPayment: payment.id }),
+    ]);
+    const givenBack = takesCreditGivenBack(
+      now.creditLeft.get(supplierId) ?? 0,
+      without.creditLeft.get(supplierId) ?? 0,
+    );
+    return { rows: [{ givenBack }], nextCursor: null };
+  },
 } as const;
 
 // ── paymentParties ─────────────────────────────────────────────────────────────────────────────
