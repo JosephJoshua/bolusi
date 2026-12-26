@@ -639,7 +639,7 @@ function DonePane({
           {tsales(done.exchange === null ? 'sales.done.title' : 'sales.exchange.saved')}
         </h2>
       </div>
-      <div className="flex flex-1 flex-col gap-4 px-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-1">
         <p className="tabular text-body text-text-muted">
           {tsales('sales.done.summary', {
             number: done.saleNumber,

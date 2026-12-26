@@ -60,24 +60,6 @@ export function ReceiptButtons({
           data-testid={`${testId}.send`}
         />
       </div>
-      {receipt.pages.length === 0 ? null : (
-        <div className="flex flex-wrap gap-x-5 gap-y-1">
-          {receipt.pages.map((page) => (
-            <Button
-              key={page.key}
-              edge="start"
-              label={page.label}
-              icon={page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText}
-              variant="text"
-              size="sm"
-              onClick={page.print}
-              busy={page.printing}
-              disabled={!page.ready}
-              data-testid={`${testId}.${page.key}`}
-            />
-          ))}
-        </div>
-      )}
       {problem !== null ? (
         <div data-testid={`${testId}.receiptProblem`}>
           <Banner
@@ -102,6 +84,24 @@ export function ReceiptButtons({
           {receipt.note}
         </p>
       ) : null}
+      {receipt.pages.length === 0 ? null : (
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          {receipt.pages.map((page) => (
+            <Button
+              key={page.key}
+              edge="start"
+              label={page.label}
+              icon={page.kind === 'pdf' ? FileDown : page.key === 'delivery' ? Truck : FileText}
+              variant="text"
+              size="sm"
+              onClick={page.print}
+              busy={page.printing}
+              disabled={!page.ready}
+              data-testid={`${testId}.${page.key}`}
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 }
