@@ -493,6 +493,7 @@
     "readyBy": "Estimasi selesai",
     "technician": "Teknisi",
     "title": "Servisan",
+    "technicianUnknown": "Nama tidak diketahui",
     "unassigned": "Belum ada teknisi",
     "reminded": "Dikabari {count} kali, terakhir {date} oleh {name}",
     "remindedNoName": "Dikabari {count} kali, terakhir {date}",

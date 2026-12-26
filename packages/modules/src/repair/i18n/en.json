@@ -493,6 +493,7 @@
     "readyBy": "Ready by",
     "technician": "Technician",
     "title": "Repair",
+    "technicianUnknown": "Name unknown",
     "unassigned": "Not assigned",
     "reminded": "Reminded {count}x, last on {date} by {name}",
     "remindedNoName": "Reminded {count}x, last on {date}",

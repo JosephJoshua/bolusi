@@ -581,7 +581,7 @@ export async function readPeopleNames<DB>(
   db: Kysely<DB>,
 ): Promise<Readonly<Record<string, string>>> {
   const rows = await sql<{ id: string; name: string }>`
-    SELECT id, name FROM users_directory
+    SELECT id, name FROM visited_people UNION ALL SELECT id, name FROM users_directory
   `.execute(db);
   return Object.fromEntries(rows.rows.map((row) => [row.id, row.name]));
 }
@@ -647,10 +647,16 @@ export interface StoreName {
   readonly kind?: StoreKind;
 }
 
-/** What this device's own store is, as the last bundle said; a shop before the first bundle. */
-export async function readStoreKind<DB>(db: Kysely<DB>): Promise<StoreKind> {
-  const [storeId, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
-  return stores.find((store) => store.id === storeId)?.kind ?? 'store';
+/**
+ * What a store is, this device's own unless one is named, as the last bundle said; a shop before
+ * the first bundle.
+ */
+export async function readStoreKind<DB>(
+  db: Kysely<DB>,
+  storeId: string | null = null,
+): Promise<StoreKind> {
+  const [home, stores] = await Promise.all([readMeta(db, STORE_ID_META_KEY), readStores(db)]);
+  return stores.find((store) => store.id === (storeId ?? home))?.kind ?? 'store';
 }
 
 /** The business's stores as the last bundle listed them, by name; empty before the first bundle. */

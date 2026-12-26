@@ -233,6 +233,7 @@ import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadTotal } from '@bolusi/device/models/chat/view';
+import { storeKindOf } from '@bolusi/device/models/staff/stores';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -1340,13 +1341,16 @@ function AppScreens(props: AppProps): React.JSX.Element {
   };
 
   const chip = useMemo(() => syncChipState(props.sync), [props.sync]);
+  // The places a store has are those of the store open here: a Gudang visited keeps no servisan.
+  const visited = props.stores?.visiting ?? null;
+  const storeKind = visited === null ? props.deviceInfo.storeKind : storeKindOf(visited);
   const repairSettings = useMemo(() => {
     const repair = props.repair;
     return repairSettingsAccess(
       repairAbilities((id) => repair !== undefined && repair.hasPermission(id)),
-      placesAt(props.deviceInfo.storeKind),
+      placesAt(storeKind),
     );
-  }, [props.repair, props.deviceInfo.storeKind]);
+  }, [props.repair, storeKind]);
   const backTo = useCallback(
     (menu: ShellRoute) => setRoute((from) => (from === jumped?.to ? jumped.back : menu)),
     [jumped],
@@ -1378,7 +1382,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
   }, [props.repair, props.users, props.names]);
   // Another store open from here: every place it keeps, to read. The runtime offers no action a
   // visit refuses, so the screens leave out what only that store's own devices may do.
-  const visiting = props.stores?.visiting != null;
+  const visiting = visited !== null;
   // The places and sections this person sees, from the map the PC's sidebar draws from too.
   // Read each render: the runtime stays the same object when another person signs in.
   const placesShown =
@@ -1386,7 +1390,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
       ? []
       : placeMap({
           runtime: props.repair,
-          storeKind: props.deviceInfo.storeKind,
+          storeKind,
           visiting,
           overview: props.overview !== undefined,
           managesStaff: props.staff !== undefined || props.canUnlock || props.canReset,
@@ -3785,7 +3789,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 : screenOpener(
                                     {
                                       hasPermission: props.repair.hasPermission,
-                                      storeKind: props.deviceInfo.storeKind,
+                                      storeKind,
                                       visiting,
                                     },
                                     openScreen,
@@ -4127,7 +4131,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                           const staff = props.staff;
                           const storeSetup: StoreSetup = {
                             port: {
-                              places: placesAt(props.deviceInfo.storeKind),
+                              places: placesAt(storeKind),
                               staff:
                                 staff === undefined || currentUser === null
                                   ? undefined

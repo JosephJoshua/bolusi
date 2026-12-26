@@ -388,6 +388,10 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
       void person.end().then(() => shell.lockNow('session_ended'));
     }
   });
+  person.onVisitPeople(async () => {
+    names = await readPeopleNames(db);
+    emit();
+  });
   const beginPerson = async (userId: string, pin: string): Promise<void> => {
     const holds = (permissionId: string) =>
       commands.enforcementPoint.hasPermission({ ...device, userId }, permissionId);

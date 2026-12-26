@@ -27,6 +27,7 @@ import {
 } from '@bolusi/schemas';
 import { sql, type RawBuilder } from 'kysely';
 
+import { storePeople } from '../identity/bundle.js';
 import { deviceReadSet, ownerLeft, personalDeviceReadSet, personExtraReadSet } from './read-set.js';
 
 /** The token-authenticated device pulling (api/00 §3; store null = system/tenant-scoped device). */
@@ -423,6 +424,11 @@ export async function runPull(
       serverTime: deps.now(),
       readSet: [...readSet],
     };
+
+    // The device visiting knows its own store's people only; the visit names the others.
+    if (visit !== undefined && request.cursor === 0) {
+      response.people = await storePeople(db, identity.tenantId, visit);
+    }
 
     // The device's own pull carries back its held changes the owner decided against.
     if (pulling !== undefined && person === undefined && backfill === undefined) {

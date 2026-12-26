@@ -170,6 +170,35 @@ describe('text-mode layout', () => {
     expect(pages[1]?.[1]).toMatch(/K7Q-0042 \(2\)$/);
   });
 
+  it('never parts the totals across two forms, wherever the page ends', () => {
+    const totals = ['Total', 'Sudah dibayar', 'Sisa bayar'];
+    let long = 0;
+    for (let items = 10; items < 60; items += 1) {
+      const pages = textRows(
+        PAPER_PRESETS.continuous_half,
+        sampleDoc({
+          blocks: [
+            {
+              kind: 'amounts',
+              rows: Array.from({ length: items }, (_, i) => ({
+                label: `Barang ${i + 1}`,
+                amount: 'Rp 100.000',
+              })),
+              totals: totals.map((label) => ({ label, amount: 'Rp 950.000' })),
+            },
+          ],
+          aside: [],
+        }),
+      );
+      if (pages.length > 1) long += 1;
+      const at = totals.map((label) =>
+        pages.findIndex((rows) => rows.some((r) => r.includes(`${label} `))),
+      );
+      expect(new Set(at).size, `${items} items`).toBe(1);
+    }
+    expect(long).toBeGreaterThan(20);
+  });
+
   it('sets the money and terms beside the body on landscape paper, and under it on portrait', () => {
     const beside = (rows: string[]): boolean =>
       rows.some((r) => r.startsWith('Pelanggan') && r.includes('Ganti LCD'));
@@ -486,6 +515,15 @@ describe('HTML', () => {
     expect(html).toContain('size: 148mm 210mm');
     expect(html.match(/<section class="copy">/g)).toHaveLength(2);
     expect(html).toContain('Untuk pelanggan');
+  });
+
+  it('names the document in the margin of every sheet, as text whatever it holds', () => {
+    const margin = (overrides: Partial<PrintDocument>) =>
+      /@bottom-right \{ content: "([^"]*)";/.exec(
+        renderHtml(sampleDoc(overrides), PAPER_PRESETS.a4),
+      )?.[1];
+    expect(margin({ title: 'NOTA', reference: 'K7Q 0042' })).toBe('NOTA \\b7  K7Q 0042');
+    expect(margin({ title: '"; } </style><b>', reference: 'x' })).not.toMatch(/[<>;{}/]/);
   });
 
   it('escapes text and only embeds inline images', () => {

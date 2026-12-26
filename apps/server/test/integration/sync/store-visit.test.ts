@@ -213,6 +213,44 @@ describe("a visit's pull reads the other store", () => {
     expect(body.devices).toBeUndefined();
   });
 
+  test('who works there, by name and role, never with their PIN, and only on the first page', async () => {
+    const w = await world();
+    await setPin(w.tenantId, w.counterB.world.userId);
+    const staffA = await h.seedDeviceIn(w.tenantId, w.storeA, 9507);
+    const signedIn = await session(w.counterA, w.owner);
+    const res = await visitPull(w.counterA, signedIn.token, w.storeB);
+    const text = await res.text();
+    expect(text).not.toContain('salt');
+    expect(text).not.toContain('pinVerifier');
+    const { people, nextCursor } = JSON.parse(text) as PullResponse;
+    expect(people?.map((person) => person.id)).toEqual(
+      expect.arrayContaining([w.owner, w.counterB.world.userId]),
+    );
+    expect(people?.map((person) => person.id)).not.toContain(staffA.world.userId);
+    const staff = people?.find((person) => person.id === w.counterB.world.userId);
+    expect(staff).toMatchObject({ status: 'active', name: expect.any(String) });
+    expect(staff?.grants.length).toBeGreaterThan(0);
+    // What the owner holds at A is not B's to tell.
+    const grants = people?.flatMap((person) => person.grants.map((grant) => grant.storeId)) ?? [];
+    expect(grants).not.toContain(w.storeA);
+
+    const next = await h.app.request(`${URL}/v1/sync/pull`, {
+      method: 'POST',
+      headers: {
+        Authorization: w.counterA.auth,
+        'Content-Type': 'application/json',
+        [PERSON_SESSION_HEADER]: signedIn.token,
+      },
+      body: JSON.stringify({
+        cursor: nextCursor,
+        devicesDirectoryVersion: 0,
+        person: true,
+        store: w.storeB,
+      }),
+    });
+    expect(((await next.json()) as PullResponse).people).toBeUndefined();
+  });
+
   test('never without a person, for the device’s own store, or a store they do not work at', async () => {
     const w = await world();
     const signedIn = await session(w.counterA, w.owner);

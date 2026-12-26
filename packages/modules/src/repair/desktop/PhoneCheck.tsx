@@ -15,6 +15,7 @@ import {
 import { Check, CircleCheck, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { technicianLabel } from '../labels.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
@@ -296,9 +297,7 @@ function checkColumns(ticked: ReadonlySet<string>): Column[] {
       meta: { track: 'minmax(132px, 1fr)', fold: 1 },
       enableSorting: false,
       cell: ({ row: { original: row } }) => (
-        <span className="text-body text-text">
-          {row.technicianName ?? tn('repair.ticket.unassigned')}
-        </span>
+        <span className="text-body text-text">{technicianLabel(row)}</span>
       ),
     },
     {

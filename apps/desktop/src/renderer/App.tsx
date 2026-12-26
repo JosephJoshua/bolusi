@@ -80,6 +80,7 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
+import { storeKindOf } from '@bolusi/device/models/staff/stores';
 import {
   Button,
   createDomVoiceDeck,
@@ -994,7 +995,11 @@ function LiveCounter({
           visitLanding={visitLanding}
           onVisitLanding={setVisitLanding}
           storeName={storeName}
-          storeKind={state.deviceInfo?.storeKind ?? 'store'}
+          storeKind={
+            stores?.visiting != null
+              ? storeKindOf(stores.visiting)
+              : (state.deviceInfo?.storeKind ?? 'store')
+          }
           person={person}
           onPractice={setPractising}
           nameOf={nameOf}

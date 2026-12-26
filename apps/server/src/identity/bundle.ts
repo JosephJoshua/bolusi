@@ -19,6 +19,7 @@ import {
   StoreKindSchema,
   type DeviceBundle,
   type PinVerifier,
+  type VisitPerson,
 } from '@bolusi/schemas';
 import { limitsByStore } from '../auth/permissions.js';
 import { movedAwayFrom, whereaboutsAt } from './departures.js';
@@ -247,6 +248,26 @@ export async function buildBundle(
       description: p.description,
     })).sort((a, b) => a.id.localeCompare(b.id)),
   };
+}
+
+/**
+ * The people of a store as someone visiting it reads them: what a device of that store is told,
+ * without their PINs or what they hold at any other store.
+ */
+export async function storePeople(
+  db: TenantDb,
+  tenantId: string,
+  storeId: string,
+): Promise<VisitPerson[]> {
+  const { users } = await buildBundle(db, tenantId, storeId);
+  return users.map(({ id, name, status, grants, away, elsewhereUntil }) => ({
+    id,
+    name,
+    status,
+    grants: grants.filter((grant) => grant.storeId === null || grant.storeId === storeId),
+    ...(away === undefined ? {} : { away }),
+    ...(elsewhereUntil === undefined ? {} : { elsewhereUntil }),
+  }));
 }
 
 /** etag = SHA-256 hex of the RFC 8785 canonicalization of the bundle (api/02-auth §5.2). */

@@ -598,6 +598,14 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
   return lines.length === 0 ? null : lines.join('\n');
 }
 
+/** Who repairs it. Someone neither this store nor the device can name still has the work. */
+export function technicianLabel(
+  row: Pick<TicketSummaryRow, 'technicianId' | 'technicianName'>,
+): string {
+  if (row.technicianId === null) return tn('repair.ticket.unassigned');
+  return row.technicianName ?? tn('repair.ticket.technicianUnknown');
+}
+
 /** One line of a servisan's history, the same on the phone and the PC. */
 export function historyEntry(event: TicketEventRow): {
   readonly key: string;

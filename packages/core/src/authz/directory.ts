@@ -21,6 +21,7 @@
 // projection engine takes for its schema-independent reads.
 import { sql, type Kysely } from 'kysely';
 
+import { readVisitedPeople } from '../auth/visited-people.js';
 import { parseLimitAmounts, type LimitAmounts } from './limits.js';
 
 /** `meta_kv` key holding the device's tenant id (10-db §9.1). */
@@ -145,6 +146,17 @@ export async function loadDirectorySnapshot<DB>(db: Kysely<DB>): Promise<Directo
       grantsByUser.set(row.userId, list);
     }
     list.push({ roleId: row.roleId, storeId: row.storeId });
+  }
+
+  // The people of a store being visited, so a screen there knows who does what: only what the server
+  // says they hold there, and nobody here loses anything by it.
+  for (const person of await readVisitedPeople(db)) {
+    if (person.status !== 'active') {
+      if (!users.has(person.id)) users.set(person.id, { status: person.status });
+      continue;
+    }
+    users.set(person.id, { status: person.status });
+    grantsByUser.set(person.id, [...(grantsByUser.get(person.id) ?? []), ...person.grants]);
   }
 
   return { tenantId, users, roles, grantsByUser };

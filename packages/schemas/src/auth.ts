@@ -296,6 +296,22 @@ export type StaffAway = z.infer<typeof StaffAwaySchema>;
  * Tolerant like every answer the server gives (sync.ts): a device keeps syncing through a field its
  * app does not know yet, so a newer server never stops an app that has not been updated.
  */
+/** Someone who works, or worked, at a store: what a device of that store is told of them. */
+const zStorePerson = z.object({
+  id: zBundleId,
+  name: z.string().min(1).max(64), // §5.4 user-name bound, applied verbatim
+  status: z.enum(['active', 'deactivated']),
+  grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() })),
+  // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
+  away: z.array(StaffAwaySchema).optional(),
+  // The last moment they also worked at another store; null while they still do.
+  elsewhereUntil: z.number().int().nullable().optional(),
+});
+
+/** Someone at a store being visited, as the visit's pull names them: never their PIN. */
+export const VisitPersonSchema = zStorePerson;
+export type VisitPerson = z.infer<typeof VisitPersonSchema>;
+
 export const DeviceBundleSchema = z.object({
   tenant: z.object({ id: zBundleId, name: zDisplayName }),
   // `kind` is optional so a device still applies a bundle from an older server: absent is a shop.
@@ -315,17 +331,9 @@ export const DeviceBundleSchema = z.object({
   // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
   pinHolders: z.array(zBundleId).optional(),
   users: z.array(
-    z.object({
-      id: zBundleId,
-      name: z.string().min(1).max(64), // §5.4 user-name bound, applied verbatim
+    zStorePerson.extend({
       photoMediaId: zBundleId.nullable(),
-      status: z.enum(['active', 'deactivated']),
-      grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() })),
       pinVerifier: BundlePinVerifierSchema.nullable(),
-      // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
-      away: z.array(StaffAwaySchema).optional(),
-      // The last moment they also worked at another store; null while they still do.
-      elsewhereUntil: z.number().int().nullable().optional(),
     }),
   ),
   rolesSnapshot: z.array(
