@@ -267,7 +267,7 @@ export const ASK_TOOLS = {
   }),
 
   report: tool({
-    description: `Read one report of Laporan for store days, each figure beside the period before. stores: payments, profit and servisan per store. profit: laba rugi line by line, and store costs by category. balance: assets and debts. cashflow: money in and out. sales: goods sold (POS), pieces and rupiah per item and per category, best sellers. repairs: servisan and income per technician and per repair type. returns: phones back under warranty, why, and which repair types, parts, suppliers and technicians they came back from. staff: discounts, cancelled sales and servisan, returns, damage and cash differences per person. stock: stock value, losses, slow items. money: how customers paid, what customers owe by age, supplier debts by age.`,
+    description: `Read one report of Laporan for store days, each figure beside the period before. stores: payments, profit and servisan per store. profit: laba rugi line by line, and store costs by category. balance: assets and debts, with the down payments (DP) held on servisan not yet handed over. cashflow: money in and out. sales: goods sold (POS), pieces and rupiah per item and per category, best sellers. repairs: servisan and income per technician and per repair type. returns: phones back under warranty, why, and which repair types, parts, suppliers and technicians they came back from. staff: discounts, cancelled sales and servisan, returns, damage and cash differences per person. stock: stock value, losses, slow items. money: how customers paid, what customers owe by age, supplier debts by age.`,
     args: z.object({
       report: z.enum(
         REPORTS.filter((one) => one !== 'accountant' && one !== 'tax' && one !== 'months') as [
@@ -338,7 +338,7 @@ export const ASK_TOOLS = {
   }),
 
   find_repairs: tool({
-    description: `List servisan one by one: number, customer, phone, repair, status, technician, days, what is owed, why one could not be repaired, who outside has the phone and, with "written", the complaint (keluhan) and notes typed on it. Use it for one servisan ("S1A-0100", "punya Yakobus"), and for which ones are late, waiting, ready or unpaid. At most ${String(ASK_RECORDS_MAX)} are listed; "found" is how many there are.`,
+    description: `List servisan one by one: number, customer, phone, repair, status, technician, days, price, what is paid and left to pay (sisa bayar), why one could not be repaired, who outside has the phone and, with "written", the complaint (keluhan) and notes typed on it. Use it for one servisan ("S1A-0100", "punya Yakobus"), and for which ones are late, waiting, ready or unpaid. At most ${String(ASK_RECORDS_MAX)} are listed; "found" is how many there are.`,
     args: z.object({
       words: z
         .string()
@@ -350,7 +350,7 @@ export const ASK_TOOLS = {
         .enum(REPAIR_STATES)
         .optional()
         .describe(
-          'in_shop: the phone is in the store, finished or cancelled ones waiting to be collected included; outside: the phone is with a technician outside the store; cancelled: called off; unrepairable: closed because it cannot be repaired',
+          'in_shop: the phone is in the store, finished or cancelled ones waiting to be collected included; outside: the phone is with a technician outside the store; cancelled: called off; unrepairable: closed because it cannot be repaired; unpaid: collected and not fully paid',
         ),
       technician: z.string().optional().describe("technician's name"),
       from: day
@@ -387,7 +387,9 @@ export const ASK_TOOLS = {
       });
       // Every customer is marked before what was written is read, so a note naming one says the mark.
       for (const row of read) on.names.mark(row.customerName);
-      const rows = read.map((row) => without(without(row, 'written'), 'outsideRepairs'));
+      const rows = read.map((row) =>
+        without(without(without(row, 'written'), 'outsideRepairs'), 'bill'),
+      );
       // Typed by staff, or by a customer who booked: no provider that learns from it is sent it.
       const written = args.written === true && on.paidKey;
       return {
@@ -411,7 +413,16 @@ export const ASK_TOOLS = {
               ? {}
               : { phoneIsWith: on.names.hide(row.outside.with), since: at(row.outside.since) }),
             price: row.total ?? 'not allowed',
-            customerStillOwes: row.owed ?? 'not allowed',
+            ...(row.bill === null
+              ? { paid: 'not allowed' }
+              : {
+                  paid: row.bill.paid,
+                  ...(row.bill.balance === null
+                    ? {}
+                    : row.bill.balance.kind === 'due'
+                      ? { leftToPay: row.bill.balance.amount }
+                      : { goesBackToCustomer: row.bill.balance.amount }),
+                }),
             ...(row.written.unrepairableReason === null
               ? {}
               : { cannotBeRepairedBecause: row.written.unrepairableReason }),
@@ -500,7 +511,7 @@ export const ASK_TOOLS = {
 
   who_owes: tool({
     description:
-      'List the customers who still owe (belum lunas, Bayar nanti, bon), the largest first, with the servisan and sales they owe on.',
+      'List the customers who still owe for a phone or goods they already took home (belum lunas, Bayar nanti, bon), the largest first, with the servisan and sales they owe on. A phone still in the shop is paid for when it is collected and is not listed here: find_repairs with in_shop says what is left to pay on each. Asked who has not paid, look at both and tell them apart.',
     args: z.object({
       words: z.string().optional().describe('customer name'),
       storeIds,
