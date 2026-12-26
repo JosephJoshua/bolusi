@@ -74,6 +74,7 @@ const order = (over: Partial<OrderDetailRow> = {}): OrderDetailRow => ({
   cancelledAt: null,
   cancelReason: null,
   lines: [lineOf(4, 0)],
+  unordered: [],
   receipts: [],
   notaPhotos: [],
   supplierWords: [],
@@ -324,4 +325,21 @@ test('what this device cannot read is said in its own section, not in place of t
   expect(block(page, 'costs', 'unread').query).toEqual({ status: 'error', code: 'NOT_ON_DEVICE' });
   // A nota can still be recorded while the list loads.
   expect(block(page, 'bills', 'unread').action?.move.kind).toBe('newBill');
+});
+
+test('goods that came without being ordered are listed apart, and can go back', () => {
+  const page = pageOf(
+    order({
+      unordered: [{ ...lineOf(0, 5), itemId: 'glass', name: 'Tempered glass' }],
+      receipts: [receipt('r-1', { lines: [{ itemId: 'glass', name: 'Tempered glass', qty: 5 }] })],
+    }),
+  );
+  const { rows } = block(page, 'lines', 'rows');
+  expect(rows.map((row) => [row.title, row.warning ?? null, row.count?.text])).toEqual([
+    ['LCD Redmi 9', '4 belum datang', '0 dari 4'],
+    ['Tempered glass', 'Tidak dipesan', '5 pcs'],
+  ]);
+  // The order still waits for all of what it asked for.
+  expect(page.primary?.id).toBe('receive');
+  expect(page.last.map((move) => move.id)).toContain('cancel');
 });

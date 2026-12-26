@@ -50,7 +50,10 @@ import {
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer, useStoreDrawers } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
+import { useCostMonths } from './cost-months-form.js';
 import { useLateDay } from './late-day.js';
+import { recordTimes } from './late.js';
+import { keepsRecurringCosts } from './recurring-forms.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow, DrawerRow, PaymentAccountRow } from './queries.js';
 import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
@@ -329,6 +332,9 @@ export function useCashMove(
       ? bank.to !== null && !cash.drawers.some((row) => row.ref === bank.to)
       : via !== null;
   const on = mayBeLate ? late.on : null;
+  // Rent paid months ahead is a cost of each month: the accounts' keeper says which.
+  const costMonths = useCostMonths(prefill?.months ?? null);
+  const paidAt = recordTimes(late.field.now, on).createdAt;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
   const [picked, setPicked] = useState<Readonly<Partial<Record<CashEntryKind, string | null>>>>(
@@ -362,6 +368,7 @@ export function useCashMove(
     pickedNow === undefined || categories.some((choice) => choice.id === pickedNow)
       ? pickedNow
       : undefined;
+  const months = kind === 'expense' ? costMonths.at(paidAt) : null;
   const check = cashMoveCheck({
     kind,
     account: kind === FROM_BANK ? bank.from : account,
@@ -545,6 +552,7 @@ export function useCashMove(
               category: category ?? null,
               recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
               outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
+              months,
               entryId: prefill?.entryId,
             }),
             aiFrom,
@@ -572,6 +580,7 @@ export function useCashMove(
             // A month of a monthly cost opened from Perlu dicek is done with the cost that pays it.
             recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
             outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
+            months,
             entryId: prefill?.entryId,
             on,
           },
@@ -613,6 +622,11 @@ export function useCashMove(
     throughNote: via === null ? null : tm('money.move.drawerUntouched'),
     /** The day it moved, where it may be recorded late; null for a drawer's cash. */
     day: mayBeLate ? late.field : null,
+    /** The months a cost pays for; null where there is nothing to pick or read. */
+    months:
+      kind === 'expense' && !prefill?.outsideJob
+        ? costMonths.choice(paidAt, amount, keepsRecurringCosts(runtime))
+        : null,
     setThrough: (value: string) => setThrough(value === DRAWER_CHOICE ? null : value),
     /** The kinds by name. Where the owner may also put money in a bank, "Tambah kembalian" says so. */
     kindChoices: kinds.map((value) => ({
@@ -679,6 +693,7 @@ export function useCashMove(
       reason.trim() !== opened.reason.trim() ||
       receipt?.mediaId !== opened.receipt?.mediaId ||
       bank.feeDigits !== '' ||
+      costMonths.dirty ||
       on !== null,
     submit,
   };

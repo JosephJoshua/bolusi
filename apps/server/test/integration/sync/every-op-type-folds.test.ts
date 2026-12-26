@@ -1824,7 +1824,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'money_account',
       entityId: id(0x64d),
       storeId: null,
-      payload: { kind: 'transfer', name: 'BRI pusat', active: true, storeIds: [] },
+      payload: {
+        kind: 'transfer',
+        name: 'BRI pusat',
+        active: true,
+        storeIds: [],
+        bank: { bank: 'BRI', number: '003201009876543', holder: 'Bolusi Cell' },
+      },
     },
     ...[
       { move: 0x64e, charge: 0x64f, type: 'money.bank_cash_taken' as const },
@@ -1916,6 +1922,13 @@ function journey(world: ChainWorld): OpSpec[] {
         source: 'opening',
         lifeMonths: 60,
       },
+    },
+    {
+      type: 'money.book_recorded',
+      entityType: 'money_owner_entry',
+      entityId: id(0x4bf),
+      schemaVersion: 3,
+      payload: { kind: 'tax_paid', taxMonth: '2023-01', amount: 540_000, source: 'owner' },
     },
     {
       type: 'money.book_voided',
@@ -2115,6 +2128,21 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'money_recurring_cost',
       entityId: id(0x40f),
       payload: { name: 'Listrik', category: 'utilities', amount: 20_000, dueDay: 11, active: true },
+    },
+    {
+      type: 'money.recurring_cost_saved',
+      entityType: 'money_recurring_cost',
+      entityId: id(0x4be),
+      payload: {
+        name: 'Sewa ruko',
+        category: null,
+        amount: 12_000_000,
+        dueDay: 1,
+        everyMonths: 12,
+        dueMonth: '2025-01',
+        active: true,
+      },
+      schemaVersion: 2,
     },
     {
       type: 'money.recurring_cost_saved',
@@ -2849,6 +2877,12 @@ function journey(world: ChainWorld): OpSpec[] {
           { itemId: id(0x9f0), name: 'Tempered glass', qty: 1, unitPrice: null },
         ],
       },
+    },
+    {
+      type: 'sales.opening_answered',
+      entityType: 'sales_opening_answer',
+      entityId: world.storeId,
+      payload: { none: true },
     },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.

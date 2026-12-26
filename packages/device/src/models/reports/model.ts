@@ -2,8 +2,9 @@
 // each figure in words beside the period before, and each table as an Excel sheet. The periods a
 // report offers, counted in store days. NODE-SAFE.
 import { formatDayTime, formatMoney, formatNumber, t, type TranslationKey } from '@bolusi/i18n';
-import { builtInCategoryName } from '@bolusi/modules/money';
+import { builtInCategoryName, entryKindName } from '@bolusi/modules/money';
 import { builtInLabel } from '@bolusi/modules/repair';
+import type { JournalBook } from '@bolusi/modules/screen-kit';
 import {
   drillable,
   drillList,
@@ -13,8 +14,11 @@ import {
   storeDayOf,
 } from '@bolusi/schemas';
 import type {
+  TaxPayment,
   TaxSettings,
+  JournalEntry,
   MonthAction,
+  ReportJournal,
   ReportColumn,
   ReportColumnId,
   ReportId,
@@ -27,7 +31,15 @@ import type {
 import { aiDayName, aiMonthName } from '../ai-limits/model.js';
 
 /** The quick periods; a month of the last year is picked apart. */
-const REPORT_PRESETS = ['thisMonth', 'lastMonth', 'last7', 'thisYear', 'lastYear'] as const;
+const REPORT_PRESETS = [
+  'today',
+  'yesterday',
+  'last7',
+  'thisMonth',
+  'lastMonth',
+  'thisYear',
+  'lastYear',
+] as const;
 export type ReportPreset = (typeof REPORT_PRESETS)[number];
 
 /** Whether a report counts a year, its months apart: Pajak, and Untung per bulan. */
@@ -36,13 +48,14 @@ export function reportByYear(report: ReportId): boolean {
 }
 
 /**
- * The quick periods a report offers. Neraca saldo closes books by month or year, never by a week,
- * and Pajak and Untung per bulan by year alone; they offer the whole of last year, which is filed early in this one.
+ * The quick periods a report offers. Neraca saldo closes books by month or year, never by a day or
+ * week, and Pajak and Untung per bulan by year alone; they offer the whole of last year, which is
+ * filed early in this one.
  */
 export function reportPeriods(report: ReportId): readonly ReportPreset[] {
   if (reportByYear(report)) return ['thisYear', 'lastYear'];
   if (report === 'accountant') return ['thisMonth', 'lastMonth', 'thisYear', 'lastYear'];
-  return ['thisMonth', 'lastMonth', 'last7', 'thisYear'];
+  return ['today', 'yesterday', 'last7', 'thisMonth', 'lastMonth', 'thisYear'];
 }
 
 /**
@@ -137,6 +150,12 @@ export function reportRange(
   }
   if (period.kind === 'days') return { from: period.from, to: period.to };
   switch (period.preset) {
+    case 'today':
+      return { from: today, to: today };
+    case 'yesterday': {
+      const day = shiftDay(today, -1);
+      return { from: day, to: day };
+    }
     case 'thisMonth':
       return { from: `${today.slice(0, 7)}-01`, to: today };
     case 'lastMonth': {
@@ -283,6 +302,10 @@ export interface ReportModel {
   readonly month: ReportMonthModel | null;
   /** Pajak: how the business is taxed (null settings while off); null on the other reports. */
   readonly tax: ReportTaxModel | null;
+  /** Untuk akuntan: what the jurnal's Excel holds, for whoever may take it; null otherwise. */
+  readonly journalHint: string | null;
+  /** The jurnal, when it was asked (`reportLoader`'s 'journal'). */
+  readonly journal: JournalBook | null;
 }
 
 export interface ReportTaxModel {
@@ -290,6 +313,8 @@ export interface ReportTaxModel {
   readonly canChange: boolean;
   /** "Perorangan · Bukan PKP"; null while off. */
   readonly summary: string | null;
+  /** The finished months' PPh final and whether each is paid, the earliest first. */
+  readonly payments: readonly TaxPayment[];
 }
 
 /** "Perorangan · Bukan PKP". */
@@ -643,7 +668,46 @@ export function reportModel(res: ReportRes): ReportModel {
             settings: res.tax.settings,
             canChange: res.tax.canChange,
             summary: res.tax.settings === null ? null : taxSummary(res.tax.settings),
+            payments: res.tax.payments,
           },
+    journalHint: res.readsJournal === true ? journalHint(res) : null,
+    journal: res.journal === undefined ? null : journalBook(res, res.journal),
+  };
+}
+
+/** What the jurnal's Excel holds, and what a closed month's leaves apart. */
+function journalHint(res: ReportRes): string {
+  const long = Date.parse(res.to) - Date.parse(res.from) > 30 * 86_400_000;
+  return [
+    t(long ? 'auth.reports.journal.hintDaily' : 'auth.reports.journal.hint'),
+    ...(res.month?.closed === undefined ? [] : [t('auth.reports.journal.hintClosed')]),
+  ].join(' ');
+}
+
+/** The jurnal in words: accounts, stores and records named as the screens name them. */
+function journalBook(res: ReportRes, journal: ReportJournal): JournalBook {
+  const stores = new Map(res.stores.map((store) => [store.id, store.name] as const));
+  const what = (entry: JournalEntry): string => {
+    const name =
+      entry.term === undefined
+        ? entryKindName(entry.kind ?? '', entry.subKind ?? null, entry.throughBank === true)
+        : t(`auth.reports.row.${entry.term}`);
+    const said =
+      entry.reversed === true ? t('auth.reports.journal.reversed', { what: name }) : name;
+    return entry.about === null ? said : `${said} · ${entry.about}`;
+  };
+  return {
+    note: t(journal.daily ? 'auth.reports.journal.allDaily' : 'auth.reports.journal.stockDaily'),
+    accounts: journal.accounts.map((account) => ({
+      name: account.term === undefined ? account.label : t(`auth.reports.row.${account.term}`),
+      opening: account.opening,
+    })),
+    entries: journal.entries.map((entry) => ({
+      day: entry.day,
+      store: stores.get(entry.storeId) ?? '',
+      what: what(entry),
+      lines: entry.lines,
+    })),
   };
 }
 

@@ -19,6 +19,15 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   await expect(page.getByTestId('repair.opening.none')).toBeVisible();
   await shoot(page, 'empty');
 
+  // A store that owed nothing says so, and can take it back.
+  await tap(page, 'repair.opening.answerNone');
+  const answered = page.getByTestId('repair.opening.answered');
+  await expect(answered).toContainText('Tidak ada utang atau bon lama.');
+  await expect(page.getByTestId('repair.opening.answerNone')).toHaveCount(0);
+  await shoot(page, 'answered-none');
+  await tap(page, 'repair.opening.answerChange');
+  await expect(answered).toHaveCount(0);
+
   await tap(page, 'repair.opening.primary');
   await shoot(page, 'pick');
   await tap(page, 'repair.openingImport.primary');

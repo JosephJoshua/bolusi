@@ -42,7 +42,6 @@
     "notDraft": "This order was already placed, so it can no longer be changed.",
     "notOrdered": "This order is not placed yet, or was cancelled.",
     "alreadyCancelled": "This order was already cancelled.",
-    "notOnOrder": "A part is not on this order.",
     "receiptMismatch": "The quantity does not match what was received.",
     "nothingToCancel": "Everything on this order has arrived, so it can’t be cancelled.",
     "numberNotThisDevice": "This order number wasn’t made on this device.",
@@ -159,7 +158,11 @@
     "receiptVoidedTitle": "Receipt voided",
     "voidedBadge": "Voided",
     "voidReason": "Reason: {reason}",
-    "packQty": "{packs} {pack} ({qty} pcs)"
+    "packQty": "{packs} {pack} ({qty} pcs)",
+    "unordered": "Not ordered",
+    "unorderedHint": "Items came that were not ordered. Return them to the supplier or put them on the bill.",
+    "receiptLineUnordered": "{name} × {qty} (not ordered)",
+    "returnUnordered": "Return goods"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -220,7 +223,7 @@
       "totalMatch": "Matches the lines",
       "totalOff": "Lines add up to {lines}, {diff} apart",
       "onRow": "Line {number} on the nota",
-      "noPart": "Not an ordered part",
+      "noPart": "Not received",
       "page": "P. {number}",
       "pageOf": "Page {number} of {pages}",
       "photoUnavailable": "Photo not available yet",
@@ -248,7 +251,7 @@
       "whySums": "Line sums do not add up",
       "whyOver": "More than ordered",
       "confirmRead": "Reading is right",
-      "confirmNone": "Not ordered, keep it out",
+      "confirmNone": "Not received",
       "confirmMissing": "Did not come",
       "totalLabel": "Nota total",
       "receivedLabel": "Received",
@@ -261,7 +264,7 @@
       "onPage": "See page {number}",
       "discount": "Nota discount {amount} not yet taken off prices",
       "shipping": "Shipping {amount} not yet in prices",
-      "outside": "{amount} not on ordered parts",
+      "outside": "{amount} is not received",
       "settled": "Checked",
       "undo": "Undo",
       "suggest": "Maybe: {name}",
@@ -293,7 +296,11 @@
         "order": "Add anyway"
       }
     },
-    "complete": "Already in full: {names}"
+    "complete": "Already in full: {names}",
+    "add": "Add item",
+    "addNamed": "Add: {name}",
+    "addOther": "Add another item",
+    "addedTitle": "Other items that came along ({count})"
   },
   "supplier": {
     "pick": "Pick a supplier",

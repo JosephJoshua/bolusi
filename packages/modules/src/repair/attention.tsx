@@ -162,7 +162,7 @@ import {
   type ThumbnailRef,
 } from '../screen-kit/index.js';
 import { tm } from '../money/i18n.js';
-import { isLate, monthName, recurringDueCopy } from '../money/recurring-forms.js';
+import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
 import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.js';
@@ -804,7 +804,7 @@ function recurringTwiceRow(
   readAt: number,
 ): FlaggedRow {
   const row = cashRow(change, readAt);
-  const onMonth = { ...row, line: { ...row.line, on: `${name} · ${monthName(month)}` } };
+  const onMonth = { ...row, line: { ...row.line, on: `${name} · ${monthText(month)}` } };
   if (change.line.voided || (other === null && skipped === null)) return onMonth;
   const someone = tn('repair.attention.recurringTwice.someone');
   return {
@@ -1558,6 +1558,7 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
   const { receipt, over } = delivery;
   const extra = over.reduce((sum, line) => sum + line.extra, 0);
   const parts = over.map((line) => line.name).join(', ');
+  const sentBack = over.reduce((sum, line) => sum + line.returned, 0);
   return {
     conflictId: delivery.conflictId,
     entityId: receipt.id,
@@ -1570,9 +1571,16 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
       what: parts,
       value: tn('repair.attention.orderOver.value', { count: extra }),
       on: `${delivery.orderNumber} · ${delivery.supplierName}`,
-      note: delivery.cancelled
-        ? [tn('repair.attention.orderOver.cancelled'), receipt.note].filter(Boolean).join(' ')
-        : receipt.note,
+      note:
+        [
+          delivery.cancelled ? tn('repair.attention.orderOver.cancelled') : null,
+          sentBack === 0
+            ? null
+            : tn('repair.attention.orderOver.sentBackNote', { count: sentBack }),
+          receipt.note,
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
       meta: metaLine(receipt.userName, receipt.at, readAt),
       tone: 'text',
     },
@@ -1580,15 +1588,37 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
       // One part over (the usual case) reads as two short facts; several name each part.
       ...(over.length === 1
         ? [
-            { label: tn('repair.attention.fact.ordered'), value: String(over[0]!.ordered) },
+            {
+              label: tn('repair.attention.fact.ordered'),
+              value:
+                over[0]!.ordered === 0
+                  ? tn('repair.attention.orderOver.never')
+                  : String(over[0]!.ordered),
+            },
             { label: tn('repair.attention.fact.arrived'), value: String(over[0]!.received) },
+            ...(over[0]!.returned === 0
+              ? []
+              : [
+                  {
+                    label: tn('repair.attention.fact.sentBack'),
+                    value: String(over[0]!.returned),
+                  },
+                ]),
           ]
         : over.map((line) => ({
             label: line.name,
-            value: tn('repair.attention.orderOver.arrived', {
-              received: line.received,
-              ordered: line.ordered,
-            }),
+            value:
+              line.ordered === 0
+                ? [
+                    tn('repair.attention.orderOver.unordered', { received: line.received }),
+                    ...(line.returned === 0
+                      ? []
+                      : [tn('repair.attention.orderOver.sentBack', { count: line.returned })]),
+                  ].join(', ')
+                : tn('repair.attention.orderOver.arrived', {
+                    received: line.received,
+                    ordered: line.ordered,
+                  }),
           }))),
       { label: tn('repair.attention.fact.receivedAt'), value: factDateTime(receipt.at) },
       ...(receipt.userName === null

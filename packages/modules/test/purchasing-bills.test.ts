@@ -877,6 +877,7 @@ describe('a bill opened on an order', () => {
         itemPack: null,
       },
     ],
+    unordered: [],
   } as unknown as OrderDetailRow;
 
   test('starts each part at the one price typed when it arrived', () => {

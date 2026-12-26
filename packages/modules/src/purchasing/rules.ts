@@ -8,7 +8,9 @@
 //   (by phone time) still counts: the parts are on the shelf, so refusing it would leave the stock
 //   wrong. Receiving more than was ordered is allowed (two phones offline, or the supplier sent
 //   extra); the order then reads "Diterima lebih", and the server flags the delivery for the
-//   owner in Perlu dicek (receiptMakesOrderOver). An order that came in full cannot be cancelled.
+//   owner in Perlu dicek (receiptMakesOrderOver). So is receiving a part of the business's list
+//   that was never ordered: it is flagged too, and never counts toward what was ordered. An order
+//   that came in full cannot be cancelled.
 // - An order number is the drafting device's own (shared/device-number.ts).
 import type { Kysely } from 'kysely';
 
@@ -47,7 +49,6 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'notDraft',
     'notOrdered',
     'alreadyCancelled',
-    'notOnOrder',
     'receiptMismatch',
     'nothingToCancel',
     'numberNotThisDevice',
@@ -388,13 +389,12 @@ export const orderReceivedRule: Rule = async (op, { db }) => {
         .execute()
     ).map((row) => row.itemId),
   );
-  const extra = payload.lines.find((line) => !onOrder.has(line.itemId));
-  if (extra !== undefined) {
-    throw refuse('notOnOrder', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'lines', issue: `${extra.itemId} is not on the order` },
-    });
-  }
+  // Goods the supplier sent that were never ordered are on the shelf too: they come in with the
+  // delivery, and the server flags it for the owner (receiptMakesOrderOver).
+  const unordered = payload.lines.map((line) => line.itemId).filter((id) => !onOrder.has(id));
+  if (unordered.length === 0) return;
+  await requireItems(db, op, unordered);
+  await requireOwnGoods(db, op, unordered);
 };
 
 /**
@@ -436,8 +436,8 @@ export const receiptVoidedRule: Rule = async (op, { db }) => {
 };
 
 /**
- * Whether an accepted delivery brought one of its parts in above what the order asked for, counting
- * every delivery on the order so far. Read after the delivery is folded, so it counts itself; a
+ * Whether an accepted delivery brought a part the order never asked for, or one above what it asked
+ * for, counting every delivery on the order so far. Read after the delivery is folded, so it counts itself; a
  * later delivery of other parts on an order already over does not flag it again.
  */
 export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promise<boolean> {
@@ -462,6 +462,8 @@ export async function receiptMakesOrderOver(db: Db, op: SignedOperation): Promis
     .where('tenantId', '=', op.tenantId)
     .where('orderId', '=', payload.orderId)
     .execute();
+  const asked = new Set(ordered.map((line) => line.itemId));
+  if (payload.lines.some((line) => !asked.has(line.itemId))) return true;
   const came = await db
     .selectFrom('purchasingReceiptLines as l')
     .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')

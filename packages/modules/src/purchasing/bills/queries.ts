@@ -16,7 +16,13 @@ import {
 import { deviceCode } from '../../shared/device-code.js';
 import { userNames } from '../../shared/user-names.js';
 import { PURCHASING_PERMISSION, type BillStatus } from '../constants.js';
-import { linesOf, orderItemsHandler, orderItemsInput } from '../queries.js';
+import {
+  goodsOf,
+  isUnordered,
+  orderGoods,
+  orderItemsHandler,
+  orderItemsInput,
+} from '../queries.js';
 import type { PurchasingDatabase } from '../schema.js';
 import { billOngkir } from './applier.js';
 import { storeBalances, type Balances } from '../payments/balances.js';
@@ -96,16 +102,21 @@ export interface BillDetailRow extends BillRow {
 /**
  * How a bill's part compares with its order, or null when it matches or the bill has no order:
  * billed beyond what arrived (a nota ahead of its parts, or the supplier billing too many), or a
- * part that was never ordered. Shown for the owner to check; nothing is refused for it.
+ * part that was never ordered and never came. Shown for the owner to check; nothing is refused for it.
+ * A part never ordered that did come is `extra`: said on its line, with nothing left to check.
  */
 export function billLineCheck(
   line: Pick<BillLineRow, 'pieces' | 'ordered' | 'received' | 'billedElsewhere'>,
 ):
-  { readonly kind: 'notOrdered' } | { readonly kind: 'notArrived'; readonly count: number } | null {
+  | { readonly kind: 'notOrdered' }
+  | { readonly kind: 'notArrived'; readonly count: number }
+  | { readonly kind: 'extra' }
+  | null {
   if (line.received === null) return null;
-  if (line.ordered === null) return { kind: 'notOrdered' };
+  if (line.ordered === null && line.received === 0) return { kind: 'notOrdered' };
   const ahead = line.pieces + line.billedElsewhere - line.received;
-  return ahead > 0 ? { kind: 'notArrived', count: Math.min(ahead, line.pieces) } : null;
+  if (ahead > 0) return { kind: 'notArrived', count: Math.min(ahead, line.pieces) };
+  return line.ordered === null ? { kind: 'extra' } : null;
 }
 
 /** A bill line's pack as stored: a size above 1 is a pack, named as it was then. */
@@ -336,8 +347,9 @@ export async function getBillHandler(
       await orderItemsHandler({ itemIds: [...new Set(lines.map((line) => line.itemId))] }, qctx)
     ).rows.map((item) => [item.id, item.pack]),
   );
-  const order =
-    raw.orderId === null ? undefined : (await linesOf(qctx, [raw.orderId])).get(raw.orderId);
+  const goods =
+    raw.orderId === null ? undefined : (await goodsOf(qctx, [raw.orderId])).get(raw.orderId);
+  const order = goods === undefined ? undefined : orderGoods(goods);
   // What the order's other standing bills already bill, by part.
   const elsewhere = new Map<string, number>();
   if (raw.orderId !== null) {
@@ -384,7 +396,7 @@ export async function getBillHandler(
         pack: billLinePack(line),
         pieces: Number(line.qty) * Number(line.packSize),
         itemPack: itemPacks.get(line.itemId) ?? null,
-        ordered: order === undefined ? null : (onOrder?.qty ?? null),
+        ordered: onOrder === undefined || isUnordered(onOrder) ? null : onOrder.qty,
         received: order === undefined ? null : (onOrder?.received ?? 0),
         billedElsewhere: elsewhere.get(line.itemId) ?? 0,
       };

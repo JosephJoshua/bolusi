@@ -251,6 +251,34 @@ function RecurringForm({
           caption={tm('money.recurring.dueDayHint')}
           testID={`${testID}.dueDay`}
         />
+        <View>
+          <Text style={styles.fieldLabel}>{tm('money.recurring.every')}</Text>
+          <SegmentedControl
+            options={form.everyChoices}
+            value={form.every}
+            onChange={form.setEvery}
+            size="compact"
+            testID={`${testID}.every`}
+          />
+        </View>
+        {form.monthChoices.length === 0 ? null : (
+          <View>
+            <Text style={styles.fieldLabel}>{tm('money.recurring.nextMonth')}</Text>
+            <SegmentedControl
+              options={form.monthChoices}
+              value={form.month ?? ''}
+              onChange={form.pickMonth}
+              layout="scroll"
+              size="compact"
+              testID={`${testID}.nextMonth`}
+            />
+            {shown === 'money.recurring.missingMonth' ? (
+              <Text style={styles.problem} testID={`${testID}.monthMissing`}>
+                {tm(shown)}
+              </Text>
+            ) : null}
+          </View>
+        )}
         {form.categories.length === 0 ? null : (
           <View>
             <Text style={styles.fieldLabel}>{tm('money.recurring.category')}</Text>

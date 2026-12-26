@@ -1,8 +1,11 @@
 // Laporan as both apps draw it: the periods offered, each figure in words beside the period before.
+import { registerMoneyCatalog } from '@bolusi/modules/money';
+import enMoney from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
+import idMoney from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
 import { comparedPeriod, drillable, REPORTS, type ReportId } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { demoRecords, demoReport } from './demo.js';
+import { demoRecords, demoReport, withDemoJournal } from './demo.js';
 import {
   openableFigures,
   reportPeriodFor,
@@ -24,6 +27,8 @@ import {
 test('each quick period and a picked month cover store days up to today', () => {
   const today = '2026-12-09';
   const range = (key: string) => reportRange(reportPeriodOf(key), today);
+  expect(range('today')).toStrictEqual({ from: '2026-12-09', to: '2026-12-09' });
+  expect(range('yesterday')).toStrictEqual({ from: '2026-12-08', to: '2026-12-08' });
   expect(range('thisMonth')).toStrictEqual({ from: '2026-12-01', to: '2026-12-09' });
   expect(range('lastMonth')).toStrictEqual({ from: '2026-11-01', to: '2026-11-30' });
   expect(range('last7')).toStrictEqual({ from: '2026-12-03', to: '2026-12-09' });
@@ -409,7 +414,14 @@ test('Neraca saldo offers months and years, last year too, and a week open moves
     'thisYear',
     'lastYear',
   ]);
-  expect(reportPeriods('profit')).toStrictEqual(['thisMonth', 'lastMonth', 'last7', 'thisYear']);
+  expect(reportPeriods('profit')).toStrictEqual([
+    'today',
+    'yesterday',
+    'last7',
+    'thisMonth',
+    'lastMonth',
+    'thisYear',
+  ]);
   // In January an accountant asks for the whole year before.
   expect(reportRange(reportPeriodOf('lastYear'), '2027-01-08')).toStrictEqual({
     from: '2026-01-01',
@@ -419,6 +431,7 @@ test('Neraca saldo offers months and years, last year too, and a week open moves
   expect(reportPeriodFor('accountant', 'lastYear')).toBe('lastYear');
   expect(reportPeriodFor('profit', 'lastYear')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'last7')).toBe('thisMonth');
+  expect(reportPeriodFor('accountant', 'today')).toBe('thisMonth');
   expect(reportPeriodFor('accountant', 'month:2026-10')).toBe('month:2026-10');
   expect(reportPeriodFor('profit', 'last7')).toBe('last7');
   // Any days: every report but those kept by month or year.
@@ -455,6 +468,36 @@ test('a file names its one store, or every store', () => {
   expect(reportStoreText(every)).toBe('Semua toko');
   const [store] = every.stores;
   expect(reportStoreText({ ...every, stores: [store!] })).toBe(store!.name);
+});
+
+test('the jurnal names its accounts and records, and adds up to the Neraca saldo beside it', () => {
+  registerMoneyCatalog({ id: idMoney, en: enMoney });
+  const range = { from: '2026-11-01', to: '2026-11-30' };
+  const res = withDemoJournal(demoReport('accountant', range, null, '2026-11-30'));
+  const { journal, journalHint } = reportModel(res);
+  expect(journalHint).toContain('setiap transaksi');
+  expect(journal!.entries.map((entry) => entry.what)).toContain('Tagihan dicatat');
+  expect(journal!.entries.map((entry) => entry.what)).toContain('Gaji');
+  const closing = journal!.accounts.map(({ name, opening }) => ({ name, amount: opening }));
+  for (const { lines } of journal!.entries) {
+    for (const [at, amount] of lines) closing[at]!.amount += amount;
+  }
+  const [trial] = reportModel(res).tables;
+  expect(closing).toEqual(
+    trial!.rows.map(({ label, cells }) => ({
+      name: label,
+      amount: cells[0]!.value! - cells[1]!.value!,
+    })),
+  );
+  // A year is added up by day, and says so; whoever may not take it is offered nothing.
+  const year = demoReport(
+    'accountant',
+    { from: '2026-01-01', to: '2026-11-30' },
+    null,
+    '2026-11-30',
+  );
+  expect(reportModel(year).journalHint).toContain('per hari');
+  expect(reportModel({ ...year, readsJournal: false }).journalHint).toBeNull();
 });
 
 test('Neraca saldo sets itself beside no earlier period, so its header names none', () => {
@@ -537,7 +580,7 @@ test('Koreksi bulan lalu counts in the first open month and opens what came late
 test('Pajak names each month and what it counts, as the business is taxed', () => {
   const range = { from: '2026-01-01', to: '2026-11-30' };
   const off = reportModel(demoReport('tax', range, null, '2026-11-30'));
-  expect(off.tax).toStrictEqual({ settings: null, canChange: true, summary: null });
+  expect(off.tax).toStrictEqual({ settings: null, canChange: true, summary: null, payments: [] });
   expect(off.tables).toHaveLength(0);
 
   const person = reportModel(

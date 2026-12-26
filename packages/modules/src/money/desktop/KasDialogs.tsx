@@ -3,7 +3,7 @@
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
 import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { SpendWarningNote } from './SpendWarningNote.js';
-import { useReceiveDebt } from '../receive-debt.js';
+import { useReceiveDebt, type MoneyDone } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
@@ -398,6 +398,42 @@ export function MoveCashDialog({
           {day}
         </div>
       )}
+      {move.months === null ? null : (
+        <div className="flex flex-col gap-2">
+          <span className="text-small font-semibold text-text">{tm('money.costMonths.label')}</span>
+          {move.months.lengths.length === 0 ? null : (
+            <Segmented
+              label={tm('money.costMonths.label')}
+              options={move.months.lengths}
+              value={move.months.length}
+              onChange={move.months.setLength}
+              testId={`${testId}.months`}
+            />
+          )}
+          {move.months.starts.length === 0 ? null : (
+            <div className="mt-2 flex flex-col gap-2">
+              <span className="text-small font-semibold text-text">
+                {tm('money.costMonths.start')}
+              </span>
+              <Segmented
+                label={tm('money.costMonths.start')}
+                options={move.months.starts}
+                value={move.months.start}
+                onChange={move.months.setStart}
+                testId={`${testId}.monthsFrom`}
+              />
+            </div>
+          )}
+          {move.months.note === null ? null : (
+            <span
+              className="tabular text-small text-text-muted"
+              data-testid={`${testId}.monthsNote`}
+            >
+              {move.months.note}
+            </span>
+          )}
+        </div>
+      )}
       {categories.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           <span className="text-small font-semibold text-text">{tm('money.move.category')}</span>
@@ -618,16 +654,19 @@ export function SettleCountDialog({
 export function ReceiveDebtDialog({
   balances,
   onDone,
+  onPaid = onDone,
   onAsked,
   onClose,
 }: TaskProps & {
   /** One debt, or several of one customer paid together, oldest first. */
   readonly balances: readonly NamedBalance[];
+  /** The payment landed, where what was recorded is shown next; else `onDone`. */
+  readonly onPaid?: ((paid: MoneyDone) => void) | undefined;
   /** Lowering the bill beyond a manager's limit asked an owner instead. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {
   const runtime = useMoneyRuntime();
-  const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onDone);
+  const { receipt, notice, runner, changeCheck, submit } = useReceiveDebt(balances, onPaid);
   const { entry, inputs, qris } = receipt;
   const balance = balances[0]!;
   const heading = debtsHeading(receipt.debts.length > 0 ? receipt.debts : balances);
@@ -732,7 +771,7 @@ export function RefundDialog({
 }: Omit<TaskProps, 'onDone'> & {
   readonly target: MoneyTarget;
   /** With the amount given back. */
-  readonly onDone: (amount: number) => void;
+  readonly onDone: (amount: number, entryIds: readonly string[]) => void;
   /** Beyond a manager's limit an owner is asked instead, and this runs once asked. */
   readonly onAsked?: (() => void) | undefined;
 }): React.JSX.Element {

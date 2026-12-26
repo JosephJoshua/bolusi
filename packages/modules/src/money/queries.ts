@@ -21,6 +21,7 @@ import {
 import { heldIn, startedAccounts } from './bank-ledger.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
+import type { CostMonths } from './cost-months.js';
 import {
   BANK_FEE_KIND,
   CASH_ACCOUNT,
@@ -69,7 +70,7 @@ import {
   depositHeld,
   depositLeft,
 } from './rules.js';
-import { zAccountRef } from './operations.js';
+import { zAccountRef, type BankAccount } from './operations.js';
 import type { MoneyDatabase } from './schema.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
 import { customerRecords, underKept } from '../shared/same-customer.js';
@@ -92,6 +93,8 @@ export interface PaymentAccountRow {
   readonly central: boolean;
   /** Central accounts: the stores that use it, empty for every store. */
   readonly storeIds: readonly string[];
+  /** Transfer methods: the bank account a customer pays into; absent while not filled in. */
+  readonly bank?: BankAccount | undefined;
 }
 
 export const paymentAccountsInput = z
@@ -129,6 +132,7 @@ export async function paymentAccountsHandler(
       active: Number(row.active) === 1,
       central: row.storeId === null,
       storeIds: row.storeId === null ? centralStoreIds(row.storeIdsJson) : [],
+      ...(row.bankJson === null ? {} : { bank: JSON.parse(row.bankJson) as BankAccount }),
     }))
     // Own accounts are this store's by the query; central ones only where they are shared.
     .filter(
@@ -239,6 +243,8 @@ export interface MoneyEntryRow {
   readonly drawer: string | null;
   /** A cost's or other income's category; null for "Lainnya" and every other record. */
   readonly category: string | null;
+  /** The months a store cost pays for, when several; null for every other record. */
+  readonly months: CostMonths | null;
   /** A store cost's receipt photo; null for everything else, and for costs before it was asked. */
   readonly receipt: MediaRef | null;
   /** A cash count counted blind and again: the first figure checked; null for everything else. */
@@ -338,6 +344,10 @@ function entryRow(
     // A guided entry's name (books.ts) reads as a document's would.
     documentLabel: ((row['documentLabel'] ?? row['name']) as string | null) ?? null,
     category: (row['category'] as string | null) ?? null,
+    months:
+      row['costFrom'] == null
+        ? null
+        : { from: row['costFrom'] as string, count: Number(row['costMonths']) },
     receipt: receiptOf(row['receiptJson']),
     firstCounted: num(row['firstCounted']),
     checkedCount:
@@ -1594,6 +1604,26 @@ async function paymentChecksHandler(
     )
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
+  // The store's own QRIS is checked a day at a time (`qrisDays`): here only one found missing.
+  if (input.between === undefined && (input.open || input.matchedSince !== undefined)) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('checkedOutcome', '=', 'missing'),
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('moneyAccounts as q')
+              .select('q.id')
+              .whereRef('q.tenantId', '=', 'moneyEntries.tenantId')
+              .where('q.kind', '=', 'qris')
+              .where(
+                sql<boolean>`'account:' || ${sql.ref('q.id')} = ${sql.ref('moneyEntries.account')}`,
+              ),
+          ),
+        ),
+      ]),
+    );
+  }
   if (input.matchedSince !== undefined) {
     query = query
       .where('checkedOutcome', '=', 'matched')

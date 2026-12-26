@@ -680,6 +680,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('radio', { name: 'Tunai' }).first().click();
     await check(`pelanggan-pay-${size}`);
     await page.getByTestId('money.desk.receive.submit').click();
+    // The proof of it, to print or send.
+    await expect(page.getByTestId('sales.desk.proof')).toContainText('350.000');
+    await check(`pelanggan-proof-${size}`);
+    await page.getByTestId('sales.desk.proof.done').click();
     await expect(page.getByTestId('sales.desk.customers.pane.owed')).toHaveCount(0);
     // A purchase opens its sale in Riwayat penjualan, and the sale opens its buyer again.
     await page
@@ -755,7 +759,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-cashflow-${size}`);
     await page.getByRole('tab', { name: 'Untuk akuntan' }).click();
     await page.getByTestId('desktop.reports.table.trial').waitFor();
+    // Its jurnal and buku besar, one Excel file under the table.
+    await expect(page.getByTestId('desktop.reports.journal.download')).toBeVisible();
     await check(`reports-accountant-${size}`);
+    await page.getByTestId('desktop.reports.journal').scrollIntoViewIfNeeded();
+    await check(`reports-journal-${size}`);
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
@@ -1606,6 +1614,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('money.desk.recurring.row.rc-1').click();
     await expect(page.getByTestId('money.desk.recurringForm')).toBeVisible();
     await check(`recurring-cost-form-${size}`);
+    await page.keyboard.press('Escape');
+    // One paid once a year names the month it is next paid in.
+    await page.getByTestId('money.desk.recurring.row.rc-4').click();
+    await page.getByTestId('money.desk.recurringForm.nextMonth').scrollIntoViewIfNeeded();
+    await check(`recurring-cost-yearly-${size}`);
     await page.keyboard.press('Escape');
     // This PC: the slip printer, then the receipt printer and its roll.
     await page.getByTestId('desktop.settings.nav.computer').click();
@@ -2541,7 +2554,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`payment-checks-${size}`);
     // Last night's card machine slip, Rp 350.000 short: opened to the payment it never took.
     const slip = page.getByTestId('money.desk.checks.card');
-    await page.locator('[data-testid^="money.desk.checks.view."]').first().click();
+    await page
+      .locator('[data-testid^="money.desk.checks.view."]:not([data-testid*=".view.open:"])')
+      .first()
+      .click();
     await expect(slip.getByTestId('money.desk.checks.card.payments')).toBeVisible();
     await check(`card-payments-${size}`);
     await slip

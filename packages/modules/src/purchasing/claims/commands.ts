@@ -133,6 +133,7 @@ export async function noteReturnShippingHandler(
         outsideJob: null,
         on: null,
         bankLine: null,
+        months: null,
       },
       ctx,
     );

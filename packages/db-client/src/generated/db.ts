@@ -479,6 +479,7 @@ export interface Migrations {
 
 export interface MoneyAccounts {
   active: number;
+  bankJson: string | null;
   cashOutLimit: number | null;
   createdAt: number;
   id: string | null;
@@ -507,6 +508,8 @@ export interface MoneyEntries {
   checkedAt: number | null;
   checkedBy: string | null;
   checkedOutcome: string | null;
+  costFrom: string | null;
+  costMonths: number | null;
   createdAt: number;
   createdBy: string;
   documentId: string | null;
@@ -574,6 +577,7 @@ export interface MoneyOwnerEntries {
   name: string | null;
   recordedAt: number | null;
   storeId: string;
+  taxMonth: string | null;
   tenantId: string;
   toAccount: string | null;
   voidedAt: number | null;
@@ -600,6 +604,8 @@ export interface MoneyRecurringCosts {
   category: string | null;
   createdAt: number;
   dueDay: number;
+  dueMonth: string | null;
+  everyMonths: Generated<number>;
   id: string | null;
   name: string;
   storeId: string;
@@ -1712,6 +1718,15 @@ export interface SalesEmptiedCarts {
   total: number | null;
 }
 
+export interface SalesOpeningAnswers {
+  answeredAt: number;
+  answeredBy: string;
+  id: string | null;
+  none: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesOpeningBons {
   amount: number;
   customerId: string;
@@ -2146,6 +2161,7 @@ export interface DB {
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
   salesEmptiedCarts: SalesEmptiedCarts;
+  salesOpeningAnswers: SalesOpeningAnswers;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;

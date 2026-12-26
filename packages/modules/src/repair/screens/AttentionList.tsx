@@ -3,8 +3,8 @@
  * list, ranked as the PC ranks it (`rankedAttention`): what waits on this person, then money and
  * stock that may be lost, then the rest. Each row names its kind over what happened and is drawn one
  * way (`AttentionRow`); a list worked off in its own place is a row that opens it. The pills over
- * the list read one kind at a time, where flagged records can be marked checked together. With
- * nothing waiting the screen says so.
+ * the list read one kind at a time, where flagged records are ticked and marked checked together,
+ * and a search reads across them. With nothing waiting the screen says so.
  */
 import type { MoneyEntryRow } from '../../money/queries.js';
 import type { OpenedReturn } from '../../purchasing/claims/claim-list.js';
@@ -12,6 +12,7 @@ import { formatMoney, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  BulkBar,
   Button,
   ButtonRow,
   Chip,
@@ -24,6 +25,7 @@ import {
   LoadingState,
   PhotoViewer,
   Rows,
+  SearchField,
   SegmentedControl,
   Sheet,
   ShellTabsProvider,
@@ -49,11 +51,21 @@ import {
   refusedMessage,
   useLeftAs,
   useScrollLeftAs,
+  useSettledValue,
+  useShopSynonyms,
+  useTicked,
   useTick,
   useToastScope,
   type ThumbnailRef,
 } from '../../screen-kit/index.js';
 import { appFront } from '../../screen-kit/screens/front.js';
+import { everyRow, tableView, viewRows } from '../../screen-kit/table-view.js';
+import {
+  TickMark,
+  tickPressProps,
+  useListTicking,
+  type RowTick,
+} from '../../screen-kit/screens/ticking.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import {
   ActionErrorBanner,
@@ -88,7 +100,9 @@ import {
 } from '../attention.js';
 import {
   ATTENTION_BAND_TITLE,
+  RANKED_SEARCH,
   attentionLists,
+  kindTitle,
   rankedAttention,
   rankedKinds,
   rankedRowId,
@@ -250,16 +264,20 @@ export function AttentionList({
   const [zoomAt, setZoomAt] = useState(0);
   const check = useMarkCountChecked(() => setReloadNonce((n) => n + 1));
   const rusakCause = useChangeRusakCause(() => setReloadNonce((n) => n + 1));
-  const checkAll = useMarkAllCountsChecked(() => setReloadNonce((n) => n + 1));
+  const ticks = useTicked();
+  const checkAll = useMarkAllCountsChecked(() => {
+    ticks.clear();
+    setReloadNonce((n) => n + 1);
+  });
   const [askingAll, setAskingAll] = useState<{
     section: string;
     rows: readonly FlaggedRow[];
   } | null>(null);
-  const [refusedIn, setRefusedIn] = useState<string | null>(null);
   // How the list was left, for the way back from a row: the kind read, or null for all of them
   // ranked, the sections opened past their first rows, and how far down.
   const page = visiting ? 'attention.visit' : 'attention';
   const [kind, setKind] = useLeftAs<AttentionSection | null>(`${page}.kind`, null);
+  const [text, setText] = useLeftAs(`${page}.text`, '');
   // A long section shows its first rows, so it does not bury the ones under it.
   const [expanded, setExpanded] = useLeftAs<ReadonlySet<string>>(`${page}.expanded`, NOTHING_OPEN);
   const pageScroll = useScrollLeftAs(`${page}.scroll`);
@@ -299,6 +317,45 @@ export function AttentionList({
   };
 
   const read = query.status === 'ready' ? query.data : null;
+  const groups = read === null ? [] : rankedKinds(attentionGroups(read, readAt));
+  const lists = read === null ? [] : attentionLists(read, refused);
+  // On a store visit the owner's decisions open; the rest stay with the store's devices.
+  const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.id));
+  const bands = rankedAttention(groups, opens);
+  const total = bands.reduce((sum, band) => sum + band.rows.length, 0);
+  // The kind picked, or all of them once it has emptied.
+  const picked = groups.find((group) => group.section === kind) ?? null;
+  // A search reads the kind picked, or every kind, and shows only what it found.
+  const synonyms = useShopSynonyms();
+  const wanted = useSettledValue(text.trim());
+  const searching = text.trim() !== '' && wanted !== '';
+  const readable: readonly RankedRow[] = picked?.items ?? bands.flatMap((band) => band.rows);
+  const found = <Row extends RankedRow>(rows: readonly Row[]): readonly Row[] =>
+    searching
+      ? viewRows(rows, everyRow(tableView({}, { text: wanted })), RANKED_SEARCH, synonyms).rows
+      : rows;
+  const shownRows = found(readable);
+  // Flagged records of the kind picked, among the rows in view: nothing out of sight is marked.
+  const flagged =
+    picked === null ? [] : shownRows.flatMap((item) => (isFlagged(item) ? [item.flagged] : []));
+  const ticking = useListTicking(
+    {
+      ticked: ticks.ids,
+      onTickedChange: ticks.set,
+      refused: checkAll.bulk.refused,
+      onClearRefused: checkAll.bulk.clear,
+    },
+    {
+      enabled: flagged.length > 0 && !check.runner.busy,
+      rows: flagged,
+      scope: picked?.section ?? 'all',
+      idOf: (row) => row.conflictId,
+      nameOf: (row) => row.label,
+    },
+  );
+  const tickedRows = flagged.filter((row) => ticks.ids.has(row.conflictId));
+  const pickedSection =
+    picked === null ? '' : `${testID}.${ATTENTION_SECTION_COPY[picked.section].id}s`;
   useEffect(() => {
     if (openId === undefined || read === null) return;
     const item = askedItem(read, readAt, openId);
@@ -319,6 +376,27 @@ export function AttentionList({
     ((item.section === 'claimSoon' || item.section === 'unanswered') && onOpenReturns === undefined)
       ? undefined
       : () => open(item);
+
+  /** A row among other kinds, named by its own. */
+  const rankedRow = (row: RankedRow): React.JSX.Element =>
+    row.section === 'list' ? (
+      <CountRow
+        key={row.id}
+        label={row.line.what}
+        count={row.counted}
+        onPress={opener(row)}
+        testID={`${testID}.list.${row.id}`}
+      />
+    ) : (
+      <AttentionRow
+        key={rankedRowId(row)}
+        kind={kindTitle(row)}
+        line={row.line}
+        freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
+        onPress={opener(row)}
+        testID={rowId(row, testID)}
+      />
+    );
 
   if (picking !== null) {
     return (
@@ -346,6 +424,23 @@ export function AttentionList({
       // Requests, flagged records and the counts can outgrow the screen at a large font.
       scrollable
       pageScroll={pageScroll}
+      bottomAction={
+        !ticking.selecting ? undefined : (
+          <BulkBar
+            countLabel={t('core.bulk.selected', { count: tickedRows.length })}
+            clearLabel={t('core.bulk.clear')}
+            onClear={ticking.clear}
+            testID={`${testID}.bulk`}
+          >
+            <Button
+              label={tn('repair.attention.countChanges.check')}
+              onPress={() => setAskingAll({ section: pickedSection, rows: tickedRows })}
+              busy={checkAll.bulk.busy}
+              testID={`${testID}.bulk.check`}
+            />
+          </BulkBar>
+        )
+      }
       overlay={
         declining !== null ? (
           // Turning them down cannot be taken back: the records never reach the store's data.
@@ -453,12 +548,11 @@ export function AttentionList({
               count: askingAll.rows.length,
             })}
             message={tn('repair.attention.countChanges.checkAllBody')}
-            confirmLabel={tn('repair.attention.countChanges.checkAll')}
+            confirmLabel={tn('repair.attention.countChanges.check')}
             tone="primary"
             onConfirm={() => {
               const asked = askingAll;
               setAskingAll(null);
-              setRefusedIn(asked.section);
               checkAll.markAll(asked.rows);
             }}
             cancelLabel={t('core.action.back')}
@@ -709,12 +803,7 @@ export function AttentionList({
             }
             return <EmptyState title={tn('repair.attention.empty')} testID={`${testID}.empty`} />;
           }
-          const groups = rankedKinds(attentionGroups(attention, readAt));
-          const lists = attentionLists(attention, refused);
-          // On a store visit the owner's decisions open; the rest stay with the store's devices.
-          const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.id));
           const atStore = lists.filter((list) => visiting && !VISIT_DECIDES.has(list.id));
-          const bands = rankedAttention(groups, opens);
           // Work that waits stays in reach under the first steps.
           const setupRows =
             bands.length === 0 || expanded.has('setup')
@@ -742,14 +831,12 @@ export function AttentionList({
               )}
             </Section>
           );
-          const alone = heldEmpty && waiting.length === 0 && (asked || !setupShown);
-          // The kind picked, or all of them once it has emptied.
-          const picked = groups.find((group) => group.section === kind) ?? null;
-          const total = bands.reduce((sum, band) => sum + band.rows.length, 0);
+          const alone = searching || (heldEmpty && waiting.length === 0 && (asked || !setupShown));
           // One kind and nothing else needs no choice, unless its rows can be marked together there.
           const picks =
             groups.length > 1 ||
             groups.some((group) => group.items.length > 1 && group.items.some(isFlagged));
+          const searches = total >= SEARCH_FROM || text !== '';
           return (
             <>
               <ActionErrorBanner
@@ -762,8 +849,8 @@ export function AttentionList({
                 onDismiss={answers.runner.clearError}
                 testID={`${testID}.margins.error`}
               />
-              {asked ? null : setupSection}
-              {waiting.length === 0 || browsers === undefined ? null : (
+              {asked || searching ? null : setupSection}
+              {searching || waiting.length === 0 || browsers === undefined ? null : (
                 <Section
                   first={asked || !setupShown}
                   title={t('auth.devices.attentionSection')}
@@ -783,7 +870,7 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
-              {heldEmpty ? null : (
+              {searching || heldEmpty ? null : (
                 <Section
                   first={waiting.length === 0 && (asked || !setupShown)}
                   title={tn('repair.attention.heldWork.title')}
@@ -822,15 +909,31 @@ export function AttentionList({
                   </Rows>
                 </Section>
               )}
+              {!searches ? null : (
+                <View style={[styles.search, alone ? null : styles.kindsUnder]}>
+                  <SearchField
+                    value={text}
+                    onChangeText={setText}
+                    placeholder={tn('repair.attention.search')}
+                    accessibilityLabel={t('core.action.search')}
+                    clearLabel={t('core.action.clearSearch')}
+                    testID={`${testID}.search`}
+                  />
+                </View>
+              )}
               {!picks ? null : (
-                <View style={[styles.kinds, alone ? null : styles.kindsUnder]}>
+                <View style={[styles.kinds, alone || searches ? null : styles.kindsUnder]}>
                   <SegmentedControl
                     options={[
-                      { value: 'all', label: tn('repair.attention.all'), count: total },
+                      {
+                        value: 'all',
+                        label: tn('repair.attention.all'),
+                        count: found(bands.flatMap((band) => band.rows)).length,
+                      },
                       ...groups.map((group) => ({
                         value: group.section,
                         label: tn(ATTENTION_SECTION_COPY[group.section].title),
-                        count: group.items.length,
+                        count: found(group.items).length,
                       })),
                     ]}
                     value={picked?.section ?? 'all'}
@@ -842,101 +945,85 @@ export function AttentionList({
                   />
                 </View>
               )}
-              {picked === null
-                ? bands.map(({ band, rows }, n) => {
-                    const section = `${testID}.band.${band}`;
-                    const shown = expanded.has(section) ? rows : rows.slice(0, BAND_ROWS[band]);
-                    return (
-                      <Fragment key={band}>
-                        <Section
-                          first={n === 0 && (alone || picks)}
-                          title={tn(ATTENTION_BAND_TITLE[band])}
-                          count={rows.length}
-                          testID={section}
-                        >
-                          <Rows style={bleedMargins(bleed)}>
-                            {shown.map((row) =>
-                              row.section === 'list' ? (
-                                <CountRow
-                                  key={row.id}
-                                  label={row.line.what}
-                                  count={row.counted}
-                                  onPress={opener(row)}
-                                  testID={`${testID}.list.${row.id}`}
-                                />
-                              ) : (
-                                <AttentionRow
-                                  key={rankedRowId(row)}
-                                  kind={tn(ATTENTION_SECTION_COPY[row.section].title)}
-                                  line={row.line}
-                                  freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
-                                  onPress={opener(row)}
-                                  testID={rowId(row, testID)}
-                                />
-                              ),
-                            )}
-                          </Rows>
-                          {shown.length === rows.length ? null : (
-                            <View style={styles.sectionActions}>
-                              <TextButton
-                                label={tn('repair.attention.seeAll', { count: rows.length })}
-                                onPress={() => setExpanded(new Set(expanded).add(section))}
-                                testID={`${section}.seeAll`}
-                              />
-                            </View>
-                          )}
-                        </Section>
-                        {band === leading ? setupSection : null}
-                      </Fragment>
-                    );
-                  })
-                : [picked].map((group) => {
-                    const section = `${testID}.${ATTENTION_SECTION_COPY[group.section].id}s`;
-                    const flagged = group.items.flatMap((item) =>
-                      isFlagged(item) ? [item.flagged] : [],
-                    );
-                    return (
-                      <View key={group.section} style={styles.kind} testID={section}>
-                        {checkAll.bulk.refused.length === 0 || refusedIn !== section ? null : (
-                          <Banner
-                            variant="danger"
-                            message={refusedMessage(checkAll.bulk.refused)}
-                            actionLabel={t('core.action.close')}
-                            onAction={checkAll.bulk.clear}
-                            testID={`${section}.refused`}
-                          />
-                        )}
-                        <Rows style={bleedMargins(bleed)}>
-                          {group.items.map((item) => (
-                            <AttentionRow
-                              key={rankedRowId(item)}
-                              line={item.line}
-                              freshId={isFlagged(item) ? item.flagged.conflictId : item.id}
-                              onPress={opener(item)}
-                              testID={rowId(item, testID)}
-                            />
-                          ))}
-                        </Rows>
-                        {flagged.length < 2 ? null : (
+              {searching && shownRows.length === 0 ? (
+                <EmptyState title={t('core.status.noMatches')} testID={`${testID}.noMatches`} />
+              ) : picked === null && searching ? (
+                <Rows style={bleedMargins(bleed)}>{shownRows.map(rankedRow)}</Rows>
+              ) : picked === null ? (
+                bands.map(({ band, rows }, n) => {
+                  const section = `${testID}.band.${band}`;
+                  const shown = expanded.has(section) ? rows : rows.slice(0, BAND_ROWS[band]);
+                  return (
+                    <Fragment key={band}>
+                      <Section
+                        first={n === 0 && (alone || picks)}
+                        title={tn(ATTENTION_BAND_TITLE[band])}
+                        count={rows.length}
+                        testID={section}
+                      >
+                        <Rows style={bleedMargins(bleed)}>{shown.map(rankedRow)}</Rows>
+                        {shown.length === rows.length ? null : (
                           <View style={styles.sectionActions}>
-                            <View style={styles.end}>
-                              <TextButton
-                                label={tn('repair.attention.countChanges.checkAll')}
-                                accessibilityLabel={tn(
-                                  'repair.attention.countChanges.checkAllAsk',
-                                  { count: flagged.length },
-                                )}
-                                onPress={() => setAskingAll({ section, rows: flagged })}
-                                disabled={check.runner.busy || checkAll.bulk.busy}
-                                testID={`${section}.checkAll`}
-                              />
-                            </View>
+                            <TextButton
+                              label={tn('repair.attention.seeAll', { count: rows.length })}
+                              onPress={() => setExpanded(new Set(expanded).add(section))}
+                              testID={`${section}.seeAll`}
+                            />
                           </View>
                         )}
+                      </Section>
+                      {band === leading ? setupSection : null}
+                    </Fragment>
+                  );
+                })
+              ) : (
+                <View style={styles.kind} testID={pickedSection}>
+                  {checkAll.bulk.refused.length === 0 ? null : (
+                    <Banner
+                      variant="danger"
+                      message={refusedMessage(checkAll.bulk.refused)}
+                      actionLabel={t('core.action.close')}
+                      onAction={checkAll.bulk.clear}
+                      testID={`${pickedSection}.refused`}
+                    />
+                  )}
+                  <Rows style={bleedMargins(bleed)}>
+                    {shownRows.map((item) =>
+                      item.section === 'list' ? null : (
+                        <AttentionRow
+                          key={rankedRowId(item)}
+                          line={item.line}
+                          freshId={isFlagged(item) ? item.flagged.conflictId : item.id}
+                          onPress={opener(item)}
+                          {...(isFlagged(item)
+                            ? {
+                                tick: ticking.tickOf(item.flagged.conflictId),
+                                onTick: () => ticking.toggle(item.flagged.conflictId),
+                              }
+                            : {})}
+                          testID={rowId(item, testID)}
+                        />
+                      ),
+                    )}
+                  </Rows>
+                  {flagged.length < 2 || ticking.selecting ? null : (
+                    <View style={styles.sectionActions}>
+                      <View style={styles.end}>
+                        <TextButton
+                          label={tn('repair.attention.countChanges.checkAll')}
+                          accessibilityLabel={tn('repair.attention.countChanges.checkAllAsk', {
+                            count: flagged.length,
+                          })}
+                          onPress={() => setAskingAll({ section: pickedSection, rows: flagged })}
+                          disabled={check.runner.busy || checkAll.bulk.busy}
+                          testID={`${pickedSection}.checkAll`}
+                        />
                       </View>
-                    );
-                  })}
-              {atStore.length === 0 ? null : (
+                    </View>
+                  )}
+                </View>
+              )}
+              {searching || atStore.length === 0 ? null : (
                 // Worked on with hands at that store: said once, the rows muted and counted only.
                 <Section
                   first={bands.length === 0 && alone}
@@ -1002,6 +1089,8 @@ function AttentionRow({
   line,
   freshId,
   onPress,
+  tick = null,
+  onTick,
   testID,
 }: {
   /** Which kind of record it is, where rows of several kinds stand together. */
@@ -1009,27 +1098,40 @@ function AttentionRow({
   readonly line: AttentionLine;
   readonly freshId: string;
   readonly onPress: (() => void) | undefined;
+  /** Ticked for a step on several rows; null where that is not offered. */
+  readonly tick?: RowTick | undefined;
+  readonly onTick?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const bleed = useBleed();
   return (
     <CoachedPressable
       testID={testID}
-      accessibilityRole="button"
       accessibilityLabel={[kind ?? null, line.what, line.value, line.on, line.note, line.meta]
         .filter((part) => part !== null)
         .join(', ')}
-      onPress={onPress}
+      {...(onTick === undefined
+        ? { accessibilityRole: 'button' as const, onPress }
+        : tickPressProps(tick, line.what, onTick, () => onPress?.(), false))}
       android_ripple={{ color: color.surfaceAlt }}
       style={({ pressed }) => [
         styles.row,
         bleedPadding(bleed),
-        { backgroundColor: pressed ? color.surfaceAlt : color.surface },
+        {
+          backgroundColor: pressed
+            ? color.surfaceAlt
+            : tick === 'on'
+              ? color.infoBg
+              : color.surface,
+        },
       ]}
     >
       <FreshGlow id={freshId} testID={`${testID}.fresh`} />
-      {kind === undefined ? null : <Text style={styles.meta}>{kind}</Text>}
-      <LineText line={line} testID={testID} />
+      <TickMark tick={tick} testID={`${testID}.tick`} />
+      <View style={styles.rowBody}>
+        {kind === undefined ? null : <Text style={styles.meta}>{kind}</Text>}
+        <LineText line={line} testID={testID} />
+      </View>
     </CoachedPressable>
   );
 }
@@ -1390,6 +1492,8 @@ function CountRow({
  * requests do not push the largest loss off the first screens.
  */
 const BAND_ROWS: Readonly<Record<AttentionBand, number>> = { waiting: 3, loss: 5, other: 5 };
+/** From this many rows a search saves scrolling. */
+const SEARCH_FROM = 6;
 /** The steps of "Siapkan toko" shown while requests or records wait under them. */
 const SETUP_ROWS = 3;
 
@@ -1458,14 +1562,16 @@ const LONG_NAME = 20;
 const styles = StyleSheet.create({
   skip: { alignItems: 'center' },
   kinds: { marginBottom: space.md },
+  search: { marginBottom: space.md },
   kindsUnder: { marginTop: space.lg },
   kind: { paddingTop: space.sm },
   placeSections: { paddingTop: space.md, paddingBottom: space.md },
   row: {
+    flexDirection: 'row',
     minHeight: touch.rowMin,
     paddingVertical: space.md,
-    gap: space.xs,
   },
+  rowBody: { flex: 1, gap: space.xs },
   first: {
     flexDirection: 'row',
     flexWrap: 'wrap',

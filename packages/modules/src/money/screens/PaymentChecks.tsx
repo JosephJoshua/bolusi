@@ -4,7 +4,8 @@
  * which keeps it on the list, in its own group at the top with who flagged it, until it turns up
  * or is cancelled. Each answer can be taken back from its toast, and those found today stay at the
  * foot of the list, so a slip seen later can still be put right. Card payments are answered a
- * settlement at a time, which opens to its slip and payments (CardPayments.tsx).
+ * settlement at a time, and the store's own QRIS a day at a time; each opens to its payments
+ * (CardPayments.tsx).
  */
 import {
   Amount,
@@ -33,25 +34,29 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 
+import { ta } from '../../approvals/i18n.js';
 import { tm } from '../i18n.js';
-import { dayStart } from '../kas.js';
-import type { CardSettlementRow } from '../card-settlements.js';
+import { dayStart, type DocumentOpener } from '../kas.js';
 import {
   CHECK_ANSWER_KEY,
   checkGroups,
   checkLine,
   itemAmount,
   itemLine,
+  liveSet,
+  setOf,
   settlesAsDeposit,
   useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
   usePaymentChecks,
   useSettleDeposit,
+  useVoidsMissing,
   type CardAnswers,
   type CheckAnswers,
   type CheckItem,
   type CheckLine,
+  type CheckSet,
   type DepositSettlement,
 } from '../payment-checks.js';
 import { MAX_REASON, type PaymentCheckOutcome } from '../constants.js';
@@ -61,7 +66,8 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { matchesByFile } from '../statement-check.js';
 
-import { CardPaymentsStep, liveCard } from './CardPayments.js';
+import { VoidPaymentStep } from './KasHistory.js';
+import { SetPaymentsStep } from './CardPayments.js';
 import { StatementCheckStep } from './StatementCheck.js';
 
 export interface PaymentChecksStepProps {
@@ -69,6 +75,8 @@ export interface PaymentChecksStepProps {
   /** The clock, for which finds are today's. */
   readonly now: () => number;
   readonly onBack: () => void;
+  /** Opens the servisan or sale a payment was for. */
+  readonly openDocument?: DocumentOpener | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -76,6 +84,7 @@ export function PaymentChecksStep({
   chrome,
   now,
   onBack,
+  openDocument,
   testID = 'money.checks',
 }: PaymentChecksStepProps): React.JSX.Element {
   const [pages, setPages] = useState(1);
@@ -84,8 +93,8 @@ export function PaymentChecksStep({
   // The payment being answered: its buttons wait, the others stay usable.
   const answers = useCheckAnswers();
   const cardAnswers = useCardAnswers(answers);
-  // The settlement opened to its payments.
-  const [card, setCard] = useState<CardSettlementRow | null>(null);
+  // The settlement or QRIS day opened to its payments.
+  const [opened, setOpened] = useState<CheckSet | null>(null);
   // A deposit found missing being settled by an owner, with the accounts that name its bank.
   const [settling, setSettling] = useState<{
     readonly entry: MoneyEntryRow;
@@ -96,6 +105,9 @@ export function PaymentChecksStep({
   const settled = useDoneNote();
   const byFile = matchesByFile(useMoneyRuntime().hasPermission);
   const maySettle = useMaySettleDeposits();
+  // A payment that never came in, being cancelled.
+  const [voiding, setVoiding] = useState<MoneyEntryRow | null>(null);
+  const voidsMissing = useVoidsMissing();
 
   if (reading) {
     return (
@@ -130,14 +142,38 @@ export function PaymentChecksStep({
     );
   }
 
-  if (card !== null) {
+  if (voiding !== null) {
+    const leave = (note: string): void => {
+      setVoiding(null);
+      settled.say(note);
+    };
     return (
-      <CardPaymentsStep
+      <VoidPaymentStep
         chrome={chrome}
-        card={liveCard(checks.status === 'ready' ? checks.data.cards : [], card)}
+        entry={voiding}
+        cancelling
+        onDone={() => leave(tm('money.checks.voided'))}
+        onAsked={() => leave(ta('approvals.done.asked'))}
+        onCancel={() => setVoiding(null)}
+        openDocument={openDocument}
+        testID={`${testID}.void`}
+      />
+    );
+  }
+
+  if (opened !== null) {
+    return (
+      <SetPaymentsStep
+        chrome={chrome}
+        set={checks.status === 'ready' ? liveSet(checks.data, opened) : opened}
+        today={dayStart(now())}
         answers={answers}
-        onBack={() => setCard(null)}
-        testID={`${testID}.card`}
+        onMatched={(set) => {
+          cardAnswers.answer(set, 'matched', '');
+          setOpened(null);
+        }}
+        onBack={() => setOpened(null)}
+        testID={`${testID}.${opened.day === null ? 'card' : 'set'}`}
       />
     );
   }
@@ -188,16 +224,22 @@ export function PaymentChecksStep({
             <Rows>
               {list.map((item) => {
                 const { entry } = item;
+                const set = setOf(item);
                 return (
                   <CheckRow
                     key={item.id}
                     item={item}
                     line={itemLine(item, data)}
                     answers={{ answering: answers.answering, answer: cardAnswers.answer }}
-                    onView={item.card === null ? undefined : () => setCard(item.card)}
+                    onView={set === null ? undefined : () => setOpened(set)}
                     onSettle={
                       maySettle && entry !== null && settlesAsDeposit(entry)
                         ? () => setSettling({ entry, accounts: data.accounts })
+                        : undefined
+                    }
+                    onVoid={
+                      entry !== null && item.card === null && voidsMissing(entry)
+                        ? () => setVoiding(entry)
                         : undefined
                     }
                     testID={`${testID}.entry.${item.id}`}
@@ -209,7 +251,7 @@ export function PaymentChecksStep({
           return (
             <View>
               {/* The list by hand is for what the file leaves over. */}
-              {!byFile || data.rows.length === 0 ? null : (
+              {!byFile || data.rows.length + data.days.length === 0 ? null : (
                 <View style={styles.file}>
                   <Button
                     label={tm('money.statement.action')}
@@ -286,15 +328,18 @@ function CheckRow({
   answers: { answering, answer },
   onView,
   onSettle,
+  onVoid,
   testID,
 }: {
   readonly item: CheckItem;
   readonly line: CheckLine;
   readonly answers: Pick<CheckAnswers, 'answering'> & Pick<CardAnswers, 'answer'>;
-  /** A settlement: its slip and payments. */
+  /** A settlement or a QRIS day: its payments. */
   readonly onView?: (() => void) | undefined;
   /** A deposit found missing: the owner's next step for it. */
   readonly onSettle?: (() => void) | undefined;
+  /** A payment found missing: cancelled, so the bill is owed again. */
+  readonly onVoid?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   const answerButton = (outcome: PaymentCheckOutcome) => (
@@ -318,9 +363,10 @@ function CheckRow({
       </View>
       {/* By what, when and its reference on one line, wrapping between whole facts. */}
       <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
+      {line.arrives === null ? null : <Text style={styles.arrives}>{line.arrives}</Text>}
       {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
       {/* A settlement's slip beside Bolusi's sum, with the way into its payments at the end. */}
-      {onView === undefined ? null : (
+      {onView === undefined || item.day?.outcome === null ? null : (
         <View style={styles.view}>
           <InlineAction
             besideMax={0.4}
@@ -348,25 +394,58 @@ function CheckRow({
           </InlineAction>
         </View>
       )}
-      {line.answers.length === 0 ? null : line.answers.length > 1 ? (
+      {item.day?.outcome === null ? (
+        // A day's QRIS: "Cocok" in its column, and the way into its payments beside it.
+        <View style={styles.answers}>
+          <ButtonRow>
+            {[
+              ...line.answers.map(answerButton),
+              <Button
+                key="view"
+                label={tm('money.checks.qris.view')}
+                variant="secondary"
+                size="compact"
+                disabled={onView === undefined}
+                onPress={() => onView?.()}
+                testID={`${testID}.view`}
+              />,
+            ]}
+          </ButtonRow>
+        </View>
+      ) : line.answers.length === 0 ? null : line.answers.length > 1 ? (
         // Both answers share the row in equal halves, "Cocok" first, so it sits in one column
         // down the list.
         <View style={styles.answers}>
           <ButtonRow>{line.answers.map(answerButton)}</ButtonRow>
         </View>
       ) : (
-        // An answered payment: who answered it and when, with its one way on at the end.
-        <View style={styles.answered}>
-          <View style={styles.checked} testID={`${testID}.checked`}>
-            <Icon
-              name={line.state === 'missing' ? 'rejected' : 'success'}
-              size={16}
-              color={line.state === 'missing' ? color.danger : color.success}
-            />
-            <Text style={styles.checkedText}>{line.checkedBy}</Text>
+        // An answered payment: who answered it and when, with its one way on at the end. One that
+        // never came in can also be cancelled, under it.
+        <>
+          <View style={styles.answered}>
+            <View style={styles.checked} testID={`${testID}.checked`}>
+              <Icon
+                name={line.state === 'missing' ? 'rejected' : 'success'}
+                size={16}
+                color={line.state === 'missing' ? color.danger : color.success}
+              />
+              <Text style={styles.checkedText}>{line.checkedBy}</Text>
+            </View>
+            {line.answers.map(answerButton)}
           </View>
-          {line.answers.map(answerButton)}
-        </View>
+          {onVoid === undefined ? null : (
+            <View style={styles.cancel}>
+              <TextButton
+                label={tm('money.void.save')}
+                tone="danger"
+                edge="start"
+                onPress={onVoid}
+                disabled={answering !== null}
+                testID={`${testID}.void`}
+              />
+            </View>
+          )}
+        </>
       )}
       {onSettle === undefined ? null : (
         <View style={styles.settle}>
@@ -476,7 +555,9 @@ const styles = StyleSheet.create({
   title: { ...type.bodyBold, color: color.text, flex: 1 },
   // What the owner looks for on the statement reads at full strength; who took it is quieter.
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
+  arrives: { ...type.bodySm, fontWeight: '600', color: color.text, marginTop: space.xs },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs, flexShrink: 1 },
+  cancel: { flexDirection: 'row', marginTop: space.sm },
   checked: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
   gap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   checkedText: { ...type.caption, color: color.textMuted, flexShrink: 1 },

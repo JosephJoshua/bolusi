@@ -62,6 +62,7 @@ import {
   listOrdersInput,
   ORDER_TABLE,
   orderKept,
+  orderGoods,
   overdueFirst,
   orderStage,
   voidCoversReturned,
@@ -435,18 +436,31 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   });
 
   const itemPack = (itemId: string): ItemPack | null => inventory.demoItem(itemId)?.pack ?? null;
+  const cameOn = (order: DemoOrder): readonly DemoReceiptLine[] =>
+    receipts
+      .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+      .flatMap((receipt) => receipt.lines);
+  const lineOf = (order: DemoOrder, line: DemoOrder['lines'][number]): OrderLineRow => ({
+    ...line,
+    inPack: line.inPack ?? null,
+    itemPack: itemPack(line.itemId),
+    received: cameOn(order)
+      .filter((got) => got.itemId === line.itemId)
+      .reduce((sum, got) => sum + got.qty, 0),
+    returned: returns.sentBack(order.id, line.itemId),
+  });
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
-    order.lines.map((line) => ({
-      ...line,
-      inPack: line.inPack ?? null,
-      itemPack: itemPack(line.itemId),
-      received: receipts
-        .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
-        .flatMap((receipt) => receipt.lines)
-        .filter((got) => got.itemId === line.itemId)
-        .reduce((sum, got) => sum + got.qty, 0),
-      returned: returns.sentBack(order.id, line.itemId),
-    }));
+    order.lines.map((line) => lineOf(order, line));
+  /** What its deliveries brought that it never asked for, as `goodsOf` lists it. */
+  const unorderedOf = (order: DemoOrder): OrderLineRow[] => {
+    const names = new Map(cameOn(order).map((line) => [line.itemId, line.name]));
+    for (const line of order.lines) names.delete(line.itemId);
+    return [...names]
+      .map(([itemId, name]) => lineOf(order, { itemId, name, qty: 0 }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'id'));
+  };
+  const goodsOf = (order: DemoOrder): readonly OrderLineRow[] =>
+    orderGoods({ lines: linesOf(order), unordered: unorderedOf(order) });
   /** How many days each supplier takes to deliver, as Perlu dipesan counts them at `at`. */
   const arrivalsAt = async (at: number | null): Promise<ReadonlyMap<string, ArrivalDays>> => {
     if (at === null || !inventory.hasPermission(INVENTORY_PERMISSION.read)) return new Map();
@@ -497,6 +511,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     cancelledAt: order.cancelledAt,
     cancelReason: order.cancelReason,
     lines: linesOf(order),
+    unordered: unorderedOf(order),
     receipts: receipts
       .filter((r) => r.orderId === order.id)
       .sort((a, b) => b.at - a.at)
@@ -513,7 +528,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         // As `requireReversible`: while all its parts are still here.
         reversible:
           receipt.voidedAt === null &&
-          voidCoversReturned(receipt.lines, linesOf(order)) &&
+          voidCoversReturned(receipt.lines, goodsOf(order)) &&
           receipt.lines.every((line) => (inventory.demoItem(line.itemId)?.onHand ?? 0) >= line.qty),
       })),
     notaPhotos: notaPhotos
@@ -804,13 +819,16 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         b.supplierRef?.toLowerCase() === fields.supplierRef?.toLowerCase(),
     );
 
-  /** The deliveries of an order that stand, newest first, each part in the order's own order. */
+  /**
+   * The deliveries of an order that stand, newest first, each part in the order's own order and what
+   * was never ordered after them.
+   */
   const deliveriesOf = (order: DemoOrder) =>
     receipts
       .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
       .sort((a, b) => b.at - a.at)
       .flatMap((receipt) =>
-        order.lines.flatMap((ordered) =>
+        goodsOf(order).flatMap((ordered) =>
           receipt.lines
             .filter((line) => line.itemId === ordered.itemId)
             .map((line) => ({ ...line, receiptId: receipt.id, at: receipt.at })),
@@ -859,7 +877,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       lines: lines.map((line, index) => ({
         itemId: line.itemId,
         qty: line.qty,
-        name: order.lines.find((l) => l.itemId === line.itemId)?.name ?? '',
+        name:
+          order.lines.find((l) => l.itemId === line.itemId)?.name ??
+          inventory.demoItem(line.itemId)?.name ??
+          '',
         movementId: inventory.receiveDemoStock(
           line.itemId,
           line.qty,
@@ -1580,6 +1601,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (order.status !== 'ordered') throw invalid('orderId', `order is ${order.status}`);
       const lines = (input['lines'] as Line[]).filter((line) => line.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'nothing arrived');
+      if (lines.some((line) => inventory.demoItem(line.itemId) === null)) {
+        throw PURCHASING_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      const unordered = lines
+        .map((line) => line.itemId)
+        .filter((id) => order.lines.every((line) => line.itemId !== id));
+      requireOwnGoods(unordered);
       const words = supplierWords.get(order.supplierId) ?? new Map<string, string>();
       for (const { itemId, text } of (input['notaWords'] ?? []) as {
         itemId: string;
@@ -1617,7 +1645,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (receipt.voidedAt !== null) {
         throw PURCHASING_REFUSALS.refuse('receiptVoided', { code: 'VALIDATION_FAILED' });
       }
-      if (!voidCoversReturned(receipt.lines, linesOf(order))) {
+      if (!voidCoversReturned(receipt.lines, goodsOf(order))) {
         throw PURCHASING_REFUSALS.refuse('receiptReturned', { code: 'VALIDATION_FAILED' });
       }
       for (const line of receipt.lines) {
@@ -1979,8 +2007,8 @@ const DEMO_NOTA_DISCOUNT_RP = 50_000;
 
 /**
  * What the demo's AI reads off a nota for an order, page by page: each part still to come in a
- * supplier's shorthand, the second one by the supplier's own code and smudged, a line that is on no
- * order, and the total on the last page. The second matches no part until a receipt keeps the code
+ * supplier's shorthand, the second one by the supplier's own code and smudged, a part of Barang nobody
+ * ordered, and the total on the last page. The second matches no part until a receipt keeps the code
  * as that part.
  */
 function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
@@ -1995,7 +2023,7 @@ function demoNota(lines: readonly OrderLineRow[]): ReadNotaRes[] {
     });
   const all = [
     ...read,
-    { text: 'tempered glass 9d', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
+    { text: 'softcase iphone 13 hitam', qty: 5, unitRp: 10_000, lineRp: 50_000, sure: true },
   ];
   // The supplier took a little off the whole nota, as they do for a regular.
   const totalRp = all.reduce((sum, line) => sum + line.lineRp, 0) - DEMO_NOTA_DISCOUNT_RP;

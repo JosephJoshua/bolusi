@@ -95,6 +95,21 @@ test('a card says its second figure, and an overdue debt as a warning', () => {
   expect(model.cards.find((card) => card.id === 'cash')!.comparison).toBeNull();
 });
 
+test('money given back is said under Pembayaran masuk, and not at all when none was', () => {
+  const asideOf = (period: 'today' | 'month', store: string) => {
+    const { stores } = overviewModel(demoOverview(period, null), period);
+    const storeId = stores.find(({ name }) => name === store)!.id;
+    return overviewModel(demoOverview(period, storeId), period).cards.find(
+      (card) => card.id === 'payments',
+    )!.aside;
+  };
+  expect(asideOf('month', 'Toko Sorong Kota')).toStrictEqual({
+    text: 'Rp\u00a0150.000 dikembalikan ke pelanggan',
+    warning: false,
+  });
+  expect(asideOf('today', 'Toko Sorong Kota')).toBeNull();
+});
+
 test("this device's store opens its lists, another store only its Kas", () => {
   // Every store: another store's lists are not on this device, so no card opens one.
   const every = overviewModel(demoOverview('today', null), 'today');

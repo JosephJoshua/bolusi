@@ -64,6 +64,11 @@
     "title": "Money may run short",
     "body": "There may not be enough money in the next 30 days. Tap to see what you can do."
   },
+  "tax": {
+    "title": "Final income tax (PPh) not paid yet",
+    "soonBody": "Last month’s PPh is due on the 15th. Tap to see the amount.",
+    "todayBody": "Last month’s PPh is due today. Tap to see the amount."
+  },
   "messages": {
     "title": "Automatic WhatsApp cost limit",
     "nearBody": "This month’s cost is past 80% of the limit. Tap to see or change it.",

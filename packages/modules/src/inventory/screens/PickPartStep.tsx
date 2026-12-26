@@ -32,6 +32,8 @@ export interface PickPartStepProps {
   readonly picked: ReadonlySet<string>;
   /** The step's title ("Pilih barang"). */
   readonly title: string;
+  /** What the search opens on, such as a supplier's own words for the part. */
+  readonly start?: string | undefined;
   readonly onPick: (item: ItemRow) => void;
   readonly onCancel: () => void;
   /** Also shows the pieces kept in Rusak, for steps that can take them (a supplier return). */
@@ -52,6 +54,7 @@ export function PickPartStep({
   chrome,
   picked,
   title,
+  start = '',
   onPick,
   onCancel,
   withRusak = false,
@@ -62,7 +65,7 @@ export function PickPartStep({
 }: PickPartStepProps): React.JSX.Element {
   const inventory = useInventoryRuntime();
   const bleed = useBleed();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(start);
   const [reloadNonce, setReloadNonce] = useState(0);
   const typed = text.trim();
   const settled = useSettledValue(typed);

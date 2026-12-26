@@ -156,6 +156,8 @@ export interface QrisCheckout {
   readonly pending: number;
   /** Paid by QR for this document since its screen opened, synced in or not. */
   readonly received: number;
+  /** The payments `received` adds up, each by its id, which its record in Kas has too. */
+  readonly receivedBy: readonly { readonly id: string; readonly amount: number }[];
   /** Whether one of them was paid while this screen was open, so a form that takes one is done. */
   readonly paidHere: boolean;
   /**
@@ -371,6 +373,7 @@ export function useQrisCheckout({
     lines: visible,
     pending,
     received,
+    receivedBy: news.map(({ id, amount }) => ({ id, amount })),
     paidHere,
     unresolved,
     blocking: waiting.length,

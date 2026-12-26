@@ -1,7 +1,7 @@
 // The bill form opened on an order, on the phone and the PC alike.
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import type { ItemPack } from '../../inventory/item-pack.js';
-import type { OrderDetailRow } from '../queries.js';
+import { orderGoods, type OrderDetailRow } from '../queries.js';
 import type { PurchasingRuntime } from '../runtime.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 import { billDraftFromOrder, type BillDraft } from './bill-form.js';
@@ -53,7 +53,9 @@ async function orderPacks(
   rt: PurchasingRuntime,
   order: OrderDetailRow,
 ): Promise<ReadonlyMap<string, ItemPack>> {
-  const items = await rt.query('billItems', { itemIds: order.lines.map((line) => line.itemId) });
+  const items = await rt.query('billItems', {
+    itemIds: orderGoods(order).map((line) => line.itemId),
+  });
   return new Map(
     items.rows.flatMap((item) => (item.pack === null ? [] : [[item.id, item.pack] as const])),
   );

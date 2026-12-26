@@ -1,11 +1,12 @@
 // `purchasing:order_over` (01 §8.2 Rule 2): a delivery that brings a part of an order in above what
 // was ordered, by itself or with deliveries already in (two phones receiving the same box offline),
-// is accepted and flagged for the owner. Real Postgres, the production modules.
+// is accepted and flagged for the owner. So is one that brings a part nobody ordered. Real Postgres, the production modules.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { PURCHASING_CONFLICT_KEY } from '@bolusi/modules/purchasing';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
+import type { SignedOperation } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
@@ -15,7 +16,7 @@ import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { SystemSigner } from '../../../src/oplog/system-op.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
 import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
-import { grantRole, provenIdentity, seedDevice, seedWorld } from '../oplog/helpers.js';
+import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from '../oplog/helpers.js';
 
 let db: Kysely<DB>;
 let closeDb: (() => Promise<void>) | undefined;
@@ -94,15 +95,30 @@ async function store(seed: number) {
       newId: base.newOpLogId,
     }),
   };
+  const send = async (world: ChainWorld, ops: SignedOperation[]) =>
+    (await processPushBatch(deps, await provenIdentity(db, world), ops)).results;
   const push = async (world: ChainWorld, chain: ChainBuilder, specs: OpSpec[]) => {
     const ops = specs.map((spec) => chain.append(spec));
-    const result = await processPushBatch(deps, await provenIdentity(db, world), ops);
-    expect(result.results).toEqual(ops.map(() => expect.objectContaining({ status: 'accepted' })));
+    expect(await send(world, ops)).toEqual(
+      ops.map(() => expect.objectContaining({ status: 'accepted' })),
+    );
+    return ops;
   };
   return {
     pc,
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
     pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
+    send,
+    /** What the server says of each change a device of this person, at this store, sends. */
+    sendAs: async (n: number, over: Partial<ChainWorld>, specs: OpSpec[]) => {
+      const world: ChainWorld = { ...makeWorld(seed + n, serverCryptoPort), ...same(pc), ...over };
+      const chain = new ChainBuilder(world, serverCryptoPort, T0);
+      await seedDevice(db, world, { lastSeq: 1, lastHash: chain.genesis().hash });
+      return send(
+        world,
+        specs.map((spec) => chain.append(spec)),
+      );
+    },
   };
 }
 
@@ -110,6 +126,10 @@ const SUPPLIER = id(0x10);
 const ORDER = id(0x20);
 const SCREEN = id(0x30);
 const BATTERY = id(0x31);
+/** On the parts list, never ordered. */
+const GLASS = id(0x32);
+const CLERK = id(0x70);
+const OTHER_STORE = id(0x71);
 
 const part = (itemId: string, name: string): OpSpec => ({
   type: 'inventory.item_added',
@@ -138,6 +158,7 @@ function ordered(deviceId: string): OpSpec[] {
   return [
     part(SCREEN, 'LCD Samsung A14'),
     part(BATTERY, 'Baterai Samsung A14'),
+    part(GLASS, 'Tempered glass Samsung A14'),
     {
       type: 'purchasing.supplier_added',
       entityType: 'purchasing_supplier',
@@ -236,4 +257,77 @@ test('deliveries up to the order, or of other parts on an order already over, ar
   await s.pushPc(received(s.pc.deviceId, 0x62, T0 + 3_000, [{ itemId: SCREEN, qty: 1 }]));
   await s.pushPc(received(s.pc.deviceId, 0x63, T0 + 4_000, [{ itemId: BATTERY, qty: 1 }]));
   expect(await flagged()).toEqual([id(0x62)]);
+});
+
+/** What the store's shelf holds of a part. */
+async function onHand(itemId: string): Promise<number> {
+  const rows = await db
+    .selectFrom('inventoryMovements')
+    .select('qty')
+    .where('itemId', '=', itemId)
+    .execute();
+  return rows.reduce((sum, row) => sum + Number(row.qty), 0);
+}
+
+test('a part nobody ordered comes into stock and is flagged, once however often it is sent', async () => {
+  const s = await store(7304);
+  await s.pushPc(ordered(s.pc.deviceId));
+  const ops = await s.pushPc(
+    received(s.pc.deviceId, 0x64, T0 + 1_000, [
+      { itemId: SCREEN, qty: 2 },
+      { itemId: GLASS, qty: 5 },
+    ]),
+  );
+  expect(await flagged()).toEqual([id(0x64)]);
+  expect(await onHand(GLASS)).toBe(5);
+
+  const again = await s.send(s.pc, ops);
+  expect(again.map((one) => one.status)).toEqual(ops.map(() => 'duplicate'));
+  expect(await onHand(GLASS)).toBe(5);
+  expect(await flagged()).toEqual([id(0x64)]);
+});
+
+test('a forged delivery of a part nobody ordered is refused, and moves no stock', async () => {
+  const s = await store(7305);
+  await s.pushPc(ordered(s.pc.deviceId));
+  await db
+    .insertInto('stores')
+    .values({ id: OTHER_STORE, tenantId: s.pc.tenantId, name: 'Toko B', createdAt: BigInt(T0) })
+    .execute();
+  await db
+    .insertInto('userStores')
+    .values({ userId: s.pc.userId, storeId: OTHER_STORE, tenantId: s.pc.tenantId })
+    .execute();
+  await seedUser(db, s.pc.tenantId, CLERK);
+  await grantRole(db, {
+    tenantId: s.pc.tenantId,
+    userId: CLERK,
+    roleId: id(2),
+    roleName: 'reader',
+    permissionIds: ['inventory.read', 'purchasing.buy'],
+  });
+  const glass = (n: number, itemId = GLASS, qty = 5) =>
+    received(s.pc.deviceId, n, T0 + 1_000, [{ itemId, qty }]);
+  const refused = async (n: number, over: Partial<ChainWorld>, specs: OpSpec[]) => {
+    const results = await s.sendAs(n, over, specs);
+    expect(results.map((one) => one.status)).toEqual(specs.map(() => 'rejected'));
+    return results[0]!;
+  };
+
+  expect(await refused(201, { userId: CLERK }, glass(0x81))).toMatchObject({
+    code: 'PERMISSION_DENIED',
+  });
+  expect(await refused(202, { storeId: OTHER_STORE }, glass(0x82))).toMatchObject({
+    reason: 'purchasing.refusal.orderNotFound',
+  });
+  expect(await refused(203, {}, glass(0x83, id(0x3f)))).toMatchObject({
+    reason: 'purchasing.refusal.itemNotFound',
+  });
+  for (const [at, qty] of [0, -5, 2.5].entries()) {
+    expect(await refused(204 + at, {}, glass(0x84 + at, GLASS, qty))).toMatchObject({
+      code: 'SCHEMA_INVALID',
+    });
+  }
+  expect(await onHand(GLASS)).toBe(0);
+  expect(await flagged()).toEqual([]);
 });

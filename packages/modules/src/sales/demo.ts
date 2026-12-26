@@ -7,7 +7,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services.js';
 import type { RusakCause } from '../inventory/constants.js';
-import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
+import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION } from '../money/constants.js';
 import {
   DAY_MS,
   DEFAULT_BON_DAYS,
@@ -65,6 +65,7 @@ import {
   type LostCartRow,
   type CustomerTermsRow,
   type OpenBon,
+  type OpeningAnswerRow,
   type UmumPriced,
   type PaketRow,
   type PriceCategoryRow,
@@ -434,6 +435,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const recorded = new Map<string, SaleRow>();
   // Warranty days by item category: glass a week, chargers a month, cases none.
   let roundingStep: number = DEFAULT_CASH_ROUNDING;
+  let openingAnswer: OpeningAnswerRow = { none: false, by: null, at: null };
   /** Every setting made, latest last: a sale keeps the days in force when it was made. */
   const warranties: { categoryId: string; days: number; setAt: number }[] = [
     { categoryId: 'cat-tg', days: 7, setAt: 0 },
@@ -1191,6 +1193,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'openingAnswer') {
+        return Promise.resolve({ rows: [openingAnswer], nextCursor: null });
+      }
       if (name === 'openingBonCustomers') {
         const asked = (input['bonIds'] ?? []) as readonly string[];
         return Promise.resolve({
@@ -1693,6 +1698,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     },
     run: (name, input) => {
       seedLinkOrder();
+      if (name === 'answerOpening') {
+        if (!deps.hasPermission(MONEY_PERMISSION.recordAccountMoney)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        openingAnswer =
+          input['none'] === true
+            ? { none: true, by: deps.sellerName?.() ?? null, at: clock.tick() }
+            : { none: false, by: null, at: null };
+        deps.notify();
+        return Promise.resolve(null);
+      }
       if (name === 'recordOpeningBon') {
         const customerId = String(input['customerId']);
         judgeBuyerTerms(book, customerId, true);

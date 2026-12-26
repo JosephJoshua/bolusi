@@ -189,6 +189,7 @@ describe('a photo of paper being read', () => {
           itemPack: null,
         },
       ],
+      unordered: [],
       receipts: [],
       notaPhotos: [{ mediaId: 'm-1', addedAt: 1, ref: REF }],
       supplierWords: [],

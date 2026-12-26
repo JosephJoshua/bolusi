@@ -462,11 +462,10 @@ describe('an order from draft to received', () => {
     ).toEqual([{ word: 'kd-7781 ori', itemId: lcd }]);
   });
 
-  test('a draft cannot be received, nor a part that is not on the order', async () => {
+  test('a draft cannot be received', async () => {
     const h = await harness(7106);
     const supplierId = await addSupplier(h);
     const lcd = await addItem(h, 'LCD');
-    const other = await addItem(h, 'Kamera');
     const { orderId } = (await h.purchasing(
       'draftOrder',
       { supplierId, note: null, lines: [{ itemId: lcd, qty: 1 }] },
@@ -474,15 +473,6 @@ describe('an order from draft to received', () => {
     )) as { orderId: string };
     await expectRefused(
       h.purchasing('receiveOrder', { orderId, lines: [{ itemId: lcd, qty: 1 }] }, h.storeOwnerId),
-      'VALIDATION_FAILED',
-    );
-    await h.purchasing(
-      'editOrder',
-      { orderId, supplierId, note: null, lines: [{ itemId: lcd, qty: 1 }], place: true },
-      h.storeOwnerId,
-    );
-    await expectRefused(
-      h.purchasing('receiveOrder', { orderId, lines: [{ itemId: other, qty: 1 }] }, h.storeOwnerId),
       'VALIDATION_FAILED',
     );
   });

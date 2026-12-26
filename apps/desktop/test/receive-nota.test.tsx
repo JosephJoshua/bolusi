@@ -21,7 +21,7 @@ import {
 import { LeftAsProvider } from '@bolusi/modules/screen-kit';
 import type { ReadNotaRes } from '@bolusi/schemas';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -52,7 +52,9 @@ const part = (itemId: string, name: string, qty: number) => ({
 const ORDER = {
   id: 'order-1',
   orderNumber: 'PO-1',
+  supplierId: 'supplier-1',
   supplierName: 'Sinar Jaya Part',
+  unordered: [],
   lines: [part('lcd', 'LCD Samsung A14', 4), part('bat', 'Baterai Oppo A5s', 3)],
   receipts: [],
   notaPhotos: [],
@@ -101,6 +103,8 @@ function open(
   order = ORDER,
   /** What each part cost last. */
   lastCosts: readonly { readonly itemId: string; readonly unitCost: number }[] = [],
+  /** The parts list. */
+  listed: readonly { readonly id: string; readonly name: string }[] = [],
 ) {
   const run = vi.fn((name: string, input: unknown) => {
     void input;
@@ -126,7 +130,14 @@ function open(
     },
   } as unknown as PurchasingRuntime;
   const inventory = {
-    query: () => Promise.resolve({ rows: lastCosts, nextCursor: null }),
+    query: (name: string) =>
+      Promise.resolve({
+        rows:
+          name === 'listItems'
+            ? listed.map((item) => ({ ...item, archived: false, pack: null, onHand: 0 }))
+            : lastCosts,
+        nextCursor: null,
+      }),
     subscribe: () => () => undefined,
     hasPermission: () => true,
   } as unknown as InventoryRuntime;
@@ -385,4 +396,88 @@ it('a count typed over the nota’s keeps its line in the list to look at', asyn
   type(`${NOTA}.row.1.qty`, '1');
   type(`${NOTA}.row.1.qty`, '12');
   expect(await save()).toMatchObject({ lines: [{ itemId: 'lcd', qty: 12 }, { itemId: 'bat' }] });
+});
+
+const GLASS = { id: 'glass', name: 'Tempered glass Samsung A14' };
+
+it('adds goods never ordered with one tap when the nota plainly names a part', async () => {
+  const save = open(
+    [nota(['lcd samsung a14', 4, 200_000], ['tempered glass samsung a14', 10, 8_000])],
+    ORDER,
+    [],
+    [GLASS],
+  );
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.2`);
+  await waitFor(() => expect(byTestId(`${NOTA}.row.2.add`).textContent).toContain(GLASS.name));
+  fireEvent.click(byTestId(`${NOTA}.row.2.add`));
+  expect(valueOf(`${NOTA}.row.2.qty`)).toBe('10');
+  expect(byTestId(`${NOTA}.row.2`).textContent).toContain('Tidak dipesan');
+  expect(await save()).toMatchObject({
+    lines: [
+      { itemId: 'lcd', qty: 4, unitCost: 200_000 },
+      { itemId: 'bat', qty: 0 },
+      { itemId: 'glass', qty: 10, unitCost: 8_000 },
+    ],
+  });
+});
+
+/** Picks a listed part for a nota line in its Barang column. */
+const pickPart = async (row: number, name: string): Promise<void> => {
+  fireEvent.click(byTestId(`${NOTA}.row.${String(row)}.part`));
+  const popover = await screen.findByTestId(`${NOTA}.row.${String(row)}.part.popover`);
+  fireEvent.click(await within(popover).findByText(name));
+};
+
+it('taking one nota line back leaves the other lines on goods never ordered', async () => {
+  const save = open(
+    [
+      nota(
+        ['lcd samsung a14', 4, 200_000],
+        ['tempered glass samsung a14', 10, 8_000],
+        ['anti gores', 2, 8_000],
+      ),
+    ],
+    ORDER,
+    [],
+    [GLASS],
+  );
+  fireEvent.click(byTestId(`${NOTA}.take`));
+  await screen.findByTestId(`${NOTA}.row.3`);
+  fireEvent.click(byTestId(`${NOTA}.filter.check`));
+  await waitFor(() => expect(byTestId(`${NOTA}.row.2.add`).textContent).toContain(GLASS.name));
+  fireEvent.click(byTestId(`${NOTA}.row.2.add`));
+  await pickPart(3, GLASS.name);
+  expect(valueOf(`${NOTA}.row.2.qty`)).toBe('12');
+
+  fireEvent.click(byTestId(`${NOTA}.row.3.settled.undo`));
+  expect(valueOf(`${NOTA}.row.2.qty`)).toBe('10');
+  expect(byTestId(`${NOTA}.row.3.confirm`)).toBeTruthy();
+  // Said to be right first, then taken back: that is undone, not the goods.
+  await pickPart(3, GLASS.name);
+  fireEvent.click(byTestId(`${NOTA}.row.2.settled.undo`));
+  expect(valueOf(`${NOTA}.row.3.qty`)).toBe('2');
+  expect(await save()).toMatchObject({
+    lines: [{ itemId: 'lcd' }, { itemId: 'bat' }, { itemId: 'glass', qty: 2 }],
+  });
+});
+
+it('adds goods never ordered by hand, and takes them out again', async () => {
+  const save = open([], ORDER, [], [GLASS, { id: 'cable', name: 'Kabel data' }]);
+  const add = async (itemId: string) => {
+    fireEvent.click(byTestId('purchasing.desk.receive.addOther'));
+    type('purchasing.desk.receive.add.part.search', 'a');
+    fireEvent.click(await screen.findByTestId(`purchasing.desk.receive.add.part.choice.${itemId}`));
+  };
+  await add('cable');
+  await add('glass');
+  expect(valueOf('purchasing.desk.receive.line.glass')).toBe('1');
+  type('purchasing.desk.receive.line.glass', '6');
+  fireEvent.click(byTestId('purchasing.desk.receive.line.cable.remove'));
+  expect(screen.queryByTestId('purchasing.desk.receive.line.cable')).toBeNull();
+  expect(((await save()) as { lines: unknown[] }).lines).toEqual([
+    expect.objectContaining({ itemId: 'lcd', qty: 4 }),
+    expect.objectContaining({ itemId: 'bat', qty: 3 }),
+    expect.objectContaining({ itemId: 'glass', qty: 6 }),
+  ]);
 });

@@ -399,6 +399,8 @@ export const SYSTEM_ACCOUNT = {
   ownerDraw: 'owner_draw',
   ownerCapital: 'owner_capital',
   expense: 'expense',
+  /** Store costs paid for months still to come (cost-months.ts). */
+  prepaidCosts: 'prepaid_costs',
   /** Kasbon out to staff, still owed back. */
   staffAdvances: 'staff_advances',
   /** Salaries and commission paid, with what was held back of them for kasbon. */
@@ -422,6 +424,8 @@ export const SYSTEM_ACCOUNT = {
   loanPayable: 'loan_payable',
   /** Interest paid on loans. */
   interest: 'interest',
+  /** PPh final paid (books.ts). */
+  incomeTax: 'income_tax',
   /** What the business held and owed when Bolusi started: the other side of an opening entry. */
   openingBalance: 'opening_balance',
 } as const;
@@ -475,6 +479,8 @@ export const MAX_DRAWER_ROLES = 50;
  * payment, until the payment is voided or checked again as `matched`.
  */
 export const PAYMENT_CHECK_OUTCOMES = ['matched', 'missing'] as const;
+/** The most payments one "Cocok" answers for: a push request holds 1024 ops. */
+export const MAX_CHECKED_AT_ONCE = 1_000;
 export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number];
 
 /** Who confirmed a payment on their side; such a payment needs no check against a statement. */
@@ -574,6 +580,9 @@ export const OTHER_CATEGORY = 'other';
 export const MAX_REFERENCE = 100;
 export const MAX_DOCUMENT_LABEL = 80;
 export const MAX_ACCOUNT_NAME = 60;
+/** A bank account's number: digits alone. */
+export const BANK_NUMBER = /^\d{6,20}$/;
+export const MAX_BANK_HOLDER = 100;
 
 /**
  * The reason a refund made at handover records: a code, so the history reads it in each reader's

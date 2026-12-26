@@ -29,6 +29,7 @@ export const supplierOrderSupplies: ReorderSupplySource = {
       .execute();
     const ids = orders.map((order) => order.id);
     const lines = new Map<string, { itemId: string; qty: number }[]>();
+    const ordered = new Set<string>();
     const received = new Map<string, number>();
     const firstIn = new Map<string, number>();
     // In chunks: SQLite caps how many values one statement binds.
@@ -43,28 +44,27 @@ export const supplierOrderSupplies: ReorderSupplySource = {
         const list = lines.get(line.orderId) ?? [];
         list.push({ itemId: line.itemId, qty: Number(line.qty) });
         lines.set(line.orderId, list);
+        ordered.add(`${line.orderId}:${line.itemId}`);
       }
       // A delivery an owner voided no longer counts: the order waits for its parts again.
       for (const row of await store
         .selectFrom('purchasingReceiptLines as l')
         .innerJoin('purchasingReceipts as r', 'r.id', 'l.receiptId')
-        .select(['l.orderId', 'l.itemId', (eb) => eb.fn.sum<number | string>('l.qty').as('qty')])
+        .select([
+          'l.orderId',
+          'l.itemId',
+          (eb) => eb.fn.sum<number | string>('l.qty').as('qty'),
+          (eb) => eb.fn.min<number | string>('r.at').as('at'),
+        ])
         .where('l.tenantId', '=', tenantId)
         .where('l.orderId', 'in', chunk)
         .where('r.voidedAt', 'is', null)
         .groupBy(['l.orderId', 'l.itemId'])
         .execute()) {
+        // Goods never ordered say nothing about when the order came.
+        if (!ordered.has(`${row.orderId}:${row.itemId}`)) continue;
         received.set(`${row.orderId}:${row.itemId}`, Number(row.qty));
-      }
-      for (const row of await store
-        .selectFrom('purchasingReceipts')
-        .select(['orderId', (eb) => eb.fn.min<number | string>('at').as('at')])
-        .where('tenantId', '=', tenantId)
-        .where('orderId', 'in', chunk)
-        .where('voidedAt', 'is', null)
-        .groupBy('orderId')
-        .execute()) {
-        firstIn.set(row.orderId, Number(row.at));
+        firstIn.set(row.orderId, Math.min(firstIn.get(row.orderId) ?? Infinity, Number(row.at)));
       }
     }
     const out: ReorderSupply[] = [];

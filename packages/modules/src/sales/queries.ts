@@ -2618,6 +2618,47 @@ export const openingCustomersQuery = {
   handler: openingCustomersHandler,
 } as const;
 
+// ── openingAnswer ("Tidak ada": nothing was owed before Bolusi) ──────────────────────────────────
+
+export interface OpeningAnswerRow {
+  /** True while the answer stands that there were none. */
+  readonly none: boolean;
+  /** Who said so, by name as the directory has it, and when; null with no answer standing. */
+  readonly by: string | null;
+  readonly at: number | null;
+}
+
+export const openingAnswerInput = z.object({}).strict();
+
+export async function openingAnswerHandler(
+  _input: z.output<typeof openingAnswerInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OpeningAnswerRow>> {
+  const latest = await qctx.db
+    .selectFrom('salesOpeningAnswers')
+    .select(['none', 'answeredBy', 'answeredAt'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .orderBy('answeredAt', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  if (latest === undefined || Number(latest.none) === 0) {
+    return { rows: [{ none: false, by: null, at: null }], nextCursor: null };
+  }
+  const names = await userNames(qctx.db, [latest.answeredBy]);
+  return {
+    rows: [{ none: true, by: names.get(latest.answeredBy) ?? null, at: Number(latest.answeredAt) }],
+    nextCursor: null,
+  };
+}
+
+export const openingAnswerQuery = {
+  name: 'openingAnswer',
+  permission: MONEY_PERMISSION.recordAccountMoney,
+  input: openingAnswerInput,
+  handler: openingAnswerHandler,
+} as const;
+
 // ── openingBonCustomers ─────────────────────────────────────────────────────────────────────────
 
 export const openingBonCustomersInput = z.object({ bonIds: z.array(zUuid).max(500) }).strict();

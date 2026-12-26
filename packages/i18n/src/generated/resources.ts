@@ -214,6 +214,10 @@ const source = {
         saveFailed: 'Tanda tangan gagal disimpan. Coba lagi.',
         notSaved: 'Tanda tangan gagal disimpan.',
       },
+      refresh: {
+        offline: 'Tidak ada internet. Data belum diperbarui.',
+        failed: 'Data belum disinkronkan. Coba lagi.',
+      },
       handoff: {
         usePhone: 'Gunakan HP',
         useWebcam: 'Gunakan webcam',
@@ -670,7 +674,7 @@ const source = {
           viaPhone: 'HP toko',
           start: 'Mulai',
           reopen: 'Buka panduan persiapan',
-          printerReminder: 'Printer belum dipilih',
+          printerReminder: 'Printer nota belum dipilih',
           printerGone: 'Printer tidak ditemukan',
           printerReminderHint: 'Nota belum bisa dicetak dari komputer ini.',
         },
@@ -1652,6 +1656,7 @@ const source = {
         same: 'Sama dengan {than}',
         whole: '{than}, sehari penuh: {amount}',
         returned: '{count} sudah diambil',
+        refunded: '{amount} dikembalikan ke pelanggan',
         late: '{count} terlambat',
         low: '{count} perlu dipesan',
         open: {
@@ -1750,6 +1755,7 @@ const source = {
           stock: 'belanja barang',
           costs: 'biaya harian',
           owner: 'ambilan pemilik',
+          tax: 'PPh final',
         },
         steps: 'Yang bisa Anda lakukan',
         closes: 'Cukup untuk menutup kekurangan',
@@ -1834,6 +1840,7 @@ const source = {
         closesSafe: 'Cukup untuk mencapai batas aman',
         openAt: 'Lihat di {store}',
         loan: 'Cicilan pinjaman',
+        tax: 'PPh final',
       },
       reports: {
         title: 'Laporan',
@@ -1886,6 +1893,8 @@ const source = {
           tax: 'Pajak',
         },
         period: {
+          today: 'Hari ini',
+          yesterday: 'Kemarin',
           thisMonth: 'Bulan ini',
           lastMonth: 'Bulan lalu',
           last7: '7 hari terakhir',
@@ -2044,6 +2053,7 @@ const source = {
             unexplained: 'Selisih belum jelas',
             receivable: 'Piutang pelanggan',
             advances: 'Kasbon karyawan',
+            prepaid: 'Biaya dibayar di muka',
             stock: 'Persediaan barang',
             rusak: 'Stok barang rusak',
             returns: 'Barang retur di supplier',
@@ -2058,6 +2068,10 @@ const source = {
             gudang: 'Utang ke Gudang',
             equipment: 'Peralatan',
             loans: 'Pinjaman',
+            customerNet: 'Piutang pelanggan (dikurangi DP)',
+            supplierNet: 'Utang supplier (dikurangi DP)',
+            gudangNet: 'Utang ke Gudang (bersih)',
+            shelf: 'Persediaan barang dan Rusak',
           },
           flow: {
             opening: 'Saldo awal',
@@ -2077,11 +2091,13 @@ const source = {
             loans: 'Pinjaman dan bunga',
             started: 'Saldo awal rekening',
             correction: 'Koreksi bulan lalu',
+            tax: 'Pajak dibayar',
           },
           asset: {
             money: 'Uang di laci dan rekening',
             receivable: 'Bayar nanti belum lunas',
             advances: 'Kasbon karyawan',
+            prepaid: 'Biaya dibayar di muka',
             stock: 'Nilai stok',
             rusak: 'Nilai stok Rusak',
             returns: 'Barang diretur, belum selesai',
@@ -2119,6 +2135,7 @@ const source = {
             depreciation: 'Penyusutan peralatan',
             interest: 'Bunga pinjaman',
             correction: 'Koreksi bulan lalu',
+            tax: 'PPh final',
           },
           method: { cash: 'Tunai', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
           age: {
@@ -2163,6 +2180,8 @@ const source = {
             thr: 'THR',
             payKasbon: 'Potongan kasbon',
             sinceClose: 'Perubahan setelah bulan ditutup',
+            nota: 'Nota tanpa pesanan',
+            gudangToOwner: 'Pembayaran Gudang ke pemilik',
           },
           automatic: 'Otomatis oleh Bolusi',
           otherCustomers: 'Pelanggan lainnya',
@@ -2256,6 +2275,28 @@ const source = {
         unpricedBoth:
           'Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya.',
         monthsHint: 'Bulan yang sudah ditutup tetap seperti saat ditutup.',
+        journal: {
+          title: 'Jurnal dan buku besar',
+          hint: 'Satu file Excel dengan setiap transaksi: ringkasan akun, jurnal, dan buku besar.',
+          hintDaily:
+            'Satu file Excel: ringkasan akun, jurnal, dan buku besar. Tagihan dan pembayaran dijumlahkan per hari.',
+          hintClosed: 'Catatan yang masuk setelah bulan ditutup ikut dihitung di tanggalnya.',
+          file: 'Jurnal dan buku besar',
+          sheet: { accounts: 'Ringkasan akun', journal: 'Jurnal', ledger: 'Buku besar' },
+          column: {
+            number: 'No.',
+            day: 'Tanggal',
+            about: 'Keterangan',
+            opening: 'Saldo awal',
+            closing: 'Saldo akhir',
+            balance: 'Saldo',
+          },
+          sides: 'Saldo minus berarti kredit',
+          stockDaily: 'Stok dijumlahkan per hari',
+          allDaily: 'Tagihan, pembayaran, dan stok dijumlahkan per hari',
+          reversed: 'Batal: {what}',
+          openingRow: 'Saldo awal',
+        },
       },
       web: {
         push: {
@@ -3042,6 +3083,11 @@ const source = {
         title: 'Uang diperkirakan kurang',
         body: 'Uang mungkin kurang dalam 30 hari ke depan. Ketuk untuk melihat saran.',
       },
+      tax: {
+        title: 'PPh final belum dibayar',
+        soonBody: 'Batas bayar PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.',
+        todayBody: 'Hari ini batas setor PPh bulan lalu. Ketuk untuk melihat jumlahnya.',
+      },
       messages: {
         title: 'Batas biaya WhatsApp otomatis',
         nearBody: 'Biaya bulan ini sudah lewat 80% batas. Ketuk untuk mengatur batas.',
@@ -3303,6 +3349,10 @@ export const resources = {
           use: 'Save signature',
           saveFailed: 'Couldn’t save the signature. Try again.',
           notSaved: 'The signature could not be saved.',
+        },
+        refresh: {
+          offline: 'No internet. Nothing new was brought in.',
+          failed: 'Not synced yet. Try again.',
         },
         handoff: {
           usePhone: 'Use a phone',
@@ -3770,7 +3820,7 @@ export const resources = {
             viaPhone: 'Store phone',
             start: 'Start',
             reopen: 'Open the setup guide',
-            printerReminder: 'No printer chosen',
+            printerReminder: 'No slip printer chosen',
             printerGone: 'Printer not found',
             printerReminderHint: 'Slips cannot be printed from this computer yet.',
           },
@@ -4761,6 +4811,7 @@ export const resources = {
           same: 'Same as {than}',
           whole: '{than} was {amount} for the whole day',
           returned: '{count} picked up',
+          refunded: '{amount} given back to customers',
           late: '{count} late',
           low: '{count} to order',
           open: {
@@ -4861,6 +4912,7 @@ export const resources = {
             stock: 'buying stock',
             costs: 'daily costs',
             owner: 'money taken by the owner',
+            tax: 'final income tax (PPh)',
           },
           steps: 'What you can do',
           closes: 'Covers what is missing',
@@ -4947,6 +4999,7 @@ export const resources = {
           closesSafe: 'Enough to reach the safe limit',
           openAt: 'See at {store}',
           loan: 'Loan instalment',
+          tax: 'Final income tax (PPh)',
         },
         reports: {
           title: 'Reports',
@@ -5000,6 +5053,8 @@ export const resources = {
             tax: 'Tax',
           },
           period: {
+            today: 'Today',
+            yesterday: 'Yesterday',
             thisMonth: 'This month',
             lastMonth: 'Last month',
             last7: '7 days',
@@ -5158,6 +5213,7 @@ export const resources = {
               unexplained: 'Unexplained difference',
               receivable: 'Accounts receivable',
               advances: 'Staff advances',
+              prepaid: 'Prepaid costs',
               stock: 'Inventory',
               rusak: 'Damaged inventory',
               returns: 'Parts out on supplier returns',
@@ -5172,6 +5228,10 @@ export const resources = {
               gudang: 'Owed to the Gudang',
               equipment: 'Equipment',
               loans: 'Loans',
+              customerNet: 'Owed by customers (less down payments)',
+              supplierNet: 'Owed to suppliers (less paid ahead)',
+              gudangNet: 'Owed to the Gudang (net)',
+              shelf: 'Stock and Rusak',
             },
             flow: {
               opening: 'Opening balance',
@@ -5191,11 +5251,13 @@ export const resources = {
               loans: 'Loans and interest',
               started: 'Starting bank balances entered',
               correction: 'Correction to closed months',
+              tax: 'Tax paid',
             },
             asset: {
               money: 'Money in drawers and accounts',
               receivable: 'Pay later still owed',
               advances: 'Staff advances',
+              prepaid: 'Prepaid costs',
               stock: 'Stock value',
               rusak: 'Rusak stock value',
               returns: 'Parts out on supplier returns',
@@ -5233,6 +5295,7 @@ export const resources = {
               depreciation: 'Equipment depreciation',
               interest: 'Loan interest',
               correction: 'Correction to closed months',
+              tax: 'Final income tax (PPh)',
             },
             method: { cash: 'Cash', qris: 'QRIS', edc: 'EDC', transfer: 'Transfer' },
             age: {
@@ -5277,6 +5340,8 @@ export const resources = {
               thr: 'THR',
               payKasbon: 'Kasbon held back',
               sinceClose: 'Changed after the month was closed',
+              nota: 'Bill without an order',
+              gudangToOwner: 'Gudang payment to the owner',
             },
             automatic: 'Done by Bolusi itself',
             otherCustomers: 'Other customers',
@@ -5371,6 +5436,28 @@ export const resources = {
           unpricedBoth:
             'Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.',
           monthsHint: 'A closed month stays as it was when closed.',
+          journal: {
+            title: 'Journal and ledger',
+            hint: 'One Excel file with every transaction: account summary, journal and ledger.',
+            hintDaily:
+              'One Excel file: account summary, journal and ledger. Charges and payments are added up by day.',
+            hintClosed: 'Records that came in after the month closed count on their own day.',
+            file: 'Journal and ledger',
+            sheet: { accounts: 'Account summary', journal: 'Journal', ledger: 'Ledger' },
+            column: {
+              number: 'No.',
+              day: 'Date',
+              about: 'Description',
+              opening: 'Opening balance',
+              closing: 'Closing balance',
+              balance: 'Balance',
+            },
+            sides: 'A balance below zero is a credit',
+            stockDaily: 'Stock is added up by day',
+            allDaily: 'Charges, payments and stock are added up by day',
+            reversed: 'Cancelled: {what}',
+            openingRow: 'Opening balance',
+          },
         },
         web: {
           push: {
@@ -6162,6 +6249,11 @@ export const resources = {
         ahead: {
           title: 'Money may run short',
           body: 'There may not be enough money in the next 30 days. Tap to see what you can do.',
+        },
+        tax: {
+          title: 'Final income tax (PPh) not paid yet',
+          soonBody: 'Last month’s PPh is due on the 15th. Tap to see the amount.',
+          todayBody: 'Last month’s PPh is due today. Tap to see the amount.',
         },
         messages: {
           title: 'Automatic WhatsApp cost limit',

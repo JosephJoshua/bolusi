@@ -9,14 +9,15 @@ import { amountDigits, formatMoney } from '@bolusi/i18n';
 import {
   Button,
   Chip,
+  IconButton,
   PageView,
   PickButton,
   Segmented,
   TextArea,
   type PickButtonOption,
 } from '@bolusi/ui-web';
-import { CircleCheck, NotebookPen, Sparkles, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { CircleCheck, NotebookPen, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
 import { PageTabs } from '../../screen-kit/desktop/index.js';
@@ -26,10 +27,11 @@ import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_PURCHASING_NOTE } from '../constants.js';
 import { tp } from '../i18n.js';
-import type { OrderDetailRow } from '../queries.js';
+import { isUnordered, stillToCome, type OrderLineRow } from '../queries.js';
 import {
   missingKey,
   notaActionLabel,
+  notaAddLabel,
   notaConfirmLabel,
   notaFilterLabels,
   notaPartText,
@@ -66,12 +68,16 @@ const WIDE = 'hidden 2xl:block';
 export function NotaReview({
   form,
   nota,
-  order,
+  onAdd,
+  addOther,
   testId,
 }: {
   readonly form: ReceiveForm;
   readonly nota: NotaScan;
-  readonly order: OrderDetailRow;
+  /** Finds the part of Barang a nota line is. */
+  readonly onAdd: (row: NotaRow) => void;
+  /** The way to add one by hand. */
+  readonly addOther: ReactNode;
   readonly testId: string;
 }): React.JSX.Element {
   const runtime = usePurchasingRuntime();
@@ -151,13 +157,15 @@ export function NotaReview({
       ),
     );
     // The parts no line took yet come first: the one a marked line is is most likely among them.
-    return [...order.lines]
+    return [...form.goods]
       .sort((a, b) => Number(onRow.has(a.itemId)) - Number(onRow.has(b.itemId)))
       .map((line) => ({
         id: line.itemId,
         title: line.name,
         detail: [
-          tp('purchasing.receive.ordered', { qty: line.qty - line.received }),
+          isUnordered(line)
+            ? tp('purchasing.order.unordered')
+            : tp('purchasing.receive.ordered', { qty: stillToCome(line) }),
           onRow.has(line.itemId)
             ? tp('purchasing.receive.nota.onRow', { number: onRow.get(line.itemId)! })
             : null,
@@ -165,7 +173,7 @@ export function NotaReview({
           .filter((part) => part !== null)
           .join(' · '),
       }));
-  }, [nota.rows, order.lines]);
+  }, [nota.rows, form.goods]);
   const asOption = (part: {
     readonly id: string;
     readonly title: string;
@@ -310,7 +318,8 @@ export function NotaReview({
 
         {nota.summary === null ? (
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-2">
-            <OrderedLines order={order} form={form} testId={`${testId}.ordered`} />
+            <OrderedLines form={form} testId={`${testId}.ordered`} />
+            <div>{addOther}</div>
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-border">
@@ -364,6 +373,7 @@ export function NotaReview({
                     onSelect={() => pick(row)}
                     settled={settled.has(row.key)}
                     onSettle={(act) => settle(row.key, act)}
+                    onAdd={() => onAdd(row)}
                     onCount={() => (row.check ? keep(row.key) : undefined)}
                     testId={`${testId}.row.${row.number}`}
                   />
@@ -387,6 +397,22 @@ export function NotaReview({
                   ))}
                 </div>
               )}
+              {form.byHand.length === 0 ? null : (
+                <div data-testid={`${testId}.added`}>
+                  <p className="border-b border-border bg-surface-alt px-3 py-1.5 text-small font-semibold text-text">
+                    {tp('purchasing.receive.addedTitle', { count: form.byHand.length })}
+                  </p>
+                  {form.byHand.map((line) => (
+                    <AddedRow
+                      key={line.itemId}
+                      line={line}
+                      form={form}
+                      testId={`${testId}.added.${line.itemId}`}
+                    />
+                  ))}
+                </div>
+              )}
+              <div className="p-2">{addOther}</div>
             </div>
           </div>
         )}
@@ -416,6 +442,7 @@ function NotaTableRow({
   onSelect,
   settled,
   onSettle,
+  onAdd,
   onCount,
   testId,
 }: {
@@ -429,6 +456,8 @@ function NotaTableRow({
   /** Settled while the lines to look at are listed: it stays, marked done, with a way back. */
   readonly settled: boolean;
   readonly onSettle: (act: () => void) => void;
+  /** Finds the part of Barang it is, to add it. */
+  readonly onAdd: () => void;
   /** Its count is being typed. */
   readonly onCount: () => void;
   readonly testId: string;
@@ -475,6 +504,11 @@ function NotaTableRow({
         {together === null ? null : (
           <span className="block text-small not-italic text-text-muted">{together}</span>
         )}
+        {row.unordered ? (
+          <span className="block text-small font-semibold not-italic text-warning">
+            {tp('purchasing.order.unordered')}
+          </span>
+        ) : null}
       </span>
       <PickButton
         options={options}
@@ -558,6 +592,21 @@ function NotaTableRow({
                 data-testid={`${testId}.suggest`}
               />
             )}
+            {row.itemId === null ? (
+              <Button
+                label={notaAddLabel(row)}
+                icon={Plus}
+                variant="secondary"
+                size="sm"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const { offer } = row;
+                  if (offer === null) return onAdd();
+                  onSettle(() => form.addGoods(offer, row.key));
+                }}
+                data-testid={`${testId}.add`}
+              />
+            ) : null}
             <Button
               label={notaConfirmLabel(row)}
               icon={CircleCheck}
@@ -572,10 +621,7 @@ function NotaTableRow({
           </span>
         </span>
       ) : settled ? (
-        <SettledNote
-          onUndo={row.confirmed ? () => nota.unconfirm(row.key) : null}
-          testId={`${testId}.settled`}
-        />
+        <SettledNote onUndo={nota.undo(row)} testId={`${testId}.settled`} />
       ) : null}
     </div>
   );
@@ -608,6 +654,48 @@ function SettledNote({
         />
       )}
     </span>
+  );
+}
+
+/** A part added by hand that was never ordered, on no nota line, with the way to take it out. */
+function AddedRow({
+  line,
+  form,
+  testId,
+}: {
+  readonly line: OrderLineRow;
+  readonly form: ReceiveForm;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <div
+      className={clsx(GRID, 'items-center gap-x-2 border-b border-border px-3 py-1')}
+      data-testid={testId}
+    >
+      <IconButton
+        icon={Trash2}
+        label={`${tp('purchasing.form.remove')} ${line.name}`}
+        size="sm"
+        onClick={() => form.removeGoods(line.itemId)}
+        data-testid={`${testId}.remove`}
+      />
+      <span className="col-span-2 flex min-w-0 flex-col">
+        <span className="break-words text-body text-text">{line.name}</span>
+        <span className="text-small font-semibold text-warning">
+          {tp('purchasing.order.unordered')}
+        </span>
+      </span>
+      <span className={WIDE} />
+      <QtyCell form={form} itemId={line.itemId} label={line.name} boxed testId={`${testId}.qty`} />
+      <PriceCell
+        form={form}
+        itemId={line.itemId}
+        label={line.name}
+        boxed
+        testId={`${testId}.price`}
+      />
+      <span className={WIDE} />
+    </div>
   );
 }
 

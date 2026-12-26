@@ -12,6 +12,7 @@ export const AHEAD_OUTS = [
   'thr',
   'recurring',
   'loan',
+  'tax',
   'outside',
   'stock',
   'costs',
@@ -106,7 +107,7 @@ export const AheadSpendRes = z.object({
       /** The largest payment to come by then; null when there is none. */
       next: z
         .object({
-          kind: z.enum(['bill', 'salary', 'thr', 'recurring', 'loan', 'outside']),
+          kind: z.enum(['bill', 'salary', 'thr', 'recurring', 'loan', 'tax', 'outside']),
           dueOn: zStoreDay,
           amount: zRupiah,
           name: z.string().nullable(),
@@ -143,14 +144,15 @@ export const AheadRes = z.object({
   /** Bills, pay, THR and Biaya rutin to pay, in the order they fall due. */
   coming: z.array(
     z.object({
-      kind: z.enum(['bill', 'salary', 'thr', 'recurring', 'loan', 'outside']),
+      kind: z.enum(['bill', 'salary', 'thr', 'recurring', 'loan', 'tax', 'outside']),
       dueOn: zStoreDay,
       amount: zRupiah,
       /** The supplier or the cost; null for pay and THR, which are everyone's of that day. */
       name: z.string().nullable(),
       /** Bills of one supplier on one day, or people paid. */
       count: z.number().int(),
-      storeId: z.string(),
+      /** Null for PPh final, which the business pays as one. */
+      storeId: z.string().nullable(),
     }),
   ),
   /** What customers owe, never counted as money to come. */

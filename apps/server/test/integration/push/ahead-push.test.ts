@@ -2,10 +2,11 @@
 // whoever may read the forecast of every store is told when the money is expected to run short; one
 // shortage is told once. Real PG16 (RLS via appForTenant), FakePushPort (no real Expo).
 import { AHEAD_PERMISSIONS } from '@bolusi/modules/repair';
+import { ALL_BOOKS_PERMISSIONS } from '../../../src/reports/tax.js';
 import { storeTime } from '@bolusi/schemas';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 
-import { isSameShortage, sendDueShortages } from '../../../src/push/ahead-push.js';
+import { isSameShortage, sendDueMornings } from '../../../src/push/ahead-push.js';
 import { InMemorySyncCoalescer, NO_LIVE_CONNECTIONS } from '../../../src/push/fanout.js';
 import { validateComposedPush } from '../../../src/push/payload.js';
 import { FakePushPort } from '../../../src/push/port.js';
@@ -36,7 +37,7 @@ beforeEach(() => {
 });
 
 const sweep = (tenantId: string) =>
-  sendDueShortages({
+  sendDueMornings({
     authDirectory: { findEveningTenants: () => Promise.resolve([tenantId]) },
     forTenant: h.testDb.appForTenant,
     pushDelivery: {
@@ -158,4 +159,60 @@ test('enough money, or too few records to estimate, tells nobody', async () => {
     await sweep(owner.tenantId);
   }
   expect(port.allSent).toEqual([]);
+});
+
+test('PPh final not recorded as paid is told five days before it is due and on the day', async () => {
+  const owner = await h.seedDevice('tx-owner');
+  const { tenantId } = owner;
+  const cashier = await h.seedDeviceInTenant('tx-cashier', { tenantId, storeId: owner.storeId });
+  const token = await phoneOf(owner);
+  await phoneOf(cashier);
+  await h.grantPermissions(
+    { tenantId, userId: owner.userId, storeId: owner.storeId },
+    ALL_BOOKS_PERMISSIONS,
+  );
+  await h.db
+    .insertInto('taxSettings')
+    .values({
+      tenantId,
+      form: 'personalPt',
+      pkp: false,
+      finalUntil: null,
+      updatedAt: String(MORNING),
+      updatedBy: owner.userId,
+    })
+    .execute();
+  await moved(owner, storeTime(2026, 11, 20, 10, 0), 40_000_000, 'service_revenue');
+  const morning = async (month: number, date: number) => {
+    port = new FakePushPort();
+    clock = storeTime(month === 1 ? 2027 : 2026, month, date, 8, 1);
+    await sweep(tenantId);
+    return port.allSent.map(({ to, push }) => [to, 'body' in push ? push.body : null]);
+  };
+  const soon = 'Batas bayar PPh bulan lalu tanggal 15. Ketuk untuk melihat jumlahnya.';
+  const today = 'Hari ini batas setor PPh bulan lalu. Ketuk untuk melihat jumlahnya.';
+  expect(await morning(12, 9)).toEqual([]);
+  expect(await morning(12, 10)).toEqual([[token, soon]]);
+  const { push } = port.allSent[0]!;
+  expect(push.data).toEqual({ category: 'ahead', route: 'tax', params: {} });
+  expect(validateComposedPush(push).success).toBe(true);
+  expect(await morning(12, 11)).toEqual([]);
+  expect(await morning(12, 15)).toEqual([[token, today]]);
+  // December's, once recorded as paid, is not told; nor is a month with nothing to pay.
+  await moved(owner, storeTime(2026, 12, 20, 10, 0), 10_000_000, 'service_revenue');
+  await h.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      id: detUuid('tax-paid'),
+      tenantId,
+      storeId: owner.storeId!,
+      kind: 'tax_paid',
+      account: 'owner_capital',
+      amount: '50000',
+      taxMonth: '2026-12',
+      createdAt: String(storeTime(2027, 1, 5, 9, 0)),
+      createdBy: owner.userId,
+    })
+    .execute();
+  expect(await morning(1, 10)).toEqual([]);
 });

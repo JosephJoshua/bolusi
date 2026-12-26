@@ -30,7 +30,7 @@ import { demoAhead, type DemoAhead } from './demo-ahead.js';
 import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { demoRecordAnswer } from './demo-records.js';
 import { overviewModel } from './overview.js';
-import { DEMO_CLOSED_MONTHS, demoRecords, demoReport } from '../reports/demo.js';
+import { DEMO_CLOSED_MONTHS, demoRecords, demoReport, withDemoJournal } from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
@@ -1463,7 +1463,9 @@ export function createDemoAssistantControls({
         overview: reportModel(
           open === null
             ? demoReport(report, range, storeId, today, closed, tax)
-            : demoRecords(report, range, storeId, open, today),
+            : open === 'journal'
+              ? withDemoJournal(demoReport(report, range, storeId, today, closed, tax))
+              : demoRecords(report, range, storeId, open, today),
         ),
         at: Date.now(),
       };

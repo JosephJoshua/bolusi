@@ -4,6 +4,7 @@ import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
+import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/desktop';
 import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
 import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
@@ -71,10 +72,17 @@ it('a tapped order says it is not here yet, then shows once it lands', async () 
       return () => listeners.delete(listener);
     },
   } as unknown as SalesRuntime;
+  const money = {
+    query: () => Promise.resolve({ rows: [], nextCursor: null }),
+    hasPermission: () => true,
+    subscribe: () => () => undefined,
+  } as unknown as MoneyRuntime;
   render(
     <TooltipProvider>
       <SalesRuntimeProvider runtime={runtime}>
-        <QuotesPage place={{ title: 'Pesanan', trail: [] }} now={() => NOW} quoteId={QUOTE_ID} />
+        <MoneyRuntimeProvider runtime={money}>
+          <QuotesPage place={{ title: 'Pesanan', trail: [] }} now={() => NOW} quoteId={QUOTE_ID} />
+        </MoneyRuntimeProvider>
       </SalesRuntimeProvider>
     </TooltipProvider>,
   );

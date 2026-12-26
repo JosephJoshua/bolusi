@@ -99,6 +99,8 @@ export interface BookEntryRow {
   readonly interest: number;
   readonly lifeMonths: number | null;
   readonly loanId: string | null;
+  /** A tax payment's month, `2026-12`. */
+  readonly taxMonth: string | null;
   /** A loan's: what is still owed on it. Null for every other entry. */
   readonly owed: number | null;
   /** A loan's monthly instalment, and the store day it is asked for from. */
@@ -156,6 +158,7 @@ export const bookEntriesQuery = {
         interest: Number(row.interest ?? 0),
         lifeMonths: row.lifeMonths === null ? null : Number(row.lifeMonths),
         loanId: row.loanId,
+        taxMonth: row.taxMonth,
         owed: row.kind === 'loan_received' ? (owedOf.get(row.id) ?? 0) : null,
         due:
           row.dueDay === null

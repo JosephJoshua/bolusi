@@ -322,6 +322,7 @@ import {
   MoneyRuntimeProvider,
   tm,
   type MoneyRuntime,
+  type TaxPaymentOpen,
 } from '@bolusi/modules/money/screens';
 import { INVENTORY_PERMISSION, MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
 import {
@@ -393,6 +394,11 @@ export interface AppProps {
   /** Live operation-sync state. */
   readonly sync: SyncStatusInput;
   readonly onSyncNow: () => void;
+  /**
+   * Syncs for a page pulled down: settles with what it failed with, or null once through. Absent
+   * where nothing syncs (Latihan): pages are not pulled down.
+   */
+  readonly onPullSync?: (() => Promise<string | null>) | undefined;
   /**
    * 06 §5.2 (e)'s "manual retry from the sync-status screen" — `MediaClient.requestManual()` (task 130).
    *
@@ -977,7 +983,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
   const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
   // A shortage notification opens Perkiraan uang in Beranda.
-  const [aheadTap, setAheadTap] = useState(false);
+  const [aheadTap, setAheadTap] = useState<'ahead' | 'tax' | null>(null);
   // A chat notification opens Chat on its conversation, once per tap.
   const [chatTap, setChatTap] = useState<{
     readonly conversationId: string;
@@ -1557,6 +1563,22 @@ function AppScreens(props: AppProps): React.JSX.Element {
   );
   // The table a report was opened for from Perlu dicek, until another section is picked.
   const [reportLead, setReportLead] = useState<string | undefined>(undefined);
+  // The PPh payment opened from Pajak, over the owners' book.
+  const [taxOpen, setTaxOpen] = useState<TaxPaymentOpen | null>(null);
+  const openTaxPayment = (open: TaxPaymentOpen): void => {
+    setTaxOpen(open);
+    setRoute('moneyBooks');
+  };
+  const closeBooks = (): void => {
+    setTaxOpen(null);
+    setRoute('home');
+  };
+  const withMoney = (screen: React.JSX.Element): React.JSX.Element =>
+    moneyRuntime === null ? (
+      screen
+    ) : (
+      <MoneyRuntimeProvider runtime={moneyRuntime}>{screen}</MoneyRuntimeProvider>
+    );
   const showsAhead = shows(placesShown, 'beranda', 'ahead');
   const homeTabs: readonly HomeTab[] = [
     // Tim is no tab: it opens from the account menu.
@@ -1680,7 +1702,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     setOrderQuote(quoteId === undefined ? null : { quoteId });
     const reorderStoreId = request.reorderStoreId;
     setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
-    setAheadTap(request.ahead === true);
+    setAheadTap(request.ahead === true ? 'ahead' : request.tax === true ? 'tax' : null);
     const conversationId = request.chatConversationId;
     if (conversationId !== undefined) chatTaps.current += 1;
     setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
@@ -1886,14 +1908,15 @@ function AppScreens(props: AppProps): React.JSX.Element {
     setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', stock: 'low' } });
     selectTab('items');
   }, [reorderTap, homeTabs, selectTab]);
-  // A tapped shortage notification shows Perkiraan uang, to someone who may read it here.
+  // A tapped shortage notification shows Perkiraan uang, and one of PPh to pay shows Pajak, to
+  // someone who may read it here.
   useEffect(() => {
-    if (!aheadTap) return;
-    setAheadTap(false);
-    if (!showsAhead) return;
-    setBerandaSection('ahead');
+    if (aheadTap === null) return;
+    setAheadTap(null);
+    if (aheadTap === 'ahead' ? !showsAhead : !reports.includes(aheadTap)) return;
+    setBerandaSection(aheadTap);
     selectTab('beranda');
-  }, [aheadTap, showsAhead, selectTab, setBerandaSection]);
+  }, [aheadTap, showsAhead, reports, selectTab, setBerandaSection]);
   // A tapped chat notification shows Chat on the conversation it is about.
   useEffect(() => {
     if (chatTap === null) return;
@@ -2941,7 +2964,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
           // A note stays with the place that raised it: another tab or Pengaturan drops it.
           place={route === 'home' ? tab : route}
         >
-          <ToastHost signInAgain={signInAgain}>
+          <ToastHost signInAgain={signInAgain} pullSync={props.onPullSync}>
             {zone.kind === 'shell' && currentUser !== null && props.repair !== undefined ? (
               <AnsweredRequests
                 runtime={props.repair}
@@ -3623,15 +3646,13 @@ function AppScreens(props: AppProps): React.JSX.Element {
                         return (
                           <PaymentMethodsRoute
                             page={shellZone.route}
+                            tax={taxOpen}
                             runtime={moneyRuntime}
                             now={props.clock ?? systemClock.now}
                             syncChip={routeSyncChip}
-                            // Peralatan dan pinjaman opens from Kas, so it closes back there.
-                            onClose={
-                              shellZone.route === 'moneyBooks'
-                                ? () => setRoute('home')
-                                : backToSettings
-                            }
+                            // Peralatan dan pinjaman opens from Kas, and a PPh payment from Pajak: each
+                            // closes back there.
+                            onClose={shellZone.route === 'moneyBooks' ? closeBooks : backToSettings}
                             onRegisterSurfaceNav={registerSurfaceNav}
                           />
                         );
@@ -4159,14 +4180,21 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                       berandaSection !== 'summary' ? (
                                         <View style={FILL}>
                                           <ShellTabsProvider tabs={bottomTabs('beranda')}>
-                                            <ReportsScreen
-                                              controls={props.overview}
-                                              syncChip={homeSyncChip}
-                                              avatar={homeAvatar}
-                                              sections={berandaSections}
-                                              report={berandaSection}
-                                              lead={reportLead}
-                                            />
+                                            {withMoney(
+                                              <ReportsScreen
+                                                controls={props.overview}
+                                                syncChip={homeSyncChip}
+                                                avatar={homeAvatar}
+                                                sections={berandaSections}
+                                                report={berandaSection}
+                                                lead={reportLead}
+                                                onTaxPayment={
+                                                  canKeepBooks && !visiting
+                                                    ? openTaxPayment
+                                                    : undefined
+                                                }
+                                              />,
+                                            )}
                                           </ShellTabsProvider>
                                         </View>
                                       ) : null}

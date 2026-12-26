@@ -953,6 +953,7 @@ export interface MediaReads {
 
 export interface MoneyAccounts {
   active: number;
+  bankJson: string | null;
   cashOutLimit: Int8 | null;
   createdAt: Int8;
   id: string;
@@ -981,6 +982,8 @@ export interface MoneyEntries {
   checkedAt: Int8 | null;
   checkedBy: string | null;
   checkedOutcome: string | null;
+  costFrom: string | null;
+  costMonths: number | null;
   createdAt: Int8;
   createdBy: string;
   documentId: string | null;
@@ -1048,6 +1051,7 @@ export interface MoneyOwnerEntries {
   name: string | null;
   recordedAt: Int8 | null;
   storeId: string;
+  taxMonth: string | null;
   tenantId: string;
   toAccount: string | null;
   voidedAt: Int8 | null;
@@ -1074,6 +1078,8 @@ export interface MoneyRecurringCosts {
   category: string | null;
   createdAt: Int8;
   dueDay: number;
+  dueMonth: string | null;
+  everyMonths: Generated<number>;
   id: string;
   name: string;
   storeId: string;
@@ -2295,6 +2301,15 @@ export interface SalesEmptiedCarts {
   total: Int8 | null;
 }
 
+export interface SalesOpeningAnswers {
+  answeredAt: Int8;
+  answeredBy: string;
+  id: string;
+  none: number;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface SalesOpeningBons {
   amount: Int8;
   customerId: string;
@@ -2925,6 +2940,7 @@ export interface DB {
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
   salesEmptiedCarts: SalesEmptiedCarts;
+  salesOpeningAnswers: SalesOpeningAnswers;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;

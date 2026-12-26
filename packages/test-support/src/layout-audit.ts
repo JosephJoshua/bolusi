@@ -695,7 +695,14 @@ export function auditLayout(
       panel = panel.parentElement;
     if (panel !== null && panel !== document.body) {
       const edge = panel.getBoundingClientRect();
-      const room = [box.top - edge.top, edge.bottom - box.bottom];
+      const room: number[] = [];
+      // Where a list happens to be cut by its scrolling region is no edge the button was given.
+      const scroller = scrollerOf(el);
+      const cut = scroller !== null && panel.contains(scroller) ? scroller : null;
+      if (cut === null || cut.scrollTop < 1) room.push(box.top - edge.top);
+      if (cut === null || cut.scrollTop + cut.clientHeight >= cut.scrollHeight - 1) {
+        room.push(edge.bottom - box.bottom);
+      }
       if (box.width < edge.width - 1) room.push(box.left - edge.left, edge.right - box.right);
       if (room.some((d) => d >= -0.5 && d < 4)) {
         report('cramped-edge', name(el), 'touches the edge of its panel');

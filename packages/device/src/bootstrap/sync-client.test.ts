@@ -462,10 +462,13 @@ describe('"Sinkronkan sekarang" answers the press (round 2 QA, F11)', () => {
     await client.settle();
     await vi.waitFor(() => expect(client.manualSync().error).toBe('INTERNAL'));
 
+    // A page pulled down waits for the same attempt and hears how it ended.
+    await expect(client.syncNow()).resolves.toBe('INTERNAL');
     transport.pullRejects = false;
-    client.requestManual();
+    const pulled = client.syncNow();
     expect(client.manualSync()).toEqual({ busy: true, error: null });
-    await vi.waitFor(() => expect(client.manualSync()).toEqual({ busy: false, error: null }));
+    await expect(pulled).resolves.toBeNull();
+    expect(client.manualSync()).toEqual({ busy: false, error: null });
     expect(client.state()).toBe('idle');
     client.stop();
   });

@@ -357,3 +357,24 @@ test('a sheet imported on two devices offline owes each bon and Titipan once', a
     ),
   ).toEqual([]);
 }, 300_000);
+
+test('"Tidak ada" answered on one device stands on the store\'s others, until it is taken back', async () => {
+  const owner = rig.lane.ownerUserId;
+  const pc = await rig.openDevice('PC Jawaban');
+  await signIn(pc, owner, rig.lane.pin);
+  await settle(pc);
+  expect(await approve(pc)).toBe('opened');
+  const phone = await rig.openDevice('HP Jawaban');
+  await settle(phone);
+  await signIn(phone, owner, rig.lane.pin);
+  await settle(phone);
+  const heard = async () => (await read(phone, 'sales', 'openingAnswer', {}))[0];
+
+  for (const none of [true, false]) {
+    await act(pc, 'sales')('answerOpening', { none });
+    await settle(pc);
+    await settle(phone);
+    expect(await heard()).toMatchObject({ none });
+  }
+  expect((await pc.state()).sync!.rejected).toEqual([]);
+}, 300_000);

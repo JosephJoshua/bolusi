@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CASH_MOVE_KINDS, movesOut, type CashMoveKind } from '../money/constants.js';
 import { tm } from '../money/i18n.js';
+import { onPulled } from '../screen-kit/pulled.js';
 import { useTick } from '../screen-kit/tick.js';
 import { useDoneNote } from '../screen-kit/toast.js';
 import { attentionDateTime, attentionTime, daysBefore, type AttentionLine } from './attention.js';
@@ -203,6 +204,7 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
   const [failed, setFailed] = useState(false);
   const [stillRefused, setStillRefused] = useState(0);
   const done = useDoneNote();
+  useEffect(() => onPulled(() => setNonce((n) => n + 1)), []);
 
   useEffect(() => {
     const current = portRef.current;

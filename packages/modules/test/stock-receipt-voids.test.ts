@@ -154,7 +154,7 @@ describe('voiding a delivery', () => {
     const lines = (await history(h, lcd)).map((m) => movementTitle(m));
     expect(lines[0]).toMatch(/dibatalkan/);
     // The order's history keeps the delivery, marked, and the void is an entry of its own, first.
-    const entries = orderHistory(after.receipts);
+    const entries = orderHistory(after);
     expect(entries[0]).toMatchObject({
       key: `${receiptId}:void`,
       title: 'Penerimaan dibatalkan',

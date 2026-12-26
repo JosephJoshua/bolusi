@@ -482,7 +482,8 @@ at most three steps, and the page, the card on Ringkasan and Tanya AI (`cash_for
   by `PUT /v1/ai/ahead/settings` with the decision proof, audited as `ahead.changed`.
 - Each morning at 08.00 WIT the server counts it once per business and tells whoever may read all of it
   when the money is newly expected to run short (`push/ahead-push.ts`): once per shortage, with no day and
-  no amount in the push.
+  no amount in the push. The same look tells whoever keeps every store's books, on the 10th and the
+  15th, that last month's PPh final is not recorded as paid.
 - `POST /v1/ai/ahead/spend` counts it once more with money about to go out, for the note on Uang keluar
   (what the owner takes, a store cost), Pesanan baru and Perlu dipesan (`money/spend-check.ts`). It never
   stops the person, and says nothing without a connection. The money takes the place of the usual

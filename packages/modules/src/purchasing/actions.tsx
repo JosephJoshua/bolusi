@@ -24,7 +24,13 @@ import {
   receiveInput,
   type OrderDraft,
 } from './order-form.js';
-import type { OrderDetailRow, ReceiptCostRow, ReceiptRow, SupplierRow } from './queries.js';
+import type {
+  OrderDetailRow,
+  OrderLineRow,
+  ReceiptCostRow,
+  ReceiptRow,
+  SupplierRow,
+} from './queries.js';
 import {
   OUTCOME_LABEL,
   returnInput,
@@ -114,6 +120,7 @@ export function useReceiveOrder(
 ): {
   readonly runner: ActionRunner;
   readonly save: (
+    goods: readonly Pick<OrderLineRow, 'itemId'>[],
     counts: Readonly<Record<string, number>>,
     note: string,
     prices: Readonly<Record<string, string>>,
@@ -124,11 +131,11 @@ export function useReceiveOrder(
   const runner = useActionRunner();
   return {
     runner,
-    save: (counts, note, prices, notaWords = []) => {
+    save: (goods, counts, note, prices, notaWords = []) => {
       void runner
         .run(() =>
           runtime.run('receiveOrder', {
-            ...receiveInput(order, counts, note, prices),
+            ...receiveInput(order.id, goods, counts, note, prices),
             notaWords: notaWords.map(({ itemId, text }) => ({ itemId, text })),
           }),
         )

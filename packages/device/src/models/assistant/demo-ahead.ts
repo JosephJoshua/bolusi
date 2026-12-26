@@ -29,7 +29,7 @@ const MONEY: Readonly<
 
 type Coming = KnownOut & {
   readonly name: string | null;
-  readonly storeId: string;
+  readonly storeId: string | null;
   readonly count: number;
 };
 
@@ -86,6 +86,12 @@ export function demoAhead(
         storeId: store.id,
       })),
     ),
+    {
+      ...bill('t1', 'PPh final', 20, 540_000, SORONG.id),
+      kind: 'tax' as const,
+      name: null,
+      storeId: null,
+    },
   ].filter((one) => whole || one.storeId === storeId);
   const input: ForecastInput = {
     today,
@@ -147,7 +153,7 @@ export function demoAhead(
       return {
         ...step,
         ...(asked?.name == null ? {} : { name: asked.name }),
-        storeIds: asked === undefined ? shown : [asked.storeId],
+        storeIds: asked === undefined || asked.storeId === null ? shown : [asked.storeId],
       };
     }),
     settings,
