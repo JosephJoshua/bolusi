@@ -40,8 +40,10 @@ export interface InvoiceSale {
   readonly returnedAmount: number;
   /** What an owner took off the bill since ("Kurangi tagihan"); 0 when nothing. */
   readonly reducedAmount: number;
-  /** Still owed on it now; 0 when paid off. What was paid is the rest. */
+  /** Still owed on it now; 0 when paid off. */
   readonly owed: number;
+  /** The buyer's money the store still has to hand back; 0 when none. */
+  readonly toGiveBack: number;
   /** When what is still owed falls due; null when nothing is owed. */
   readonly dueAt: number | null;
   /** Where what is still owed can be transferred to. */
@@ -78,8 +80,12 @@ function lineName(line: InvoiceSale['lines'][number], soldAt: number): string {
 }
 
 export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDocument {
-  // Total less returns, less what was taken off, less paid is what is owed, so the lines on paper always add up.
-  const paid = Math.max(0, sale.total - sale.returnedAmount - sale.reducedAmount - sale.owed);
+  // Total less returns, less what was taken off, less paid is what is owed or still to be handed
+  // back, so the lines on paper always add up.
+  const paid = Math.max(
+    0,
+    sale.total - sale.returnedAmount - sale.reducedAmount - sale.owed + sale.toGiveBack,
+  );
   const subtotal = sale.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
   const buyer: PrintBlock = { kind: 'fields', fields: buyerFields(sale) };
   const table: PrintBlock = {
@@ -126,6 +132,9 @@ export function invoiceDocument(sale: InvoiceSale, header: PrintHeader): PrintDo
     sale.owed > 0
       ? { label: tsales('sales.invoice.owed'), amount: formatMoney(sale.owed), strong: true }
       : { label: tsales('sales.invoice.owed'), amount: tsales('sales.invoice.paidOff') },
+    ...(sale.toGiveBack > 0
+      ? [{ label: tsales('sales.receipt.toGiveBack'), amount: formatMoney(sale.toGiveBack) }]
+      : []),
     // By when, right under what is owed.
     ...(sale.dueAt === null
       ? []

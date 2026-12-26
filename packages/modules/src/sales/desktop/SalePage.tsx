@@ -683,6 +683,11 @@ function DonePane({
         )}
         {done.bon > 0 ? (
           <p className="tabular text-body text-text" data-testid={`${pane}.bon`}>
+            {done.exchange === null && done.total > done.bon ? (
+              <span className="block font-semibold">
+                {tsales('sales.exchange.paid', { amount: formatMoney(done.total - done.bon) })}
+              </span>
+            ) : null}
             {tsales('sales.done.bon', {
               amount: formatMoney(done.bon),
               name: done.customerName ?? '',
@@ -946,7 +951,7 @@ function CartPane({
     <aside className={frame} data-testid={pane}>
       <button
         type="button"
-        onClick={onPickCustomer}
+        onClick={() => sale.pickCustomer(onPickCustomer)}
         className="flex items-center gap-3 border-b border-border px-4 py-3 text-left hover:bg-surface-alt"
         data-testid={`${pane}.customer`}
       >
@@ -961,9 +966,13 @@ function CartPane({
             </div>
           ) : null}
         </div>
-        <span className="text-body font-semibold text-primary">
-          {tsales(sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer')}
-        </span>
+        {sale.heldByQr ? null : (
+          <span className="text-body font-semibold text-primary">
+            {tsales(
+              sale.customer === null ? 'sales.sell.pickCustomer' : 'sales.sell.changeCustomer',
+            )}
+          </span>
+        )}
       </button>
       {/* "Tukar barang": whose goods this cart replaces and what they are worth. */}
       {sale.exchange === null ? null : (
@@ -1048,9 +1057,7 @@ function CartPane({
             </div>
             {sale.locked ? (
               <p className="pt-1 text-small text-text-muted" data-testid={`${pane}.locked`}>
-                {tsales(
-                  sale.heldByQr ? 'sales.checkout.lockedPaid' : 'sales.checkout.lockedDiscount',
-                )}
+                {sale.lockedText}
               </p>
             ) : null}
             <ul className="flex flex-col" data-testid={`${pane}.lines`}>
@@ -1170,7 +1177,20 @@ function CartPane({
                 data-testid={`${pane}.exchangePays`}
               >
                 <span className="text-text-muted">{tsales('sales.exchange.line')}</span>
-                <span className="tabular text-text">{`−${formatMoney(sale.exchange.pays)}`}</span>
+                <span className="tabular text-text">{`−${formatMoney(sale.exchange.pays + sale.exchange.left)}`}</span>
+              </div>
+            )}
+            {sale.exchange === null || sale.exchange.left === 0 || sale.exchange.blocked ? null : (
+              <div
+                className="flex items-baseline justify-between border-t border-border py-3"
+                data-testid={`${pane}.exchangeBack`}
+              >
+                <span className="text-body font-semibold text-text">
+                  {tsales('sales.exchange.doneBack')}
+                </span>
+                <span className="tabular text-body font-semibold text-text">
+                  {formatMoney(sale.exchange.left)}
+                </span>
               </div>
             )}
             {sale.exchange === null ||
@@ -1225,6 +1245,7 @@ function CartPane({
                   <Kbd>{PAY_KEY}</Kbd>
                 </p>
                 <PaymentLines
+                  key={sale.putBacks}
                   lines={sale.payment.lines}
                   entry={sale.payment.entry}
                   accounts={sale.accounts}
@@ -1247,7 +1268,10 @@ function CartPane({
         />
         {/* What is paid now (or the change to give), where the button is pressed. */}
         {checkoutLine(sale) === undefined ? null : (
-          <p className="tabular text-title font-semibold text-text" data-testid={`${pane}.due`}>
+          <p
+            className="tabular whitespace-pre-line text-title font-semibold text-text"
+            data-testid={`${pane}.due`}
+          >
             {checkoutLine(sale)}
           </p>
         )}

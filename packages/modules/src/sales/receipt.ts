@@ -58,6 +58,8 @@ export interface ReceiptSale {
   readonly depositLeft: number | null;
   /** What happened to it after the counter; null while nothing did. */
   readonly since: SaleSince | null;
+  /** The buyer's money the store still has to hand back (a return, a cancel, a QR paid twice). */
+  readonly toGiveBack: number;
 }
 
 /** A payment or refund recorded on a sale after it was rung up. */
@@ -118,19 +120,12 @@ export function receiptChange(sale: Pick<ReceiptSale, 'payments'>): number {
   );
 }
 
-/**
- * Paid beyond the total and given back from Kas: a QR paid twice (one cancelled but still paid)
- * leaves more paid than the cart, and the store hands the extra back.
- */
-export function receiptRefund(sale: Pick<ReceiptSale, 'payments' | 'total' | 'bon'>): number {
-  const paid = sale.payments.reduce((sum, payment) => sum + payment.amount, 0);
-  return Math.max(0, paid + sale.bon - sale.total);
-}
-
 /** What a sale owes: on its receipt, as it left the counter, and now. */
 export interface SaleOwing {
   /** Owed on it now, whether it was left on bon or a payment of it was cancelled since. */
   readonly left: number;
+  /** Paid beyond what it is worth now and not handed back yet. */
+  readonly toGiveBack: number;
   readonly leftDueAt: number | null;
   /** `ReceiptSale.unpaid` and `ReceiptSale.dueAt`. */
   readonly unpaid: number;
@@ -153,14 +148,18 @@ export function saleOwing(
   const unpaid = Math.max(0, Math.min(sale.total - paid - sale.bon, left));
   const due = (owed: number): number | null =>
     owed === 0 || bonDays === null ? null : bonDueAt(sale.soldAt, bonDays);
-  return { left, leftDueAt: due(left), unpaid, dueAt: due(sale.bon + unpaid) };
+  return {
+    left,
+    toGiveBack: Math.max(0, -balance),
+    leftDueAt: due(left),
+    unpaid,
+    dueAt: due(sale.bon + unpaid),
+  };
 }
 
-/** "Kembalian", "Bon", "Belum dibayar" with when they fall due, and "Dikembalikan" after the payments, each only when there is some. */
+/** "Kembalian", "Bon", "Belum dibayar" with when they fall due, and the deposit left after the payments, each only when there is some. */
 function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
   const change = receiptChange(sale);
-  // Once Kas has the money given back, its own row says it with the day.
-  const refund = sale.since?.refunds.some((one) => !one.moved) ? 0 : receiptRefund(sale);
   return [
     ...(change > 0 ? [{ label: tsales('sales.receipt.change'), amount: formatMoney(change) }] : []),
     ...(sale.bon > 0
@@ -172,7 +171,6 @@ function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
     ...(sale.dueAt === null
       ? []
       : [{ label: tsales('sales.receipt.dueAt'), amount: paperDate(sale.dueAt) }]),
-    ...(refund > 0 ? [{ label: tsales('sales.receipt.refund'), amount: formatMoney(refund) }] : []),
     ...(sale.depositLeft === null
       ? []
       : [
@@ -207,6 +205,13 @@ function sinceRows(sale: ReceiptSale): { label: string; amount: string }[] {
       ? []
       : [{ label: tsales('sales.receipt.leftNow'), amount: formatMoney(since.left) }]),
   ];
+}
+
+/** "Belum dikembalikan", last: never let the paper say the buyer has money the store still holds. */
+function toGiveBackRows(sale: ReceiptSale): { label: string; amount: string }[] {
+  return sale.toGiveBack === 0
+    ? []
+    : [{ label: tsales('sales.receipt.toGiveBack'), amount: formatMoney(sale.toGiveBack) }];
 }
 
 /** Under a line: the pieces brought back, then the warranty of those still out. */
@@ -323,6 +328,7 @@ export function receiptDocument(
       })),
       ...backRows(sale),
       ...sinceRows(sale),
+      ...toGiveBackRows(sale),
     ],
     footer: closingLines(receiptNote, cancelledAt === null, toPrinterAscii),
     barcode: sale.saleNumber,
@@ -363,7 +369,9 @@ export function receiptMessage(
     ...sale.payments.map(
       (payment) => `${payment.method}: ${formatMoney(payment.tendered ?? payment.amount)}`,
     ),
-    ...[...backRows(sale), ...sinceRows(sale)].map((row) => `${row.label}: ${row.amount}`),
+    ...[...backRows(sale), ...sinceRows(sale), ...toGiveBackRows(sale)].map(
+      (row) => `${row.label}: ${row.amount}`,
+    ),
     '',
     ...closingLines(receiptNote, cancelledAt === null),
   ].join('\n');

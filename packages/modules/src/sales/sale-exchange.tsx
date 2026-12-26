@@ -77,6 +77,7 @@ export function useSaleExchange(saleId: string, now: number): SaleExchange {
               lines: chosen.map((line) => ({ ...line, name: names.get(line.itemId) ?? '' })),
               credit: refunds,
               offBon: reduces,
+              rounding: Math.max(0, sale.rounding),
             },
           },
   };
@@ -149,7 +150,7 @@ export function exchangeLine(exchange: CartExchange): {
   const { draft } = exchange;
   if (exchange.blocked) {
     return {
-      message: tsales('sales.exchange.cheaperWhat', { amount: formatMoney(exchange.left) }),
+      message: tsales('sales.exchange.cheaper', { amount: formatMoney(exchange.rest) }),
       tone: 'warning',
     };
   }
