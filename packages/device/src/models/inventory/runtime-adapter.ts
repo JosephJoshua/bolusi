@@ -61,7 +61,7 @@ export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRun
     loadPhoto: deps.loadPhoto,
     pickSpreadsheet: deps.pickSpreadsheet,
     labelPrinter: deps.labelPrinter,
-    storeKind: () => readStoreKind(deps.db),
+    storeKind: () => readStoreKind(deps.db, deps.identity.storeId),
     otherStores: async () =>
       (await readStores(deps.db)).filter((store) => store.id !== deps.identity.storeId),
   };

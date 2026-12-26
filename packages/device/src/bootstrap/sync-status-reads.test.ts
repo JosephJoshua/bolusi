@@ -115,12 +115,13 @@ test('a refused change shows the subject its module names, and none when the rec
 async function refuseTwo(
   seed: number,
   rejection: { code: string; reason: string } = { code: 'RULE_VIOLATED', reason: 'x' },
+  firstType = 'repair.ticket_cancelled',
 ): Promise<{ userId: string; ids: string[] }> {
   const builder = new ChainBuilder(makeWorld(seed, noblePort), noblePort);
   builder.genesis();
-  const ops = [NAMED, GONE].map((entityId) =>
+  const ops = [NAMED, GONE].map((entityId, index) =>
     builder.append({
-      type: 'repair.ticket_cancelled',
+      type: index === 0 ? firstType : 'repair.ticket_cancelled',
       entityType: 'repair_ticket',
       entityId,
       payload: { reason: 'x' },
@@ -153,6 +154,13 @@ test('only the person whose change was refused is asked about it, and nobody whi
   ).toEqual([...ids].sort());
   expect((await readSyncStatusRows(db.db, {}, 'someone-else')).rejected).toEqual([]);
   expect((await readSyncStatusRows(db.db, {}, null)).rejected).toEqual([]);
+});
+
+test('a refused sign-in is no change to redo, so it is not listed', async () => {
+  const { userId, ids } = await refuseTwo(4408, undefined, 'auth.user_switched');
+  expect((await readSyncStatusRows(db.db, {}, userId)).rejected.map((row) => row.opId)).toEqual([
+    ids[1],
+  ]);
 });
 
 test('a refusal marked handled stops asking, and only its maker can mark it', async () => {
@@ -350,7 +358,7 @@ test('a refused intake is one row that says whose it was, with the reason of its
   ]);
   expect(reads.rejected[1]!.rejectionReason).toBe('TIMESTAMP_AHEAD');
 
-  await markRejectionsHandled(db, maker, refusedOpIds(reads), 10);
+  await markRejectionsHandled(db, maker, refusedOpIds(refusedOps(reads)), 10);
   expect((await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected).toEqual([]);
 });
 

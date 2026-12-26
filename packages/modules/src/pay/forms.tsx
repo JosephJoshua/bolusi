@@ -45,7 +45,7 @@ import {
   type PayTerms,
   type UnpaidMonth,
 } from './queries.js';
-import { payAbilities } from './access.js';
+import { payAbilities, type PayAbilities } from './access.js';
 import { kasbonPlan, type KasbonPlan } from './advances.js';
 import { formerStillListed } from './leavers.js';
 import { addMonths, monthsById, type PayMonthDue } from './payday.js';
@@ -324,6 +324,12 @@ async function readPayMonth(
     .rows[0]!;
 }
 
+/** What this person may do with pay here. A store being visited gives its own kasbon. */
+export function abilitiesHere(rt: PayRuntime): PayAbilities {
+  const can = payAbilities((id) => rt.hasPermission(id));
+  return rt.visiting === true ? { ...can, givesKasbon: false } : can;
+}
+
 /**
  * Gaji's people: those paid here now, then those who left while they are still owed or owe (their
  * last salary and commission, kasbon), or left recently, each marked no longer active.
@@ -331,7 +337,7 @@ async function readPayMonth(
 export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard> {
   const people = await payeesOf(rt);
   const former = (await rt.formerStaff()).filter((person) => person.id !== rt.userId);
-  const can = payAbilities((id) => rt.hasPermission(id));
+  const can = abilitiesHere(rt);
   const userIds = [...people, ...former].map((person) => person.id);
   const waiting = await readWaitingKasbon(rt);
   const refused = await refusedKasbon(rt, at);
@@ -424,7 +430,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
 export function usePayBoard(now: () => number) {
   const runtime = usePayRuntime();
   const board = usePayQuery((rt) => readPayBoard(rt, now()), 'payBoard');
-  return { board, can: payAbilities((id) => runtime.hasPermission(id)) };
+  return { board, can: abilitiesHere(runtime) };
 }
 
 /** One person's pay as this reader may see it: the statement, or their kasbon alone. */
@@ -434,7 +440,7 @@ export type PersonPay =
 
 export function usePersonPay(userId: string, now: () => number) {
   const runtime = usePayRuntime();
-  const can = payAbilities((id) => runtime.hasPermission(id));
+  const can = abilitiesHere(runtime);
   const pay = usePayQuery(async (rt): Promise<PersonPay> => {
     if (can.view) {
       const at = now();
@@ -490,7 +496,7 @@ export function usePersonPay(userId: string, now: () => number) {
      * owner, whom Gaji does not pay.
      */
     offersKasbon:
-      can.kasbon &&
+      can.givesKasbon &&
       pay.status === 'ready' &&
       shown.length === 0 &&
       runtime.colleagueHasPermission(userId, PAY_PERMISSION.own) &&

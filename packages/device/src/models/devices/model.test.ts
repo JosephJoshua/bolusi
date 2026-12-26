@@ -112,4 +112,13 @@ describe('the block confirmation', () => {
     );
     expect(new Set(messages).size).toBe(4);
   });
+
+  test('a change with no answer says it may be done, not that the list cannot open', () => {
+    expect(devicesFailureMessage('offline', 'block')).toBe(
+      'Tidak ada internet. Perangkat mungkin sudah diblokir. Coba lagi.',
+    );
+    expect(devicesFailureMessage('offline', 'decide')).toBe(
+      'Tidak ada internet. Keputusan mungkin sudah tersimpan. Coba lagi.',
+    );
+  });
 });

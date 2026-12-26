@@ -547,12 +547,12 @@ export interface StaffAdminPort {
     readonly userId: string;
     readonly active: boolean;
   }): Promise<void>;
-  /** Set how far a limited role may go at this store, per servisan. */
+  /** Set how far a limited role may go at this store, per servisan: the amounts named, only. */
   setLimits(input: {
     readonly actingUserId: string;
     readonly storeId: string;
     readonly roleId: string;
-    readonly limits: LimitAmounts;
+    readonly limits: Partial<LimitAmounts>;
   }): Promise<void>;
   /** Rename the device this runs on (an owner who may register devices here). */
   renameDevice(input: { readonly actingUserId: string; readonly name: string }): Promise<void>;
@@ -562,12 +562,13 @@ export interface StaffAdminPort {
     readonly name: string;
     readonly copyFromRoleId: string;
   }): Promise<{ readonly roleId: string }>;
-  /** Change a role's name (made roles only), what it may do, or whether it is limited. */
+  /** Change a role's name (made roles only), the switches named, or whether it is limited. */
   updateRole(input: {
     readonly actingUserId: string;
     readonly roleId: string;
     readonly name?: string | undefined;
-    readonly permissionIds?: readonly string[] | undefined;
+    readonly switchOn?: readonly string[] | undefined;
+    readonly switchOff?: readonly string[] | undefined;
     readonly limited?: boolean | undefined;
   }): Promise<void>;
   /** Add a store (the main owner): a shop, a Gudang that also sells, or a Gudang that only keeps stock. */

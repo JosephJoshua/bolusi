@@ -577,9 +577,40 @@ test('a request whose send failed is told by a later sweep once its claim lapses
   await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS - 1));
   expect(port.allSent).toHaveLength(0);
 
+  // A push service that cannot be reached answers with error tickets, not a throw.
+  port.ticketErrors.set(tOwner, 'RequestFailed');
   await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS));
-  expect(port.allSent.map((m) => m.to)).toEqual([tOwner]);
-  await sendDueApprovalPushes(sweepAt(now + 3 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent).toHaveLength(1);
+  port.ticketErrors.delete(tOwner);
+
+  await sendDueApprovalPushes(sweepAt(now + 2 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent.map((m) => m.to)).toEqual([tOwner, tOwner]);
+  await sendDueApprovalPushes(sweepAt(now + 5 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent).toHaveLength(2);
+});
+
+test('an approval push the service will never deliver is tried once', async () => {
+  const asker = await h.seedDevice('ap8-asker');
+  const at = { tenantId: asker.tenantId, storeId: asker.storeId };
+  const owner = await h.seedDeviceInTenant('ap8-owner', at);
+  await h.grantPermissions({ ...at, userId: owner.userId }, [PAY_PERMISSION.advances]);
+  await personal(owner);
+  const tOwner = await token(owner);
+  const now = h.clock.now();
+  const request = await askKasbon(asker, {
+    seed: 'ap8-req',
+    asker: asker.userId,
+    employee: owner.userId,
+    amount: 50_000,
+  });
+  await took(asker, request, now - APPROVAL_PUSH_DELAY_MS - 1);
+  const sweepAt = (time: number) => ({
+    authDirectory: { findEveningTenants: () => Promise.resolve([asker.tenantId]) },
+    pushDelivery: { ...deps(), now: () => time },
+  });
+  port.ticketErrors.set(tOwner, 'InvalidCredentials');
+  await sendDueApprovalPushes(sweepAt(now));
+  await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS));
   expect(port.allSent).toHaveLength(1);
 });
 

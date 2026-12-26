@@ -652,6 +652,8 @@
     "offlineHint": "The device list opens once this phone is online.",
     "failure": {
       "offline": "The device list needs the internet. Connect this device, then try again.",
+      "offlineBlock": "No internet. The device may already be blocked. Try again.",
+      "offlineDecide": "No internet. The decision may already be saved. Try again.",
       "denied": "Only the store owner can block devices.",
       "deniedDecide": "Only the store owner can approve browsers.",
       "rateLimited": "Too many devices blocked in one hour. Try again later.",
@@ -1996,6 +1998,7 @@
     "deviceNameField": "Browser name",
     "deviceNamePlaceholder": "For example: Chrome on the laptop",
     "nameDeviceFirst": "Name this browser first.",
+    "renameTitle": "Rename browser",
     "signOut": "Sign out",
     "thisBrowser": "This browser",
     "signOutTitle": "Sign out of this browser?",

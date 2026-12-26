@@ -20,6 +20,7 @@ import { nextChainPosition, type ChainHead } from '../oplog/chain.js';
 import { completeDraft } from '../oplog/draft.js';
 import { insertOpLogRow } from '../oplog/row.js';
 import type { CommandRuntime } from '../runtime/execute.js';
+import { DEVICE_REVOKED_REASON } from '../sync/loop.js';
 import { pendingMediaCount, readSyncState } from '../sync/state.js';
 import { AUTH_ENTITY, AUTH_OP } from './operations.js';
 import { DEVICE_ID_META_KEY, readMeta, STORE_ID_META_KEY, STORE_NAME_META_KEY } from './repo.js';
@@ -33,9 +34,9 @@ const REGISTRATION_OP_TYPES = [AUTH_OP.deviceEnrolled, AUTH_OP.deviceChangesTran
 
 /**
  * Sign-in records are carried over like any change (they are the audit trail of who used the phone)
- * but are not work for the owner to review, so the review list leaves them out.
+ * but are not work to review or redo, so the lists of a person's changes leave them out.
  */
-const SIGN_IN_OP_TYPES = [AUTH_OP.userSwitched, AUTH_OP.sessionEnded];
+export const SIGN_IN_OP_TYPES: readonly string[] = [AUTH_OP.userSwitched, AUTH_OP.sessionEnded];
 
 /** Whose unsynced changes a re-enrolment will carry over, as the owner reviews them. */
 export interface UnsyncedAuthor {
@@ -53,9 +54,10 @@ export interface HeldPhone {
   readonly storeId: string;
   readonly storeName: string | null;
   /**
-   * The registration this enrolment replaces, which the server then revokes in the same step: set
-   * only while sync still runs. A revoked phone is already revoked, and a phone the server no longer
-   * recognises has nothing there to replace.
+   * The registration this enrolment replaces, which the server then revokes in the same step; null
+   * once the server revoked it. A phone the server stopped recognising names its old one too: its
+   * token may be all that was lost, and an old registration left active would stand on Perangkat
+   * beside the new one and refuse the sign-ins carried over from it.
    */
   readonly replacesDeviceId: string | null;
   /** Oldest change first; empty when everything reached the server. */
@@ -94,7 +96,7 @@ export async function readHeldPhone<DB>(db: Kysely<DB>): Promise<HeldPhone | nul
   return {
     storeId,
     storeName,
-    replacesDeviceId: deviceId !== null && !sync.syncDisabled ? deviceId : null,
+    replacesDeviceId: sync.syncDisabledReason === DEVICE_REVOKED_REASON ? null : deviceId,
     unsynced: [...byUser].map(([userId, author]) => ({ userId, ...author })),
     pendingMedia,
   };

@@ -7,6 +7,7 @@ export * from './constants.js';
 export * from './verifier.js';
 export * from './ports.js';
 export * from './repo.js';
+export { readVisitedPeople, VISITED_PEOPLE_TABLE } from './visited-people.js';
 export * from './lockout.js';
 export * from './operations.js';
 export * from './schema.js';

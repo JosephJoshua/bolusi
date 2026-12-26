@@ -233,6 +233,7 @@ import type { AiLimitControls } from '@bolusi/device/bootstrap/ai-limits';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadTotal } from '@bolusi/device/models/chat/view';
+import { storeKindOf } from '@bolusi/device/models/staff/stores';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { NOTES_MODULE_ID } from '@bolusi/modules/notes';
@@ -619,6 +620,8 @@ export interface AppProps {
   readonly held?: boolean | undefined;
   /** A lock now keeps what is open for this person's return. */
   readonly keepsThroughLock?: boolean | undefined;
+  /** Told the page or place in front whenever it changes (`bootstrap/HeldApp.tsx`). */
+  readonly onPageShown?: ((page: ShownPage) => void) | undefined;
   /** The lock in front dropped what was open, so it promises nothing. */
   readonly lockDropped?: boolean | undefined;
   /** This phone's first-run setup waits for the signed-in person: it opens on their first unlock. */
@@ -629,6 +632,9 @@ export interface AppProps {
   readonly cameraPermission?: PermissionPort | undefined;
   readonly notificationPermission?: PermissionPort | undefined;
 }
+
+/** A page over the places, or the place in front. */
+export type ShownPage = ShellRoute | HomeTab;
 
 /** The app, and how each screen was left: kept over a lock, and gone once somebody else signs in. */
 export default function App(props: AppProps): React.JSX.Element {
@@ -685,7 +691,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
   /**
    * The user asked to RE-ENROL this device from the empty-roster switcher (task 168, D27). Feeds
    * `resolveZone`, which decides whether it is honoured — device status, an idle lock and a pending
-   * PIN all beat it, so setting this can never render the wizard over a locked device.
+   * PIN all beat it, so setting this can never render the wizard over a locked device that someone
+   * can still open.
    */
   const [reenrolling, setReenrolling] = useState(false);
   /** True while a login or enroll request is in flight (see `runLogin`). */
@@ -774,12 +781,15 @@ function AppScreens(props: AppProps): React.JSX.Element {
   /**
    * Where Back from Sync Status goes: the route it was opened from, however it was opened (a header
    * chip, the Settings row, a notification tap). Recorded during render, like `routeOwner`, so the
-   * frame that first shows Sync Status already knows its way back. When that is `home`, the home
-   * surface also stays mounted underneath (see the `shell` renderer), so the open servisan, its step
-   * and anything typed are still there.
+   * frame that first shows Sync Status already knows its way back.
    */
   const [shownRoute, setShownRoute] = useState<ShellRoute>(route);
   const [syncReturn, setSyncReturn] = useState<ShellRoute>('home');
+  /**
+   * Sync Status or Absen was opened over the home surface, which stays mounted underneath (see the
+   * `shell` renderer), so the open servisan, its step and anything typed are still there.
+   */
+  const [homeUnder, setHomeUnder] = useState(false);
   // The setup ends where it was opened from: Settings when reopened there, else the home surface.
   const [setupReturn, setSetupReturn] = useState<ShellRoute>('home');
   if (routeOwner !== sessionUserId) {
@@ -789,8 +799,12 @@ function AppScreens(props: AppProps): React.JSX.Element {
     // Never another user's way back: a restored Sync Status returns home.
     setShownRoute(restored);
     setSyncReturn('home');
+    setHomeUnder(false);
   } else if (shownRoute !== route) {
     setShownRoute(route);
+    setHomeUnder(
+      (route === 'syncStatus' || route === 'clock') && (shownRoute === 'home' || homeUnder),
+    );
     if (route === 'syncStatus') setSyncReturn(shownRoute);
   }
 
@@ -1056,6 +1070,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     locked: props.locked,
     pinFor,
     reenrolling,
+    nobodyLeft: props.users?.length === 0,
     switching,
     route,
   });
@@ -1090,16 +1105,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     });
   }, []);
 
-  /**
-   * The switcher/PIN sync chip's navigation, guarded against origin drift (task 145). During a
-   * live-session voluntary switch the gate keeps showing the switcher, so this chip cannot actually
-   * reach Sync Status — but a bare `setRoute('syncStatus')` would still fold into the switcher's
-   * `origin`, landing a later back on Sync Status instead of where the switch was opened (task 143's
-   * `origin: ShellRoute`). Ignore it while `switching`, so `origin` stays put.
-   */
-  const openSyncStatus = useCallback((): void => {
-    if (!switching) setRoute('syncStatus');
-  }, [switching]);
+  const openSyncStatus = useCallback((): void => setRoute('syncStatus'), []);
 
   // Behind the lock: no PIN, password or own pay stays typed or read, and the person comes back to
   // their page, not to a menu or the switcher they left open over it.
@@ -1335,13 +1341,16 @@ function AppScreens(props: AppProps): React.JSX.Element {
   };
 
   const chip = useMemo(() => syncChipState(props.sync), [props.sync]);
+  // The places a store has are those of the store open here: a Gudang visited keeps no servisan.
+  const visited = props.stores?.visiting ?? null;
+  const storeKind = visited === null ? props.deviceInfo.storeKind : storeKindOf(visited);
   const repairSettings = useMemo(() => {
     const repair = props.repair;
     return repairSettingsAccess(
       repairAbilities((id) => repair !== undefined && repair.hasPermission(id)),
-      placesAt(props.deviceInfo.storeKind),
+      placesAt(storeKind),
     );
-  }, [props.repair, props.deviceInfo.storeKind]);
+  }, [props.repair, storeKind]);
   const backTo = useCallback(
     (menu: ShellRoute) => setRoute((from) => (from === jumped?.to ? jumped.back : menu)),
     [jumped],
@@ -1373,7 +1382,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
   }, [props.repair, props.users, props.names]);
   // Another store open from here: every place it keeps, to read. The runtime offers no action a
   // visit refuses, so the screens leave out what only that store's own devices may do.
-  const visiting = props.stores?.visiting != null;
+  const visiting = visited !== null;
   // The places and sections this person sees, from the map the PC's sidebar draws from too.
   // Read each render: the runtime stays the same object when another person signs in.
   const placesShown =
@@ -1381,7 +1390,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
       ? []
       : placeMap({
           runtime: props.repair,
-          storeKind: props.deviceInfo.storeKind,
+          storeKind,
           visiting,
           overview: props.overview !== undefined,
           managesStaff: props.staff !== undefined || props.canUnlock || props.canReset,
@@ -1644,10 +1653,46 @@ function AppScreens(props: AppProps): React.JSX.Element {
     };
     // Once per tapped request: the store it is opening is shown when it lands.
   }, [approvalOpen]);
+  /** Closes what lies over the page or place in front: Cari, a record's history and the menus. */
+  const closeOverlays = (): void => {
+    setSearching(false);
+    setAccountMenu(false);
+    setPickingStore(false);
+    setHistory(null);
+  };
+  // Asked once what covered the half-filled step is gone, so its question stands in view.
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (leaving === null) return;
+    setLeaving(null);
+    leaveHome(leaving);
+  }, [leaving, leaveHome]);
+  /** `leaveHome` from under anything that covers the home surface or lies over the page in front. */
+  const leaveUncovered = (proceed: () => void): void => {
+    const uncover = (): void => {
+      closeOverlays();
+      if (homeUnder) setRoute('home');
+      setLeaving(() => proceed);
+    };
+    // Absen asks for its own work before the home surface under it does.
+    if (homeUnder && route === 'clock') leaveHome(uncover);
+    else uncover();
+  };
+  /** The page a tapped notification opens, for whoever is signed in. */
+  const pageOfTap = (request: PushRouteRequest): ShellRoute =>
+    // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
+    request.route === 'devices' && props.devices === undefined
+      ? 'syncStatus'
+      : (request.route === 'automaticMessages' && !repairSettings.messages) ||
+          (request.route === 'assistant' && props.assistant === undefined)
+        ? 'home'
+        : request.route;
   /**
    * A tapped notification (api/04-push §4). `Root` hands it over once someone is signed in and their
    * places are ready; it waits here while the switcher or a PIN pad is in front, so it opens for
-   * whoever signs in, as far as they may see it. A record opens in the store it is in, leaving or
+   * whoever signs in, as far as they may see it, and while a camera, a signature or another capture
+   * is, so what it brings lands first. Typed work it would drop asks before it opens; staying drops
+   * the tap. A record opens in the store it is in, leaving or
    * starting a store visit first; one whose store cannot be opened leaves the person at home.
    */
   const [tapped, setTapped] = useState<{
@@ -1656,6 +1701,16 @@ function AppScreens(props: AppProps): React.JSX.Element {
   } | null>(null);
   const takenTap = useRef<PushRouteRequest | null>(null);
   const inShell = zone.kind === 'shell';
+  const capturing =
+    (captureSurface ?? signatureSurface ?? scanSurface ?? videoSurface ?? approvalSurface) !== null;
+  // True until the form that asked has what a closed capture brought it, a moment later.
+  const [landing, setLanding] = useState(false);
+  if (capturing && !landing) setLanding(true);
+  useEffect(() => {
+    if (capturing || !landing) return undefined;
+    const timer = setTimeout(() => setLanding(false), 0);
+    return () => clearTimeout(timer);
+  }, [capturing, landing]);
   const onPushRouteTaken = useLatestCallback(() => props.onPushRouteTaken?.());
   useEffect(() => {
     if (!inShell) {
@@ -1663,11 +1718,21 @@ function AppScreens(props: AppProps): React.JSX.Element {
       setTapped(null);
       return;
     }
+    if (landing) return;
     if (pushRoute === undefined || pushRoute === null || pushRoute === takenTap.current) return;
     takenTap.current = pushRoute;
-    setTapped({ request: pushRoute, storeId: storeOfTap(pushRoute, props.stores?.home.id) });
     onPushRouteTaken();
-  }, [inShell, pushRoute, onPushRouteTaken]);
+    const tap = { request: pushRoute, storeId: storeOfTap(pushRoute, props.stores?.home.id) };
+    // Sync Status covers the home surface without closing it: nothing there is lost.
+    const losesNothing =
+      pageOfTap(pushRoute) === 'syncStatus' &&
+      (route === 'home' || route === 'syncStatus') &&
+      (tap.storeId === undefined || tap.storeId === shownStoreId);
+    if (losesNothing) {
+      closeOverlays();
+      setTapped(tap);
+    } else leaveUncovered(() => setTapped(tap));
+  }, [inShell, landing, pushRoute, onPushRouteTaken]);
   useEffect(() => {
     const storeId = tapped?.storeId;
     if (storeId === undefined || storeId === shownStoreId) return;
@@ -1706,16 +1771,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
     const conversationId = request.chatConversationId;
     if (conversationId !== undefined) chatTaps.current += 1;
     setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
-    // Perangkat is only for someone who may block devices here; anyone else sees Sync Status.
     if (request.route === 'devices') setDevicesBack('home');
-    setRoute(
-      request.route === 'devices' && props.devices === undefined
-        ? 'syncStatus'
-        : (request.route === 'automaticMessages' && !repairSettings.messages) ||
-            (request.route === 'assistant' && props.assistant === undefined)
-          ? 'home'
-          : request.route,
-    );
+    setRoute(pageOfTap(request));
   }, [tapped, shownStoreId]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
   // starts: Mulai for whoever works the counter or the bench, Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
@@ -1736,8 +1793,11 @@ function AppScreens(props: AppProps): React.JSX.Element {
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
       : startTab;
+  const { onPageShown } = props;
+  const pageShown: ShownPage = route === 'home' || homeUnder ? tab : route;
+  useEffect(() => onPageShown?.(pageShown), [onPageShown, pageShown]);
   // The way back from a record opened out of a page over the places (a Tanya AI answer, someone's
-  // pay): back on the record returns there. Null for one opened from a place.
+  // pay) or out of Cari: back on the record returns there. Null for one opened from a place.
   const backToPage = useRef<(() => void) | null>(null);
   // The place that was under Tanya AI then: closing the answer returns to it.
   const tabUnderAnswer = useRef<HomeTab | null>(null);
@@ -2140,8 +2200,16 @@ function AppScreens(props: AppProps): React.JSX.Element {
     [placesShown, recordOwners, openRecordFrom, tab],
   );
   const openHit = useMemo(
-    () => recordOpener(placesShown, recordOwners, (record) => openRecordFrom(record, null)).open,
-    [placesShown, recordOwners, openRecordFrom],
+    () =>
+      recordOpener(placesShown, recordOwners, (record) => {
+        openRecordFrom(record, null);
+        // Back on the record shows what was found, over the place Cari was opened from.
+        backToPage.current = () => {
+          selectTab(tab, homeTab.returnTo);
+          setSearching(true);
+        };
+      }).open,
+    [placesShown, recordOwners, openRecordFrom, selectTab, tab, homeTab.returnTo],
   );
   // From a note over any page, asking first about anything unsaved on it.
   const answerOpener = useMemo(
@@ -3049,7 +3117,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
                         onUnauthorizedBack={goBack}
                         syncChip={chip}
                         pendingCount={props.sync.pendingOperationCount}
-                        onOpenSync={openSyncStatus}
                         currentUserId={switcherZone.mode === 'lock' ? null : sessionUserId}
                         lockedUserIds={lockedUserIds(props.users, props.pinRow, props.now)}
                       />
@@ -3079,6 +3146,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 // user's shell rather than re-rendering the roster over their session (task 143).
                                 setPinFor(null);
                                 setSwitching(false);
+                                setReenrolling(false);
                               }
                             },
                             () => again(false),
@@ -3104,7 +3172,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             onBack={() => setPinFor(null)}
                             syncChip={chip}
                             pendingCount={props.sync.pendingOperationCount}
-                            onOpenSync={openSyncStatus}
                           />
                         );
                       }
@@ -3124,7 +3191,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
                           onSwitchUser={() => setPinFor(null)}
                           syncChip={chip}
                           pendingCount={props.sync.pendingOperationCount}
-                          onOpenSync={openSyncStatus}
                         />
                       );
                     },
@@ -3132,14 +3198,9 @@ function AppScreens(props: AppProps): React.JSX.Element {
                       // Switching user, or re-enrolling (which ends the session), unmounts the home surface
                       // kept under Sync Status, so go back to it first and let its discard question run where
                       // the person can see it.
-                      const leaveSyncStatusThen = (proceed: () => void): void => {
-                        if (syncReturn !== 'home') {
-                          proceed();
-                          return;
-                        }
-                        setRoute('home');
-                        leaveHome(proceed);
-                      };
+                      const leaveSyncStatusThen = homeUnder
+                        ? leaveUncovered
+                        : (proceed: () => void): void => proceed();
                       const syncStatus =
                         shellZone.route === 'syncStatus' ? (
                           <SyncStatusScreen
@@ -3169,7 +3230,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             onReenroll={() => leaveSyncStatusThen(() => setReenrolling(true))}
                           />
                         ) : null;
-                      if (syncStatus !== null && syncReturn !== 'home') return syncStatus;
                       // The chip on a settings page or the parts list: tapping it leaves through the page's guard.
                       const routeSyncChip =
                         props.practice !== undefined ? null : (
@@ -3182,6 +3242,21 @@ function AppScreens(props: AppProps): React.JSX.Element {
                             onPress={() => leaveHome(() => setRoute('syncStatus'))}
                           />
                         );
+                      // Absen, or Sync Status: each may cover the home surface.
+                      const cover =
+                        shellZone.route === 'clock' && payRuntime !== null ? (
+                          <PayRuntimeProvider runtime={payRuntime}>
+                            <ClockRoute
+                              chrome={{ syncChip: routeSyncChip, avatar: null }}
+                              now={props.clock ?? systemClock.now}
+                              onClose={backToHome}
+                              onRegisterSurfaceNav={registerSurfaceNav}
+                            />
+                          </PayRuntimeProvider>
+                        ) : (
+                          syncStatus
+                        );
+                      if (cover !== null && !homeUnder) return cover;
                       if (shellZone.route === 'settings' && currentUser !== null) {
                         return (
                           <SettingsScreen
@@ -3601,18 +3676,6 @@ function AppScreens(props: AppProps): React.JSX.Element {
                           />
                         );
                       }
-                      if (shellZone.route === 'clock' && payRuntime !== null) {
-                        return (
-                          <PayRuntimeProvider runtime={payRuntime}>
-                            <ClockRoute
-                              chrome={{ syncChip: routeSyncChip, avatar: null }}
-                              now={props.clock ?? systemClock.now}
-                              onClose={backToHome}
-                              onRegisterSurfaceNav={registerSurfaceNav}
-                            />
-                          </PayRuntimeProvider>
-                        );
-                      }
                       if (shellZone.route === 'ownPay' && payRuntime !== null) {
                         return (
                           <PayRuntimeProvider runtime={payRuntime}>
@@ -3726,7 +3789,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                 : screenOpener(
                                     {
                                       hasPermission: props.repair.hasPermission,
-                                      storeKind: props.deviceInfo.storeKind,
+                                      storeKind,
                                       visiting,
                                     },
                                     openScreen,
@@ -4068,7 +4131,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                           const staff = props.staff;
                           const storeSetup: StoreSetup = {
                             port: {
-                              places: placesAt(props.deviceInfo.storeKind),
+                              places: placesAt(storeKind),
                               staff:
                                 staff === undefined || currentUser === null
                                   ? undefined
@@ -4425,15 +4488,16 @@ function AppScreens(props: AppProps): React.JSX.Element {
                           />
                         );
                       };
-                      // Sync Status opened from home sits OVER the home surface instead of replacing it: the
-                      // surface keeps its own state (the open servisan, its step, anything typed), so Back lands
-                      // exactly where the person was. Same element shape on both routes, so React keeps it mounted.
+                      // Sync Status and Absen opened from home sit OVER the home surface instead of replacing it:
+                      // the surface keeps its own state (the open servisan, its step, anything typed), so Back
+                      // lands exactly where the person was. Same element shape on each route, so React keeps it
+                      // mounted.
                       return (
                         <>
-                          <Shown key="home" testID="shell-home-surface" when={syncStatus === null}>
+                          <Shown key="home" testID="shell-home-surface" when={cover === null}>
                             {homeSurface()}
                           </Shown>
-                          {syncStatus}
+                          {cover}
                         </>
                       );
                     },
@@ -4514,7 +4578,8 @@ function AppScreens(props: AppProps): React.JSX.Element {
                 primaryText={tpay('pay.clock.title')}
                 onPress={() => {
                   setAccountMenu(false);
-                  leaveHome(() => setRoute('clock'));
+                  // No leave guard: Absen keeps the surface mounted, so nothing is lost.
+                  setRoute('clock');
                 }}
                 testID="account-menu-clock"
               />

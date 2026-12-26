@@ -20,6 +20,7 @@ import type { PullRequest, PullResponse, SignedOperation } from '@bolusi/schemas
 import { MAX_PULL_LIMIT } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 
+import { replaceVisitedPeople, VISITED_PEOPLE_TABLE } from '../auth/visited-people.js';
 import type { CryptoPort } from '../crypto/port.js';
 import { signedCoreJcsOf } from '../crypto/signed-core.js';
 import type { OperationRegistry } from '../module/registry.js';
@@ -101,6 +102,8 @@ export interface PersonStoreDeps<DB> {
    * person's extra). Such a read stays the device's: shadowing it would hide the device's rows.
    */
   readonly deviceHolds?: (read: string) => boolean;
+  /** The people of the store visited arrived: whoever judges what a colleague may do reads again. */
+  readonly onPeople?: () => Promise<void>;
 }
 
 /**
@@ -184,6 +187,7 @@ export class PersonStore<DB> {
       if (tables.length > 0) {
         await copyTable(deps.db, 'operations', PERSON_OP_TABLE);
         for (const table of tables) await copyTable(deps.db, table, table);
+        if (visit !== null) await copyTable(deps.db, VISITED_PEOPLE_TABLE, VISITED_PEOPLE_TABLE);
         // The records the device holds of the store's own fold first: its tables of them are
         // shadowed from here on, and until the pull ends a screen would read them as "none".
         if (visit === null) await store.foldDeviceRecords(recordKinds);
@@ -230,6 +234,7 @@ export class PersonStore<DB> {
       if (!sameReads(reads, this.reads) || parsed.envelope.restored !== undefined) {
         return { kind: 'reopen', reads };
       }
+      const people = this.visitStoreId === null ? undefined : parsed.envelope.people;
       const unknown =
         this.deps.knowsOp === undefined ? undefined : firstUnknownOp(parsed.ops, this.deps.knowsOp);
       if (unknown !== undefined)
@@ -238,11 +243,16 @@ export class PersonStore<DB> {
         // Checked inside the transaction: once the store closed, its tables are gone and the
         // same names are the device's own, which must never receive the person's rows.
         if (this.closed) return;
+        if (people !== undefined) await replaceVisitedPeople(this.deps.db, people);
         // An op that does not parse cannot be verified or identified; it is skipped, as the
         // device's pull drops it, and the cursor moves past it.
         await this.foldPulled(parsed.ops.flatMap((entry) => (entry.ok ? [entry.op] : [])));
       });
       if (this.closed) return CURRENT;
+      if (people !== undefined) {
+        await this.deps.onPeople?.();
+        this.deps.invalidation.emit(new Set([VISITED_PEOPLE_TABLE]));
+      }
       this.cursor = parsed.envelope.nextCursor;
       if (!parsed.envelope.hasMore) return CURRENT;
     }
@@ -287,7 +297,7 @@ export class PersonStore<DB> {
     this.closed = true;
     if (!this.holds) return;
     const drop = async (): Promise<void> => {
-      for (const table of [PERSON_OP_TABLE, ...this.tables]) {
+      for (const table of [PERSON_OP_TABLE, VISITED_PEOPLE_TABLE, ...this.tables]) {
         await sql`DROP TABLE IF EXISTS ${sql.table(`temp.${table}`)}`.execute(this.deps.db);
       }
     };

@@ -4,7 +4,9 @@
  *
  * Drives the real `Root` with the real repair runtime over the live shell's database.
  */
+import { AUTH_PERMISSION } from '@bolusi/core';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('expo-secure-store', () => ({
@@ -29,9 +31,12 @@ vi.mock('expo-location', () => ({
 
 import type { AppSessionController } from '@bolusi/device/bootstrap/session';
 import { createSessionRepairRuntime, repairMediaSeamsFor } from '@bolusi/device/bootstrap/repair';
+import { sql } from 'kysely';
 import { act } from 'react';
 
 import { fire, textsIn, type RenderResult } from '../../../packages/ui/test/render.js';
+import type { RootProps } from '../src/bootstrap/Root.js';
+import type { PushResponse } from '../src/push/router.js';
 import { __emitHardwareBack, __resetHardwareBack } from './doubles/react-native.js';
 import {
   advanceableClock,
@@ -63,6 +68,7 @@ const COUNTER = [
   MONEY_PERMISSION.countCash,
 ];
 const IDLE_SECONDS = 60;
+const TAPPED_TICKET = '01920000-0000-7000-8000-0000000150aa';
 const COUNTED = 'money.count.counted.field';
 
 let fixture: Fixture | null = null;
@@ -96,21 +102,53 @@ const halfCount = async (shown: RenderResult): Promise<void> => {
   await settle();
 };
 
+/** A tapped notification about a servisan, as the phone hands it to the app. */
+let tapServisan: () => Promise<void>;
+
 /** Work left open at the counter, then the phone alone until it locks. */
 async function lockedAfter(
   work: (shown: RenderResult) => Promise<void>,
   readsBeyondThePhone = false,
+  permissions: readonly string[] = COUNTER,
 ): Promise<Locked> {
+  const { shown, controller, lock } = await workingAfter(work, readsBeyondThePhone, permissions);
+  await lock();
+  expect(controller.snapshot().locked).toBe(true);
+  expect(shown.query('switcher-lock-banner')).not.toBeNull();
+  return { shown, controller };
+}
+
+async function workingAfter(
+  work: (shown: RenderResult) => Promise<void>,
+  readsBeyondThePhone = false,
+  permissions: readonly string[] = COUNTER,
+): Promise<Locked & { readonly lock: () => Promise<void> }> {
   const target = await bootFixture();
   fixture = target;
   await enrolledDevice(target);
-  await seedTwoUsers(target, IDLE_SECONDS, COUNTER);
+  await seedTwoUsers(target, IDLE_SECONDS, permissions);
+  let tapped: ((response: PushResponse) => void) | null = null;
+  tapServisan = async () => {
+    await act(async () => {
+      tapped?.({
+        data: { category: 'part', route: 'servisan', params: { ticketId: TAPPED_TICKET } },
+      });
+    });
+    await settle();
+  };
   const clock = advanceableClock();
   const timer = manualTimer();
   let controller: AppSessionController | null = null;
   const shown = await mountRoot(target, {
     clock,
     timer,
+    pushRouter: {
+      subscribeToResponses: (next) => {
+        tapped = next;
+        return () => undefined;
+      },
+      getInitialResponse: () => Promise.resolve(null),
+    },
     onSessionController: (made) => {
       controller = made;
     },
@@ -128,15 +166,14 @@ async function lockedAfter(
   if (readsBeyondThePhone) vi.spyOn(target.app.person, 'status').mockReturnValue('open');
   await signIn(shown, target.userId);
   await work(shown);
-
-  clock.advance((IDLE_SECONDS + 1) * 1000);
-  await act(async () => {
-    timer.fire();
-  });
-  await settle();
-  expect(controller!.snapshot().locked).toBe(true);
-  expect(shown.query('switcher-lock-banner')).not.toBeNull();
-  return { shown, controller: controller! };
+  const lock = async (): Promise<void> => {
+    clock.advance((IDLE_SECONDS + 1) * 1000);
+    await act(async () => {
+      timer.fire();
+    });
+    await settle();
+  };
+  return { shown, controller: controller!, lock };
 }
 
 async function signIn(shown: RenderResult, userId: string): Promise<void> {
@@ -225,6 +262,7 @@ test('a PIN being changed is not kept behind the lock: its person comes back to 
   });
   expect(shown.query('held-app')).not.toBeNull();
   expect(shown.query('change-pin-screen')).toBeNull();
+  expect(lockSays(shown)).not.toContain('aman');
   await signIn(shown, fixture!.userId);
   expect(shown.query('settings-change-pin')).not.toBeNull();
 });
@@ -246,4 +284,119 @@ test('the phone falls silent at the lock, and may sound again once someone is in
   expect(hush).toHaveBeenLastCalledWith(true);
   await signIn(shown, fixture!.userId);
   expect(hush).toHaveBeenLastCalledWith(false);
+});
+
+describe('a notification tapped over a half typed count', () => {
+  const asks = (shown: RenderResult): boolean => shown.query('money.count.discard') !== null;
+  const servisan = (shown: RenderResult): boolean => shown.query('repair.ticket') !== null;
+
+  test('asks first; staying drops the tap, leaving opens its servisan', async () => {
+    const { shown } = await workingAfter(halfCount);
+    await tapServisan();
+    expect([asks(shown), servisan(shown)]).toEqual([true, false]);
+    await press(shown, 'money.count.discard.cancel');
+    expect([asks(shown), servisan(shown)]).toEqual([false, false]);
+    expect(shown.get(COUNTED).props['value']).toMatch(/125.?000/);
+
+    await tapServisan();
+    await press(shown, 'money.count.discard.confirm');
+    expect(await waitUntil(() => servisan(shown))).toBe(true);
+    expect(shown.query(COUNTED)).toBeNull();
+  });
+
+  test('asks nothing of a count nobody typed in', async () => {
+    const { shown } = await workingAfter(async (open) => {
+      await press(open, 'shell-tabs.kas');
+      await press(open, 'money.kas.count');
+      expect(await waitUntil(() => open.query(COUNTED) !== null)).toBe(true);
+    });
+    await tapServisan();
+    expect(asks(shown)).toBe(false);
+    expect(await waitUntil(() => servisan(shown))).toBe(true);
+  });
+
+  test('asks after the PIN when the tap came while the phone was locked', async () => {
+    const { shown } = await lockedAfter(halfCount);
+    await tapServisan();
+    await signIn(shown, fixture!.userId);
+    expect(await waitUntil(() => asks(shown))).toBe(true);
+    expect(servisan(shown)).toBe(false);
+    expect(shown.get(COUNTED).props['value']).toMatch(/125.?000/);
+  });
+
+  test('asks in view, also from Status data over the count', async () => {
+    const { shown } = await workingAfter(async (open) => {
+      await halfCount(open);
+      await press(open, 'ui.syncChip');
+      expect(open.query('sync-status-screen')).not.toBeNull();
+    });
+    await tapServisan();
+    expect(shown.query('sync-status-screen')).toBeNull();
+    expect([asks(shown), servisan(shown)]).toEqual([true, false]);
+  });
+});
+
+test.each([
+  ['Cari', 'everywhere.open', 'everywhere.field.field'],
+  ['the account menu', 'ui.avatarButton', 'account-menu'],
+])('a tapped notification shows its servisan, not %s', async (_name, opener, over) => {
+  const { shown } = await workingAfter(async (open) => {
+    await press(open, 'shell-tabs.kas');
+    await press(open, opener);
+    expect(open.query(over)).not.toBeNull();
+  });
+  await tapServisan();
+  expect(await waitUntil(() => shown.query('repair.ticket') !== null)).toBe(true);
+  expect(shown.query(over)).toBeNull();
+});
+
+test('Absen opened after the PIN leaves the half typed count as it was', async () => {
+  const { shown } = await lockedAfter(halfCount, false, [...COUNTER, PAY_PERMISSION.clock]);
+  await signIn(shown, fixture!.userId);
+  await press(shown, 'pay.clockAsk.confirm');
+  expect(await waitUntil(() => shown.query('pay.clock') !== null)).toBe(true);
+  expect(shown.styleOf('shell-home-surface')['display']).toBe('none');
+  // Status data from there and back changes nothing either.
+  await press(shown, 'ui.syncChip');
+  await act(async () => {
+    expect(__emitHardwareBack()).toBe(true);
+  });
+  await settle();
+  expect(shown.query('pay.clock')).not.toBeNull();
+  await act(async () => {
+    expect(__emitHardwareBack()).toBe(true);
+  });
+  await settle();
+  expect(shown.query('pay.clock')).toBeNull();
+  expect(shown.get(COUNTED).props['value']).toMatch(/125.?000/);
+});
+
+test('the lock does not promise the work is safe over a page it throws away', async () => {
+  const { shown } = await lockedAfter(
+    async (open) => {
+      // The list is asked of the server, which does not answer here.
+      (open as MountedRoot).rerenderRoot({
+        staffAdmin: {} as NonNullable<RootProps['staffAdmin']>,
+      });
+      await settle();
+      await press(open, 'ui.avatarButton');
+      await press(open, 'account-menu-team');
+      await press(open, 'team.staff.people');
+      expect(await waitUntil(() => open.query('staff-list') !== null)).toBe(true);
+    },
+    false,
+    [...COUNTER, AUTH_PERMISSION.userCreate],
+  );
+  expect(shown.query('held-app')).not.toBeNull();
+  expect(lockSays(shown)).not.toContain('aman');
+});
+
+test('someone moved to another store can register the phone again from the lock', async () => {
+  const { shown, controller } = await workingAfter(async () => undefined);
+  await sql`UPDATE users_directory SET status = 'deactivated'`.execute(fixture!.app.db.db);
+  await act(async () => controller.refresh());
+  await settle();
+  expect(controller.snapshot()).toMatchObject({ locked: true, lockReason: 'removed', users: [] });
+  await press(shown, 'switcher-empty.cta');
+  expect(shown.query('enrollment-screen')).not.toBeNull();
 });

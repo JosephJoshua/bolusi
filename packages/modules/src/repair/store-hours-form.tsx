@@ -10,9 +10,14 @@ import {
   type StoreHours,
   type StoreWeek,
 } from '@bolusi/schemas';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
+import {
+  rebaseForm,
+  useActionRunner,
+  useDoneNote,
+  type ActionRunner,
+} from '../screen-kit/index.js';
 import { parseStartTime, startTimeText } from '../pay/attendance.js';
 import { WEEKDAYS, type Weekday } from '../pay/schedule.js';
 
@@ -59,7 +64,7 @@ const textOf = (day: OpenHours | null | undefined): HoursText =>
 const sameHours = (a: OpenHours | null | undefined, b: OpenHours | null | undefined): boolean =>
   a?.open === b?.open && a?.close === b?.close;
 
-interface WeekDraft {
+export interface WeekDraft {
   readonly closed: ReadonlySet<Weekday>;
   readonly mode: HoursMode;
   /** The hours of every open day, in `same`. */
@@ -67,7 +72,7 @@ interface WeekDraft {
   readonly days: readonly HoursText[];
 }
 
-function draftOf(week: StoreWeek): WeekDraft {
+export function weekDraftOf(week: StoreWeek): WeekDraft {
   const open = week.filter((day) => day !== null);
   const shared = textOf(open[0]);
   return {
@@ -76,6 +81,39 @@ function draftOf(week: StoreWeek): WeekDraft {
     shared,
     // A day opened again starts from what the others keep.
     days: week.map((day) => (day === null ? shared : textOf(day))),
+  };
+}
+
+/** A day's hours as typed, whichever way the draft asks for them. */
+const dayText = (draft: WeekDraft, index: number): HoursText =>
+  draft.mode === 'same' ? draft.shared : draft.days[index]!;
+
+/**
+ * The draft when the saved week changes from `before` to `after` underneath it (another device's
+ * save): each day, opening and closing left as it was takes the new value, and what was typed stays.
+ */
+export function rebaseWeek(draft: WeekDraft, before: StoreWeek, after: StoreWeek): WeekDraft {
+  const was = weekDraftOf(before);
+  const now = weekDraftOf(after);
+  const mine = readWeek(draft);
+  // This draft's own save coming back, or the same week saved elsewhere.
+  if (mine !== null && mine.every((day, index) => sameHours(day, after[index]))) return now;
+  const days = WEEKDAYS.map((_, index) =>
+    rebaseForm(dayText(draft, index), dayText(was, index), now.days[index]!),
+  );
+  const daysTyped =
+    draft.mode === 'perDay' &&
+    draft.days.some((day, i) => day.open !== was.days[i]!.open || day.close !== was.days[i]!.close);
+  return {
+    closed: new Set(
+      WEEKDAYS.filter((day) =>
+        (draft.closed.has(day) === was.closed.has(day) ? now : draft).closed.has(day),
+      ),
+    ),
+    // Hours typed day by day stay in view.
+    mode: draft.mode !== was.mode || daysTyped ? draft.mode : now.mode,
+    shared: rebaseForm(draft.shared, was.shared, now.shared),
+    days,
   };
 }
 
@@ -146,7 +184,7 @@ export function useStoreHoursForm(
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const { note: notice, say: setNotice } = useDoneNote();
-  const [draft, setDraft] = useState(() => draftOf(saved));
+  const [draft, setDraft] = useState(() => weekDraftOf(saved));
   // Half a time typed is not a mistake yet: what is wrong is said once they try to save it.
   const [tried, setTried] = useState(false);
   const week = readWeek(draft);
@@ -155,7 +193,12 @@ export function useStoreHoursForm(
     return tried && !isHours(read) ? read : {};
   };
   const dirty = week === null || !week.every((day, index) => sameHours(day, saved[index]));
-  useFollowSaved(JSON.stringify(saved), () => setDraft(draftOf(saved)));
+  const base = useRef(saved);
+  useFollowSaved(JSON.stringify(saved), () => {
+    const before = base.current;
+    base.current = saved;
+    setDraft((typed) => rebaseWeek(typed, before, saved));
+  });
   const edit = (change: (before: WeekDraft) => WeekDraft): void => {
     setNotice(null);
     setDraft(change);
@@ -213,7 +256,7 @@ export function useStoreHoursForm(
     clearNotice: () => setNotice(null),
     discard: () => {
       setTried(false);
-      setDraft(draftOf(saved));
+      setDraft(weekDraftOf(saved));
     },
     save: (onUnchanged) => {
       if (runner.busy) return;

@@ -10,7 +10,7 @@ import { CamelCasePlugin, Kysely, sql } from 'kysely';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createClientDialect, runClientMigrations, type ClientDatabase } from '@bolusi/db-client';
-import type { PullRequest, PullResponse, SignedOperation } from '@bolusi/schemas';
+import type { PullRequest, PullResponse, SignedOperation, VisitPerson } from '@bolusi/schemas';
 import { openFileDriver } from '@bolusi/sqlite-test-driver';
 import { noblePort } from '@bolusi/test-support';
 
@@ -25,13 +25,19 @@ import {
 } from './_fixtures.js';
 import { notesModule } from '../projection/notes-fixture.js';
 import {
+  computeEffectiveSet,
   createProjectionEngine,
   DeviceReads,
   insertOpLogRow,
   InvalidationBus,
+  listSwitcherUsers,
+  loadDirectorySnapshot,
   PersonStore,
   ProjectionRegistry,
+  readPeopleNames,
+  readVisitedPeople,
   signedCoreJcsOf,
+  TENANT_ID_META_KEY,
   type ProjectionEngine,
   type ReadScopeRegistry,
 } from '../../src/index.js';
@@ -214,6 +220,87 @@ describe('a store visit reads the store visited in place of the device’s own',
     await pulled(note(other, 3, home));
     expect(await titles('notes')).toEqual(['visited']);
     expect(await titles('main.notes')).toEqual(['home']);
+  });
+});
+
+describe('the people of the store visited', () => {
+  const roleId = 'role-technician';
+  const person = (id: string, name: string, extra: Partial<VisitPerson> = {}): VisitPerson => ({
+    id,
+    name,
+    status: 'active',
+    grants: [{ roleId, storeId: visited }],
+    ...extra,
+  });
+
+  it('are named, and known for what they do there, while the visit lasts', async () => {
+    await sql`INSERT INTO meta_kv (key, value) VALUES (${TENANT_ID_META_KEY}, ${tenantId})`.execute(
+      db,
+    );
+    await sql`
+      INSERT INTO roles_directory (id, name, scope_type, is_system_default, permission_ids, limits)
+      VALUES (${roleId}, 'Teknisi', 'store', 0, '["notes.read"]', NULL)
+    `.execute(db);
+    const [here, moved, sari, left] = [1, 2, 3, 4].map(() => uuidV4(prng)) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    await sql`
+      INSERT INTO users_directory (id, name, photo_media_id, status)
+      VALUES (${here}, 'Budi', NULL, 'active'), (${moved}, 'Rina', NULL, 'deactivated')
+    `.execute(db);
+    const seen: string[] = [];
+    const store = await PersonStore.open(
+      {
+        db,
+        transaction,
+        crypto: noblePort,
+        clock,
+        projections,
+        operations: scope,
+        invalidation,
+        onPeople: async () => {
+          seen.push(...(await readVisitedPeople(db)).map((one) => one.name));
+        },
+      },
+      [NOTES_READ],
+      { visitStoreId: visited },
+    );
+    const reply = {
+      ...page([note(other, 2, visited)]),
+      people: [
+        person(sari, 'Sari'),
+        person(moved, 'Rina'),
+        person(left, 'Anton', { status: 'deactivated', grants: [], away: [] }),
+        // Taken before the owner here took Budi's right to every store away.
+        person(here, 'Budi', { grants: [{ roleId, storeId: null }] }),
+      ],
+    };
+    await store.pull(port(reply));
+    expect(seen).toEqual(['Anton', 'Budi', 'Rina', 'Sari']);
+    expect(await readPeopleNames(db)).toEqual({
+      [here]: 'Budi',
+      [moved]: 'Rina',
+      [sari]: 'Sari',
+      [left]: 'Anton',
+    });
+
+    const directory = await loadDirectorySnapshot(db);
+    const reads = (userId: string, storeId: string) =>
+      computeEffectiveSet(directory, userId, storeId).storeScope.has(NOTES_READ);
+    // Rina moved there from here: she works at that store, and still not at this one.
+    expect([reads(sari, visited), reads(moved, visited)]).toEqual([true, true]);
+    expect([reads(sari, home), reads(moved, home)]).toEqual([false, false]);
+    expect(reads(here, home)).toBe(false);
+    expect(directory.users.get(left)?.status).toBe('deactivated');
+    // Who signs in here is the device's own directory, which a visit never touches.
+    expect((await listSwitcherUsers(db)).map((user) => user.name)).toEqual(['Budi']);
+
+    await store.close();
+    expect(await readVisitedPeople(db)).toEqual([]);
+    expect(await readPeopleNames(db)).toEqual({ [here]: 'Budi', [moved]: 'Rina' });
   });
 });
 

@@ -137,6 +137,7 @@ export function createAppRuntime(app: Bootstrapped, deps: AppRuntimeDeps): AppRu
     app.registry.permissions,
     createDirectorySource(app.db.db),
   );
+  app.person.onVisitPeople(() => evaluator.onBundleRefresh());
   const store = createClientOpStore(app.db);
   const projectAppended = app.engine.asAppendSeam();
   // 04 §5.1 step 5: a capture is attached to the op that references it inside the append's

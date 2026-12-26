@@ -23,51 +23,43 @@ export const StatementElsewhereReq = z
   .refine(({ from, before }) => from < before && before - from <= MAX_STATEMENT_DAYS * DAY_MS);
 export type StatementElsewhereReq = z.infer<typeof StatementElsewhereReq>;
 
-const zMoneyIn = z
-  .object({ id: z.string(), at: z.number().int(), amount: z.number().int() })
-  .strict();
+const zMoneyIn = z.object({ id: z.string(), at: z.number().int(), amount: z.number().int() });
 
-export const StatementElsewhereRes = z
-  .object({
-    stores: z.array(
-      z
-        .object({
-          id: z.string(),
-          name: z.string(),
-          /**
-           * Until when every device in use there has reported, but the one asking (ms); null when
-           * all of them are in touch now, or it has none.
-           */
-          reportedUntil: z.number().int().nullable(),
-          /**
-           * The name of the device `reportedUntil` is of, for the asking store's own devices only;
-           * null for another store's, for one without a name, and when all are in touch.
-           */
-          lateDevice: z.string().nullable(),
-          /** Money it recorded into the bank account itself. */
-          bank: z.array(zMoneyIn),
-          /** Payments through each QRIS asked about. */
-          qris: z.array(z.object({ accountId: z.string(), claims: z.array(zMoneyIn) }).strict()),
-        })
-        .strict(),
-    ),
-    /** The account in the books of every one of those stores together. */
-    ledger: z
-      .object({
-        /** Whether a balance at the start was recorded for it. */
-        started: z.boolean(),
-        /** When the first money record of those stores was made (ms); null before one. */
-        since: z.number().int().nullable(),
-        /** What the account and its QRIS hold by the books at `before`, the start included. */
-        balance: z.number().int(),
-        /** What each record moved in (or out, below zero) of the account from `from` on. */
-        bank: z.array(zMoneyIn),
-        /** The same for the QRIS paid into it, together. */
-        qris: z.array(zMoneyIn),
-      })
-      .strict(),
-  })
-  .strict();
+export const StatementElsewhereRes = z.object({
+  stores: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      /**
+       * Until when every device in use there has reported, but the one asking (ms); null when
+       * all of them are in touch now, or it has none.
+       */
+      reportedUntil: z.number().int().nullable(),
+      /**
+       * The name of the device `reportedUntil` is of, for the asking store's own devices only;
+       * null for another store's, for one without a name, and when all are in touch.
+       */
+      lateDevice: z.string().nullable(),
+      /** Money it recorded into the bank account itself. */
+      bank: z.array(zMoneyIn),
+      /** Payments through each QRIS asked about. */
+      qris: z.array(z.object({ accountId: z.string(), claims: z.array(zMoneyIn) })),
+    }),
+  ),
+  /** The account in the books of every one of those stores together. */
+  ledger: z.object({
+    /** Whether a balance at the start was recorded for it. */
+    started: z.boolean(),
+    /** When the first money record of those stores was made (ms); null before one. */
+    since: z.number().int().nullable(),
+    /** What the account and its QRIS hold by the books at `before`, the start included. */
+    balance: z.number().int(),
+    /** What each record moved in (or out, below zero) of the account from `from` on. */
+    bank: z.array(zMoneyIn),
+    /** The same for the QRIS paid into it, together. */
+    qris: z.array(zMoneyIn),
+  }),
+});
 export type StatementElsewhereRes = z.infer<typeof StatementElsewhereRes>;
 /** A bank account by the books, to set beside its statement. */
 export type StatementLedger = StatementElsewhereRes['ledger'];

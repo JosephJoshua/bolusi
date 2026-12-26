@@ -80,6 +80,7 @@ import {
   type SaleDraftKeeping,
 } from '@bolusi/modules/sales/desktop';
 import { dataArriving, dataStalled } from '@bolusi/device/models/sync-status/model';
+import { storeKindOf } from '@bolusi/device/models/staff/stores';
 import {
   Button,
   createDomVoiceDeck,
@@ -330,6 +331,7 @@ function LiveApp({
     locked: session?.locked ?? false,
     pinFor,
     reenrolling,
+    nobodyLeft: session?.users?.length === 0,
     switching,
     route: 'home',
   });
@@ -469,6 +471,7 @@ function LiveApp({
               noteSignIn(zone.userId);
               setPinFor(null);
               setSwitching(false);
+              setReenrolling(false);
             }}
             onBack={() => setPinFor(null)}
           />
@@ -629,6 +632,7 @@ function LiveCounter({
       leave: () => client.call<void>('stores.leave', userId),
     };
   }, [storesJson, client, userId]);
+  const visiting = session.stores?.visiting != null;
   const users = session.users;
   const approval = useApprovalPin(client, session, userId);
   const decision = useDecisionPrompt({
@@ -648,11 +652,12 @@ function LiveCounter({
         >,
         userId,
         storeName,
+        visiting,
         capture,
         statusSite: state.statusSite,
         askDecision: (about) => askDecision.current(about),
       }),
-    [client, grants, userId, storeName, capture, state.statusSite],
+    [client, grants, userId, storeName, visiting, capture, state.statusSite],
   );
 
   const baseSettings = useSettingsAccess(client, state, session, userId, approval, (about) =>
@@ -992,7 +997,11 @@ function LiveCounter({
           visitLanding={visitLanding}
           onVisitLanding={setVisitLanding}
           storeName={storeName}
-          storeKind={state.deviceInfo?.storeKind ?? 'store'}
+          storeKind={
+            stores?.visiting != null
+              ? storeKindOf(stores.visiting)
+              : (state.deviceInfo?.storeKind ?? 'store')
+          }
           person={person}
           onPractice={setPractising}
           nameOf={nameOf}

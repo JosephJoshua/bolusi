@@ -3,6 +3,7 @@
 // (unknown keys stripped — clients ignore fields newer than this build).
 import { z } from 'zod';
 
+import { VisitPersonSchema } from './auth.js';
 import { zSignedOperation } from './envelope.js';
 import { zHeldRefusal } from './held-work.js';
 import { zBase64, zMsEpoch, zUuid, zUuidV7 } from './primitives.js';
@@ -234,6 +235,11 @@ export const zPullResponse = z.object({
    * device turns each from "waiting for the owner" to refused; one it already did is left alone.
    */
   heldRefused: z.array(zHeldRefusal).max(MAX_HELD_REFUSED).optional(),
+  /**
+   * On the first page of a store visit: who works, or worked, at the store visited. The visiting
+   * device's own directory lists only its own store's people.
+   */
+  people: z.array(VisitPersonSchema).optional(),
   /**
    * The server was restored from a backup older than what this cursor had seen. `nextCursor` is
    * where its log ended; the reader drops what it pulled that the server no longer has.

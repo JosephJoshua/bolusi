@@ -1,7 +1,7 @@
 // The owner's editor for one intake list (screens/IntakeOptionsScreen.tsx), as pure state: rows in
 // order, each with the name being typed and whether this store hides it, and what saving them means.
 // Platform-free so a desktop or web editor reuses it.
-import { rebaseForm } from './form-rebase.js';
+import { rebaseForm } from '../screen-kit/form-rebase.js';
 
 import {
   MAX_WARRANTY_DAYS,

@@ -1,6 +1,6 @@
 // Editing the owner's search words, the same on the phone and the PC: the rows, their problems, the
-// "try a word" check, and saving the whole set. Untouched rows follow a change that syncs in; typed
-// rows stay as typed until saved or discarded.
+// "try a word" check, and saving the whole set. A change that syncs in joins the rows; typed rows stay
+// as typed until saved or discarded.
 import type { SynonymGroups } from '@bolusi/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -13,6 +13,7 @@ import {
   editorProblems,
   groupsOf,
   hasProblems,
+  rebaseWords,
   removeRow,
   rowsWith,
   updateRow,
@@ -44,15 +45,14 @@ export function useSearchWordsEditor(
   const dirty = changedFrom(state, base);
   const problems = useMemo(() => editorProblems(state), [state]);
 
-  // A newer saved set (another device, or this save coming back) replaces untouched rows.
+  // A newer saved set (another device, or this save coming back) joins the rows on screen.
   const live = useRef(saved);
   useEffect(() => {
     if (live.current === saved) return;
     live.current = saved;
     if (JSON.stringify(saved) === JSON.stringify(base)) return;
-    const untouched = !changedFrom(state, base);
     setBase(saved);
-    if (untouched) setState(editorFrom(saved));
+    setState((current) => rebaseWords(current, base, saved));
     // Only a new read decides; the rows are the ones on screen at that moment.
   }, [saved]);
 

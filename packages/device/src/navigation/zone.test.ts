@@ -16,6 +16,7 @@ function input(overrides: Partial<ZoneInput> = {}): ZoneInput {
     locked: false,
     pinFor: null,
     reenrolling: false,
+    nobodyLeft: false,
     switching: false,
     route: 'home',
     ...overrides,
@@ -161,33 +162,36 @@ describe('resolveZone is total — no input maps to nothing (the blank-screen gu
         for (const locked of locks)
           for (const pinFor of pins)
             for (const reenrolling of [true, false])
-              for (const switching of switches)
-                for (const route of routes) {
-                  const zone = resolveZone({
-                    device,
-                    session,
-                    locked,
-                    pinFor,
-                    reenrolling,
-                    switching,
-                    route,
-                  });
-                  expect(
-                    zone,
-                    JSON.stringify({
+              for (const nobodyLeft of [true, false])
+                for (const switching of switches)
+                  for (const route of routes) {
+                    const zone = resolveZone({
                       device,
                       session,
                       locked,
                       pinFor,
                       reenrolling,
+                      nobodyLeft,
                       switching,
                       route,
-                    }),
-                  ).toBeDefined();
-                  expect(zone.kind).toBeTruthy();
-                  kinds.add(zone.kind);
-                  count += 1;
-                }
+                    });
+                    expect(
+                      zone,
+                      JSON.stringify({
+                        device,
+                        session,
+                        locked,
+                        pinFor,
+                        reenrolling,
+                        nobodyLeft,
+                        switching,
+                        route,
+                      }),
+                    ).toBeDefined();
+                    expect(zone.kind).toBeTruthy();
+                    kinds.add(zone.kind);
+                    count += 1;
+                  }
 
     // The sweep's own denominator (T-14 — a guard must assert its own coverage). Without these two
     // lines a bug that made the loops iterate zero times would report a green "every combination".
@@ -199,6 +203,8 @@ describe('resolveZone is total — no input maps to nothing (the blank-screen gu
         // `reenrolling` (task 168) — the sweep covers both values, so the product includes it. This
         // assertion red'd when the dimension was added, which is the denominator doing its job:
         // adding an input without widening the sweep would otherwise halve coverage silently.
+        2 *
+        // `nobodyLeft`, both values.
         2 *
         switches.length *
         routes.length,

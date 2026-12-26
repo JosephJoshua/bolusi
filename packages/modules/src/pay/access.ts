@@ -8,8 +8,10 @@ type Permissions = { hasPermission(permissionId: string): boolean };
 export interface PayAbilities {
   /** Salaries, commission and payouts. */
   readonly view: boolean;
-  /** Kasbon: give, take repayments, see balances. */
+  /** See kasbon and their balances. */
   readonly kasbon: boolean;
+  /** Give kasbon and take repayments. */
+  readonly givesKasbon: boolean;
   /** Pay the month. */
   readonly pay: boolean;
   /** Salaries and rates, writing off kasbon, commission by hand, cancelling a payout. */
@@ -22,6 +24,7 @@ export function payAbilities(hasPermission: (permissionId: string) => boolean): 
   return {
     view: hasPermission(PAY_PERMISSION.read),
     kasbon: hasPermission(PAY_PERMISSION.advances),
+    givesKasbon: hasPermission(PAY_PERMISSION.advances),
     pay: hasPermission(PAY_PERMISSION.pay),
     manage: hasPermission(PAY_PERMISSION.manage),
     bpjs: hasPermission(PAY_PERMISSION.managePayroll),

@@ -21,6 +21,7 @@ import {
   markRejectionsHandled as markHandled,
   pendingMediaCount,
   pendingOperationCount,
+  SIGN_IN_OP_TYPES,
 } from '@bolusi/core';
 import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
@@ -36,10 +37,9 @@ import type {
 /**
  * Cap on the rejected list. §8.4 item 4 renders one `ListRow` per rejected op, and 05 §8 makes a
  * rejection permanent — a device that spent a week rejecting would otherwise read its whole history
- * into memory to draw a list nobody scrolls past the top of. Newest first, so the cap drops the
- * oldest rather than hiding what just happened.
+ * into memory. Newest first, so the cap drops the oldest rather than hiding what just happened.
  */
-export const REJECTED_LIST_LIMIT = 50;
+export const REJECTED_LIST_LIMIT = 500;
 
 /**
  * Cap on the media queue, for the reason the rejected list has one.
@@ -159,6 +159,8 @@ export async function readSyncStatusRows(
           ])
           .where('syncStatus', '=', 'rejected')
           .where('userId', '=', userId)
+          // Who signed in and out is no work of theirs: there is nothing to redo.
+          .where('type', 'not in', SIGN_IN_OP_TYPES)
           // Marked handled by its maker (`markRejectionsHandled`): it no longer asks for attention.
           .where('rejectionHandledAt', 'is', null)
           .orderBy('timestampMs', 'desc')
@@ -214,9 +216,16 @@ export async function readSyncStatusRows(
     return lead !== undefined && isHeld(lead) === isHeld(row) ? lead.id : row.id;
   };
   const rejected: RejectedOpRow[] = [];
+  const byLead = new Map<string | null, (typeof rejectedRows)[number][]>();
+  for (const row of rejectedRows) {
+    const lead = leadOf(row);
+    const under = byLead.get(lead);
+    if (under === undefined) byLead.set(lead, [row]);
+    else under.push(row);
+  }
   for (const row of rejectedRows) {
     if (row.id === null || leadOf(row) !== row.id) continue;
-    const together = rejectedRows.filter((other) => leadOf(other) === row.id);
+    const together = byLead.get(row.id) ?? [];
     // Why the first of them was refused: the rest fell with it.
     const first = together.reduce((a, b) => (b.seq < a.seq ? b : a));
     const subject = subjectOf.get(`${row.entityType}:${row.entityId}`);

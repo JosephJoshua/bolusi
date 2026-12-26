@@ -249,7 +249,8 @@ function termRows(items: readonly string[], width: number): TextRow[] {
   );
 }
 
-function amountRows(block: Extract<PrintBlock, { kind: 'amounts' }>, width: number): TextRow[] {
+/** Each amount with its whole label, and the totals as one: a page break falls between them. */
+function amountGroups(block: Extract<PrintBlock, { kind: 'amounts' }>, width: number): Group[] {
   // An amount keeps to one line where it can: it is what the customer pays. Its label wraps.
   const amountWidth = Math.min(
     width - 8,
@@ -275,16 +276,18 @@ function amountRows(block: Extract<PrintBlock, { kind: 'amounts' }>, width: numb
       );
     });
   };
-  const rows: TextRow[] = block.rows.flatMap((row) =>
-    priced(row.label, row.amount, row.strong === true, false),
+  const totals = block.totals.flatMap((total) =>
+    priced(total.label, total.amount, total.strong === true, true),
   );
-  if (block.totals.length > 0) {
-    if (block.rows.length > 0) rows.push(text(padLeft('-'.repeat(amountWidth + 2), width)));
-    for (const total of block.totals) {
-      rows.push(...priced(total.label, total.amount, total.strong === true, true));
-    }
+  if (totals.length > 0 && block.rows.length > 0) {
+    totals.unshift(text(padLeft('-'.repeat(amountWidth + 2), width)));
   }
-  return rows;
+  return [
+    ...block.rows.map((row) => priced(row.label, row.amount, row.strong === true, false)),
+    totals,
+  ]
+    .filter((rows) => rows.length > 0)
+    .map((rows) => ({ rows, keepTogether: true, keepWithNext: false }));
 }
 
 type TableBlock = Extract<PrintBlock, { kind: 'table' }>;
@@ -561,11 +564,12 @@ function rulerRows(caption: string, width: number): TextRow[] {
 
 function blockGroup(block: PrintBlock, width: number, spacing: Spacing): Group[] {
   if (block.kind === 'table') return tableGroups(block, width);
+  if (block.kind === 'amounts') return amountGroups(block, width);
   return [singleGroup(block, width, spacing)];
 }
 
 function singleGroup(
-  block: Exclude<PrintBlock, TableBlock>,
+  block: Exclude<PrintBlock, { readonly kind: 'table' | 'amounts' }>,
   width: number,
   spacing: Spacing,
 ): Group {
@@ -585,8 +589,6 @@ function singleGroup(
       return flowing(listRows(block.items, width));
     case 'terms':
       return flowing(termRows(block.items, width));
-    case 'amounts':
-      return flowing(amountRows(block, width));
     case 'signatures':
       return {
         rows: signatureRows(block, width, spacing),

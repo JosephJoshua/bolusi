@@ -3,7 +3,8 @@
 import { describe, expect, test } from 'vitest';
 
 import type { CommissionDb } from '../src/pay/commission.js';
-import type { PayRow } from '../src/pay/forms.js';
+import { abilitiesHere, type PayRow } from '../src/pay/forms.js';
+import type { PayRuntime } from '../src/pay/runtime.js';
 import { NO_BPJS } from '../src/pay/bpjs.js';
 import { NO_EXTRAS, NO_TAX_CONTEXT } from '../src/pay/index.js';
 import { lastPayRecord } from '../src/pay/leavers.js';
@@ -72,4 +73,11 @@ describe('Gaji bersih', () => {
   test('is not shown to a reader who does not see the kasbon that would come off it', () => {
     expect(takeHome(row(null))).toBeNull();
   });
+});
+
+test('a visited store shows its kasbon and gives none', () => {
+  const at = (visiting: boolean) =>
+    abilitiesHere({ hasPermission: () => true, visiting } as unknown as PayRuntime);
+  expect(at(true)).toMatchObject({ kasbon: true, givesKasbon: false });
+  expect(at(false)).toMatchObject({ kasbon: true, givesKasbon: true });
 });

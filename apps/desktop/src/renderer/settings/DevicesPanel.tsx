@@ -69,7 +69,7 @@ export function DevicesPanel({
         setBusy(false);
         setNotice({
           tone: reason === 'offline' ? 'warning' : 'danger',
-          text: devicesFailureMessage(reason),
+          text: devicesFailureMessage(reason, 'block'),
         });
       },
     );

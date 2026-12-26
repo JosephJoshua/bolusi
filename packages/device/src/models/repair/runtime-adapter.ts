@@ -9,6 +9,8 @@ import {
   listDeactivatedUsers,
   listSwitcherUsers,
   readStaffWhereabouts,
+  readVisitedPeople,
+  VISITED_PEOPLE_TABLE,
   OP_SYNC_STATUS_TABLE,
   platformModule,
   readDeviceRegistry,
@@ -109,6 +111,8 @@ export interface RepairRuntimeDeps {
   readonly location?: RepairRuntime['location'];
   /** `RepairRuntime.statusSite`; absent, no status links (tests). */
   readonly statusSite?: string | null;
+  /** The runtime acts in another store its person is visiting: its people are that store's. */
+  readonly visiting?: boolean | undefined;
   /** `RepairRuntime.scanCode`; absent, the IMEI field offers no scan. */
   readonly scanCode?: RepairRuntime['scanCode'];
 }
@@ -132,6 +136,7 @@ const LIVE_TABLES = [
   CONFLICTS_TABLE,
   OP_SYNC_STATUS_TABLE,
   PHONE_MODELS_TABLE,
+  VISITED_PEOPLE_TABLE,
 ];
 
 /**
@@ -171,6 +176,10 @@ function repairDocumentOf(payload: unknown): string | null {
 /** Pay as this user, with the store's staff: whoever is paid here holds `pay.own`. */
 function payPort(deps: RepairRuntimeDeps) {
   const port = bindModulePort(payModule, deps.runtime, deps.identity);
+  const visited = async (status: 'active' | 'deactivated') =>
+    (await readVisitedPeople(deps.db))
+      .filter((person) => person.status === status)
+      .map(({ id, name, away, elsewhereUntil }) => ({ id, name, away, elsewhereUntil }));
   const placed = async (people: readonly { readonly id: string; readonly name: string }[]) => {
     const whereabouts = await readStaffWhereabouts(deps.db);
     return people.map(({ id, name }) => ({ id, name, ...whereabouts.get(id) }));
@@ -178,13 +187,13 @@ function payPort(deps: RepairRuntimeDeps) {
   return {
     ...port,
     staff: async () =>
-      placed(
-        (await listSwitcherUsers(deps.db)).filter((user) =>
-          port.colleagueHasPermission(user.id, PAY_PERMISSION.own),
-        ),
-      ),
+      (deps.visiting === true
+        ? await visited('active')
+        : await placed(await listSwitcherUsers(deps.db))
+      ).filter((user) => port.colleagueHasPermission(user.id, PAY_PERMISSION.own)),
     // Who left still gets their last pay: Gaji keeps those its own records say worked here.
-    formerStaff: async () => placed(await listDeactivatedUsers(deps.db)),
+    formerStaff: async () =>
+      deps.visiting === true ? visited('deactivated') : placed(await listDeactivatedUsers(deps.db)),
     ...(deps.ownPay === undefined ? {} : { own: deps.ownPay }),
   };
 }
@@ -222,7 +231,10 @@ export function othersOf(
 export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
   const port = bindModulePort(repairModule, deps.runtime, deps.identity);
   const technicians = async () =>
-    (await listSwitcherUsers(deps.db))
+    (deps.visiting === true
+      ? (await readVisitedPeople(deps.db)).filter((person) => person.status === 'active')
+      : await listSwitcherUsers(deps.db)
+    )
       .filter((user) => port.colleagueHasPermission(user.id, REPAIR_PERMISSION.work))
       .map(({ id, name }) => ({ id, name }));
   return {
@@ -260,6 +272,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
     technicians,
+    visiting: deps.visiting,
     ...deps.media,
     ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,

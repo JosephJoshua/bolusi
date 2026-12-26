@@ -16,9 +16,11 @@ import {
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  clockNotice,
   refusedOpIds,
   refusedOps,
   SYNC_TITLE_KEY,
+  syncTitleKey,
   syncLead,
   syncProblems,
   syncTitleState,
@@ -159,6 +161,7 @@ function SyncStatusDialog({
 }): React.JSX.Element {
   const [rejectedShown, setRejectedShown] = useState(REJECTED_SHOWN);
   const refused = refusedOps(input);
+  const shownRefused = refused.slice(0, rejectedShown);
   const held = heldForOwner(input);
   const manual = manualSync(input);
   const manualError = manualSyncErrorShown(input);
@@ -181,14 +184,15 @@ function SyncStatusDialog({
         };
   // The notice to update carries its own button: sending again cannot bring the data in.
   const problems = syncProblems(input);
+  const clock = clockNotice(input, 'computer');
   const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
   const updateOnly = updateNeeded && problems.length === 1;
-  const markHandled = (): void => onMarkRejectedHandled(refusedOpIds(input));
+  const markHandled = (): void => onMarkRejectedHandled(refusedOpIds(shownRefused));
   return (
     <Dialog
       open={open}
       onRequestClose={onClose}
-      title={t(updateOnly ? 'sync.updateNeeded.title' : SYNC_TITLE_KEY[syncTitleState(input)])}
+      title={t(updateOnly ? 'sync.updateNeeded.title' : syncTitleKey(input))}
       description={updateOnly ? undefined : reassuranceMessage(input, 'computer')}
       closeLabel={t('core.action.close')}
       size="md"
@@ -296,6 +300,7 @@ function SyncStatusDialog({
         {failedPhotos === 0 ? null : (
           <Banner tone="warning" message={t('sync.pc.mediaFailed', { count: failedPhotos })} />
         )}
+        {clock === null ? null : <Banner tone="warning" message={clock} />}
         {updateNeeded ? <UpdateNeeded /> : null}
         {input.quarantined.length === 0 ? null : (
           <Banner tone="warning" message={t('sync.quarantine.body')} />
@@ -305,7 +310,7 @@ function SyncStatusDialog({
             <h3 className="text-heading font-semibold text-text">
               {t('sync.rejected.title', { count: refused.length })}
             </h3>
-            <OpList rows={refused.slice(0, rejectedShown)} now={input.now} held={false} />
+            <OpList rows={shownRefused} now={input.now} held={false} />
             {refused.length > rejectedShown ? (
               <Button
                 label={t('sync.rejected.more', {

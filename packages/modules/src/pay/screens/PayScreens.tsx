@@ -151,7 +151,7 @@ export function PersonPay({
   // The rarer moves wait behind "Lainnya": kasbon paid back early, commission by hand and every
   // correction.
   const more = [
-    ...(kasbon !== null && kasbon.balance > 0 && can.kasbon
+    ...(kasbon !== null && kasbon.balance > 0 && can.givesKasbon
       ? [
           {
             key: 'repay',
@@ -1034,6 +1034,7 @@ function PayoutsSection({
 const READ_ONLY: PayAbilities = {
   view: true,
   kasbon: false,
+  givesKasbon: false,
   pay: false,
   manage: false,
   bpjs: false,

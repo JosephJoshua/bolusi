@@ -80,7 +80,13 @@ import type { CostPrefill } from '../../money/kas.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
-import { reminderNthLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
+import {
+  reminderNthLine,
+  statusLabel,
+  technicianLabel,
+  outcomeText,
+  outsideLine,
+} from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
 import { useNextTicket } from '../queue-hooks.js';
 import { TechnicianWorkDialog } from './TechnicianWork.js';
@@ -924,15 +930,15 @@ function boardColumns({
       cell: ({ row: { original: row } }) =>
         showCancel ? (
           <span className="text-body text-text">{row.cancelledByName ?? '–'}</span>
-        ) : row.technicianName === null ? (
+        ) : row.technicianId === null ? (
           <span className="whitespace-nowrap text-body text-text-muted">
             {tn('repair.ticket.unassigned')}
           </span>
         ) : (
           <span className="text-body text-text">
             {nobodys
-              ? tn('repair.leaver.before', { name: row.technicianName })
-              : row.technicianName}
+              ? tn('repair.leaver.before', { name: technicianLabel(row) })
+              : technicianLabel(row)}
           </span>
         ),
     },

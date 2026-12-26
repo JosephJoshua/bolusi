@@ -93,6 +93,7 @@ import {
   lostOutsideNote,
   outsideFact,
   outsideFrom,
+  technicianLabel,
 } from '../labels.js';
 import {
   discountsStanding,
@@ -1457,10 +1458,10 @@ export function TicketDetail({
                     other action, and a date never breaks in half a row at a large font. */}
                   {/* A cancelled servisan keeps only what happened: no "Belum ada teknisi", no
                       date it was due. */}
-                  {cancelled && row.technicianName === null ? null : (
+                  {cancelled && row.technicianId === null ? null : (
                     <Fact
                       label={tn('repair.ticket.technician')}
-                      value={row.technicianName ?? tn('repair.ticket.unassigned')}
+                      value={technicianLabel(row)}
                       action={contextual('assign')}
                       testID={`${testID}.technician`}
                       wide

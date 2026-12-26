@@ -90,6 +90,26 @@ export function useUpdateWhenNeeded(
   }, [needed, updates]);
 }
 
+/**
+ * Reload into the newest version. The page the browser kept opens at once (apps/web sw.js), so the
+ * new one's files come first; without internet the kept page simply opens again.
+ */
+async function reloadNewest(): Promise<void> {
+  const kept = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  await kept?.update().catch(() => undefined);
+  const coming = kept?.installing ?? kept?.waiting ?? null;
+  if (coming !== null) {
+    await new Promise<void>((resolve) => {
+      const look = (): void => {
+        if (coming.state === 'activated' || coming.state === 'redundant') resolve();
+      };
+      coming.addEventListener('statechange', look);
+      look();
+    });
+  }
+  window.location.reload();
+}
+
 /** Says so in the sync panel, with the way to update: a PC's own update, or a browser's reload. */
 export function UpdateNeeded({
   updates = updatesBridge(),
@@ -98,6 +118,7 @@ export function UpdateNeeded({
 }): React.JSX.Element {
   const state = useUpdateState(updates);
   const [asked, setAsked] = useState<'checking' | UpdateCheck | null>(null);
+  const [reloading, setReloading] = useState(false);
   if (updates === undefined) {
     return (
       <Banner
@@ -109,7 +130,11 @@ export function UpdateNeeded({
             variant="secondary"
             size="sm"
             icon={RotateCw}
-            onClick={() => window.location.reload()}
+            busy={reloading}
+            onClick={() => {
+              setReloading(true);
+              void reloadNewest();
+            }}
             data-testid="desktop.sync.reload"
           />
         }

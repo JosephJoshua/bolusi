@@ -102,10 +102,12 @@ export interface LoginRes {
 }
 
 // ============ POST /v1/auth/password (§5.4) ============
+/** `key`: this request's own, so one asked again after its answer was lost reads as done. */
 export const PasswordChangeReq = z
   .object({
     currentPassword: z.string().min(1).max(128),
     newPassword: z.string().min(10).max(128),
+    key: zRequestKey.optional(),
   })
   .strict();
 export type PasswordChangeReq = z.infer<typeof PasswordChangeReq>;
@@ -270,105 +272,103 @@ export function keepsCounter(kind: StoreKind): boolean {
 const zLimitAmount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 /**
- * The bundle's PIN verifier — structural shape only (see the section note). `.strict()` rejects a
- * mis-shaped verifier; the §5.3 value bounds are re-checked by `assertVerifierInBounds` on the device.
+ * The bundle's PIN verifier — structural shape only (see the section note). The §5.3 value bounds
+ * are re-checked by `assertVerifierInBounds` on the device.
  */
-const BundlePinVerifierSchema = z
-  .object({
-    algorithm: z.string(),
-    saltB64: z.string(),
-    mKiB: z.number().int(),
-    t: z.number().int(),
-    p: z.number().int(),
-    hashB64: z.string(),
-    asOf: CanonicalRefSchema,
-  })
-  .strict();
+const BundlePinVerifierSchema = z.object({
+  algorithm: z.string(),
+  saltB64: z.string(),
+  mKiB: z.number().int(),
+  t: z.number().int(),
+  p: z.number().int(),
+  hashB64: z.string(),
+  asOf: z.object(CanonicalRefSchema.shape),
+});
 
 /** A time someone did not work at a store: from when they left until they were back, or null. */
-export const StaffAwaySchema = z
-  .object({ from: z.number().int(), to: z.number().int().nullable() })
-  .strict();
+export const StaffAwaySchema = z.object({
+  from: z.number().int(),
+  to: z.number().int().nullable(),
+});
 export type StaffAway = z.infer<typeof StaffAwaySchema>;
 
-export const DeviceBundleSchema = z
-  .object({
-    tenant: z.object({ id: zBundleId, name: zDisplayName }).strict(),
-    // `kind` is optional so a device still applies a bundle from an older server: absent is a shop.
-    store: z
-      .object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() })
-      .strict(),
-    // Every store of the business, by name: an owner picks which stores share a central payment
-    // method from any device. Optional so a device still applies a bundle from an older server.
-    stores: z
-      .array(
-        z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }).strict(),
-      )
-      .max(500)
-      .optional(),
-    // idleLockSeconds: integer seconds, NO range bound — the [60,3600] range is owned by the
-    // device-side clamp (`applyBundle` → clampIdleLockSeconds), which swallows out-of-range values
-    // rather than rejecting the bundle over them (§6.4). `.int()` only: the server always truncates.
-    settings: z.object({ idleLockSeconds: z.number().int() }).strict(),
-    // Whose own device this is: only they sign in on it. Null or absent for a shared device.
-    personalUserId: zBundleId.nullable().optional(),
-    // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
-    pinHolders: z.array(zBundleId).optional(),
-    users: z.array(
-      z
+/** Someone who works, or worked, at a store: what a device of that store is told of them. */
+const zStorePerson = z.object({
+  id: zBundleId,
+  name: z.string().min(1).max(64), // §5.4 user-name bound, applied verbatim
+  status: z.enum(['active', 'deactivated']),
+  grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() })),
+  // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
+  away: z.array(StaffAwaySchema).optional(),
+  // The last moment they also worked at another store; null while they still do.
+  elsewhereUntil: z.number().int().nullable().optional(),
+});
+
+/** Someone at a store being visited, as the visit's pull names them: never their PIN. */
+export const VisitPersonSchema = zStorePerson;
+export type VisitPerson = z.infer<typeof VisitPersonSchema>;
+
+/**
+ * Tolerant like every answer the server gives (sync.ts): a device keeps syncing through a field its
+ * app does not know yet, so a newer server never stops an app that has not been updated.
+ */
+export const DeviceBundleSchema = z.object({
+  tenant: z.object({ id: zBundleId, name: zDisplayName }),
+  // `kind` is optional so a device still applies a bundle from an older server: absent is a shop.
+  store: z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }),
+  // Every store of the business, by name: an owner picks which stores share a central payment
+  // method from any device. Optional so a device still applies a bundle from an older server.
+  stores: z
+    .array(z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }))
+    .max(500)
+    .optional(),
+  // idleLockSeconds: integer seconds, NO range bound — the [60,3600] range is owned by the
+  // device-side clamp (`applyBundle` → clampIdleLockSeconds), which swallows out-of-range values
+  // rather than rejecting the bundle over them (§6.4). `.int()` only: the server always truncates.
+  settings: z.object({ idleLockSeconds: z.number().int() }),
+  // Whose own device this is: only they sign in on it. Null or absent for a shared device.
+  personalUserId: zBundleId.nullable().optional(),
+  // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
+  pinHolders: z.array(zBundleId).optional(),
+  users: z.array(
+    zStorePerson.extend({
+      photoMediaId: zBundleId.nullable(),
+      pinVerifier: BundlePinVerifierSchema.nullable(),
+    }),
+  ),
+  rolesSnapshot: z.array(
+    z.object({
+      id: zBundleId,
+      name: zDisplayName,
+      scopeType: z.enum(['tenant', 'store']),
+      isSystemDefault: z.boolean(),
+      permissionIds: z.array(zPermissionId),
+      // A limited role's amounts at this bundle's store, in rupiah; null for a role free of
+      // limits. Absent from an older server, which knows no limits; one from before stock
+      // opname has no `stockLoss`, which then reads as Rp 0 (an owner approves).
+      limits: z
         .object({
-          id: zBundleId,
-          name: z.string().min(1).max(64), // §5.4 user-name bound, applied verbatim
-          photoMediaId: zBundleId.nullable(),
-          status: z.enum(['active', 'deactivated']),
-          grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() }).strict()),
-          pinVerifier: BundlePinVerifierSchema.nullable(),
-          // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
-          away: z.array(StaffAwaySchema).optional(),
-          // The last moment they also worked at another store; null while they still do.
-          elsewhereUntil: z.number().int().nullable().optional(),
+          priceDrop: zLimitAmount,
+          refund: zLimitAmount,
+          credit: zLimitAmount,
+          stockLoss: zLimitAmount.default(0),
+          advance: zLimitAmount.default(0),
         })
-        .strict(),
-    ),
-    rolesSnapshot: z.array(
-      z
-        .object({
-          id: zBundleId,
-          name: zDisplayName,
-          scopeType: z.enum(['tenant', 'store']),
-          isSystemDefault: z.boolean(),
-          permissionIds: z.array(zPermissionId),
-          // A limited role's amounts at this bundle's store, in rupiah; null for a role free of
-          // limits. Absent from an older server, which knows no limits; one from before stock
-          // opname has no `stockLoss`, which then reads as Rp 0 (an owner approves).
-          limits: z
-            .object({
-              priceDrop: zLimitAmount,
-              refund: zLimitAmount,
-              credit: zLimitAmount,
-              stockLoss: zLimitAmount.default(0),
-              advance: zLimitAmount.default(0),
-            })
-            .strict()
-            .nullable()
-            .optional(),
-        })
-        .strict(),
-    ),
-    permissionsSnapshot: z.array(
-      z
-        .object({
-          id: zPermissionId,
-          module: z.string().min(1).max(64),
-          action: z.string().min(1).max(64),
-          scope: z.enum(['tenant', 'store']),
-          isDangerous: z.boolean(),
-          description: z.string().min(1).max(200),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
+        .nullable()
+        .optional(),
+    }),
+  ),
+  permissionsSnapshot: z.array(
+    z.object({
+      id: zPermissionId,
+      module: z.string().min(1).max(64),
+      action: z.string().min(1).max(64),
+      scope: z.enum(['tenant', 'store']),
+      isDangerous: z.boolean(),
+      description: z.string().min(1).max(200),
+    }),
+  ),
+});
 
 export type DeviceBundle = z.infer<typeof DeviceBundleSchema>;
 
@@ -448,16 +448,16 @@ export type PutPinVerifierReq = z.infer<typeof PutPinVerifierReq>;
 /** The highest limit a store can set, in rupiah: the largest price line a servisan takes. */
 export const ROLE_LIMIT_MAX = 1_000_000_000_000;
 const zRoleLimit = z.number().int().min(0).max(ROLE_LIMIT_MAX);
-/** A limited role's amounts at one store, replacing what was there. */
+/** A limited role's amounts at one store: those named are replaced, the others stay. */
 export const PutRoleLimitsReq = z
   .object({
     storeId: z.string().uuid(),
     roleId: z.string().uuid(),
-    priceDrop: zRoleLimit,
-    refund: zRoleLimit,
-    credit: zRoleLimit,
-    stockLoss: zRoleLimit,
-    advance: zRoleLimit,
+    priceDrop: zRoleLimit.optional(),
+    refund: zRoleLimit.optional(),
+    credit: zRoleLimit.optional(),
+    stockLoss: zRoleLimit.optional(),
+    advance: zRoleLimit.optional(),
   })
   .strict();
 export type PutRoleLimitsReq = z.infer<typeof PutRoleLimitsReq>;
@@ -475,14 +475,25 @@ export const CreateRoleReq = z
   .strict();
 export type CreateRoleReq = z.infer<typeof CreateRoleReq>;
 
-/** A store role's name (made roles only), switches, or whether owners' decisions are limited. */
+const zRoleSwitches = z.array(z.string().min(1).max(64)).max(200);
+/**
+ * A store role's name (made roles only), switches, or whether owners' decisions are limited.
+ * `switchOn` and `switchOff` flip only the switches named (@bolusi/modules role-abilities) on the
+ * role as it is now; `permissionIds`, from older apps, replaces the whole list.
+ */
 export const UpdateRoleReq = z
   .object({
     name: zRoleName.optional(),
     permissionIds: z.array(z.string().min(1).max(64)).max(200).optional(),
+    switchOn: zRoleSwitches.optional(),
+    switchOff: zRoleSwitches.optional(),
     limited: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (v) => v.permissionIds === undefined || (v.switchOn === undefined && v.switchOff === undefined),
+    { message: 'either the whole list or the switches flipped', path: ['permissionIds'] },
+  );
 export type UpdateRoleReq = z.infer<typeof UpdateRoleReq>;
 
 // ============ PATCH /v1/tenant/settings (§6.4) ============

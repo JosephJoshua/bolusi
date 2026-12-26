@@ -79,6 +79,13 @@
     "firstSyncInstalling": "Langkah 2/2 · Mengunduh ke komputer ini",
     "firstSyncExplain": "Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti."
   },
+  "clock": {
+    "title": "Jam perangkat ini salah",
+    "fastPhone": "Jam HP ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.",
+    "slowPhone": "Jam HP ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan HP agar pekerjaan bisa disimpan saat internet mati.",
+    "fastComputer": "Jam komputer ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati.",
+    "slowComputer": "Jam komputer ini tertinggal. Sekarang sebenarnya {time} atau lebih. Aktifkan jam otomatis di pengaturan komputer agar pekerjaan bisa disimpan saat internet mati."
+  },
   "updateNeeded": {
     "title": "Perbarui aplikasi",
     "body": "Perangkat lain sudah versi baru. Perbarui aplikasi agar data terbaru masuk.",
