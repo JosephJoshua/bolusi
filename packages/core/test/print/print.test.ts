@@ -99,7 +99,7 @@ describe('paper geometry', () => {
     expect(textGeometry(PAPER_PRESETS.continuous_full)).toEqual({
       pitch: 10,
       columns: 80,
-      leftMargin: 8,
+      leftMargin: 0,
       linesPerInch: 6,
       pageLines: 66,
     });

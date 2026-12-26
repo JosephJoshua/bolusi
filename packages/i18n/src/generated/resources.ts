@@ -132,8 +132,10 @@ const source = {
         PIN_LOCKED: 'PIN terkunci. Minta pemilik membuka atau membuat PIN baru.',
         LAST_ADMIN_PROTECTED: 'Harus selalu ada minimal satu pemilik utama yang aktif.',
         ROLE_IN_USE: 'Jabatan ini masih digunakan karyawan.',
-        CLOCK_AHEAD: 'Jam perangkat terlalu cepat. Aktifkan jam otomatis, lalu coba lagi.',
-        CLOCK_BEHIND: 'Jam perangkat tertinggal. Aktifkan jam otomatis, lalu coba lagi.',
+        CLOCK_AHEAD:
+          'Jam perangkat terlalu cepat. Betulkan jamnya, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
+        CLOCK_BEHIND:
+          'Jam perangkat tertinggal. Betulkan jamnya, lalu coba lagi. Perkiraan jam yang benar ada di Status data.',
         NOT_ON_DEVICE: 'Perlu internet untuk membuka ini.',
         PIN_REFUSED: 'PIN ditolak server.',
         HOME_STORE_ONLY: 'Hanya bisa dilakukan di perangkat toko ini.',
@@ -2915,6 +2917,17 @@ const source = {
         firstSyncInstalling: 'Langkah 2/2 · Mengunduh ke komputer ini',
         firstSyncExplain: 'Mengunduh riwayat toko. Jika terputus, otomatis lanjut nanti.',
       },
+      clock: {
+        title: 'Jam HP salah',
+        fastPhone:
+          'Jam HP ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+        slowPhone:
+          'Jam HP ini tertinggal. Sekarang sebenarnya {time} atau lebih. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+        fastComputer:
+          'Jam komputer ini terlalu cepat. Sekarang sebenarnya sekitar {time}. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+        slowComputer:
+          'Jam komputer ini tertinggal. Sekarang sebenarnya {time} atau lebih. Betulkan jamnya agar pekerjaan bisa disimpan saat internet mati.',
+      },
       updateNeeded: {
         title: 'Perbarui aplikasi',
         body: 'Perangkat lain sudah versi baru. Perbarui aplikasi agar data terbaru masuk.',
@@ -3257,9 +3270,9 @@ export const resources = {
           ROLE_IN_USE:
             'This role is still assigned to users, so it can’t be removed yet. Unassign it from everyone first.',
           CLOCK_AHEAD:
-            'This device’s clock is ahead. Turn on automatic date and time in settings, then try again.',
+            'This device’s clock is ahead. Set it right, then try again. Sync status shows about what time it is.',
           CLOCK_BEHIND:
-            'This device’s date and time are behind. Turn on automatic date and time in settings, then try again.',
+            'This device’s date and time are behind. Set them right, then try again. Sync status shows about what time it is.',
           NOT_ON_DEVICE: 'Needs internet to open this.',
           PIN_REFUSED: 'The server did not accept your PIN.',
           HOME_STORE_ONLY: 'This can only be done on that store’s own devices.',
@@ -6075,6 +6088,17 @@ export const resources = {
           firstSyncInstalling: 'Step 2 of 2 · Downloading and installing on this computer',
           firstSyncExplain:
             'A new computer downloads the store history. If it stops, it picks up where it left off.',
+        },
+        clock: {
+          title: 'This phone’s clock is wrong',
+          fastPhone:
+            'This phone’s clock is fast. It is really about {time}. Set it right so work can be saved while the internet is down.',
+          slowPhone:
+            'This phone’s clock is slow. It is really {time} or later. Set it right so work can be saved while the internet is down.',
+          fastComputer:
+            'This computer’s clock is fast. It is really about {time}. Set it right so work can be saved while the internet is down.',
+          slowComputer:
+            'This computer’s clock is slow. It is really {time} or later. Set it right so work can be saved while the internet is down.',
         },
         updateNeeded: {
           title: 'Update the app',

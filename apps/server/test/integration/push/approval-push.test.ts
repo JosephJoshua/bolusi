@@ -577,10 +577,16 @@ test('a request whose send failed is told by a later sweep once its claim lapses
   await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS - 1));
   expect(port.allSent).toHaveLength(0);
 
+  // A push service that cannot be reached answers with error tickets, not a throw.
+  port.ticketErrors.set(tOwner, 'RequestFailed');
   await sendDueApprovalPushes(sweepAt(now + APPROVAL_PUSH_LEASE_MS));
-  expect(port.allSent.map((m) => m.to)).toEqual([tOwner]);
-  await sendDueApprovalPushes(sweepAt(now + 3 * APPROVAL_PUSH_LEASE_MS));
   expect(port.allSent).toHaveLength(1);
+  port.ticketErrors.delete(tOwner);
+
+  await sendDueApprovalPushes(sweepAt(now + 2 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent.map((m) => m.to)).toEqual([tOwner, tOwner]);
+  await sendDueApprovalPushes(sweepAt(now + 5 * APPROVAL_PUSH_LEASE_MS));
+  expect(port.allSent).toHaveLength(2);
 });
 
 test('an owner who signed out of a shared phone is not told the evening summary there', async () => {

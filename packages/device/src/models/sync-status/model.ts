@@ -24,6 +24,7 @@
  *   - `rejected`       — the server refused these changes; they will never send (05 §8).
  *   - `quarantined`    — changes from another device failed verification and are being withheld.
  *   - `appUpdateNeeded` — another device runs a newer app; its changes wait here until this one updates.
+ *   - `clockWrong`     — this device's clock is off by enough that work is refused without a connection.
  *
  * Each is permanent-until-a-human-acts, and each means data is not where the user thinks it is.
  * Being offline means none of those things: the work is on the device, it is safe, and it will send
@@ -43,12 +44,14 @@ import {
   DEVICE_REVOKED_REASON,
   APP_UPDATE_REQUIRED_ERROR_CODE,
   DEVICE_UNRECOGNISED_REASON,
+  isDeviceClockAhead,
+  isDeviceClockBehind,
   stalenessLevel,
   type StalenessLevel,
   type SyncLoopState,
   type SyncState,
 } from '@bolusi/core';
-import { formatDate, formatRelative, t } from '@bolusi/i18n';
+import { formatDate, formatDateTime, formatRelative, t } from '@bolusi/i18n';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { BannerCause } from '@bolusi/ui';
 
@@ -196,7 +199,8 @@ export type SyncProblem =
   | { readonly kind: 'pushHalted' }
   | { readonly kind: 'rejected'; readonly count: number }
   | { readonly kind: 'quarantined'; readonly count: number }
-  | { readonly kind: 'appUpdateNeeded' };
+  | { readonly kind: 'appUpdateNeeded' }
+  | { readonly kind: 'clockWrong' };
 
 /**
  * The problems, worst first. An empty array is the load-bearing case: it means "nothing is wrong",
@@ -223,7 +227,43 @@ export function syncProblems(input: SyncStatusInput): readonly SyncProblem[] {
   if (!input.state.syncDisabled && input.state.lastSyncError === APP_UPDATE_REQUIRED_ERROR_CODE) {
     problems.push({ kind: 'appUpdateNeeded' });
   }
+  if (clockOff(input) !== null) problems.push({ kind: 'clockWrong' });
   return problems;
+}
+
+/** Which way this device's clock is off, and about what time it is really. */
+export interface ClockOff {
+  readonly fast: boolean;
+  readonly rightNow: number;
+}
+
+/**
+ * This device's clock is off by enough that the command runtime refuses work once the server cannot
+ * be reached (core sync/clock-guard.ts); said while there is still internet, not first when a save
+ * fails. Null while the clock is right.
+ */
+export function clockOff(input: SyncStatusInput): ClockOff | null {
+  const { lastServerTime, lastServerTimeReceivedAt } = input.state;
+  if (lastServerTime === null) return null;
+  if (isDeviceClockBehind(input.state, input.now)) {
+    return { fast: false, rightNow: lastServerTime };
+  }
+  if (lastServerTimeReceivedAt === null || !isDeviceClockAhead(input.state, input.now)) return null;
+  return { fast: true, rightNow: input.now - (lastServerTimeReceivedAt - lastServerTime) };
+}
+
+/** What to do about a clock that is off, or null while it is right or is already the page's answer. */
+export function clockNotice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
+  return syncProblems(input).length === 1 ? null : clockAdvice(input, device);
+}
+
+function clockAdvice(input: SyncStatusInput, device: 'phone' | 'computer'): string | null {
+  const off = clockOff(input);
+  if (off === null) return null;
+  const values = { time: formatDateTime(off.rightNow) };
+  if (device === 'phone')
+    return t(off.fast ? 'sync.clock.fastPhone' : 'sync.clock.slowPhone', values);
+  return t(off.fast ? 'sync.clock.fastComputer' : 'sync.clock.slowComputer', values);
 }
 
 /**
@@ -599,6 +639,9 @@ export function reassuranceMessage(input: SyncStatusInput, device: 'phone' | 'co
     case 'unreached':
       return t(REASSURANCE_KEY[answer.kind]);
     case 'attention':
+      if (answer.problems.every((problem) => problem.kind === 'clockWrong')) {
+        return clockAdvice(input, device) ?? t(REASSURANCE_KEY[answer.kind]);
+      }
       // The count lives on the banner + the section header, not the reassurance (task 144 item 3).
       return t(REASSURANCE_KEY[answer.kind]);
   }
@@ -617,7 +660,7 @@ export function heldForOwner(input: Pick<SyncStatusInput, 'rejected'>): readonly
   return input.rejected.filter((row) => row.rejectionReason === HELD_FOR_OWNER_REASON);
 }
 
-/** Every refused op the listed rows stand for, to mark checked together. */
-export function refusedOpIds(input: Pick<SyncStatusInput, 'rejected'>): readonly string[] {
-  return refusedOps(input).flatMap((row) => [row.opId, ...(row.with ?? [])]);
+/** Every refused op the rows on screen stand for, to mark checked together: never one not yet seen. */
+export function refusedOpIds(shown: readonly RejectedOpRow[]): readonly string[] {
+  return shown.flatMap((row) => [row.opId, ...(row.with ?? [])]);
 }

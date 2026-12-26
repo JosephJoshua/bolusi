@@ -82,7 +82,7 @@ import {
   type PUSH_CATEGORIES,
   type OutgoingPush,
 } from './payload.js';
-import type { PushPort } from './port.js';
+import type { PushPort, PushTicket } from './port.js';
 import { invalidateFromTickets, scheduleReceiptPoll, type ReceiptScheduler } from './receipts.js';
 import { PERM } from '../identity/permissions.js';
 import { personalDeviceReadSet } from '../sync/read-set.js';
@@ -212,10 +212,22 @@ function outgoing(
   }));
 }
 
+/** Errors that say the same however often the message is sent: a gone token, or an unfit message. */
+const NEVER_DELIVERED: ReadonlySet<string | undefined> = new Set([
+  'DeviceNotRegistered',
+  'MessageTooBig',
+  'NotWebPush',
+  'WebPushOff',
+]);
+
+const mayGoLater = (ticket: PushTicket): boolean =>
+  ticket.status === 'error' && !NEVER_DELIVERED.has(ticket.error);
+
 /**
  * Dispatch a set of messages post-commit, fire-and-forget (api/04-push §6). Sends, invalidates dead
  * tokens from tickets immediately, and schedules the delayed receipt poll. Any throw is caught and
- * logged — it NEVER propagates to the triggering request.
+ * logged — it NEVER propagates to the triggering request. False when it reached nobody and may still:
+ * a service that could not be reached answers with error tickets, not a throw.
  */
 async function dispatch(
   deps: PushDeliveryDeps,
@@ -248,7 +260,7 @@ async function dispatch(
       error: err instanceof Error ? err.message : String(err),
     });
   }
-  return true;
+  return tickets.some(({ status }) => status === 'ok') || !tickets.some(mayGoLater);
 }
 
 /**

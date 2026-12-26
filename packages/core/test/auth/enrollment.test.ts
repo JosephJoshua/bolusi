@@ -922,13 +922,13 @@ describe('re-enrolling a phone that still holds unsynced changes', () => {
     expect(await readHeldPhone(f.db)).toEqual({
       storeId: f.params.storeId,
       storeName: 'Toko Jayapura',
-      // Sync is off (the server forgot the phone), so there is no registration to replace.
-      replacesDeviceId: null,
+      // The server stopped recognising the phone, but its old registration may still stand there.
+      replacesDeviceId: oldDeviceId,
       unsynced: [{ userId: f.ownerId, name: 'Ocep', count: 1, types: ['auth.pin_locked_out'] }],
       pendingMedia: 0,
     });
-    await sql`UPDATE sync_state SET sync_disabled = 0, sync_disabled_reason = NULL`.execute(f.db);
-    expect((await readHeldPhone(f.db))?.replacesDeviceId).toBe(oldDeviceId);
+    await sql`UPDATE sync_state SET sync_disabled_reason = 'device_revoked'`.execute(f.db);
+    expect((await readHeldPhone(f.db))?.replacesDeviceId).toBeNull();
   });
 
   it('moves media refs and not-yet-uploaded photos to the new device', async () => {
@@ -1052,4 +1052,22 @@ describe('re-enrolling a phone that still holds unsynced changes', () => {
     expect(f.transport.calls.at(-1)!.body.replacesDeviceId).toBe(oldDeviceId);
     expect(f.transport.calls[0]!.body).not.toHaveProperty('replacesDeviceId');
   });
+
+  it.each(['NOT_FOUND', 'PERMISSION_DENIED'])(
+    'registers a phone the server forgot even when the old registration cannot be ended (%s)',
+    async (code) => {
+      const { f, oldDeviceId } = await enrolledWithBacklog(48);
+      fx = f;
+      const real = f.transport.enroll.bind(f.transport);
+      f.deps.transport.enroll = (session, key, body) =>
+        body.replacesDeviceId === undefined
+          ? real(session, key, body)
+          : Promise.reject(Object.assign(new Error('no'), { code }));
+      const params = { ...f.params, replacesDeviceId: oldDeviceId };
+      // A working registration is never left standing beside the new one.
+      await expect(runEnrollment(f.deps, params)).rejects.toMatchObject({ code });
+      const again = await runEnrollment(f.deps, { ...params, oldRegistrationLost: true });
+      expect(again.deviceId).not.toBe(oldDeviceId);
+    },
+  );
 });

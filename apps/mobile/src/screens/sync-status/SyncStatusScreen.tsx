@@ -71,6 +71,7 @@ import {
   manualSyncErrorShown,
   mediaQueue,
   reassuranceMessage,
+  clockNotice,
   refusedOpIds,
   refusedOps,
   relativeLabel,
@@ -137,6 +138,7 @@ export function SyncStatusScreen({
   const queue = mediaQueue(input);
   const problems = syncProblems(input);
   const manualError = manualSyncErrorShown(input);
+  const clock = clockNotice(input, 'phone');
   const updateNeeded = problems.some((problem) => problem.kind === 'appUpdateNeeded');
   // The header chip is the five-state, media-blind verdict (design-system §8.1). The headline is that
   // verdict PLUS the `photosPending` distinction the chip cannot carry (task 147).
@@ -169,6 +171,7 @@ export function SyncStatusScreen({
     );
   };
   const refused = refusedOps(input);
+  const shownRefused = refused.slice(0, rejectedShown);
   const held = heldForOwner(input);
   const rejectedHidden = refused.length - rejectedShown;
   // One filled action (design guide §2): checking refused changes when there are some, sending when
@@ -177,7 +180,7 @@ export function SyncStatusScreen({
   const lead = syncLead(input, onMarkRejectedHandled !== undefined);
   // Only refusals are checked off here: held work leaves the list by itself once the owner decides,
   // synced if taken in, refused if turned down.
-  const markHandled = (): void => onMarkRejectedHandled?.(refusedOpIds(input));
+  const markHandled = (): void => onMarkRejectedHandled?.(refusedOpIds(shownRefused));
   const { icon, tone } = HERO[titleState];
 
   return (
@@ -415,6 +418,13 @@ export function SyncStatusScreen({
         </View>
       ) : null}
 
+      {clock === null ? null : (
+        <View style={styles.section} testID="sync-clock">
+          <Text style={styles.sectionTitle}>{t('sync.clock.title')}</Text>
+          <Text style={styles.sectionText}>{clock}</Text>
+        </View>
+      )}
+
       {updateNeeded ? (
         <View style={styles.section} testID="sync-update-needed">
           <Text style={styles.sectionTitle}>{t('sync.updateNeeded.title')}</Text>
@@ -455,7 +465,7 @@ export function SyncStatusScreen({
             {t('sync.rejected.title', { count: refused.length })}
           </Text>
           <OpRows
-            rows={refused.slice(0, rejectedShown)}
+            rows={shownRefused}
             now={input.now}
             held={false}
             onOpen={onOpenRejected}

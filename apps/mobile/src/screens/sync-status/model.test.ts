@@ -6,6 +6,7 @@
 //
 // Boundary ages are computed from the EXPORTED 03 §8 constants; there is no numeric age literal in
 // this file (this task's acceptance says so explicitly).
+import { formatDateTime } from '@bolusi/i18n';
 import { selectBanner } from '@bolusi/ui';
 import { describe, expect, test } from 'vitest';
 
@@ -37,6 +38,9 @@ import {
   syncProblems,
   SYNC_TITLE_KEY,
   syncTitleState,
+  clockNotice,
+  clockOff,
+  reassuranceMessage,
   type MediaRow,
   type RejectedOpRow,
   type SyncStatusInput,
@@ -523,6 +527,35 @@ describe('a change from a newer app', () => {
     // A network failure is not a version problem, and a successful pull clears the code.
     expect(syncProblems(input({ state: state({ lastSyncError: 'NETWORK' }) }))).toEqual([]);
     expect(syncProblems(input({ state: state({ lastSyncError: null }) }))).toEqual([]);
+  });
+});
+
+describe('a clock that is off', () => {
+  const HOUR = 3_600_000;
+
+  test('is said while there is still internet, with about the right time', () => {
+    const fast = input({
+      state: state({ lastServerTime: NOW - 3 * HOUR, lastServerTimeReceivedAt: NOW }),
+      now: NOW + 60_000,
+    });
+    expect(syncChipState(fast)).toBe('attention');
+    expect(clockOff(fast)).toEqual({ fast: true, rightNow: NOW - 3 * HOUR + 60_000 });
+    expect(reassuranceMessage(fast, 'phone')).toContain(formatDateTime(NOW - 3 * HOUR + 60_000));
+    // The page's own answer says it, so no second line does.
+    expect(clockNotice(fast, 'phone')).toBeNull();
+  });
+
+  test('is said beside another problem, and a clock set right again is not', () => {
+    const both = input({
+      state: state({
+        lastServerTime: NOW - 3 * HOUR,
+        lastServerTimeReceivedAt: NOW,
+        lastSyncError: 'APP_UPDATE_REQUIRED',
+      }),
+    });
+    expect(clockNotice(both, 'computer')).toContain(formatDateTime(NOW - 3 * HOUR));
+    expect(clockOff({ ...both, now: NOW - 3 * HOUR + 60_000 })).toBeNull();
+    expect(clockOff(input({ now: NOW - 48 * HOUR }))).toEqual({ fast: false, rightNow: NOW });
   });
 });
 

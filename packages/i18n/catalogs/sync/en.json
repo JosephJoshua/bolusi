@@ -79,6 +79,13 @@
     "firstSyncInstalling": "Step 2 of 2 · Downloading and installing on this computer",
     "firstSyncExplain": "A new computer downloads the store history. If it stops, it picks up where it left off."
   },
+  "clock": {
+    "title": "This phone’s clock is wrong",
+    "fastPhone": "This phone’s clock is fast. It is really about {time}. Set it right so work can be saved while the internet is down.",
+    "slowPhone": "This phone’s clock is slow. It is really {time} or later. Set it right so work can be saved while the internet is down.",
+    "fastComputer": "This computer’s clock is fast. It is really about {time}. Set it right so work can be saved while the internet is down.",
+    "slowComputer": "This computer’s clock is slow. It is really {time} or later. Set it right so work can be saved while the internet is down."
+  },
   "updateNeeded": {
     "title": "Update the app",
     "body": "Another device runs a newer version. New data from other devices waits until this app is updated. Changes made here still sync.",

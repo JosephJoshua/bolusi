@@ -272,105 +272,95 @@ export function keepsCounter(kind: StoreKind): boolean {
 const zLimitAmount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 /**
- * The bundle's PIN verifier — structural shape only (see the section note). `.strict()` rejects a
- * mis-shaped verifier; the §5.3 value bounds are re-checked by `assertVerifierInBounds` on the device.
+ * The bundle's PIN verifier — structural shape only (see the section note). The §5.3 value bounds
+ * are re-checked by `assertVerifierInBounds` on the device.
  */
-const BundlePinVerifierSchema = z
-  .object({
-    algorithm: z.string(),
-    saltB64: z.string(),
-    mKiB: z.number().int(),
-    t: z.number().int(),
-    p: z.number().int(),
-    hashB64: z.string(),
-    asOf: CanonicalRefSchema,
-  })
-  .strict();
+const BundlePinVerifierSchema = z.object({
+  algorithm: z.string(),
+  saltB64: z.string(),
+  mKiB: z.number().int(),
+  t: z.number().int(),
+  p: z.number().int(),
+  hashB64: z.string(),
+  asOf: z.object(CanonicalRefSchema.shape),
+});
 
 /** A time someone did not work at a store: from when they left until they were back, or null. */
-export const StaffAwaySchema = z
-  .object({ from: z.number().int(), to: z.number().int().nullable() })
-  .strict();
+export const StaffAwaySchema = z.object({
+  from: z.number().int(),
+  to: z.number().int().nullable(),
+});
 export type StaffAway = z.infer<typeof StaffAwaySchema>;
 
-export const DeviceBundleSchema = z
-  .object({
-    tenant: z.object({ id: zBundleId, name: zDisplayName }).strict(),
-    // `kind` is optional so a device still applies a bundle from an older server: absent is a shop.
-    store: z
-      .object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() })
-      .strict(),
-    // Every store of the business, by name: an owner picks which stores share a central payment
-    // method from any device. Optional so a device still applies a bundle from an older server.
-    stores: z
-      .array(
-        z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }).strict(),
-      )
-      .max(500)
-      .optional(),
-    // idleLockSeconds: integer seconds, NO range bound — the [60,3600] range is owned by the
-    // device-side clamp (`applyBundle` → clampIdleLockSeconds), which swallows out-of-range values
-    // rather than rejecting the bundle over them (§6.4). `.int()` only: the server always truncates.
-    settings: z.object({ idleLockSeconds: z.number().int() }).strict(),
-    // Whose own device this is: only they sign in on it. Null or absent for a shared device.
-    personalUserId: zBundleId.nullable().optional(),
-    // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
-    pinHolders: z.array(zBundleId).optional(),
-    users: z.array(
-      z
+/**
+ * Tolerant like every answer the server gives (sync.ts): a device keeps syncing through a field its
+ * app does not know yet, so a newer server never stops an app that has not been updated.
+ */
+export const DeviceBundleSchema = z.object({
+  tenant: z.object({ id: zBundleId, name: zDisplayName }),
+  // `kind` is optional so a device still applies a bundle from an older server: absent is a shop.
+  store: z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }),
+  // Every store of the business, by name: an owner picks which stores share a central payment
+  // method from any device. Optional so a device still applies a bundle from an older server.
+  stores: z
+    .array(z.object({ id: zBundleId, name: zDisplayName, kind: StoreKindSchema.optional() }))
+    .max(500)
+    .optional(),
+  // idleLockSeconds: integer seconds, NO range bound — the [60,3600] range is owned by the
+  // device-side clamp (`applyBundle` → clampIdleLockSeconds), which swallows out-of-range values
+  // rather than rejecting the bundle over them (§6.4). `.int()` only: the server always truncates.
+  settings: z.object({ idleLockSeconds: z.number().int() }),
+  // Whose own device this is: only they sign in on it. Null or absent for a shared device.
+  personalUserId: zBundleId.nullable().optional(),
+  // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
+  pinHolders: z.array(zBundleId).optional(),
+  users: z.array(
+    z.object({
+      id: zBundleId,
+      name: z.string().min(1).max(64), // §5.4 user-name bound, applied verbatim
+      photoMediaId: zBundleId.nullable(),
+      status: z.enum(['active', 'deactivated']),
+      grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() })),
+      pinVerifier: BundlePinVerifierSchema.nullable(),
+      // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
+      away: z.array(StaffAwaySchema).optional(),
+      // The last moment they also worked at another store; null while they still do.
+      elsewhereUntil: z.number().int().nullable().optional(),
+    }),
+  ),
+  rolesSnapshot: z.array(
+    z.object({
+      id: zBundleId,
+      name: zDisplayName,
+      scopeType: z.enum(['tenant', 'store']),
+      isSystemDefault: z.boolean(),
+      permissionIds: z.array(zPermissionId),
+      // A limited role's amounts at this bundle's store, in rupiah; null for a role free of
+      // limits. Absent from an older server, which knows no limits; one from before stock
+      // opname has no `stockLoss`, which then reads as Rp 0 (an owner approves).
+      limits: z
         .object({
-          id: zBundleId,
-          name: z.string().min(1).max(64), // §5.4 user-name bound, applied verbatim
-          photoMediaId: zBundleId.nullable(),
-          status: z.enum(['active', 'deactivated']),
-          grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() }).strict()),
-          pinVerifier: BundlePinVerifierSchema.nullable(),
-          // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
-          away: z.array(StaffAwaySchema).optional(),
-          // The last moment they also worked at another store; null while they still do.
-          elsewhereUntil: z.number().int().nullable().optional(),
+          priceDrop: zLimitAmount,
+          refund: zLimitAmount,
+          credit: zLimitAmount,
+          stockLoss: zLimitAmount.default(0),
+          advance: zLimitAmount.default(0),
         })
-        .strict(),
-    ),
-    rolesSnapshot: z.array(
-      z
-        .object({
-          id: zBundleId,
-          name: zDisplayName,
-          scopeType: z.enum(['tenant', 'store']),
-          isSystemDefault: z.boolean(),
-          permissionIds: z.array(zPermissionId),
-          // A limited role's amounts at this bundle's store, in rupiah; null for a role free of
-          // limits. Absent from an older server, which knows no limits; one from before stock
-          // opname has no `stockLoss`, which then reads as Rp 0 (an owner approves).
-          limits: z
-            .object({
-              priceDrop: zLimitAmount,
-              refund: zLimitAmount,
-              credit: zLimitAmount,
-              stockLoss: zLimitAmount.default(0),
-              advance: zLimitAmount.default(0),
-            })
-            .strict()
-            .nullable()
-            .optional(),
-        })
-        .strict(),
-    ),
-    permissionsSnapshot: z.array(
-      z
-        .object({
-          id: zPermissionId,
-          module: z.string().min(1).max(64),
-          action: z.string().min(1).max(64),
-          scope: z.enum(['tenant', 'store']),
-          isDangerous: z.boolean(),
-          description: z.string().min(1).max(200),
-        })
-        .strict(),
-    ),
-  })
-  .strict();
+        .nullable()
+        .optional(),
+    }),
+  ),
+  permissionsSnapshot: z.array(
+    z.object({
+      id: zPermissionId,
+      module: z.string().min(1).max(64),
+      action: z.string().min(1).max(64),
+      scope: z.enum(['tenant', 'store']),
+      isDangerous: z.boolean(),
+      description: z.string().min(1).max(200),
+    }),
+  ),
+});
 
 export type DeviceBundle = z.infer<typeof DeviceBundleSchema>;
 

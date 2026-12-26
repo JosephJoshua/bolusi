@@ -5,35 +5,31 @@ import { z } from 'zod';
 
 import { zUuid } from './primitives.js';
 
-export const AutomaticMessagesRes = z
-  .object({
-    /** The store's connected number, digits only; null when none is connected. */
-    phoneNumber: z.string().nullable(),
-    /** WhatsApp accepts messages from it now. */
-    connected: z.boolean(),
-    /** Messages sent since the month began, and their estimated cost in rupiah. */
-    messages: z.number().int(),
-    spent: z.number().int(),
-    /** What one more message is estimated to cost. */
-    nextCost: z.number().int(),
-  })
-  .strict();
+export const AutomaticMessagesRes = z.object({
+  /** The store's connected number, digits only; null when none is connected. */
+  phoneNumber: z.string().nullable(),
+  /** WhatsApp accepts messages from it now. */
+  connected: z.boolean(),
+  /** Messages sent since the month began, and their estimated cost in rupiah. */
+  messages: z.number().int(),
+  spent: z.number().int(),
+  /** What one more message is estimated to cost. */
+  nextCost: z.number().int(),
+});
 export type AutomaticMessagesRes = z.infer<typeof AutomaticMessagesRes>;
 
-export const CustomerReply = z
-  .object({
-    id: z.string(),
-    /** WhatsApp's own word for what was sent: text, image, audio... */
-    kind: z.string(),
-    /** The text, a caption or a file's name; empty when it has none. */
-    words: z.string(),
-    sentAt: z.number().int(),
-  })
-  .strict();
+export const CustomerReply = z.object({
+  id: z.string(),
+  /** WhatsApp's own word for what was sent: text, image, audio... */
+  kind: z.string(),
+  /** The text, a caption or a file's name; empty when it has none. */
+  words: z.string(),
+  sentAt: z.number().int(),
+});
 export type CustomerReply = z.infer<typeof CustomerReply>;
 
 /** Oldest first. */
-export const CustomerRepliesRes = z.object({ replies: z.array(CustomerReply) }).strict();
+export const CustomerRepliesRes = z.object({ replies: z.array(CustomerReply) });
 export type CustomerRepliesRes = z.infer<typeof CustomerRepliesRes>;
 
 /**
@@ -42,41 +38,38 @@ export type CustomerRepliesRes = z.infer<typeof CustomerRepliesRes>;
  */
 export const WHATSAPP_LINK_STEPS = ['address', 'key', 'linked'] as const;
 
-export const zWhatsAppNumber = z
-  .object({
-    id: zUuid,
-    /** Country code first, digits only. */
-    phoneNumber: z.string(),
-    step: z.enum(WHATSAPP_LINK_STEPS),
-    /** What is typed at the partner, until the number is linked. */
-    setup: z.object({ address: z.string(), verifyToken: z.string() }).strict().nullable(),
-    /** Another number's messages arrived instead: the wrong one was typed or chosen. */
-    otherNumber: z.string().nullable(),
-    /** A linked number still sends and receives. */
-    healthy: z.boolean(),
-    /**
-     * Whose it is: the store's, the own WhatsApp of the person asking, or that of another owner. Only
-     * its person reads the chats of one that is not the store's.
-     */
-    whose: z.enum(['store', 'mine', 'colleague']),
-    /** The other owner's name; null unless it is theirs. */
-    personName: z.string().nullable(),
-    /** The other stores that send from it too. */
-    otherStores: z.array(z.string()),
-  })
-  .strict();
+export const zWhatsAppNumber = z.object({
+  id: zUuid,
+  /** Country code first, digits only. */
+  phoneNumber: z.string(),
+  step: z.enum(WHATSAPP_LINK_STEPS),
+  /** What is typed at the partner, until the number is linked. */
+  setup: z.object({ address: z.string(), verifyToken: z.string() }).nullable(),
+  /** Another number's messages arrived instead: the wrong one was typed or chosen. */
+  otherNumber: z.string().nullable(),
+  /** A linked number still sends and receives. */
+  healthy: z.boolean(),
+  /**
+   * Whose it is: the store's, the own WhatsApp of the person asking, or that of another owner. Only
+   * its person reads the chats of one that is not the store's.
+   */
+  whose: z.enum(['store', 'mine', 'colleague']),
+  /** The other owner's name; null unless it is theirs. */
+  personName: z.string().nullable(),
+  /** The other stores that send from it too. */
+  otherStores: z.array(z.string()),
+});
 export type WhatsAppNumber = z.infer<typeof zWhatsAppNumber>;
 
 /** The asker's own WhatsApp, linked for other stores, which this one could send from too. */
-export const zOwnWhatsApp = z
-  .object({ phoneNumber: z.string(), stores: z.array(z.string()) })
-  .strict();
+export const zOwnWhatsApp = z.object({ phoneNumber: z.string(), stores: z.array(z.string()) });
 export type OwnWhatsApp = z.infer<typeof zOwnWhatsApp>;
 
 /** The number a store sends from; null when none is linked or being linked. */
-export const zWhatsAppNumberRes = z
-  .object({ number: zWhatsAppNumber.nullable(), own: zOwnWhatsApp.nullable() })
-  .strict();
+export const zWhatsAppNumberRes = z.object({
+  number: zWhatsAppNumber.nullable(),
+  own: zOwnWhatsApp.nullable(),
+});
 
 export const zWhatsAppNumberBody = z
   .object({

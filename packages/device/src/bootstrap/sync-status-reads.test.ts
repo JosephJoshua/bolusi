@@ -155,6 +155,18 @@ test('only the person whose change was refused is asked about it, and nobody whi
   expect((await readSyncStatusRows(db.db, {}, null)).rejected).toEqual([]);
 });
 
+test('a refused sign-in is no change to redo, so it is not listed', async () => {
+  const { userId, ids } = await refuseTwo(4408);
+  await db.db
+    .updateTable('operations')
+    .set({ type: 'auth.user_switched' })
+    .where('id', '=', ids[0]!)
+    .execute();
+  expect((await readSyncStatusRows(db.db, {}, userId)).rejected.map((row) => row.opId)).toEqual([
+    ids[1],
+  ]);
+});
+
 test('a refusal marked handled stops asking, and only its maker can mark it', async () => {
   const { userId, ids } = await refuseTwo(4403);
 
@@ -350,7 +362,7 @@ test('a refused intake is one row that says whose it was, with the reason of its
   ]);
   expect(reads.rejected[1]!.rejectionReason).toBe('TIMESTAMP_AHEAD');
 
-  await markRejectionsHandled(db, maker, refusedOpIds(reads), 10);
+  await markRejectionsHandled(db, maker, refusedOpIds(refusedOps(reads)), 10);
   expect((await readSyncStatusRows(db.db, REPAIR_REJECTED_SUBJECTS, maker)).rejected).toEqual([]);
 });
 

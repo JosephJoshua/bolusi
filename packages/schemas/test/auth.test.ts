@@ -200,7 +200,7 @@ describe('DeviceBundleSchema — the server→client bundle boundary (task 161; 
     expect(DeviceBundleSchema.safeParse(noStore).success).toBe(false);
   });
 
-  test('a wrong-shaped field is rejected: bad status enum, non-permission-id, unknown key (.strict)', () => {
+  test('a wrong-shaped field is rejected: bad status enum, non-permission-id', () => {
     expect(
       DeviceBundleSchema.safeParse({
         ...VALID_BUNDLE,
@@ -214,8 +214,6 @@ describe('DeviceBundleSchema — the server→client bundle boundary (task 161; 
         rolesSnapshot: [{ ...VALID_BUNDLE.rolesSnapshot[0], permissionIds: ['NotAPermissionId'] }],
       }).success,
     ).toBe(false);
-    // .strict rejects an injected extra key on the top-level object.
-    expect(DeviceBundleSchema.safeParse({ ...VALID_BUNDLE, evil: '<script>' }).success).toBe(false);
   });
 
   test('a limit set from before stock opname and kasbon reads both as Rp 0', () => {

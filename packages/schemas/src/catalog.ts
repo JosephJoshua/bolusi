@@ -50,7 +50,7 @@ export const zPhoneSpecs = z.partialRecord(
 );
 export type PhoneSpecs = Partial<Record<PhoneSpecKey, string>>;
 
-export const zPhoneModel = z.strictObject({
+export const zPhoneModel = z.object({
   id: z.number().int().positive(),
   brand: z.string().min(1),
   name: z.string().min(1),
@@ -68,7 +68,7 @@ export const zPhoneModel = z.strictObject({
 });
 export type PhoneModel = z.infer<typeof zPhoneModel>;
 
-export const zPhoneCatalogPage = z.strictObject({
+export const zPhoneCatalogPage = z.object({
   models: z.array(zPhoneModel),
   /** True when more rows follow this page. */
   more: z.boolean(),

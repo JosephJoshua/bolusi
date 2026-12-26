@@ -21,6 +21,7 @@ import {
   markRejectionsHandled as markHandled,
   pendingMediaCount,
   pendingOperationCount,
+  SIGN_IN_OP_TYPES,
 } from '@bolusi/core';
 import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
@@ -39,7 +40,7 @@ import type {
  * into memory to draw a list nobody scrolls past the top of. Newest first, so the cap drops the
  * oldest rather than hiding what just happened.
  */
-export const REJECTED_LIST_LIMIT = 50;
+export const REJECTED_LIST_LIMIT = 500;
 
 /**
  * Cap on the media queue, for the reason the rejected list has one.
@@ -159,6 +160,8 @@ export async function readSyncStatusRows(
           ])
           .where('syncStatus', '=', 'rejected')
           .where('userId', '=', userId)
+          // Who signed in and out is no work of theirs: there is nothing to redo.
+          .where('type', 'not in', SIGN_IN_OP_TYPES)
           // Marked handled by its maker (`markRejectionsHandled`): it no longer asks for attention.
           .where('rejectionHandledAt', 'is', null)
           .orderBy('timestampMs', 'desc')
