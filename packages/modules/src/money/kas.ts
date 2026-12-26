@@ -30,7 +30,7 @@ import {
   SYSTEM_ACCOUNT,
   type CategoryKind,
 } from './constants.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { BOOK_DIRECTION, isBookKind } from './books.js';
 import { isOpenCheck, type NextCounter } from './count-checks.js';
 import type { PaymentInput } from './commands.js';
@@ -636,6 +636,8 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   [BANK_FEE_KIND]: 'money.fee.title',
   bank_moved: 'money.moveKind.fromBank',
   bank_charged: 'money.moveKind.bankCharge',
+  [OWNER_MONEY_KIND.withdrawal]: 'money.moveKind.ownerOut',
+  [OWNER_MONEY_KIND.float]: 'money.moveKind.ownerIn',
 };
 
 /** The record's own name over it while it is only being read. */
@@ -875,6 +877,7 @@ export function historyLine(
           entry.kind === 'deposit_loss_recorded' ||
           isBankFee(entry) ||
           (entry.kind as string) === 'bank_charged' ||
+          (entry.kind as string) === OWNER_MONEY_KIND.withdrawal ||
           (isBookKind(entry.kind) && BOOK_DIRECTION[entry.kind] === 'out')
         ? -entry.amount
         : entry.amount;

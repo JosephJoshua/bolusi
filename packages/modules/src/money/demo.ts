@@ -28,7 +28,7 @@ import {
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
 import { feeOn, QRIS_FEES, withRate, type MethodFee, type Rate } from './bank-fees.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, isOwnerMoney, OWNER_MONEY_KIND } from './bank-moves.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
@@ -1216,6 +1216,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }
     if (e.toAccount === ref) return e.amount;
     if (e.account !== ref) return 0;
+    if ((e.kind as string) === OWNER_MONEY_KIND.float) return e.amount;
     if (e.subKind === FROM_BANK || isBankMove(e.kind)) return -e.amount;
     if (e.kind === 'payment_received') return e.amount;
     if (e.kind === 'refund_paid' || e.kind === 'deposit_loss_recorded') return -e.amount;
@@ -1836,6 +1837,21 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       switch (name) {
         case 'moveCash': {
           const asked = input['entryId'];
+          const through = String(input['drawer'] ?? CASH_ACCOUNT);
+          const moved = String(input['kind']);
+          // As the command: the owner's own money through a bank is in the owners' book.
+          if (isOwnerMoney(moved) && !drawerRows.some((row) => row.ref === through)) {
+            const entryId = add({
+              ...(typeof asked === 'string' ? { id: asked } : {}),
+              kind: OWNER_MONEY_KIND[moved] as unknown as EntryKind,
+              amount: Number(input['amount']),
+              account: through,
+              documentLabel: String(input['reason']),
+              ownersOnly: true,
+              ...recordTimes(clock.tick(), input['on'] as string | null | undefined),
+            });
+            return Promise.resolve({ entryId });
+          }
           const entryId = add({
             ...(typeof asked === 'string' ? { id: asked } : {}),
             kind: 'cash_moved',

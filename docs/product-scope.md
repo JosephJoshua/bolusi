@@ -2218,6 +2218,9 @@ Agreed with the owner, who should not have to type what a bank keeps.
 ## Moving money out of an account (2026-12-24)
 
 Only owners record it (Joseph, 2026-12-24): whoever may record bank account money.
+The owner's own money through a bank ("Modal dari pemilik", "Diambil pemilik") is kept in the owners' book too,
+so no store device holds it (2026-12-26). Costs and other income through a bank stay in the store's
+book, where repairs, returns and Biaya rutin look for them; only those who may record it are shown them.
 
 - "Pindah dari rekening" in Uang keluar/masuk: from any of the store's QRIS, card machine or bank
   accounts, into a drawer of the store or another of its bank accounts. An amount, and what the bank

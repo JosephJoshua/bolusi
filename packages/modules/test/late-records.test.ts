@@ -51,8 +51,8 @@ test('through a bank account: the entry and its lines stand on the day named, an
   expect(entry!.id).toBe(entryId);
   expect(storeDayOf(entry!.createdAt)).toBe(on);
   expect(storeDayOf(entry!.recordedAt)).toBe(w.today);
-  await w.owner('voidCashMove', { entryId, reason: 'Salah' });
-  const lines = await w.harness.db.selectFrom('moneyLines').select('at').execute();
+  await w.owner('voidBankMove', { entryId, reason: 'Salah' });
+  const lines = await w.harness.db.selectFrom('moneyOwnerLines').select('at').execute();
   expect(lines).toHaveLength(4);
   expect(new Set(lines.map((line) => storeDayOf(Number(line.at))))).toEqual(new Set([on]));
 });

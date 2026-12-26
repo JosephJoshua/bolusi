@@ -4,8 +4,14 @@
 import { afterEach, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 
+import type { MoneyEntryRow } from '../src/money/queries.js';
+import { BUILT_IN_CATEGORY_LISTS, historyLine } from '../src/money/kas.js';
+import { storeMoneyIn, type StatementReads } from '../src/money/statement-claims.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+initI18n({ locale: 'id' });
 
 let h: RepairHarness | null = null;
 afterEach(async () => {
@@ -98,4 +104,51 @@ test('only an owner moves it', async () => {
     );
   }
   expect(await w.held('cash', w.bca)).toStrictEqual([0, 0]);
+});
+
+test('the owner’s own money through a bank: Riwayat names it, the statement finds it, a cancel empties it', async () => {
+  const w = await world(8406);
+  const own = (kind: string, amount: number) =>
+    w.harness.money(
+      'moveCash',
+      { kind, amount, reason: 'Keluarga', drawer: w.bca },
+      w.harness.ownerId,
+    ) as Promise<{ entryId: string }>;
+  const into = await own('float', 900_000);
+  const out = await own('withdrawal', 400_000);
+  expect(await w.held(w.bca, 'owner_capital', 'owner_draw')).toStrictEqual([
+    500_000, -900_000, 400_000,
+  ]);
+
+  const days = { from: 0, to: w.harness.now() + 1 };
+  const { rows } = await w.harness.moneyQuery('moneyEntries', days, w.harness.ownerId);
+  const lines = (rows as MoneyEntryRow[]).map((row) => {
+    const line = historyLine(row, [], [], BUILT_IN_CATEGORY_LISTS);
+    return [row.id, line.label, line.signed, line.neutral, line.details.includes('Keluarga')];
+  });
+  expect(lines).toHaveLength(2);
+  expect(lines).toContainEqual([into.entryId, 'money.moveKind.ownerIn', 900_000, false, true]);
+  expect(lines).toContainEqual([out.entryId, 'money.moveKind.ownerOut', -400_000, false, true]);
+  // No one below an owner is shown either.
+  expect(
+    (await w.harness.moneyQuery('moneyEntries', days, w.harness.managerId)).rows,
+  ).toStrictEqual([]);
+
+  const reads = {
+    query: (name: string, input: object) =>
+      w.harness.moneyQuery(name as never, input as never, w.harness.ownerId),
+    hasPermission: () => true,
+  } as unknown as StatementReads;
+  const { others } = await storeMoneyIn(reads, {
+    bankId: w.bca.slice('account:'.length),
+    qrisIds: [],
+    from: 0,
+    before: days.to,
+  });
+  expect(others.map(({ id }) => id)).toStrictEqual([into.entryId]);
+
+  for (const { entryId } of [into, out]) {
+    await w.harness.money('voidBankMove', { entryId, reason: 'Salah' }, w.harness.ownerId);
+  }
+  expect(await w.held(w.bca, 'owner_capital', 'owner_draw')).toStrictEqual([0, 0, 0]);
 });

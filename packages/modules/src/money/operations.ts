@@ -83,6 +83,8 @@ import {
   bankMovedApplier,
   bankMovedPayload,
   bankMovedPayloadV1,
+  ownerMoneyMovedApplier,
+  ownerMoneyMovedPayload,
 } from './bank-moves.js';
 import { bookRecordedPayload, bookRecordedPayloadV1, bookRecordedPayloadV2 } from './books.js';
 import { zCostMonths } from './cost-months.js';
@@ -94,6 +96,7 @@ import {
   bankChargedRule,
   bankMoveVoidedRule,
   bankMovedRule,
+  ownerMoneyMovedRule,
   bookVoidedRule,
   loanDueSetRule,
   categoriesChangedRule,
@@ -736,6 +739,16 @@ export function createMoneyOperations(
       reversal: 'Cancelled by money.bank_move_voided.',
       apply: bankMovedApplier,
       rule: bankMovedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
+    [MONEY_OP.ownerMoneyMoved]: {
+      schemaVersion: 1,
+      payload: ownerMoneyMovedPayload,
+      reversal: 'Cancelled by money.bank_move_voided.',
+      apply: ownerMoneyMovedApplier,
+      rule: ownerMoneyMovedRule,
       permission: MONEY_PERMISSION.recordAccountMoney,
       read: MONEY_PERMISSION.recordAccountMoney,
       entityType: MONEY_OWNER_ENTRY_ENTITY,

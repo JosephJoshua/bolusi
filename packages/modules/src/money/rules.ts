@@ -3776,6 +3776,20 @@ export const bankMovedRule: Rule = async (op, ctx) => {
   }
 };
 
+/** The owner's own money through one of the store's bank accounts. */
+export const ownerMoneyMovedRule: Rule = async (op, ctx) => {
+  await requireFreshEntry(ctx.db, op);
+  const { kind, account, on } = payloadOf<{ kind: string; account: string; on: string | null }>(op);
+  // QRIS and card machines only take customers' payments, and a drawer's cash is a cash move.
+  if ((await requireAccountUsed(ctx, op, account)) !== 'transfer') {
+    throw refuse('accountNotUsable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'account', issue: `${kind} goes through a bank account`, account },
+    });
+  }
+  await requireLateDay(ctx, op, on);
+};
+
 /** A charge stands only with its move, from the same command (`bankChargeUnit`). */
 export const bankChargedRule: Rule = async (op, ctx) => {
   await requireFreshEntry(ctx.db, op);
@@ -3784,7 +3798,7 @@ export const bankChargedRule: Rule = async (op, ctx) => {
   await requireLateDay(ctx, op, on);
 };
 
-/** A move between accounts or a charge cancelled as a mistake, once. */
+/** A move between accounts, a charge or the owner's own money cancelled as a mistake, once. */
 export const bankMoveVoidedRule: Rule = async (op, { db }) => {
   const entry = await db
     .selectFrom('moneyOwnerEntries')
