@@ -535,6 +535,12 @@ test('cash already handed over stays when the rest goes on bon, and a cancelled 
   await toCheckout();
   await page.getByText('QRIS Xendit', { exact: true }).first().click();
   await tap(page, 'sales.sell.checkout.pay.line0.showQr');
+  // Closed while the customer looks for their phone: the main button brings the QR back.
+  await tap(page, 'sales.sell.qris.back');
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText(
+    'Tampilkan QR',
+  );
+  await tap(page, 'sales.sell.checkout.primary');
   await tap(page, 'sales.sell.qris.cancelQr');
   await tap(page, 'sales.sell.checkout.bon.toggle');
   await expect(page.getByTestId('sales.sell.checkout.actionBar').first()).toContainText('Jadi bon');

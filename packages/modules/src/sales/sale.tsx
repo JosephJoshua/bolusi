@@ -1675,7 +1675,7 @@ export function useNewCustomer(
 
 /**
  * The checkout's main button: what is left to do. A discount still to be asked for, then a QR still
- * to be shown, take the save's place; else it saves once everything is in.
+ * to be shown or paid, take the save's place; else it saves once everything is in.
  */
 export function saleNextStep(sale: Sale): {
   readonly label: string;
@@ -1685,10 +1685,24 @@ export function saleNextStep(sale: Sale): {
   if (sale.discount.needsAsk) {
     return { label: tsales('sales.discount.ask'), run: sale.discount.ask, disabled: false };
   }
-  const qr = sale.payment.nextQr;
-  if (qr !== null) {
-    return { label: tm('money.qris.show'), run: () => sale.payment.qris.show(qr), disabled: false };
-  }
+  const { nextQr, lines, entry, qris } = sale.payment;
+  // A QR the customer can still pay is seen to first, where it is also cancelled.
+  const waiting =
+    qris.blocking === 0
+      ? undefined
+      : lines.find(
+          (line) => entry.problems[line.key] === 'qr' && qris.qrAccounts.has(line.account ?? ''),
+        );
+  const stray = qris.blocking === 0 ? undefined : qris.unresolved.find((one) => !one.cancelling);
+  const show =
+    nextQr !== null
+      ? () => qris.show(nextQr)
+      : stray !== undefined
+        ? () => qris.showAgain(stray.charge.id)
+        : waiting !== undefined
+          ? () => qris.show(waiting.key)
+          : null;
+  if (show !== null) return { label: tm('money.qris.show'), run: show, disabled: false };
   return { label: tsales('sales.checkout.save'), run: sale.submit, disabled: !sale.ready };
 }
 

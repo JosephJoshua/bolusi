@@ -1102,7 +1102,7 @@ describe('a cart paid by QR before it is rung up', () => {
         total: 70_000,
         unpriced: [],
         ready: true,
-        payment: { paidByQr, entry: { payments: [] } },
+        payment: { paidByQr, qris: { blocking: 0 }, entry: { payments: [] } },
         discount: { status: 'none' },
         bon: { status: 'off' },
         exchange: null,
@@ -1111,6 +1111,29 @@ describe('a cart paid by QR before it is rung up', () => {
     // Paid exactly by QR: only saving is left, and the hint says it was paid.
     expect(saleHintKey(sale(70_000))).toBe('sales.hint.paidByQr');
     expect(saleHintKey(sale(0))).toBeNull();
+  });
+
+  test('cash counted out beside a bon that takes everything asks for a smaller bon', () => {
+    const sale = (tendered: string, blocking = 0) =>
+      ({
+        lines: [{}],
+        total: 70_000,
+        unpriced: [],
+        ready: false,
+        payment: {
+          paidByQr: 0,
+          qris: { blocking, pending: 0 },
+          lines: [{ key: 'a', account: CASH_ACCOUNT, amount: '0', tendered }],
+          entry: { payments: [], paid: 0, overpaid: 0, problems: { a: 'amount' } },
+        },
+        discount: { status: 'none' },
+        bon: { status: 'ok', applied: 70_000 },
+        exchange: null,
+      }) as unknown as Parameters<typeof saleHintKey>[0];
+    expect(saleHintKey(sale('50000'))).toBe('sales.hint.cashBesideBon');
+    expect(saleHintKey(sale(''))).toBe('sales.hint.payment');
+    // A QR the customer can still pay comes before any of it.
+    expect(saleHintKey(sale('50000', 1))).toBe('sales.hint.qrOpen');
   });
 
   test('a payment that is not ready says what is missing, not that the amount is off', () => {
@@ -1145,7 +1168,7 @@ describe('a cart paid by QR before it is rung up', () => {
         total: 70_000,
         unpriced: [],
         ready: true,
-        payment: { paidByQr: 0, entry: { payments } },
+        payment: { paidByQr: 0, qris: { blocking: 0 }, entry: { payments } },
         discount: { status: 'none' },
         bon: { status: bon ? 'ok' : 'off', applied: bon ? 40_000 : 0 },
         exchange,
