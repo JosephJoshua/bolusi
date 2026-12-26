@@ -21,9 +21,8 @@ import { StyleSheet, View } from 'react-native';
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { MAX_SELL_PRICE } from '../../sales/constants.js';
 import { tsales } from '../../sales/i18n.js';
-import { PRICE_EDIT_TITLE, type PriceList } from '../../sales/item-prices.js';
+import { MAX_TYPED_PRICE, PRICE_EDIT_TITLE, type PriceList } from '../../sales/item-prices.js';
 import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
 import { ti } from '../i18n.js';
 import { usePriceSheet, type PricedItem } from '../price-sheet.js';
@@ -71,7 +70,7 @@ export function PriceSheetStep({
   const setRef = useRef(sheet.setPrice);
   setRef.current = sheet.setPrice;
   const set = useCallback((rowId: string, categoryId: string, text: string): void => {
-    if (acceptsRupiahText(text, MAX_SELL_PRICE)) {
+    if (acceptsRupiahText(text, MAX_TYPED_PRICE)) {
       setRef.current(rowId, categoryId, groupedRupiah(amountDigits(text)));
     }
   }, []);

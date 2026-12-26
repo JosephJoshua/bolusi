@@ -94,9 +94,12 @@ export function useItemPrices(itemId: string, retry = 0): QueryState<readonly Pr
   );
 }
 
-/** An option's line priced apart from its product, on the list or in this store. */
-export const ownToOption = (line: CategoryPrice): boolean =>
-  line.optionList !== null || line.optionStore !== null;
+/**
+ * Whether an option pays a price of its own here: set in this store, or on the list where this
+ * store has none for the whole product, which wins.
+ */
+const ownToOption = (line: CategoryPrice): boolean =>
+  line.optionStore !== null || (line.optionList !== null && line.storePrice === null);
 
 /**
  * The line over an option's prices: they are its product's, the same for every option, or, once it
@@ -134,6 +137,8 @@ export interface PriceDraft {
   readonly emptyMeans: number | null;
   /** On the business's list: what this store charges instead, when it has its own price. */
   readonly storeNow: number | null;
+  /** Why the typed amount is no price ("Rp 0", or too much): it is never saved, nor cut to fit. */
+  readonly problem: string | null;
   /** The typed price is under the item's average cost: the warning, else null. */
   readonly belowCost: string | null;
 }
@@ -149,6 +154,7 @@ export interface PriceForm {
 
 /** What a price field says under it: what this store charges instead, or what empty means. */
 export function fieldNote(row: PriceDraft): string | null {
+  if (row.problem !== null) return null;
   if (row.storeNow !== null) {
     return tsales('sales.prices.storeNow', { amount: formatMoney(row.storeNow) });
   }
@@ -156,9 +162,21 @@ export function fieldNote(row: PriceDraft): string | null {
   return tsales('sales.prices.emptyMeans', { amount: formatMoney(row.emptyMeans) });
 }
 
-/** A typed field's price: empty or zero is not set, since Rp 0 is not a price. */
-const priceOf = (digits: string): number | null =>
-  digits === '' ? null : parseRupiah(digits, MAX_SELL_PRICE) || null;
+/** The most a price field lets be typed: past any price, so a barcode scanned in is seen whole. */
+export const MAX_TYPED_PRICE = Number.MAX_SAFE_INTEGER;
+
+/** Why an amount is no price; null for one that is, or none. */
+function priceProblem(digits: string): string | null {
+  if (digits === '') return null;
+  const amount = Number(digits);
+  if (amount === 0) return tsales('sales.prices.zero');
+  return amount > MAX_SELL_PRICE
+    ? tsales('sales.prices.tooMuch', { max: formatMoney(MAX_SELL_PRICE) })
+    : null;
+}
+
+/** A typed field's price; null while it is empty or no price. */
+const priceOf = (digits: string): number | null => parseRupiah(digits, MAX_SELL_PRICE) || null;
 
 const OWN_PRICE = {
   list: 'listPrice',
@@ -188,13 +206,14 @@ function startOf(edit: PriceEdit, lines: readonly PriceLine[]): Draft[] {
       listPrice: line.listPrice,
       productPrice: withoutOwn(edit, line),
       rulePercent: line.rulePercent,
-      storeNow: edit === 'list' ? line.storePrice : edit === 'option' ? line.optionStore : null,
+      // For an option too: this store's price for the whole product stands over its list price.
+      storeNow: listOf(edit) === 'list' ? line.storePrice : null,
     };
   });
 }
 
 /** One field as kept while typing; what empty means follows Umum's field as it is now. */
-interface Draft extends Omit<PriceDraft, 'emptyMeans' | 'belowCost'> {
+interface Draft extends Omit<PriceDraft, 'emptyMeans' | 'belowCost' | 'problem'> {
   readonly listPrice: number | null;
   readonly productPrice: number | null;
   readonly rulePercent: number | null;
@@ -221,6 +240,7 @@ function withEmptyMeans(
     umumNow === null || percent === null ? umumNow : underUmum(umumNow, percent);
   return rows.map(({ listPrice, productPrice, rulePercent, ...row }) => ({
     ...row,
+    problem: priceProblem(row.digits),
     belowCost: costWarning(priceOf(row.digits), cost),
     // An option's own price left empty follows what its product charges here.
     emptyMeans: option
@@ -291,9 +311,12 @@ export function usePriceForm(
   const [rows, setRows] = useState<Draft[]>(start);
   // Against what is saved now, by category: a sync while the form is open moves the baseline.
   const saved = new Map(start.map((row) => [row.categoryId, priceOf(row.digits)] as const));
+  const wrong = rows.some((row) => priceProblem(row.digits) !== null);
   const changed = rows.filter((row) => priceOf(row.digits) !== (saved.get(row.categoryId) ?? null));
 
   const save = (onDone: (notice: string | null) => void): void => {
+    // Said at its field.
+    if (wrong) return;
     if (changed.length === 0) {
       onDone(null);
       return;
@@ -318,7 +341,7 @@ export function usePriceForm(
   return {
     runner,
     rows: withEmptyMeans(list, rows, cost, ofOption(edit)),
-    dirty: changed.length > 0,
+    dirty: wrong || changed.length > 0,
     set: (categoryId, digits) =>
       setRows((current) =>
         current.map((row) =>

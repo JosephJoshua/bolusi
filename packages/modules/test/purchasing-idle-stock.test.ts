@@ -131,6 +131,18 @@ describe('the restock plan', () => {
     ]);
   });
 
+  test('once the supplier’s share is saved, the rest stays with the store asked', async () => {
+    const needs = await restockNeeds(
+      inventory(() => Promise.resolve({ kind: 'listed', res: at(store('A', 8)) })),
+      purchasing,
+    );
+    // The draft for 4 is saved and asking the store for 8 failed.
+    const plan = arrangeRestock(needs, { ...NO_EDITS, saved: new Set(['s:lcd']) });
+    expect(plan.groups).toEqual([]);
+    expect(plan.asks).toMatchObject([{ storeId: 'A', lines: [{ qty: 8 }] }]);
+    expect(plan.asks[0]!.lines[0]).not.toHaveProperty('swap');
+  });
+
   test('a count set back to what the plan offered is no change', async () => {
     const needs = await restockNeeds(
       inventory(() => Promise.resolve({ kind: 'offline' })),

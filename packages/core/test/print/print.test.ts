@@ -610,12 +610,12 @@ describe('a table to write in', () => {
     const long = lines.findIndex((line) => line.includes('Baterai Samsung'));
     expect(lines[long]).not.toContain('_');
     expect(lines[long + 1]).toMatch(/_{10}$/);
-    // Both sections share the columns: names start at the same place, under one set of labels.
+    // Both sections share the columns: names start at the same place, under the same labels on each form.
     const starts = new Set(
       lines.filter((l) => /^ *\d+ {2}BN/.test(l)).map((l) => l.indexOf('Baterai')),
     );
     expect(starts.size).toBe(1);
-    expect(lines.filter((l) => l.includes('Nama barang'))).toHaveLength(1);
+    expect(lines.filter((l) => l.includes('Nama barang'))).toHaveLength(pages.length);
     expect(lines).toContain('LCD');
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(geometry.columns);
     expect(pages.length).toBeGreaterThan(1);

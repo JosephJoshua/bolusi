@@ -70,7 +70,7 @@ export function SupplierPage({
   const { query, credit, today, payFirst } = useSupplierPage(supplierId, retry);
   const buys = buysParts(usePurchasingRuntime());
   const standing = query.status === 'ready' ? query.data : null;
-  const titip = useSupplierConsignment(supplierId, 'lastPayment', retry);
+  const titip = useSupplierConsignment(supplierId, 'unpaid', retry);
   const consignment = titip.query.status === 'ready' ? titip.query.data : null;
   const orders = standing !== null && buys && !standing.supplier.archived;
   return (

@@ -8,7 +8,6 @@ import { formatMoney } from '@bolusi/i18n';
 import {
   Button,
   Card,
-  QuantityStepper,
   Rows,
   SegmentedControl,
   Text,
@@ -22,10 +21,10 @@ import {
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { limitText } from '../../screen-kit/index.js';
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { QuantityStepper } from '../../screen-kit/screens/quantity-stepper.js';
 import {
   FlowScreen,
   QueryView,
@@ -268,7 +267,6 @@ export function ConsignmentVisitStep({
                       max={line.max}
                       decreaseLabel={tp('purchasing.form.decrease')}
                       increaseLabel={tp('purchasing.form.increase')}
-                      limitLabel={limitText}
                       testID={`${testID}.line.${line.key}.qty`}
                     />
                   </View>

@@ -53,6 +53,8 @@ interface Group {
   readonly keepTogether: boolean;
   /** A heading: never last on a page, so it moves with the start of what it names. */
   readonly keepWithNext: boolean;
+  /** Said again at the top when this starts a new form: a table's column labels. */
+  readonly labels?: readonly GridRow[];
 }
 
 /**
@@ -405,9 +407,15 @@ function tableGroups(block: TableBlock, width: number): Group[] {
       rows: [...(i === 0 ? head : []), ...title, ...(first === undefined ? [] : rowsOf(first))],
       keepTogether: true,
       keepWithNext: false,
+      ...(i === 0 ? {} : { labels: head }),
     });
     for (const cells of rest) {
-      groups.push({ rows: rowsOf(cells), keepTogether: true, keepWithNext: false });
+      groups.push({
+        rows: rowsOf(cells),
+        keepTogether: true,
+        keepWithNext: false,
+        labels: head,
+      });
     }
   });
   return groups;
@@ -755,6 +763,7 @@ function fillPages(
     const limit = group.keepTogether && needed > fill - fresh ? capacity : fill;
     if (used + needed > limit && needed <= capacity - fresh && used > TOP_LINES * line) {
       newPage();
+      for (const row of group.labels ?? []) place(row, limit);
     }
     for (const row of group.rows) place(row, limit);
   });

@@ -18,11 +18,11 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
 
-import { MAX_SELL_PRICE } from '../constants.js';
 import { costWarning } from '../cost-warning.js';
 import { tsales } from '../i18n.js';
 import {
   fieldNote,
+  MAX_TYPED_PRICE,
   PRICE_EDIT_LABEL,
   PRICE_EDIT_TITLE,
   ofOption,
@@ -291,8 +291,9 @@ function PriceForm({
               prefix={tsales('sales.amount.currency')}
               value={groupedRupiah(row.digits)}
               onChangeText={(text) => {
-                if (acceptsRupiahText(text, MAX_SELL_PRICE)) form.set(row.categoryId, text);
+                if (acceptsRupiahText(text, MAX_TYPED_PRICE)) form.set(row.categoryId, text);
               }}
+              errorMessage={row.problem ?? undefined}
               keyboardType="number-pad"
               selectTextOnFocus
               testID={`${testID}.${row.categoryId}`}

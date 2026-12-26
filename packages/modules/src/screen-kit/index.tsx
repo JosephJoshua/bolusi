@@ -46,7 +46,6 @@ export type {
   VideoMediaRef,
   VideoPlayback,
 } from './media.js';
-export { limitText } from './limit-text.js';
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
 export { PULL_LIMIT_MS, usePullToRefresh } from './pull-refresh.js';
 export { onPulled } from './pulled.js';

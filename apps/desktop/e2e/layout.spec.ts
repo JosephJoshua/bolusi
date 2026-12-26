@@ -2475,8 +2475,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('menuitem', { name: 'Batalkan penerimaan', exact: true }).click();
     const choice = page.getByTestId('purchasing.desk.voidReceipt.choice');
     await expect(choice.getByRole('radio')).toHaveCount(2);
-    await expect(choice).toContainText(/ · 1\u00a0barang/);
-    await expect(choice).toContainText(/ · 2\u00a0barang/);
+    await expect(choice).toContainText(/\s· 1\u00a0barang/);
+    await expect(choice).toContainText(/\s· 2\u00a0barang/);
     await expect(page.getByText('Pilih penerimaan dulu.')).toBeVisible();
     await check(`void-receipt-choice-${size}`);
     await choice.getByRole('radio').nth(1).click();

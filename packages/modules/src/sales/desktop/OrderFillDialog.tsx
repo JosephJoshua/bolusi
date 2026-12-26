@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 
 import { QtyField } from '../../inventory/desktop/fields.js';
 import { useSettledValue } from '../../screen-kit/index.js';
+import { UnreadFields, useHasUnread } from '../../screen-kit/unread-fields.js';
 import { MAX_SALE_QTY } from '../constants.js';
 import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
@@ -23,15 +24,22 @@ import {
 } from '../order-fill.js';
 import type { CartPick } from '../sale.js';
 
-export function OrderFillDialog({
-  fill,
-  onClose,
-  testId,
-}: {
+interface OrderFillDialogProps {
   readonly fill: OrderFill;
   readonly onClose: () => void;
   readonly testId: string;
-}): React.JSX.Element {
+}
+
+export function OrderFillDialog(props: OrderFillDialogProps): React.JSX.Element {
+  return (
+    <UnreadFields>
+      <OrderFillDialogFrame {...props} />
+    </UnreadFields>
+  );
+}
+
+function OrderFillDialogFrame({ fill, onClose, testId }: OrderFillDialogProps): React.JSX.Element {
+  const unread = useHasUnread();
   const [changing, setChanging] = useState<string | null>(null);
   const status = orderFillStatus(fill);
   const note = orderNote(fill);
@@ -75,7 +83,7 @@ export function OrderFillDialog({
             <Button
               label={orderApplyLabel(fill)}
               variant="primary"
-              disabled={!fill.canApply}
+              disabled={!fill.canApply || unread}
               onClick={() => {
                 fill.apply();
                 onClose();

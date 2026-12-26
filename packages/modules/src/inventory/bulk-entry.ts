@@ -135,7 +135,9 @@ export function bulkColumns(category: CategoryRow | null, may: BulkRights): Bulk
       id: `price.${priceCategory.id}`,
       kind: 'price',
       label: ti('inventory.bulk.col.price', { name: priceCategory.name }),
-      aliases: priceCategory.isUmum ? ['Harga jual', 'Harga'] : [priceCategory.name],
+      aliases: priceCategory.isUmum
+        ? [priceCategory.name, 'Harga jual', 'Harga']
+        : [priceCategory.name],
       priceCategory,
     })),
   ];

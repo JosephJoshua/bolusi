@@ -16,7 +16,9 @@ import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { orderReceivedPayload } from '../src/purchasing/operations.js';
 import { overByDelivery } from '../src/purchasing/over-orders.js';
-import type { OrderDetailRow, ReceiptCostRow } from '../src/purchasing/queries.js';
+import { orderGoods, type OrderDetailRow, type ReceiptCostRow } from '../src/purchasing/queries.js';
+import type { ReturnDetailRow } from '../src/purchasing/returns/queries.js';
+import { returnOutcomes } from '../src/purchasing/returns/return-form.js';
 import { receiptMakesOrderOver } from '../src/purchasing/rules.js';
 import type { PurchasingRuntime } from '../src/purchasing/runtime.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -198,6 +200,106 @@ test('a new bill leaves out what came over the order and went back', async () =>
   ]);
 });
 
+test('a bill typed again keeps its prices, for the goods as they are now', async () => {
+  const s = await shop(7959);
+  await s.receive([
+    { itemId: s.lcd, qty: 3, unitCost: 300_000 },
+    { itemId: s.glass, qty: 5, unitCost: 8_000 },
+  ]);
+  const { billId } = await s.run<{ billId: string }>('recordBill', {
+    supplierId: s.supplierId,
+    orderId: s.orderId,
+    supplierRef: null,
+    billedOn: Date.UTC(2026, 10, 20),
+    dueOn: null,
+    charges: 20_000,
+    note: null,
+    lines: [
+      { itemId: s.lcd, qty: 3, unitPrice: 310_000 },
+      { itemId: s.glass, qty: 5, unitPrice: 8_000 },
+    ],
+  });
+  s.h.advance(1_000);
+  await s.run('sendReturn', {
+    supplierId: s.supplierId,
+    orderId: s.orderId,
+    reason: 'Tidak dipesan',
+    lines: [{ itemId: s.glass, qty: 5, place: 'stock' }],
+  });
+  s.h.advance(1_000);
+  await s.receive([{ itemId: s.lcd, qty: 2 }]);
+  await s.run('voidBill', { billId, reason: 'Salah harga' });
+  const draft = await billDraftForOrder(ownerRuntime(s.h), await s.order());
+  expect(draft.charges).toBe('20.000');
+  expect(draft.lines.map((line) => [line.itemId, line.qty, line.price])).toEqual([
+    [s.lcd, 5, '310.000'],
+  ]);
+});
+
+test('a price an owner filled in after a Kasir received is on the bill made from it', async () => {
+  const s = await shop(7960);
+  await s.receive([{ itemId: s.lcd, qty: 5 }]);
+  s.h.advance(60_000);
+  const [delivery] = await s.costs();
+  await s.h.runInventory(
+    'priceStock',
+    { movementId: delivery!.movementId, unitCost: 300_000 } as never,
+    s.h.storeOwnerId,
+  );
+  const draft = await billDraftForOrder(ownerRuntime(s.h), await s.order());
+  expect(draft.lines.map((line) => [line.qty, line.price])).toEqual([[5, '300.000']]);
+});
+
+test('sent back before their bill, they are closed as never billed, and that is undone', async () => {
+  const s = await shop(7961);
+  await s.receive([
+    { itemId: s.lcd, qty: 5, unitCost: 300_000 },
+    { itemId: s.glass, qty: 5, unitCost: 8_000 },
+  ]);
+  s.h.advance(1_000);
+  const { returnId } = await s.run<{ returnId: string }>('sendReturn', {
+    supplierId: s.supplierId,
+    orderId: s.orderId,
+    reason: 'Tidak dipesan',
+    lines: [{ itemId: s.glass, qty: 2, place: 'stock' }],
+  });
+  const detail = async () =>
+    (await s.h.purchasingQuery('getReturn', { returnId }, s.h.storeOwnerId))
+      .rows[0] as ReturnDetailRow;
+  const offered = async (billedGlass: number | null, may = true) => {
+    const billed = billedGlass === null ? null : new Map([[s.glass, billedGlass]]);
+    return returnOutcomes(await detail(), may, { goods: orderGoods(await s.order()), billed });
+  };
+  expect(await offered(null)).toContain('unbilled');
+  expect(await offered(3)).toContain('unbilled');
+  // On a bill, the supplier owes them back: a credit, not nothing.
+  expect(await offered(5)).not.toContain('unbilled');
+  expect(await offered(3, false)).toEqual(['replaced', 'refused']);
+
+  s.h.advance(1_000);
+  const settle = (outcome: string) =>
+    s.run<{ settlementId: string }>('settleReturn', {
+      returnId,
+      outcome,
+      note: null,
+      lines: [{ itemId: s.glass, qty: 2 }],
+      credit: null,
+    });
+  const { settlementId } = await settle('unbilled');
+  expect(await detail()).toMatchObject({ open: 0, settlements: [{ reversible: true }] });
+  expect(await s.onHand(s.glass)).toBe(3);
+  expect((await s.order()).unordered).toMatchObject([{ received: 5, returned: 2 }]);
+
+  s.h.advance(1_000);
+  await s.run('undoReturnAnswer', { returnId, settlementId, reason: 'Salah pilih' });
+  expect(await detail()).toMatchObject({
+    open: 2,
+    settlements: [],
+    undone: [{ outcome: 'unbilled' }],
+  });
+  expect(await s.onHand(s.glass)).toBe(3);
+});
+
 test('go back to the supplier, and leave with a voided delivery', async () => {
   const s = await shop(7955);
   const receiptId = await s.receive([
@@ -258,6 +360,10 @@ test('a forged delivery is refused: no such part, Titip jual, no pieces or part 
     'purchasing.refusal.itemNotFound',
   );
   expect(await refusal(forged(consigned))).toBe('purchasing.refusal.consignedItem');
+  // Made Titip jual while the phone was offline: the rest of its delivery is not lost with it.
+  await s.h.checkRule(forged(consigned), undefined, {
+    unheard: (ids) => Promise.resolve(new Set(ids)),
+  });
   for (const qty of [0, -2, 1.5]) {
     expect(orderReceivedPayload.safeParse(forged(s.glass, qty).payload).success).toBe(false);
   }

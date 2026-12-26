@@ -26,7 +26,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
-import { UnreadFields, useHasUnread } from '../unread-fields.js';
+import { UnreadFields, useHasUnread, useWhyUnread } from '../unread-fields.js';
 import { entryDiscardCopy } from '../discard-copy.js';
 import { useDiscardConfirm } from './discard.js';
 import { useStepInView } from './leave-step.js';
@@ -267,6 +267,8 @@ function FlowFrame({
   const opened = useId();
   useToastScope(`step:${testID}:${opened}`, { over: true });
   const unread = useHasUnread();
+  const why = useWhyUnread();
+  const missing = why ?? (primaryDisabled === true && !unread ? primaryHint : undefined);
   const staleNow = busy || stale === undefined ? null : stale;
   const discard = useDiscardConfirm({
     // A stale step cannot be finished, so there is nothing left to keep.
@@ -324,9 +326,9 @@ function FlowFrame({
         ) : primaryLabel === undefined || onPrimary === undefined ? undefined : (
           <View>
             {/* One line over the answers: what still blocks the primary, else the question. */}
-            {primaryDisabled === true && primaryHint !== undefined && !unread ? (
+            {missing !== undefined ? (
               <Text style={styles.hint} testID={`${testID}.primaryHint`}>
-                {primaryHint}
+                {missing}
               </Text>
             ) : asks !== null && asks !== undefined ? (
               <Text style={styles.asks} testID={`${testID}.asks`}>

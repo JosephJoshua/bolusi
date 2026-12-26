@@ -34,6 +34,7 @@ function part(itemId: string, name: string, categoryId: string | null = 'lcd'): 
     awaits: { stock: null, rusak: null },
     recountFrom: null,
     sentBackFrom: null,
+    undecided: 0,
   };
 }
 

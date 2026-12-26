@@ -942,6 +942,54 @@ describe('a bill opened on an order', () => {
     expect(billedBeforeText(last)).toMatch(/sudah ada di tagihan lain/);
   });
 
+  test('a bill after one voided or moved away never starts at a price with its ongkir in', async () => {
+    const h = await harness(7336);
+    const { supplierId, lcd, battery, orderId } = await partlyArrived(h);
+    const runtime = {
+      hasPermission: () => true,
+      query: (name: string, input: unknown) =>
+        h.purchasingQuery(name as never, input as never, h.ownerId),
+    } as unknown as PurchasingRuntime;
+    const opened = async () => {
+      const order = (await h.purchasingQuery('getOrder', { orderId }, h.ownerId))
+        .rows[0] as OrderDetailRow;
+      const { lines, charges, discount } = await billDraftForOrder(runtime, order);
+      return {
+        charges,
+        discount,
+        lines: lines.map((line) => [line.itemId, line.qty, line.price]),
+      };
+    };
+    const details = {
+      supplierId,
+      orderId,
+      billedOn: BILLED_ON,
+      charges: 40_000,
+      lines: [
+        { itemId: lcd, qty: 2, unitPrice: 100_000 },
+        { itemId: battery, qty: 2, unitPrice: 50_000 },
+      ],
+    };
+    const record = async () =>
+      ((await h.purchasing('recordBill', details, h.ownerId)) as { billId: string }).billId;
+
+    const moved = await record();
+    await h.purchasing('editBill', { ...details, billId: moved, orderId: null }, h.ownerId);
+    const empty = await opened();
+    expect(empty.lines.map(([, , price]) => price)).toEqual(['', '']);
+
+    const voided = await record();
+    await h.purchasing('voidBill', { billId: voided, reason: 'Salah nota' }, h.ownerId);
+    expect(await opened()).toEqual({
+      charges: '40.000',
+      discount: '',
+      lines: [
+        [lcd, 2, '100.000'],
+        [battery, 2, '50.000'],
+      ],
+    });
+  });
+
   test('without costs every price starts empty', () => {
     expect(billDraftFromOrder(order).lines.every((line) => line.price === '')).toBe(true);
   });

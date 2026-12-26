@@ -14,7 +14,7 @@
 // - An order number is the drafting device's own (shared/device-number.ts).
 import type { Kysely } from 'kysely';
 
-import { defineRefusals, type OpRule } from '@bolusi/core';
+import { defineRefusals, isUnheard, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { requireReversed, requireVoidReason } from '../inventory/rules.js';
@@ -103,8 +103,9 @@ export const PURCHASING_REFUSALS = defineRefusals(
     'notConsignedHere',
   ] as const,
   // A draft names a part archived since it was written: the order itself stays valid. A supplier's
-  // name is taken: two devices offline may still each add it.
-  ['partArchived', 'supplierNameUsed'] as const,
+  // name is taken: two devices offline may still each add it. A payment's credit was given back: a
+  // refund recorded offline meanwhile leaves the bills owing it again (payments/balances.ts).
+  ['partArchived', 'supplierNameUsed', 'paymentRefunded'] as const,
 );
 const { refuse } = PURCHASING_REFUSALS;
 
@@ -352,7 +353,8 @@ async function linesArrived(
   return lines.map((line) => ({ qty: line.qty, received: arrived.get(line.itemId) ?? 0 }));
 }
 
-export const orderReceivedRule: Rule = async (op, { db }) => {
+export const orderReceivedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const taken = await db
     .selectFrom('purchasingReceipts')
     .select('id')
@@ -394,7 +396,11 @@ export const orderReceivedRule: Rule = async (op, { db }) => {
   const unordered = payload.lines.map((line) => line.itemId).filter((id) => !onOrder.has(id));
   if (unordered.length === 0) return;
   await requireItems(db, op, unordered);
-  await requireOwnGoods(db, op, unordered);
+  // One made Titip jual while the phone was offline stands: refusing it would leave the ordered
+  // parts of the delivery out of stock too, and the owner sees it flagged with the rest.
+  const known: string[] = [];
+  for (const itemId of unordered) if (!(await isUnheard(ctx, [itemId]))) known.push(itemId);
+  await requireOwnGoods(db, op, known);
 };
 
 /**

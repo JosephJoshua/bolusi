@@ -344,7 +344,12 @@ const source = {
         nextYear: 'Tahun berikutnya',
         pickEnd: 'Pilih tanggal akhir',
       },
-      count: { most: 'Paling banyak {count}.', least: 'Paling sedikit {count}.' },
+      count: {
+        most: 'Paling banyak {count}.',
+        least: 'Paling sedikit {count}.',
+        barcode: 'Ini barcode, bukan jumlah. Hapus, lalu isi jumlahnya.',
+        notNumber: 'Isi dengan angka saja, paling banyak {max}.',
+      },
       discard: {
         title: 'Keluar tanpa menyimpan?',
         message: 'Data yang belum disimpan akan hilang.',
@@ -3496,7 +3501,12 @@ export const resources = {
           nextYear: 'Next year',
           pickEnd: 'Pick the end date',
         },
-        count: { most: 'At most {count}.', least: 'At least {count}.' },
+        count: {
+          most: 'At most {count}.',
+          least: 'At least {count}.',
+          barcode: 'That is a barcode, not a number. Clear it, then type how many.',
+          notNumber: 'Type digits only, at most {max}.',
+        },
         discard: {
           title: 'Discard this?',
           message: 'Anything not saved will be lost.',

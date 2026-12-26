@@ -273,12 +273,14 @@ test('with two deliveries standing, the owner picks which one to void', async ({
   await tap(page, 'purchasing.order.more.open');
   await expect(page.getByTestId('purchasing.order.more.voidReceipt')).toHaveCount(1);
   await tap(page, 'purchasing.order.more.voidReceipt');
-  // Each delivery named by when it came and how many, newest first, what it brought under it.
+  // Each delivery named by when it came, how many and who received it, newest first, what it brought under it.
   const sheet = page.getByTestId('purchasing.order.voidChoice.sheet');
   const choices = sheet.locator('[data-testid$=".primary"]');
   await expect(choices).toHaveCount(2);
-  await expect(choices.first()).toHaveText(/^[^ ]+\u00a0\d\d\.\d\d\u00a0· 1\u00a0barang$/);
-  await expect(choices.nth(1)).toHaveText(/\s· 2\u00a0barang$/);
+  await expect(choices.first()).toHaveText(
+    /^[^ ]+\u00a0\d\d\.\d\d\u00a0· 1\u00a0barang\u00a0· .+$/,
+  );
+  await expect(choices.nth(1)).toHaveText(/\s· 2\u00a0barang\u00a0· .+$/);
   await expect(sheet.locator('[data-testid$=".secondary"]').nth(1)).toHaveText(/×\u00a02$/);
   await shoot(page, 'void-receipt-choice');
   await choices.nth(1).click();
@@ -501,6 +503,38 @@ test('goods nobody ordered are added from their nota line or by hand, and marked
   await shoot(page, 'extra-order-line');
   await page.getByTestId('purchasing.order.receipts').first().scrollIntoViewIfNeeded();
   await shoot(page, 'extra-order-history');
+
+  // Sent back before any bill counted it, so nothing is owed and nothing is credited.
+  await tap(page, 'purchasing.order.overHint.action');
+  await expect(page.getByTestId('purchasing.returnForm.lines').first()).toContainText('Softcase');
+  await page.getByTestId('purchasing.returnForm.primary').last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText('Retur dikirim.');
+  await shoot(page, 'extra-returned');
+  await tap(page, 'purchasing.return.settle');
+  await tap(page, 'purchasing.returnSettle.outcome.unbilled');
+  await expect(page.getByTestId('purchasing.returnSettle.credit')).toHaveCount(0);
+  await shoot(page, 'extra-unbilled');
+  await page.getByTestId('purchasing.returnSettle.primary').last().click();
+  await expect(page.getByTestId('purchasing.return.settle')).toHaveCount(0);
+  await shoot(page, 'extra-unbilled-done');
+});
+
+test('an item added while its goods arrive asks for no stock, which the delivery brings', async ({
+  page,
+}) => {
+  await openBuying(page);
+  await rowWith(page, 'Dipesan').click();
+  await tap(page, 'purchasing.order.receive');
+  await tap(page, 'purchasing.receive.addOther');
+  await page
+    .getByTestId('purchasing.receive.add.search')
+    .first()
+    .locator('input')
+    .fill('Baut Pentalobe');
+  await tap(page, 'purchasing.receive.add.addNew');
+  await expect(page.getByText('Barang baru').last()).toBeVisible();
+  await expect(page.getByText('Stok sekarang')).toHaveCount(0);
+  await shoot(page, 'extra-new-item');
 });
 
 test('an owner archives a supplier after a confirm that names it', async ({ page }) => {

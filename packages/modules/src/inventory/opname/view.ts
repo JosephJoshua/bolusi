@@ -248,6 +248,10 @@ export function sheetEntries(
   ]);
 }
 
+/** Broken pieces of a Kiriman nobody decided on yet, said where the part is counted. */
+export const undecidedText = (count: number): string =>
+  ti('inventory.opname.sheet.undecided', { count });
+
 /** When a paper sheet was printed, short: its time today, else its date and time. */
 export function sheetPrintedText(printedAt: number, now: number): string {
   return storeDayOf(printedAt) === storeDayOf(now)
@@ -291,25 +295,32 @@ export function nextCountable(
 export const REVIEW_FILTERS = ['differs', 'uncounted', 'changed', 'all'] as const;
 export type ReviewFilter = (typeof REVIEW_FILTERS)[number];
 
-function reviewLineShows(line: OpnameReviewLine, filter: ReviewFilter): boolean {
-  if (filter === 'differs') return line.difference !== null && line.difference !== 0;
-  if (filter === 'uncounted') return line.counted === null;
-  if (filter === 'changed') return line.movedWhileCounted !== 0 || line.recountPending;
-  return true;
-}
-
 export function reviewLinesShown(
   lines: readonly OpnameReviewLine[],
   filter: ReviewFilter,
 ): readonly OpnameReviewLine[] {
-  return lines.filter((line) => reviewLineShows(line, filter));
+  if (filter === 'differs') {
+    return lines.filter((line) => line.difference !== null && line.difference !== 0);
+  }
+  if (filter === 'changed') {
+    return lines.filter((line) => line.movedWhileCounted !== 0 || line.recountPending);
+  }
+  if (filter === 'all') return lines;
+  // A part once, as the opname counts it: by its stock, or by its Rusak pieces when it has no stock.
+  // Rusak pieces nobody counted of a part whose stock is counted leave it a counted part.
+  const byStock = new Set(
+    lines.filter((line) => line.place === 'stock').map((line) => line.itemId),
+  );
+  return lines.filter(
+    (line) => line.counted === null && (line.place === 'stock' || !byStock.has(line.itemId)),
+  );
 }
 
 export function reviewFilterCount(
   lines: readonly OpnameReviewLine[],
   filter: ReviewFilter,
 ): number {
-  return lines.filter((line) => reviewLineShows(line, filter)).length;
+  return reviewLinesShown(lines, filter).length;
 }
 
 /** "−2", "+1", "0": a difference with its sign, as the review shows it. */

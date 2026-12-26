@@ -94,6 +94,7 @@ const row: ReturnDetailRow = {
       replaced: 0,
       refused: 0,
       credited: 0,
+      unbilled: 0,
       open: 1,
     },
     {
@@ -104,6 +105,7 @@ const row: ReturnDetailRow = {
       replaced: 1,
       refused: 0,
       credited: 0,
+      unbilled: 0,
       open: 1,
     },
   ],

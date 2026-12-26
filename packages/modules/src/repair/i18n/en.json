@@ -1569,6 +1569,7 @@
     "orderOver": {
       "title": "Orders received over",
       "value": "{count} over",
+      "unorderedValue": "{count} not ordered",
       "arrived": "{received} came of {ordered}",
       "cancelled": "The order was cancelled.",
       "open": "Open order",

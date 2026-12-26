@@ -166,6 +166,7 @@ function PartsViews({
   const narrowing = useListNarrowing();
   const labels = useLabelsHere();
   const priceList = usePriceSheetList();
+  const pricesShown = useRef(new Set<string>()).current;
   const { say: sayLabels } = useDoneNote();
   const { note: categoryNotice, say: setCategoryNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
@@ -311,6 +312,7 @@ function PartsViews({
           ? undefined
           : (items, more) => setView({ kind: 'priceSheet', items, more })
       }
+      pricesShown={pricesShown}
       selectedId={split ? openId : null}
       ticks={ticks}
     />
@@ -388,6 +390,7 @@ function PartsViews({
             more={view.more}
             list={priceList}
             onDone={() => {
+              for (const item of view.items) pricesShown.add(item.id);
               clearTicks();
               setView({ kind: 'list' });
             }}

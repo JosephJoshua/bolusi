@@ -110,6 +110,8 @@ function usePaymentForm(
   const [from] = useState<PayDraft>(() => payDraftOf(owed));
   const [typed, setTyped] = useState<PayDraft>(from);
   const [picked, setPicked] = useState(false);
+  /** The source it started from, once the sources are here: it stays whatever amount is typed. */
+  const [started, setStarted] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   /** The amount above what is owed that the payer is asked about; another amount asks again. */
   const [asked, setAsked] = useState<number | null>(null);
@@ -118,15 +120,15 @@ function usePaymentForm(
     `paymentSources:${String(nonce)}`,
   );
   // Until the payer picks, it starts from a source that can cover the amount (a drawer holding
-  // enough, else the bank or the owner), so it never opens blocked by an empty drawer.
+  // enough, else the bank or the owner), so it never opens blocked by an empty drawer. Only the
+  // payer changes it after that: an amount above the drawer says so (`short`).
   const offered = sources.status === 'ready' ? sources.data : null;
-  const start = offered === null ? null : startingSource(offered, payAmount(typed));
+  const offers = (source: string | null) => offered?.some((row) => row.source === source) === true;
+  const start =
+    offered === null ? null : offers(started) ? started : startingSource(offered, payAmount(typed));
+  if (start !== started && start !== null) setStarted(start);
   const draft =
-    offered === null ||
-    start === null ||
-    (picked && offered.some((row) => row.source === typed.source))
-      ? typed
-      : { ...typed, source: start };
+    start === null || (picked && offers(typed.source)) ? typed : { ...typed, source: start };
   const amount = payAmount(draft);
   const bank = paysByBank(draft, offered ?? []);
   // Out of a drawer, no more than its book says is in it, as the command checks again.

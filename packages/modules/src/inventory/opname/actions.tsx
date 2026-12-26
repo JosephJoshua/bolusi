@@ -215,8 +215,10 @@ export interface ApproveOutlook {
   readonly review: OpnameReview | null;
   /** Lines whose stock follows what was counted. */
   readonly adjusted: number;
-  /** Lines nobody counted whose stock becomes 0. */
+  /** Parts nobody counted whose stock becomes 0. */
   readonly zeroed: number;
+  /** Parts whose Rusak pieces nobody counted, which become 0 too. */
+  readonly zeroedRusak: number;
 }
 
 export interface ApproveOpnameForm extends NotedAction {
@@ -242,9 +244,16 @@ export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' 
   readonly adjust: string | null;
   readonly warning: string | null;
 } {
-  const { adjusted, zeroed } = form.outlook ?? { adjusted: 0, zeroed: 0 };
+  const { adjusted, zeroed, zeroedRusak } = form.outlook ?? {
+    adjusted: 0,
+    zeroed: 0,
+    zeroedRusak: 0,
+  };
   const warnings = [
     ...(zeroed === 0 ? [] : [ti('inventory.opname.approve.zeroed', { count: zeroed })]),
+    ...(zeroedRusak === 0
+      ? []
+      : [ti('inventory.opname.approve.zeroedRusak', { count: zeroedRusak })]),
     ...(form.caution === null
       ? []
       : [
@@ -255,13 +264,29 @@ export function approveText(form: Pick<ApproveOpnameForm, 'outlook' | 'caution' 
   ];
   return {
     adjust:
-      form.outlook === null || (adjusted === 0 && zeroed > 0)
+      form.outlook === null || (adjusted === 0 && zeroed + zeroedRusak > 0)
         ? null
         : adjusted === 0
           ? ti('inventory.opname.approve.adjustNone')
           : ti('inventory.opname.approve.adjust', { count: adjusted }),
     warning: warnings.length === 0 ? null : warnings.join(' '),
   };
+}
+
+/**
+ * Under "Jadikan 0": how many parts it zeroes, their stock and their Rusak pieces told apart; null
+ * when nothing is left uncounted, so the choice is not offered.
+ */
+export function missingAsZeroCaption(
+  review: Pick<OpnameReview, 'uncountedWithStock' | 'uncountedRusak'> | null | undefined,
+): string | null {
+  const { uncountedWithStock: stock = 0, uncountedRusak: rusak = 0 } = review ?? {};
+  if (stock === 0 && rusak === 0) return null;
+  return [
+    ...(stock === 0 ? [] : [ti('inventory.opname.approve.leftStock', { count: stock })]),
+    ...(rusak === 0 ? [] : [ti('inventory.opname.approve.leftRusak', { count: rusak })]),
+    ti('inventory.opname.approve.missingAsZeroCaption'),
+  ].join(' ');
 }
 
 /** Approves the counts, adjusting stock; a Manajer within their limit and never their own count. */
@@ -285,8 +310,14 @@ export function useApproveOpname(
         (found?.lines ?? []).filter((line) => line.counted === null).map(reviewLineKey),
       );
       const adjustments = plan.rows[0]?.adjustments ?? [];
-      const zeroed = adjustments.filter((line) => uncounted.has(reviewLineKey(line))).length;
-      return { review: found, adjusted: adjustments.length - zeroed, zeroed };
+      const zero = adjustments.filter((line) => uncounted.has(reviewLineKey(line)));
+      const zeroed = zero.filter((line) => line.place === 'stock').length;
+      return {
+        review: found,
+        adjusted: adjustments.length - zero.length,
+        zeroed,
+        zeroedRusak: zero.length - zeroed,
+      };
     },
     `opname.approve:${opname.id}:${String(missingAsZero)}`,
   );
@@ -382,9 +413,15 @@ export interface PrintSheetForm {
   readonly print: () => void;
 }
 
+/** A recorded sheet that did not come out of the printer is printed again for this long. */
+const REPRINT_MS = 15 * 60_000;
+/** Per opname, the sheet recorded here whose print failed or was cancelled. */
+const unprinted = new Map<string, { readonly sheetId: string; readonly at: number }>();
+
 /**
  * Records a paper sheet, so counts typed from it are judged as of now, then prints it. A sheet
- * whose print is cancelled stays on record; nothing is counted from it unless someone types it in.
+ * whose print failed or was cancelled is the one printed next, so trying again does not leave a
+ * list of sheets nobody holds.
  */
 export function usePrintOpnameSheet(
   opname: OpnameRow,
@@ -409,11 +446,20 @@ export function usePrintOpnameSheet(
       setProblem(null);
       void runner
         .run(async () => {
-          const { sheetId } = await runtime.run('printOpnameSheet', { opnameId: opname.id });
+          const again = unprinted.get(opname.id);
+          // One recorded before a part was sent back to count again would not carry that count.
+          const stands = (at: number): boolean =>
+            Date.now() - at < REPRINT_MS &&
+            lines.every(({ awaits }) => (awaits.stock ?? 0) < at && (awaits.rusak ?? 0) < at);
+          const { sheetId } =
+            again !== undefined && stands(again.at)
+              ? again
+              : await runtime.run('printOpnameSheet', { opnameId: opname.id });
           const sheet = (await runtime.query('opnameSheetPrint', { sheetId })).rows[0];
           const chosen = sheetLinesShown(lines, which, '', NO_SYNONYMS);
           const at = sheet?.printedAt ?? Date.now();
-          return printer.print((header) =>
+          unprinted.set(opname.id, { sheetId, at });
+          const result = await printer.print((header) =>
             opnameSheetDocument(
               header,
               opname,
@@ -423,6 +469,8 @@ export function usePrintOpnameSheet(
               sheetNumbers(lines, at),
             ),
           );
+          if (result.kind === 'done' || result.kind === 'unconfirmed') unprinted.delete(opname.id);
+          return result;
         })
         .then((result) => {
           if (result === undefined || result.kind === 'cancelled') return;

@@ -2,8 +2,8 @@
 // which, a second saves it. Shared by every form a buy price is typed on, on the phone and the PC;
 // each only shows `message` and the note by the field. Silent for who may not see buy prices.
 import { formatMoney } from '@bolusi/i18n';
-import { useState } from 'react';
 
+import { useAskOnce } from '../screen-kit/ask-once.js';
 import { INVENTORY_PERMISSION } from './constants.js';
 import { ti } from './i18n.js';
 import { costFar } from './odd-cost.js';
@@ -48,8 +48,11 @@ export function useOddCostCheck(
       : [{ ...line, before }];
   });
   // The prices asked about, as they stood: a change to any asks again.
-  const key = odd.map((line) => `${line.itemId}:${String(line.unitCost)}`).join(',');
-  const [asked, setAsked] = useState<string | null>(null);
+  const key =
+    odd.length === 0
+      ? null
+      : odd.map((line) => `${line.itemId}:${String(line.unitCost)}`).join(',');
+  const ask = useAskOnce();
   const [first] = odd;
   return {
     noteOf: (itemId) => {
@@ -59,15 +62,11 @@ export function useOddCostCheck(
         : ti('inventory.cost.oddLast', { last: formatMoney(line.before) });
     },
     message:
-      first === undefined || asked !== key
+      first === undefined || !ask.asked(key)
         ? null
         : odd.length === 1
           ? ti('inventory.cost.oddAsk', { name: first.name })
           : ti('inventory.cost.oddAskMany', { count: odd.length }),
-    passes: () => {
-      if (first === undefined || asked === key) return true;
-      setAsked(key);
-      return false;
-    },
+    passes: () => ask.passes(key),
   };
 }

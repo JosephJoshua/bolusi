@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import type { ActionRunner } from '../action.js';
 import type { QueryState } from '../live.js';
 import { useToastScope } from '../toast.js';
-import { UnreadFields, useHasUnread } from '../unread-fields.js';
+import { UnreadFields, useHasUnread, useWhyUnread } from '../unread-fields.js';
 
 export { overlayOpen, typingInField } from '@bolusi/ui-web';
 
@@ -209,6 +209,9 @@ function TaskFrame({
   useToastScope(`task:${testId}`, { over: true });
   const [asking, setAsking] = useState(false);
   const unread = useHasUnread();
+  // What still blocks the save: a field's own words before the form's.
+  const why = useWhyUnread();
+  const missing = why ?? (unread ? null : hint);
   const blocked = submitDisabled || unread;
   const requestClose = (): void => (dirty || unread ? setAsking(true) : onClose());
   return (
@@ -227,7 +230,7 @@ function TaskFrame({
         size={size}
         unsaved={dirty}
         testId={testId}
-        note={hint == null || unread ? undefined : { text: hint, testId: `${testId}.hint` }}
+        note={missing == null ? undefined : { text: missing, testId: `${testId}.hint` }}
         aside={
           remove === undefined && (summary === undefined || summary === null) ? undefined : (
             <>

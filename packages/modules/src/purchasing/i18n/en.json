@@ -62,6 +62,7 @@
     "sourceNotUsable": "This account can’t be used to pay suppliers.",
     "paymentNotFound": "This payment isn’t in this store.",
     "paymentVoided": "This payment was already cancelled.",
+    "paymentRefunded": "The supplier already paid this payment’s credit back, so it cannot be cancelled.",
     "drawerSettled": "A drawer count after this payment was already settled, so it can’t be cancelled any more.",
     "returnNotFound": "This return was not found in this store.",
     "returnMismatch": "The items do not match this return.",
@@ -142,7 +143,6 @@
     "created": "Created {date}",
     "ordered": "Ordered {date}",
     "fromAi": "Filled in by Tanya AI",
-    "overHint": "More came than ordered. Return it or add it to the bill.",
     "qty": "{qty} pcs",
     "receivedOf": "{received} of {qty}",
     "receiptTitle": "Received: {count} items",
@@ -160,9 +160,15 @@
     "voidReason": "Reason: {reason}",
     "packQty": "{packs} {pack} ({qty} pcs)",
     "unordered": "Not ordered",
-    "unorderedHint": "Items came that were not ordered. Return them to the supplier or put them on the bill.",
     "receiptLineUnordered": "{name} × {qty} (not ordered)",
-    "returnUnordered": "Return goods"
+    "returnUnordered": "Return goods",
+    "over": "More came than was ordered.",
+    "cameUnordered": "Something came that was never ordered.",
+    "overReturn": "Send it back to the supplier.",
+    "overReturnOrBill": "Send it back to the supplier or add it to a bill.",
+    "overBill": "Add it to a bill.",
+    "sentBack": "{qty} sent back",
+    "unorderedSentBack": "Not ordered, all sent back"
   },
   "cancel": {
     "title": "Cancel this order?",
@@ -200,6 +206,8 @@
     "ordered": "Ordered {qty}",
     "orderedSoFar": "Ordered {qty}, {received} arrived",
     "over": "{extra} more than ordered.",
+    "manyAsk": "{ordered} of {name} ordered, {count} arrived. Is that right? Press again to save.",
+    "manyAskMany": "{count} parts came at twice the order or more. Is that right? Press again to save.",
     "note": "Note",
     "nothing": "Enter how many parts arrived first.",
     "save": "Receive",
@@ -472,7 +480,7 @@
     "fromCredit": "From supplier credit",
     "givenBack": "Money back from the supplier",
     "credit": "Supplier credit of {amount} goes to the next bill.",
-    "listEmptyUnpaid": "Every bill is paid.",
+    "listEmptyUnpaid": "Every supplier bill is paid.",
     "listEmptyOverdue": "No bill is overdue.",
     "statusLate": "Overdue",
     "statusOpen": "Unpaid",
@@ -552,7 +560,8 @@
       "replaced": "Replaced {qty}",
       "refused": "Refused {qty}",
       "credited": "Credited {qty}",
-      "open": "{qty} still with the supplier"
+      "open": "{qty} still with the supplier",
+      "unbilled": "Not billed {qty}"
     },
     "place": {
       "stock": "Stock",
@@ -561,7 +570,8 @@
     "outcome": {
       "replaced": "Replaced",
       "refused": "Refused",
-      "credited": "Credited"
+      "credited": "Credited",
+      "unbilled": "Not billed"
     },
     "history": "Outcomes",
     "historyTitle": "{outcome}: {count} pcs",
@@ -605,7 +615,7 @@
       "refusedHint": "The items go back into stock.",
       "refusedRusakHint": "The items go back to Damaged.",
       "refusedBothHint": "The items go back where they came from, Stock or Damaged.",
-      "creditedHint": "The credit pays the supplier’s unpaid bills. What is left is kept for the next one.",
+      "creditedHint": "For items already on a bill. The credit pays the supplier’s unpaid bills. What is left is kept for the next one.",
       "amount": "Credit amount",
       "against": "Credit goes to",
       "held": "Add to supplier credit",
@@ -616,11 +626,13 @@
       "pickOutcome": "Pick the outcome first.",
       "nothing": "Fill in a quantity first.",
       "tooMany": "That is more than is still with the supplier.",
-      "needAmount": "Fill in the credit amount first."
+      "needAmount": "Fill in the credit amount first.",
+      "unbilledHint": "The supplier has the parts and no bill counts them, so there is nothing to pay."
     },
     "pickPart": "Pick an item",
     "pickOne": "Pick a return to see it.",
     "overReason": "Over order {order}",
+    "unorderedReason": "Not on order {order}",
     "voidCredit": "Void credit",
     "voidCreditTitle": "Void credit",
     "voidCreditHint": "The return result is voided too and the items count as at the supplier again. Record it again with the right credit.",
@@ -630,13 +642,15 @@
     "undo": "Undo return result",
     "undoReplaced": "The replacement leaves stock and the return waits for the supplier’s answer again.",
     "undoRefused": "The items leave the store and the return waits for the supplier’s answer again.",
-    "undoBlocked": "These items already left the store, so this return result cannot be undone. Correct the stock if its count is wrong.",
-    "undone": "{outcome}, undone"
+    "undoBlocked": "These items already left, or a count since found fewer, so this return result cannot be undone. Correct the stock if its count is wrong.",
+    "undone": "{outcome}, undone",
+    "undoUnbilled": "The return waits for the supplier again."
   },
   "receiptVoid": {
+    "pick": "Pick the delivery to void",
     "choice": "{when} · {count} items",
     "which": "Choose a delivery",
-    "blocked": "Some of these items already left stock, so the delivery cannot be cancelled. For what is still here, return it to the supplier or correct its stock.",
+    "blocked": "Some of these items already left, or a count since found fewer, so the delivery cannot be cancelled. For what is still here, return it to the supplier or correct its stock.",
     "pickFirst": "Choose a delivery first.",
     "title": "Void receipt",
     "hint": "Stock goes down by {count} items and the order waits for them again.",
@@ -850,6 +864,8 @@
     "stock": "Stock {count}",
     "rusak": "Rusak {count}",
     "sold": "Sold {count}",
+    "lost": "Missing {count}",
+    "soldLost": "Sold {count}, missing {lost}",
     "payoutEach": "Payout {amount}",
     "receive": "Receive consignment",
     "takeBack": "Take back",
@@ -893,6 +909,9 @@
       "item": "{n}. {name}",
       "received": "Left with us {qty}",
       "sold": "Sold {qty} x {price} = {amount}",
+      "lost": "Missing {qty} x {price} = {amount}",
+      "lostMixed": "Missing {qty} = {amount}",
+      "soldLost": "Sold {qty}, missing {lost} = {amount}",
       "soldMixed": "Sold {qty} = {amount}",
       "soldNone": "None sold yet",
       "takenBack": "Taken back {qty}",

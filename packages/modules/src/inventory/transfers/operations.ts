@@ -148,7 +148,9 @@ export const TRANSFER_OPERATIONS: Readonly<
 > = {
   ...TRANSFER_DAMAGE_OPERATIONS,
   [INVENTORY_OP.transferSent]: {
-    schemaVersion: 1,
+    // v2: may be of Rusak pieces, which a v1 app would read as usable stock.
+    schemaVersion: 2,
+    payloadByVersion: { 1: transferSentPayload },
     payload: transferSentPayload,
     otherStore: field('toStoreId'),
     reversal: 'Withdrawn by inventory.transfer_cancelled while nothing has arrived.',
@@ -159,7 +161,9 @@ export const TRANSFER_OPERATIONS: Readonly<
     entityType: INVENTORY_TRANSFER_ENTITY,
   },
   [INVENTORY_OP.transferReceived]: {
-    schemaVersion: 1,
+    // v2: may be broken pieces charged to this store, which a v1 app would count as whole.
+    schemaVersion: 2,
+    payloadByVersion: { 1: transferReceivedPayload },
     // Closes its parts coming into stock (inventory.stock_received), and stands only with each line.
     unit: inStockUnit('transfer_arrival', payloadLines),
     payload: transferReceivedPayload,

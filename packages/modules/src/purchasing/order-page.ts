@@ -33,6 +33,7 @@ import {
   cameOver,
   orderGoods,
   type OrderDetailRow,
+  type OrderLineRow,
   type ReceiptCostRow,
   type ReceiptRow,
 } from './queries.js';
@@ -100,6 +101,11 @@ export function orderPage(
   const offers = (action: (typeof actions)[number]): boolean => actions.includes(action);
   const voidable = standingReceipts(order, who);
   const chip = orderChip(order);
+  const over = orderGoods(order).filter((line) => cameOver([line]));
+  // On a bill, someone has looked at it already.
+  const onBill = (itemId: string): boolean =>
+    bills.query.status === 'ready' &&
+    bills.query.data.some((bill) => bill.itemIds.includes(itemId));
   const send = (id: string): RecordAction<OrderMove> => ({
     id,
     label: tp('purchasing.action.send'),
@@ -122,12 +128,24 @@ export function orderPage(
     lead: null,
     when: orderDates(order).join(' · '),
     facts: orderFacts(order),
-    warning: cameOver(orderGoods(order))
+    warning: over.some((line) => !onBill(line.itemId))
       ? {
           id: 'overHint',
-          text: tp(
-            cameOver(order.lines) ? 'purchasing.order.overHint' : 'purchasing.order.unorderedHint',
-          ),
+          text: [
+            tp(cameOver(order.lines) ? 'purchasing.order.over' : 'purchasing.order.cameUnordered'),
+            // Only what this person may do about it.
+            ...(sendsReturns(who) || showsOrderBills(order, who)
+              ? [
+                  tp(
+                    !showsOrderBills(order, who)
+                      ? 'purchasing.order.overReturn'
+                      : sendsReturns(who)
+                        ? 'purchasing.order.overReturnOrBill'
+                        : 'purchasing.order.overBill',
+                  ),
+                ]
+              : []),
+          ].join(' '),
           action: sendsReturns(who)
             ? {
                 id: 'returnOver',
@@ -264,6 +282,8 @@ function orderFacts(order: OrderDetailRow): readonly RecordFact[] {
 
 function linesBlock(order: OrderDetailRow): RecordBlock<OrderMove> {
   const counted = showsReceived(order);
+  const sentBack = (line: OrderLineRow): string | null =>
+    line.returned > 0 ? tp('purchasing.order.sentBack', { qty: line.returned }) : null;
   return {
     kind: 'rows',
     id: 'lines',
@@ -272,7 +292,7 @@ function linesBlock(order: OrderDetailRow): RecordBlock<OrderMove> {
       ...order.lines.map((line) => ({
         id: `line.${line.itemId}`,
         title: line.name,
-        detail: null,
+        detail: sentBack(line),
         // As on its bill: what is still to come, once some of the order has.
         warning:
           counted && order.stage !== 'cancelled' && line.received < line.qty
@@ -290,8 +310,12 @@ function linesBlock(order: OrderDetailRow): RecordBlock<OrderMove> {
       ...order.unordered.map((line) => ({
         id: `line.${line.itemId}`,
         title: line.name,
-        detail: null,
-        warning: tp('purchasing.order.unordered'),
+        // Nothing left to do once all of it went back.
+        detail:
+          line.returned >= line.received
+            ? tp('purchasing.order.unorderedSentBack')
+            : sentBack(line),
+        warning: line.returned >= line.received ? null : tp('purchasing.order.unordered'),
         amount: null,
         count: { text: tp('purchasing.order.qty', { qty: line.received }), over: false },
       })),

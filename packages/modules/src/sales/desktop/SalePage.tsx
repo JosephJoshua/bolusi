@@ -1328,7 +1328,7 @@ function CartPane({
             variant="text"
             size="sm"
             onClick={() => setQuoting(true)}
-            disabled={!sale.canQuote}
+            disabled={!sale.canQuote || unread}
             className="self-center"
             data-testid={`${pane}.quoteOpen`}
           />

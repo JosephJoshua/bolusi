@@ -67,6 +67,7 @@
     "categoryInvalid": "This category’s fields or name format aren’t right yet.",
     "optionInvalid": "This option is incomplete. Pick a category with a stock-per-option field and fill in one value.",
     "optionTaken": "This item already has that option.",
+    "optionsNeedField": "This item has options, such as colours. The new category needs the same stock-per-option field.",
     "wrongSource": "The order details do not match.",
     "transferNotFound": "This shipment is not in this store.",
     "transferMismatch": "The shipment details do not match.",
@@ -104,7 +105,7 @@
     "notCounted": "An opening cost is only for counted stock.",
     "openingCostTaken": "This item already has a buy price at this store.",
     "openingCostSentOn": "This item was already sent to another store or returned at the old buy price, so its opening price can no longer be changed.",
-    "stockMovedOn": "Some of these items were already used or moved, so the receipt cannot be voided.",
+    "stockMovedOn": "Some of these items already left, or a count since found fewer, so the receipt cannot be voided.",
     "notReversed": "The items from this receipt have not been taken out of stock.",
     "alreadyVoided": "This receipt has already been voided.",
     "priceAfterArrival": "The shipping price can no longer change: this item has already arrived with its price.",
@@ -221,7 +222,9 @@
     "optionsNames": "Items to add",
     "nameUsed": "“{name}” is already on the list. To add stock, open that item.",
     "barcodeShared": "Every option gets this barcode. When it is scanned, pick one of them.",
-    "productName": "Product name"
+    "productName": "Product name",
+    "nameAsk": "This name is already on the list. Save anyway?",
+    "saveAnyway": "Save anyway"
   },
   "count": {
     "title": "Correct stock",
@@ -529,7 +532,9 @@
     "far": "Was {amount}. Check it again.",
     "doubtful": "{count} prices to check",
     "noCost": "None yet",
-    "repeated": "{names} came more than once with different prices, so they were skipped."
+    "repeated": "{names} came more than once with different prices, so they were skipped.",
+    "unknownColumns": "Unknown columns skipped: {names}.",
+    "needsHeadings": "No prices were filled in. Put headings in the first row, such as “Nama” and “Harga Umum”, then paste again."
   },
   "transfer": {
     "section": "Transfers",
@@ -613,6 +618,8 @@
       "send": "Send",
       "pickFirst": "Pick the store and the items first.",
       "stockLeaves": "This store’s stock goes down at once.",
+      "overAsk": "Stock of {name} here is {onHand}. Really send {count}? Press again to send.",
+      "overAskMany": "{count} parts are more than the stock here. Is that right? Press again to send.",
       "goesTo": "Goes to {store}. This store’s stock goes down at once."
     },
     "receive": {
@@ -859,6 +866,7 @@
       "countedBy": "Counted by {name}",
       "recount": "Recount",
       "notYou": "Recounted by someone else",
+      "undecided": "{count} broken from a transfer not decided yet. Leave them out of the count.",
       "empty": "No items match.",
       "nothing": "Nothing to count.",
       "hint": "Enter saves and moves on",
@@ -921,7 +929,9 @@
       "action": "Approve",
       "title": "Approve stock take",
       "missingAsZero": "Set uncounted stock to 0",
-      "missingAsZeroCaption": "{count} items were not counted but still have stock. When on, their stock becomes 0.",
+      "missingAsZeroCaption": "When on, all of it becomes 0.",
+      "leftStock": "{count} items were not counted but still have stock.",
+      "leftRusak": "Damaged pieces of {count} items were not counted.",
       "adjust": "{count} items will be set to what was counted.",
       "adjustNone": "No differences. Stock stays.",
       "note": "Note (optional)",
@@ -937,7 +947,8 @@
       "serverJudges": "The value short cannot be seen here. The server checks it against your limit, {amount}. Above it, a store owner needs to approve.",
       "unpriced": "Some missing items have no buy price yet, so their value is not included.",
       "refused": "The approval was refused. {reason}",
-      "zeroed": "{count} items nobody counted become 0."
+      "zeroed": "{count} items nobody counted become 0.",
+      "zeroedRusak": "Uncounted damaged pieces of {count} items become 0."
     },
     "reject": {
       "action": "Cancel stock take",
@@ -1274,6 +1285,8 @@
     "section": "Requests",
     "new": "Ask for items",
     "qty": "{count} pcs",
+    "qtyOf": "{sent} of {count} pcs",
+    "sentOf": "{sent} of {count} pcs sent",
     "asked": "Requested {date} by {name}",
     "askedOn": "Requested {date}",
     "closed": {
@@ -1447,10 +1460,14 @@
     "never": "Don’t order again",
     "unused": "Not used in the last {days} days",
     "enough": "Enough stock",
+    "notYetUsed": "Not used yet",
+    "coming": "{count} on the way",
+    "comingEnough": "Enough with the {count} on the way",
     "daysLeft": "Lasts {count} more days",
     "lastDay": "Runs out today",
     "used": "{count} used in {days} days",
     "from": "From {name}, {arrives}",
+    "fromUnknown": "An order usually {arrives}",
     "arrives": "arrives in about {count} days",
     "arrivesSet": "arrives in {count} days",
     "orderAt": "Order when down to {count}",

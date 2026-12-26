@@ -119,7 +119,7 @@ export function OrderDetail({
       overlay={
         order === undefined || closing === null ? undefined : voidChoice !== null ? (
           <MoreSheet
-            title={tp('purchasing.receiptVoid.title')}
+            title={tp('purchasing.receiptVoid.pick')}
             moves={voidChoice.map((receipt) => ({
               key: receipt.id,
               label: receiptChoiceLabel(receipt),

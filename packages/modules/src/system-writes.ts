@@ -75,10 +75,11 @@ export interface SystemFollowUp {
   ): Promise<SystemWrite | null>;
 }
 
-/** The ops that set a bill's prices for its order's deliveries. */
+/** The ops that change what the bills say an order's deliveries cost. */
 const BILL_OPS: ReadonlySet<string> = new Set([
   PURCHASING_OP.billRecorded,
   PURCHASING_OP.billEdited,
+  PURCHASING_OP.billVoided,
 ]);
 /** The ops that give a part a cost in a store, which its Kiriman arrivals elsewhere come in at. */
 const COST_OPS: ReadonlySet<string> = new Set([

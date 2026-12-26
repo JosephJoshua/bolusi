@@ -349,7 +349,9 @@
   },
   "count": {
     "most": "Paling banyak {count}.",
-    "least": "Paling sedikit {count}."
+    "least": "Paling sedikit {count}.",
+    "barcode": "Ini barcode, bukan jumlah. Hapus, lalu isi jumlahnya.",
+    "notNumber": "Isi dengan angka saja, paling banyak {max}."
   },
   "discard": {
     "title": "Keluar tanpa menyimpan?",

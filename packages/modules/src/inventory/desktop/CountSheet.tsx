@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { translateFailure } from '@bolusi/i18n';
 import { MAX_TYPED_COUNT } from '../constants.js';
 import { ti } from '../i18n.js';
-import { isBarcodeText } from '../typed-count.js';
+import { isBarcodeText } from '../../screen-kit/limit-text.js';
 import { countBoxKey, useCountSaver, type CountSaveState } from '../opname/count-saver.js';
 import type { OpnameSheetLine, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
@@ -36,6 +36,7 @@ import {
   sheetLinesShown,
   sheetNumbers,
   shownCount,
+  undecidedText,
   type SheetEntry,
   type SheetFilter,
 } from '../opname/view.js';
@@ -349,6 +350,11 @@ function CountRow({
           ) : null}
           {blocked ? <span>{ti('inventory.opname.sheet.notYou')}</span> : null}
         </p>
+        {line.undecided === 0 ? null : (
+          <p className="text-small text-warning" data-testid={`${testId}.undecided`}>
+            {undecidedText(line.undecided)}
+          </p>
+        )}
       </div>
       <span className="flex w-5 justify-center" aria-hidden>
         {state === 'saving' ? (

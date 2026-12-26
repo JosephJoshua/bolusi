@@ -201,6 +201,7 @@ describe('a request from another store', () => {
     fromStoreId: 'toko',
     lineCount: 1,
     qty: 4,
+    sentQty: 4,
     note: null,
     createdAt: Date.UTC(2026, 11, 13, 6, 0),
     createdByName: null,

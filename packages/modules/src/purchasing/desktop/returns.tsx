@@ -34,7 +34,6 @@ import {
   MAX_PAYMENT_REFERENCE,
   MAX_PURCHASING_NOTE,
   MAX_RETURN_REASON,
-  RETURN_OUTCOMES,
 } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { supplierOptions } from '../order-form.js';
@@ -416,9 +415,10 @@ export function SettleReturnDialog({
           {tp('purchasing.return.settle.outcome')}
         </p>
         <Segmented
-          options={RETURN_OUTCOMES.filter(
-            (outcome) => outcome !== 'credited' || form.canCredit,
-          ).map((outcome) => ({ value: outcome, label: tp(OUTCOME_LABEL[outcome]) }))}
+          options={form.outcomes.map((outcome) => ({
+            value: outcome,
+            label: tp(OUTCOME_LABEL[outcome]),
+          }))}
           value={draft.outcome}
           onChange={(outcome) => form.set({ outcome })}
           label={tp('purchasing.return.settle.outcome')}
