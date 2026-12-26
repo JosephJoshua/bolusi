@@ -1340,6 +1340,7 @@ describe('Cocokkan mutasi', () => {
           rows: [taken, flagged],
           matched: [],
           cards: [],
+          days: [],
           more: false,
           customers: new Map(),
           accounts: [],

@@ -469,6 +469,8 @@ export const MAX_DRAWER_ROLES = 50;
  * payment, until the payment is voided or checked again as `matched`.
  */
 export const PAYMENT_CHECK_OUTCOMES = ['matched', 'missing'] as const;
+/** The most payments one "Cocok" answers for: a push request holds 1024 ops. */
+export const MAX_CHECKED_AT_ONCE = 1_000;
 export type PaymentCheckOutcome = (typeof PAYMENT_CHECK_OUTCOMES)[number];
 
 /** Who confirmed a payment on their side; such a payment needs no check against a statement. */

@@ -517,6 +517,14 @@ book for repairs and starts the store's money ledger.
   matched is flagged in Perlu dicek. Bank fees are not covered. A direct
   connection to BCA's machines waits for BCA to accept Bolusi and give its
   integration document.
+- **QRIS a day at a time** (Joseph, 2026-12-26): the bank pays the store's own QRIS out
+  in batches, so Cocokkan mutasi lists it as one line for each method and store day:
+  the total, how many payments, and about what arrives after the bank's fee. "Cocok"
+  answers for the payments the line was shown with; one that syncs later comes back as
+  a line of its own. Opened, a payment that never came is flagged "Tidak ada" alone and
+  leaves the total. Today's line does not count as waiting until the day is over. The
+  counter types nothing. A payment flagged missing can be cancelled, or an owner asked
+  to, from its own row.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled

@@ -920,6 +920,11 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return voidCardSettlement(book, input);
     case 'checkPayment':
       return checkPayment(book, input);
+    case 'checkPayments':
+      for (const entryId of input['entryIds'] as readonly string[]) {
+        checkPayment(book, { entryId, outcome: input['outcome'] });
+      }
+      return;
     case 'moveBankMoney':
       return moveBankMoney(book, input);
     case 'voidBankMove':

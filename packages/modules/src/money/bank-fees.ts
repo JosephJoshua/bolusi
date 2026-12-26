@@ -309,7 +309,8 @@ export function feeKept(rates: readonly Rate[], at: number, amount: number): num
   return rate === undefined ? 0 : feeOn(rate, amount);
 }
 
-async function ratesByAccount(
+/** Every method's fees of a store, in the order they were set, by the method's id. */
+export async function ratesByAccount(
   db: Db,
   scope: { readonly tenantId: string; readonly storeId: string },
 ): Promise<Map<string, readonly Rate[]>> {

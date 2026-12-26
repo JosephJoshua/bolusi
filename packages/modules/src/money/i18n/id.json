@@ -739,7 +739,19 @@
       "missing": "Tidak ada di struk",
       "doneMissing": "{title} ditandai tidak ada di struk.",
       "none": "Tidak ada pembayaran EDC yang tercatat untuk settlement ini."
-    }
+    },
+    "qris": {
+      "arrives": "Masuk sekitar {amount} setelah potongan bank",
+      "named": "{name} {date}",
+      "ask": "Tandai pembayaran yang tidak ada di mutasi.",
+      "empty": "Tidak ada pembayaran yang perlu dicek di sini.",
+      "view": "Lihat",
+      "fee": "Perkiraan potongan bank",
+      "net": "Perkiraan masuk"
+    },
+    "voidLabel": "Batalkan pembayaran {title} {amount}",
+    "open": "Buka",
+    "voided": "Pembayaran dibatalkan."
   },
   "statement": {
     "action": "Cocokkan dengan file",
