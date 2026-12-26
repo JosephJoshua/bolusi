@@ -98,6 +98,7 @@ export function drawerSourceLine(
 const SYSTEM_ACCOUNT_LABEL: Readonly<Record<string, MoneyKey>> = {
   [SYSTEM_ACCOUNT.ownerCapital]: 'money.method.ownerFunds',
   [SYSTEM_ACCOUNT.openingBalance]: 'money.method.beforeBolusi',
+  [SYSTEM_ACCOUNT.ownerDraw]: 'money.method.handedToOwner',
   [SYSTEM_ACCOUNT.salaries]: 'money.method.fromSalary',
   [SYSTEM_ACCOUNT.expense]: 'money.method.writtenOff',
   [SYSTEM_ACCOUNT.customerDeposits]: 'money.method.customerDeposits',
@@ -1590,11 +1591,12 @@ export interface CostPrefill {
 }
 
 /**
- * What another place may open on Kas: Tutup kas, Uang keluar filled in (a Tanya AI draft), a
- * record to cancel (`void`), or one only to read (`record`).
+ * What another place may open on Kas: Tutup kas, Riwayat on today, Uang keluar filled in (a Tanya AI
+ * draft), a record to cancel (`void`), or one only to read (`record`).
  */
 export type KasOpenTarget =
   | { readonly kind: 'count' }
+  | { readonly kind: 'history' }
   | { readonly kind: 'move'; readonly prefill: CostPrefill }
   | { readonly kind: 'void'; readonly entry: MoneyEntryRow }
   | { readonly kind: 'record'; readonly entry: MoneyEntryRow };

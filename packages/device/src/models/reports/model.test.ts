@@ -438,6 +438,11 @@ test('Neraca saldo offers months and years, last year too, and a week open moves
   const days = reportPeriodKey({ kind: 'days', from: '2026-11-03', to: '2026-11-10' });
   expect(reportPeriodFor('stock', days)).toBe(days);
   expect(reportPeriodFor('accountant', days)).toBe('thisMonth');
+  // For someone shown pay as one total, every report goes by whole months.
+  expect(reportPeriods('profit', true)).toStrictEqual(reportPeriods('accountant'));
+  expect(reportPeriodFor('profit', 'last7', '2026-12-22', true)).toBe('thisMonth');
+  expect(reportPeriodFor('profit', days, '2026-12-22', true)).toBe('thisMonth');
+  expect(reportPeriodFor('profit', 'month:2026-10', '2026-12-22', true)).toBe('month:2026-10');
   expect(reportRange(reportPeriodOf(days), '2026-12-22')).toStrictEqual({
     from: '2026-11-03',
     to: '2026-11-10',

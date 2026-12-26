@@ -93,6 +93,8 @@ export const fixtureOperations: OperationRegistry = {
   conflictFor: () => undefined,
   permissionFor: (type) => FIXTURE_OP_PERMISSIONS.get(type),
   readPermissionFor: (type) => (FIXTURE_OP_SCHEMA_VERSIONS.has(type) ? 'notes.read' : undefined),
+  mediaReadPermissionFor: (type) =>
+    FIXTURE_OP_SCHEMA_VERSIONS.has(type) ? 'notes.read' : undefined,
   entityTypeFor: (type) => (FIXTURE_OP_SCHEMA_VERSIONS.has(type) ? 'note' : undefined),
   unitFor: () => undefined,
   anyStoreFor: () => false,

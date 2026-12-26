@@ -171,7 +171,9 @@ test('a search keeps to a person, a chat, days, and what was not read', async ()
   const mine = await find(shop.manager, { from_person: 'me', from: '2026-11-30' });
   expect(mine.rows.map((one) => one.from)).toEqual(['M (the person asking)']);
 
-  // What the manager wrote last was the last thing they read there.
+  for (const conversationId of [chats.sorong, chats.belanja, chats.pair]) {
+    await change(shop.manager, { type: 'read', conversationId, throughSeq: 1_000 });
+  }
   expect((await find(shop.manager, { unread: true, chat: 'sorong' })).found).toBe(0);
   await say(andi, chats.sorong, 'sudah sampai pak');
   expect(texts(await find(shop.manager, { unread: true }))).toEqual(['sudah sampai pak']);

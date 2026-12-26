@@ -157,6 +157,7 @@
       "cashier": "Menerima dan menyerahkan HP, menjual barang, dan memegang kas",
       "technician": "Mengerjakan servisan, termasuk foto sebelum dan sesudah",
       "manager": "Pekerjaan kasir dan teknisi, ditambah diskon dan pengembalian dana terbatas",
+      "accountant": "Hanya membaca laporan, jurnal, dan pajak toko tempatnya bekerja",
       "staff": "Hanya menulis catatan",
       "storeOwner": "Semua pekerjaan toko, termasuk mengatur karyawan, diskon, dan pembatalan servisan"
     },
@@ -567,6 +568,8 @@
       "aiAskHint": "Tanya angka usaha dari kuota AI",
       "overview": "Beranda",
       "overviewHint": "Melihat angka usaha tanpa AI",
+      "booksRead": "Baca pembukuan",
+      "booksReadHint": "Laba rugi, neraca, jurnal dan pajak, dengan gaji sebagai satu total",
       "chatAnnounce": "Kirim pengumuman di Chat",
       "chatAnnounceHint": "Pesan yang ditandai pembaca dengan “Sudah dibaca”"
     },
@@ -849,7 +852,7 @@
     "failure": {
       "offline": "Tidak ada internet. Sambungkan dulu.",
       "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
-      "budget": "Batas biaya AI bulan ini sudah habis.",
+      "budget": "Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.",
       "off": "Tanya AI belum aktif untuk usaha ini.",
       "unavailable": "AI sedang tidak bisa menjawab. Coba lagi nanti."
     },
@@ -867,6 +870,8 @@
     "dayRowsHide": "Tutup rincian",
     "peak": "Tertinggi {amount} ({day})",
     "peakDay": "Tertinggi · {day}",
+    "flat": "Semua hari {amount}",
+    "flatDays": "Semua hari",
     "asOf": "Per {day}",
     "filter": {
       "brand": "Merek {words}",
@@ -986,7 +991,7 @@
         "tooLong": "Maksimal 1 menit. Ucapkan lebih singkat.",
         "unheard": "Suara tidak terdengar. Dekatkan mikrofon.",
         "offline": "Tidak ada internet. Sambungkan dulu.",
-        "budget": "Batas biaya AI bulan ini sudah habis.",
+        "budget": "Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.",
         "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
         "off": "Tanya AI belum aktif untuk usaha ini.",
         "unavailable": "Suara gagal dibaca. Coba lagi nanti."
@@ -1251,7 +1256,7 @@
       "drop": "Lepaskan foto atau dokumen di sini"
     },
     "row": {
-      "noTechnician": "Belum ada teknisi",
+      "noTechnician": "Tanpa teknisi",
       "noBrand": "Tanpa merek",
       "rest": {
         "item": "{count} sparepart lain",
@@ -1260,10 +1265,10 @@
       }
     },
     "newerDraft": "Perbarui aplikasi untuk membuka formulir ini.",
-    "dropped": "Tidak jadi disimpan.",
+    "dropped": "Dibatalkan.",
     "drop": "Tidak jadi",
-    "dropConfirm": "Tidak jadi menyimpan ini?",
-    "dropConfirmBody": "Setelah itu, ini tidak bisa disimpan lagi.",
+    "dropConfirm": "Batalkan yang sudah disiapkan ini?",
+    "dropConfirmBody": "Setelah dibatalkan, ini tidak bisa dibuka lagi.",
     "dropFailed": {
       "offline": "Tidak ada internet. Ini belum dibatalkan.",
       "failed": "Ini belum dibatalkan. Coba lagi."
@@ -1332,6 +1337,7 @@
     "low": "{count} perlu dipesan",
     "open": {
       "kas": "Buka Kas",
+      "history": "Lihat kas per hari",
       "kasAt": "Buka Kas {store}",
       "board": "Buka Servisan",
       "late": "Lihat yang terlambat",
@@ -1823,7 +1829,7 @@
         "over90": "Lebih dari 90 hari"
       },
       "others": "Barang lainnya",
-      "noTechnician": "Belum ada teknisi",
+      "noTechnician": "Tanpa teknisi",
       "noCategory": "Tanpa kategori",
       "record": {
         "payment": "Pembayaran",
@@ -1940,7 +1946,7 @@
         "person": "Omzet sampai Rp 500 juta setahun tidak kena pajak, dihitung sejak Januari.",
         "final": "PPh final 0,5% dari omzet, disetor paling lambat tanggal 15 bulan berikutnya.",
         "general": "Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.",
-        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
+        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko, sebelum diskon."
       }
     },
     "busiest": "Paling ramai pukul {hour}.",

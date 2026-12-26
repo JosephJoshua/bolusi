@@ -21,10 +21,15 @@ import {
   parseModels,
   priceDocument,
   priceModelLabel,
+  REPAIR_DOCUMENT_KIND,
+  ticketBalance,
   ticketStatus,
+  type Balance,
+  type BalancedTicket,
   type IntakeOption,
   type RecordedRepairType,
 } from '@bolusi/modules/repair';
+import { paidOnDocumentSql, reducedOnDocumentSql } from '@bolusi/modules/money';
 import { loadPrices, ownPrice, rulePercent, sellPrice } from '@bolusi/modules/sales';
 import REPAIR_ID_CATALOG from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import { sql } from 'kysely';
@@ -112,6 +117,11 @@ export interface FoundRepair extends AskRepair {
     readonly unrepairableReason: string | null;
     readonly outcomeNote: string;
   };
+  /**
+   * What stands paid on it, and what is left to pay or goes back as the servisan itself shows it;
+   * null when money is not read. `owed` is only the debt of a phone that went home.
+   */
+  readonly bill: { readonly paid: number; readonly balance: Balance | null } | null;
   /** Each repair by someone outside, with its cost and what was paid; null when money is not read. */
   readonly outsideRepairs:
     | readonly {
@@ -168,6 +178,9 @@ export async function findRepairs(
       't.outAt',
       't.outTo',
       't.quoteTotal',
+      't.cancelFee',
+      paidOnDocumentSql(REPAIR_DOCUMENT_KIND, 't.id', 't.storeId').as('paid'),
+      reducedOnDocumentSql(REPAIR_DOCUMENT_KIND, 't.id', 't.storeId').as('reduced'),
       't.createdAt',
       't.returnedAt',
       'u.name as technicianName',
@@ -276,8 +289,31 @@ export async function findRepairs(
             row.unrepairableReason === null ? null : unrepairableReason(row.unrepairableReason),
           outcomeNote: (row.outcomeNote ?? '').slice(0, WRITTEN_MAX),
         },
+        bill: money ? billOf(row as Parameters<typeof billOf>[0]) : null,
         outsideRepairs: money ? (outside.get(row.id) ?? []) : null,
       };
+    }),
+  };
+}
+
+function billOf(
+  row: Pick<BalancedTicket, 'outcome' | 'location'> & {
+    readonly quoteTotal: number | string;
+    readonly cancelFee: number | string | null;
+    readonly paid: number | string | null;
+    readonly reduced: number | string | null;
+  },
+): NonNullable<FoundRepair['bill']> {
+  const paid = Number(row.paid ?? 0);
+  return {
+    paid,
+    balance: ticketBalance({
+      outcome: row.outcome,
+      location: row.location,
+      quoteTotal: Number(row.quoteTotal),
+      cancelFee: row.cancelFee === null ? null : Number(row.cancelFee),
+      reduced: Number(row.reduced ?? 0),
+      downPayment: paid,
     }),
   };
 }

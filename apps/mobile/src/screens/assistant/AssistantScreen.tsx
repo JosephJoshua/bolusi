@@ -106,6 +106,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useRoomSizes } from '../chat/room-size.js';
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 import { AskedPhotos, AskedPhotoViewer, StagedPhotos, type PhotosOpen } from './QuestionPhotos.js';
 import {
@@ -172,6 +173,8 @@ export function AssistantScreen({
   toldIn,
   offline = false,
 }: AssistantScreenProps): React.JSX.Element {
+  const sizes = useRoomSizes();
+  const writing = useRef<ScrollView>(null);
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
     keptOf: assistantKept,
@@ -223,6 +226,7 @@ export function AssistantScreen({
   const saves = useChartSaves(controls.saveChart);
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
+  const [bannerTall, setBannerTall] = useState(0);
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
   const inMemories = memories.list.state.kind !== 'closed';
   const reminders = useReminders<AssistantReminder, ChartsFailure, ReminderRefusal>(controls);
@@ -341,6 +345,13 @@ export function AssistantScreen({
     };
   }, [conversationId, left, screenOpener]);
 
+  const banner =
+    openFailed !== null ? (
+      <Banner variant="danger" message={openFailed} testID="assistant-open-failed" />
+    ) : offline ? (
+      <Banner variant="warning" message={assistantFailure('offline')} testID="assistant-offline" />
+    ) : undefined;
+
   return (
     <AppShell
       title={
@@ -392,19 +403,23 @@ export function AssistantScreen({
         )
       }
       banner={
-        openFailed !== null ? (
-          <Banner variant="danger" message={openFailed} testID="assistant-open-failed" />
-        ) : offline ? (
-          <Banner
-            variant="warning"
-            message={assistantFailure('offline')}
-            testID="assistant-offline"
-          />
-        ) : undefined
+        banner === undefined ? undefined : (
+          <View onLayout={(event) => setBannerTall(event.nativeEvent.layout.height)}>{banner}</View>
+        )
       }
       bottomAction={
         reading ? undefined : (
-          <View style={styles.composerStack}>
+          // No taller than the room over the keyboard: the end, with its button, is what shows.
+          <ScrollView
+            ref={writing}
+            style={{ maxHeight: sizes.writing(banner === undefined ? 0 : bannerTall) }}
+            contentContainerStyle={styles.composerStack}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            onContentSizeChange={() => writing.current?.scrollToEnd({ animated: false })}
+            onLayout={() => writing.current?.scrollToEnd({ animated: false })}
+            testID="assistant-writing"
+          >
             {voiceProblem === null ? null : (
               <Banner
                 variant="danger"
@@ -461,7 +476,7 @@ export function AssistantScreen({
                 testID="assistant-composer"
               />
             )}
-          </View>
+          </ScrollView>
         )
       }
       overlay={

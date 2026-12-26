@@ -216,6 +216,7 @@ const source = {
       },
       refresh: {
         offline: 'Tidak ada internet. Data belum diperbarui.',
+        slow: 'Internet lambat. Data mungkin belum terbaru.',
         failed: 'Data belum disinkronkan. Coba lagi.',
       },
       handoff: {
@@ -511,6 +512,7 @@ const source = {
           cashier: 'Menerima dan menyerahkan HP, menjual barang, dan memegang kas',
           technician: 'Mengerjakan servisan, termasuk foto sebelum dan sesudah',
           manager: 'Pekerjaan kasir dan teknisi, ditambah diskon dan pengembalian dana terbatas',
+          accountant: 'Hanya membaca laporan, jurnal, dan pajak toko tempatnya bekerja',
           staff: 'Hanya menulis catatan',
           storeOwner:
             'Semua pekerjaan toko, termasuk mengatur karyawan, diskon, dan pembatalan servisan',
@@ -926,6 +928,8 @@ const source = {
           aiAskHint: 'Tanya angka usaha dari kuota AI',
           overview: 'Beranda',
           overviewHint: 'Melihat angka usaha tanpa AI',
+          booksRead: 'Baca pembukuan',
+          booksReadHint: 'Laba rugi, neraca, jurnal dan pajak, dengan gaji sebagai satu total',
           chatAnnounce: 'Kirim pengumuman di Chat',
           chatAnnounceHint: 'Pesan yang ditandai pembaca dengan “Sudah dibaca”',
         },
@@ -1202,7 +1206,7 @@ const source = {
         failure: {
           offline: 'Tidak ada internet. Sambungkan dulu.',
           denied: 'Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.',
-          budget: 'Batas biaya AI bulan ini sudah habis.',
+          budget: 'Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.',
           off: 'Tanya AI belum aktif untuk usaha ini.',
           unavailable: 'AI sedang tidak bisa menjawab. Coba lagi nanti.',
         },
@@ -1220,6 +1224,8 @@ const source = {
         dayRowsHide: 'Tutup rincian',
         peak: 'Tertinggi {amount} ({day})',
         peakDay: 'Tertinggi · {day}',
+        flat: 'Semua hari {amount}',
+        flatDays: 'Semua hari',
         asOf: 'Per {day}',
         filter: {
           brand: 'Merek {words}',
@@ -1332,7 +1338,8 @@ const source = {
             tooLong: 'Maksimal 1 menit. Ucapkan lebih singkat.',
             unheard: 'Suara tidak terdengar. Dekatkan mikrofon.',
             offline: 'Tidak ada internet. Sambungkan dulu.',
-            budget: 'Batas biaya AI bulan ini sudah habis.',
+            budget:
+              'Batas biaya AI bulan ini sudah habis. Pemilik bisa menaikkannya di Pengaturan.',
             denied: 'Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.',
             off: 'Tanya AI belum aktif untuk usaha ini.',
             unavailable: 'Suara gagal dibaca. Coba lagi nanti.',
@@ -1588,7 +1595,7 @@ const source = {
           drop: 'Lepaskan foto atau dokumen di sini',
         },
         row: {
-          noTechnician: 'Belum ada teknisi',
+          noTechnician: 'Tanpa teknisi',
           noBrand: 'Tanpa merek',
           rest: {
             item: '{count} sparepart lain',
@@ -1597,10 +1604,10 @@ const source = {
           },
         },
         newerDraft: 'Perbarui aplikasi untuk membuka formulir ini.',
-        dropped: 'Tidak jadi disimpan.',
+        dropped: 'Dibatalkan.',
         drop: 'Tidak jadi',
-        dropConfirm: 'Tidak jadi menyimpan ini?',
-        dropConfirmBody: 'Setelah itu, ini tidak bisa disimpan lagi.',
+        dropConfirm: 'Batalkan yang sudah disiapkan ini?',
+        dropConfirmBody: 'Setelah dibatalkan, ini tidak bisa dibuka lagi.',
         dropFailed: {
           offline: 'Tidak ada internet. Ini belum dibatalkan.',
           failed: 'Ini belum dibatalkan. Coba lagi.',
@@ -1661,6 +1668,7 @@ const source = {
         low: '{count} perlu dipesan',
         open: {
           kas: 'Buka Kas',
+          history: 'Lihat kas per hari',
           kasAt: 'Buka Kas {store}',
           board: 'Buka Servisan',
           late: 'Lihat yang terlambat',
@@ -2145,7 +2153,7 @@ const source = {
             over90: 'Lebih dari 90 hari',
           },
           others: 'Barang lainnya',
-          noTechnician: 'Belum ada teknisi',
+          noTechnician: 'Tanpa teknisi',
           noCategory: 'Tanpa kategori',
           record: {
             payment: 'Pembayaran',
@@ -2263,7 +2271,7 @@ const source = {
             general:
               'Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.',
             omzet:
-              'Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko.',
+              'Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko, sebelum diskon.',
           },
         },
         busiest: 'Paling ramai pukul {hour}.',
@@ -3114,6 +3122,7 @@ const source = {
       cashier: { name: 'Kasir' },
       technician: { name: 'Teknisi' },
       manager: { name: 'Manajer' },
+      accountant: { name: 'Akuntan' },
     },
   },
 };
@@ -3352,6 +3361,7 @@ export const resources = {
         },
         refresh: {
           offline: 'No internet. Nothing new was brought in.',
+          slow: 'The internet is slow. This may not be the latest.',
           failed: 'Not synced yet. Try again.',
         },
         handoff: {
@@ -3652,6 +3662,7 @@ export const resources = {
             cashier: 'Take in and hand back devices, sell items and run the cash drawer',
             technician: 'Work on repairs, including before and after photos',
             manager: 'Cashier and technician work, plus limited discounts and refunds',
+            accountant: 'Only reads the reports, journal and tax of the stores they work at',
             staff: 'Notes only',
             storeOwner:
               'Everything in the store, including staff, discounts and cancelling repairs',
@@ -4074,6 +4085,8 @@ export const resources = {
             aiAskHint: 'Questions about the business’s figures, using the AI budget',
             overview: 'Beranda',
             overviewHint: 'The business’s figures they may read, without AI',
+            booksRead: 'Read the books',
+            booksReadHint: 'Profit, balance, journal and tax, with pay as one total',
             chatAnnounce: 'Send announcements in Chat',
             chatAnnounceHint: 'A message each reader confirms with “Sudah dibaca”',
           },
@@ -4352,7 +4365,7 @@ export const resources = {
           failure: {
             offline: 'Asking needs the internet. Connect to the internet, then try again.',
             denied: 'You may not use Ask AI yet. Ask the owner.',
-            budget: 'This month’s AI limit is used up.',
+            budget: 'This month’s AI limit is used up. The owner can raise it in Settings.',
             off: 'Tanya AI is not switched on for this business.',
             unavailable: 'AI cannot answer right now. Try again shortly.',
           },
@@ -4370,6 +4383,8 @@ export const resources = {
           dayRowsHide: 'Hide day by day',
           peak: 'Highest {amount} ({day})',
           peakDay: 'Highest · {day}',
+          flat: '{amount} every day',
+          flatDays: 'Every day',
           asOf: 'As of {day}',
           filter: {
             brand: 'Brand {words}',
@@ -4485,7 +4500,7 @@ export const resources = {
               tooLong: 'The recording is too long. Say the question within 1 minute.',
               unheard: 'No words were heard. Try again closer to the microphone.',
               offline: 'Writing down speech needs the internet. Connect, then try again.',
-              budget: 'This month’s AI limit is used up.',
+              budget: 'This month’s AI limit is used up. The owner can raise it in Settings.',
               denied: 'You may not use Tanya AI yet. Ask the owner.',
               off: 'Tanya AI is not switched on for this business.',
               unavailable: 'The speech could not be written down. Try again shortly.',
@@ -4743,7 +4758,7 @@ export const resources = {
             drop: 'Drop photos or documents here',
           },
           row: {
-            noTechnician: 'No technician yet',
+            noTechnician: 'No technician',
             noBrand: 'No brand',
             rest: {
               item: '{count} other parts',
@@ -4752,10 +4767,10 @@ export const resources = {
             },
           },
           newerDraft: 'Update the app to open this form.',
-          dropped: 'Not saved after all.',
+          dropped: 'Cancelled.',
           drop: 'Never mind',
-          dropConfirm: 'Not saving this after all?',
-          dropConfirmBody: 'After that, it can no longer be saved.',
+          dropConfirm: 'Cancel what was prepared?',
+          dropConfirmBody: 'Once cancelled, it can no longer be opened.',
           dropFailed: {
             offline: 'No internet. This has not been cancelled.',
             failed: 'This has not been cancelled. Try again.',
@@ -4816,6 +4831,7 @@ export const resources = {
           low: '{count} to order',
           open: {
             kas: 'Open Cash',
+            history: 'See cash day by day',
             kasAt: 'Open Cash at {store}',
             board: 'Open Repairs',
             late: 'See the late ones',
@@ -5305,7 +5321,7 @@ export const resources = {
               over90: 'Over 90 days',
             },
             others: 'Other items',
-            noTechnician: 'No technician yet',
+            noTechnician: 'No technician',
             noCategory: 'No category',
             record: {
               payment: 'Payment',
@@ -5424,7 +5440,8 @@ export const resources = {
               final: 'PPh final is 0.5% of turnover, paid by the 15th of the next month.',
               general:
                 'This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.',
-              omzet: 'Turnover is repair income, goods sold and other income from every store.',
+              omzet:
+                'Turnover is repair income, goods sold and other income from every store, before discounts.',
             },
           },
           busiest: 'Busiest at {hour}.',
@@ -6285,6 +6302,7 @@ export const resources = {
         cashier: { name: 'Cashier' },
         technician: { name: 'Technician' },
         manager: { name: 'Manager' },
+        accountant: { name: 'Accountant' },
       },
     },
   },

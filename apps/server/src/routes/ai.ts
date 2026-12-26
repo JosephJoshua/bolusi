@@ -55,6 +55,7 @@ import {
   AheadSpendReq,
   type AheadRes,
   ReportReq,
+  isBookReport,
   StatementElsewhereReq,
   StockElsewhereReq,
   type OftenFaultyRes,
@@ -98,7 +99,7 @@ import {
   shareMemory,
   switchLearning,
 } from '../ai/memories.js';
-import { runMeasure } from '../ai/catalog.js';
+import { mayCount, runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
@@ -189,7 +190,7 @@ export function createAiRouter(deps: ServerDeps) {
   const readFile = createFileReader();
 
   /** What the acting person may ask AI about (ai/asking.ts). */
-  async function askingScope(c: Context<AppEnv>, db: TenantDb, gate?: string) {
+  async function askingScope(c: Context<AppEnv>, db: TenantDb, gate?: string | readonly string[]) {
     const { userId, provesDecisions } = await resolveActingUser(c, db, deps.now());
     return scopeOf(db, { userId, tenantId: tenantIdFromContext(c), provesDecisions }, gate);
   }
@@ -243,6 +244,9 @@ export function createAiRouter(deps: ServerDeps) {
     );
     return c.json(ReadOrderRes.parse({ reading }));
   }
+
+  /** The photos being read now, by business, kind and photo. */
+  const beingRead = new Map<string, Promise<unknown>>();
 
   /**
    * Reads one photo of paper with the scan models: the asker needs the switch at this store, the
@@ -315,68 +319,85 @@ export function createAiRouter(deps: ServerDeps) {
     });
     if (found.kept !== undefined) return c.json(reader.res.parse(found.kept));
 
-    const ai = deps.ai;
-    if (ai === undefined) throw new ApiError('AI_UNAVAILABLE', AI_OFF);
-    const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
-    const photo = {
-      kind: 'image',
-      mimeType: found.media.mimeType,
-      base64: Buffer.from(bytes).toString('base64'),
-    } as const;
-    const caller = { tenantId, storeId, userId: found.userId };
-    let result;
-    try {
-      result = await ai.run(caller, 'scan', reader.request(photo));
-    } catch (error) {
-      if (error instanceof AiBudgetError) {
-        throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
-      }
-      if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
-      throw error;
-    }
-
-    let body = reader.check(result.value);
-    let costMilliRp = result.costMilliRp;
-    let model = result.model;
-    const doubts = reader.reread?.doubts(body) ?? 0;
-    if (reader.reread !== undefined && doubts > 0) {
+    // Asked twice at once (two devices, a tap repeated), it is read and paid for once.
+    const key = `${tenantId}:${reader.kind}:${mediaId}`;
+    const others = beingRead.get(key);
+    if (others !== undefined) {
       try {
-        const second = await ai.run(caller, 'scanReread', reader.reread.request(photo, body));
-        costMilliRp += second.costMilliRp;
-        const again = reader.check(second.value);
-        if (reader.reread.doubts(again) < doubts) {
-          body = again;
-          model = second.model;
-        }
+        return c.json(reader.res.parse(await others));
       } catch (error) {
-        if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError))
-          throw error;
+        // The limit reached was that asker's own, which says nothing about this one's.
+        if (!(error instanceof ApiError && error.code === 'AI_BUDGET_USED')) throw error;
       }
     }
-    await withTenant(c, (db) =>
-      db
-        .insertInto('aiReads')
-        .values({
-          tenantId,
-          mediaId,
-          kind: reader.kind,
-          result: JSON.stringify(body),
-          model,
-          costMrp: String(costMilliRp),
-          readBy: found.userId,
-          createdAt: String(deps.now()),
-        })
-        .onConflict((oc) => oc.columns(['tenantId', 'mediaId', 'kind']).doNothing())
-        .execute(),
-    );
-    // Old photos nothing names go meanwhile; a failed sweep is retried by the next reading.
-    try {
-      const files = await withTenant(c, (db) => sweepUnnamedMedia(db, tenantId, deps.now()));
-      for (const key of files) await blobStore.delete(key);
-    } catch (error) {
-      console.error('unnamed media not cleared', { tenantId, error });
+    const running = beingRead.get(key) ?? readNow().finally(() => beingRead.delete(key));
+    beingRead.set(key, running);
+    return c.json(reader.res.parse(await running));
+
+    async function readNow(): Promise<unknown> {
+      const ai = deps.ai;
+      if (ai === undefined) throw new ApiError('AI_UNAVAILABLE', AI_OFF);
+      const bytes = await streamToBytes(await blobStore.getStream(found.media.storageKey!));
+      const photo = {
+        kind: 'image',
+        mimeType: found.media.mimeType,
+        base64: Buffer.from(bytes).toString('base64'),
+      } as const;
+      const caller = { tenantId, storeId, userId: found.userId };
+      let result;
+      try {
+        result = await ai.run(caller, 'scan', reader.request(photo));
+      } catch (error) {
+        if (error instanceof AiBudgetError) {
+          throw new ApiError('AI_BUDGET_USED', { scope: error.scope, scopeId: error.scopeId });
+        }
+        if (error instanceof AiUnavailableError) throw new ApiError('AI_UNAVAILABLE');
+        throw error;
+      }
+
+      let body = reader.check(result.value);
+      let costMilliRp = result.costMilliRp;
+      let model = result.model;
+      const doubts = reader.reread?.doubts(body) ?? 0;
+      if (reader.reread !== undefined && doubts > 0) {
+        try {
+          const second = await ai.run(caller, 'scanReread', reader.reread.request(photo, body));
+          costMilliRp += second.costMilliRp;
+          const again = reader.check(second.value);
+          if (reader.reread.doubts(again) < doubts) {
+            body = again;
+            model = second.model;
+          }
+        } catch (error) {
+          if (!(error instanceof AiBudgetError) && !(error instanceof AiUnavailableError))
+            throw error;
+        }
+      }
+      await withTenant(c, (db) =>
+        db
+          .insertInto('aiReads')
+          .values({
+            tenantId,
+            mediaId,
+            kind: reader.kind,
+            result: JSON.stringify(body),
+            model,
+            costMrp: String(costMilliRp),
+            readBy: found.userId,
+            createdAt: String(deps.now()),
+          })
+          .onConflict((oc) => oc.columns(['tenantId', 'mediaId', 'kind']).doNothing())
+          .execute(),
+      );
+      // Old photos nothing names go meanwhile; a failed sweep is retried by the next reading.
+      try {
+        const files = await withTenant(c, (db) => sweepUnnamedMedia(db, tenantId, deps.now()));
+        for (const key of files) await blobStore.delete(key);
+      } catch (error) {
+        console.error('unnamed media not cleared', { tenantId, error });
+      }
+      return body;
     }
-    return c.json(reader.res.parse(body));
   }
 
   return (
@@ -685,20 +706,27 @@ export function createAiRouter(deps: ServerDeps) {
       )
       // Laporan (reports/reports.ts): a fixed report for a period beside the one before, counted
       // now as the person, in the stores where they may open Beranda; each column read only where
-      // they hold its own permission.
+      // they hold its own permission. The bookkeeping ones also open for whoever reads a store's books
+      // (`platform.read_books`), with nothing behind their figures.
       .post('/reports', zJson(ReportReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
-            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
+            const req = c.req.valid('json');
+            const asBooks = isBookReport(req.report) && req.open === undefined;
+            const scope = await askingScope(c, db, [
+              PLATFORM_PERMISSION.viewOverview,
+              ...(asBooks ? [PLATFORM_PERMISSION.readBooks] : []),
+            ]);
             const now = deps.now();
             return c.json(
               await runReport(
                 db,
-                c.req.valid('json'),
+                req,
                 scope.storeIds,
                 scope.readable,
                 now,
                 storeDayOf(now),
+                asBooks ? await scope.readable(PLATFORM_PERMISSION.readBooks) : [],
               ),
             );
           }),
@@ -983,7 +1011,10 @@ export function createAiRouter(deps: ServerDeps) {
               if (!spec.success) continue;
               let result: MeasureRes | null = null;
               try {
-                result = await runMeasure(db, chartQuery(spec.data, today), scope.readable);
+                const query = chartQuery(spec.data, today);
+                if (await mayCount(query, scope.readable)) {
+                  result = await runMeasure(db, query, scope.readable);
+                }
               } catch (error) {
                 if (!(error instanceof ApiError)) throw error;
               }

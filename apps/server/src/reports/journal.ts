@@ -15,6 +15,7 @@ import {
   CASH_ACCOUNT,
   DEPOSIT_DOCUMENT_KIND,
   DRAWER_KIND,
+  MONEY_PERMISSION,
   PROFIT_ACCOUNTS,
   SYSTEM_ACCOUNT,
   wornDown,
@@ -24,8 +25,9 @@ import { sql } from 'kysely';
 import { categoryLabels, dayStart } from '../ai/catalog.js';
 import { equipmentOf, stockJournalOf } from '../ai/profit.js';
 import { notasWithoutOrder, paidToGudangs } from './accountant.js';
-import { profitStores, seesPay } from './profit.js';
+import { profitStores, seesEachPay, seesPay } from './profit.js';
 import { DAY_MS, type ReportScope } from './tables.js';
+import { monthWords } from '../words.js';
 
 /** The longest period whose charges and payments are entered one by one. */
 const ONE_BY_ONE_DAYS = 31;
@@ -38,6 +40,12 @@ const DAILY_KINDS: ReadonlySet<string> = new Set([
   'refund_paid',
   BANK_FEE_KIND,
 ]);
+
+/**
+ * Pay and kasbon: entered as one total a month in each store for whoever reads the books without
+ * pay, so no entry says what one person got.
+ */
+const PAY_KINDS: ReadonlySet<string> = new Set(['salary_paid', 'kasbon_granted', 'kasbon_settled']);
 
 type SystemAccount = (typeof SYSTEM_ACCOUNT)[keyof typeof SYSTEM_ACCOUNT];
 
@@ -251,8 +259,8 @@ class Book {
 }
 
 /**
- * Whether the person may take the journal: it shows each payment of pay and every store's costs, so
- * it needs both in every store the report reads.
+ * Whether the person may take the journal: it shows pay and every store's costs, so it needs both in
+ * every store the report reads.
  */
 export async function readsJournal(scope: ReportScope): Promise<boolean> {
   const { ids } = await profitStores(scope);
@@ -265,9 +273,16 @@ function aboutOf(row: {
   readonly category: string | null;
   readonly name: string | null;
   readonly reason: string | null;
+  readonly taxMonth: string | null;
 }): string | null {
   return (
-    [row.documentLabel, row.name, row.category, row.reason]
+    [
+      row.documentLabel,
+      row.name,
+      row.category,
+      row.reason,
+      row.taxMonth === null ? null : monthWords(row.taxMonth),
+    ]
       .filter((part) => part !== null && part !== '')
       .join(' · ') || null
   );
@@ -279,6 +294,10 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
   const { fromMs } = scope.now;
   const before = Math.min(scope.now.beforeMs, scope.nowMs);
   const daily = scope.now.beforeMs - fromMs > ONE_BY_ONE_DAYS * DAY_MS;
+  const payTogether = !(await seesEachPay(scope));
+  // What the owners' book names (a loan, equipment) is for whoever records or reads that book.
+  const ownBooks = await scope.readable(MONEY_PERMISSION.recordAccountMoney);
+  const seesNames = (storeId: string) => ownBooks.has(storeId) || scope.books.has(storeId);
   const book = new Book();
 
   const opening = await db
@@ -316,6 +335,7 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
       'e.category',
       'e.reason',
       'o.name',
+      'o.taxMonth',
       sql<boolean>`COALESCE(l.at > COALESCE(e.created_at, o.created_at)
         AND l.at = COALESCE(e.voided_at, o.voided_at), false)`.as('reversed'),
     ])
@@ -332,23 +352,26 @@ export async function journalOf(db: TenantDb, scope: ReportScope): Promise<Repor
   for (const row of lines) {
     const at = Number(row.at);
     const kind = row.kind ?? '';
-    const summed = daily && DAILY_KINDS.has(kind);
+    const monthly = payTogether && PAY_KINDS.has(kind);
+    const summed = monthly || (daily && DAILY_KINDS.has(kind));
+    const day = storeDayOf(at);
     const names = row.subKind === 'income' ? incomeNames : costNames;
     book.post(
       summed
-        ? `${row.storeId}:${storeDayOf(at)}:${kind}:${String(row.reversed)}`
+        ? `${row.storeId}:${monthly ? day.slice(0, 7) : `${day}:${String(row.reversed)}`}:${kind}`
         : `${row.entryId}:${row.at}`,
       {
         at,
         storeId: row.storeId,
         kind,
         ...(row.subKind === null ? {} : { subKind: row.subKind }),
-        ...(row.drawer !== null && banks.has(row.drawer) ? { throughBank: true } : {}),
-        ...(row.reversed ? { reversed: true } : {}),
+        ...(!monthly && row.drawer !== null && banks.has(row.drawer) ? { throughBank: true } : {}),
+        ...(row.reversed && !monthly ? { reversed: true } : {}),
         about: summed
           ? null
           : aboutOf({
               ...row,
+              name: seesNames(row.storeId) ? row.name : null,
               category: row.category === null ? null : (names.get(row.category) ?? null),
             }),
       },
