@@ -2290,7 +2290,8 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   });
   expect(costsOpened.status).toBe(200);
   expect((costsOpened.body as ReportRes).tables[0]!.rows.map((row) => row.values[1])).toStrictEqual(
-    [-100_000],
+    // The pay in the figure is named without its amount.
+    [null, -100_000],
   );
   for (const other of ['cashflow', 'accountant']) {
     const read = await asBookkeeper('reports', { ...period, report: other });
