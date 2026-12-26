@@ -721,7 +721,8 @@ describe('a customer’s name corrected on one device and their number on anothe
     await CHANGES['a new name'](w.a, w);
     const old = (await w.a.ownOps()).slice(-2).map((op) => {
       if (op.type !== REPAIR_OP.ticketDetailsCorrected) return op;
-      const { customerOf: _, ...payload } = op.payload as Record<string, unknown>;
+      const payload = { ...(op.payload as Record<string, unknown>) };
+      delete payload['customerOf'];
       return { ...op, schemaVersion: 2, payload } as SignedOperation;
     });
     for (const [n, op] of old.entries()) await w.server.deliverPulled(op, 900 + n);
