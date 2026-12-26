@@ -5,6 +5,9 @@ import {
   hushable,
   useOnChange,
   usePaperPages,
+  useStaffChatActive,
+  useStaffChatPresence,
+  useStaffChatRoom,
   useVoice,
   type VoiceDeck,
   type VoiceRecorder,
@@ -93,6 +96,47 @@ const notaOf = (qty: number): ReadNotaRes => ({
   },
   lineChecks: [true],
   totalCheck: null,
+});
+
+it('a lock ends being here, typing and asking who is there, until the PIN', async () => {
+  const unwatch = vi.fn();
+  const chat = {
+    setActive: vi.fn(),
+    typing: vi.fn(),
+    watchPresence: vi.fn(() => unwatch),
+    send: vi.fn(() => 'm1'),
+    edit: vi.fn(),
+    setDraft: vi.fn(),
+    markRead: vi.fn(),
+    loadOlder: vi.fn(() => Promise.resolve('none' as const)),
+  };
+  const page = await onPage(() => {
+    useStaffChatActive(chat, true);
+    useStaffChatPresence(chat, 'c-1', true);
+    return useStaffChatRoom({
+      actions: chat,
+      conversationId: 'c-1',
+      draft: '',
+      unread: 0,
+      lastSeq: 1,
+      seen: true,
+      here: true,
+    });
+  });
+  act(() => page.now().setText('Siap'));
+  expect(chat.typing).toHaveBeenLastCalledWith('c-1', true);
+
+  await page.lock();
+  expect(chat.setActive).toHaveBeenLastCalledWith(false);
+  expect(chat.typing).toHaveBeenLastCalledWith('c-1', false);
+  expect(unwatch).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+  expect(chat.setActive).toHaveBeenCalledTimes(2);
+  expect(chat.watchPresence).toHaveBeenCalledTimes(1);
+
+  await page.unlock();
+  expect(chat.setActive).toHaveBeenLastCalledWith(true);
+  expect(chat.watchPresence).toHaveBeenCalledTimes(2);
 });
 
 describe('a voice recording', () => {

@@ -83,7 +83,9 @@
     "announcedTitle": "Pengumuman baru di Chat",
     "announcedBody": "Ada pengumuman untuk Anda.",
     "taskTitle": "Tugas baru untuk Anda",
-    "taskBody": "Ada tugas baru untuk Anda di Chat."
+    "taskBody": "Ada tugas baru untuk Anda di Chat.",
+    "addedTitle": "Anda ditambahkan ke grup",
+    "addedBody": "Buka Chat untuk melihat grupnya."
   },
   "reminder": {
     "title": "Kabar dari Tanya AI",

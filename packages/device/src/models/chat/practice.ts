@@ -53,6 +53,8 @@ function delivered(state: ChatState, change: ChatChange, now: number): ChatState
       unread: 0,
       muted: false,
       mentioned: 0,
+      marked: false,
+      pins: [],
     }),
     loaded: new Map(state.loaded).set(conversation.id, { from: 0, hasOlder: false }),
   });
@@ -61,6 +63,7 @@ function delivered(state: ChatState, change: ChatChange, now: number): ChatState
       userId,
       admin: userId === state.userId,
       readSeq: 0,
+      startSeq: 0,
       active: true,
     }));
   switch (change.type) {
@@ -83,6 +86,7 @@ function delivered(state: ChatState, change: ChatChange, now: number): ChatState
           reactions: [],
           mentions: change.mentions,
           announcement: change.announcement,
+          forwarded: change.forwardOf !== null,
           acks: [],
           task: null,
           replyTo: change.replyTo,
@@ -172,6 +176,7 @@ export function createPracticeChat({
     reactions: [],
     mentions: [],
     announcement: false,
+    forwarded: false,
     acks: [],
     task: null,
     replyTo: null,
@@ -196,12 +201,15 @@ export function createPracticeChat({
       userId,
       admin: false,
       readSeq: userId === PRACTICE_CHAT_ME ? 1 - unread : 1,
+      startSeq: 0,
       active: true,
     })),
     lastSeq: 1,
     unread,
     muted: false,
     mentioned: 0,
+    marked: false,
+    pins: [],
   });
   const conversations = [
     conversation(PRACTICE_CHAT_WITH, 'direct', [PRACTICE_CHAT_ME, PRACTICE_CHAT_MARIA], 1),
@@ -217,7 +225,7 @@ export function createPracticeChat({
         { userId: PRACTICE_CHAT_OWNER, name: 'Andi Pratama' },
       ].map((person) => [
         person.userId,
-        { ...person, storeIds: [PRACTICE_CHAT_STORE], active: true },
+        { ...person, storeIds: [PRACTICE_CHAT_STORE], active: true, roles: [] },
       ]),
     ),
     stores: new Map([[PRACTICE_CHAT_STORE, storeName]]),
@@ -237,6 +245,18 @@ export function createPracticeChat({
   return {
     ...chat,
     sync: () => Promise.resolve('synced'),
+    // Maria just wrote, so she is there.
+    watchPresence(conversationId, listener) {
+      let open = true;
+      void Promise.resolve().then(() => {
+        const direct = chat.state().conversations.get(conversationId)?.kind === 'direct';
+        const peer = direct ? { online: true, seenAt: now() } : null;
+        if (open) listener({ typing: [], peer, rooms: [], mark: 'practice' });
+      });
+      return () => {
+        open = false;
+      };
+    },
     send: (...message) => {
       const messageId = chat.send(...message);
       hear('sendChat', { conversationId: message[0] });

@@ -7,6 +7,7 @@ import {
   LeftAsProvider,
   SignInAgainContext,
   voicePlaybackOf,
+  useStaffChatActive,
   type StaffChatFiles,
   type StaffChatKeptVoice,
   type StaffChatVoices,
@@ -126,6 +127,7 @@ import { createCoreRepairRuntime } from './core-runtime.js';
 import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
 import { createWindowChat } from './chat/controller.js';
+import { useWindowInFront } from './chat/presence.js';
 import { createWindowChatFiles } from './chat/files.js';
 import { Counter, type CounterPerson } from './Counter.js';
 import { lessonVoice } from './lesson-recordings.js';
@@ -141,6 +143,7 @@ import {
   demoStaffFor,
   type DemoPerson,
 } from './demo.js';
+import { refuseStrayFiles } from './stray-files.js';
 import { SyncStatusButton } from './SyncStatus.js';
 import { useReportBusy } from './updates.js';
 import { useCore } from './use-core.js';
@@ -161,6 +164,17 @@ const DEMO_CHAT_FILES: StaffChatFiles = {
       sizeBytes: 1_300_000,
       name: 'Nota supplier 14 Desember.pdf',
     }),
+  keep: async (file) => {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return {
+      kind: 'file',
+      mediaId: '01920000-0000-7000-8000-c00000000002',
+      sha256: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join(''),
+      mime: 'application/pdf',
+      sizeBytes: file.size,
+      name: file.name,
+    };
+  },
   open: () => Promise.resolve('saved'),
 };
 
@@ -350,6 +364,8 @@ function LiveApp({
   useEffect(() => {
     if (keepData) navigator.storage?.persist?.().catch(() => undefined);
   }, [keepData]);
+
+  useEffect(() => refuseStrayFiles(window), []);
 
   // Tables read it: while a new PC's first sync brings the store's data, empty is loading.
   const arriving = state.sync !== null && dataArriving(state.sync);
@@ -695,6 +711,8 @@ function LiveCounter({
   useEffect(() => {
     if (lastSyncAt !== null) void chat?.sync();
   }, [chat, lastSyncAt]);
+  // This part of the window is taken down while it is locked, so nobody is said to be here then.
+  useStaffChatActive(chat ?? null, useWindowInFront() && state.sync?.isOffline !== true);
   // "Tanya AI": the core asks the server as this person; a call that fails is an answer it explains.
   const canAskAi = session.canAskAi && holdsServerPages;
   const assistant = useMemo(

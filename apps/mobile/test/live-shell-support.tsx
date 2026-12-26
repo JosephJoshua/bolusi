@@ -630,6 +630,8 @@ export interface MountOptions {
    * only the capture test opts in with a fake camera.
    */
   readonly capturePlatform?: RootProps['capturePlatform'];
+  /** The signed-in person's staff chat; absent by default, as on a build with no server. */
+  readonly createChat?: RootProps['createChat'];
   /** Called each time Root builds the signed-in user's screens, so a test can count rebuilds. */
   readonly onScreensBuilt?: () => void;
 }
@@ -731,6 +733,7 @@ export async function mountRoot(
         });
       }}
       {...(options.createMedia === undefined ? {} : { createMedia: options.createMedia })}
+      createChat={options.createChat}
       {...(options.createRepair === undefined ? {} : { createRepair: options.createRepair })}
       capturePlatform={options.capturePlatform}
       // Push (task 135) — undefined unless a test opts in, so every other live-shell test is unchanged.

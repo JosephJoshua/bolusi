@@ -49,6 +49,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import { Entry } from './ChatRoom.js';
+import { useChatLinks } from './links.js';
 import { ChatFaceView } from './parts.js';
 import { ChatPhotoViewer } from './photos.js';
 import type { ChatVoices } from './voice.js';
@@ -315,6 +316,7 @@ function Reading({
     };
   }, [found]);
   const loadPhoto = photos?.load;
+  const { onLink, sheet: linkSheet } = useChatLinks();
   const openPhoto = useCallback(
     (entry: MessageEntry, index: number) =>
       setViewing({
@@ -350,6 +352,7 @@ function Reading({
             found={item.kind === 'message' && item.line.id === marked}
             loadPhoto={loadPhoto}
             onOpenPhoto={openPhoto}
+            onLink={onLink}
             voices={voices}
             videos={videos}
             files={files}
@@ -376,7 +379,7 @@ function Reading({
         </View>
       );
     },
-    [entries, marked, state.userId, loadPhoto, openPhoto, voices, videos, files, cards],
+    [entries, marked, state.userId, loadPhoto, openPhoto, onLink, voices, videos, files, cards],
   );
   return (
     <AppShell
@@ -401,7 +404,9 @@ function Reading({
             kit={photos}
             onClose={() => setViewing(null)}
           />
-        ) : undefined
+        ) : (
+          (linkSheet ?? undefined)
+        )
       }
       testID="chat-all-room"
     >

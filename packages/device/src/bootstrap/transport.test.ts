@@ -57,6 +57,20 @@ describe('a server that never answers', () => {
     }
   });
 
+  test('a request nobody waits for any more is ended at once', async () => {
+    const hung = (_url: string, init: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        if (init.signal?.aborted === true) reject(new Error('aborted'));
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    const gone = new AbortController();
+    const waiting = fetchWhole(hung as typeof fetch, 'https://x.test', {}, 60_000, gone.signal);
+    gone.abort();
+    await expect(waiting).rejects.toThrow('aborted');
+    const late = fetchWhole(hung as typeof fetch, 'https://x.test', {}, 60_000, gone.signal);
+    await expect(late).rejects.toThrow('aborted');
+  });
+
   test('a hung request fails as a network error after the timeout, and is aborted', async () => {
     vi.useFakeTimers();
     try {
