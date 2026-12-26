@@ -37,7 +37,7 @@ import { salePaketsWithItems } from './paket.js';
 import { returnAmount, saleSubjectOf, standingPieces } from './returns.js';
 import { salesMoneyDocument } from './money-document.js';
 import { returnedFrom } from './rules.js';
-import { stillBilled } from './sale-ledger.js';
+import { saleSwaps, stillBilled } from './sale-ledger.js';
 import type { SalesDatabase } from './schema.js';
 
 export const saleDiscountRequestInput = z
@@ -249,6 +249,7 @@ async function returnable(
         left: await stillBilled(db, scope.storeId, input.saleId),
         lines,
         pakets: await salePaketsWithItems(sales, scope.tenantId, input.saleId, sale.soldAt, lines),
+        swaps: await saleSwaps(sales, scope.tenantId, input.saleId),
       },
       before.pieces,
       input.lines,

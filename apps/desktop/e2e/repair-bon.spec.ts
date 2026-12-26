@@ -93,7 +93,18 @@ for (const [width, height] of [
       await expect(page.getByTestId('repair.desk.handover.askPayLater')).toHaveCount(asked);
       await notice.scrollIntoViewIfNeeded();
       await check(`${name}-${String(width)}x${String(height)}`);
-      if (name === 'over') return;
+      if (name === 'over') {
+        // Part of it paid now brings the rest within the limit, and nobody is asked.
+        await page.getByTestId('repair.desk.handover.payPart').click();
+        const line = 'repair.desk.handover.pay.line0';
+        await page.getByTestId(`${line}.methods.cash`).click();
+        await page.getByTestId(`${line}.amount`).fill('5000');
+        await expect(notice).toHaveText('Rp 10.000 masuk bon. Sisa batas bon Rp 0.');
+        await expect(page.getByTestId('repair.desk.handover.askPayLater')).toHaveCount(0);
+        await notice.scrollIntoViewIfNeeded();
+        await check(`part-${String(width)}x${String(height)}`);
+        return;
+      }
       // Gone home on bon: the servisan says what is owed and by when, and takes the payment itself.
       const checks = page.getByTestId('repair.desk.handover.checks').getByRole('button');
       for (const line of await checks.all()) await line.click();

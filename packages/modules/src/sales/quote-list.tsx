@@ -2,7 +2,7 @@
 // number, buyer or item; one opened shows its lines and what became of it, prints or goes to the
 // buyer by WhatsApp, is taken into the cart to be sold, or is withdrawn. Screens only draw it.
 import { DomainError } from '@bolusi/core';
-import { formatDayInText, keepCodeWhole } from '@bolusi/i18n';
+import { formatDayInText, formatMoney, keepCodeWhole } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 import { useState } from 'react';
 
@@ -21,6 +21,8 @@ import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { DAY_MS, MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
 import { useBankAccounts } from '../money/bank-account-form.js';
+import type { DownPaymentFor } from './customer-deposit.js';
+import { takesPayments } from './customer-owed.js';
 import { tsales, type SalesKey } from './i18n.js';
 import { quoteDocument, quoteMessage, type QuotePaper } from './quote-document.js';
 import { quoteAllows, quoteLive } from './machine.js';
@@ -33,10 +35,15 @@ export type QuoteFilter = 'active' | 'sold' | 'all';
 
 export const QUOTE_FILTERS: readonly QuoteFilter[] = ['active', 'sold', 'all'];
 
+/** Still to be dealt with: waiting for the buyer, or past its last day with their DP on it. */
+function quoteWaits(row: Pick<QuoteRow, 'status' | 'downPaid'>): boolean {
+  return quoteLive(row.status) || (row.status === 'expired' && row.downPaid > 0);
+}
+
 function inFilter(row: QuoteRow, filter: QuoteFilter): boolean {
   if (filter === 'all') return true;
   if (filter === 'sold') return row.status === 'sold';
-  return quoteLive(row.status);
+  return quoteWaits(row);
 }
 
 /** How quotes are searched: number, buyer, item names are not on the row, amount. */
@@ -137,10 +144,10 @@ export function quoteFlag(
   return null;
 }
 
-/** What sets a listed quote apart: ordered from the buyer's link, agreed by the buyer. */
+/** What sets a listed quote apart: ordered from the buyer's link, agreed by the buyer, its DP. */
 export function quoteMarks(
-  row: Pick<QuoteRow, 'origin' | 'agreedAt' | 'status'>,
-): { readonly kind: 'link' | 'agreed'; readonly text: string }[] {
+  row: Pick<QuoteRow, 'origin' | 'agreedAt' | 'status' | 'downPaid'>,
+): { readonly kind: 'link' | 'agreed' | 'downPaid'; readonly text: string }[] {
   const live = quoteLive(row.status);
   return [
     ...(row.origin === 'link'
@@ -148,6 +155,14 @@ export function quoteMarks(
       : []),
     ...(live && row.agreedAt !== null
       ? [{ kind: 'agreed' as const, text: tsales('sales.quote.agreedByCustomer') }]
+      : []),
+    ...(row.downPaid > 0
+      ? [
+          {
+            kind: 'downPaid' as const,
+            text: tsales('sales.downPayment.mark', { amount: formatMoney(row.downPaid) }),
+          },
+        ]
       : []),
   ];
 }
@@ -211,6 +226,16 @@ export function quoteShortItems(quote: Pick<QuoteDetail, 'status' | 'lines'>): s
   return short.size === 0 ? null : tsales('sales.quote.shortItems', { count: short.size });
 }
 
+/** "Batalkan penawaran" says what it does: its prices end, and a DP on it becomes Titipan. */
+export function quoteCancelWhat(quote: Pick<QuoteDetail, 'downPaid'>): string {
+  return [
+    tsales('sales.quote.cancelWhat'),
+    ...(quote.downPaid === 0
+      ? []
+      : [tsales('sales.downPayment.cancelWhat', { amount: formatMoney(quote.downPaid) })]),
+  ].join(' ');
+}
+
 /** The validity choices the save step offers, in days. */
 export const QUOTE_DAY_CHOICES = [3, 7, 14, 30] as const;
 
@@ -226,6 +251,8 @@ export interface QuoteView {
   /** The cart may take it to be sold: it still holds and nothing was sold from it. */
   readonly canSell: boolean;
   readonly canCancel: boolean;
+  /** "Terima DP" on it: what is still to pay; null when none may be taken. */
+  readonly downPayment: DownPaymentFor | null;
   readonly canPrint: boolean;
   readonly printing: boolean;
   readonly print: () => void;
@@ -268,21 +295,33 @@ export function useQuoteView(
     `quote:${quoteId ?? ''}:${String(nonce)}`,
   );
   const quote = query.status === 'ready' ? query.data : null;
-  const output = usePaperOutput(printer, documents);
+  const output = usePaperOutput(`quote:${quoteId ?? ''}`, printer, documents);
   const [cancelReason, setCancelReason] = useState('');
   const { say } = output;
   const payTo = useBankAccounts();
   const paper: QuotePaper | null = quote === null ? null : { ...quote, payTo };
-  const live = quote !== null && quoteLive(quote.status);
+  const waits = quote !== null && quoteWaits(quote);
+  const sells = runtime.hasPermission(SALES_PERMISSION.sell);
   return {
     query,
     quote,
     retry: () => setNonce((n) => n + 1),
-    canSell: live && runtime.hasPermission(SALES_PERMISSION.sell),
-    canCancel:
+    canSell: waits && sells,
+    canCancel: waits && quoteAllows('cancel', quote) && sells,
+    // Money is left with the store only by someone it can reach (deposit-document.ts).
+    downPayment:
       quote !== null &&
-      quoteAllows('cancel', quote) &&
-      runtime.hasPermission(SALES_PERMISSION.sell),
+      quoteLive(quote.status) &&
+      quote.customerPhone !== null &&
+      quote.total > quote.downPaid &&
+      sells &&
+      takesPayments(runtime.hasPermission)
+        ? {
+            quoteId: quote.id,
+            quoteNumber: quote.quoteNumber,
+            open: quote.total - quote.downPaid,
+          }
+        : null,
     canPrint: documents !== null,
     printing: output.page === 'quote',
     print: () => {
@@ -336,9 +375,17 @@ export function useQuoteView(
 export function quoteCartLine(quote: {
   readonly detail: QuoteDetail | null;
   readonly holds: boolean;
+  /** An item the cart has more of than quoted: the rest is at the list price now. */
+  readonly over: { readonly name: string; readonly qty: number } | null;
 }): { readonly message: string; readonly variant: 'info' | 'warning' } | null {
   const detail = quote.detail;
   if (detail === null) return null;
+  if (quote.holds && quote.over !== null) {
+    return {
+      message: tsales('sales.quote.overQuoted', { name: quote.over.name, count: quote.over.qty }),
+      variant: 'warning',
+    };
+  }
   if (quote.holds) {
     return {
       message: tsales('sales.quote.holdsUntil', { date: formatDayInText(detail.validUntil) }),

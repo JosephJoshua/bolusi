@@ -22,6 +22,7 @@
     "openingAnswered": "Jawaban utang sebelum Bolusi diubah",
     "quoteIssued": "Penawaran dibuat",
     "quoteCancelled": "Penawaran dibatalkan",
+    "quoteDownPaid": "DP penawaran diterima",
     "quoteOrdered": "Pesanan dari link",
     "quoteAgreed": "Penawaran disetujui pelanggan",
     "orderLinkSet": "Link pesanan diubah",
@@ -91,6 +92,7 @@
     "wrongLinkCode": "Kode link ini tidak sesuai.",
     "quoteNotAgreeable": "Penawaran ini tidak lagi menunggu persetujuan pelanggan.",
     "quoteClosed": "Penawaran sudah terjual atau kedaluwarsa.",
+    "downPaymentNotTheirs": "DP ini bukan titipan pelanggan penawaran ini.",
     "wrongNik": "NIK tidak valid. Cek 16 angka di KTP.",
     "ktpNotKept": "Foto KTP belum tersimpan. Foto ulang KTP."
   },
@@ -586,7 +588,7 @@
     "hintAsk": "Jika disetujui, stok dan uang pelanggan dikembalikan."
   },
   "return": {
-    "paketBroken": "Diskon {name} {amount} hangus karena paket tidak utuh.",
+    "paketBroken": "Potongan {name} {amount} hangus karena paket tidak utuh.",
     "title": "Retur barang",
     "action": "Retur barang",
     "hint": "Barang rusak dicatat sebagai stok rusak, yang lain kembali ke stok.",
@@ -642,6 +644,8 @@
     "pickHint": "Pilih barang yang ditukar.",
     "reasonOnlyHint": "Tulis alasan tukar.",
     "cart": "Tukar dari {number}, nilai {amount}.",
+    "paketBroken": "Potongan {name} {amount} hangus, kecuali ditukar warna atau tipe lain dari barang ini dengan harga sama.",
+    "paketKept": "Potongan paket tetap berlaku.",
     "cartBon": "Tukar dari {number}, bon berkurang {amount}.",
     "detach": "Batalkan tukar",
     "line": "Nilai barang lama",
@@ -898,14 +902,34 @@
     "save": "Simpan titipan {amount}",
     "saveEmpty": "Simpan titipan"
   },
+  "pack": {
+    "qtyOf": "Jumlah {pack} {name}",
+    "total": "{qty} {pack} = {pieces} pcs",
+    "piece": "Pcs",
+    "of": "{pack} isi {size}"
+  },
+  "downPayment": {
+    "take": "Terima DP",
+    "save": "Terima DP {amount}",
+    "amountHint": "Isi jumlah DP.",
+    "tooMuch": "DP paling banyak {amount}.",
+    "for": "Penawaran {number}, sisa {amount}",
+    "label": "DP",
+    "left": "Sisa pembayaran",
+    "mark": "DP {amount}",
+    "pickRest": "DP {paid} sudah masuk. Pilih metode untuk sisa {left}.",
+    "cancelWhat": "DP {amount} menjadi titipan pelanggan."
+  },
   "proof": {
     "title": {
       "depositTaken": "Titipan diterima",
+      "downPayment": "DP diterima",
       "depositBack": "Titipan dikembalikan",
       "debtPaid": "Pembayaran diterima"
     },
     "message": {
       "depositTaken": "Titipan Anda di {store} sudah kami terima: {amount}",
+      "downPayment": "DP Anda di {store} sudah kami terima: {amount}",
       "depositBack": "Titipan Anda di {store} sudah kami kembalikan: {amount}",
       "debtPaid": "Pembayaran Anda di {store} sudah kami terima: {amount}"
     },
@@ -939,6 +963,7 @@
     "send": "Kirim ke WA",
     "new": "Penjualan baru",
     "holdsUntil": "Harga penawaran berlaku sampai {date}.",
+    "overQuoted": "Harga penawaran untuk {count} {name}. Sisanya menggunakan harga sekarang.",
     "lapsed": "Penawaran kedaluwarsa. Harga kembali normal.",
     "withdrawn": "Penawaran dibatalkan. Harga kembali normal.",
     "soldAlready": "Penawaran sudah terjual. Harga kembali normal.",
@@ -965,7 +990,7 @@
     "jobName": "Penawaran {number}",
     "messageTitle": "Penawaran {number} dari {store}",
     "copied": "Penawaran disalin. Tempel di WhatsApp pelanggan.",
-    "cancelWhat": "Harga penawaran ini tidak berlaku lagi.",
+    "cancelWhat": "Setelah dibatalkan, harga penawaran ini tidak berlaku.",
     "noteLabel": "Catatan",
     "fromLink": "Dari link pelanggan",
     "agreedByCustomer": "Pelanggan setuju",

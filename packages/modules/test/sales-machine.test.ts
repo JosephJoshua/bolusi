@@ -44,16 +44,15 @@ describe('the sale machine', () => {
 describe('penawaran', () => {
   const STATUSES: readonly QuoteStatus[] = ['open', 'agreed', 'sold', 'expired', 'cancelled'];
 
-  test('withdrawn only while waiting for the buyer or agreed to', () => {
+  test('withdrawn until it is sold, also after its last day', () => {
     const allowed = STATUSES.filter(
       (status) => quoteStepRefusal('cancel', { status, origin: 'store' }) === null,
     );
-    expect(allowed).toEqual(['open', 'agreed']);
+    expect(allowed).toEqual(['open', 'agreed', 'expired']);
     expect(quoteStepRefusal('cancel', { status: 'cancelled', origin: 'store' })).toBe(
       'quoteCancelled',
     );
     expect(quoteStepRefusal('cancel', { status: 'sold', origin: 'store' })).toBe('quoteClosed');
-    expect(quoteStepRefusal('cancel', { status: 'expired', origin: 'link' })).toBe('quoteClosed');
   });
 
   test('agreed to only once, from a store quote still open', () => {

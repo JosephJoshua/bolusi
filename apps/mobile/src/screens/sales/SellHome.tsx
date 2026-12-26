@@ -125,11 +125,35 @@ export function SellHome({
   const [picked, setSection] = useState<Section>(shown[0] ?? 'history');
   // A section taken away (a grant changed) falls back to one still here.
   const section: Section = shown.includes(picked) ? picked : (shown[0] ?? 'history');
+  // The sale opened in Riwayat, and where back from it goes.
+  const [saleAsk, setSaleAsk] = useState<{
+    readonly nonce: number;
+    readonly saleId: string;
+    readonly soldAt: number;
+    readonly onBack: (() => void) | undefined;
+  } | null>(null);
   const [saleNonce, setSaleNonce] = useState<number | null>(null);
   if (openSale !== null && openSale.nonce !== saleNonce) {
     setSaleNonce(openSale.nonce);
+    const { saleId, soldAt } = openSale;
+    setSaleAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      saleId,
+      soldAt,
+      onBack: onReturn,
+    }));
     setSection('history');
   }
+  // A struk scanned in Jual: Riwayat shows its sale, back returning to the cart.
+  const openScannedSale = useCallback((saleId: string, soldAt: number) => {
+    setSaleAsk((current) => ({
+      nonce: (current?.nonce ?? 0) + 1,
+      saleId,
+      soldAt,
+      onBack: () => setSection('sale'),
+    }));
+    setSection('history');
+  }, []);
   const [customersOwing, setCustomersOwing] = useState<PlaceOpen<'owing'> | null>(null);
   usePlaceOpen(openSection, (target) => {
     if (target !== 'owing') {
@@ -235,9 +259,9 @@ export function SellHome({
   // The section shown publishes its open step to the shell, so back closes it.
   const step = steps[section];
   useReturnToOpener(
-    openSale === null ? null : { nonce: openSale.nonce, page: true },
+    saleAsk === null ? null : { nonce: saleAsk.nonce, page: true },
     steps.history,
-    onReturn,
+    saleAsk?.onBack,
   );
   useReturnToOpener(
     quoteAsk === null ? null : { nonce: quoteAsk.nonce, page: true },
@@ -296,21 +320,24 @@ export function SellHome({
                 keeping={keeping}
                 receiptPrinter={receiptPrinter}
                 documentPrinter={documentPrinter}
+                onOpenSale={shown.includes('history') ? openScannedSale : undefined}
               />
             </Shown>
           ) : null}
           {shown.includes('quotes') ? (
             <Shown when={section === 'quotes'}>
-              <QuotesSurface
-                chrome={chrome}
-                place={place}
-                now={now}
-                receiptPrinter={receiptPrinter}
-                documentPrinter={documentPrinter}
-                onRegisterStep={registerQuotesStep}
-                onSell={sells ? sellQuote : undefined}
-                open={quoteAsk}
-              />
+              <RepairRuntimeProvider runtime={repair}>
+                <QuotesSurface
+                  chrome={chrome}
+                  place={place}
+                  now={now}
+                  receiptPrinter={receiptPrinter}
+                  documentPrinter={documentPrinter}
+                  onRegisterStep={registerQuotesStep}
+                  onSell={sells ? sellQuote : undefined}
+                  open={quoteAsk}
+                />
+              </RepairRuntimeProvider>
             </Shown>
           ) : null}
           {shown.includes('prices') ? (
@@ -328,7 +355,7 @@ export function SellHome({
               onRegisterStep={registerHistoryStep}
               onOpenCustomer={openCustomer}
               onExchange={sells ? sellExchange : undefined}
-              open={openSale}
+              open={saleAsk}
             />
           </Shown>
           <Shown when={section === 'customers'}>

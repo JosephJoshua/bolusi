@@ -7,7 +7,14 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { itemDetails, type ItemDetailRow } from '../src/inventory/queries.js';
-import { applyPakets, linesHoldPakets, paketSaving } from '../src/sales/paket.js';
+import {
+  applyPakets,
+  lentByQuote,
+  linesHoldPakets,
+  paketApplied,
+  paketSaving,
+  withQuoted,
+} from '../src/sales/paket.js';
 import type { PaketRow, SaleRow } from '../src/sales/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -439,5 +446,52 @@ describe('Paket at the counter', () => {
         (e: unknown) => refusalKeyOf(e),
       ),
     ).toBe('sales.refusal.wrongPaket');
+  });
+});
+
+describe('a cart with more of an item than its quote', () => {
+  // Quoted ten cases at 40.000 and one "Set" of a case and a glass (25.000) for 60.000 in it.
+  const items = [
+    { itemId: 'case', qty: 1 },
+    { itemId: 'glass', qty: 1 },
+  ];
+  const quote = {
+    lines: [
+      { itemId: 'case', name: 'Softcase', qty: 10, unitPrice: 40_000 },
+      { itemId: 'glass', name: 'Glass', qty: 1, unitPrice: 25_000 },
+    ],
+    pakets: [{ paketId: 'set', name: 'Set', count: 1, saving: 5_000, items }],
+  };
+  // The case is 50.000 by now.
+  const cart = (cases: number, glasses: number) => [
+    { itemId: 'case', qty: cases, unitPrice: 50_000 },
+    { itemId: 'glass', qty: glasses, unitPrice: 25_000 },
+  ];
+
+  test('the quoted pieces keep their price, the rest are at the list', () => {
+    const lent = lentByQuote(quote, cart(12, 1));
+    expect([...lent.prices]).toEqual([['glass', 25_000]]);
+    expect(applyPakets(cart(12, 1), lent.pakets)).toEqual([
+      { paketId: 'set', name: 'Set', count: 1, saving: 15_000 },
+      { paketId: 'case', name: 'Softcase', count: 9, saving: 10_000 },
+    ]);
+    // Within the quote its price is simply the price.
+    expect(lentByQuote(quote, cart(10, 1)).prices.get('case')).toBe(40_000);
+    // Cheaper on the list than it was quoted: the list it is.
+    expect(applyPakets([{ itemId: 'case', qty: 12, unitPrice: 35_000 }], lent.pakets)).toEqual([]);
+  });
+
+  test('its paket holds as often as quoted, unless the list has a better one for all', () => {
+    const lines = cart(12, 4);
+    const { pakets } = lentByQuote(quote, lines);
+    const priceOf = (itemId: string) => lines.find((one) => one.itemId === itemId)!.unitPrice;
+    const listed = (price: number) =>
+      withQuoted([{ id: 'set', name: 'Set', items, price }], pakets);
+    const dear = listed(74_000);
+    expect(applyPakets(lines, dear)[0]).toMatchObject({ count: 1, saving: 15_000 });
+    expect(paketApplied(dear, { paketId: 'set', count: 1 }, priceOf)?.price).toBe(60_000);
+    const good = listed(64_000);
+    expect(applyPakets(lines, good)[0]).toMatchObject({ count: 4, saving: 11_000 });
+    expect(paketApplied(good, { paketId: 'set', count: 4 }, priceOf)?.price).toBe(64_000);
   });
 });

@@ -2853,6 +2853,20 @@ function journey(world: ChainWorld): OpSpec[] {
         note: 'Harga minggu ini',
       },
     },
+    // The customer leaves a DP on it, kept as their Titipan.
+    money('money.payment_received', 0x9f1, {
+      document: { kind: 'customer_deposit', id: customer, label: 'Titipan' },
+      account: 'cash',
+      amount: 100_000,
+      reference: null,
+      tendered: 100_000,
+    }),
+    {
+      type: 'sales.quote_down_paid',
+      entityType: 'sales_quote',
+      entityId: id(0x9f0),
+      payload: { entryIds: [id(0x9f1)] },
+    },
     {
       type: 'sales.quote_cancelled',
       entityType: 'sales_quote',

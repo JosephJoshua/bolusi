@@ -522,6 +522,32 @@ test('the counter asks an owner to let a phone go unpaid; an owner does it with 
   await shoot(page, 'handover-pay-later');
 });
 
+test('part of the bill is paid now and the rest goes on the customer’s bon', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter&bon=10000');
+  await toServisan(page);
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-4');
+  await tap(page, 'repair.ticket.action.handover');
+  await tap(page, 'repair.handover.payLater');
+  // All of it is past the limit; with part paid now the rest fits, and nobody is asked.
+  await expect(page.getByTestId('repair.handover.bon')).toContainText('melebihi');
+  await tap(page, 'repair.handover.payPart');
+  await tap(page, 'repair.handover.pay.line0.method.cash');
+  await fill(page, 'repair.handover.pay.line0.amount', '5000');
+  await expect(page.getByTestId('repair.handover.bon')).toContainText(
+    'Rp 10.000 masuk bon. Sisa batas bon Rp 0.',
+  );
+  await expect(page.getByTestId('repair.handover.askPayLater')).toHaveCount(0);
+  await page.getByTestId('repair.handover.bon').scrollIntoViewIfNeeded();
+  await shoot(page, 'handover-part');
+  await tickHandoverChecks(page);
+  await tap(page, 'repair.handover.photo.press');
+  await tap(page, 'repair.handover.signature.press');
+  await expect(page.getByTestId('repair.handover.primary')).toBeEnabled();
+  await tap(page, 'repair.handover.primary');
+  await expect(page.getByTestId('repair.handover.primary')).toHaveCount(0);
+});
+
 test('the counter hands a phone over on bon within the customer’s limit, and asks above it', async ({
   page,
 }) => {

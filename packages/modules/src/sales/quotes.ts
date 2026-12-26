@@ -14,11 +14,14 @@ import { zMsEpoch, zUuid } from '@bolusi/schemas';
 
 import { stockHere } from '../inventory/queries.js';
 import { serviceItemIds } from '../inventory/service-items.js';
+import type { MoneyDatabase } from '../money/schema.js';
 import { deviceCode } from '../shared/device-code.js';
 import { highestRefusedCounter } from '../shared/refused-numbers.js';
+import { customerRecords, underKept } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { QUOTE_NUMBER_PREFIX, SALES_OP, SALES_PERMISSION } from './constants.js';
 import { paketsWithItems, zSalePakets, type SalePaketWithItems } from './paket.js';
+import { depositsOf } from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
 type Qctx = QueryContext<SalesDatabase>;
@@ -54,6 +57,11 @@ export interface QuoteRow {
   /** The first standing sale made from it; null while none. */
   readonly saleId: string | null;
   readonly saleNumber: string | null;
+  /**
+   * The DP waiting on it: what the buyer paid ahead for it and still has as Titipan. 0 once it is
+   * sold or withdrawn, when what is left is plain Titipan.
+   */
+  readonly downPaid: number;
   readonly status: QuoteStatus;
 }
 
@@ -105,6 +113,45 @@ async function salesOf(
   return first;
 }
 
+/**
+ * The DP standing on each quote: its payments not cancelled in Kas since, at most what its buyer
+ * still has as Titipan, under all their records (it may have paid for something else).
+ */
+async function downPaidOn(
+  qctx: Qctx,
+  heads: readonly QuoteHead[],
+): Promise<ReadonlyMap<string, number>> {
+  if (heads.length === 0) return new Map();
+  const storeId = qctx.storeId ?? '';
+  const rows = await (qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>)
+    .selectFrom('salesQuoteDownPayments as dp')
+    .innerJoin('moneyEntries as e', 'e.id', 'dp.entryId')
+    .select(['dp.quoteId', sql<number | string>`SUM(e.amount)`.as('paid')])
+    .where('dp.tenantId', '=', qctx.tenantId)
+    .where(
+      'dp.quoteId',
+      'in',
+      heads.map((head) => head.id),
+    )
+    .where('e.voidedAt', 'is', null)
+    .groupBy('dp.quoteId')
+    .execute();
+  if (rows.length === 0) return new Map();
+  const customerOf = new Map(heads.map((head) => [head.id, head.customerId]));
+  const records = await customerRecords(qctx.db, storeId);
+  const buyers = [...new Set(rows.map((row) => customerOf.get(row.quoteId)!))];
+  const left = underKept(
+    await depositsOf(qctx, storeId, [...new Set(buyers.flatMap((id) => records.all(id)))]),
+    records,
+  );
+  return new Map(
+    rows.map((row) => [
+      row.quoteId,
+      Math.min(Number(row.paid), left.get(records.kept(customerOf.get(row.quoteId)!)) ?? 0),
+    ]),
+  );
+}
+
 async function quoteRows(
   qctx: Qctx,
   heads: readonly QuoteHead[],
@@ -112,7 +159,7 @@ async function quoteRows(
 ): Promise<QuoteRow[]> {
   if (heads.length === 0) return [];
   const ids = heads.map((head) => head.id);
-  const [customers, pieces, sold, people] = await Promise.all([
+  const [customers, pieces, sold, downPaid, people] = await Promise.all([
     qctx.db
       .selectFrom('repairCustomers')
       .select(['id', 'name', 'phone'])
@@ -127,6 +174,7 @@ async function quoteRows(
       .groupBy('quoteId')
       .execute(),
     salesOf(qctx, ids),
+    downPaidOn(qctx, heads),
     userNames(
       qctx.db,
       heads.map((head) => head.writtenBy),
@@ -156,6 +204,7 @@ async function quoteRows(
       writtenByName: people.get(head.writtenBy) ?? null,
       saleId: sale?.id ?? null,
       ...times,
+      downPaid: sale === null && times.cancelledAt === null ? (downPaid.get(head.id) ?? 0) : 0,
       status: quoteStatus(times, now),
     };
   });

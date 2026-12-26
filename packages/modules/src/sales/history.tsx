@@ -350,7 +350,7 @@ export interface SalesSearch {
  */
 /** Opens the sale whose number was scanned off its receipt; false when no sale here has it. */
 export function useSaleByNumber(
-  onSale: (saleId: string) => void,
+  onSale: (saleId: string, soldAt: number) => void,
 ): (code: string) => Promise<boolean> {
   const runtime = useSalesRuntime();
   return async (code) => {
@@ -362,7 +362,7 @@ export function useSaleByNumber(
       .then((page) => page.rows)
       .catch(() => []);
     if (sale?.saleNumber !== number) return false;
-    onSale(sale.id);
+    onSale(sale.id, sale.soldAt);
     return true;
   };
 }

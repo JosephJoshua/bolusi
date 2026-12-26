@@ -1220,7 +1220,6 @@ function CustomerPane({
                 <DepositDialog
                   mode={task === 'depositTake' ? 'take' : 'back'}
                   customer={row}
-                  left={row.deposit}
                   onClose={() => setTask('none')}
                 />
               ) : null}
