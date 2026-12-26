@@ -2946,6 +2946,7 @@ const source = {
         offline: 'Disimpan di HP ini. Akan disinkronkan saat ada internet.',
         lastSynced: 'Terakhir terhubung {relative}',
         titleSynced: 'Semua sudah disinkronkan',
+        titleYoursSynced: 'Perubahan Anda sudah disinkronkan',
         titlePending: 'Ada yang belum disinkronkan',
         titleSyncing: 'Menyinkronkan',
         titleOffline: 'Tidak ada internet',
@@ -2980,6 +2981,7 @@ const source = {
         explain:
           'Jabatan atau hak Anda berubah sebelum perubahan ini disinkronkan. Pemilik memutuskannya di Perlu dicek.',
       },
+      colleague: { refused: '{name}: {count} catatan ditolak', unknown: 'Karyawan lain' },
       quarantine: {
         title: 'Perubahan ditahan',
         body: 'Ada data dari perangkat lain yang bermasalah. Beri tahu pemilik.',
@@ -6211,6 +6213,7 @@ export const resources = {
           offline: 'Changes are saved on this phone and synced once you’re connected.',
           lastSynced: 'Last connected {relative}',
           titleSynced: 'Everything is synced',
+          titleYoursSynced: 'Your changes are synced',
           titlePending: 'Some changes aren’t synced yet',
           titleSyncing: 'Syncing',
           titleOffline: 'No connection',
@@ -6245,6 +6248,11 @@ export const resources = {
           title: 'Waiting for the owner ({count})',
           explain:
             'Your role or rights changed before these changes were sent. The owner decides on them in To check.',
+        },
+        colleague: {
+          refused:
+            '{name}: {count, plural, one {# record was rejected} other {# records were rejected}}',
+          unknown: 'Another employee',
         },
         quarantine: {
           title: 'Changes on hold',

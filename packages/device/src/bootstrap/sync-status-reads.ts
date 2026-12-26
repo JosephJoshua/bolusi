@@ -27,11 +27,13 @@ import type { ClientDatabase, ClientDb } from '@bolusi/db-client';
 import { HELD_FOR_OWNER_REASON } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
-import type {
-  MediaRow,
-  MediaUploadStatus,
-  QuarantinedOpRow,
-  RejectedOpRow,
+import {
+  refusedOps,
+  type ColleagueRefusals,
+  type MediaRow,
+  type MediaUploadStatus,
+  type QuarantinedOpRow,
+  type RejectedOpRow,
 } from '../models/sync-status/model.js';
 
 /**
@@ -76,6 +78,7 @@ export interface SyncStatusReads {
   readonly pendingOperationCount: number;
   readonly pendingMediaCount: number;
   readonly rejected: readonly RejectedOpRow[];
+  readonly colleagueRefusals: readonly ColleagueRefusals[];
   readonly media: readonly MediaRow[];
   readonly quarantined: readonly QuarantinedOpRow[];
 }
@@ -85,6 +88,7 @@ export const NO_SYNC_STATUS_READS: SyncStatusReads = {
   pendingOperationCount: 0,
   pendingMediaCount: 0,
   rejected: [],
+  colleagueRefusals: [],
   media: [],
   quarantined: [],
 };
@@ -110,85 +114,66 @@ export async function readSyncStatusRows(
   subjects: RejectedSubjectReaders,
   /**
    * Whose refused changes to list: only the person who made a change can redo it, so a colleague
-   * signed in on the same device is not asked about it. Null (nobody signed in) lists none.
+   * signed in on the same device reads only whose changes were refused and how many. Null (nobody
+   * signed in) reads neither.
    */
   userId: string | null,
 ): Promise<SyncStatusReads> {
-  const [operationCount, mediaCount, mediaRows, rejectedRows, quarantinedRows] = await Promise.all([
-    // ── THE COUNTERS ARE CORE'S, NOT THIS FILE'S (CLAUDE.md §2.8) ────────────────────────────────
-    // 06 §4 calls `pendingMediaCount`'s predicate CANONICAL and 01 §5.2 restates it verbatim, and
-    // core already implements both (`packages/core/src/sync/state.ts:143,155`). This file re-derived
-    // them once and got the media one WRONG in the direction that lies to the user: it counted every
-    // non-`uploaded` row, so ORPHANS — captures whose command was abandoned, `attachedToOperationId`
-    // still null — were reported as pending work. 06 §4: "Orphans do not count."
-    //
-    // That was not a theoretical drift, because THIS TASK is the orphan factory: `CaptureHost`'s
-    // `onRetake` deliberately leaves the discarded row for the 24 h pruning pass. A user who retook
-    // twice before keeping a shot would have seen the header chip read "Foto Belum Terkirim" on every
-    // screen for up to 24 h on a device where everything was sent (`sync-status/model.ts` branches
-    // the chip AND the headline on `pendingMediaCount > 0`). Telling someone work is queued when it
-    // is debris is precisely the class this task exists to remove.
-    pendingOperationCount(db),
-    pendingMediaCount(db),
-    db
-      .selectFrom('mediaItems')
-      .select(['id', 'uploadStatus'])
-      // THE SAME PREDICATE AS THE COUNTER, so the list and the number can never disagree — a queue
-      // showing rows the counter does not count is its own kind of lie. An unattached row is an
-      // abandoned capture, which the drain never touches, or a photo a form is having read before
-      // it is saved, which the form itself speaks of. The partial index `idx_media_items_queue`
-      // serves this, so the clause costs nothing.
-      .where('attachedToOperationId', 'is not', null)
-      .where('uploadStatus', '!=', 'uploaded')
-      .orderBy('capturedAt', 'asc')
-      .limit(MEDIA_LIST_LIMIT)
-      .execute(),
-    userId === null
-      ? Promise.resolve([])
-      : db
-          .selectFrom('operations')
-          .select([
-            'id',
-            'type',
-            'entityType',
-            'entityId',
-            'timestampMs',
-            'rejectionCode',
-            'rejectionReason',
-            'seq',
-          ])
-          .where('syncStatus', '=', 'rejected')
-          .where('userId', '=', userId)
-          // Who signed in and out is no work of theirs: there is nothing to redo.
-          .where('type', 'not in', SIGN_IN_OP_TYPES)
-          // Marked handled by its maker (`markRejectionsHandled`): it no longer asks for attention.
-          .where('rejectionHandledAt', 'is', null)
-          .orderBy('timestampMs', 'desc')
-          .limit(REJECTED_LIST_LIMIT)
-          .execute(),
-    // ── THE QUARANTINE LIST (api/01-sync §4.2; §8.4 quarantine section) ──────────────────────────
-    // A held-out pull batch: an op whose signer is unknown or whose signature is bad, inserted into
-    // `quarantined_ops` by the pull phase (`packages/core/src/sync/pull.ts` → `insertQuarantinedOp`)
-    // and NEVER applied to a projection. Because it writes no projection, the count is not derivable
-    // any other way — reading this table is the only honest source for the section.
-    //
-    // ONLY `id, deviceId` — the two non-payload identifiers `QuarantinedOpRow` is built from — NOT
-    // core's `readQuarantinedOps`, which decrypts `signed_core_jcs` back into the full forged op. The
-    // section surfaces only THAT a batch was held out: §8.4 renders a fixed title/body gated on the
-    // count and shows no per-op detail (neither id nor device reaches the UI). So decrypting the
-    // payload into a read path would reconstruct attacker-controlled bytes for nothing (§2.5) and drag
-    // an aead port into this Node-safe file for data the screen never renders.
-    //
-    // UNCAPPED, unlike the two lists above. Those cap because they grow in normal operation;
-    // quarantine is exceptional (a bad-signature / unknown-signer op is an attack or a bug), the two
-    // columns are tiny, and the model derives its count from `.length` — so a `LIMIT` here would
-    // silently under-report the exact thing the section exists to surface loudly.
-    db
-      .selectFrom('quarantinedOps')
-      .select(['id', 'deviceId'])
-      .orderBy('serverSeq', 'asc')
-      .execute(),
-  ]);
+  const [operationCount, mediaCount, mediaRows, rejected, colleagueRefusals, quarantinedRows] =
+    await Promise.all([
+      // ── THE COUNTERS ARE CORE'S, NOT THIS FILE'S (CLAUDE.md §2.8) ────────────────────────────────
+      // 06 §4 calls `pendingMediaCount`'s predicate CANONICAL and 01 §5.2 restates it verbatim, and
+      // core already implements both (`packages/core/src/sync/state.ts:143,155`). This file re-derived
+      // them once and got the media one WRONG in the direction that lies to the user: it counted every
+      // non-`uploaded` row, so ORPHANS — captures whose command was abandoned, `attachedToOperationId`
+      // still null — were reported as pending work. 06 §4: "Orphans do not count."
+      //
+      // That was not a theoretical drift, because THIS TASK is the orphan factory: `CaptureHost`'s
+      // `onRetake` deliberately leaves the discarded row for the 24 h pruning pass. A user who retook
+      // twice before keeping a shot would have seen the header chip read "Foto Belum Terkirim" on every
+      // screen for up to 24 h on a device where everything was sent (`sync-status/model.ts` branches
+      // the chip AND the headline on `pendingMediaCount > 0`). Telling someone work is queued when it
+      // is debris is precisely the class this task exists to remove.
+      pendingOperationCount(db),
+      pendingMediaCount(db),
+      db
+        .selectFrom('mediaItems')
+        .select(['id', 'uploadStatus'])
+        // THE SAME PREDICATE AS THE COUNTER, so the list and the number can never disagree — a queue
+        // showing rows the counter does not count is its own kind of lie. An unattached row is an
+        // abandoned capture, which the drain never touches, or a photo a form is having read before
+        // it is saved, which the form itself speaks of. The partial index `idx_media_items_queue`
+        // serves this, so the clause costs nothing.
+        .where('attachedToOperationId', 'is not', null)
+        .where('uploadStatus', '!=', 'uploaded')
+        .orderBy('capturedAt', 'asc')
+        .limit(MEDIA_LIST_LIMIT)
+        .execute(),
+      userId === null ? [] : readRejected(db, subjects, userId),
+      userId === null ? [] : readColleagueRefusals(db, subjects, userId),
+      // ── THE QUARANTINE LIST (api/01-sync §4.2; §8.4 quarantine section) ──────────────────────────
+      // A held-out pull batch: an op whose signer is unknown or whose signature is bad, inserted into
+      // `quarantined_ops` by the pull phase (`packages/core/src/sync/pull.ts` → `insertQuarantinedOp`)
+      // and NEVER applied to a projection. Because it writes no projection, the count is not derivable
+      // any other way — reading this table is the only honest source for the section.
+      //
+      // ONLY `id, deviceId` — the two non-payload identifiers `QuarantinedOpRow` is built from — NOT
+      // core's `readQuarantinedOps`, which decrypts `signed_core_jcs` back into the full forged op. The
+      // section surfaces only THAT a batch was held out: §8.4 renders a fixed title/body gated on the
+      // count and shows no per-op detail (neither id nor device reaches the UI). So decrypting the
+      // payload into a read path would reconstruct attacker-controlled bytes for nothing (§2.5) and drag
+      // an aead port into this Node-safe file for data the screen never renders.
+      //
+      // UNCAPPED, unlike the two lists above. Those cap because they grow in normal operation;
+      // quarantine is exceptional (a bad-signature / unknown-signer op is an attack or a bug), the two
+      // columns are tiny, and the model derives its count from `.length` — so a `LIMIT` here would
+      // silently under-report the exact thing the section exists to surface loudly.
+      db
+        .selectFrom('quarantinedOps')
+        .select(['id', 'deviceId'])
+        .orderBy('serverSeq', 'asc')
+        .execute(),
+    ]);
 
   const media: MediaRow[] = [];
   for (const row of mediaRows) {
@@ -206,7 +191,71 @@ export async function readSyncStatusRows(
     });
   }
 
-  const subjectOf = await readRejectedSubjects(db, subjects, rejectedRows);
+  const quarantined: QuarantinedOpRow[] = [];
+  for (const row of quarantinedRows) {
+    if (row.id === null) continue; // A PK is never null in practice; the generated type says it can be.
+    quarantined.push({ opId: row.id, deviceId: row.deviceId });
+  }
+
+  return {
+    // NOT `media.length` — that was the same bug one layer up. The list is CAPPED
+    // (`MEDIA_LIST_LIMIT`) and the counter is not, so a device with 60 queued photos must report 60
+    // and render 50. Deriving the count from the rendered array would silently cap the truth at the
+    // page size, which is the reporting equivalent of the orphan bug: a number the user believes,
+    // that is not the number.
+    pendingOperationCount: operationCount,
+    pendingMediaCount: mediaCount,
+    rejected,
+    colleagueRefusals,
+    media,
+    quarantined,
+  };
+}
+
+/** Refused changes their maker has not marked checked yet (`markRejectionsHandled`), newest first. */
+function openRejections(db: Kysely<ClientDatabase>) {
+  return (
+    db
+      .selectFrom('operations')
+      .select([
+        'id',
+        'type',
+        'entityType',
+        'entityId',
+        'userId',
+        'timestampMs',
+        'rejectionCode',
+        'rejectionReason',
+        'seq',
+      ])
+      .where('syncStatus', '=', 'rejected')
+      // Who signed in and out is no work of theirs: there is nothing to redo.
+      .where('type', 'not in', SIGN_IN_OP_TYPES)
+      .where('rejectionHandledAt', 'is', null)
+      .orderBy('timestampMs', 'desc')
+  );
+}
+
+type OpenRejection = Awaited<ReturnType<ReturnType<typeof openRejections>['execute']>>[number];
+
+/** One person's refused changes. */
+async function readRejected(
+  db: Kysely<ClientDatabase>,
+  subjects: RejectedSubjectReaders,
+  userId: string,
+): Promise<readonly RejectedOpRow[]> {
+  const rows = await openRejections(db)
+    .where('userId', '=', userId)
+    .limit(REJECTED_LIST_LIMIT)
+    .execute();
+  return listRejected(rows, await readRejectedSubjects(db, subjects, rows));
+}
+
+/** One person's refused changes as they are listed: each with what fell with it. */
+function listRejected(
+  rejectedRows: readonly OpenRejection[],
+  subjectOf: ReadonlyMap<string, string | RejectedSubject>,
+): readonly RejectedOpRow[] {
   const byOp = new Map(rejectedRows.map((row) => [row.id, row]));
   /** The refused op this one is listed under: itself, unless its record's first op is here too. */
   const leadOf = (row: (typeof rejectedRows)[number]): string | null => {
@@ -243,25 +292,42 @@ export async function readSyncStatusRows(
       subject: (typeof subject === 'object' ? subject.text : subject) ?? null,
     });
   }
+  return rejected;
+}
 
-  const quarantined: QuarantinedOpRow[] = [];
-  for (const row of quarantinedRows) {
-    if (row.id === null) continue; // A PK is never null in practice; the generated type says it can be.
-    quarantined.push({ opId: row.id, deviceId: row.deviceId });
+/**
+ * Whose work was refused besides `userId`'s, and how much, counted as its maker sees it listed. What
+ * it was stays with its maker. Work held for the owner is not refused, so it does not count.
+ */
+async function readColleagueRefusals(
+  db: Kysely<ClientDatabase>,
+  subjects: RejectedSubjectReaders,
+  userId: string,
+): Promise<readonly ColleagueRefusals[]> {
+  const byMaker = new Map<string, OpenRejection[]>();
+  for (const row of await openRejections(db).where('userId', '!=', userId).execute()) {
+    const rows = byMaker.get(row.userId);
+    if (rows === undefined) byMaker.set(row.userId, [row]);
+    else if (rows.length < REJECTED_LIST_LIMIT) rows.push(row);
   }
-
-  return {
-    // NOT `media.length` — that was the same bug one layer up. The list is CAPPED
-    // (`MEDIA_LIST_LIMIT`) and the counter is not, so a device with 60 queued photos must report 60
-    // and render 50. Deriving the count from the rendered array would silently cap the truth at the
-    // page size, which is the reporting equivalent of the orphan bug: a number the user believes,
-    // that is not the number.
-    pendingOperationCount: operationCount,
-    pendingMediaCount: mediaCount,
-    rejected,
-    media,
-    quarantined,
-  };
+  if (byMaker.size === 0) return [];
+  const [subjectOf, people] = await Promise.all([
+    readRejectedSubjects(db, subjects, [...byMaker.values()].flat()),
+    db
+      .selectFrom('usersDirectory')
+      .select(['id', 'name'])
+      .where('id', 'in', [...byMaker.keys()])
+      .execute(),
+  ]);
+  const nameOf = new Map(people.map(({ id, name }) => [id, name]));
+  const counted = [...byMaker].map(([maker, rows]) => ({
+    userId: maker,
+    name: nameOf.get(maker) ?? null,
+    count: refusedOps({ rejected: listRejected(rows, subjectOf) }).length,
+  }));
+  return counted
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count || (a.name ?? '').localeCompare(b.name ?? ''));
 }
 
 /**
