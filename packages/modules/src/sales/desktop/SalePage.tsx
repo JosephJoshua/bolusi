@@ -1048,9 +1048,7 @@ function CartPane({
             </div>
             {sale.locked ? (
               <p className="pt-1 text-small text-text-muted" data-testid={`${pane}.locked`}>
-                {tsales(
-                  sale.heldByQr ? 'sales.checkout.lockedPaid' : 'sales.checkout.lockedDiscount',
-                )}
+                {sale.lockedText}
               </p>
             ) : null}
             <ul className="flex flex-col" data-testid={`${pane}.lines`}>
@@ -1225,6 +1223,7 @@ function CartPane({
                   <Kbd>{PAY_KEY}</Kbd>
                 </p>
                 <PaymentLines
+                  key={sale.putBacks}
                   lines={sale.payment.lines}
                   entry={sale.payment.entry}
                   accounts={sale.accounts}

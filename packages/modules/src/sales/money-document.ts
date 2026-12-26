@@ -99,6 +99,18 @@ export const salesMoneyDocument: MoneyDocumentSource = {
     return Number(row?.off ?? 0);
   },
 
+  async exchangeRest(db, lookup) {
+    const rows = await (db as unknown as Kysely<SalesDatabase>)
+      .selectFrom('salesReturns')
+      .innerJoin('salesSales', 'salesSales.id', 'salesReturns.exchangeSaleId')
+      .select(['salesReturns.amount', 'salesSales.total'])
+      .where('salesReturns.saleId', '=', lookup.documentId)
+      .where('salesReturns.tenantId', '=', lookup.tenantId)
+      .where('salesReturns.storeId', '=', lookup.storeId)
+      .execute();
+    return rows.reduce((sum, row) => sum + Math.max(0, Number(row.amount) - Number(row.total)), 0);
+  },
+
   async exchangedFrom(db, lookup) {
     const row = await (db as unknown as Kysely<SalesDatabase>)
       .selectFrom('salesReturns')

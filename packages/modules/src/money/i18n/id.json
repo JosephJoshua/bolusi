@@ -321,6 +321,8 @@
     "saveDeposit": "Gunakan titipan {amount}",
     "saveEmpty": "Terima pembayaran",
     "hint": "Isi jumlah yang dibayar, maksimal sisa tagihan.",
+    "tendered": "Uang diterima masih kurang.",
+    "reference": "Isi kode approval dari struk EDC.",
     "waitQr": "Menunggu pelanggan bayar lewat QR.",
     "several": "{count} tagihan: {labels}"
   },

@@ -706,6 +706,15 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
           details: { field: 'saleNumber', issue: 'already used' },
         }),
     });
+    // Nor the number of a cart waiting on its QR, which could then never be rung up.
+    const waiting = await db
+      .selectFrom('salesCheckouts')
+      .select('id')
+      .where('tenantId', '=', op.tenantId)
+      .where('storeId', '=', op.storeId ?? '')
+      .where('saleNumber', '=', payload.saleNumber)
+      .executeTakeFirst();
+    if (waiting !== undefined) throw numberUsed();
   }
 
   const knownSince = await soldFrom(op, ctx, payload);
@@ -729,7 +738,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
   const quote =
     payload.quoteId == null
       ? null
-      : await quoteHeld(db, op, payload.quoteId, payload.customerId, since, openedAt);
+      : await quoteHeld(ctx, op, payload.quoteId, payload.customerId, since, openedAt);
   await requireListedLines(
     ctx,
     op,
@@ -940,7 +949,7 @@ interface QuoteHeld {
  * Null once it no longer holds: the sale is then judged at the list.
  */
 async function quoteHeld(
-  db: Db,
+  { db, unheard }: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   quoteId: string,
   customerId: string | null,
@@ -971,7 +980,9 @@ async function quoteHeld(
   }
   if ((openedAt ?? op.timestamp) > Number(quote.validUntil)) return null;
   if (quote.cancelledAt !== null && since >= Number(quote.cancelledAt)) return null;
-  // One sale per quote: a second would take its prices, and any discount, twice.
+  // One sale per quote: a second would take its prices, and any discount, twice. A cart already paid
+  // by QR on it stands, as its customer paid that price; so does a sale by a phone that had not
+  // heard of the first, as its goods have gone.
   const sold = await db
     .selectFrom('salesSales')
     .select('id')
@@ -980,7 +991,13 @@ async function quoteHeld(
     .where('cancelledAt', 'is', null)
     .where('id', '!=', op.entityId)
     .executeTakeFirst();
-  if (sold !== undefined) return null;
+  if (
+    sold !== undefined &&
+    openedAt === null &&
+    (await unheard?.([sold.id]))?.has(sold.id) !== true
+  ) {
+    return null;
+  }
   const terms = await quoteTerms(
     db as unknown as Kysely<SalesDatabase>,
     op.tenantId,
@@ -1410,7 +1427,8 @@ function requireSaleStep(sale: SaleRow, step: SaleStep, saleId: string): void {
  * this one (`recordSaleHandler`), each judged on its own: one refused leaves a balance, so this is
  * refused too, and the sale shows as not paid.
  */
-export const saleSettledRule: Rule = async (op, { db }) => {
+export const saleSettledRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const sale = await requireSale(db, op, op.entityId);
   requireSaleStep(sale, 'settle', op.entityId);
   const money = db as unknown as Parameters<typeof documentTotal>[0];
@@ -1432,6 +1450,7 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       details: { field: 'payments', issue: 'the sale is not paid in full' },
     });
   }
+  await requireSwapWithinLimit(op, ctx, sale.total);
   // A rounded sale was paid all in cash at the counter, whatever goods brought back paid of it: no
   // rounding on a transfer, QRIS or EDC.
   const rounded = await db
@@ -1461,6 +1480,30 @@ export const saleSettledRule: Rule = async (op, { db }) => {
     }
   }
 };
+
+/**
+ * "Tukar barang" for goods worth less leaves the rest off the old sale's bill, whether it was paid
+ * or still owed on bon: that is a refund, decided by an owner or a Manajer within their limit.
+ */
+async function requireSwapWithinLimit(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  total: number,
+): Promise<void> {
+  const back = await ctx.db
+    .selectFrom('salesReturns')
+    .select('amount')
+    .where('exchangeSaleId', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  const rest = Number(back?.amount ?? 0) - total;
+  if (rest <= 0 || (await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, rest))) return;
+  throw refuse('returnOverLimit', {
+    code: 'PERMISSION_DENIED',
+    details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${rest}` },
+  });
+}
 
 /**
  * A sale's unit stands whole only when each of its lines left stock under it, in full: so no piece

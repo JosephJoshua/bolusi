@@ -8,6 +8,7 @@
 // through a method the customer paid with, as much as went in through it. A manager beyond their
 // limit asks an owner instead (approval-kinds.ts) for the same refund or cut.
 import { formatMoney } from '@bolusi/i18n';
+import { storeDayOf } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
@@ -18,10 +19,11 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   MONEY_APPROVAL_KIND,
   MONEY_PERMISSION,
+  SYSTEM_ACCOUNT,
 } from './constants.js';
 import type { RefundInput, ReduceChargeInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
-import { accountLabel, moneyInByMethod, type MoneyTarget } from './kas.js';
+import { accountLabel, moneyInByMethod, swapAsCash, type MoneyTarget } from './kas.js';
 import { tm } from './i18n.js';
 import { rupiah } from './payment-entry.js';
 import { useDrawerHere, useStoreDrawers } from './drawers.js';
@@ -44,14 +46,19 @@ export function refundMethods(
   accounts: readonly PaymentAccountRow[],
   drawers: readonly DrawerRow[],
   owner: boolean,
+  /** The drawer here: what goods brought back by a swap paid goes back as cash from it. */
+  drawer: string = CASH_ACCOUNT,
 ): RefundMethod[] {
   const credit = Math.max(0, -money.balance);
-  return moneyInByMethod(money.entries)
-    .filter((total) => total.amount > 0)
-    .map((total) => ({
-      account: total.account,
-      label: accountLabel(total.account, accounts, drawers),
-      limit: owner ? total.amount : Math.min(credit, total.amount),
+  const paid = new Map(
+    moneyInByMethod(money.entries).map((total) => [total.account, total.amount] as const),
+  );
+  return [...(owner ? swapAsCash(paid, drawer) : paid)]
+    .filter(([account, amount]) => amount > 0 && account !== SYSTEM_ACCOUNT.exchangedSale)
+    .map(([account, amount]) => ({
+      account,
+      label: accountLabel(account, accounts, drawers),
+      limit: owner ? amount : Math.min(credit, amount),
     }))
     .filter((method) => method.limit > 0);
 }
@@ -203,8 +210,8 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
     () =>
       money === null || accounts === null
         ? []
-        : refundMethods(money, accounts, drawers, beyondCredit),
-    [money, accounts, drawers, beyondCredit],
+        : refundMethods(money, accounts, drawers, beyondCredit, drawer.ref),
+    [money, accounts, drawers, beyondCredit, drawer.ref],
   );
   const [picked, setAccount] = useState<string | null>(null);
   const [typed, setDigits] = useState<string | null>(null);
@@ -438,11 +445,22 @@ export function useReduceCharge(
  * holds; beyond it, every refund on the document and what the bill comes down by (commands.ts
  * refundHandler) must each stay within the limit.
  */
-export function withinRefundLimit(money: DocumentMoney, methodMax: number, limit: number): number {
+export function withinRefundLimit(
+  money: DocumentMoney,
+  methodMax: number,
+  limit: number,
+  now: number = Date.now(),
+): number {
   // Before anything is charged, no refund is the counter's (a DP is not an overpayment yet).
   const credit = money.charged > 0 ? Math.max(0, -money.balance) : 0;
   const refunded = money.entries
-    .filter((entry) => entry.kind === 'refund_paid')
+    .filter(
+      (entry) =>
+        entry.kind === 'refund_paid' &&
+        // A deposit is held for good, so its refunds count by the day.
+        (entry.documentKind !== DEPOSIT_DOCUMENT_KIND ||
+          storeDayOf(entry.createdAt) === storeDayOf(now)),
+    )
     .reduce((sum, entry) => sum + entry.amount, 0);
   const limited = Math.min(limit - refunded, limit - money.reduced + credit);
   return Math.min(methodMax, Math.max(Math.min(credit, methodMax), limited));

@@ -1326,7 +1326,7 @@ function CheckoutStep({
       >
         {sale.locked ? (
           <Text style={styles.details} testID={`${testID}.locked`}>
-            {tsales(sale.heldByQr ? 'sales.checkout.lockedPaid' : 'sales.checkout.lockedDiscount')}
+            {sale.lockedText}
           </Text>
         ) : null}
         <Rows>

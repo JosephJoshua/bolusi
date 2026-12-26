@@ -482,7 +482,7 @@ function SalePane({
         });
   const pane = `${testId}.sale`;
   const giveBack = cancel.giveBack;
-  const after = sale === null ? null : saleAfterReturns(sale.total, giveBackGoods.done, cancel);
+  const after = sale === null ? null : saleAfterReturns(giveBackGoods.done, cancel);
   const cancellable = cancel.status !== 'unavailable' && cancel.status !== 'cancelled';
   // Corrections to the finished sale wait under "Lainnya", each opening its own dialog, the cancel
   // last and in red. While a cancel or a return is asked, nothing else is taken back from the sale:

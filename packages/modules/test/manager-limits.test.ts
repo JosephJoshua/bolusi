@@ -284,6 +284,28 @@ describe('refunds and voids', () => {
     await refund(10_000, h.storeOwnerId);
   });
 
+  test('a customer’s Titipan is given back within the limit a day, not once and for all', async () => {
+    h = await openRepairHarness(9405);
+    const { customerId } = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Yohanis', phone: '081234567892' },
+      h.cashierId,
+    )) as { customerId: string };
+    const document = { kind: 'customer_deposit', id: customerId, label: 'Titipan' };
+    await h.money(
+      'receivePayments',
+      { document, payments: [{ account: 'cash', amount: 100_000 }] },
+      h.cashierId,
+    );
+    const giveBack = (amount: number) =>
+      h!.money('refund', { document, account: 'cash', amount, reason: 'Diminta' }, h!.managerId);
+    await giveBack(MANAGER_LIMITS.refund);
+    await expectOverLimit(giveBack(1), 'money');
+    h.advance(24 * 60 * 60 * 1000);
+    await expectOverLimit(giveBack(MANAGER_LIMITS.refund + 1), 'money');
+    await giveBack(MANAGER_LIMITS.refund);
+  });
+
   // What the refund step lets a manager type is what the server lets through (Android QA, #90).
   test('the most a manager is offered to give back is the most the server accepts', async () => {
     h = await openRepairHarness(9404);

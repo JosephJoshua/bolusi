@@ -283,10 +283,10 @@ export function demoApprovalKinds(
         const entry = livePayment(input);
         return entry === null ? 0 : facts.ledger().takenOff.byVoid(entry);
       },
-      basis: (input) =>
-        livePayment(input) === null
-          ? null
-          : `${String(input['entryId'])}|${documentBasis(documentOf(input)) ?? ''}`,
+      basis: (input) => {
+        const entry = livePayment(input);
+        return entry === null ? null : `${entry.id}|${String(entry.amount)}`;
+      },
       subject: documentSubject,
       apply: ({ entryId, reason }) => run.money('voidPayment', { entryId, reason }),
     },

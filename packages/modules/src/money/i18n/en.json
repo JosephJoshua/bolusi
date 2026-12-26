@@ -321,6 +321,8 @@
     "saveDeposit": "Use the deposit {amount}",
     "saveEmpty": "Take payment",
     "hint": "Enter what was paid, up to what is left.",
+    "tendered": "The cash received is not enough yet.",
+    "reference": "Enter the approval code from the EDC slip.",
     "waitQr": "Wait for the customer to pay the QR.",
     "several": "{count} bills: {labels}"
   },

@@ -372,8 +372,26 @@ export function referenceMissing(
 }
 
 /**
+ * Money the counter has in hand by a line, which is never dropped because the rest became bon or
+ * goods brought back cover it: an amount somebody typed, cash counted out (all of the line at most),
+ * an approval code off the card machine, or the customer's deposit. Nothing for a line that only
+ * stands at what is due.
+ */
+export function moneyInHand(line: PaymentLine, deposit: PaymentDeposit | null = null): number {
+  const amount = rupiah(line.amount) ?? 0;
+  if (line.amountTyped === true) return amount;
+  if (line.tendered !== '') return Math.min(amount, rupiah(line.tendered) ?? 0);
+  if (line.reference.trim() !== '') return amount;
+  if (line.account === DEPOSIT_METHOD && depositOffered(deposit)) {
+    return Math.min(amount, deposit.left);
+  }
+  return 0;
+}
+
+/**
  * A payment on one line is all of what is due, so it follows it as the cart changes, its method and
- * the cash handed over kept, until somebody types its amount or its QR is shown. From the customer's
+ * the cash handed over kept, until somebody types its amount or its QR is shown. With nothing due it
+ * goes, unless it holds money in hand (`moneyInHand`), which the counter lowers. From the customer's
  * deposit it takes at most what is left.
  */
 export function followDue(
@@ -384,7 +402,7 @@ export function followDue(
   const [line] = lines;
   if (lines.length !== 1 || line === undefined) return lines;
   if (line.amountTyped === true || line.qr !== undefined) return lines;
-  if (due <= 0) return [];
+  if (due <= 0) return moneyInHand(line, deposit) > 0 ? lines : [];
   const amount = String(
     line.account === DEPOSIT_METHOD && depositOffered(deposit) ? Math.min(due, deposit.left) : due,
   );

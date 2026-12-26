@@ -90,3 +90,25 @@ export function useFocusOnceReady(button: RefObject<HTMLElement | null>, ready: 
     if (activeElement === null || activeElement.contains(button.current)) button.current.focus();
   }, [button, ready]);
 }
+
+/** Longer than any double click, so a third, meant one gets through. */
+const DOUBLE_CLICK_MS = 500;
+
+/**
+ * The second click of a double click that closed a dialog lands on what was behind it, where it
+ * would press a row or a button nobody meant. It is dropped.
+ */
+export function useNoClickThrough(open: boolean): void {
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      const drop = (event: MouseEvent): void => {
+        if (event.detail < 2) return;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      window.addEventListener('click', drop, true);
+      setTimeout(() => window.removeEventListener('click', drop, true), DOUBLE_CLICK_MS);
+    };
+  }, [open]);
+}

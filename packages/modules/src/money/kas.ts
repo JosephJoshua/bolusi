@@ -245,6 +245,24 @@ export function moneyInByMethod(entries: readonly MoneyEntryRow[]): MethodTotal[
   return byMethodOrder(totals);
 }
 
+/**
+ * What came in per account, with what goods brought back by a swap paid ("Tukar barang") counted as
+ * cash of `drawer`: no method holds that worth, so it goes back to the customer as cash.
+ */
+export function swapAsCash(net: ReadonlyMap<string, number>, drawer: string): Map<string, number> {
+  const merged = new Map(net);
+  let left = merged.get(SYSTEM_ACCOUNT.exchangedSale) ?? 0;
+  if (left <= 0) return merged;
+  merged.delete(SYSTEM_ACCOUNT.exchangedSale);
+  // Cash given back beyond what an account took in came out of this worth.
+  for (const [account, amount] of merged) {
+    if (amount >= 0) continue;
+    left += amount;
+    merged.delete(account);
+  }
+  return merged.set(drawer, (merged.get(drawer) ?? 0) + Math.max(0, left));
+}
+
 /** How each move reads, in the order the counter is offered them. */
 export const CASH_MOVE_LABEL: Readonly<Record<CashEntryKind, MoneyKey>> = {
   withdrawal: 'money.moveKind.withdrawal',

@@ -32,6 +32,7 @@ import {
   judgeSale,
   judgeSaleCancel,
   judgeSaleReturn,
+  judgeSwapRest,
   type DemoSalesBook,
 } from './demo-rules.js';
 import { isNik } from './ktp.js';
@@ -974,7 +975,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const exchange = async (back: Input, sale: Input): Promise<unknown> => {
     const { sale: given, amount } = judgeBack(back, true);
     const { refunds } = returnSplit(amount, Math.max(0, deps.owedOn?.(given.id) ?? 0));
-    const sold = (await port.run('recordSale', sale)) as {
+    const sold = (await port.run('recordSale', { ...sale, swappedFor: amount })) as {
       saleId: string;
       saleNumber: string;
       total: number;
@@ -2192,6 +2193,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           input['customerId'] as string | null,
         );
         const total = totalOf() + rounding;
+        // Only `exchange` says what the goods brought back were worth.
+        judgeSwapRest(book, Number(input['swappedFor'] ?? 0) - total);
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId)?.saleNumber;
         if (opened === undefined) sales += 1;

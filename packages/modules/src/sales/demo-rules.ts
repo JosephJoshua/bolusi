@@ -129,6 +129,13 @@ export function judgeSaleReturn(
   }
 }
 
+/** Goods worth `rest` less taken for the ones brought back: leaving it off the bill is a refund. */
+export function judgeSwapRest(book: DemoSalesBook, rest: number): void {
+  if (rest > 0 && !within(book, MONEY_PERMISSION.refund, rest)) {
+    throw refuse('returnOverLimit', 'PERMISSION_DENIED');
+  }
+}
+
 /** A reseller's prices, or owing money, need a number to reach the customer on. */
 export function judgeBuyerTerms(book: DemoSalesBook, customerId: string, asks: boolean): void {
   const buyer = book.buyer(customerId);

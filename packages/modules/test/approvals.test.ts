@@ -1325,6 +1325,25 @@ describe('cancelling a payment, asked from Kas', () => {
     await h.approvals('approveRequest', { requestId }, h.ownerId);
   });
 
+  test('stays open while other money moves on the bill, and counts it when answered', async () => {
+    h = await openRepairHarness(9544);
+    const { document, first, second } = await paidTwice(h);
+    const requestId = await ask(h, 'money.voidPayment', voidInput(second, document), h.cashierId);
+    await h.money(
+      'receivePayments',
+      { document, payments: [{ account: 'cash', amount: 5_000 }] },
+      h.cashierId,
+    );
+    await h.money('voidPayment', { entryId: first, reason: 'Salah metode' }, h.storeOwnerId);
+    expect(await request(h, requestId, h.ownerId)).toMatchObject({ status: 'waiting' });
+    // Rp 20.000 fitted a manager when it was asked; with the Rp 15.000 cancelled since, no longer.
+    await expect(h.approvals('approveRequest', { requestId }, h.managerId)).rejects.toBeInstanceOf(
+      DomainError,
+    );
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    expect((await request(h, requestId, h.ownerId)).status).toBe('approved');
+  });
+
   test('closes once the payment is cancelled another way', async () => {
     h = await openRepairHarness(9543);
     const { document, second } = await paidTwice(h);

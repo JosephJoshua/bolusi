@@ -6,7 +6,7 @@
  */
 import { DomainError, type RuleRefusal } from '@bolusi/core';
 
-import { storeDayOf, type MediaRef } from '@bolusi/schemas';
+import { storeDayBounds, storeDayOf, type MediaRef } from '@bolusi/schemas';
 
 import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
@@ -522,8 +522,18 @@ function takenOffAlone(
     if (e.kind === 'refund_paid') move(e.account, -e.amount);
   }
   for (const out of [refund, voiding]) if (out !== undefined) move(out.account, -out.amount);
-  const overdrawn = [...net.values()].reduce((sum, left) => sum + Math.max(0, -left), 0);
-  const refunds = total('refund_paid') + (refund?.amount ?? 0);
+  // Goods brought back that paid for it have no account of their own: their worth goes back as cash.
+  const swapped = live
+    .filter((e) => e.kind === 'payment_received' && e.account === SYSTEM_ACCOUNT.exchangedSale)
+    .reduce((sum, e) => sum + e.amount, 0);
+  const short = [...net.values()].reduce((sum, left) => sum + Math.max(0, -left), 0);
+  const overdrawn = Math.max(0, short - swapped);
+  // A customer keeps one deposit for good, so only what went back out of it that store day counts.
+  const today = document.kind === DEPOSIT_DOCUMENT_KIND ? storeDayBounds(book.now).start : 0;
+  const refunds =
+    live
+      .filter((e) => e.kind === 'refund_paid' && e.createdAt >= today)
+      .reduce((sum, e) => sum + e.amount, 0) + (refund?.amount ?? 0);
   return (
     total('charge_reduced') +
     reduced +
@@ -652,6 +662,8 @@ function refundMoney(book: DemoBook, input: Input): void {
   const account = String(input['account']);
   const amount = Number(input['amount']);
   const money = book.documentMoney(document.id);
+  // Only a swap moves the worth of goods brought back, on to the goods taken instead.
+  if (account === SYSTEM_ACCOUNT.exchangedSale) throw refuse('notExchanged');
   // An account it was paid through gives it back, even one no longer shared with this store.
   const paidThrough = book.entries.some(
     (e) =>

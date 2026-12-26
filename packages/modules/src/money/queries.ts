@@ -141,6 +141,9 @@ export async function paymentAccountsHandler(
   return { rows: accounts, nextCursor: null };
 }
 
+/** The methods every store has, by the names a counter reads, in either language. */
+const BUILT_IN_METHODS = ['Tunai', 'Cash', 'Titipan', 'Deposit'];
+
 /**
  * Another method on offer in a same store that a cashier cannot tell apart from this one by its
  * name; undefined when none is. `methods` are those of the stores it is offered in.
@@ -151,9 +154,12 @@ export function methodNamed(
     /** Absent for one not saved yet. */
     readonly id: string | undefined;
   },
-): PaymentAccountRow | undefined {
+): Pick<PaymentAccountRow, 'name'> | undefined {
   const key = (name: string): string => name.replace(/\s+/g, '').toLowerCase();
   const { storeIds } = method;
+  // The counter already picks between these two everywhere ("Tunai", "Titipan").
+  const builtIn = BUILT_IN_METHODS.find((name) => key(name) === key(method.name));
+  if (builtIn !== undefined) return { name: builtIn };
   return methods.find(
     (row) =>
       row.active &&

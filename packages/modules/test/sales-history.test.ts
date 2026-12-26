@@ -115,22 +115,28 @@ describe('Riwayat penjualan', () => {
   });
 
   test('an opened sale says what came back, what is left and what still goes to the customer', () => {
+    // An owner took another Rp 10.000 off the bill.
+    const left = 90_000;
     const back = [
       { amount: 45_000, exchange: null },
       { amount: 5_000, exchange: null },
     ];
-    const standing = { cancelled: null, giveBack: null };
-    expect(saleAfterReturns(150_000, back, standing)).toEqual({
+    const standing = { left, cancelled: null, giveBack: null };
+    expect(saleAfterReturns(back, standing)).toEqual({
       label: 'Retur barang',
       returned: 50_000,
-      left: 100_000,
+      left: 90_000,
       toGiveBack: 0,
     });
-    const waits = { cancelled: null, giveBack: { cash: [], cashTotal: 20_000, other: 5_000 } };
-    expect(saleAfterReturns(150_000, back, waits)?.toGiveBack).toBe(25_000);
-    expect(saleAfterReturns(150_000, [], standing)).toBeNull();
+    const waits = {
+      left,
+      cancelled: null,
+      giveBack: { cash: [], cashTotal: 20_000, other: 5_000 },
+    };
+    expect(saleAfterReturns(back, waits)?.toGiveBack).toBe(25_000);
+    expect(saleAfterReturns([], standing)).toBeNull();
     const cancelled = { at: 1, byName: null, reason: 'Batal' };
-    expect(saleAfterReturns(150_000, back, { ...waits, cancelled })).toBeNull();
+    expect(saleAfterReturns(back, { ...waits, cancelled })).toBeNull();
   });
 
   test('downloads each sale with its customer, items, pieces and total', () => {

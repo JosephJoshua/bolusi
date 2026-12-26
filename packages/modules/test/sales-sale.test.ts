@@ -690,6 +690,19 @@ describe('a cart paid by QR before it is rung up', () => {
     expect(next.saleNumber).toMatch(/-0002$/);
   });
 
+  test('no other sale takes the number a cart was opened under', async () => {
+    const h = await harness(62);
+    const { charger } = await shopOnce(h);
+    await sell(h, {
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'cash', amount: 120_000 }],
+    });
+    const [made] = await ops(h, 'sales.sale_recorded');
+    const opened = await openCart(h, ids(), 2);
+    const other = { ...withPayload(made!, { saleNumber: opened.saleNumber }), entityId: ids() };
+    expect(await refusalOf(h, other as SignedOperation)).toBe('sales.refusal.saleNumberUsed');
+  });
+
   test('a paid cart its device lost is listed with its goods, and another device rings it up', async () => {
     const h = await harness(46);
     const { softcase, charger } = await shopOnce(h);

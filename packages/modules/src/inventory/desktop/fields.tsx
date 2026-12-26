@@ -257,12 +257,16 @@ export function QtyField({
   const clamp = (n: number): number => Math.min(max, Math.max(min, n));
   const step = (by: number): void => {
     setLimited(null);
+    setEmptied(false);
     onChange(clamp((value ?? min) + by));
   };
   // What is typed while it is no usable number; the value says the rest.
   const [unusable, setUnusable] = useState('');
+  // Emptied to type another number: it stays empty until then, or shows the count again when left.
+  const [emptied, setEmptied] = useState(false);
   const type = (text: string): void => {
     const digits = text.replace(/\D/g, '');
+    setEmptied(onInvalid === undefined && digits === '');
     if (onInvalid === undefined) {
       const wanted = digits === '' ? min : Number(digits);
       const next = clamp(wanted);
@@ -298,8 +302,9 @@ export function QtyField({
           id={id}
           autoFocus={autoFocus}
           inputMode="numeric"
-          value={value === null ? unusable : String(value)}
+          value={emptied ? '' : value === null ? unusable : String(value)}
           onChange={(event) => type(event.target.value)}
+          onBlur={() => setEmptied(false)}
           {...select}
           className={`${controlClass(error !== undefined)} tabular h-9 max-w-32 text-right`}
           data-testid={testId}

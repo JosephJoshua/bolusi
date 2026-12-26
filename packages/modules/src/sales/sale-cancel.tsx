@@ -10,7 +10,7 @@ import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useDrawerHere, type DrawerHere } from '../money/drawers.js';
-import { accountLabel } from '../money/kas.js';
+import { accountLabel, swapAsCash } from '../money/kas.js';
 import type { DocumentMoney, DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
@@ -64,6 +64,8 @@ export interface SaleCancel {
   readonly note: string | null;
   /** When, by whom and why the sale was cancelled; null while it stands. */
   readonly cancelled: SaleRow['cancelled'];
+  /** What is still billed: the total less what came back and what an owner took off. */
+  readonly left: number;
   /** Null until cancelled, and once nothing is left to give back. */
   readonly giveBack: SaleGiveBack | null;
   /** Before it is cancelled: how its money would go back, by way (a bon owed is lowered first). */
@@ -112,9 +114,14 @@ export function giveBackOf(
   money: Pick<DocumentMoney, 'balance' | 'entries'>,
   drawers: ReadonlySet<string>,
   usable: ReadonlySet<string>,
+  /**
+   * The drawer here, for someone who may refund: what goods brought back by a swap paid goes back
+   * as cash from it. Null for anyone else, for whom an owner gives it back.
+   */
+  drawer: string | null = null,
 ): SaleGiveBack | null {
   if (money.balance >= 0) return null;
-  const net = new Map<string, number>();
+  let net = new Map<string, number>();
   for (const entry of money.entries) {
     if (entry.account === null || entry.voidedAt !== null) continue;
     if (entry.account === SYSTEM_ACCOUNT.salesRevenue) continue;
@@ -122,6 +129,7 @@ export function giveBackOf(
     if (sign === 0) continue;
     net.set(entry.account, (net.get(entry.account) ?? 0) + sign * entry.amount);
   }
+  if (drawer !== null) net = swapAsCash(net, drawer);
   let left = -money.balance;
   const cash: { account: string; amount: number }[] = [];
   let other = 0;
@@ -181,6 +189,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
         document.rows[0] as DocumentMoney,
         new Set(rows.map((row) => row.ref)),
         new Set(rows.filter((row) => row.usable).map((row) => row.ref)),
+        holds ? drawer.ref : null,
       );
     },
     `saleGiveBack:${saleId}:${cancelled === null ? 'standing' : 'cancelled'}:${String(sale?.returns.length ?? 0)}`,
@@ -227,6 +236,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
     runner,
     note: status === 'rejected' ? (request?.note ?? null) : null,
     cancelled,
+    left: sale?.left ?? 0,
     giveBack,
     run: (onDone) => {
       if (sale === null || reason.trim() === '') return;
@@ -282,6 +292,7 @@ export async function handCashBack(
     document.rows[0] as DocumentMoney,
     new Set(rows.map((row) => row.ref)),
     new Set(rows.filter((row) => row.usable).map((row) => row.ref)),
+    money.hasPermission(MONEY_PERMISSION.refund) ? drawer.ref : null,
   );
   let opens = false;
   try {
@@ -338,8 +349,8 @@ export interface ReturnBackLine {
 
 /**
  * How a sale was paid, for saying how money taken off it would go back: `owed` is what its bon still
- * owes, and `lines(amount)` splits `amount` taken off the sale by way (a bon owed is lowered first;
- * money already waiting from an earlier return or cancel is not counted again).
+ * owes, and `lines(amount)` says what goes back by way once `amount` is taken off the sale (a bon owed
+ * is lowered first).
  */
 export function useMoneyBack(
   saleId: string,
@@ -351,6 +362,9 @@ export function useMoneyBack(
   readonly owed: number;
   readonly lines: (amount: number) => readonly ReturnBackLine[];
 } {
+  const { hasPermission } = useMoneyRuntime();
+  const { ref } = useDrawerHere();
+  const here = hasPermission(MONEY_PERMISSION.refund) ? ref : null;
   const read = useMoneyQuery(async (rt) => {
     if (saleId === '') return null;
     const [document, drawers, accounts] = await Promise.all([
@@ -373,15 +387,20 @@ export function useMoneyBack(
     known: paid !== null,
     owed,
     lines: (amount) => {
-      const plan =
-        paid === null || amount <= 0
+      const planned = (balance: number): SaleGiveBack | null =>
+        paid === null
           ? null
           : giveBackOf(
-              { balance: owed - amount, entries: paid.money.entries },
+              { balance, entries: paid.money.entries },
               new Set(paid.drawers.map((row) => row.ref)),
               new Set(paid.drawers.filter((row) => row.usable).map((row) => row.ref)),
+              here,
             );
+      const plan = paid === null || amount <= 0 ? null : planned(paid.money.balance - amount);
       if (plan === null || paid === null) return [];
+      // Cash already waiting is handed over in the same step, so it is part of it; what an owner
+      // already has to give back is not.
+      const other = plan.other - (planned(paid.money.balance)?.other ?? 0);
       return [
         ...plan.cash.map((line) => ({
           key: line.account,
@@ -392,12 +411,12 @@ export function useMoneyBack(
           amount: line.amount,
           now: true,
         })),
-        ...(plan.other > 0
+        ...(other > 0
           ? [
               {
                 key: 'other',
                 label: tsales('sales.return.backOther'),
-                amount: plan.other,
+                amount: other,
                 now: false,
               },
             ]

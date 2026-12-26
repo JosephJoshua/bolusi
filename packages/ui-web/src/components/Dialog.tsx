@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
 import type { ReactNode, RefObject, SyntheticEvent } from 'react';
 
 import { ActionRow, type ActionRowProps } from './ActionRow.js';
-import { useDialogFocus } from './dialog-focus.js';
+import { useDialogFocus, useNoClickThrough } from './dialog-focus.js';
 import { usePortalHost } from './PortalHost.js';
 
 export interface DialogProps {
@@ -66,6 +66,7 @@ export function Dialog({
 }: DialogProps): React.JSX.Element {
   const portalHost = usePortalHost();
   const focus = useDialogFocus(open, initialFocus);
+  useNoClickThrough(open);
   // A dialog that only asks (a confirm) has no body: its question ends at the footer.
   const hasBody = children !== undefined && children !== null;
   return (

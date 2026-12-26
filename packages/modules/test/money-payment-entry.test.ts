@@ -26,7 +26,7 @@ import {
   paymentEntry,
 } from '../src/money/payment-entry.js';
 import { methodsByHand } from '../src/money/qris-hooks.js';
-import type { PaymentAccountRow } from '../src/money/queries.js';
+import { methodNamed, type PaymentAccountRow } from '../src/money/queries.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -68,7 +68,11 @@ describe('followDue', () => {
 
   test('one line is all of what is due, its method and the cash handed over kept', () => {
     expect(followDue([cash], 250_000)).toEqual([{ ...cash, amount: '250000' }]);
-    expect(followDue([cash], 0)).toEqual([]);
+  });
+
+  test('nothing due drops a line, never one with money already handed over', () => {
+    expect(followDue([{ ...cash, tendered: '' }], 0)).toEqual([]);
+    expect(followDue([cash], 0)).toEqual([cash]);
   });
 
   test('an amount somebody typed stays, as does one its QR was made for, and a split', () => {
@@ -86,6 +90,15 @@ describe('followDue', () => {
       '150000',
     );
   });
+});
+
+test('a method takes no name the counter already reads on another choice', () => {
+  const taken = (name: string) =>
+    methodNamed([QRIS], { id: undefined, name, central: false, storeIds: [] })?.name;
+  expect(taken('qris  TOKO')).toBe('QRIS toko');
+  expect(taken('tunai')).toBe('Tunai');
+  expect(taken('Titipan')).toBe('Titipan');
+  expect(taken('Transfer BCA')).toBeUndefined();
 });
 
 describe('paymentEntry', () => {

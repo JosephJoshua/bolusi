@@ -431,7 +431,7 @@ function SaleDetail({
     );
   }
   const giveBack = cancel.giveBack;
-  const after = sale === null ? null : saleAfterReturns(sale.total, giveBackGoods.done, cancel);
+  const after = sale === null ? null : saleAfterReturns(giveBackGoods.done, cancel);
   const cashBack = giveBack !== null && giveBack.cashTotal > 0;
   const dueText =
     receipt.bonDueAt === null

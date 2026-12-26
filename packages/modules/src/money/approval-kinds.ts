@@ -238,10 +238,11 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
         if (entry === undefined) return 0;
         return voidCounted(db as unknown as Db, sources, latest(scope), entry);
       },
-      // Any money moving on the document since changes what the void would count.
+      // The payment as asked about, while it still counts. Other money on the document leaves the
+      // mistake where it is, and what the void counts against a limit is counted again on answering.
       basis: async (db, scope, input) => {
-        if ((await livePayment(db, scope, input)) === undefined) return null;
-        return `${input.entryId}|${await moneyMoved(db as unknown as Db, scope, input.document)}`;
+        const entry = await livePayment(db, scope, input);
+        return entry === undefined ? null : `${input.entryId}|${Number(entry.amount)}`;
       },
     }),
     [MONEY_APPROVAL_KIND.refund]: approvalKind({

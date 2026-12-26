@@ -390,6 +390,74 @@ describe('Penawaran', () => {
     );
   });
 
+  test('a cart its customer already paid by QR keeps the quote another sale used up', async () => {
+    const h = await harness(320);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    const checkoutId = ids();
+    const cart = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+      quoteId: written.quoteId,
+      checkoutId,
+    };
+    const opened = (await h.sales('openCheckout', cart, h.cashierId)) as { saleNumber: string };
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    expect((await sell(h, s, written.quoteId, 850_000)).total).toBe(850_000);
+    // Unpaid, it is judged at the list like any second sale.
+    const ring = () => h.sales('recordSale', { ...cart, payments: [] }, h.cashierId);
+    await expect(ring()).rejects.toBeInstanceOf(DomainError);
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: checkoutId, label: opened.saleNumber },
+        payments: [{ account: 'cash', amount: 850_000 }],
+      },
+      h.cashierId,
+    );
+    await h.db
+      .updateTable('moneyEntries')
+      .set({ provider: 'xendit' })
+      .where('documentId', '=', checkoutId)
+      .execute();
+    expect(await ring()).toMatchObject({ total: 850_000 });
+  });
+
+  test('a second sale of a quote stands from a phone that had not heard of the first', async () => {
+    const h = await harness(321);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    const [offline] = await h.attempt(async () => {
+      await sell(h, s, written.quoteId, 850_000);
+      return (await h.ownOps()).filter((op) => op.type === 'sales.sale_recorded');
+    });
+    const first = await sell(h, s, written.quoteId, 850_000);
+    // Another device's sale, so under a number of its own.
+    const second = {
+      ...offline!,
+      entityId: ids(),
+      payload: {
+        ...(offline!.payload as object),
+        saleNumber: first.saleNumber.replace(/\d+$/, '9999'),
+      },
+    } as SignedOperation;
+    const judged = (unheard: readonly string[]) =>
+      h
+        .checkRule(second, undefined, {
+          unheard: (asked) => Promise.resolve(new Set(asked.filter((id) => unheard.includes(id)))),
+        })
+        .then(
+          () => null,
+          (error: unknown) => refusalKeyOf(error),
+        );
+    expect(await judged([])).toBe('sales.refusal.wrongPrice');
+    expect(await judged([first.saleId])).toBeNull();
+  });
+
   test('a withdrawn quote lends nothing, and is withdrawn once', async () => {
     const h = await harness(304);
     const s = await shop(h);

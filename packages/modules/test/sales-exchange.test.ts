@@ -5,10 +5,17 @@ import { sql } from 'kysely';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 import type { SignedOperation } from '@bolusi/schemas';
 
+import { registerMoneyCatalog } from '../src/money/i18n.js';
+import enMoney from '../src/money/i18n/en.json' with { type: 'json' };
+import idMoney from '../src/money/i18n/id.json' with { type: 'json' };
+import type { DocumentMoney } from '../src/money/queries.js';
+import { refundMethods } from '../src/money/refund.js';
 import { priceCategoriesBasisOf, type PriceCategoryRow } from '../src/sales/index.js';
 import type { SaleRow } from '../src/sales/queries.js';
+import { giveBackOf } from '../src/sales/sale-cancel.js';
 import { exchangeWorth } from '../src/sales/sale-exchange.js';
 import { saleExchangeWhole } from '../src/sales/rules.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -100,6 +107,13 @@ const swap = async (
   )) as Sold & {
     left: number;
   };
+
+const yohana = async (): Promise<string> =>
+  (
+    (await h.sales('addSaleCustomer', { name: 'Yohana', phone: '081234567890' }, h.cashierId)) as {
+      customerId: string;
+    }
+  ).customerId;
 
 const saleRow = async (saleId: string): Promise<SaleRow> =>
   (await h.salesQuery('sale', { saleId }, h.cashierId)).rows[0] as unknown as SaleRow;
@@ -209,10 +223,13 @@ describe('Tukar barang', () => {
     h = await openRepairHarness(7404);
     const s = await shop();
     const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
-    const sale = await swap(back(old.saleId, s.softcase), {
-      lines: [{ itemId: s.cable, qty: 1 }],
-      payments: [],
-    });
+    const cheaper = { lines: [{ itemId: s.cable, qty: 1 }], payments: [] };
+    // Else a seller could take a piece back "to swap" and leave the rest of its price off the bill.
+    await expectRefused(
+      swap(back(old.saleId, s.softcase), cheaper),
+      'sales.refusal.returnOverLimit',
+    );
+    const sale = await swap(back(old.saleId, s.softcase), cheaper, h.managerId);
     expect(sale.left).toBe(15_000);
     expect((await money(sale.saleId)).balance).toBe(0);
     expect((await money(old.saleId)).balance).toBe(-15_000);
@@ -223,11 +240,107 @@ describe('Tukar barang', () => {
       reason: 'Selisih tukar',
       reference: null,
     };
-    // Else a seller could take a piece back "to swap" and hand its price out of the drawer.
     await expectRefused(h.money('refund', refund, h.cashierId), 'money.refusal.refundAboveCredit');
-    await h.money('refund', refund, h.storeOwnerId);
+    await h.money('refund', refund, h.managerId);
     expect((await money(old.saleId)).balance).toBe(0);
     expect(await drawer()).toBe(20_000);
+  });
+
+  test('a bon is never lowered by swapping its goods for cheaper ones at the counter', async () => {
+    h = await openRepairHarness(7410);
+    const s = await shop();
+    const customerId = await yohana();
+    const old = await sell({
+      customerId,
+      lines: [{ itemId: s.charger, qty: 1 }],
+      payments: [],
+      bon: 120_000,
+    });
+    const cheap = (bon: number) => ({
+      customerId,
+      lines: [{ itemId: s.cable, qty: 1 }],
+      payments: bon === 0 ? [cash(20_000)] : [],
+      bon,
+    });
+    for (const by of [h.cashierId, h.managerId]) {
+      await expectRefused(
+        swap(back(old.saleId, s.charger), cheap(20_000), by),
+        'sales.refusal.returnOverLimit',
+      );
+      await expectRefused(
+        swap(back(old.saleId, s.charger), cheap(0), by),
+        'sales.refusal.returnOverLimit',
+      );
+    }
+    expect((await money(old.saleId)).balance).toBe(120_000);
+    await swap(back(old.saleId, s.charger), cheap(20_000), h.storeOwnerId);
+    expect((await money(old.saleId)).balance).toBe(0);
+  });
+
+  test('a cancelled swap gives back in cash what the goods brought back paid of it', async () => {
+    initI18n({ locale: 'id' });
+    registerMoneyCatalog({ id: idMoney, en: enMoney });
+    h = await openRepairHarness(7413);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.cable, qty: 1 }], payments: [cash(20_000)] });
+    const sale = await swap(back(old.saleId, s.cable), {
+      lines: [{ itemId: s.cable, qty: 1 }],
+      payments: [],
+    });
+    await h.sales('cancelSale', { saleId: sale.saleId, reason: 'Batal' }, h.managerId);
+    const paid = (await money(sale.saleId)) as unknown as DocumentMoney;
+    // No method holds the goods' worth: it is offered as cash of the drawer, never as "Tukar barang".
+    expect(refundMethods(paid, [], [], true)).toMatchObject([{ account: 'cash', limit: 20_000 }]);
+    expect(refundMethods(paid, [], [], false)).toEqual([]);
+    const drawers = new Set(['cash']);
+    expect(giveBackOf(paid, drawers, drawers, 'cash')).toMatchObject({
+      cash: [{ account: 'cash', amount: 20_000 }],
+      other: 0,
+    });
+    expect(giveBackOf(paid, drawers, drawers)).toMatchObject({ cash: [], other: 20_000 });
+    // The manager's limit of Rp 30.000 counts it once: taken off the bill and handed out in cash.
+    await h.money(
+      'refund',
+      {
+        document: { kind: 'sales.sale', id: sale.saleId, label: sale.saleNumber },
+        account: 'cash',
+        amount: 20_000,
+        reason: 'Batal',
+        reference: null,
+      },
+      h.managerId,
+    );
+    expect((await money(sale.saleId)).balance).toBe(0);
+    expect(await drawer()).toBe(0);
+  });
+
+  test('the counter gives back what a bon was overpaid, though its goods were once swapped', async () => {
+    h = await openRepairHarness(7412);
+    const s = await shop();
+    const customerId = await yohana();
+    const old = await sell({
+      customerId,
+      lines: [
+        { itemId: s.charger, qty: 1 },
+        { itemId: s.cable, qty: 1 },
+      ],
+      payments: [cash(50_000)],
+      bon: 90_000,
+    });
+    await swap(back(old.saleId, s.cable), {
+      customerId,
+      lines: [{ itemId: s.cable, qty: 1 }],
+      payments: [cash(20_000)],
+    });
+    const document = { kind: 'sales.sale', id: old.saleId, label: old.saleNumber };
+    await h.money('receivePayments', { document, payments: [cash(80_000)] }, h.cashierId);
+    expect((await money(old.saleId)).balance).toBe(-10_000);
+    await h.money(
+      'refund',
+      { document, account: 'cash', amount: 10_000, reason: 'Kembalian', reference: null },
+      h.cashierId,
+    );
+    expect((await money(old.saleId)).balance).toBe(0);
   });
 
   test('only within the return days, only pieces still out, and only with goods that exist', async () => {
