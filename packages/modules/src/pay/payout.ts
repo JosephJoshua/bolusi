@@ -26,8 +26,9 @@ export const kasbonGrantedPayout: MoneyPayoutSource = {
   permission: PAY_PERMISSION.advances,
   voidPermission: PAY_PERMISSION.manage,
   // An owner may give it from their own pocket when the drawer is short, or record one the person
-  // already owed before the store started on Bolusi.
+  // already owed before the store started on Bolusi, or make one of cash that never reached them.
   otherAccounts: {
+    [SYSTEM_ACCOUNT.ownerDraw]: MONEY_PERMISSION.recordAccountMoney,
     [SYSTEM_ACCOUNT.ownerCapital]: MONEY_PERMISSION.recordAccountMoney,
     [SYSTEM_ACCOUNT.openingBalance]: MONEY_PERMISSION.recordAccountMoney,
   },

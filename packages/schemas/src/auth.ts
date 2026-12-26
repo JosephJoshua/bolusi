@@ -300,8 +300,9 @@ const zStorePerson = z.object({
   grants: z.array(z.object({ roleId: zBundleId, storeId: zBundleId.nullable() })),
   // When they did not work at this store, so Absensi and Gaji ask nothing of those days.
   away: z.array(StaffAwaySchema).optional(),
-  // The last moment they also worked at another store; null while they still do.
-  elsewhereUntil: z.number().int().nullable().optional(),
+  // When Absensi asks nothing of them at this store: at work in another one too, or an owner who
+  // left.
+  excused: z.array(StaffAwaySchema).optional(),
 });
 
 /** Someone at a store being visited, as the visit's pull names them: never their PIN. */
@@ -309,8 +310,10 @@ export const VisitPersonSchema = zStorePerson;
 export type VisitPerson = z.infer<typeof VisitPersonSchema>;
 
 /**
- * Tolerant like every answer the server gives (sync.ts): a device keeps syncing through a field its
- * app does not know yet, so a newer server never stops an app that has not been updated.
+ * What a device keeps of its store's staff list. The server is updated before the apps, so a field
+ * this app does not know yet is dropped, never refused: a refused list would leave the device with
+ * old roles and PINs, someone deactivated among them, until it is updated itself. A PIN's verifier
+ * is the exception: every field of it says how the PIN is checked, so an unknown one is refused.
  */
 export const DeviceBundleSchema = z.object({
   tenant: z.object({ id: zBundleId, name: zDisplayName }),
@@ -326,6 +329,13 @@ export const DeviceBundleSchema = z.object({
   // device-side clamp (`applyBundle` → clampIdleLockSeconds), which swallows out-of-range values
   // rather than rejecting the bundle over them (§6.4). `.int()` only: the server always truncates.
   settings: z.object({ idleLockSeconds: z.number().int() }),
+  // The first store month (`2026-11`) the books still take records in: the owner closed those
+  // before it, or the business had not begun. Only for a device that asks for it, as an app from
+  // before refuses a bundle with a key it does not know; so are `excused` and `alsoAt`.
+  booksOpenFrom: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional(),
   // Whose own device this is: only they sign in on it. Null or absent for a shared device.
   personalUserId: zBundleId.nullable().optional(),
   // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.
@@ -334,6 +344,11 @@ export const DeviceBundleSchema = z.object({
     zStorePerson.extend({
       photoMediaId: zBundleId.nullable(),
       pinVerifier: BundlePinVerifierSchema.nullable(),
+      // For a device that does not ask for `excused`: the last moment they also worked at another
+      // store (null while they still do).
+      elsewhereUntil: z.number().int().nullable().optional(),
+      // The other stores they work at, whose owners' say it takes to change them or their PIN.
+      alsoAt: z.array(zBundleId).optional(),
     }),
   ),
   rolesSnapshot: z.array(

@@ -712,7 +712,7 @@ export function PartPane({
         return (
           <ConfirmDialog
             open
-            title={ti('inventory.archive.title')}
+            title={ti('inventory.archive.title', { name: row.name })}
             message={archiveMessage}
             confirmLabel={ti('inventory.action.archive')}
             cancelLabel={t('core.action.back')}

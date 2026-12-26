@@ -248,6 +248,12 @@ silent edits, and each one names who did it and what it was before.
   or spreading it over the two kinds does not get past it. "Setor ke bank"
   is not limited (2026-12-09): Cocokkan mutasi checks it, it needs no approval
   and does not count toward the other cash-outs' day.
+- **An owner confirms cash handed to them** (owner, 2026-12-26): "Setor ke pemilik" out of a drawer
+  waits in Perlu dicek until an owner says "Sudah terima". "Belum" keeps it there, flagged with the
+  person's name, until the cash arrives, it becomes their kasbon, or it is written off as a store
+  loss, each off what the owner was said to have taken. Server-enforced: an owner only, never the
+  one who recorded it, settled once and whole; a cancelled kasbon opens it again. What an owner took
+  out themselves is not asked about.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -1101,6 +1107,14 @@ with BPJS and PPh 21 comes later and builds on these records.
   Commission is kept only up to what a device that missed those changes can have shown;
   above it the pay is refused, also when it counted work the server refused (Joseph,
   2026-12-24).
+  Cash handed over as kasbon or bonus to someone who had left, unheard by that device, is kept
+  and shown the same way; a device that had read that they left is refused (2026-12-26).
+- **A month already behind (audit fixes, 2026-12-26):** a month is paid at the salary in force when it
+  ended; one changed since is offered beside it, and either needs no note. PPh 21 of December counts
+  the PTKP status as the year ended. Paying December while an earlier month waits says that month can
+  no longer be paid.
+- **Someone who left (audit fixes, 2026-12-26)** is paid commission or a bonus that falls to them after
+  their last month without a salary, its BPJS or a note. With nothing waiting there is nothing to pay.
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -1509,7 +1523,8 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
   (2026-12-26): the search forgives typos and reads the kind picked or every kind; in one kind a
   long press ticks flagged records. Each is judged by itself, and those refused are named and stay.
 - On the phone, pulling a place's page or list down syncs and reads it again (2026-12-26). It ends
-  within 10 seconds, the sync going on behind it, and with no internet it says so. Records, steps
+  within 10 seconds, the sync going on behind it; with no internet, or when 10 seconds were not
+  enough, it says so. Records, steps
   and Latihan are not pulled down.
 - Figures are counted on the server for what the person may read, never stored on the
   device. Offline, Beranda says so and the real lists still work.
@@ -1625,6 +1640,14 @@ Agreed with the owner on 2026-12-10.
   added by hand is refused when it puts "Pulang" before "Masuk" or repeats one at the same minute.
   "Tambah absen" also takes someone with no clock that day. On the PC the clock's photo comes from
   the webcam or a phone, never a file; without either, staff use "Lupa absen".
+- **Moves, leavers and corrections (2026-12-26):** a store asks nothing of the days someone also
+  worked at another store, from when they joined it to when they left it, and judges the days before
+  as always; where nobody recorded when they joined, all of the time before counts as there. Whoever
+  left, deactivated or moved, keeps their missing days and leave up to the day they left, and nothing
+  after it. A clock is far by the store's spot when it was made, or by the present spot where that is
+  nearer. A "Masuk" before 04.00 after a "Pulang" of the evening before, within 16 hours, is still
+  that evening, and going home from it ends that evening until 06.00. A day off is never late, also when it was set after they came in. A forgotten clock
+  someone asked for before they left can still be approved, and one of a day they worked still added.
 
 ## Bookings and the technician queue (2026-12-16)
 
@@ -1727,13 +1750,24 @@ server from what the stores already record, never kept on a device.
   perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
   20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
   A repair one of the stores bills another is not omzet: only the customer's own bill is counted.
+  Omzet is counted before discounts (owner, 2026-12-26; PP 55/2022): a sale's discount and paket
+  savings, a servisan's discounts and Kurangi tagihan are added back to what Laba rugi shows. Goods
+  returned, cancelled sales and money given back are not omzet.
   A closed month keeps its row; omzet that reaches it late is added to the first open month.
   Paying it (owner, 2026-12-26): Pajak lists each finished month's PPh final with its last day, the
   15th of the next month. "Tandai dibayar" records it once per month for the whole business, from a
   bank account or the owner's own money, with the amount they may correct; it is cancelled, not
-  edited. It is a cost of its own in Laba rugi when paid, and its own line in Arus kas. While last
+  edited. The store that recorded it cancels it, also after tax is turned off, and the others name that
+  store. A month of last year stays listed until it is paid. It is a cost of its own in Laba rugi when paid, and its own line in Arus kas. While last
   month's is not recorded, whoever keeps every store's books is told on the 10th and the 15th
   (WIT morning), and Perkiraan uang of the whole business counts it, with this month's so far.
+- **Akuntan (owner, 2026-12-26):** a store role with one switch of its own, "Baca pembukuan". In each
+  store they are placed at they read Laba rugi, Untung per bulan, Neraca, Arus kas, Untuk akuntan
+  and Pajak, with the Excel files; the business as a whole, and Pajak, need every store. Nothing
+  opens behind a figure and nothing changes: no Beranda summary, Kas, servisan or stock, no closing
+  a month, no recording a tax payment. Pay is one total a store and month, never by person: their
+  reports go by whole months (the server widens any other days), and the jurnal enters pay and
+  kasbon once a month without a name.
 
 ## Switching over: debts from before Bolusi (2026-12-13)
 
@@ -2184,6 +2218,9 @@ Agreed with the owner, who should not have to type what a bank keeps.
 ## Moving money out of an account (2026-12-24)
 
 Only owners record it (Joseph, 2026-12-24): whoever may record bank account money.
+The owner's own money through a bank ("Modal dari pemilik", "Diambil pemilik") is kept in the owners' book too,
+so no store device holds it (2026-12-26). Costs and other income through a bank stay in the store's
+book, where repairs, returns and Biaya rutin look for them; only those who may record it are shown them.
 
 - "Pindah dari rekening" in Uang keluar/masuk: from any of the store's QRIS, card machine or bank
   accounts, into a drawer of the store or another of its bank accounts. An amount, and what the bank
@@ -2306,6 +2343,11 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
   their last pay as it does for someone deactivated, but expects neither attendance nor a month's pay
   for the time they work elsewhere. Their own phone gets nothing new from it. What they made there
   before leaving and synced later waits in Perlu dicek.
+- **Someone who works at several stores** is changed, and gets a PIN or an unlock, only from the main
+  owner or an owner of all those stores. Another owner sees their page with who can (audit fix,
+  2026-12-26).
+- **A discount made offline before a role change** waits for the owner like a sale does, whether the
+  right removed meanwhile was for the sale or only for the discount (audit fix, 2026-12-26).
 
 ## Goods a supplier sent that were never ordered (2026-12-26)
 
@@ -2409,6 +2451,18 @@ Joseph chose all eleven missing features of the Kas audit.
   day, and over more than a month so are charges and payments. Records that reached a closed month
   late are on their own day, not in "Koreksi bulan lalu". It shows each payment of pay, so it needs
   the right to see pay and buying prices in every store it covers.
+
+## Counting a drawer while devices are offline (2026-12-26)
+
+Settled while rechecking Kas; these keep the count rules above honest when devices sync late.
+
+- A count is judged by what its own device had heard of. Cash or a count another device recorded
+  meanwhile refuses none.
+- A settled difference that a late record moves again shows what is left, and an owner settles that
+  too. Before, the rest stayed in the book for good.
+- Opening money ("Uang awal laci") never changes by itself. Cash dated before the first count that
+  comes in after it shows as a shortage for an owner: a set-back clock would look the same.
+- A count dated before cash its device already knew of goes to Perlu dicek.
 
 ## Open product choices
 

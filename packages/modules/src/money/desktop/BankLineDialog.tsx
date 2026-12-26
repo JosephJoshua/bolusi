@@ -8,6 +8,7 @@ import { tm } from '../i18n.js';
 import type { PaymentAccountRow } from '../queries.js';
 import type { StatementLine } from '../statement.js';
 
+import { CostMonthsField } from './CostMonthsField.js';
 import { ReasonField } from './KasDialogs.js';
 import { MoneyDialog } from './parts.js';
 
@@ -80,6 +81,7 @@ export function BankLineDialog({
           />
         </div>
       )}
+      <CostMonthsField months={form.months} testId={testId} />
       <ReasonField
         label={form.reasonLabel}
         value={form.reason}

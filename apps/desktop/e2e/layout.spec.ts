@@ -1523,6 +1523,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     ).toHaveCount(0);
     await expect(page.getByTestId('pay.attendance.desk.table')).toContainText('perlu dicek');
     await check(`attendance-checked-${size}`);
+    // Its day says why, as Perlu dicek does.
+    await page
+      .getByTestId('pay.attendance.desk.table')
+      .getByText(/perlu dicek/)
+      .first()
+      .click();
+    await expect(page.getByTestId('pay.attendance.desk.day')).toContainText(
+      'Jam di HP berbeda dengan waktu diterima',
+    );
+    await check(`attendance-time-day-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('pay.attendance.desk.day')).toHaveCount(0);
     await page.getByTestId('pay.attendance.desk.filter').getByText('Semua').click();
     await page.getByTestId('pay.attendance.desk.set').click();
     await expect(page.getByTestId('pay.attendance.desk.setting')).toBeVisible();

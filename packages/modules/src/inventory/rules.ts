@@ -560,6 +560,10 @@ async function checkUse(
     holdsPermission: (userId, permissionId, options) =>
       ctx.holdsPermission(userId, permissionId, options),
     deviceSyncedAt: ctx.deviceSyncedAt ?? null,
+    unheardFrom: async (types, ids) => (await ctx.unheardFrom?.(types, ids)) ?? null,
+    ...(ctx.pulled === undefined
+      ? {}
+      : { pulled: (ids: readonly string[], types?: readonly string[]) => ctx.pulled!(ids, types) }),
   });
   // The label is only for display, but it is signed: it must say what the use really is.
   if (label !== payload.use.label) {
@@ -1052,6 +1056,9 @@ export async function requireReversible(
   }
 }
 
+/** Comes before every id, and is one: the server's id columns take nothing but uuids. */
+const NO_ENTITY = '00000000-0000-0000-0000-000000000000';
+
 /**
  * Whether a receipt's parts could all leave this store's stock now (`requireReversible`): what a
  * screen offers to void.
@@ -1064,7 +1071,7 @@ export async function isReversible(
   try {
     await requireReversible(
       db,
-      { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: '' },
+      { ...scope, timestamp: Number.MAX_SAFE_INTEGER, entityId: NO_ENTITY },
       scope.sourceId,
       lines,
     );

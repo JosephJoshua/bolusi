@@ -51,7 +51,12 @@ export { SearchField } from './SearchField.js';
 export { SegmentedControl } from './SegmentedControl.js';
 export { CountBadge } from './CountBadge.js';
 export { Section } from './Section.js';
-export { DateField, type DateFieldLabels, type DateFieldProps } from './DateField.js';
+export {
+  DateField,
+  MonthCalendar,
+  type DateFieldLabels,
+  type DateFieldProps,
+} from './DateField.js';
 export { CheckGrid } from './OptionGrid.js';
 export { Sheet } from './Sheet.js';
 export { StepHeader } from './StepHeader.js';

@@ -10,6 +10,12 @@ import { PAY_APPROVAL_KIND } from './constants.js';
 import { tpay } from './i18n.js';
 import { besideClock, type ShiftClock } from './shifts.js';
 
+/** Said when a kasbon's monthly cut leaves nothing of the salary; null when some is left. */
+export function cutAboveSalary(cut: number | null, salary: number | null): string | null {
+  if (cut === null || salary === null || salary <= 0 || cut < salary) return null;
+  return tpay('pay.kasbon.cutAboveSalary', { salary: formatMoney(salary) });
+}
+
 export function isPayApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
   return row.kind === PAY_APPROVAL_KIND.advance || isClockApproval(row);
 }
@@ -24,6 +30,8 @@ export interface KasbonAsked {
   readonly from: string;
   /** What would come off pay each month with it, together with what they owe already. */
   readonly cut: number;
+  /** Their salary, where the reader may see it: a cut that takes all of it is said. */
+  readonly salary: number | null;
 }
 
 export function describePayApproval(
@@ -58,7 +66,9 @@ export function describePayApproval(
       ...(row.counted > row.amount && asked !== null
         ? [tpay('pay.approval.cutAll', { amount: formatMoney(asked.cut) })]
         : []),
-      ...(asked === null ? [] : [asked.from]),
+      ...(asked === null ? [] : [cutAboveSalary(asked.cut, asked.salary), asked.from]).filter(
+        (note) => note !== null,
+      ),
       // Asked from the kasbon form the two are the same words, which the request shows itself.
       ...(input['reason'] === row.reason
         ? []

@@ -186,11 +186,14 @@ test('the account in the books of every store using it: what it holds, and what 
 });
 
 test('a store that no longer uses the account still answers for what it took', async () => {
-  const { p, storeA, storeC, account, paid, ask } = await setup();
+  const { p, storeA, storeC, now, account, paid, ask } = await setup();
   const bank = await account('transfer', [storeA], null);
   const before = await paid(storeC, bank, 60_000);
   const { body } = await ask(p.ownerUserId, { bankId: bank });
   expect(body.stores.find(({ id }) => id === storeC)?.bank).toMatchObject([{ id: before }]);
+  // Its money is in the balance whatever days the file covers, so its devices count as well.
+  const later = await ask(p.ownerUserId, { bankId: bank, from: now - 1 });
+  expect(later.body.stores.map(({ id }) => id)).toContain(storeC);
 });
 
 test('a device of the asking store that is out of reach counts too, but not the one asking', async () => {

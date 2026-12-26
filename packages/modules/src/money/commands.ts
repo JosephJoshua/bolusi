@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 
-import { chargeVoids, createMoveBankMoneyHandler } from './bank-moves.js';
+import { chargeVoids, createMoveBankMoneyHandler, isOwnerMoney } from './bank-moves.js';
 import {
   CASH_ACCOUNT,
   CASH_MOVE_KINDS,
@@ -23,6 +23,7 @@ import {
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
+  MONEY_OWNER_ENTRY_ENTITY,
   MONEY_FEE_RATE_ENTITY,
   MONEY_OP,
   MONEY_RECURRING_ENTITY,
@@ -46,6 +47,7 @@ import { feeRateSetPayload } from './bank-fees.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import {
   zAccountRef,
+  zSettledFrom,
   zAmount,
   zSlipTotal,
   zMethodBank,
@@ -401,7 +403,8 @@ export const checkPaymentInput = z
   .strict();
 
 /**
- * An owner ticks a non-cash payment off against the statement, or flags it as not there; `null`
+ * An owner ticks a non-cash payment off against the statement, or flags it as not there, or says
+ * whether cash handed to them reached them; `null`
  * takes an answer back (Batalkan), so the payment waits for a check again.
  */
 export function checkPaymentHandler(
@@ -435,12 +438,13 @@ export function checkPaymentsHandler(
 }
 
 export const writeOffDepositInput = z
-  .object({ depositId: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .object({ depositId: zUuid, amount: zAmount, account: zSettledFrom, reason: zReason })
   .strict();
 
 /**
- * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement as the
- * store's loss. Its amount and bank account are the deposit's, as the rule checks.
+ * "Catat sebagai kerugian": an owner settles a deposit found missing from the statement, or cash
+ * handed to them that never came, as the store's loss. Its amount and account are the deposit's
+ * (`settledFrom`), as the rule checks.
  */
 export function writeOffDepositHandler(
   input: z.output<typeof writeOffDepositInput>,
@@ -633,6 +637,24 @@ export async function moveCashHandler(
         details: { field: 'amount', issue: `at most ${Math.max(0, drawer)}` },
       });
     }
+  }
+  // The owner's own money through a bank is the owners' business alone: their book keeps it, off the
+  // store's devices (bank-moves.ts). Apps from before still send it as a cash move.
+  if (throughAccount && isOwnerMoney(kind)) {
+    const own = ctx.op({
+      type: MONEY_OP.ownerMoneyMoved,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+      entityId: input.entryId ?? ctx.newId(),
+      payload: {
+        kind,
+        account: input.drawer,
+        amount: input.amount,
+        reason: input.reason,
+        on: input.on,
+        bankLine: input.bankLine,
+      },
+    });
+    return { ops: [own], result: { entryId: own.entityId } };
   }
   const op = entryOp(
     ctx,

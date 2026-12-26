@@ -6,7 +6,7 @@
 //   as Laba rugi counts parts used (`inventory.read_cost`).
 // - Servis di luar: what outside technicians and other stores asked, from the day the phone came back, less from Laba
 //   here; Laba rugi counts it once paid, as a store cost. Left out where nothing was sent out.
-// A servisan with no technician yet counts under "Belum ada teknisi".
+// A servisan with no technician yet counts under "Tanpa teknisi".
 import type { ReportColumn, ReportColumnId, ReportTable } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION, PART_USE_KINDS } from '@bolusi/modules/inventory';

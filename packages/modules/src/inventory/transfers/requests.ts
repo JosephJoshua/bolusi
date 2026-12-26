@@ -125,20 +125,42 @@ const stockRequestedApplier: ProjectionApplier<InventoryDatabase> = async (db, o
     .execute();
 };
 
+type RequestBuilder = ExpressionBuilder<InventoryDatabase, 'inventoryStockRequests'>;
+
+/** Whether the Kiriman that answered it was cancelled. */
+const answerCancelled = (eb: RequestBuilder) =>
+  eb.exists(
+    eb
+      .selectFrom('inventoryTransfers')
+      .select(sql<SqlBool>`1`.as('one'))
+      .whereRef('inventoryTransfers.id', '=', 'inventoryStockRequests.transferId')
+      .where('inventoryTransfers.cancelledAt', 'is not', null),
+  );
+
 /**
- * Still waiting for an answer: not closed, or answered with a Kiriman that was cancelled, which
- * brought nothing, so the store that asked waits again and may be sent another.
+ * Still waiting for an answer: not closed, or answered with a Kiriman that was cancelled and brought
+ * nothing, so the store that asked waits again and may be sent another. One counted in on a phone
+ * that had not heard of the cancel did bring its parts: that request stays answered.
  */
-export function requestWaits(eb: ExpressionBuilder<InventoryDatabase, 'inventoryStockRequests'>) {
+export function requestWaits(eb: RequestBuilder) {
   return eb.or([
     eb('inventoryStockRequests.closedAs', 'is', null),
-    eb.exists(
-      eb
-        .selectFrom('inventoryTransfers')
-        .select(sql<SqlBool>`1`.as('one'))
-        .whereRef('inventoryTransfers.id', '=', 'inventoryStockRequests.transferId')
-        .where('inventoryTransfers.cancelledAt', 'is not', null),
-    ),
+    eb.and([
+      answerCancelled(eb),
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('inventoryTransferArrivals')
+            .select(sql<SqlBool>`1`.as('one'))
+            .whereRef(
+              'inventoryTransferArrivals.transferId',
+              '=',
+              'inventoryStockRequests.transferId',
+            )
+            .where('inventoryTransferArrivals.voidedAt', 'is', null),
+        ),
+      ),
+    ]),
   ]);
 }
 
@@ -152,7 +174,11 @@ export const waits = (eb: ExpressionBuilder<InventoryDatabase, 'inventoryStockRe
     .end()
     .as('waits');
 
-/** The first answer stands: a second one (two phones, offline) changes nothing. */
+/**
+ * The first answer stands: a second one (two phones, offline) changes nothing, unless the first was
+ * a Kiriman since cancelled. An arrival of that one does not count here, so every device keeps the
+ * same answer whether it hears of the arrival before or after the second.
+ */
 function closedApplier(
   closedAs: RequestClosing,
   details: (payload: Record<string, unknown>) => {
@@ -170,7 +196,7 @@ function closedApplier(
         ...details(op.payload as Record<string, unknown>),
       })
       .where('id', '=', op.entityId)
-      .where(requestWaits)
+      .where((eb) => eb.or([eb('closedAs', 'is', null), answerCancelled(eb)]))
       .execute();
   };
 }

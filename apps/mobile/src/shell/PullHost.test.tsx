@@ -120,13 +120,14 @@ test('a page keeps what it holds when syncing starts under it', async () => {
   expect(built).toHaveBeenCalledTimes(1);
 });
 
-test('a sync that takes long goes on behind the page', async () => {
+test('a sync that takes long goes on behind the page, which says it may be behind', async () => {
   const { control } = open(() => new Promise(() => undefined));
   act(() => control('page.content')!.props.onRefresh());
   await flush(PULL_LIMIT_MS - 1);
   expect(control('page.content')!.props.refreshing).toBe(true);
   await flush(1);
   expect(control('page.content')!.props.refreshing).toBe(false);
+  expect(text(screen, 'toast')).toContain('Internet lambat. Data mungkin belum terbaru.');
   expect(recount).toHaveBeenCalledTimes(1);
 });
 

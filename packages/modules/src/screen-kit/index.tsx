@@ -147,6 +147,7 @@ export {
 export {
   DownloadProvider,
   downloadsFor,
+  ReportDownloads,
   useListDownload,
   type ListDownloader,
   type SaveFile,

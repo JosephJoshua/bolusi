@@ -24,7 +24,7 @@ export async function readVisitedPeople<DB>(db: Kysely<DB>): Promise<readonly Vi
       name,
       status,
       grants: JSON.parse(grants) as VisitPerson['grants'],
-      ...(JSON.parse(whereabouts) as Pick<VisitPerson, 'away' | 'elsewhereUntil'>),
+      ...(JSON.parse(whereabouts) as Pick<VisitPerson, 'away' | 'excused'>),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -36,11 +36,11 @@ export async function replaceVisitedPeople<DB>(
 ): Promise<void> {
   const table = sql.table(`temp.${VISITED_PEOPLE_TABLE}`);
   await sql`DELETE FROM ${table}`.execute(db);
-  for (const { id, name, status, grants, away, elsewhereUntil } of people) {
+  for (const { id, name, status, grants, away, excused } of people) {
     await sql`
       INSERT INTO ${table} (id, name, status, grants, whereabouts)
       VALUES (${id}, ${encryptColumnValue(db, name)}, ${status}, ${JSON.stringify(grants)},
-        ${JSON.stringify({ away, elsewhereUntil })})
+        ${JSON.stringify({ away, excused })})
     `.execute(db);
   }
 }

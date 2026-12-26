@@ -41,9 +41,10 @@
     "centralFeeRateSet": "Shared bank fee set",
     "bankFeeRecorded": "Bank fee recorded",
     "bankCashTaken": "Money from account into drawer",
+    "ownerMoneyMoved": "Owner’s money through an account",
     "bankMoved": "Moved between accounts",
     "bankCharged": "Bank fee",
-    "bankMoveVoided": "Account move cancelled",
+    "bankMoveVoided": "Account record cancelled",
     "recurringCostSaved": "Regular cost set",
     "recurringCostSettled": "Regular cost done",
     "chargeExchanged": "Bill reduced (exchange)",
@@ -139,7 +140,7 @@
     "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
     "beforeLoan": "A payment can’t be dated before the loan.",
     "costMonths": "The first month is too far from the day it was paid.",
-    "taxPaid": "This month’s PPh is already recorded as paid. Cancel the old one first.",
+    "taxPaid": "This month’s PPh is already recorded as paid. Cancel it first at the store that recorded it.",
     "taxMonthAhead": "This month has not come yet. Check the device’s date."
   },
   "method": {
@@ -147,6 +148,7 @@
     "cashIn": "Cash · {drawer}",
     "ownerFunds": "Owner’s own money",
     "beforeBolusi": "Owed before Bolusi",
+    "handedToOwner": "Cash handed to the owner",
     "fromSalary": "Taken off pay",
     "writtenOff": "Written off by the owner",
     "customerDeposits": "Deposit",
@@ -312,6 +314,7 @@
     "countedBy": "Counted by {name}, {time}",
     "reason": "Reason",
     "save": "Settle difference",
+    "changed": "This difference changed because a record came in late.",
     "saveOpening": "Save as opening cash",
     "openingHint": "This cash was in the drawer before the store started on Bolusi, so it is not counted as profit.",
     "hint": "Enter the reason first.",
@@ -346,6 +349,7 @@
     "none": "Nothing recorded yet today.",
     "noneDay": "Nothing was recorded that day.",
     "voided": "Cancelled: {reason}",
+    "voidedBy": "Cancelled by {name}: {reason}",
     "fromAi": "Filled in by Tanya AI",
     "handoverRefund": "Money given back at pickup",
     "more": "Load more",
@@ -370,7 +374,7 @@
     },
     "searchHint": "Search ticket number, note or name",
     "searchShort": "Search records",
-    "noMatches": "No matching records.",
+    "noMatches": "No matching records on this date.",
     "sort": {
       "newest": "Newest",
       "oldest": "Oldest",
@@ -686,6 +690,19 @@
     "banks": "Account balances by Bolusi",
     "banksHint": "Includes QRIS not paid out yet. Check it with the bank file."
   },
+  "handover": {
+    "received": "I got it",
+    "notYet": "Not yet",
+    "doneReceived": "{amount} received.",
+    "doneNotYet": "{amount} not received yet.",
+    "kasbonHint": "{name} owes the store {amount}.",
+    "lossHint": "{amount} is recorded as a store loss.",
+    "ask": "Did you receive this money?",
+    "on": "Handed over",
+    "flagged": "Marked as not received",
+    "settle": "Money is lost",
+    "about": "Note"
+  },
   "checks": {
     "title": "Check statement",
     "summary": "{count} not checked yet",
@@ -839,7 +856,11 @@
       "title": "Not recorded in Bolusi",
       "hint": "Record these so the balance and reports are right.",
       "note": "Record",
-      "noteLabel": "Record {text}, {amount}"
+      "noteLabel": "Record {text}, {amount}",
+      "payout": "Money from the card machine or QRIS. Record it in Kas, Move from an account.",
+      "counted": "This bank fee is already counted automatically.",
+      "maybe": "May already be recorded on {day}. Check in Kas first.",
+      "closed": "This month is closed. Reopen it in Reports to record this."
     },
     "line": {
       "title": "Record a bank transaction",
@@ -939,6 +960,7 @@
       "amount": "Enter an amount.",
       "months": "Enter 1 to {max} months.",
       "source": "Choose where it came from.",
+      "into": "Choose where the money went.",
       "reason": "Enter a reason."
     },
     "amount": {
@@ -1032,6 +1054,7 @@
       "late": "Was due {date}",
       "paid": "Paid {date}",
       "counted": "Bolusi counted {amount}",
+      "recordedAt": "Recorded at {store}",
       "more": "{count, plural, one {Show # more month} other {Show # more months}}"
     }
   },
@@ -1149,7 +1172,8 @@
   },
   "late": {
     "day": "Date",
-    "recorded": "Recorded {date}"
+    "recorded": "Recorded {date}",
+    "saved": "{kind} {amount} recorded for {date}."
   },
   "costMonths": {
     "label": "For how long?",

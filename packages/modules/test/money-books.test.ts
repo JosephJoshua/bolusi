@@ -220,7 +220,7 @@ describe('guided entries in the owners’ book', () => {
         createdAt: Date.UTC(2026, 11, 12),
         voidedAt,
       }) as unknown as BookEntryRow;
-    const elsewhere = { id: 'other', amount: 500_000, on: '2026-10-14' };
+    const elsewhere = { id: 'other', amount: 500_000, on: '2026-10-14', store: 'Sentani' };
     const now = taxPaymentsNow(
       [
         due('2026-09', elsewhere),
@@ -236,7 +236,12 @@ describe('guided entries in the owners’ book', () => {
       ['new', 'new'],
       [null, null],
     ]);
-    expect(now[2]!.payment.paid).toEqual({ id: 'new', amount: 450_000, on: '2026-12-12' });
+    expect(now[2]!.payment.paid).toEqual({
+      id: 'new',
+      amount: 450_000,
+      on: '2026-12-12',
+      store: null,
+    });
   });
 
   test('only owners record them', async () => {

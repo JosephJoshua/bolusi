@@ -29,10 +29,12 @@ import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens
 import { tm } from '../i18n.js';
 import { useMethodAccess } from '../methods.js';
 import {
+  lineNote,
   lineWords,
   useStatementCheck,
   type BalanceView,
   type StatementRow,
+  type UnknownLine,
 } from '../statement-check.js';
 import type { StatementLine } from '../statement.js';
 
@@ -341,7 +343,7 @@ function UnknownLines({
   onNote,
   testID,
 }: {
-  readonly lines: readonly StatementLine[];
+  readonly lines: readonly UnknownLine[];
   readonly busy: boolean;
   readonly onNote: (line: StatementLine) => void;
   readonly testID: string;
@@ -353,23 +355,27 @@ function UnknownLines({
       <Rows>
         {lines.map((line) => {
           const words = lineWords(line);
+          const said = lineNote(line);
           return (
             <View key={line.at} style={styles.item} testID={`${testID}.${String(line.at)}`}>
               <InlineAction
                 action={
-                  <TextButton
-                    label={tm('money.statement.unknown.note')}
-                    accessibilityLabel={tm('money.statement.unknown.noteLabel', words)}
-                    edge="end"
-                    onPress={() => onNote(line)}
-                    disabled={busy}
-                    testID={`${testID}.${String(line.at)}.note`}
-                  />
+                  line.is !== null ? null : (
+                    <TextButton
+                      label={tm('money.statement.unknown.note')}
+                      accessibilityLabel={tm('money.statement.unknown.noteLabel', words)}
+                      edge="end"
+                      onPress={() => onNote(line)}
+                      disabled={busy}
+                      testID={`${testID}.${String(line.at)}.note`}
+                    />
+                  )
                 }
               >
                 <Text style={styles.lineAmount}>{words.amount}</Text>
                 <Text style={styles.fact}>{words.text}</Text>
                 <Text style={styles.detail}>{words.day}</Text>
+                {said === null ? null : <Text style={styles.fact}>{said}</Text>}
               </InlineAction>
             </View>
           );

@@ -46,6 +46,7 @@ import {
   liveSet,
   setOf,
   settlesAsDeposit,
+  takesFile,
   useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
@@ -217,8 +218,26 @@ export function PaymentChecksStep({
         {(data) => {
           const { missing, open, unsettled, matched } = checkGroups(data);
           const waiting = missing.length + open.length + unsettled.length;
+          // The list by hand is for what the file leaves over; the file also checks the balance.
+          const file =
+            !byFile || !takesFile(data) ? null : (
+              <View style={styles.file}>
+                <Button
+                  label={tm('money.statement.action')}
+                  variant="secondary"
+                  size="compact"
+                  onPress={() => setReading(true)}
+                  testID={`${testID}.file`}
+                />
+              </View>
+            );
           if (waiting === 0 && matched.length === 0) {
-            return <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />;
+            return (
+              <View>
+                {file}
+                <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />
+              </View>
+            );
           }
           const group = (list: readonly CheckItem[]) => (
             <Rows>
@@ -250,18 +269,7 @@ export function PaymentChecksStep({
           );
           return (
             <View>
-              {/* The list by hand is for what the file leaves over. */}
-              {!byFile || data.rows.length + data.days.length === 0 ? null : (
-                <View style={styles.file}>
-                  <Button
-                    label={tm('money.statement.action')}
-                    variant="secondary"
-                    size="compact"
-                    onPress={() => setReading(true)}
-                    testID={`${testID}.file`}
-                  />
-                </View>
-              )}
+              {file}
               {missing.length === 0 ? null : (
                 <Section
                   first
@@ -470,7 +478,8 @@ const SETTLE_LABEL = {
  * Selesaikan setoran: a deposit the owner found missing becomes a kasbon for whoever deposited it,
  * or the store's loss, with why. It asks once more before it is recorded.
  */
-function SettleDepositStep({
+/** An owner settles a deposit found missing, or cash that never reached them. */
+export function SettleDepositStep({
   chrome,
   entry,
   accounts,

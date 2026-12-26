@@ -185,3 +185,101 @@ describe('"Catat sebagai kerugian"', () => {
     );
   });
 });
+
+describe('"Setor ke pemilik"', () => {
+  /** 300.000 taken out of the drawer for the owner by the cashier. */
+  const handOver = async (harness: RepairHarness, userId = harness.cashierId) => {
+    await harness.money(
+      'moveCash',
+      { kind: 'float', amount: 1_000_000, reason: 'Modal', account: null },
+      harness.cashierId,
+    );
+    const { entryId } = (await harness.money(
+      'moveCash',
+      { kind: 'withdrawal', amount: 300_000, reason: 'Untuk pemilik', account: null },
+      userId,
+    )) as { entryId: string };
+    return entryId;
+  };
+  const waiting = async (harness: RepairHarness, userId = harness.ownerId) =>
+    (await harness.moneyQuery('cashHandovers', {}, userId)).rows.map((row) => {
+      const { id, checkedOutcome } = row as MoneyEntryRow;
+      return { id, checkedOutcome };
+    });
+
+  test('waits for an owner to say they got it, and leaves once they did', async () => {
+    h = await openRepairHarness(9714);
+    const entryId = await handOver(h);
+    expect(await waiting(h)).toEqual([{ id: entryId, checkedOutcome: null }]);
+    // Whoever checks payments but is no owner did not receive it.
+    await denied(h.money('checkPayment', { entryId, outcome: 'matched' }, h.managerId));
+    await h.money('checkPayment', { entryId, outcome: 'matched' }, h.ownerId);
+    expect(await waiting(h)).toEqual([]);
+    // Taken back, it waits again; Cocokkan mutasi, the bank's list, never shows it.
+    await h.money('checkPayment', { entryId, outcome: null }, h.ownerId);
+    expect(await waiting(h)).toEqual([{ id: entryId, checkedOutcome: null }]);
+    expect(await openChecks(h)).toEqual([]);
+  });
+
+  test('what an owner took out themselves is not asked about, and they cannot answer it', async () => {
+    h = await openRepairHarness(9715);
+    const entryId = await handOver(h, h.ownerId);
+    expect(await waiting(h)).toEqual([]);
+    await refused(
+      h.money('checkPayment', { entryId, outcome: 'matched' }, h.ownerId),
+      'money.refusal.ownEntry',
+    );
+  });
+
+  test('cash that never came becomes a kasbon off what the owner took, until it is cancelled', async () => {
+    h = await openRepairHarness(9716);
+    const depositId = await handOver(h);
+    expect(await balanceOf(h, 'owner_draw')).toBe(300_000);
+    const settle = (extra: Record<string, unknown> = {}) =>
+      h!.pay(
+        'kasbonFromDeposit',
+        {
+          depositId,
+          userId: h!.cashierId,
+          amount: 300_000,
+          account: 'owner_draw',
+          reason: 'Uang tidak sampai',
+          ...extra,
+        },
+        h!.ownerId,
+      );
+    // Not before the owner said it did not come, and never out of the drawer a second time.
+    await refused(settle(), 'money.refusal.depositNotMissing');
+    await h.money('checkPayment', { entryId: depositId, outcome: 'missing' }, h.ownerId);
+    expect(await waiting(h)).toEqual([{ id: depositId, checkedOutcome: 'missing' }]);
+    await refused(settle({ account: 'cash' }), 'money.refusal.depositMismatch');
+    const drawer = await balanceOf(h, 'cash');
+    const { advanceId } = (await settle()) as { advanceId: string };
+    expect(await owedBy(h, h.cashierId)).toBe(300_000);
+    expect(await balanceOf(h, 'owner_draw')).toBe(0);
+    expect(await balanceOf(h, 'cash')).toBe(drawer);
+    expect(await waiting(h)).toEqual([]);
+    await refused(
+      h.money('voidCashMove', { entryId: depositId, reason: 'Salah' }, h.ownerId),
+      'money.refusal.depositSettled',
+    );
+    await h.pay('voidAdvance', { id: advanceId, reason: 'Uang sampai' }, h.ownerId);
+    expect(await waiting(h)).toEqual([{ id: depositId, checkedOutcome: 'missing' }]);
+    await h.money('checkPayment', { entryId: depositId, outcome: 'matched' }, h.ownerId);
+    expect(await waiting(h)).toEqual([]);
+  });
+
+  test('cash that never came is written off as a store cost, off what the owner took', async () => {
+    h = await openRepairHarness(9717);
+    const depositId = await handOver(h);
+    await h.money('checkPayment', { entryId: depositId, outcome: 'missing' }, h.ownerId);
+    await h.money(
+      'writeOffDeposit',
+      { depositId, amount: 300_000, account: 'owner_draw', reason: 'Hilang di jalan' },
+      h.ownerId,
+    );
+    expect(await balanceOf(h, 'owner_draw')).toBe(0);
+    expect(await balanceOf(h, 'expense')).toBe(300_000);
+    expect(await waiting(h)).toEqual([]);
+  });
+});

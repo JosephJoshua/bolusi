@@ -64,14 +64,16 @@ test('someone who left stays listed, marked, while their kasbon is owed', async 
   await openPay(page, 'owner');
   const row = page.getByTestId('pay.list.row.u-yohan');
   await expect(row).toBeVisible();
-  await expect(page.getByTestId('pay.list.row.u-yohan.former.label')).toHaveText('Nonaktif');
+  await expect(page.getByTestId('pay.list.row.u-yohan.former.label')).toHaveText(
+    'Tidak di toko ini',
+  );
   await row.scrollIntoViewIfNeeded();
   await shoot(page, '01b-list-former');
   await row.click();
   await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
   // Their name leads, marked; their terms are no longer set (the server refuses them anyway).
   await expect(page.getByTestId('pay.person.title')).toHaveText('Yohan Tabuni');
-  await expect(page.getByTestId('pay.person.former.label')).toHaveText('Nonaktif');
+  await expect(page.getByTestId('pay.person.former.label')).toHaveText('Tidak di toko ini');
   await expect(page.getByTestId('pay.person.setTerms')).toHaveCount(0);
   await shoot(page, '02b-former-person');
   // The owner settles what a leaver still owes here, as on the PC: paid back or written off.
@@ -155,6 +157,47 @@ test('early in January, Bayar gaji still pays December, and January waits in Lai
   await page.getByTestId('pay.person.back').click();
   await expect(page.getByTestId('pay.list')).toContainText('Desember 2026');
   await shoot(page, '34-list-december');
+});
+
+test('December paid after a raise keeps its own salary, and says it closes November', async ({
+  page,
+}) => {
+  await openPay(page, 'owner', '&today=2027-01-02');
+  await tap(page, 'pay.list.bpjs.set');
+  await tap(page, 'pay.bpjs.taxOn');
+  await tap(page, 'pay.bpjs.primary');
+  await tap(page, 'pay.list.row.u-budi');
+  await tap(page, 'pay.person.more.open');
+  await tap(page, 'pay.person.more.payout.po-2');
+  await fill(page, 'pay.undo.reason', 'Belum diterima');
+  await tap(page, 'pay.undo.primary');
+  await expect(page.getByTestId('pay.undo')).toHaveCount(0);
+  const before = await page.getByTestId('pay.person.salary').innerText();
+  await tap(page, 'pay.person.setTerms');
+  await fill(page, 'pay.terms.salary', '9000000');
+  await shoot(page, '71-terms-raise');
+  await tap(page, 'pay.terms.primary');
+  await expect(page.getByTestId('pay.person.summary')).toContainText('Desember 2026');
+  expect(await page.getByTestId('pay.person.salary').innerText()).toBe(before);
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout.closes')).toContainText('November 2026');
+  await shoot(page, '72-payout-raise-closes');
+  await page
+    .getByTestId('pay.payout.salaries')
+    .getByText(/9\.000\.000/)
+    .click();
+  await expect(page.getByTestId('pay.payout.primary')).not.toContainText(before);
+  await shoot(page, '73-payout-new-salary');
+});
+
+test('a kasbon whose cut takes the whole salary says so', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.giveKasbon');
+  await tap(page, 'pay.kasbon.person.u-maria');
+  await fill(page, 'pay.kasbon.amount', '9000000');
+  await fill(page, 'pay.kasbon.installment', '9000000');
+  await expect(page.getByTestId('pay.kasbon.cutAboveSalary')).toBeVisible();
+  await shoot(page, '74-kasbon-cut-above-salary');
 });
 
 test('a note about one person goes once the owner moves on to another', async ({ page }) => {
@@ -546,8 +589,14 @@ test('anyone clocks in from the account menu, with a photo', async ({ page }) =>
   await tap(page, 'pay.clock.primary');
   await expect(toast(page)).toContainText('Absen masuk tercatat.');
   await expect(page.getByTestId('pay.clock.status')).toContainText('Masuk');
-  await expect(page.getByTestId('pay.clock.primary')).toContainText('Absen pulang');
+  // Done: the button on show closes, so a second tap never clocks them out again.
+  await expect(page.getByTestId('pay.clock.primary')).toContainText('Selesai');
   await shoot(page, '21-clocked-in');
+  await tap(page, 'pay.clock.primary');
+  await expect(page.getByTestId('pay.clock.today')).toHaveCount(0);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'account-menu-clock');
+  await expect(page.getByTestId('pay.clock.primary')).toContainText('Absen pulang');
 });
 
 test('an owner reads Absensi beside Gaji: late this month, a day, and the setting', async ({
@@ -572,6 +621,14 @@ test('an owner reads Absensi beside Gaji: late this month, a day, and the settin
   await expect(toast(page)).toContainText('sudah dicek');
   await expect(page.getByText('Pulang jauh dari toko')).toHaveCount(0);
   await shoot(page, '24b-attendance-checked');
+  // The other flag's day says why its time is to be checked, as Perlu dicek does.
+  await page.getByText('Jam absen masuk perlu dicek').first().click();
+  await sheetUp(page, 'pay.attendance.open');
+  await expect(page.getByTestId('pay.attendance.open')).toContainText(
+    'Jam di HP berbeda dengan waktu diterima',
+  );
+  await shoot(page, '24c-attendance-time-day');
+  await tap(page, 'pay.attendance.open.close');
   await page.getByTestId('pay.attendance.filter').getByText('Semua').click();
   await tap(page, 'pay.attendance.set');
   await expect(page.getByTestId('pay.attendanceSet.start')).toBeVisible();

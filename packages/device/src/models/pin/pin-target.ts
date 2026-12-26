@@ -18,6 +18,11 @@ export interface PinTargetUser {
   readonly needsFirstPin?: boolean | undefined;
   /** True iff task 14's machine reads `locked_out` for this user on this device (caller-derived). */
   readonly lockedOut: boolean;
+  /**
+   * The other stores they work at, by name, when this owner may not manage PINs at all of them:
+   * nothing is offered, and the row says who can. Absent otherwise.
+   */
+  readonly alsoAt?: readonly string[] | undefined;
 }
 
 /**

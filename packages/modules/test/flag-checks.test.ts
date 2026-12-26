@@ -106,6 +106,7 @@ const KINDS = [
   standsKey('monthPaid'),
   standsKey('thrPaid'),
   standsKey('overLimit'),
+  standsKey('notStaff'),
   'note.archived',
 ];
 

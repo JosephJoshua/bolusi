@@ -15,6 +15,7 @@ import {
   platformModule,
   readDeviceRegistry,
   readStaffDirectory,
+  readBooksOpenFrom,
   readStores,
   SEARCH_WORDS_TABLE,
   type CommandIdentity,
@@ -179,7 +180,7 @@ function payPort(deps: RepairRuntimeDeps) {
   const visited = async (status: 'active' | 'deactivated') =>
     (await readVisitedPeople(deps.db))
       .filter((person) => person.status === status)
-      .map(({ id, name, away, elsewhereUntil }) => ({ id, name, away, elsewhereUntil }));
+      .map(({ id, name, away, excused }) => ({ id, name, away, excused }));
   const placed = async (people: readonly { readonly id: string; readonly name: string }[]) => {
     const whereabouts = await readStaffWhereabouts(deps.db);
     return people.map(({ id, name }) => ({ id, name, ...whereabouts.get(id) }));
@@ -239,11 +240,13 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       .map(({ id, name }) => ({ id, name }));
   return {
     ...port,
-    // Nobody's servisan are also those of someone who no longer repairs here.
+    // Nobody's servisan are also those of someone who no longer repairs there.
     query: async (name, input) => port.query(name, await withStaffHere(input, technicians)),
+    visiting: deps.visiting,
     money: {
       ...bindModulePort(moneyModule, deps.runtime, deps.identity),
       stores: () => readStores(deps.db),
+      booksOpenFrom: () => readBooksOpenFrom(deps.db),
       roles: async () =>
         (await readStaffDirectory(deps.db)).roles
           .filter((role) => !role.ownerRole)
@@ -272,7 +275,6 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     subscribe: (listener) => deps.invalidation.subscribeTables(LIVE_TABLES, listener),
     ticketSyncStatuses: (ids) => readTicketSyncStatuses(deps.db, ids, deps.identity.userId),
     technicians,
-    visiting: deps.visiting,
     ...deps.media,
     ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,

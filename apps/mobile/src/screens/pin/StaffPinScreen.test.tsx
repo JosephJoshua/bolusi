@@ -166,6 +166,16 @@ describe('reset', () => {
   });
 });
 
+test('someone who works at a store this owner does not run is offered nothing, and is told who can', () => {
+  const { screen } = renderStaff({ users: [{ ...LOCKED, alsoAt: ['Toko Dua'] }] });
+  press(screen, `staff-pin-target-${LOCKED.id}`);
+  expect(screen.query('staff-pin-unlock')).toBeNull();
+  expect(screen.query('staff-pin-reset')).toBeNull();
+  expect(textsIn(screen.get('staff-pin-person'))).toContain(
+    t('auth.pin.staff.alsoAt', { name: LOCKED.name, stores: 'Toko Dua' }),
+  );
+});
+
 describe('back steps back inside the flow', () => {
   test('person page → list → closes the screen', () => {
     const { screen, props } = renderStaff();

@@ -48,6 +48,7 @@ import {
   PLATFORM_PERMISSION,
   readPersonalUserId,
   changePin as changePinFlow,
+  deleteMeta,
   firstPinUserOnThisDevice,
   listSignInUsers,
   setFirstPin as setFirstPinFlow,
@@ -67,6 +68,8 @@ import {
   readStaffDirectory,
   readPeopleNames,
   readPinHolders,
+  readOtherStores,
+  reachesEveryStoreOf,
   readVerifier,
   SessionManager,
   createWorkStore,
@@ -94,6 +97,7 @@ import { ShellSession, type LockReason } from '../session/shell-session.js';
 import { parseUserWorkspace, type UserWorkspace } from '../state/user-workspaces.js';
 
 import type { Bootstrapped } from './bootstrap.js';
+import { BUNDLE_ETAG_META_KEY } from './bundle.js';
 import { readDeviceIdentity } from './notes.js';
 import type { AppRuntime } from './runtime.js';
 import type { DecisionOpening } from './person-access.js';
@@ -167,7 +171,7 @@ export interface AppSessionSnapshot {
    */
   readonly canAskAi: boolean;
   /**
-   * Does the ACTIVE user hold `platform.view_overview` here? Gates Beranda's cards, which stay when
+   * May the ACTIVE user open Beranda here (`opensBeranda`)? Gates its cards and reports, which stay when
    * Tanya AI is off; the server counts only what they may read.
    */
   readonly canSeeOverview: boolean;
@@ -495,7 +499,9 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         canSetLimits: actingUserHolds(AUTH_PERMISSION.limitManage),
         canDecideConflicts: actingUserHolds(PLATFORM_PERMISSION.conflictAcknowledge),
         canAskAi: actingUserHolds(PLATFORM_PERMISSION.aiAsk),
-        canSeeOverview: actingUserHolds(PLATFORM_PERMISSION.viewOverview),
+        canSeeOverview:
+          actingUserHolds(PLATFORM_PERMISSION.viewOverview) ||
+          actingUserHolds(PLATFORM_PERMISSION.readBooks),
         canRenameDevice: actingUserHolds(AUTH_PERMISSION.deviceEnroll),
         canBlockDevices: actingUserHolds(AUTH_PERMISSION.deviceRevoke),
         tenantAdmin: actingUserHolds(AUTH_PERMISSION.roleManage),
@@ -708,6 +714,23 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
         )
       ).flat();
       const pinHolders = await readPinHolders(db);
+      const [elsewhere, { stores }] = await Promise.all([
+        readOtherStores(db),
+        readBusinessStores(db),
+      ]);
+      /** Those stores by name, unless this actor holds both PIN rights at every one of them. */
+      const alsoAt = async (targetUserId: string): Promise<readonly string[] | undefined> => {
+        if (actorUserId === undefined || targetUserId === actorUserId) return undefined;
+        const who = { actorUserId, targetUserId };
+        const reaches = await Promise.all(
+          [AUTH_PERMISSION.pinUnlock, AUTH_PERMISSION.userResetPin].map((permissionId) =>
+            reachesEveryStoreOf(db, who, permissionId),
+          ),
+        );
+        if (reaches.every(Boolean)) return undefined;
+        const ids = elsewhere.get(targetUserId) ?? [];
+        return stores.filter((store) => ids.includes(store.id)).map((store) => store.name);
+      };
       return Promise.all(
         directory.map(async (user) => {
           const [roleKeys, attempt, verifier] = await Promise.all([
@@ -725,6 +748,7 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
             // fresh here and never re-derived in the screen. Locked iff this device's attempt row for this
             // user is at the hard-lock threshold.
             lockedOut: derivePinAuthState(attempt) === 'locked_out',
+            alsoAt: await alsoAt(user.id),
           };
         }),
       );
@@ -741,7 +765,10 @@ export async function createAppSession(deps: AppSessionDeps): Promise<AppSession
       // was killed is still sent here. The drain POSTs each, drops the ones the server answered
       // (applied true OR false), and keeps the ones whose POST threw. A failed read of the queue is
       // swallowed too: the rows stay on disk and the next bundle refresh tries again.
-      await drainPendingVerifiers(db, port).catch(() => undefined);
+      // For one the server refused, the next bundle is asked for in full (bundle.ts `refresh`).
+      await drainPendingVerifiers(db, port, () => deleteMeta(db, BUNDLE_ETAG_META_KEY)).catch(
+        () => undefined,
+      );
     },
   };
   return controller;

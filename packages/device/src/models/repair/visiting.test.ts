@@ -31,7 +31,7 @@ beforeEach(async () => {
   ] as const) {
     await sql`
       INSERT INTO visited_people (id, name, status, grants, whereabouts)
-      VALUES (${id}, ${name}, ${status}, '[]', '{"elsewhereUntil":5}')
+      VALUES (${id}, ${name}, ${status}, '[]', '{"excused":[{"from":1,"to":5}]}')
     `.execute(db.db);
   }
 });
@@ -64,9 +64,11 @@ const runtime = (visiting: boolean, asked: unknown[] = []) =>
 test("a visited store's technicians, staff and leavers are its own", async () => {
   const visit = runtime(true);
   expect(await visit.technicians()).toEqual([{ id: 'sari', name: 'Sari' }]);
-  expect(await visit.pay?.staff()).toEqual([{ id: 'sari', name: 'Sari', elsewhereUntil: 5 }]);
+  expect(await visit.pay?.staff()).toEqual([
+    { id: 'sari', name: 'Sari', excused: [{ from: 1, to: 5 }] },
+  ]);
   expect(await visit.pay?.formerStaff()).toEqual([
-    { id: 'anton', name: 'Anton', elsewhereUntil: 5 },
+    { id: 'anton', name: 'Anton', excused: [{ from: 1, to: 5 }] },
   ]);
 
   const home = runtime(false);

@@ -1840,6 +1840,19 @@ function journey(world: ChainWorld): OpSpec[] {
       },
     ]),
     {
+      type: 'money.owner_money_moved',
+      entityType: 'money_owner_entry',
+      entityId: id(0x65f),
+      payload: {
+        kind: 'withdrawal',
+        account: `account:${id(0x401)}`,
+        amount: 250_000,
+        reason: 'Untuk keluarga',
+        on: null,
+        bankLine: null,
+      },
+    },
+    {
       type: 'money.cash_move_voided',
       entityType: 'money_entry',
       entityId: id(0x64e),

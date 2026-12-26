@@ -10,7 +10,7 @@ import { storeDayBounds, storeDayOf, type MediaRef } from '@bolusi/schemas';
 
 import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
-import { isBankMove } from './bank-moves.js';
+import { isBankMove, OWNER_MONEY_KIND } from './bank-moves.js';
 import { bookAccountOf } from './books.js';
 import { isLateDay, recordTimes } from './late.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
@@ -22,6 +22,7 @@ import {
   DEPOSIT_SETTLING_KINDS,
   DRAWER_KIND,
   goesThroughAccount,
+  handedToOwner,
   hasCategory,
   isCashOut,
   MONEY_PERMISSION,
@@ -171,11 +172,12 @@ export function demoCashedOutToday(book: DemoBook, drawer: string): number {
   return book.entries
     .filter(
       (e) =>
-        e.kind === 'cash_moved' &&
-        isCashOut(e.subKind ?? '') &&
+        ((e.kind === 'cash_moved' &&
+          isCashOut(e.subKind ?? '') &&
+          (e.drawer ?? CASH_ACCOUNT) === drawer) ||
+          ((e.kind as string) === OWNER_MONEY_KIND.withdrawal && e.account === drawer)) &&
         e.voidedBy === null &&
         e.createdBy === book.actor() &&
-        (e.drawer ?? CASH_ACCOUNT) === drawer &&
         e.createdAt >= dayStart(book.now),
     )
     .reduce((sum, e) => sum + e.amount, 0);
@@ -718,7 +720,25 @@ function refundMoney(book: DemoBook, input: Input): void {
   );
 }
 
+/** An owner's answer to cash handed to them, as the rule judges it. */
+function answerHandover(book: DemoBook, entry: DemoEntry, outcome: unknown): void {
+  if (!book.isOwner(book.actor())) {
+    throw MONEY_REFUSALS.refuse('depositOwnersOnly', { code: 'PERMISSION_DENIED' });
+  }
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  if (entry.drawer !== null && kindOf(book, entry.drawer, true) !== DRAWER_KIND) {
+    throw MONEY_REFUSALS.refuse('notCheckable');
+  }
+  if (entry.createdBy === book.actor()) throw refuse('ownEntry');
+  if (entry.checkedOutcome === outcome) throw MONEY_REFUSALS.refuse('alreadyChecked');
+  if (settledDeposits(book).has(entry.id)) {
+    throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+  }
+}
+
 function checkPayment(book: DemoBook, input: Input): void {
+  const handed = book.entries.find((e) => e.id === input['entryId'] && handedToOwner(e));
+  if (handed !== undefined) return answerHandover(book, handed, input['outcome']);
   const entry = book.entries.find((e) => e.id === input['entryId'] && statementChecked(e));
   if (entry === undefined) throw refuse('paymentNotFound');
   if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');

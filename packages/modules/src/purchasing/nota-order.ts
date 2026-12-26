@@ -17,6 +17,7 @@ import {
   partOffers,
   rankedParts,
   repeatedPages,
+  withoutPacks,
   repeatsPage,
   shareParts,
   type PartOffer,
@@ -85,6 +86,7 @@ export async function matchNotaOrder(
       page: at,
       text: line.text,
       qty: Math.min(MAX_LINE_QTY, line.qty ?? 1),
+      unit: line.unit ?? null,
       unitRp: line.unitRp,
       unclear: !line.sure || line.qty === null,
       pageRepeats: repeated.has(at),
@@ -97,7 +99,7 @@ export async function matchNotaOrder(
     const { found, known } = offers[at]!;
     const offer = picked[at] ?? null;
     const item = found.find((one) => one.id === offer?.id) ?? null;
-    const packs = countsInPacks(line.text, item?.name ?? null);
+    const packs = countsInPacks(line, item?.name ?? null);
     const loose = offer !== null && !offer.sure;
     return {
       ...line,
@@ -148,6 +150,16 @@ function markRepeats(lines: readonly NotaOrderLine[]): NotaOrderLine[] {
   });
 }
 
+/** What the search finds for a line; a pack's own words ("1 lusin") are no part of what it is. */
+async function searchedFor(
+  text: string,
+  sources: NotaOrderSources,
+): Promise<readonly NotaOrderItem[]> {
+  const found = await sources.search(text);
+  const bare = withoutPacks(text);
+  return found.length > 0 || bare === '' || bare === text ? found : sources.search(bare);
+}
+
 /** The parts one line may be: `found` is what the search and the supplier's words gave, best first. */
 async function offersFor(
   text: string,
@@ -161,7 +173,7 @@ async function offersFor(
   const kept = word === '' ? undefined : sources.words.get(word);
   const [known, searched] = await Promise.all([
     kept === undefined ? null : sources.item(kept),
-    sources.search(text),
+    searchedFor(text, sources),
   ]);
   const found =
     known === null ? searched : [known, ...searched.filter((one) => one.id !== known.id)];

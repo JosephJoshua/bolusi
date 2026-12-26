@@ -269,7 +269,7 @@ export function demoOverview(
         [
           { key: 'u-1', label: 'Yakob Tabuni', value: 9 },
           { key: 'u-2', label: 'Markus Wenda', value: 7 },
-          { key: '', label: 'Belum ada teknisi', value: 3 },
+          { key: '', label: 'Tanpa teknisi', value: 3 },
         ],
         true,
       ),

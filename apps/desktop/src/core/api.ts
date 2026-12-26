@@ -108,6 +108,7 @@ export interface RepairChange {
 /** What "Keluar" on a personal device came to. */
 export type SignOutOutcome = 'signedOut' | 'offline' | 'failed';
 
+export type { CoreMethod } from './host.js';
 export type { WebPushSubscription } from '../main/bridge.js';
 
 /**

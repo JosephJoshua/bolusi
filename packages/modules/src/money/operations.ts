@@ -83,6 +83,8 @@ import {
   bankMovedApplier,
   bankMovedPayload,
   bankMovedPayloadV1,
+  ownerMoneyMovedApplier,
+  ownerMoneyMovedPayload,
 } from './bank-moves.js';
 import { bookRecordedPayload, bookRecordedPayloadV1, bookRecordedPayloadV2 } from './books.js';
 import { zCostMonths } from './cost-months.js';
@@ -94,6 +96,7 @@ import {
   bankChargedRule,
   bankMoveVoidedRule,
   bankMovedRule,
+  ownerMoneyMovedRule,
   bookVoidedRule,
   loanDueSetRule,
   categoriesChangedRule,
@@ -458,10 +461,22 @@ export const supplierPaidPayload = z.object({ amount: zAmount, account: zPayoutA
  * A kasbon may also be one a person already owed when the store started on Bolusi: no money moves,
  * the owners' starting balance stands against it (pay's `giveAdvance`).
  */
-export const kasbonGrantedPayload = z
+export const kasbonGrantedPayloadV3 = z
   .object({
     amount: zAmount,
     account: z.union([zPayoutAccount, z.literal(SYSTEM_ACCOUNT.openingBalance)]),
+  })
+  .strict();
+
+/** v4: or cash handed to the owner that never reached them, off what the owner took. */
+export const kasbonGrantedPayload = z
+  .object({
+    amount: zAmount,
+    account: z.union([
+      zPayoutAccount,
+      z.literal(SYSTEM_ACCOUNT.openingBalance),
+      z.literal(SYSTEM_ACCOUNT.ownerDraw),
+    ]),
   })
   .strict();
 
@@ -480,9 +495,15 @@ export const kasbonSettledPayload = z
   })
   .strict();
 
-/** "Catat sebagai kerugian": the deposit it settles, its amount and bank account, and why. */
+/** Where a missing deposit was said to be: its bank account, or with the owner (`settledFrom`). */
+export const zSettledFrom = z.union([zAccountRef, z.literal(SYSTEM_ACCOUNT.ownerDraw)]);
+
+/** "Catat sebagai kerugian": the deposit it settles, its amount, where it was to be, and why. */
 export const depositLossRecordedPayload = z
-  .object({ deposit: zUuid, amount: zAmount, account: zAccountRef, reason: zReason })
+  .object({ deposit: zUuid, amount: zAmount, account: zSettledFrom, reason: zReason })
+  .strict();
+export const depositLossRecordedPayloadV1 = depositLossRecordedPayload
+  .extend({ account: zAccountRef })
   .strict();
 
 /** A customer's deposit from before Bolusi: their deposit document, the amount and a note. */
@@ -551,15 +572,20 @@ export function createMoneyOperations(
           ? kasbonGrantedPayload
           : supplierPaidPayload;
     // v2: recorded before its record and judged alone (payouts.ts); a month's pay is unchanged, and
-    // a supplier's refund was born at v1 that way. A kasbon's v3 may be one owed before Bolusi.
+    // a supplier's refund was born at v1 that way. A kasbon's v3 may be one owed before Bolusi, its v4
+    // cash an owner never got.
     const version =
       kind === 'salary_paid' || kind === 'supplier_refunded'
         ? { schemaVersion: 1 }
         : kind === 'kasbon_granted'
           ? {
-              schemaVersion: 3,
+              schemaVersion: 4,
               minPushVersion: 2,
-              payloadByVersion: { 1: supplierPaidPayload, 2: supplierPaidPayload },
+              payloadByVersion: {
+                1: supplierPaidPayload,
+                2: supplierPaidPayload,
+                3: kasbonGrantedPayloadV3,
+              },
             }
           : { schemaVersion: 2, minPushVersion: 2, payloadByVersion: { 1: payload } };
     const voidVersion =
@@ -717,6 +743,16 @@ export function createMoneyOperations(
       read: MONEY_PERMISSION.recordAccountMoney,
       entityType: MONEY_OWNER_ENTRY_ENTITY,
     },
+    [MONEY_OP.ownerMoneyMoved]: {
+      schemaVersion: 1,
+      payload: ownerMoneyMovedPayload,
+      reversal: 'Cancelled by money.bank_move_voided.',
+      apply: ownerMoneyMovedApplier,
+      rule: ownerMoneyMovedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
     [MONEY_OP.bankCharged]: {
       schemaVersion: 2,
       payload: bankChargedPayload,
@@ -828,8 +864,10 @@ export function createMoneyOperations(
       // A Cocokkan mutasi decision, which an owner also makes visiting another store.
       anyStore: true,
       ...entry,
-      schemaVersion: 1,
+      // v2: also for cash handed to the owner that never reached them.
+      schemaVersion: 2,
       payload: depositLossRecordedPayload,
+      payloadByVersion: { 1: depositLossRecordedPayloadV1 },
       reversal:
         'Final: the loss stays recorded. A deposit found later is recorded as other income.',
       rule: rules.depositLossRecordedRule,
@@ -862,7 +900,7 @@ export function createMoneyOperations(
       // In the kasbon's unit (pay's kasbonFromDeposit): only beside that kasbon's money and record.
       unit: entityUnit('part'),
       payload: depositKasbonRecordedPayload,
-      reversal: 'Cancelling the kasbon (pay) opens the deposit again in Cocokkan mutasi.',
+      reversal: 'Cancelling the kasbon (pay) opens the deposit again.',
       apply: depositKasbonRecordedApplier,
       rule: rules.depositKasbonRecordedRule,
       permission: MONEY_PERMISSION.checkPayments,

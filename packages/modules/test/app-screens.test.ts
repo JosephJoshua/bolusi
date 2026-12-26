@@ -44,6 +44,22 @@ describe('openScreens', () => {
     }
   });
 
+  test('an accountant opens Laporan and none of the records behind it', () => {
+    const accountant = opened('accountant');
+    expect(accountant).toContain('reports');
+    for (const screen of [
+      'overview',
+      'kas',
+      'sale',
+      'board',
+      'stock',
+      'payroll',
+      'staff',
+    ] as const) {
+      expect(accountant).not.toContain(screen);
+    }
+  });
+
   test('a Gudang has no counter, and a visited store takes no work and lends no staff pages', () => {
     const gudang = opened('owner', 'warehouse_only');
     expect(gudang).toContain('stock');

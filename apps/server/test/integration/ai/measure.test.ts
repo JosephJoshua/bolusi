@@ -1,5 +1,6 @@
 // The business catalog over HTTP (docs/ai.md): figures only from named measures, counted by store
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import {
   AI_VOICE_MAX_BYTES,
   type ConversationRes,
@@ -218,8 +219,8 @@ test('servisan are counted by store day, in the stores the person may read', asy
     by: 'technician',
   });
   expect(byTech.body.rows).toStrictEqual([
-    { key: '', label: 'Belum ada teknisi', value: 1 },
     { key: manager, label: 'M', value: 1 },
+    { key: '', label: 'Tanpa teknisi', value: 1 },
   ]);
 
   // The owner reads both stores.
@@ -636,6 +637,31 @@ test('a saved chart is counted again each time it is opened, only for whoever sa
   expect((await charts(device.token, manager, 'DELETE', undefined, id)).status).toBe(204);
   expect((await charts(device.token, manager)).body).toMatchObject({ charts: [{ spec: week }] });
   expect((await charts(device.token, manager, 'DELETE', undefined, 'nope')).status).toBe(404);
+});
+
+test('a saved chart whose figures the person may no longer read says so, never a zero', async () => {
+  h.clock.set(NOV30);
+  const { p, storeA, device, manager } = await setup();
+  await payment(p.tenantId, storeA, manager, NOV30, 100_000);
+  const month = { measure: 'money.payments', by: 'day', period: { kind: 'month' } };
+  await charts(device.token, manager, 'POST', month);
+  const roles = await h.idb.db
+    .selectFrom('userRoles')
+    .select('roleId')
+    .where('userId', '=', manager)
+    .execute();
+  await h.idb.db
+    .deleteFrom('rolePermissions')
+    .where(
+      'roleId',
+      'in',
+      roles.map((row) => row.roleId),
+    )
+    .where('permissionId', '=', 'money.read')
+    .execute();
+  expect((await charts(device.token, manager)).body).toMatchObject({
+    charts: [{ spec: month, result: null }],
+  });
 });
 
 test('a chart that could not be counted is not kept, and a person keeps at most twelve', async () => {
@@ -2228,7 +2254,8 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   const [all] = await report({ open: { table: 'profit', column: 'amount', row: '' } });
   expect(all!.total!.values).toStrictEqual([null, 260_000]);
 
-  // Someone who reads buy prices but not Gaji: pay is counted in Biaya toko, never on its own.
+  // Someone who reads buy prices but not Gaji, and is no accountant (they read pay as one total,
+  // reports.test.ts): pay is counted in Biaya toko, never on its own.
   const bookkeeper = await seedUser(h, {
     tenantId: p.tenantId,
     name: 'B',
@@ -2240,7 +2267,9 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     userId: bookkeeper,
     roleId: `${p.tenantId.slice(0, 24)}${bookkeeper.slice(24)}`,
     roleName: 'test_books_no_pay',
-    permissionIds: permissionRegistry.ids().filter((id) => !id.startsWith('pay.')),
+    permissionIds: permissionRegistry
+      .ids()
+      .filter((id) => !id.startsWith('pay.') && id !== PLATFORM_PERMISSION.readBooks),
   });
   const asBookkeeper = async (path: string, body: Record<string, unknown>) => {
     const reply = await h.app.request(`http://srv.test/v1/ai/${path}`, {
@@ -2290,7 +2319,8 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   });
   expect(costsOpened.status).toBe(200);
   expect((costsOpened.body as ReportRes).tables[0]!.rows.map((row) => row.values[1])).toStrictEqual(
-    [-100_000],
+    // The pay in the figure is named without its amount.
+    [null, -100_000],
   );
   for (const other of ['cashflow', 'accountant']) {
     const read = await asBookkeeper('reports', { ...period, report: other });

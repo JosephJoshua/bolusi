@@ -58,7 +58,9 @@ import {
   extraLabel,
   kasbonLines,
   kasbonOverNotice,
+  commissionBeforeText,
   monthFigures,
+  monthPayable,
   monthPayout,
   monthText,
   nameWhole,
@@ -146,8 +148,7 @@ export function PersonPay({
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
   const over = kasbonOverNotice(userId, kasbon, can);
   const title = name ?? tpay('pay.place.title');
-  const payable =
-    statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
+  const payable = statement !== null && can.pay && monthPayable(statement);
   // The rarer moves wait behind "Lainnya": kasbon paid back early, commission by hand and every
   // correction.
   const more = [
@@ -195,7 +196,7 @@ export function PersonPay({
           },
         ]
       : []),
-    ...(statement !== null && can.pay && statement.terms !== null
+    ...(statement !== null && can.pay
       ? statement.unpaid.map((unpaid) => ({
           key: `payMonth.${unpaid.month}`,
           label: tpay('pay.person.payMonth', { month: monthText(unpaid.month) }),
@@ -443,6 +444,7 @@ function MonthSummary({
   const month = monthText(statement.month);
   const figures = monthFigures(statement);
   const paid = monthPayout(statement);
+  const before = commissionBeforeText(statement);
   return (
     <Section
       first
@@ -488,7 +490,9 @@ function MonthSummary({
               })}
             </Text>
           ) : own ? null : (
-            <Text style={styles.status}>{tpay('pay.person.unpaid')}</Text>
+            <Text style={styles.status}>
+              {tpay(monthPayable(statement) ? 'pay.person.unpaid' : 'pay.person.nothingDue')}
+            </Text>
           )}
           <Rows style={styles.parts}>
             <AmountRow
@@ -534,6 +538,11 @@ function MonthSummary({
               />
             )}
           </Rows>
+          {before === null ? null : (
+            <Text style={styles.meta} testID={`${testID}.before`}>
+              {before}
+            </Text>
+          )}
         </>
       )}
     </Section>

@@ -1611,11 +1611,18 @@ function AppScreens(props: AppProps): React.JSX.Element {
     storeSwitch.list.stores.length > 1;
   const reports = props.repair === undefined ? [] : readableReports(props.repair, otherStores);
   // The next person on this phone may not read what the last one left open.
-  const berandaSection =
-    pickedSection === 'summary' ||
-    (pickedSection === 'ahead' ? showsAhead : reports.includes(pickedSection))
-      ? pickedSection
-      : 'summary';
+  const showsSummary = shows(placesShown, 'beranda', 'summary');
+  const showsPicked =
+    pickedSection === 'summary'
+      ? showsSummary
+      : pickedSection === 'ahead'
+        ? showsAhead
+        : reports.includes(pickedSection);
+  const berandaSection = showsPicked
+    ? pickedSection
+    : showsSummary
+      ? 'summary'
+      : (reports[0] ?? 'summary');
   const [pickingStore, setPickingStore] = useState(false);
   // A tapped request of another store opens that store first (a store visit), then the request;
   // one that cannot be opened (offline, no longer theirs) is left to the store switch.
@@ -1873,6 +1880,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
     <BerandaSections
       value={tab === 'attention' ? 'attention' : berandaSection}
       attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
+      summary={showsSummary}
       ahead={showsAhead}
       reports={reports}
       onChange={(next) => {
@@ -2035,6 +2043,15 @@ function AppScreens(props: AppProps): React.JSX.Element {
             <PracticeProgress userId={userId} name={name} ask={ask} />
           </RepairRuntimeProvider>
         );
+  /** Jual on its counter, whichever of its sections was left open. */
+  const openCounter = useCallback(
+    (returnTo: HomeTab | null = null): void => {
+      askNonce.current += 1;
+      setSellOpen({ nonce: askNonce.current, target: 'sale' });
+      selectTab('sell', returnTo);
+    },
+    [selectTab],
+  );
   const openStartJob = useCallback(
     (job: StartJob): void => {
       switch (job) {
@@ -2047,7 +2064,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
           openStartList('pickup');
           return;
         case 'sell':
-          selectTab('sell', 'start');
+          openCounter('start');
           return;
         case 'closeKas':
           askNonce.current += 1;
@@ -2823,6 +2840,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
       const nonce = askNonce.current;
       switch (place) {
         case 'kas':
+          selectTab('kas', 'beranda');
+          return;
+        case 'history':
+          setKasOpen({ nonce, target: { kind: 'history' } });
           selectTab('kas', 'beranda');
           return;
         case 'board':
@@ -4239,6 +4260,10 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                                 sections={berandaSections}
                                                 report={berandaSection}
                                                 lead={reportLead}
+                                                saveFile={props.repair?.saveFile}
+                                                hasPermission={(id) =>
+                                                  props.repair?.hasPermission(id) === true
+                                                }
                                                 onTaxPayment={
                                                   canKeepBooks && !visiting
                                                     ? openTaxPayment
@@ -4378,7 +4403,7 @@ function AppScreens(props: AppProps): React.JSX.Element {
                                               runtime={moneyRuntime}
                                               now={props.clock ?? systemClock.now}
                                               cartsLeft={cartsLeft(parseSalesDraft(deviceSales))}
-                                              onOpenSell={() => selectTab('sell')}
+                                              onOpenSell={() => openCounter()}
                                               syncChip={homeSyncChip}
                                               avatar={storeAvatar}
                                               visiting={visiting}

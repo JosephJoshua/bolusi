@@ -106,8 +106,9 @@ import {
   type CoreState,
   type SessionView,
   type SignOutOutcome,
+  type CoreMethod,
 } from '../core/api.js';
-import type { Client } from '../main/rpc.js';
+import type { CoreClient } from './core-client.js';
 import { useBrowserAlerts, usePushOpened } from './browser-push.js';
 
 import { EnrolScreen } from './auth/EnrolScreen.js';
@@ -315,7 +316,7 @@ function LiveApp({
   state,
   dialogs,
 }: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly state: CoreState;
   readonly dialogs: CaptureDialogs;
 }): React.JSX.Element {
@@ -516,7 +517,7 @@ function PinGate({
   onOpened,
   onBack,
 }: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly storeName: string | null;
   readonly user: SwitcherUser | undefined;
   readonly session: SessionView | null;
@@ -583,7 +584,7 @@ function LiveCounter({
   onReenrol,
   shown,
 }: {
-  readonly client: Client;
+  readonly client: CoreClient;
   readonly state: CoreState;
   readonly session: SessionView;
   readonly userId: string;
@@ -1087,7 +1088,7 @@ function LiveCounter({
  * it, and setting it with a proof (their password as the main owner, else an owner here confirming).
  */
 function useApprovalPin(
-  client: Client,
+  client: CoreClient,
   session: SessionView,
   userId: string,
 ): {
@@ -1128,7 +1129,7 @@ function isOwnerRole(roleKey: string): boolean {
  * names the person, and the core refuses it for anyone else.
  */
 function useSettingsAccess(
-  client: Client,
+  client: CoreClient,
   state: CoreState,
   session: SessionView,
   userId: string,
@@ -1156,11 +1157,11 @@ function useSettingsAccess(
   ).length;
   const device = state.deviceInfo;
   return useMemo((): SettingsAccess => {
-    const call = <T,>(method: string, ...args: readonly unknown[]): Promise<T> =>
+    const call = <T,>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
       client.call<T>(method, userId, ...args);
     // An owner's change the server takes only with the approval PIN on this shared PC asks for it
     // and is sent once more (core port.ts `retryAfterDecision`).
-    const decide = <T,>(method: string, ...args: readonly unknown[]): Promise<T> =>
+    const decide = <T,>(method: CoreMethod, ...args: readonly unknown[]): Promise<T> =>
       retryAfterDecision(
         () => call<T>(method, ...args),
         (about) => askDecisionRef.current(about),
@@ -1326,6 +1327,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     };
   }, [person, capture, visit]);
   const demoAssistant = useMemo(() => createDemoAssistantControls(), []);
+  const demoBooks = useMemo(() => createDemoAssistantControls({ booksOnly: true }), []);
   const demoChat = useMemo(
     () => createDemoChatController(demoChatState(Date.now()), () => Date.now()),
     [],
@@ -1397,12 +1399,19 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
           chatVoices={DEMO_CHAT_VOICES}
           chatFiles={DEMO_CHAT_FILES}
           assistant={
-            person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
+            person.role === 'counter' ||
+            person.role === 'technician' ||
+            person.role === 'accountant' ||
+            DEMO_AI_OFF
               ? undefined
               : demoAssistant
           }
           overview={
-            person.role === 'counter' || person.role === 'technician' ? undefined : demoAssistant
+            person.role === 'counter' || person.role === 'technician'
+              ? undefined
+              : person.role === 'accountant'
+                ? demoBooks
+                : demoAssistant
           }
         />
         {decision.prompt}

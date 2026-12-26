@@ -69,6 +69,7 @@ import { chatPhotoDescriber } from './ai/chat-photos.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
 import { handoverPhotoChecker } from './ai/handover-photo-check.js';
 import { mediaBlobStore } from './media/config.js';
+import type { MediaReadRegistry } from './media/reads.js';
 import { CopyService } from './sync/copy/service.js';
 
 /** Body-size caps by route class (api/00 §5.3). */
@@ -137,7 +138,7 @@ export const DEFAULT_LOGIN_IP_PER_MINUTE = 30;
 export const SERVER_MODULES: readonly AnyModuleDefinition<DB>[] =
   ALL_MODULES as unknown as readonly AnyModuleDefinition<DB>[];
 
-const serverModuleRegistry: ModuleRegistry<DB> = registerModules(SERVER_MODULES);
+export const serverModuleRegistry: ModuleRegistry<DB> = registerModules(SERVER_MODULES);
 
 /** Op type → declaring module's `OperationDeclaration`, flattened from SERVER_MODULES for the
  *  push pipeline's schema step (05 §8). One map, so a duplicate type would have thrown in
@@ -302,7 +303,7 @@ export interface ServerDeps {
   readonly opRegistry: OpRegistry;
   /** Which permission each op type is read with, for permission-scoped pulls (sync/read-set.ts).
    *  Derived from the SAME SERVER_MODULES list. */
-  readonly readScope: VisitScopeRegistry;
+  readonly readScope: VisitScopeRegistry & MediaReadRegistry;
   /** Op type → projection applier (04 §4) for the push pipeline's apply step (10-db §3 step 6).
    *  Derived from the SAME SERVER_MODULES list as `opRegistry` — the `platform` appliers
    *  (`conflicts` + `user_prefs`) and the `auth` appliers (`auth_sessions` + `pin_lockout_events` +

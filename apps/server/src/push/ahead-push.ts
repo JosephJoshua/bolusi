@@ -61,7 +61,7 @@ async function taxDue(
   const month = monthBefore(day.slice(0, 7));
   const left = daysFrom(day, pphDueOn(month));
   if (left !== 0 && left !== TAX_SOON_DAYS) return null;
-  const unpaid = (await taxPayments(db, stores, day)).some(
+  const unpaid = (await taxPayments(db, stores, day, month)).some(
     (one) => one.month === month && one.paid === null,
   );
   return !unpaid ? null : left === 0 ? 'today' : 'soon';

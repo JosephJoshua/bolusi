@@ -71,7 +71,8 @@
       "unlockDoneBody": "{name} can sign in again.",
       "failedTitle": "That didn’t work",
       "unlockConfirmTitle": "Unlock {name}’s PIN?",
-      "lockedBody": "Still remembers the old PIN? Just unlock it."
+      "lockedBody": "Still remembers the old PIN? Just unlock it.",
+      "alsoAt": "{name} also works at {stores}. Only the main owner, or an owner of all those stores, can unlock or replace their PIN."
     },
     "noPinTitle": "No PIN yet",
     "noPinBody": "Ask the store owner to make you a PIN.",
@@ -157,6 +158,7 @@
       "cashier": "Take in and hand back devices, sell items and run the cash drawer",
       "technician": "Work on repairs, including before and after photos",
       "manager": "Cashier and technician work, plus limited discounts and refunds",
+      "accountant": "Only reads the reports, journal and tax of the stores they work at",
       "staff": "Notes only",
       "storeOwner": "Everything in the store, including staff, discounts and cancelling repairs"
     },
@@ -196,6 +198,7 @@
     "deviceList": "{first} and {last}",
     "deactivateConfirm": "Deactivate",
     "inactiveBody": "They can’t sign in until reactivated.",
+    "alsoAt": "{name} also works at {stores}. Only the main owner, or an owner of all those stores, can change their details.",
     "reactivate": "Reactivate",
     "saved": "Changes saved.",
     "deactivated": "{name} was deactivated.",
@@ -525,6 +528,7 @@
       "stockCount": "Count stock",
       "stockCountHint": "Record what is on the shelf",
       "stockCorrect": "Correct part use",
+      "stockCorrectHint": "Change parts already used",
       "stockManage": "Manage items",
       "stockManageHint": "Add and edit items",
       "stockReceive": "Receive incoming parts",
@@ -567,6 +571,8 @@
       "aiAskHint": "Questions about the business’s figures, using the AI budget",
       "overview": "Beranda",
       "overviewHint": "The business’s figures they may read, without AI",
+      "booksRead": "Read the books",
+      "booksReadHint": "Profit, balance, journal and tax, with pay as one total",
       "chatAnnounce": "Send announcements in Chat",
       "chatAnnounceHint": "A message each reader confirms with “Sudah dibaca”"
     },
@@ -851,7 +857,7 @@
     "failure": {
       "offline": "Asking needs the internet. Connect to the internet, then try again.",
       "denied": "You may not use Ask AI yet. Ask the owner.",
-      "budget": "This month’s AI limit is used up.",
+      "budget": "This month’s AI limit is used up. The owner can raise it in Settings.",
       "off": "Tanya AI is not switched on for this business.",
       "unavailable": "AI cannot answer right now. Try again shortly."
     },
@@ -869,6 +875,8 @@
     "dayRowsHide": "Hide day by day",
     "peak": "Highest {amount} ({day})",
     "peakDay": "Highest · {day}",
+    "flat": "{amount} every day",
+    "flatDays": "Every day",
     "asOf": "As of {day}",
     "filter": {
       "brand": "Brand {words}",
@@ -988,7 +996,7 @@
         "tooLong": "The recording is too long. Say the question within 1 minute.",
         "unheard": "No words were heard. Try again closer to the microphone.",
         "offline": "Writing down speech needs the internet. Connect, then try again.",
-        "budget": "This month’s AI limit is used up.",
+        "budget": "This month’s AI limit is used up. The owner can raise it in Settings.",
         "denied": "You may not use Tanya AI yet. Ask the owner.",
         "off": "Tanya AI is not switched on for this business.",
         "unavailable": "The speech could not be written down. Try again shortly."
@@ -1253,7 +1261,7 @@
       "drop": "Drop photos or documents here"
     },
     "row": {
-      "noTechnician": "No technician yet",
+      "noTechnician": "No technician",
       "noBrand": "No brand",
       "rest": {
         "item": "{count} other parts",
@@ -1262,10 +1270,10 @@
       }
     },
     "newerDraft": "Update the app to open this form.",
-    "dropped": "Not saved after all.",
+    "dropped": "Cancelled.",
     "drop": "Never mind",
-    "dropConfirm": "Not saving this after all?",
-    "dropConfirmBody": "After that, it can no longer be saved.",
+    "dropConfirm": "Cancel what was prepared?",
+    "dropConfirmBody": "Once cancelled, it can no longer be opened.",
     "dropFailed": {
       "offline": "No internet. This has not been cancelled.",
       "failed": "This has not been cancelled. Try again."
@@ -1334,6 +1342,7 @@
     "low": "{count} to order",
     "open": {
       "kas": "Open Cash",
+      "history": "See cash day by day",
       "kasAt": "Open Cash at {store}",
       "board": "Open Repairs",
       "late": "See the late ones",
@@ -1759,7 +1768,7 @@
         "closing": "Closing balance",
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
-        "started": "Starting bank balances entered",
+        "started": "Starting cash and bank balances",
         "correction": "Correction to closed months",
         "tax": "Tax paid"
       },
@@ -1825,7 +1834,7 @@
         "over90": "Over 90 days"
       },
       "others": "Other items",
-      "noTechnician": "No technician yet",
+      "noTechnician": "No technician",
       "noCategory": "No category",
       "record": {
         "payment": "Payment",
@@ -1859,6 +1868,7 @@
         "bonus": "Bonus",
         "thr": "THR",
         "payKasbon": "Kasbon held back",
+        "pay": "Pay is not shown",
         "sinceClose": "Changed after the month was closed",
         "nota": "Bill without an order",
         "gudangToOwner": "Gudang payment to the owner"
@@ -1942,7 +1952,7 @@
         "person": "The first Rp 500 million of turnover each year is tax-free, counted from January.",
         "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
-        "omzet": "Turnover is repair income, goods sold and other income from every store."
+        "omzet": "Turnover is repair income, goods sold and other income from every store, before discounts."
       }
     },
     "busiest": "Busiest at {hour}.",

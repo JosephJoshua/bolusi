@@ -56,7 +56,13 @@ import { recordTimes } from './late.js';
 import { keepsRecurringCosts } from './recurring-forms.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow, DrawerRow, PaymentAccountRow } from './queries.js';
-import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
+import {
+  receiptEmpty,
+  receiptFill,
+  receiptNote,
+  takenBack,
+  type ReceiptFill,
+} from './receipt-scan.js';
 import { useSpendWarning } from './spend-warning.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
@@ -301,7 +307,8 @@ export function useCashMove(
   );
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
-  const [kind, setKind] = useState<CashEntryKind>(prefill ? 'expense' : 'withdrawal');
+  // Opened on what a store records most: a cost left on "Setor ke pemilik" would read as the owner's.
+  const [kind, setKind] = useState<CashEntryKind>('expense');
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);
@@ -438,6 +445,7 @@ export function useCashMove(
   // Each reading fills the form once, when it lands; what the person types after stays theirs.
   const [filled, setFilled] = useState<string | null>(null);
   const filledFrom = useRef<string | null>(null);
+  const filledWith = useRef<ReceiptFill>({});
   useEffect(() => {
     if (result === null || page === null || filledFrom.current === page.mediaId) return;
     filledFrom.current = page.mediaId;
@@ -453,6 +461,7 @@ export function useCashMove(
       const id = fill.category;
       setPicked((current) => ({ ...current, [kind]: id }));
     }
+    filledWith.current = fill;
     setFilled(Object.keys(fill).length > 0 ? page.mediaId : null);
   });
   const note = receiptNote(
@@ -470,6 +479,15 @@ export function useCashMove(
       .then((captured) => {
         if (captured === undefined || captured === null) return;
         if (receipt !== null) paper.remove(receipt.mediaId);
+        // What the photo before it filled goes with it, unless the person changed it.
+        const fill = filledWith.current;
+        filledWith.current = {};
+        setDigits((now) => takenBack(now, fill.digits) ?? '');
+        setReason((now) => takenBack(now, fill.reason) ?? '');
+        setPicked(({ [kind]: now, ...others }) => {
+          const kept = takenBack(now, fill.category);
+          return kept === undefined ? others : { ...others, [kind]: kept };
+        });
         setReceipt(captured.mediaRef);
         if (scans) paper.add(captured.mediaRef.mediaId, { kind: 'signed', ...captured.mediaRef });
       });
@@ -503,18 +521,27 @@ export function useCashMove(
       return;
     }
     const saved = (): void => {
+      // No drawer on the page changes with money through an account, so the account is named.
+      const message =
+        via === null
+          ? tm('money.move.saved', {
+              kind: tm(moveLabel(kind, false)),
+              amount: formatMoney(amount),
+            })
+          : tm(movesOut(kind) ? 'money.move.savedOutOf' : 'money.move.savedInto', {
+              kind: tm(moveLabel(kind, true)),
+              amount: formatMoney(amount),
+              account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
+            });
+      // Riwayat opens on today, so a record of an earlier day says which.
       toast?.({
-        // No drawer on the page changes with money through an account, so the account is named.
         message:
-          via === null
-            ? tm('money.move.saved', {
-                kind: tm(moveLabel(kind, false)),
+          on === null
+            ? message
+            : tm('money.late.saved', {
+                kind: tm(moveLabel(kind, via !== null)),
                 amount: formatMoney(amount),
-              })
-            : tm(movesOut(kind) ? 'money.move.savedOutOf' : 'money.move.savedInto', {
-                kind: tm(moveLabel(kind, true)),
-                amount: formatMoney(amount),
-                account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
+                date: formatDayInText(late.field.value),
               }),
       });
       onDone();
@@ -738,6 +765,8 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
     opening,
     title: tm(opening ? 'money.kas.openingTitle' : 'money.settle.title'),
     save: tm(opening ? 'money.settle.saveOpening' : 'money.settle.save'),
+    /** Why a count settled before is back; null for one never settled. */
+    changed: open && live.settled !== 0 ? tm('money.settle.changed') : null,
     counter,
     /** Another drawer than this device's, named on a line of its own; null for its own. */
     drawerName: other === undefined ? null : drawerLabel(other),
