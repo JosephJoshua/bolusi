@@ -37,7 +37,7 @@ export function CustomerPayStep({
 }): React.JSX.Element {
   const [paid, setPaid] = useState<MoneyDone | null>(null);
   const debts = owed.status === 'ready' ? owed.data : null;
-  // Read once as the step opens: a payment saved here drops what it paid off the list.
+  // Which debts the step opened on: what each still owes stays live in it (receive-debt.tsx).
   const [taken, setTaken] = useState<typeof debts>(null);
   useEffect(() => {
     if (taken === null && debts !== null) setTaken(debts);

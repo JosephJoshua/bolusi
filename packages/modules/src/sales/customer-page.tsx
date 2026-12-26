@@ -3,6 +3,7 @@
 // price category they buy at, their bon limit and the bon they still owe. Each app only draws it.
 import { useState } from 'react';
 
+import type { Synonyms } from '@bolusi/core';
 import {
   amountDigits,
   formatDay,
@@ -17,7 +18,7 @@ import { normalizePhone, phoneInvalid } from '../repair/contact.js';
 import { useRepairRuntime } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import type { Sheet } from '../screen-kit/sheet.js';
-import type { RowsHow } from '../screen-kit/table-view.js';
+import { tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
 import { parseRupiah } from '../shared/rupiah.js';
 
 import { categoryName } from './category-settings.js';
@@ -26,7 +27,7 @@ import type { CustomerListRow, CustomerRow, CustomerSaleRow } from './customers.
 import { returnedFlag, type SaleFlag } from './history.js';
 import { tsales, type SalesKey } from './i18n.js';
 import { quoteLive } from './machine.js';
-import { useNumberHolder } from './number-holder.js';
+import { useNumberHolders } from './number-holder.js';
 import type { PriceCategoryRow, SaleCustomerRow } from './queries.js';
 import type { QuoteRow } from './quotes.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
@@ -142,31 +143,87 @@ export function customersShownOptions(
   );
 }
 
-/** Follow-ups whose customer's name or number holds the typed text (digits match a number too). */
-export function followUpsMatching<T extends { customerName: string; customerPhone: string }>(
-  rows: readonly T[],
-  text: string,
-): readonly T[] {
-  const typed = text.trim().toLocaleLowerCase('id');
-  if (typed === '') return rows;
-  const digits = typed.replace(/\D/g, '');
-  return rows.filter(
-    (row) =>
-      row.customerName.toLocaleLowerCase('id').includes(typed) ||
-      (digits !== '' && row.customerPhone.replace(/\D/g, '').includes(digits)),
-  );
+type SearchedCustomer = Pick<CustomerListRow, 'id' | 'name' | 'phone' | 'joined'>;
+
+/** A number as people type it: 0812…, 62812… (or +62) and 812…. */
+function numberCodes(phone: string): string[] {
+  const local = normalizePhone(phone) ?? '';
+  const digits = local.replace(/\D/g, '');
+  return local.startsWith('0') ? [digits, `62${digits.slice(1)}`, digits.slice(1)] : [digits];
 }
 
-/** Searched by name or number; a number matches by its digits too ("0812 3" finds 0812-3...). */
+/** What a customer is found by: the names and numbers of every record of theirs. */
+function customerDocument(row: SearchedCustomer): {
+  readonly text: readonly string[];
+  readonly codes: readonly string[];
+} {
+  const records = [row, ...row.joined];
+  return {
+    text: records.map((one) => one.name),
+    codes: records.flatMap((one) => (one.phone === null ? [] : numberCodes(one.phone))),
+  };
+}
+
+/** The customers found by what was typed, best first, wherever customers are searched. */
+export function customersFound<T extends SearchedCustomer>(
+  rows: readonly T[],
+  text: string,
+  synonyms: Synonyms,
+  limit = Number.MAX_SAFE_INTEGER,
+): readonly T[] {
+  return viewRows(
+    rows,
+    tableView<Record<string, never>>({}, { text, pageSize: limit }),
+    { id: (row) => row.id, document: customerDocument, value: () => null },
+    synonyms,
+  ).rows;
+}
+
+/**
+ * The follow-ups of the customers a search finds, in their own order. Until the customers are read,
+ * all of them.
+ */
+export function followUpsMatching<T extends { readonly customerId: string }>(
+  rows: readonly T[],
+  customers: readonly SearchedCustomer[] | null,
+  text: string,
+  synonyms: Synonyms,
+): readonly T[] {
+  if (text.trim() === '' || customers === null) return rows;
+  const found = new Set(
+    customersFound(customers, text, synonyms).flatMap((row) => [
+      row.id,
+      ...row.joined.map((one) => one.id),
+    ]),
+  );
+  return rows.filter((row) => found.has(row.customerId));
+}
+
+/**
+ * What a list narrowed to some customers says when a search finds nobody in it but does find
+ * customers outside it; null when the search has nobody to offer.
+ */
+export function foundOutside(
+  everyone: readonly SearchedCustomer[] | null,
+  which: CustomersShown,
+  text: string,
+  synonyms: Synonyms,
+): string | null {
+  if (which === 'all' || everyone === null || text.trim() === '') return null;
+  const count = customersFound(everyone, text, synonyms).length;
+  return count === 0
+    ? null
+    : tsales('sales.customerList.foundOutside', {
+        list: tsales(CUSTOMERS_SHOWN_LABEL[which]),
+        count,
+      });
+}
+
+/** Searched by name or number; a number matches however it is written ("+62 812 3" finds 0812-3...). */
 export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>, CustomerColumn> {
   return {
     id: (row) => row.id,
-    document: (row) => ({
-      text: [row.name, ...row.joined.map((one) => one.name)],
-      codes: [row, ...row.joined].flatMap((one) =>
-        one.phone === null ? [] : [one.phone, one.phone.replace(/\D/g, '')],
-      ),
-    }),
+    document: customerDocument,
     value: (row, column) => {
       switch (column) {
         case 'name':
@@ -437,8 +494,8 @@ export interface CustomerEditForm {
   readonly setPhone: (phone: string) => void;
   /** What is wrong with the number typed, in words; null when it may be saved. */
   readonly phoneProblem: string | null;
-  /** Another customer who has the number typed; it may still be saved. */
-  readonly holder: { readonly id: string; readonly name: string } | null;
+  /** The other customers who have the number typed; it may still be saved. */
+  readonly holders: readonly { readonly id: string; readonly name: string }[];
   readonly changed: boolean;
   readonly ready: boolean;
   /** Starts the fields at their name and number. */
@@ -452,7 +509,7 @@ export function useCustomerEditForm(): CustomerEditForm {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [was, setWas] = useState<{ id: string; phone: string | null; name: string } | null>(null);
-  const holder = useNumberHolder(phone, was?.id ?? null);
+  const holders = useNumberHolders(phone, was?.id ?? null);
   const typedPhone = phone.trim() === '' ? null : phone.trim();
   const phoneProblem =
     typedPhone === null
@@ -473,7 +530,7 @@ export function useCustomerEditForm(): CustomerEditForm {
     phone,
     setPhone,
     phoneProblem,
-    holder: normalizePhone(phone) === normalizePhone(was?.phone ?? '') ? null : holder,
+    holders: normalizePhone(phone) === normalizePhone(was?.phone ?? '') ? [] : holders,
     changed,
     ready: changed && name.trim() !== '' && phoneProblem === null,
     start: (row) => {

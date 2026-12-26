@@ -682,6 +682,23 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       createdAt: lastNight - 3 * HOUR,
       ...document('t-demo-refunded', 'K7Q-0002'),
     }),
+    // Given back for a cancel the server refused, as the servisan was finished meanwhile.
+    entry({
+      kind: 'payment_received',
+      account: CASH_ACCOUNT,
+      amount: 75_000,
+      createdAt: lastNight - 5 * HOUR,
+      ...document('t-demo-refused', 'K7Q-0004'),
+    }),
+    entry({
+      id: DEMO_REFUNDED_FOR_REFUSED_ID,
+      kind: 'refund_paid',
+      account: CASH_ACCOUNT,
+      amount: 75_000,
+      reason: 'Batal servis',
+      createdAt: lastNight - 2 * HOUR,
+      ...document('t-demo-refused', 'K7Q-0004'),
+    }),
   );
 
   // Paid into an account the owner had turned off, on a phone that had not heard.
@@ -838,6 +855,35 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       });
     const untouched = counts.length === 0 && !entries.some((e) => cashEffect(e, ref) !== 0);
     return { expected: cashNow(ref), counts, untouched };
+  };
+
+  /** A customer pays on one document: its payments, by id. */
+  const receive = (input: Input): string[] => {
+    const doc = input['document'] as { kind: string; id: string; label: string };
+    const entryIds: string[] = [];
+    for (const payment of input['payments'] as readonly {
+      readonly account: string;
+      readonly amount: number;
+      readonly reference?: string | null;
+      readonly tendered?: number | null;
+    }[]) {
+      const entry = add({
+        kind: 'payment_received',
+        account: payment.account,
+        amount: payment.amount,
+        reference: payment.reference ?? null,
+        tendered: payment.tendered ?? null,
+        documentKind: doc.kind,
+        documentId: doc.id,
+        documentLabel: doc.label,
+      });
+      const customerId = options.customerOf?.(doc.id) ?? null;
+      if (payment.account === SYSTEM_ACCOUNT.customerDeposits && customerId !== null) {
+        spentFrom.set(entry, customerId);
+      }
+      entryIds.push(entry);
+    }
+    return entryIds;
   };
 
   /** As `countShrankUnsettled`. */
@@ -2047,33 +2093,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           });
           return Promise.resolve({ entryId });
         }
-        case 'receivePayments': {
-          const doc = input['document'] as { kind: string; id: string; label: string };
-          const entryIds: string[] = [];
-          for (const payment of input['payments'] as readonly {
-            readonly account: string;
-            readonly amount: number;
-            readonly reference?: string | null;
-            readonly tendered?: number | null;
-          }[]) {
-            const entry = add({
-              kind: 'payment_received',
-              account: payment.account,
-              amount: payment.amount,
-              reference: payment.reference ?? null,
-              tendered: payment.tendered ?? null,
-              documentKind: doc.kind,
-              documentId: doc.id,
-              documentLabel: doc.label,
-            });
-            const customerId = options.customerOf?.(doc.id) ?? null;
-            if (payment.account === SYSTEM_ACCOUNT.customerDeposits && customerId !== null) {
-              spentFrom.set(entry, customerId);
-            }
-            entryIds.push(entry);
-          }
-          return Promise.resolve({ entryIds });
-        }
+        case 'receivePayments':
+          return Promise.resolve({ entryIds: receive(input) });
+        case 'receiveDebts':
+          return Promise.resolve({
+            entryIds: (input['receipts'] as readonly Input[]).flatMap(receive),
+          });
         case 'refund': {
           // As refundHandler: an owner giving back beyond the overpayment lowers the bill first.
           const doc = input['document'] as MoneyDocument;
@@ -2371,6 +2396,8 @@ export const DEMO_COST_ENTRY_ID = 'm-cost';
 export const DEMO_PAID_AFTER_CANCEL_ID = 'm-paid-cancelled';
 /** A DP the demo's counter gave back at a handover before it heard of a new fee. */
 export const DEMO_REFUNDED_UNHEARD_ID = 'm-refunded-unheard';
+/** A DP the demo's counter gave back for a cancel the server refused. */
+export const DEMO_REFUNDED_FOR_REFUSED_ID = 'm-refunded-for-refused';
 /** A bank account the demo's owner turned off, and a payment a phone still took through it. */
 export const DEMO_CLOSED_ACCOUNT_ID = '01920000-0000-7000-8000-00000000a004';
 export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';

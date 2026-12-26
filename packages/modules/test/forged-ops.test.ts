@@ -304,4 +304,23 @@ describe('a servisan', () => {
       forged: 'repair.refusal.phoneKept',
     });
   });
+
+  test('moves to another customer saying whose it was: the history hides no move', async () => {
+    const ticketId = await open();
+    const { customerId } = (await h.query('getTicket', { ticketId }, h.ownerId)).rows[0];
+    const added = await h.sales(
+      'addSaleCustomer',
+      { name: 'Maria', phone: '081299990001' },
+      h.cashierId,
+    );
+    const maria = (added as { customerId: string }).customerId;
+    const move = () =>
+      h.run('correctTicketDetails', { ticketId, customer: { customerId: maria } }, h.cashierId);
+    const refused = { real: 'accepted', forged: 'repair.refusal.customerMismatch' };
+    const type = 'repair.ticket_details_corrected';
+    const asMaria = { name: 'Maria', phone: '081299990001' };
+    expect(await forged(type, move, { customerWas: asMaria })).toEqual(refused);
+    expect(await forged(type, move, { customerOf: maria, customerWas: asMaria })).toEqual(refused);
+    expect(customerId).not.toBe(maria);
+  });
 });

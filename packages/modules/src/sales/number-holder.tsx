@@ -14,27 +14,35 @@ interface Holder {
   readonly joined: readonly JoinedRecord[];
 }
 
-/** The customer, besides `exceptId`, who has this number under any of their records; else null. */
-export function numberHolder<T extends Holder>(
+const NOBODY: readonly FoundSaleCustomer[] = [];
+
+/** The customers, besides `exceptId`, who have this number under any of their records. */
+export function numberHolders<T extends Holder>(
   rows: readonly T[],
   phone: string,
   exceptId: string | null,
-): T | null {
+): readonly T[] {
   const wanted = normalizePhone(phone);
-  if (wanted === null) return null;
-  return (
-    rows.find(
-      (row) =>
-        row.id !== exceptId &&
-        [row, ...row.joined].some(
-          (one) => one.phone !== null && normalizePhone(one.phone) === wanted,
-        ),
-    ) ?? null
+  if (wanted === null) return [];
+  return rows.filter(
+    (row) =>
+      row.id !== exceptId &&
+      [row, ...row.joined].some(
+        (one) => one.phone !== null && normalizePhone(one.phone) === wanted,
+      ),
   );
 }
 
-/** Who else has the number typed, once the typing pauses; null while nobody does. */
+/** The first who has the number typed; null while nobody does. */
 export function useNumberHolder(phone: string, exceptId: string | null): FoundSaleCustomer | null {
+  return useNumberHolders(phone, exceptId)[0] ?? null;
+}
+
+/** Everybody else who has the number typed, once the typing pauses. */
+export function useNumberHolders(
+  phone: string,
+  exceptId: string | null,
+): readonly FoundSaleCustomer[] {
   const typed = phoneInvalid(phone) ? '' : (normalizePhone(phone) ?? '');
   const settled = useSettledValue(typed);
   const text = typed === '' ? '' : settled;
@@ -42,5 +50,5 @@ export function useNumberHolder(phone: string, exceptId: string | null): FoundSa
     async (rt) => (text === '' ? [] : (await rt.query('saleCustomers', { text, limit: 20 })).rows),
     `numberHolder:${text}`,
   );
-  return found.status === 'ready' ? numberHolder(found.data, typed, exceptId) : null;
+  return found.status === 'ready' ? numberHolders(found.data, typed, exceptId) : NOBODY;
 }

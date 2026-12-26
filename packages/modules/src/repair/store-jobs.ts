@@ -112,6 +112,7 @@ export const storeJobSentApplier: ProjectionApplier<RepairDatabase> = async (db,
       sentAt: op.timestamp,
     },
   );
+  await billOutsideJob(db, op.entityId);
 };
 
 export const storeJobTakenApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
@@ -174,6 +175,86 @@ async function billOutsideJob(db: Db, storeJobId: string): Promise<void> {
     .where('storeJobId', '=', storeJobId)
     .execute();
   for (const { id } of trips) await settleOutsidePrice(db, id);
+  const job = await db
+    .selectFrom('repairStoreJobs')
+    .select(['storeId', 'ticketId'])
+    .where('id', '=', storeJobId)
+    .executeTakeFirst();
+  if (job !== undefined && job.ticketId !== null) {
+    await settleLostBills(db, job.ticketId, job.storeId);
+  }
+}
+
+/**
+ * A phone recorded lost (HP hilang) while another store had it never comes back, so no return says
+ * what that store's work costs: its bill alone does. The repair then has the store job's own id. A
+ * return another device recorded of the same trip says it instead.
+ */
+export async function settleLostBills(db: Db, ticketId: string, storeId: string): Promise<void> {
+  const jobs = await db
+    .selectFrom('repairStoreJobs')
+    .select(['id', 'tenantId', 'sentAt', 'price', 'returnedBy', 'returnedAt'])
+    .where('ticketId', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .execute();
+  if (jobs.length === 0) return;
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select('location')
+    .where('id', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .executeTakeFirst();
+  const trips = (
+    await db
+      .selectFrom('repairTicketEvents')
+      .select(['id', 'kind', 'at', 'detailJson'])
+      .where('ticketId', '=', ticketId)
+      .where('storeId', '=', storeId)
+      .where('kind', 'in', [REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack])
+      .orderBy('at')
+      .orderBy('id')
+      .execute()
+  ).map((event) => ({
+    ...event,
+    detail: JSON.parse(event.detailJson) as { sentTo?: string; trip?: string },
+  }));
+  // A return says which trip it ended; one an older app signed does not, and ended the earliest left.
+  const backs = trips.filter((event) => event.kind === REPAIR_OP.deviceCameBack);
+  const named = new Set(backs.map((back) => back.detail.trip));
+  const unnamed = backs.filter((back) => back.detail.trip === undefined).length;
+  const open = trips
+    .filter((event) => event.kind === REPAIR_OP.deviceSentOut && !named.has(event.id))
+    .slice(unnamed);
+  await db
+    .deleteFrom('repairOutsideJobs')
+    .where('ticketId', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .where(
+      'id',
+      'in',
+      jobs.map((job) => job.id),
+    )
+    .execute();
+  if (ticket?.location !== 'lost') return;
+  for (const job of jobs) {
+    const out = open.find((trip) => Number(trip.at) === Number(job.sentAt));
+    if (out === undefined) continue;
+    if (job.price === null || job.returnedBy === null || job.returnedAt === null) continue;
+    await db
+      .insertInto('repairOutsideJobs')
+      .values({
+        id: job.id,
+        tenantId: job.tenantId,
+        storeId,
+        ticketId,
+        technician: out.detail.sentTo ?? '',
+        backBy: job.returnedBy,
+        backAt: job.returnedAt,
+        price: job.price,
+        storeJobId: job.id,
+      })
+      .execute();
+  }
 }
 
 /** The returns that say what return `id` says: itself, and others of the trip it names, by time. */
@@ -301,20 +382,26 @@ export function takenBackPrice(
   return storeJob.takenAt === null && storeJob.returnedAt === null ? 0 : null;
 }
 
-/** The job of a servisan whose phone is at another store now; null when it is at none. */
+/**
+ * The job of a servisan whose phone is at another store now; null when it is at none. With `sentAt`,
+ * only the job of the trip that left then (both are recorded at one time): one another device's trip
+ * overtook says nothing of who has the phone.
+ */
 export async function openStoreJob(
   db: ReadonlyProjectionDb<RepairDatabase>,
   { tenantId, storeId, ticketId }: TicketAt,
+  sentAt?: number | null,
 ): Promise<StoreJobOut | null> {
-  const row = await db
+  if (sentAt === null) return null;
+  let query = db
     .selectFrom('repairStoreJobs')
     .select(['id', 'toStoreId', 'takenAt', 'returnedAt', 'lostAt', 'price', 'repaired'])
     .where('ticketId', '=', ticketId)
     .where('tenantId', '=', tenantId)
     .where('storeId', '=', storeId)
-    .where('closedAt', 'is', null)
-    .orderBy('sentAt', 'desc')
-    .executeTakeFirst();
+    .where('closedAt', 'is', null);
+  if (sentAt !== undefined) query = query.where('sentAt', '=', sentAt);
+  const row = await query.orderBy('sentAt', 'desc').executeTakeFirst();
   if (row === undefined) return null;
   return {
     id: row.id,

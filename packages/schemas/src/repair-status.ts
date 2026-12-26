@@ -45,6 +45,10 @@ export const zPublicRepairStatus = z
     unrepairableReason: zUnrepairableReason.nullable().optional(),
     /** It is a warranty claim on an earlier servisan. */
     warrantyClaim: z.boolean().optional(),
+    /** The customer should contact the store before coming for the phone; the store says why. */
+    contactFirst: z.boolean().optional(),
+    /** The status page of the warranty claim that has the phone in the store now; null for none. */
+    claimCode: z.string().nullable().optional(),
     estimatedReadyAt: zMs.nullable(),
     money: z
       .object({

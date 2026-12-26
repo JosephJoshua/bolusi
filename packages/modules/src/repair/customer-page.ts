@@ -15,6 +15,7 @@ import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
 // What the web page needs besides the view, so it loads this entry and not the whole module.
 export { registerRepairCatalog, tn } from './i18n.js';
+import { STATUS_PATH_PREFIX } from './status-link.js';
 export { STATUS_PATH_PREFIX, displayStatusCode, normalizeStatusCode } from './status-link.js';
 
 export type CustomerStatusTone = 'neutral' | 'warning' | 'success' | 'danger';
@@ -77,6 +78,8 @@ export interface CustomerPageView {
   readonly reason: string | null;
   /** The technician's note in plain words, as the server wrote it for the customer; null for none. */
   readonly explanation: string | null;
+  /** Where the warranty claim that has the phone in the store now is followed; null for none. */
+  readonly claimPath: string | null;
   /** Changes of step, newest first. */
   readonly steps: readonly {
     readonly key: string;
@@ -113,6 +116,11 @@ function awaitsPrice(status: PublicRepairStatus): boolean {
   return status.status === 'repaired' && status.pendingPrices.length > 0;
 }
 
+/** Repaired, but not to be fetched without a word with the store first. */
+function heldBack(status: PublicRepairStatus): boolean {
+  return awaitsPrice(status) || (status.status === 'repaired' && status.contactFirst === true);
+}
+
 function reasonLine(status: PublicRepairStatus): string | null {
   // A page still open from before a server update may be sent a reason it does not know.
   const reason = UNREPAIRABLE_REASONS.find((one) => one === status.unrepairableReason);
@@ -136,6 +144,7 @@ function statusHint(status: PublicRepairStatus, now: number): string | null {
           );
     case 'repaired': {
       if (awaitsPrice(status)) return tn('repair.customerPage.hint.priceFirst');
+      if (status.contactFirst === true) return tn('repair.customerPage.hint.contactFirst');
       const due = status.money.total - status.money.paid;
       return due > 0
         ? tn('repair.customerPage.hint.readyDue', { amount: formatMoney(due) })
@@ -143,11 +152,19 @@ function statusHint(status: PublicRepairStatus, now: number): string | null {
     }
     case 'cancelled':
     case 'unrepairable':
-      return tn('repair.customerPage.hint.cancelled');
-    case 'returned':
-      return status.returnedAt === null
+      return tn(
+        status.contactFirst === true
+          ? 'repair.customerPage.hint.contactFirst'
+          : 'repair.customerPage.hint.cancelled',
+      );
+    case 'returned': {
+      // The day it last went home; the warranty counts from the first (`returnedAt`).
+      const at = status.steps.filter(({ step }) => step === 'returned').at(-1)?.at;
+      const last = at ?? status.returnedAt;
+      return last === null
         ? null
-        : tn('repair.customerPage.hint.returned', { date: paperDate(status.returnedAt) });
+        : tn('repair.customerPage.hint.returned', { date: paperDate(last) });
+    }
     case 'released':
       return tn('repair.customerPage.hint.released');
     case 'lost':
@@ -223,18 +240,19 @@ export function customerPageView(
     reference: tn('repair.customerPage.reference', { number: status.ticketNumber }),
     device: status.device,
     claim: status.warrantyClaim === true ? tn('repair.customerPage.claim') : null,
-    status: awaitsPrice(status)
+    status: heldBack(status)
       ? tn('repair.customerPage.step.finished')
       : tn(STEP_KEY[status.status]),
-    tone: awaitsPrice(status) ? 'warning' : STEP_TONE[status.status],
+    tone: heldBack(status) ? 'warning' : STEP_TONE[status.status],
     statusHint: statusHint(status, now),
     reason: reasonLine(status),
     explanation: status.explanation?.trim() || null,
+    claimPath: status.claimCode == null ? null : `${STATUS_PATH_PREFIX}${status.claimCode}`,
     steps: status.steps
       .map((step, index) => ({
         key: `${step.step}-${String(index)}`,
         title: tn(
-          awaitsPrice(status) && step.step === 'repaired'
+          heldBack(status) && step.step === 'repaired'
             ? 'repair.customerPage.step.finished'
             : STEP_KEY[step.step],
         ),

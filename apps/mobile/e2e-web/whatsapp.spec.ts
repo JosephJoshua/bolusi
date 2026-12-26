@@ -37,6 +37,8 @@ test('intake asks before anything is sent automatically', async ({ page }) => {
     .click();
   await shoot('intake-yes');
   await tap(page, 'repair.intake.primary');
+  // The name is on file under another number: asked once, before a second customer is made.
+  await tap(page, 'repair.intake.customer.notSame');
   await expect(page.getByTestId('repair.intake.device.model.field')).toBeVisible();
 });
 

@@ -330,7 +330,9 @@
     "tendered": "The cash is short. For a part payment, change the amount.",
     "reference": "Enter the approval code from the EDC slip.",
     "waitQr": "Wait for the customer to pay the QR.",
-    "several": "{count} bills: {labels}"
+    "several": "{count} bills: {labels}",
+    "changed": "The bill changed. Unpaid now: {amount}. Check the amount again.",
+    "settled": "This bill is already paid."
   },
   "discard": {
     "title": "Leave without saving?",

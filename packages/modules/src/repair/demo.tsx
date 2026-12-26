@@ -16,6 +16,7 @@ import {
 import { awaitedPart } from './awaited-part.js';
 import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
 import { warrantyUntil } from './intake-options.js';
+import { phoneOf } from '../shared/same-customer.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { standsKey } from '../pay/stands-flags.js';
 import {
@@ -81,6 +82,7 @@ import {
 } from '../money/constants.js';
 import {
   DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+  DEMO_REFUNDED_FOR_REFUSED_ID,
   DEMO_REFUNDED_UNHEARD_ID,
   DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
@@ -114,8 +116,9 @@ import {
   type UnrepairableReason,
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
-import { replacedPayment, sortedSkills } from './commands.js';
-import { normalizePhone, recordedAs } from './contact.js';
+import { sortedSkills } from './commands.js';
+import { downPaymentFix, downPaymentFixRefusal } from './down-payment-fix.js';
+import { imeiInvalid, normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoApprovalKinds } from './demo-approval-kinds.js';
@@ -564,6 +567,13 @@ function line(
   };
 }
 
+/** Each demo phone's own valid IMEI, made from its servisan's number. */
+function demoImei(ticketNumber: string): string {
+  const body = `35678910${ticketNumber.replace(/\D/g, '').slice(-6).padStart(6, '0')}`;
+  const check = [...'0123456789'].find((digit) => !imeiInvalid(body + digit));
+  return `${body}${check ?? '0'}`;
+}
+
 function ticket(spec: {
   id: string;
   number: string;
@@ -614,7 +624,7 @@ function ticket(spec: {
     deviceBrand: spec.brand,
     deviceModel: spec.model,
     deviceColor: spec.color,
-    deviceImei: '356789104455660',
+    deviceImei: demoImei(spec.number),
     complaint: spec.complaint,
     outcome: spec.outcome,
     location: spec.location ?? 'in_store',
@@ -686,15 +696,20 @@ function ticket(spec: {
         : spec.returnedHoursAgo === undefined
           ? createdAt + 40 * HOUR
           : HARNESS_NOW - spec.returnedHoursAgo * HOUR,
+    keptCustomerId: spec.customerId ?? `c-${spec.id}`,
+    handedOverAt: null,
+    paymentsReadable: true,
     downPayment: spec.downPayment ?? null,
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
     outsideJobs: [],
     storeJob: null,
+    strayStoreJob: null,
     forStore: null,
     refunds: spec.refunds ?? [],
     deposit: null,
     bill: null,
+    downPaymentSettled: false,
     givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
@@ -1884,20 +1899,25 @@ export function demoRepairRuntime(
       .reduce((sum, e) => sum + e.amount, 0);
     return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
   };
+  /** As getTicket reads it: when the phone last went home. */
+  const handedOverAt = (t: TicketDetailRow): number | null =>
+    t.location === 'returned'
+      ? (t.events.filter((e) => e.kind === REPAIR_OP.deviceReturned).at(-1)?.at ?? t.returnedAt)
+      : null;
   /** As getTicket reads it: when a phone taken home on bon is to be paid. */
   const ticketBill = (t: TicketDetailRow): TicketDetailRow['bill'] => {
     if (!permitted.has(M.read)) return null;
-    const charged = ledger
-      .documentMoney(t.id)
-      ?.entries.find((e) => e.kind === 'charge_recorded')?.createdAt;
+    const charged = ledger.documentMoney(t.id)?.entries.some((e) => e.kind === 'charge_recorded');
     const terms = salesDemo?.handoverBon(t.customerId, t.id);
+    const since = handedOverAt(t);
     const onBon =
       t.location === 'returned' &&
       amountOwed(t) > (t.downPayment ?? 0) &&
-      charged !== undefined &&
+      charged &&
+      since !== null &&
       terms !== undefined &&
       terms.bonLimit > 0;
-    return { dueAt: onBon ? bonDueAt(charged, terms.bonDays) : null };
+    return { dueAt: onBon ? bonDueAt(since, terms.bonDays) : null };
   };
   /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
   const claimPartTaken =
@@ -1915,9 +1935,16 @@ export function demoRepairRuntime(
     return {
       ...t,
       ...summary(t),
+      keptCustomerId: keptOf(t.customerId),
       photos: [...t.photos].sort((a, b) => (a.slot < b.slot ? -1 : 1)),
       deposit: ticketDeposit(t),
       bill: ticketBill(t),
+      handedOverAt: handedOverAt(t),
+      downPaymentSettled:
+        permitted.has(M.read) &&
+        (ledger.documentMoney(t.id)?.entries ?? []).some(
+          (e) => e.kind === 'charge_recorded' || e.kind === 'refund_paid',
+        ),
       claimOf:
         claimed === undefined
           ? null
@@ -2046,6 +2073,17 @@ export function demoRepairRuntime(
     }
     return ticketIndex.index;
   };
+  /** Its customer as the record they are kept under names them, with a number of any of theirs. */
+  const contactOf = (
+    t: TicketDetailRow,
+  ): Pick<TicketDetailRow, 'customerName' | 'customerPhone'> => {
+    const { customerName, customerPhone } = t;
+    const records = recordsOf(t.customerId);
+    if (records.length === 1) return { customerName, customerPhone };
+    const known = people();
+    const mine = records.flatMap((id) => known.get(id) ?? []);
+    return { customerName: mine[0]?.name ?? customerName, customerPhone: phoneOf(mine) };
+  };
   /** A servisan as a list shows it, without what only its page reads. */
   const summary = (t: TicketDetailRow): TicketSummaryRow => {
     const seesMoney = permitted.has(M.read);
@@ -2053,8 +2091,7 @@ export function demoRepairRuntime(
       id: t.id,
       ticketNumber: t.ticketNumber,
       customerId: t.customerId,
-      customerName: t.customerName,
-      customerPhone: t.customerPhone,
+      ...contactOf(t),
       deviceBrand: t.deviceBrand,
       deviceModel: t.deviceModel,
       deviceColor: t.deviceColor,
@@ -2080,6 +2117,7 @@ export function demoRepairRuntime(
       cancelledBy: t.cancelledBy,
       cancelledByName: t.cancelledByName,
       cancelledAt: t.cancelledAt,
+      paymentsReadable: seesMoney,
       downPayment: seesMoney ? t.downPayment : null,
       reduced: seesMoney ? t.reduced : 0,
       readyAt: t.readyAt,
@@ -2153,6 +2191,7 @@ export function demoRepairRuntime(
           (t.customerPhone !== null &&
             ((t.failedMessage !== null && t.readyAt === null) ||
               (t.readyAt !== null &&
+                t.missingSince === null &&
                 t.readyAt >= pickupDue.readyFrom &&
                 t.readyAt < pickupDue.readyBefore &&
                 (t.failedMessage !== null ||
@@ -2331,7 +2370,7 @@ export function demoRepairRuntime(
         tickets
           .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
           .flatMap((t) =>
-            t.outsideJobs.map(({ id, technician, backAt, price, theirBill }) => {
+            t.outsideJobs.map(({ id, technician, backAt, price, theirBill, lost }) => {
               const money = { price, paid: ledger.paidOnOutsideJob(id) };
               return {
                 id,
@@ -2344,6 +2383,7 @@ export function demoRepairRuntime(
                 deviceModel: t.deviceModel,
                 stage: outsideJobStage(money),
                 theirBill,
+                lost,
               };
             }),
           )
@@ -2653,6 +2693,7 @@ export function demoRepairRuntime(
         givenBack: [],
         deposit: null,
         bill: null,
+        downPaymentSettled: false,
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: clock.tick() }),
         ),
@@ -3132,38 +3173,51 @@ export function demoRepairRuntime(
       demoStep('correctDownPayment', t);
       const amount = Number(input['amount']);
       const recorded = t.downPayment ?? 0;
-      const live = (ledger.documentMoney(t.id)?.entries ?? []).filter(
-        (e) => e.kind === 'payment_received' && e.voidedAt === null,
-      );
-      const account = String(input['account'] ?? live[0]?.account ?? CASH_ACCOUNT);
-      const reference = (input['reference'] ?? live[0]?.reference ?? null) as string | null;
-      const taken = amount > recorded ? amount - recorded : amount;
+      const entries = ledger.documentMoney(t.id)?.entries ?? [];
+      const live = entries.filter((e) => e.kind === 'payment_received' && e.voidedAt === null);
+      const said = input['account'] as string | undefined;
+      const fix = downPaymentFix(live, { amount, account: said });
+      const refused = downPaymentFixRefusal(fix, {
+        charged: ledger.documentMoney(t.id)?.charged ?? 0,
+        refunded: entries.some((e) => e.kind === 'refund_paid'),
+      });
+      if (refused !== null) throw REPAIR_REFUSALS.refuse(refused);
+      const paying =
+        fix.kind === 'add'
+          ? { ...fix, replaces: null }
+          : fix.kind === 'replace'
+            ? fix.paying
+            : null;
+      const voiding = fix.kind === 'replace' ? fix.voiding : [];
       // Recorded again in place of what was taken, which goes back to the Titipan it came from.
-      const freed =
-        amount > recorded
-          ? 0
-          : live
-              .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
-              .reduce((sum, e) => sum + e.amount, 0);
-      if (taken > 0) {
-        ledger.judgePayments([{ account, amount: taken, reference }], t.customerId, freed);
+      const freed = voiding
+        .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
+        .reduce((sum, e) => sum + e.amount, 0);
+      const account = paying?.account ?? CASH_ACCOUNT;
+      const reference = (
+        live.length > 1 && paying?.replaces != null
+          ? paying.replaces.reference
+          : (input['reference'] ?? live[0]?.reference ?? null)
+      ) as string | null;
+      if (paying !== null) {
+        ledger.judgePayments([{ account, amount: paying.amount, reference }], t.customerId, freed);
       }
       if (t.quoteTotal > 0 && amount > t.quoteTotal) {
         throw MONEY_REFUSALS.refuse('aboveOwed', { code: 'VALIDATION_FAILED' });
       }
       if (amount < recorded) {
-        const replaces = amount > 0 ? replacedPayment(live, account)?.id : undefined;
+        const replaces = paying?.replaces?.id;
         ledger.voidPayments({
           documentId: t.id,
-          ids: live.map((entry) => entry.id),
+          ids: voiding.map((entry) => entry.id),
           reason: String(input['reason']),
-          ...(replaces === undefined ? {} : { paying: { replaces, amount } }),
+          ...(replaces === undefined ? {} : { paying: { replaces, amount: paying!.amount } }),
           pay: () => {
-            if (amount > 0) takePayment(t, account, amount, replaces);
+            if (paying !== null) takePayment(t, account, paying.amount, replaces);
           },
         });
-      } else {
-        takePayment(t, account, taken);
+      } else if (paying !== null) {
+        takePayment(t, account, paying.amount);
       }
       return paid(t.id, amount > 0 ? amount : null);
     },
@@ -3379,6 +3433,7 @@ export function demoRepairRuntime(
               backAt: clock.tick(),
               price,
               theirBill: t.storeJob !== null && t.storeJob.price !== null,
+              lost: false,
             },
           ],
         },
@@ -3413,7 +3468,25 @@ export function demoRepairRuntime(
       return update(
         t.id,
         'repair.device_lost',
-        { location: 'lost', storeJob: null },
+        {
+          location: 'lost',
+          storeJob: null,
+          // What the other store billed stays owed, though the phone never comes back.
+          outsideJobs:
+            t.storeJob === null || t.storeJob.price === null
+              ? t.outsideJobs
+              : [
+                  ...t.outsideJobs,
+                  {
+                    id: t.storeJob.id,
+                    technician: t.outTo ?? '',
+                    backAt: t.storeJob.returnedAt ?? clock.tick(),
+                    price: t.storeJob.price,
+                    theirBill: true,
+                    lost: true,
+                  },
+                ],
+        },
         typeof settlement === 'string'
           ? { reason: String(input['reason']), settlement }
           : { reason: String(input['reason']) },
@@ -3991,7 +4064,9 @@ export function demoRepairRuntime(
     const result = await ledger.run(name, input);
     const document = input['document'] as { readonly id: string } | undefined;
     if (document !== undefined) syncTicketMoney(document.id);
-    else if (name === 'voidPayment') tickets.forEach((t) => syncTicketMoney(t.id));
+    // Voiding names the payment, and paying several debts names each inside its receipts.
+    else if (name === 'voidPayment' || name === 'receiveDebts')
+      tickets.forEach((t) => syncTicketMoney(t.id));
     notify();
     return result;
   }
@@ -4080,6 +4155,13 @@ export function demoRepairRuntime(
         entryId: DEMO_REFUNDED_UNHEARD_ID,
         detectedAt: now - 15 * 60 * 60 * 1000,
         conflictKey: MONEY_CONFLICT_KEY.refundedUnheard,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A DP handed back for a cancel the server refused.
+      {
+        entryId: DEMO_REFUNDED_FOR_REFUSED_ID,
+        detectedAt: now - 14 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.refundedForRefused,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.

@@ -293,6 +293,16 @@ test('the same phone takes the work photos, and the customer signs on it turned 
     ['markRepaired', 'Selesai dikerjakan'],
   ] as const) {
     await pc.getByTestId(`repair.desk.ticket.action.${action}`).click();
+    if (action === 'markRepaired') {
+      // Taken in without a repair type, which its warranty goes by: asked for before it is finished.
+      const types = pc.getByTestId('repair.desk.repairTypes');
+      await expect(types).toContainText('Jenis servisan');
+      await shoot(pc, {
+        path: join(import.meta.dirname, 'artifacts', 'unrepairable', 'types-first.png'),
+      });
+      await types.getByText('Buka kunci / akun').click();
+      await types.getByTestId('repair.desk.repairTypes.submit').click();
+    }
     const dialog = pc.getByRole('dialog');
     await dialog
       .getByRole('button', { name: /Ambil foto/ })

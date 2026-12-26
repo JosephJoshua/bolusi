@@ -4,8 +4,12 @@ import moneyId from '../src/money/i18n/id.json' with { type: 'json' };
 import { initI18n, keepCodeWhole } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
+import { MONEY_PERMISSION } from '../src/money/constants.js';
+import enMoneyCatalog from '../src/money/i18n/en.json' with { type: 'json' };
+import idMoneyCatalog from '../src/money/i18n/id.json' with { type: 'json' };
 import {
   customerBill,
+  owedBackLine,
   owedLine,
   theirDebts,
   type CustomerDebt,
@@ -18,6 +22,7 @@ beforeAll(() => {
   initI18n({ locale: 'id' });
   registerMoneyCatalog({ id: moneyId, en: moneyEn });
   registerSalesCatalog({ id: idCatalog, en: enCatalog });
+  registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
 });
 
 const DAY = 86_400_000;
@@ -133,5 +138,38 @@ describe('a customer debt as their page lists it', () => {
     expect(lines[3]).toBe('- Kekurangan titipan: Rp 50.000');
     expect(lines[4]).toBe('Total: Rp 150.000');
     expect(lines[5]).toBe('Transfer ke BCA\u00a01234567890 a.n.\u00a0Bolusi Cell');
+  });
+});
+
+describe('money the store owes a customer back', () => {
+  const credit = debt({
+    documentKind: 'repair.ticket',
+    documentLabel: 'K7Q-0010',
+    balance: -150_000,
+  });
+  const may =
+    (...held: string[]) =>
+    (id: string) =>
+      held.includes(id);
+
+  test('opens giving it back in Kas for who may, and only the board for who may not', () => {
+    const line = owedBackLine(credit, may(MONEY_PERMISSION.receive));
+    expect(line).toMatchObject({
+      label: `Servisan ${keepCodeWhole('K7Q-0010')}`,
+      amount: 150_000,
+      note: null,
+      inKas: { kind: 'refund', target: { document: { id: 'd', label: 'K7Q-0010' } } },
+    });
+    expect(owedBackLine(credit, may()).inKas).toBeNull();
+  });
+
+  test('waits for an owner while its payment may be recorded twice', () => {
+    const twice = { ...credit, awaiting: 'paidTwice' as const };
+    const line = owedBackLine(twice, may(MONEY_PERMISSION.receive));
+    expect(line.note).toContain('dua kali');
+    expect(line.inKas).toBeNull();
+    expect(
+      owedBackLine(twice, may(MONEY_PERMISSION.receive, MONEY_PERMISSION.refund)).inKas,
+    ).not.toBeNull();
   });
 });

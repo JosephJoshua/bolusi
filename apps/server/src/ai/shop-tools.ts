@@ -172,7 +172,7 @@ function jobEntry(
     facts: facts(
       `Servisan ${job.ticketNumber}`,
       `${job.deviceBrand} ${job.deviceModel}`.trim(),
-      `HP kembali ${shortDay(job.backAt, now)}`,
+      `${job.lost ? 'Diserahkan' : 'HP kembali'} ${shortDay(job.backAt, now)}`,
     ),
     figures: [
       ...(job.price === null ? [] : [figure('Biaya', job.price)]),

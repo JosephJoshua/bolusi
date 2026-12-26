@@ -26,6 +26,7 @@ import {
   MONEY_OP,
   MONEY_PERMISSION,
 } from '@bolusi/modules/money';
+import { REPAIR_DOCUMENT_KIND, REPAIR_OP } from '@bolusi/modules/repair';
 import { GENESIS_OP_TYPE } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
@@ -150,6 +151,63 @@ export const MONEY_REFUNDED_TWICE: InvariantCheck = {
   severity: 'significant',
   locks: true,
   fires: (db, op) => repeatsUnheard(db, op, otherRefundsOf),
+};
+
+/** How far apart the server hears the steps a device sends together, over a slow connection. */
+const SAME_PUSH_MS = 60_000;
+
+/**
+ * Whether the server refused the cancel or the handover this refund was given back for, and the
+ * servisan does not read as cancelled and gone by another way. Of the same device, and refused only
+ * after the refund was made: once a device is told of a refusal, what it gives back is a new choice.
+ */
+async function givenBackForRefused(db: TenantDb, op: SignedOperation): Promise<boolean> {
+  const { document } = op.payload as { document?: { kind?: string; id?: string } };
+  if (document?.kind !== REPAIR_DOCUMENT_KIND || document.id === undefined) return false;
+  const ticket = await db
+    .selectFrom('repairTickets')
+    .select(['outcome', 'location'])
+    .where('id', '=', document.id)
+    .where('storeId', '=', op.storeId)
+    .executeTakeFirst();
+  if (ticket === undefined) return false;
+  const missing = [
+    ...(ticket.outcome === 'cancelled'
+      ? []
+      : [REPAIR_OP.ticketCancelled, REPAIR_OP.unrepairableMarked]),
+    ...(ticket.location === 'in_store' ? [REPAIR_OP.deviceReturned] : []),
+  ];
+  if (missing.length === 0) return false;
+  const logged = await db
+    .selectFrom('operations')
+    .select('receivedAt')
+    .where('id', '=', op.id)
+    .executeTakeFirst();
+  // A phone whose clock runs ahead dates the refund after the refusal of the step it came with.
+  const made = Math.min(op.timestamp, Number(logged?.receivedAt ?? op.timestamp) - SAME_PUSH_MS);
+  const refused = await db
+    .selectFrom('refusedOperations')
+    .select('id')
+    .where('deviceId', '=', op.deviceId)
+    .where('entityId', '=', document.id)
+    .where('type', 'in', missing)
+    .where('code', '!=', 'DUPLICATE')
+    .where('receivedAt', '>=', String(made))
+    .executeTakeFirst();
+  return refused !== undefined;
+}
+
+/**
+ * `money:refunded_for_refused`: money given back offline at a cancel or a handover that another
+ * device's change made the server refuse. The cash has gone, and most likely the phone too, while
+ * the servisan still reads open; its author alone is told of a refusal, so an owner is told here.
+ */
+export const MONEY_REFUNDED_FOR_REFUSED: InvariantCheck = {
+  name: 'money:refunded_for_refused',
+  appliesTo: [MONEY_OP.refundPaid],
+  conflictKey: MONEY_CONFLICT_KEY.refundedForRefused,
+  severity: 'significant',
+  fires: givenBackForRefused,
 };
 
 /** The count after `op`'s that came in first and now shows less of a difference than `op`'s did. */

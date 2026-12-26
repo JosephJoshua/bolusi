@@ -14,6 +14,7 @@ import type { z } from 'zod';
 import {
   defineRefusals,
   isUnheard,
+  knownFrom,
   refuseUnlessUnheard,
   type DomainError,
   type OpRule,
@@ -50,6 +51,8 @@ import {
   needsOwnershipVideo,
   DEFAULT_INTAKE_OPTIONS,
   gradeOf,
+  hiddenAfterSave,
+  listAfterSave,
   recordedOption,
   storeIntakeOptions,
   warrantyUntil,
@@ -57,6 +60,7 @@ import {
   type IntakeOptionList,
   type IntakeOptionSettings,
   type RecordedRepairType,
+  type SavedList,
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
 import { removedAccessories } from './applier.js';
@@ -128,7 +132,7 @@ import { openStoreJob, storeJobHere, storeJobPrice } from './store-jobs.js';
 import { statusCodeFor } from './status-link.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
-import { sameCustomerSql } from '../shared/same-customer.js';
+import { customerRecords, sameCustomerSql } from '../shared/same-customer.js';
 
 type Rule = OpRule<RepairDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -172,6 +176,10 @@ export const REPAIR_REFUSALS = defineRefusals(
     'customerAgreementMismatch',
     'downPaymentAboveTotal',
     'downPaymentRecorded',
+    'downPaymentRefunded',
+    'downPaymentCharged',
+    'downPaymentMethodUnsaid',
+    'downPaymentMethodShort',
     'repairTypesNotYours',
     'claimNotReturned',
     'claimOfClaim',
@@ -232,6 +240,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'followUpAlreadySent',
     'released',
     'notUncollected',
+    'otherStorePhone',
     'lost',
     'outside',
     'notOutside',
@@ -269,6 +278,9 @@ export const REPAIR_REFUSALS = defineRefusals(
     'nothingChanged',
     'returned',
     'downPaymentRefunded',
+    'downPaymentCharged',
+    'downPaymentMethodUnsaid',
+    'downPaymentMethodShort',
     'undoChangedSince',
     'closedDownPayment',
     'bookingClosed',
@@ -462,7 +474,8 @@ export async function pricedWithoutRepairType(db: Db, op: SignedOperation): Prom
  * servisan was finished and the fee is below its price. The owners' list of cancels flags only a fee
  * unlike the one recorded beside it, and the device writing the cancel names that one. Not refused,
  * since a phone without internet may honestly have known older fees or not known work started; the
- * server flags it for an owner in Perlu dicek. Read after the push is folded.
+ * server flags it for an owner in Perlu dicek. The same for a phone given back as beyond repair below
+ * the store's fee for it. Read after the push is folded.
  */
 export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<boolean> {
   const row = await db
@@ -507,6 +520,8 @@ export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<b
     },
     inForce,
   );
+  // Beyond repair it costs the store's fee, finished once before or not.
+  if (op.type === REPAIR_OP.unrepairableMarked) return charged < standard;
   const base = cancelBase({
     standard,
     finished: await finishedOf(db, op, ticket),
@@ -1120,16 +1135,20 @@ async function listVersions(
   list: IntakeOptionList,
   current: readonly IntakeOption[],
 ): Promise<(readonly IntakeOption[])[]> {
-  const saved = await pastPayloads<{ list: string; items: IntakeOption[] }>(
-    db,
-    REPAIR_OP.intakeOptionsChanged,
-    op.tenantId,
-  );
-  return [
-    DEFAULT_INTAKE_OPTIONS[list],
-    ...saved.filter((payload) => payload.list === list).map((payload) => payload.items),
-    current,
-  ];
+  const saved = (
+    await pastPayloads<{ list: string } & SavedList>(
+      db,
+      REPAIR_OP.intakeOptionsChanged,
+      op.tenantId,
+    )
+  ).filter((payload) => payload.list === list);
+  // Each save as its own device had it, and as every device had it once the saves met.
+  let met: readonly IntakeOption[] | null = null;
+  const versions = saved.flatMap((payload) => {
+    met = listAfterSave(list, payload, met);
+    return [payload.items, met];
+  });
+  return [DEFAULT_INTAKE_OPTIONS[list], ...versions, current];
 }
 
 /** Every version of the franchise lists a repair type's terms are judged against. */
@@ -1222,14 +1241,20 @@ async function requireIntakePhotos(
 ): Promise<void> {
   const taken = new Set(slots);
   const angles = await listVersions(db, op, 'photoAngles', settings.lists.photoAngles);
-  const hidden = await pastPayloads<{ list: string; hidden: string[] }>(
-    db,
-    REPAIR_OP.storeIntakeOptionsChanged,
-    storeOf(op),
-  );
+  const hidden = (
+    await pastPayloads<{ list: string; hidden: string[]; before?: string[] }>(
+      db,
+      REPAIR_OP.storeIntakeOptionsChanged,
+      storeOf(op),
+    )
+  ).filter((payload) => payload.list === 'photoAngles');
+  let met: readonly string[] = [];
   const hiddenVersions = [
     [],
-    ...hidden.filter((payload) => payload.list === 'photoAngles').map((payload) => payload.hidden),
+    ...hidden.flatMap((payload) => {
+      met = hiddenAfterSave(payload, met);
+      return [payload.hidden, met];
+    }),
     settings.hidden.photoAngles,
   ];
   const covered = angles.some((photoAngles) =>
@@ -2219,14 +2244,7 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
   if (
     freeHandoverNeedsOwner(ticket) &&
     !(await ctx.holdsPermission(op.userId, REPAIR_PERMISSION.warrantyException)) &&
-    // Or an owner's approved "Serah terima gratis", for the servisan as it stands now.
-    (await approvedPermit(ctx.db as unknown as Kysely<never>, {
-      tenantId: op.tenantId,
-      storeId: storeOf(op),
-      kind: REPAIR_APPROVAL_KIND.freeHandover,
-      targetId: op.entityId,
-      basis: (await ticketApprovalBasis(db, op)) ?? '',
-    })) === null
+    !(await freeHandoverPermitted(op, ctx))
   ) {
     throw refuse('freeHandoverOwnerOnly', {
       code: 'PERMISSION_DENIED',
@@ -2241,6 +2259,38 @@ export const deviceReturnedRule: Rule = async (op, ctx) => {
 };
 
 /**
+ * Whether an owner's approved "Serah terima gratis" lets this phone go: one for the servisan as it
+ * stands now, worth at least what the list asks for its repairs, so one approved before a repair was
+ * added or the phone changed no longer does. A list price the op's device had not heard of counts as
+ * it stood when it last knew.
+ */
+async function freeHandoverPermitted(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+): Promise<boolean> {
+  const permit = await approvedPermit(ctx.db as unknown as Kysely<never>, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    kind: REPAIR_APPROVAL_KIND.freeHandover,
+    targetId: op.entityId,
+    basis: (await ticketApprovalBasis(ctx.db, op)) ?? '',
+  });
+  if (permit === null) return false;
+  if (permit >= ((await freeHandoverListPrice(ctx.db, op)) ?? 0)) return true;
+  const { device, types } = await listedRepairs(ctx.db, op);
+  const rows = await pricesForModels({ db: ctx.db, tenantId: op.tenantId, storeId: storeOf(op) }, [
+    device,
+  ]);
+  const since = await knownFrom(
+    op,
+    ctx,
+    [REPAIR_OP.priceSaved, REPAIR_OP.storePricesSet],
+    [storeOf(op), ...rows.map((row) => row.id)],
+  );
+  return permit >= (await listFloorAt(ctx.db, op, device, types, since));
+}
+
+/**
  * Lepas HP (owner decision 2026-12-01): an owner lets go of a finished phone nobody collected, once
  * it has waited the store's days (the "Belum diambil" flag). The time is the earlier of the signing
  * phone's clock and the server's, so a clock set forward cannot make a phone wait long enough.
@@ -2250,7 +2300,17 @@ export const deviceReleasedRule: Rule = async (op, ctx) => {
   const at = Math.min(op.timestamp, ctx.receivedAt ?? op.timestamp);
   const days = await storeUncollectedDays(ctx.db, { tenantId: op.tenantId, storeId: storeOf(op) });
   // The same line the board's "Belum diambil" draws (flows.ts `uncollectedDays`).
-  requireStep(ticket, 'release', { ...ticket, waitedFrom: uncollectedBefore(days, at) }, op.type);
+  const forStore = await storeJobHere(ctx.db, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    ticketId: ticket.id,
+  });
+  requireStep(
+    ticket,
+    'release',
+    { ...ticket, forStore, waitedFrom: uncollectedBefore(days, at) },
+    op.type,
+  );
 };
 
 /**
@@ -2296,21 +2356,17 @@ export const deviceCameBackRule: Rule = async (op, ctx) => {
     throw outsideNotYours(op);
   }
   // Back from another store it says which job of theirs, so their bill is what it costs.
+  const at = { tenantId: op.tenantId, storeId: storeOf(op), ticketId: op.entityId };
   const out = again ?? {
     trip: openTrip(await tripsOf(db, op))?.id,
     from: ticket.outTo,
-    storeJobId:
-      (
-        await openStoreJob(db, {
-          tenantId: op.tenantId,
-          storeId: storeOf(op),
-          ticketId: op.entityId,
-        })
-      )?.id ?? null,
+    storeJobId: (await openStoreJob(db, at, ticket.outAt))?.id ?? null,
   };
+  const named = storeJobId ?? null;
   if (
     (from !== undefined && from !== out.from) ||
-    (storeJobId ?? null) !== out.storeJobId ||
+    // An older app names the job still open whoever has the phone.
+    (named !== out.storeJobId && (named === null || named !== (await openStoreJob(db, at))?.id)) ||
     (trip !== undefined && trip !== out.trip)
   ) {
     throw refuse('outsideOther', {
@@ -2491,7 +2547,9 @@ export const storeJobSentRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(db, { ...op, entityId: payload.ticketId });
   const out = { tenantId: op.tenantId, storeId: storeOf(op), ticketId: ticket.id };
   if (
-    ticket.outAt === null ||
+    // Its own trip, recorded in the same step: when the server refused that one, another device's
+    // trip has the phone, with someone else.
+    ticket.outAt !== op.timestamp ||
     ticket.ticketNumber !== payload.ticketNumber ||
     // Before v2 it said nothing of a claim.
     (op.schemaVersion >= 2 && payload.claimOf !== ticket.claimOfTicketId) ||
@@ -2898,7 +2956,8 @@ export const changeRevertedRule: Rule = async (op, { db, holdsPermission }) => {
  * model and IMEI stay as they are. A correction says what changed; moving the servisan to another
  * customer is a correction too, and like the rest it ends at pickup.
  */
-export const ticketDetailsCorrectedRule: Rule = async (op, { db }) => {
+export const ticketDetailsCorrectedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'correct', ticket, op.type);
   const payload = payloadOf<Payload<typeof ticketDetailsCorrectedPayload>>(op);
@@ -2933,16 +2992,41 @@ export const ticketDetailsCorrectedRule: Rule = async (op, { db }) => {
         details: { field: 'customer', issue: 'not the customer it moves to' },
       });
     }
+    // Its "before" is the servisan's own customer, as their record reads: a move never hides whose
+    // servisan it was. Another device may have moved it or renamed them since this one heard.
+    const { customerOf, customerWas } = payload;
+    if (customerOf !== undefined) {
+      const from = refuse('customerMismatch', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'customerOf', issue: 'not the customer it moves from' },
+      });
+      if (customerOf !== ticket.customerId) await refuseUnlessUnheard(ctx, from, [op.entityId]);
+      if (!(await customerExists(db, op, customerOf))) {
+        throw notFound(REPAIR_CUSTOMER_ENTITY, customerOf);
+      }
+      // A servisan of joined records reads as the one kept (`customerContact`).
+      const records = [...(await customerRecords(db, storeOf(op))).all(customerOf)];
+      const read = await db
+        .selectFrom('repairCustomers')
+        .select(['name', 'phone'])
+        .where('storeId', '=', storeOf(op))
+        .where('id', 'in', records)
+        .execute();
+      if (
+        !read.some((row) => row.name === customerWas?.name) ||
+        !read.some((row) => row.phone === customerWas?.phone)
+      ) {
+        await refuseUnlessUnheard(ctx, from, records);
+      }
+    }
   } else if (payload.customer !== undefined) {
-    // Without a move the servisan's customer is renamed in place, under the same rule as a rename.
-    const row = await db
-      .selectFrom('repairTickets')
-      .select('customerId')
-      .where('id', '=', op.entityId)
-      .where('tenantId', '=', op.tenantId)
-      .where('storeId', '=', storeOf(op))
-      .executeTakeFirstOrThrow();
-    await requireRenamable(db, op, row.customerId);
+    // Without a move their own customer is renamed in place, under the same rule as a rename: the
+    // one named, whoever the servisan has moved to on another device meanwhile.
+    const customerId = payload.customerOf ?? ticket.customerId;
+    if (!(await customerExists(db, op, customerId))) {
+      throw notFound(REPAIR_CUSTOMER_ENTITY, customerId);
+    }
+    await requireRenamable(db, op, customerId);
   }
   const lockedPhone = ticket.claimOfTicketId !== null || handedOver;
   if (lockedPhone && payload.device !== undefined) {
@@ -3095,6 +3179,16 @@ export async function freeHandoverListPrice(db: Db, ref: TicketRef): Promise<num
   if (ticket === undefined || ticket.location !== 'in_store' || !freeHandoverNeedsOwner(ticket)) {
     return null;
   }
+  const { device, types } = await listedRepairs(db, ref);
+  if (types.length === 0) return 0;
+  const rows = await pricesForModels({ db, tenantId: ref.tenantId, storeId: storeOf(ref) }, [
+    device,
+  ]);
+  return types.reduce((sum, type) => sum + (floorRow(rows, type)?.amount ?? 0), 0);
+}
+
+/** The phone and repairs of a servisan, as the price list is read for them. */
+async function listedRepairs(db: Db, ref: TicketRef) {
   const row = await db
     .selectFrom('repairTickets')
     .select(['deviceBrand', 'deviceModel', 'repairTypesJson'])
@@ -3102,12 +3196,10 @@ export async function freeHandoverListPrice(db: Db, ref: TicketRef): Promise<num
     .where('tenantId', '=', ref.tenantId)
     .where('storeId', '=', storeOf(ref))
     .executeTakeFirstOrThrow();
-  const types = JSON.parse(row.repairTypesJson) as RecordedRepairType[];
-  if (types.length === 0) return 0;
-  const rows = await pricesForModels({ db, tenantId: ref.tenantId, storeId: storeOf(ref) }, [
-    { brand: row.deviceBrand, model: row.deviceModel },
-  ]);
-  return types.reduce((sum, type) => sum + (floorRow(rows, type)?.amount ?? 0), 0);
+  return {
+    device: { brand: row.deviceBrand, model: row.deviceModel },
+    types: JSON.parse(row.repairTypesJson) as RecordedRepairType[],
+  };
 }
 
 /** One franchise list, written to the tenant's single options record and meeting the list rules. */

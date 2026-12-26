@@ -683,6 +683,32 @@ test('every servisan a technician gave up on waits for an owner, once', async ()
   expect(await flags(REPAIR_CONFLICT_KEY.unrepairable)).toEqual(waiting);
 });
 
+test('a phone given back as beyond repair below the store fee is flagged, at the fee it is not', async () => {
+  const s = await store(7412);
+  const set: OpSpec = {
+    ...fees(50_000, 100_000),
+    entityId: s.pc.storeId,
+    payload: { beforeWork: 50_000, afterWork: 100_000, unrepairable: 75_000 },
+  };
+  await s.pushAni([set]);
+  await s.pushPc(opened(s.pc));
+  await s.pushAni([
+    ticketOp('repair.ticket_claimed', { from: null }, 2),
+    ticketOp('repair.work_photos_added', { stage: 'before', photos: [photo(s.ani)] }),
+    ticketOp('repair.work_started', {}, 2),
+    ticketOp('repair.work_photos_added', { stage: 'after', photos: [photo(s.ani)] }),
+  ]);
+  const giveUp = (fee: number) =>
+    ticketOp('repair.unrepairable_marked', { reason: 'board', note: '', fee });
+  await s.pushAni([giveUp(75_000)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([]);
+  await s.pushBudi([ticketOp('repair.ticket_reopened', { reason: 'Coba lagi' }, 2)]);
+  const [low] = await s.pushAni([giveUp(0)]);
+  expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([
+    expect.objectContaining({ entityId: TICKET, opAId: low!.id }),
+  ]);
+});
+
 test('a finished servisan cancelled at its price is not flagged', async () => {
   const s = await store(7408);
   await s.pushAni([{ ...fees(50_000, 100_000), entityId: s.pc.storeId }]);
