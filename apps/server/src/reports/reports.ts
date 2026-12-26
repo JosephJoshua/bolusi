@@ -16,6 +16,7 @@ import {
   type ReportRow,
   type ReportTable,
 } from '@bolusi/schemas';
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import {
@@ -24,6 +25,7 @@ import {
   SYSTEM_ACCOUNT,
   type ProfitLine,
 } from '@bolusi/modules/money';
+import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
@@ -65,11 +67,12 @@ export { customersInDebt, customersOwing };
 /** The months closed, oldest first, as the month rule takes them. */
 const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
 import { stockReport } from './stock.js';
-import { keepsAllBooks, taxPayments, taxReport, taxSettings } from './tax.js';
+import { keepsAllBooks, readsAllBooks, taxPayments, taxReport, taxSettings } from './tax.js';
 import {
   DAY_MS,
   byStore,
   periodsOf,
+  wholeMonthsOf,
   permille,
   sumOf,
   tableOf,
@@ -409,6 +412,7 @@ function scopeOf(
   periods: { now: Period; before: Period },
   readable: (permission: string) => Promise<readonly string[]>,
   nowMs: number,
+  books: readonly string[] = [],
 ): ReportScope {
   return {
     storeIds: stores.map((store) => store.id),
@@ -416,6 +420,7 @@ function scopeOf(
     now: periods.now,
     before: periods.before,
     nowMs,
+    books: new Set(books),
     readable: async (permission) => {
       const set = new Set(await readable(permission));
       return new Set(stores.map((store) => store.id).filter((id) => set.has(id)));
@@ -706,8 +711,9 @@ export async function runReport(
   readable: (permission: string) => Promise<readonly string[]>,
   nowMs: number,
   today: string,
+  /** The stores whose books the person reads as an accountant does (`platform.read_books`). */
+  books: readonly string[] = [],
 ): Promise<ReportRes> {
-  const { now, before } = periodsOf(req.from, req.to);
   if (req.storeId !== undefined && !storeIds.includes(req.storeId)) {
     throw new ApiError('PERMISSION_DENIED');
   }
@@ -722,7 +728,11 @@ export async function runReport(
           .where('id', 'in', [...asked])
           .orderBy('name')
           .execute();
-  const scope = scopeOf(stores, { now, before }, readable, nowMs);
+  const payReaders = new Set(await readable(PAY_PERMISSION.read));
+  const payAsTotal = stores.some((store) => books.includes(store.id) && !payReaders.has(store.id));
+  const { from, to } = payAsTotal ? wholeMonthsOf(req.from, req.to, today) : req;
+  const { now, before } = periodsOf(from, to);
+  const scope = scopeOf(stores, { now, before }, readable, nowMs, books);
   const all = await allStoreIds(db);
   const closes = await standingCloses(db);
   const firstOpen = await firstOpenMonth(db, closes);
@@ -736,6 +746,7 @@ export async function runReport(
     beforeTo: before.to,
     stores: stores.map((store) => ({ id: store.id, name: store.name })),
     today,
+    opens: await opensRecords(scope),
     ...(req.open === undefined
       ? {
           tables:
@@ -754,7 +765,7 @@ export async function runReport(
     ...(req.report === 'accountant' ? await journalPart(db, scope, req.journal === true) : {}),
     ...(req.report === 'tax'
       ? {
-          tax: await taxPart(db, all, readable, now.to, today),
+          tax: await taxPart(db, all, readable, scope.books, now.to, today),
         }
       : {}),
     // A closed month keeps only these reports, so only they say whether it is closed.
@@ -764,16 +775,34 @@ export async function runReport(
   };
 }
 
-/** Pajak beside its table: the settings, and the finished months to pay for whoever keeps the books. */
+/**
+ * Whether the figures open their records: not where the person reads a store's books as an
+ * accountant, holding less than its records take. The records ask for those permissions themselves.
+ */
+async function opensRecords(scope: ReportScope): Promise<boolean> {
+  for (const permission of [
+    PLATFORM_PERMISSION.viewOverview,
+    INVENTORY_PERMISSION.readCost,
+    PAY_PERMISSION.read,
+  ]) {
+    const held = await scope.readable(permission);
+    if ([...scope.books].some((id) => scope.storeIds.includes(id) && !held.has(id))) return false;
+  }
+  return true;
+}
+
+/** Pajak beside its table: the settings, and the finished months to pay for whoever reads the books. */
 async function taxPart(
   db: TenantDb,
   all: readonly string[],
   readable: (permission: string) => Promise<readonly string[]>,
+  books: ReadonlySet<string>,
   to: string,
   today: string,
 ): Promise<NonNullable<ReportRes['tax']>> {
   const canChange = await keepsAllBooks(readable, all);
-  const payments = canChange ? await taxPayments(db, all, to) : [];
+  const reads = await readsAllBooks(readable, books, all);
+  const payments = reads ? await taxPayments(db, all, to) : [];
   return {
     settings: await taxSettings(db),
     canChange,

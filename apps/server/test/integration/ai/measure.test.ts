@@ -1,5 +1,6 @@
 // The business catalog over HTTP (docs/ai.md): figures only from named measures, counted by store
 // day (WIT), and only over the stores where the person may both ask AI and read what is counted.
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import {
   AI_VOICE_MAX_BYTES,
   type ConversationRes,
@@ -2228,7 +2229,8 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
   const [all] = await report({ open: { table: 'profit', column: 'amount', row: '' } });
   expect(all!.total!.values).toStrictEqual([null, 260_000]);
 
-  // Someone who reads buy prices but not Gaji: pay is counted in Biaya toko, never on its own.
+  // Someone who reads buy prices but not Gaji, and is no accountant (they read pay as one total,
+  // reports.test.ts): pay is counted in Biaya toko, never on its own.
   const bookkeeper = await seedUser(h, {
     tenantId: p.tenantId,
     name: 'B',
@@ -2240,7 +2242,9 @@ test('Laba rugi counts each store from the ledger and its stock at average cost'
     userId: bookkeeper,
     roleId: `${p.tenantId.slice(0, 24)}${bookkeeper.slice(24)}`,
     roleName: 'test_books_no_pay',
-    permissionIds: permissionRegistry.ids().filter((id) => !id.startsWith('pay.')),
+    permissionIds: permissionRegistry
+      .ids()
+      .filter((id) => !id.startsWith('pay.') && id !== PLATFORM_PERMISSION.readBooks),
   });
   const asBookkeeper = async (path: string, body: Record<string, unknown>) => {
     const reply = await h.app.request(`http://srv.test/v1/ai/${path}`, {

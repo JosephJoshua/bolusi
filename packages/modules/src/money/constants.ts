@@ -585,11 +585,41 @@ export const MAX_BANK_HOLDER = 100;
 export const HANDOVER_REFUND_REASON = 'handover_refund';
 
 /**
- * The entries that settle a deposit found missing, naming it as their related entry: a kasbon for
- * whoever deposited it, or the loss written off. While one stands (not voided), the deposit is
- * settled and leaves Cocokkan mutasi; a kasbon cancelled later opens it again.
+ * The entries that settle a deposit found missing, in the bank or by the owner it was handed to,
+ * naming it as their related entry: a kasbon for whoever deposited it, or the loss written off.
+ * While one stands (not voided), the deposit is settled and leaves Cocokkan mutasi or Perlu dicek;
+ * a kasbon cancelled later opens it again.
  */
 export const DEPOSIT_SETTLING_KINDS = ['kasbon_granted', 'deposit_loss_recorded'] as const;
+
+/**
+ * Where money paid out for a person comes from when no drawer or bank of the store gives it: the
+ * owner's pocket, what was owed before Bolusi, or cash said to have reached the owner. Owners only.
+ */
+export function movesNoStoreMoney(account: string): boolean {
+  return (
+    account === SYSTEM_ACCOUNT.ownerCapital ||
+    account === SYSTEM_ACCOUNT.openingBalance ||
+    account === SYSTEM_ACCOUNT.ownerDraw
+  );
+}
+
+/** Cash handed to the owner ("Setor ke pemilik") out of the store, which an owner says they got. */
+export function handedToOwner(entry: { readonly kind: string; readonly subKind: string | null }) {
+  return entry.kind === 'cash_moved' && entry.subKind === 'withdrawal';
+}
+
+/**
+ * The account a settling entry takes the money off: the bank a missing deposit was said to be in,
+ * or what the owner was said to have taken for cash that never reached them.
+ */
+export function settledFrom(entry: {
+  readonly kind: string;
+  readonly subKind: string | null;
+  readonly account: string | null;
+}): string | null {
+  return handedToOwner(entry) ? SYSTEM_ACCOUNT.ownerDraw : entry.account;
+}
 
 /** Ways a payment or refund goes that move no money in or out of the store. */
 export const NO_MONEY_ACCOUNTS: readonly string[] = [

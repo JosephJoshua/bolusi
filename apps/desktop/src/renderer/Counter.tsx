@@ -689,6 +689,10 @@ function CounterPages({
   const showsRepair = shows(placesShown, 'repair');
   const inventory = repair.inventory;
   const showsParts = shows(placesShown, 'items');
+  // Beranda opens on its cards, or on Laporan for whoever reads only the books.
+  const berandaPage: Page = shows(placesShown, 'beranda', 'summary')
+    ? { kind: 'beranda' }
+    : { kind: 'reports' };
   // Where a person lands when no other place is theirs: Servisan, or Barang at a Gudang.
   const firstPlace: Page = showsRepair
     ? { kind: 'board' }
@@ -705,7 +709,7 @@ function CounterPages({
       : attentionInBeranda
         ? { kind: 'attention' }
         : overview !== undefined && landsOnBeranda(repair)
-          ? { kind: 'beranda' }
+          ? berandaPage
           : showsAttention
             ? { kind: 'attention' }
             : firstPlace;
@@ -1809,13 +1813,17 @@ function CounterPages({
                     icon: LayoutDashboard,
                     items: [
                       ...(attentionInBeranda ? [attentionItem] : []),
-                      {
-                        key: 'beranda',
-                        label: t('auth.reports.summary'),
-                        icon: LayoutDashboard,
-                        active: page.kind === 'beranda' || page.kind === 'assistant',
-                        onSelect: () => go({ kind: 'beranda' }),
-                      },
+                      ...(berandaPage.kind === 'beranda'
+                        ? [
+                            {
+                              key: 'beranda',
+                              label: t('auth.reports.summary'),
+                              icon: LayoutDashboard,
+                              active: page.kind === 'beranda' || page.kind === 'assistant',
+                              onSelect: () => go(berandaPage),
+                            },
+                          ]
+                        : []),
                       ...(showsAhead
                         ? [
                             {
@@ -1849,7 +1857,7 @@ function CounterPages({
                       icon: LayoutDashboard,
                       active: page.kind === 'beranda' || page.kind === 'assistant',
                       onSelect: () =>
-                        go(overview === undefined ? { kind: 'assistant' } : { kind: 'beranda' }),
+                        go(overview === undefined ? { kind: 'assistant' } : berandaPage),
                     },
                   ]),
             ...(showsAttention && !attentionInBeranda ? [attentionItem] : []),
@@ -2100,7 +2108,7 @@ function CounterPages({
           )}
           left={leftAssistant}
           photoParts={askPhotos}
-          onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
+          onBack={() => go(overview === undefined ? home : berandaPage)}
           draftCards={draftCards}
         />
       ) : page.kind === 'start' && showsStart ? (
@@ -2114,7 +2122,7 @@ function CounterPages({
           onMine={() => openBoardOn('mine')}
           onPractice={onPractice === undefined ? undefined : openPractice}
         />
-      ) : page.kind === 'beranda' && overview !== undefined ? (
+      ) : page.kind === 'beranda' && berandaPage.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage
           controls={overview}
           live={{ changes: repair, offline }}
@@ -2136,6 +2144,8 @@ function CounterPages({
           controls={overview}
           reports={readableReports(repair, otherStores)}
           report={page.report}
+          saveFile={repair.saveFile}
+          hasPermission={(id) => repair.hasPermission(id)}
           lead={page.table}
         />
       ) : page.kind === 'settings' ? (

@@ -139,7 +139,7 @@
     "monthClosed": "That month is closed in Reports, or was before Bolusi. Pick another date, or open the month again.",
     "beforeLoan": "A payment can’t be dated before the loan.",
     "costMonths": "The first month is too far from the day it was paid.",
-    "taxPaid": "This month’s PPh is already recorded as paid. Cancel the old one first.",
+    "taxPaid": "This month’s PPh is already recorded as paid. Cancel it first at the store that recorded it.",
     "taxMonthAhead": "This month has not come yet. Check the device’s date."
   },
   "method": {
@@ -147,6 +147,7 @@
     "cashIn": "Cash · {drawer}",
     "ownerFunds": "Owner’s own money",
     "beforeBolusi": "Owed before Bolusi",
+    "handedToOwner": "Cash handed to the owner",
     "fromSalary": "Taken off pay",
     "writtenOff": "Written off by the owner",
     "customerDeposits": "Deposit",
@@ -684,6 +685,19 @@
     "banks": "Account balances by Bolusi",
     "banksHint": "Includes QRIS not paid out yet. Check it with the bank file."
   },
+  "handover": {
+    "received": "I got it",
+    "notYet": "Not yet",
+    "doneReceived": "{amount} received.",
+    "doneNotYet": "{amount} not received yet.",
+    "kasbonHint": "{name} owes the store {amount}.",
+    "lossHint": "{amount} is recorded as a store loss.",
+    "ask": "Did you receive this money?",
+    "on": "Handed over",
+    "flagged": "Marked as not received",
+    "settle": "Money is lost",
+    "about": "Note"
+  },
   "checks": {
     "title": "Check statement",
     "summary": "{count} not checked yet",
@@ -1030,6 +1044,7 @@
       "late": "Was due {date}",
       "paid": "Paid {date}",
       "counted": "Bolusi counted {amount}",
+      "recordedAt": "Recorded at {store}",
       "more": "{count, plural, one {Show # more month} other {Show # more months}}"
     }
   },

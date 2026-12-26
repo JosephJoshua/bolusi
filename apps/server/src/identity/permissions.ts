@@ -58,7 +58,8 @@ export const PERM = AUTH_PERMISSION;
  */
 export const TENANT_ADMIN_PERMISSION = AUTH_PERMISSION.roleManage;
 
-export type RoleKey = 'main_owner' | 'store_owner' | 'staff' | 'cashier' | 'technician' | 'manager';
+export type RoleKey =
+  'main_owner' | 'store_owner' | 'staff' | 'cashier' | 'technician' | 'manager' | 'accountant';
 
 export interface DefaultRoleDef {
   readonly key: RoleKey;
@@ -83,6 +84,7 @@ const STAFF_PERMS = presetPermissions('staff');
 const CASHIER_PERMS = presetPermissions('cashier');
 const TECHNICIAN_PERMS = presetPermissions('technician');
 const MANAGER_PERMS = presetPermissions('manager');
+const ACCOUNTANT_PERMS = presetPermissions('accountant');
 
 /** 02 §10 — the system-default roles, seeded at provisioning. Store owners can edit grants later. */
 export const DEFAULT_ROLES: readonly DefaultRoleDef[] = [
@@ -92,4 +94,5 @@ export const DEFAULT_ROLES: readonly DefaultRoleDef[] = [
   { key: 'cashier', scopeType: 'store', permissionIds: CASHIER_PERMS },
   { key: 'technician', scopeType: 'store', permissionIds: TECHNICIAN_PERMS },
   { key: 'manager', scopeType: 'store', permissionIds: MANAGER_PERMS, limited: true },
+  { key: 'accountant', scopeType: 'store', permissionIds: ACCOUNTANT_PERMS },
 ];

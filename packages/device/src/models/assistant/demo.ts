@@ -13,6 +13,7 @@ import {
   type MeasureRes,
   nextReminderAt,
   type RemindersRes,
+  type ReportRes,
   type SummaryRes,
   type TaxSettings,
   storeTime,
@@ -30,7 +31,13 @@ import { demoAhead, type DemoAhead } from './demo-ahead.js';
 import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { demoRecordAnswer } from './demo-records.js';
 import { overviewModel } from './overview.js';
-import { DEMO_CLOSED_MONTHS, demoRecords, demoReport, withDemoJournal } from '../reports/demo.js';
+import {
+  DEMO_CLOSED_MONTHS,
+  demoRecords,
+  demoReport,
+  withBooksOnly,
+  withDemoJournal,
+} from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
@@ -980,12 +987,15 @@ export function createDemoAssistantControls({
   charts = 'some',
   today = DEMO_TODAY,
   ahead: aheadKind = 'short',
+  booksOnly = false,
 }: {
   readonly charts?: 'some' | 'none';
   /** The store day Beranda and Laporan are read on. */
   readonly today?: string;
   /** What Perkiraan uang finds. */
   readonly ahead?: DemoAhead;
+  /** Laporan as an accountant reads it: nothing to change, and nothing behind a figure. */
+  readonly booksOnly?: boolean;
 } = {}): AssistantControls & OverviewControls {
   let next = 0;
   let saved: { id: string; spec: ChartSpec }[] =
@@ -995,11 +1005,16 @@ export function createDemoAssistantControls({
           id: `01920000-0000-7000-8000-0000000c000${String((next += 1))}`,
           spec: chartSpec(figuresOf(res)[0] as MeasureRes, DEMO_TODAY),
         }));
+  const asRead = (res: ReportRes, journal: boolean): ReportRes => {
+    const read = booksOnly ? withBooksOnly(res) : res;
+    return journal ? withDemoJournal(read) : read;
+  };
   let turns = 0;
   // Tutup bulan: the months closed, oldest first, changed as the owner closes or reopens one.
   let closed = DEMO_CLOSED_MONTHS;
   // Pajak: off until the owner turns it on.
-  let tax: TaxSettings | null = null;
+  // An accountant only reads Pajak, so the owner has already turned it on.
+  let tax: TaxSettings | null = booksOnly ? { form: 'personalPt', pkp: false } : null;
   let aheadSettings: AheadSettings = { payday: 1, safe: 5_000_000 };
   const demoTurnId = () =>
     `01920000-0000-7000-8000-0000000e${String((turns += 1)).padStart(4, '0')}`;
@@ -1461,11 +1476,9 @@ export function createDemoAssistantControls({
       return {
         kind: 'listed',
         overview: reportModel(
-          open === null
-            ? demoReport(report, range, storeId, today, closed, tax)
-            : open === 'journal'
-              ? withDemoJournal(demoReport(report, range, storeId, today, closed, tax))
-              : demoRecords(report, range, storeId, open, today),
+          open === null || open === 'journal'
+            ? asRead(demoReport(report, range, storeId, today, closed, tax), open === 'journal')
+            : demoRecords(report, range, storeId, open, today),
         ),
         at: Date.now(),
       };

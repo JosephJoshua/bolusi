@@ -382,8 +382,8 @@ async function taxToCome(db: TenantDb, { storeIds, now, whole }: Scope): Promise
   const until = addDays(today, FORECAST_DAYS);
   // Older ones left unpaid stay on Pajak: they are no news of the coming days.
   const from = monthBefore(monthOfDay(today));
-  return (await taxPayments(db, storeIds, today))
-    .filter((one) => one.paid === null && one.month >= from && one.dueOn <= until)
+  return (await taxPayments(db, storeIds, today, from))
+    .filter((one) => one.paid === null && one.dueOn <= until)
     .map((one) => ({
       id: `tax:${one.month}`,
       kind: 'tax',

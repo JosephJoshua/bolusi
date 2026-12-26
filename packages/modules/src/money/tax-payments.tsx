@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { dayStart } from '../screen-kit/days.js';
 
 import type { BookEntryRow } from './book-entries.js';
-import { useBooks, type Books } from './book-forms.js';
+import type { Books } from './book-forms.js';
 import { monthText } from './cost-months-text.js';
 import { tm } from './i18n.js';
 
@@ -23,7 +23,8 @@ export function taxPaymentsNow(
     const entry =
       recorded.find((one) => one.taxMonth === payment.month && one.voidedAt === null) ?? null;
     if (entry !== null) {
-      const paid = { id: entry.id, amount: entry.amount, on: storeDayOf(entry.createdAt) };
+      const on = storeDayOf(entry.createdAt);
+      const paid = { id: entry.id, amount: entry.amount, on, store: null };
       return { payment: { ...payment, paid }, entry };
     }
     // The report still holds a payment cancelled here since it was counted.
@@ -39,7 +40,7 @@ export interface TaxPaymentRow {
   /** What was paid, else what is to pay. */
   readonly amount: string;
   readonly state: 'due' | 'late' | 'paid';
-  /** "Batas bayar 15 Desember", or the day it was paid. */
+  /** "Batas bayar 15 Desember", or the day it was paid and the store that recorded it. */
   readonly status: string;
   /** The payment to cancel; null while unpaid, or when another store recorded it. */
   readonly entry: BookEntryRow | null;
@@ -59,6 +60,9 @@ function rowOf(payment: TaxPayment, entry: BookEntryRow | null, now: number): Ta
         ? tm(late ? 'money.book.tax.late' : 'money.book.tax.due', { date: day(dueOn) })
         : [
             tm('money.book.tax.paid', { date: day(paid.on) }),
+            ...(entry !== null || paid.store === null
+              ? []
+              : [tm('money.book.tax.recordedAt', { store: paid.store })]),
             // Paid something else than Bolusi counts: both are said.
             ...(paid.amount === amount
               ? []
@@ -77,15 +81,18 @@ export type TaxPaymentOpen =
 const FIRST_ROWS = 3;
 
 export interface TaxPayments {
-  readonly books: Books | null;
   /** The newest month and those still to pay, at most `FIRST_ROWS`; all of them once asked. */
   readonly rows: readonly TaxPaymentRow[];
   /** Shows the months left out, with how many they are; null when none are. */
   readonly more: { readonly label: string; readonly show: () => void } | null;
 }
 
-export function useTaxPayments(payments: readonly TaxPayment[], now: number): TaxPayments {
-  const books = useBooks();
+/** The payments with the business's own records (`books`; null for whoever only reads them). */
+export function useTaxPayments(
+  payments: readonly TaxPayment[],
+  now: number,
+  books: Books | null,
+): TaxPayments {
   const [all, setAll] = useState(false);
   const rows = taxPaymentsNow(payments, books?.entries ?? [])
     .map(({ payment, entry }) => rowOf(payment, entry, now))
@@ -95,7 +102,6 @@ export function useTaxPayments(payments: readonly TaxPayment[], now: number): Ta
     : rows.filter((row, index) => index === 0 || row.state !== 'paid').slice(0, FIRST_ROWS);
   const left = rows.length - shown.length;
   return {
-    books,
     rows: shown,
     more:
       left === 0

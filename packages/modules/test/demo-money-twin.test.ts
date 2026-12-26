@@ -147,6 +147,17 @@ const missing = async (w: World, outcome: string | null = 'missing'): Promise<st
   if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
   return entryId;
 };
+/** 50.000 out of the drawer for the owner, answered by an owner unless `outcome` is null. */
+const handed = async (
+  w: World,
+  outcome: string | null = 'missing',
+  by: DemoRepairRole = 'counter',
+): Promise<string> => {
+  const { entryId } = await move(w, by, { kind: 'withdrawal', amount: 50_000 });
+  if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
+  return entryId;
+};
+const OFF_OWNER = { account: 'owner_draw' };
 const writeOff = (w: World, depositId: string, over: object = {}, role: DemoRepairRole = 'owner') =>
   w.money(role).run('writeOffDeposit', {
     depositId,
@@ -528,6 +539,37 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const depositId = await missing(w);
     await writeOff(w, depositId);
     return w.money('owner').run('voidCashMove', { entryId: depositId, reason: 'x' });
+  },
+  'cash for the owner that never came written off': async (w) => {
+    await writeOff(w, await handed(w), OFF_OWNER);
+  },
+  'cash for the owner that never came written off twice': async (w) => {
+    const depositId = await handed(w);
+    await writeOff(w, depositId, OFF_OWNER);
+    return writeOff(w, depositId, OFF_OWNER);
+  },
+  'cash for the owner written off from the drawer': async (w) =>
+    writeOff(w, await handed(w), { account: 'cash' }),
+  'cash for the owner not answered written off': async (w) =>
+    writeOff(w, await handed(w, null), OFF_OWNER),
+  'cash for the owner that came written off': async (w) =>
+    writeOff(w, await handed(w, 'matched'), OFF_OWNER),
+  'cash for the owner answered twice alike': async (w) => {
+    const entryId = await handed(w, 'matched');
+    return w.money('owner').run('checkPayment', { entryId, outcome: 'matched' });
+  },
+  'cash for the owner answered by a manager': async (w) =>
+    w.money('manager').run('checkPayment', { entryId: await handed(w, null), outcome: 'matched' }),
+  'their own cash answered by an owner': (w) => handed(w, 'matched', 'owner'),
+  'cash for the owner cancelled, then answered': async (w) => {
+    const entryId = await handed(w, null);
+    await w.money('owner').run('voidCashMove', { entryId, reason: 'x' });
+    return w.money('owner').run('checkPayment', { entryId, outcome: 'matched' });
+  },
+  'cash for the owner written off, then cancelled': async (w) => {
+    const entryId = await handed(w);
+    await writeOff(w, entryId, OFF_OWNER);
+    return w.money('owner').run('voidCashMove', { entryId, reason: 'x' });
   },
   'an old Titipan': async (w) => {
     const customerId = await customer(w);

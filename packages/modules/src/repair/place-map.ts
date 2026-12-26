@@ -1,7 +1,7 @@
 // The app's places and their sections, for the PC sidebar and the phone's tabs alike: which a person
 // sees, in what order, from what they may do and the kind of store the device is at. Both shells
 // draw from this one map, so a place or section cannot show on one and be missing on the other.
-import { AUTH_PERMISSION } from '@bolusi/core';
+import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { StoreKind } from '@bolusi/schemas';
 
 import {
@@ -68,7 +68,7 @@ export interface PlaceMapInput {
   readonly storeKind: StoreKind;
   /** Another store is open from this device, to read. */
   readonly visiting: boolean;
-  /** Beranda's figures can be read on this device (the person reads them and a server is set). */
+  /** Beranda opens on this device (`opensBeranda`, and a server is set). */
   readonly overview: boolean;
   /** The person looks after colleagues here: their records, PINs, jabatan or limits. */
   readonly managesStaff?: boolean | undefined;
@@ -103,7 +103,7 @@ export function placeMap({
   // Barang is for whoever reads the store's items; its other sections build on that.
   const items = inventory !== undefined && opensParts(inventory) ? inventory : undefined;
   const decides = opensAttention(runtime);
-  // Beranda is for whoever reads the business's figures; a visit reads the other store only. Its
+  // Beranda is for whoever reads the business's figures, or its books alone; a visit reads the other store only. Its
   // first section is Perlu dicek, so the day starts on what waits for a decision.
   const beranda = overview && !visiting;
   // Whoever decides starts on what waits for them; everyone who works the store starts on their jobs.
@@ -125,7 +125,9 @@ export function placeMap({
       sections: beranda
         ? [
             ...(decides ? (['attention'] as const) : []),
-            'summary',
+            ...(runtime.hasPermission(PLATFORM_PERMISSION.viewOverview)
+              ? (['summary'] as const)
+              : []),
             ...(opensAhead(runtime) ? (['ahead'] as const) : []),
             'reports',
           ]

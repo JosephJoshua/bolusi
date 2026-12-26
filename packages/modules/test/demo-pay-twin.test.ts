@@ -205,6 +205,14 @@ const missing = async (w: World, outcome: string | null = 'missing'): Promise<st
   if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
   return entryId;
 };
+/** 50.000 the counter took out for the owner, who says it never came. */
+const handed = async (w: World): Promise<string> => {
+  const { entryId } = await w
+    .money('counter')
+    .run('moveCash', { kind: 'withdrawal', amount: 50_000, reason: 'Untuk pemilik' });
+  await w.money('owner').run('checkPayment', { entryId, outcome: 'missing' });
+  return entryId;
+};
 const asKasbon = async (
   w: World,
   depositId: string,
@@ -568,6 +576,19 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const { advanceId } = await asKasbon(w, depositId);
     await w.pay('owner').run('voidAdvance', { id: advanceId, ...REASON });
     return asKasbon(w, depositId);
+  },
+  'cash an owner never got made a kasbon': async (w) => {
+    const before = await kasbonOf(w, 'counter');
+    await asKasbon(w, await handed(w), { account: 'owner_draw' });
+    return new Told((await kasbonOf(w, 'counter')) - before);
+  },
+  'cash an owner never got made a kasbon from the drawer': async (w) =>
+    asKasbon(w, await handed(w), { account: 'cash' }),
+  'cash an owner never got made a kasbon again once cancelled': async (w) => {
+    const depositId = await handed(w);
+    const { advanceId } = await asKasbon(w, depositId, { account: 'owner_draw' });
+    await w.pay('owner').run('voidAdvance', { id: advanceId, ...REASON });
+    return asKasbon(w, depositId, { account: 'owner_draw' });
   },
 
   // ── days off and forgotten clocks ──

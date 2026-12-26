@@ -68,6 +68,7 @@ export const DEMO_PEOPLE: readonly DemoPerson[] = [
   { role: 'storeOwner', userId: 'u-yosua', name: 'Yosua Wonda', roleKey: 'store_owner' },
   { role: 'technician', userId: 'u-budi', name: 'Budi Santoso', roleKey: 'technician' },
   { role: 'manager', userId: 'u-maria', name: 'Maria Kogoya', roleKey: 'manager' },
+  { role: 'accountant', userId: 'u-rut', name: 'Rut Mandacan', roleKey: 'accountant' },
 ];
 
 // Captures live only in this window's memory: the demo has no media store. The real build hands

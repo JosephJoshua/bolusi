@@ -86,7 +86,11 @@ test('the balance beside the bank’s, and a line of the bank recorded from it',
   await page.getByTestId(`${id}.line.kind.expense`).click();
   await page.getByTestId(`${id}.line.category.bank`).click();
   await page.getByTestId(`${id}.line.reason.field`).fill('Biaya admin bulanan');
+  // Rent paid through the bank for a year counts month by month.
+  await page.getByTestId(`${id}.line.months.12`).click();
+  await expect(page.getByTestId(`${id}.line.monthsNote`)).toContainText('1.250');
   await shoot(page, 'line-filled');
+  await page.getByTestId(`${id}.line.months.1`).click();
   await page.getByTestId(`${id}.line.primary`).click();
   await expect(page.getByText(/Biaya toko Rp\s?15\.000 dicatat\./).last()).toBeVisible();
   // Back at the lines left, not at the top of the result.

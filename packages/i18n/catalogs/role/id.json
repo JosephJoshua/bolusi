@@ -16,5 +16,8 @@
   },
   "manager": {
     "name": "Manajer"
+  },
+  "accountant": {
+    "name": "Akuntan"
   }
 }

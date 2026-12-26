@@ -157,6 +157,7 @@
       "cashier": "Take in and hand back devices, sell items and run the cash drawer",
       "technician": "Work on repairs, including before and after photos",
       "manager": "Cashier and technician work, plus limited discounts and refunds",
+      "accountant": "Only reads the reports, journal and tax of the stores they work at",
       "staff": "Notes only",
       "storeOwner": "Everything in the store, including staff, discounts and cancelling repairs"
     },
@@ -567,6 +568,8 @@
       "aiAskHint": "Questions about the business’s figures, using the AI budget",
       "overview": "Beranda",
       "overviewHint": "The business’s figures they may read, without AI",
+      "booksRead": "Read the books",
+      "booksReadHint": "Profit, balance, journal and tax, with pay as one total",
       "chatAnnounce": "Send announcements in Chat",
       "chatAnnounceHint": "A message each reader confirms with “Sudah dibaca”"
     },
@@ -1940,7 +1943,7 @@
         "person": "The first Rp 500 million of turnover each year is tax-free, counted from January.",
         "final": "PPh final is 0.5% of turnover, paid by the 15th of the next month.",
         "general": "This business form pays the general income tax rate, on the year’s profit. Only turnover is shown here.",
-        "omzet": "Turnover is repair income, goods sold and other income from every store."
+        "omzet": "Turnover is repair income, goods sold and other income from every store, before discounts."
       }
     },
     "busiest": "Busiest at {hour}.",

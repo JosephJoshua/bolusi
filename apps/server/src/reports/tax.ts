@@ -1,7 +1,8 @@
 // Pajak (product-scope.md, "Laporan and Pembukuan"; optional, off by default): each month of the
 // year's omzet and the PPh final 0.5% on it (PP 55/2022 as changed by PP 20/2026), paid by the
-// 15th of the month after. Omzet is what Laba rugi counts as earned: servis, goods sold and other
-// income, every store together, since the business is one taxpayer. An individual's first
+// 15th of the month after. Omzet is what Laba rugi counts as earned before discounts
+// (tax-discounts.ts): servis, goods sold and other income, every store together, since the business
+// is one taxpayer. An individual's first
 // Rp 500 juta of a year is free, counted from January. A CV, PT or koperasi past its last year of
 // PPh final pays the general rate, which is not counted here: the table shows its omzet only.
 import {
@@ -25,6 +26,7 @@ import { sql } from 'kysely';
 import { ALL_STORES, standingCloses } from './months.js';
 import { summed } from './profit.js';
 import { periodsOf, type ReportScope } from './tables.js';
+import { discountsOf } from './tax-discounts.js';
 
 const REVENUE_ACCOUNTS = [...PROFIT_ACCOUNTS].flatMap(([account, line]) =>
   line === 'revenue' ? [account] : [],
@@ -96,7 +98,8 @@ export async function saveTaxSettings(
 }
 
 /**
- * What came in over the days, as the tax counts it: servisan, sales and other income. A phone one
+ * What came in over the days, as the tax counts it: servisan, sales and other income, before
+ * discounts. A phone one
  * of the business's stores repaired for another is billed between the two, which is no omzet: the
  * customer's own servisan is counted at the store that took it in.
  */
@@ -125,9 +128,18 @@ async function omzetOf(
     (lines.get('revenue') ?? 0) -
     Number(between.amount) +
     (lines.get('sales') ?? 0) +
-    (lines.get('otherIncome') ?? 0)
+    (lines.get('otherIncome') ?? 0) +
+    (await discountsOf(db, allStores, period))
   );
 }
+
+/** Whether the person reads every store's books: keeps them, or reads them as an accountant. */
+export const readsAllBooks = async (
+  readable: Parameters<typeof keepsAllBooks>[0],
+  books: ReadonlySet<string>,
+  stores: readonly string[],
+): Promise<boolean> =>
+  stores.every((id) => books.has(id)) || (await keepsAllBooks(readable, stores));
 
 /** A month as the tax counts it. */
 interface TaxedMonth {
@@ -194,7 +206,7 @@ async function taxedMonths(
 
 /**
  * The year's months up to the period's end, each with its omzet, what of it is taxed and the PPh
- * final, and the year so far as the total. Empty while tax is off, or for anyone who does not keep
+ * final, and the year so far as the total. Empty while tax is off, or for anyone who does not read
  * every store's books.
  */
 export async function taxReport(
@@ -205,7 +217,7 @@ export async function taxReport(
   const settings = await taxSettings(db);
   if (settings === null || allStores.length === 0) return [];
   if (!allStores.every((id) => scope.storeIds.includes(id))) return [];
-  if (!(await keepsAllBooks(scope.readable, allStores))) return [];
+  if (!(await readsAllBooks(scope.readable, scope.books, allStores))) return [];
   const final = paysFinal(settings, Number(scope.now.to.slice(0, 4)));
   const months = await taxedMonths(db, settings, allStores, scope.now.to);
   const figures = (one: Omit<TaxedMonth, 'month'>) =>
@@ -244,13 +256,20 @@ export async function taxReport(
   ];
 }
 
-/** The PPh final recorded as paid, by its month; at any store, since the business pays it as one. */
-async function taxPaid(db: TenantDb): Promise<ReadonlyMap<string, TaxPayment['paid']>> {
+/**
+ * The PPh final recorded as paid, by its month; at any store, since the business pays it as one.
+ * Each names its store where there are several: it is cancelled there.
+ */
+async function taxPaid(
+  db: TenantDb,
+  several: boolean,
+): Promise<ReadonlyMap<string, NonNullable<TaxPayment['paid']>>> {
   const rows = await db
-    .selectFrom('moneyOwnerEntries')
-    .select(['id', 'taxMonth', 'amount', 'createdAt'])
-    .where('kind', '=', 'tax_paid')
-    .where('voidedAt', 'is', null)
+    .selectFrom('moneyOwnerEntries as e')
+    .leftJoin('stores as s', 's.id', 'e.storeId')
+    .select(['e.id', 'e.taxMonth', 'e.amount', 'e.createdAt', 's.name as store'])
+    .where('e.kind', '=', 'tax_paid')
+    .where('e.voidedAt', 'is', null)
     .execute();
   return new Map(
     rows.flatMap((row) =>
@@ -263,6 +282,7 @@ async function taxPaid(db: TenantDb): Promise<ReadonlyMap<string, TaxPayment['pa
                 id: row.id,
                 amount: Number(row.amount),
                 on: storeDayOf(Number(row.createdAt)),
+                store: several ? row.store : null,
               },
             ] as const,
           ],
@@ -272,30 +292,46 @@ async function taxPaid(db: TenantDb): Promise<ReadonlyMap<string, TaxPayment['pa
 
 /**
  * The PPh final of each month of `to`'s year up to that day, and whether it is paid: the months
- * with something to pay. While last December is still being paid (January), it leads. Empty while
- * tax is off.
+ * with something to pay, and every month paid, also one Bolusi no longer counts (tax turned off, or
+ * a form that pays the general rate), so its payment can still be cancelled. Last year's months
+ * still to pay lead them, and its December through January, while that is being paid. `since` leaves
+ * out the months before it.
  */
 export async function taxPayments(
   db: TenantDb,
   allStores: readonly string[],
   to: string,
+  since = '',
 ): Promise<TaxPayment[]> {
+  if (allStores.length === 0) return [];
   const settings = await taxSettings(db);
-  if (settings === null || allStores.length === 0) return [];
-  const paid = await taxPaid(db);
-  const year = Number(to.slice(0, 4));
-  const ends = [...(to.slice(5, 7) === '01' ? [`${String(year - 1)}-12-31`] : []), to];
+  const paid = await taxPaid(db, allStores.length > 1);
+  if (settings === null && paid.size === 0) return [];
+  const lastYear = String(Number(to.slice(0, 4)) - 1);
+  const december = `${lastYear}-12`;
   const payments: TaxPayment[] = [];
-  for (const end of ends) {
-    if (!paysFinal(settings, Number(end.slice(0, 4)))) continue;
-    for (const { month, pph } of await taxedMonths(db, settings, allStores, end)) {
-      if (end !== to && month !== end.slice(0, 7)) continue;
-      if (pph <= 0 && !paid.has(month)) continue;
+  for (const end of [monthEnd(december), to]) {
+    if (end.slice(0, 7) < since) continue;
+    const year = end.slice(0, 4);
+    const counted = new Map<string, number>();
+    if (settings !== null && paysFinal(settings, Number(year))) {
+      for (const { month, pph } of await taxedMonths(db, settings, allStores, end)) {
+        counted.set(month, Math.max(0, pph));
+      }
+    }
+    const months = new Set([
+      ...[...counted].flatMap(([month, pph]) => (pph > 0 ? [month] : [])),
+      ...[...paid.keys()].filter((month) => month.startsWith(year) && month <= end.slice(0, 7)),
+    ]);
+    for (const month of [...months].sort()) {
+      const payment = paid.get(month) ?? null;
+      const settling = month === december && to.slice(5, 7) === '01';
+      if (month < since || (year === lastYear && payment !== null && !settling)) continue;
       payments.push({
         month,
-        amount: Math.max(0, pph),
+        amount: counted.get(month) ?? payment?.amount ?? 0,
         dueOn: pphDueOn(month),
-        paid: paid.get(month) ?? null,
+        paid: payment,
       });
     }
   }

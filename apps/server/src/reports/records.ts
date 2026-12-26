@@ -52,6 +52,7 @@ import {
   saleReturnedFor,
 } from './staff.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
+import { monthWords } from '../words.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
 type Open = NonNullable<ReportReq['open']>;
@@ -1041,6 +1042,7 @@ async function profitRecords(
               'l.storeId',
               sql<string | null>`COALESCE(loan.name, e.name, method.name)`.as('name'),
               'e.kind',
+              'e.taxMonth',
               personName.as('person'),
               sql<string>`MAX(l.at)`.as('at'),
               sql<string>`SUM(l.credit) - SUM(l.debit)`.as('amount'),
@@ -1054,6 +1056,7 @@ async function profitRecords(
           .groupBy([
             'l.entryId',
             'l.storeId',
+            'e.taxMonth',
             'loan.name',
             'e.name',
             'method.name',
@@ -1154,7 +1157,8 @@ async function profitRecords(
       store: scope.stores.get(row.storeId) ?? '',
       person: row.person,
       ...paid.get(row.entryId),
-      what: null,
+      // The month a tax payment settles, which may be long before the day it was paid.
+      what: row.taxMonth === null ? null : monthWords(row.taxMonth),
       values: [Number(row.amount)],
     })),
     ...worn.map(({ id, storeId, name, amount }) => ({

@@ -49,6 +49,7 @@ import {
 import {
   capturedThumbnailRef,
   refusedMessage,
+  useDoneNote,
   useLeftAs,
   useScrollLeftAs,
   useSettledValue,
@@ -121,7 +122,7 @@ import {
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
-import { useRepairRuntime, useRepairThumbnail } from '../runtime.js';
+import { moneyRuntimeOf, useRepairRuntime, useRepairThumbnail } from '../runtime.js';
 import type { CostPrefill } from '../../money/kas.js';
 import {
   keepsRecurringCosts,
@@ -130,12 +131,21 @@ import {
   useSkipRecurringMonth,
   type RecurringDue,
 } from '../../money/recurring-forms.js';
+import {
+  HANDOVER_ANSWER_KEY,
+  handoverAnswers,
+  handoverCopy,
+  useHandoverAnswer,
+} from '../../money/handovers.js';
+import type { PaymentCheckOutcome } from '../../money/constants.js';
+import { MoneyRuntimeProvider } from '../../money/runtime.js';
+import { SettleDepositStep } from '../../money/screens/PaymentChecks.js';
 import { tm } from '../../money/i18n.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { PricePartStep } from './PricePartStep.js';
 import { StoreSetupRows } from './StoreBasicsList.js';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AttentionListProps {
@@ -292,6 +302,13 @@ export function AttentionList({
   const money = useRepairRuntime().money;
   const skipper = useSkipRecurringMonth(money, () => setReloadNonce((n) => n + 1));
   const skips = !visiting && keepsRecurringCosts(money);
+  // Cash handed to the owner: open in its sheet to answer, and the one that never came being settled.
+  const [handed, setHanded] = useState<MoneyEntryRow | null>(null);
+  const [settling, setSettling] = useState<MoneyEntryRow | null>(null);
+  const handover = useHandoverAnswer(money, () => setReloadNonce((n) => n + 1));
+  const repair = useRepairRuntime();
+  const settleRuntime = useMemo(() => moneyRuntimeOf(repair, () => null), [repair]);
+  const settleNote = useDoneNote();
 
   const open = (item: RankedRow): void => {
     onOpened?.();
@@ -303,6 +320,8 @@ export function AttentionList({
     else if (item.section === 'margins') setPricing(item.margin);
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
     else if (item.section === 'recurring') setDueOpen(item.due);
+    else if (item.section === 'handover' || item.section === 'handoverMissing')
+      setHanded(item.entry);
     else if (item.section === 'thr') onOpenPay?.(item.thr.userId);
     else if (item.section === 'claimSoon') onOpenReturns?.({ claimsOf: item.claim.key });
     else if (item.section === 'unanswered') onOpenReturns?.({ returnId: item.waiting.id });
@@ -398,6 +417,27 @@ export function AttentionList({
       />
     );
 
+  if (settling !== null) {
+    return (
+      // A step of its own, as every other flow.
+      <MoneyRuntimeProvider runtime={settleRuntime}>
+        <ShellTabsProvider tabs={null}>
+          <SettleDepositStep
+            chrome={chrome}
+            entry={settling}
+            accounts={[]}
+            onBack={() => setSettling(null)}
+            onDone={(note) => {
+              setSettling(null);
+              settleNote.say(note);
+              setReloadNonce((n) => n + 1);
+            }}
+            testID={`${testID}.handover.settling`}
+          />
+        </ShellTabsProvider>
+      </MoneyRuntimeProvider>
+    );
+  }
   if (picking !== null) {
     return (
       // A step of its own, so the place tabs make way as they do in every other flow.
@@ -517,6 +557,21 @@ export function AttentionList({
             cancelLabel={t('core.action.back')}
             onCancel={() => setSkipping(null)}
             testID={`${testID}.recurringCost.skipAsk`}
+          />
+        ) : handed !== null ? (
+          <HandoverSheet
+            entry={handed}
+            onAnswer={(outcome) => {
+              const entry = handed;
+              setHanded(null);
+              handover.answer(entry, outcome);
+            }}
+            onSettle={() => {
+              setSettling(handed);
+              setHanded(null);
+            }}
+            onClose={() => setHanded(null)}
+            testID={`${testID}.handover.open`}
           />
         ) : dueOpen !== null ? (
           <RecurringSheet
@@ -1551,6 +1606,62 @@ function RecurringSheet({
       <FactGrid>
         <Fact label={tm('money.recurring.amount')} value={copy.amount} />
         <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
+      </FactGrid>
+    </Sheet>
+  );
+}
+
+/**
+ * Cash someone handed to the owner: how much, from whom and when, with the owner's answer. One
+ * already answered "Belum" can still come, or be settled.
+ */
+function HandoverSheet({
+  entry,
+  onAnswer,
+  onSettle,
+  onClose,
+  testID,
+}: {
+  readonly entry: MoneyEntryRow;
+  readonly onAnswer: (outcome: PaymentCheckOutcome) => void;
+  readonly onSettle: () => void;
+  readonly onClose: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const copy = handoverCopy(entry);
+  return (
+    <Sheet
+      title={copy.title}
+      subtitle={copy.status}
+      closeLabel={t('core.action.close')}
+      onClose={onClose}
+      footer={
+        <ButtonRow>
+          {copy.settles ? (
+            <Button
+              label={tm('money.handover.settle')}
+              variant="secondary"
+              onPress={onSettle}
+              testID={`${testID}.settle`}
+            />
+          ) : null}
+          {handoverAnswers(entry).map((outcome) => (
+            <Button
+              key={outcome}
+              label={tm(HANDOVER_ANSWER_KEY[outcome])}
+              variant={outcome === 'matched' ? 'primary' : 'secondary'}
+              onPress={() => onAnswer(outcome)}
+              testID={`${testID}.${outcome}`}
+            />
+          ))}
+        </ButtonRow>
+      }
+      testID={testID}
+    >
+      <FactGrid>
+        {copy.facts.map((fact) => (
+          <Fact key={fact.label} label={fact.label} value={fact.value} />
+        ))}
       </FactGrid>
     </Sheet>
   );

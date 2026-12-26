@@ -248,6 +248,12 @@ silent edits, and each one names who did it and what it was before.
   or spreading it over the two kinds does not get past it. "Setor ke bank"
   is not limited (2026-12-09): Cocokkan mutasi checks it, it needs no approval
   and does not count toward the other cash-outs' day.
+- **An owner confirms cash handed to them** (owner, 2026-12-26): "Setor ke pemilik" out of a drawer
+  waits in Perlu dicek until an owner says "Sudah terima". "Belum" keeps it there, flagged with the
+  person's name, until the cash arrives, it becomes their kasbon, or it is written off as a store
+  loss, each off what the owner was said to have taken. Server-enforced: an owner only, never the
+  one who recorded it, settled once and whole; a cancelled kasbon opens it again. What an owner took
+  out themselves is not asked about.
 - **A store cost carries its receipt photo** (2026-11-28): every "Biaya toko",
   the store owner's included, is refused on the server without a photo of its
   receipt (or of what was bought when there is none). An approved one is
@@ -1706,13 +1712,24 @@ server from what the stores already record, never kept on a device.
   perorangan and koperasi pay 0.5% too; a CV or PT does only up to the last year it names (PP
   20/2026 ended it for new ones), after that the page lists omzet only. PPN is not counted yet.
   A repair one of the stores bills another is not omzet: only the customer's own bill is counted.
+  Omzet is counted before discounts (owner, 2026-12-26; PP 55/2022): a sale's discount and paket
+  savings, a servisan's discounts and Kurangi tagihan are added back to what Laba rugi shows. Goods
+  returned, cancelled sales and money given back are not omzet.
   A closed month keeps its row; omzet that reaches it late is added to the first open month.
   Paying it (owner, 2026-12-26): Pajak lists each finished month's PPh final with its last day, the
   15th of the next month. "Tandai dibayar" records it once per month for the whole business, from a
   bank account or the owner's own money, with the amount they may correct; it is cancelled, not
-  edited. It is a cost of its own in Laba rugi when paid, and its own line in Arus kas. While last
+  edited. The store that recorded it cancels it, also after tax is turned off, and the others name that
+  store. A month of last year stays listed until it is paid. It is a cost of its own in Laba rugi when paid, and its own line in Arus kas. While last
   month's is not recorded, whoever keeps every store's books is told on the 10th and the 15th
   (WIT morning), and Perkiraan uang of the whole business counts it, with this month's so far.
+- **Akuntan (owner, 2026-12-26):** a store role with one switch of its own, "Baca pembukuan". In each
+  store they are placed at they read Laba rugi, Untung per bulan, Neraca, Arus kas, Untuk akuntan
+  and Pajak, with the Excel files; the business as a whole, and Pajak, need every store. Nothing
+  opens behind a figure and nothing changes: no Beranda summary, Kas, servisan or stock, no closing
+  a month, no recording a tax payment. Pay is one total a store and month, never by person: their
+  reports go by whole months (the server widens any other days), and the jurnal enters pay and
+  kasbon once a month without a name.
 
 ## Switching over: debts from before Bolusi (2026-12-13)
 

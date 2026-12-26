@@ -7,6 +7,7 @@
 // person may read, through the list's own permission-checked reads.
 import { t } from '@bolusi/i18n';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { isBookReport, type ReportId } from '@bolusi/schemas';
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 
 import { sheetFileName, XLSX_MIME, type ListDownload } from './sheet.js';
@@ -47,6 +48,27 @@ export function downloadsFor(
   hasPermission: (permissionId: string) => boolean,
 ): SaveFile | null {
   return saveFile !== undefined && hasPermission(PLATFORM_PERMISSION.exportData) ? saveFile : null;
+}
+
+/**
+ * Laporan's downloads: beside whoever may download every list, someone who reads the books takes the
+ * bookkeeping reports to Excel, and nothing else.
+ */
+export function ReportDownloads({
+  report,
+  saveFile,
+  hasPermission,
+  children,
+}: {
+  readonly report: ReportId;
+  readonly saveFile: SaveFile | undefined;
+  readonly hasPermission: (permissionId: string) => boolean;
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const save = useContext(DownloadContext);
+  const books =
+    saveFile !== undefined && isBookReport(report) && hasPermission(PLATFORM_PERMISSION.readBooks);
+  return <DownloadProvider save={save ?? (books ? saveFile : null)}>{children}</DownloadProvider>;
 }
 
 export interface ListDownloader {

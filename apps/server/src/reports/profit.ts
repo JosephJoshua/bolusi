@@ -21,7 +21,7 @@ export async function profitStores(
   scope: ReportScope,
 ): Promise<{ readonly ids: string[]; readonly combined: boolean }> {
   const costSet = await scope.readable(INVENTORY_PERMISSION.readCost);
-  const ids = scope.storeIds.filter((id) => costSet.has(id));
+  const ids = scope.storeIds.filter((id) => costSet.has(id) || scope.books.has(id));
   return { ids, combined: ids.length > 1 };
 }
 
@@ -30,6 +30,12 @@ export async function profitStores(
  * counted in Biaya toko (`payInCosts`), so the profit stays whole and nobody's pay shows apart.
  */
 export async function seesPay(scope: ReportScope): Promise<boolean> {
+  const set = await scope.readable(PAY_PERMISSION.read);
+  return scope.storeIds.every((id) => set.has(id) || scope.books.has(id));
+}
+
+/** Whether they see it person by person, not only as the one total an accountant reads. */
+export async function seesEachPay(scope: ReportScope): Promise<boolean> {
   const set = await scope.readable(PAY_PERMISSION.read);
   return scope.storeIds.every((id) => set.has(id));
 }

@@ -1,6 +1,6 @@
 // The `money` queries. Every read is constrained to the caller's store; central accounts are read
 // only when this store uses them. Postgres hands `bigint` columns back as strings, hence `Number`.
-import { expressionBuilder, sql, type Kysely } from 'kysely';
+import { expressionBuilder, sql, type ExpressionBuilder, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import {
@@ -1537,6 +1537,19 @@ export const paymentChecksInput = z
 
 const CHECKS_SORT = 'createdAt.asc';
 
+/** Whether a standing kasbon or loss settled this entry (`DEPOSIT_SETTLING_KINDS`). */
+function settledDepositExists(eb: ExpressionBuilder<MoneyDatabase, 'moneyEntries'>) {
+  return eb.exists(
+    eb
+      .selectFrom('moneyEntries as s')
+      .select('s.id')
+      .whereRef('s.relatedEntryId', '=', 'moneyEntries.id')
+      .whereRef('s.storeId', '=', 'moneyEntries.storeId')
+      .where('s.kind', 'in', [...DEPOSIT_SETTLING_KINDS])
+      .where('s.voidedAt', 'is', null),
+  );
+}
+
 async function paymentChecksHandler(
   input: z.output<typeof paymentChecksInput>,
   qctx: Qctx,
@@ -1589,19 +1602,7 @@ async function paymentChecksHandler(
       ]),
     )
     // A deposit found missing and settled as a kasbon or a loss waits on nobody now.
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('moneyEntries as s')
-            .select('s.id')
-            .whereRef('s.relatedEntryId', '=', 'moneyEntries.id')
-            .whereRef('s.storeId', '=', 'moneyEntries.storeId')
-            .where('s.kind', 'in', [...DEPOSIT_SETTLING_KINDS])
-            .where('s.voidedAt', 'is', null),
-        ),
-      ),
-    )
+    .where((eb) => eb.not(settledDepositExists(eb)))
     .orderBy('createdAt', 'asc')
     .orderBy('id', 'asc');
   // The store's own QRIS is checked a day at a time (`qrisDays`): here only one found missing.
@@ -1657,6 +1658,58 @@ export const paymentChecksQuery = {
   permission: MONEY_PERMISSION.checkPayments,
   input: paymentChecksInput,
   handler: paymentChecksHandler,
+} as const;
+
+/** The most handovers read at once: what one owner can work through on Perlu dicek. */
+const HANDOVERS_MAX = 200;
+
+/**
+ * Cash handed to the owner out of a drawer ("Setor ke pemilik") that waits for an owner to say it
+ * reached them, or that they said did not and is not settled yet, oldest first. Not the reader's
+ * own: nobody confirms their own record.
+ */
+async function cashHandoversHandler(
+  _input: Record<string, never>,
+  qctx: Qctx,
+): Promise<QueryPage<MoneyEntryRow>> {
+  const rows = await qctx.db
+    .selectFrom('moneyEntries')
+    .selectAll()
+    .where('storeId', '=', storeOf(qctx))
+    .where('kind', '=', 'cash_moved')
+    .where('subKind', '=', 'withdrawal')
+    .where('voidedAt', 'is', null)
+    .where('createdBy', '!=', qctx.userId)
+    .where((eb) => eb.or([eb('checkedOutcome', 'is', null), eb('checkedOutcome', '=', 'missing')]))
+    .where((eb) =>
+      eb.or([
+        eb('drawer', 'is', null),
+        eb('drawer', '=', CASH_ACCOUNT),
+        eb.exists(
+          eb
+            .selectFrom('moneyAccounts as a')
+            .select('a.id')
+            .whereRef('a.tenantId', '=', 'moneyEntries.tenantId')
+            .where('a.kind', '=', DRAWER_KIND)
+            .where(
+              sql<boolean>`'account:' || ${sql.ref('a.id')} = ${sql.ref('moneyEntries.drawer')}`,
+            ),
+        ),
+      ]),
+    )
+    .where((eb) => eb.not(settledDepositExists(eb)))
+    .orderBy('createdAt', 'asc')
+    .orderBy('id', 'asc')
+    .limit(HANDOVERS_MAX)
+    .execute();
+  return { rows: await entryRows(qctx, rows), nextCursor: null };
+}
+
+export const cashHandoversQuery = {
+  name: 'cashHandovers',
+  permission: MONEY_PERMISSION.checkPayments,
+  input: z.object({}).strict(),
+  handler: cashHandoversHandler,
 } as const;
 
 /**

@@ -157,6 +157,7 @@
       "cashier": "Menerima dan menyerahkan HP, menjual barang, dan memegang kas",
       "technician": "Mengerjakan servisan, termasuk foto sebelum dan sesudah",
       "manager": "Pekerjaan kasir dan teknisi, ditambah diskon dan pengembalian dana terbatas",
+      "accountant": "Hanya membaca laporan, jurnal, dan pajak toko tempatnya bekerja",
       "staff": "Hanya menulis catatan",
       "storeOwner": "Semua pekerjaan toko, termasuk mengatur karyawan, diskon, dan pembatalan servisan"
     },
@@ -567,6 +568,8 @@
       "aiAskHint": "Tanya angka usaha dari kuota AI",
       "overview": "Beranda",
       "overviewHint": "Melihat angka usaha tanpa AI",
+      "booksRead": "Baca pembukuan",
+      "booksReadHint": "Laba rugi, neraca, jurnal dan pajak, dengan gaji sebagai satu total",
       "chatAnnounce": "Kirim pengumuman di Chat",
       "chatAnnounceHint": "Pesan yang ditandai pembaca dengan “Sudah dibaca”"
     },
@@ -1940,7 +1943,7 @@
         "person": "Omzet sampai Rp 500 juta setahun tidak kena pajak, dihitung sejak Januari.",
         "final": "PPh final 0,5% dari omzet, disetor paling lambat tanggal 15 bulan berikutnya.",
         "general": "Bentuk usaha ini menggunakan tarif PPh umum, yang dihitung dari laba setahun. Di sini hanya omzetnya.",
-        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
+        "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko, sebelum diskon."
       }
     },
     "busiest": "Paling ramai pukul {hour}.",

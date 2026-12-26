@@ -100,7 +100,11 @@ for (const [width, height] of [
     await check(`line-${size}`);
     await page.getByTestId('money.desk.statement.line.kind.expense').click();
     await page.getByTestId('money.desk.statement.line.category.bank').click();
+    // Rent paid through the bank for a year counts month by month.
+    await page.getByTestId('money.desk.statement.line.months.12').click();
+    await expect(page.getByTestId('money.desk.statement.line.monthsNote')).toContainText('1.250');
     await check(`line-filled-${size}`);
+    await page.getByTestId('money.desk.statement.line.months.1').click();
     await page.getByTestId('money.desk.statement.line.submit').click();
     await expect(page.getByText(/Biaya toko Rp\s?15\.000 dicatat\./)).toBeVisible();
     await expect(unknown).not.toContainText('BIAYA ADM');

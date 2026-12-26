@@ -80,6 +80,7 @@ import { debtsHeading, type MoneyTarget } from '../kas.js';
 import { useMoneyRuntime } from '../runtime.js';
 
 import { AmountField } from './AmountField.js';
+import { CostMonthsField } from './CostMonthsField.js';
 import { ChangeCheckSheet, PaymentLines } from './PaymentLines.js';
 import { QrisStep, useQrStepBack } from './QrisStep.js';
 
@@ -508,38 +509,7 @@ export function MoveCashStep({
           {day}
         </View>
       )}
-      {move.months === null ? null : (
-        <View style={styles.gap}>
-          <Text style={styles.fieldLabel}>{tm('money.costMonths.label')}</Text>
-          {move.months.lengths.length === 0 ? null : (
-            <SegmentedControl
-              options={move.months.lengths}
-              value={move.months.length}
-              onChange={move.months.setLength}
-              size="compact"
-              testID={`${testID}.months`}
-            />
-          )}
-          {move.months.starts.length === 0 ? null : (
-            <View style={styles.gap}>
-              <Text style={styles.fieldLabel}>{tm('money.costMonths.start')}</Text>
-              <SegmentedControl
-                options={move.months.starts}
-                value={move.months.start}
-                onChange={move.months.setStart}
-                layout="scroll"
-                size="compact"
-                testID={`${testID}.monthsFrom`}
-              />
-            </View>
-          )}
-          {move.months.note === null ? null : (
-            <Text style={styles.throughNote} testID={`${testID}.monthsNote`}>
-              {move.months.note}
-            </Text>
-          )}
-        </View>
-      )}
+      <CostMonthsField months={move.months} testID={testID} />
       {categories.length === 0 ? null : (
         <View style={styles.gap}>
           <Text style={styles.fieldLabel}>{tm('money.move.category')}</Text>

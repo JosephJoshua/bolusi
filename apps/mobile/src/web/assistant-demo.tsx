@@ -138,6 +138,8 @@ export function ReportsDemo({
       <ReportsScreen
         controls={controls}
         report={report}
+        saveFile={undefined}
+        hasPermission={() => true}
         syncChip={null}
         avatar={null}
         sections={

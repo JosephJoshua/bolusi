@@ -46,7 +46,9 @@ import {
   SYSTEM_ACCOUNT,
   drawerAccountId,
   goesThroughAccount,
+  handedToOwner,
   hasCategory,
+  settledFrom,
   type CashMoveKind,
   type CategoryKind,
   CASH_OUT_KINDS,
@@ -2302,6 +2304,47 @@ export function createMoneyRules(
   };
 
   /**
+   * An owner says whether cash handed to them ("Setor ke pemilik") reached them: a live one out of a
+   * drawer, recorded by somebody else, and not settled as a kasbon or a loss. Money an owner took
+   * out of a bank account themselves has nothing to confirm.
+   */
+  async function requireHandoverAnswer(
+    ctx: Parameters<Rule>[1],
+    op: SignedOperation,
+    entry: {
+      readonly drawer: string | null;
+      readonly voidedBy: string | null;
+      readonly checkedOutcome: string | null;
+      readonly createdBy: string;
+    },
+    outcome: string | null,
+  ): Promise<void> {
+    const { db } = ctx;
+    if (!(await isOwner(ctx, op.userId))) {
+      throw refuse('depositOwnersOnly', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'an owner received it' },
+      });
+    }
+    if (entry.voidedBy !== null) {
+      throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+    }
+    if (!(await isDrawerAccount(db, op, entry.drawer ?? CASH_ACCOUNT))) {
+      throw refuse('notCheckable', { details: { entityId: op.entityId } });
+    }
+    if (entry.createdBy === op.userId) {
+      throw refuse('ownEntry', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'their own entry' },
+      });
+    }
+    if (entry.checkedOutcome === outcome) {
+      throw refuse('alreadyChecked', { details: { entityId: op.entityId, outcome } });
+    }
+    await requireDepositUnsettled(db, op, op.entityId);
+  }
+
+  /**
    * An owner ticks a payment off against the statement: a live payment of this store through one
    * of its non-cash accounts, taken by hand (a provider's confirmation needs no check). Checking it
    * again with the other outcome corrects a mistake; the same outcome again changes nothing.
@@ -2315,6 +2358,7 @@ export function createMoneyRules(
         'kind',
         'subKind',
         'account',
+        'drawer',
         'voidedBy',
         'provider',
         'checkedOutcome',
@@ -2324,6 +2368,10 @@ export function createMoneyRules(
       .where('id', '=', op.entityId)
       .where('storeId', '=', storeOf(op))
       .executeTakeFirst();
+    if (entry !== undefined && handedToOwner(entry)) {
+      await requireHandoverAnswer(ctx, op, entry, outcome);
+      return;
+    }
     if (entry === undefined || !statementChecked(entry)) {
       throw refuse('paymentNotFound', {
         code: 'ENTITY_NOT_FOUND',
@@ -3060,9 +3108,9 @@ export function createMoneyRules(
     };
 
   /**
-   * A deposit an owner found missing from the statement, as a settling entry names it: a live
-   * deposit of this store, flagged missing and not settled yet, for its amount through its bank
-   * account. Only an owner settles it: the money is theirs.
+   * A deposit an owner found missing from the statement, or cash handed to them that they never
+   * got, as a settling entry names it: a live one of this store, flagged missing and not settled
+   * yet, for its amount off the account it was said to be in (`settledFrom`). Only an owner settles it: the money is theirs.
    */
   async function requireMissingDeposit(
     ctx: Parameters<Rule>[1],
@@ -3086,7 +3134,7 @@ export function createMoneyRules(
     if (
       deposit === undefined ||
       deposit.kind !== 'cash_moved' ||
-      deposit.subKind !== 'deposit' ||
+      (deposit.subKind !== 'deposit' && !handedToOwner(deposit)) ||
       deposit.voidedBy !== null ||
       deposit.checkedOutcome !== 'missing'
     ) {
@@ -3096,7 +3144,7 @@ export function createMoneyRules(
       });
     }
     await requireDepositUnsettled(db, op, depositId);
-    if (Number(deposit.amount) !== settles.amount || deposit.account !== settles.account) {
+    if (Number(deposit.amount) !== settles.amount || settledFrom(deposit) !== settles.account) {
       throw refuse('depositMismatch', {
         code: 'VALIDATION_FAILED',
         details: { field: 'amount', issue: 'not the deposit’s amount and account' },
@@ -3105,7 +3153,7 @@ export function createMoneyRules(
     return { createdBy: deposit.createdBy };
   }
 
-  /** "Catat sebagai kerugian": the deposit's whole amount off its bank account, as a loss. */
+  /** "Catat sebagai kerugian": the deposit's whole amount off where it was said to be, as a loss. */
   const depositLossRecordedRule: Rule = async (op, ctx) => {
     await requireFreshEntry(ctx.db, op);
     const { deposit, amount, account } = payloadOf<{
@@ -3118,7 +3166,7 @@ export function createMoneyRules(
 
   /**
    * "Jadikan kasbon": names the deposit on the kasbon's money, recorded just before it in the same
-   * unit, for the deposit's amount from its bank account, owed by whoever deposited it.
+   * unit, for the deposit's amount from where it was said to be, owed by whoever deposited it.
    */
   const depositKasbonRecordedRule: Rule = async (op, ctx) => {
     const { db } = ctx;

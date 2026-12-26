@@ -30,10 +30,13 @@ import {
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
 import { formatTime, holdLastWord, t } from '@bolusi/i18n';
+import { paysAsOneTotal } from '@bolusi/modules/repair';
 import {
   journalDownload,
   reportDownload,
+  ReportDownloads,
   type ReportFile,
+  type SaveFile,
   tableFirst,
   useDaysForm,
   useListDownload,
@@ -82,8 +85,10 @@ const TEST_ID = 'desktop.reports';
 export function ReportsPage({
   controls,
   reports,
-  report: first = 'stores',
+  report: first = reports[0] ?? 'stores',
   lead,
+  saveFile,
+  hasPermission,
 }: {
   readonly controls: OverviewControls;
   /** The reports this person reads (`readableReports`). */
@@ -92,13 +97,21 @@ export function ReportsPage({
   readonly report?: ReportId | undefined;
   /** The table of that report it was opened for, shown before the others. */
   readonly lead?: string | undefined;
+  /** How this device saves a download, and what the person may do, for `ReportDownloads`. */
+  readonly saveFile: SaveFile | undefined;
+  readonly hasPermission: (permissionId: string) => boolean;
 }): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
+  const wholeMonths = paysAsOneTotal({ hasPermission });
+  const periodFor = useCallback(
+    (id: ReportId, period: string) => reportPeriodFor(id, period, undefined, wholeMonths),
+    [wholeMonths],
+  );
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
     load,
     first,
     'thisMonth',
-    reportPeriodFor,
+    periodFor,
   );
   // The store switch offers what the report for every store covered, kept while one is shown.
   const [stores, setStores] = useState<ReportModel['stores']>([]);
@@ -140,202 +153,205 @@ export function ReportsPage({
       />
     ) : null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
-      <PageHeader title={t('auth.reports.title')} />
-      <div className="px-6">
-        <Tabs
-          items={reports.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) }))}
-          value={report.report}
-          onChange={report.setReport}
-          label={t('auth.reports.title')}
-          testId={`${TEST_ID}.tabs`}
-        />
-      </div>
-      <div className="min-h-0 flex-1 scroll-pane-6 pt-4 pb-6">
-        <div className="flex flex-col gap-4">
-          {failed === null ? null : (
-            <Banner
-              tone={failed === 'offline' ? 'warning' : 'danger'}
-              icon={failed === 'offline' ? WifiOff : CircleAlert}
-              message={t(`auth.reports.failure.${failed}`)}
-              action={
-                <Button
-                  variant="text"
-                  label={t('auth.charts.retry')}
-                  onClick={report.reload}
-                  data-testid={`${TEST_ID}.retry`}
-                />
-              }
-            />
-          )}
-          {reportByYear(report.report) ? (
-            // A year: this one so far, or the whole of last year. Pajak is every store's together.
-            <div className="flex flex-wrap items-center gap-3">
-              <Segmented
-                options={reportYears(storeDayOf(Date.now())).map((year) => ({
-                  value: year.key,
-                  label: year.label,
-                }))}
-                value={report.period}
-                onChange={report.setPeriod}
-                label={t('auth.overview.periodLabel')}
-                testId={`${TEST_ID}.taxYear`}
-              />
-              {report.report === 'tax' ? null : storeSwitch}
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <Segmented
-                options={reportPeriods(report.report).map((preset) => ({
-                  value: preset,
-                  label: t(`auth.reports.period.${preset}`),
-                }))}
-                value={period.kind === 'preset' ? period.preset : ''}
-                onChange={(preset) => report.setPeriod(preset)}
-                label={t('auth.overview.periodLabel')}
-                testId={`${TEST_ID}.period`}
-              />
-              <Menu
-                align="start"
-                trigger={
+    <ReportDownloads report={report.report} saveFile={saveFile} hasPermission={hasPermission}>
+      <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
+        <PageHeader title={t('auth.reports.title')} />
+        <div className="px-6">
+          <Tabs
+            items={reports.map((id) => ({ value: id, label: t(`auth.reports.report.${id}`) }))}
+            value={report.report}
+            onChange={report.setReport}
+            label={t('auth.reports.title')}
+            testId={`${TEST_ID}.tabs`}
+          />
+        </div>
+        <div className="min-h-0 flex-1 scroll-pane-6 pt-4 pb-6">
+          <div className="flex flex-col gap-4">
+            {failed === null ? null : (
+              <Banner
+                tone={failed === 'offline' ? 'warning' : 'danger'}
+                icon={failed === 'offline' ? WifiOff : CircleAlert}
+                message={t(`auth.reports.failure.${failed}`)}
+                action={
                   <Button
-                    edge="start"
-                    variant={period.kind === 'preset' ? 'text' : 'secondary'}
-                    icon={CalendarDays}
-                    label={
-                      period.kind === 'preset'
-                        ? t('auth.reports.period.pickOther')
-                        : reportPeriodLabel(report.period)
-                    }
-                    data-testid={`${TEST_ID}.month`}
+                    variant="text"
+                    label={t('auth.charts.retry')}
+                    onClick={report.reload}
+                    data-testid={`${TEST_ID}.retry`}
                   />
                 }
-                items={[
-                  // Any days first: under twelve months it would sit past the menu's edge.
-                  ...(reportTakesDays(report.report)
-                    ? [
-                        {
-                          key: 'days',
-                          label: t('auth.reports.period.days'),
-                          onSelect: () => setPickingDays(true),
-                        },
-                      ]
-                    : []),
-                  ...months.map((month) => ({
-                    key: month.month,
-                    label: month.label,
-                    onSelect: () => report.setPeriod(reportPeriodKey({ kind: 'month', ...month })),
-                  })),
-                ]}
               />
-              {storeSwitch}
-            </div>
-          )}
-          {shown?.headline == null ? null : (
-            <div className="flex flex-col" data-testid={`${TEST_ID}.headline.${shown.report}`}>
-              <span className="text-small text-text-muted">{shown.headline.label}</span>
-              <span className="flex items-baseline gap-3">
-                <span className="tabular text-title font-bold text-text">
-                  {shown.headline.cell.text}
-                </span>
-                {shown.headline.cell.change === null ? null : (
-                  <span className="text-small text-text-muted">{shown.headline.cell.change}</span>
-                )}
-              </span>
-            </div>
-          )}
-          {shown === null ? null : (
-            <p
-              className={clsx(
-                'text-small text-text-muted transition-opacity',
-                report.state.kind === 'loading' && 'opacity-50',
-              )}
-              data-testid={`${TEST_ID}.range`}
-            >
-              <span className="font-semibold text-text">{shown.range}</span>
-              {[
-                shown.compared,
-                report.state.kind === 'listed'
-                  ? t('auth.overview.updated', { time: formatTime(report.state.at) })
-                  : '',
-              ]
-                .filter((part) => part !== '')
-                .map((part) => `\u00a0· ${part}`)
-                .join('')}
-            </p>
-          )}
-          {monthForm.notice === null ? null : (
-            <div className="max-w-3xl" data-testid={`${TEST_ID}.monthNotice`}>
-              <Banner
-                tone={monthForm.notice.done ? 'success' : 'warning'}
-                message={monthForm.notice.text}
-              />
-            </div>
-          )}
-          {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
-          {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
-          {shown?.tax == null || shown.tax.payments.length === 0 ? null : (
-            <TaxPaymentList payments={shown.tax.payments} />
-          )}
-          {shown === null ? (
-            report.state.kind === 'loading' ? (
-              <div className="flex flex-col gap-4">
-                <Skeleton className="h-8 w-64" />
-                <Skeleton className="h-48" />
+            )}
+            {reportByYear(report.report) ? (
+              // A year: this one so far, or the whole of last year. Pajak is every store's together.
+              <div className="flex flex-wrap items-center gap-3">
+                <Segmented
+                  options={reportYears(storeDayOf(Date.now())).map((year) => ({
+                    value: year.key,
+                    label: year.label,
+                  }))}
+                  value={report.period}
+                  onChange={report.setPeriod}
+                  label={t('auth.overview.periodLabel')}
+                  testId={`${TEST_ID}.taxYear`}
+                />
+                {report.report === 'tax' ? null : storeSwitch}
               </div>
-            ) : null
-          ) : shown.tables.length === 0 && shown.tax?.settings === null ? null : shown.tables
-              .length === 0 ? (
-            <StatePanel
-              icon={ChartColumn}
-              title={t('auth.reports.empty')}
-              testId={`${TEST_ID}.empty`}
-            />
-          ) : (
-            <div
-              className={clsx(
-                'flex flex-col gap-8 transition-opacity',
-                // The last report stays, quieter, until the new one arrives.
-                report.state.kind === 'loading' && 'opacity-50',
-              )}
-            >
-              {tableFirst(shown.tables, lead).map((table) => (
-                <ReportTable
-                  key={`${shown.report}.${table.id}`}
-                  table={table}
-                  onOpen={openFigure}
-                  file={{
-                    title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
-                    range: shown.range,
-                    store: reportStoreText(shown),
-                  }}
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <Segmented
+                  options={reportPeriods(report.report, wholeMonths).map((preset) => ({
+                    value: preset,
+                    label: t(`auth.reports.period.${preset}`),
+                  }))}
+                  value={period.kind === 'preset' ? period.preset : ''}
+                  onChange={(preset) => report.setPeriod(preset)}
+                  label={t('auth.overview.periodLabel')}
+                  testId={`${TEST_ID}.period`}
                 />
-              ))}
-              {shown.journalHint === null ? null : (
-                <JournalSection
-                  hint={shown.journalHint}
-                  file={{ range: shown.range, store: reportStoreText(shown) }}
-                  read={report.state.kind === 'listed' ? () => readJournal(load, report) : null}
+                <Menu
+                  align="start"
+                  trigger={
+                    <Button
+                      edge="start"
+                      variant={period.kind === 'preset' ? 'text' : 'secondary'}
+                      icon={CalendarDays}
+                      label={
+                        period.kind === 'preset'
+                          ? t('auth.reports.period.pickOther')
+                          : reportPeriodLabel(report.period)
+                      }
+                      data-testid={`${TEST_ID}.month`}
+                    />
+                  }
+                  items={[
+                    // Any days first: under twelve months it would sit past the menu's edge.
+                    ...(reportTakesDays(report.report, wholeMonths)
+                      ? [
+                          {
+                            key: 'days',
+                            label: t('auth.reports.period.days'),
+                            onSelect: () => setPickingDays(true),
+                          },
+                        ]
+                      : []),
+                    ...months.map((month) => ({
+                      key: month.month,
+                      label: month.label,
+                      onSelect: () =>
+                        report.setPeriod(reportPeriodKey({ kind: 'month', ...month })),
+                    })),
+                  ]}
                 />
-              )}
-            </div>
-          )}
+                {storeSwitch}
+              </div>
+            )}
+            {shown?.headline == null ? null : (
+              <div className="flex flex-col" data-testid={`${TEST_ID}.headline.${shown.report}`}>
+                <span className="text-small text-text-muted">{shown.headline.label}</span>
+                <span className="flex items-baseline gap-3">
+                  <span className="tabular text-title font-bold text-text">
+                    {shown.headline.cell.text}
+                  </span>
+                  {shown.headline.cell.change === null ? null : (
+                    <span className="text-small text-text-muted">{shown.headline.cell.change}</span>
+                  )}
+                </span>
+              </div>
+            )}
+            {shown === null ? null : (
+              <p
+                className={clsx(
+                  'text-small text-text-muted transition-opacity',
+                  report.state.kind === 'loading' && 'opacity-50',
+                )}
+                data-testid={`${TEST_ID}.range`}
+              >
+                <span className="font-semibold text-text">{shown.range}</span>
+                {[
+                  shown.compared,
+                  report.state.kind === 'listed'
+                    ? t('auth.overview.updated', { time: formatTime(report.state.at) })
+                    : '',
+                ]
+                  .filter((part) => part !== '')
+                  .map((part) => `\u00a0· ${part}`)
+                  .join('')}
+              </p>
+            )}
+            {monthForm.notice === null ? null : (
+              <div className="max-w-3xl" data-testid={`${TEST_ID}.monthNotice`}>
+                <Banner
+                  tone={monthForm.notice.done ? 'success' : 'warning'}
+                  message={monthForm.notice.text}
+                />
+              </div>
+            )}
+            {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
+            {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
+            {shown?.tax == null || shown.tax.payments.length === 0 ? null : (
+              <TaxPaymentList payments={shown.tax.payments} />
+            )}
+            {shown === null ? (
+              report.state.kind === 'loading' ? (
+                <div className="flex flex-col gap-4">
+                  <Skeleton className="h-8 w-64" />
+                  <Skeleton className="h-48" />
+                </div>
+              ) : null
+            ) : shown.tables.length === 0 && shown.tax?.settings === null ? null : shown.tables
+                .length === 0 ? (
+              <StatePanel
+                icon={ChartColumn}
+                title={t('auth.reports.empty')}
+                testId={`${TEST_ID}.empty`}
+              />
+            ) : (
+              <div
+                className={clsx(
+                  'flex flex-col gap-8 transition-opacity',
+                  // The last report stays, quieter, until the new one arrives.
+                  report.state.kind === 'loading' && 'opacity-50',
+                )}
+              >
+                {tableFirst(shown.tables, lead).map((table) => (
+                  <ReportTable
+                    key={`${shown.report}.${table.id}`}
+                    table={table}
+                    onOpen={openFigure}
+                    file={{
+                      title: `${t(`auth.reports.file.${shown.report}`)} ${table.title}`,
+                      range: shown.range,
+                      store: reportStoreText(shown),
+                    }}
+                  />
+                ))}
+                {shown.journalHint === null ? null : (
+                  <JournalSection
+                    hint={shown.journalHint}
+                    file={{ range: shown.range, store: reportStoreText(shown) }}
+                    read={report.state.kind === 'listed' ? () => readJournal(load, report) : null}
+                  />
+                )}
+              </div>
+            )}
+          </div>
         </div>
+        {records.figure === null || shown === null ? null : (
+          <RecordsDialog figure={records.figure} records={records} range={shown.range} />
+        )}
+        <MonthDialog form={monthForm} />
+        {pickingDays ? (
+          <DaysDialog
+            onClose={() => setPickingDays(false)}
+            onShow={(days) => {
+              setPickingDays(false);
+              report.setPeriod(reportPeriodKey({ kind: 'days', ...days }));
+            }}
+          />
+        ) : null}
       </div>
-      {records.figure === null || shown === null ? null : (
-        <RecordsDialog figure={records.figure} records={records} range={shown.range} />
-      )}
-      <MonthDialog form={monthForm} />
-      {pickingDays ? (
-        <DaysDialog
-          onClose={() => setPickingDays(false)}
-          onShow={(days) => {
-            setPickingDays(false);
-            report.setPeriod(reportPeriodKey({ kind: 'days', ...days }));
-          }}
-        />
-      ) : null}
-    </div>
+    </ReportDownloads>
   );
 }
 

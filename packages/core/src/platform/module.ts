@@ -108,6 +108,13 @@ export const platformModuleManifest = {
       isDangerous: false,
       description: "Can open Beranda: the business's figures they may read, counted without AI.",
     },
+    [PLATFORM_PERMISSION.readBooks]: {
+      scope: 'store',
+      isDangerous: true,
+      decision: false,
+      description:
+        "Can read a store's bookkeeping reports and journal and download them, pay as one total, without its records.",
+    },
     [PLATFORM_PERMISSION.chatAnnounce]: {
       scope: 'store',
       isDangerous: false,
