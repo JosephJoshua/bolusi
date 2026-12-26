@@ -57,6 +57,14 @@ export const CHAT_DEMO_STATES = Object.keys(VIEWS) as readonly ChatDemoState[];
 export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
   capture: () => Promise.resolve({ mediaRef: demoMedia() }),
   pick: () => Promise.resolve({ mediaRef: demoMedia() }),
+  // Three picked together, as many as there is room for.
+  pickMany: (most) =>
+    Promise.resolve(
+      Array.from(
+        { length: Math.min(3, most) },
+        () => () => Promise.resolve({ mediaRef: demoMedia() }),
+      ),
+    ),
   // One is still on its way from its sender's phone.
   load: (ref) =>
     Promise.resolve(

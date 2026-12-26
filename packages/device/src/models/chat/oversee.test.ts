@@ -42,6 +42,7 @@ function say(
     reactions: [],
     mentions: [],
     announcement: false,
+    forwarded: false,
     acks: [],
     task: null,
     replyTo: null,

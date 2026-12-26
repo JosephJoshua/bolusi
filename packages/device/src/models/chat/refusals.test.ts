@@ -42,7 +42,7 @@ describe('what the server refused is told to the person', () => {
       'editWindowClosed',
     );
     expect(said(state)).toEqual([
-      'Gagal disimpan: perubahan “Lima.”. Pesan hanya bisa diubah dalam 15 menit.',
+      'Gagal disimpan: perubahan “Lima.” Pesan hanya bisa diubah dalam 15 menit.',
     ]);
     expect(said(state, DEMO_CHAT_DIRECT)).toHaveLength(1);
     expect(said(state, DEMO_CHAT_GROUP)).toEqual([]);
@@ -101,6 +101,7 @@ describe('what the server refused is told to the person', () => {
         replyTo: null,
         mentions: [],
         announcement: false,
+        forwardOf: null,
         sentAt: 1,
       },
     ];
@@ -127,6 +128,7 @@ describe('what the server refused is told to the person', () => {
       replyTo: null,
       mentions: [],
       announcement: false,
+      forwardOf: null,
       sentAt: 1,
     });
     // Taken out of the group while it waited.
@@ -143,6 +145,39 @@ describe('what the server refused is told to the person', () => {
     const [notice] = refusedNotices(state, namesOf(state));
     expect(notice?.text).toContain('“Teknisi Papua Barat”');
     expect(notice?.copy).toBe(body);
+  });
+
+  it('says a task was not made, and whose it is when someone else was first', () => {
+    const before = start();
+    const list = before.messages.get(DEMO_CHAT_GROUP)!;
+    const message = list.find((one) => one.event === null && one.deletedAt === null)!;
+    const [ani] = [...before.people.values()].filter((one) => one.name === 'Ani Wijayanti');
+    const change: ChatChange = {
+      type: 'task.set',
+      changeId: CHANGE,
+      messageId: message.id,
+      assigneeId: ani!.userId,
+      dueDay: null,
+    };
+    expect(said(refuse(before, change, 'unknownPerson'), DEMO_CHAT_GROUP)[0]).toMatch(
+      /^Gagal disimpan: tugas untuk Ani Wijayanti\. /,
+    );
+    const theirs = {
+      assigneeId: before.userId,
+      createdBy: ani!.userId,
+      dueDay: null,
+      doneAt: null,
+    };
+    const taken: ChatState = {
+      ...before,
+      messages: new Map(before.messages).set(
+        DEMO_CHAT_GROUP,
+        list.map((one) => (one.id === message.id ? { ...one, task: theirs } : one)),
+      ),
+    };
+    expect(said(refuse(taken, change, 'notAllowed'), DEMO_CHAT_GROUP)).toEqual([
+      'Gagal disimpan: tugas untuk Ani Wijayanti. Pesan ini sudah dijadikan tugas oleh Ani Wijayanti.',
+    ]);
   });
 
   it('leaves a refused message in a chat the person sees to its own line', () => {
