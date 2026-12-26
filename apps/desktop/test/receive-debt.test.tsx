@@ -83,7 +83,7 @@ async function open(runtime: MoneyRuntime, balances: readonly NamedBalance[]) {
   render(
     <TooltipProvider>
       <MoneyRuntimeProvider runtime={runtime}>
-        <ReceiveDebtDialog balances={balances} onPaid={onPaid} onClose={vi.fn()} />
+        <ReceiveDebtDialog balances={balances} onDone={vi.fn()} onPaid={onPaid} onClose={vi.fn()} />
       </MoneyRuntimeProvider>
     </TooltipProvider>,
   );
