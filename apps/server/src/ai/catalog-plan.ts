@@ -31,7 +31,7 @@ const MEASURE_TEXT: Readonly<Record<AiMeasure, string>> = {
   'inventory.used':
     'number of spare parts used in repairs (taken out of stock, less those put back)',
   'repair.open':
-    'number of repair jobs still in the shop (taken in, not handed back, cancelled, released or lost; those at an outside technician included)',
+    'number of customer phones in the store (taken in and not yet handed back, released or lost; cancelled ones waiting to be collected included, those at an outside technician not)',
   'inventory.stock': "number of spare parts on hand in the stores' usable stock",
   'purchasing.bought':
     "rupiah of supplier bills (parts bought plus delivery charges), by the bill's date",

@@ -314,7 +314,7 @@ test('an order typed on a servisan makes nothing remembered or forgotten, then o
   expect(await next('forget', { id }, 'lupakan soal toko pusat')).toBe('forgotten');
 });
 
-test('a phone let go of is not in the shop, one outside is, and unrepairable is not cancelled', async () => {
+test('a phone let go of or outside is not in the shop, and unrepairable is not cancelled', async () => {
   const count = async (measure: string): Promise<unknown> =>
     (
       await reads(shop.owner, 'count', {
@@ -330,7 +330,7 @@ test('a phone let go of is not in the shop, one outside is, and unrepairable is 
     storeIds: [shop.storeA],
   });
   const numbers = read.rows.map((row) => row['number']);
-  expect(numbers).toContain(SHOP_TICKETS.outNow);
+  expect(numbers).not.toContain(SHOP_TICKETS.outNow);
   expect(numbers).not.toContain(SHOP_TICKETS.released);
   expect(await count('repair.open')).toBe(read.found);
   expect(await count('repair.cancelled')).toBe(0);
