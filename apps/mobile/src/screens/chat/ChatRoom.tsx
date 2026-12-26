@@ -678,7 +678,7 @@ export function ChatRoom({
     const timer = setTimeout(() => setFound(null), markedFor.current);
     return () => clearTimeout(timer);
   }, [found]);
-  const loadOlder = room.loadOlder;
+  const seekOlder = room.seekOlder;
   useEffect(() => {
     if (seeking === null) return;
     if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
@@ -695,9 +695,9 @@ export function ChatRoom({
       setSeeking(null);
       if (hasOlder) say(t('auth.chat.pins.lost'), undefined, undefined, 'danger');
     } else if (room.older === 'idle') {
-      loadOlder();
+      seekOlder();
     }
-  }, [seeking, entries, hasOlder, room.older, loadOlder, jump, say]);
+  }, [seeking, entries, hasOlder, room.older, seekOlder, jump, say]);
   // Opened with something unread, the conversation starts at the first of it.
   useEffect(() => {
     if (!toPlace) return undefined;

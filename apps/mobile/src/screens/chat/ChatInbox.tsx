@@ -327,6 +327,7 @@ export function ChatInbox({
     [search, onOpen],
   );
   const setText = search.setText;
+  const clearFilters = search.clearFilters;
   const unreadOff = unreadOnly?.off;
   // Nothing starred at all, rather than nothing among it that fits.
   const noStars = search.starred && query.trim() === '' && search.kinds.length === 0;
@@ -397,6 +398,14 @@ export function ChatInbox({
           <EmptyState
             title={t(noStars ? 'auth.chat.star.none' : 'auth.chat.find.none')}
             hint={t(noStars ? 'auth.chat.star.noneHint' : 'auth.chat.find.noneHint')}
+            {...(noStars || clearFilters === undefined
+              ? {}
+              : {
+                  // A chip that narrows the search may be scrolled out of its row.
+                  createLabel: t('core.list.clearFilters'),
+                  onCreate: clearFilters,
+                  ctaVariant: 'secondary' as const,
+                })}
             testID="chat-find-none"
           />
         );
@@ -437,6 +446,7 @@ export function ChatInbox({
       );
     },
     [
+      clearFilters,
       conversations,
       names,
       noStars,

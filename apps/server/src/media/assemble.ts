@@ -3,9 +3,8 @@
 // against the declared mime's magic number. Nothing here writes to storage — the caller does the
 // blob write only after BOTH the hash and the magic-byte check pass (§3.4 step 5).
 import { createHash } from 'node:crypto';
-import { inflateRawSync } from 'node:zlib';
 
-import { isDocumentContent, type InflatePart } from '@bolusi/core';
+import { isDocumentContent } from '@bolusi/core';
 import { isDocumentMime, MEDIA_MIMES, type DocumentMime, type MediaMime } from '@bolusi/schemas';
 
 /** The mime allowlist (api/03-media §3.1): the photos', and since v1 the video clips'. */
@@ -34,15 +33,6 @@ const MAGIC: Record<
   'audio/webm': { at: 0, bytes: [0x1a, 0x45, 0xdf, 0xa3] },
 };
 
-/** Unpacks a part of an Office file, never past the size asked for (a small zip can hold gigabytes). */
-const inflate: InflatePart = (packed, most) => {
-  try {
-    return inflateRawSync(packed, { maxOutputLength: most });
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Does `bytes` carry the magic number of `declaredMime`?
  *
@@ -52,7 +42,7 @@ const inflate: InflatePart = (packed, most) => {
  * sheets, programs and archives alike.
  */
 export function magicBytesMatch(bytes: Uint8Array, declaredMime: AllowedMime): boolean {
-  if (isDocumentMime(declaredMime)) return isDocumentContent(bytes, declaredMime, inflate);
+  if (isDocumentMime(declaredMime)) return isDocumentContent(bytes, declaredMime);
   const { at, bytes: signature } = MAGIC[declaredMime];
   if (bytes.length < at + signature.length) return false;
   for (let i = 0; i < signature.length; i += 1) {

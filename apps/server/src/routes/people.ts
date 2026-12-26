@@ -65,7 +65,10 @@ export function createPeopleRouter(deps: ServerDeps) {
             .executeTakeFirst();
         });
         if (row === undefined) throw new ApiError('NOT_FOUND');
-        const body: PersonPhoto = { version: row.version, jpeg: row.bytes.toString('base64') };
+        const body: PersonPhoto = {
+          version: row.version,
+          jpeg: Buffer.from(row.bytes).toString('base64'),
+        };
         return c.json(body);
       }),
     )

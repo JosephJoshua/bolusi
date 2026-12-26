@@ -26,7 +26,7 @@ export function useNotices(params: {
   readonly chat: ChatController | undefined;
   /** When this device last synced; the chats are fetched after each. */
   readonly lastSyncAt: number | null;
-  /** Who is signed in, locked or not. */
+  /** Who has it unlocked; null while it is locked. */
   readonly userId: string | null;
   readonly personalDevice: boolean | null;
 }): void {
@@ -61,12 +61,14 @@ export function useNotices(params: {
     if (personalDevice !== null) void notices?.setOwn(personalDevice);
   }, [notices, personalDevice]);
 
-  // The next person at a shared phone, or nobody: the last one's chats leave the screen.
+  // The last one's chats leave the screen with them on a shared phone. On somebody's own a lock
+  // takes nothing away: what they have not read, or a reply not sent, still waits for them.
   const last = useRef<string | null>(null);
   useEffect(() => {
+    if (userId === null && personalDevice === true) return;
     if (last.current !== null && last.current !== userId) void notices?.clear();
     last.current = userId;
-  }, [notices, userId]);
+  }, [notices, personalDevice, userId]);
 }
 
 export interface ChatToneChoice {

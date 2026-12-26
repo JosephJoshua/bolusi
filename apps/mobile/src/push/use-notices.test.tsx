@@ -18,12 +18,12 @@ test('kept chats take nothing away until fetched; the next person finds nothing 
     sync: () => Promise.resolve(outcome),
   } as unknown as ChatController;
   const notices = { follow: vi.fn(), clear: vi.fn(), setOwn: vi.fn() };
-  const at = (userId: string | null, lastSyncAt: number) => ({
+  const at = (userId: string | null, lastSyncAt: number, personalDevice = false) => ({
     notices: notices as unknown as PhoneNotices,
     chat,
     lastSyncAt,
     userId,
-    personalDevice: false,
+    personalDevice,
   });
   function Phone(props: Parameters<typeof useNotices>[0]): null {
     useNotices(props);
@@ -39,6 +39,19 @@ test('kept chats take nothing away until fetched; the next person finds nothing 
   expect(notices.follow).toHaveBeenCalledTimes(1);
   expect(notices.clear).not.toHaveBeenCalled();
   view.rerender(<Phone {...at('budi', 2)} />);
+  expect(notices.clear).toHaveBeenCalledTimes(1);
+  view.rerender(<Phone {...at(null, 2)} />);
+  expect(notices.clear).toHaveBeenCalledTimes(2);
+  view.unmount();
+
+  // Their own phone: locked and unlocked again it keeps them, and lets them go for somebody else.
+  notices.clear.mockClear();
+  const own = render(<Phone {...at('ani', 1, true)} />);
+  own.rerender(<Phone {...at(null, 1, true)} />);
+  own.rerender(<Phone {...at('ani', 1, true)} />);
+  expect(notices.clear).not.toHaveBeenCalled();
+  own.rerender(<Phone {...at(null, 1, true)} />);
+  own.rerender(<Phone {...at('budi', 1, true)} />);
   expect(notices.clear).toHaveBeenCalledTimes(1);
 });
 

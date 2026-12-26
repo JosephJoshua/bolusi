@@ -1,11 +1,17 @@
 // What another app shares into Bolusi: what goes to a chat and what is refused, who may find it,
 // and that its copies go once it is sent or let go.
+import {
+  DEMO_CHAT_GROUP,
+  createDemoChatController,
+  demoChatState,
+} from '@bolusi/device/models/chat/demo';
 import { initI18n } from '@bolusi/i18n';
 import { DOCUMENT_MAX_SIZE_BYTES, VIDEO_MAX_SIZE_BYTES } from '@bolusi/schemas';
 import { act } from 'react';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
-import { render } from '../../../packages/ui/test/render.js';
+import { fire, render } from '../../../packages/ui/test/render.js';
+import { ShareInSheet } from '../src/screens/chat/ShareInSheet.js';
 import {
   readyShare,
   sendShare,
@@ -38,6 +44,7 @@ const port = (size = 1_000, length: number | null = 9_000) => ({
   sizeOf: () => Promise.resolve(size),
   lengthOf: () => Promise.resolve(length),
   playable: (uri: string) => Promise.resolve<string | null>(uri),
+  full: () => false,
 });
 
 describe('sorting a share', () => {
@@ -138,6 +145,7 @@ describe('sending a share', () => {
         words: ' Ini ya ',
         conversationIds: ['c1', 'c2'],
         kept: new Map() as ShareProgress['kept'],
+        full: () => false,
         goesOn: () => true,
         ...over,
       },
@@ -169,6 +177,21 @@ describe('sending a share', () => {
     const again = { ...keeper(), photo: vi.fn() };
     expect(await sendShare({ ...bad.input, keeper: again })).toEqual({ sent: true });
     expect(again.photo).not.toHaveBeenCalled();
+  });
+
+  test('on a full phone it says so, where trying again would fail again', async () => {
+    const noRoom = 'Penyimpanan HP hampir habis.';
+    const { input } = parts({
+      full: () => true,
+      pieces: [photo(1)],
+      keeper: { ...keeper(), photo: () => Promise.reject(new Error('storage is nearly full')) },
+    });
+    expect(await sendShare(input)).toMatchObject({ why: expect.stringContaining(noRoom) });
+    const read = await readyShare(share([], { unread: ['a.pdf', 'b.pdf'] }), {
+      ...port(),
+      full: () => true,
+    });
+    expect(read.refused).toEqual([expect.stringContaining(noRoom)]);
   });
 
   test('let go while it is being kept, nothing is sent', async () => {
@@ -205,6 +228,7 @@ test('a lock while it is being kept loses nothing: the same share goes on after 
       words: '',
       conversationIds: ['c1'],
       kept,
+      full: () => false,
       goesOn: () => goesOn,
     });
   };
@@ -214,6 +238,34 @@ test('a lock while it is being kept loses nothing: the same share goes on after 
   expect(await press(true)).toEqual({ sent: true });
   expect(file).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('what was written and ticked is still there after a lock', async () => {
+  const now = (): number => Date.UTC(2026, 11, 16, 3);
+  const controller = createDemoChatController(demoChatState(now()), now);
+  const one = share([], { id: 's-lock', text: 'Lihat ini' });
+  const sheet = (
+    <ShareInSheet
+      share={one}
+      port={port()}
+      chat={controller}
+      keeper={{} as ShareKeeper}
+      now={now}
+      onSent={() => undefined}
+      onClose={() => undefined}
+    />
+  );
+  const before = render(sheet);
+  await act(async () => undefined);
+  const field = 'share-in-composer.field';
+  fire(before.get(field), 'onChangeText', 'Stok hari ini');
+  fire(before.get(`share-in-${DEMO_CHAT_GROUP}`), 'onPress');
+  before.unmount();
+  const after = render(sheet);
+  await act(async () => undefined);
+  expect(after.get(field).props['value']).toBe('Stok hari ini');
+  expect(after.get('share-in-chosen')).not.toBeNull();
+  after.unmount();
 });
 
 describe('holding a share', () => {

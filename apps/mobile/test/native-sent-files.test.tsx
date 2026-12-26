@@ -6,13 +6,15 @@ import { render } from '../../../packages/ui/test/render.js';
 
 const phone = vi.hoisted(() => ({
   copies: new Set<string>(),
+  room: 10_000_000_000,
   save: vi.fn<() => Promise<string>>(),
   open: vi.fn(() => Promise.resolve('opened')),
+  close: vi.fn(() => Promise.resolve()),
   /** Runs while a copy is being made. */
   copying: (): void => undefined,
 }));
 vi.mock('expo', () => ({
-  requireOptionalNativeModule: () => ({ save: phone.save, open: phone.open }),
+  requireOptionalNativeModule: () => ({ save: phone.save, open: phone.open, close: phone.close }),
 }));
 vi.mock('expo-sharing', () => ({}));
 vi.mock('../src/media/native-documents.js', () => ({ pickChatDocument: vi.fn() }));
@@ -34,7 +36,16 @@ vi.mock('expo-file-system', () => {
       return Promise.resolve();
     }
   }
-  return { File: Entry, Directory: Entry, Paths: { cache: 'file:///cache' } };
+  return {
+    File: Entry,
+    Directory: Entry,
+    Paths: {
+      cache: 'file:///cache',
+      get availableDiskSpace() {
+        return phone.room;
+      },
+    },
+  };
 });
 
 const { expoChatFiles } = await import('../src/media/native-sent-files.js');
@@ -44,6 +55,7 @@ const FILE = { uri: 'file:///x', name: 'Nota.pdf', mime: 'application/pdf' } as 
 beforeEach(() => {
   phone.copies.clear();
   phone.open.mockClear();
+  phone.close.mockClear();
   phone.save.mockReset();
   phone.copying = () => undefined;
 });
@@ -60,6 +72,13 @@ test('a saved file leaves no copy in the app, whether it could be saved or not',
   expect(phone.copies.size).toBe(0);
 });
 
+test('a file that a full phone cannot take says so', async () => {
+  phone.room = 1;
+  phone.save.mockRejectedValueOnce(new Error('no space'));
+  expect(await expoChatFiles.hand.save(FILE)).toBe('noRoom');
+  phone.room = 10_000_000_000;
+});
+
 test('an opened file goes as the person locks, and as another takes their place', async () => {
   const Here = ({ user }: { readonly user: string | null }) => {
     useOnLeave(user, expoChatFiles.forget);
@@ -69,8 +88,11 @@ test('an opened file goes as the person locks, and as another takes their place'
   await expoChatFiles.hand.open(FILE);
   view.rerender(<Here user="a" />);
   expect(phone.copies.size).toBe(1);
+  expect(phone.close).not.toHaveBeenCalled();
   view.rerender(<Here user={null} />);
   expect(phone.copies.size).toBe(0);
+  // An iPhone shows it over the lock.
+  expect(phone.close).toHaveBeenCalledOnce();
   view.rerender(<Here user="b" />);
   await expoChatFiles.hand.open(FILE);
   view.rerender(<Here user="c" />);

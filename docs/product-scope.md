@@ -2102,7 +2102,7 @@ conversation, the message not deleted, the file uploaded by the device that sent
 
 Documents (2026-12-26) are PDF, Excel (xlsx, xls), Word (docx, doc), PowerPoint (pptx), CSV and
 text, 16 MB at most and one to a message. Never a program, a web page, an SVG, an archive, an
-Office file with macros or one whose password hides whether it has them, a Word file from before
+Office file with macros or with another file set into it as an object, or one whose password hides whether it has them, a Word file from before
 Word 97, or an old PowerPoint file (ppt), whose macros cannot be told from its slides. The device reads the file itself before it keeps one and the server reads
 it again: a file that is not what its name says is refused. A video already on the phone or the PC
 may be sent up to 60 seconds and 48 MB; Bolusi does not trim one, only the iPhone's own picker does.
@@ -2269,7 +2269,7 @@ signed in on, and open that chat.
 - "Balas" and "Tandai dibaca" stand under a message on someone's own phone. With Bolusi unlocked as
   them a reply is sent like any message. While it is locked the reply is kept in the chat's field
   and a notification says it is not sent yet: only the PIN shows who is writing. It stays until the
-  reply is sent or removed. Time spent in other apps counts towards the lock.
+  reply is sent or removed. A lock takes no notification away on someone's own phone. Time spent in other apps counts towards the lock.
 - A notification goes once its chat is opened or read elsewhere, its message deleted, or the next
   person signs in on a shared phone. An iPhone takes away one read elsewhere or deleted when Bolusi
   is next opened. Nothing new is sent to a blocked phone; what already stood on its screen
@@ -2282,7 +2282,8 @@ Voice, photos and people (2026-12-26):
   earpiece, and the note says so while it does; the choice ends when the phone locks. Holding the phone to the ear does not switch by
   itself.
 - A recording is sent with one tap as before. "Dengar dulu" stops it instead, to be heard and then
-  sent or thrown away; until it is sent it is on this device alone.
+  sent or thrown away; until it is sent it is on this device alone. One that reaches 5 minutes
+  waits the same way instead of going out by itself, and a phone call only pauses it.
 - "Foto, video, dan file" in a chat's info shows its photos and videos by month, its files and its
   links, read from the server page by page. A tap opens the chat at that message. A one-to-one
   chat has an info page too: the person's role and store, mute, and what the chat holds.

@@ -3193,6 +3193,7 @@ export async function chatDay(
     .where('conversationId', '=', conversationId)
     .where('event', 'is', null)
     .where('receivedAt', '>=', String(from))
+    .orderBy('receivedAt')
     .orderBy('seq')
     .limit(1)
     .executeTakeFirst();

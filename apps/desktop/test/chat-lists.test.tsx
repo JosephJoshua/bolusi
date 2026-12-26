@@ -85,6 +85,10 @@ describe('messages ticked together', () => {
     expect([...result.current.chosen]).toEqual(['b']);
     act(() => result.current.toggle('c'));
     expect([...result.current.chosen]).toEqual(['b', 'c']);
+    act(() => result.current.toggle('d'));
+    expect(result.current.full).toBe(true);
+    rerender({ stands: (chosen) => all(chosen).filter((id) => id !== 'c') });
+    expect(result.current.full).toBe(false);
     rerender({ stands: () => [] });
     expect(result.current.active).toBe(false);
   });

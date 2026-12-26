@@ -2,9 +2,41 @@
 // file itself, so one that runs, or can hold a program, is not taken as a sheet or a letter. The
 // device asks before it keeps a file, and the server asks again before it stores one.
 import type { DocumentMime } from '@bolusi/schemas';
+import { Inflate } from 'fflate';
 
-/** Unpacks one part of an Office file to at most `most` bytes; null where it does not unpack. */
-export type InflatePart = (packed: Uint8Array, most: number) => Uint8Array | null;
+/** How much is unpacked at a time: what comes out is counted before the next piece goes in. */
+const PACKED_STEP = 4096;
+
+/**
+ * Unpacks one part of an Office file; null where it does not unpack, or holds more than `most`
+ * bytes (a small zip can hold gigabytes).
+ */
+function inflate(packed: Uint8Array, most: number): Uint8Array | null {
+  const pieces: Uint8Array[] = [];
+  let length = 0;
+  let ended = false;
+  try {
+    const unpacking = new Inflate((piece, last) => {
+      pieces.push(piece);
+      length += piece.length;
+      ended = last;
+    });
+    for (let at = 0; at < packed.length && !ended; at += PACKED_STEP) {
+      unpacking.push(packed.subarray(at, at + PACKED_STEP), at + PACKED_STEP >= packed.length);
+      if (length > most) return null;
+    }
+  } catch {
+    return null;
+  }
+  if (!ended) return null;
+  const out = new Uint8Array(length);
+  let at = 0;
+  for (const piece of pieces) {
+    out.set(piece, at);
+    at += piece.length;
+  }
+  return out;
+}
 
 const text = (bytes: Uint8Array, at: number, length: number): string => {
   let out = '';
@@ -58,21 +90,50 @@ const CONTENT_TYPES_MAX = 4 * 1024 * 1024;
 // A part that holds or runs a program: VBA, Excel 4 macro sheets, ActiveX controls.
 const PROGRAM_PART = /vbaproject|vbadata|macrosheets?\/|dialogsheets\/|activex/i;
 const PROGRAM_TYPE = /macroenabled|vbaproject|ms-excel\.(macrosheet|dialogsheet)|activex/i;
+/** A part that runs by its own name, wherever in the file it lies. */
+const RUNNING_PART =
+  /\.(exe|com|scr|pif|bat|cmd|ps1|vbs?|vbe|jse?|wsf|wsh|msi|dll|cpl|hta|lnk|jar|apk|sh|reg)$/i;
+/** An object of another program set into the file, as an older Office file of its own. */
+const OBJECT_PART = /\/embeddings\/.*\.bin$/i;
+/** How much the objects of one file unpack to at most, together. */
+const OBJECTS_MAX = 16 * 1024 * 1024;
 
-function officeParts(bytes: Uint8Array, main: string, inflate: InflatePart | undefined): boolean {
+function partBytes(bytes: Uint8Array, part: Part, most: number): Uint8Array | null {
+  const from = part.at + 30 + u16(bytes, part.at + 26) + u16(bytes, part.at + 28);
+  const packed = bytes.subarray(from, from + part.packedSize);
+  if (part.method !== 0) return inflate(packed, most);
+  return packed.length > most ? null : packed;
+}
+
+function officeParts(bytes: Uint8Array, main: string): boolean {
   const parts = partsOf(bytes);
   if (parts === null) return false;
-  const types = parts.find(({ name }) => name === CONTENT_TYPES);
-  if (types === undefined || !parts.some(({ name }) => name === main)) return false;
-  if (parts.some(({ name }) => PROGRAM_PART.test(name))) return false;
-  if (inflate === undefined) return true;
-  // The list of what each part is: a renamed program still has to be named as one there.
-  const from = types.at + 30 + u16(bytes, types.at + 26) + u16(bytes, types.at + 28);
-  const packed = bytes.subarray(from, from + types.packedSize);
-  const list = types.method === 0 ? packed : inflate(packed, CONTENT_TYPES_MAX);
-  if (list === null || list.length > CONTENT_TYPES_MAX) return false;
+  // Names are the same in any case, and a reader may take either of two lists.
+  const lists = parts.filter(({ name }) => name.toLowerCase() === CONTENT_TYPES.toLowerCase());
+  const [types] = lists;
+  if (types === undefined || lists.length > 1) return false;
+  if (!parts.some(({ name }) => name === main)) return false;
+  if (parts.some(({ name }) => PROGRAM_PART.test(name) || RUNNING_PART.test(name))) return false;
+  // The list of what each part is: a renamed program still has to be named as one there, in plain
+  // letters. Written wide (UTF-16) or as "&#69;" they could not be read here.
+  const list = partBytes(bytes, types, CONTENT_TYPES_MAX);
+  if (list === null || list.includes(0)) return false;
   const said = text(list, 0, list.length);
-  return said.includes('<') && !PROGRAM_TYPE.test(said);
+  if (!said.includes('<') || said.includes('&#') || PROGRAM_TYPE.test(said)) return false;
+  let room = OBJECTS_MAX;
+  for (const part of parts) {
+    if (!OBJECT_PART.test(part.name)) continue;
+    const object = partBytes(bytes, part, room);
+    if (object === null || !objectOnly(object)) return false;
+    room -= object.length;
+  }
+  return true;
+}
+
+/** Whether an object set into a file is one, and holds no program and no file of any kind. */
+function objectOnly(object: Uint8Array): boolean {
+  const entries = oleEntries(object);
+  return entries !== null && !entries.some(({ name }) => PROGRAM_STREAM.test(name));
 }
 
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
@@ -187,7 +248,8 @@ function oleEntries(bytes: Uint8Array): OleEntry[] | null {
   }));
 }
 
-const PROGRAM_STREAM = /^(_vba_project.*|vba|macros|_xlm.*)$/i;
+// Macros, and a file set in as an object ("Ole10Native"), which can be any program.
+const PROGRAM_STREAM = /^(_vba_project.*|vba|macros|_xlm.*|\u0001ole10native)$/i;
 
 const BOF = 0x0809;
 const EOF = 0x000a;
@@ -240,11 +302,14 @@ function oldOffice(
 /** Words alone: no bytes a text never holds, and not a web page, a drawing or a script. */
 function plainText(bytes: Uint8Array): boolean {
   if (bytes.length === 0) return false;
-  // As Windows Notepad saves "Unicode": every other byte may be zero.
+  // As Windows Notepad saves "Unicode": two bytes to a character.
   const wide = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
-  for (const byte of bytes) {
-    if (byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d && byte !== 0x0c) {
-      if (!(wide && byte === 0)) return false;
+  const step = wide ? 2 : 1;
+  const [low, high] = bytes[0] === 0xff ? [0, 1] : [1, 0];
+  for (let at = 0; at < bytes.length; at += step) {
+    const char = wide ? (bytes[at + low] ?? 0) | ((bytes[at + high] ?? 0) << 8) : (bytes[at] ?? 0);
+    if (char < 0x20 && char !== 0x09 && char !== 0x0a && char !== 0x0d && char !== 0x0c) {
+      return false;
     }
   }
   const start = text(bytes, 0, 1024)
@@ -256,20 +321,16 @@ function plainText(bytes: Uint8Array): boolean {
 }
 
 /** Whether these bytes are the document they are said to be, and hold no program. */
-export function isDocumentContent(
-  bytes: Uint8Array,
-  mime: DocumentMime,
-  inflate?: InflatePart,
-): boolean {
+export function isDocumentContent(bytes: Uint8Array, mime: DocumentMime): boolean {
   switch (mime) {
     case 'application/pdf':
       return text(bytes, 0, 5) === '%PDF-';
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
-      return officeParts(bytes, 'xl/workbook.xml', inflate);
+      return officeParts(bytes, 'xl/workbook.xml');
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-      return officeParts(bytes, 'word/document.xml', inflate);
+      return officeParts(bytes, 'word/document.xml');
     case 'application/vnd.openxmlformats-officedocument.presentationml.presentation':
-      return officeParts(bytes, 'ppt/presentation.xml', inflate);
+      return officeParts(bytes, 'ppt/presentation.xml');
     case 'application/vnd.ms-excel':
       return oldOffice(bytes, ['workbook', 'book'], sheetsOnly);
     case 'application/msword':

@@ -6,6 +6,7 @@ import { refusedNotices } from './refusals.js';
 import { namesOf } from './rules.js';
 import { syncRequestOf, withChange, withoutPending, withSyncResponse } from './state.js';
 import type { ChatState } from './state.js';
+import { eventText } from './words.js';
 
 const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const CHANGE = id(77_001);
@@ -119,6 +120,30 @@ describe('what the server refused is told to the person', () => {
       expect(text, change.type).toMatch(/gagal/i);
       expect(text, change.type).not.toMatch(/…|auth\./);
     }
+  });
+
+  it('says a group needs an admin to its last one, and who stopped being one of their own will', () => {
+    const before = start();
+    const me = before.userId;
+    const conversations = new Map(
+      [...before.conversations].map(([id, one]) => [
+        id,
+        { ...one, members: one.members.map((member) => ({ ...member, admin: true })) },
+      ]),
+    );
+    const change: ChatChange = {
+      type: 'members.admin',
+      changeId: CHANGE,
+      conversationId: DEMO_CHAT_GROUP,
+      userId: me,
+      admin: false,
+    };
+    const [last] = said(refuse({ ...before, conversations }, change, 'notAllowed'));
+    expect(last).toMatch(/Grup harus punya minimal satu admin\.$/);
+    const names = namesOf(before);
+    const event = { event: 'admin', userId: me, admin: false } as const;
+    expect(eventText(event, me, me, names)).toBe('Anda tidak lagi menjadi admin');
+    expect(eventText(event, NOWHERE, me, names)).toContain('mencabut Anda sebagai admin');
   });
 
   it('names the group a message did not reach, and gives back every word of it', () => {

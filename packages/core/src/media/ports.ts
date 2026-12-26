@@ -252,3 +252,14 @@ export interface MediaFilePort {
   /** Deletes the file. A missing file is NOT an error — pruning must be idempotent (06 §7). */
   deleteFile(path: string): Promise<void>;
 }
+
+/**
+ * What was just picked or recorded, before it is kept: a plain copy in the scratch folder, which
+ * `MediaFilePort` cannot read, since everything it reads is sealed.
+ */
+export interface ScratchFilePort {
+  /** Bytes `[offset, offset+length)`. Returns fewer bytes only at EOF. */
+  read(path: string, offset: number, length: number): Promise<Uint8Array>;
+  /** Size in bytes; rejects if absent. */
+  size(path: string): Promise<number>;
+}

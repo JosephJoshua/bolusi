@@ -42,6 +42,7 @@ import {
   type CryptoPort,
   type MediaDrainTrigger,
   type MediaFilePort,
+  type ScratchFilePort,
   type MediaSurfacePort,
   type MediaSurfacing,
   type StorageBand,
@@ -112,6 +113,8 @@ export interface MediaClientDeps {
   readonly db: ClientDb;
   readonly transport: MediaClientTransport;
   readonly files: MediaFilePort;
+  /** The plain copies of what was picked or recorded, before they are kept. */
+  readonly scratch: ScratchFilePort;
   readonly compressor: ImageCompressorPort;
   readonly crypto: CryptoPort;
   readonly clock: ClockPort;
@@ -176,13 +179,13 @@ export type KeptVoice = Pick<VoiceRef, 'mediaId' | 'sha256' | 'mime' | 'sizeByte
 /** A document kept on this device: what a chat message says of it, beside its name. */
 export type KeptDocument = Pick<DocumentRef, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes'>;
 
-/** Why a chosen document was not kept: it is too big to send, or it could not be stored. */
 /** A clip already on the device, kept for sending, or why it is not. */
 export type VideoKeeping =
   | Pick<ChatVideo, 'mediaId' | 'sha256' | 'mime' | 'sizeBytes' | 'durationMs'>
   | ChatVideoTrouble
   | 'videoNotKept';
 
+/** A document kept, or why not: too big to send, not what its name says, or it could not be stored. */
 export type DocumentKeeping = KeptDocument | 'tooLarge' | 'notKept' | 'notWhole';
 
 export interface MediaClient {
@@ -464,13 +467,13 @@ class MediaClientImpl implements MediaClient {
     identity: CaptureIdentity,
     clip: { readonly uri: string; readonly mime: VideoMime; readonly durationMs: number | null },
   ): Promise<VideoKeeping> {
-    const { files } = this.deps;
+    const { files, scratch } = this.deps;
     const drop = (): Promise<void> => files.deleteFile(clip.uri).catch(() => undefined);
     try {
-      const sizeBytes = await files.sizeOf(clip.uri);
+      const sizeBytes = await scratch.size(clip.uri);
       const durationMs =
         clip.durationMs ??
-        (await clipLengthMs((from, length) => files.readChunk(clip.uri, from, length), sizeBytes));
+        (await clipLengthMs((from, length) => scratch.read(clip.uri, from, length), sizeBytes));
       const trouble = chatVideoTrouble({ mime: clip.mime, sizeBytes, durationMs });
       if (trouble !== null || durationMs === null) {
         await drop();
@@ -511,6 +514,7 @@ class MediaClientImpl implements MediaClient {
       transaction: <T>(fn: () => Promise<T>) => this.deps.db.transaction(() => fn()),
       identity,
       files: this.deps.files,
+      scratch: this.deps.scratch,
       moveToDocuments: this.deps.moveToDocuments,
       location: this.deps.location,
       clock: this.deps.clock,

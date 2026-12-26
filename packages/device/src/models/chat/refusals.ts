@@ -119,6 +119,14 @@ function noticeOf(
           name: person(change.userId),
           title: titleOf(change.conversationId),
         }),
+        // Still an admin, so they may: it was the group's last one, another having gone meanwhile.
+        refused === 'notAllowed' &&
+          !change.admin &&
+          conversations
+            .get(change.conversationId)
+            ?.members.some((member) => member.userId === state.userId && member.admin) === true
+          ? t('auth.chat.notDone.lastAdmin')
+          : refusalText(refused),
       );
     case 'direct.open':
       return {

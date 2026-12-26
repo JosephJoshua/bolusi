@@ -85,7 +85,8 @@ export interface StaffChatRoomActions {
   markRead(conversationId: string): void;
   /** The person types here, or stopped; absent where nobody is told. */
   typing?(conversationId: string, typing: boolean): void;
-  loadOlder(conversationId: string): Promise<string>;
+  /** `far`: on the way to a message far back, so as much at once as the server gives. */
+  loadOlder(conversationId: string, far?: boolean): Promise<string>;
 }
 
 /** What says who is there in an open conversation (the device's chat controller). */
@@ -388,6 +389,7 @@ export function hushable(deck: VoiceDeck): HushableVoiceDeck {
         over();
       },
       level: () => recorder.level(),
+      recordedMs: recorder.recordedMs,
     }),
   };
 }
@@ -735,6 +737,8 @@ export interface StaffChatRoom {
   readonly canRecord: boolean;
   readonly older: StaffChatOlder;
   readonly loadOlder: () => void;
+  /** The same on the way to one message, in the biggest pages. */
+  readonly seekOlder: () => void;
 }
 
 const NO_PHOTOS: readonly ChatPhoto[] = [];
@@ -1194,6 +1198,8 @@ export function useStaffChatRoom({
   const recorder = keep === undefined ? undefined : voices?.recorder;
   const voiceSent = useCallback(() => stage({ replying: null }), [stage]);
   const { held, hold, take } = useHeldVoice({ recorder, send: sendVoice, onSent: voiceSent });
+  // One that reaches the longest was not sent by anybody: it waits to be heard, sent or thrown away.
+  const holdLongest = useCallback(() => hold(true), [hold]);
   const recording = useVoice<VoiceOutcome>({
     recorder,
     transcribe: take,
@@ -1203,6 +1209,7 @@ export function useStaffChatRoom({
       if (outcome === 'sent') voiceSent();
     },
     limits: VOICE_LIMITS,
+    onLongest: holdLongest,
   });
   const voice = {
     ...recording,
@@ -1276,20 +1283,25 @@ export function useStaffChatRoom({
     ],
   );
 
-  const loadOlder = useCallback(() => {
-    if (older === 'loading') return;
-    setOlder('loading');
-    void actions.loadOlder(conversationId).then((outcome) => {
-      // Any other answer brings nothing if asked again at once: whoever waits for a page stops.
-      setOlder(
-        outcome === 'loaded' || outcome === 'none'
-          ? 'idle'
-          : outcome === 'offline'
-            ? 'offline'
-            : 'failed',
-      );
-    });
-  }, [actions, conversationId, older]);
+  const askOlder = useCallback(
+    (far: boolean) => {
+      if (older === 'loading') return;
+      setOlder('loading');
+      void actions.loadOlder(conversationId, far).then((outcome) => {
+        // Any other answer brings nothing if asked again at once: whoever waits for a page stops.
+        setOlder(
+          outcome === 'loaded' || outcome === 'none'
+            ? 'idle'
+            : outcome === 'offline'
+              ? 'offline'
+              : 'failed',
+        );
+      });
+    },
+    [actions, conversationId, older],
+  );
+  const loadOlder = useCallback(() => askOlder(false), [askOlder]);
+  const seekOlder = useCallback(() => askOlder(true), [askOlder]);
 
   return {
     announcing,
@@ -1374,6 +1386,7 @@ export function useStaffChatRoom({
     canRecord,
     older,
     loadOlder,
+    seekOlder,
   };
 }
 
@@ -1397,8 +1410,11 @@ const NOBODY: ReadonlySet<string> = new Set();
 export function useStaffChatPicker({
   named,
   room,
+  begun = NOBODY,
   onDone,
 }: {
+  /** Those ticked before, where the same choice is taken up again. */
+  readonly begun?: ReadonlySet<string> | undefined;
   /** A new group: it needs a name. */
   readonly named: boolean;
   /** How many people can still be chosen. */
@@ -1407,7 +1423,7 @@ export function useStaffChatPicker({
 }): StaffChatPicker {
   const [query, setQuery] = useState('');
   const [title, setTitleText] = useState('');
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(NOBODY);
+  const [chosen, setChosen] = useState(begun);
   const [nameMissing, setNameMissing] = useState(false);
   const [peopleMissing, setPeopleMissing] = useState(false);
 

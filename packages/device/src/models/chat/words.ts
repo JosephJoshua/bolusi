@@ -95,6 +95,9 @@ export function eventText(
     case 'pinned':
       return t('auth.chat.event.pinned', { name });
     case 'admin':
+      if (!event.admin && event.userId === authorId) {
+        return t('auth.chat.event.leftAdmin', { name });
+      }
       return t(event.admin ? 'auth.chat.event.madeAdmin' : 'auth.chat.event.unmadeAdmin', {
         name,
         person: nameOf(names, me, event.userId),

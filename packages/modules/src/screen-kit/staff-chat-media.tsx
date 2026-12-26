@@ -32,6 +32,8 @@ export type StaffChatHanded =
   | 'noApp'
   /** The person did not let the app save to their photos. */
   | 'denied'
+  /** The phone's storage is full. */
+  | 'noRoom'
   | 'failed';
 
 /** What this device can do with a sent file. */
@@ -71,6 +73,8 @@ function handedText(
       return t(
         file.kind === 'file' ? 'auth.chat.media.saveDeniedFile' : 'auth.chat.media.saveDenied',
       );
+    case 'noRoom':
+      return t('auth.chat.media.noRoom');
     case 'failed':
       return step === 'open'
         ? t('auth.chat.media.openFailed')

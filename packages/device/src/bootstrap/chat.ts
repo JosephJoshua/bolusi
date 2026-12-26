@@ -6,6 +6,7 @@
 // asked again on the server's poke, when the connection returns, and after every action.
 import {
   CHAT_ACTIVE_EVERY_MS,
+  CHAT_PAGE_MAX,
   CHAT_TYPING_EVERY_MS,
   directConversationId,
   storableText,
@@ -188,7 +189,8 @@ export interface ChatController {
   /** Drop a waiting or refused change. */
   discard(changeId: string): void;
   /** Fetch the page before the oldest message held. Never rejects. */
-  loadOlder(conversationId: string): Promise<'loaded' | 'none' | ChatFailure>;
+  /** `far`: on the way to a message far back, so as much at once as the server gives. */
+  loadOlder(conversationId: string, far?: boolean): Promise<'loaded' | 'none' | ChatFailure>;
   /** An edited message's earlier texts, read live. */
   versions(messageId: string): Promise<ChatAnswer<ChatVersionsResponse>>;
   /** Search the server's whole history, read live: the device holds only the newest messages. */
@@ -582,10 +584,14 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
     discard(changeId) {
       set(withoutPending(state, changeId));
     },
-    async loadOlder(conversationId) {
+    async loadOlder(conversationId, far = false) {
       const before = olderBefore(state, conversationId);
       if (before === null) return 'none';
-      const answer = await deps.transport.history(conversationId, before, HISTORY_PAGE);
+      const answer = await deps.transport.history(
+        conversationId,
+        before,
+        far ? CHAT_PAGE_MAX : HISTORY_PAGE,
+      );
       if (!answer.ok) return answer.reason;
       set(withHistory(state, conversationId, answer.value));
       return 'loaded';

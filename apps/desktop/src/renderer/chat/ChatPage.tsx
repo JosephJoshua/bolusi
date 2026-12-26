@@ -779,6 +779,17 @@ export function ChatPage({
                       icon={noStars ? Star : SearchX}
                       title={t(noStars ? 'auth.chat.star.none' : 'auth.chat.find.none')}
                       hint={t(noStars ? 'auth.chat.star.noneHint' : 'auth.chat.find.noneHint')}
+                      action={
+                        // A chip that narrows the search may be scrolled out of its row.
+                        noStars || search.clearFilters === undefined ? undefined : (
+                          <Button
+                            label={t('core.list.clearFilters')}
+                            variant="secondary"
+                            onClick={search.clearFilters}
+                            data-testid={`${TEST_ID}.clearFilters`}
+                          />
+                        )
+                      }
                     />
                   </li>
                 )
@@ -1490,7 +1501,7 @@ function Room({
     const timer = setTimeout(() => setMarked(null), ARRIVED_MS);
     return () => clearTimeout(timer);
   }, [marked]);
-  const loadOlder = room.loadOlder;
+  const seekOlder = room.seekOlder;
   const olderStage = room.older;
   const hasOlderNow = state.loaded.get(conversationId)?.hasOlder ?? false;
   useEffect(() => {
@@ -1512,9 +1523,9 @@ function Room({
       if (hasOlderNow) say(t('auth.chat.pins.lost'), undefined, undefined, 'danger');
     } else if (olderStage === 'idle') {
       follow(false);
-      loadOlder();
+      seekOlder();
     }
-  }, [seeking, entries, hasOlderNow, olderStage, loadOlder, showPlace, follow, measure, say]);
+  }, [seeking, entries, hasOlderNow, olderStage, seekOlder, showPlace, follow, measure, say]);
   // Opened with something unread, the conversation starts at the first of it.
   useLayoutEffect(() => {
     if (!toPlace) return;

@@ -14,6 +14,9 @@ const KINDS: ReadonlySet<string> = new Set(
 /** The biggest thing the chat sends is a clip of 48 MB. */
 const MOST_BYTES = 48 * 1024 * 1024;
 
+/** Names Windows keeps for its devices, whatever comes after the dot. */
+const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)\s*(\.|$)/i;
+
 /** A name to write under: no folder of its own, and one of the chat's kinds; null for any other. */
 export function sentFileName(name: unknown): string | null {
   if (typeof name !== 'string') return null;
@@ -21,7 +24,8 @@ export function sentFileName(name: unknown): string | null {
   const bare = basename(name.replace(/\\/g, '/'))
     .replace(/[<>:"|?*]/g, '-')
     .trim();
-  return bare.length <= 200 && KINDS.has(extname(bare).toLowerCase()) ? bare : null;
+  if (bare.length > 200 || !KINDS.has(extname(bare).toLowerCase())) return null;
+  return DEVICE.test(bare) ? `_${bare}` : bare;
 }
 
 export interface SentFilesDeps {

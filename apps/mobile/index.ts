@@ -837,7 +837,8 @@ Notifications.setNotificationHandler({
       shouldShowBanner: shown && !own,
       shouldShowList: shown,
       shouldPlaySound: shown && !own,
-      shouldSetBadge: Platform.OS === 'ios',
+      // Read as it came, its number is out of date.
+      shouldSetBadge: Platform.OS === 'ios' && !ticksInFront(content.data),
     });
   },
 });

@@ -84,6 +84,8 @@ test('a skip is heard at once while it plays, and waits for play while it does n
   expect(player.play.mock.lastCall?.[1]).toMatchObject({ ear: true, from: undefined });
 });
 
+const LONGEST_S = 300;
+
 function room(keep = vi.fn(() => Promise.resolve({ ...NOTE, mime: 'audio/webm' as const }))) {
   const actions = {
     send: vi.fn(() => 'm1'),
@@ -100,6 +102,7 @@ function room(keep = vi.fn(() => Promise.resolve({ ...NOTE, mime: 'audio/webm' a
     stop: vi.fn(() => Promise.resolve({ mimeType: 'audio/webm' as const, base64: 'AAAA' })),
     cancel: vi.fn(),
     level: () => 0,
+    recordedMs: undefined as (() => number) | undefined,
   };
   const hook = renderHook(
     ({ mic }: { mic: typeof recorder | undefined }) =>
@@ -114,7 +117,7 @@ function room(keep = vi.fn(() => Promise.resolve({ ...NOTE, mime: 'audio/webm' a
       }),
     { initialProps: { mic: recorder as typeof recorder | undefined } },
   );
-  return { actions, keep, hook };
+  return { actions, keep, hook, recorder };
 }
 
 async function record(hook: ReturnType<typeof room>['hook'], ms = 2_000): Promise<void> {
@@ -153,6 +156,21 @@ test('a recording heard first is sent once, or thrown away without a trace', asy
   act(() => hook.result.current.voice.finish());
   await waitFor(() => expect(actions.send).toHaveBeenCalledTimes(2));
   expect(hook.result.current.held).toBeNull();
+  vi.restoreAllMocks();
+});
+
+test('one that nobody ended is not sent: it waits to be heard, as long as was recorded', async () => {
+  const { actions, hook, recorder } = room();
+  // A phone call has it paused: hours go by, and nothing is recorded in them.
+  recorder.recordedMs = () => 4_000;
+  await record(hook, 3 * 60 * 60_000);
+  await new Promise((done) => setTimeout(done, 400));
+  expect(hook.result.current.voice.state).toEqual({ kind: 'recording', seconds: 4 });
+  recorder.recordedMs = () => LONGEST_S * 1000;
+  await waitFor(() => expect(hook.result.current.held).not.toBeNull());
+  expect(actions.send).not.toHaveBeenCalled();
+  act(() => hook.result.current.held?.send());
+  await waitFor(() => expect(actions.send).toHaveBeenCalledTimes(1));
   vi.restoreAllMocks();
 });
 

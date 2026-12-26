@@ -23,6 +23,11 @@ export interface VoiceRecorder {
   readonly cancel: () => void;
   /** How loud the microphone hears the room now, 0 to 1; 0 when not recording. */
   readonly level: () => number;
+  /**
+   * How long has been recorded: a phone call pauses it, while the clock goes on. Without it the time
+   * since the start counts.
+   */
+  readonly recordedMs?: (() => number) | undefined;
 }
 
 /** Why a recording came to nothing before the server heard it. */
@@ -68,6 +73,7 @@ export function useVoice<O>({
   textOf,
   onText,
   limits,
+  onLongest,
 }: {
   /** Absent where this device cannot record, and while the screen is out of sight: one under way is
    * thrown away. The screen then shows no microphone. */
@@ -76,6 +82,8 @@ export function useVoice<O>({
   readonly transcribe: (clip: VoiceClip, heldMs: number) => Promise<O>;
   /** The longest recording and the biggest file; a question's limits when left out. */
   readonly limits?: { readonly seconds: number; readonly bytes: number } | undefined;
+  /** Told just before a recording is stopped for being the longest, which nobody pressed for. */
+  readonly onLongest?: (() => void) | undefined;
   /** The words written down, or null when the outcome is a failure the screen explains. */
   readonly textOf: (outcome: O) => string | null;
   /** Lands the words in the question being typed. */
@@ -90,11 +98,16 @@ export function useVoice<O>({
   const generation = useRef(0);
   const finishing = useRef(false);
 
+  const recorded = useCallback(
+    () => recorder?.recordedMs?.() ?? Date.now() - startedAt.current,
+    [recorder],
+  );
+
   const finish = useCallback(() => {
     if (recorder === undefined || finishing.current) return;
     finishing.current = true;
     const mine = generation.current;
-    const heldMs = Date.now() - startedAt.current;
+    const heldMs = recorded();
     setState({ kind: 'writing' });
     void recorder
       .stop()
@@ -122,7 +135,7 @@ export function useVoice<O>({
       .finally(() => {
         if (generation.current === mine) finishing.current = false;
       });
-  }, [live, maxBytes, onText, recorder, textOf, transcribe]);
+  }, [live, maxBytes, onText, recorded, recorder, textOf, transcribe]);
 
   const start = useCallback(() => {
     if (recorder === undefined) return;
@@ -163,8 +176,9 @@ export function useVoice<O>({
   useEffect(() => {
     if (!recording) return;
     const timer = setInterval(() => {
-      const seconds = Math.floor((Date.now() - startedAt.current) / 1000);
+      const seconds = Math.floor(recorded() / 1000);
       if (seconds >= maxSeconds) {
+        onLongest?.();
         finish();
         return;
       }
@@ -173,7 +187,7 @@ export function useVoice<O>({
       );
     }, 250);
     return () => clearInterval(timer);
-  }, [finish, maxSeconds, recording]);
+  }, [finish, maxSeconds, onLongest, recorded, recording]);
 
   // The microphone closes, and nothing said is kept, as the person leaves the screen, the idle lock
   // hides it, or it is given no recorder any more.

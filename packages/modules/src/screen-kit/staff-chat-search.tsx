@@ -41,6 +41,8 @@ export interface StaffChatSearch {
   readonly loadingMore: boolean;
   readonly more: () => void;
   readonly clear: () => void;
+  /** Looks among everything again, with the same words; absent where nothing narrows the search. */
+  readonly clearFilters: (() => void) | undefined;
   /** The person opened a find: what they typed is kept among their recent searches. */
   readonly keep: () => void;
 }
@@ -142,11 +144,14 @@ export function useStaffChatSearch({
     [],
   );
   const toggleStarred = useCallback(() => setStarred((was) => !was), []);
-  const clear = useCallback(() => {
-    setText('');
+  const clearFilters = useCallback(() => {
     setKinds([]);
     setStarred(false);
   }, []);
+  const clear = useCallback(() => {
+    setText('');
+    clearFilters();
+  }, [clearFilters]);
 
   const keep = useCallback(() => {
     if (typed !== '') remember?.(typed);
@@ -165,6 +170,7 @@ export function useStaffChatSearch({
     loadingMore,
     more,
     clear,
+    clearFilters: kinds.length > 0 || starred ? clearFilters : undefined,
     keep,
   };
 }

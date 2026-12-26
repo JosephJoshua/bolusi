@@ -54,6 +54,8 @@ function removeFile(uri: string | null): void {
 export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
   const recorder = useAudioRecorder(OPTIONS);
   return useMemo((): VoiceRecorder => {
+    // Between `start` and `stop` or `cancel`, also while a phone call has it paused.
+    let open = false;
     const release = (): void => {
       void setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
     };
@@ -65,6 +67,7 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
           await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
           await recorder.prepareToRecordAsync();
           recorder.record();
+          open = true;
           return 'recording';
         } catch {
           release();
@@ -72,9 +75,13 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
         }
       },
       stop: async () => {
-        if (!recorder.isRecording) return null;
-        await recorder.stop();
-        release();
+        if (!open) return null;
+        open = false;
+        try {
+          await recorder.stop();
+        } finally {
+          release();
+        }
         const uri = recorder.uri;
         if (uri === null) return null;
         try {
@@ -84,7 +91,8 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
         }
       },
       cancel: () => {
-        if (!recorder.isRecording) return;
+        if (!open) return;
+        open = false;
         void recorder
           .stop()
           .then(() => removeFile(recorder.uri))
@@ -96,6 +104,7 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
         const db = recorder.getStatus().metering;
         return db === undefined ? 0 : Math.min(1, Math.max(0, (db - QUIET_DB) / -QUIET_DB));
       },
+      recordedMs: () => recorder.getStatus().durationMillis,
     };
   }, [recorder]);
 }
@@ -157,6 +166,8 @@ export function createNativeVoiceDeck(): VoiceDeck {
   const seek = (deck: AudioPlayer, to: number, seconds: number): void => {
     void deck.seekTo(to * lengthOf(seconds)).catch(() => undefined);
   };
+  // One the app was closed on while it lay there is nobody's any more.
+  removeFile(heldFile().uri);
   const ready = (): AudioPlayer => {
     if (player !== null) return player;
     const made = createAudioPlayer(null, { updateInterval: 100 });

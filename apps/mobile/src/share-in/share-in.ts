@@ -65,6 +65,8 @@ export interface ShareInPort {
   readonly lengthOf: (uri: string) => Promise<number | null>;
   /** The clip as every phone plays it, written anew where it has to be; null where it cannot be. */
   readonly playable: (uri: string) => Promise<string | null>;
+  /** The phone has too little room left to keep anything more. */
+  readonly full: () => boolean;
   /** Deletes the copies of a share. */
   readonly drop: (share: SharedIn) => void;
 }
@@ -121,7 +123,7 @@ function refusedClip(trouble: ChatVideoTrouble, name: string | null): string {
 }
 
 /** What a share is read by. */
-export type ShareReader = Pick<ShareInPort, 'sizeOf' | 'lengthOf' | 'playable'>;
+export type ShareReader = Pick<ShareInPort, 'sizeOf' | 'lengthOf' | 'playable' | 'full'>;
 
 async function readyPiece(piece: SharedPiece, port: ShareReader): Promise<ReadyPiece | string> {
   const { uri, name } = piece;
@@ -158,8 +160,9 @@ async function readyPiece(piece: SharedPiece, port: ShareReader): Promise<ReadyP
 /** What of a share the chat sends. Never rejects: a file that cannot be read says so. */
 export async function readyShare(share: SharedIn, port: ShareReader): Promise<ReadyShare> {
   const pieces: ReadyPiece[] = [];
+  const full = share.unread.length > 0 && port.full();
   const refused: string[] = [
-    ...share.unread.map(refusedUnread),
+    ...(full ? [t('auth.chat.media.noRoom')] : share.unread.map(refusedUnread)),
     ...share.tooBig.map(({ name, most, together }) =>
       together
         ? t('auth.chat.shareIn.refusedTotal', {
@@ -182,6 +185,9 @@ export async function readyShare(share: SharedIn, port: ShareReader): Promise<Re
 export interface ShareProgress {
   readonly ready: Promise<ReadyShare>;
   readonly kept: Map<ReadyPiece, Promise<ChatAttachment | string>>;
+  /** What the person has written with it and the chats they have ticked; null words: as shared. */
+  words: string | null;
+  chosen: ReadonlySet<string>;
 }
 
 const progress = new WeakMap<SharedIn, ShareProgress>();
@@ -193,7 +199,12 @@ const progress = new WeakMap<SharedIn, ShareProgress>();
 export function shareProgress(share: SharedIn, port: ShareReader): ShareProgress {
   const known = progress.get(share);
   if (known !== undefined) return known;
-  const begun: ShareProgress = { ready: readyShare(share, port), kept: new Map() };
+  const begun: ShareProgress = {
+    ready: readyShare(share, port),
+    kept: new Map(),
+    words: null,
+    chosen: new Set(),
+  };
   progress.set(share, begun);
   return begun;
 }
@@ -211,19 +222,21 @@ export interface ShareKeeper {
   }) => Promise<DocumentKeeping>;
 }
 
-async function keep(piece: ReadyPiece, keeper: ShareKeeper): Promise<ChatAttachment | string> {
+async function keep(
+  piece: ReadyPiece,
+  keeper: ShareKeeper,
+  failed: () => string,
+): Promise<ChatAttachment | string> {
   if (piece.kind === 'photo') return keeper.photo(piece.uri);
   if (piece.kind === 'video') {
     const kept = await keeper.video(piece);
     if (typeof kept !== 'string') return { kind: 'video', ...kept };
-    return kept === 'videoNotKept'
-      ? t('auth.chat.shareIn.keepFailed')
-      : refusedClip(kept, piece.name);
+    return kept === 'videoNotKept' ? failed() : refusedClip(kept, piece.name);
   }
   const kept = await keeper.file(piece);
   if (typeof kept !== 'string') return { kind: 'file', ...kept, name: piece.name };
   if (kept === 'tooLarge') return refusedSize(piece.name, DOCUMENT_MAX_SIZE_BYTES);
-  return kept === 'notWhole' ? t('auth.chat.file.notWhole') : t('auth.chat.shareIn.keepFailed');
+  return kept === 'notWhole' ? t('auth.chat.file.notWhole') : failed();
 }
 
 /**
@@ -238,6 +251,7 @@ export async function sendShare({
   words,
   conversationIds,
   kept,
+  full,
   goesOn,
 }: {
   readonly chat: Pick<ChatController, 'send'>;
@@ -246,15 +260,17 @@ export async function sendShare({
   readonly words: string;
   readonly conversationIds: readonly string[];
   readonly kept: ShareProgress['kept'];
+  readonly full: ShareReader['full'];
   /** False once the person let it go: nothing is sent then, and the answer is null. */
   readonly goesOn: () => boolean;
 }): Promise<
   { readonly sent: true } | { readonly refused: ReadyPiece; readonly why: string } | null
 > {
+  const failed = (): string =>
+    t(full() ? 'auth.chat.media.noRoom' : 'auth.chat.shareIn.keepFailed');
   const all: ChatAttachment[] = [];
   for (const piece of pieces) {
-    const keeping =
-      kept.get(piece) ?? keep(piece, keeper).catch(() => t('auth.chat.shareIn.keepFailed'));
+    const keeping = kept.get(piece) ?? keep(piece, keeper, failed).catch(failed);
     kept.set(piece, keeping);
     const one = await keeping;
     if (typeof one === 'string') {

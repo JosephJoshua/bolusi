@@ -96,6 +96,7 @@ function buildRig(overrides: Partial<MediaClientDeps> = {}): Rig {
     heldOpTypes: () => [],
     transport,
     files: fs.port,
+    scratch: fs.scratch,
     compressor,
     crypto: noblePort,
     clock: { now: () => NOW },
@@ -329,6 +330,21 @@ describe('capture → compress → queue → drain → the real MediaTransportPo
     // bonus; what must never happen is a caller believing uploads are queued in the background.
     const report = await buildRig().client.start();
     expect(report.background).toBeNull();
+  });
+});
+
+test('a chosen document is read before it is sealed, and kept', async () => {
+  const { client, fs } = buildRig();
+  const words = new TextEncoder().encode('nama;harga\r\nLCD;250000\r\n');
+  fs.write('/cache/harga.csv', words);
+  const kept = await client.keepPickedDocument(IDENTITY, {
+    uri: '/cache/harga.csv',
+    mime: 'text/csv',
+  });
+  expect(kept).toMatchObject({
+    mime: 'text/csv',
+    sizeBytes: words.length,
+    sha256: sha256Hex(words),
   });
 });
 

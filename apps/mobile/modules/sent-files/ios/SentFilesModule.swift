@@ -10,6 +10,7 @@ public class SentFilesModule: Module {
   // UIKit keeps only weak references to these while their sheet is up.
   private var preview: PreviewSource?
   private var export: ExportAnswer?
+  private weak var sheet: UIViewController?
 
   public func definition() -> ModuleDefinition {
     Name("SentFiles")
@@ -28,7 +29,16 @@ public class SentFilesModule: Module {
       self.preview = source
       let sheet = QLPreviewController()
       sheet.dataSource = source
+      self.sheet = sheet
       from.present(sheet, animated: true) { promise.resolve("opened") }
+    }.runOnQueue(.main)
+
+    // Takes away the sheet still up: the app's lock is drawn beneath it.
+    AsyncFunction("close") {
+      guard let sheet = self.sheet else { return }
+      self.sheet = nil
+      self.export?.leave()
+      sheet.presentingViewController?.dismiss(animated: false)
     }.runOnQueue(.main)
 
     // "gallery", "denied", "place" or "cancelled".
@@ -48,6 +58,7 @@ public class SentFilesModule: Module {
       self.export = answer
       let sheet = UIDocumentPickerViewController(forExporting: [uri], asCopy: true)
       sheet.delegate = answer
+      self.sheet = sheet
       from.present(sheet, animated: true)
     }.runOnQueue(.main)
 
@@ -119,6 +130,11 @@ private class ExportAnswer: NSObject, UIDocumentPickerDelegate {
 
   init(_ done: @escaping (String) -> Void) {
     self.done = done
+  }
+
+  /// Closed for the person: the sheet itself then tells nobody.
+  func leave() {
+    done("cancelled")
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
