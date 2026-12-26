@@ -68,6 +68,7 @@ import { readOddCosts, type OddCost } from '../purchasing/odd-costs.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import {
   readCountChanges,
+  readCountsShrunk,
   readPaidTwice,
   readRecurringTwice,
   type CountChange,
@@ -832,20 +833,27 @@ function recurringTwiceRow(
   };
 }
 
-/** Cash taken out under a clock set back: the cash-out, and what to look at. */
+/** Cash taken out, or a drawer counted, under a clock set back: the record, and what to look at. */
 function cashOutBackdatedRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
   // Put right already: cancelled.
   if (change.line.voided) return row;
   return {
     ...row,
+    // A count's amount is all the drawer held, not what may be missing from it.
+    stake: change.entry.kind === 'cash_counted' ? null : row.stake,
     kasEntry: change.entry,
     kasFor: 'read',
     line: {
       ...row.line,
-      note: tn('repair.attention.cashOutBackdated.note', {
-        name: change.entry.createdByName ?? tn('repair.attention.cashOutBackdated.someone'),
-      }),
+      note: tn(
+        change.entry.kind === 'cash_counted'
+          ? 'repair.attention.cashOutBackdated.count'
+          : 'repair.attention.cashOutBackdated.note',
+        {
+          name: change.entry.createdByName ?? tn('repair.attention.cashOutBackdated.someone'),
+        },
+      ),
       noteWarns: true,
     },
   };
@@ -2141,7 +2149,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readPaidTwice(rt.money, rt.conflicts),
     readPaidTwice(rt.money, rt.conflicts, 'refundedTwice'),
     readCountChanges(rt.money, rt.conflicts),
-    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
+    readCountsShrunk(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.voidedAfterMatch),
     readRecurringTwice(rt.money, rt.conflicts),

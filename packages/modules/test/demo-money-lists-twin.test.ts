@@ -369,6 +369,10 @@ const STEPS: Steps<TwinStore> = {
       entryId: s['more change, a mistake'].entryId,
       reason: 'Salah catat',
     }),
+  'count, shorter than the one after it': async (w) => {
+    const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
+    return owner(w).run('countCash', { counted: expected - 9_000, note: 'Kurang' });
+  },
   count: async (w) => {
     const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
     return counter(w).run('countCash', { counted: expected - 5_000, note: 'Kurang' });
@@ -456,6 +460,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'voidCount',
     input: (_, s) =>
       s['bon paid off in part'] && { entryId: s['bon paid off in part'].entryIds[0] },
+  },
+  countsShrunk: {
+    of,
+    query: 'countsShrunk',
+    input: (_, s) => s['count'] && { countIds: [s['count'].entryId] },
   },
   paidTwice: {
     of,

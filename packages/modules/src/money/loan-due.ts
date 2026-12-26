@@ -47,8 +47,13 @@ export interface LoanToPay {
   readonly from: string;
   /** The principal still owed. */
   readonly owed: number;
-  /** The store days it was paid on. */
-  readonly paidOn: readonly string[];
+  readonly payments: readonly LoanPayment[];
+}
+
+/** One payment on a loan: the store day, and all that was paid, interest included. */
+export interface LoanPayment {
+  readonly day: string;
+  readonly amount: number;
 }
 
 export interface Installment {
@@ -68,19 +73,52 @@ function monthPaid(day: string, dueDay: number): string {
   );
 }
 
+/**
+ * The months payments answered: each the due date nearest to it (the one before, where that is
+ * still open and the nearest is over a week off), which parts paid days apart answer together. What comes to two instalments or more also answers the oldest ones still open, then the
+ * next to come.
+ */
+function paidMonths(
+  payments: readonly LoanPayment[],
+  { day: dueDay, installment }: LoanDue,
+  first: string,
+): ReadonlySet<string> {
+  const sums = new Map<string, number>();
+  for (const { day, amount } of [...payments].sort((a, b) => (a.day < b.day ? -1 : 1))) {
+    const nearest = monthPaid(day, dueDay);
+    const before = addMonths(nearest, -1);
+    // More than a week ahead of a due date, it is for the month before while that is still open.
+    const ahead = dayNumber(recurringDueOn(nearest, dueDay)) - dayNumber(day);
+    const late = ahead > 7 && before >= first && !sums.has(before);
+    const month = late ? before : nearest;
+    if (month >= first) sums.set(month, (sums.get(month) ?? 0) + amount);
+  }
+  const paid = new Set(sums.keys());
+  for (const sum of sums.values()) {
+    let month = first;
+    for (let more = Math.floor(sum / installment) - 1; more > 0; more -= 1) {
+      while (paid.has(month)) month = addMonths(month, 1);
+      paid.add(month);
+    }
+  }
+  return paid;
+}
+
 /** The instalments still to pay up to `until`, the earliest first, those already late included. */
 export function installmentsUntil(loan: LoanToPay, today: string, until: string): Installment[] {
-  const { due, from, paidOn } = loan;
+  const { due, from, payments } = loan;
   const firstMonth = from.slice(0, 7);
   const starts = [
     recurringDueOn(firstMonth, due.day) < from ? addMonths(firstMonth, 1) : firstMonth,
     addMonths(today.slice(0, 7), -RECURRING_MONTHS_BACK),
-    ...paidOn.map((day) => addMonths(monthPaid(day, due.day), 1)),
   ];
+  const first = starts.reduce((latest, one) => (one > latest ? one : latest));
+  const paid = paidMonths(payments, due, first);
   const coming: Installment[] = [];
   let owed = loan.owed;
-  let month = starts.reduce((latest, one) => (one > latest ? one : latest));
+  let month = first;
   for (; owed > 0 && recurringDueOn(month, due.day) <= until; month = addMonths(month, 1)) {
+    if (paid.has(month)) continue;
     const amount = Math.min(due.installment, owed);
     coming.push({ dueOn: recurringDueOn(month, due.day), amount });
     owed -= amount;
@@ -118,7 +156,7 @@ export async function loanInstallments(
   const ids = loans.map((loan) => loan.id);
   const payments = await db
     .selectFrom('moneyOwnerEntries')
-    .select(['loanId', 'createdAt'])
+    .select(['loanId', 'createdAt', 'amount', 'interest'])
     .where('storeId', '=', storeId)
     .where('kind', '=', 'loan_paid')
     .where('voidedAt', 'is', null)
@@ -142,9 +180,12 @@ export async function loanInstallments(
         due: { day: Number(loan.dueDay), installment: Number(loan.installment) },
         from: loan.dueFrom ?? storeDayOf(at),
         owed: Number(owed.find((row) => row.documentId === loan.id)?.owed ?? 0),
-        paidOn: payments
+        payments: payments
           .filter((row) => row.loanId === loan.id)
-          .map((row) => storeDayOf(Number(row.createdAt))),
+          .map((row) => ({
+            day: storeDayOf(Number(row.createdAt)),
+            amount: Number(row.amount) + Number(row.interest ?? 0),
+          })),
       },
       storeDayOf(at),
       until,

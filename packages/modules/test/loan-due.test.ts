@@ -18,11 +18,12 @@ import {
 } from '../src/money/loan-due.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
+const paid = (...on: string[]) => on.map((day) => ({ day, amount: 1_000_000 }));
 const loan = (over: Partial<LoanToPay> = {}): LoanToPay => ({
   due: { day: 5, installment: 1_000_000 },
   from: '2026-06-20',
   owed: 20_000_000,
-  paidOn: ['2026-12-04'],
+  payments: paid('2026-10-05', '2026-11-05', '2026-12-04'),
   ...over,
 });
 const days = (one: LoanToPay, today: string, until: string) =>
@@ -32,29 +33,52 @@ describe('the instalments still to pay', () => {
   test('a payment answers the due date nearest to it, early or late', () => {
     expect(days(loan(), '2026-12-26', '2027-02-10')).toEqual(['2027-01-05', '2027-02-05']);
     // Paid on 30 December for 5 January.
-    expect(days(loan({ paidOn: ['2026-12-30'] }), '2026-12-31', '2027-02-10')).toEqual([
-      '2027-02-05',
-    ]);
+    expect(
+      days(
+        loan({ payments: paid('2026-10-05', '2026-11-05', '2026-12-04', '2026-12-30') }),
+        '2026-12-31',
+        '2027-02-10',
+      ),
+    ).toEqual(['2027-02-05']);
     // December's paid ten days late: January is still to come.
-    expect(days(loan({ paidOn: ['2026-12-15'] }), '2026-12-26', '2027-01-25')).toEqual([
-      '2027-01-05',
-    ]);
+    expect(
+      days(
+        loan({ payments: paid('2026-10-05', '2026-11-05', '2026-12-15') }),
+        '2026-12-26',
+        '2027-01-25',
+      ),
+    ).toEqual(['2027-01-05']);
   });
 
   test('one not paid is late until it is, going back no further than two months', () => {
-    expect(days(loan({ paidOn: ['2026-11-05'] }), '2026-12-26', '2027-01-25')).toEqual([
-      '2026-12-05',
-      '2027-01-05',
-    ]);
-    expect(days(loan({ paidOn: [] }), '2026-12-26', '2026-12-26')).toEqual([
+    expect(
+      days(loan({ payments: paid('2026-10-05', '2026-11-05') }), '2026-12-26', '2027-01-25'),
+    ).toEqual(['2026-12-05', '2027-01-05']);
+    expect(days(loan({ payments: [] }), '2026-12-26', '2026-12-26')).toEqual([
       '2026-10-05',
       '2026-11-05',
       '2026-12-05',
     ]);
   });
 
+  test('one payment leaves the older months asked for, two instalments at once pay two', () => {
+    const late = (payments: LoanToPay['payments']) =>
+      days(loan({ payments }), '2026-12-26', '2026-12-26');
+    // December's, though 5 January is a day nearer.
+    expect(late(paid('2026-12-21'))).toEqual(['2026-10-05', '2026-11-05']);
+    expect(late([{ day: '2026-12-21', amount: 2_000_000 }])).toEqual(['2026-11-05']);
+    expect(late([{ day: '2026-12-21', amount: 3_000_000 }])).toEqual([]);
+    // One instalment paid in two parts is one.
+    expect(
+      late([
+        { day: '2026-12-04', amount: 500_000 },
+        { day: '2026-12-10', amount: 500_000 },
+      ]),
+    ).toEqual(['2026-10-05', '2026-11-05']);
+  });
+
   test('none before it was set, none once paid off, and the last is what is left', () => {
-    const fresh = loan({ from: '2026-12-26', paidOn: [] });
+    const fresh = loan({ from: '2026-12-26', payments: [] });
     expect(days(fresh, '2026-12-26', '2027-01-25')).toEqual(['2027-01-05']);
     expect(days(loan({ owed: 0 }), '2026-12-26', '2027-06-01')).toEqual([]);
     expect(nextInstallment(loan({ owed: 0 }), '2026-12-26')).toBeNull();

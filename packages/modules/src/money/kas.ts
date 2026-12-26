@@ -427,15 +427,28 @@ export function drawerMoves(
   });
 }
 
+/** What of a count's difference is not settled: a payment from before it may come in after it was. */
+export const unsettledPart = (count: Pick<CashCountRow, 'difference' | 'settled'>): number =>
+  count.difference - count.settled;
+
 /**
- * The difference an owner still has to settle: the latest count's, when it is off and not settled.
+ * The difference an owner still has to settle: the latest count's, when it is off and not settled,
+ * or what a record that came in later left of it, against a drawer the settled part already moved.
  * Only the latest one: an earlier difference left unsettled is still in the book, so the next count
  * finds it again, and settling both would correct the drawer twice. `counts` is newest first, as
  * `cashDrawer` lists them (the server's rule orders them the same way).
  */
 export function differenceToSettle(counts: readonly CashCountRow[]): CashCountRow | null {
   const latest = counts[0] ?? null;
-  return latest !== null && latest.difference !== 0 && latest.settled === 0 ? latest : null;
+  if (latest === null || unsettledPart(latest) === 0) return null;
+  return latest.settled === 0
+    ? latest
+    : {
+        ...latest,
+        expected: latest.expected + latest.settled,
+        difference: unsettledPart(latest),
+        opening: 0,
+      };
 }
 
 /** The latest count made today, if any: whether today's Tutup kas is done. */
@@ -1017,9 +1030,11 @@ export function settleState(
   counts: readonly CashCountRow[] | null,
   count: CashCountRow,
 ): { readonly live: CashCountRow; readonly open: boolean } {
+  const waiting = counts === null ? null : differenceToSettle(counts);
+  const open = counts === null || waiting?.id === count.id;
   return {
-    live: counts?.find((row) => row.id === count.id) ?? count,
-    open: counts === null || differenceToSettle(counts)?.id === count.id,
+    live: (open ? waiting : counts?.find((row) => row.id === count.id)) ?? count,
+    open,
   };
 }
 
@@ -1444,7 +1459,7 @@ export function resumeCount(
       countedBy: latest.countedBy,
       firstCounted: latest.firstCounted,
       checkedCount: latest.checkedCount,
-      difference: latest.difference,
+      difference: unsettledPart(latest),
       seenDifference: latest.expectedSeen === null ? null : latest.counted - latest.expectedSeen,
       settled: latest.settled !== 0,
       createdAt: latest.countedAt,

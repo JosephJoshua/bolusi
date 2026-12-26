@@ -20,6 +20,7 @@ import {
   type DeviceBundle,
   type PinVerifier,
 } from '@bolusi/schemas';
+import { booksOpenFrom } from '../reports/months.js';
 import { limitsByStore } from '../auth/permissions.js';
 import { movedAwayFrom, whereaboutsAt } from './departures.js';
 import { PERMISSIONS } from './permissions.js';
@@ -210,6 +211,7 @@ export async function buildBundle(
       kind: StoreKindSchema.parse(row.kind),
     })),
     settings: { idleLockSeconds: readIdleLock(tenant.configuration) },
+    booksOpenFrom: await booksOpenFrom(db),
     // Only on a personal device: an older app parses the bundle strictly and knows no such key, and
     // a shared device's bundle (and so its etag) stays as it was.
     ...(personalUserId === null

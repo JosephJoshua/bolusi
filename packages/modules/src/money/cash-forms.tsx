@@ -723,6 +723,8 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
     opening,
     title: tm(opening ? 'money.kas.openingTitle' : 'money.settle.title'),
     save: tm(opening ? 'money.settle.saveOpening' : 'money.settle.save'),
+    /** Why a count settled before is back; null for one never settled. */
+    changed: open && live.settled !== 0 ? tm('money.settle.changed') : null,
     counter,
     /** Another drawer than this device's, named on a line of its own; null for its own. */
     drawerName: other === undefined ? null : drawerLabel(other),

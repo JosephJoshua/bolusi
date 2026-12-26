@@ -101,3 +101,43 @@ test('not in a drawer, not ahead, not from longer ago than a slip is kept', asyn
   }
   await w.ownerTakes({ drawer: w.bca, on: w.ago(LATE_DAYS_BACK) });
 });
+
+test('a monthly cost paid late through a bank account settles its month', async () => {
+  const w = await world(8505);
+  const { id } = (await w.owner('saveRecurringCost', {
+    name: 'Sewa ruko',
+    category: null,
+    amount: 1_000_000,
+    dueDay: 1,
+  })) as { id: string };
+  w.harness.advance(32 * DAY);
+  const today = storeDayOf(w.harness.now());
+  const month = today.slice(0, 7);
+  const { entryId } = (await w.owner('moveCash', {
+    kind: 'expense',
+    amount: 1_000_000,
+    reason: 'Sewa ruko',
+    category: 'rent',
+    drawer: w.bca,
+    on: addStoreDays(today, -2),
+    receipt: w.harness.photo(5),
+    recurring: { id, month },
+  })) as { entryId: string };
+  const settled = (await w.harness.ownOps()).find(
+    (op) => op.type === 'money.recurring_cost_settled',
+  )!;
+  expect(settled.payload).toMatchObject({ entryId, month });
+  await w.harness.checkRule(settled);
+});
+
+test('a day of a month the owner closed is refused on the device that heard of it', async () => {
+  const w = await world(8506);
+  await w.harness.db
+    .insertInto('metaKv')
+    .values({ key: 'auth.booksOpenFrom', value: w.today.slice(0, 7) })
+    .execute();
+  await expect(w.ownerTakes({ drawer: w.bca, on: w.ago(40) })).rejects.toEqual(
+    refusal('monthClosed'),
+  );
+  await w.ownerTakes({ drawer: w.bca });
+});

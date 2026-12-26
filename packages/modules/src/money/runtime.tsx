@@ -50,6 +50,8 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
   stores(): Promise<readonly MoneyStore[]>;
   /** The roles a drawer can be limited to; owners use every drawer, so their roles are left out. */
   roles(): Promise<readonly MoneyRole[]>;
+  /** The first store month (`2026-11`) the books take records in; null when never heard. */
+  readonly booksOpenFrom?: (() => Promise<string | null>) | undefined;
   /** The cash drawer this device takes cash into (drawers.tsx). */
   readonly drawerChoice: DrawerChoice;
   /** QRIS through Xendit; absent on a device that cannot reach the server (a demo). */

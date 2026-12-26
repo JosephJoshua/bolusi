@@ -53,8 +53,23 @@ export async function standingCloses(db: TenantDb): Promise<MonthClose[]> {
   }));
 }
 
+/** The first month not closed, read without the closed ones' figures. */
+export async function booksOpenFrom(db: TenantDb): Promise<string> {
+  const last = await db
+    .selectFrom('reportMonthCloses')
+    .select('month')
+    .where('reopenedAt', 'is', null)
+    .orderBy('month', 'desc')
+    .limit(1)
+    .execute();
+  return firstOpenMonth(db, last);
+}
+
 /** The first month not closed: the one after the last closed, or the business's first month. */
-export async function firstOpenMonth(db: TenantDb, closes: readonly MonthClose[]): Promise<string> {
+export async function firstOpenMonth(
+  db: TenantDb,
+  closes: readonly Pick<MonthClose, 'month'>[],
+): Promise<string> {
   const last = closes.at(-1);
   if (last !== undefined) return monthAfter(last.month);
   // The business's first month: when its first store was made.

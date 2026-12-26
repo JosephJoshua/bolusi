@@ -1721,6 +1721,7 @@
     "cashOutBackdated": {
       "title": "Tanggal mundur",
       "note": "Tanggal di perangkat {name} salah, dan uang keluarnya melebihi batas harian. Cek uang di laci.",
+      "count": "Jam perangkat {name} mundur, jadi uang yang masuk sesudahnya tidak ikut dihitung. Cek uang di laci.",
       "someone": "karyawan"
     },
     "unrepairable": {

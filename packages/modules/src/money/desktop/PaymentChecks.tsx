@@ -35,6 +35,7 @@ import {
   itemAmount,
   itemLine,
   settlesAsDeposit,
+  takesFile,
   useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
@@ -308,8 +309,8 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
             view={view}
             onViewChange={setView}
             lead={
-              // The list by hand is for what the file leaves over.
-              !byFile || (loaded?.rows.length ?? 0) === 0 ? null : (
+              // The list by hand is for what the file leaves over; the file also checks the balance.
+              !byFile || loaded === null || !takesFile(loaded) ? null : (
                 <Button
                   label={tm('money.statement.action')}
                   icon={FileCheck}

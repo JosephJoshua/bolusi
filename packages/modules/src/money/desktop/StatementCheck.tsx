@@ -10,10 +10,12 @@ import { useRef, useState } from 'react';
 import { tm } from '../i18n.js';
 import { useMethodAccess } from '../methods.js';
 import {
+  lineNote,
   lineWords,
   useStatementCheck,
   type BalanceView,
   type StatementRow,
+  type UnknownLine,
 } from '../statement-check.js';
 import type { StatementLine } from '../statement.js';
 
@@ -334,7 +336,7 @@ function UnknownLines({
   onNote,
   testId,
 }: {
-  readonly lines: readonly StatementLine[];
+  readonly lines: readonly UnknownLine[];
   readonly busy: boolean;
   readonly onNote: (line: StatementLine) => void;
   readonly testId: string;
@@ -348,6 +350,7 @@ function UnknownLines({
       <ul aria-label={title} className="mt-2 rounded-md border border-border bg-surface">
         {lines.map((line) => {
           const words = lineWords(line);
+          const said = lineNote(line);
           return (
             <li
               key={line.at}
@@ -357,18 +360,21 @@ function UnknownLines({
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-body text-text">{words.text}</span>
                 <span className="block text-small text-text-muted">{words.day}</span>
+                {said === null ? null : <span className="block text-small text-text">{said}</span>}
               </span>
               <span className="tabular shrink-0 text-body font-semibold text-text">
                 {words.amount}
               </span>
-              <Button
-                label={tm('money.statement.unknown.note')}
-                aria-label={tm('money.statement.unknown.noteLabel', words)}
-                size="sm"
-                disabled={busy}
-                onClick={() => onNote(line)}
-                data-testid={`${testId}.${String(line.at)}.note`}
-              />
+              {line.is !== null ? null : (
+                <Button
+                  label={tm('money.statement.unknown.note')}
+                  aria-label={tm('money.statement.unknown.noteLabel', words)}
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => onNote(line)}
+                  data-testid={`${testId}.${String(line.at)}.note`}
+                />
+              )}
             </li>
           );
         })}

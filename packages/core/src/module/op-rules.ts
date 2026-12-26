@@ -113,7 +113,7 @@ export interface OpRuleContext<DB> {
   unheardFrom?(types: readonly string[], entityIds: readonly string[]): Promise<number | null>;
   /**
    * Whether the business's books still take records in this store month (`2026-11`): not one the
-   * owner closed, nor one before the business began. Absent on a device, which holds no closes.
+   * owner closed, nor one before the business began. A device answers from what it last heard.
    */
   monthOpen?(month: string): Promise<boolean>;
   /** Told the reason an op stands despite a rule ({@link refuseUnlessUnheard}), for its flag. */

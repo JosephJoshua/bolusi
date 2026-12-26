@@ -93,9 +93,12 @@ function nextOf(
       due: loan.due,
       from: loan.dueFrom ?? today,
       owed: loan.owed ?? 0,
-      paidOn: entries
+      payments: entries
         .filter((other) => other.loanId === loan.id && other.voidedAt === null)
-        .map((other) => storeDayOf(other.createdAt)),
+        .map((other) => ({
+          day: storeDayOf(other.createdAt),
+          amount: other.amount + other.interest,
+        })),
     },
     today,
   );

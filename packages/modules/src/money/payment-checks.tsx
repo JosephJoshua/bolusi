@@ -107,6 +107,10 @@ export function usePaymentChecks(
 }
 
 /** How many payments wait for the owner: never checked, and flagged missing. */
+/** Whether a bank's file can be read against the books: an account, or a payment left to check. */
+export const takesFile = ({ rows, accounts }: Pick<PaymentChecks, 'rows' | 'accounts'>): boolean =>
+  rows.length > 0 || accounts.some(({ kind }) => kind === 'transfer');
+
 export interface PaymentChecksCount {
   /** Both together. */
   readonly open: number;

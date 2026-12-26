@@ -308,6 +308,7 @@
     "countedBy": "Dihitung oleh {name}, {time}",
     "reason": "Alasan",
     "save": "Selesaikan selisih",
+    "changed": "Selisih ini berubah karena ada catatan yang terlambat masuk.",
     "saveOpening": "Simpan sebagai uang awal",
     "openingHint": "Uang ini sudah ada di laci sebelum toko mulai menggunakan Bolusi, jadi tidak dihitung sebagai laba.",
     "hint": "Tulis alasan dulu.",
@@ -809,7 +810,11 @@
       "title": "Belum dicatat di Bolusi",
       "hint": "Catat agar saldo dan laporan benar.",
       "note": "Catat",
-      "noteLabel": "Catat {text}, {amount}"
+      "noteLabel": "Catat {text}, {amount}",
+      "payout": "Uang dari mesin EDC atau QRIS. Catat di Kas, Pindah dari rekening.",
+      "counted": "Potongan bank ini sudah dihitung otomatis.",
+      "maybe": "Mungkin sudah dicatat {day}. Cek di Kas dulu.",
+      "closed": "Bulan ini sudah ditutup. Buka lagi di Laporan untuk mencatatnya."
     },
     "line": {
       "title": "Catat transaksi bank",

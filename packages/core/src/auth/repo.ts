@@ -123,6 +123,16 @@ export const TENANT_NAME_META_KEY = 'auth.tenantName';
 export const STORES_META_KEY = 'auth.stores';
 
 /**
+ * `meta_kv` key holding the first store month (`2026-11`) the books take records in, written by
+ * `applyBundle` from `bundle.booksOpenFrom`. Read through `readBooksOpenFrom`.
+ */
+export const BOOKS_OPEN_FROM_META_KEY = 'auth.booksOpenFrom';
+
+/** That month as this device last heard; null before the server said. */
+export const readBooksOpenFrom = (db: MetaReader): Promise<string | null> =>
+  readMeta(db, BOOKS_OPEN_FROM_META_KEY);
+
+/**
  * `meta_kv` key holding the tenant's effective idle-lock timeout, in SECONDS (api/02-auth §6.4).
  *
  * Written by `applyBundle` from `bundle.settings.idleLockSeconds` on EVERY bundle — the enroll

@@ -16,6 +16,7 @@ import { TENANT_ID_META_KEY } from '../authz/directory.js';
 import { clampIdleLockSeconds } from './constants.js';
 import type { DeviceBundle } from './ports.js';
 import {
+  BOOKS_OPEN_FROM_META_KEY,
   deleteMeta,
   deleteVerifier,
   DEVICE_ID_META_KEY,
@@ -90,6 +91,10 @@ export async function applyBundle<DB>(db: Kysely<DB>, bundle: DeviceBundle): Pro
     IDLE_LOCK_SECONDS_META_KEY,
     String(clampIdleLockSeconds(bundle.settings.idleLockSeconds)),
   );
+
+  if (bundle.booksOpenFrom !== undefined) {
+    await writeMeta(db, BOOKS_OPEN_FROM_META_KEY, bundle.booksOpenFrom);
+  }
 
   // Whose own device this is: the switcher offers only them, and nobody else's PIN is kept here.
   if (bundle.personalUserId === undefined || bundle.personalUserId === null) {

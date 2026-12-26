@@ -223,6 +223,7 @@ export function createCoreRepairRuntime(deps: {
       limitOf,
       newId,
       stores: () => call('money.stores'),
+      booksOpenFrom: () => call('money.booksOpenFrom'),
       roles: () => call('money.roles'),
       readReceipt: (mediaId, categories) => call('money.readReceipt', mediaId, categories),
       checkSpend,

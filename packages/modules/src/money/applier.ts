@@ -7,6 +7,7 @@
 // Appliers never throw on business surprises concurrency can produce (two owners voiding one
 // payment): the rules refuse those, and the fold accepts whatever the server accepted.
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
+import { sql } from 'kysely';
 
 import {
   CASH_ACCOUNT,
@@ -19,6 +20,7 @@ import {
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_OP,
   SYSTEM_ACCOUNT,
+  paymentAccountIdOf,
   type EntryKind,
 } from './constants.js';
 import type { MoneyDocument } from './documents.js';
@@ -210,6 +212,55 @@ async function insertLines(
         at,
       })),
     )
+    .execute();
+  if (table === 'moneyOwnerLines') return;
+  for (const account of new Set(postings.map((p) => p.account))) {
+    if (account === CASH_ACCOUNT || paymentAccountIdOf(account) !== null) {
+      await restateOpening(db, storeIdOf(op), account, at);
+    }
+  }
+}
+
+/**
+ * A drawer's opening money is what its first count found less what the drawer had taken before it.
+ * A payment from before that count that arrives after it was in the drawer when it was counted, so
+ * the opening money comes down by it, in whatever order the two came in.
+ */
+async function restateOpening(db: Db, storeId: string, drawer: string, at: number): Promise<void> {
+  const opening = await db
+    .selectFrom('moneyEntries as e')
+    .innerJoin('moneyEntries as c', (join) =>
+      // Only opening money is recorded with its count, in one command.
+      join.onRef('c.id', '=', 'e.relatedEntryId').onRef('c.createdAt', '=', 'e.createdAt'),
+    )
+    .select(['e.id', 'e.amount', 'e.createdAt', 'c.amount as counted'])
+    .where('e.storeId', '=', storeId)
+    .where('e.kind', '=', 'cash_adjusted')
+    .where('e.drawer', '=', drawer)
+    .where('e.createdAt', '>=', at)
+    .executeTakeFirst();
+  if (opening === undefined) return;
+  const before = await db
+    .selectFrom('moneyLines')
+    .select(sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('held'))
+    .where('storeId', '=', storeId)
+    .where('account', '=', drawer)
+    .where('at', '<', opening.createdAt)
+    .executeTakeFirst();
+  const amount = Math.max(0, Number(opening.counted) - Number(before?.held ?? 0));
+  if (amount === Number(opening.amount)) return;
+  await db.updateTable('moneyEntries').set({ amount }).where('id', '=', opening.id).execute();
+  await db
+    .updateTable('moneyLines')
+    .set({ debit: amount })
+    .where('entryId', '=', opening.id)
+    .where('account', '=', drawer)
+    .execute();
+  await db
+    .updateTable('moneyLines')
+    .set({ credit: amount })
+    .where('entryId', '=', opening.id)
+    .where('account', '=', SYSTEM_ACCOUNT.openingBalance)
     .execute();
 }
 

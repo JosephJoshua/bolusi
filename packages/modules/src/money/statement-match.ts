@@ -39,6 +39,8 @@ export interface StatementMatch {
   readonly absent: ReadonlySet<string>;
   /** The lines, by place, that pay out QRIS or card payments, or may. */
   readonly payouts: ReadonlySet<number>;
+  /** Those of them that add up to QRIS payments, in one way or another. */
+  readonly batches: ReadonlySet<number>;
 }
 
 /** How far from its record a line may be, in days. */
@@ -64,6 +66,21 @@ export function isSettlement(text: string): boolean {
       !/(?<![a-z])(llg|rtgs|kliring|trsf|transfer|bi.?fast)/.test(words))
   );
 }
+
+/** Whether a settlement's words say it is of QRIS payments. */
+export const saysQris = (text: string): boolean => /qris|(?<![a-z])qr/i.test(text);
+
+/** Whether a settlement's words say it is of card payments, and not of QRIS. */
+export const saysCard = (text: string): boolean =>
+  !saysQris(text) &&
+  /(?<![a-z])(edc|gpn|visa)|mastercard|(?<![a-z])(kartu|card) ?(debit|debet|kredit|credit)|(debit|credit) ?card/i.test(
+    text,
+  );
+
+/** Whether a line out is what the bank keeps of QRIS or card payments ("BIAYA MDR QRIS"). */
+export const isSettlementFee = (text: string): boolean =>
+  /(?<![a-z])mdr(?![a-z])/i.test(text) ||
+  (isSettlement(text) && /(?<![a-z])(biaya|potongan|adm|admin|fee|charge)(?![a-z])/i.test(text));
 
 /** Lines that each may be this claim's, by place. */
 function linesFor(claim: Claim, lines: readonly StatementLine[]): StatementLine[] {
@@ -120,15 +137,26 @@ function matchSingles(claims: readonly Claim[], lines: readonly StatementLine[])
   return found;
 }
 
+/** A line nothing in the books accounts for on its day. */
+export interface UnaccountedLine {
+  readonly line: StatementLine;
+  /** The day of a later record of the same amount, which may be this money; null for none. */
+  readonly recordedOn: number | null;
+}
+
 /**
  * The lines nothing in the books accounts for: each record of the account takes one line of its
  * amount near its day, and a transfer listed as one line with its charge takes both records. `moves`
- * are signed as the lines are.
+ * are signed as the lines are, in whole rupiah as they are recorded, whatever cents the bank writes.
+ * A record left over that was made days after its line is named beside it: a payment to a supplier
+ * typed a week late is one, and recording the line too would count it twice.
  */
 export function unknownLines(
-  lines: readonly StatementLine[],
+  all: readonly StatementLine[],
   moves: readonly Claim[],
-): readonly StatementLine[] {
+): readonly UnaccountedLine[] {
+  const original = new Map(all.map((line) => [line.at, line] as const));
+  const lines = all.map((line) => ({ ...line, amount: Math.round(line.amount) }));
   const holder = new Map<string, StatementLine>();
   const optionsOf = (line: StatementLine) =>
     moves.filter((move) => linesFor(move, [line]).length > 0);
@@ -146,7 +174,7 @@ export function unknownLines(
   };
   const left = lines.filter((line) => !place(line, new Set()));
   const spare = moves.filter(({ id }) => !holder.has(id));
-  return left.filter((line) => {
+  const alone = left.filter((line) => {
     for (const [index, one] of spare.entries()) {
       const other = spare.findIndex(
         (move, at) =>
@@ -160,6 +188,13 @@ export function unknownLines(
       return false;
     }
     return true;
+  });
+  return alone.map((line) => {
+    const later = spare
+      .filter(({ at, amount }) => amount === line.amount && bankDayOf(at) > line.day)
+      .sort((a, b) => a.at - b.at)[0];
+    if (later !== undefined) spare.splice(spare.indexOf(later), 1);
+    return { line: original.get(line.at)!, recordedOn: later?.at ?? null };
   });
 }
 
@@ -334,5 +369,5 @@ export function matchStatement(
     ...batches.keys(),
     ...credits.filter((line) => isSettlement(line.text)).map(({ at }) => at),
   ]);
-  return { found, absent, payouts };
+  return { found, absent, payouts, batches: new Set(batches.keys()) };
 }

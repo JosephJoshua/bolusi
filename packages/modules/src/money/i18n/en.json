@@ -308,6 +308,7 @@
     "countedBy": "Counted by {name}, {time}",
     "reason": "Reason",
     "save": "Settle difference",
+    "changed": "This difference changed because a record came in late.",
     "saveOpening": "Save as opening cash",
     "openingHint": "This cash was in the drawer before the store started on Bolusi, so it is not counted as profit.",
     "hint": "Enter the reason first.",
@@ -809,7 +810,11 @@
       "title": "Not recorded in Bolusi",
       "hint": "Record these so the balance and reports are right.",
       "note": "Record",
-      "noteLabel": "Record {text}, {amount}"
+      "noteLabel": "Record {text}, {amount}",
+      "payout": "Money from the card machine or QRIS. Record it in Kas, Move from an account.",
+      "counted": "This bank fee is already counted automatically.",
+      "maybe": "May already be recorded on {day}. Check in Kas first.",
+      "closed": "This month is closed. Reopen it in Reports to record this."
     },
     "line": {
       "title": "Record a bank transaction",

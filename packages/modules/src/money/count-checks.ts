@@ -12,7 +12,7 @@ export interface OpenCheckFacts {
   readonly firstCounted: number | null;
   /** The check this count follows; null for a count that follows none. */
   readonly checkedCount: string | null;
-  /** Counted less the book just before it. */
+  /** Counted less the book just before it, but for what was settled. */
   readonly difference: number;
   /** Counted less the book as the counting device had it; null for a count saved before v4. */
   readonly seenDifference: number | null;

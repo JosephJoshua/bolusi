@@ -1721,6 +1721,7 @@
     "cashOutBackdated": {
       "title": "Wrong date",
       "note": "The date on {name}’s device was wrong, and the cash taken out is above the daily limit. Check the cash in the drawer.",
+      "count": "The clock on {name}’s device was set back, so cash taken after that time was left out. Check the cash in the drawer.",
       "someone": "an employee"
     },
     "unrepairable": {

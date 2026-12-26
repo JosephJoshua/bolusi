@@ -232,7 +232,7 @@ export const recurringCostSettledRule: Rule = async (op, ctx) => {
   }
   const entry = await ctx.db
     .selectFrom('moneyEntries')
-    .select(['storeId', 'subKind', 'voidedAt', 'createdBy', 'createdAt'])
+    .select(['storeId', 'subKind', 'voidedAt', 'createdBy', 'createdAt', 'recordedAt'])
     .where('id', '=', entryId)
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
@@ -248,9 +248,10 @@ export const recurringCostSettledRule: Rule = async (op, ctx) => {
     entry.storeId !== op.storeId ||
     entry.subKind !== 'expense' ||
     entry.voidedAt !== null ||
-    // One command records the cost and the month it pays, by one person at one time.
+    // One command records the cost and the month it pays, by one person at one time, whatever
+    // earlier day the cost names.
     entry.createdBy !== op.userId ||
-    Number(entry.createdAt) !== op.timestamp ||
+    Number(entry.recordedAt ?? entry.createdAt) !== op.timestamp ||
     paidAnother !== undefined
   ) {
     throw refuse('recurringEntryMismatch', {
