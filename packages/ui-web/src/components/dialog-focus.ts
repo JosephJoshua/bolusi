@@ -103,7 +103,11 @@ export function useNoClickThrough(open: boolean): void {
     if (!open) return;
     return () => {
       const drop = (event: MouseEvent): void => {
-        if (event.detail < 2) return;
+        // A first click after the close is meant, and so is the one after it.
+        if (event.detail < 2) {
+          window.removeEventListener('click', drop, true);
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
       };

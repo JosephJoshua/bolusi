@@ -62,6 +62,10 @@ function livePayment(db: Kysely<never>, scope: ApprovalScope, input: Input) {
     .executeTakeFirst();
 }
 
+/** `balance`: what the document owes with the payment still counted. */
+export const voidBasis = (entryId: string, amount: number, balance: number): string =>
+  `${entryId}|${String(amount)}|${balance + amount > 0 ? 'owes' : 'paid'}`;
+
 export const refundRequestInput = refundInput
   .extend({
     /**
@@ -238,11 +242,15 @@ export function createMoneyApprovalKinds(sources: MoneyDocumentSources): Approva
         if (entry === undefined) return 0;
         return voidCounted(db as unknown as Db, sources, latest(scope), entry);
       },
-      // The payment as asked about, while it still counts. Other money on the document leaves the
-      // mistake where it is, and what the void counts against a limit is counted again on answering.
+      // The payment as asked about, while it still counts, and whether the bill is still paid without
+      // it. Other money on the document leaves the mistake where it is, but once one of two equal
+      // payments is cancelled, cancelling the other is another question.
       basis: async (db, scope, input) => {
         const entry = await livePayment(db, scope, input);
-        return entry === undefined ? null : `${input.entryId}|${Number(entry.amount)}`;
+        if (entry === undefined) return null;
+        const amount = Number(entry.amount);
+        const balance = await documentBalance(db as unknown as Db, scope.storeId, input.document);
+        return voidBasis(input.entryId, amount, balance);
       },
     }),
     [MONEY_APPROVAL_KIND.refund]: approvalKind({

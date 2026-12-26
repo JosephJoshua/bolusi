@@ -373,19 +373,33 @@ export function referenceMissing(
 
 /**
  * Money the counter has in hand by a line, which is never dropped because the rest became bon or
- * goods brought back cover it: an amount somebody typed, cash counted out (all of the line at most),
- * an approval code off the card machine, or the customer's deposit. Nothing for a line that only
- * stands at what is due.
+ * goods brought back cover it: an amount somebody typed, or up to `due` (all there is to pay) by cash
+ * counted out, an approval code off the card machine, or the customer's deposit. Nothing for a line
+ * that only stands at what is due.
  */
-export function moneyInHand(line: PaymentLine, deposit: PaymentDeposit | null = null): number {
-  const amount = rupiah(line.amount) ?? 0;
-  if (line.amountTyped === true) return amount;
-  if (line.tendered !== '') return Math.min(amount, rupiah(line.tendered) ?? 0);
-  if (line.reference.trim() !== '') return amount;
+export function moneyInHand(
+  line: PaymentLine,
+  deposit: PaymentDeposit | null = null,
+  due: number = rupiah(line.amount) ?? 0,
+): number {
+  if (line.amountTyped === true) return rupiah(line.amount) ?? 0;
+  if (line.tendered !== '') return Math.min(due, rupiah(line.tendered) ?? 0);
+  if (line.reference.trim() !== '') return Math.min(due, rupiah(line.amount) ?? 0);
   if (line.account === DEPOSIT_METHOD && depositOffered(deposit)) {
-    return Math.min(amount, deposit.left);
+    return Math.min(due, deposit.left);
   }
   return 0;
+}
+
+/** Whether one line that follows what is due holds money by what is typed beside its amount. */
+export function holdsTyped(lines: readonly PaymentLine[]): boolean {
+  const [line] = lines;
+  return (
+    lines.length === 1 &&
+    line !== undefined &&
+    line.amountTyped !== true &&
+    (line.tendered !== '' || line.reference.trim() !== '')
+  );
 }
 
 /**

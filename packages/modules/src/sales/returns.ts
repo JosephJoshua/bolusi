@@ -93,9 +93,18 @@ export function paketsBroken(
   }
   const was = wholePakets(sale.lines, pakets, before);
   const now = wholePakets(sale.lines, pakets, after);
-  const broken = pakets.filter((_, i) => now[i]! < was[i]!);
-  const names = [...new Set(broken.map((paket) => paket.name))];
-  const saving = pakets.reduce((sum, paket, i) => sum + (was[i]! - now[i]!) * paket.saving, 0);
+  // A paket brought back whole loses nothing: its own price comes back.
+  const back = wholePakets(
+    sale.lines.map((line) => ({
+      ...line,
+      qty: lines.reduce((sum, one) => (one.itemId === line.itemId ? sum + one.qty : sum), 0),
+    })),
+    pakets,
+    new Map(),
+  );
+  const broken = was.map((count, i) => Math.max(0, count - now[i]! - back[i]!));
+  const names = [...new Set(pakets.filter((_, i) => broken[i]! > 0).map((paket) => paket.name))];
+  const saving = pakets.reduce((sum, paket, i) => sum + broken[i]! * paket.saving, 0);
   return saving > 0 ? { names, saving } : { names: [], saving: 0 };
 }
 

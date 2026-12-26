@@ -77,6 +77,7 @@ export function useSaleExchange(saleId: string, now: number): SaleExchange {
               lines: chosen.map((line) => ({ ...line, name: names.get(line.itemId) ?? '' })),
               credit: refunds,
               offBon: reduces,
+              rounding: Math.max(0, sale.rounding),
             },
           },
   };

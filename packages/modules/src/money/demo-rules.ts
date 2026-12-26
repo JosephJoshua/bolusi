@@ -522,12 +522,13 @@ function takenOffAlone(
     if (e.kind === 'refund_paid') move(e.account, -e.amount);
   }
   for (const out of [refund, voiding]) if (out !== undefined) move(out.account, -out.amount);
-  // Goods brought back that paid for it have no account of their own: their worth goes back as cash.
+  // Goods brought back that paid for it have no account of their own: their worth goes back as cash,
+  // unless a later swap moved it on.
   const swapped = live
-    .filter((e) => e.kind === 'payment_received' && e.account === SYSTEM_ACCOUNT.exchangedSale)
-    .reduce((sum, e) => sum + e.amount, 0);
+    .filter((e) => e.account === SYSTEM_ACCOUNT.exchangedSale)
+    .reduce((sum, e) => sum + (e.kind === 'payment_received' ? e.amount : -e.amount), 0);
   const short = [...net.values()].reduce((sum, left) => sum + Math.max(0, -left), 0);
-  const overdrawn = Math.max(0, short - swapped);
+  const overdrawn = Math.max(0, short - Math.max(0, swapped));
   // A customer keeps one deposit for good, so only what went back out of it that store day counts.
   const today = document.kind === DEPOSIT_DOCUMENT_KIND ? storeDayBounds(book.now).start : 0;
   const refunds =

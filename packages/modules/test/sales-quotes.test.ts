@@ -426,6 +426,25 @@ describe('Penawaran', () => {
     expect(await ring()).toMatchObject({ total: 850_000 });
   });
 
+  test('a cart opened once the quote is sold takes the list, paid by QR or not', async () => {
+    const h = await harness(322);
+    const s = await shop(h);
+    const written = await writeQuote(h, s, h.cashierId);
+    await setPrices(h, s.lcd, s.reseller, 450_000, 380_000);
+    await sell(h, s, written.quoteId, 850_000);
+    h.advance(60_000);
+    const cart = {
+      customerId: s.customerId,
+      lines: [
+        { itemId: s.lcd, qty: 2 },
+        { itemId: s.glass, qty: 10 },
+      ],
+      quoteId: written.quoteId,
+      checkoutId: ids(),
+    };
+    expect(await h.sales('openCheckout', cart, h.cashierId)).toMatchObject({ total: 910_000 });
+  });
+
   test('a second sale of a quote stands from a phone that had not heard of the first', async () => {
     const h = await harness(321);
     const s = await shop(h);
@@ -456,6 +475,10 @@ describe('Penawaran', () => {
         );
     expect(await judged([])).toBe('sales.refusal.wrongPrice');
     expect(await judged([first.saleId])).toBeNull();
+    // Its own second one it did know of.
+    const own = await sell(h, s, written.quoteId, 910_000);
+    expect(await judged([first.saleId])).toBe('sales.refusal.wrongPrice');
+    expect(await judged([first.saleId, own.saleId])).toBeNull();
   });
 
   test('a withdrawn quote lends nothing, and is withdrawn once', async () => {

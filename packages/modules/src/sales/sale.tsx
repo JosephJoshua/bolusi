@@ -16,6 +16,7 @@ import { tm } from '../money/i18n.js';
 import { cashRounding } from './cash-rounding.js';
 import {
   followDue,
+  holdsTyped,
   moneyInHand,
   newPaymentLine,
   NO_METHOD,
@@ -583,7 +584,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const swapRest =
     exchange === null || total === null || cart.length === 0
       ? 0
-      : Math.max(0, exchange.credit + exchange.offBon - total);
+      : Math.max(0, exchange.credit + exchange.offBon - (exchange.rounding ?? 0) - total);
   const refunds = money.hasPermission(MONEY_PERMISSION.refund);
   const swapBlocked =
     swapRest > 0 &&
@@ -595,18 +596,19 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       : null;
   // What the counter took now, or shows a QR for: money in hand, never let go for bon. Beside
   // another line each amount was set on purpose, once its method is picked.
+  const beforeBon = Math.max(0, (total ?? 0) - paidByQr - swapped);
   const typedPaid = (typedLines ?? []).reduce((sum, line) => {
     const amount = rupiah(line.amount) ?? 0;
     if (line.qr !== undefined && recorded?.has(line.qr.id) === true) return sum;
     if (line.qr !== undefined && qrStands(checkout?.id, line.qr.id, recorded)) return sum + amount;
     const set = typedLines !== null && typedLines.length > 1 && line.account !== NO_METHOD;
-    return sum + (set ? amount : moneyInHand(line, deposit));
+    return sum + (set ? amount : moneyInHand(line, deposit, beforeBon));
   }, 0);
   const bonNow = bonState(
     bonDraft,
     termsNow,
     customer !== null && (customer.phone ?? '').trim() !== '',
-    total === null ? null : Math.max(0, total - paidByQr - swapped),
+    total === null ? null : beforeBon,
     runtime.hasPermission(SALES_PERMISSION.setCustomerCategory),
     typedPaid,
   );
@@ -1192,7 +1194,16 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       limit: termsNow?.bonLimit ?? 0,
       owed: termsNow?.bonOwed ?? 0,
       overdue: termsNow?.bonOverdue ?? 0,
-      setOn: (on) => setBonDraft({ on, amount: null }),
+      // Beside cash or a code typed on a line that follows what is due, the bon keeps its amount
+      // while that is corrected: it would otherwise move with every key.
+      setOn: (on) =>
+        setBonDraft({
+          on,
+          amount:
+            on && holdsTyped(typedLines ?? []) && typedPaid > 0
+              ? Math.min(beforeBon - typedPaid, bonNow.room ?? 0) || null
+              : null,
+        }),
       setAmount: (amount) => setBonDraft({ on: true, amount }),
     },
     add: (pick) =>
@@ -1345,7 +1356,7 @@ export function checkoutLine(sale: Sale): string | undefined {
   }
   if (sale.total === null) return undefined;
   // Paid in full by QR already: the total stands in the cart and the hint says it is paid.
-  if (sale.ready && sale.payment.paidByQr === sale.total) return undefined;
+  if (sale.ready && sale.payment.paidByQr >= sale.total) return undefined;
   // Nothing to say of money until something replaces the goods brought back.
   if (swap !== null && sale.lines.length === 0) return undefined;
   if (swap !== null && swap.blocked) return undefined;
@@ -1370,6 +1381,9 @@ export function checkoutLine(sale: Sale): string | undefined {
       amount: formatMoney(rupiah(qrLine.amount) ?? now),
       method: joinFactsWhole([method]),
     });
+  }
+  if (now === 0 && sale.bon.applied > 0) {
+    return tsales('sales.checkout.allBon', { amount: formatMoney(sale.bon.applied) });
   }
   return sale.bon.applied > 0 || paidByQr > 0 || (swap !== null && swap.pays > 0)
     ? tsales('sales.checkout.dueNowLine', { amount })

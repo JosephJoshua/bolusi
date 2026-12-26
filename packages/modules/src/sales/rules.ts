@@ -44,11 +44,13 @@ import {
   documentTotal,
   exchangeEntries,
   isDrawerAccount,
+  takenOffDocument,
 } from '../money/rules.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
+import { salesMoneyDocument, swapsOf } from './money-document.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
-import { requireDeviceNumber } from '../shared/device-number.js';
+import { requireDeviceNumber, requireNumberUnused } from '../shared/device-number.js';
 import { customerPhone } from '../shared/same-customer.js';
 import {
   SALE_NUMBER_PREFIX,
@@ -706,15 +708,14 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
           details: { field: 'saleNumber', issue: 'already used' },
         }),
     });
-    // Nor the number of a cart waiting on its QR, which could then never be rung up.
-    const waiting = await db
-      .selectFrom('salesCheckouts')
-      .select('id')
-      .where('tenantId', '=', op.tenantId)
-      .where('storeId', '=', op.storeId ?? '')
-      .where('saleNumber', '=', payload.saleNumber)
-      .executeTakeFirst();
-    if (waiting !== undefined) throw numberUsed();
+    // Nor the number of a cart this device opened for a QR, which could then never be rung up.
+    await requireNumberUnused(db, op, {
+      number: payload.saleNumber,
+      table: 'sales_checkouts',
+      column: 'sale_number',
+      type: SALES_OP.checkoutOpened,
+      used: numberUsed,
+    });
   }
 
   const knownSince = await soldFrom(op, ctx, payload);
@@ -980,23 +981,21 @@ async function quoteHeld(
   }
   if ((openedAt ?? op.timestamp) > Number(quote.validUntil)) return null;
   if (quote.cancelledAt !== null && since >= Number(quote.cancelledAt)) return null;
-  // One sale per quote: a second would take its prices, and any discount, twice. A cart already paid
-  // by QR on it stands, as its customer paid that price; so does a sale by a phone that had not
-  // heard of the first, as its goods have gone.
+  // One sale per quote: a second would take its prices, and any discount, twice. A cart its customer
+  // paid by QR stands over a sale made after it was opened; and any sale stands over those its phone
+  // had not heard of, as its goods have gone.
   const sold = await db
     .selectFrom('salesSales')
-    .select('id')
+    .select(['id', 'soldAt'])
     .where('tenantId', '=', op.tenantId)
     .where('quoteId', '=', quoteId)
     .where('cancelledAt', 'is', null)
     .where('id', '!=', op.entityId)
-    .executeTakeFirst();
-  if (
-    sold !== undefined &&
-    openedAt === null &&
-    (await unheard?.([sold.id]))?.has(sold.id) !== true
-  ) {
-    return null;
+    .execute();
+  const before = sold.filter((sale) => openedAt === null || Number(sale.soldAt) < openedAt);
+  if (before.length > 0) {
+    const missed = await unheard?.(before.map((sale) => sale.id));
+    if (before.some((sale) => missed?.has(sale.id) !== true)) return null;
   }
   const terms = await quoteTerms(
     db as unknown as Kysely<SalesDatabase>,
@@ -1450,7 +1449,7 @@ export const saleSettledRule: Rule = async (op, ctx) => {
       details: { field: 'payments', issue: 'the sale is not paid in full' },
     });
   }
-  await requireSwapWithinLimit(op, ctx, sale.total);
+  await requireSwapWithinLimit(op, ctx, sale.bon);
   // A rounded sale was paid all in cash at the counter, whatever goods brought back paid of it: no
   // rounding on a transfer, QRIS or EDC.
   const rounded = await db
@@ -1483,26 +1482,69 @@ export const saleSettledRule: Rule = async (op, ctx) => {
 
 /**
  * "Tukar barang" for goods worth less leaves the rest off the old sale's bill, whether it was paid
- * or still owed on bon: that is a refund, decided by an owner or a Manajer within their limit.
+ * or still owed on bon: that is a refund, decided by an owner or a Manajer within their limit, which
+ * counts everything taken off along the swaps, so one swap is not cut into many small ones.
  */
 async function requireSwapWithinLimit(
   op: SignedOperation,
   ctx: Parameters<Rule>[1],
-  total: number,
+  bon: number,
 ): Promise<void> {
-  const back = await ctx.db
-    .selectFrom('salesReturns')
-    .select('amount')
-    .where('exchangeSaleId', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .where('storeId', '=', op.storeId ?? '')
-    .executeTakeFirst();
-  const rest = Number(back?.amount ?? 0) - total;
-  if (rest <= 0 || (await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, rest))) return;
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  const [swap] = await swapsOf(ctx.db as unknown as Kysely<SalesDatabase>, scope, {
+    to: op.entityId,
+  });
+  if (swap === undefined) return;
+  const money = ctx.db as unknown as Parameters<typeof documentTotal>[0];
+  const from = { kind: SALES_DOCUMENT_KIND, id: swap.from };
+  if (bon > 0) {
+    // What the pieces were worth pays the new sale before any of it goes on bon: left on the old
+    // one, it would read as an overpayment the counter may hand out of the drawer.
+    const moved = await exchangeEntries(money, scope.storeId, 'refund_paid', op.entityId);
+    const credit =
+      -(await documentBalance(money, scope.storeId, from)) -
+      (await unheardCredit(ctx, scope.storeId, swap.from));
+    if (Math.min(swap.worth - moved, credit) > 0) {
+      throw refuse('notPaid', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'bon', issue: 'the goods brought back pay before bon' },
+      });
+    }
+  }
+  if (swap.rest === 0) return;
+  const off = await takenOffDocument(
+    money,
+    { [SALES_DOCUMENT_KIND]: salesMoneyDocument },
+    { ...scope, at: op.timestamp },
+    from,
+    {},
+  );
+  const weighed = Math.max(swap.rest, off);
+  if (await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, weighed)) return;
   throw refuse('returnOverLimit', {
     code: 'PERMISSION_DENIED',
-    details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${rest}` },
+    details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${weighed}` },
   });
+}
+
+/** What other phones took in for a sale or took off it that this op's phone had not heard of. */
+async function unheardCredit(
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
+  storeId: string,
+  saleId: string,
+): Promise<number> {
+  if (ctx.unheard === undefined) return 0;
+  const entries = await (ctx.db as unknown as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select(['id', 'amount'])
+    .where('storeId', '=', storeId)
+    .where('documentKind', '=', SALES_DOCUMENT_KIND)
+    .where('documentId', '=', saleId)
+    .where('kind', 'in', ['payment_received', 'charge_reduced'])
+    .where('voidedBy', 'is', null)
+    .execute();
+  const unheard = await ctx.unheard(entries.map((entry) => entry.id));
+  return entries.reduce((sum, { id, amount }) => sum + (unheard.has(id) ? Number(amount) : 0), 0);
 }
 
 /**

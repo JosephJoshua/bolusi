@@ -35,6 +35,18 @@ export async function requireDeviceNumber<DB>(
   if (!check.number.startsWith(check.prefix) || !minted || deviceCounter(counter) === null) {
     throw check.notThisDevice();
   }
+  await requireNumberUnused(db, op, { ...check, type: op.type });
+}
+
+/** Refuse a number this device already gave a record that ops of `type` make. */
+export async function requireNumberUnused<DB>(
+  db: Kysely<DB>,
+  op: SignedOperation,
+  check: Pick<DeviceNumberCheck, 'number' | 'table' | 'column' | 'used'> & {
+    readonly type: string;
+  },
+): Promise<void> {
+  const devices = await carriedRegistrations(db, op.deviceId);
   // From the numbered row to its op, never the other way: a store's numbers are indexed, and the
   // op log read by type alone would walk every record of that type.
   const { rows } = await sql<{ one: number }>`
@@ -42,7 +54,7 @@ export async function requireDeviceNumber<DB>(
     WHERE t.store_id = ${op.storeId ?? ''} AND ${sql.ref(`t.${check.column}`)} = ${check.number}
       AND EXISTS (
         SELECT 1 FROM operations o
-        WHERE o.type = ${op.type} AND o.entity_id = t.id AND o.device_id IN (${sql.join(devices)})
+        WHERE o.type = ${check.type} AND o.entity_id = t.id AND o.device_id IN (${sql.join(devices)})
       )
     LIMIT 1
   `.execute(db);

@@ -268,7 +268,9 @@ export function QtyField({
     const digits = text.replace(/\D/g, '');
     setEmptied(onInvalid === undefined && digits === '');
     if (onInvalid === undefined) {
-      const wanted = digits === '' ? min : Number(digits);
+      // Nothing changes until another number is typed; left empty, the count shows again.
+      if (digits === '') return setLimited(null);
+      const wanted = Number(digits);
       const next = clamp(wanted);
       setLimited(wanted > next ? 'most' : wanted < next ? 'least' : null);
       onChange(next);

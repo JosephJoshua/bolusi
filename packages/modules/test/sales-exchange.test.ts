@@ -277,6 +277,79 @@ describe('Tukar barang', () => {
     expect((await money(old.saleId)).balance).toBe(0);
   });
 
+  test('swaps for less count together against a manager’s limit', async () => {
+    h = await openRepairHarness(7414);
+    const s = await shop();
+    const customerId = await yohana();
+    const old = await sell({
+      customerId,
+      lines: [{ itemId: s.softcase, qty: 4 }],
+      payments: [],
+      bon: 140_000,
+    });
+    const one = () =>
+      swap(
+        back(old.saleId, s.softcase),
+        { customerId, lines: [{ itemId: s.cable, qty: 1 }], payments: [], bon: 20_000 },
+        h.managerId,
+      );
+    // Rp 15.000 less each, within Rp 30.000 twice.
+    await one();
+    await one();
+    await expectRefused(one(), 'sales.refusal.returnOverLimit');
+  });
+
+  test('what the goods brought back were worth pays before any bon', async () => {
+    h = await openRepairHarness(7415);
+    const s = await shop();
+    const customerId = await yohana();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const held = new Set((await h.ownOps()).map((op) => op.id));
+    const made = await h.attempt(async () => {
+      await swap(back(old.saleId, s.softcase), {
+        customerId,
+        lines: [{ itemId: s.softcase, qty: 1 }],
+        payments: [],
+      });
+      return (await h.ownOps()).filter((op) => !held.has(op.id));
+    });
+    // A changed app leaves the worth on the old sale and puts the new one on bon, to have the
+    // counter hand the "overpayment" out of the drawer.
+    const forged = made
+      .filter((op) => (op.payload as { account?: string }).account !== SWAP)
+      .map((op) => (op.type === 'sales.sale_recorded' ? withPayload(op, { bon: 35_000 }) : op));
+    expect(forged.length).toBeLessThan(made.length);
+    const push = h.attempt(async () => {
+      for (const [at, op] of forged.entries()) {
+        const one = { ...op, seq: op.seq + 1_000 };
+        await h.checkRule(one);
+        await h.deliverPulled(one, 1_000 + at);
+      }
+    });
+    await expectRefused(push, 'sales.refusal.notPaid');
+  });
+
+  test('a piece swapped for the same piece is nobody’s refund, though its sale was rounded up', async () => {
+    h = await openRepairHarness(7416);
+    const s = await shop();
+    await h.sales('setCashRounding', { step: 100 }, h.storeOwnerId);
+    await h.sales(
+      'setPrices',
+      { itemId: s.softcase, prices: [{ categoryId: h.tenantId, price: 35_050 }] },
+      h.ownerId,
+    );
+    const old = await sell({
+      lines: [{ itemId: s.softcase, qty: 1 }],
+      payments: [cash(35_100)],
+      rounding: 50,
+    });
+    const sale = await swap(back(old.saleId, s.softcase), {
+      lines: [{ itemId: s.softcase, qty: 1 }],
+      payments: [],
+    });
+    expect(sale.total).toBe(35_050);
+  });
+
   test('a cancelled swap gives back in cash what the goods brought back paid of it', async () => {
     initI18n({ locale: 'id' });
     registerMoneyCatalog({ id: idMoney, en: enMoney });

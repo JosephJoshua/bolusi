@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { returnAmount } from '../src/sales/returns.js';
+import { paketsBroken, returnAmount } from '../src/sales/returns.js';
 
 const sale = {
   // Two glasses and a softcase: Rp 90.000 less Rp 6.800 off, rounded.
@@ -141,5 +141,34 @@ describe('returnAmount', () => {
         returnAmount(rounded, new Map([['case', 1]]), [{ itemId: 'glass', qty: 2 }], 500, 35_000),
       ).toBe(50_000);
     });
+  });
+});
+
+test('a paket brought back whole keeps its price, so nothing is said to be lost', () => {
+  const sale = {
+    lines: [
+      { itemId: 'case', qty: 2, unitPrice: 40_000 },
+      { itemId: 'glass', qty: 2, unitPrice: 25_000 },
+    ],
+    pakets: [
+      {
+        name: 'Paket lengkap',
+        count: 2,
+        saving: 10_000,
+        items: [
+          { itemId: 'case', qty: 1 },
+          { itemId: 'glass', qty: 1 },
+        ],
+      },
+    ],
+  };
+  const one = (itemId: string) => ({ itemId, qty: 1 });
+  expect(paketsBroken(sale, new Map(), [one('case'), one('glass')])).toEqual({
+    names: [],
+    saving: 0,
+  });
+  expect(paketsBroken(sale, new Map(), [one('case')])).toEqual({
+    names: ['Paket lengkap'],
+    saving: 10_000,
   });
 });

@@ -213,6 +213,7 @@
     "qrLine": "{amount} by {method}",
     "dueLine": "Total {amount}",
     "dueNowLine": "Paid now {amount}",
+    "allBon": "On credit {amount}",
     "title": "Payment",
     "items": "Items",
     "addMore": "Add items",

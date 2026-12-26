@@ -213,6 +213,7 @@
     "qrLine": "{amount} lewat {method}",
     "dueLine": "Total {amount}",
     "dueNowLine": "Dibayar sekarang {amount}",
+    "allBon": "Jadi bon {amount}",
     "title": "Pembayaran",
     "items": "Barang",
     "addMore": "Tambah barang",

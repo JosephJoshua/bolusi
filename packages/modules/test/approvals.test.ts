@@ -27,6 +27,7 @@ import type { ApprovalRow } from '../src/approvals/queries.js';
 import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import { registerPayCatalog } from '../src/pay/i18n.js';
 import { describeRepairApproval } from '../src/repair/approval-copy.js';
+import { voidBasis } from '../src/money/approval-kinds.js';
 import { repairModule } from '../src/repair/manifest.js';
 import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
 import { cancelRoom } from '../src/repair/queries.js';
@@ -1342,6 +1343,13 @@ describe('cancelling a payment, asked from Kas', () => {
     );
     await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
     expect((await request(h, requestId, h.ownerId)).status).toBe('approved');
+  });
+
+  test('one of two equal payments cancelled closes the request for the other', () => {
+    // Rp 15.000 billed and paid twice: either may go, then the one left pays the bill.
+    expect(voidBasis('b', 15_000, -15_000)).not.toBe(voidBasis('b', 15_000, 0));
+    // More money beside it changes nothing.
+    expect(voidBasis('b', 15_000, -15_000)).toBe(voidBasis('b', 15_000, -40_000));
   });
 
   test('closes once the payment is cancelled another way', async () => {

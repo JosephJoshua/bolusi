@@ -16,6 +16,8 @@ import {
   DEPOSIT_METHOD,
   depositExceeded,
   followDue,
+  holdsTyped,
+  moneyInHand,
   lastLineNumber,
   LARGEST_NOTE,
   lineKind,
@@ -90,6 +92,15 @@ describe('followDue', () => {
       '150000',
     );
   });
+});
+
+test('cash counted out is all in hand, however little its line stood at', () => {
+  // Bon took the rest while a first digit was typed: the line shrank, the cash did not.
+  const line = { ...newPaymentLine('a', 1, CASH_ACCOUNT), tendered: '120000' };
+  expect(moneyInHand(line, null, 150_000)).toBe(120_000);
+  expect(moneyInHand(line, null, 100_000)).toBe(100_000);
+  expect(holdsTyped([line])).toBe(true);
+  expect(holdsTyped([{ ...line, tendered: '' }])).toBe(false);
 });
 
 test('a method takes no name the counter already reads on another choice', () => {

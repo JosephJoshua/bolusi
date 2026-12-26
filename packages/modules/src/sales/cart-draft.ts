@@ -44,6 +44,8 @@ const zExchange = z
     credit: z.number().int().min(0),
     /** What they take off the bon still owed on their own sale. */
     offBon: z.number().int().min(0),
+    /** What the old sale was rounded up by, which is no worth of its goods. */
+    rounding: z.number().int().min(0).optional(),
   })
   .strict();
 export type ExchangeDraft = z.infer<typeof zExchange>;

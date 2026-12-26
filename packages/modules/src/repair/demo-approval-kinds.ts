@@ -12,6 +12,7 @@ import {
   MONEY_PERMISSION,
   type CASH_OUT_REQUEST_KINDS,
 } from '../money/constants.js';
+import { voidBasis } from '../money/approval-kinds.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { clocksBeside } from '../pay/approval-copy.js';
 import { clockBlocked, clockCorrectionBasis } from '../pay/approval-kinds.js';
@@ -285,7 +286,8 @@ export function demoApprovalKinds(
       },
       basis: (input) => {
         const entry = livePayment(input);
-        return entry === null ? null : `${entry.id}|${String(entry.amount)}`;
+        const { id } = documentOf(input);
+        return entry === null ? null : voidBasis(entry.id, entry.amount, money(id)?.balance ?? 0);
       },
       subject: documentSubject,
       apply: ({ entryId, reason }) => run.money('voidPayment', { entryId, reason }),

@@ -975,7 +975,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const exchange = async (back: Input, sale: Input): Promise<unknown> => {
     const { sale: given, amount } = judgeBack(back, true);
     const { refunds } = returnSplit(amount, Math.max(0, deps.owedOn?.(given.id) ?? 0));
-    const sold = (await port.run('recordSale', { ...sale, swappedFor: amount })) as {
+    const sold = (await port.run('recordSale', {
+      ...sale,
+      swappedFor: { ...given, total: amount - Math.max(0, given.rounding) },
+    })) as {
       saleId: string;
       saleNumber: string;
       total: number;
@@ -2194,7 +2197,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         );
         const total = totalOf() + rounding;
         // Only `exchange` says what the goods brought back were worth.
-        judgeSwapRest(book, Number(input['swappedFor'] ?? 0) - total);
+        const swapped = input['swappedFor'] as SaleRow | undefined;
+        const rest = swapped === undefined ? 0 : swapped.total - totalOf();
+        judgeSwapRest(book, rest);
+        if (swapped !== undefined && rest > 0) deps.judgeReduction?.({ ...swapped, total: rest });
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId)?.saleNumber;
         if (opened === undefined) sales += 1;
