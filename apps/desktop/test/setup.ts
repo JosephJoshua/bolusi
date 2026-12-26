@@ -2,7 +2,13 @@
 // stub the browser APIs the screens touch. Main-process tests run in plain Node and skip all this.
 import { vi } from 'vitest';
 
-if (typeof HTMLElement !== 'undefined') stubLayout();
+if (typeof HTMLElement !== 'undefined') {
+  stubLayout();
+  // One search of the whole window by role can take over a second on a busy CI shard, all that
+  // `find*` and `waitFor` wait by default. What never comes still fails, only later.
+  const { configure } = await import('@testing-library/react');
+  configure({ asyncUtilTimeout: 5_000 });
+}
 
 function stubLayout(): void {
   vi.stubGlobal(
