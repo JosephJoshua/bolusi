@@ -2541,7 +2541,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`payment-checks-${size}`);
     // Last night's card machine slip, Rp 350.000 short: opened to the payment it never took.
     const slip = page.getByTestId('money.desk.checks.card');
-    await page.locator('[data-testid^="money.desk.checks.view."]').first().click();
+    await page
+      .locator('[data-testid^="money.desk.checks.view."]:not([data-testid*=".view.open:"])')
+      .first()
+      .click();
     await expect(slip.getByTestId('money.desk.checks.card.payments')).toBeVisible();
     await check(`card-payments-${size}`);
     await slip
