@@ -822,8 +822,11 @@ function ReportTable({
                 'rounded-sm border border-border bg-surface',
                 listed.total === 0 && 'hidden',
                 pinned ? 'overflow-x-clip' : 'overflow-x-auto',
-                // Too wide to pin its headings to the page, it scrolls down in its own box.
-                wide && !pinned && 'max-h-[calc(100vh-11rem)] overflow-y-auto',
+                // Too wide to pin its headings to the page, it scrolls down in its own box, where the
+                // window has room for one beside the page's own scrolling.
+                wide &&
+                  !pinned &&
+                  '[@media(min-height:700px)]:max-h-[calc(100vh-11rem)] [@media(min-height:700px)]:overflow-y-auto',
               )}
             >
               <table

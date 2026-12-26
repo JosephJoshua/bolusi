@@ -693,7 +693,7 @@ function MonthLinesSheet({
             <AmountRow
               key={row.key || 'total'}
               label={row.label}
-              value={reportValueText('rupiah', row.cells[at]?.value ?? null)}
+              value={row.cells[at]?.value ?? reportValueText('rupiah', null)}
               strong={row === table.total}
               testID={`reports-month-lines-${row.key || 'total'}`}
             />
