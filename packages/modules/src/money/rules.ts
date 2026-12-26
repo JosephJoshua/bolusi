@@ -18,6 +18,7 @@ import {
   defineRefusals,
   OWNER_POWER_PERMISSIONS,
   refuseUnlessHappened,
+  isUnheard,
   refuseUnlessUnheard,
   type OpRule,
   type RuleRefusal,
@@ -246,6 +247,9 @@ export async function usableAccount(
   accountId: string,
   options: { includeInactive?: boolean; unsharedToo?: boolean } = {},
 ): Promise<{ kind: MoneyAccountKind } | null> {
+  // The main drawer's settings, under the store's id: its money is always `cash`, or part of it
+  // would sit in a drawer nobody counts.
+  if (accountId === storeId) return null;
   let query = db
     .selectFrom('moneyAccounts')
     .select(['kind', 'storeId', 'storeIdsJson'])
@@ -661,6 +665,17 @@ export async function openingParts(
   );
 }
 
+/** What of a count's difference still to settle is opening money: none once some was settled. */
+export async function openingToSettle(
+  db: Db,
+  storeId: string,
+  drawer: string,
+  countId: string,
+): Promise<number> {
+  if ((await settledOf(db, storeId, countId)) !== null) return 0;
+  return (await openingParts(db, storeId, drawer)).get(countId) ?? 0;
+}
+
 /** Whether a drawer was never counted and its book never held anything, but for its `first` count. */
 export async function drawerUntouched(
   db: Db,
@@ -696,13 +711,13 @@ interface LatestCount extends OpenCheckFacts {
   readonly counted: number;
 }
 
-/** The latest count of `drawer` made at or before `at`, other than `exceptId`; null for none. */
+/** The latest count of `drawer` made at or before `at`, other than `except`; null for none. */
 async function latestCount(
   db: Db,
   storeId: string,
   drawer: string,
   at: number,
-  exceptId: string,
+  except: readonly string[],
 ): Promise<LatestCount | null> {
   const row = await db
     .selectFrom('moneyEntries')
@@ -724,20 +739,14 @@ async function latestCount(
         : eb('drawer', '=', drawer),
     )
     .where('createdAt', '<=', at)
-    .where('id', '!=', exceptId)
+    .where('id', 'not in', [...except])
     .orderBy('createdAt', 'desc')
     .orderBy('id', 'desc')
     .executeTakeFirst();
   if (row === undefined) return null;
   const createdAt = Number(row.createdAt);
   const counted = Number(row.amount);
-  const settled = await db
-    .selectFrom('moneyEntries')
-    .select('id')
-    .where('storeId', '=', storeId)
-    .where('kind', '=', 'cash_adjusted')
-    .where('relatedEntryId', '=', row.id)
-    .executeTakeFirst();
+  const settled = await settledOf(db, storeId, row.id);
   return {
     id: row.id,
     counted,
@@ -746,10 +755,28 @@ async function latestCount(
     createdAt,
     firstCounted: row.firstCounted === null ? null : Number(row.firstCounted),
     checkedCount: row.relatedEntryId,
-    difference: counted - (await countExpected(db, storeId, drawer, { id: row.id, createdAt })),
+    difference:
+      counted -
+      (await countExpected(db, storeId, drawer, { id: row.id, createdAt })) -
+      (settled ?? 0),
     seenDifference: row.expectedSeen === null ? null : counted - Number(row.expectedSeen),
-    settled: settled !== undefined,
+    settled: settled !== null,
   };
+}
+
+/** What of a count's difference was settled; null when none was. */
+async function settledOf(db: Db, storeId: string, countId: string): Promise<number | null> {
+  const row = await db
+    .selectFrom('moneyEntries')
+    .select([
+      sql<string | number>`COUNT(*)`.as('times'),
+      sql<string | number>`COALESCE(SUM(amount), 0)`.as('settled'),
+    ])
+    .where('storeId', '=', storeId)
+    .where('kind', '=', 'cash_adjusted')
+    .where('relatedEntryId', '=', countId)
+    .executeTakeFirst();
+  return Number(row?.times ?? 0) === 0 ? null : Number(row?.settled ?? 0);
 }
 
 /**
@@ -775,8 +802,8 @@ export async function countShrankUnsettled(
   if (count === undefined) return false;
   const drawer = count.drawer ?? CASH_ACCOUNT;
   const createdAt = Number(count.createdAt);
-  const before = await latestCount(db, storeId, drawer, createdAt, count.id);
-  if (before === null || before.settled || before.difference === 0) return false;
+  const before = await latestCount(db, storeId, drawer, createdAt, [count.id]);
+  if (before === null || before.difference === 0) return false;
   const difference =
     Number(count.amount) - (await countExpected(db, storeId, drawer, { id: count.id, createdAt }));
   return before.difference < 0 ? difference > before.difference : difference < before.difference;
@@ -814,7 +841,8 @@ export async function countAfter(
  * form never hides the figure first checked (a Kasir typing 0 to see the book, then the book's
  * figure). A count while the drawer's check is still open must follow it; one that follows names
  * the drawer's latest count, keeps its figure (as `firstCounted` where it differs), and, still off,
- * says why. A first figure is only ever a check's.
+ * says why. A first figure is only ever a check's. All of it as the counting device knew it: a count
+ * or a payment another device made meanwhile, unheard of there, makes no honest count wrong.
  */
 async function requireCheckFollowed(
   ctx: Parameters<Rule>[1],
@@ -822,14 +850,20 @@ async function requireCheckFollowed(
   drawer: string,
 ): Promise<void> {
   const { db } = ctx;
-  const { counted, note, firstCounted, checkedCount } = payloadOf<{
+  const { counted, note, firstCounted, checkedCount, expectedSeen } = payloadOf<{
     counted: number;
     note: string;
     firstCounted?: number | null;
     checkedCount?: string | null;
+    expectedSeen?: number | null;
   }>(op);
   const store = storeOf(op);
-  const latest = await latestCount(db, store, drawer, op.timestamp, op.entityId);
+  const unheard = [op.entityId];
+  let latest = await latestCount(db, store, drawer, op.timestamp, unheard);
+  while (latest !== null && (await isUnheard(ctx, [latest.id]))) {
+    unheard.push(latest.id);
+    latest = await latestCount(db, store, drawer, op.timestamp, unheard);
+  }
   const notFollowed = () =>
     refuse('checkNotFollowed', {
       code: 'VALIDATION_FAILED',
@@ -867,7 +901,7 @@ async function requireCheckFollowed(
     id: op.entityId,
     createdAt: op.timestamp,
   });
-  if (counted !== expected && note.trim() === '') {
+  if (counted !== expected && counted !== (expectedSeen ?? null) && note.trim() === '') {
     throw refuse('checkNotFollowed', {
       code: 'VALIDATION_FAILED',
       details: { field: 'note', issue: 'a count still off after its check says why' },
@@ -2753,7 +2787,8 @@ export function createMoneyRules(
   };
 
   /**
-   * An owner's adjustment settles this store's latest count once. The payload still allows no count
+   * An owner's adjustment settles this store's latest count, and once more what a record from before
+   * it that came in later left over. The payload still allows no count
    * (schema v1), but a correction that names none would move the book with no count behind it, so
    * none is recorded any more.
    */
@@ -2792,16 +2827,7 @@ export function createMoneyRules(
         details: { entityType: MONEY_ENTRY_ENTITY, entityId: countId },
       });
     }
-    const settled = await db
-      .selectFrom('moneyEntries')
-      .select('id')
-      .where('storeId', '=', storeOf(op))
-      .where('kind', '=', 'cash_adjusted')
-      .where('relatedEntryId', '=', countId)
-      .executeTakeFirst();
-    if (settled !== undefined) {
-      throw refuse('countSettled', { details: { entityId: countId } });
-    }
+    const settled = await settledOf(db, storeOf(op), countId);
     // A later count found this difference again, since it was still in the book: only the latest
     // count is settled, or the drawer would be corrected twice.
     const drawer = count.drawer ?? CASH_ACCOUNT;
@@ -2836,19 +2862,24 @@ export function createMoneyRules(
       throw refuse('countSuperseded', { details: { entityId: countId } });
     }
     // The correction is the difference as it stands: a payment from before the count that synced
-    // since changed it, and the owner settles what the count now shows.
+    // since changed it, and the owner settles what the count now shows, or what is left of it once
+    // some was settled before that payment came in.
     const counted = Number(count.amount);
     const expected = await countExpected(db, storeOf(op), drawer, {
       id: count.id,
       createdAt: Number(count.createdAt),
     });
-    if (amount !== counted - expected) {
+    const left = counted - expected - (settled ?? 0);
+    if (settled !== null && left === 0) {
+      throw refuse('countSettled', { details: { entityId: countId } });
+    }
+    if (amount !== left) {
       throw refuse('differenceChanged', { details: { entityId: countId } });
     }
     // What of it was there before Bolusi (v4) is judged here, never taken from the app's word.
     if (
       opening !== undefined &&
-      opening !== ((await openingParts(db, storeOf(op), drawer)).get(countId) ?? 0)
+      opening !== (await openingToSettle(db, storeOf(op), drawer, countId))
     ) {
       throw refuse('differenceChanged', { details: { entityId: countId } });
     }

@@ -10,6 +10,8 @@ export interface TypedAmount {
   readonly digits: string;
   /** The text to keep in the field while it is not finished or not readable; null shows `digits`. */
   readonly keep: string | null;
+  /** The text whose unit ("1jt") these digits were read from, for what is typed right after it. */
+  readonly unit?: string;
 }
 
 const UNITS: Readonly<Record<string, number>> = { k: 3, rb: 3, ribu: 3, jt: 6, juta: 6 };
@@ -73,15 +75,25 @@ export function amountOf(text: string): TypedAmount {
   const grouped = read.decimals === '' && /[.,]/.test(number);
   if (places === undefined || (grouped && (places !== 3 || number.includes(',')))) return unread;
   const digits = digitsOf(`${read.whole}${read.decimals.padEnd(places, '0')}`);
-  return digits === null ? unread : { digits, keep: null };
+  return digits === null ? unread : { digits, keep: null, unit: text };
 }
 
 /**
  * The amount after an edit of a field that showed `before`. Digits added to an amount the field
  * grouped itself, or one key taken from it, move its dots along ("1.500.000" and a 0 is
- * 15.000.000); anything else, such as "1.5" pasted over "1.500", is read as it stands. Null when it is too long to be money: the field keeps what it had.
+ * 15.000.000); anything else, such as "1.5" pasted over "1.500", is read as it stands. So is what
+ * follows a unit just read (`unit`): "1jt500" is no billion. Null when it is too long to be money:
+ * the field keeps what it had.
  */
-export function editAmount(before: string, digits: string, text: string): TypedAmount | null {
+export function editAmount(
+  before: string,
+  digits: string,
+  text: string,
+  unit?: string,
+): TypedAmount | null {
+  if (unit !== undefined && text.length > before.length && text.startsWith(before)) {
+    return amountOf(unit + text.slice(before.length));
+  }
   if (before === digitsText(digits)) {
     let start = 0;
     while (start < before.length && start < text.length && before[start] === text[start])
@@ -102,4 +114,16 @@ export function editAmount(before: string, digits: string, text: string): TypedA
   }
   if (text.replace(/\D/g, '').replace(/^0+/, '').length > 13) return null;
   return amountOf(text);
+}
+
+/** Where the caret stands in `after`, with as many digits behind it as it had in the text typed. */
+export function caretIn(after: string, typed: string, caret: number): number {
+  let behind = typed.slice(caret).replace(/\D/g, '').length;
+  let at = after.length;
+  while (behind > 0 && at > 0) {
+    at -= 1;
+    if (/\d/.test(after[at]!)) behind -= 1;
+  }
+  // Before a dot, not after it: a backspace takes a digit, never the dot that would come right back.
+  return at > 0 && !/\d/.test(after[at - 1]!) ? at - 1 : at;
 }

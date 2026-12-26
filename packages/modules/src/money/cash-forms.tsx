@@ -301,7 +301,8 @@ export function useCashMove(
   );
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
-  const [kind, setKind] = useState<CashEntryKind>(prefill ? 'expense' : 'withdrawal');
+  // Opened on what a store records most: a cost left on "Setor ke pemilik" would read as the owner's.
+  const [kind, setKind] = useState<CashEntryKind>('expense');
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);
@@ -503,18 +504,27 @@ export function useCashMove(
       return;
     }
     const saved = (): void => {
+      // No drawer on the page changes with money through an account, so the account is named.
+      const message =
+        via === null
+          ? tm('money.move.saved', {
+              kind: tm(moveLabel(kind, false)),
+              amount: formatMoney(amount),
+            })
+          : tm(movesOut(kind) ? 'money.move.savedOutOf' : 'money.move.savedInto', {
+              kind: tm(moveLabel(kind, true)),
+              amount: formatMoney(amount),
+              account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
+            });
+      // Riwayat opens on today, so a record of an earlier day says which.
       toast?.({
-        // No drawer on the page changes with money through an account, so the account is named.
         message:
-          via === null
-            ? tm('money.move.saved', {
-                kind: tm(moveLabel(kind, false)),
+          on === null
+            ? message
+            : tm('money.late.saved', {
+                kind: tm(moveLabel(kind, via !== null)),
                 amount: formatMoney(amount),
-              })
-            : tm(movesOut(kind) ? 'money.move.savedOutOf' : 'money.move.savedInto', {
-                kind: tm(moveLabel(kind, true)),
-                amount: formatMoney(amount),
-                account: throughAccounts.find((row) => `account:${row.id}` === via)?.name ?? '',
+                date: formatDayInText(late.field.value),
               }),
       });
       onDone();
@@ -738,6 +748,8 @@ export function useSettleCount(count: CashCountRow, onDone: () => void, other?: 
     opening,
     title: tm(opening ? 'money.kas.openingTitle' : 'money.settle.title'),
     save: tm(opening ? 'money.settle.saveOpening' : 'money.settle.save'),
+    /** Why a count settled before is back; null for one never settled. */
+    changed: open && live.settled !== 0 ? tm('money.settle.changed') : null,
     counter,
     /** Another drawer than this device's, named on a line of its own; null for its own. */
     drawerName: other === undefined ? null : drawerLabel(other),

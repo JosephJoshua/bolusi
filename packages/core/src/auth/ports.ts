@@ -65,6 +65,8 @@ export interface DeviceBundle {
     | readonly { readonly id: string; readonly name: string; readonly kind?: StoreKind }[]
     | undefined;
   readonly settings: { readonly idleLockSeconds: number };
+  /** The first store month (`2026-11`) the books take records in; absent from an older server. */
+  readonly booksOpenFrom?: string | undefined;
   /** Whose own device this is; null or absent on a shared one. */
   readonly personalUserId?: string | null | undefined;
   /** Only on a personal device, which holds no one else's PIN: who has one. */

@@ -183,7 +183,10 @@ async function claim(db: TenantDb, tenantId: string, now: number): Promise<reado
     .where('e.kind', '=', 'cash_moved')
     .where('e.subKind', '=', 'expense')
     .where('e.voidedAt', 'is', null)
-    .where('e.createdAt', '>=', String(now - NOTA_CHECK_WINDOW_MS))
+    // By when it was written down: a cost entered late is checked as any other.
+    .where(
+      sql<boolean>`COALESCE(e.recorded_at, e.created_at) >= ${String(now - NOTA_CHECK_WINDOW_MS)}::bigint`,
+    )
     .where('m.status', '=', 'complete')
     .where((eb) =>
       eb.or([

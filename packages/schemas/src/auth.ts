@@ -310,6 +310,12 @@ export const DeviceBundleSchema = z
     // device-side clamp (`applyBundle` → clampIdleLockSeconds), which swallows out-of-range values
     // rather than rejecting the bundle over them (§6.4). `.int()` only: the server always truncates.
     settings: z.object({ idleLockSeconds: z.number().int() }).strict(),
+    // The first store month (`2026-11`) the books still take records in: the owner closed those
+    // before it, or the business had not begun. Absent from an older server.
+    booksOpenFrom: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/)
+      .optional(),
     // Whose own device this is: only they sign in on it. Null or absent for a shared device.
     personalUserId: zBundleId.nullable().optional(),
     // Only on a personal device, which holds no one else's PIN: who has one, for the staff list.

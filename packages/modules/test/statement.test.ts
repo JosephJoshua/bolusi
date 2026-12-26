@@ -714,6 +714,6 @@ test('lines the books do not know: each record takes one, and a transfer takes i
     claim('in', D, 15_000),
     claim('late', D - 20, -300_000),
   ];
-  expect(unknownLines(lines, moves).map(({ at }) => at)).toEqual([2, 3, 4]);
+  expect(unknownLines(lines, moves).map((one) => one.line.at)).toEqual([2, 3, 4]);
   expect(unknownLines(lines, [])).toHaveLength(5);
 });

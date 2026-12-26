@@ -3670,6 +3670,15 @@ test('Tutup bulan keeps a month as it was closed, and the first open month shows
     expect(theirs).not.toEqual(owners);
   }
 
+  // December stands beside November as November's own report shows it, correction and all.
+  const besideOpen = await report(p.ownerUserId, {
+    report: 'profit',
+    from: '2026-12-01',
+    to: '2026-12-31',
+    storeId: storeA,
+  });
+  expect(besideOpen.body.tables[0]!.total!.before[0]).toBe(550_000);
+
   // 10 December: November closes with its correction; October can no longer open, November can.
   h.clock.set(Date.UTC(2026, 11, 10, 1));
   expect(await month({ month: '2026-11', action: 'close' })).toBe(200);
@@ -4478,6 +4487,16 @@ test('Untung rugi lists store costs by category beside the month before, adding 
       ['none', 'cost.otherAndPay', -2_040_000, 0],
     ],
   });
+  // Opened, it says pay is in there, never how much or whose.
+  const lists = await report(reader, {
+    report: 'profit',
+    ...november,
+    open: { table: 'costs', column: 'amount', row: 'none' },
+  });
+  expect(lists.body.tables[0]!.rows.map((row) => [row.key === 'pay', row.values[1]])).toEqual([
+    [true, null],
+    [false, -40_000],
+  ]);
 });
 
 test('Untung per bulan sets each month as Laba rugi shows it, late records in the first open one', async () => {

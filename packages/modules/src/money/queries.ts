@@ -51,9 +51,11 @@ import {
   cashedOut,
   cashOutLimitOf,
   centralStoreIds,
+  countShrankUnsettled,
   countsExpected,
   drawerUntouched,
   openingParts,
+  openingToSettle,
   otherPaymentsOf,
   otherRefundsOf,
   paymentAwaitsOwner,
@@ -937,7 +939,7 @@ export const countDrawerQuery = {
       .executeTakeFirst();
     if (row === undefined) return { rows: [], nextCursor: null };
     const drawer = row.drawer ?? CASH_ACCOUNT;
-    const opening = (await openingParts(qctx.db, storeOf(qctx), drawer)).get(input.countId) ?? 0;
+    const opening = await openingToSettle(qctx.db, storeOf(qctx), drawer, input.countId);
     return {
       rows: [{ drawer, countedAt: Number(row.createdAt), opening }],
       nextCursor: null,
@@ -1827,6 +1829,28 @@ export const paidTwiceQuery = {
         ...(await otherRefundsOf(qctx.db, storeOf(qctx), entryId)),
       ];
       if (others.length > 0) rows.push({ entryId, others });
+    }
+    return { rows, nextCursor: null };
+  },
+} as const;
+
+// ── countsShrunk (the flagged counts still in doubt) ─────────────────────────────────────────
+
+/**
+ * Which of these flagged counts still show less of a difference than the unsettled one before them
+ * (rules.ts `countShrankUnsettled`): a payment from between the two that came in later explains it.
+ */
+export const countsShrunkQuery = {
+  name: 'countsShrunk',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({ countIds: z.array(zUuid).min(1).max(100) }).strict(),
+  handler: async (
+    input: { readonly countIds: readonly string[] },
+    qctx: Qctx,
+  ): Promise<QueryPage<string>> => {
+    const rows: string[] = [];
+    for (const countId of input.countIds) {
+      if (await countShrankUnsettled(qctx.db, storeOf(qctx), countId)) rows.push(countId);
     }
     return { rows, nextCursor: null };
   },

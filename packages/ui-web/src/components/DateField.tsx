@@ -17,11 +17,14 @@ import {
   type DayBounds,
 } from '@bolusi/i18n';
 import { storeClock, storeTime } from '@bolusi/schemas';
+import * as RadixPopover from '@radix-ui/react-popover';
 import { clsx } from 'clsx';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { FieldFrame, controlClass } from './Field.js';
+import { POPOVER } from './popover.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface MonthGridLabels {
   readonly previous: string;
@@ -343,5 +346,72 @@ export function DateField({
         </div>
       ) : null}
     </FieldFrame>
+  );
+}
+
+/** The day a page shows, as a button that opens the month over the page to go straight to another. */
+export function DayPicker({
+  label,
+  value,
+  onChange,
+  max,
+  now,
+  say,
+  labels,
+  className,
+  testId,
+}: {
+  readonly label: string;
+  readonly value: number;
+  readonly onChange: (day: number) => void;
+  readonly max?: number | null | undefined;
+  readonly now: number;
+  readonly say: SayDay;
+  readonly labels: DateFieldLabels;
+  readonly className?: string | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  const portalHost = usePortalHost();
+  const [open, setOpen] = useState(false);
+  return (
+    <RadixPopover.Root open={open} onOpenChange={setOpen}>
+      <RadixPopover.Trigger asChild>
+        <button
+          type="button"
+          aria-label={`${label}, ${labels.choose}`}
+          data-testid={testId}
+          className={clsx(
+            'inline-flex h-8 cursor-pointer items-center justify-center gap-2 rounded-sm px-2 text-body font-semibold text-text hover:bg-surface-alt',
+            className,
+          )}
+        >
+          <CalendarDays size={16} aria-hidden className="shrink-0 text-text-muted" />
+          {label}
+        </button>
+      </RadixPopover.Trigger>
+      <RadixPopover.Portal container={portalHost}>
+        <RadixPopover.Content
+          sideOffset={6}
+          collisionPadding={8}
+          className={clsx(POPOVER, 'w-80 p-2')}
+          // The month puts the keyboard on the day itself.
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <MonthGrid
+            value={value}
+            bounds={{ max }}
+            now={now}
+            onChoose={(day) => {
+              setOpen(false);
+              onChange(day);
+            }}
+            say={say}
+            labels={labels}
+            autoFocus
+            testId={`${testId}.month`}
+          />
+        </RadixPopover.Content>
+      </RadixPopover.Portal>
+    </RadixPopover.Root>
   );
 }

@@ -1757,7 +1757,7 @@
         "closing": "Closing balance",
         "equipment": "Equipment bought",
         "loans": "Loans and interest",
-        "started": "Starting bank balances entered",
+        "started": "Starting cash and bank balances",
         "correction": "Correction to closed months",
         "tax": "Tax paid"
       },
@@ -1857,6 +1857,7 @@
         "bonus": "Bonus",
         "thr": "THR",
         "payKasbon": "Kasbon held back",
+        "pay": "Pay is not shown",
         "sinceClose": "Changed after the month was closed",
         "nota": "Bill without an order",
         "gudangToOwner": "Gudang payment to the owner"

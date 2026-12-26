@@ -154,6 +154,19 @@ export async function readPaidTwice(
   });
 }
 
+/** The counts still showing less than the unsettled difference before them, as `readCountChanges` reads them. */
+export async function readCountsShrunk(
+  money: ModulePort<MoneyModule>,
+  conflicts: ConflictsPort | undefined,
+): Promise<readonly CountChange[] | null> {
+  const changes = await readCountChanges(money, conflicts, MONEY_CONFLICT_KEY.countRedone);
+  if (changes === null || changes.length === 0) return changes;
+  const shrunk = await money.query('countsShrunk', {
+    countIds: changes.map(({ entry }) => entry.id),
+  });
+  return changes.filter(({ entry }) => shrunk.rows.includes(entry.id));
+}
+
 /** A monthly cost recorded for a month that was already done: what it paid, and what had done it. */
 export interface RecurringTwiceChange {
   readonly change: CountChange;

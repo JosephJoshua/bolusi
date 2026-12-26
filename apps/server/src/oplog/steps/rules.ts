@@ -19,7 +19,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import { allowanceWithDirectory, evaluateWithDirectory } from '../../auth/permissions.js';
-import { firstOpenMonth, standingCloses } from '../../reports/months.js';
+import { booksOpenFrom } from '../../reports/months.js';
 import type { DeviceRecord, OpRegistry, Standing } from '../types.js';
 import { isDecisionPermission } from './decision.js';
 import type { AuthorLookup } from './permission.js';
@@ -236,7 +236,7 @@ export async function checkRules(
         });
       },
       storeKind: (storeId) => storeKindIn(db, storeId),
-      monthOpen: async (month) => month >= (await firstOpenMonth(db, await standingCloses(db))),
+      monthOpen: async (month) => month >= (await booksOpenFrom(db)),
       // The limit a limited role has at this store by the server's current directory: an owner who
       // lowered it since the device acted is the one who counts.
       withinLimit: async (userId, permissionId, amount, options) => {

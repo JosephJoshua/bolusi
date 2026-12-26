@@ -27,10 +27,10 @@ const IN_USE_MS = 30 * 86_400_000;
 /** One heard from within this is in touch: an open app reports every minute, noted every five. */
 const IN_TOUCH_MS = 10 * 60_000;
 
-/** The stores an account is used at now, or took money at in these days. */
+/** The stores an account is used at now, or ever moved money at: its balance holds that money too. */
 async function storesUsing(
   db: TenantDb,
-  { bankId, qrisIds, from, before }: StatementElsewhereReq,
+  { bankId, qrisIds }: StatementElsewhereReq,
 ): Promise<string[]> {
   const ids = [bankId, ...qrisIds];
   const accounts = await db
@@ -44,8 +44,6 @@ async function storesUsing(
     .selectFrom('moneyEntries')
     .select('storeId')
     .distinct()
-    .where('createdAt', '>=', String(from))
-    .where('createdAt', '<', String(before))
     .where((eb) => eb.or([eb('account', 'in', refs), eb('drawer', 'in', refs)]))
     .execute();
   const owners = await db

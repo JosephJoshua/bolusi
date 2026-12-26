@@ -312,6 +312,7 @@
     "countedBy": "Counted by {name}, {time}",
     "reason": "Reason",
     "save": "Settle difference",
+    "changed": "This difference changed because a record came in late.",
     "saveOpening": "Save as opening cash",
     "openingHint": "This cash was in the drawer before the store started on Bolusi, so it is not counted as profit.",
     "hint": "Enter the reason first.",
@@ -344,6 +345,7 @@
     "none": "Nothing recorded yet today.",
     "noneDay": "Nothing was recorded that day.",
     "voided": "Cancelled: {reason}",
+    "voidedBy": "Cancelled by {name}: {reason}",
     "fromAi": "Filled in by Tanya AI",
     "handoverRefund": "Money given back at pickup",
     "more": "Load more",
@@ -368,7 +370,7 @@
     },
     "searchHint": "Search ticket number, note or name",
     "searchShort": "Search records",
-    "noMatches": "No matching records.",
+    "noMatches": "No matching records on this date.",
     "sort": {
       "newest": "Newest",
       "oldest": "Oldest",
@@ -837,7 +839,11 @@
       "title": "Not recorded in Bolusi",
       "hint": "Record these so the balance and reports are right.",
       "note": "Record",
-      "noteLabel": "Record {text}, {amount}"
+      "noteLabel": "Record {text}, {amount}",
+      "payout": "Money from the card machine or QRIS. Record it in Kas, Move from an account.",
+      "counted": "This bank fee is already counted automatically.",
+      "maybe": "May already be recorded on {day}. Check in Kas first.",
+      "closed": "This month is closed. Reopen it in Reports to record this."
     },
     "line": {
       "title": "Record a bank transaction",
@@ -937,6 +943,7 @@
       "amount": "Enter an amount.",
       "months": "Enter 1 to {max} months.",
       "source": "Choose where it came from.",
+      "into": "Choose where the money went.",
       "reason": "Enter a reason."
     },
     "amount": {
@@ -1147,7 +1154,8 @@
   },
   "late": {
     "day": "Date",
-    "recorded": "Recorded {date}"
+    "recorded": "Recorded {date}",
+    "saved": "{kind} {amount} recorded for {date}."
   },
   "costMonths": {
     "label": "For how long?",

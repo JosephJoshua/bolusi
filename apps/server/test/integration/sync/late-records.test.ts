@@ -10,6 +10,7 @@ import { resolveDeps } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch } from '../../../src/oplog/pipeline.js';
 import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
+import { booksOpenFrom } from '../../../src/reports/months.js';
 import { provenIdentity, seedWorld } from '../oplog/helpers.js';
 
 let db: Kysely<DB>;
@@ -127,6 +128,8 @@ test('a late record is refused in a closed month and before the business began',
   // Before the first month there was no business to record it in.
   expect(await takes('2024-06-30')).toEqual(refused);
   expect(await takes('2024-08-01')).toEqual(accepted);
+  // Devices are told, so their forms offer no closed day.
+  expect(await forTenantOn(db)(world.tenantId, booksOpenFrom)).toBe('2024-08');
   expect(await equipment('2024-08-31')).toEqual(accepted);
   // Opened again, July takes records once more.
   await db
@@ -134,4 +137,5 @@ test('a late record is refused in a closed month and before the business began',
     .set({ reopenedAt: BigInt(NOW), reopenedBy: world.userId, reopenReason: 'Bon tertinggal' })
     .execute();
   expect(await takes('2024-07-31')).toEqual(accepted);
+  expect(await forTenantOn(db)(world.tenantId, booksOpenFrom)).toBe('2024-07');
 });

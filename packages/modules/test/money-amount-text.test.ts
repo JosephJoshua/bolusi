@@ -2,7 +2,7 @@
 import { initI18n } from '@bolusi/i18n';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import { amountOf, editAmount } from '../src/money/amount-text.js';
+import { amountOf, caretIn, editAmount } from '../src/money/amount-text.js';
 import { digitsText } from '../src/money/payment-entry.js';
 
 beforeAll(() => {
@@ -80,4 +80,22 @@ describe('typed a key at a time', () => {
     expect(editAmount('1.500.000', '1500000', '1.700.000')?.digits).toBe('1700000');
     expect(editAmount('1.500.000', '1500000', '50')?.digits).toBe('50');
   });
+});
+
+test('digits typed after a unit are no larger amount: "1jt500" stays to be made clear', () => {
+  const read = editAmount('', '', '1jt')!;
+  expect(read).toMatchObject({ digits: '1000000', keep: null });
+  expect(editAmount('1.000.000', '1000000', '1.000.0005', read.unit)).toEqual({
+    digits: '',
+    keep: '1jt5',
+  });
+  // Without a unit just read, the same key is one more digit.
+  expect(editAmount('1.000.000', '1000000', '1.000.0005')?.digits).toBe('10000005');
+});
+
+test('the caret stays by the digit typed when the dots move', () => {
+  // A 9 typed after the 1 of "1.500.000".
+  expect(caretIn('19.500.000', '19.500.000', 2)).toBe(2);
+  expect(caretIn('1.950.000', '1950.000', 2)).toBe(3);
+  expect(caretIn('150.000', '150.000', 0)).toBe(0);
 });

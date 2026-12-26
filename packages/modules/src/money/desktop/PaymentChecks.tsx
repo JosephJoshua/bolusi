@@ -36,6 +36,7 @@ import {
   itemLine,
   liveSet,
   settlesAsDeposit,
+  takesFile,
   useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
@@ -395,8 +396,8 @@ export function PaymentChecks({
             view={view}
             onViewChange={setView}
             lead={
-              // The list by hand is for what the file leaves over.
-              !byFile || (loaded?.rows.length ?? 0) + (loaded?.days.length ?? 0) === 0 ? null : (
+              // The list by hand is for what the file leaves over; the file also checks the balance.
+              !byFile || loaded === null || !takesFile(loaded) ? null : (
                 <Button
                   label={tm('money.statement.action')}
                   icon={FileCheck}

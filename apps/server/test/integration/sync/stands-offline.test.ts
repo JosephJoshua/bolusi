@@ -1594,3 +1594,147 @@ describe('a phone out for repair, taken back and paid for on one device, recorde
     ).toEqual(['repair.refusal.outsideOther']);
   });
 });
+
+test('the main drawer’s settings are no drawer of their own: nothing moves through them', async () => {
+  const s = await store(7401);
+  await seedRepairTicket(db, s.pc, TICKET);
+  const settings = `account:${s.pc.storeId}`;
+  await s.pushPhone(1, [
+    {
+      type: 'money.account_saved',
+      entityType: 'money_account',
+      entityId: s.pc.storeId!,
+      payload: {
+        kind: 'drawer',
+        name: 'Laci depan',
+        active: true,
+        roleIds: [],
+        cashOutLimit: null,
+      },
+    },
+    float(0x900, 300_000),
+  ]);
+  const refused = ['money.refusal.accountNotUsable'];
+  expect(
+    await s.pushPc(2, [
+      float(0x901, 0, {
+        payload: {
+          kind: 'transfer',
+          amount: 200_000,
+          reason: 'Pindah',
+          account: settings,
+          category: null,
+          receipt: null,
+        },
+      }),
+    ]),
+  ).toEqual(refused);
+  expect(
+    await s.pushPc(3, [
+      money(0x902, 'money.payment_received', {
+        account: settings,
+        amount: 150_000,
+        reference: null,
+        tendered: null,
+      }),
+    ]),
+  ).toEqual(refused);
+  expect(await drawer()).toBe(300_000);
+});
+
+test('a second refund stamped before the first, which its device had heard of, is flagged all the same', async () => {
+  const s = await cancelledForFree(7402);
+  await s.pushPhone(10, [cashBack(0x550, 100_000)]);
+  await s.pcHears(20);
+  const second = { ...cashBack(0x552, 100_000), timestamp: T0 + 9 * MINUTE };
+  expect(await s.pushPc(30, [second])).toEqual(['accepted']);
+  expect(await flags()).toEqual([{ key: MONEY_CONFLICT_KEY.refundedTwice, entityId: id(0x552) }]);
+});
+
+/** Cash the phone took `at` minutes in, whenever it reaches the server. */
+const paidAt = (n: number, amount: number, at: number): OpSpec => ({
+  ...cashIn(n, amount),
+  timestamp: T0 + at * MINUTE,
+});
+const seen = (counted: number, over: Record<string, unknown>) => ({
+  payload: { counted, note: '', firstCounted: null, checkedCount: null, expectedSeen: 0, ...over },
+});
+
+test('cash dated before the first count that comes in after it leaves a shortage, never less opening money', async () => {
+  const s = await store(7403);
+  await seedRepairTicket(db, s.pc, TICKET);
+  expect(await s.pushPc(10, [count(0x600, 500_000), opened(0x601, 0x600, 500_000)])).toEqual([
+    'accepted',
+    'accepted',
+  ]);
+  // Honest from another device, or stamped back on the counter's own: neither is told from the
+  // other here, and cash that is not in the drawer must show.
+  expect(await s.pushPc(20, [paidAt(0x602, 100_000, 5)])).toEqual(['accepted']);
+  expect(await book()).toEqual({
+    receivable: -100_000,
+    opening_balance: -500_000,
+    cash: 600_000,
+  });
+});
+
+test('a settled count that a late sale moved is settled again for what is left, once', async () => {
+  const s = await store(7405);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await db
+    .updateTable('devices')
+    .set({ personalUserId: s.phone.userId })
+    .where('id', '=', s.phone.deviceId)
+    .execute();
+  await s.pushPhone(1, [float(0x610, 100_000)]);
+  await s.pushPc(2, [count(0x618, 100_000)]);
+  // 150.000 counted: 50.000 of it from a sale still on another device.
+  expect(await s.pushPc(10, [count(0x611, 150_000)])).toEqual(['accepted']);
+  const countedAt = T0 + 10 * MINUTE - 1_000;
+  const settle = (n: number, amount: number) =>
+    settled(n, 0x611, { amount, countedAt, opening: 0, reason: 'Uang lebih' });
+  expect(await s.pushPhone(20, [settle(0x612, 50_000)])).toEqual(['accepted']);
+  expect(await s.pushPhone(21, [settle(0x613, 50_000)])).toEqual(['money.refusal.countSettled']);
+  expect(await s.pushPhone(30, [paidAt(0x614, 50_000, 5)])).toEqual(['accepted']);
+  expect(await drawer()).toBe(200_000);
+  expect(await s.pushPhone(31, [settle(0x615, 50_000)])).toEqual([
+    'money.refusal.differenceChanged',
+  ]);
+  expect(await s.pushPhone(32, [settle(0x616, -50_000)])).toEqual(['accepted']);
+  expect(await drawer()).toBe(150_000);
+  expect(await s.pushPhone(33, [settle(0x617, -50_000)])).toEqual(['money.refusal.countSettled']);
+});
+
+test('a count is judged by what its device knew: another device’s work in between refuses none', async () => {
+  const s = await store(7406);
+  await seedRepairTicket(db, s.pc, TICKET);
+  await s.pushPc(1, [float(0x620, 500_000)]);
+  // Cash the PC has not heard of, and a check of the same drawer on the phone.
+  expect(
+    await s.pushPhone(10, [
+      paidAt(0x621, 100_000, 8),
+      { ...count(0x622, 1, seen(1, { expectedSeen: 600_000 })), timestamp: T0 + 9 * MINUTE },
+    ]),
+  ).toEqual(['accepted', 'accepted']);
+  const at = (minute: number) => ({ timestamp: T0 + minute * MINUTE });
+  // Checked, counted again exactly, as the PC reads its book: no reason to give.
+  expect(
+    await s.pushPc(20, [
+      { ...count(0x623, 490_000, seen(490_000, { expectedSeen: 500_000 })), ...at(11) },
+      {
+        ...count(
+          0x624,
+          500_000,
+          seen(500_000, { expectedSeen: 500_000, firstCounted: 490_000, checkedCount: id(0x623) }),
+        ),
+        ...at(12),
+      },
+    ]),
+  ).toEqual(['accepted', 'accepted']);
+  // Its own check, left open, is still followed.
+  expect(
+    await s.pushPc(21, [
+      { ...count(0x625, 1, seen(1, { expectedSeen: 500_000 })), ...at(13) },
+      { ...count(0x626, 500_000, seen(500_000, { expectedSeen: 500_000 })), ...at(14) },
+    ]),
+  ).toEqual(['accepted', 'money.refusal.checkSkipped']);
+});

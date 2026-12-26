@@ -2759,9 +2759,11 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
   const debts = rowsOf(balance.find((table) => table.id === 'debts'));
   const flowTable = (await report('cashflow'))[0]!;
   const flows = rowsOf(flowTable);
-  // No Gudang keeps a drawer: what the store paid it went to the owner, as a draw.
-  const toGudang = flows['flow.gudang'] ?? 0;
-  const ownerFlows = (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + toGudang;
+  const ownerFlows =
+    (flows['flow.ownerIn'] ?? 0) + (flows['flow.ownerOut'] ?? 0) + (flows['flow.gudang'] ?? 0);
+  // No Gudang keeps a drawer: what the store paid it went to the owner, as a draw. The business as
+  // one counts it under the owner, so the amount is read from the store's own report.
+  const toGudang = rowsOf((await report('cashflow', lane.storeId))[0])['flow.gudang'] ?? 0;
   const breakdown = JSON.stringify({ profit: rowsOf(profit), assets, debts, flows }, null, 1);
   // Neraca moves by exactly Laba rugi and the owner's money: for the business as one, and for the
   // store and the Gudang each on its own. All three are read before any is judged, so a gap shows

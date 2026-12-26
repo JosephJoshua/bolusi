@@ -13,6 +13,7 @@ import { MONEY_PERMISSION } from '../src/money/constants.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 import type { MoneyRuntime } from '../src/money/runtime.js';
 import {
+  askWindow,
   balanceView,
   behindWords,
   checkStatement,
@@ -463,6 +464,180 @@ describe('the balance beside the bank’s', () => {
     const { result, books } = await checked(bri, short);
     const view = balanceView(books, new Set(), null, result.to);
     expect([view.agrees, view.unexplained === null]).toEqual([false, false]);
+  });
+
+  describe('lines that are not simply new', () => {
+    const DAY = 86_400_000;
+    const account = (id: string, kind: string) =>
+      ({ id, kind, name: id, central: false, storeIds: [] }) as unknown as PaymentAccountRow;
+    const [bca, qris, edc] = [
+      account('bca', 'transfer'),
+      account('qris', 'qris'),
+      account('edc', 'edc'),
+    ];
+    const D = 20_500;
+    const noon = (day: number) => bankDayStart(day) + DAY / 2;
+    /** An owner whose device holds nothing: the books are the ledger given. */
+    const reader = (openFrom: string | null = null) =>
+      ({
+        userId: 'owner',
+        query: (name: string) =>
+          Promise.resolve({
+            rows:
+              name === 'methodFees'
+                ? [qris, edc].map(({ id }) => ({
+                    accountId: id,
+                    rates: [{ from: 0, percent: 0.7, freeUpTo: 0 }],
+                  }))
+                : [],
+            nextCursor: null,
+          }),
+        hasPermission: () => true,
+        customersOf: () => Promise.resolve(new Map()),
+        booksOpenFrom: () => Promise.resolve(openFrom),
+      }) as unknown as MoneyRuntime;
+    const row = (at: number, day: number, text: string, amount: number, balance: number) => ({
+      at,
+      day,
+      text,
+      amount,
+      balance,
+    });
+    const books = async (
+      lines: Statement['lines'],
+      ledger: {
+        bank?: { id: string; at: number; amount: number }[];
+        qris?: { id: string; at: number; amount: number }[];
+        start?: number;
+      },
+      { openFrom = null as string | null, through = [] as PaymentAccountRow[] } = {},
+    ) => {
+      const { bank: moves = [], qris: paid = [], start: held } = ledger;
+      const all = [...moves, ...paid].reduce((sum, { amount }) => sum + amount, held ?? 0);
+      const result = await checkStatement(
+        reader(openFrom),
+        { lines, from: D - 5, to: D },
+        { account: bca!, qris: through, accounts: [bca!, qris!, edc!] },
+        {
+          own: null,
+          others: [],
+          ledger: {
+            started: held !== undefined,
+            since: noon(D - 30),
+            balance: all,
+            bank: moves,
+            qris: paid,
+          },
+        },
+      );
+      return balanceView(result.books!, new Set(), null, result.to);
+    };
+
+    test('interest in cents is not offered again once recorded in rupiah', async () => {
+      const lines = [row(0, D, 'BUNGA', 1_234.56, 501_234.56)];
+      const recorded = [{ id: 'a', at: noon(D), amount: 1_235 }];
+      const view = await books(lines, { bank: recorded, start: 500_000 });
+      expect([view.agrees, view.unknown]).toEqual([true, []]);
+      expect((await books(lines, { start: 500_000 })).unknown[0]?.amount).toBe(1_234.56);
+    });
+
+    test('the fee of a QRIS that Bolusi records by itself is not offered', async () => {
+      const lines = [
+        row(0, D, 'KR OTOMATIS QRIS', 1_000_000, 1_500_000),
+        row(1, D, 'BIAYA MDR QRIS', -7_000, 1_493_000),
+      ];
+      const paid = [
+        { id: 'p', at: noon(D - 1), amount: 1_000_000 },
+        { id: 'f', at: noon(D - 1), amount: -7_000 },
+      ];
+      const view = await books(lines, { qris: paid, start: 500_000 }, { through: [qris!] });
+      expect([view.agrees, view.unknown]).toEqual([true, []]);
+    });
+
+    test('a top-up’s admin and the account’s own card fee are no fee Bolusi records by itself', async () => {
+      const lines = [
+        row(0, D, 'TOPUP GOPAY 0812 ADMIN 1000', -501_000, 499_000),
+        row(1, D, 'BIAYA ADM KARTU DEBIT', -5_000, 494_000),
+      ];
+      const view = await books(lines, { start: 1_000_000 }, { through: [qris!] });
+      expect(view.unknown.map(({ amount, is }) => [amount, is])).toEqual([
+        [-501_000, null],
+        [-5_000, null],
+      ]);
+    });
+
+    test('a payout moved by hand settles its payment where the file does not name it', async () => {
+      const lines = [row(0, D, 'SETORAN PJSP NUSANTARA', 100_000, 1_100_000)];
+      const view = await books(
+        lines,
+        {
+          start: 1_000_000,
+          qris: [
+            { id: 'p', at: noon(D - 2), amount: 100_000 },
+            { id: 'm', at: noon(D), amount: -100_000 },
+          ],
+          bank: [{ id: 'm', at: noon(D), amount: 100_000 }],
+        },
+        { through: [qris!] },
+      );
+      expect(view.agrees).toBe(true);
+    });
+
+    test('card money is named as such, and never taken for a starting balance', async () => {
+      const lines = [row(0, D, 'SETTLEMENT EDC', 148_000, 148_000)];
+      const view = await books(lines, {});
+      expect(view.unknown.map(({ is }) => is)).toEqual(['payout']);
+      expect([view.agrees, view.start]).toEqual([null, null]);
+      // Moved out of the machine's account, it is known.
+      const moved = await books(lines, { bank: [{ id: 'm', at: noon(D), amount: 148_000 }] });
+      expect([moved.agrees, moved.unknown]).toEqual([true, []]);
+    });
+
+    test('a QRIS payout recorded by hand leaves nothing waiting', async () => {
+      const lines = [row(0, D, 'KR OTOMATIS QRIS', 100_000, 1_100_000)];
+      const view = await books(
+        lines,
+        {
+          start: 1_000_000,
+          qris: [
+            { id: 'p', at: noon(D - 1), amount: 100_000 },
+            { id: 'm', at: noon(D), amount: -100_000 },
+          ],
+          bank: [{ id: 'm', at: noon(D), amount: 100_000 }],
+        },
+        { through: [qris!] },
+      );
+      expect([view.agrees, view.unknown]).toEqual([true, []]);
+    });
+
+    test('an account that held nothing before Bolusi compares without a starting balance', async () => {
+      const lines = [row(0, D, 'SETOR', 300_000, 300_000)];
+      const view = await books(lines, { bank: [{ id: 'd', at: noon(D), amount: 300_000 }] });
+      expect([view.agrees, view.start]).toEqual([true, null]);
+    });
+
+    test('a record typed days later is named beside its line', async () => {
+      const lines = [row(0, D - 3, 'TRSF PT SUMBER', -750_000, 250_000)];
+      const typed = noon(D + 6);
+      const view = await books(lines, {
+        start: 1_000_000,
+        bank: [{ id: 's', at: typed, amount: -750_000 }],
+      });
+      expect(view.unknown.map(({ recordedOn, is }) => [recordedOn, is])).toEqual([[typed, null]]);
+      const file = { lines, from: D - 5, to: D };
+      expect(askWindow(file, noon(D + 6)).before).toBeGreaterThan(typed);
+      expect(askWindow(file, noon(D)).before).toBe(claimWindow(file).before);
+    });
+
+    test('a line of a closed month cannot be recorded, and says so', async () => {
+      const lines = [row(0, D, 'BIAYA ADM', -17_000, 483_000)];
+      const month = storeDayOf(bankDayStart(D)).slice(0, 7);
+      const after = storeDayOf(bankDayStart(D + 31)).slice(0, 7);
+      const at = async (openFrom: string) =>
+        (await books(lines, { start: 500_000 }, { openFrom })).unknown.map(({ is }) => is);
+      expect(await at(month)).toEqual([null]);
+      expect(await at(after)).toEqual(['closed']);
+    });
   });
 
   test('no books, no balance: someone who may not read them, or a device out of reach', async () => {

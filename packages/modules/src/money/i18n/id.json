@@ -312,6 +312,7 @@
     "countedBy": "Dihitung oleh {name}, {time}",
     "reason": "Alasan",
     "save": "Selesaikan selisih",
+    "changed": "Selisih ini berubah karena ada catatan yang terlambat masuk.",
     "saveOpening": "Simpan sebagai uang awal",
     "openingHint": "Uang ini sudah ada di laci sebelum toko mulai menggunakan Bolusi, jadi tidak dihitung sebagai laba.",
     "hint": "Tulis alasan dulu.",
@@ -344,6 +345,7 @@
     "none": "Belum ada catatan hari ini.",
     "noneDay": "Tidak ada catatan pada tanggal itu.",
     "voided": "Dibatalkan: {reason}",
+    "voidedBy": "Dibatalkan oleh {name}: {reason}",
     "fromAi": "Diisi Tanya AI",
     "handoverRefund": "Uang dikembalikan saat HP diambil",
     "more": "Muat lagi",
@@ -368,7 +370,7 @@
     },
     "searchHint": "Cari servisan, catatan, atau nama",
     "searchShort": "Cari catatan",
-    "noMatches": "Tidak ada catatan yang cocok.",
+    "noMatches": "Tidak ada catatan yang cocok pada tanggal ini.",
     "sort": {
       "newest": "Terbaru",
       "oldest": "Terlama",
@@ -775,7 +777,7 @@
     "absent": "Tidak ada di mutasi",
     "absentHint": "Sudah 4 hari uang belum masuk. Tanyakan ke karyawan yang menerima.",
     "rest": "Belum pasti",
-    "restHint": "Cek manual di mutasi. Untuk transaksi baru, coba lagi beberapa hari ke depan.",
+    "restHint": "Cek manual di mutasi. Untuk transaksi baru, cocokkan lagi beberapa hari kemudian.",
     "save": "Tandai {count} cocok",
     "saving": "{done} dari {count}",
     "saved": "{count} transaksi ditandai cocok.",
@@ -837,7 +839,11 @@
       "title": "Belum dicatat di Bolusi",
       "hint": "Catat agar saldo dan laporan benar.",
       "note": "Catat",
-      "noteLabel": "Catat {text}, {amount}"
+      "noteLabel": "Catat {text}, {amount}",
+      "payout": "Uang dari mesin EDC atau QRIS. Catat di Kas, Pindah dari rekening.",
+      "counted": "Potongan bank ini sudah dihitung otomatis.",
+      "maybe": "Mungkin sudah dicatat {day}. Cek di Kas dulu.",
+      "closed": "Bulan ini sudah ditutup. Buka lagi di Laporan untuk mencatatnya."
     },
     "line": {
       "title": "Catat transaksi bank",
@@ -937,6 +943,7 @@
       "amount": "Isi jumlah.",
       "months": "Isi 1 sampai {max} bulan.",
       "source": "Pilih sumbernya.",
+      "into": "Pilih uangnya masuk ke mana.",
       "reason": "Isi alasan."
     },
     "amount": {
@@ -1147,7 +1154,8 @@
   },
   "late": {
     "day": "Tanggal",
-    "recorded": "Dicatat {date}"
+    "recorded": "Dicatat {date}",
+    "saved": "{kind} {amount} dicatat untuk {date}."
   },
   "costMonths": {
     "label": "Untuk berapa lama?",

@@ -71,11 +71,11 @@ export async function startedAccounts(
   return new Set(rows.filter(({ voided }) => !voided).map(({ account }) => account));
 }
 
-/** When these stores' first money record was made; null before one. */
+/** When these stores' first money record was written, whatever earlier day it names; null before one. */
 async function firstRecord(db: Db, storeIds: readonly string[]): Promise<number | null> {
   const row = await db
     .selectFrom('moneyEntries')
-    .select((eb) => eb.fn.min('createdAt').as('first'))
+    .select((eb) => eb.fn.min(eb.fn.coalesce('recordedAt', 'createdAt')).as('first'))
     .where('storeId', 'in', [...storeIds])
     .executeTakeFirst();
   return row?.first == null ? null : Number(row.first);

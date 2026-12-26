@@ -80,7 +80,13 @@ import {
 } from './constants.js';
 import type { BankAccount } from './operations.js';
 import { openingOfCounts } from './count-checks.js';
-import { asReaderMaySee, BUILT_IN_CATEGORY_LISTS, dayStart, seesExpected } from './kas.js';
+import {
+  asReaderMaySee,
+  BUILT_IN_CATEGORY_LISTS,
+  dayStart,
+  seesExpected,
+  unsettledPart,
+} from './kas.js';
 import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { qrisDayRows } from './qris-days.js';
@@ -802,6 +808,19 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return { expected: cashNow(ref), counts, untouched };
   };
 
+  /** As `countShrankUnsettled`. */
+  const countShrank = (countId: string): boolean => {
+    const entry = byId(countId);
+    if (entry === undefined) return false;
+    const { counts } = drawer(inDrawer(entry));
+    const n = counts.findIndex((count) => count.id === countId);
+    const before = counts[n + 1];
+    if (n < 0 || before === undefined || unsettledPart(before) === 0) return false;
+    const { difference } = counts[n]!;
+    const left = unsettledPart(before);
+    return left < 0 ? difference > left : difference < left;
+  };
+
   const openBalances = (): OpenBalanceRow[] => {
     const byDocument = new Map<string, OpenBalanceRow>();
     for (const e of entries) {
@@ -1501,6 +1520,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               ];
             }),
           );
+        case 'countsShrunk':
+          return page((input['countIds'] as readonly string[]).filter(countShrank));
         case 'paidTwice':
           return page(
             (input['entryIds'] as readonly string[]).flatMap((entryId) => {

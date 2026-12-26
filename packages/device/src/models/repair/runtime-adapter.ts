@@ -13,6 +13,7 @@ import {
   platformModule,
   readDeviceRegistry,
   readStaffDirectory,
+  readBooksOpenFrom,
   readStores,
   SEARCH_WORDS_TABLE,
   type CommandIdentity,
@@ -232,6 +233,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     money: {
       ...bindModulePort(moneyModule, deps.runtime, deps.identity),
       stores: () => readStores(deps.db),
+      booksOpenFrom: () => readBooksOpenFrom(deps.db),
       roles: async () =>
         (await readStaffDirectory(deps.db)).roles
           .filter((role) => !role.ownerRole)
