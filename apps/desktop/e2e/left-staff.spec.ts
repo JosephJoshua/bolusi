@@ -72,6 +72,16 @@ test('deactivating a technician says how many servisan wait for someone else', a
   await shoot(page, { path: join(ARTIFACTS, 'deactivate-holds.png') });
 });
 
+test('deactivating someone names cash they took for the owner that nobody confirmed', async () => {
+  await openStaff();
+  await page.getByTestId('desktop.settings.staff.open.u-siti').click();
+  await page.getByTestId('desktop.staff.deactivate').click();
+  const confirm = page.getByTestId('desktop.staff.deactivateConfirm');
+  await expect(confirm).toContainText('470.000 yang disetor ke pemilik belum dikonfirmasi');
+  await page.waitForTimeout(300);
+  await shoot(page, { path: join(ARTIFACTS, 'deactivate-handed-cash.png') });
+});
+
 test('the owner reads a former cashier’s changes and takes them in', async () => {
   await page.getByTestId('nav.attention').click();
   const row = page.getByTestId(HELD_ROW);

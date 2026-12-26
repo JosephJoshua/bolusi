@@ -561,7 +561,7 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
   'cashHandovers of the counter': {
     of,
     query: 'cashHandovers',
-    input: (w) => ({ createdBy: counter(w).userId }),
+    input: (w) => ({ createdBy: w.userOf('counter') }),
   },
   'paymentChecks, open': { of, query: 'paymentChecks', input: () => ({ open: true, limit: 200 }) },
   paymentChecks: {

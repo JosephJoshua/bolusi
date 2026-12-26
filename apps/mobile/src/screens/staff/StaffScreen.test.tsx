@@ -341,7 +341,7 @@ describe('an active person', () => {
       });
 
     test('moving someone asks first, and tells what they still hold here', async () => {
-      const holds = vi.fn(() => Promise.resolve({ servisan: 2, kasbon: 0 }));
+      const holds = vi.fn(() => Promise.resolve({ servisan: 2, kasbon: 0, handedCash: 0 }));
       let members = [ME, BUDI];
       const { screen, props, press } = setup({
         workplaces,

@@ -2312,7 +2312,8 @@ earns and pays the other.
 Agreed with the owner on 2026-12-25 ("Yes, all three").
 
 - **Someone who leaves:** the servisan they hold count as nobody's, in "Belum ada teknisi", with
-  "Sebelumnya {name}". Deactivating them first says how many, and any kasbon they still owe.
+  "Sebelumnya {name}". Deactivating them first says how many, any kasbon they still owe,
+  and cash they handed to the owner that is not confirmed yet.
 - **An answered request:** whoever asked is told on any page who answered, what for and why, with
   "Lihat" to its servisan or sale. The phone notification (and Windows, when Bolusi is behind another
   program) says only that there is an answer. On a shared device it waits until they sign in again.

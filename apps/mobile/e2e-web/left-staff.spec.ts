@@ -21,6 +21,7 @@ test('deactivating someone names the store device that has not synced since', as
   await expect(confirm).toContainText('Komputer kasir belum disinkronkan sejak');
   await expect(confirm).toContainText('Perlu dicek');
   await expect(confirm).toContainText('3 servisannya masuk');
+  await expect(confirm).toContainText('320.000 yang disetor ke pemilik belum dikonfirmasi');
   await shoot(page, 'deactivate-unsynced');
 });
 
