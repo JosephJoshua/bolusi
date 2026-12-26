@@ -23,6 +23,7 @@ export {
 } from './thr.js';
 export { openExtras } from './extras-records.js';
 export { taxContextAt } from './pph21-records.js';
+export { monthPays, NO_MONTH_PAY } from './bpjs-records.js';
 export { payoutFigures, type PayoutFigures } from './commands.js';
 export {
   BPJS_DEFAULT_RATES,

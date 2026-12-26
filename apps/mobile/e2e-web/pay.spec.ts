@@ -157,6 +157,47 @@ test('early in January, Bayar gaji still pays December, and January waits in Lai
   await shoot(page, '34-list-december');
 });
 
+test('December paid after a raise keeps its own salary, and says it closes November', async ({
+  page,
+}) => {
+  await openPay(page, 'owner', '&today=2027-01-02');
+  await tap(page, 'pay.list.bpjs.set');
+  await tap(page, 'pay.bpjs.taxOn');
+  await tap(page, 'pay.bpjs.primary');
+  await tap(page, 'pay.list.row.u-budi');
+  await tap(page, 'pay.person.more.open');
+  await tap(page, 'pay.person.more.payout.po-2');
+  await fill(page, 'pay.undo.reason', 'Belum diterima');
+  await tap(page, 'pay.undo.primary');
+  await expect(page.getByTestId('pay.undo')).toHaveCount(0);
+  const before = await page.getByTestId('pay.person.salary').innerText();
+  await tap(page, 'pay.person.setTerms');
+  await fill(page, 'pay.terms.salary', '9000000');
+  await shoot(page, '71-terms-raise');
+  await tap(page, 'pay.terms.primary');
+  await expect(page.getByTestId('pay.person.summary')).toContainText('Desember 2026');
+  expect(await page.getByTestId('pay.person.salary').innerText()).toBe(before);
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout.closes')).toContainText('November 2026');
+  await shoot(page, '72-payout-raise-closes');
+  await page
+    .getByTestId('pay.payout.salaries')
+    .getByText(/9\.000\.000/)
+    .click();
+  await expect(page.getByTestId('pay.payout.primary')).not.toContainText(before);
+  await shoot(page, '73-payout-new-salary');
+});
+
+test('a kasbon whose cut takes the whole salary says so', async ({ page }) => {
+  await openPay(page, 'owner');
+  await tap(page, 'pay.list.giveKasbon');
+  await tap(page, 'pay.kasbon.person.u-maria');
+  await fill(page, 'pay.kasbon.amount', '9000000');
+  await fill(page, 'pay.kasbon.installment', '9000000');
+  await expect(page.getByTestId('pay.kasbon.cutAboveSalary')).toBeVisible();
+  await shoot(page, '74-kasbon-cut-above-salary');
+});
+
 test('a note about one person goes once the owner moves on to another', async ({ page }) => {
   await openPay(page, 'owner');
   await tap(page, 'pay.list.row.u-budi');
@@ -546,8 +587,14 @@ test('anyone clocks in from the account menu, with a photo', async ({ page }) =>
   await tap(page, 'pay.clock.primary');
   await expect(toast(page)).toContainText('Absen masuk tercatat.');
   await expect(page.getByTestId('pay.clock.status')).toContainText('Masuk');
-  await expect(page.getByTestId('pay.clock.primary')).toContainText('Absen pulang');
+  // Done: the button on show closes, so a second tap never clocks them out again.
+  await expect(page.getByTestId('pay.clock.primary')).toContainText('Selesai');
   await shoot(page, '21-clocked-in');
+  await tap(page, 'pay.clock.primary');
+  await expect(page.getByTestId('pay.clock.today')).toHaveCount(0);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'account-menu-clock');
+  await expect(page.getByTestId('pay.clock.primary')).toContainText('Absen pulang');
 });
 
 test('an owner reads Absensi beside Gaji: late this month, a day, and the setting', async ({

@@ -79,11 +79,11 @@ import {
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
-import { heldBpjs } from './bpjs.js';
-import { bpjsMonthAt, salaryAt } from './bpjs-records.js';
+import { heldBpjs, NO_BPJS } from './bpjs.js';
+import { bpjsMonthAt, monthSalaries, salaryAt } from './bpjs-records.js';
 import { settledExtras, standingThr, thrTermsAt } from './extras-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
-import { taxMonthAt } from './pph21-records.js';
+import { taxMonthAt, yearPayouts } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
 import { addMonths, PAYABLE_MONTHS_BACK } from './payday.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
@@ -777,13 +777,21 @@ export const paidRule: Rule = async (op, ctx) => {
   }
   // The salary, BPJS and PPh 21 it was paid on, as the paying device had them set.
   const setFor = [payload.userId, op.tenantId];
-  const salary = await currentSalary(db, op, payload.userId);
-  if (payload.salary > salary) {
+  const current = await currentSalary(db, op, payload.userId);
+  const set = await monthSalaries(db, scopeOf(op), payload.userId, payload.month);
+  // Someone who left is paid what still falls to them for a month they earned no salary in.
+  const unsalaried =
+    payload.salary === 0 &&
+    !(await ctx.holdsPermission(payload.userId, PAY_PERMISSION.own, { uses: false }));
+  // The month's own salary, or today's when it was changed since: anything between is a cut with a note.
+  const most = Math.max(current, ...set);
+  const least = unsalaried ? 0 : Math.min(current, ...set);
+  if (payload.salary > most) {
     await refuseUnlessUnheard(
       ctx,
       refuse('salaryAboveTerms', {
         code: 'VALIDATION_FAILED',
-        details: { field: 'salary', issue: `at most ${salary}` },
+        details: { field: 'salary', issue: `at most ${most}` },
       }),
       // A device behind on a pay cut pays what was set before it, never what nobody ever set.
       payload.salary <= (await highestSalarySet(db, op, payload.userId)) ? [payload.userId] : [],
@@ -791,7 +799,7 @@ export const paidRule: Rule = async (op, ctx) => {
   }
   // Less than the set salary (a month started late, days off unpaid) says why, so the shortfall is
   // on record rather than lost.
-  if (payload.salary < salary && (payload.note ?? '').trim() === '') {
+  if (payload.salary < least && (payload.note ?? '').trim() === '') {
     await refuseUnlessUnheard(
       ctx,
       refuse('salaryBelowTermsNote', {
@@ -846,7 +854,15 @@ export const paidRule: Rule = async (op, ctx) => {
   const pay = payload.salary + payload.commission + bonus;
   // BPJS as the business has it set for this person: the worker's share held back first, as far
   // as the pay goes, and the store's share recorded with it.
-  const bpjs = await bpjsMonthAt(db, scopeOf(op), payload.userId, op.timestamp);
+  const bpjs = unsalaried
+    ? NO_BPJS
+    : await bpjsMonthAt(
+        db,
+        scopeOf(op),
+        payload.userId,
+        op.timestamp,
+        payload.salary === current || set.includes(payload.salary) ? payload.salary : (set[0] ?? 0),
+      );
   const held = heldBpjs(bpjs.worker, pay);
   if (payload.bpjs !== held || payload.bpjsStore !== bpjs.store) {
     await refuseUnlessUnheard(
@@ -892,7 +908,13 @@ export const paidRule: Rule = async (op, ctx) => {
         code: 'VALIDATION_FAILED',
         details: { field: 'pph21', issue: `PPh 21 ${taxHeld} on ${tax.gross} (${tax.method})` },
       }),
-      setFor,
+      // A year settled counts its other months too: one paid or cancelled elsewhere changes it.
+      payload.taxMethod === 'year' || tax.method === 'year'
+        ? [
+            ...setFor,
+            ...(await yearPayouts(db, scopeOf(op), payload.userId, payload.month.slice(0, 4))),
+          ]
+        : setFor,
     );
   }
   if (payload.paid !== pay - payload.bpjs - payload.pph21 - payload.deduction || payload.paid < 0) {

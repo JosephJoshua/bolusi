@@ -15,6 +15,7 @@ import {
   BPJS_DEFAULT_RATES,
   BPJS_PROGRAMMES,
   bpjsFigures,
+  NO_BPJS,
   type BpjsFigures,
   type BpjsProgramme,
   type BpjsRates,
@@ -60,7 +61,8 @@ import type {
 } from './queries.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
-import { payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
+import type { MonthPay } from './bpjs-records.js';
+import { monthEnd, payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
 import { PAY_REFUSALS, payableMonth } from './rules.js';
 import {
   extrasFor,
@@ -202,12 +204,23 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     ['u-siti', { programmes: [...BPJS_PROGRAMMES], wage: null }],
     ['u-budi', { programmes: ['kesehatan', 'jkk', 'jkm'], wage: null }],
   ]);
-  const bpjsOf = (id: string): BpjsFigures =>
+  const bpjsOf = (id: string, salary: number): BpjsFigures =>
     bpjsFigures(
       bpjs.on ? { on: true, rates: bpjs.rates } : { on: false },
       bpjsTerms.get(id) ?? null,
-      termsOf(id)?.salary ?? 0,
+      salary,
     );
+  /** The salaries a month may be paid at, as `monthPays` reads them. */
+  const paysOf = (id: string, month: string): readonly MonthPay[] => {
+    const set = terms.get(id) ?? [];
+    const now = set.at(-1);
+    if (now === undefined) return [];
+    const then = set.filter((one) => one.at < monthEnd(month)).at(-1) ?? now;
+    return [...new Set([then.salary, now.salary])].map((salary) => ({
+      salary,
+      bpjs: bpjsOf(id, salary),
+    }));
+  };
   /** PPh 21: off, as every business starts; Siti is married with one child. */
   let taxOn = false;
   const ptkps = new Map<string, PtkpStatus>([['u-siti', 'K/1']]);
@@ -578,7 +591,19 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       terms: own,
       percent: percentOf(id),
       storePercent: storeRate(),
-      commission: commission(id),
+      commission: {
+        ...commission(id),
+        before:
+          commission(id).owed -
+          [
+            ...[...earned(id), ...sold(id)]
+              .filter((row) => row.earnedAt > since)
+              .map((row) => row.commission ?? 0),
+            ...adjustments
+              .filter((row) => row.userId === id && row.createdAt > since)
+              .map((row) => row.amount),
+          ].reduce((sum, amount) => sum + amount, 0),
+      },
       servisan: earned(id)
         .filter((row) => row.earnedAt > since || row.commission === null)
         .reverse(),
@@ -594,7 +619,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       ...(can(PAY_PERMISSION.advances) ? { kasbon: kasbon(id) } : {}),
       bpjsOn: bpjs.on,
       bpjsTerms: bpjsTerms.get(id) ?? null,
-      bpjs: paidBpjs(id, month) ?? bpjsOf(id),
+      pays: paysOf(id, month),
+      bpjs: paidBpjs(id, month) ?? paysOf(id, month)[0]?.bpjs ?? NO_BPJS,
       taxOn,
       ptkp: ptkps.get(id) ?? null,
       tax: taxOf(id, month),
@@ -608,7 +634,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         .filter((open) => open !== month)
         .map((open) => ({
           month: open,
-          bpjs: bpjsOf(id),
+          pays: paysOf(id, open),
+          bpjs: paysOf(id, open)[0]?.bpjs ?? NO_BPJS,
           tax: taxOf(id, open),
           extras: extrasOf(id, open),
         })),
@@ -776,7 +803,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           month,
           paidThisMonth: paidFigures(id, month) !== null,
           paid: paidFigures(id, month),
-          bpjs: paidBpjs(id, month) ?? bpjsOf(id),
+          salary: paysOf(id, month)[0]?.salary ?? null,
+          bpjs: paidBpjs(id, month) ?? paysOf(id, month)[0]?.bpjs ?? NO_BPJS,
           tax: taxOf(id, month),
           extras: paidFigures(id, month) === null ? extrasOf(id, month) : NO_EXTRAS,
           thrSet: thrTerms.has(id),
@@ -1147,12 +1175,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       ) {
         throw PAY_REFUSALS.refuse('monthPaid', { code: 'VALIDATION_FAILED' });
       }
-      const set = termsOf(id)?.salary ?? 0;
+      const pays = paysOf(id, month);
+      const salaries = pays.map((one) => one.salary);
       const salary = Number(input['salary']);
-      if (salary > set) {
+      if (salary > Math.max(0, ...salaries)) {
         throw PAY_REFUSALS.refuse('salaryAboveTerms', { code: 'VALIDATION_FAILED' });
       }
-      if (salary < set && String(input['note'] ?? '').trim() === '') {
+      if (salary < Math.min(...salaries) && String(input['note'] ?? '').trim() === '') {
         throw PAY_REFUSALS.refuse('salaryBelowTermsNote', { code: 'VALIDATION_FAILED' });
       }
       const taken = extrasOf(id, month);
@@ -1161,7 +1190,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         owed: statement(id, at).commission.owed,
         deduction: Number(input['deduction']),
         kasbon: kasbon(id).balance,
-        bpjs: bpjsOf(id),
+        bpjs: (pays.find((one) => one.salary === salary) ?? pays[0])?.bpjs ?? NO_BPJS,
         tax: {
           ...taxOf(id, month),
           method: taxMethodOf(month, Boolean(input['leaving'])),

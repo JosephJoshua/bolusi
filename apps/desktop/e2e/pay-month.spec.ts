@@ -95,7 +95,13 @@ for (const [width, height] of [
     await expect(page.getByRole('menuitem', { name: 'Bayar gaji Januari 2027' })).toBeVisible();
     await check(`${size}-other-month`);
     await page.keyboard.press('Escape');
+    // A raise saved before December is paid leaves December at its own salary, to choose from.
+    await page.getByTestId(`${id}.setTerms`).click();
+    await page.getByTestId('pay.desk.terms.salary').fill('9000000');
+    await page.getByTestId('pay.desk.terms.submit').click();
+    await expect(page.getByTestId('pay.desk.terms')).toHaveCount(0);
     await page.getByTestId(`${id}.pay`).click();
+    await expect(page.getByTestId('pay.desk.payout.salaries')).toContainText('9.000.000');
     await expect(page.getByTestId('pay.desk.payout')).toContainText('Desember 2026');
     await check(`${size}-pay-december`);
     await page.getByTestId('pay.desk.payout.submit').click();

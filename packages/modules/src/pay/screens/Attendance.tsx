@@ -173,8 +173,10 @@ function ClockToday({
       title={tpay('pay.clock.title')}
       dirty={false}
       onBack={onBack}
-      primaryLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
-      onPrimary={clock.clock}
+      primaryLabel={tpay(
+        clock.done ? 'pay.clock.close' : next === 'in' ? 'pay.clock.in' : 'pay.clock.out',
+      )}
+      onPrimary={clock.done ? onBack : clock.clock}
       primaryDisabled={phase === 'locating' || today.status !== 'ready'}
       primaryHint={
         phase === 'locating'

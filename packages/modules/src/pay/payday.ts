@@ -67,6 +67,11 @@ export function addMonths(month: string, by: number): string {
   return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7);
 }
 
+/** The moment `month` ends at the store (WIT, UTC+9): the first of the next one. */
+export function monthEnd(month: string): number {
+  return Date.parse(`${addMonths(month, 1)}-01T00:00:00+09:00`);
+}
+
 /** One person's payouts that stand, as the month to pay is worked out from them. */
 export interface PaidMonth {
   readonly month: string;
@@ -81,6 +86,8 @@ export interface PayHistory {
   readonly paid: readonly PaidMonth[];
   /** When they did not work at this store. */
   readonly away?: readonly StaffAway[] | undefined;
+  /** Commission or a bonus still waits for them, though their last month here is paid. */
+  readonly owed?: boolean;
 }
 
 /** Whether someone was away from the store from before `month` began until after it ended. */
@@ -97,7 +104,9 @@ export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
  * until pay for the running month could come early (`EARLY_FROM`), last month
  * is the one to pay while it is unpaid, and stays the one shown once paid this month. A month
  * before their pay was first set owes them nothing, nor does one they spent away from the store:
- * then it is the running one, or the last they worked in for whoever has not come back.
+ * then it is the running one, or the last they worked in for whoever has not come back. Commission
+ * or a bonus that falls to someone gone after that month was paid is settled in the month due, with
+ * no salary (`monthPays`).
  */
 export function dueMonth(today: string, history: PayHistory): string {
   const due = dueByDay(today, history);
@@ -106,7 +115,8 @@ export function dueMonth(today: string, history: PayHistory): string {
   const worked = Array.from({ length: PAYABLE_MONTHS_BACK + 1 }, (_, back) =>
     addMonths(running, -back),
   ).find((month) => !awayAllMonth(history.away, month));
-  return worked ?? due;
+  if (worked === undefined) return due;
+  return history.owed === true && history.paid.some((one) => one.month === worked) ? due : worked;
 }
 
 function dueByDay(today: string, { since, paid }: PayHistory): string {

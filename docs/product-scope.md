@@ -1088,6 +1088,12 @@ with BPJS and PPh 21 comes later and builds on these records.
   2026-12-24).
   Cash handed over as kasbon or bonus to someone who had left, unheard by that device, is kept
   and shown the same way; a device that had read that they left is refused (2026-12-26).
+- **A month already behind (audit fixes, 2026-12-26):** a month is paid at the salary in force when it
+  ended; one changed since is offered beside it, and either needs no note. PPh 21 of December counts
+  the PTKP status as the year ended. Paying December while an earlier month waits says that month can
+  no longer be paid.
+- **Someone who left (audit fixes, 2026-12-26)** is paid commission or a bonus that falls to them after
+  their last month without a salary, its BPJS or a note. With nothing waiting there is nothing to pay.
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -2245,9 +2251,10 @@ Agreed with the owner on 2026-12-25 ("Yes, all three").
   for the time they work elsewhere. Their own phone gets nothing new from it. What they made there
   before leaving and synced later waits in Perlu dicek.
 - **Someone who works at several stores** is changed, and gets a PIN or an unlock, only from the main
-  owner or an owner of all those stores. Another owner sees their page with who can (2026-12-26).
+  owner or an owner of all those stores. Another owner sees their page with who can (audit fix,
+  2026-12-26).
 - **A discount made offline before a role change** waits for the owner like a sale does, whether the
-  right removed meanwhile was for the sale or only for the discount (2026-12-26).
+  right removed meanwhile was for the sale or only for the discount (audit fix, 2026-12-26).
 
 ## Barang, Belanja and Gudang: prices and losses (2026-12-25)
 

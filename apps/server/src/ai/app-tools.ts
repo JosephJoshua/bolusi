@@ -226,13 +226,19 @@ async function payRows(
   when: { readonly at: number; readonly current: boolean; readonly named: boolean },
 ): Promise<EntryOf[]> {
   const people = [...staff, ...former];
+  const whereabouts = await whereaboutsAt(
+    db,
+    storeId,
+    people.map((one) => one.id),
+  );
   const page = await app.read(payModule.queries.payPeople, storeId, {
     userIds: people.map((one) => one.id),
     at: when.at,
+    away: Object.fromEntries([...whereabouts].map(([id, one]) => [id, [...(one.away ?? [])]])),
   });
   const names = new Map(people.map((one) => [one.id, one.name]));
   const left = new Set(former.map((one) => one.id));
-  // Gaji shows the salary as it is set now; a month gone by had its own.
+  // Gaji shows the salary of the month it is paying; a month gone by had its own.
   const then = when.current ? null : await salariesAt(db, storeId, when.at);
   const extras = await extrasGiven(db, storeId, when.at);
   return page.rows[0]!.people.flatMap((one): EntryOf[] => {
@@ -241,7 +247,7 @@ async function payRows(
       when.current && !left.has(one.userId) ? thrToPay(one.thrDue, one.thrSet, now) : null;
     const salary =
       then === null
-        ? (one.terms?.salary ?? null)
+        ? (one.paid?.salary ?? one.salary)
         : (one.paid?.salary ?? then.get(one.userId) ?? null);
     const kasbon = when.current ? one.kasbon?.balance : undefined;
     const owed = when.current ? one.commissionOwed : 0;

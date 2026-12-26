@@ -35,6 +35,8 @@ import {
   PAYDAY_MONTH_END,
   payoutFigures,
   paydaysToCome,
+  monthPays,
+  NO_MONTH_PAY,
   taxContextAt,
   taxMethodOf,
 } from '@bolusi/modules/pay';
@@ -287,12 +289,20 @@ async function payToCome(
         };
         taken.bonus = open.bonus;
         taken.handed = open.handed;
+        const pay =
+          (
+            await monthPays(db as never, { tenantId, storeId }, userId, {
+              month,
+              at: now,
+              away: whereabouts.get(userId)?.away,
+            })
+          )[0] ?? NO_MONTH_PAY;
         const { paid: amount, deduction } = payoutFigures({
-          salary: terms.salary,
+          salary: pay.salary,
           owed: day <= today ? owed : Math.max(owed, usualCommission),
           deduction: person.kasbon?.installment ?? 0,
           kasbon,
-          bpjs: person.bpjs,
+          bpjs: pay.bpjs,
           // The payday's own month's: December settles its year, whenever it is looked at.
           tax: await taxContextAt(
             db as never,

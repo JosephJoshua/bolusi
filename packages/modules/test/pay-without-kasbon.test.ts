@@ -52,6 +52,7 @@ describe('Gaji bersih', () => {
     ({
       person: { id: 'u', name: 'Yosep' },
       terms: { salary: 3_000_000, commissionPercent: null },
+      salary: 3_000_000,
       percent: null,
       commissionOwed: 0,
       commissionPending: 0,

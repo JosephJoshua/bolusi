@@ -30,7 +30,7 @@ import {
   type CashOutPlaces,
 } from './approval-copy.js';
 import { describePayApproval, isClockApproval, type KasbonAsked } from '../pay/approval-copy.js';
-import { kasbonWith } from '../pay/forms.js';
+import { kasbonWith, salaryNow } from '../pay/forms.js';
 import { tpay } from '../pay/i18n.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
@@ -323,6 +323,9 @@ async function kasbonsAsked(
         amount: request.amount,
         installment: Number(request.input['installment'] ?? 0),
       }).installment,
+      salary: pay.hasPermission(PAY_PERMISSION.read)
+        ? await salaryNow(pay, request.targetId)
+        : null,
     });
   }
   return out;

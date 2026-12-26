@@ -5,7 +5,7 @@
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from '@bolusi/modules/money';
-import { standsKey } from '@bolusi/modules/pay';
+import { standsKey, terRate } from '@bolusi/modules/pay';
 import { formatTicketNumber } from '@bolusi/modules/repair';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
@@ -526,6 +526,67 @@ test('a bonus handed over in cash to someone who had left, unheard, stands; one 
   expect(await s.pushPc(29, [unpaid])).toEqual(['pay.refusal.notStaff']);
   expect(await s.pushPc(30, bonusCash(0x33))).toEqual(ACCEPTED);
   expect(await flags()).toEqual([{ key: standsKey('notStaff'), entityId: id(0x33) }]);
+});
+
+const HELD_NOVEMBER = (10_000_000 * terRate('TK/0', 10_000_000)) / 10_000;
+const inDecember = (n: number, minute: number) => ({
+  minute,
+  specs: paid(n, 10_000_000, { month: '2024-12', taxMethod: 'year', taxGross: 10_000_000 }),
+});
+
+/** PPh 21 on, and November paid on the owner's phone in December, before the PC settles the year. */
+async function decemberStore(seed: number) {
+  const s = await store(seed);
+  expect(
+    await s.pushPc(1, [
+      terms(10_000_000),
+      {
+        type: 'pay.tax_set',
+        entityType: 'pay_business',
+        entityId: s.pc.tenantId,
+        storeId: null,
+        payload: { on: true },
+      },
+    ]),
+  ).toEqual(['accepted', 'accepted']);
+  const minute = Math.ceil((Date.UTC(2024, 11, 20) - T0) / MINUTE);
+  await s.pcHears(minute);
+  const november = paid(0x20, 10_000_000, {
+    month: '2024-11',
+    taxGross: 10_000_000,
+    pph21: HELD_NOVEMBER,
+    paid: 10_000_000 - HELD_NOVEMBER,
+  });
+  expect(await s.pushPhone(minute + 10, november)).toEqual(ACCEPTED);
+  return { ...s, minute };
+}
+
+test('December settled without a month paid elsewhere, unheard, stands and is flagged', async () => {
+  const s = await decemberStore(7540);
+  const { minute, specs } = inDecember(0x21, s.minute + 30);
+  expect(await s.pushPc(minute, specs)).toEqual(ACCEPTED);
+  expect(await standing('payPayouts')).toEqual([id(0x20), id(0x21)]);
+  expect(await flags()).toEqual([{ key: standsKey('taxNotAsSet'), entityId: id(0x21) }]);
+});
+
+test('December settled without a month the device had heard was paid is refused', async () => {
+  const s = await decemberStore(7541);
+  await s.pcHears(s.minute + 20);
+  const { minute, specs } = inDecember(0x21, s.minute + 30);
+  expect((await s.pushPc(minute, specs))[0]).toBe('pay.refusal.taxNotAsSet');
+  expect(await standing('payPayouts')).toEqual([id(0x20)]);
+});
+
+test('someone who left is paid their commission with no salary and no note', async () => {
+  const s = await store(7542);
+  await s.pushPc(1, [terms(2_000_000), adjusted(0x40, 150_000)]);
+  const only = (n: number) => paid(n, 0, { commission: 150_000, paid: 150_000 });
+  // While they work here, no salary at all is a shortfall that says why.
+  expect((await s.pushPc(5, only(0x21)))[0]).toBe('pay.refusal.salaryBelowTermsNote');
+  await staffLeaves(s, 10);
+  await pcReadsStaff(s, 20);
+  expect(await s.pushPc(30, only(0x22))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([]);
 });
 
 test('kasbon to someone who never worked here, or an owner who left, is refused', async () => {

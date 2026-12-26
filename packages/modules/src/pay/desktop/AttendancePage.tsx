@@ -156,8 +156,10 @@ function ClockToday({
         keep: tpay('pay.discard.keep'),
       }}
       onClose={onClose}
-      submitLabel={tpay(next === 'in' ? 'pay.clock.in' : 'pay.clock.out')}
-      onSubmit={clock.clock}
+      submitLabel={tpay(
+        clock.done ? 'pay.clock.close' : next === 'in' ? 'pay.clock.in' : 'pay.clock.out',
+      )}
+      onSubmit={clock.done ? onClose : clock.clock}
       submitDisabled={phase !== 'idle' || today.status !== 'ready'}
       hint={phase === 'locating' ? tpay('pay.clock.locating') : null}
       summary={<span className="text-small text-text-muted">{tpay('pay.clock.hintPc')}</span>}

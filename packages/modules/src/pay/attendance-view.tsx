@@ -248,6 +248,8 @@ export interface Clock {
   readonly phase: ClockPhase;
   readonly runner: ActionRunner;
   readonly locationNote: LocationNote;
+  /** A clock was just recorded: the page has done its work, so its button closes it. */
+  readonly done: boolean;
   readonly clock: () => void;
   /** Reads today again after a failed read. */
   readonly retry: () => void;
@@ -288,6 +290,7 @@ export function useClock(now: () => number): Clock {
       ? 'out'
       : 'in';
   const running = useRef(false);
+  const [done, setDone] = useState(false);
 
   const clock = (): void => {
     if (running.current) return;
@@ -319,10 +322,11 @@ export function useClock(now: () => number): Clock {
           await found;
         }
         setPhase('saving');
-        const done = await runner.run(() =>
+        const recorded = await runner.run(() =>
           runtime.run('clock', { kind, photo: captured.mediaRef }),
         );
-        if (done === undefined) return;
+        if (recorded === undefined) return;
+        setDone(true);
         // The time is the page's own, read from the recorded clock; the note only confirms it.
         say(tpay(kind === 'in' ? 'pay.clock.doneIn' : 'pay.clock.doneOut'));
       } finally {
@@ -344,6 +348,7 @@ export function useClock(now: () => number): Clock {
     phase,
     runner,
     locationNote,
+    done,
     clock,
     retry,
   };
