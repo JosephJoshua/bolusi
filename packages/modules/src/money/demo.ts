@@ -550,6 +550,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             receipt: demoSlip(lastNight),
           }),
         ]),
+    // What the owner brought before the two below took it out again, so the drawer comes out even.
+    entry({
+      kind: 'cash_moved',
+      subKind: 'float',
+      amount: 470_000,
+      reason: 'Tambahan modal kembalian',
+      createdBy: 'u-andi',
+      createdAt: lastNight - 53 * HOUR,
+    }),
     // Cash taken out for the owner: one the owner has yet to say they got, one they say never came.
     entry({
       kind: 'cash_moved',
